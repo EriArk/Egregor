@@ -159,8 +159,7 @@ func _physics_process(delta:float) -> void:
 func _input(e:InputEvent) -> void:
  if not ship.cabin_ready or ship.transit_locked or ship.suspended_for_focus:return
  if e.is_action_pressed("pause_ship"):
-  if not ship.paused:ship._pause(true)
-  else:back()
+  if not photo.rendering:ship._pause(not ship.paused)
  elif not ship.paused:return
  elif photo.rendering:pass
  elif e.is_action_pressed("cancel_ship") or e.is_action_pressed("ui_cancel"):back()
