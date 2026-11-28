@@ -13,6 +13,7 @@ const Store=preload("res://scripts/layout_store.gd")
 const AvatarClient=preload("res://scripts/workshop_client.gd")
 var art=Art.new()
 var flight=preload("res://scripts/egregore_flight.gd").new()
+var suit_hud=preload("res://scripts/suit_hud.gd").new()
 var studio=Studio.new()
 var dye=preload("res://scripts/dye_console.gd").new()
 var parts=preload("res://scripts/look_parts.gd").new()
@@ -116,6 +117,9 @@ func _ready() -> void:
  add_child(picture_picker);picture_picker.file_selected.connect(_image_selected)
  picture_picker.visibility_changed.connect(_picker_visibility)
  walker=Walker.new();walker.helm=art;walker.position=Vector3(0,0.1,-0.55);add_child(walker)
+ walker.suit_notice.connect(notify)
+ walker.vitals.defeated.connect(_rescue_character)
+ store.saving.connect(func():store.suit=walker.suit_state())
  add_child(fitting);fitting.configure(walker,studio)
  Exterior.configure_camera(walker.pilot_camera,true);Exterior.configure_camera(fitting.camera,true)
  add_child(mine);add_child(garden);add_child(fishing)
@@ -196,10 +200,11 @@ func _set_ship_view(at_dock:bool) -> void:
 func _inputs() -> void:
  for action in ["pilot_pitch_up","pilot_pitch_down","pilot_yaw_left","pilot_yaw_right","pilot_brake","roll_left","roll_right","throttle_down","throttle_up","pilot_thrust","pilot_fire","walk_left","walk_right","walk_forward","walk_back","look_left","look_right","look_up","look_down","fly_up","fly_down","fly_left","fly_right","walk_run","decorate","confirm_place","cancel_ship","next_item","previous_item","rotate_left","rotate_right","pick_item","undo_place","interact","pause_ship","quick_ship","remove_piece"]:
   if not InputMap.has_action(action):InputMap.add_action(action,0.18)
- var keys={"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":KEY_F,"pause_ship":KEY_P}
+ var keys={"suit_jump":KEY_SPACE,"suit_crouch":KEY_CTRL,"suit_jet":KEY_J,"suit_ward":KEY_V,"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":KEY_F,"pause_ship":KEY_P}
  for action in keys:
+  if not InputMap.has_action(action):InputMap.add_action(action)
   var key=InputEventKey.new();key.physical_keycode=keys[action];InputMap.action_add_event(action,key)
- var pads={"undo_place":JOY_BUTTON_BACK,"remove_piece":JOY_BUTTON_RIGHT_STICK,"quick_ship":JOY_BUTTON_BACK,"pilot_brake":JOY_BUTTON_RIGHT_SHOULDER,"decorate":JOY_BUTTON_Y,"confirm_place":JOY_BUTTON_B,"cancel_ship":JOY_BUTTON_A,"next_item":JOY_BUTTON_RIGHT_SHOULDER,"previous_item":JOY_BUTTON_LEFT_SHOULDER,"rotate_left":JOY_BUTTON_DPAD_LEFT,"rotate_right":JOY_BUTTON_DPAD_RIGHT,"pick_item":JOY_BUTTON_X,"interact":JOY_BUTTON_B,"pause_ship":JOY_BUTTON_START,"walk_run":JOY_BUTTON_LEFT_STICK}
+ var pads={"suit_jump":JOY_BUTTON_RIGHT_SHOULDER,"suit_crouch":JOY_BUTTON_LEFT_SHOULDER,"suit_jet":JOY_BUTTON_X,"suit_ward":JOY_BUTTON_DPAD_UP,"undo_place":JOY_BUTTON_BACK,"remove_piece":JOY_BUTTON_RIGHT_STICK,"quick_ship":JOY_BUTTON_BACK,"pilot_brake":JOY_BUTTON_RIGHT_SHOULDER,"decorate":JOY_BUTTON_Y,"confirm_place":JOY_BUTTON_B,"cancel_ship":JOY_BUTTON_A,"next_item":JOY_BUTTON_RIGHT_SHOULDER,"previous_item":JOY_BUTTON_LEFT_SHOULDER,"rotate_left":JOY_BUTTON_DPAD_LEFT,"rotate_right":JOY_BUTTON_DPAD_RIGHT,"pick_item":JOY_BUTTON_X,"interact":JOY_BUTTON_B,"pause_ship":JOY_BUTTON_START,"walk_run":JOY_BUTTON_LEFT_STICK}
  for action in pads:
   var button=InputEventJoypadButton.new();button.device=-1;button.button_index=pads[action];InputMap.action_add_event(action,button)
  var axes={"pilot_left":[JOY_AXIS_LEFT_X,-1],"pilot_right":[JOY_AXIS_LEFT_X,1],"pilot_up":[JOY_AXIS_LEFT_Y,-1],"pilot_down":[JOY_AXIS_LEFT_Y,1],"pilot_thrust":[JOY_AXIS_TRIGGER_LEFT,1],"pilot_fire":[JOY_AXIS_TRIGGER_RIGHT,1],"walk_left":[JOY_AXIS_LEFT_X,-1],"walk_right":[JOY_AXIS_LEFT_X,1],"walk_forward":[JOY_AXIS_LEFT_Y,-1],"walk_back":[JOY_AXIS_LEFT_Y,1],"look_left":[JOY_AXIS_RIGHT_X,-1],"look_right":[JOY_AXIS_RIGHT_X,1],"look_up":[JOY_AXIS_RIGHT_Y,-1],"look_down":[JOY_AXIS_RIGHT_Y,1]}
@@ -216,6 +221,8 @@ func _inputs() -> void:
   var key:=InputEventKey.new();key.physical_keycode=KEY_SPACE if reeling else KEY_R;InputMap.action_add_event(action,key)
 
 func _load_profile(id:String) -> void:
+ if cabin_ready and profile!=id and walker.suit_state()!=store.suit:
+  if not store.save(rows):notify(store.error)
  if editing:_edit(false)
  pictures.discard_unused(store,undo_rows,rows)
  if paused:_pause(false)
@@ -241,6 +248,7 @@ func _load_profile(id:String) -> void:
  fitting.selected_pieces.clear()
  trophies.reset()
  profile=id;rows=store.load_home(id);preferences.load_for(self);undo_rows=[];has_undo=false;moving_index=-1
+ walker.load_suit(store.suit);store.suit=walker.suit_state()
  if instruments.is_inside_tree():instruments.clear()
  flight.avionics.fresh(store.systems)
  _sync_service_deck()
@@ -328,6 +336,7 @@ func _ui() -> void:
  layer.add_child(instruments);instruments.prompts=prompts;instruments.bind(flight,walker)
  instruments.page_changed.connect(_reset_helm_input)
  instruments.operate.connect(_pilot_interact)
+ suit_hud.walker=walker;layer.add_child(suit_hud)
  layer.add_child(prompts)
  layer.add_child(station_key);station_key.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT);station_key.offset_left=14;station_key.offset_top=-50;station_key.offset_bottom=-12;station_key.focus_mode=Control.FOCUS_NONE
  station_key.add_theme_stylebox_override("normal",prompts.skin(Color("#193035dd"),8,12,5))
@@ -546,6 +555,8 @@ func _unhandled_input(event:InputEvent) -> void:
  elif event.is_action_pressed("interact"):_interact()
 
 func _process(delta:float) -> void:
+ suit_hud.visible=not (paused or transit_locked) and (walker.can_explore() or walker.resting_in_bed)
+ if suit_hud.visible:suit_hud.sync()
  station_key.visible=_on_deck()
  if station_key.visible:station_key.text=prompts.glyph("quick_ship")+"  Stations"
  instruments.tick(delta,walker.seated and not paused)
@@ -858,7 +869,7 @@ func _station() -> String:
   return ""
  if p.distance_to(Art.LIFT)<0.89 and abs(walker.position.y-studio.lift.position.y)<0.4:return "lift"
  if absf(walker.position.y-Art.LOWER_Y)<0.45:return studio.service.nearest(p)
- if walker.position.y< -0.4:return ""
+ if walker.position.y< -0.4 or walker.position.y>0.85:return ""
  if _rest_place(0.60)!=null:return "rest"
  if studio.aquarium.to_local(walker.position).distance_to(Vector3(0,0,0.95))<1.42:return "tank"
  if _near_pilot():return "pilot"
@@ -949,8 +960,8 @@ func _physics_process(delta:float) -> void:
    store.berth=flight.berth;store.systems=flight.avionics.snapshot()
    if not store.save(rows):notify(store.error)
  if outside and not riding and walker.position.y<flight.GROUND_Y-1.6:
-  walker.position=studio.exit_lift.position+Vector3.UP*0.06;walker.velocity=Vector3.ZERO
-  notify("Back at the boarding lift.")
+  walker.position=studio.exit_lift.position+Vector3.UP*0.06;walker.stop_maneuvers()
+  notify("Back at the boarding lift.");walker.damage(35)
  if not riding:return
  ride_time=minf(1,ride_time+delta/1.75)
  var height:=lerpf(lift_start,lift_end,smoothstep(0,1,ride_time))
@@ -977,6 +988,12 @@ func _outside(value:bool) -> void:
  walker.collision_mask=(flight.WALK_LAYER|Exterior.HULL_COLLISION) if value else 3
  _set_ship_view(value);lift_shutter.hide()
  walker.reset_physics_interpolation()
+
+func _rescue_character() -> void:
+ walker.stop_maneuvers()
+ walker.position=studio.exit_lift.position+Vector3.UP*0.06 if outside else Vector3(0,0.08,-0.55)
+ walker.vitals.refill();walker.reset_physics_interpolation()
+ notify("Suit recovery · back at the boarding lift" if outside else "Suit recovery · back aboard")
 
 func _ride(platform:AnimatableBody3D,stop:float) -> void:
  ride_platform=platform;lift_start=platform.position.y;lift_end=stop

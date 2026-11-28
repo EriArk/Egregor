@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name ShipLayoutStore
 extends RefCounted
+signal saving
 signal saved
 const BERTH_KEYS:=["station","orchard","prism","table","cinder-port","cinder-garden","lantern-biolab","wayfarer-house","cinder-exchange","reedwater-delta","meridian-rift","kiln-caldera","crown-isle","twin-spurs","ember-isle","glass-atoll"]
 const MAX_ITEMS=48
@@ -11,6 +12,7 @@ var error=""
 var writable=true
 var berth:=0
 var systems:Dictionary={}
+var suit:Dictionary={}
 var survey_started:=false
 var observations:Dictionary={}
 var fish:Array=[]
@@ -52,7 +54,7 @@ static func valid(rows: Variant) -> bool:
  return true
 
 func load_home(profile: String) -> Array:
- shelf_id="";trophy_key=""
+ shelf_id="";trophy_key="";suit={}
  owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};fish=[];botany={};ore={}
  if not FileAccess.file_exists(path()):return defaults()
  var f=FileAccess.open(path(),FileAccess.READ)
@@ -86,6 +88,7 @@ func load_home(profile: String) -> Array:
  if selected is String and owns_sample(selected):shelf_id=selected
  var pinned:Variant=value.get("trophy","")
  if pinned is String and pinned.length()<=129:trophy_key=pinned
+ if value.get("suit") is Dictionary:suit=value.suit
  fish=saved_fish
  berth=maxi(0,BERTH_KEYS.find(value.get("berth","station")))
  var state:Variant=value.get("flight",{})
@@ -101,7 +104,8 @@ func save(rows: Array) -> bool:
  if not writable:return false
  if not valid(rows):error="Could not save this furniture arrangement.";return false
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
- var content:=JSON.stringify({"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"shelf":shelf_id,"trophy":trophy_key},"\t")
+ saving.emit()
+ var content:=JSON.stringify({"suit":suit,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"shelf":shelf_id,"trophy":trophy_key},"\t")
  if content.to_utf8_buffer().size()>65536:error="Home storage is full.";return false
  var temp=path()+".tmp";var f=FileAccess.open(temp,FileAccess.WRITE)
  if f==null:error="Could not write your home. Your previous layout is safe.";return false

@@ -338,3 +338,18 @@ The initial preview was host-only; later handheld acceptance is recorded separat
 [Current warm handheld deployment and renderer evidence](../../docs/evidence/2026-11-14-ship-warm-devices/README.md).
 
 The second shelf beside the sleeping alcove displays game trophies. Use the interaction to cycle through earned awards and then clear the shelf. The ship restores your pinned trophy after your profile connects and verifies ownership. [SDK trophy contract](../../sdk/TROPHIES.md)
+
+### On-foot suit
+
+The suit uses the SDK character motor, vitals and avatar clips in the cabin, on islands and at stations. The on-foot display shows HP, shield, energy, mana and armor. Start → Controls → Walking shows the bindings for the active controller family.
+
+| Action | Gamepad | Keyboard |
+| --- | --- | --- |
+| Move / sprint | Left stick / L3 | WASD / Shift |
+| Jump | Right shoulder | Space |
+| Crouch / slide from a run | Hold left shoulder / press while moving | Ctrl |
+| Bullet jump | Hold left shoulder and press right shoulder | Ctrl + Space |
+| Jetpack | Hold west face button | J |
+| Restore shield with mana | D-pad up | V |
+
+A bullet jump costs 18 energy, jet thrust uses 16 per second and a shield pulse costs 10 mana for up to 25 shield. Hard landings and falling off an island damage shields first, then armored HP. Energy, shields and mana recharge on foot. The bunk restores HP and mana. Defeat returns the character to safety. Suit pools are stored with the local pilot's ship save.

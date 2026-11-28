@@ -14,7 +14,22 @@ var decode:=Thread.new()
 const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
 var look_sensitivity:=1.0
 var look_y_sign:=1.0
-var walking=true
+const Motor=preload("res://addons/avatar/character_motor.gd")
+const Vitals=preload("res://addons/avatar/character_vitals.gd")
+const LEAP_COST:=18.0
+const THRUST_RATE:=16.0
+const WARD_COST:=10.0
+var motor:=Motor.new()
+var vitals:=Vitals.new()
+signal suit_notice(message:String)
+var energy_delay:=0.0
+var shield_delay:=0.0
+var wait_for_release:=false
+var resting_in_bed:=false
+var walking:=true:
+ set(value):
+  if walking and not value and motor.body!=null:stop_maneuvers()
+  walking=value
 var require_neutral:=false
 var rest_visual:=Transform3D.IDENTITY
 var rest_pivot:=Transform3D.IDENTITY
@@ -26,7 +41,10 @@ var is_moving=false
 var motion:Node
 var skeleton:Skeleton3D
 var camera_occludes_avatar=false
-var stationary=false
+var stationary:=false:
+ set(value):
+  if not stationary and value and motor.body!=null:stop_maneuvers()
+  stationary=value
 var worn_items:Array=[]
 var seated=false
 var helm:ShipInterior
@@ -45,8 +63,12 @@ const PILOT_EYE=Vector3(0,1.14,0.0)
 
 func _ready() -> void:
  collision_layer=4;collision_mask=3;floor_snap_length=0.3
- var shape=CollisionShape3D.new();var capsule=CapsuleShape3D.new();capsule.radius=0.25;capsule.height=1.3
- shape.shape=capsule;shape.position.y=0.65;add_child(shape)
+ # The hull, lift and furnishings were built for the ship avatar's capsule.
+ motor.standing_height=1.3;motor.crouch_height=0.85;motor.radius=0.25
+ motor.run_speed=2.7;motor.sprint_speed=4.3;motor.run_threshold=2.2
+ motor.bullet_speed=6.4;motor.bullet_lift=5.4;motor.jump_speed=4.4;motor.slide_speed=4.8
+ add_child(motor);motor.bind(self)
+ vitals.configure(100,25,50,100,40)
  pivot=Node3D.new();pivot.position.y=1.25;add_child(pivot)
  arm=SpringArm3D.new();arm.spring_length=2.1;arm.margin=0.2;arm.collision_mask=3
  var probe=SphereShape3D.new();probe.radius=0.14;arm.shape=probe;arm.add_excluded_object(get_rid());pivot.add_child(arm)
@@ -155,6 +177,7 @@ func attend(world_target: Variant) -> void:
 func sit() -> void:
  if seated:return
  standing_position=position;standing_yaw=yaw;standing_pitch=pitch
+ stop_maneuvers()
  seated=true;velocity=Vector3.ZERO;position=PILOT_ORIGIN;yaw=0;pitch=-0.055
  collision_layer=0;collision_mask=0
  pilot_pivot.rotation=Vector3(pitch,yaw,0);pilot_camera.current=true
@@ -174,6 +197,7 @@ func stand(at:Vector3) -> void:
  if is_instance_valid(visual):visual.show()
 
 func rest_at(anchor:Node3D) -> void:
+ resting_in_bed=anchor.get_meta("rest")=="bed"
  stationary=true;velocity=Vector3.ZERO;attend(null)
  rest_visual=visual.transform;rest_pivot=pivot.transform
  var kind:String=anchor.get_meta("rest")
@@ -201,7 +225,7 @@ func rest_at(anchor:Node3D) -> void:
  reset_physics_interpolation()
 
 func finish_rest() -> void:
- stationary=false;require_neutral=true;pivot.transform=rest_pivot;visual.transform=rest_visual
+ resting_in_bed=false;stationary=false;require_neutral=true;pivot.transform=rest_pivot;visual.transform=rest_visual
  if is_instance_valid(skeleton):
   skeleton.reset_bone_poses()
   if motion:motion.current="";motion.advance(0,0,false)
@@ -276,6 +300,7 @@ func update_camera_distance(distance:float) -> void:
  arm.spring_length=0.18 if decor_look else chase_distance
 
 func decoration_view(active:bool) -> void:
+ if active:stop_maneuvers()
  decor_look=active
  update_camera_distance(chase_distance)
  if not active:pitch=clampf(pitch,-0.75,0.45)
@@ -288,7 +313,44 @@ func _unhandled_input(event:InputEvent) -> void:
  if walking and not stationary and event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
   yaw-=event.relative.x*0.003*look_sensitivity;pitch=look_pitch(pitch-event.relative.y*0.0025*look_sensitivity*look_y_sign)
 
+func stop_maneuvers() -> void:
+ motor.reset()
+ wait_for_release=true
+
+func can_explore() -> bool:
+ return walking and not (stationary or seated or decor_look)
+
+func suit_state() -> Dictionary:
+ return {"health":vitals.health,"shield":vitals.shield,"energy":vitals.energy,"mana":vitals.mana}
+
+func load_suit(data:Dictionary) -> void:
+ stop_maneuvers()
+ energy_delay=0;shield_delay=0
+ vitals.refill()
+ for pool in ["health","shield","energy","mana"]:
+  var value:Variant=data.get(pool)
+  if (value is float or value is int) and is_finite(float(value)):
+   vitals.set(pool,clampf(value,1 if pool=="health" else 0,vitals.get("max_"+pool)))
+ vitals.changed.emit()
+
+func damage(amount:float) -> void:
+ shield_delay=6.0
+ vitals.take_damage(amount)
+
+func recharge_shield() -> void:
+ if vitals.shield>=vitals.max_shield:
+  suit_notice.emit("Shield full");return
+ if not vitals.try_spend(&"mana",WARD_COST):
+  suit_notice.emit("Shield pulse needs 10 mana");return
+ vitals.restore(&"shield",25)
+ suit_notice.emit("Shield pulse")
+
+func _notification(what:int) -> void:
+ if what==NOTIFICATION_PAUSED:wait_for_release=true
+
 func _physics_process(delta:float) -> void:
+ if resting_in_bed:
+  vitals.restore(&"health",12*delta);vitals.restore(&"mana",8*delta)
  if stationary:
   velocity=Vector3.ZERO;is_moving=false;return
  var direction=Vector3.ZERO
@@ -305,19 +367,42 @@ func _physics_process(delta:float) -> void:
   pilot_pivot.rotation=Vector3(pitch,yaw,0);velocity=Vector3.ZERO;is_moving=false
   return
  pivot.rotation=Vector3(pitch,yaw,0)
- var speed=4.3 if Input.is_action_pressed("walk_run") else 2.7
- velocity.x=move_toward(velocity.x,direction.x*speed,delta*14)
- velocity.z=move_toward(velocity.z,direction.z*speed,delta*14)
- if not is_on_floor():velocity.y-=14*delta
- else:velocity.y=0
- var before=position
- move_and_slide()
- var travel=Vector2(position.x-before.x,position.z-before.z).length()/max(delta,0.00001)
- is_moving=travel>0.1
- if is_moving and is_instance_valid(visual):visual.rotation.y=lerp_angle(visual.rotation.y,atan2(velocity.x,velocity.z),min(delta*12,1.0))
- _locomotion(delta,travel)
+ var exploring:=can_explore() and not require_neutral
+ var jet:=Input.is_action_pressed("suit_jet")
+ var crouch:=Input.is_action_pressed("suit_crouch")
+ var jump:=Input.is_action_just_pressed("suit_jump")
+ if not exploring:
+  wait_for_release=true
+ elif wait_for_release and not (jet or crouch or Input.is_action_pressed("suit_jump") or Input.is_action_pressed("suit_ward")):
+  wait_for_release=false
+ var active:=exploring and not wait_for_release and vitals.health>0
+ var request:StringName=&""
+ if active:
+  if jump and crouch:
+   if vitals.energy>=LEAP_COST:
+    request=&"bullet_jump"
+    if direction.is_zero_approx():direction=Vector3(sin(visual.rotation.y),0,cos(visual.rotation.y))
+   else:suit_notice.emit("Bullet jump needs 18 energy")
+  elif Input.is_action_just_pressed("suit_crouch"):request=&"slide"
+  elif jet and vitals.energy>=THRUST_RATE*delta:request=&"jetpack"
+  if Input.is_action_just_pressed("suit_ward"):recharge_shield()
+ var impact:float=-velocity.y
+ motor.step(delta,direction,Input.is_action_pressed("walk_run"),active and crouch,active and jump and not crouch,
+     walking and (not require_neutral) and vitals.health>0,false,request)
+ if motor.started_mobility==&"bullet_jump":
+  vitals.try_spend(&"energy",LEAP_COST);energy_delay=1.5
+ elif request==&"jetpack" and motor.gait=="jetpack":
+  vitals.try_spend(&"energy",THRUST_RATE*delta);energy_delay=1.5
+ if active:
+  energy_delay=maxf(0,energy_delay-delta);shield_delay=maxf(0,shield_delay-delta)
+  if energy_delay==0 and not jet:vitals.restore(&"energy",10*delta)
+  if shield_delay==0:vitals.restore(&"shield",5*delta)
+  vitals.restore(&"mana",1.5*delta)
+ if motor.landed and impact>10 and exploring:damage((impact-10)*8)
+ is_moving=motor.actual_speed>0.1
+ if is_moving and is_instance_valid(visual):visual.rotation.y=lerp_angle(visual.rotation.y,atan2(velocity.x,velocity.z),minf(delta*12,1.0))
+ _locomotion(delta,motor.actual_speed)
 
 func _locomotion(delta:float,travel:float) -> void:
- # One SDK animator owns idle/walk/run; cadence follows travel after collisions.
  if is_instance_valid(motion):
-  motion.advance(delta,travel,walking,false,is_on_floor(),"run" if travel>3.2 else "walk")
+  motion.advance(delta,travel,walking,motor.crouched,is_on_floor(),motor.gait)

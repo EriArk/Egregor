@@ -21,6 +21,8 @@ extends Node
 @export var bullet_lift := 7.2
 @export var jet_acceleration := 15.0
 @export var jet_climb_speed := 4.5
+## An edge accepted this tick, for one-shot costs and effects.
+var started_mobility: StringName
 var _mobility: StringName
 var _remaining := 0.0
 var _heading := Vector3.ZERO
@@ -59,11 +61,13 @@ func can_stand() -> bool:
 	return body.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 
 func reset() -> void:
+	started_mobility = &""
 	_mobility = &""
 	_remaining = 0.0
 	body.velocity=Vector3.ZERO;actual_speed=0.0;gait="idle";coyote=0.0;jump_buffer=0.0
 
 func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch := false, jump_pressed := false, enabled := true, wants_walk := false, mobility: StringName = &"") -> void:
+	started_mobility = &""
 	if not is_instance_valid(body) or delta<=0:return
 	var on_floor := body.is_on_floor()
 	landed=false
@@ -73,11 +77,13 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 		jump_buffer=0.0
 		_mobility = &""
 	elif mobility == &"bullet_jump" and on_floor and not direction.is_zero_approx() and (not crouched or can_stand()):
+		started_mobility = &"bullet_jump"
 		_mobility = &"bullet_jump"
 		_remaining = 0.64
 		_heading = direction.normalized()
 		body.velocity.y = bullet_lift
 	elif mobility == &"slide" and on_floor and actual_speed > walk_speed:
+		started_mobility = &"slide"
 		_mobility = &"slide"
 		_remaining = slide_duration
 		_heading = Vector3(body.velocity.x, 0, body.velocity.z).normalized()
