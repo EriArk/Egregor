@@ -146,6 +146,7 @@ func _ready() -> void:
   computer.refresh())
  avatar_client.workshop_changed.connect(fabricator.refresh)
  avatar_client.workshop_changed.connect(dye.refresh)
+ avatar_client.workshop_changed.connect(func():studio.sync_dye_block(avatar_client.inventory))
  fitting.changed.connect(dye.paint_preview)
  avatar_client.appearance_changed.connect(_appearance)
  avatar_client.unavailable.connect(_identity_lost)

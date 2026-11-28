@@ -80,6 +80,7 @@ class OreBatch(FieldBatch):
 
 
 class Activate(Operation):
+    player_id: Id | None = None
     color: str = Field(max_length=32)
 
 
@@ -120,7 +121,7 @@ def mutate(request, name, body, apply):
         player = api.account(conn, bearer(request)).player_id
         workshop.lock_account(conn, player)
 
-        if getattr(body, 'player_id', str(player)) != str(player):
+        if getattr(body, 'player_id', None) not in (None, str(player)):
             raise AuthError('identity_changed', 409)
         payload = body.model_dump(mode='json', exclude={'operation_id'}, exclude_none=True)
         if payload.get('extra_case') is False:

@@ -19,6 +19,8 @@ var display_sku:=""
 var aquarium: Node3D
 var water:=ShaderMaterial.new()
 var fish: Array[Node3D] = []
+const DYE_SLOTS = ["sea-glass","rose-gold","aurora","oxide","saffron","moonstone"]
+var dye_inserts:Dictionary={}
 var booth: Node3D
 const EXIT_CENTER:=Vector2(0.56,1.14)
 const EXIT_RADIUS:=0.73
@@ -94,7 +96,24 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  ring(booth,Vector3(0,2.052,0),0.775,0.012,MINT,true)
  for x in [-0.37,0.37]:
   art.beam(booth,Vector3(x,0,-0.67),Vector3(x,2.08,-0.67),0.035,Art.TRIM)
+ # Cartridge magazine on the outer rail, clear of the curtain and entrance.
+ art.box(booth,Vector3(0.84,0.61,0.03),Vector3(0.31,1.10,0.24),Art.ENAMEL)
+ art.bezel(booth,Vector3(0.84,0.88,0.161),Vector2(0.29,0.47),0.045,0.012,Art.COPPER)
+ for i in DYE_SLOTS.size():
+  var socket:=dye_socket_position(i)
+  art.faceplate(booth,socket,Vector2(0.087,0.10),0.018,INK)
  lower_deck()
+
+func dye_socket_position(index:int) -> Vector3:
+ return Vector3(0.84+(index%2-0.5)*0.12,1.02-floori(index/2.0)*0.14,0.167)
+
+func sync_dye_block(inventory:Dictionary) -> void:
+ for key in dye_inserts:
+  var insert:MeshInstance3D=dye_inserts[key]
+  insert.visible=key in inventory.get("dye_block",[])
+  if insert.visible:
+   var spec:Dictionary=inventory.get("colors",{}).get(key,{})
+   insert.material_override=art.material(Color.from_string(spec.get("hex",""),MINT),true)
 
 func build_refinery() -> void:
  var unit:=module(REFINERY_POS,0.45)
@@ -390,6 +409,9 @@ func build_moving(dock:Node3D) -> void:
  art.cylinder(toolhead,Vector3(0,1.36,0.01),0.022,0.12,Art.BRASS,0.065)
  var probe=art.cylinder(toolhead,Vector3(0,1.13,0.01),0.006,0.30,MINT)
  probe.name="ScanBeam";probe.material_override=art.material(MINT,true);probe.hide()
+ for i in DYE_SLOTS.size():
+  var insert:=art.box(booth,dye_socket_position(i)+Vector3(0,0,0.024),Vector3(0.068,0.085,0.05),CERAMIC)
+  insert.hide();dye_inserts[DYE_SLOTS[i]]=insert
  drape=ShaderMaterial.new();drape.shader=preload("res://shaders/drape.gdshader")
  for side in [-1,1]:
   var surface:=PlaneMesh.new();surface.size=Vector2.ONE;surface.subdivide_width=63;surface.subdivide_depth=1

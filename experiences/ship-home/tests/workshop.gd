@@ -27,12 +27,12 @@ func run() -> void:
  for style in fab.REQUIREMENTS:
   recipes[style]={}
   for i in 4:recipes[style][Garment.SLOTS[i].to_lower()]=fab.REQUIREMENTS[style][i]
- var data={"revision":"7","colors":colors,"recipes":recipes,"palette":["sea-glass"],"stock":[{"kind":"blueprint","sku":"traveller","units":1},{"kind":"material","sku":"Cotton","units":6},{"kind":"material","sku":"Aluminium","units":1},{"kind":"pigment","sku":"rose-gold","units":1}]}
+ var data={"player_id":"2757c070-6563-4e19-a30c-f75fdbda0705","dye_block":[],"revision":"7","colors":colors,"recipes":recipes,"palette":["sea-glass"],"stock":[{"kind":"blueprint","sku":"traveller","units":1},{"kind":"material","sku":"Cotton","units":6},{"kind":"material","sku":"Aluminium","units":1},{"kind":"pigment","sku":"rose-gold","units":1}]}
  var item={"id":"9bdb9bc5-5ad0-435b-97ee-c178f849adfc","sku":"traveller.top","colors":{"trim":"sea-glass"}}
  data["print_hours"]={"traveller":{"top":6,"bottom":2,"boots":4,"hat":2}}
  data["prints"]={}
  var receive=func(payload):
-  client._packet({"id":str(client.serial),"result":payload})
+  client._packet({"id":str(client.serial),"result":payload.duplicate(true)})
  home.walker.position=Vector3(-2.55,0.1,2.45);press(JOY_BUTTON_B)
  receive.call(data);receive.call({"items":[item],"next":null})
  check(fab.amounts[0].text=="6 / 6" and not fab.print_button.disabled,"Actual stock enables print")
@@ -77,13 +77,33 @@ func run() -> void:
  press(JOY_BUTTON_DPAD_UP)
  check(home.dye.color_index==2,"Up returns to the same swatch column")
  press(JOY_BUTTON_B)
- check(["interact",home.dye.buttons[3].text] in home.dye.action_hints(),"Locked swatch offers cartridge activation")
+ check(["interact","Insert cartridge"] in home.dye.action_hints(),"Swatch offers insertion")
+ press(JOY_BUTTON_A)
+ check(item.colors==owned and client.last_action=="collect","Back discards preview without spending")
+ home.dye.open();receive.call(data);receive.call({"items":[item],"next":null})
+ press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_DPAD_DOWN)
+ press(JOY_BUTTON_DPAD_RIGHT);press(JOY_BUTTON_DPAD_RIGHT);press(JOY_BUTTON_B);press(JOY_BUTTON_B)
+ var load_order:Dictionary=client.pending_order(data.player_id)
+ check(client.last_action=="load_dye" and load_order.args.color=="rose-gold","Explicit insertion journals the cartridge")
+ data.palette.append("rose-gold");data.dye_block=["rose-gold"];data.stock.back().units=0
+ client.disconnect_host();client.supported=true;client.timed_prints=true
+ home.dye.close();home.dye.open();receive.call(data)
+ check(client.pending_order(data.player_id)==load_order and client.pending[str(client.serial)].order==load_order,"Lost insertion reply retries the original operation")
+ receive.call({"player_id":data.player_id,"item_id":item.id});receive.call(data);receive.call({"items":[item],"next":null})
+ press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_DPAD_DOWN)
+ press(JOY_BUTTON_DPAD_RIGHT);press(JOY_BUTTON_DPAD_RIGHT);press(JOY_BUTTON_B)
+ check(home.studio.dye_inserts["rose-gold"].visible and ["interact","Apply · 1 loaded cartridge"] in home.dye.action_hints(),"Loaded block enables paint")
+ var loaded_capture:=OS.get_environment("SHIP_DYE_LOADED_CAPTURE")
+ if not loaded_capture.is_empty() and DisplayServer.get_name()!="headless":
+  for i in 70:await physics_frame
+  await RenderingServer.frame_post_draw
+  check(root.get_texture().get_image().save_png(loaded_capture)==OK,"Write loaded cartridge preview")
  press(JOY_BUTTON_B)
- check(client.last_action=="activate","Locked colour consumes a cartridge only on confirmation")
- receive.call({});data.palette.append("rose-gold");receive.call(data);receive.call({"items":[item],"next":null})
- check(["interact","Apply finish"] in home.dye.action_hints(),"Owned colour offers application")
- press(JOY_BUTTON_B);check(client.last_action=="paint","Unlocked colour applies separately")
- receive.call({});receive.call(data);receive.call({"items":[item],"next":null})
+ check(client.last_action=="apply_dye","Explicit apply spends a loaded charge")
+ var paint_order:Dictionary=client.pending_order(data.player_id)
+ item.colors[paint_order.args.channel]="rose-gold";data.dye_block=[]
+ receive.call({"player_id":data.player_id,"item_id":item.id});receive.call(data);receive.call({"items":[item],"next":null})
+ check(client.pending_order(data.player_id).is_empty() and not home.studio.dye_inserts["rose-gold"].visible and home.dye.buttons[3].disabled,"Spent cartridge clears socket and duplicate application")
  press(JOY_BUTTON_DPAD_UP);press(JOY_BUTTON_DPAD_RIGHT)
  var pearl:=false
  for i in piece.mesh.get_surface_count():

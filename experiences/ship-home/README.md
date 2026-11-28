@@ -27,7 +27,7 @@ Walk past the landing circle on Echo Orchard, Table Isle or Cinder Garden. Press
 | Table Isle | Tideflower | Sea glass, satin |
 | Cinder Garden | Starbloom | Aurora violet, iridescent |
 
-At the ship's **Refinery**, switch to **Plants** with the shoulder buttons. Choose **Store sample** to place the harvest in Profile Inventory. The sample can be sold at the Bazaar or used to start a one-hour extraction. The timer keeps running after exit. **Collect cartridge** adds a tradable pigment cartridge to Profile Inventory. Activate it in the fitting station to permanently unlock its colour. The server recognises a harvest by account, garden and UTC day, so retrying a transfer after a lost reply recovers the original inventory item. The field sample stays on the ship until the service confirms it.
+At the ship's **Refinery**, switch to **Plants** with the shoulder buttons. Choose **Store sample** to place the harvest in Profile Inventory. The sample can be sold at the Bazaar or used to start a one-hour extraction. The timer keeps running after exit. **Collect cartridge** adds a tradable pigment cartridge to Profile Inventory. Insert it in the fitting station to unlock its colour and load one application. The server recognises a harvest by account, garden and UTC day, so retrying a transfer after a lost reply recovers the original inventory item. The field sample stays on the ship until the service confirms it.
 
 ### Field specimens aboard
 
@@ -117,8 +117,11 @@ discards the preview. Saved looks require a shell with the Ship Looks capability
 
 **A** on a THREAD collection opens its printed pieces. **Y** also opens the colour
 studio. Choose a piece and an authored material channel, then move through the swatch
-grid to preview the finish. A check mark identifies an unlocked colour. Activate a
-cartridge once to add a permanent colour, then apply it to an owned piece. **B**
+grid to preview the finish. A check mark identifies an unlocked colour. Select **Insert cartridge** to move one matching cartridge from inventory into the
+block and remember its shade. A filled dot marks a loaded socket. The charge
+stays there when you leave. **Apply** spends it on the selected garment channel.
+A subsequent recolour needs another cartridge, even for a remembered shade.
+Previewing, cancelling and restoring the original finish are free. **B**
 returns to the outfit you were browsing. The inventory and marketplace retain
 each item's own finish. [Fitting station screenshots](../../docs/evidence/2026-11-20-ship-workshop/README.md#примерочная).
 

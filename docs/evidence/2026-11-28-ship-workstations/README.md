@@ -25,3 +25,13 @@ The later build adds **Full set** alongside the four individual garment parts. T
 - The deployed API and worker include the workshop changes and the shared wardrobe validation required to equip manufactured items. Readiness and the workshop authentication check passed. The acceptance run used isolated stock and did not place a purchase or print on either owner's live profile.
 
 The remaining fitting station, aquarium, decoration and flight interface criteria are tracked in [issue 276](https://github.com/EriArk/OctoFox-OS/issues/276). Shared wardrobe and Bazaar acceptance are tracked in [issue 271](https://github.com/EriArk/OctoFox-OS/issues/271).
+
+## Fitting station cartridge block
+
+Each shade has a physical socket on the fitting platform. Inserting a matching inventory cartridge fills its socket and records the shade in the player's permanent palette. A loaded socket survives leaving the booth. Painting one channel on one owned garment empties that socket. Preview, cancel, reapplying the same finish and restoring the factory finish use no pigment. Previously unlocked colours and existing garment finishes survive the migration. Previously unlocked shades start with empty sockets.
+
+![Odin 2 showing Rose gold loaded, no spare cartridges and the preview before application](odin-dye-block.jpg)
+
+The new Ship Home build was installed on Odin 2 and Flip 2. On Odin, a scripted joypad walkthrough with the SDK avatar, Vulkan mobile renderer and isolated inventory checked the metallic preview, cancellation, replay of a lost insertion reply, the visible loaded cartridge, application and the empty socket. The screenshot is from that walkthrough. No personal cartridges were used.
+
+The PostgreSQL and HTTP suite passed 55 workshop, botanical pigment, profile and foundation tests in isolation. It covered concurrent duplicate loading and painting, ownership, an empty socket, a free repeat of the current finish and reloading an already discovered shade. For the server rollout, the first readiness check returned 503 because the CLI imported an older installed package. The service now loads its updated backend; readiness, the authenticated route's 401 for anonymous input and a read-only workshop snapshot passed.

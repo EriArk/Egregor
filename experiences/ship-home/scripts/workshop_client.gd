@@ -182,7 +182,7 @@ func commit(action:String, args:Dictionary, feedback:String="") -> void:
  var hex:=bytes.hex_encode()
  args["operation_id"]="%s-%s-%s-%s-%s"%[hex.substr(0,8),hex.substr(8,4),hex.substr(12,4),hex.substr(16,4),hex.substr(20)]
  args["revision"]=inventory.revision
- if feedback in ["print_set","collect_all"]:
+ if feedback in ["print_set","collect_all","load_dye","apply_dye"]:
   var order={"action":action,"feedback":feedback,"args":args.duplicate(true)}
   if not remember_order(order):
    notice="Could not save the order. Try again.";workshop_changed.emit();return
@@ -293,7 +293,8 @@ func _packet(packet:Dictionary) -> void:
   var reply:Dictionary=packet.get("result",{})
   var key:="job_id" if order.action=="print" else "item_id"
   var confirmed:bool=reply.get("player_id")==order.args.player_id and not str(reply.get(key,"")).is_empty()
-  if confirmed or problem in ["inventory_changed","recipe_changed","blueprint_required","insufficient_cartridges","review_print_duration","no_ready_orders","operation_payload_conflict"]:
+  if confirmed and order.action=="paint":confirmed=reply.get("item_id")==order.args.item
+  if confirmed or problem in ["inventory_changed","recipe_changed","blueprint_required","insufficient_cartridges","review_print_duration","no_ready_orders","pigment_required","cartridge_already_loaded","load_pigment_cartridge","garment_unavailable","unknown_color_channel","operation_payload_conflict"]:
    DirAccess.remove_absolute(receipt_path(str(order.args.player_id)))
   elif not packet.has("error"):
    packet={"id":packet.id,"error":{"code":"order_not_confirmed"}}
@@ -328,6 +329,6 @@ func _packet(packet:Dictionary) -> void:
    if str(data.get("item_id","")).length()!=36:
     busy=false;notice="Could not confirm transfer. Your sample has been kept.";workshop_changed.emit();return
    sample_stored.emit(sample[0],sample[1],sample[2])
-  notice={"print_set":"Set started · 4 parts printing","collect_all":"Ready items added to inventory","buy":"Order added to inventory","install":"Module installed","print_case":"Cartridge print started","refine":"Ore refining started","collect_material":"Material cartridge added to inventory","store_sample":"Field sample added to inventory","extract":"Pigment extraction started","collect_pigment":"Cartridge added to inventory","print":"Print started","collect":"Part added to inventory","paint":"Finish saved","activate":"Colour added to your palette"}.get(last_action,"Saved")
+  notice={"load_dye":"Cartridge inserted","apply_dye":"Finish saved","print_set":"Set started · 4 parts printing","collect_all":"Ready items added to inventory","buy":"Order added to inventory","install":"Module installed","print_case":"Cartridge print started","refine":"Ore refining started","collect_material":"Material cartridge added to inventory","store_sample":"Field sample added to inventory","extract":"Pigment extraction started","collect_pigment":"Cartridge added to inventory","print":"Print started","collect":"Part added to inventory","paint":"Finish saved","activate":"Colour added to your palette"}.get(last_action,"Saved")
   _request("workshop.get")
  workshop_changed.emit()

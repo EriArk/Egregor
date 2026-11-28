@@ -72,13 +72,30 @@ def test_workshop_loop_through_http(account, postgres):
         assert submit('collect', operation(job=job)).json()['item_id'] == item
         assert submit('print', operation(style='traveller', part='top', hours=6)).json()['code'] == 'insufficient_cartridges'
         locked = operation(item=item, channel='primary', color='sea-glass')
-        assert submit('paint', locked).json()['code'] == 'color_locked'
+        assert submit('paint', locked).json()['code'] == 'load_pigment_cartridge'
         unlock = operation(color='sea-glass')
         assert submit('activate', unlock).status_code == 200
         assert submit('activate', unlock).status_code == 200
         assert submit('paint', locked).json()['code'] == 'inventory_changed'
-        for channel in ('primary', 'trim'):
-            assert submit('paint', operation(item=item, channel=channel, color='sea-glass')).status_code == 200
+        assert get()['dye_block'] == ['sea-glass']
+        assert submit('paint', operation(player_id=str(stranger['player_id']), item=item, channel='primary',
+                                        color='sea-glass')).json()['code'] == 'identity_changed'
+        dye = operation(player_id=str(player), item=item, channel='primary', color='sea-glass')
+        with ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(lambda _: submit('paint', dye), range(2)))
+        assert all(r.status_code == 200 and r.json()['item_id'] == item for r in replies)
+        assert get()['dye_block'] == []
+        assert submit('paint', operation(item=item, channel='trim', color='sea-glass')).json()['code'] == 'load_pigment_cartridge'
+        assert submit('activate', operation(color='sea-glass')).json()['code'] == 'pigment_required'
+        with account.db.transaction() as conn:
+            workshop.write(conn, player, 'pigment', {'sku': 'sea-glass'})
+        load = operation(color='sea-glass', player_id=str(player))
+        with ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(lambda _: submit('activate', load), range(2)))
+        assert all(r.status_code == 200 for r in replies) and replies[0].json() == replies[1].json()
+        assert submit('paint', operation(item=item, channel='primary', color='sea-glass')).status_code == 200
+        assert get()['dye_block'] == ['sea-glass']  # No-op keeps the newly loaded cartridge.
+        assert submit('paint', operation(item=item, channel='trim', color='sea-glass')).status_code == 200
         assert get()['palette'] == ['sea-glass']
         piece = client.get(path + '/garments', headers=auth).json()['items'][0]
         assert piece['colors'] == {'primary': 'sea-glass', 'trim': 'sea-glass'}

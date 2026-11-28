@@ -120,6 +120,7 @@ def grant_runtime(database_url, role):
                 sql_builder.SQL(privileges), sql_builder.Identifier(table), sql_builder.Identifier(role)))
         conn.execute(sql_builder.SQL('REVOKE INSERT ON trainer_backend.bazaars FROM {}').format(sql_builder.Identifier(role)))
         conn.execute(sql_builder.SQL('GRANT INSERT(id,owner_id,name,description,listed,access,cover,badge) ON trainer_backend.bazaars TO {}').format(sql_builder.Identifier(role)))
+        conn.execute(sql_builder.SQL('GRANT UPDATE(loaded) ON trainer_backend.workshop_palette TO {}').format(sql_builder.Identifier(role)))
         conn.execute(sql_builder.SQL('GRANT UPDATE(player_id,state) ON trainer_backend.loot_items TO {}').format(sql_builder.Identifier(role)))
         conn.execute(sql_builder.SQL('GRANT UPDATE(weekly_price,revision) ON trainer_backend.bazaar_places TO {}').format(sql_builder.Identifier(role)))
         conn.execute(sql_builder.SQL('GRANT UPDATE(name,description,listed,access,cover,badge,revision,updated_at) ON trainer_backend.bazaars TO {}').format(sql_builder.Identifier(role)))

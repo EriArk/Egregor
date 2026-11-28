@@ -42,6 +42,7 @@ func enter() -> void:
  walker.visual.show();camera.current=true
  if is_instance_valid(walker.skeleton):walker.skeleton.reset_bone_poses()
  if is_instance_valid(workshop):
+  workshop.retry_on_open=true
   workshop.look_notice=""
   workshop.refresh_workshop();workshop.refresh_looks()
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE

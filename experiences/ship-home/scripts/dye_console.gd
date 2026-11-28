@@ -46,6 +46,7 @@ func open() -> void:
  entry_id=fitting.selected_id;open_next_page=false;restore_item=""
  scope=Garment.STYLES[entry_index-1] if entry_index>0 and entry_index<=Garment.STYLES.size() else ""
  garment_index=0;channel_index=0;color_index=0;cursor=0;chosen_id="";choice_key=""
+ workshop.retry_on_open=true
  show();refresh();workshop.refresh_workshop()
 
 func close() -> void:
@@ -87,7 +88,7 @@ func show_swatches(palette:Dictionary) -> void:
   skin.border_color=Color("#ffe39d") if i==color_index and cursor==2 else (Color.WHITE if i==color_index else Color("#77918c"))
   for state in ["normal","hover","pressed"]:b.add_theme_stylebox_override(state,skin)
   b.tooltip_text=spec.get("name","Original finish")
-  b.text="↺" if i==0 else ("✓" if key in workshop.inventory.get("palette",[]) else "")
+  b.text="↺" if i==0 else ("●" if key in workshop.inventory.get("dye_block",[]) else ("✓" if key in workshop.inventory.get("palette",[]) else ""))
   b.add_theme_color_override("font_color",Color("#183537") if skin.bg_color.get_luminance()>0.36 else Color.WHITE)
 
 func paint_preview() -> void:
@@ -141,13 +142,22 @@ func refresh() -> void:
  buttons[1].text="‹  "+(str(channel_names[channel_index]).capitalize() if not channel_names.is_empty() else "Channel")+"  ›"
  color_title.text=str(spec.get("name","Original finish"))
  show_swatches(palette)
- var unlocked:bool=key=="original" or key in workshop.inventory.get("palette",[])
+ var known:bool=key in workshop.inventory.get("palette",[])
+ var loaded:bool=key in workshop.inventory.get("dye_block",[])
  var held:int=workshop.units("pigment",key)
- buttons[3].text="Apply finish" if unlocked else "Unlock colour · 1 cartridge"
- buttons[3].disabled=workshop.busy or workshop.inventory.is_empty() or (str(item.id).is_empty() if unlocked else held<1)
+ var original:=key=="original"
+ var same:bool=not item.is_empty() and item.colors.get(channel_names[channel_index],"original")==key
+ buttons[3].text="Restore original finish" if original else ("Apply · 1 loaded cartridge" if loaded else "Insert cartridge")
+ buttons[3].disabled=workshop.busy or item.is_empty() or same or not workshop.inventory.has("dye_block") or (not original and not loaded and held<1)
  buttons[4].text="Close"
  for i in [0,1,3,4]:buttons[i].modulate=Color("#ffe39d") if i==cursor else Color.WHITE
- note.text=("Original finish" if key=="original" else str(spec.finish).capitalize()+(" · In your palette" if unlocked else " · %d cartridges"%held))
+ if original:note.text="Factory finish · No cartridge needed"
+ else:
+  color_title.text+="  ·  "+str(spec.finish).capitalize()
+  note.text="Cartridge block: %s    Inventory: %d"%["loaded" if loaded else "empty",held]
+  note.text+="\n"+("Colour saved in palette" if known else "Inserting a cartridge unlocks this colour")
+ if same:note.text+=" · Already applied"
+ if not workshop.inventory.is_empty() and not workshop.inventory.has("dye_block"):note.text="Colour changes require an updated workshop service."
  if workshop.busy:note.text="Updating inventory…"
  elif not workshop.notice.is_empty():note.text+="\n"+workshop.notice
  elif workshop.inventory.is_empty():note.text="Connect your account to use the colour studio."
@@ -188,10 +198,11 @@ func choose(row:int) -> void:
  elif not buttons[3].disabled:
   restore_item=garment().id
   var key:String=colors[color_index]
-  if key!="original" and key not in workshop.inventory.get("palette",[]):
-   workshop.commit("activate",{"color":key})
+  var owner:String=workshop.inventory.player_id
+  if key!="original" and key not in workshop.inventory.dye_block:
+   workshop.commit("activate",{"player_id":owner,"color":key},"load_dye")
   else:
-   workshop.commit("paint",{"item":garment().id,"color":key,"channel":channel_names[channel_index]})
+   workshop.commit("paint",{"player_id":owner,"item":garment().id,"color":key,"channel":channel_names[channel_index]},"apply_dye")
 
 func vertical(amount:int) -> void:
  if cursor==2:

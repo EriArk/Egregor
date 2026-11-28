@@ -76,7 +76,7 @@ def write(conn, player, kind, payload, item=None):
         facts.append({'label': 'Units', 'value': str(payload['units'])})
     if kind == 'pigment':
         facts.append({'label': 'Finish', 'value': COLORS[sku][2].title()})
-        facts.append({'label': 'Use', 'value': 'Unlock permanently in the fitting station'})
+        facts.append({'label': 'Use', 'value': 'Load in the fitting station · one colour channel per cartridge'})
     for channel, color in payload.get('colors', {}).items():
         facts.append({'label': channel.title(), 'value': COLORS[color][0] + ' · ' + COLORS[color][2].title()})
     card = {'title': item_title(kind, sku), 'game': 'OctoFox Ship', 'subtitle': kind.title(),
@@ -121,7 +121,7 @@ def snapshot(conn, player):
     # Group in SQL: a large inventory still yields one small row per catalogue entry.
     counts = conn.execute("SELECT kind,payload->>'sku' sku,sum(coalesce((payload->>'units')::int,1)) units "
                           + STOCK + ' GROUP BY 1,2 ORDER BY 1,2', (player,)).fetchall()
-    palette = conn.execute('SELECT color FROM trainer_backend.workshop_palette WHERE player_id=%s ORDER BY color', (player,)).fetchall()
+    palette = conn.execute('SELECT color,loaded FROM trainer_backend.workshop_palette WHERE player_id=%s ORDER BY color', (player,)).fetchall()
     orders = conn.execute("""WITH jobs AS (
             SELECT sku,id,ready_at, ready_at<=statement_timestamp() AS ready,
                    CASE WHEN sku LIKE 'pigment.%%' OR (sku LIKE 'material.%%' AND sku<>'material.Empty')
@@ -154,7 +154,7 @@ def snapshot(conn, player):
             'prints': prints, 'queue': queue,
             'sets': {style: {'costs': set_costs(style), 'hours': max(PRINT_HOURS[style])} for style in RECIPES},
             'player_id': player, 'stock': [{**r, 'units': int(r['units'])} for r in counts],
-            'palette': [r['color'] for r in palette],
+            'palette': [r['color'] for r in palette], 'dye_block': [r['color'] for r in palette if r['loaded']],
             'colors': {key: {'name': name, 'hex': rgb, 'finish': finish} for key, (name, rgb, finish) in COLORS.items()},
             'recipes': {style: {part: costs for part, (_, costs) in zip(PARTS, pieces)} for style, pieces in RECIPES.items()}}
 
@@ -324,10 +324,11 @@ def collect_ready(conn, player, through):
 def activate(conn, player, color):
     if color not in COLORS:
         raise AuthError('unknown_color', 422)
-    added = conn.execute('INSERT INTO trainer_backend.workshop_palette VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING color',
-                         (player, color)).fetchone()
-    if not added:
-        raise AuthError('color_already_unlocked', 409)
+    loaded = conn.execute("""INSERT INTO trainer_backend.workshop_palette AS palette(player_id,color,loaded)
+        VALUES(%s,%s,true) ON CONFLICT(player_id,color) DO UPDATE SET loaded=true
+        WHERE NOT palette.loaded RETURNING color""", (player, color)).fetchone()
+    if not loaded:
+        raise AuthError('cartridge_already_loaded', 409)
     lot = stored(conn, player, 'pigment', color)
     if not lot:
         raise AuthError('pigment_required', 409)
@@ -341,10 +342,19 @@ def paint(conn, player, item: UUID, channel, color):
     row = conn.execute('SELECT payload ' + STOCK + " AND id=%s AND kind='garment' FOR UPDATE", (player, item)).fetchone()
     if not row:
         raise AuthError('garment_unavailable', 409)
-    if color != 'original' and not conn.execute('SELECT 1 FROM trainer_backend.workshop_palette WHERE player_id=%s AND color=%s',
-                                                (player, color)).fetchone():
-        raise AuthError('color_locked', 409)
     data = row['payload']
+    if data['colors'].get(channel, 'original') == color:
+        return item
+    if color != 'original':
+        sku = data['sku']
+        if (sku.endswith('.bottom') and channel != 'primary'
+                or sku in ('mage.top', 'mage.hat', 'traveller.hat') and channel == 'secondary'
+                or sku == 'merchant.hat' and channel == 'trim'):
+            raise AuthError('unknown_color_channel', 422)
+        used = conn.execute("""UPDATE trainer_backend.workshop_palette SET loaded=false
+            WHERE player_id=%s AND color=%s AND loaded RETURNING color""", (player, color)).fetchone()
+        if not used:
+            raise AuthError('load_pigment_cartridge', 409)
     if color == 'original':
         data['colors'].pop(channel, None)
     else:
