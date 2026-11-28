@@ -69,10 +69,12 @@ func _input(event:InputEvent) -> void:
 func glyph(action:String) -> String:
  match action:
   "vertical":return "↕"
+  "ui_up":return "↑"
   "horizontal":return "↔"
   "turn":return "RS"
   "throttle":return "L2 R1" if gamepad else "[ ]"
   "tab_pair":return ("LB RB" if family in ["xbox","steam"] else ("L R" if family=="nintendo" else "L1 R1")) if gamepad else "[ ]"
+  "decor_offset":return glyph("category_pair") if gamepad else "R / C"
   "category_pair":return ("LT RT" if family in ["xbox","steam"] else ("ZL ZR" if family=="nintendo" else "L2 R2")) if gamepad else ", ."
   "rotation":return "← →" if gamepad else "Q E"
  for event in InputMap.action_get_events(action):

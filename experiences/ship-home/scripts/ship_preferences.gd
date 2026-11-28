@@ -40,7 +40,7 @@ func apply(ship) -> void:
  ship.flight.assisted=values["Landing assist"]
  ship.walker.look_sensitivity=values["Look sensitivity"]
  ship.walker.look_y_sign=-1.0 if values["Invert look Y"] else 1.0
- ship.walker.arm.spring_length=values["Camera distance"]
+ ship.walker.update_camera_distance(values["Camera distance"])
  if not ship.suspended_for_focus:Engine.max_fps=values["Frame limit"]
  AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.0001,values["Game volume"]/100.0)))
 

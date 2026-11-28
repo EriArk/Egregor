@@ -232,7 +232,9 @@ Native Home/minimize/return acceptance with the handheld compositor is still pen
 | Decorate | X | Tab |
 | Place | A | Enter / left click |
 | Choose furniture | LB / RB | `[` / `]` |
-| Rotate | D-pad left / right | Q / E |
+| Rotate on the surface | D-pad left / right | Q / E |
+| Offset from the surface | Triggers | R / C |
+| Change a frame or poster image | D-pad up | Up arrow |
 | Move a nearby piece | Y | Y |
 | Cancel / menu | B / Start | Esc / P |
 | Interact / sit | A (right) | F |
@@ -247,9 +249,15 @@ At the helm, the forward glass shows the next flight action. Open **Systems → 
 
 Approach the bunk, dinette bench or the open side of an armchair to rest. Use the interaction prompt or Back to stand at the same spot. The chair's seat and approach turn with it when decorating.
 
-Seven starter furniture types can be placed, moved, rotated and removed. A
-translucent green preview means placement is valid; red means it overlaps a
-solid object or blocks a protected route. An older save that still matches the original starter arrangement opens with the new furniture layout. Custom arrangements retain their saved coordinates. Changes save immediately. Undo restores
+Aim at a floor, wall, ceiling or furnishing on either deck. The preview follows
+the surface, including in the cockpit and passages. Use the triggers to bring a
+piece off its surface or inset it, then confirm to place. Furniture can overlap.
+
+Choose **Picture frame** or **Poster**, then **Choose picture**. Browse local
+storage or a mounted card for a JPEG, PNG or WebP. Preview the image in the
+cabin from eye level, rotate it if desired, then confirm. Each profile keeps a resized local
+copy, so a removed card or renamed source file will not affect the display.
+Older floor arrangements retain their coordinates. Changes save immediately. Undo restores
 the previous arrangement. The menu releases the mouse; losing focus pauses
 movement and caps rendering at 10 fps. Foreground rendering is capped at 60 fps.
 The chase camera retracts against walls. At very short distances, the character
@@ -296,7 +304,7 @@ SHIP_CAPTURE_DIR=/tmp/ship-tour /path/to/godot --path experiences/ship-home --sc
 ```
 
 `checks.gd` covers replacement/reload, profile isolation, corrupt-save protection,
-placement and undo, all starter furniture footprints, walking across the open studio, curved-hull/seat collisions, camera retraction/close-avatar hiding and
+placement in a passage and undo, walking across the open studio, curved-hull/seat collisions, camera retraction/close-avatar hiding and
 triangle preservation when batching indexed and unindexed meshes, including
 ceiling-fixture ownership under the hideable roof.
 `tests/flight.gd` flies both legs using gameplay input, saves each berth, checks docking limits and verifies the hand contacts at full deflection when `SHIP_TEST_DESCRIPTOR` is supplied.

@@ -45,3 +45,11 @@ At the glass, the D-pad, shoulders or touch select a specimen. A small marker tr
 Ship Home build `5aa3ec9167f38b2c` was installed on Odin 2 and Flip 2. On Odin, the installed Vulkan mobile build ran a scripted controller and touch walkthrough with an SDK avatar and a separate save. It caught fish at two piers, kept and displayed them, selected a swimmer by touch, reopened the same collection after a profile switch and cancelled a release. With simulated account inventory, it tested adding and returning the same fish, an accidental double press, a lost placement reply, focus on a later inventory page and a retry after a failed read. Signing out cleared cached account fish. The screenshot is from that walkthrough.
 
 Two isolated HTTP/PostgreSQL tests exercised the server routes, including repeated placement and return, listing and transfer of the original instance, and refusal of changes by its former owner. The production service and personal collections were unchanged in this pass.
+
+## Wall art and free placement
+
+The existing decoration mode now follows the surface under the crosshair on either deck. Furniture can overlap, rotate on that surface, or move away from it with the triggers. Choose **Picture frame** or **Poster** to browse local storage or a mounted card. The profile keeps a copy when the player confirms placement.
+
+![A player-selected image in a walnut and brass frame aboard Ship Home on Odin 2](odin-wall-art.jpg)
+
+Build `b9a2c0f2eecf866e` was installed on Odin 2 and Flip 2. On Odin, a scripted controller walkthrough in a separate save opened the [file picker](odin-picture-picker.jpg), selected a JPEG, previewed it on the wall, confirmed placement, deleted the source and reopened the layout. It also moved and rotated the frame, undid the change, checked isolation between profiles and placed an unframed portrait below deck. Additional image checks covered WebP and the EXIF orientation of a phone JPEG.

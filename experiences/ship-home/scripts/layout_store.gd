@@ -21,6 +21,19 @@ var trophy_key:=""
 
 func path() -> String: return directory+"/"+owner.sha256_text()+".json"
 
+func picture_path(key:String) -> String:
+ return directory.path_join(owner.sha256_text()+"-pictures").path_join(key+".png")
+
+static func finite_number(v:Variant) -> bool:
+ return (v is int or v is float) and is_finite(float(v))
+
+static func surface_normal(row:Dictionary) -> Vector3:
+ var n:Array=row.get("normal",[0,1,0])
+ return Vector3(n[0],n[1],n[2]).normalized()
+
+static func valid_position(point:Vector3) -> bool:
+ return point.is_finite() and absf(point.x)<=9 and absf(point.y)<=16 and point.z>=-10 and point.z<=14
+
 static func valid(rows: Variant) -> bool:
  if not rows is Array or rows.size()>MAX_ITEMS:return false
  for r in rows:
@@ -29,7 +42,13 @@ static func valid(rows: Variant) -> bool:
   if not r.get("z") is float and not r.get("z") is int:return false
   if not r.get("angle") is float and not r.get("angle") is int:return false
   if not is_finite(r.x) or not is_finite(r.z) or not is_finite(r.angle):return false
-  if abs(r.x)>9 or r.z< -10 or r.z>14 or abs(r.angle)>TAU*2:return false
+  if not finite_number(r.get("y",0)) or not valid_position(Vector3(r.x,r.get("y",0),r.z)):return false
+  if r.has("normal"):
+   var n:Variant=r.normal
+   if not n is Array or n.size()!=3 or not n.all(finite_number):return false
+   if absf(Vector3(n[0],n[1],n[2]).length_squared()-1)>0.002:return false
+  if r.item in ["picture-frame","poster"] and not preload("res://scripts/picture_library.gd").valid_key(r.get("picture")):return false
+  if abs(r.angle)>TAU*2:return false
  return true
 
 func load_home(profile: String) -> Array:

@@ -27,7 +27,8 @@ static func inside_hull(point:Vector2,margin:float=0.0) -> bool:
  var normalized=(point-HULL_CENTER)/(HULL_RADII-Vector2.ONE*margin)
  return normalized.length_squared()<1.0
 
-const ITEMS = ["armchair","low-table","plant","lamp","stool","books","rug"]
+const DECOR_LAYER:=32
+const ITEMS = ["armchair","low-table","plant","lamp","stool","books","rug","picture-frame","poster"]
 var materials: Dictionary = {}
 var meshes: Dictionary = {}
 var grain_textures:Dictionary={}
@@ -296,6 +297,11 @@ func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazed:bool, panoramic:bool=
    var at:=Vector3(0,1.46,0.252)
    faceplate(root,at,Vector2(width*0.77,1.06),0.16,Color("947e66")).rotation.x=0.144
    faceplate(root,at+Vector3(0,0,0.009),Vector2(width*0.73,1.022),0.15,Color("d5cbb5")).rotation.x=0.144
+   # The framed liner stands proud of the structural hull. Aim against its face.
+   var mounting:=StaticBody3D.new();mounting.collision_layer=DECOR_LAYER;mounting.collision_mask=0
+   mounting.position=at+Vector3(0,0,0.018 if route_chart else 0.003);mounting.rotation.x=0.144
+   var shape:=CollisionShape3D.new();var plate:=BoxShape3D.new()
+   plate.size=Vector3(width*0.74,1.02,0.017);shape.shape=plate;mounting.add_child(shape);root.add_child(mounting)
    if route_chart:
     var chart:=enamel_print(root,preload("res://assets/cabin/route-inlay.svg"),Vector2(width*0.70,width*0.437))
     chart.position=at+Vector3(0,0,0.025);chart.rotation.x=0.144
@@ -722,9 +728,30 @@ func rest_anchor(parent:Node3D,kind:String,at:Vector3,approach:Vector3) -> void:
  seat.set_meta("rest",kind);seat.set_meta("approach",approach-at)
  seat.add_to_group("ship_rest")
 
-func furniture(id: String, solid: bool=true) -> Node3D:
+static func mount_basis(normal:Vector3,turn:float) -> Basis:
+ var top:=Vector3.FORWARD if absf(normal.y)>0.95 else Vector3.UP
+ return Basis.looking_at(top.slide(normal).normalized(),normal).rotated(normal,turn)
+
+func wall_picture(root:Node3D, framed:bool, picture:Texture2D) -> Vector2:
+ var aspect:=float(picture.get_width())/picture.get_height() if picture else 1.4
+ var size:=Vector2(minf(1.34,1.02*aspect),minf(1.02,1.34/aspect))
+ var border:=0.058 if framed else 0.0
+ var outer:=size+Vector2.ONE*border*2.0
+ if framed:
+  box(root,Vector3(0,0.022,0),Vector3(outer.x,0.044,outer.y),WALNUT)
+  box(root,Vector3(0,0.045,0),Vector3(size.x+0.022,0.008,size.y+0.022),BRASS)
+ var face:=MeshInstance3D.new();var quad:=QuadMesh.new();quad.size=size;face.mesh=quad
+ var mat:=StandardMaterial3D.new();mat.albedo_texture=picture
+ mat.roughness=0.95;mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+ face.material_override=mat;face.rotation.x=-PI/2;face.position.y=0.051 if framed else 0.006
+ root.add_child(face)
+ return outer
+
+func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
  var root=Node3D.new();root.set_meta("item",id)
+ var size:=footprint(id)
  match id:
+  "picture-frame","poster":size=wall_picture(root,id=="picture-frame",picture)
   "armchair":
    if solid:rest_anchor(root,"armchair",Vector3(0,0.59,0),Vector3(0,0,-1.05))
    cylinder(root,Vector3(0,0.08,0),0.42,0.16,TRIM)
@@ -779,10 +806,12 @@ func furniture(id: String, solid: bool=true) -> Node3D:
     var edge:Array[Vector3]=[]
     for i in 65:edge.append(Vector3(cos(i*TAU/64)*r,0.029,sin(i*TAU/64)*r*0.7))
     tube(root,edge,0.006,Color("cea27d"))
- if solid and id!="rug":
-  var body=StaticBody3D.new();body.collision_layer=2;body.collision_mask=0
-  var c=CollisionShape3D.new();var b=BoxShape3D.new();var f=footprint(id)
-  b.size=Vector3(f.x,1.0 if id=="armchair" else 0.6,f.y);c.shape=b;c.position.y=b.size.y/2
+ if solid:
+  var flat:=id in ["rug","poster","picture-frame"]
+  var body=StaticBody3D.new();body.collision_layer=DECOR_LAYER if flat else 2;body.collision_mask=0
+  var c=CollisionShape3D.new();var b=BoxShape3D.new()
+  var height:float={"armchair":1.0,"rug":0.03,"poster":0.006,"picture-frame":0.051,"low-table":0.535,"books":0.305}.get(id,0.6)
+  b.size=Vector3(size.x,height,size.y);c.shape=b;c.position.y=height/2
   body.add_child(c);root.add_child(body)
  return root
 

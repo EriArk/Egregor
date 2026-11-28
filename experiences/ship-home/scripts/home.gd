@@ -49,6 +49,17 @@ var angle=0.0
 var ghost:Node3D
 var placement=Vector3.ZERO
 var placement_valid=false
+var surface_offset:=0.0
+var mount_normal:=Vector3.UP
+var aimed_row:=-1
+var art_key:=""
+var art_import:Dictionary={}
+var pictures=preload("res://scripts/picture_library.gd").new()
+var picture_picker=preload("res://scripts/picture_picker.gd").new()
+var picture_thread:=Thread.new()
+var picture_ticket:=0
+var picker_owner:=""
+var picker_mouse:=Input.MOUSE_MODE_CAPTURED
 var moving_index=-1
 var paused=false
 var suspended_for_focus := false
@@ -101,6 +112,8 @@ func _ready() -> void:
  exterior.local_ship=true;add_child(exterior)
  add_child(flight);flight.lab.studio=studio;await flight.build(art,staged_start)
  furnishings=Node3D.new();cabin.add_child(furnishings)
+ add_child(picture_picker);picture_picker.file_selected.connect(_image_selected)
+ picture_picker.visibility_changed.connect(_picker_visibility)
  walker=Walker.new();walker.helm=art;walker.position=Vector3(0,0.1,-0.55);add_child(walker)
  add_child(fitting);fitting.configure(walker,studio)
  Exterior.configure_camera(walker.pilot_camera,true);Exterior.configure_camera(fitting.camera,true)
@@ -199,6 +212,8 @@ func _inputs() -> void:
   var key:=InputEventKey.new();key.physical_keycode=KEY_SPACE if reeling else KEY_R;InputMap.action_add_event(action,key)
 
 func _load_profile(id:String) -> void:
+ if editing:_edit(false)
+ pictures.discard_unused(store,undo_rows,rows)
  if paused:_pause(false)
  _close_quick();_end_leisure()
  if is_instance_valid(walker) and walker.seated:
@@ -326,7 +341,7 @@ func _on_deck() -> bool:
 func _open_quick() -> void:
  if not _on_deck():return
  walker.walking=false;walker.velocity=Vector3.ZERO;walker.attend(null)
- quick.open(store.writable and walker.position.y>=-0.4)
+ quick.open(store.writable)
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _close_quick() -> void:
@@ -412,6 +427,10 @@ func _pilot_interact() -> void:
 
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused:return
+ if picture_picker.visible:
+  if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+   picture_picker.push_input(event,true);get_viewport().set_input_as_handled()
+  return
  if quick.visible:
   if event.is_action_pressed("cancel_ship") or event.is_action_pressed("quick_ship"):_close_quick()
   elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
@@ -469,6 +488,7 @@ func _input(event:InputEvent) -> void:
  get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent) -> void:
+ if picture_picker.visible:return
  if mine.active and not paused:
   mine.control(event);get_viewport().set_input_as_handled();return
  if garden.active and not paused:
@@ -510,6 +530,7 @@ func _unhandled_input(event:InputEvent) -> void:
   elif event.is_action_pressed("previous_item"):_cycle(-1)
   elif event.is_action_pressed("rotate_left"):angle=wrapf(angle+PI/12,-PI,PI)
   elif event.is_action_pressed("rotate_right"):angle=wrapf(angle-PI/12,-PI,PI)
+  elif event.is_action_pressed("ui_up") and _picture_item():_choose_picture()
   elif event.is_action_pressed("remove_piece"):_remove()
   elif event.is_action_pressed("confirm_place"):_place()
   elif event.is_action_pressed("pick_item"):_pick()
@@ -587,9 +608,8 @@ func _process(delta:float) -> void:
  dot.visible=editing and not paused
  status.text=message if message_time>0 else ""
  if editing and not paused:
-  _aim()
   if status.text.is_empty():
-   status.text=("Move " if moving_index>=0 else "Place ")+Art.ITEMS[item_index].replace("-"," ")+("" if placement_valid else " · Keep the walkway clear")
+   status.text=("Move " if moving_index>=0 else "Place ")+Art.ITEMS[item_index].replace("-"," ")+("" if placement_valid else " · Aim inside the ship")
  if walker.seated and not paused:status.text=""
  status.visible=not status.text.is_empty()
  if fitting.active:cards.visible=not paused and not dye.visible and not parts.visible and not fitting.returning
@@ -619,8 +639,13 @@ func _action_hints() -> Array:
   return commands
  if editing:
   var rows:Array=[["tab_pair","Furniture"],["rotation","Rotate"]]
-  if placement_valid:rows.append(["confirm_place","Place"])
-  rows.append(["pick_item","Move nearby"]);rows.append(["undo_place","Undo"]);rows.append(["remove_piece","Remove"]);rows.append(["cancel_ship","Done"]);return rows
+  if _picture_item() and art_key=="":rows.append(["confirm_place","Choose picture"])
+  elif placement_valid:rows.append(["confirm_place","Place"])
+  if _picture_item() and art_key!="":rows.append(["ui_up","Change picture"])
+  rows.append(["decor_offset","Offset"])
+  if _nearest()>=0:rows.append(["pick_item","Move"]);rows.append(["remove_piece","Remove"])
+  if has_undo:rows.append(["undo_place","Undo"])
+  rows.append(["cancel_ship","Done"]);return rows
  return []
 
 func lift_destination_is_below() -> bool:return studio.lift.position.y>-1
@@ -633,93 +658,142 @@ func _draw_furniture() -> void:
  _end_leisure()
  for node in furnishings.get_children():furnishings.remove_child(node);node.queue_free()
  for i in rows.size():
-  var r=rows[i];var node=art.furniture(r.item);node.position=Vector3(r.x,0,r.z);node.rotation.y=r.angle;node.set_meta("row",i);furnishings.add_child(node)
+  var r:Dictionary=rows[i]
+  var node=art.furniture(r.item,true,pictures.texture(store,r.picture) if r.has("picture") else null)
+  node.transform=Transform3D(Art.mount_basis(Store.surface_normal(r),r.angle),Vector3(r.x,r.get("y",0),r.z))
+  node.set_meta("row",i);furnishings.add_child(node)
+
+func _picture_item() -> bool:
+ return Art.ITEMS[item_index] in ["picture-frame","poster"]
+
+func _choose_picture() -> void:
+ if not editing or not _picture_item() or picture_picker.visible or picture_thread.is_started():return
+ picker_owner=store.owner;picker_mouse=Input.mouse_mode
+ walker.walking=false;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ picture_picker.open_picker()
+
+func _picker_visibility() -> void:
+ if not picture_picker.visible and is_instance_valid(walker):
+  walker.require_neutral=true;walker.walking=not paused
+  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if paused else picker_mouse
+
+func _image_selected(path:String) -> void:
+ if not editing or not _picture_item() or picker_owner!=store.owner:return
+ if picture_thread.is_started():return
+ var ticket:=picture_ticket
+ if picture_thread.start(pictures.import_file.bind(path))!=OK:notify("Could not open the picture.");return
+ notify("Opening picture…")
+ while picture_thread.is_alive():await get_tree().process_frame
+ var result:Dictionary=picture_thread.wait_to_finish()
+ if not editing or ticket!=picture_ticket or picker_owner!=store.owner:return
+ if result.has("error"):notify(result.error);return
+ result.texture=pictures.texture_from(result.image);result.erase("image")
+ art_import=result;art_key=result.key;_ghost()
+ notify("Picture ready · Aim and place")
 
 func _edit(value:bool) -> void:
- if value and (fitting.active or riding or walker.position.y < -0.4):notify("Decorate on the studio deck.");return
+ if value and (outside or fitting.active or riding):notify("Decorate while walking aboard your ship.");return
  if value and walker.seated:notify("Stand up to decorate your ship.");return
  if value and not store.writable:notify(store.error);return
- editing=value;moving_index=-1
- if is_instance_valid(ghost):cabin.remove_child(ghost);ghost.queue_free()
+ if picture_picker.visible:picture_picker.hide()
+ picture_ticket+=1
+ surface_offset=0.0
+ walker.decoration_view(value)
+ editing=value;moving_index=-1;aimed_row=-1;placement_valid=false
+ art_key="";art_import={}
+ if is_instance_valid(ghost):ghost.queue_free()
  ghost=null
  if value:prompts.clear_world();_ghost()
 
 func _ghost() -> void:
- if is_instance_valid(ghost):cabin.remove_child(ghost);ghost.queue_free()
- ghost=art.furniture(Art.ITEMS[item_index],false);cabin.add_child(ghost)
- for mesh in ghost.get_children():
-  if mesh is MeshInstance3D:
-   var m=StandardMaterial3D.new();m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;m.albedo_color=Color(0.4,0.9,0.7,0.55);mesh.material_override=m
+ if is_instance_valid(ghost):ghost.hide();ghost.queue_free()
+ var picture:Texture2D=null
+ if _picture_item() and art_key!="":
+  picture=art_import.get("texture") if art_import.get("key")==art_key else pictures.texture(store,art_key)
+ ghost=art.furniture(Art.ITEMS[item_index],false,picture);cabin.add_child(ghost)
+ if not _picture_item():
+  var preview:=StandardMaterial3D.new()
+  preview.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;preview.albedo_color=Color(0.4,0.9,0.7,0.55)
+  for mesh in ghost.find_children("*","MeshInstance3D",true,false):mesh.material_override=preview
+ ghost.transform=Transform3D(Art.mount_basis(mount_normal,angle),placement)
+ ghost.visible=placement_valid
 
 func _cycle(step:int) -> void:
+ picture_ticket+=1
+ surface_offset=0.0
  moving_index=-1;item_index=posmod(item_index+step,Art.ITEMS.size());_ghost()
 
-func _aim() -> void:
- var center=get_viewport().get_visible_rect().size/2
- var camera=walker.camera
- var hit=Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(center),camera.project_ray_normal(center))
- placement=hit if hit!=null else walker.position-walker.pivot.global_basis.z*2
- placement.y=0
- if Vector2(placement.x-walker.position.x,placement.z-walker.position.z).length()>5:
-  var offset=(placement-walker.position).normalized()*5;placement=walker.position+offset;placement.y=0
- placement.x=snappedf(placement.x,0.1);placement.z=snappedf(placement.z,0.1)
- ghost.position=placement;ghost.rotation.y=angle
- placement_valid=can_place(Art.ITEMS[item_index],placement,angle,moving_index)
- for mesh in ghost.get_children():
-  if mesh is MeshInstance3D:mesh.material_override.albedo_color=Color(0.4,0.9,0.7,0.55) if placement_valid else Color(1,0.3,0.2,0.55)
-
-func can_place(id:String,pos:Vector3,rotation_y:float,ignored:int=-1) -> bool:
- var f=art.footprint(id)
- var extent=Vector2(abs(cos(rotation_y))*f.x+abs(sin(rotation_y))*f.y,abs(sin(rotation_y))*f.x+abs(cos(rotation_y))*f.y)*0.5
- var area=Rect2(Vector2(pos.x,pos.z)-extent,extent*2)
- var in_room=false
- for room in Art.ROOMS:
-  if room not in ["Passage","Cockpit"] and Art.ROOMS[room].grow(-0.2).encloses(area):in_room=true
- if not in_room:return false
- # The rectangular room tags are clipped to the real curved pressure hull.
- for corner in [area.position,area.end,Vector2(area.position.x,area.end.y),Vector2(area.end.x,area.position.y)]:
-  if not Art.inside_hull(corner,0.45):return false
- # Keep the spine and both ends of the compact hatches clear.
- if area.intersects(Rect2(-0.72,-2.1,1.44,8.7)):return false
- for keep_clear in [Rect2(Art.LIFT-Vector2(1,1),Vector2(2,2)),Rect2(Art.BOOTH.x-1.0,Art.BOOTH.z-1.0,2,2),Rect2(-1.95,5.10,3.9,1.18),Rect2(-3.65,0.96,1.60,1.00),Rect2(-2.18,0.36,1.08,1.04),Rect2(-4.61,1.05,1.00,1.00)]:
-  if area.intersects(keep_clear):return false
- if id=="rug":return true
- if area.grow(0.3).has_point(Vector2(walker.position.x,walker.position.z)):return false
- var query=PhysicsShapeQueryParameters3D.new();var shape=BoxShape3D.new();shape.size=Vector3(f.x-0.04,1.8,f.y-0.04)
- query.shape=shape;query.transform=Transform3D(Basis(Vector3.UP,rotation_y),Vector3(pos.x,0.92,pos.z));query.collision_mask=3
- var excluded:Array[RID]=[]
- if ignored>=0 and ignored<furnishings.get_child_count():
-  for child in furnishings.get_child(ignored).get_children():
-   if child is StaticBody3D:excluded.append(child.get_rid())
- query.exclude=excluded
- return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+func _aim(delta:float) -> void:
+ var camera:=walker.camera
+ var center:=get_viewport().get_visible_rect().size/2
+ var origin:=camera.project_ray_origin(center)
+ var direction:=camera.project_ray_normal(center)
+ var ignored:Array[RID]=[walker.get_rid()]
+ if moving_index>=0 and moving_index<furnishings.get_child_count():
+  for body in furnishings.get_child(moving_index).find_children("*","CollisionObject3D",true,false):
+   ignored.append(body.get_rid())
+ var query:=PhysicsRayQueryParameters3D.create(origin,origin+direction*20.0,1|2|Art.DECOR_LAYER,ignored)
+ var hit:=get_world_3d().direct_space_state.intersect_ray(query)
+ aimed_row=-1
+ if not hit.is_empty() and cabin.is_ancestor_of(hit.collider):
+  placement=cabin.to_local(hit.position)
+  mount_normal=(cabin.global_basis.inverse()*hit.normal).normalized()
+  if mount_normal.dot(cabin.global_basis.inverse()*direction)>0:mount_normal=-mount_normal
+  var parent:Node=hit.collider
+  while parent!=cabin and not parent.has_meta("row"):parent=parent.get_parent()
+  if parent.has_meta("row"):aimed_row=parent.get_meta("row")
+ else:
+  placement=cabin.to_local(origin+direction*(origin.distance_to(walker.pivot.global_position)+1.8))
+  mount_normal=Vector3.UP
+ var lift:float=Input.get_action_strength("fish_reel")-Input.get_action_strength("fish_hook") if prompts.gamepad else float(Input.is_key_pressed(KEY_R))-float(Input.is_key_pressed(KEY_C))
+ surface_offset=clampf(surface_offset+lift*delta*1.2,-8,8)
+ placement+=mount_normal*surface_offset
+ placement_valid=mount_normal.length_squared()>0.99 and Store.valid_position(placement)
+ ghost.visible=placement_valid
+ if placement_valid:ghost.transform=Transform3D(Art.mount_basis(mount_normal,angle),placement)
 
 func _commit(next:Array) -> bool:
  if not store.save(next):notify(store.error);return false
+ pictures.discard_unused(store,undo_rows,rows+next)
  undo_rows=rows.duplicate(true);has_undo=true;rows=next;_draw_furniture();notify("Home saved");return true
 
 func _place() -> void:
+ if picture_thread.is_started():return
+ if _picture_item() and art_key=="":_choose_picture();return
  if not placement_valid:return
  if moving_index<0 and rows.size()>=Store.MAX_ITEMS:notify("This home has room for 48 movable pieces.");return
- var next=rows.duplicate(true);var row={"item":Art.ITEMS[item_index],"x":placement.x,"z":placement.z,"angle":angle}
+ var next=rows.duplicate(true);var row={"item":Art.ITEMS[item_index],"x":placement.x,"y":placement.y,"z":placement.z,"angle":angle,
+  "normal":[mount_normal.x,mount_normal.y,mount_normal.z]}
+ var new_image:=false
+ if _picture_item():
+  row["picture"]=art_key
+  if art_import.is_empty() and not FileAccess.file_exists(store.picture_path(art_key)):
+   art_key="";_choose_picture();return
+  if art_import.get("key")==art_key:
+   new_image=not FileAccess.file_exists(store.picture_path(art_key))
+   if not pictures.persist(store,art_import):notify("Could not save this picture.");return
  if moving_index>=0:next[moving_index]=row
  else:next.append(row)
- if _commit(next):moving_index=-1
+ if _commit(next):moving_index=-1;surface_offset=0.0
+ elif new_image:DirAccess.remove_absolute(store.picture_path(art_key))
 
 func _nearest() -> int:
+ if aimed_row>=0 and aimed_row<rows.size():return aimed_row
  var result=-1;var distance=3.0
  for i in rows.size():
-  var d=Vector2(rows[i].x-walker.position.x,rows[i].z-walker.position.z).length()
+  var d=Vector3(rows[i].x,rows[i].get("y",0),rows[i].z).distance_to(walker.position)
   if d<distance:result=i;distance=d
  return result
 
 func _pick() -> void:
  var i=_nearest()
  if i<0:notify("Move closer to a piece of furniture.");return
- moving_index=i;item_index=Art.ITEMS.find(rows[i].item);angle=rows[i].angle;_ghost()
+ picture_ticket+=1
+ surface_offset=0.0
+ moving_index=i;item_index=Art.ITEMS.find(rows[i].item);angle=rows[i].angle;art_key=rows[i].get("picture","");art_import={};_ghost()
 
 func _remove() -> void:
- if fitting.active or riding or walker.position.y < -0.4:return
+ if fitting.active or riding or outside:return
  if walker.seated:notify("Stand up to move furniture.");return
  var i=moving_index if moving_index>=0 else _nearest()
  if i<0:notify("Move closer to a piece of furniture.");return
@@ -727,11 +801,12 @@ func _remove() -> void:
  if _commit(next):moving_index=-1
 
 func _undo() -> void:
- if fitting.active or riding or walker.position.y < -0.4:return
+ if fitting.active or riding or outside:return
  if walker.seated:notify("Stand up to change the arrangement.");return
  if not has_undo:notify("Nothing to undo yet.");return
  var previous=undo_rows.duplicate(true)
- if _commit(previous):has_undo=false;moving_index=-1
+ if _commit(previous):
+  pictures.discard_unused(store,undo_rows,rows);undo_rows=[];has_undo=false;moving_index=-1
 
 func _near_pilot() -> bool:
  var p=Vector2(walker.position.x,walker.position.z)
@@ -834,6 +909,7 @@ func _fly_manual(delta:float) -> Vector2:
 
 func _physics_process(delta:float) -> void:
  if paused:return
+ if editing and not picture_picker.visible:_aim(delta)
  if stand_timer>=0 and walker.seated:
   stand_timer+=delta
   if stand_timer>=STAND_HOLD:
@@ -1060,3 +1136,7 @@ func _notification(what:int) -> void:
   suspended_for_focus=false
   get_tree().paused=paused
   Engine.max_fps=preferences.values.get("Frame limit",60)
+
+func _exit_tree() -> void:
+ if picture_thread.is_started():picture_thread.wait_to_finish()
+ pictures.discard_unused(store,undo_rows,rows)

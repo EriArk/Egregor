@@ -19,6 +19,8 @@ var require_neutral:=false
 var rest_visual:=Transform3D.IDENTITY
 var rest_pivot:=Transform3D.IDENTITY
 var yaw=0.0
+var decor_look:=false
+var chase_distance:=2.1
 var pitch=-0.18
 var is_moving=false
 var motion:Node
@@ -269,9 +271,22 @@ func _process(_delta:float) -> void:
  elif distance>1.05:camera_occludes_avatar=false
  if is_instance_valid(visual):visual.visible=seated or stationary or not camera_occludes_avatar
 
+func update_camera_distance(distance:float) -> void:
+ chase_distance=distance
+ arm.spring_length=0.18 if decor_look else chase_distance
+
+func decoration_view(active:bool) -> void:
+ decor_look=active
+ update_camera_distance(chase_distance)
+ if not active:pitch=clampf(pitch,-0.75,0.45)
+
+func look_pitch(value:float) -> float:
+ if decor_look:return clampf(value,-1.4,1.4)
+ return clampf(value,-1.10 if seated else -0.75,0.45)
+
 func _unhandled_input(event:InputEvent) -> void:
  if walking and not stationary and event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
-  yaw-=event.relative.x*0.003*look_sensitivity;pitch=clamp(pitch-event.relative.y*0.0025*look_sensitivity*look_y_sign,-1.10 if seated else -0.75,0.45)
+  yaw-=event.relative.x*0.003*look_sensitivity;pitch=look_pitch(pitch-event.relative.y*0.0025*look_sensitivity*look_y_sign)
 
 func _physics_process(delta:float) -> void:
  if stationary:
@@ -282,7 +297,7 @@ func _physics_process(delta:float) -> void:
  if walking and not require_neutral:
   var look=Input.get_vector("look_left","look_right","look_up","look_down",0.20)
   if seated:look=Vector2.ZERO
-  yaw-=look.x*delta*2.2*look_sensitivity;pitch=clamp(pitch-look.y*delta*1.7*look_sensitivity*look_y_sign,-1.10 if seated else -0.75,0.45)
+  yaw-=look.x*delta*2.2*look_sensitivity;pitch=look_pitch(pitch-look.y*delta*1.7*look_sensitivity*look_y_sign)
   var v=Input.get_vector("walk_left","walk_right","walk_forward","walk_back",0.18)
   direction=Basis(Vector3.UP,yaw)*Vector3(v.x,0,v.y)
  if seated:
