@@ -37,12 +37,24 @@ func product(key:String) -> String:
   return colors.get(pair[1],{}).get("name",pair[1].capitalize())+" cartridge"
  return pair[1].capitalize()+" cartridge"
 
+func orders(ready:bool) -> Dictionary:
+ var inventory:Dictionary=machine.workshop.inventory
+ if inventory.has("queue"):return inventory.queue["ready" if ready else "running"]
+ return inventory.get("prints",{})
+
 func update_jobs(ready:bool,processor:bool) -> void:
- var jobs:Dictionary=machine.workshop.inventory.get("prints",{})
+ var jobs:=orders(ready)
  var matches:Array[String]=[]
  for key:String in jobs:
   var refined:=key.begins_with("pigment.") or (key.begins_with("material.") and key!="material.Empty")
-  if processor==refined and ready==(machine.seconds_left(jobs[key])==0):matches.append(key)
+  if processor!=refined:continue
+  if machine.workshop.inventory.has("queue") or ready==(machine.seconds_left(jobs[key])==0):matches.append(key)
+ # Refresh at the next server deadline even when watching the Ready tab.
+ if machine.workshop.inventory.has("queue") and not machine.workshop.busy:
+  for job:Dictionary in orders(false).values():
+   if machine.seconds_left(job)==0:
+    machine.workshop.refresh_workshop()
+    break
  matches.sort()
  var redraw:=ready_jobs!=ready or refinery!=processor or keys!=matches
  if ready_jobs!=ready or refinery!=processor:selected=""
@@ -69,11 +81,14 @@ func choose(key:String,redraw:=false) -> void:
  machine.print_button.visible=ready_jobs and not key.is_empty()
  machine.print_button.disabled=machine.workshop.busy or not machine.workshop.inventory.has("prints")
  machine.print_button.text="Collect item"
+ machine.collect_all_button.visible=ready_jobs and boundary()!=""
+ machine.collect_all_button.disabled=machine.workshop.busy
+ if machine.collect_all_button.visible:machine.note.size.x=730
  if key.is_empty():
   heading.text="Ready to collect" if ready_jobs else "In progress"
   timing.text="Connect to see your orders." if not machine.workshop.inventory.has("prints") else ("No items ready yet." if ready_jobs else "No orders in progress.")
   batch.text="";return
- var job:Dictionary=machine.workshop.inventory.prints[key]
+ var job:Dictionary=orders(ready_jobs)[key]
  heading.text=product(key);timing.text="Ready to collect" if ready_jobs else "Next item in "+machine.time_text(machine.seconds_left(job))
  batch.text="%d in this queue"%int(job.quantity) if int(job.quantity)>1 else ""
  if not changed and not redraw:return
@@ -91,6 +106,14 @@ func move(direction:int) -> void:
 
 func collect() -> void:
  if not ready_jobs or selected.is_empty() or machine.workshop.busy:return
- var job:Dictionary=machine.workshop.inventory.get("prints",{}).get(selected,{})
+ var job:Dictionary=orders(true).get(selected,{})
  if job.is_empty() or machine.seconds_left(job)>0:return
  machine.workshop.commit("collect",{"job":job.id})
+
+
+func boundary() -> String:
+ return str(machine.workshop.inventory.get("queue",{}).get("through",{}).get("refinery" if refinery else "fabricator",""))
+
+func collect_all() -> void:
+ if not ready_jobs or machine.workshop.busy or boundary().is_empty():return
+ machine.workshop.commit("collect",{"through":boundary(),"player_id":machine.workshop.inventory.player_id},"collect_all")

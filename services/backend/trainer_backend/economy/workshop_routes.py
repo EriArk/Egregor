@@ -24,10 +24,23 @@ class Collect(Operation):
     job: Id
 
 
+class CollectReady(Operation):
+    through: Id
+    player_id: Id
+
+
 class Print(Operation):
     hours: int | None = Field(default=None, ge=1, le=24)
     style: Literal['traveller', 'mage', 'merchant']
     part: Literal['top', 'bottom', 'boots', 'hat']
+
+
+class SetPrint(Operation):
+    player_id: Id
+    style: Literal['traveller', 'mage', 'merchant']
+    part: Literal['set']
+    hours: int = Field(ge=1, le=24)
+    costs: dict[Literal['Cotton', 'Aluminium', 'Plastic', 'Steel'], int]
 
 
 Plant = Literal['sunbell', 'tideflower', 'starbloom']
@@ -128,7 +141,13 @@ def mutate(request, name, body, apply):
 
 
 @router.post('/v1/me/workshop/print')
-def print_part(request: Request, body: Print | BotanicalPrint | OrePrint | CasePrint):
+def print_part(request: Request, body: Print | SetPrint | BotanicalPrint | OrePrint | CasePrint):
+    if isinstance(body, SetPrint):
+        def print_set(conn, player):
+            if body.costs != workshop.set_costs(body.style):
+                raise AuthError('recipe_changed', 409)
+            return workshop.print_piece(conn, player, body.style, 'set', body.hours)
+        return mutate(request, 'print', body, print_set)
     if isinstance(body, CasePrint):
         return mutate(request, 'print', body, lambda c,p: workshop.print_case(c,p,body.hours))
     if isinstance(body, OrePrint):
@@ -139,7 +158,9 @@ def print_part(request: Request, body: Print | BotanicalPrint | OrePrint | CaseP
 
 
 @router.post('/v1/me/workshop/collect')
-def collect(request: Request, body: Collect | Harvest | OreBatch):
+def collect(request: Request, body: Collect | CollectReady | Harvest | OreBatch):
+    if isinstance(body, CollectReady):
+        return mutate(request, 'collect', body, lambda c, p: workshop.collect_ready(c, p, body.through))
     if isinstance(body, FieldBatch):
         origin, sku = ('mining', body.ore) if isinstance(body, OreBatch) else ('botany', body.plant)
         api = service(request)

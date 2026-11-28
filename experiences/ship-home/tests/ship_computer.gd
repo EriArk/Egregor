@@ -112,4 +112,49 @@ func run() -> void:
  press(JOY_BUTTON_RIGHT_SHOULDER)
  check(fab.tabs[1].text=="Cartridges" and not fab.print_button.visible,"Cartridge inventory has no processing controls")
  press(JOY_BUTTON_A);check(w.walking and not root.disable_3d,"Return to deck")
+ # A complete style uses existing part deadlines and a single recoverable command.
+ data={"revision":"5","player_id":player,"stock":[],"prints":{},"recipes":{"traveller":{}},
+  "sets":{"traveller":{"costs":{"Cotton":12,"Aluminium":2,"Plastic":3,"Steel":1},"hours":6}},
+  "print_hours":{"traveller":{"top":6,"bottom":2,"boots":4,"hat":2}},
+  "queue":{"ready":{},"running":{},"through":{}}}
+ data.stock.append({"kind":"blueprint","sku":"traveller","units":1})
+ for material in data.sets.traveller.costs:
+  data.stock.append({"kind":"material","sku":material,"units":data.sets.traveller.costs[material] if material!="Steel" else 0})
+ client.timed_prints=true
+ w.position=Vector3(-2.55,0.1,2.45);press(JOY_BUTTON_B)
+ receive.call(data);receive.call({"items":[],"next":null})
+ press(JOY_BUTTON_DPAD_LEFT)
+ check(fab.print_button.disabled and fab.note.text.contains("1 Steel"),"Full-set quote shows the specific missing cartridge")
+ data.stock.back().units=1;client.stock["material/Steel"]=1;fab.refresh()
+ press(JOY_BUTTON_B)
+ check(fab.print_button.text=="Confirm" and fab.note.text.contains("12 Cotton"),"Confirm combined set price")
+ await shot("full-set")
+ press(JOY_BUTTON_B)
+ var original:Dictionary=client.pending[str(client.serial)].order.args.duplicate(true)
+ check(original.part=="set" and original.hours==6 and original.player_id==player,"Send one whole-set order")
+ # Simulate loss of the acknowledgement and restoration of the same player.
+ data=data.duplicate(true)
+ client.disconnect_host();client.supported=true;client.timed_prints=true
+ client.retry_on_open=true;client.refresh_workshop();receive.call(data)
+ check(client.pending[str(client.serial)].order.args==original,"Recover exactly the original paid operation")
+ receive.call({"player_id":player,"job_id":player});receive.call(data);receive.call({"items":[],"next":null})
+ check(client.pending_order(player).is_empty(),"Confirmed receipt is cleared")
+ var ready_job={"id":player,"remaining_seconds":0,"quantity":1}
+ var running_job={"id":"b","remaining_seconds":60,"quantity":1}
+ data.queue={"ready":{"traveller.top":ready_job,"pigment.saffron":ready_job},
+  "running":{"traveller.top":running_job},"through":{"fabricator":player,"refinery":"different"}}
+ data.prints={"traveller.top":ready_job};client.inventory=data
+ press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_RIGHT_SHOULDER)
+ check(fab.queue.keys==["traveller.top"] and not fab.collect_all_button.visible,"Remaining same-type job stays in progress")
+ press(JOY_BUTTON_RIGHT_SHOULDER)
+ check(fab.queue.keys==["traveller.top"] and fab.collect_all_button.visible,"Ready jobs belong to this station")
+ press(JOY_BUTTON_X)
+ check(client.last_action=="collect_all" and client.pending[str(client.serial)].order.args.through==player,"Collect all from the gamepad")
+ var garments:Array=[]
+ for slot in ["top","bottom","boots","hat"]:garments.append({"id":"owned-"+slot,"sku":"traveller."+slot,"colors":{}})
+ data.queue.ready={};data.queue.through={};data.revision="6"
+ receive.call({"player_id":player,"item_id":player});receive.call(data);receive.call({"items":garments,"next":null})
+ press(JOY_BUTTON_A);w.position=ShipInterior.BOOTH+Vector3(-0.65,0.08,-0.65);press(JOY_BUTTON_B)
+ receive.call(data);receive.call({"items":garments,"next":null})
+ check(home.fitting.active and home.fitting.owned_slots(1).size()==4,"All four collected pieces reach the home wardrobe")
  print("SHIP COMPUTER: ","PASSED" if failures.is_empty() else failures);quit(0 if failures.is_empty() else 1)

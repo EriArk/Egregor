@@ -91,9 +91,12 @@ In progress and Ready show the orders for the current machine across recipes. Ea
 When you walk within reach of a station, a small bubble shows its action and button. Inside the station the lower-right legend follows the selected item, available actions and last input device. The fabricator, for example, offers collection when the selected print is ready.
 
 Approach the fabricator and press **A / F** to open its catalogue. Up/down selects
-a reusable set blueprint. Left/right selects an individual piece. Each blueprint
-covers all four pieces; the table shows the requirements for the selected piece.
+a reusable set blueprint. Left/right selects a piece or **Full set**. The table shows the total cartridges
+needed for the selection. Confirming a set reserves all four recipes together. Each
+piece keeps its own timer, and the longest timer gives the full-set completion time.
 The shoulders or **[ / ]** switch between Craft, Cartridges, In progress and Ready.
+In Ready, choose **Collect item** or **Collect all** for this station. After a lost reply,
+reopening the station recovers the original order for the same account.
 Buttons also support pointer selection. **B / Esc** returns to the ship.
 
 On a connected shell the fabricator displays the profile's stored inventory lots

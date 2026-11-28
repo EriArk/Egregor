@@ -60,6 +60,33 @@ var replace_garments := false
 var notice := ""
 var last_action := ""
 var expired:Dictionary={}
+var retry_on_open:=false
+
+func receipt_path(player:String) -> String:
+ return "user://workshop-pending-"+player.sha256_text()+".bin"
+
+func pending_order(player:String) -> Dictionary:
+ var file:=FileAccess.open(receipt_path(player),FileAccess.READ)
+ if not file:return {}
+ var order=file.get_var(false)
+ if order is Dictionary and order.get("args",{}).get("player_id")==player:return order
+ return {}
+
+func remember_order(order:Dictionary) -> bool:
+ var path:=receipt_path(str(order.args.player_id))
+ var file:=FileAccess.open(path+".tmp",FileAccess.WRITE)
+ if not file:return false
+ file.store_var(order,false)
+ file.flush()
+ var ok:=file.get_error()==OK
+ file.close()
+ return ok and DirAccess.rename_absolute(path+".tmp",path)==OK
+
+func send_order(order:Dictionary) -> void:
+ busy=true;last_action=order.feedback
+ _request("workshop."+order.action,order.args.duplicate(true))
+ pending[str(serial)].order=order
+ workshop_changed.emit()
 
 func _request(method: String, params: Dictionary={}) -> void:
  if method=="hello":
@@ -145,11 +172,21 @@ func units(kind:String,sku:String) -> int:
 
 func commit(action:String, args:Dictionary, feedback:String="") -> void:
  if busy or not supported or not inventory.has("revision"):return
+ var player:=str(inventory.get("player_id",""))
+ if not player.is_empty():
+  var previous:=pending_order(player)
+  if not previous.is_empty():
+   notice="Checking the previous order…";send_order(previous);return
  var bytes:=Crypto.new().generate_random_bytes(16)
  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128
  var hex:=bytes.hex_encode()
  args["operation_id"]="%s-%s-%s-%s-%s"%[hex.substr(0,8),hex.substr(8,4),hex.substr(12,4),hex.substr(16,4),hex.substr(20)]
  args["revision"]=inventory.revision
+ if feedback in ["print_set","collect_all"]:
+  var order={"action":action,"feedback":feedback,"args":args.duplicate(true)}
+  if not remember_order(order):
+   notice="Could not save the order. Try again.";workshop_changed.emit();return
+  notice="";send_order(order);return
  last_action=feedback if feedback!="" else action;busy=true;notice=""
  _request("workshop."+action,args);workshop_changed.emit()
 
@@ -250,6 +287,16 @@ func _packet(packet:Dictionary) -> void:
  if not method.begins_with("workshop."):
   super._packet(packet)
   return
+ var order:Dictionary=pending[str(packet.id)].get("order",{})
+ if not order.is_empty():
+  var problem:String=packet.get("error",{}).get("code","")
+  var reply:Dictionary=packet.get("result",{})
+  var key:="job_id" if order.action=="print" else "item_id"
+  var confirmed:bool=reply.get("player_id")==order.args.player_id and not str(reply.get(key,"")).is_empty()
+  if confirmed or problem in ["inventory_changed","recipe_changed","blueprint_required","insufficient_cartridges","review_print_duration","no_ready_orders","operation_payload_conflict"]:
+   DirAccess.remove_absolute(receipt_path(str(order.args.player_id)))
+  elif not packet.has("error"):
+   packet={"id":packet.id,"error":{"code":"order_not_confirmed"}}
  var sample:Array=pending[str(packet.id)].get("sample",[])
  pending.erase(str(packet.id))
  var data:Dictionary=packet.get("result",{})
@@ -264,6 +311,11 @@ func _packet(packet:Dictionary) -> void:
  if method=="workshop.get":
   stock_received_ms=Time.get_ticks_msec();inventory=data;stock.clear()
   for entry in data.get("stock",[]):stock[entry.kind+"/"+entry.sku]=int(entry.units)
+  if retry_on_open:
+   retry_on_open=false
+   order=pending_order(str(data.get("player_id","")))
+   if not order.is_empty():
+    notice="Checking the previous order…";send_order(order);return
   replace_garments=true
   _request("workshop.garments")
  elif method=="workshop.garments":
@@ -276,6 +328,6 @@ func _packet(packet:Dictionary) -> void:
    if str(data.get("item_id","")).length()!=36:
     busy=false;notice="Could not confirm transfer. Your sample has been kept.";workshop_changed.emit();return
    sample_stored.emit(sample[0],sample[1],sample[2])
-  notice={"buy":"Order added to inventory","install":"Module installed","print_case":"Cartridge print started","refine":"Ore refining started","collect_material":"Material cartridge added to inventory","store_sample":"Field sample added to inventory","extract":"Pigment extraction started","collect_pigment":"Cartridge added to inventory","print":"Print started","collect":"Part added to inventory","paint":"Finish saved","activate":"Colour added to your palette"}.get(last_action,"Saved")
+  notice={"print_set":"Set started · 4 parts printing","collect_all":"Ready items added to inventory","buy":"Order added to inventory","install":"Module installed","print_case":"Cartridge print started","refine":"Ore refining started","collect_material":"Material cartridge added to inventory","store_sample":"Field sample added to inventory","extract":"Pigment extraction started","collect_pigment":"Cartridge added to inventory","print":"Print started","collect":"Part added to inventory","paint":"Finish saved","activate":"Colour added to your palette"}.get(last_action,"Saved")
   _request("workshop.get")
  workshop_changed.emit()

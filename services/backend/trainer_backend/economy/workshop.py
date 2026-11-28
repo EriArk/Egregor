@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Ship fabrication and permanent colour unlocks, backed by profile loot instances."""
+from collections import Counter
 from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
@@ -121,11 +122,28 @@ def snapshot(conn, player):
     counts = conn.execute("SELECT kind,payload->>'sku' sku,sum(coalesce((payload->>'units')::int,1)) units "
                           + STOCK + ' GROUP BY 1,2 ORDER BY 1,2', (player,)).fetchall()
     palette = conn.execute('SELECT color FROM trainer_backend.workshop_palette WHERE player_id=%s ORDER BY color', (player,)).fetchall()
-    orders = conn.execute("""SELECT DISTINCT ON (sku) sku,id,
+    orders = conn.execute("""WITH jobs AS (
+            SELECT sku,id,ready_at, ready_at<=statement_timestamp() AS ready,
+                   CASE WHEN sku LIKE 'pigment.%%' OR (sku LIKE 'material.%%' AND sku<>'material.Empty')
+                        THEN 'refinery' ELSE 'fabricator' END AS station
+            FROM trainer_backend.workshop_prints WHERE player_id=%s AND item_id IS NULL)
+        SELECT DISTINCT ON (sku,ready) sku,ready,id,station,
             greatest(0,ceil(extract(epoch FROM ready_at - statement_timestamp())))::int remaining_seconds,
-            count(*) OVER (PARTITION BY sku) quantity
-        FROM trainer_backend.workshop_prints WHERE player_id=%s AND item_id IS NULL
-        ORDER BY sku,ready_at,id""", (player,)).fetchall()
+            count(*) OVER (PARTITION BY sku,ready) quantity,
+            first_value(id) OVER (PARTITION BY station,ready ORDER BY ready_at DESC,id DESC) through
+        FROM jobs ORDER BY sku,ready DESC,ready_at,id""", (player,)).fetchall()
+    queue = {'ready': {}, 'running': {}, 'through': {}}
+    prints = {}
+    for order in orders:
+        sku = order['sku']
+        entry = {k: order[k] for k in ('id', 'remaining_seconds', 'quantity')}
+        queue['ready' if order['ready'] else 'running'][sku] = entry
+        if order['ready']:
+            queue['through'][order['station']] = order['through']
+        if sku in prints:
+            prints[sku]['quantity'] += entry['quantity']
+        else:
+            prints[sku] = entry.copy()
     wallet = conn.execute('SELECT balance FROM trainer_backend.progression_accounts WHERE player_id=%s', (player,)).fetchone()
     fitted = conn.execute("""SELECT payload->>'sku' sku FROM trainer_backend.loot_items WHERE player_id=%s
         AND adapter_id='octofox.workshop' AND kind='upgrade' AND state='consumed' AND payload->>'installed'='true'""", (player,)).fetchall()
@@ -133,7 +151,8 @@ def snapshot(conn, player):
                          for key, (kind, sku, price) in SUPPLIES.items()},
             'sparks': wallet['balance'] if wallet else 0, 'installed': sorted(row['sku'] for row in fitted),
             'case_hours': 1, 'refining_hours': REFINING_HOURS, 'extraction_hours': EXTRACTION_HOURS, 'print_hours': {style: dict(zip(PARTS, hours)) for style, hours in PRINT_HOURS.items()},
-            'prints': {r['sku']: {k: r[k] for k in ('id', 'remaining_seconds', 'quantity')} for r in orders},
+            'prints': prints, 'queue': queue,
+            'sets': {style: {'costs': set_costs(style), 'hours': max(PRINT_HOURS[style])} for style in RECIPES},
             'player_id': player, 'stock': [{**r, 'units': int(r['units'])} for r in counts],
             'palette': [r['color'] for r in palette],
             'colors': {key: {'name': name, 'hex': rgb, 'finish': finish} for key, (name, rgb, finish) in COLORS.items()},
@@ -203,20 +222,33 @@ def print_case(conn, player, hours):
     return job
 
 
+def set_costs(style):
+    costs = Counter()
+    for _, materials in RECIPES[style]:
+        costs.update(materials)
+    return dict(costs)
+
+
 def print_piece(conn, player, style, part, expected_hours):
-    if style not in RECIPES or part not in PARTS:
+    if style not in RECIPES or part not in (*PARTS, 'set'):
         raise AuthError('unknown_part', 422)
-    hours = PRINT_HOURS[style][PARTS.index(part)]
+    slots = PARTS if part == 'set' else (part,)
+    hours = max(PRINT_HOURS[style][PARTS.index(slot)] for slot in slots)
     if expected_hours != hours:
         raise AuthError('review_print_duration', 409)
     if not stored(conn, player, 'blueprint', style):
         raise AuthError('blueprint_required', 409)
-    for material, needed in RECIPES[style][PARTS.index(part)][1].items():
+    costs = set_costs(style) if part == 'set' else RECIPES[style][PARTS.index(part)][1]
+    for material, needed in costs.items():
         consume_material(conn, player, material, needed)
-    job = uuid4()
-    conn.execute("""INSERT INTO trainer_backend.workshop_prints(id,player_id,sku,ready_at)
-        VALUES(%s,%s,%s,statement_timestamp()+make_interval(hours => %s))""", (job, player, style + '.' + part, hours))
-    return job
+    jobs = []
+    for slot in slots:
+        job = uuid4()
+        conn.execute("""INSERT INTO trainer_backend.workshop_prints(id,player_id,sku,ready_at)
+            VALUES(%s,%s,%s,statement_timestamp()+make_interval(hours => %s))""",
+                     (job, player, style + '.' + slot, PRINT_HOURS[style][PARTS.index(slot)]))
+        jobs.append(job)
+    return jobs[0]
 
 
 def harvest(conn, player, sample, day):
@@ -270,6 +302,23 @@ def collect(conn, player, job):
         item = write(conn, player, 'garment', {'sku': row['sku'], 'colors': {}})
     conn.execute('UPDATE trainer_backend.workshop_prints SET item_id=%s WHERE id=%s', (item, job))
     return item
+
+
+def collect_ready(conn, player, through):
+    # The selected ready boundary keeps later completions outside a retried collection.
+    rows = conn.execute("""SELECT job.id FROM trainer_backend.workshop_prints boundary
+        JOIN trainer_backend.workshop_prints job ON job.player_id=boundary.player_id
+        WHERE boundary.player_id=%s AND boundary.id=%s AND boundary.ready_at<=statement_timestamp()
+          AND (job.ready_at,job.id)<=(boundary.ready_at,boundary.id)
+          AND (job.sku LIKE 'pigment.%%' OR (job.sku LIKE 'material.%%' AND job.sku<>'material.Empty'))
+            = (boundary.sku LIKE 'pigment.%%' OR (boundary.sku LIKE 'material.%%' AND boundary.sku<>'material.Empty'))
+          AND (job.item_id IS NULL OR job.id=boundary.id)
+        ORDER BY job.ready_at,job.id""", (player, through)).fetchall()
+    if not rows:
+        raise AuthError('no_ready_orders', 409)
+    for row in rows:
+        item = collect(conn, player, row['id'])
+    return item  # The boundary is last, including on replay.
 
 
 def activate(conn, player, color):

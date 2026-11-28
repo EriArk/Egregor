@@ -14,4 +14,14 @@ On Odin, Select opened the station chooser. From the computer, choosing the owne
 
 The automated controller fixture buys the reusable shell plan, reviews and cancels a print, confirms a print, switches to the running order, collects the ready result and returns to Market. The test supplies the inventory replies and advances the job timer. The device walkthrough did not place a live order. Further fixtures cover retaining local samples after an unconfirmed transfer, the empty shell for an extra refinery batch, input prompts, station travel and pause.
 
-The current workshop snapshot reports one next job and a total count per product type. The queue therefore exposes one confirmed collection at a time. Whole-set production, bulk collection and the remaining wardrobe, aquarium, decoration and flight interface work are tracked in [issue 276](https://github.com/EriArk/OctoFox-OS/issues/276).
+## Full set and collection
+
+The later build adds **Full set** alongside the four individual garment parts. The Traveller screen lists 12 cotton, 2 aluminium, 3 plastic and 1 steel cartridge and shows when the last piece finishes. Each piece keeps its own timer. **Collect all** collects the ready items at the current station. A later completion stays in the queue until the next collection.
+
+![Traveller full-set confirmation on Odin 2, with test materials](odin-full-set.jpg)
+
+- On isolated PostgreSQL, the HTTP test withheld one steel cartridge and verified that no materials were consumed and no jobs appeared. It submitted duplicate print and collection requests concurrently, checked the four distinct inventory items and saved the shared avatar recipe using their actual IDs. Ten workshop, ship computer and outfit tests passed. A separate run against the backend modules used for deployment passed 39 workshop, profile and outfit tests.
+- Ship Home was installed on Odin 2 and Flip 2. On Odin, the installed Godot project ran with the Vulkan mobile renderer and scripted controller input. Using simulated inventory replies, it displayed the shortfall, confirmed the combined cost, retried after a lost reply, collected the results and showed all four slots in the fitting station. The screenshot above is from this run. The Flip installation was not used for a second walkthrough.
+- The deployed API and worker include the workshop changes and the shared wardrobe validation required to equip manufactured items. Readiness and the workshop authentication check passed. The acceptance run used isolated stock and did not place a purchase or print on either owner's live profile.
+
+The remaining fitting station, aquarium, decoration and flight interface criteria are tracked in [issue 276](https://github.com/EriArk/OctoFox-OS/issues/276). Shared wardrobe and Bazaar acceptance are tracked in [issue 271](https://github.com/EriArk/OctoFox-OS/issues/271).

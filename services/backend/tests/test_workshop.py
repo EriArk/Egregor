@@ -182,3 +182,72 @@ def test_parallel_prints_keep_each_deadline_and_material_charge(account, postgre
         jobs = workshop.snapshot(conn, player)['prints']
         assert jobs['merchant.hat']['id'] == second and jobs['merchant.hat']['quantity'] == 1
         assert jobs['mage.top']['id'] == long
+
+
+def test_set_and_bulk_receipts_survive_disconnect(account, postgres):
+    from copy import deepcopy
+    from test_profiles import RECIPE
+    user = login(account)
+    player = str(user['player_id'])
+    path = '/v1/me/workshop'
+    auth = {'Authorization': 'Bearer ' + user['access_token']}
+    costs = {'Cotton': 12, 'Aluminium': 2, 'Plastic': 3, 'Steel': 1}
+    with account.db.transaction() as conn:
+        workshop.write(conn, player, 'blueprint', {'sku': 'traveller'})
+        for material, units in costs.items():
+            if material != 'Steel':
+                workshop.write(conn, player, 'material', {'sku': material, 'units': units})
+    with TestClient(create_app(Settings(postgres[1], 'test', oauth=CONFIG), provider=Provider())) as client:
+        def snapshot():
+            return client.get(path, headers=auth).json()
+        def command(**fields):
+            return dict(operation_id=str(uuid4()), player_id=player, revision=snapshot()['revision'], **fields)
+        def replay(action, body):
+            with ThreadPoolExecutor(2) as pool:
+                results = list(pool.map(lambda _: client.post(path + '/' + action, headers=auth, json=body), range(2)))
+            assert [r.status_code for r in results] == [200, 200], [r.text for r in results]
+            assert results[0].json() == results[1].json()
+            return results[0].json()
+        initial = snapshot()
+        assert initial['sets']['traveller'] == {'costs': costs, 'hours': 6}
+        body = command(style='traveller', part='set', hours=6, costs=costs)
+        assert client.post(path+'/print', headers=auth, json=body).json()['code'] == 'insufficient_cartridges'
+        assert snapshot() == initial
+        with account.db.transaction() as conn:
+            workshop.write(conn, player, 'material', {'sku': 'Steel', 'units': 1})
+        body = command(style='traveller', part='set', **initial['sets']['traveller'])
+        replay('print', body)
+        active = snapshot()
+        assert len(active['queue']['running']) == 4 and not active['queue']['ready']
+        assert all(x['quantity'] == 1 for x in active['prints'].values())
+        assert {r['kind'] for r in active['stock']} == {'blueprint'}
+        # Fast-forward the four paid jobs and leave a later, same-SKU job running.
+        with psycopg.connect(postgres[0]) as conn:
+            conn.execute("""UPDATE trainer_backend.workshop_prints SET started_at=started_at-interval '1 day',
+                ready_at=ready_at-interval '1 day' WHERE player_id=%s""", (player,))
+            conn.execute("""INSERT INTO trainer_backend.workshop_prints(id,player_id,sku,ready_at)
+                VALUES(%s,%s,'traveller.top',statement_timestamp()+interval '6 hours'),
+                      (%s,%s,'pigment.saffron',statement_timestamp()+interval '1 hour')""",
+                         (uuid4(),player,uuid4(),player))
+            conn.execute("""UPDATE trainer_backend.workshop_prints SET started_at=started_at-interval '2 hours',
+                ready_at=ready_at-interval '2 hours' WHERE player_id=%s AND sku='pigment.saffron'""", (player,))
+        queue = snapshot()['queue']
+        assert 'traveller.top' in queue['ready'] and 'traveller.top' in queue['running']
+        boundary = queue['through']['fabricator']
+        claim = command(through=boundary)
+        replay('collect', claim)
+        state = snapshot()
+        assert set(state['queue']['ready']) == {'pigment.saffron'}
+        assert set(state['queue']['running']) == {'traveller.top'}
+        assert client.post(path+'/collect', headers=auth, json=command(through=boundary)).status_code == 200
+        pieces = client.get(path+'/garments', headers=auth).json()['items']
+        assert len(pieces) == 4
+        outfit = deepcopy(RECIPE)
+        outfit['appearance'].update(schema=4, equipment={}, socks='none', socksColor='#ffffff',
+                                    shoesColor='#334455', headwearColor='#998877')
+        for row in pieces:
+            part = row['sku'].split('.')[1]
+            field = {'boots': 'shoes', 'hat': 'headwear'}.get(part, part)
+            outfit['appearance'][field] = row['sku']
+            outfit['appearance']['equipment'][field] = {'id': row['id'], 'colors': {}}
+        assert account.profile(user['access_token'], avatar=outfit)['avatar'] == outfit
