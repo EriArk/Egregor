@@ -21,7 +21,8 @@ var scope:=""
 var entry_index:=0
 var entry_id:=""
 var open_next_page:=false
-var restore_item:=""
+var requested_page:=""
+var outfit_ids:Array[String]=[]
 
 func _ready() -> void:
  set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
@@ -43,11 +44,29 @@ func _ready() -> void:
 
 func open() -> void:
  entry_index=fitting.requested
- entry_id=fitting.selected_id;open_next_page=false;restore_item=""
+ entry_id=fitting.selected_id;open_next_page=false;requested_page=""
  scope=Garment.STYLES[entry_index-1] if entry_index>0 and entry_index<=Garment.STYLES.size() else ""
  garment_index=0;channel_index=0;color_index=0;cursor=0;chosen_id="";choice_key=""
+ var look:Dictionary=fitting.selected_look(entry_index)
+ if look.is_empty():
+  for row in workshop.saved_looks:
+   if row.worn:
+    look=row;break
+ var appearance:Dictionary=look.get("recipe",fitting.live_descriptor.get("recipe",{})).get("appearance",{})
+ var equipment:Dictionary=appearance.get("equipment",{})
+ outfit_ids.clear()
+ for slot in ["top","bottom","shoes","headwear"]:
+  var id:=str(equipment.get(slot,{}).get("id",""))
+  if not id.is_empty() and (scope.is_empty() or str(appearance.get(slot,"")).begins_with(scope+".")):
+   outfit_ids.append(id)
+ if not outfit_ids.is_empty():chosen_id=outfit_ids[0]
+ if not scope.is_empty():
+  for slot in Garment.SLOTS:
+   var id:=str(fitting.selected_pieces.get(scope+"."+slot.to_lower(),""))
+   if not id.is_empty():
+    chosen_id=id;break
  workshop.retry_on_open=true
- show();refresh();workshop.refresh_workshop()
+ show();workshop.refresh_workshop();refresh()
 
 func close() -> void:
  hide()
@@ -66,7 +85,9 @@ func pieces() -> Array:
 
 func garment() -> Dictionary:
  var rows:=pieces()
- return {} if rows.is_empty() else rows[clampi(garment_index,0,rows.size()-1)]
+ if garment_index<0 or garment_index>=rows.size():return {}
+ var item:Dictionary=rows[garment_index]
+ return item if chosen_id.is_empty() or item.id==chosen_id else {}
 
 func pick_swatch(index:int) -> void:
  color_index=index;cursor=2;workshop.notice="";refresh()
@@ -104,18 +125,17 @@ func paint_preview() -> void:
 func refresh() -> void:
  if not visible:return
  var rows:=pieces()
- if restore_item!="" and not workshop.busy:
-  var index:=rows.find_custom(func(piece):return piece.id==restore_item)
-  if index>=0:garment_index=index
-  elif not workshop.next_page.is_empty():
+ if not chosen_id.is_empty():
+  garment_index=rows.find_custom(func(piece):return piece.id==chosen_id)
+ if not workshop.busy:
+  var seeking:=garment_index<0 or (open_next_page and garment_index>=rows.size())
+  if seeking and not workshop.next_page.is_empty() and requested_page!=workshop.next_page:
+   requested_page=workshop.next_page
    workshop.more_garments();return
-  else:garment_index=0
-  restore_item=""
- if open_next_page and not workshop.busy:
-  open_next_page=false
-  if garment_index>=rows.size() and not workshop.next_page.is_empty():
-   open_next_page=true;workshop.more_garments();return
-  garment_index=posmod(garment_index,rows.size()) if not rows.is_empty() else 0
+  if open_next_page:
+   open_next_page=false
+   garment_index=posmod(garment_index,rows.size()) if not rows.is_empty() else 0
+  if garment_index>=0:requested_page=""
  var item:=garment()
  var palette:Dictionary=workshop.inventory.get("colors",{})
  colors=["original"];colors.append_array(palette.keys())
@@ -126,7 +146,8 @@ func refresh() -> void:
   var sku:=str(item.sku).split(".")
   var slot:=sku[1].capitalize()
   title=Garment.NAMES[sku[0]][Garment.SLOTS.find(slot)]
-  if str(item.id).is_empty():title+=" · Preview"
+  if item.id in outfit_ids:title+=" · In this outfit"
+  elif str(item.id).is_empty():title+=" · Preview"
   channel_names=Garment.channels(sku[0],slot)
   channel_index=clampi(channel_index,0,channel_names.size()-1)
   chosen_id=item.id
@@ -158,6 +179,9 @@ func refresh() -> void:
   note.text+="\n"+("Colour saved in palette" if known else "Inserting a cartridge unlocks this colour")
  if same:note.text+=" · Already applied"
  if not workshop.inventory.is_empty() and not workshop.inventory.has("dye_block"):note.text="Colour changes require an updated workshop service."
+ if item.is_empty() and not chosen_id.is_empty():
+  buttons[0].text="‹  Select another garment  ›"
+  note.text="Selected garment unavailable."
  if workshop.busy:note.text="Updating inventory…"
  elif not workshop.notice.is_empty():note.text+="\n"+workshop.notice
  elif workshop.inventory.is_empty():note.text="Connect your account to use the colour studio."
@@ -168,6 +192,9 @@ func step(row:int, amount:int) -> void:
  workshop.notice=""
  if row==0:
   var rows:=pieces()
+  var missing:=garment().is_empty()
+  chosen_id="";requested_page=""
+  if missing:garment_index=-1 if amount>0 else 0
   if garment_index+amount>=rows.size() and not workshop.next_page.is_empty():
    open_next_page=true;garment_index=rows.size();workshop.more_garments();return
   # Restore previous part before showing another part of the same set.
@@ -181,7 +208,7 @@ func step(row:int, amount:int) -> void:
 func action_hints() -> Array:
  var actions:Array=[["vertical","Navigate"]]
  if not workshop.busy:
-  if cursor==0 and (pieces().size()>1 or not workshop.next_page.is_empty()):actions.append(["horizontal","Garment"])
+  if cursor==0 and (pieces().size()>1 or (garment().is_empty() and not pieces().is_empty()) or not workshop.next_page.is_empty()):actions.append(["horizontal","Garment"])
   elif cursor==1 and channel_names.size()>1:actions.append(["horizontal","Channel"])
   elif cursor==2:
    if colors.size()>1:actions.append(["horizontal","Swatch"])
@@ -196,13 +223,14 @@ func choose(row:int) -> void:
  elif row==2:cursor=3;refresh()
  elif row==4:close()
  elif not buttons[3].disabled:
-  restore_item=garment().id
+  var item:=garment()
+  if item.is_empty() or item.id!=chosen_id:return
   var key:String=colors[color_index]
   var owner:String=workshop.inventory.player_id
   if key!="original" and key not in workshop.inventory.dye_block:
    workshop.commit("activate",{"player_id":owner,"color":key},"load_dye")
   else:
-   workshop.commit("paint",{"player_id":owner,"item":garment().id,"color":key,"channel":channel_names[channel_index]},"apply_dye")
+   workshop.commit("paint",{"player_id":owner,"item":item.id,"color":key,"channel":channel_names[channel_index]},"apply_dye")
 
 func vertical(amount:int) -> void:
  if cursor==2:

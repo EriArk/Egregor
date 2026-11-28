@@ -59,8 +59,14 @@ func run() -> void:
  data.prints={}
  receive.call({"item_id":item.id});receive.call(data);receive.call({"items":[item],"next":null})
  press(JOY_BUTTON_A);home.walker.position=ShipInterior.BOOTH+Vector3(-0.65,0.08,-0.65)
+ var other={"id":"9888f450-a372-48c8-ac42-ac1134f8e57f","sku":item.sku,"colors":{"trim":"aurora"}}
+ var recipe={"appearance":{"top":item.sku,"equipment":{"top":{"id":item.id,"colors":item.colors}}}}
+ client.saved_looks=[{"id":"current","name":"Everyday","worn":true,"recipe":recipe}]
  press(JOY_BUTTON_B);press(JOY_BUTTON_X)
- receive.call(data);receive.call({"items":[item],"next":null})
+ receive.call(data);receive.call({"items":[other],"next":other.id})
+ check(client.busy and home.dye.garment().is_empty(),"Seek equipped copy beyond first page")
+ receive.call({"items":[item],"next":null})
+ check(home.dye.garment().id==item.id and home.dye.buttons[0].text.contains("In this outfit"),"Colour studio opens on the worn instance")
  check(home.dye.visible,"Y opens the colour studio")
  for i in 65:await physics_frame
  var piece:MeshInstance3D=home.fitting.garment.get_node("Top")
@@ -98,9 +104,11 @@ func run() -> void:
   for i in 70:await physics_frame
   await RenderingServer.frame_post_draw
   check(root.get_texture().get_image().save_png(loaded_capture)==OK,"Write loaded cartridge preview")
+ client.garments=[other,item];client.workshop_changed.emit()
  press(JOY_BUTTON_B)
  check(client.last_action=="apply_dye","Explicit apply spends a loaded charge")
  var paint_order:Dictionary=client.pending_order(data.player_id)
+ check(paint_order.args.item==item.id,"Cartridge targets the selected instance")
  item.colors[paint_order.args.channel]="rose-gold";data.dye_block=[]
  receive.call({"player_id":data.player_id,"item_id":item.id});receive.call(data);receive.call({"items":[item],"next":null})
  check(client.pending_order(data.player_id).is_empty() and not home.studio.dye_inserts["rose-gold"].visible and home.dye.buttons[3].disabled,"Spent cartridge clears socket and duplicate application")
@@ -113,6 +121,12 @@ func run() -> void:
  if not capture.is_empty() and DisplayServer.get_name()!="headless":
   await process_frame;await RenderingServer.frame_post_draw
   check(root.get_texture().get_image().save_png(capture)==OK,"Write colour studio capture")
+ client.garments=[other];client.workshop_changed.emit()
+ check(home.dye.garment().is_empty() and home.dye.buttons[3].disabled,"Missing garment blocks substitution")
+ home.dye.choose(3)
+ check(client.pending_order(data.player_id).is_empty(),"Unavailable copy cannot spend a cartridge")
+ home.dye.step(0,1)
+ check(home.dye.garment().id==other.id,"Player can explicitly select the remaining copy")
  press(JOY_BUTTON_A);check(not home.dye.visible and home.fitting.active,"B returns to fitting booth")
  var booth=home.fitting
  check(booth.requested==0,"Back restores the outfit card that opened colours")
@@ -165,6 +179,14 @@ func run() -> void:
  press(JOY_BUTTON_B)
  check(home.dye.visible and home.dye.garment().sku=="traveller.top","Collection opens its own parts")
  press(JOY_BUTTON_A);check(booth.requested==1,"Colour studio preserves collection selection")
+ var saved_recipe=recipe.duplicate(true)
+ saved_recipe.appearance.equipment.top.id=other.id
+ client.garments=[item,other]
+ client.saved_looks=[{"id":"current","name":"Everyday","worn":true,"recipe":recipe},{"id":"outfit.slot.1","name":"Market","worn":false,"recipe":saved_recipe}]
+ booth.select(booth.LOOKS.size());home.dye.open()
+ check(home.dye.garment().id==other.id,"Saved outfit selects its own copy instead of the worn copy")
+ home.dye.close()
+ check(booth.selected_id=="outfit.slot.1","Closing returns to the same saved outfit")
  for style in Garment.STYLES:
   for slot in Garment.SLOTS:
    check(not Garment.channels(style,slot).is_empty(),"Selectable surfaces in "+style+" "+slot)
