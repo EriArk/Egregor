@@ -67,6 +67,7 @@ func stow() -> void:
  scene.hide();hide();down.clear();dragged=false;pins.clear();region_pins.clear()
 
 func browse(a,sector:int) -> void:
+ helm.cursor=0
  region=posmod(sector,R.NAMES.size())
  var ids:Array[int]=a.chart_contacts(region)
  var current:int=a.target if region==a.sector else a.arrival_target
@@ -239,20 +240,27 @@ func reviewing_course() -> bool:
  return a.route>=0 and preview_destination()==a.CATALOG[a.arrival_target].sector
 
 func controls() -> Array[String]:
- if is_detail():return ["Track contact" if region==helm.a.sector else "Plot route"]
  var a=helm.a
- var dest:int=region if region!=a.sector else (1 if region==0 else 0)
- return [ "Clear course" if reviewing_course() else "Plot to "+R.NAMES[dest],"Cancel charge" if a.charge>0 else "Charge drive","Explore cluster"]
+ if is_detail():
+  if region!=a.sector:return ["Plot route"]
+  return ["Set course" if a.CATALOG[focus].has("site") else "Track contact"]
+ var options:Array[String]=["Explore cluster"]
+ if reviewing_course():options.append("Clear course")
+ elif region!=a.sector:options.append("Plot route")
+ if reviewing_course():options.append("Cancel charge" if a.charge>0 else "Charge drive")
+ return options
 
 func act(index:int) -> void:
  var a=helm.a
  if is_detail():helm.commit_waypoint();return
- match index:
-  0:
-   if reviewing_course():a.clear_course()
-   else:a.plot(R.GATE_CONTACT[region if region!=a.sector else (1 if region==0 else 0)])
-  1:a.jump()
-  2:helm.open("Local")
+ var options:=controls()
+ if index<0 or index>=options.size():return
+ match options[index]:
+  "Explore cluster":helm.open("Local")
+  "Clear course":a.clear_course()
+  "Charge drive","Cancel charge":a.jump()
+  "Plot route":a.plot(R.GATE_CONTACT[region])
+ helm.cursor=clampi(helm.cursor,0,controls().size()-1)
 
 func row(i:int) -> Rect2:return Rect2(870,383+i*54,236,45)
 
@@ -291,8 +299,8 @@ func _draw() -> void:
   if path.size()>0:
    label(Vector2(870,315),"Next   "+R.NAMES[path[0]],GOLD,17)
    label(Vector2(870,342),"Next leg  %d   /   tank  %d"%[int(a.JUMP_COST),floori(a.fuel)],DIM,17)
-  else:label(Vector2(870,315),"Select a cluster to plot",DIM,17)
- if not is_detail():
+  else:label(Vector2(870,315),"Choose a local destination",DIM,17)
+ if not is_detail() and a.route>=0:
   var issues:PackedStringArray=a.drive_blockers("jump")
   var message:String="Shift ready" if issues.is_empty() else issues[0]
   if a.charge>0:message="Charging %d%%"%roundi(a.charge/3*100)
@@ -302,7 +310,11 @@ func _draw() -> void:
  for i in actions.size():button(row(i),actions[i],helm.cursor==i)
  button(PLUS,"+");button(MINUS,"−")
  draw_rect(Rect2(0,589,1152,59),PANEL)
- label(Vector2(32,626),"RS   Orbit       LT / RT   Zoom       LB / RB   Cluster       D-pad   Select       "+helm.shortcut("land")+"   Confirm" if helm.prompts!=null and helm.prompts.gamepad else "Drag   Orbit       Scroll   Zoom       [ / ]   Cluster       Arrows   Select       Enter   Confirm",DIM,19)
+ var pad:bool=helm.prompts!=null and helm.prompts.gamepad
+ var hints:="RS  Orbit     LT / RT  Zoom     LB / RB  Cluster" if pad else "Drag  Orbit     Scroll  Zoom     [ / ]  Cluster"
+ hints+="     ← →  Contact" if is_detail() else ""
+ hints+="     ↑ ↓  Action" if controls().size()>1 else ""
+ label(Vector2(32,626),hints+"     "+helm.shortcut("land")+"  Confirm",DIM,19)
  if a.reply_time>0 and a.reply!="":label(Vector2(162,547),a.reply,GOLD,17)
 
 func tap(p:Vector2) -> void:

@@ -251,11 +251,13 @@ func update_keys(aft:bool) -> void:
  var systems:="%d m/s   %s"%[roundi(f.velocity.length()),mode]
  var caution:=""
  if f.mode==f.Mode.BERTH:
-  nav=f.NAMES[f.berth];systems="MOORED"
+  systems="MOORED"
+  if a.route>=0:nav=a.SECTORS[a.route]+"\nSHIFT VECTOR"
  elif f.mode==f.Mode.LANDING:
   nav=f.NAMES[f.destination];systems="LANDING"
  elif f.mode==f.Mode.DEPARTING:
-  nav=f.NAMES[f.berth];systems="LIFTING OFF"
+  systems="LIFTING OFF"
+  if a.route>=0:nav=a.SECTORS[a.route]+"\nSHIFT VECTOR"
  elif a.transit>0:
   nav=a.SECTORS[a.route];systems="IN TRANSIT"
  elif a.charge>0:
@@ -267,8 +269,8 @@ func update_keys(aft:bool) -> void:
   nav=a.SECTORS[a.route]+"\nSHIFT VECTOR"
  elif a.target==a.Regions.BERTH_CONTACT[f.destination] and a.range_to(a.target)<=850:
   var instruction:String=f.clearance()
-  nav="PAD 01   %d m"%roundi(a.range_to(a.target)) if a.CATALOG[a.target].kind=="station" else "ISLAND   %d m"%roundi(a.range_to(a.target))
-  nav+="\n"+("LAND" if instruction=="" else landing_order(instruction))
+  nav=a.CATALOG[a.target].name+"\n"+a.Regions.range_text(a.range_to(a.target))
+  nav+="   "+("LAND" if instruction=="" else landing_order(instruction))
  elif a.lock_id>=0:
   nav+="  LOCK"
  if f.mode==f.Mode.FLYING:

@@ -53,3 +53,11 @@ The existing decoration mode now follows the surface under the crosshair on eith
 ![A player-selected image in a walnut and brass frame aboard Ship Home on Odin 2](odin-wall-art.jpg)
 
 Build `b9a2c0f2eecf866e` was installed on Odin 2 and Flip 2. On Odin, a scripted controller walkthrough in a separate save opened the [file picker](odin-picture-picker.jpg), selected a JPEG, previewed it on the wall, confirmed placement, deleted the source and reopened the layout. It also moved and rotated the frame, undid the change, checked isolation between profiles and placed an unframed portrait below deck. Additional image checks covered WebP and the EXIF orientation of a phone JPEG.
+
+## Local atlas to touchdown
+
+Ship Home build `202bb930d086e723` was installed on Odin 2 and Flip 2. On Odin 2, the installed Vulkan mobile build flew from Lantern Station to Echo Orchard with scripted gamepad button and axis events in a separate save. The pilot selected the departure station first, highlighted the island, then confirmed the new course. The left navigation instrument showed the island before takeoff. In flight, backing out of a preview preserved that destination. Holding the map zoom trigger across the transition did not engage thrust. Releasing and pressing it again accelerated the ship in cruise. The pilot confirmed the automatic approach and touched down at Echo Orchard.
+
+[Local atlas with Echo Orchard selected](odin-orchard-atlas.jpg) · [Cockpit approaching Echo Orchard in cruise](odin-orchard-flight.jpg)
+
+Local headless checks also passed for the avionics circuit, regional geography, helm input and flight. The avionics circuit exercised remote arrival targets, clearing a course and interregional jumps. The device walkthrough covered the local island route.
