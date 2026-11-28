@@ -47,6 +47,67 @@ def test_purchase_atomic_ownership_and_private_idempotent_recovery(account,postg
         assert conn.execute('SELECT payload FROM trainer_backend.loot_items WHERE id=%s',(listing['item_id'],)).fetchone()['payload']['private_save_bytes']=='never-forward'
 
 
+def test_garment_sale_only_detaches_sold_instance_from_seller_looks(account, postgres, monkeypatch):
+    from copy import deepcopy
+    from test_profiles import RECIPE
+    from trainer_backend.economy import outfits, workshop
+
+    shop, bazaar, _, seller, buyer, rent, _ = market(account, postgres)
+    token = seller['access_token']
+    with account.db.transaction() as conn:
+        def garment(sku, colors):
+            item = workshop.write(conn, seller['player_id'], 'garment', {'sku': sku, 'colors': colors})
+            return {'id': str(item), 'colors': colors}
+        sold = garment('mage.top', {'trim': 'sea-glass'})
+        duplicate = garment('mage.top', {'trim': 'rose-gold'})
+        hat = garment('mage.hat', {})
+
+    def look(top, headwear=False):
+        recipe = deepcopy(RECIPE)
+        recipe['appearance'].update(schema=4, top='mage.top', bottom='base-shorts', socks='none',
+            shoes='sandals', headwear='mage.hat' if headwear else 'none', socksColor='#ffffff',
+            shoesColor='#334455', headwearColor='#998877', equipment={'top': top})
+        if headwear:
+            recipe['appearance']['equipment']['headwear'] = hat
+        return recipe
+
+    original = [look(sold), look(sold, True), look(duplicate)]
+    for index, recipe in enumerate(original, 1):
+        slot = f'outfit.slot.{index}'
+        shop.purchase(token, uuid4(), slot, 1, 100)
+        outfits.save(shop, token, slot, f'Look {index}', recipe, 0)
+    profile = account.profile(token, avatar=look(duplicate))
+    def saved():
+        return sorted(shop.snapshot(token)['outfits'], key=lambda row: row['offer_id'])
+    before = saved()
+    listing = trading.create_listing(bazaar, token, rent['id'], UUID(sold['id']), uuid4(), 1)['listing']
+    args = (bazaar, buyer['access_token'], listing['id'], uuid4(), 1, 1)
+    assert saved() == before
+    with monkeypatch.context() as patch:
+        def fail(*args):
+            raise RuntimeError('ledger fault')
+        patch.setattr(trading, 'ledger', fail)
+        with pytest.raises(RuntimeError, match='ledger fault'):
+            trading.buy(*args)
+    assert saved() == before
+
+    receipt = trading.buy(*args)
+    after = saved()
+    expected = deepcopy(original)
+    for recipe in expected[:2]:
+        appearance = recipe['appearance']
+        appearance['top'] = 'tank'
+        del appearance['equipment']['top']
+    del expected[0]['appearance']['equipment']
+    expected[0]['appearance']['schema'] = 3
+    assert [r['recipe'] for r in after] == expected
+    assert [r['revision'] for r in after] == [2, 2, 1]
+    assert [r['name'] for r in after] == [r['name'] for r in before]
+    assert account.profile(token) == profile
+    assert account.profile(buyer['access_token'], avatar=look(sold))['avatar'] == look(sold)
+    assert trading.buy(*args) == receipt and saved() == after
+
+
 def test_competing_buyers_and_retry_do_not_duplicate_goods(account,postgres):
     shop,s,owner,seller,buyer,rent,listing=market(account,postgres)
     account.provider.subject='774412';other=login(account)

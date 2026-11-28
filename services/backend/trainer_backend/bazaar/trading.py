@@ -6,6 +6,7 @@ Receipt identity is checked before the development gate, so recovery survives it
 """
 from uuid import uuid4
 from . import policy, rentals
+from ..accounts.profiles import detach_sold_garment
 from ..accounts.provider import AuthError
 from ..inventory import Presentation
 
@@ -211,6 +212,8 @@ def buy(service, token, listing_id, operation, revision, expected_price):
             (id,buyer_id,operation_id,kind,listing_id,seller_id,item_id,offer_revision,price)
             VALUES(%s,%s,%s,'loot',%s,%s,%s,%s,%s) RETURNING *''',
             (uuid4(),actor.player_id,operation,listing_id,row['seller_id'],row['item_id'],revision,expected_price)).fetchone()
+        if item['adapter_id']=='octofox.workshop' and item['kind']=='garment':
+            detach_sold_garment(conn,row['seller_id'],item)
         conn.execute("UPDATE trainer_backend.loot_items SET player_id=%s,state='stored' WHERE id=%s",(actor.player_id,row['item_id']))
         conn.execute("UPDATE trainer_backend.bazaar_listings SET state='sold',revision=revision+1 WHERE id=%s",(listing_id,))
         ledger(conn,trade,Presentation.model_validate(item['presentation']).title)

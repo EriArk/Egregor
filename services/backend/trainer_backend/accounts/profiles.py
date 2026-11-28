@@ -36,6 +36,27 @@ def owned_parts(conn, player, recipe):
             raise AuthError('garment_finish_changed', 409)
 
 
+def detach_sold_garment(conn, seller, item):
+    """Remove this instance from the seller's looks within the purchase transaction."""
+    part = item['payload']['sku'].split('.')[1]
+    slot = next(slot for slot, workshop_part in SHIP_SLOTS.items() if workshop_part == part)
+    basic = {'top': 'tank', 'bottom': 'base-shorts', 'shoes': 'sandals', 'headwear': 'none'}[slot]
+    for table, field, key in [('public_profiles', 'avatar', 'player_id'), ('outfits', 'recipe', 'offer_id')]:
+        rows = conn.execute(f"""SELECT {key} AS key, {field} AS recipe FROM trainer_backend.{table}
+            WHERE player_id=%s AND {field} #>> %s = %s ORDER BY {key} FOR UPDATE""",
+            (seller, ['appearance', 'equipment', slot, 'id'], str(item['id']))).fetchall()
+        for row in rows:
+            appearance = row['recipe']['appearance']
+            del appearance['equipment'][slot]
+            appearance[slot] = basic
+            if not appearance['equipment']:
+                del appearance['equipment']
+                appearance['schema'] = 3
+            conn.execute(f"""UPDATE trainer_backend.{table} SET {field}=%s,
+                revision=revision+1, updated_at=clock_timestamp() WHERE player_id=%s AND {key}=%s""",
+                (Jsonb(row['recipe']), seller, row['key']))
+
+
 def avatar_recipe(value):
     # Current free SDK pack only. No URLs, paths, meshes or item ownership claims.
     if value is None:
