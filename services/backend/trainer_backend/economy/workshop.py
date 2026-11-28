@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Ship fabrication and permanent colour unlocks, backed by profile loot instances."""
 from collections import Counter
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from psycopg.types.json import Jsonb
 from ..accounts.provider import AuthError
@@ -47,6 +47,10 @@ UPGRADES = {'economiser': 'Cruise economiser', 'capacitor': 'Boost capacitor'}
 
 
 def item_title(kind, sku):
+    if kind == 'ingredient':
+        return {'egg': 'Eggs', 'salt': 'Sea salt'}[sku]
+    if kind == 'food':
+        return 'Rolled omelette'
     if kind == 'upgrade':
         return UPGRADES[sku]
     if kind == 'blueprint' and sku == 'empty':
@@ -72,7 +76,7 @@ def write(conn, player, kind, payload, item=None):
         facts.append({'label': 'Earned from', 'value': payload['source']})
     if kind == 'blueprint':
         facts.append({'label': 'Use', 'value': 'Reusable · cartridge shell' if sku == 'empty' else 'Reusable · 4 printable parts'})
-    if kind == 'material':
+    if kind in ('material', 'ingredient'):
         facts.append({'label': 'Units', 'value': str(payload['units'])})
     if kind == 'pigment':
         facts.append({'label': 'Finish', 'value': COLORS[sku][2].title()})
@@ -147,7 +151,8 @@ def snapshot(conn, player):
     wallet = conn.execute('SELECT balance FROM trainer_backend.progression_accounts WHERE player_id=%s', (player,)).fetchone()
     fitted = conn.execute("""SELECT payload->>'sku' sku FROM trainer_backend.loot_items WHERE player_id=%s
         AND adapter_id='octofox.workshop' AND kind='upgrade' AND state='consumed' AND payload->>'installed'='true'""", (player,)).fetchall()
-    return {'supplies': {key: {'kind': kind, 'sku': sku, 'price': price, 'title': item_title(kind, sku)}
+    return {'galley': {'can_claim': not ration_claimed(conn, player), 'recipe': 'tamagoyaki'},
+            'supplies': {key: {'kind': kind, 'sku': sku, 'price': price, 'title': item_title(kind, sku)}
                          for key, (kind, sku, price) in SUPPLIES.items()},
             'sparks': wallet['balance'] if wallet else 0, 'installed': sorted(row['sku'] for row in fitted),
             'case_hours': 1, 'refining_hours': REFINING_HOURS, 'extraction_hours': EXTRACTION_HOURS, 'print_hours': {style: dict(zip(PARTS, hours)) for style, hours in PRINT_HOURS.items()},
@@ -163,6 +168,37 @@ def stored(conn, player, kind, sku):
     return conn.execute('SELECT id,payload ' + STOCK +
                         " AND kind=%s AND payload->>'sku'=%s ORDER BY sequence LIMIT 1 FOR UPDATE",
                         (player, kind, sku)).fetchone()
+
+
+def ration_key(conn, player):
+    day = conn.execute("SELECT (transaction_timestamp() AT TIME ZONE 'UTC')::date AS day").fetchone()['day']
+    return uuid5(UUID(str(player)), f'ship.galley.provisions.{day}')
+
+
+def ration_claimed(conn, player):
+    return conn.execute("SELECT 1 FROM trainer_backend.operation_receipts WHERE operation_id=%s AND actor_id=%s AND operation_kind='inventory.daily_ration'",
+                        (str(ration_key(conn, player)), player)).fetchone() is not None
+
+
+def provision_galley(conn, player):
+    eggs = write(conn, player, 'ingredient', {'sku': 'egg', 'units': 3, 'source': 'Ship provisions'})
+    write(conn, player, 'ingredient', {'sku': 'salt', 'units': 1, 'source': 'Ship provisions'})
+    return eggs
+
+
+def serve_omelette(conn, player):
+    for sku, required in [('egg', 3), ('salt', 1)]:
+        while required:
+            lot = stored(conn, player, 'ingredient', sku)
+            if not lot:
+                raise AuthError('ingredients_required', 409)
+            data = lot['payload']
+            used = min(data['units'], required)
+            write(conn, player, 'ingredient', {**data, 'units': data['units'] - used}, lot['id'])
+            required -= used
+    # The ship grades technique locally. Only the recipe and owned ingredients
+    # determine the transferable item, irrespective of a client's score.
+    return write(conn, player, 'food', {'sku': 'tamagoyaki', 'source': 'Ship galley'})
 
 
 def purchase(conn, player, offer, price, *, bazaar=False):

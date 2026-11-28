@@ -79,6 +79,11 @@ class OreBatch(FieldBatch):
     ore: Ore
 
 
+class GalleyOrder(Operation):
+    player_id: Id
+    galley: Literal['provisions', 'tamagoyaki']
+
+
 class Activate(Operation):
     player_id: Id | None = None
     color: str = Field(max_length=32)
@@ -159,7 +164,29 @@ def print_part(request: Request, body: Print | SetPrint | BotanicalPrint | OrePr
 
 
 @router.post('/v1/me/workshop/collect')
-def collect(request: Request, body: Collect | CollectReady | Harvest | OreBatch):
+def collect(request: Request, body: Collect | CollectReady | Harvest | OreBatch | GalleyOrder):
+    if isinstance(body, GalleyOrder):
+        if body.galley == 'tamagoyaki':
+            return mutate(request, 'serve', body, workshop.serve_omelette)
+        api = service(request)
+        with api.db.transaction() as conn:
+            player = api.account(conn, bearer(request)).player_id
+            if str(player) != body.player_id:
+                raise AuthError('identity_changed', 409)
+            workshop.lock_account(conn, player)
+            # The outer operation handles replies lost across midnight. The
+            # inner receipt caps different orders on the same server day.
+            def claim(c, _receipt):
+                daily = run_command(BoundDatabase(c), Principal(player, 'player'), 'inventory.daily_ration',
+                                    str(workshop.ration_key(c, player)), {}, lambda db, _: Outcome(
+                                        'completed', workshop.provision_galley(db, player)))
+                return Outcome('completed', daily['resource_id'])
+            try:
+                order = run_command(BoundDatabase(conn), Principal(player, 'player'), 'inventory.provisions',
+                                    body.operation_id, {'galley': body.galley}, claim)
+            except Conflict:
+                raise AuthError('operation_payload_conflict', 409) from None
+            return wire({'player_id': player, 'item_id': order['resource_id'], 'revision': revision(conn, player)})
     if isinstance(body, CollectReady):
         return mutate(request, 'collect', body, lambda c, p: workshop.collect_ready(c, p, body.through))
     if isinstance(body, FieldBatch):

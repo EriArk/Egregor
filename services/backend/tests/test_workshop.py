@@ -268,3 +268,38 @@ def test_set_and_bulk_receipts_survive_disconnect(account, postgres):
             outfit['appearance'][field] = row['sku']
             outfit['appearance']['equipment'][field] = {'id': row['id'], 'colors': {}}
         assert account.profile(user['access_token'], avatar=outfit)['avatar'] == outfit
+
+
+def test_galley_provisions_and_service(account, postgres):
+    user = login(account)
+    player = str(user['player_id'])
+    headers = {'Authorization': 'Bearer ' + user['access_token']}
+    path = '/v1/me/workshop'
+    with TestClient(create_app(Settings(postgres[1], 'test', oauth=CONFIG), provider=Provider())) as client:
+        def pantry():
+            return client.get(path, headers=headers).json()
+
+        def ticket(kind):
+            return dict(player_id=player, operation_id=str(uuid4()), revision=pantry()['revision'], galley=kind)
+
+        def send(order):
+            return client.post(path + '/collect', headers=headers, json=order)
+
+        assert pantry()['galley']['can_claim']
+        assert send(ticket('tamagoyaki')).json()['code'] == 'ingredients_required'
+        a, b = ticket('provisions'), ticket('provisions')
+        with ThreadPoolExecutor(2) as pool:
+            supplies = list(pool.map(send, [a, b]))
+        assert all(r.status_code == 200 for r in supplies)
+        assert supplies[0].json()['item_id'] == supplies[1].json()['item_id']
+        stock = pantry()
+        assert not stock['galley']['can_claim']
+        assert [(s['sku'], s['units']) for s in stock['stock']] == [('egg', 3), ('salt', 1)]
+        serving = ticket('tamagoyaki')
+        with ThreadPoolExecutor(2) as pool:
+            dishes = list(pool.map(send, [serving, serving]))
+        assert all(r.status_code == 200 for r in dishes)
+        assert dishes[0].json() == dishes[1].json()
+        assert send(a).json()['item_id'] == supplies[0].json()['item_id']
+        assert send(ticket('tamagoyaki')).json()['code'] == 'ingredients_required'
+        assert pantry()['stock'] == [{'kind': 'food', 'sku': 'tamagoyaki', 'units': 1}]

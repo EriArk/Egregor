@@ -18,6 +18,7 @@ var dye=preload("res://scripts/dye_console.gd").new()
 var parts=preload("res://scripts/look_parts.gd").new()
 var cards=preload("res://scripts/look_cards.gd").new()
 var computer=preload("res://scripts/ship_computer.gd").new()
+var galley=preload("res://scripts/galley.gd").new()
 var fabricator=preload("res://scripts/fabricator.gd").new()
 var fitting=preload("res://scripts/fitting_station.gd").new()
 var survey=preload("res://scripts/orchard_survey.gd").new()
@@ -142,6 +143,9 @@ func _ready() -> void:
  fitting.workshop=avatar_client
  avatar_client.workshop_changed.connect(fitting.inventory_changed)
  computer.workshop=avatar_client;computer.ship=self
+ galley.workshop=avatar_client
+ avatar_client.galley_served.connect(galley._confirmed)
+ avatar_client.workshop_changed.connect(galley.queue_redraw)
  fabricator.workshop=avatar_client;dye.workshop=avatar_client;dye.fitting=fitting
  avatar_client.sample_stored.connect(func(owner:String,plant:String,day:int):
   if owner==profile:
@@ -232,6 +236,7 @@ func _load_profile(id:String) -> void:
  if dye.is_inside_tree() and dye.visible:dye.close()
  computer.return_to_computer=false
  if computer.is_inside_tree():computer.close()
+ if galley.is_inside_tree() and galley.visible:galley.close()
  if fabricator.is_inside_tree():fabricator.close()
  fitting.selected_pieces.clear()
  trophies.reset()
@@ -318,6 +323,7 @@ func _ui() -> void:
  discard_exit.text="Leave without saving";discard_exit.pressed.connect(func():get_tree().quit())
  layer.add_child(cards);layer.add_child(dye);layer.add_child(parts)
  layer.add_child(computer);computer.dismissed.connect(_close_fabricator)
+ galley.glyph=prompts.glyph;layer.add_child(galley);galley.dismissed.connect(_close_fabricator)
  layer.add_child(fabricator);fabricator.dismissed.connect(_close_fabricator)
  layer.add_child(instruments);instruments.prompts=prompts;instruments.bind(flight,walker)
  instruments.page_changed.connect(_reset_helm_input)
@@ -431,6 +437,8 @@ func _input(event:InputEvent) -> void:
   if event is InputEventJoypadButton or event is InputEventJoypadMotion:
    picture_picker.push_input(event,true);get_viewport().set_input_as_handled()
   return
+ if galley.visible and not event.is_action("pause_ship"):
+  galley.control(event);get_viewport().set_input_as_handled();return
  if quick.visible:
   if event.is_action_pressed("cancel_ship") or event.is_action_pressed("quick_ship"):_close_quick()
   elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
@@ -546,7 +554,7 @@ func _process(delta:float) -> void:
   var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
   if int(flight.coast.clock*8)!=int((flight.coast.clock-delta)*8):sky.set_shader_parameter("field_time",flight.coast.clock)
   if not walker.seated and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)
- if quick.visible:
+ if quick.visible or galley.visible:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if is_instance_valid(leisure):
   prompts.show_world("stand","Get up",walker.camera,walker.visual.global_position+Vector3.UP,walker.position+Vector3.UP)
@@ -824,12 +832,12 @@ func _leave_pilot() -> bool:
  notify("There is no clear space to stand up.");return false
 
 const STATION_TARGETS = {
- "pilot": Vector3(0,0.9,-3.4), "workbench": Studio.PRINTER_POS+Vector3.UP*0.9,
+ "galley":Vector3(-3.65,0.95,-0.85), "pilot": Vector3(0,0.9,-3.4), "workbench": Studio.PRINTER_POS+Vector3.UP*0.9,
  "refinery":Studio.REFINERY_POS+Vector3.UP*0.84,"computer":Studio.COMPUTER_POS+Vector3.UP,
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"galley":"Cook","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func _station() -> String:
  var p=Vector2(walker.position.x,walker.position.z)
@@ -856,7 +864,7 @@ func _station() -> String:
  if _near_pilot():return "pilot"
  var nearest:=""
  var reach:=1.5
- for station in ["workbench","refinery","computer"]:
+ for station in ["workbench","refinery","computer","galley"]:
   var at:Vector3=STATION_TARGETS[station]
   var distance:=p.distance_to(Vector2(at.x,at.z))
   if distance<reach:nearest=station;reach=distance
@@ -1008,6 +1016,9 @@ func _interact() -> void:
    else:computer.open()
    status.hide();prompts.actions(computer.action_hints());get_viewport().disable_3d=true
    Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  "galley":
+   walker.walking=false;walker.attend(null);galley.open()
+   get_viewport().disable_3d=true
   "workbench","refinery":
    if station=="workbench":studio.scan=2.4
    walker.walking=false;walker.attend(null);fabricator.open(station=="refinery")
