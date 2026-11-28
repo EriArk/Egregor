@@ -61,3 +61,11 @@ Ship Home build `202bb930d086e723` was installed on Odin 2 and Flip 2. On Odin 2
 [Local atlas with Echo Orchard selected](odin-orchard-atlas.jpg) · [Cockpit approaching Echo Orchard in cruise](odin-orchard-flight.jpg)
 
 Local headless checks also passed for the avionics circuit, regional geography, helm input and flight. The avionics circuit exercised remote arrival targets, clearing a course and interregional jumps. The device walkthrough covered the local island route.
+
+## Field Atlas journal
+
+The ship computer opens Field atlas on its own page. Survey notes guide a new player to Dr. Neri at Lantern Biostation. Each documented species shows the length and catch site of the recorded specimen, its field note and the reference scale impression from the biostation microscope. Opening and browsing the journal preserves the helm target. Track explicitly selects a destination. Back restores the Field atlas row on the computer. Reopening the journal restores the selected record.
+
+[First visit on Odin 2](odin-field-atlas-empty.jpg) · [Documented copper loach on Odin 2](odin-field-atlas-specimen.jpg)
+
+Build `31efe1dd82e61dbf` was installed on Odin 2 and Flip 2. The Odin walkthrough used scripted joypad events on the Vulkan mobile renderer and separate local profiles. It opened the empty journal at the computer, tracked the biostation, accepted the survey in the biologist’s dialogue and documented two supplied catches. After reloading the profile, the walkthrough read the copper loach entry, tracked its catch site, reopened the same entry and checked that a different profile showed an empty journal. This device run positioned the character at the stations and supplied the fish. The separate headless expedition test covered the pier catch and return to the biologist, refused-save rollback, the aquarium plate and persistence.

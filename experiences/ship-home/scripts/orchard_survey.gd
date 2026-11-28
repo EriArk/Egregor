@@ -6,7 +6,7 @@ var home
 var camera:=Camera3D.new()
 var heading:=Label.new()
 var body:=Label.new()
-var primary:=Button.new()
+var primary:Button
 var done:=false
 var slide:=-1
 var lens:=ColorRect.new()
@@ -19,15 +19,16 @@ func configure(ship,layer:CanvasLayer) -> void:
  home.add_child(camera);home.Exterior.configure_camera(camera,false);camera.fov=49
  set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
  offset_left=-350;offset_right=350;offset_top=-236;offset_bottom=-28
- add_theme_stylebox_override("panel",home.computer.style(Color("182e32"),Color("84b8a9")))
+ add_theme_stylebox_override("panel",home.computer.style(home.computer.PANEL,home.computer.LINE))
  var box:=VBoxContainer.new();box.add_theme_constant_override("separation",8);add_child(box)
- heading.text="Dr. Neri   ·   Field biology";home.computer.typeface(heading,27,home.computer.GOLD);box.add_child(heading)
+ heading.text="Dr. Neri   ·   Field biology";home.computer.typeface(heading,27,home.computer.TEXT);box.add_child(heading)
  body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;home.computer.typeface(body,22,home.computer.TEXT)
  body.size_flags_vertical=Control.SIZE_EXPAND_FILL;box.add_child(body)
  var actions:=HBoxContainer.new();box.add_child(actions)
+ primary=home.computer.button("",activate)
  for button:Button in [primary,home.computer.button("Back",close)]:
   actions.add_child(button);button.custom_minimum_size=Vector2(130,44);button.focus_mode=Control.FOCUS_NONE
- primary.size_flags_horizontal=Control.SIZE_EXPAND_FILL;primary.add_theme_font_size_override("font_size",21);primary.pressed.connect(activate)
+ primary.size_flags_horizontal=Control.SIZE_EXPAND_FILL;primary.add_theme_font_size_override("font_size",21)
  hide()
 
 func candidate() -> Dictionary:

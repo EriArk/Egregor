@@ -164,9 +164,9 @@ func run() -> void:
   camera.position=tank.to_global(Vector3(-0.22,1.04,2.45));camera.look_at(tank.to_global(Vector3(0,0.98,0.0)))
   camera.make_current();w.hide();home.prompts.hide();await shot("species-plate")
   home.prompts.show();w.show();camera.free();w.camera.make_current()
- w.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69);press(JOY_BUTTON_B);press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_DPAD_DOWN)
+ w.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69);press(JOY_BUTTON_B);press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_B);press(JOY_BUTTON_DPAD_DOWN)
  check(home.computer.title.text=="Glassfin","Field atlas on ship PC")
- await shot("field-atlas");press(JOY_BUTTON_A)
+ await shot("field-atlas");press(JOY_BUTTON_A);press(JOY_BUTTON_A)
  home._load_profile("other");check(stock.observations.is_empty() and not stock.survey_started and not home.studio.species_plates.glassfin.visible,"Separate profiles")
  home._load_profile("angler");check(stock.observations.glassfin.id==fish_id and stock.fish[0].place=="tank" and home.studio.species_plates.glassfin.visible,"Offline journal, fish and award persist")
  # Returning with another species from the same pier earns its own unique plate.

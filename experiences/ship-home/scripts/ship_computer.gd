@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends ColorRect
 signal dismissed
+const JOURNAL:=4
 const TABS=["Ship","Cargo","Upgrades","Market"]
 const OFFERS=["case-plan","traveller-plan","merchant-plan"]
 const TITLES=["Empty cartridge blueprint","Traveller set blueprint","Merchant set blueprint"]
@@ -27,6 +28,12 @@ var index:=0
 var confirmation:Dictionary={}
 var stick:=0
 var sheet:=Control.new()
+var nameplate:=Label.new()
+var close_button:Button
+var atlas_header:=PanelContainer.new()
+var atlas_count:=Label.new()
+var reference_slide:=ColorRect.new()
+var slide_caption:=Label.new()
 var tabs:Array[Button]=[]
 var scroll:=ScrollContainer.new()
 var entries:=GridContainer.new()
@@ -72,11 +79,17 @@ func button(text_value:String,callback:Callable) -> Button:
 func _ready() -> void:
  color=Style.PAPER;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(sheet);sheet.size=Vector2(1280,720);sheet.mouse_filter=Control.MOUSE_FILTER_IGNORE
- var nameplate:=Label.new();nameplate.text="Ship computer";typeface(nameplate,42,TEXT);place(nameplate,Rect2(42,18,420,60))
+ nameplate.text="Ship computer";typeface(nameplate,42,TEXT);place(nameplate,Rect2(42,18,420,60))
  typeface(account,22,INK);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;place(account,Rect2(710,26,370,42))
- place(button("Close",close),Rect2(1112,23,125,46))
+ close_button=button("Close",leave_page);place(close_button,Rect2(1112,23,125,46))
  for i in TABS.size():
   var tab:=button(TABS[i],select_page.bind(i));tabs.append(tab);place(tab,Rect2(43+i*298,96,284,50))
+ atlas_header.add_theme_stylebox_override("panel",style(Style.SELECTED,LINE))
+ place(atlas_header,Rect2(43,96,1193,50))
+ var summary:=HBoxContainer.new();atlas_header.add_child(summary)
+ var location:=Label.new();location.text="Echo Orchard   /   Field biology";typeface(location,23,TEXT)
+ location.size_flags_horizontal=Control.SIZE_EXPAND_FILL;summary.add_child(location)
+ typeface(atlas_count,22,MINT);summary.add_child(atlas_count)
  filter_button=button("",cycle_category.bind(1));place(filter_button,Rect2(42,164,483,45))
  place(scroll,Rect2(42,173,483,438));scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  scroll.add_child(entries);entries.size_flags_horizontal=Control.SIZE_EXPAND_FILL;entries.add_theme_constant_override("v_separation",8);entries.add_theme_constant_override("h_separation",8)
@@ -85,6 +98,11 @@ func _ready() -> void:
  for label in [title,figures,description]:
   label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.add_child(label)
  detail.add_child(previews)
+ var optic:=ShaderMaterial.new();optic.shader=preload("res://shaders/reference_slide.gdshader")
+ reference_slide.material=optic;reference_slide.custom_minimum_size=Vector2(144,144)
+ reference_slide.mouse_filter=Control.MOUSE_FILTER_IGNORE;reference_slide.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+ detail.add_child(reference_slide)
+ slide_caption.text="Reference scale impression   ·   40×";typeface(slide_caption,19,MINT);detail.add_child(slide_caption)
  ship_art.texture=SHIP_PLATE;ship_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;ship_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
  ship_art.custom_minimum_size=Vector2(0,139);detail.add_child(ship_art)
  detail.add_child(gauges)
@@ -117,8 +135,12 @@ func close() -> void:
  if visible:
   memory[page]=index;confirmation.clear();return_to_computer=false;hide();dismissed.emit()
 
+func leave_page() -> void:
+ if page==JOURNAL:select_page(0)
+ else:close()
+
 func select_page(value:int) -> void:
- memory[page]=index;page=posmod(value,TABS.size());index=int(memory.get(page,0))
+ memory[page]=index;page=value;index=int(memory.get(page,0))
  confirmation.clear();scroll.scroll_vertical=0;workshop.notice="";refresh()
 
 func cycle_category(direction:int) -> void:
@@ -149,17 +171,26 @@ func refresh() -> void:
  var a=ship.flight.avionics
  var inventory:Dictionary=workshop.inventory
  account.text=("%d Sparks"%inventory.sparks) if online() and inventory.has("sparks") else "Balance unavailable"
+ var journal:=page==JOURNAL
+ nameplate.text="Field atlas" if journal else "Ship computer"
+ close_button.text="Back" if journal else "Close"
+ account.visible=not journal;atlas_header.visible=journal
+ for tab in tabs:tab.visible=not journal
+ if journal:atlas_count.text="%d of %d species recorded"%[ship.store.observations.size(),ship.survey.NOTES.size()]
  match page:
   0:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
     "Hull, shields and fuel", "flight-status")
-   add_entry("Field atlas","Echo Orchard   ·   %d / 2 species"%ship.store.observations.size(),ship.survey.brief(),"field-atlas")
-   for fish_record:Dictionary in ship.facilities.results("field-atlas"):
-    var species:String=fish_record.species
-    add_entry(ship.Catch.SPECIES[species][0],"Echo Orchard   ·   %d cm"%ship.Catch.length_cm(fish_record),ship.survey.NOTES[species])
+   add_entry("Field atlas","Echo Orchard   ·   %d / %d species"%[ship.store.observations.size(),ship.survey.NOTES.size()],ship.survey.brief(),"field-atlas")
    var modules:Array[String]=[]
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
    add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules))
+  JOURNAL:
+   add_entry("Survey notes","Dr. Neri   ·   Lantern Biostation",ship.survey.brief(),"survey")
+   for record:Dictionary in ship.facilities.results("field-atlas"):
+    var species:String=record.species
+    add_entry(ship.Catch.SPECIES[species][0],"%d cm   ·   %s"%[ship.Catch.length_cm(record),ship.Catch.WATERS[int(record.site)]],ship.survey.NOTES[species],species)
+    items.back()["site"]=int(record.site)
   1:
    cargo_filters.assign(["All"])
    for group:Dictionary in [ship.store.botany,ship.store.ore]:
@@ -278,8 +309,19 @@ func draw_selection() -> void:
    bar_values[i].text="%d / %d"%[values[i],int(a.TANK)] if i==2 else "%d%%"%values[i]
   var reason:String=a.blocker("service");action.show();action.text="Service ship";action.disabled=not reason.is_empty()
   notice.text=reason if action.disabled else "Refuel, repair and replenish ammunition."
+ var specimen:bool=page==JOURNAL and row.has("site")
+ reference_slide.visible=specimen;slide_caption.visible=specimen
+ if page==JOURNAL:
+  if specimen:reference_slide.material.set_shader_parameter("loach",row.id=="loach")
+  var complete:bool=ship.store.observations.size()==ship.survey.NOTES.size()
+  if specimen or not complete:
+   var site:int=row.site if specimen else ship.survey.next_site()
+   if ship.flight.mode==ship.flight.Mode.BERTH and ship.flight.berth==site:
+    notice.text="Docked at "+ship.flight.NAMES[site]
+   else:action.text="Track "+ship.flight.NAMES[site];action.disabled=false;action.show()
+  return
  if row.id=="field-atlas":
-  action.text="Track "+ship.flight.NAMES[ship.survey.next_site()];action.disabled=false;action.show()
+  action.text="Open journal";action.disabled=false;action.show()
  if page>=2 and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
  if page==1:
   if workshop.inventory.is_empty():notice.text="Profile inventory is offline."
@@ -335,8 +377,9 @@ func activate() -> void:
  var row:Dictionary=items[index]
  if row.id=="flight-status" and page==0:
   ship.flight.avionics.service();refresh();notice.text=ship.flight.avionics.reply
- elif row.id=="field-atlas":
-  var site:int=ship.survey.next_site()
+ elif row.id=="field-atlas":select_page(JOURNAL)
+ elif page==JOURNAL:
+  var site:int=row.site if row.has("site") else ship.survey.next_site()
   ship.flight.avionics.navigate_to(ship.flight.Regions.BERTH_CONTACT[site]);notice.text=ship.flight.avionics.reply
  elif page==1:
   if row.get("group")=="Blueprints":open_plan(row.id)
@@ -366,7 +409,9 @@ func open_plan(plan:String) -> void:
  ship.fabricator.select_entry(ship.fabricator.Garment.STYLES.size() if plan=="empty" else ship.fabricator.Garment.STYLES.find(plan))
 
 func action_hints() -> Array:
- var hints:Array=[["tab_pair","Pages"],["vertical","Select"]]
+ var hints:Array=[]
+ if page!=JOURNAL:hints.append(["tab_pair","Pages"])
+ if items.size()>1:hints.append(["vertical","Select"])
  if page in [1,3] and not filter_button.disabled:hints.append(["category_pair","Category"])
  if action.visible and not action.disabled:hints.append(["interact",action.text])
  hints.append(["cancel_ship","Back"]);return hints
@@ -375,9 +420,9 @@ func _input(event:InputEvent) -> void:
  if not is_visible_in_tree() or event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag or event.is_action_pressed("pause_ship"):return
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):
   if not confirmation.is_empty():confirmation.clear();draw_selection()
-  else:close()
- elif event.is_action_pressed("previous_item"):select_page(page-1)
- elif event.is_action_pressed("next_item"):select_page(page+1)
+  else:leave_page()
+ elif page!=JOURNAL and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
+ elif page!=JOURNAL and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
  elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
   var t:=int(event.axis==JOY_AXIS_TRIGGER_RIGHT)
   if event.axis_value>0.6 and not trigger_down[t]:trigger_down[t]=true;cycle_category(1 if t else -1)

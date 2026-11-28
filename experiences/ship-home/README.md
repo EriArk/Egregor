@@ -37,7 +37,7 @@ Approach the shelf beside the sleeping alcove and use the interaction shown on t
 | --- | --- | --- |
 | Fishing | Aquarium | Local livewell and confirmed profile fish, matched by specimen UUID |
 | Botany and geology | Specimen shelf | The current home's plant and ore cargo, identified by SKU and harvest day |
-| Orchard survey | Field atlas on the ship computer | Saved observations from Dr. Neri, including the documented specimen |
+| Orchard survey | Field atlas on the ship computer | Open the survey notes or select a recorded species to see its length, catch site and reference scale impression. Tracking a site is a separate action. |
 | Botany and geology | Refinery | Existing sample transfer, cartridge recipes and jobs |
 
 Ship Home registers a result provider with `facilities.register(activity, result_type, facility, owned_results)`. On inspection or refresh, `facilities.results(facility)` reads from the current profile and attaches the activity and type to each result. Providers supply a stable ID and the fields their facility needs. Aquarium placement uses its existing fish actions. The shelf stores an optional display reference in the existing home save. Older homes open with an empty shelf. Both facilities work with local finds offline.
