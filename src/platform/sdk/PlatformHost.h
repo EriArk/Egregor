@@ -36,6 +36,7 @@ public:
     // Returns an SDK error code, or empty on selection. Unbound hosts omit capability.
     std::function<QString(const QString& app,const QString& widget)> selectHomeWidget;
     std::function<bool(const QString&)> takeShipLaunchKey;
+    std::function<void(QString,QString,QByteArray,std::function<void(QString)>)> saveShipPhoto;
     std::function<bool(const QString& app)> permitsStartWidgets;
     std::function<QJsonArray()> shipLooks;
     std::function<void(std::function<void()>)> refreshShipGarments;
@@ -51,6 +52,7 @@ private:
         bool avatarResource = false;
         std::shared_ptr<LegacyAvatarCache> legacyAvatarCache, legacyRecipeCache;
         bool avatarResolving = false;
+        bool photoPending = false;
         bool shipWorkshop = false;
         bool playBusy = false;
         bool trophyBusy = false;

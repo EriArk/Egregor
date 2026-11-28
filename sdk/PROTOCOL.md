@@ -146,3 +146,8 @@ The supplied client closes and reports unknown delivery. Ordinary program UI/dat
 can remain usable without the host. This protocol does not require an online
 account, Crates release, application-specific server, or new permission prompt
 for every read/event. It also does not authorize future sensitive operations.
+
+
+### Ship Home photos
+
+A launched Ship Home client with the `ship.photo` capability may call `ship.photo` with the current local `profile`, a random 32-digit lowercase hex `capture` ID per shutter press, and a base64 `jpeg` (up to 45,000 decoded bytes and 960 × 540 pixels). The host validates the JPEG, stores it in the profile’s Screens album, and returns `{"saved":true}` after commit. Repeating the same capture ID preserves the original entry. The full-resolution Pictures export is local to the game.

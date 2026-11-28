@@ -10,6 +10,22 @@ func read_trophies(args:Dictionary,ticket:int,advance:bool) -> void:
  pending[str(serial)].ticket=ticket;pending[str(serial)].advance=advance
  pending[str(serial)].deadline=Time.get_ticks_msec()+22000
 
+signal photo_finished(saved:bool)
+var photos_supported:=false
+var photo_request:=""
+
+func store_photo(owner:String,jpeg:PackedByteArray) -> bool:
+ if not active or not photos_supported or owner.is_empty() or profile_id!=owner or not photo_request.is_empty():return false
+ _request("ship.photo",{"profile":owner,"capture":Crypto.new().generate_random_bytes(16).hex_encode(),"jpeg":Marshalls.raw_to_base64(jpeg)})
+ photo_request=str(serial)
+ pending[photo_request].deadline=Time.get_ticks_msec()+12000
+ return await photo_finished
+
+func finish_photo(saved:bool) -> void:
+ if photo_request.is_empty():return
+ pending.erase(photo_request);photo_request=""
+ photo_finished.emit(saved)
+
 signal fish_stock_changed
 var fish_ready:=false
 var fish_supported:=false
@@ -53,6 +69,7 @@ func _request(method: String, params: Dictionary={}) -> void:
  if method.begins_with("workshop."):pending[str(serial)].deadline=Time.get_ticks_msec()+25000
 
 func disconnect_host() -> void:
+ photos_supported=false;finish_photo(false)
  trophies_supported=false;trophies_disconnected.emit()
  fish_supported=false;fish_ready=false;fish_tank=[];fish_bag=[];fish_next="";fish_error=""
  fish_stock_changed.emit()
@@ -139,7 +156,11 @@ func commit(action:String, args:Dictionary, feedback:String="") -> void:
 func _process(delta:float) -> void:
  for id in pending.keys():
   var entry:Dictionary=pending[id]
-  if entry.method=="trophies.collection" and Time.get_ticks_msec()>int(entry.deadline):
+  if id==photo_request and Time.get_ticks_msec()>int(entry.deadline):
+   expired[id]=true
+   if expired.size()>32:expired.erase(expired.keys()[0])
+   finish_photo(false)
+  elif entry.method=="trophies.collection" and Time.get_ticks_msec()>int(entry.deadline):
    pending.erase(id);expired[id]=true
    if expired.size()>32:expired.erase(expired.keys()[0])
    trophy_reply.emit(entry.ticket,entry.advance,{},"timeout")
@@ -157,6 +178,8 @@ func _process(delta:float) -> void:
 func _packet(packet:Dictionary) -> void:
  if expired.erase(str(packet.get("id",""))):return
  var method:String=pending.get(str(packet.get("id","")),{}).get("method","")
+ if method=="ship.photo":
+  finish_photo(packet.get("result",{}).get("saved",false)==true);return
  if method=="trophies.collection":
   var entry:Dictionary=pending[str(packet.id)];pending.erase(str(packet.id))
   trophy_reply.emit(entry.ticket,entry.advance,packet.get("result",{}),packet.get("error",{}).get("code",""))
@@ -188,6 +211,7 @@ func _packet(packet:Dictionary) -> void:
   fish_transferred.emit(entry.owner,entry.fish,issue)
   return
  if method=="hello":
+  photos_supported=packet.get("result",{}).get("capabilities",{}).get("ship.photo")==1
   trophies_supported=packet.get("result",{}).get("capabilities",{}).get("trophies.collection")==1
   fish_supported=packet.get("result",{}).get("capabilities",{}).get("ship.fishing")==1
   parts_paged=packet.get("result",{}).get("capabilities",{}).get("ship.parts.paged")==1

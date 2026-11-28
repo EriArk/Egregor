@@ -47,14 +47,34 @@ func capture(ship,ui:Control) -> String:
  if rendering or not is_instance_valid(camera):return ""
  rendering=true
  var ticket:=generation
+ var owner:String=ship.profile
  ui.hide()
  await RenderingServer.frame_post_draw
  if ticket!=generation or not is_instance_valid(camera):return ""
  var image:Image=ship.get_viewport().get_texture().get_image()
- ui.show();rendering=false
- if image==null or image.is_empty():return "Could not read the camera frame"
+ ui.show()
+ if image==null or image.is_empty():
+  rendering=false;return "Could not read the camera frame"
  var folder:=OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
- if folder.is_empty() or DirAccess.make_dir_recursive_absolute(folder)!=OK:return "Pictures folder is unavailable"
  var name:="Ship Home "+Time.get_datetime_string_from_system().replace(":","-")+" "+str(Time.get_ticks_usec())+".jpg"
- if image.save_jpg(folder.path_join(name),0.92)!=OK:return "Could not write to Pictures"
- return "Saved to Pictures · "+name
+ var original_saved:=not folder.is_empty() and DirAccess.make_dir_recursive_absolute(folder)==OK and image.save_jpg(folder.path_join(name),0.92)==OK
+ var album_saved:=false
+ if ship.avatar_client.photos_supported and owner==ship.avatar_client.profile_id and not owner.is_empty():
+  var jpeg:=album_jpeg(image)
+  if not jpeg.is_empty():album_saved=await ship.avatar_client.store_photo(owner,jpeg)
+ if ticket!=generation:return ""
+ rendering=false
+ if album_saved and original_saved:return "Saved to Screens and Pictures"
+ if album_saved:return "Saved to Screens · Could not write the Pictures original"
+ if original_saved:return "Saved to Pictures · Screens save unconfirmed"
+ return "Could not save the photo to Screens or Pictures"
+
+# Keep each SDK message below its 64 KiB limit after base64 encoding.
+func album_jpeg(image:Image) -> PackedByteArray:
+ var scale_factor:=minf(1.0,minf(960.0/image.get_width(),540.0/image.get_height()))
+ image.resize(maxi(1,roundi(image.get_width()*scale_factor)),maxi(1,roundi(image.get_height()*scale_factor)),Image.INTERPOLATE_BILINEAR)
+ for quality in [0.85,0.72,0.60,0.48]:
+  var jpeg:=image.save_jpg_to_buffer(quality)
+  if jpeg.size()<=45000:return jpeg
+  image.resize(maxi(1,image.get_width()*4/5),maxi(1,image.get_height()*4/5),Image.INTERPOLATE_BILINEAR)
+ return PackedByteArray()

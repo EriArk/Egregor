@@ -221,6 +221,7 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         if(permitsStartWidgets&&!permitsStartWidgets(app))caps.remove("ui.start.widget");
         if(avatarAvailable_){caps["avatar.local"]=1;caps["avatar.recipe"]=1;caps["avatar.resource"]=1;}
         if(network_&&network_->available()){caps["lobby.activity"]=1;caps["network.records"]=1;caps["network.group"]=1;caps["bazaar.cup"]=1;}
+        if(peer.shipWorkshop && saveShipPhoto)caps["ship.photo"]=1;
         if(peer.shipWorkshop)caps["trophies.collection"]=1;
         if(backend_){caps["trophies.game"]=1;caps["play.scorecards"]=1;caps["bazaar.read"]=1;caps["bazaar.checkout"]=1;caps["bazaar.festival"]=1;caps["bazaar.counter"]=1;}
         if(selectHomeWidget)caps["ui.home.widget"]=1;
@@ -231,6 +232,26 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
     if (method == "account.get") {
         const auto account=context_["account"].toObject();
         ok({{"account",QJsonObject{{"state",account["state"].toString("signed_out")},{"player_id",account["player_id"].toString()}}}});return;
+    }
+    if(method=="ship.photo"){
+        if(!peer.shipWorkshop || !saveShipPhoto){fail("permission_denied");return;}
+        const auto owner=context_["profile"].toString(),capture=args["capture"].toString();
+        if(owner.isEmpty() || args["profile"]!=context_["profile"]){fail("profile_changed");return;}
+        static const QRegularExpression captureId("^[0-9a-f]{32}$");
+        const auto encoded=args["jpeg"].toString().toLatin1();
+        if(!captureId.match(capture).hasMatch() || encoded.isEmpty() || encoded.size()>60000){fail("invalid_photo");return;}
+        const auto jpeg=QByteArray::fromBase64(encoded,QByteArray::AbortOnBase64DecodingErrors);
+        if(jpeg.isEmpty()){fail("invalid_photo");return;}
+        if(peer.photoPending){fail("busy");return;}
+        peer.photoPending=true;
+        saveShipPhoto(owner,capture,jpeg,[this,socket,id,owner,channel=peer.playChannel](const QString& error){
+            auto current=peers_.find(socket);
+            if(current==peers_.end() || current->playChannel!=channel)return;
+            current->photoPending=false;
+            if(error.isEmpty() && context_["profile"]==owner)send(socket,{{"id",id},{"result",QJsonObject{{"saved",true}}}});
+            else send(socket,{{"id",id},{"error",QJsonObject{{"code",error.isEmpty()?"profile_changed":"save_failed"}}}});
+        });
+        return;
     }
     if(method=="ship.looks"||method=="ship.wear"||method=="ship.parts") {
         if(!peer.shipWorkshop||!shipLooks||!wearShipLook){fail("wardrobe_unavailable");return;}
