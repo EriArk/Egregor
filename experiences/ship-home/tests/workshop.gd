@@ -54,8 +54,7 @@ func run() -> void:
  receive.call(data);receive.call({"items":[],"next":null})
  check(fab.print_button.text=="Collect part","Completed print survives reopening")
  press(JOY_BUTTON_B)
- check(["interact","Collect part"] in fab.action_hints(),"Ready job offers collection")
- press(JOY_BUTTON_B)
+ check(client.busy,"Collect starts on the focused part")
  check(client.last_action=="collect","Controller collects the finished part")
  data.prints={}
  receive.call({"item_id":item.id});receive.call(data);receive.call({"items":[item],"next":null})

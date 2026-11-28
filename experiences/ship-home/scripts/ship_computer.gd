@@ -7,12 +7,16 @@ const TITLES=["Empty cartridge blueprint","Traveller set blueprint","Merchant se
 const KITS=["economiser","capacitor"]
 const KIT_NAMES=["Cruise economiser","Boost capacitor"]
 const EFFECTS=["Cruise uses 20% less fuel.","Boost draws 27 energy instead of 36."]
-const INK=Color("#12282b")
-const PANEL=Color("#233d40")
-const LINE=Color("#395351")
-const GOLD=Color("#edcb8b")
-const TEXT=Color("#f0eadb")
-const MINT=Color("#a8d9cc")
+const Style=preload("res://scripts/terminal_style.gd")
+const Plate=preload("res://scripts/fabricator_plate.gd")
+const SHIP_PLATE=preload("res://assets/ship/computer-ship.webp")
+const PLAN_STYLE={"case-plan":"empty","traveller-plan":"traveller","merchant-plan":"merchant"}
+const INK=Style.INK
+const PANEL=Style.SURFACE
+const LINE=Style.LINE
+const GOLD=Style.GOLD
+const TEXT=Style.INK
+const MINT=Style.MUTED
 var ship:Node
 var workshop
 var page:=0
@@ -25,7 +29,20 @@ var stick:=0
 var sheet:=Control.new()
 var tabs:Array[Button]=[]
 var scroll:=ScrollContainer.new()
-var entries:=VBoxContainer.new()
+var entries:=GridContainer.new()
+var memory:Dictionary={}
+var memory_owner:=""
+var cargo_filter:="All"
+var cargo_filters:Array[String]=[]
+var return_to_computer:=false
+var ship_art:=TextureRect.new()
+var gauges:=VBoxContainer.new()
+var bars:Array[ProgressBar]=[]
+var bar_values:Array[Label]=[]
+var last_axis:=0
+var trigger_down:=[false,false]
+var material_lines:=Label.new()
+
 var previews:=HBoxContainer.new()
 var detail:=VBoxContainer.new()
 var account:=Label.new()
@@ -37,9 +54,7 @@ var action:Button
 var items:Array[Dictionary]=[]
 
 func style(fill:Color,border:Color) -> StyleBoxFlat:
- var s:=StyleBoxFlat.new();s.bg_color=fill;s.border_color=border;s.set_border_width_all(1);s.set_corner_radius_all(6)
- s.content_margin_left=14;s.content_margin_right=14;s.content_margin_top=6;s.content_margin_bottom=6
- return s
+ return Style.box(fill,border,border==GOLD)
 
 func place(node:Control,at:Rect2) -> void:
  sheet.add_child(node);node.position=at.position;node.size=at.size
@@ -49,45 +64,71 @@ func typeface(node:Label,points:int,color_value:Color) -> void:
 
 func button(text_value:String,callback:Callable) -> Button:
  var b:=Button.new();b.text=text_value;b.focus_mode=Control.FOCUS_NONE;b.add_theme_font_size_override("font_size",22)
- b.add_theme_stylebox_override("normal",style(PANEL,LINE));b.pressed.connect(callback);return b
+ b.add_theme_color_override("font_color",INK);b.add_theme_color_override("font_hover_color",INK)
+ b.add_theme_color_override("font_pressed_color",INK);b.add_theme_color_override("font_disabled_color",MINT)
+ b.add_theme_stylebox_override("hover",style(Style.SELECTED,GOLD));b.add_theme_stylebox_override("pressed",style(Style.SELECTED,GOLD))
+ b.add_theme_stylebox_override("disabled",style(Style.PAPER,LINE));b.add_theme_stylebox_override("normal",style(PANEL,LINE));b.pressed.connect(callback);return b
 
 func _ready() -> void:
- color=INK;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ color=Style.PAPER;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(sheet);sheet.size=Vector2(1280,720);sheet.mouse_filter=Control.MOUSE_FILTER_IGNORE
  var nameplate:=Label.new();nameplate.text="Ship computer";typeface(nameplate,42,TEXT);place(nameplate,Rect2(42,18,420,60))
- typeface(account,22,GOLD);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;place(account,Rect2(710,26,370,42))
+ typeface(account,22,INK);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;place(account,Rect2(710,26,370,42))
  place(button("Close",close),Rect2(1112,23,125,46))
  for i in TABS.size():
   var tab:=button(TABS[i],select_page.bind(i));tabs.append(tab);place(tab,Rect2(43+i*298,96,284,50))
- filter_button=button("",filter_market.bind(1));place(filter_button,Rect2(42,164,483,45))
+ filter_button=button("",cycle_category.bind(1));place(filter_button,Rect2(42,164,483,45))
  place(scroll,Rect2(42,173,483,438));scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
- scroll.add_child(entries);entries.size_flags_horizontal=Control.SIZE_EXPAND_FILL;entries.add_theme_constant_override("separation",6)
+ scroll.add_child(entries);entries.size_flags_horizontal=Control.SIZE_EXPAND_FILL;entries.add_theme_constant_override("v_separation",8);entries.add_theme_constant_override("h_separation",8)
  var panel:=Panel.new();panel.add_theme_stylebox_override("panel",style(PANEL,LINE));place(panel,Rect2(550,173,686,438))
- place(detail,Rect2(580,203,625,365));detail.add_theme_constant_override("separation",19)
+ place(detail,Rect2(580,203,625,365));detail.add_theme_constant_override("separation",8)
  for label in [title,figures,description]:
   label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.add_child(label)
  detail.add_child(previews)
- typeface(title,37,TEXT);typeface(figures,24,GOLD);typeface(description,24,MINT)
+ ship_art.texture=SHIP_PLATE;ship_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;ship_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ ship_art.custom_minimum_size=Vector2(0,139);detail.add_child(ship_art)
+ detail.add_child(gauges)
+ for metric in ["Hull","Shields","Fuel"]:
+  var line:=HBoxContainer.new();gauges.add_child(line)
+  var key:=Label.new();key.text=metric;key.custom_minimum_size.x=90;typeface(key,21,INK);line.add_child(key)
+  var bar:=ProgressBar.new();bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+  bar.custom_minimum_size.y=14;bar.show_percentage=false;line.add_child(bar);bars.append(bar)
+  bar.add_theme_stylebox_override("background",style(Style.PAPER,LINE));bar.add_theme_stylebox_override("fill",style(Color("#609b89"),Color("#609b89")))
+  var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.custom_minimum_size.x=105;typeface(value,21,INK);line.add_child(value);bar_values.append(value)
+ material_lines.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;typeface(material_lines,21,MINT);detail.add_child(material_lines)
+ typeface(title,32,TEXT);typeface(figures,24,INK);typeface(description,21,MINT)
  typeface(notice,20,MINT);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;place(notice,Rect2(44,615,800,61))
- action=button("",activate);place(action,Rect2(879,625,357,51))
+ action=button("",activate);place(action,Rect2(879,608,357,49))
  resized.connect(fit);fit();hide()
 
 func fit() -> void:
  var scale_factor:=minf(size.x/1280,size.y/720)
  sheet.scale=Vector2.ONE*scale_factor;sheet.position=(size-sheet.size*scale_factor)/2
 
-func open(start_page:=0,start_index:=0) -> void:
- scroll.scroll_vertical=0;page=start_page;index=start_index;stick=0;confirmation.clear()
+func open(start_page:=-1,start_index:=-1) -> void:
+ if memory_owner!=ship.profile:
+  memory.clear();category=0;cargo_filter="All";page=0;memory_owner=ship.profile
+ page=start_page if start_page>=0 else page
+ index=start_index if start_index>=0 else int(memory.get(page,0))
+ scroll.scroll_vertical=0;stick=0;last_axis=0;trigger_down=[false,false];confirmation.clear()
  workshop.notice="";show();refresh();workshop.refresh_workshop()
 
 func close() -> void:
- if visible:confirmation.clear();hide();dismissed.emit()
+ if visible:
+  memory[page]=index;confirmation.clear();return_to_computer=false;hide();dismissed.emit()
 
 func select_page(value:int) -> void:
- page=posmod(value,TABS.size());index=0;confirmation.clear();scroll.scroll_vertical=0;refresh()
+ memory[page]=index;page=posmod(value,TABS.size());index=int(memory.get(page,0))
+ confirmation.clear();scroll.scroll_vertical=0;workshop.notice="";refresh()
 
-func filter_market(direction:int) -> void:
- category=posmod(category+direction,FILTERS.size());index=0;confirmation.clear();refresh()
+func cycle_category(direction:int) -> void:
+ if page==3:category=posmod(category+direction,FILTERS.size())
+ elif page==1 and cargo_filters.size()>1:cargo_filter=cargo_filters[posmod(cargo_filters.find(cargo_filter)+direction,cargo_filters.size())]
+ else:return
+ index=0;confirmation.clear();refresh()
+
+func reopen_workstation() -> void:
+ return_to_computer=false;show();refresh()
 
 func select(index_value:int) -> void:
  index=index_value;confirmation.clear();draw_selection()
@@ -96,40 +137,55 @@ func add_entry(name_value:String,measure:String,body:String,identity:="") -> voi
  items.append({"name":name_value,"measure":measure,"body":body,"id":identity})
 
 func online() -> bool:
- return workshop.supplies_supported and not ship.profile.is_empty() and workshop.inventory.has("supplies")
+ return workshop.profile_id==ship.profile and workshop.supplies_supported and not ship.profile.is_empty() and workshop.inventory.has("supplies")
 
 func refresh() -> void:
  if not visible or not is_node_ready():return
  items.clear()
- filter_button.visible=page==3;filter_button.text="‹    "+FILTERS[category]+"    ›"
- scroll.position.y=224 if page==3 else 173;scroll.size.y=387 if page==3 else 438
+ entries.columns=2 if page in [1,3] else 1
+ var filtered:=page in [1,3]
+ filter_button.visible=filtered;filter_button.text="‹    "+FILTERS[category]+"    ›"
+ scroll.position.y=224 if filtered else 173;scroll.size.y=387 if filtered else 438
  var a=ship.flight.avionics
  var inventory:Dictionary=workshop.inventory
- account.text=("%s Sparks"%inventory.sparks) if online() else "Local ship"
+ account.text=("%d Sparks"%inventory.sparks) if online() and inventory.has("sparks") else "Balance unavailable"
  match page:
   0:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
-    "Hull   %d%%\nShields   %d%%\nFuel   %d / %d"%[roundi(a.hull),roundi(a.shield),floori(a.fuel),int(a.TANK)])
+    "Hull, shields and fuel", "flight-status")
    add_entry("Field atlas","Echo Orchard   ·   %d / 2 species"%ship.store.observations.size(),ship.survey.brief(),"field-atlas")
    for fish_record:Dictionary in ship.facilities.results("field-atlas"):
     var species:String=fish_record.species
     add_entry(ship.Catch.SPECIES[species][0],"Echo Orchard   ·   %d cm"%ship.Catch.length_cm(fish_record),ship.survey.NOTES[species])
-   for i in a.MODULES.size():
-    add_entry(a.MODULES[i],"Online" if a.enabled[i] else "Offline","Power distribution\nSYS   %d      ENG   %d      WEP   %d"%[a.pips[0],a.pips[1],a.pips[2]])
+   var modules:Array[String]=[]
+   for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
+   add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules))
   1:
+   cargo_filters.assign(["All"])
    for group:Dictionary in [ship.store.botany,ship.store.ore]:
     for sku in group:
      var units:int=group[sku].days.size()
-     if units>0:add_entry(str(sku).capitalize(),"On ship   × %d"%units,"Unload at the refinery to trade or process this sample.")
+     if units>0:
+      var ore:int=ship.fabricator.Mine.ORES.find(sku)
+      var plant:int=ship.fabricator.Garden.PLANTS.find(sku)
+      var source:String=ship.fabricator.Mine.SHORES[ore] if ore>=0 else (ship.fabricator.Garden.SHORES[plant] if plant>=0 else "")
+      add_cargo(str(sku).capitalize(),"On ship   × %d"%units,"Gathered at "+source+". Take this sample to the refinery to store or process it.","Samples",sku)
    var fish:Dictionary={}
    for catch_data in ship.store.fish:
     if catch_data.place!="tank":
-     var species:String=ship.Catch.SPECIES[catch_data.species][0];fish[species]=fish.get(species,0)+1
-   for species in fish:add_entry(species,"Livewell   × %d"%fish[species],"Visit the aquarium to display or transfer your catch.")
+     var species:String=catch_data.species;fish[species]=fish.get(species,0)+1
+   for species in fish:add_cargo(ship.Catch.SPECIES[species][0],"Livewell   × %d"%fish[species],"Visit the aquarium to display or transfer your catch.","Fish",species)
    for row in inventory.get("stock",[]):
+    if int(row.units)<=0:continue
     var sku_name:String=str(row.sku).capitalize()
     if row.kind=="garment":sku_name=garment_name(row.sku)
-    add_entry(sku_name,"Profile inventory   × %d"%int(row.units),str(row.kind).capitalize())
+    var group:String={"garment":"Clothing","material":"Cartridges","pigment":"Colours","blueprint":"Blueprints","ore":"Samples","botanical":"Samples","upgrade":"Equipment","fish":"Fish"}.get(row.kind,"Other")
+    if row.kind=="material":sku_name+=" cartridge"
+    if row.kind=="blueprint":sku_name+=" blueprint"
+    add_cargo(sku_name,"Inventory   × %d"%int(row.units),"Available in your profile inventory.",group,row.sku)
+   if cargo_filter not in cargo_filters:cargo_filter="All"
+   if cargo_filter!="All":items.assign(items.filter(func(row):return row.group==cargo_filter))
+   filter_button.text="‹    "+cargo_filter+"    ›";filter_button.disabled=cargo_filters.size()<2
    if items.is_empty():add_entry("Cargo hold","Empty","Gather flowers, mine a vein or fish from an island pier.")
   2:
    for i in KITS.size():
@@ -137,27 +193,57 @@ func refresh() -> void:
     var held:int=workshop.units("upgrade",KITS[i])
     add_entry(KIT_NAMES[i],"Installed" if installed else ("Kit in inventory" if held else "Available through Bazaar"),EFFECTS[i],KITS[i])
   3:
+   filter_button.disabled=false
    for i in OFFERS.size():
     if category==1 and i==0 or category==2 and i!=0:continue
     var offer:Dictionary=inventory.get("supplies",{}).get(OFFERS[i],{})
-    var style:String=["empty","traveller","merchant"][i]
-    var details:Array[String]=[]
-    if i==0:
-     details.append("Empty cartridge   ·   1 Plastic   ·   1 h")
-    else:
-     for part:String in inventory.get("recipes",{}).get(style,{}):
-      var costs:Dictionary=inventory.recipes[style][part]
-      var materials:Array[String]=[]
-      for material_name:String in costs:materials.append("%d %s"%[costs[material_name],material_name])
-      details.append("%s   ·   %s   ·   %d h"%[garment_name(style+"."+part),", ".join(materials),inventory.print_hours[style][part]])
-    var held:int=workshop.units("blueprint",style)
-    var summary:="Owned" if held else ("%s Sparks"%offer.price if not offer.is_empty() else "Price unavailable")
-    add_entry(offer.get("title",TITLES[i]),summary,"Reusable blueprint\n"+"\n".join(details),OFFERS[i])
+    var plan:String=PLAN_STYLE[OFFERS[i]]
+    var owned:int=workshop.units("blueprint",plan)
+    var summary:="Owned blueprint" if owned and online() else ("%d Sparks"%offer.price if online() and offer.has("price") else "Price unavailable")
+    add_entry(offer.get("title",TITLES[i]),summary,"Refinery batch shell" if i==0 else "Reusable set · four individual pieces",OFFERS[i])
  for child in entries.get_children():entries.remove_child(child);child.queue_free()
  index=clampi(index,0,items.size()-1)
  for i in items.size():
-  var b:=button(items[i].name,select.bind(i));b.alignment=HORIZONTAL_ALIGNMENT_LEFT;b.custom_minimum_size.y=52;entries.add_child(b)
+  var row:=items[i]
+  var b:=button(row.name,select.bind(i));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  b.custom_minimum_size=Vector2(213 if entries.columns==2 else 0,70 if entries.columns==2 else 52)
+  if entries.columns==2 and not str(row.id).is_empty():item_card(b,row)
+  entries.add_child(b)
  draw_selection()
+
+func item_card(b:Button,row:Dictionary) -> void:
+ var visual:=item_art(row)
+ b.text="";b.custom_minimum_size.y=138
+ var content:=VBoxContainer.new();b.add_child(content);content.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ content.offset_left=8;content.offset_right=-8;content.offset_top=5;content.offset_bottom=-5;content.alignment=BoxContainer.ALIGNMENT_CENTER
+ content.add_theme_constant_override("separation",0)
+ if visual:
+  visual.custom_minimum_size=Vector2(95,56);visual.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(visual)
+ var name_label:=Label.new();name_label.text=str(row.name).trim_suffix(" blueprint");typeface(name_label,21,TEXT)
+ name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;content.add_child(name_label)
+ var measure:=Label.new();measure.text=row.measure;measure.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;typeface(measure,18,MINT);content.add_child(measure)
+
+func item_art(row:Dictionary) -> Control:
+ var sku:String=row.id
+ var plate:=Plate.new()
+ if sku in Plate.SAMPLE_KEYS:
+  plate.specimen(sku);return plate
+ var plan:String=PLAN_STYLE.get(sku,sku)
+ if plan=="empty" or sku=="Empty":plate.pigment(Color("#b6b9aa"))
+ elif plan in ship.fabricator.Garment.STYLES:plate.present(ship.fabricator.Garment.STYLES.find(plan),0,false)
+ elif sku in ship.fabricator.MATERIALS:plate.present(ship.fabricator.MATERIALS.find(sku),0,true)
+ elif row.get("group")=="Clothing" and sku.contains("."):
+  var fields:=sku.split(".");var slot:=["top","bottom","boots","hat"].find(fields[1])
+  if fields[0] in ship.fabricator.Garment.STYLES and slot>=0:plate.present(ship.fabricator.Garment.STYLES.find(fields[0]),slot+1,false)
+  else:plate.free();return null
+ elif row.get("group")=="Colours" and sku in ship.fabricator.Garden.COLORS:plate.pigment(ship.fabricator.Garden.SWATCHES[ship.fabricator.Garden.COLORS.find(sku)])
+ else:plate.free();return null
+ return plate
+
+func add_cargo(label:String,quantity:String,body:String,group:String,sku:String) -> void:
+ if group not in cargo_filters:cargo_filters.append(group)
+ add_entry(label,quantity,body,sku);items.back()["group"]=group
 
 func garment_name(sku:String) -> String:
  var bits:=sku.split(".")
@@ -168,37 +254,78 @@ func garment_name(sku:String) -> String:
 
 func draw_selection() -> void:
  if items.is_empty():return
- for i in tabs.size():tabs[i].add_theme_stylebox_override("normal",style(PANEL,GOLD if i==page else LINE))
+ for i in tabs.size():
+  Style.tab(tabs[i],i,i==page);tabs[i].size.y=58 if i==page else 50
  for i in entries.get_child_count():
-  var b:Button=entries.get_child(i);b.add_theme_stylebox_override("normal",style(Color("#344b48") if i==index else INK,GOLD if i==index else LINE))
+  var b:Button=entries.get_child(i);b.add_theme_stylebox_override("normal",style(Style.SELECTED if i==index else PANEL,GOLD if i==index else LINE))
  reveal_selection.call_deferred()
  var row:Dictionary=items[index];title.text=row.name;figures.text=row.measure;description.text=row.body
  for child in previews.get_children():previews.remove_child(child);child.queue_free()
- previews.visible=page==3
- if page==3:
-  var utility:bool=row.id=="case-plan"
-  for part in (1 if utility else 4):
-   var plate=preload("res://scripts/fabricator_plate.gd").new()
-   plate.custom_minimum_size=Vector2(72,66);previews.add_child(plate)
-   plate.present(0 if row.id!="merchant-plan" else 2,part,utility)
+ var overview:bool=row.id=="flight-status" and page==0
+ ship_art.visible=overview or page==2;gauges.visible=overview;description.visible=not overview
+ previews.visible=page==3 or page==1
+ material_lines.text="";material_lines.visible=page==3
+ if page==3:market_preview(row.id)
+ elif previews.visible:
+  var visual:=item_art(row)
+  if visual:visual.custom_minimum_size=Vector2(286,179);previews.add_child(visual)
  action.hide();notice.text=""
+ if overview:
+  var a=ship.flight.avionics
+  var values:=[roundi(a.hull),roundi(a.shield),floori(a.fuel)]
+  for i in bars.size():
+   bars[i].max_value=a.TANK if i==2 else 100;bars[i].value=values[i]
+   bar_values[i].text="%d / %d"%[values[i],int(a.TANK)] if i==2 else "%d%%"%values[i]
+  var reason:String=a.blocker("service");action.show();action.text="Service ship";action.disabled=not reason.is_empty()
+  notice.text=reason if action.disabled else "Refuel, repair and replenish ammunition."
  if row.id=="field-atlas":
   action.text="Track "+ship.flight.NAMES[ship.survey.next_site()];action.disabled=false;action.show()
  if page>=2 and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
- if page==1 and workshop.inventory.is_empty():notice.text="Profile inventory is offline."
+ if page==1:
+  if workshop.inventory.is_empty():notice.text="Profile inventory is offline."
+  if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
+   action.show();action.text="Open in Refinery";action.disabled=false
+  elif row.get("group")=="Blueprints" and (row.id=="empty" or row.id in ship.fabricator.Garment.STYLES):
+   action.show();action.text="Open in Fabricator";action.disabled=not online() or workshop.busy
  if page==2 and row.id not in ship.flight.avionics.installed:
   action.show();var held:int=workshop.units("upgrade",row.id)
-  action.text="Fit module";action.visible=held>0;action.disabled=workshop.busy or not online()
+  action.visible=held>0;action.disabled=workshop.busy or not online()
+  if action.disabled or confirmation.get("revision")!=workshop.inventory.get("revision"):confirmation.clear()
+  action.text="Fit module" if confirmation.is_empty() else "Confirm installation"
+  if not confirmation.is_empty():notice.text="Install "+row.name+" using one kit."
  if page==3:
   action.show();var offer:Dictionary=workshop.inventory.get("supplies",{}).get(row.id,{})
-  var owned:bool=row.measure=="Owned"
-  action.disabled=owned or not online() or workshop.busy or offer.is_empty() or int(workshop.inventory.get("sparks",0))<int(offer.get("price",0))
+  var owned:bool=workshop.units("blueprint",PLAN_STYLE[row.id])>0
+  action.disabled=not online() or workshop.busy or (not owned and (not offer.has("price") or not workshop.inventory.has("sparks") or int(workshop.inventory.sparks)<int(offer.price)))
   var quote={"offer":row.id,"price":offer.get("price",-1),"player_id":workshop.inventory.get("player_id","")}
-  if confirmation!=quote or action.disabled:confirmation.clear()
-  action.text=("Confirm · %s Sparks"%offer.price) if not confirmation.is_empty() else ("Owned" if owned else "Buy blueprint")
-  if online() and not owned and not offer.is_empty() and action.disabled and not workshop.busy:notice.text="Insufficient Sparks"
- if not workshop.notice.is_empty():notice.text=workshop.notice
+  if confirmation!=quote or action.disabled or owned:confirmation.clear()
+  action.text=("Confirm · %d Sparks"%offer.price) if not confirmation.is_empty() else ("Open in Fabricator" if owned else "Buy blueprint")
+  if online() and not owned and action.disabled and not workshop.busy:
+   notice.text="Insufficient Sparks" if offer.has("price") and workshop.inventory.has("sparks") else "Price or balance unavailable"
+ if confirmation.is_empty() and not workshop.notice.is_empty():notice.text=workshop.notice
  if workshop.busy:notice.text="Updating inventory…"
+
+func add_plate(style_id:String,slot:int) -> void:
+ var plate:=Plate.new();plate.custom_minimum_size=Vector2(240,135) if style_id=="empty" else Vector2(122,95);previews.add_child(plate)
+ if style_id=="empty":plate.pigment(Color("#b6b9aa"))
+ else:plate.present(ship.fabricator.Garment.STYLES.find(style_id),slot,false)
+
+func market_preview(offer_id:String) -> void:
+ var plan:String=PLAN_STYLE[offer_id]
+ if plan=="empty":
+  add_plate(plan,0)
+  material_lines.text="Plastic cartridge   %s / 1   ·   %d h"%[str(workshop.units("material","Plastic")) if online() else "—",workshop.inventory.get("case_hours",1)]
+  return
+ var lines:Array[String]=[]
+ for slot in 4:
+  add_plate(plan,slot+1)
+  var part:String=ship.fabricator.Garment.SLOTS[slot].to_lower()
+  var costs:Dictionary=workshop.inventory.get("recipes",{}).get(plan,{}).get(part,ship.fabricator.REQUIREMENTS[plan][slot])
+  var duration=workshop.inventory.get("print_hours",{}).get(plan,{}).get(part)
+  var materials:Array[String]=[]
+  for material in costs:materials.append("%s %s/%d"%[material,str(workshop.units("material",material)) if online() else "—",costs[material]])
+  lines.append("%s%s   ·   %s"%[ship.fabricator.Garment.NAMES[plan][slot],(" · %d h"%duration) if duration!=null else "",", ".join(materials)])
+ material_lines.text="Held / needed\n"+"\n".join(lines)
 
 func reveal_selection() -> void:
  if visible and index<entries.get_child_count():scroll.ensure_control_visible(entries.get_child(index))
@@ -206,21 +333,41 @@ func reveal_selection() -> void:
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
- if row.id=="field-atlas":
+ if row.id=="flight-status" and page==0:
+  ship.flight.avionics.service();refresh();notice.text=ship.flight.avionics.reply
+ elif row.id=="field-atlas":
   var site:int=ship.survey.next_site()
   ship.flight.avionics.navigate_to(ship.flight.Regions.BERTH_CONTACT[site]);notice.text=ship.flight.avionics.reply
+ elif page==1:
+  if row.get("group")=="Blueprints":open_plan(row.id)
+  else:
+   return_to_computer=true;hide();ship.fabricator.open(true)
+   var plant:int=ship.fabricator.Garden.PLANTS.find(row.id)
+   ship.fabricator.select_page(1 if plant>=0 else 0)
+   ship.fabricator.select_entry(plant if plant>=0 else ship.fabricator.Mine.ORES.find(row.id))
  elif page==2:
   if workshop.units("upgrade",row.id)>0:
-   workshop.commit("install",{"module":row.id,"player_id":workshop.inventory.player_id})
+   var quote={"module":row.id,"player_id":workshop.inventory.player_id,"revision":workshop.inventory.revision}
+   if confirmation!=quote:confirmation=quote;draw_selection();return
+   confirmation.clear();workshop.commit("install",{"module":row.id,"player_id":workshop.inventory.player_id})
  elif page==3 and online():
+  var plan:String=PLAN_STYLE[row.id]
+  if workshop.units("blueprint",plan)>0:
+   open_plan(plan)
+   return
   var offer:Dictionary=workshop.inventory.supplies[row.id]
   var quote={"offer":row.id,"price":offer.price,"player_id":workshop.inventory.player_id}
   if confirmation!=quote:confirmation=quote;draw_selection();return
   confirmation={};workshop.commit("buy",quote)
 
+func open_plan(plan:String) -> void:
+ confirmation.clear();return_to_computer=true;hide()
+ ship.fabricator.open(false)
+ ship.fabricator.select_entry(ship.fabricator.Garment.STYLES.size() if plan=="empty" else ship.fabricator.Garment.STYLES.find(plan))
+
 func action_hints() -> Array:
  var hints:Array=[["tab_pair","Pages"],["vertical","Select"]]
- if page==3:hints.append(["horizontal","Category"])
+ if page in [1,3] and not filter_button.disabled:hints.append(["category_pair","Category"])
  if action.visible and not action.disabled:hints.append(["interact",action.text])
  hints.append(["cancel_ship","Back"]);return hints
 
@@ -231,13 +378,27 @@ func _input(event:InputEvent) -> void:
   else:close()
  elif event.is_action_pressed("previous_item"):select_page(page-1)
  elif event.is_action_pressed("next_item"):select_page(page+1)
- elif page==3 and event.is_action_pressed("ui_left"):filter_market(-1)
- elif page==3 and event.is_action_pressed("ui_right"):filter_market(1)
- elif event.is_action_pressed("ui_down",true):select(posmod(index+1,items.size()))
- elif event.is_action_pressed("ui_up",true):select(posmod(index-1,items.size()))
- elif event is InputEventJoypadMotion and event.axis==JOY_AXIS_LEFT_Y:
+ elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
+  var t:=int(event.axis==JOY_AXIS_TRIGGER_RIGHT)
+  if event.axis_value>0.6 and not trigger_down[t]:trigger_down[t]=true;cycle_category(1 if t else -1)
+  elif event.axis_value<0.3:trigger_down[t]=false
+ elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_COMMA,KEY_PERIOD]:
+  cycle_category(-1 if event.keycode==KEY_COMMA else 1)
+ elif event.is_action_pressed("ui_down",true):step(entries.columns)
+ elif event.is_action_pressed("ui_up",true):step(-entries.columns)
+ elif entries.columns>1 and event.is_action_pressed("ui_left",true):step(-1)
+ elif entries.columns>1 and event.is_action_pressed("ui_right",true):step(1)
+ elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:
   var direction:=int(signf(event.axis_value)) if absf(event.axis_value)>0.55 else 0
-  if direction!=0 and direction!=stick:select(posmod(index+direction,items.size()))
-  stick=direction
+  if event.axis==JOY_AXIS_LEFT_Y:
+   if direction!=0 and direction!=stick:step(direction*entries.columns)
+   stick=direction
+  else:
+   if direction!=0 and direction!=last_axis and entries.columns>1:step(direction)
+   last_axis=direction
  elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):activate()
  get_viewport().set_input_as_handled()
+
+
+func step(delta:int) -> void:
+ if not items.is_empty():select(clampi(index+delta,0,items.size()-1))

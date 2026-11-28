@@ -2,6 +2,9 @@
 extends Control
 ## One cached outfit atlas; cartridges and the drafting grid only redraw on selection.
 const ATLAS = preload("res://assets/fabricator/garments.png")
+const SPECIMENS=preload("res://assets/fabricator/specimens.webp")
+const SAMPLE_KEYS=["bauxite","magnetite","sunbell","tideflower","starbloom","glassfin","loach","ribbon"]
+var specimen_index:=-1
 const TINTS = [Color("#edc39f"),Color("#9fd5c3"),Color("#a9c8e1"),Color("#bdadc9")]
 var row := 0
 var column := 0
@@ -10,10 +13,13 @@ var gridded := false
 var ink:=Color.TRANSPARENT
 
 func present(index: int, part: int, material_view: bool) -> void:
- ink=Color.TRANSPARENT;row=index;column=part;cartridge=material_view;queue_redraw()
+ specimen_index=-1;ink=Color.TRANSPARENT;row=index;column=part;cartridge=material_view;queue_redraw()
 
 func pigment(tint:Color) -> void:
- cartridge=true;ink=tint;queue_redraw()
+ specimen_index=-1;cartridge=true;ink=tint;queue_redraw()
+
+func specimen(sku:String) -> void:
+ specimen_index=SAMPLE_KEYS.find(sku);queue_redraw()
 
 func _draw() -> void:
  var grid:=Color("#385458")
@@ -27,7 +33,10 @@ func _draw() -> void:
     draw_line(corner,corner+Vector2(13*(1-sx*2),0),Color("#91a7a1"),1.5)
     draw_line(corner,corner+Vector2(0,13*(1-sy*2)),Color("#91a7a1"),1.5)
  var side:=minf(size.x,size.y)
- if cartridge:
+ if specimen_index>=0:
+  var region:=Rect2((specimen_index%4)*224,(specimen_index/4)*224,224,224)
+  draw_texture_rect_region(SPECIMENS,Rect2((size-Vector2.ONE*side)/2,Vector2.ONE*side),region)
+ elif cartridge:
   draw_set_transform(size/2,-0.15,Vector2.ONE*side/132)
   draw_cartridge()
   draw_set_transform(Vector2.ZERO,0,Vector2.ONE)

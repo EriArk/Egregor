@@ -75,9 +75,16 @@ pigment cartridges. Ordinary dyes retain the garment surface's authored metal re
 
 ### Ship computer and refinery
 
-The ship computer has a screen and keyboard beside the fabricator. Open it with **A / F**. Use **LB / RB** or **[ / ]** for Ship, Cargo, Upgrades and Market. Ship shows hull, shields, fuel and powered modules. Cargo lists local samples and fish in the livewell alongside available workshop stock. In Market, filter by Clothing or Consumables. Select a blueprint to review its outputs, materials, print times and price in Sparks, then confirm the purchase. Owned blueprints can be reused at the fabricator. Fit an upgrade from Upgrades to apply it to this ship profile. The cruise economiser cuts cruise fuel use by 20%. The boost capacitor reduces a boost from 36 to 27 energy.
+Open the ship computer with the interaction button or select it from the cabin station chooser. The shoulders or **[ / ]** switch between Ship, Cargo, Upgrades and Market.
+
+- **Ship** shows the saucer, berth, fuel, hull and shields. Select Ship systems to inspect powered modules. Service ship refuels, repairs and replenishes ammunition together when docked at a station.
+- **Cargo** groups actual ship samples, livewell fish and available profile items. Use the triggers or **, / .** to filter. A sample opens its matching Refinery recipe. Back returns to Cargo.
+- **Upgrades** shows kit ownership and installed effects. Review and confirm the kit before installation. The cruise economiser reduces cruise fuel use by 20%. The boost capacitor reduces boost energy from 36 to 27.
+- **Market** sells reusable blueprints. Focus a card for outputs, materials and duration. Confirm the Sparks price to buy. An owned plan opens its recipe in Fabricator. Back returns to the same catalogue selection.
 
 At the refinery, the first batch of each output uses the original recipe. A concurrent batch of the same output also consumes an empty cartridge. Buy the reusable empty cartridge blueprint at the computer and print a shell from one unit of plastic in one hour. When Bazaar purchases are open, the supplies merchant also sells finished shells. Existing pending jobs keep their original timers and can be collected at the refinery.
+
+In progress and Ready show the orders for the current machine across recipes. Each row shows the next item of that type, its remaining time and how many are queued. Collect item takes one finished item and refreshes the queue. Leaving either screen has no effect on the server timer.
 
 ### Using the fabricator and fitting booth
 
@@ -86,11 +93,11 @@ When you walk within reach of a station, a small bubble shows its action and but
 Approach the fabricator and press **A / F** to open its catalogue. Up/down selects
 a reusable set blueprint. Left/right selects an individual piece. Each blueprint
 covers all four pieces; the table shows the requirements for the selected piece.
-**LB / RB** or **[ / ]** switches to cartridges and the sets that use them.
+The shoulders or **[ / ]** switch between Craft, Cartridges, In progress and Ready.
 Buttons also support pointer selection. **B / Esc** returns to the ship.
 
 On a connected shell the fabricator displays the profile's stored inventory lots
-and the current server recipe. Select a piece to see its print time, then press **A** to start. Materials are charged at start. The server records the deadline, including time spent offline. Return to the part and select **Collect part** to put the finished item in your profile inventory. Different parts and additional copies can print in parallel.
+and the current server recipe. Select a piece to see its print time, then review and confirm the cartridges and duration to start. Materials are charged at start. The server records the deadline, including time spent offline. Return to the part and select **Collect part** to put the finished item in your profile inventory. Different parts and additional copies can print in parallel.
 Listed lots are reserved for sale. An offline station shows a dash for unknown balances.
 The layout draws
 on the [Warframe Foundry](https://support.warframe.com/hc/en-us/articles/38385820873741-Foundry-and-Crafting-FAQ).

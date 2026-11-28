@@ -37,6 +37,7 @@ func run() -> void:
   var dest:Vector3=garden.global_position
   var route:Vector3=Vector3(dest.x,0,dest.z).normalized()
   w.yaw=atan2(-route.x,-route.z);w.position=Vector3.UP*(home.flight.GROUND_Y+0.04)+route*8.1
+  await frames(2) # Resume requires neutral input before the first step.
   Input.action_press("walk_forward")
   for step in 230:
    if w.position.distance_to(dest)<1.48:break
@@ -63,7 +64,7 @@ func run() -> void:
  home._load_profile("gardener");check(home.store.botany.size()==3,"All samples survive reload")
  w.position=home.studio.REFINERY_POS+Vector3(0.30,0.1,0.89);press(JOY_BUTTON_B)
  var fab=home.fabricator
- press(JOY_BUTTON_LEFT_SHOULDER)
+ press(JOY_BUTTON_RIGHT_SHOULDER)
  check(fab.processor and fab.page==1 and fab.print_button.disabled,"Offline fabricator displays samples and keeps them")
  if home.store.botany.size()==3:
   var today:=Garden.today()
@@ -82,7 +83,7 @@ func run() -> void:
   data.stock=[{"kind":"botanical","sku":"sunbell","units":1}]
   receive.call(data);receive.call({"items":[],"next":null})
   check(home.store.botany.sunbell.days.is_empty() and fab.print_button.text=="Start extraction","Sample moved to inventory")
-  press(JOY_BUTTON_B);check(client.last_action=="extract","Owned sample enables extraction")
+  press(JOY_BUTTON_B);press(JOY_BUTTON_B);check(client.last_action=="extract","Owned sample enables extraction")
   receive.call({"player_id":player,"job_id":job});data.stock=[]
   data.prints={"pigment.saffron":{"id":job,"quantity":1,"remaining_seconds":3600}}
   receive.call(data);receive.call({"items":[],"next":null})

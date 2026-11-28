@@ -46,6 +46,7 @@ func run() -> void:
   var dest:Vector3=mine.global_position
   var route:=Vector3(dest.x,0,dest.z).normalized()
   w.yaw=atan2(-route.x,-route.z);w.position=Vector3.UP*(home.flight.GROUND_Y+0.04)+route*8.1
+  await frames(2) # Resume requires neutral input before the first step.
   Input.action_press("walk_forward")
   for step in 230:
    if w.position.distance_to(dest)<1.55:break
@@ -79,7 +80,7 @@ func run() -> void:
   data.stock=[{"kind":"ore","sku":"bauxite","units":1}]
   receive.call(data);receive.call({"items":[],"next":null})
   check(home.store.ore.bauxite.days.is_empty() and fab.print_button.text=="Start refining","Confirmed movement to inventory")
-  press(JOY_BUTTON_B);check(client.last_action=="refine","Start refining")
+  press(JOY_BUTTON_B);press(JOY_BUTTON_B);check(client.last_action=="refine","Start refining")
   receive.call({"job_id":job});data.stock=[]
   data.prints={"material.Aluminium":{"id":job,"remaining_seconds":7200,"quantity":1}}
   receive.call(data);receive.call({"items":[],"next":null})

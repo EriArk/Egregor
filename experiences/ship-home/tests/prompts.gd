@@ -48,7 +48,7 @@ func run() -> void:
  await capture("interaction")
  pad(JOY_BUTTON_B);await settle()
  check(home.fabricator.visible and not hud.bubble.visible and hud.strip.visible,"Replace bubble with station actions")
- check(["interact","Choose part"] in hud.last_actions,"Blueprint selection action")
+ check(["horizontal","Part"] in hud.last_actions and home.fabricator.print_button.disabled,"Preview parts directly while offline")
  pad(JOY_BUTTON_B);await settle()
  check(not ["interact","Print part"] in hud.last_actions,"Missing materials cannot advertise Print")
  key(KEY_BRACKETRIGHT);await settle()

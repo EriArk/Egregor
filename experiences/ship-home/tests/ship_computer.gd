@@ -35,6 +35,8 @@ func run() -> void:
  home.store.record_harvest(home.rows,"bauxite",home.garden.today())
  press(JOY_BUTTON_RIGHT_SHOULDER);check(pc.title.text=="Bauxite" and pc.figures.text.contains("1"),"Offline cargo matches local hold")
  await shot("cargo")
+ press(JOY_BUTTON_B);check(fab.visible and fab.refining() and fab.ore_index==0,"Open the selected ore at the refinery")
+ press(JOY_BUTTON_A);check(pc.visible and pc.page==1 and pc.title.text=="Bauxite","Back returns to the same cargo item")
  press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_B)
  check(pc.page==2 and not pc.action.visible,"Missing kit cannot be ordered from upgrades")
  press(JOY_BUTTON_RIGHT_SHOULDER)
@@ -52,12 +54,31 @@ func run() -> void:
  var receive=func(value):client._packet({"id":str(client.serial),"result":value})
  receive.call({"item_id":player});data.sparks=470;data.stock=[{"kind":"blueprint","sku":"empty","units":1}]
  receive.call(data);receive.call({"items":[],"next":null})
- check(pc.action.disabled and pc.action.text=="Owned","Owned blueprint cannot be charged again")
+ check(not pc.action.disabled and pc.action.text=="Open in Fabricator","An owned plan opens without charging again")
+ press(JOY_BUTTON_B);check(fab.visible and fab.case_recipe() and not pc.visible,"Market opens exactly the owned plan")
+ data.case_hours=1;data.stock.append({"kind":"material","sku":"Plastic","units":1})
+ receive.call(data);receive.call({"items":[],"next":null})
+ press(JOY_BUTTON_B);check(not client.busy and fab.note.text.contains("1 Plastic"),"Review the case recipe")
+ press(JOY_BUTTON_A);check(fab.visible and fab.print_quote.is_empty(),"Cancel the material spend inside the linked station")
+ press(JOY_BUTTON_B);press(JOY_BUTTON_B);check(client.last_action=="print_case" and client.busy,"Confirm one production operation")
+ receive.call({"job_id":player})
+ data.stock.pop_back();data.prints={"material.Empty":{"id":player,"quantity":1,"remaining_seconds":3600}}
+ receive.call(data);receive.call({"items":[],"next":null})
+ press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_RIGHT_SHOULDER)
+ check(fab.queue.selected=="material.Empty" and not fab.print_button.visible,"Running jobs cannot be collected")
+ data.prints["material.Empty"].remaining_seconds=0
+ press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_B)
+ check(client.last_action=="collect" and client.busy,"Collect the completed item")
+ receive.call({"item_id":player});data.prints={}
+ receive.call(data);receive.call({"items":[],"next":null})
+ check(fab.queue.keys.is_empty(),"Collected job leaves the queue")
+ press(JOY_BUTTON_A);check(pc.visible and pc.page==3 and pc.index==0 and not w.walking,"Back restores the selected blueprint")
+
  data.stock=[{"kind":"upgrade","sku":"economiser","units":1}]
  client.refresh_workshop();receive.call(data);receive.call({"items":[],"next":null})
  await shot("store")
  press(JOY_BUTTON_LEFT_SHOULDER);check(pc.action.text=="Fit module","Purchased kit can be fitted")
- press(JOY_BUTTON_B);check(client.last_action=="install","Fit calls authenticated workshop")
+ press(JOY_BUTTON_B);check(not client.busy and pc.action.text=="Confirm installation","Review the upgrade kit before using it");press(JOY_BUTTON_B);check(client.last_action=="install","Fit calls authenticated workshop")
  receive.call({"item_id":player});data.installed=["economiser"];data.stock=[];receive.call(data);receive.call({"items":[],"next":null})
  check(a.installed==["economiser"] and pc.figures.text=="Installed","Fitted module updates live ship")
  await shot("upgrades")
@@ -76,12 +97,18 @@ func run() -> void:
  data={"revision":"4","player_id":player,"case_hours":1,"stock":[],"prints":{}}
  client.supported=true;client.inventory=data
  client.stock={"blueprint/empty":1,"material/Plastic":1}
- fab.refresh();press(JOY_BUTTON_B)
+ fab.refresh();press(JOY_BUTTON_B);check(not client.busy and fab.print_button.text=="Confirm","Review plastic cost");press(JOY_BUTTON_B)
  check(client.last_action=="print_case","Print a shell through its blueprint")
  receive.call({"job_id":player});data.prints={"material.Empty":{"id":player,"quantity":1,"remaining_seconds":0}}
  receive.call(data);receive.call({"items":[],"next":null})
- press(JOY_BUTTON_B);check(client.last_action=="collect_material","Collect a printed shell")
+ press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_RIGHT_SHOULDER)
+ check(fab.queue.visible and fab.queue.keys.is_empty(),"Ready shell is absent from In progress")
+ press(JOY_BUTTON_RIGHT_SHOULDER)
+ check(fab.queue.selected=="material.Empty" and fab.queue.heading.text=="Empty cartridge","A ready shell is listed by product")
+ await shot("ready")
+ press(JOY_BUTTON_B);check(client.last_action=="collect","Collect a printed shell directly from Ready")
  receive.call({"item_id":player});data.prints={};receive.call(data);receive.call({"items":[],"next":null})
+ press(JOY_BUTTON_RIGHT_SHOULDER)
  press(JOY_BUTTON_RIGHT_SHOULDER)
  check(fab.tabs[1].text=="Cartridges" and not fab.print_button.visible,"Cartridge inventory has no processing controls")
  press(JOY_BUTTON_A);check(w.walking and not root.disable_3d,"Return to deck")

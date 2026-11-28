@@ -214,6 +214,7 @@ func _load_profile(id:String) -> void:
  studio.lift.position.y=0;studio.set_exit_height(Art.LOWER_Y);exterior.set_propulsion(1.0,0.0)
  if parts.is_inside_tree():parts.close()
  if dye.is_inside_tree() and dye.visible:dye.close()
+ computer.return_to_computer=false
  if computer.is_inside_tree():computer.close()
  if fabricator.is_inside_tree():fabricator.close()
  fitting.selected_pieces.clear()
@@ -280,7 +281,7 @@ func _identity_lost(reason:String) -> void:
  arrival_identity_resolved=true
  parts.close()
  if dye.visible:dye.close()
- computer.close();fabricator.close()
+ computer.return_to_computer=false;computer.close();fabricator.close()
  fitting.finish()
  fitting.live_descriptor={}
  walker.anonymous()
@@ -389,6 +390,10 @@ func _pause(value:bool) -> void:
   saved_focus=null
 
 func _close_fabricator() -> void:
+ if computer.return_to_computer and not profile.is_empty() and computer.memory_owner==profile:
+  computer.reopen_workstation()
+  return
+ walker.require_neutral=true
  get_viewport().disable_3d=false
  walker.walking=not paused
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
