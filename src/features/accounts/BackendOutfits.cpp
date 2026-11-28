@@ -7,6 +7,58 @@
 #include <algorithm>
 
 namespace trainer {
+namespace {
+QJsonObject savedOutfit(const QJsonObject& snapshot,const QString& id) {
+    for(const auto value:snapshot["outfits"].toArray())
+        if(value.toObject()["offer_id"]==id)return value.toObject();
+    return {};
+}
+
+// The server replaces a transferred instance with the starter piece, keeping
+// the player's colour fields and every other equipped instance intact.
+void removeInstance(QJsonObject& appearance,const QString& slot) {
+    auto equipment=appearance["equipment"].toObject();
+    equipment.remove(slot);
+    appearance[slot]=AvatarAssets::defaults()[slot];
+    if(equipment.isEmpty()){appearance.remove("equipment");appearance["schema"]=3;}
+    else appearance["equipment"]=equipment;
+}
+
+bool reconcileRemovedPieces(QJsonObject& pending,const QJsonObject& remote,bool keepLocal=false) {
+    const auto base=pending.value("base").toObject();
+    if(base.isEmpty() || remote.isEmpty() || (!keepLocal && base["name"]!=remote["name"]))return false;
+    auto expected=base["recipe"].toObject(),draft=pending["recipe"].toObject();
+    auto before=expected["appearance"].toObject(),local=draft["appearance"].toObject();
+    const auto online=remote["recipe"].toObject()["appearance"].toObject();
+    const auto parts=before["equipment"].toObject(),onlineParts=online["equipment"].toObject();
+    auto removed=pending.value("removed").toObject();
+    bool found=false;
+    for(auto it=parts.begin();it!=parts.end();++it){
+        const auto slot=it.key();
+        if(onlineParts.contains(slot) || online[slot]!=AvatarAssets::defaults()[slot])continue;
+        removed[it.value().toObject()["id"].toString()]=before[slot];
+        found=true;
+        removeInstance(before,slot);
+        if(local.value("equipment").toObject().value(slot).toObject().value("id")==it.value().toObject()["id"])
+            removeInstance(local,slot);
+    }
+    expected["appearance"]=before;
+    if(!found || (!keepLocal && expected!=remote["recipe"].toObject()) || !AvatarAssets::valid(local))return false;
+    draft["appearance"]=local;
+    pending["recipe"]=draft;
+    pending["revision"]=remote["revision"];
+    pending["base"]=remote;
+    pending["removed"]=removed;
+    return true;
+}
+void rememberRemovedPieces(QJsonObject& wardrobe,const QString& id,const QJsonObject& pending) {
+    auto notes=wardrobe["syncNotes"].toObject();
+    notes[id]=QJsonObject{{"player_id",pending["player_id"]},{"removed",pending["removed"]}};
+    wardrobe["syncNotes"]=notes;
+}
+
+}
+
 bool BackendAccount::validOutfits(const QJsonObject& value) const {
     QSet<QString> owned;
     static const QRegularExpression idPattern("^outfit\\.slot\\.([1-9][0-9]?)$");
@@ -59,6 +111,8 @@ QVariantMap BackendAccount::outfits() const {
         if(local["player_id"]==shopSnapshot_["player_id"] && AvatarAssets::valid(local["recipe"].toObject()["appearance"].toObject())) {
             row["saved"]=local;row["local"]=true;row["conflict"]=local["conflict"].toBool();
         }
+        const auto note=wardrobeState_["syncNotes"].toObject()[row["id"].toString()].toObject();
+        if(note["player_id"]==shopSnapshot_["player_id"])row["removed"]=note["removed"];
         rows.append(row.toVariantMap());
     }
     std::sort(rows.begin(),rows.end(),[](const QVariant& a,const QVariant& b){return a.toMap()["slot_number"].toInt()<b.toMap()["slot_number"].toInt();});
@@ -93,10 +147,20 @@ bool BackendAccount::queueOutfit(const QString& id,const QString& name,const QJs
     if(!owned||!AvatarAssets::valid(recipe["appearance"].toObject())||name.trimmed().isEmpty()||name.size()>64)return false;
     const auto previous=outfitWrites_,previousState=wardrobeState_;auto pending=outfitWrites_[id].toObject();
     const auto base=pending.isEmpty()?revision:pending["revision"].toString();
+    const auto old=pending;
     pending={{"offer_id",id},{"name",name.trimmed()},{"recipe",recipe},{"revision",base},
         {"player_id",shopSnapshot_["player_id"]},{"conflict",pending["conflict"].toBool()}};
+    auto original=old["base"].toObject();
+    if(original.isEmpty())original=savedOutfit(shopSnapshot_,id);
+    if(!original.isEmpty() && original["revision"]==base)pending["base"]=original;
+    if(old.contains("removed"))pending["removed"]=old["removed"];
     outfitWrites_[id]=pending;
     if(!wardrobe.isEmpty())wardrobeState_=wardrobe;
+    auto notes=wardrobeState_["syncNotes"].toObject();
+    const auto saved=savedOutfit(shopSnapshot_,id);
+    if(notes.contains(id) && (saved["recipe"]!=recipe || saved["name"]!=name.trimmed())){
+        notes.remove(id);wardrobeState_["syncNotes"]=notes;
+    }
     if(!saveCommerce()){outfitWrites_=previous;wardrobeState_=previousState;shopStatus_="Could not save this look on the device.";emit changed();return false;}
     shopStatus_="Saved on this device";emit changed();flushOutfits();return true;
 }
@@ -110,11 +174,18 @@ void BackendAccount::flushOutfits() {
     if(id.isEmpty()||!AvatarAssets::valid(pending["recipe"].toObject()["appearance"].toObject()))return;
     bool owned=false;for(const auto row:shopSnapshot_["outfit_items"].toArray())owned|=row.toObject()["id"]==id;
     if(!owned)return;
-    QJsonObject remote;for(const auto row:shopSnapshot_["outfits"].toArray())if(row.toObject()["offer_id"]==id)remote=row.toObject();
+    const auto remote=savedOutfit(shopSnapshot_,id);
+    const auto remoteRevision=remote.value("revision").toString("0");
+    if(remoteRevision!=pending["revision"].toString() &&
+       reconcileRemovedPieces(pending,remote)){
+        outfitWrites_[id]=pending;
+        rememberRemovedPieces(wardrobeState_,id,pending);
+        saveCommerce();
+    }
     if(remote["recipe"]==pending["recipe"]&&remote["name"]==pending["name"]) {
         outfitWrites_.remove(id);saveCommerce();emit changed();return;
     }
-    if(remote.value("revision").toString("0")!=pending["revision"].toString()) {
+    if(remoteRevision!=pending["revision"].toString() || pending.value("rejected")==remoteRevision) {
         pending["conflict"]=true;outfitWrites_[id]=pending;saveCommerce();
         shopStatus_="This set changed on another device. Choose which version to keep.";emit changed();return;
     }
@@ -124,8 +195,15 @@ void BackendAccount::flushOutfits() {
         if(status==200&&adoptShop(result)) {
             auto latest=outfitWrites_[id].toObject();
             if(latest==pending)outfitWrites_.remove(id);
-            else {for(const auto row:result["outfits"].toArray())if(row.toObject()["offer_id"]==id)latest["revision"]=row.toObject()["revision"];outfitWrites_[id]=latest;}
+            else {
+                const auto saved=savedOutfit(result,id);
+                latest["revision"]=saved["revision"];latest["base"]=saved;outfitWrites_[id]=latest;
+            }
             saveCommerce();shopStatus_=outfitWrites_.isEmpty()?"Saved":"Saved on this device";
+        }else if(status==409 && (result["code"]=="garment_not_owned" || result["code"]=="outfit_changed")){
+            auto latest=outfitWrites_[id].toObject();
+            if(latest==pending){latest["rejected"]=pending["revision"];outfitWrites_[id]=latest;saveCommerce();}
+            shopStale_=true;refreshShop();
         }else {shopStale_=true;shopStatus_="Saved on this device. Reconnect or refresh to sync.";}
         emit changed();
     },access_);
@@ -133,7 +211,9 @@ void BackendAccount::flushOutfits() {
 void BackendAccount::resolveOutfitConflict(const QString& id,bool keepLocal) {
     auto pending=outfitWrites_[id].toObject();if(pending.isEmpty()||pending["player_id"]!=player_)return;
     if(keepLocal){
-        QJsonObject remote;for(const auto row:shopSnapshot_["outfits"].toArray())if(row.toObject()["offer_id"]==id)remote=row.toObject();
+        const auto remote=savedOutfit(shopSnapshot_,id);
+        if(reconcileRemovedPieces(pending,remote,true))rememberRemovedPieces(wardrobeState_,id,pending);
+        pending["base"]=remote;pending.remove("rejected");
         pending["revision"]=remote.value("revision").toString("0");pending["conflict"]=false;outfitWrites_[id]=pending;
     }else outfitWrites_.remove(id);
     saveCommerce();emit changed();

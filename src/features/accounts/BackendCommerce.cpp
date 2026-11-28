@@ -44,6 +44,14 @@ void BackendAccount::loadCommerce() {
     adoptPrizes(data["prizes"].toObject(),true);
     wardrobeState_=data["wardrobe"].toObject();
     outfitWrites_=data["outfitWrites"].toObject();
+    // Older offline drafts only recorded the revision. Recover their base from
+    // the same on-disk snapshot before a reconnect can replace it.
+    for(const auto value:shopSnapshot_["outfits"].toArray()){
+        const auto saved=value.toObject();const auto id=saved["offer_id"].toString();
+        auto draft=outfitWrites_[id].toObject();
+        if(!draft.isEmpty() && !draft.contains("base") && draft["player_id"]==saved["player_id"] &&
+           draft["revision"]==saved["revision"]){draft["base"]=saved;outfitWrites_[id]=draft;}
+    }
     marketOperations_=data["marketOperations"].toObject();
     const auto pending=data["pending"].toObject();
     if(pending["kind"]=="bazaar.rent"&&identity(pending["player_id"].toString())&&identity(pending["operation_id"].toString())

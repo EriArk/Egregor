@@ -37,13 +37,31 @@ QString title(const QString& id) {
     if(names.contains(id))return names[id];
     auto text=id;text.replace("-feminine"," - lashes");text.replace("-base","");if(!text.isEmpty())text[0]=text[0].toUpper();return text;
 }
+// Only update a worn look when it still contains one of the removed instances.
+QJsonObject afterRemoval(const QVariantMap& row,QJsonObject appearance) {
+    const auto removed=row["removed"].toMap();
+    if(removed.isEmpty())return appearance;
+    auto equipment=appearance.value("equipment").toObject();
+    for(const auto& slot:equipment.keys()){
+        if(!removed.contains(equipment[slot].toObject()["id"].toString()))continue;
+        equipment.remove(slot);appearance[slot]=AvatarAssets::defaults()[slot];
+        if(equipment.isEmpty()){appearance.remove("equipment");appearance["schema"]=3;}
+        else appearance["equipment"]=equipment;
+    }
+    return appearance;
+}
 }
 OutfitController::OutfitController(BackendAccount& account,TrainerController& trainer,QObject* parent)
     :QObject(parent),account_(account),trainer_(trainer) {
     connect(&account_,&BackendAccount::changed,this,[this]{
         if(!open_)return;const auto player=account_.snapshot()["player_id"].toString();
         if(!player_.isEmpty()&&!player.isEmpty()&&player_!=player){close();emit backRequested();return;}
-        index_=qBound(0,index_,int(rows().size())-1);emit changed();
+        index_=qBound(0,index_,int(rows().size())-1);
+        const auto repaired=afterRemoval(selected(),appearance_);
+        if(repaired!=appearance_){
+            appearance_=repaired;liveFailed_=false;livePending_=true;saveLive();preview();
+        }
+        emit changed();
     });
     connect(&trainer_,&TrainerController::changed,this,[this]{
         if(open_&&trainer_.profile()["id"].toString()!=owner_){close();emit backRequested();return;}
@@ -260,13 +278,18 @@ QVariantMap OutfitController::view() const {
     const auto channels=dyeChannels();const auto channel=channels.isEmpty()?QString():channels[dyeChannel_%channels.size()];
     const auto finish=appearance_["equipment"].toObject()[key].toObject()["colors"].toObject()[channel].toString("original");
     const auto tint=channels.isEmpty()?appearance_[colourKey()].toString():palette_["colors"].toObject()[finish].toObject()["hex"].toString("#eee8df");
+    QString syncStatus=account_.outfits()["status"].toString();
+    QStringList removed;
+    for(const auto& sku:row["removed"].toMap())removed.append(title(sku.toString()));
+    if(!removed.isEmpty() && !row["conflict"].toBool())
+        syncStatus=QString("Removed from this look: %1.").arg(removed.join(", "));
     return {{"rows",rows()},{"selected",row},{"index",index_},{"focus",focus_},{"command",command_},
         {"categories",categories},{"category",category_},{"items",items()},{"item",item_},{"chosen",chosen},
         {"colours",hasColour?colours():QStringList()},{"colour",tint},{"channel",channel},{"dyes",unlockedDyes()},{"painting",painting_},
         {"colourIndex",colour_},{"equippedName",visible?title(appearance_[key].toString()):QString("None")},{"canRemove",canRemove},
         {"appearance",appearance_.toVariantMap()},{"preview",previewUrl_},{"previewBusy",job_.isRunning()},
         {"previewError",previewError_},{"busy",false},{"review",account_.outfits()["review"]},
-        {"conflict",row["conflict"].toBool()},{"status",!status_.isEmpty()?status_:account_.outfits()["status"].toString()},
+        {"conflict",row["conflict"].toBool()},{"status",!status_.isEmpty()?status_:syncStatus},
         {"wearing",true},{"replace",false}};
 }
 QJsonArray OutfitController::shipLooks() const {
@@ -369,7 +392,11 @@ void OutfitController::open(){
     const auto state=account_.wardrobeState();free_=AvatarAssets::normalized(state["free"].toObject());if(free_.isEmpty())free_=appearance_;
     const auto all=rows();for(int i=1;i<all.size();++i)if(all[i].toMap()["id"]==state["active"].toString()&&!all[i].toMap()["buy"].toBool()) {
         const auto saved=QJsonObject::fromVariantMap(all[i].toMap()["saved"].toMap()["recipe"].toMap())["appearance"].toObject();
-        if(!saved.isEmpty()&&AvatarAssets::withClothes(saved,appearance_)==appearance_)index_=i;
+        const auto repaired=afterRemoval(all[i].toMap(),appearance_);
+        if(!saved.isEmpty()&&AvatarAssets::withClothes(saved,appearance_)==repaired){
+            index_=i;
+            if(repaired!=appearance_){appearance_=repaired;livePending_=true;saveLive();}
+        }
     }
     if(index_==0)free_=appearance_;selectCategory(category_);preview();refreshGarments();loadPalette();account_.refreshShop();emit changed();
 }
