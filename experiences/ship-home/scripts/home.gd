@@ -64,11 +64,16 @@ var dot:=Label.new()
 var status:Label
 var prompts=preload("res://scripts/ship_prompts.gd").new()
 var instruments:=preload("res://scripts/helm_display.gd").new()
-var helm_help:=Label.new()
+var preferences=preload("res://scripts/ship_preferences.gd").new()
+var game_hud:CanvasLayer
+var saved_mouse:=Input.MOUSE_MODE_CAPTURED
+var saved_3d_disabled:=false
+var saved_focus:Control
+var transit_locked:=false
 var quick=preload("res://scripts/cabin_menu.gd").new()
 var station_key:=Button.new()
 var leisure:Node3D
-var menu:PanelContainer
+var menu=preload("res://scripts/start_menu.gd").new()
 var message=""
 var message_time=0.0
 var profile=""
@@ -171,12 +176,12 @@ func _set_ship_view(at_dock:bool) -> void:
  walker.arm.collision_mask=(flight.WALK_LAYER|Exterior.HULL_COLLISION) if at_dock else 3
 
 func _inputs() -> void:
- for action in ["pilot_pitch_up","pilot_pitch_down","pilot_yaw_left","pilot_yaw_right","pilot_brake","roll_left","roll_right","throttle_down","throttle_up","pilot_thrust","pilot_fire","walk_left","walk_right","walk_forward","walk_back","look_left","look_right","look_up","look_down","fly_up","fly_down","fly_left","fly_right","walk_run","decorate","confirm_place","cancel_ship","next_item","previous_item","rotate_left","rotate_right","pick_item","undo_place","interact","pause_ship","quick_ship"]:
+ for action in ["pilot_pitch_up","pilot_pitch_down","pilot_yaw_left","pilot_yaw_right","pilot_brake","roll_left","roll_right","throttle_down","throttle_up","pilot_thrust","pilot_fire","walk_left","walk_right","walk_forward","walk_back","look_left","look_right","look_up","look_down","fly_up","fly_down","fly_left","fly_right","walk_run","decorate","confirm_place","cancel_ship","next_item","previous_item","rotate_left","rotate_right","pick_item","undo_place","interact","pause_ship","quick_ship","remove_piece"]:
   if not InputMap.has_action(action):InputMap.add_action(action,0.18)
- var keys={"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":KEY_F,"pause_ship":KEY_P}
+ var keys={"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":KEY_F,"pause_ship":KEY_P}
  for action in keys:
   var key=InputEventKey.new();key.physical_keycode=keys[action];InputMap.action_add_event(action,key)
- var pads={"quick_ship":JOY_BUTTON_BACK,"pilot_brake":JOY_BUTTON_RIGHT_SHOULDER,"decorate":JOY_BUTTON_Y,"confirm_place":JOY_BUTTON_B,"cancel_ship":JOY_BUTTON_A,"next_item":JOY_BUTTON_RIGHT_SHOULDER,"previous_item":JOY_BUTTON_LEFT_SHOULDER,"rotate_left":JOY_BUTTON_DPAD_LEFT,"rotate_right":JOY_BUTTON_DPAD_RIGHT,"pick_item":JOY_BUTTON_X,"interact":JOY_BUTTON_B,"pause_ship":JOY_BUTTON_START,"walk_run":JOY_BUTTON_LEFT_STICK}
+ var pads={"undo_place":JOY_BUTTON_BACK,"remove_piece":JOY_BUTTON_RIGHT_STICK,"quick_ship":JOY_BUTTON_BACK,"pilot_brake":JOY_BUTTON_RIGHT_SHOULDER,"decorate":JOY_BUTTON_Y,"confirm_place":JOY_BUTTON_B,"cancel_ship":JOY_BUTTON_A,"next_item":JOY_BUTTON_RIGHT_SHOULDER,"previous_item":JOY_BUTTON_LEFT_SHOULDER,"rotate_left":JOY_BUTTON_DPAD_LEFT,"rotate_right":JOY_BUTTON_DPAD_RIGHT,"pick_item":JOY_BUTTON_X,"interact":JOY_BUTTON_B,"pause_ship":JOY_BUTTON_START,"walk_run":JOY_BUTTON_LEFT_STICK}
  for action in pads:
   var button=InputEventJoypadButton.new();button.device=-1;button.button_index=pads[action];InputMap.action_add_event(action,button)
  var axes={"pilot_left":[JOY_AXIS_LEFT_X,-1],"pilot_right":[JOY_AXIS_LEFT_X,1],"pilot_up":[JOY_AXIS_LEFT_Y,-1],"pilot_down":[JOY_AXIS_LEFT_Y,1],"pilot_thrust":[JOY_AXIS_TRIGGER_LEFT,1],"pilot_fire":[JOY_AXIS_TRIGGER_RIGHT,1],"walk_left":[JOY_AXIS_LEFT_X,-1],"walk_right":[JOY_AXIS_LEFT_X,1],"walk_forward":[JOY_AXIS_LEFT_Y,-1],"walk_back":[JOY_AXIS_LEFT_Y,1],"look_left":[JOY_AXIS_RIGHT_X,-1],"look_right":[JOY_AXIS_RIGHT_X,1],"look_up":[JOY_AXIS_RIGHT_Y,-1],"look_down":[JOY_AXIS_RIGHT_Y,1]}
@@ -193,6 +198,7 @@ func _inputs() -> void:
   var key:=InputEventKey.new();key.physical_keycode=KEY_SPACE if reeling else KEY_R;InputMap.action_add_event(action,key)
 
 func _load_profile(id:String) -> void:
+ if paused:_pause(false)
  _close_quick();_end_leisure()
  if is_instance_valid(walker) and walker.seated:
   # Profile changes return to the reserved central approach before replacing furniture.
@@ -212,7 +218,7 @@ func _load_profile(id:String) -> void:
  if fabricator.is_inside_tree():fabricator.close()
  fitting.selected_pieces.clear()
  trophies.reset()
- profile=id;rows=store.load_home(id);undo_rows=[];has_undo=false;moving_index=-1
+ profile=id;rows=store.load_home(id);preferences.load_for(self);undo_rows=[];has_undo=false;moving_index=-1
  if instruments.is_inside_tree():instruments.clear()
  flight.avionics.fresh(store.systems)
  _sync_service_deck()
@@ -240,6 +246,7 @@ func transit_session() -> Node:
  return null
 
 func set_transit_controls(locked:bool) -> void:
+ transit_locked=locked
  if locked:_close_quick();_end_leisure()
  walker.walking=not locked and not paused
 
@@ -283,26 +290,15 @@ func _identity_lost(reason:String) -> void:
  notify("Guest home · "+reason)
 
 func _ui() -> void:
- var layer=CanvasLayer.new();add_child(layer)
+ var layer=CanvasLayer.new();game_hud=layer;add_child(layer)
  lift_shutter.color=Color("101c22");lift_shutter.mouse_filter=Control.MOUSE_FILTER_IGNORE
  layer.add_child(lift_shutter);lift_shutter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);lift_shutter.hide()
  var overlay=Control.new();overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE;layer.add_child(overlay)
  status=Label.new();status.hide();status.position=Vector2(24,20);status.add_theme_constant_override("outline_size",4);status.add_theme_color_override("font_outline_color",Color("#13292c"));status.add_theme_font_size_override("font_size",18);overlay.add_child(status)
  dot.hide();dot.text="·";dot.add_theme_font_size_override("font_size",28);dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER);overlay.add_child(dot)
- menu=PanelContainer.new();menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER);menu.offset_left=-240;menu.offset_right=240;menu.offset_top=-200;menu.offset_bottom=200;overlay.add_child(menu)
- var style=StyleBoxFlat.new();style.bg_color=Color("203e42");style.set_corner_radius_all(20);style.content_margin_left=28;style.content_margin_right=28;style.content_margin_top=24;style.content_margin_bottom=24;menu.add_theme_stylebox_override("panel",style)
- var column=VBoxContainer.new();column.add_theme_constant_override("separation",12);menu.add_child(column)
- var heading=Label.new();heading.text="Your ship";heading.add_theme_font_size_override("font_size",28);column.add_child(heading)
- for entry in [["Return",func():_pause(false)],["Decorate",func():_pause(false);_edit(true)],["Undo last arrangement",func():_undo()],["Remove selected furniture",func():_remove()],["Save and exit",func():_quit()]]:
-  var b=Button.new();b.text=entry[0];b.custom_minimum_size.y=44;b.pressed.connect(entry[1]);column.add_child(b)
- helm_help.add_theme_font_size_override("font_size",17);column.add_child(helm_help);helm_help.hide()
- save_problem.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- save_problem.add_theme_color_override("font_color",Color("ffe3b0"))
- column.add_child(save_problem);save_problem.hide()
- discard_exit.text="Leave without saving";discard_exit.custom_minimum_size.y=44
- discard_exit.pressed.connect(func():get_tree().quit())
- column.add_child(discard_exit);discard_exit.hide()
- menu.visible=false
+ save_problem.hide();save_problem.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ save_problem.add_theme_color_override("font_color",Color("#9e3829"))
+ discard_exit.text="Leave without saving";discard_exit.pressed.connect(func():get_tree().quit())
  layer.add_child(cards);layer.add_child(dye);layer.add_child(parts)
  layer.add_child(computer);computer.dismissed.connect(_close_fabricator)
  layer.add_child(fabricator);fabricator.dismissed.connect(_close_fabricator)
@@ -318,6 +314,9 @@ func _ui() -> void:
  prompts.used.connect(func(id:String):
   if id=="stand" and is_instance_valid(leisure):_end_leisure();return
   if not paused and not riding and not editing and not fitting.active and not fabricator.visible and not computer.visible and not walker.seated and id==_station():_interact())
+
+ var pause_layer:=CanvasLayer.new();pause_layer.layer=110;add_child(pause_layer)
+ menu.ship=self;pause_layer.add_child(menu)
 
 func _on_deck() -> bool:
  return cabin_ready and walker.walking and not (paused or outside or editing or riding or walker.stationary or walker.seated or fitting.active or computer.visible or fabricator.visible or survey.visible or mine.active or garden.active or fishing.phase!=fishing.Phase.AWAY)
@@ -370,29 +369,24 @@ func _open_colours() -> void:
   dye.open();Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _pause(value:bool) -> void:
- if value:_close_quick();_end_leisure()
- if walker.seated:_reset_helm_input()
+ if paused==value:return
+ paused=value
  if value:
-  if survey.visible:survey.close()
-  if mine.active:mine.close()
-  if garden.active:garden.close()
-  if fishing.phase!=fishing.Phase.AWAY:fishing.close()
-  instruments.clear()
-  parts.close();prompts.clear_world();prompts.actions([])
- if value and dye.visible:dye.close()
- if value:computer.close();fabricator.close()
- cards.visible=fitting.active and not value and not dye.visible
- helm_help.visible=value and walker.seated
- if helm_help.visible:
-  helm_help.text=("LS   Strafe / lift       RS   Pitch / roll       L1 + RS   Yaw\nL2   Thrust   ·   L1 reverse       R1   Brake       R2   Fire\nA   Launch / request / land / cancel       B   Stabilize · hold to stand\nX   Hardpoints · L1 group       Y   Target · L1 lock\nL3   Boost       R3   Scope       Select   Cruise · L1 jump\n← Contacts       → Systems       ↑ Atlas       ↓ Power" if prompts.gamepad else "W S   Pitch       A D   Yaw       Mouse   Look\nQ E   Roll       R C   Lift       Z X   Strafe\n[ ]   Throttle       Tab   Brake       Esc   Leave seat\nY + arrow   Bridge instruments     V   Scope\nG   Fire group     Y + G   Mount     Y + F   Point defence")
-  if prompts.gamepad:
-   for pair in [["A   Launch",prompts.button_name(JOY_BUTTON_B)+"   Launch"],["B   Stabilize",prompts.button_name(JOY_BUTTON_A)+"   Stabilize"],["X   Hardpoints",prompts.button_name(JOY_BUTTON_Y)+"   Hardpoints"],["Y   Target",prompts.button_name(JOY_BUTTON_X)+"   Target"],["Select",prompts.button_name(JOY_BUTTON_BACK)],["L1",prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)]]:
-    helm_help.text=helm_help.text.replace(pair[0],pair[1])
- exterior.set_process(not value)
- paused=value;walker.walking=not value;menu.visible=value
- Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if value or fitting.active else Input.MOUSE_MODE_CAPTURED
- if value:menu.get_child(0).get_child(1).grab_focus()
- else:save_problem.hide();discard_exit.hide()
+  saved_mouse=Input.mouse_mode;saved_focus=get_viewport().gui_get_focus_owner()
+  stand_timer=-1;modifier=false;instruments.y_down=false
+  saved_3d_disabled=get_viewport().disable_3d;get_viewport().disable_3d=false
+  game_hud.hide();menu.show();menu.return_index=0
+  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  get_tree().paused=true;menu.build("root")
+ else:
+  if menu.page=="photo":menu.photo.leave(self)
+  menu.page="";menu.hide();save_problem.hide();discard_exit.hide()
+  get_viewport().disable_3d=saved_3d_disabled
+  game_hud.show();get_tree().paused=suspended_for_focus
+  walker.require_neutral=true;wait_neutral=true
+  Input.mouse_mode=saved_mouse
+  if is_instance_valid(saved_focus) and saved_focus.is_visible_in_tree():saved_focus.grab_focus()
+  saved_focus=null
 
 func _close_fabricator() -> void:
  get_viewport().disable_3d=false
@@ -413,8 +407,7 @@ func _pilot_interact() -> void:
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused:return
  if quick.visible:
-  if event.is_action_pressed("pause_ship"):_close_quick();_pause(true)
-  elif event.is_action_pressed("cancel_ship") or event.is_action_pressed("quick_ship"):_close_quick()
+  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("quick_ship"):_close_quick()
   elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
    var tile:=get_viewport().gui_get_focus_owner()
    if tile in quick.tiles and not tile.disabled:tile.pressed.emit()
@@ -426,8 +419,6 @@ func _input(event:InputEvent) -> void:
    if not (event is InputEventJoypadButton and Input.is_joy_button_pressed(event.device,JOY_BUTTON_LEFT_SHOULDER)):_open_quick()
    get_viewport().set_input_as_handled()
   return
- if event.is_action_pressed("pause_ship"):
-  _pause(true);get_viewport().set_input_as_handled();return
  if event is InputEventKey:
   if event.is_action_pressed("ui_accept") and instruments.page=="":
    _pilot_interact();get_viewport().set_input_as_handled();return
@@ -472,8 +463,6 @@ func _input(event:InputEvent) -> void:
  get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent) -> void:
- if event.is_action_pressed("pause_ship"):
-  _pause(not paused);get_viewport().set_input_as_handled();return
  if mine.active and not paused:
   mine.control(event);get_viewport().set_input_as_handled();return
  if garden.active and not paused:
@@ -509,12 +498,13 @@ func _unhandled_input(event:InputEvent) -> void:
   if event.is_action_pressed("interact"):_end_leisure()
   return
  if event.is_action_pressed("decorate"):_edit(not editing)
- elif event.is_action_pressed("undo_place"):_undo()
+ elif editing and event.is_action_pressed("undo_place"):_undo()
  elif editing:
   if event.is_action_pressed("next_item"):_cycle(1)
   elif event.is_action_pressed("previous_item"):_cycle(-1)
   elif event.is_action_pressed("rotate_left"):angle=wrapf(angle+PI/12,-PI,PI)
   elif event.is_action_pressed("rotate_right"):angle=wrapf(angle-PI/12,-PI,PI)
+  elif event.is_action_pressed("remove_piece"):_remove()
   elif event.is_action_pressed("confirm_place"):_place()
   elif event.is_action_pressed("pick_item"):_pick()
   elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:_place()
@@ -624,7 +614,7 @@ func _action_hints() -> Array:
  if editing:
   var rows:Array=[["tab_pair","Furniture"],["rotation","Rotate"]]
   if placement_valid:rows.append(["confirm_place","Place"])
-  rows.append(["pick_item","Move nearby"]);rows.append(["cancel_ship","Done"]);return rows
+  rows.append(["pick_item","Move nearby"]);rows.append(["undo_place","Undo"]);rows.append(["remove_piece","Remove"]);rows.append(["cancel_ship","Done"]);return rows
  return []
 
 func lift_destination_is_below() -> bool:return studio.lift.position.y>-1
@@ -726,10 +716,9 @@ func _remove() -> void:
  if fitting.active or riding or walker.position.y < -0.4:return
  if walker.seated:notify("Stand up to move furniture.");return
  var i=moving_index if moving_index>=0 else _nearest()
- if i<0:notify("Move closer to a piece of furniture.");_pause(false);return
+ if i<0:notify("Move closer to a piece of furniture.");return
  var next=rows.duplicate(true);next.remove_at(i)
  if _commit(next):moving_index=-1
- _pause(false)
 
 func _undo() -> void:
  if fitting.active or riding or walker.position.y < -0.4:return
@@ -1046,23 +1035,22 @@ func _quit() -> void:
   get_tree().quit()
   return
  _pause(true)
- helm_help.hide()
  save_problem.text=store.error if not store.error.is_empty() else "Could not save your ship."
  save_problem.show()
- discard_exit.show()
+ discard_exit.show();menu.build("root")
 
 func _notification(what:int) -> void:
  if not cabin_ready:return
  if what==NOTIFICATION_WM_CLOSE_REQUEST:_quit()
- elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and not suspended_for_focus and not get_tree().paused:
+ elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and not suspended_for_focus:
   # Home and Quick Apps can cover any station or the helm. Freeze that exact
   # activity rather than opening the local Start menu and closing the station.
   suspended_for_focus=true
-  if walker.seated:_reset_helm_input()
+  if walker.seated:stand_timer=-1;modifier=false;wait_neutral=true
   walker.require_neutral=true
   get_tree().paused=true
   Engine.max_fps=10
  elif what==NOTIFICATION_APPLICATION_FOCUS_IN and suspended_for_focus:
   suspended_for_focus=false
-  get_tree().paused=false
-  Engine.max_fps=60
+  get_tree().paused=paused
+  Engine.max_fps=preferences.values.get("Frame limit",60)

@@ -17,6 +17,7 @@ func read_family() -> void:
 func button_name(index:int) -> String:
  var faces:Array={"playstation":["×","○","□","△"],"nintendo":["B","A","Y","X"],"generic":["↓","→","←","↑"]}.get(family,["A","B","X","Y"])
  if index>=0 and index<4:return faces[index]
+ if index==JOY_BUTTON_RIGHT_STICK:return "R3"
  if index==JOY_BUTTON_BACK:return {"playstation":"Share","xbox":"View","steam":"View"}.get(family,"Select")
  if index==JOY_BUTTON_LEFT_SHOULDER:return "LB" if family in ["xbox","steam"] else "L1"
  return "Start" if index==JOY_BUTTON_START else ""

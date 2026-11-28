@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Control
+const CONTEXTS=["Walking","Flight","Combat","Interfaces"]
+var context:=0
+var alternate:=false
+var prompts
+
+func _draw() -> void:
+ # Face positions and labels follow the same SDL slots used by the helm.
+ var ink:=Color("#144646")
+ var soft:=Color("#cae0d3")
+ var gold:=Color("#fac65d")
+ var outline:=PackedVector2Array([Vector2(103,61),Vector2(136,42),Vector2(200,52),Vector2(264,42),Vector2(297,61),Vector2(321,140),Vector2(307,157),Vector2(282,147),Vector2(252,124),Vector2(148,124),Vector2(118,147),Vector2(93,157),Vector2(79,140)])
+ draw_colored_polygon(outline,soft)
+ outline.append(outline[0]);draw_polyline(outline,ink,3,true)
+ draw_line(Vector2(104,55),Vector2(139,41),gold if alternate else ink,7,true)
+ for p in [Vector2(127,77),Vector2(237,108)]:
+  draw_circle(p,13,ink,true,-1,true);draw_circle(p,8,soft,true,-1,true)
+ draw_line(Vector2(158,95),Vector2(158,119),ink,7);draw_line(Vector2(146,107),Vector2(170,107),ink,7)
+ var marks=[Vector2(270,91),Vector2(285,76),Vector2(255,76),Vector2(270,61)]
+ for i in 4:
+  var p:Vector2=marks[i]
+  draw_circle(p,8,ink,true,-1,true)
+  draw_string(ThemeDB.fallback_font,p+Vector2(-8,4),prompts.button_name(i),HORIZONTAL_ALIGNMENT_CENTER,16,12,Color.WHITE)
+ var rows:Array
+ var east:String=prompts.button_name(JOY_BUTTON_B)
+ var south:String=prompts.button_name(JOY_BUTTON_A)
+ var west:String=prompts.button_name(JOY_BUTTON_X)
+ var north:String=prompts.button_name(JOY_BUTTON_Y)
+ var select:String=prompts.button_name(JOY_BUTTON_BACK)
+ match context:
+  0:rows=["LS   Walk      L3   Run","RS   Look",east+"   Use nearby object",north+"   Decorate",select+"   Ship stations"]
+  1:rows=["RS ↔   Yaw","L2   Reverse thrust",select+"   Jump / cancel charge",west+"   Lock target",north+"   Cycle weapon"] if alternate else ["LS   Strafe / lift       RS   Pitch / roll","L2   Thrust      R1   Brake      L3   Boost",east+"   Launch / request / land",south+"   Stabilize · hold to stand",select+"   Cruise      R3   Scope"]
+  2:rows=[west+"   Acquire / release lock",north+"   Cycle weapon","RS ↔   Yaw"] if alternate else [north+"   Deploy / stow weapons",west+"   Target ahead","R2   Fire current weapon","SYS → Fire control   Mount / defence"]
+  _:rows=["D-pad   Navigate",east+"   Select / use",south+"   Back","L1 / R1   Station tabs where available"]
+ if alternate and context in [0,3]:rows=["No alternate layer in this context"]
+ for i in rows.size():
+  draw_string(ThemeDB.fallback_font,Vector2(14,195+31*i),rows[i],HORIZONTAL_ALIGNMENT_LEFT,-1,21,ink)

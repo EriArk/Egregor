@@ -57,7 +57,7 @@ func run() -> void:
  pad(JOY_BUTTON_A);await settle()
  check(not hud.strip.visible and hud.station=="workbench","Restore world prompt after closing station")
  home._pause(true);await settle()
- check(not hud.bubble.visible and not hud.strip.visible,"Pause hides prompts")
+ check(not hud.bubble.is_visible_in_tree() and not hud.strip.is_visible_in_tree(),"Pause hides prompts")
  home._pause(false);home.walker.position=Vector3(0,0.08,-2.35);home.walker.yaw=0;await settle()
  check(hud.station=="pilot","Seat prompt")
  pad(JOY_BUTTON_B);await settle()

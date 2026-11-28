@@ -49,8 +49,10 @@ func run() -> void:
  check(fab.part==2,"Pointer selects a single piece")
  press(JOY_BUTTON_A);check(not fab.visible and not root.disable_3d and home.walker.walking and not home.paused,"Back restores ship input")
  press(JOY_BUTTON_B);press(JOY_BUTTON_START)
- check(home.paused and not fab.visible and not home.walker.walking,"Pause takes precedence over the fabricator")
+ check(home.paused and fab.visible and not fab.is_visible_in_tree(),"Pause preserves the fabricator behind the menu")
  home._pause(false)
+ check(fab.is_visible_in_tree() and root.disable_3d,"Resume returns to the fabricator")
+ press(JOY_BUTTON_A)
  home.walker.position=ShipInterior.BOOTH+Vector3(-0.65,0.08,-0.65)
  var approach:Vector3=home.walker.position
  var original_meshes=home.walker.visual.find_children("*","MeshInstance3D",true,false).filter(func(m):return m.visible)

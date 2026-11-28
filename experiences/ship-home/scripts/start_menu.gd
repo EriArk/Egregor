@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Control
+const Style=preload("res://scripts/ship_prompts.gd")
+const INK=Color("#1a4546")
+const PAPER=Color("#faf4e5")
+const COLORS=[Color("#cfdfc6"),Color("#cce2e4"),Color("#dfd6ea"),Color("#efd8ba")]
+const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
+var ship
+var page:=""
+var card:=PanelContainer.new()
+var body:=VBoxContainer.new()
+var board:=ColorRect.new()
+var hint:=Label.new()
+var guide=preload("res://scripts/captain_guide.gd").new()
+var photo=preload("res://scripts/ship_photo.gd").new()
+var return_index:=0
+var items:Array[Button]=[]
+var highlighted:=0
+var modifier_preview:=false
+var modifier_held:=false
+var context_button:Button
+var hud_hidden:=false
+var setting_buttons:Dictionary={}
+
+func _ready() -> void:
+ process_mode=Node.PROCESS_MODE_ALWAYS
+ set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+ add_child(board);board.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+ board.color=Color("#102a334a");board.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ card.add_theme_stylebox_override("panel",Style.skin(PAPER,18,24,20))
+ add_child(card);card.add_child(body);body.add_theme_constant_override("separation",9)
+ guide.prompts=ship.prompts;guide.custom_minimum_size=Vector2(400,330)
+ hide()
+
+func _exit_tree() -> void:
+ for node in [guide,hint,ship.save_problem,ship.discard_exit]:
+  if is_instance_valid(node) and not node.get_parent():node.free()
+
+func button(title:String,callback:Callable,tint:Color) -> Button:
+ var b:=Button.new();b.text=title;b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+ b.custom_minimum_size.y=49;b.add_theme_font_size_override("font_size",22)
+ for state in ["normal","hover","pressed","focus"]:
+  var skin:=Style.skin(tint,8,16,5)
+  if state in ["focus","hover"]:skin.set_border_width_all(3);skin.border_color=Color("#cf921e")
+  b.add_theme_stylebox_override(state,skin)
+ for color in ["font_color","font_hover_color","font_focus_color","font_pressed_color"]:b.add_theme_color_override(color,INK)
+ body.add_child(b);items.append(b);b.pressed.connect(callback)
+ b.focus_entered.connect(func():highlighted=items.find(b))
+ return b
+
+func heading(title:String) -> void:
+ var text:=Label.new();text.text=title;text.add_theme_color_override("font_color",INK)
+ text.add_theme_font_size_override("font_size",31);body.add_child(text)
+
+func footer(value:String) -> void:
+ if not hint.get_parent():body.add_child(hint)
+ hint.text=value;hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ hint.add_theme_font_size_override("font_size",17);hint.add_theme_color_override("font_color",INK)
+ layout_card.call_deferred()
+
+func build(section:String) -> void:
+ page=section
+ for node in body.get_children():
+  body.remove_child(node)
+  if node not in [guide,hint,ship.save_problem,ship.discard_exit]:node.queue_free()
+ items.clear();setting_buttons.clear();highlighted=0
+ modifier_held=false
+ board.visible=page!="photo"
+ card.show();hud_hidden=false
+ card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+ card.offset_left=32
+ match page:
+  "root":
+   heading("Paused")
+   for i in ENTRIES.size():button(ENTRIES[i],select_entry.bind(i),COLORS[i])
+   if ship.save_problem.visible:
+    body.add_child(ship.save_problem);body.add_child(ship.discard_exit);items.append(ship.discard_exit)
+  "settings":
+   heading("Game settings")
+   for key:String in ship.preferences.OPTIONS:
+    setting_buttons[key]=button("",adjust.bind(key,1),COLORS[1]);setting_label(key)
+   button("Back",back,COLORS[0])
+  "controls":
+   heading("Controls")
+   context_button=button("",change_context.bind(1),COLORS[1])
+   body.add_child(guide)
+   button("L1 · Alternate bindings",toggle_alternate,COLORS[2]);button("Back",back,COLORS[0])
+   update_guide()
+  "photo":
+   heading("Photo mode")
+   button("Take photo",shoot,COLORS[0]);button("Zoom in",zoom.bind(-5),COLORS[1]);button("Zoom out",zoom.bind(5),COLORS[1])
+   button("Hide controls",toggle_hud,COLORS[2]);button("Back",back,COLORS[3])
+   footer("LS Move   RS Look   Triggers Height   ·   WASD / drag")
+ layout_card()
+ layout_card.call_deferred()
+ if not items.is_empty():items[return_index if page=="root" else 0].grab_focus()
+
+func layout_card() -> void:
+ if not visible:return
+ var extent:=card.get_combined_minimum_size()
+ extent.x=maxf(extent.x,448.0 if page=="controls" else 382.0)
+ card.offset_right=card.offset_left+extent.x
+ card.offset_top=-extent.y/2;card.offset_bottom=extent.y/2
+
+func select_entry(i:int) -> void:
+ return_index=i
+ match i:
+  0:ship._pause(false)
+  1:build("settings")
+  2:
+   guide.context=1 if ship.walker.seated else (3 if ship.computer.visible or ship.fabricator.visible or ship.quick.visible else 0)
+   modifier_held=false;modifier_preview=false;build("controls")
+  3:
+   photo.enter(ship)
+   if is_instance_valid(photo.camera):build("photo")
+   else:footer("Camera unavailable")
+
+func setting_label(key:String) -> void:
+ setting_buttons[key].text=key+"     "+ship.preferences.display(ship,key)
+
+func adjust(key:String,step:int) -> void:
+ if ship.preferences.change(ship,key,step)!=OK:footer("Could not save this setting")
+ setting_label(key)
+
+func change_context(step:int) -> void:
+ guide.context=posmod(guide.context+step,guide.CONTEXTS.size());update_guide()
+
+func toggle_alternate() -> void:
+ modifier_preview=not modifier_preview;update_guide()
+
+func update_guide() -> void:
+ guide.alternate=modifier_preview or modifier_held
+ context_button.text="‹   "+guide.CONTEXTS[guide.context]+"   ›"
+ guide.queue_redraw()
+
+func back() -> void:
+ if photo.rendering:return
+ if page=="root":ship._pause(false);return
+ if page=="photo":photo.leave(ship)
+ build("root")
+
+func toggle_hud() -> void:
+ hud_hidden=not hud_hidden;card.visible=not hud_hidden
+ if not hud_hidden:items[0].grab_focus()
+
+func shoot() -> void:
+ if photo.rendering:return
+ var result:String=await photo.capture(ship,self)
+ if page=="photo" and not result.is_empty():
+  if hud_hidden:toggle_hud()
+  footer(result)
+
+func zoom(step:int) -> void:
+ if is_instance_valid(photo.camera):photo.camera.fov=clampf(photo.camera.fov+step,30,95)
+
+func _physics_process(delta:float) -> void:
+ if visible and page=="photo" and not ship.suspended_for_focus:photo.move(ship,delta)
+
+func _input(e:InputEvent) -> void:
+ if not ship.cabin_ready or ship.transit_locked or ship.suspended_for_focus:return
+ if e.is_action_pressed("pause_ship"):
+  if not ship.paused:ship._pause(true)
+  else:back()
+ elif not ship.paused:return
+ elif photo.rendering:pass
+ elif e.is_action_pressed("cancel_ship") or e.is_action_pressed("ui_cancel"):back()
+ elif page=="controls" and e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_SHOULDER:
+  modifier_held=e.pressed;update_guide()
+ elif page=="controls" and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right") or e.is_action_pressed("next_item")):
+  change_context(-1 if e.is_action_pressed("ui_left") else 1)
+ elif page=="settings" and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right")):
+  if highlighted<setting_buttons.size():adjust(setting_buttons.keys()[highlighted],-1 if e.is_action_pressed("ui_left") else 1)
+ elif page=="photo" and (e.is_action_pressed("pick_item") or (hud_hidden and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT)):toggle_hud()
+ elif page=="photo" and e is InputEventScreenDrag:photo.pan+=e.relative*0.09
+ elif page=="photo" and e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:photo.pan+=e.relative*0.09
+ elif page=="photo" and e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:zoom(-4 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 4)
+ elif e.is_action_pressed("interact") or e.is_action_pressed("ui_accept"):
+  if hud_hidden:shoot()
+  elif not items.is_empty():items[highlighted].pressed.emit()
+ elif e.is_action_pressed("ui_up",true) or e.is_action_pressed("ui_down",true):
+  if not hud_hidden:items[posmod(highlighted+(-1 if e.is_action_pressed("ui_up",true) else 1),items.size())].grab_focus()
+ else:return
+ get_viewport().set_input_as_handled()

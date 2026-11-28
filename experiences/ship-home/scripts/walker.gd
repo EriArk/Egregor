@@ -12,6 +12,8 @@ var previous_key := ""
 var preview_generation:=0
 var decode:=Thread.new()
 const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
+var look_sensitivity:=1.0
+var look_y_sign:=1.0
 var walking=true
 var require_neutral:=false
 var rest_visual:=Transform3D.IDENTITY
@@ -269,7 +271,7 @@ func _process(_delta:float) -> void:
 
 func _unhandled_input(event:InputEvent) -> void:
  if walking and not stationary and event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
-  yaw-=event.relative.x*0.003;pitch=clamp(pitch-event.relative.y*0.0025,-1.10 if seated else -0.75,0.45)
+  yaw-=event.relative.x*0.003*look_sensitivity;pitch=clamp(pitch-event.relative.y*0.0025*look_sensitivity*look_y_sign,-1.10 if seated else -0.75,0.45)
 
 func _physics_process(delta:float) -> void:
  if stationary:
@@ -280,7 +282,7 @@ func _physics_process(delta:float) -> void:
  if walking and not require_neutral:
   var look=Input.get_vector("look_left","look_right","look_up","look_down",0.20)
   if seated:look=Vector2.ZERO
-  yaw-=look.x*delta*2.2;pitch=clamp(pitch-look.y*delta*1.7,-1.10 if seated else -0.75,0.45)
+  yaw-=look.x*delta*2.2*look_sensitivity;pitch=clamp(pitch-look.y*delta*1.7*look_sensitivity*look_y_sign,-1.10 if seated else -0.75,0.45)
   var v=Input.get_vector("walk_left","walk_right","walk_forward","walk_back",0.18)
   direction=Basis(Vector3.UP,yaw)*Vector3(v.x,0,v.y)
  if seated:

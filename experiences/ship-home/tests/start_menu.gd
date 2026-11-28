@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends SceneTree
+var errors:Array[String]=[]
+
+func check(ok:bool,why:String) -> void:
+ if not ok:errors.append(why);push_error(why)
+
+func pad(button:int,down:bool) -> void:
+ var event:=InputEventJoypadButton.new()
+ event.button_index=button;event.pressed=down;root.push_input(event,true)
+
+func tap(button:int) -> void:
+ pad(button,true);pad(button,false)
+
+func _initialize() -> void:run.call_deferred()
+
+func run() -> void:
+ var ship=load("res://main.tscn").instantiate();root.add_child(ship)
+ ship.avatar_client.appearance_changed.disconnect(ship._appearance)
+ ship.avatar_client.unavailable.disconnect(ship._identity_lost);ship.avatar_client.disconnect_host()
+ ship._load_profile("pause-check");ship._pause(false)
+ ship.walker.position=Vector3(0,0.08,-2.4);tap(JOY_BUTTON_B)
+ ship.flight.mode=ship.flight.Mode.FLYING;ship.flight.throttle=0.42
+ tap(JOY_BUTTON_START)
+ var menu=ship.menu
+ check(paused and menu.items.size()==4 and menu.items[0].has_focus(),"Start opens four entries with Continue focused")
+ var position:Vector3=ship.flight.location
+ for i in 8:await physics_frame
+ check(ship.flight.location==position and ship.flight.throttle==0.42,"Pause freezes simulation while retaining throttle")
+ tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B)
+ check(menu.page=="settings","Settings via D-pad")
+ var sens:float=ship.walker.look_sensitivity
+ tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_DPAD_RIGHT)
+ check(sens!=ship.walker.look_sensitivity,"Setting updates live")
+ var updated:float=ship.walker.look_sensitivity
+ ship.preferences.load_for(ship);check(ship.walker.look_sensitivity==updated,"Setting survives reload")
+ tap(JOY_BUTTON_A);check(menu.highlighted==1,"Restores settings focus")
+ tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B);check(menu.guide.context==1,"Flight guide at helm")
+ pad(JOY_BUTTON_LEFT_SHOULDER,true);check(menu.guide.alternate and not ship.modifier,"Guide owns modifier")
+ pad(JOY_BUTTON_LEFT_SHOULDER,false);check(not menu.guide.alternate,"Release returns base mapping")
+ tap(JOY_BUTTON_A);tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B)
+ check(menu.page=="photo" and menu.photo.camera.current,"Photo camera owns viewport")
+ menu.zoom(-5);check(menu.photo.camera.fov!=ship.walker.pilot_camera.fov,"Photo zoom independent")
+ tap(JOY_BUTTON_A);check(ship.walker.pilot_camera.current and paused,"Photo returns to same paused camera")
+ ship._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT);ship._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+ check(paused and ship.paused,"System Home does not resume paused simulation")
+ tap(JOY_BUTTON_START);check(not paused and not menu.visible,"Start resumes from root")
+ ship.instruments.open("Power");ship.instruments.cursor=2
+ tap(JOY_BUTTON_START);tap(JOY_BUTTON_START)
+ check(ship.instruments.page=="Power" and ship.instruments.cursor==2,"Power tab and selection survive pause")
+ ship.instruments.clear();ship._leave_pilot()
+ ship._open_quick();tap(JOY_BUTTON_START);tap(JOY_BUTTON_START)
+ check(ship.quick.is_visible_in_tree(),"Station chooser restored")
+ ship._close_quick();ship.queue_free();await process_frame
+ print("SHIP START: ","PASS" if errors.is_empty() else str(errors));quit(int(not errors.is_empty()))

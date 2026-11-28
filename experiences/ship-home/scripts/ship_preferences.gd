@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+const OPTIONS={
+ "Landing assist":[false,true],
+ "Look sensitivity":[0.65,1.0,1.35,1.7],
+ "Invert look Y":[false,true],
+ "Camera distance":[1.7,2.1,2.6,3.0],
+ "Frame limit":[30,45,60],
+ "Game volume":[0,25,50,75,100]}
+const DEFAULTS=[true,1.0,false,2.1,60,100]
+var values:Dictionary={}
+var path:=""
+
+func load_for(ship) -> void:
+ path="user://preferences-"+ship.store.owner.sha256_text()+".cfg"
+ var config:=ConfigFile.new()
+ if FileAccess.file_exists(path):config.load(path)
+ for key in OPTIONS:
+  var fallback=DEFAULTS[OPTIONS.keys().find(key)]
+  var value=config.get_value("ship",key,fallback)
+  values[key]=value if value in OPTIONS[key] else fallback
+ apply(ship)
+
+func change(ship,key:String,step:int) -> Error:
+ var options:Array=OPTIONS[key]
+ var current=ship.flight.assisted if key=="Landing assist" else values[key]
+ var next:=values.duplicate()
+ next[key]=options[posmod(options.find(current)+step,options.size())]
+ # The cockpit also offers landing assist; preserve that choice on other edits.
+ if key!="Landing assist":next["Landing assist"]=ship.flight.assisted
+ var config:=ConfigFile.new()
+ for field in next:config.set_value("ship",field,next[field])
+ var error:=config.save(path+".tmp")
+ if error==OK:error=DirAccess.rename_absolute(path+".tmp",path)
+ if error==OK:
+  values=next;apply(ship)
+ return error
+
+func apply(ship) -> void:
+ ship.flight.assisted=values["Landing assist"]
+ ship.walker.look_sensitivity=values["Look sensitivity"]
+ ship.walker.look_y_sign=-1.0 if values["Invert look Y"] else 1.0
+ ship.walker.arm.spring_length=values["Camera distance"]
+ if not ship.suspended_for_focus:Engine.max_fps=values["Frame limit"]
+ AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.0001,values["Game volume"]/100.0)))
+
+func display(ship,key:String) -> String:
+ var v=values[key]
+ match key:
+  "Landing assist":return "On" if ship.flight.assisted else "Off"
+  "Invert look Y":return "On" if v else "Off"
+  "Look sensitivity":return "%d%%"%roundi(v*100)
+  "Camera distance":return "%.1f m"%v
+  "Frame limit":return "%d fps"%v
+  _:return "%d%%"%v

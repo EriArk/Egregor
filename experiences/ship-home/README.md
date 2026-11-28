@@ -224,9 +224,13 @@ Native Home/minimize/return acceptance with the handheld compositor is still pen
 | Cancel / menu | B / Start | Esc / P |
 | Interact / sit | A (right) | F |
 | Leave the pilot seat | B (bottom) | Esc |
-| Undo / remove / exit | Pause menu | Pause menu; Z also undoes |
+| Undo / remove while decorating | Select / R3 | Z / Delete |
 
-Select opens a nine-destination station chooser while walking aboard. Choosing a station moves the character to a clear spot on its deck and uses the same interaction as walking there. Start opens the pause menu. At the helm, the forward glass shows the next flight action. Open **Systems → Drive checklist** to inspect all active cruise, jump and boost interlocks, or open the Atlas to plot the next leg. Enter operates the helm from the keyboard, including with hardpoints deployed.
+Select opens a nine-destination station chooser while walking aboard. Choosing a station moves the character to a clear spot on its deck and uses the same interaction as walking there. Start opens Continue, Game settings, Controls and Photo mode. Home handles save and exit. Local pause freezes the simulation and preserves workstation focus, cockpit instruments and the current camera.
+
+Ship preferences are stored per profile. The illustrated guide has Walking, Flight, Combat and Interfaces pages. Hold L1 to see the alternate bindings, or use the alternate-bindings button. Photo mode starts at the active camera. Move with the left stick or WASD, look with the right stick or pointer drag, and adjust height with the triggers or R/C. Use the zoom buttons or mouse wheel to change framing. Captures go to the system Pictures folder, available in Apps → Files and the social picture picker. The profile Screens album currently indexes exit and achievement captures separately.
+
+At the helm, the forward glass shows the next flight action. Open **Systems → Drive checklist** to inspect all active cruise, jump and boost interlocks, or open the Atlas to plot the next leg. Enter operates the helm from the keyboard, including with hardpoints deployed.
 
 Approach the bunk, dinette bench or the open side of an armchair to rest. Use the interaction prompt or Back to stand at the same spot. The chair's seat and approach turn with it when decorating.
 
