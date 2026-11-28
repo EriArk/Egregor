@@ -35,6 +35,7 @@ func run() -> void:
   var pier:Vector3=f.to_global(f.fishing_spots[site])
   w.position=Vector3(0,f.GROUND_Y+0.05,8*(1 if pier.z>0 else -1))
   var move:="walk_back" if pier.z>0 else "walk_forward"
+  await frames(2) # The travel transition waits for neutral input.
   Input.action_press(move);Input.action_press("walk_run")
   for i in 2200:
    if absf(w.position.z-pier.z)<0.65:break
@@ -82,7 +83,13 @@ func run() -> void:
   var displayed=home.studio.fish[0]
   home.update_fish()
   check(home.studio.fish[0]==displayed,"Inventory refresh preserves the displayed swimmer")
-  await frames(12);await shot("aquarium");press(JOY_BUTTON_A)
+  await frames(12)
+  var touch:=InputEventScreenTouch.new();touch.pressed=true
+  touch.position=game.view.unproject_position(displayed.global_position)
+  root.push_input(touch,true);touch.pressed=false;root.push_input(touch,true)
+  await frames(1)
+  check(game.aquarium.selected_id==first and game.aquarium.marker.visible,"Tap a swimming fish to select it without moving it")
+  await shot("aquarium");press(JOY_BUTTON_A)
   home._load_profile("other");check(home.studio.fish.is_empty(),"Other profile has its own tank")
   home._load_profile("angler")
   check(home.studio.fish.size()==2 and home.store.fish[0].id==first,"Tank persists across profile change")
@@ -103,10 +110,42 @@ func run() -> void:
   var imported={"id":first,"species":"glassfin","site":1}
   client._packet({"id":str(client.serial),"result":{"items":[imported.duplicate()],"tank":[],"next":null}})
   check(home.fish_stock().size()==2 and home.fish_stock()[1].place=="inventory","Inventory fish available to display")
-  client.display_fish(first,true)
+  game.open_tank()
+  var bag_stock={"items":[imported.duplicate()],"tank":[],"next":null}
+  client._packet({"id":str(client.serial),"result":bag_stock.duplicate(true)})
+  press(JOY_BUTTON_DPAD_RIGHT)
+  var screen=game.aquarium
+  check(screen.selected_id==first and screen.buttons.use.text.contains("Add to aquarium"),"Selected inventory catch offers one move")
+  press(JOY_BUTTON_B)
+  var moving:int=client.serial
+  press(JOY_BUTTON_B)
+  check(client.serial==moving and client.fish_busy,"Double tap cannot queue an opposite move")
+  # Server accepted the move but the reply was lost. Re-read the inventory.
+  client.pending[str(moving)].deadline=0;client._process(0)
+  check(client.pending[str(client.serial)].method=="workshop.fishstock","Timeout reconciles the placement")
+  client._packet({"id":str(moving),"result":{}})
+  var tank_stock={"items":[],"tank":[imported.duplicate()],"next":null}
+  client._packet({"id":str(client.serial),"result":tank_stock.duplicate(true)})
+  check(home.studio.fish.size()==2 and screen.selected_id==first and screen.buttons.use.text.contains("Return to inventory"),"Confirmed position changes the same fish's action")
+  await shot("profile-aquarium")
+  press(JOY_BUTTON_B)
   client._packet({"id":str(client.serial),"result":{}})
-  client._packet({"id":str(client.serial),"result":{"items":[],"tank":[imported.duplicate()],"next":null}})
-  check(home.studio.fish.size()==2,"Local and account fish share the tank")
+  var other=Catch.specimen(1,14)
+  var extra={"id":other.id,"species":other.species,"site":other.site}
+  client._packet({"id":str(client.serial),"result":{"items":[extra.duplicate()],"tank":[],"next":extra.id}})
+  check(client.pending[str(client.serial)].method=="workshop.fishstock","Find the returned fish on the next page")
+  client._packet({"id":str(client.serial),"result":bag_stock.duplicate(true)})
+  check(screen.selected_id==first and screen.buttons.use.text.contains("Add to aquarium") and home.studio.fish.size()==1,"Return keeps focus on the same specimen")
+  client.read_fish()
+  client._packet({"id":str(client.serial),"error":{"code":"backend_unavailable"}})
+  check(screen.message.text.contains("verify") and screen.buttons.use.disabled and screen.buttons.retry.visible,"Unverified profile fish cannot be moved")
+  press(JOY_BUTTON_X)
+  client._packet({"id":str(client.serial),"result":bag_stock.duplicate(true)})
+  check(screen.selected_id==first and not screen.buttons.use.disabled,"Retry restores the selected fish")
+  client.read_fish()
+  client._packet({"id":str(client.serial),"error":{"code":"sign_in_required"}})
+  check(screen.message.text.contains("Sign in") and client.fish_bag.is_empty() and client.fish_tank.is_empty(),"Signed-out inventory drops cached account fish")
+  game.close()
   client.read_fish()
   client._packet({"id":str(client.serial),"result":{"items":[],"tank":[],"next":null}})
   check(home.studio.fish.size()==1,"Listed fish leaves tank on inventory refresh")

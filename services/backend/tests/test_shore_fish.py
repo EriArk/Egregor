@@ -46,8 +46,8 @@ def test_buyer_can_display_original_fish(account, postgres, monkeypatch):
     item = {'id': str(uuid4()), 'species': 'loach', 'site': 1}
     root = '/v1/me/workshop/'
     with TestClient(create_app(Settings(postgres[1], 'test', oauth=CONFIG), provider=Provider())) as client:
-        def place(who):
-            return client.post(root+'fishdisplay', headers=auth(who), json={'id': item['id'], 'display': True})
+        def place(who, display=True):
+            return client.post(root+'fishdisplay', headers=auth(who), json={'id': item['id'], 'display': display})
         def stock(who):
             return client.get(root+'fishstock', headers=auth(who)).json()
         assert client.post(root+'fish', headers=auth(seller), json=item).status_code == 200
@@ -63,6 +63,13 @@ def test_buyer_can_display_original_fish(account, postgres, monkeypatch):
         trading.buy(bazaar, buyer['access_token'], listing['id'], uuid4(), 1, 1)
         assert stock(buyer)['items'] == [item]
         assert place(buyer).status_code == 200 and stock(buyer)['tank'] == [item]
+        assert place(buyer, False).status_code == 200
+        # The same request after a lost response leaves the original specimen in the bag.
+        assert place(buyer, False).status_code == 200
+        assert stock(buyer)['items'] == [item] and stock(buyer)['tank'] == []
+        loot = client.get('/v1/me/loot', headers=auth(buyer)).json()['items']
+        assert sum(entry['id'] == item['id'] for entry in loot) == 1
+        assert place(seller, False).status_code == 409
         # A stale transport acknowledgement cannot reissue the sold instance to the angler.
         assert client.post(root+'fish', headers=auth(seller), json=item).status_code == 200
         assert not stock(seller)['items'] and not stock(seller)['tank']

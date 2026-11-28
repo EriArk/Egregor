@@ -35,3 +35,13 @@ Each shade has a physical socket on the fitting platform. Inserting a matching i
 The new Ship Home build was installed on Odin 2 and Flip 2. On Odin, a scripted joypad walkthrough with the SDK avatar, Vulkan mobile renderer and isolated inventory checked the metallic preview, cancellation, replay of a lost insertion reply, the visible loaded cartridge, application and the empty socket. The screenshot is from that walkthrough. No personal cartridges were used.
 
 The PostgreSQL and HTTP suite passed 55 workshop, botanical pigment, profile and foundation tests in isolation. It covered concurrent duplicate loading and painting, ownership, an empty socket, a free repeat of the current finish and reloading an already discovered shade. For the server rollout, the first readiness check returned 503 because the CLI imported an older installed package. The service now loads its updated backend; readiness, the authenticated route's 401 for anonymous input and a read-only workshop snapshot passed.
+
+## Aquarium
+
+At the glass, the D-pad, shoulders or touch select a specimen. A small marker tracks the selected swimmer. The card shows its size, catch site, current location and the move available. Confirm once to add or return it. Releasing a local catch into the wild asks for confirmation.
+
+![Selected glassfin on Odin, with a direct return to profile inventory](odin-aquarium.jpg)
+
+Ship Home build `5aa3ec9167f38b2c` was installed on Odin 2 and Flip 2. On Odin, the installed Vulkan mobile build ran a scripted controller and touch walkthrough with an SDK avatar and a separate save. It caught fish at two piers, kept and displayed them, selected a swimmer by touch, reopened the same collection after a profile switch and cancelled a release. With simulated account inventory, it tested adding and returning the same fish, an accidental double press, a lost placement reply, focus on a later inventory page and a retry after a failed read. Signing out cleared cached account fish. The screenshot is from that walkthrough.
+
+Two isolated HTTP/PostgreSQL tests exercised the server routes, including repeated placement and return, listing and transfer of the original instance, and refusal of changes by its former owner. The production service and personal collections were unchanged in this pass.

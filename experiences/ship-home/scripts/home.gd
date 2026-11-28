@@ -959,7 +959,7 @@ func fish_stock() -> Array:
  return facilities.results("aquarium")
 
 func _owned_fish() -> Array:
- if not can_export():return store.fish
+ if not can_query_fish():return store.fish
  # After a lost transfer reply the server may already own the same instance.
  var stock:Array=store.fish.duplicate()
  var local_ids:Dictionary={}
@@ -1009,7 +1009,7 @@ func can_query_fish() -> bool:
  return not profile.is_empty() and is_instance_valid(avatar_client) and avatar_client.fish_supported
 
 func export_fish(item:Dictionary) -> void:
- if not can_export() or avatar_client.busy or item.place=="tank":return
+ if not can_export() or avatar_client.fish_busy or item.place=="tank":return
  var next:Array=store.fish.duplicate(true)
  for row in next:
   if row.id==item.id:

@@ -27,6 +27,7 @@ func finish_photo(saved:bool) -> void:
  photo_finished.emit(saved)
 
 signal fish_stock_changed
+var fish_busy:=false
 var fish_ready:=false
 var fish_supported:=false
 var fish_tank:Array=[]
@@ -34,6 +35,7 @@ var fish_bag:Array=[]
 var fish_next:=""
 var fish_epoch:=0
 var fish_error:=""
+var fish_move_note:=""
 
 signal sample_stored(owner:String,plant:String,day:int)
 signal workshop_changed
@@ -98,7 +100,7 @@ func _request(method: String, params: Dictionary={}) -> void:
 func disconnect_host() -> void:
  photos_supported=false;finish_photo(false)
  trophies_supported=false;trophies_disconnected.emit()
- fish_supported=false;fish_ready=false;fish_tank=[];fish_bag=[];fish_next="";fish_error=""
+ fish_supported=false;reset_fish()
  fish_stock_changed.emit()
  super.disconnect_host()
  parts_ticket=-1;parts_paged=false
@@ -108,23 +110,28 @@ func disconnect_host() -> void:
  workshop_changed.emit()
 
 func send_fish(fish:Dictionary,owner:String) -> void:
- busy=true
+ if fish_busy:return
+ fish_busy=true
  _request("workshop.fish",{"id":fish.id,"species":fish.species,"site":int(fish.site)})
- pending[str(serial)].owner=owner;pending[str(serial)].fish=fish.id
+ pending[str(serial)].merge({"owner":owner,"fish":fish.id,"epoch":fish_epoch})
+ fish_stock_changed.emit()
 
 func reset_fish() -> void:
- fish_epoch+=1;fish_ready=false;fish_tank=[];fish_bag=[];fish_next="";fish_error=""
+ fish_epoch+=1;fish_busy=false;fish_ready=false;fish_tank=[];fish_bag=[];fish_next="";fish_error="";fish_move_note=""
 
-func read_fish(more:=false) -> void:
- if busy or not fish_supported or (more and fish_next==""):return
- busy=true
+func read_fish(more:=false, attempts:=0) -> void:
+ if fish_busy or not fish_supported or (more and fish_next==""):return
+ fish_busy=true;fish_error=""
  _request("workshop.fishstock",{"after":fish_next} if more else {})
- pending[str(serial)].append_page=more;pending[str(serial)].epoch=fish_epoch
+ pending[str(serial)].merge({"append_page":more,"epoch":fish_epoch,"attempts":attempts})
+ fish_stock_changed.emit()
 
 func display_fish(id:String,display:bool) -> void:
- if busy or not fish_supported:return
- busy=true;_request("workshop.fishdisplay",{"id":id,"display":display})
+ if fish_busy or not fish_ready or not fish_supported:return
+ fish_move_note=""
+ fish_busy=true;_request("workshop.fishdisplay",{"id":id,"display":display})
  pending[str(serial)].epoch=fish_epoch
+ fish_stock_changed.emit()
 
 func refresh_looks() -> void:
  if not looks_supported or looks_loading or wearing:return
@@ -202,10 +209,18 @@ func _process(delta:float) -> void:
    if expired.size()>32:expired.erase(expired.keys()[0])
    trophy_reply.emit(entry.ticket,entry.advance,{},"timeout")
   elif str(entry.method).begins_with("workshop.") and Time.get_ticks_msec()>int(entry.deadline):
-   if entry.method=="workshop.fish":
-    fish_transferred.emit(entry.owner,entry.fish,"Transfer not confirmed · select Retry transfer")
-   if entry.method in ["workshop.fishstock","workshop.fishdisplay"]:
-    fish_ready=false;fish_tank=[];fish_bag=[];fish_next="";fish_error="Inventory connection timed out";fish_stock_changed.emit()
+   if entry.method in ["workshop.fish","workshop.fishstock","workshop.fishdisplay"]:
+    pending.erase(id);expired[id]=true
+    if expired.size()>32:expired.erase(expired.keys()[0])
+    if entry.epoch!=fish_epoch:continue
+    fish_busy=false
+    if entry.method=="workshop.fish":
+     fish_transferred.emit(entry.owner,entry.fish,"Transfer not confirmed. Retry to check this catch.")
+    elif entry.method=="workshop.fishdisplay":
+     fish_ready=false;read_fish()
+    else:
+     fish_ready=false;fish_error="Inventory connection timed out";fish_stock_changed.emit()
+    continue
    pending.erase(id);expired[id]=true;busy=false;inventory.clear();stock.clear();garments.clear();next_page=""
    if expired.size()>32:expired.erase(expired.keys()[0])
    notice="Connection timed out. Reopen the station to check your inventory."
@@ -223,26 +238,42 @@ func _packet(packet:Dictionary) -> void:
   return
  if method in ["workshop.fishstock","workshop.fishdisplay"]:
   var entry:Dictionary=pending[str(packet.id)]
-  pending.erase(str(packet.id));busy=false
-  if entry.epoch!=fish_epoch:
-   read_fish();return
+  pending.erase(str(packet.id))
+  if entry.epoch!=fish_epoch:return
+  fish_busy=false
   fish_error=str(packet.get("error",{}).get("code","")).replace("_"," ").capitalize()
+  if method=="workshop.fishdisplay":
+   # The write may have committed even when its reply was lost. Read before offering another move.
+   fish_move_note={"Aquarium Full":"Aquarium full. Return a fish to make room.","Fish Unavailable":"This fish is no longer in your inventory."}.get(fish_error,"")
+   fish_ready=false;read_fish();return
+  if fish_error=="Service Busy" and entry.attempts<3:
+   fish_busy=true;fish_error=""
+   await get_tree().create_timer(0.35*(entry.attempts+1)).timeout
+   if entry.epoch==fish_epoch:
+    fish_busy=false;read_fish(entry.append_page,entry.attempts+1)
+   return
   if fish_error!="":
-   fish_ready=false;fish_tank=[];fish_bag=[];fish_next=""
-  elif method=="workshop.fishdisplay":
-   read_fish();return
+   fish_ready=false
+   if fish_error in ["Sign In Required","Profile Changed","Identity Changed"]:
+    fish_tank=[];fish_bag=[];fish_next=""
   else:
    var stock:Dictionary=packet.result
    fish_ready=true;fish_tank=stock.tank
-   for item in fish_tank:item.merge({"place":"tank","account":true})
-   if not entry.append_page:fish_bag=[]
-   for item in stock.items:
-    item.merge({"place":"inventory","account":true});fish_bag.append(item)
+   var seen:Dictionary={}
+   for item in fish_tank:
+    item.merge({"place":"tank","account":true});seen[item.id]=true
+   var previous:Array=fish_bag if entry.append_page else []
+   fish_bag=[]
+   for item in previous+stock.items:
+    if seen.has(item.id):continue
+    item.merge({"place":"inventory","account":true});seen[item.id]=true;fish_bag.append(item)
    fish_next=str(stock.next) if stock.next else ""
   fish_stock_changed.emit();return
  if method=="workshop.fish":
   var entry:Dictionary=pending[str(packet.id)]
-  pending.erase(str(packet.id));busy=false
+  pending.erase(str(packet.id))
+  if entry.epoch!=fish_epoch:return
+  fish_busy=false
   var issue:String=str(packet.get("error",{}).get("code","")).replace("_"," ").capitalize()
   if issue=="" and str(packet.get("result",{}).get("item_id",""))!=entry.fish:issue="Transfer not confirmed"
   fish_transferred.emit(entry.owner,entry.fish,issue)

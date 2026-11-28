@@ -24,8 +24,7 @@ var elapsed:=0.0
 var aim:=0.0
 var specimen:Dictionary={}
 var outcome:=""
-var selected:=0
-var release_id:=""
+var aquarium=preload("res://scripts/aquarium_panel.gd").new()
 var direction:=Vector3.FORWARD
 var launch:=Vector3.ZERO
 var water_y:=0.0
@@ -57,6 +56,7 @@ func configure(scene:Node,overlay:CanvasLayer) -> void:
  art.cylinder(float_root,Vector3.UP*0.20,0.043,0.14,Color("f27754"),0.018)
  var ripple:=MeshInstance3D.new();var ring:=TorusMesh.new();ring.inner_radius=0.23;ring.outer_radius=0.25;ring.rings=24;ring.ring_segments=5
  ripple.mesh=ring;ripple.material_override=art.material(Color("a3d8d0"));ripple.scale.y=0.16;float_root.add_child(ripple)
+ overlay.add_child(aquarium);aquarium.configure(self)
  overlay.add_child(panel);panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
  panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
  panel.add_theme_stylebox_override("panel",home.prompts.skin(Color("142d33ec"),10,15,10))
@@ -93,8 +93,7 @@ func open_tank() -> void:
  set_view(tank.to_global(Vector3(0,1.27,1.35)),tank.to_global(Vector3(0,1.21,0)),true)
  view.fov=72
  walker.hide()
- if home.can_query_fish():home.avatar_client.read_fish()
- walker.stationary=true;phase=Phase.AQUARIUM;selected=0;release_id="";outcome="";panel.show();refresh()
+ walker.stationary=true;phase=Phase.AQUARIUM;outcome="";aquarium.open()
 
 func set_view(eye:Vector3,target:Vector3,aboard:bool) -> void:
  view.fov=58
@@ -108,7 +107,7 @@ func close() -> void:
   if phase!=Phase.AQUARIUM:
    walker.pitch=camera_pitch;walker.yaw=camera_yaw
  phase=Phase.AWAY;equipment.unequip();pole.hide();line.hide();float_root.hide();panel.hide()
- clear_catch()
+ aquarium.close();clear_catch()
  specimen={}
 
 func clear_catch() -> void:
@@ -116,35 +115,8 @@ func clear_catch() -> void:
   caught_model.hide();caught_model.queue_free();caught_model=null
 
 func control(event:InputEvent) -> void:
- if event.is_action_pressed("cancel_ship"):
-  if phase==Phase.AQUARIUM and release_id!="":release_id="";refresh();return
-  close();return
- if phase==Phase.AQUARIUM:
-  var stock:Array=home.fish_stock()
-  if stock.is_empty():return
-  if release_id!="":
-   if event.is_action_pressed("interact"):
-    outcome=home.release_fish(release_id);release_id=""
-   refresh();return
-  if event.is_action_pressed("next_item") or event.is_action_pressed("ui_down"):
-   if selected+1==stock.size() and home.can_export() and home.avatar_client.fish_next!="":
-    home.avatar_client.read_fish(true);outcome="Loading more fish"
-   else:selected=wrapi(selected+1,0,stock.size());outcome=""
-  elif event.is_action_pressed("previous_item") or event.is_action_pressed("ui_up"):
-   selected=wrapi(selected-1,0,stock.size());outcome=""
-  elif event.is_action_pressed("interact"):
-   var row:Dictionary=stock[selected]
-   if row.get("account",false):
-    if row.place!="tank" and home.tank_full():outcome="Aquarium full"
-    else:home.avatar_client.display_fish(row.id,row.place!="tank");outcome=""
-   elif row.place in ["tank","bag"]:
-    var place:String="tank" if row.place=="bag" else "bag"
-    outcome=home.move_fish(row.id,place)
-  elif event.is_action_pressed("decorate") and stock[selected].place=="bag":
-   release_id=stock[selected].id
-  elif event.is_action_pressed("pick_item"):
-   if not stock[selected].get("account",false):home.export_fish(stock[selected])
-  refresh();return
+ if phase==Phase.AQUARIUM:aquarium.control(event);return
+ if event.is_action_pressed("cancel_ship"):close();return
  if phase in [Phase.READY,Phase.MISSED] and event.is_action_pressed("fish_reel"):
   var foot:=walker.global_position;var side:=direction.cross(Vector3.UP)
   set_view(foot-direction*1.65+side*1.15+Vector3.UP*1.65,foot+direction*2.8+side*0.4+Vector3.UP*0.90,false)
@@ -171,7 +143,7 @@ func miss(reason:String) -> void:
 
 func tick(dt:float) -> void:
  if phase==Phase.AWAY:return
- if phase==Phase.AQUARIUM:return
+ if phase==Phase.AQUARIUM:aquarium.track_swimmer();return
  elapsed+=dt
  if phase==Phase.WAIT:timer-=dt
  else:timer+=dt
@@ -254,22 +226,6 @@ func refresh() -> void:
    text=reel+"  Reel   ·   "+("RS" if pad else "Q / E")+"  Angle rod"
   Phase.LANDED:
    caption.text=Catch.title(specimen);text=(outcome+"   " if outcome!="" else "")+accept+"  Keep   ·   "+alt+"  Release"
-  Phase.AQUARIUM:
-   var stock:Array=home.fish_stock()
-   if stock.is_empty():
-    caption.text="Aquarium";text="Livewell empty · Fish the shores of Echo Orchard or Table Isle"
-   else:
-    selected=clampi(selected,0,stock.size()-1)
-    var row:Dictionary=stock[selected]
-    caption.text="%d / %d   %s"%[selected+1,stock.size(),Catch.title(row)]
-    text="%s · %s\n"%[Catch.WATERS[int(row.site)],{"tank":"Aquarium","bag":"Livewell","inventory":"Profile inventory","sending":"Inventory transfer"}.get(row.place,"")]
-    text+=("LB / RB" if pad else "[ / ]")+"  Browse"
-    if row.place!="sending":text+="   "+accept+("  Into aquarium" if row.place!="tank" else ("  To inventory" if row.get("account",false) else "  To livewell"))
-    if not row.get("account",false) and row.place!="tank" and home.can_export():text+="   Y  "+("Retry transfer" if row.place=="sending" else "To inventory")
-    if row.place=="bag":text+="   "+("X" if pad else "Tab")+"  Release"
-   text+="   "+back+"  Close"
-   if release_id!="":text="Release this fish?   "+accept+"  Release   "+back+"  Cancel"
-   if outcome!="":text+="\n"+outcome
-   elif home.can_query_fish() and home.avatar_client.fish_error!="":text+="\n"+home.avatar_client.fish_error
+  Phase.AQUARIUM:aquarium.refresh();return
  detail.text=text
  panel.reset_size();panel.position=Vector2(24,panel.get_viewport_rect().size.y-panel.size.y-22)
