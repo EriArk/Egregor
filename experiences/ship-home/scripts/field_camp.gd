@@ -68,7 +68,9 @@ func build(home) -> void:
 
 func sync(home) -> void:
  var e:Dictionary=home.flight.avionics.world.expedition
- visible=home.outside and home.visit_berth()==1 and e.get("phase") in ["field","packed"]
+ var inland:bool=e.has("rover")
+ position=home.flight.BERTHS[1]+Vector3.UP*home.flight.GROUND_Y+home.flight.coast.SURVEY_FLAT if inland else home.flight.fishing_spots[1]+Vector3(2.4,0,-8)
+ visible=home.outside and home.visit_berth()==1 and e.get("phase") in ["field","packed"] and (not inland or e.rover.cargo in ["sampling","samples","camped"])
  if not visible:return
  if markers.is_empty():build(home)
  for i in markers.size():markers[i].get_parent().visible=bool(int(e.need)&(1<<i))

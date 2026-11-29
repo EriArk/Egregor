@@ -4,6 +4,7 @@ extends RefCounted
 const LAB:=15
 const ISLAND:=1
 const PEOPLE:=2
+const TRAVERSE_FEE:=44
 const PILOT_FEE:=28
 const RESEARCH_FEE:=16
 const TITLE:="Orchard field team"
@@ -14,7 +15,7 @@ const SHIFT:=600
 const Line=preload("res://scripts/public_line.gd")
 
 static func team_id(e:Dictionary) -> String:return "orchard-field-%d"%e.slot
-static func reward(e:Dictionary) -> int:return PILOT_FEE if e.role=="pilot" else RESEARCH_FEE
+static func reward(e:Dictionary) -> int:return TRAVERSE_FEE if e.role=="traverse" else PILOT_FEE if e.role=="pilot" else RESEARCH_FEE
 static func aboard(e:Dictionary) -> bool:return e.get("phase") in ["out","back"]
 static func on_reed(e:Dictionary) -> bool:
  return e.get("carrier")=="reed" and e.get("phase") in ["out","field","packed","back"]
@@ -53,16 +54,17 @@ static func brief(mask:int) -> String:
  return " + ".join(names)
 
 static func start(w,role:String) -> bool:
- if role not in ["pilot","researcher"]:return false
+ if role not in ["pilot","researcher","traverse"]:return false
  var old:Dictionary=w.expedition;var slot:=floori(float(w.now)/SHIFT)
  if not old.is_empty() and (old.phase!="done" or old.slot==slot):return false
- var e:={"slot":slot,"role":role,"carrier":"private" if role=="pilot" else "reed","phase":"ready","need":requested(w),"samples":0}
+ var e:={"slot":slot,"role":role,"carrier":"reed" if role=="researcher" else "private","phase":"ready","need":requested(w),"samples":0}
  e.archive=old.get("archive",[0,0,0]).duplicate()
  var port:Dictionary=w.ports[str(LAB)]
  if budget(w)<grant(e):return false
- if role=="pilot" and not w.embark_party(team_id(e),TITLE,PEOPLE):return false
+ if role=="traverse":e.rover={"pad":"coast","cargo":"hangar","x":0.0,"y":0.0,"z":0.0,"yaw":0.0}
+ if role!="researcher" and not w.embark_party(team_id(e),TITLE,PEOPLE):return false
  port.credits-=grant(e)
- if role=="pilot":e.phase="out"
+ if role!="researcher":e.phase="out"
  w.expedition=e
  return true
 
@@ -94,12 +96,18 @@ static func land(w,site:int,carrier:String) -> bool:
 static func pack(w) -> bool:
  var e:Dictionary=w.expedition
  if e.get("phase")!="field" or e.samples!=e.need:return false
+ if e.has("rover"):
+  if e.rover.cargo!="sampling":return false
+  e.rover.cargo="samples"
  e.phase="packed"
  return true
 
 static func load_return(w) -> bool:
  var e:Dictionary=w.expedition
- if e.get("phase")!="packed" or e.carrier!="private" or not w.embark_party(team_id(e),TITLE,PEOPLE):return false
+ if e.get("phase")!="packed" or e.carrier!="private":return false
+ if e.has("rover") and e.rover.cargo!="samples":return false
+ if not w.embark_party(team_id(e),TITLE,PEOPLE):return false
+ if e.has("rover"):e.rover.cargo="hangar"
  e.phase="back";return true
 
 static func file(w) -> bool:
@@ -122,10 +130,19 @@ static func valid(e:Variant,now:int,parties:Dictionary,ticket:Dictionary) -> boo
  if not e is Dictionary:return false
  if e.is_empty():return true
  if not Line.whole(e.get("slot")) or e.slot<0 or e.slot>int(now/SHIFT):return false
- if e.get("role") not in ["researcher","pilot"] or e.get("carrier") not in ["private","reed"]:return false
- if e.role=="pilot" and e.carrier!="private":return false
+ if e.get("role") not in ["researcher","pilot","traverse"] or e.get("carrier") not in ["private","reed"]:return false
+ if e.role!="researcher" and e.carrier!="private":return false
  if e.get("phase") not in ["ready","out","field","packed","back","lab","done"]:return false
  if not Line.whole(e.get("need")) or int(e.need) not in MASKS or not Line.whole(e.get("samples")):return false
+ if e.has("rover")!=(e.role=="traverse"):return false
+ if e.has("rover"):
+  var cart:Variant=e.rover
+  if not cart is Dictionary or cart.get("pad") not in ["coast","meadow"]:return false
+  var allowed:Array=["hangar","instruments","sampling","camped"] if e.phase=="field" else (["samples"] if e.phase=="packed" else ["hangar"])
+  if cart.get("cargo") not in allowed:return false
+  if e.phase=="field" and cart.cargo not in ["sampling","camped"] and e.samples!=0:return false
+  for key in ["x","y","z","yaw"]:
+   if typeof(cart.get(key)) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(float(cart[key])) or absf(float(cart[key]))>250:return false
  var archive:Variant=e.get("archive")
  if not archive is Array or archive.size()!=KEYS.size():return false
  var total:=0

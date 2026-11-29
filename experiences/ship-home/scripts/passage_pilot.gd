@@ -50,7 +50,7 @@ func steer(f,dt:float) -> void:
     cruise_height=maxf(cruise_height,a.position_of(site).y+f.shell_radius(radius)*f.coast.CLOUD_HEIGHT+65)
   cruise_height=maxf(cruise_height,f.location.y)
   phase="Climbing"
- var endpoint:Vector3=a.position_of(destination)+Vector3.UP*70
+ var endpoint:Vector3=f.landing_point(a.CATALOG[destination].site)+Vector3.UP*70
  var waypoint:=Vector3(f.location.x,cruise_height,f.location.z)
  if phase=="Climbing" and absf(f.location.y-cruise_height)<1:
   phase="Aligning" if a.route>=0 else "Cruising"

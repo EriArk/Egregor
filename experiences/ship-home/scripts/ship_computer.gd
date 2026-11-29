@@ -172,6 +172,11 @@ func deck_manifest(world) -> void:
   add_entry("Freight pallet","Secured aboard" if aboard else "Reserved for pickup",
    "%s  × %d\nFrom %s\nTo %s\nCarrier pay on delivery: %d cr"%[world.GOODS[job.good].capitalize(),job.units,world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name,job.fee],"freight-pallet")
   items.back().merge({"key":key,"lot":world.Board.freight_id(job),"operation":operation})
+ var cart:Dictionary=world.expedition.get("rover",{})
+ if not cart.is_empty() and world.expedition.phase in ["field","packed"]:
+  var docked:bool=ship.rover.at_bay()
+  expedition_row("Vehicle hangar","Surface buggy · "+str(cart.cargo).capitalize(),"Echo Orchard survey. Load the instruments in the lower buggy bay, then drive to the orange survey flag.","hangar","dispatch","Visit lower buggy bay" if not docked else ("Deploy buggy" if ship.rover.berthed() else "Return to buggy"),docked)
+  return
  add_entry("Vehicle hangar","2 occupied   ·   1 spare","Surface buggy   ·   Secured\nMini-fighter   ·   Secured\nSecond fighter cradle   ·   Vacant","hangar")
 
 func close() -> void:
@@ -690,6 +695,7 @@ func add_expedition(w) -> void:
   expedition_row("Field expedition · Researcher","%d cr   /   Reed shuttle"%w.Trip.RESEARCH_FEE,wanted+"\nJoin two researchers at Pier 03. The lab covers all three return fares.","field-research","researcher","Join field team" if sponsored else "Awaiting lab funding",sponsored)
   var seats:bool=ship.visit_berth()==ship.flight.berth and w.passage.is_empty() and w.Deck.SEATS-w.passengers()>=w.Trip.PEOPLE
   expedition_row("Field expedition · Pilot","%d cr   /   Your ship"%w.Trip.PILOT_FEE,wanted+"\nTake two researchers to Echo Orchard and bring their field case back.","field-pilot","pilot","Awaiting lab funding" if funds<w.Trip.PILOT_FEE else "Take charter" if seats else "Own ship · two free seats required",seats and funds>=w.Trip.PILOT_FEE)
+  expedition_row("Overland survey · Buggy","%d cr   /   Your ship"%w.Trip.TRAVERSE_FEE,wanted+"\nFerry two researchers to Echo Orchard, drive their instruments inland and bring the sealed case back.","field-traverse","traverse","Take survey charter" if seats and funds>=w.Trip.TRAVERSE_FEE else "Lab funding and two seats required",seats and funds>=w.Trip.TRAVERSE_FEE)
   return
  var measure:String=w.Trip.brief(e.need)
  var detail:="";var op:="";var cta:="";var enabled:=true;var leg:=-1
@@ -719,6 +725,19 @@ func add_expedition(w) -> void:
   "lab":
    detail="The team has delivered the sealed case. File the readings to collect the grant."
    op="file";cta="File case · +%d cr"%w.Trip.reward(e);enabled=at_lab
+ if e.has("rover"):
+  if e.phase=="out" and ship.flight.berth==ship.flight.lab.SITE:
+   detail="Echo Orchard · Depart from Lantern. Coast gives a longer drive. Meadow lands closer to the clearing."
+   measure="Landing site · "+str(e.rover.pad).capitalize();op="pad";cta="Choose meadow" if e.rover.pad=="coast" else "Choose coast"
+  elif e.phase=="field":
+   match e.rover.cargo:
+    "hangar":detail="Visit the lower buggy bay aboard your ship and deploy the instruments."
+    "instruments":detail="Drive to the orange survey flag and unload the instruments."
+    "camped":detail="Instruments are set up inland. Deploy the buggy from the lower bay before collecting the sample case."
+    "sampling":
+     detail=detail.replace("camp near Pier 03","inland field camp")
+     if op=="pack" and ship.rover.distance(ship.rover.clearing())>7:enabled=false;cta="Bring buggy to the clearing"
+  elif e.phase=="packed":detail="Drive the sealed case back to the ship loading bay and board the team.";op="";cta=""
  expedition_row("Echo Orchard · Field expedition",measure,detail,"field-status",op,cta,enabled,leg)
 
 func add_public_passage(world) -> void:

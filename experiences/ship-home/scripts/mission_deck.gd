@@ -11,6 +11,8 @@ const BAY_LABELS := {"buggy-bay":"Surface buggy", "fighter-bay":"Fighter cradle"
 var art:ShipInterior
 var seats:Array[Node3D]=[]
 var occupied:Array[MeshInstance3D]=[]
+var buggy_mount:Node3D
+var parked_buggy:Node3D
 var freight_mount:Node3D
 var cases:Node3D
 
@@ -93,23 +95,32 @@ func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
    art.box(base,Vector3(0,0.33+slat*0.24,-1.58),Vector3(2.38,0.18,0.05),Art.TRIM)
   for side in [-1,1]:
    art.box(base,Vector3(side*1.27,1.09,-1.51),Vector3(0.045,1.86,0.05),Art.SEA_GLASS,false,true)
-  if i==0:buggy(base)
+  if i==0:buggy_mount=base
   if i==1:fighter(base)
  # Guidelights also delineate the centre cross-aisle in third person.
  for side in [-1,1]:
   for section in 4:
    art.box(room,Vector3((section-1.5)*1.34,0.012,side*0.45-0.36),Vector3(0.94,0.018,0.035),Art.SEA_GLASS,false,true)
 
-func buggy(base:Node3D) -> void:
- art.box(base,Vector3(0,0.75,0),Vector3(1.20,0.46,1.99),Art.ENAMEL,true)
+func buggy(base:Node3D,solid:=false) -> void:
+ art.box(base,Vector3(0,0.75,0),Vector3(1.20,0.46,1.99),Art.ENAMEL,solid)
  art.box(base,Vector3(0,0.99,0.70),Vector3(1.32,0.16,0.65),Art.COPPER)
  art.box(base,Vector3(0,1.12,-0.31),Vector3(0.76,0.47,0.16),Art.WEAVE)
+ art.box(base,Vector3(0,0.99,-0.06),Vector3(0.68,0.09,0.42),Art.WEAVE)
+ art.beam(base,Vector3(0,0.95,0.43),Vector3(0,1.24,0.30),0.045,Art.NIGHT)
+ art.tube(base,[Vector3(-0.19,1.30,0.30),Vector3(-0.16,1.20,0.29),Vector3(0.16,1.20,0.29),Vector3(0.19,1.30,0.30)],0.026,Art.NIGHT)
  for side in [-1,1]:
+  art.box(base,Vector3(side*0.65,0.56,0),Vector3(0.28,0.08,0.77),Art.TRIM)
+  art.box(base,Vector3(side*0.48,0.89,-1.01),Vector3(0.19,0.075,0.04),Color("#d2543e"))
   for axle in [-0.78,0.73]:
    var wheel=art.cylinder(base,Vector3(side*0.75,0.57,axle),0.39,0.26,Art.NIGHT)
    wheel.rotation.z=PI/2
    var hub=art.cylinder(base,Vector3(side*0.89,0.57,axle),0.19,0.035,Art.BRASS)
    hub.rotation.z=PI/2
+   for i in 12:
+    var angle:=i*TAU/12.0
+    var tread=art.box(base,Vector3(side*0.75,0.57+0.385*cos(angle),axle+0.385*sin(angle)),Vector3(0.275,0.025,0.075),Art.TRIM)
+    tread.rotation.x=angle
   art.tube(base,[Vector3(side*0.56,0.85,-0.8),Vector3(side*0.56,1.58,-0.50),Vector3(side*0.56,1.58,0.18),Vector3(side*0.56,0.85,0.61)],0.045,Art.BRASS)
   art.box(base,Vector3(side*0.47,0.94,1.045),Vector3(0.25,0.09,0.035),Art.LAMP,false,true)
 
@@ -151,6 +162,7 @@ func fighter(base:Node3D) -> void:
  art.box(base,Vector3(0,0.56,0),Vector3(0.64,0.88,1.45),Art.NIGHT,true)
 
 func build_moving() -> void:
+ parked_buggy=mount(buggy_mount,Vector3.ZERO,0);buggy(parked_buggy,true);art.batch_static(parked_buggy)
  for seat in seats:
   occupied.append(art.box(seat,Vector3(0,1.08,-0.21),Vector3(0.18,0.025,0.018),Art.LAMP,false,true))
  cases=Node3D.new()

@@ -225,6 +225,11 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  cloud_densities.append(-1.0)
  cloud_materials.append(coast.cloud_boundary(parent,center,shell_radius(radius),seed_angle))
  if walkable:walk_surface(crown)
+ if walkable and contact==1:
+  var pad:=BERTHS[1]+coast.MEADOW_PAD+Vector3.UP*GROUND_Y-parent.position
+  for j in 16:
+   var a:=j*TAU/16.0;var b:=a+0.22
+   art.beam(parent,pad+Vector3(7*cos(a),0.07,7*sin(a)),pad+Vector3(7*cos(b),0.07,7*sin(b)),0.05,art.BRASS)
 
 func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String) -> void:
  var trees: Array[Transform3D] = []
@@ -234,6 +239,11 @@ func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,wal
   var fraction:=rng.randf_range(0.37,0.80)
   var flat:=coast.polar(a,radius*coast.headland(a,seed_angle)*fraction)
   if walkable and absf(flat.x-coast.PAD_FROM_CENTER.x)<13 and flat.y>coast.PAD_FROM_CENTER.y-14:continue
+  if walkable and seed_angle==0.0 and form=="ridge":
+   var relative:=flat-coast.PAD_FROM_CENTER
+   var track:=coast.track_point(relative)
+   if relative.distance_to(Vector2(track.x,track.z))<4.2:continue
+   if relative.distance_to(Vector2(coast.MEADOW_PAD.x,coast.MEADOW_PAD.z))<10 or relative.distance_to(Vector2(coast.SURVEY_FLAT.x,coast.SURVEY_FLAT.z))<10:continue
   var ground:=coast.relief(flat,radius,seed_angle,fraction,form)
   if ground<0.10 or ground>radius*0.22:continue
   var p:=center+Vector3(flat.x,ground-0.10,flat.y)
@@ -307,20 +317,25 @@ func hits_island(pos:Vector3) -> bool:
   if local.y<surface+3.1:return true
  return false
 
+func landing_point(site:int) -> Vector3:
+ var e:Dictionary=avionics.world.expedition
+ if site==1 and e.get("rover",{}).get("pad")=="meadow" and e.phase!="done":return BERTHS[site]+coast.MEADOW_PAD
+ return BERTHS[site]
+
 func reset(site:int) -> void:
  autopilot.stop(self,"")
  avionics.world.survey.reset_pass()
  berth=clampi(site,0,BERTHS.size()-1);destination=1-berth if berth<2 else berth
  avionics.docked(berth)
  lab.staff_visible(berth==lab.SITE)
- mode=Mode.BERTH;location=BERTHS[berth];attitude=dock_basis(berth)
+ mode=Mode.BERTH;location=landing_point(berth);attitude=dock_basis(berth)
  velocity=Vector3.ZERO;turn_rate=Vector3.ZERO;stick=Vector2.ZERO;throttle=0
  sync_view()
 
 func dock_basis(site:int) -> Basis:return Basis(Vector3.UP,PI if site==1 else 0.0)
 
 func in_approach(site:int) -> bool:
- var offset:=location-BERTHS[site]
+ var offset:=location-landing_point(site)
  return offset.y>=-2 and offset.y<=120 and Vector2(offset.x,offset.z).length()<=80
 
 func nearby_island() -> int:
@@ -336,7 +351,7 @@ func clearance() -> String:
   return "" if in_approach(destination) else "Approach the pad"
  if avionics.cruise:return "Disengage cruise"
  if avionics.deployed:return "Stow hardpoints"
- var offset:Vector3=location-BERTHS[destination]
+ var offset:Vector3=location-landing_point(destination)
  if Vector2(offset.x,offset.z).length()>8 or offset.y>9 or offset.y< -0.3:return "Approach the pad"
  if velocity.length()>2.5:return "Slow below 2.5 m/s"
  if attitude.y.dot(Vector3.UP)<0.94:return "Level the ship"
@@ -346,6 +361,8 @@ func interact() -> void:
  if autopilot.destination>=0:
   autopilot.stop(self,"Manual helm");return
  if mode==Mode.BERTH:
+  if berth==1 and avionics.world.expedition.get("rover",{}).get("cargo","hangar") not in ["hangar","camped"]:
+   avionics.say("Recover the field buggy at your landing pad");return
   mode=Mode.DEPARTING;lab.staff_visible(false)
  elif mode==Mode.LANDING:
   mode=Mode.FLYING;transition=0;avionics.say("Landing cancelled");return
@@ -359,7 +376,7 @@ func interact() -> void:
   landing_duration=1.5
   if assisted_approach:
    avionics.cruise=false;avionics.boost=0;avionics.deployed=false
-   var pad:=BERTHS[destination]
+   var pad:=landing_point(destination)
    var horizontal:=Vector2(location.x-pad.x,location.z-pad.z).length()
    approach_height=maxf(location.y,pad.y+minf(horizontal,12.0))
    # The caldera and ridge pads can have high ground between two clear endpoints.
@@ -397,7 +414,7 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
   autopilot.steer(self,dt);sync_view();return
  if mode!=Mode.FLYING:
   transition=minf(1,transition+dt/(landing_duration if mode==Mode.LANDING else 1.5))
-  var goal:Vector3=BERTHS[destination] if mode==Mode.LANDING else from.origin+Vector3.UP*6
+  var goal:Vector3=landing_point(destination) if mode==Mode.LANDING else from.origin+Vector3.UP*6
   var blend:=smoothstep(0,1,transition)
   location=from.origin.lerp(goal,blend);stick=Vector2.ZERO
   if mode==Mode.LANDING:

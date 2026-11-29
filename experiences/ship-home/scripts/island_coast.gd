@@ -5,6 +5,9 @@ const SEGMENTS := 112
 const SEA_RADIUS := 2.85
 const SEA_Y := -0.95
 const PAD_FROM_CENTER := Vector2(-30,48)
+# Offsets from the original Echo Orchard berth, in the island's local metres.
+const MEADOW_PAD:=Vector3(-12,0.8,-23)
+const SURVEY_FLAT:=Vector3(-17,2.3,-56)
 const CLOUD_HEIGHT := 0.64
 const FALLS := [Vector2(3,5),Vector2(21,4),Vector2(39,8),Vector2(62,5),Vector2(84,7),Vector2(101,4)]
 var water := ShaderMaterial.new()
@@ -66,6 +69,12 @@ func ridge_relief(p:Vector2,radius:float,fraction:float,form:String) -> float:
  var lake:=mound(p,Vector2(0.19,-0.153),Vector2(0.205,0.152))
  return lerpf(h,SEA_Y-1.8,maxf(valley,smoothstep(0.24,0.69,lake)))
 
+# The worn track climbs gently between the coast, meadow and inland research plot.
+func track_point(p:Vector2) -> Vector3:
+ var t:=clampf(-p.y/56,0,1)
+ var x:=lerpf(0,-17,t)-4*sin(PI*t)
+ return Vector3(x,2.3*t,-56*t)
+
 func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, form: String) -> float:
  var p := (pos/radius).rotated(seed_angle)
  var h:float
@@ -88,6 +97,13 @@ func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, for
  else:h=ridge_relief(p,radius,fraction,form)
  var corridor := Vector2(PAD_FROM_CENTER.x,maxf(pos.y,PAD_FROM_CENTER.y))
  h *= smoothstep(17.0,34.0,pos.distance_to(corridor))
+ if form=="ridge" and seed_angle==0.0 and radius==94.0:
+  var from_pad:=pos-PAD_FROM_CENTER
+  var track:=track_point(from_pad)
+  h=lerpf(track.y,h,smoothstep(4,13,from_pad.distance_to(Vector2(track.x,track.z))))
+  for clearing:Vector3 in [MEADOW_PAD,SURVEY_FLAT]:
+   var d:=from_pad.distance_to(Vector2(clearing.x,clearing.z))
+   h=lerpf(clearing.y,h,smoothstep(9.0,15.0,d))
  return h
 
 func seabed(pos: Vector2, radius: float, seed_angle: float) -> float:
