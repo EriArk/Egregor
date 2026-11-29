@@ -430,3 +430,7 @@ Fit the ship to the standing and seated captain. The SDK avatar's eye line is 1.
 Fit station and island work areas to the local residents. The Bazaar resident-to-player ratio comes from `port_resident.gd`. At deck scale a passenger is about 1.15 m tall. Station worktops sit at 0.66–0.70 m and the biostation eyepieces at 1.05 m. Allow clearance for the visiting captain in doors and aisles. Keep the mesh, collision shape, scanner marker and interaction target aligned when resizing a fixture.
 
 Run `tests/fixture_scale.gd` in Godot to measure the walk collisions after mesh batching.
+
+## Egregore geography, formations and exploration — approved target (30 November 2026)
+
+See [canonical design specification (RU)](../../docs/EGREGORE_FORMATIONS_EXPLORATION_RU.md): shared seeded geography, sparse inhabited zones and luminous spatial fluctuations, diverse layered formations, discovery attribution and publication, scientific expeditions and shared settlement growth, local world-law profiles, optional dangerous profitable PvE/PvP arena worlds, scanner progression, archaeology and functional artifacts, arbitrary-surface shuttle landing and Gravity Rush-inspired mobility with gravity boots, jetpack/Archwing. Keep cozy daily life and existing content; no claim these features or external generator imports are already implemented.
