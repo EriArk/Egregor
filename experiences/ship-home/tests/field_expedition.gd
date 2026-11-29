@@ -70,6 +70,7 @@ func run() -> void:
  home.store.directory="user://expedition-"+str(Time.get_ticks_usec());pc=home.computer
  for role:String in ["researcher","pilot","recall"]:
   reopen(role)
+  await process_frame
   if role=="researcher":
    w.captain_credits=8;w.ports["0"].credits-=8
    check(w.Line.buy(w,0,15) and w.Line.board(w,0,0),"Paid Willow journey")
@@ -158,5 +159,8 @@ func run() -> void:
   check((next&~samples)!=0,"Next commission requests an underrepresented sample")
   check(w.Trip.start(w,"researcher") and w.expedition.samples==0 and w.expedition.archive.count(1)==2,"New shift retains the archive and requests fresh scans")
   valid("Next shift")
+ # A real profile switch spans frames; let queued passenger visuals retire before shutdown.
+ for i in 4:await process_frame
  if not failed:print("PASS: researcher, pilot, fresh scans, scheduled transport, crew identity, field case, prior ticket, recall, payment, rollback and restart.")
- quit(1 if failed else 0)
+ if failed:quit(1)
+ else:home.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)

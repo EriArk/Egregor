@@ -73,6 +73,7 @@ var paused=false
 var suspended_for_focus := false
 var save_problem := Label.new()
 var discard_exit := Button.new()
+var closing:=false
 var trigger_thrust:=false
 var modifier:=false
 var stand_timer:=-1.0
@@ -384,7 +385,7 @@ func _ui() -> void:
  dot.hide();dot.text="·";dot.add_theme_font_size_override("font_size",28);dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER);overlay.add_child(dot)
  save_problem.hide();save_problem.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  save_problem.add_theme_color_override("font_color",Color("#9e3829"))
- discard_exit.text="Leave without saving";discard_exit.pressed.connect(func():get_tree().quit())
+ discard_exit.text="Leave without saving";discard_exit.pressed.connect(_finish_exit)
  layer.add_child(cards);layer.add_child(dye);layer.add_child(parts)
  layer.add_child(computer);computer.dismissed.connect(_close_fabricator)
  galley.glyph=prompts.glyph;layer.add_child(galley);galley.dismissed.connect(_close_fabricator)
@@ -1643,10 +1644,19 @@ func fish_sent(owner:String,id:String,problem:String) -> void:
   fish_retry.start(3600.0 if limited else 30.0)
  fishing.refresh()
 
+func _finish_exit() -> void:
+ if closing:return
+ closing=true
+ if DisplayServer.get_name()=="headless":
+  get_tree().quit();return
+ var shutdown=preload("res://scripts/ship_shutdown.gd").new()
+ get_tree().root.add_child(shutdown);shutdown.begin(self)
+
 func _quit() -> void:
+ if closing:return
  if flight.mode==flight.Mode.BERTH:store.systems=flight.avionics.snapshot()
  if store.save(rows):
-  get_tree().quit()
+  _finish_exit()
   return
  _pause(true)
  save_problem.text=store.error if not store.error.is_empty() else "Could not save your ship."
