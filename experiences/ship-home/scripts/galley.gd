@@ -1,14 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Tamagoyaki mechanics and art adapted from Mise (see assets/mise).
+# Cooking mechanics and art adapted from Mise (see assets/mise).
 extends Control
 signal dismissed
 
-enum Step { MENU, CRACK, SALT, STIR, POUR, FRY, CUT, PLATE, RESULT }
-const TITLES = ["Rolled omelette", "Crack the eggs", "Season the eggs", "Whisk with chopsticks",
- "Pour into the pan", "Roll on the heat", "Slice the roll", "Arrange the plate", "Tamagoyaki"]
-const TECHNIQUES = ["Crack eggs", "Season", "Whisk", "Pour", "Roll and turn", "Slice", "Plate"]
-const TARGETS = [Vector2(-64,-18), Vector2(6,4), Vector2(84,34)]
-const GARNISH = ["Shiso leaf", "Omelette slices", "Grated daikon"]
+enum Step { MENU, CRACK, SALT, STIR, POUR, FRY, CUT, PLATE, RESULT, BOIL }
+const BOOK=preload("res://assets/mise/cookbook.json")
+const DISHES=preload("res://assets/mise/recipes.png")
+const ACTIONS={"crack":Step.CRACK,"season":Step.SALT,"stir":Step.STIR,"pour":Step.POUR,"fry":Step.FRY,
+ "chop":Step.CUT,"plate":Step.PLATE,"boil":Step.BOIL}
+const FRY_RATE={"tamago":0.17,"pancake":0.15,"onion":0.17,"steak":0.13,"garlic":0.2}
+const MINUTES={"soup":6.0,"egg":7.0,"noodles":5.5}
+var ship
+var selected:=0
+var index:=0
+var rations:=false
+var field_only:=false
+var recipe:Dictionary:
+ get:return BOOK.data.recipes[selected]
+var action:Dictionary:
+ get:return recipe.steps[index]
+var portion:Dictionary:
+ get:return workshop.inventory.get("galley",{}).get("portions",{}).get(recipe.id,{})
 const PAPER = Color("#f8edd8")
 const INK = Color("#253e3c")
 const GREEN = Color("#7eb898")
@@ -16,6 +28,19 @@ const AMBER = Color("#e8ae5e")
 const CENTER = Vector2(313,266)
 const ATLAS = preload("res://assets/mise/utensils.png")
 const AUDIO = {
+ "boil":preload("res://assets/mise/loop-boil.ogg"), "steam":preload("res://assets/mise/steam.ogg"),
+ "chop-cucumber":preload("res://assets/mise/chop-cucumber.ogg"),
+ "chop-scallion":preload("res://assets/mise/chop-scallion.ogg"),
+ "chop-garlic":preload("res://assets/mise/chop-garlic.ogg"),
+ "chop-onion":preload("res://assets/mise/chop-onion.ogg"),
+ "chop-tomato":preload("res://assets/mise/chop-tomato.ogg"),
+ "chop-lettuce":preload("res://assets/mise/chop-lettuce.ogg"),
+ "chop-steak":preload("res://assets/mise/chop-steak.ogg"),
+ "chop-tofu":preload("res://assets/mise/chop-tofu.ogg"),
+ "loop-stir-whisk":preload("res://assets/mise/loop-stir-whisk.ogg"),
+ "loop-stir-spatula":preload("res://assets/mise/loop-stir-spatula.ogg"),
+ "loop-stir-tongs":preload("res://assets/mise/loop-stir-tongs.ogg"),
+ "loop-stir-ladle":preload("res://assets/mise/loop-stir-ladle.ogg"),
  "crack":preload("res://assets/mise/crack.ogg"), "drip":preload("res://assets/mise/drip.ogg"),
  "shake":preload("res://assets/mise/shake.ogg"), "stir":preload("res://assets/mise/loop-stir-chopsticks.ogg"),
  "pour":preload("res://assets/mise/loop-pour.ogg"), "fry":preload("res://assets/mise/loop-sizzle.ogg"),
@@ -53,13 +78,21 @@ func _ready() -> void:
  mouse_filter=Control.MOUSE_FILTER_IGNORE
  for voice in [fx,bed]:
   add_child(voice);voice.volume_db=-5
- for key in ["stir","pour","fry"]:AUDIO[key].loop=true
+ for key in AUDIO:
+  if key in ["stir","pour","fry","boil"] or key.begins_with("loop-"):AUDIO[key].loop=true
  hide();set_process(false)
 
-func open() -> void:
+func open(field:=false) -> void:
+ field_only=field;rations=field;selected=0;index=0
  step=Step.MENU;leaving=false;served=false;submitting="";cook_player="";score.clear()
  workshop.notice="";workshop.retry_on_open=true;workshop.refresh_workshop()
- show();set_process(true);queue_redraw()
+ show();set_process(true);sync_inventory()
+
+func sync_inventory() -> void:
+ if visible and step==Step.MENU and rations and portion.is_empty():
+  var first:int=BOOK.data.recipes.find_custom(func(r):return workshop.inventory.get("galley",{}).get("portions",{}).has(r.id))
+  if first>=0:selected=first
+ queue_redraw()
 
 func close() -> void:
  hide();set_process(false);held=false;bed.stop();fx.stop();dismissed.emit()
@@ -75,7 +108,29 @@ func connected() -> bool:
  return workshop.supported and workshop.inventory.has("galley")
 
 func stocked() -> bool:
- return workshop.units("ingredient","egg")>=3 and workshop.units("ingredient","salt")>=1
+ var needs:=ingredients()
+ if needs.is_empty():return false
+ for sku in needs:
+  if workshop.units("ingredient",sku)<needs[sku]:return false
+ return true
+
+func ingredients() -> Dictionary:
+ return workshop.inventory.get("galley",{}).get("recipes",{"tamagoyaki":{"egg":3,"salt":1}}).get(recipe.id,{})
+
+func can_eat() -> bool:
+ if not connected() or portion.is_empty() or not ship.store.writable or ship.profile.is_empty():return false
+ var v=ship.walker.vitals
+ for pool in portion.effects:
+  if pool in ["health","energy","shield","mana"] and v.get(pool)<v.get("max_"+pool):return true
+ return false
+
+func garnish_target() -> Vector2:
+ var item:Array=recipe.items[placed.size()]
+ return Vector2(item[1],item[2])
+
+func finish_boil() -> void:
+ sound("steam")
+ finish_stage(1-absf(level-0.89)*0.9 if level>=0.78 and level<=1 else maxf(0.15,1-absf(level-clampf(level,0.78,1))*2.2))
 
 func claimable() -> bool:
  return workshop.inventory.get("galley",{}).get("can_claim",false)
@@ -92,11 +147,16 @@ func ambience(key:String) -> void:
 func begin_stage(next:int) -> void:
  step=next;level=0;tilt=0;stage_time=0;opened=false;held=false;stirring=false
  good_turn=0;moving_time=0;heat=1;parts.clear();marks.clear();cursor=Vector2.ZERO
+ if next==Step.BOIL:opened=action.item=="soup"
  if next==Step.PLATE:placed.clear();cursor=Vector2(-105,62)
- ambience("fry" if next==Step.FRY else "")
+ ambience("fry" if next==Step.FRY else ("boil" if next==Step.BOIL else ""))
 
 func finish_stage(value:float) -> void:
- score.append(clampf(value,0.0,1.0));begin_stage(step+1)
+ score.append(clampf(value,0.0,1.0))
+ if index+1==recipe.steps.size():
+  begin_stage(Step.RESULT)
+  return
+ index+=1;begin_stage(ACTIONS[action.type])
 
 func average(values:Array[float]) -> float:
  return float(values.reduce(func(a,b):return a+b,0.0))/maxi(1,values.size())
@@ -129,17 +189,20 @@ func tick(delta:float,stick:Vector2) -> void:
      level+=turn
      if turn/delta>0.5:moving_time+=delta
      if turn/delta>=2.5 and turn/delta<=14:good_turn+=delta
-     ambience("stir" if turn>0.002 else "")
+     ambience(("stir" if action.tool=="chopsticks" else "loop-stir-"+action.tool) if turn>0.002 else "")
    last_angle=angle;stirring=true
-   if level>=TAU*5:finish_stage(0.55+0.45*good_turn/maxf(moving_time,0.001))
+   if level>=TAU*action.turns:finish_stage(0.55+0.45*good_turn/maxf(moving_time,0.001))
   Step.POUR:
    tilt=move_toward(tilt,1.0 if held else 0.0,delta*(3 if held else 5))
-   if tilt>0.15:level=minf(1,level+0.24*tilt*delta)
+   if tilt>0.15:level=minf(1,level+(0.16 if action.liquid=="soy" else 0.24)*tilt*delta)
    ambience("pour" if tilt>0.15 else "")
-   if level>=1 or (not held and tilt==0 and level>=0.5):finish_stage(band(level,0.5,0.72))
+   if level>=1 or (not held and tilt==0 and level>=action.target[0]):finish_stage(band(level,action.target[0],action.target[1]))
   Step.FRY:
-   level+=delta*0.2125*[0.55,1.0,1.6][heat]
+   level+=delta*1.25*FRY_RATE[action.item]*[0.55,1.0,1.6][heat]
    if level>=1.2:turn_roll()
+  Step.BOIL:
+   if opened:level+=delta/MINUTES[action.item]
+   if level>1.4:finish_boil()
   Step.CUT:
    cursor.x=clampf(cursor.x+stick.x*130*delta,-130,130)
   Step.PLATE:
@@ -149,7 +212,7 @@ func turn_roll() -> void:
  var distance:=absf(level-0.75)
  parts.append(maxf(0.1,1-distance*(0.8 if level>=0.62 and level<=0.88 else 2.6)))
  sound("flip");level=0
- if parts.size()==2:finish_stage(average(parts))
+ if parts.size()==int(action.sides):finish_stage(average(parts))
 
 func control(e:InputEvent) -> void:
  queue_redraw()
@@ -161,22 +224,39 @@ func control(e:InputEvent) -> void:
   if e.is_action_pressed("interact"):
    leaving=false
    if step==Step.FRY:ambience("fry")
+   if step==Step.BOIL:ambience("boil")
   return
+ if step==Step.MENU:
+  var move:=int(e.is_action_pressed("ui_right"))-int(e.is_action_pressed("ui_left"))
+  if move:
+   var choices:Array=BOOK.data.recipes
+   for attempt in choices.size():
+    selected=posmod(selected+move,choices.size())
+    if not rations or workshop.inventory.get("galley",{}).get("portions",{}).is_empty() or not portion.is_empty():break
+   index=0;workshop.notice="";return
+  if not field_only and e.is_action_pressed("pick_item"):
+   rations=not rations;workshop.notice="";sync_inventory();return
  if step==Step.FRY:
   if e.is_action_pressed("ui_left"):heat=maxi(0,heat-1)
   if e.is_action_pressed("ui_right"):heat=mini(2,heat+1)
- if step==Step.SALT and e.is_action_pressed("pick_item"):finish_stage(band(level,0.55,0.80));return
+ if step==Step.SALT and e.is_action_pressed("pick_item"):finish_stage(band(level,action.target[0],action.target[1]));return
  if step==Step.POUR and e.is_action_released("interact") and held:
   held=false;return
  if not e.is_action_pressed("interact"):return
  match step:
   Step.MENU:
    if workshop.busy:return
-   if connected() and not stocked() and claimable():
-    workshop.commit("collect",{"player_id":workshop.inventory.player_id,"galley":"provisions"},"galley_provisions");return
+   if rations:
+    if can_eat():workshop.commit("collect",{"player_id":workshop.inventory.player_id,"eat":recipe.id,"item":portion.id},"eat")
+    elif not connected():workshop.retry_on_open=true;workshop.refresh_workshop()
+    return
+   if connected() and not stocked() and claimable() and not ingredients().is_empty():
+    var grant:={"player_id":workshop.inventory.player_id,"galley":"provisions"}
+    if recipe.id!="tamagoyaki":grant.menu=recipe.id
+    workshop.commit("collect",grant,"galley_provisions");return
    workshop.notice=""
    practice=not connected() or not stocked()
-   cook_player=str(workshop.inventory.get("player_id",""));score.clear();begin_stage(Step.CRACK)
+   cook_player=str(workshop.inventory.get("player_id",""));score.clear();index=0;begin_stage(ACTIONS[action.type])
   Step.CRACK:
    if not opened:
     var force:=crack_meter()
@@ -184,36 +264,40 @@ func control(e:InputEvent) -> void:
     opened=true;sound("crack")
    else:
     sound("drip");opened=false
-    if parts.size()==3:finish_stage(average(parts))
+    if parts.size()==int(action.count):finish_stage(average(parts))
   Step.SALT:
    sound("shake");level+=randf_range(0.07,0.10)
-   if level>=1:finish_stage(band(level,0.55,0.80))
+   if level>=1:finish_stage(band(level,action.target[0],action.target[1]))
   Step.POUR:held=true;ambience("pour")
+  Step.BOIL:
+   if opened:finish_boil()
+   else:opened=true;sound("drip")
   Step.FRY:turn_roll()
   Step.CUT:
    var cut:float=clampf(cursor.x/260+0.5,0.03,0.97)
    for m in marks:
     if absf(m-cut)<0.035:return
-   marks.append(cut);sound("cut")
-   if marks.size()==4:
+   marks.append(cut);sound("cut" if action.ing=="tamago" else "chop-"+action.ing)
+   if marks.size()==int(action.cuts):
     marks.sort()
     var prev:=0.0
     var error:=0.0
+    var ideal:=1.0/(marks.size()+1)
     for edge in marks+[1.0]:
-     error+=absf(float(edge)-prev-0.2)/0.2;prev=edge
-    finish_stage(maxf(0.25,1-error*0.3))
+     error+=absf(float(edge)-prev-ideal)/ideal;prev=edge
+    finish_stage(maxf(0.25,1-error*ideal*1.5))
   Step.PLATE:
-   var distance:float=cursor.distance_to(TARGETS[placed.size()])
+   var distance:float=cursor.distance_to(garnish_target())
    if distance>190:return
    placed.append(cursor);parts.append(1-0.55*minf(1,distance/140));sound("plate")
-   if placed.size()==3:finish_stage(average(parts))
+   if placed.size()==recipe.items.size():finish_stage(average(parts))
    else:cursor=Vector2(-105,62)
   Step.RESULT:
    if served or practice:close();return
    if workshop.busy:return
    if not connected():workshop.retry_on_open=true;workshop.refresh_workshop();return
    if cook_player!=workshop.inventory.player_id or not stocked():return
-   workshop.commit("collect",{"player_id":cook_player,"galley":"tamagoyaki"},"galley_serve")
+   workshop.commit("collect",{"player_id":cook_player,"galley":recipe.id},"galley_serve")
    var order:Dictionary=workshop.pending_order(cook_player)
    if order.get("feedback")=="galley_serve":submitting=order.args.operation_id
 
@@ -225,6 +309,17 @@ func sprite(id:int,point:Vector2,zoom:=1.0) -> void:
  var source:=Rect2(Vector2(id%5*400,floori(id/5.0)*256),extent)
  draw_texture_rect_region(ATLAS,Rect2(point-extent*zoom*0.5,extent*zoom),source)
 
+func tile(key:String,point:Vector2,zoom:=1.0) -> void:
+ var id:int=BOOK.data.tiles[key]
+ var extent:=Vector2(400,256)*zoom
+ draw_texture_rect_region(DISHES,Rect2(point-extent/2,extent),Rect2((id%8)*256,floori(id/8.0)*164,256,164))
+
+func vessel(point:Vector2) -> void:
+ match action.get("vessel","pot"):
+  "pan":sprite(6,point)
+  "bowl":sprite(19,point)
+  _:tile("pot",point)
+
 func hint(action:String) -> String:
  return str(glyph.call(action)) if glyph.is_valid() else action
 
@@ -233,16 +328,24 @@ func instruction() -> String:
  match step:
   Step.MENU:
    if workshop.busy:return "Checking pantry…"
+   if rations:
+    if not connected():return use+"   Reconnect to inventory"
+    if portion.is_empty():return "No portion in inventory"
+    if not ship.store.writable:return "Ship save unavailable"
+    if not can_eat():return "Suit resources full"
+    return use+"   Eat one portion"
    if not connected():return use+"   Practice offline"
+   if ingredients().is_empty():return use+"   Practice this recipe"
    if stocked():return use+"   Start cooking"
    return use+("   Collect daily provisions" if claimable() else "   Practice · today's ration claimed")
   Step.CRACK:return use+("   Open the shell" if opened else "   Tap inside the green band")
-  Step.SALT:return use+"   Shake salt     "+hint("pick_item")+"   Finish seasoning"
+  Step.SALT:return use+"   Shake "+str(action.spice)+"     "+hint("pick_item")+"   Finish seasoning"
   Step.STIR:return "Rotate the left stick in steady circles"
   Step.POUR:return "Hold "+use+" to pour   ·   Release in the green band"
-  Step.FRY:return "← →   Heat     "+use+("   Finish roll" if parts.size() else "   Turn roll")
-  Step.CUT:return "← →   Guide knife     "+use+"   Cut into five even pieces"
-  Step.PLATE:return "Left stick   Move     "+use+"   Place "+GARNISH[placed.size()]
+  Step.FRY:return "← →   Heat     "+use+("   Take off heat" if parts.size()+1>=int(action.sides) else "   Turn over")
+  Step.BOIL:return use+("   Lift / finish in the green band" if opened else "   Drop into boiling water")
+  Step.CUT:return "← →   Guide knife     "+use+"   Cut into %d even pieces"%int(action.cuts+1)
+  Step.PLATE:return "Left stick   Move     "+use+"   Place "+str(recipe.items[placed.size()][0]).replace("_"," ")
   Step.RESULT:
    if served:return use+"   Done"
    if practice:return use+"   Finish practice"
@@ -263,53 +366,84 @@ func _draw() -> void:
  draw_set_transform((size-Vector2(960,540)*fit)/2,0,Vector2.ONE*fit)
  draw_rect(Rect2(22,22,916,496),PAPER)
  draw_rect(Rect2(611,22,327,439),Color("#eadac1"))
- label_at(Vector2(48,60),"SHIP GALLEY",18)
- label_at(Vector2(48,106),TITLES[step],34)
- label_at(Vector2(642,68),"Tamagoyaki",26)
- label_at(Vector2(642,96),"3 eggs   ·   Sea salt",17)
- for i in range(1,8):
-  var y:=112+i*32
-  draw_circle(Vector2(652,y-6),6,GREEN if score.size()>=i else (INK if i==step else Color("#c9bca7")),true,-1,true)
-  label_at(Vector2(671,y),TECHNIQUES[i-1],17)
-  if score.size()>=i:label_at(Vector2(854,y),"%d%%"%roundi(score[i-1]*100),16)
+ label_at(Vector2(48,60),"FIELD RATIONS" if rations else "SHIP GALLEY",18)
+ var title:String=recipe.name if step in [Step.MENU,Step.RESULT] else action.label
+ label_at(Vector2(48,106),title,27 if title.length()>25 else 33)
+ label_at(Vector2(642,68),"Inventory" if rations else "Recipe",26)
+ if step==Step.MENU:
+  label_at(Vector2(644,111),"Ready to eat" if rations else "‹    %d / %d    ›"%[selected+1,BOOK.data.recipes.size()],21)
+  if rations:
+   label_at(Vector2(642,159),"Portions    %d"%workshop.units("food",recipe.id),21)
+  else:
+   var needs:=ingredients()
+   var line:=157
+   for sku in needs:
+    label_at(Vector2(642,line),str(sku).capitalize(),19)
+    label_at(Vector2(836,line),"%d / %d"%[workshop.units("ingredient",sku),needs[sku]],19)
+    line+=30
+   if needs.is_empty():label_at(Vector2(642,line),"Practice kitchen",19)
+   if connected():label_at(Vector2(642,346),"Cooked   %d"%int(workshop.inventory.galley.get("cooked",{}).get(recipe.id,0)),17)
+  var effects:Dictionary=portion.get("effects",workshop.inventory.get("galley",{}).get("effects",{}).get(recipe.id,{}))
+  var effect_text:=PackedStringArray()
+  for pool in effects:effect_text.append("+%d %s"%[effects[pool],"HP" if pool=="health" else str(pool).capitalize()])
+  label_at(Vector2(642,315),"   ".join(effect_text),19)
+  if rations and not effects.is_empty():
+   var vitals:=PackedStringArray()
+   for pool in effects:vitals.append("%s %d/%d"%["HP" if pool=="health" else str(pool).capitalize(),floori(ship.walker.vitals.get(pool)),int(ship.walker.vitals.get("max_"+pool))])
+   label_at(Vector2(642,347),"   ".join(vitals),17)
+ else:
+  for i in recipe.steps.size():
+   var y:int=110+i*34
+   draw_circle(Vector2(652,y-6),6,GREEN if score.size()>i else (INK if i==index else Color("#c9bca7")),true,-1,true)
+   var label:String=recipe.steps[i].type.capitalize()
+   label_at(Vector2(672,y),label,18)
+   if score.size()>i:label_at(Vector2(854,y),"%d%%"%roundi(score[i]*100),16)
  match step:
   Step.MENU,Step.RESULT:
-   sprite(18,CENTER,1.32)
-   if step==Step.RESULT:
-    label_at(Vector2(64,416),"Technique   %d / 100"%roundi(average(score)*100),22)
-   else:
-    label_at(Vector2(64,416),"Pantry   %d eggs   ·   %d salt"%[workshop.units("ingredient","egg"),workshop.units("ingredient","salt")] if connected() else "Practice kitchen",20)
+   tile(recipe.id,CENTER,1.22)
+   if step==Step.RESULT:label_at(Vector2(64,416),"Technique   %d / 100"%roundi(average(score)*100),22)
+   else:label_at(Vector2(64,416),"← →   Browse dishes"+("" if field_only else "       "+hint("pick_item")+("   Cookbook" if rations else "   Food inventory")),19)
   Step.CRACK:
    sprite(0,CENTER+Vector2(0,48));sprite(2 if opened else 1,CENTER+Vector2(0,-53))
-   label_at(Vector2(65,390),"Egg %d / 3"%mini(3,parts.size()+(0 if opened else 1)),20)
+   label_at(Vector2(65,390),"Egg %d / %d"%[mini(int(action.count),parts.size()+(0 if opened else 1)),int(action.count)],20)
    for i in parts.size()-(1 if opened else 0):sprite(3,CENTER+Vector2(-34+i*30,47),0.44)
    meter(crack_meter(),0.42,0.68)
   Step.SALT:
-   sprite(19,CENTER+Vector2(0,34));sprite(4,CENTER+Vector2(25,-65));meter(level,0.55,0.8)
+   if recipe.id=="steak":tile("cut/steak",CENTER+Vector2(0,34))
+   elif recipe.id=="salad":tile("vessel/salad",CENTER+Vector2(0,34));tile("garnish/lettuce",CENTER+Vector2(0,26))
+   else:sprite(19,CENTER+Vector2(0,34))
+   tile("spice/"+action.spice,CENTER+Vector2(25,-65));meter(level,action.target[0],action.target[1])
   Step.STIR:
-   sprite(19,CENTER+Vector2(0,32));sprite(5,CENTER+Vector2(cos(last_angle)*30,-24+sin(last_angle)*13))
-   meter(level/(5*TAU),0,1)
+   vessel(CENTER+Vector2(0,32));tile("tool/"+action.tool,CENTER+Vector2(cos(last_angle)*30,-24+sin(last_angle)*13))
+   meter(level/(action.turns*TAU),0,1)
   Step.POUR:
-   sprite(6,CENTER+Vector2(0,42));sprite(7,CENTER+Vector2(-44,-58))
+   vessel(CENTER+Vector2(0,42));tile("pour/"+action.liquid,CENTER+Vector2(-44,-58))
    if held:draw_line(CENTER+Vector2(-36,-30),CENTER+Vector2(-16,34),AMBER,5,true)
-   meter(level,0.5,0.72)
+   meter(level,action.target[0],action.target[1])
   Step.FRY:
-   sprite(6,CENTER,1.25);sprite(9,CENTER+Vector2(-24,2),0.52)
-   label_at(Vector2(63,390),"Side %d / 2   ·   %s heat"%[parts.size()+1,["Low","Medium","High"][heat]],19)
+   sprite(6,CENTER,1.25);tile("fry/%s/%d"%[action.item,clampi(roundi(level/0.52),0,2)],CENTER+Vector2(-24,2),0.72)
+   label_at(Vector2(63,390),"Side %d / %d   ·   %s heat"%[parts.size()+1,int(action.sides),["Low","Medium","High"][heat]],19)
    meter(level,0.62,0.88)
+  Step.BOIL:
+   tile("pot",CENTER)
+   if opened:
+    for bubble in 6:
+     var phase:=fmod(stage_time*0.9+bubble*0.31,1.0)
+     draw_arc(CENTER+Vector2(cos(bubble*2.4)*53,8-phase*27),2+phase*4,0,TAU,16,Color(1,0.98,0.85,1-phase),1.5,true)
+   meter(level/1.4,0.78/1.4,1/1.4)
   Step.CUT:
-   sprite(9,CENTER,1.26)
+   tile("cut/"+action.ing,CENTER)
    for cut in marks:
     var x:=CENTER.x+(cut-0.5)*260
     draw_line(Vector2(x,246),Vector2(x-4,284),INK,2,true)
    sprite(8,CENTER+Vector2(cursor.x,-50),0.86)
    draw_line(CENTER+Vector2(cursor.x,-19),CENTER+Vector2(cursor.x,30),AMBER,2)
-   label_at(Vector2(64,412),"%d / 4 cuts"%marks.size(),20)
+   label_at(Vector2(64,412),"%d / %d cuts"%[marks.size(),int(action.cuts)],20)
   Step.PLATE:
-   sprite(14,CENTER,1.18)
-   for i in placed.size():sprite(15+i,CENTER+placed[i],0.8)
-   draw_arc(CENTER+TARGETS[placed.size()],20,0,TAU,36,GREEN,3,true)
-   sprite(15+placed.size(),CENTER+cursor,0.8)
+   tile("vessel/"+recipe.id,CENTER,1.18)
+   for i in placed.size():tile("garnish/"+recipe.items[i][0],CENTER+placed[i],0.8)
+   draw_arc(CENTER+garnish_target(),20,0,TAU,36,GREEN,3,true)
+   tile("garnish/"+recipe.items[placed.size()][0],CENTER+cursor,0.8)
  if served:label_at(Vector2(640,382),"Added to inventory",20)
  elif step not in [Step.MENU,Step.RESULT] and practice:label_at(Vector2(640,382),"Practice",18)
  elif step in [Step.MENU,Step.RESULT] and not workshop.notice.is_empty():

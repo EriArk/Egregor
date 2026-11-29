@@ -38,6 +38,7 @@ var fish_error:=""
 var fish_move_note:=""
 
 signal sample_stored(owner:String,plant:String,day:int)
+var apply_meal:Callable
 signal galley_served(player:String,operation:String)
 signal workshop_changed
 var supported := false
@@ -86,6 +87,8 @@ func remember_order(order:Dictionary) -> bool:
  return ok and DirAccess.rename_absolute(path+".tmp",path)==OK
 
 func send_order(order:Dictionary) -> void:
+ if order.feedback=="eat" and order.get("pilot","")!=profile_id:
+  busy=false;notice="Open the original pilot’s ship to finish this meal.";workshop_changed.emit();return
  busy=true;last_action=order.feedback
  _request("workshop."+order.action,order.args.duplicate(true))
  pending[str(serial)].order=order
@@ -190,8 +193,9 @@ func commit(action:String, args:Dictionary, feedback:String="") -> void:
  var hex:=bytes.hex_encode()
  args["operation_id"]="%s-%s-%s-%s-%s"%[hex.substr(0,8),hex.substr(8,4),hex.substr(12,4),hex.substr(16,4),hex.substr(20)]
  args["revision"]=inventory.revision
- if feedback in ["print_set","collect_all","load_dye","apply_dye","galley_provisions","galley_serve"]:
+ if feedback in ["print_set","collect_all","load_dye","apply_dye","galley_provisions","galley_serve","eat"]:
   var order={"action":action,"feedback":feedback,"args":args.duplicate(true)}
+  if feedback=="eat":order.pilot=profile_id
   if not remember_order(order):
    notice="Could not save the order. Try again.";workshop_changed.emit();return
   notice="";send_order(order);return
@@ -326,8 +330,11 @@ func _packet(packet:Dictionary) -> void:
   var key:="job_id" if order.action=="print" else "item_id"
   var confirmed:bool=reply.get("player_id")==order.args.player_id and not str(reply.get(key,"")).is_empty()
   if confirmed and order.action=="paint":confirmed=reply.get("item_id")==order.args.item
+  if confirmed and order.feedback=="eat":
+   confirmed=reply.get("item_id")==order.args.item and apply_meal.is_valid() and apply_meal.call(order,reply)
+   if not confirmed:packet={"id":packet.id,"error":{"code":"meal_pending_reopen_rations"}}
   if confirmed and order.feedback=="galley_serve":galley_served.emit(order.args.player_id,order.args.operation_id)
-  if confirmed or problem in ["ingredients_required","identity_changed","inventory_changed","recipe_changed","blueprint_required","insufficient_cartridges","review_print_duration","no_ready_orders","pigment_required","cartridge_already_loaded","load_pigment_cartridge","garment_unavailable","unknown_color_channel","operation_payload_conflict"]:
+  if confirmed or (problem=="identity_changed" and order.feedback!="eat") or problem in ["portion_unavailable","ingredients_required","inventory_changed","recipe_changed","blueprint_required","insufficient_cartridges","review_print_duration","no_ready_orders","pigment_required","cartridge_already_loaded","load_pigment_cartridge","garment_unavailable","unknown_color_channel","operation_payload_conflict"]:
    DirAccess.remove_absolute(receipt_path(str(order.args.player_id)))
   elif not packet.has("error"):
    packet={"id":packet.id,"error":{"code":"order_not_confirmed"}}
@@ -362,6 +369,6 @@ func _packet(packet:Dictionary) -> void:
    if str(data.get("item_id","")).length()!=36:
     busy=false;notice="Could not confirm transfer. Your sample has been kept.";workshop_changed.emit();return
    sample_stored.emit(sample[0],sample[1],sample[2])
-  notice={"galley_provisions":"Provisions added","galley_serve":"Omelette added to inventory","load_dye":"Cartridge inserted","apply_dye":"Finish saved","print_set":"Set started · 4 parts printing","collect_all":"Ready items added to inventory","buy":"Order added to inventory","install":"Module installed","print_case":"Cartridge print started","refine":"Ore refining started","collect_material":"Material cartridge added to inventory","store_sample":"Field sample added to inventory","extract":"Pigment extraction started","collect_pigment":"Cartridge added to inventory","print":"Print started","collect":"Part added to inventory","paint":"Finish saved","activate":"Colour added to your palette"}.get(last_action,"Saved")
+  notice={"galley_provisions":"Provisions added","galley_serve":"Dish added to inventory","eat":"Portion eaten · suit restored","load_dye":"Cartridge inserted","apply_dye":"Finish saved","print_set":"Set started · 4 parts printing","collect_all":"Ready items added to inventory","buy":"Order added to inventory","install":"Module installed","print_case":"Cartridge print started","refine":"Ore refining started","collect_material":"Material cartridge added to inventory","store_sample":"Field sample added to inventory","extract":"Pigment extraction started","collect_pigment":"Cartridge added to inventory","print":"Print started","collect":"Part added to inventory","paint":"Finish saved","activate":"Colour added to your palette"}.get(last_action,"Saved")
   _request("workshop.get")
  workshop_changed.emit()

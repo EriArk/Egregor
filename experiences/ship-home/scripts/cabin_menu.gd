@@ -7,7 +7,7 @@ const SYMBOLS=preload("res://assets/cabin/station-symbols.svg")
 const DESTINATIONS=[
  ["pilot","Cockpit"],["wardrobe","Wardrobe"],["computer","Ship computer"],
  ["workbench","Fabricator"],["refinery","Refinery"],["tank","Aquarium"],
- ["cargo","Cargo"],["trophies","Trophies"],["decorate","Decorate"]]
+ ["cargo","Cargo"],["trophies","Trophies"],["galley","Kitchen"],["decorate","Decorate"]]
 var tiles:Array[Button]=[]
 
 func _ready() -> void:

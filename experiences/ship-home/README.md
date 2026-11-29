@@ -353,3 +353,9 @@ The suit uses the SDK character motor, vitals and avatar clips in the cabin, on 
 | Restore shield with mana | D-pad up | V |
 
 A bullet jump costs 18 energy, jet thrust uses 16 per second and a shield pulse costs 10 mana for up to 25 shield. Hard landings and falling off an island damage shields first, then armored HP. Energy, shields and mana recharge on foot. The bunk restores HP and mana. Defeat returns the character to safety. Suit pools are stored with the local pilot's ship save.
+
+## Galley and field rations
+
+Use Select to go straight to the kitchen. Browse eight recipes with the D-pad, choose one and follow its stick and button prompts. The daily provision pack supplies the selected recipe once per account per UTC day. Offline practice uses the same techniques. Serving a meal with ingredients puts a portion in the shared inventory.
+
+While exploring on foot, press D-pad Down (keyboard I) to open field rations. The inventory shows the portion count, its effect and the suit’s current levels. Eating consumes one portion and restores the listed pools up to their caps. A full suit keeps the portion. Reopening after a lost reply resumes the original operation for the same pilot.

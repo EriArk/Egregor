@@ -45,7 +45,8 @@ func run() -> void:
  for point in [-78,-26,26,78]:
   g.tick(absf(point-g.cursor.x)/130,Vector2(signf(point-g.cursor.x),0));press(JOY_BUTTON_B)
  check(g.step==g.Step.PLATE,"Four distinct gamepad cuts")
- for target in g.TARGETS:
+ for item in g.recipe.items:
+  var target:=Vector2(item[1],item[2])
   var offset:Vector2=target-g.cursor
   g.tick(offset.length()/150,offset.normalized());press(JOY_BUTTON_B)
  check(g.step==g.Step.RESULT and g.score.size()==7 and g.average(g.score)>0.85,"All seven techniques scored")

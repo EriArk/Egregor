@@ -32,7 +32,7 @@ func _draw() -> void:
   0:
    var jump:String=prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)
    var crouch:String=prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)
-   rows=[crouch+" + "+jump+"   Bullet jump · 18 energy",crouch+"   Hold to crouch",crouch+"   Press while running to slide",west+"   Hold for jetpack · uses energy","↑   Shield pulse · 10 mana"] if alternate else ["LS   Move / L3 sprint     RS   Look",jump+"   Jump     "+crouch+" + "+jump+"   Bullet jump",west+"   Hold for jetpack     ↑   Shield pulse",east+"   Use     "+north+"   Decorate",select+"   Ship stations"]
+   rows=[crouch+" + "+jump+"   Bullet jump · 18 energy",crouch+"   Hold to crouch",crouch+"   Press while running to slide",west+"   Hold for jetpack · uses energy","↑   Shield pulse · 10 mana"] if alternate else ["LS   Move / L3 sprint     RS   Look",jump+"   Jump     "+crouch+" + "+jump+"   Bullet jump",west+"   Hold for jetpack     ↑   Shield pulse",east+"   Use     "+north+"   Decorate",select+"   Stations     ↓   Field rations"]
 
   1:rows=["RS ↔   Yaw","L2   Reverse thrust",select+"   Jump / cancel charge",west+"   Lock target",north+"   Cycle weapon"] if alternate else ["LS   Strafe / lift       RS   Pitch / roll","L2   Thrust      R1   Brake      L3   Boost",east+"   Launch / request / land",south+"   Stabilize · hold to stand",select+"   Cruise      R3   Scope"]
   2:rows=[west+"   Acquire / release lock",north+"   Cycle weapon","RS ↔   Yaw"] if alternate else [north+"   Deploy / stow weapons",west+"   Target ahead","R2   Fire current weapon","SYS → Fire control   Mount / defence"]

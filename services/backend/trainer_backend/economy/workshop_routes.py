@@ -79,9 +79,24 @@ class OreBatch(FieldBatch):
     ore: Ore
 
 
+Dish = Literal['tamagoyaki', 'fried_rice', 'salad', 'ramen', 'pancakes', 'steak', 'tomato_soup', 'miso']
+
+
+class EatMeal(Operation):
+    player_id: Id
+    eat: Dish
+    item: Id
+
+
+class Provisions(Operation):
+    player_id: Id
+    galley: Literal['provisions']
+    menu: Dish = 'tamagoyaki'
+
+
 class GalleyOrder(Operation):
     player_id: Id
-    galley: Literal['provisions', 'tamagoyaki']
+    galley: Dish
 
 
 class Activate(Operation):
@@ -143,7 +158,12 @@ def mutate(request, name, body, apply):
         except Conflict:
             raise AuthError('operation_payload_conflict', 409) from None
         key = 'job_id' if name == 'print' and body.hours is not None else 'item_id'
-        return wire({'player_id': player, key: receipt['resource_id'], 'revision': revision(conn, player)})
+        result = {'player_id': player, key: receipt['resource_id'], 'revision': revision(conn, player)}
+        if name == 'eat':
+            row = conn.execute('SELECT payload FROM trainer_backend.loot_items WHERE id=%s AND player_id=%s',
+                               (receipt['resource_id'], player)).fetchone()
+            result['effects'] = row['payload'].get('effects', workshop.MEALS[body.eat][2])
+        return wire(result)
 
 
 @router.post('/v1/me/workshop/print')
@@ -164,10 +184,12 @@ def print_part(request: Request, body: Print | SetPrint | BotanicalPrint | OrePr
 
 
 @router.post('/v1/me/workshop/collect')
-def collect(request: Request, body: Collect | CollectReady | Harvest | OreBatch | GalleyOrder):
+def collect(request: Request, body: Collect | CollectReady | Harvest | OreBatch | GalleyOrder | Provisions | EatMeal):
+    if isinstance(body, EatMeal):
+        return mutate(request, 'eat', body, lambda c, p: workshop.eat(c, p, body.eat, body.item))
     if isinstance(body, GalleyOrder):
-        if body.galley == 'tamagoyaki':
-            return mutate(request, 'serve', body, workshop.serve_omelette)
+        return mutate(request, 'serve', body, lambda c, p: workshop.prepare_meal(c, p, body.galley))
+    if isinstance(body, Provisions):
         api = service(request)
         with api.db.transaction() as conn:
             player = api.account(conn, bearer(request)).player_id
@@ -179,11 +201,11 @@ def collect(request: Request, body: Collect | CollectReady | Harvest | OreBatch 
             def claim(c, _receipt):
                 daily = run_command(BoundDatabase(c), Principal(player, 'player'), 'inventory.daily_ration',
                                     str(workshop.ration_key(c, player)), {}, lambda db, _: Outcome(
-                                        'completed', workshop.provision_galley(db, player)))
+                                        'completed', workshop.provision_galley(db, player, body.menu)))
                 return Outcome('completed', daily['resource_id'])
             try:
                 order = run_command(BoundDatabase(conn), Principal(player, 'player'), 'inventory.provisions',
-                                    body.operation_id, {'galley': body.galley}, claim)
+                                    body.operation_id, body.model_dump(include={'galley', 'menu'}, exclude_defaults=True), claim)
             except Conflict:
                 raise AuthError('operation_payload_conflict', 409) from None
             return wire({'player_id': player, 'item_id': order['resource_id'], 'revision': revision(conn, player)})

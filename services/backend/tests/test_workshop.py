@@ -303,3 +303,39 @@ def test_galley_provisions_and_service(account, postgres):
         assert send(a).json()['item_id'] == supplies[0].json()['item_id']
         assert send(ticket('tamagoyaki')).json()['code'] == 'ingredients_required'
         assert pantry()['stock'] == [{'kind': 'food', 'sku': 'tamagoyaki', 'units': 1}]
+
+
+@pytest.mark.parametrize('sku', workshop.MEALS)
+def test_cookbook_ration_and_consumption(account, postgres, sku):
+    user = login(account)
+    player = str(user['player_id'])
+    headers = {'Authorization': 'Bearer ' + user['access_token']}
+    path = '/v1/me/workshop'
+    with TestClient(create_app(Settings(postgres[1], 'test', oauth=CONFIG), provider=Provider())) as client:
+        def stock():
+            return client.get(path, headers=headers).json()
+
+        def order(**fields):
+            return dict(player_id=player, operation_id=str(uuid4()), revision=stock()['revision'], **fields)
+
+        def send(body):
+            return client.post(path + '/collect', headers=headers, json=body)
+
+        assert send(order(galley='provisions', menu=sku)).is_success
+        # Changing the menu cannot produce a second ration on the same day.
+        assert send(order(galley='provisions', menu='miso')).is_success
+        before = stock()
+        assert {s['sku']: s['units'] for s in before['stock']} == before['galley']['recipes'][sku]
+        meal = send(order(galley=sku)).json()['item_id']
+        assert stock()['galley']['portions'][sku]['id'] == meal
+        eating = order(eat=sku, item=meal)
+        assert send(dict(eating, player_id=str(uuid4()))).json()['code'] == 'identity_changed'
+        assert send(dict(eating, item=str(uuid4()))).json()['code'] == 'portion_unavailable'
+        with ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(send, [eating, eating]))
+        assert all(r.is_success and r.json()['effects'] == workshop.MEALS[sku][2] for r in replies)
+        assert replies[0].json()['item_id'] == replies[1].json()['item_id'] == meal
+        assert send(order(eat=sku, item=meal)).json()['code'] == 'portion_unavailable'
+        after = stock()
+        assert after['stock'] == [] and after['galley']['portions'] == {}
+        assert after['galley']['cooked'] == {sku: 1}

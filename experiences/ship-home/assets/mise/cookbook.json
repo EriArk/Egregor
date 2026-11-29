@@ -1,0 +1,570 @@
+{
+  "recipes": [
+    {
+      "id": "tamagoyaki",
+      "name": "Rolled omelette",
+      "steps": [
+        {
+          "type": "crack",
+          "count": 3,
+          "label": "Crack 3 eggs into the bowl"
+        },
+        {
+          "type": "season",
+          "spice": "salt",
+          "label": "Season with salt",
+          "target": [
+            0.55,
+            0.8
+          ]
+        },
+        {
+          "type": "stir",
+          "tool": "chopsticks",
+          "vessel": "bowl",
+          "turns": 5,
+          "from": "#F7E3A8",
+          "to": "#F2C14E",
+          "label": "Beat the eggs"
+        },
+        {
+          "type": "pour",
+          "liquid": "egg",
+          "vessel": "pan",
+          "target": [
+            0.5,
+            0.72
+          ],
+          "label": "Pour into the pan"
+        },
+        {
+          "type": "fry",
+          "item": "tamago",
+          "sides": 2,
+          "label": "Cook and roll"
+        },
+        {
+          "type": "chop",
+          "ing": "tamago",
+          "cuts": 4,
+          "label": "Slice into 5 pieces"
+        },
+        {
+          "type": "plate",
+          "dish": "tamagoyaki",
+          "label": "Plate and serve"
+        }
+      ],
+      "items": [
+        [
+          "shiso",
+          -64,
+          -18
+        ],
+        [
+          "tamago_slices",
+          6,
+          4
+        ],
+        [
+          "daikon",
+          84,
+          34
+        ]
+      ]
+    },
+    {
+      "id": "fried_rice",
+      "name": "Garlic fried rice",
+      "steps": [
+        {
+          "type": "chop",
+          "ing": "garlic",
+          "cuts": 5,
+          "label": "Slice the garlic"
+        },
+        {
+          "type": "chop",
+          "ing": "scallion",
+          "cuts": 7,
+          "label": "Slice the scallion"
+        },
+        {
+          "type": "fry",
+          "item": "garlic",
+          "sides": 1,
+          "label": "Toast the garlic until golden"
+        },
+        {
+          "type": "stir",
+          "tool": "spatula",
+          "vessel": "pan",
+          "turns": 6,
+          "from": "#F4EEDF",
+          "to": "#E0B36A",
+          "label": "Toss the rice"
+        },
+        {
+          "type": "pour",
+          "liquid": "soy",
+          "vessel": "pan",
+          "target": [
+            0.3,
+            0.48
+          ],
+          "label": "Splash of soy sauce"
+        },
+        {
+          "type": "plate",
+          "dish": "fried_rice",
+          "label": "Plate and serve"
+        }
+      ],
+      "items": [
+        [
+          "rice_mound",
+          0,
+          6
+        ],
+        [
+          "garlic_chips",
+          6,
+          -4
+        ],
+        [
+          "scallion_bits",
+          -4,
+          2
+        ]
+      ]
+    },
+    {
+      "id": "salad",
+      "name": "Garden salad",
+      "steps": [
+        {
+          "type": "chop",
+          "ing": "cucumber",
+          "cuts": 7,
+          "label": "Slice the cucumber"
+        },
+        {
+          "type": "chop",
+          "ing": "tomato",
+          "cuts": 5,
+          "label": "Slice the tomato"
+        },
+        {
+          "type": "chop",
+          "ing": "lettuce",
+          "cuts": 4,
+          "label": "Cut the lettuce"
+        },
+        {
+          "type": "season",
+          "spice": "pepper",
+          "label": "Crack some pepper",
+          "target": [
+            0.4,
+            0.65
+          ]
+        },
+        {
+          "type": "stir",
+          "tool": "tongs",
+          "vessel": "bowl",
+          "turns": 4,
+          "from": "#9DC27A",
+          "to": "#7FA65A",
+          "label": "Toss the salad"
+        },
+        {
+          "type": "plate",
+          "dish": "salad",
+          "label": "Plate and serve"
+        }
+      ],
+      "items": [
+        [
+          "lettuce",
+          0,
+          0
+        ],
+        [
+          "cucumber_slices",
+          -6,
+          -10
+        ],
+        [
+          "tomato_wedges",
+          16,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "ramen",
+      "name": "Shoyu ramen",
+      "steps": [
+        {
+          "type": "boil",
+          "item": "egg",
+          "label": "Soft-boil an egg"
+        },
+        {
+          "type": "boil",
+          "item": "noodles",
+          "label": "Cook the noodles"
+        },
+        {
+          "type": "chop",
+          "ing": "scallion",
+          "cuts": 6,
+          "label": "Slice the scallion"
+        },
+        {
+          "type": "pour",
+          "liquid": "broth",
+          "vessel": "bowl",
+          "target": [
+            0.6,
+            0.8
+          ],
+          "label": "Ladle the broth"
+        },
+        {
+          "type": "plate",
+          "dish": "ramen",
+          "label": "Top and serve"
+        }
+      ],
+      "items": [
+        [
+          "noodles",
+          0,
+          6
+        ],
+        [
+          "egg_half",
+          -30,
+          -10
+        ],
+        [
+          "scallion_bits",
+          30,
+          16
+        ],
+        [
+          "nori",
+          70,
+          -10
+        ]
+      ]
+    },
+    {
+      "id": "pancakes",
+      "name": "Buttermilk pancakes",
+      "steps": [
+        {
+          "type": "crack",
+          "count": 1,
+          "label": "Crack an egg"
+        },
+        {
+          "type": "pour",
+          "liquid": "milk",
+          "vessel": "bowl",
+          "target": [
+            0.55,
+            0.75
+          ],
+          "label": "Pour the milk"
+        },
+        {
+          "type": "stir",
+          "tool": "whisk",
+          "vessel": "bowl",
+          "turns": 6,
+          "from": "#F3E9D2",
+          "to": "#E8C98F",
+          "label": "Whisk the batter"
+        },
+        {
+          "type": "pour",
+          "liquid": "batter",
+          "vessel": "pan",
+          "target": [
+            0.45,
+            0.65
+          ],
+          "label": "Pour batter into the pan"
+        },
+        {
+          "type": "fry",
+          "item": "pancake",
+          "sides": 2,
+          "label": "Cook and flip"
+        },
+        {
+          "type": "plate",
+          "dish": "pancakes",
+          "label": "Stack and serve"
+        }
+      ],
+      "items": [
+        [
+          "pancake_stack",
+          0,
+          4
+        ],
+        [
+          "butter",
+          0,
+          -26
+        ],
+        [
+          "syrup",
+          0,
+          -8
+        ]
+      ]
+    },
+    {
+      "id": "steak",
+      "name": "Seared steak",
+      "steps": [
+        {
+          "type": "season",
+          "spice": "salt",
+          "label": "Salt the steak",
+          "target": [
+            0.6,
+            0.85
+          ]
+        },
+        {
+          "type": "fry",
+          "item": "steak",
+          "sides": 2,
+          "label": "Sear both sides"
+        },
+        {
+          "type": "chop",
+          "ing": "steak",
+          "cuts": 6,
+          "label": "Slice against the grain"
+        },
+        {
+          "type": "plate",
+          "dish": "steak",
+          "label": "Plate and serve"
+        }
+      ],
+      "items": [
+        [
+          "greens",
+          -70,
+          -10
+        ],
+        [
+          "steak_slices",
+          20,
+          6
+        ]
+      ]
+    },
+    {
+      "id": "tomato_soup",
+      "name": "Tomato soup",
+      "steps": [
+        {
+          "type": "chop",
+          "ing": "onion",
+          "cuts": 6,
+          "label": "Slice the onion"
+        },
+        {
+          "type": "chop",
+          "ing": "tomato",
+          "cuts": 5,
+          "label": "Slice the tomatoes"
+        },
+        {
+          "type": "fry",
+          "item": "onion",
+          "sides": 1,
+          "label": "Soften the onion"
+        },
+        {
+          "type": "pour",
+          "liquid": "stock",
+          "vessel": "pot",
+          "target": [
+            0.55,
+            0.78
+          ],
+          "label": "Pour in the stock"
+        },
+        {
+          "type": "boil",
+          "item": "soup",
+          "label": "Simmer the soup"
+        },
+        {
+          "type": "plate",
+          "dish": "tomato_soup",
+          "label": "Ladle and serve"
+        }
+      ],
+      "items": [
+        [
+          "cream",
+          0,
+          0
+        ],
+        [
+          "basil",
+          30,
+          -14
+        ]
+      ]
+    },
+    {
+      "id": "miso",
+      "name": "Miso soup",
+      "steps": [
+        {
+          "type": "chop",
+          "ing": "tofu",
+          "cuts": 5,
+          "label": "Cube the tofu"
+        },
+        {
+          "type": "chop",
+          "ing": "scallion",
+          "cuts": 6,
+          "label": "Slice the scallion"
+        },
+        {
+          "type": "pour",
+          "liquid": "dashi",
+          "vessel": "pot",
+          "target": [
+            0.5,
+            0.75
+          ],
+          "label": "Pour the dashi"
+        },
+        {
+          "type": "stir",
+          "tool": "ladle",
+          "vessel": "pot",
+          "turns": 4,
+          "from": "#E9DDBF",
+          "to": "#C9A46A",
+          "label": "Stir in the miso"
+        },
+        {
+          "type": "plate",
+          "dish": "miso",
+          "label": "Ladle and serve"
+        }
+      ],
+      "items": [
+        [
+          "tofu_cubes",
+          -6,
+          0
+        ],
+        [
+          "wakame",
+          30,
+          10
+        ],
+        [
+          "scallion_bits",
+          -20,
+          -8
+        ]
+      ]
+    }
+  ],
+  "tiles": {
+    "tamagoyaki": 0,
+    "vessel/tamagoyaki": 1,
+    "garnish/shiso": 2,
+    "garnish/tamago_slices": 3,
+    "garnish/daikon": 4,
+    "spice/salt": 5,
+    "tool/chopsticks": 6,
+    "pour/egg": 7,
+    "fry/tamago/0": 8,
+    "fry/tamago/1": 9,
+    "fry/tamago/2": 10,
+    "cut/tamago": 11,
+    "fried_rice": 12,
+    "vessel/fried_rice": 13,
+    "garnish/rice_mound": 14,
+    "garnish/garlic_chips": 15,
+    "garnish/scallion_bits": 16,
+    "cut/garlic": 17,
+    "cut/scallion": 18,
+    "fry/garlic/0": 19,
+    "fry/garlic/1": 20,
+    "fry/garlic/2": 21,
+    "tool/spatula": 22,
+    "pour/soy": 23,
+    "salad": 24,
+    "vessel/salad": 25,
+    "garnish/lettuce": 26,
+    "garnish/cucumber_slices": 27,
+    "garnish/tomato_wedges": 28,
+    "cut/cucumber": 29,
+    "cut/tomato": 30,
+    "cut/lettuce": 31,
+    "spice/pepper": 32,
+    "tool/tongs": 33,
+    "ramen": 34,
+    "vessel/ramen": 35,
+    "garnish/noodles": 36,
+    "garnish/egg_half": 37,
+    "garnish/nori": 38,
+    "pour/broth": 39,
+    "pancakes": 40,
+    "vessel/pancakes": 41,
+    "garnish/pancake_stack": 42,
+    "garnish/butter": 43,
+    "garnish/syrup": 44,
+    "pour/milk": 45,
+    "tool/whisk": 46,
+    "pour/batter": 47,
+    "fry/pancake/0": 48,
+    "fry/pancake/1": 49,
+    "fry/pancake/2": 50,
+    "steak": 51,
+    "vessel/steak": 52,
+    "garnish/greens": 53,
+    "garnish/steak_slices": 54,
+    "fry/steak/0": 55,
+    "fry/steak/1": 56,
+    "fry/steak/2": 57,
+    "cut/steak": 58,
+    "tomato_soup": 59,
+    "vessel/tomato_soup": 60,
+    "garnish/cream": 61,
+    "garnish/basil": 62,
+    "cut/onion": 63,
+    "fry/onion/0": 64,
+    "fry/onion/1": 65,
+    "fry/onion/2": 66,
+    "pour/stock": 67,
+    "miso": 68,
+    "vessel/miso": 69,
+    "garnish/tofu_cubes": 70,
+    "garnish/wakame": 71,
+    "cut/tofu": 72,
+    "pour/dashi": 73,
+    "tool/ladle": 74,
+    "pot": 75
+  }
+}

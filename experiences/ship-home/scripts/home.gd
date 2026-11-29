@@ -147,9 +147,10 @@ func _ready() -> void:
  fitting.workshop=avatar_client
  avatar_client.workshop_changed.connect(fitting.inventory_changed)
  computer.workshop=avatar_client;computer.ship=self
- galley.workshop=avatar_client
+ galley.ship=self;galley.workshop=avatar_client
+ avatar_client.apply_meal=_apply_meal
  avatar_client.galley_served.connect(galley._confirmed)
- avatar_client.workshop_changed.connect(galley.queue_redraw)
+ avatar_client.workshop_changed.connect(galley.sync_inventory)
  fabricator.workshop=avatar_client;dye.workshop=avatar_client;dye.fitting=fitting
  avatar_client.sample_stored.connect(func(owner:String,plant:String,day:int):
   if owner==profile:
@@ -200,11 +201,11 @@ func _set_ship_view(at_dock:bool) -> void:
 func _inputs() -> void:
  for action in ["pilot_pitch_up","pilot_pitch_down","pilot_yaw_left","pilot_yaw_right","pilot_brake","roll_left","roll_right","throttle_down","throttle_up","pilot_thrust","pilot_fire","walk_left","walk_right","walk_forward","walk_back","look_left","look_right","look_up","look_down","fly_up","fly_down","fly_left","fly_right","walk_run","decorate","confirm_place","cancel_ship","next_item","previous_item","rotate_left","rotate_right","pick_item","undo_place","interact","pause_ship","quick_ship","remove_piece"]:
   if not InputMap.has_action(action):InputMap.add_action(action,0.18)
- var keys={"suit_jump":KEY_SPACE,"suit_crouch":KEY_CTRL,"suit_jet":KEY_J,"suit_ward":KEY_V,"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":KEY_F,"pause_ship":KEY_P}
+ var keys={"field_rations":KEY_I,"suit_jump":KEY_SPACE,"suit_crouch":KEY_CTRL,"suit_jet":KEY_J,"suit_ward":KEY_V,"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":KEY_F,"pause_ship":KEY_P}
  for action in keys:
   if not InputMap.has_action(action):InputMap.add_action(action)
   var key=InputEventKey.new();key.physical_keycode=keys[action];InputMap.action_add_event(action,key)
- var pads={"suit_jump":JOY_BUTTON_RIGHT_SHOULDER,"suit_crouch":JOY_BUTTON_LEFT_SHOULDER,"suit_jet":JOY_BUTTON_X,"suit_ward":JOY_BUTTON_DPAD_UP,"undo_place":JOY_BUTTON_BACK,"remove_piece":JOY_BUTTON_RIGHT_STICK,"quick_ship":JOY_BUTTON_BACK,"pilot_brake":JOY_BUTTON_RIGHT_SHOULDER,"decorate":JOY_BUTTON_Y,"confirm_place":JOY_BUTTON_B,"cancel_ship":JOY_BUTTON_A,"next_item":JOY_BUTTON_RIGHT_SHOULDER,"previous_item":JOY_BUTTON_LEFT_SHOULDER,"rotate_left":JOY_BUTTON_DPAD_LEFT,"rotate_right":JOY_BUTTON_DPAD_RIGHT,"pick_item":JOY_BUTTON_X,"interact":JOY_BUTTON_B,"pause_ship":JOY_BUTTON_START,"walk_run":JOY_BUTTON_LEFT_STICK}
+ var pads={"field_rations":JOY_BUTTON_DPAD_DOWN,"suit_jump":JOY_BUTTON_RIGHT_SHOULDER,"suit_crouch":JOY_BUTTON_LEFT_SHOULDER,"suit_jet":JOY_BUTTON_X,"suit_ward":JOY_BUTTON_DPAD_UP,"undo_place":JOY_BUTTON_BACK,"remove_piece":JOY_BUTTON_RIGHT_STICK,"quick_ship":JOY_BUTTON_BACK,"pilot_brake":JOY_BUTTON_RIGHT_SHOULDER,"decorate":JOY_BUTTON_Y,"confirm_place":JOY_BUTTON_B,"cancel_ship":JOY_BUTTON_A,"next_item":JOY_BUTTON_RIGHT_SHOULDER,"previous_item":JOY_BUTTON_LEFT_SHOULDER,"rotate_left":JOY_BUTTON_DPAD_LEFT,"rotate_right":JOY_BUTTON_DPAD_RIGHT,"pick_item":JOY_BUTTON_X,"interact":JOY_BUTTON_B,"pause_ship":JOY_BUTTON_START,"walk_run":JOY_BUTTON_LEFT_STICK}
  for action in pads:
   var button=InputEventJoypadButton.new();button.device=-1;button.button_index=pads[action];InputMap.action_add_event(action,button)
  var axes={"pilot_left":[JOY_AXIS_LEFT_X,-1],"pilot_right":[JOY_AXIS_LEFT_X,1],"pilot_up":[JOY_AXIS_LEFT_Y,-1],"pilot_down":[JOY_AXIS_LEFT_Y,1],"pilot_thrust":[JOY_AXIS_TRIGGER_LEFT,1],"pilot_fire":[JOY_AXIS_TRIGGER_RIGHT,1],"walk_left":[JOY_AXIS_LEFT_X,-1],"walk_right":[JOY_AXIS_LEFT_X,1],"walk_forward":[JOY_AXIS_LEFT_Y,-1],"walk_back":[JOY_AXIS_LEFT_Y,1],"look_left":[JOY_AXIS_RIGHT_X,-1],"look_right":[JOY_AXIS_RIGHT_X,1],"look_up":[JOY_AXIS_RIGHT_Y,-1],"look_down":[JOY_AXIS_RIGHT_Y,1]}
@@ -375,7 +376,7 @@ func _visit(id:String) -> void:
   "tank":goal=studio.aquarium.to_global(Vector3(0,0,0.95))
   "cargo":goal=studio.service.cargo.to_global(Vector3(0,0,1.08))
   "pilot":goal=Walker.PILOT_ORIGIN+Vector3.BACK
-  "computer","workbench","refinery","wardrobe","trophies":goal=STATION_TARGETS[id]
+  "computer","workbench","refinery","wardrobe","trophies","galley":goal=STATION_TARGETS[id]
   _:return
  var floor_y:float=Art.LOWER_Y if id=="cargo" else 0.0
  goal.y=floor_y+0.08
@@ -420,6 +421,27 @@ func _pause(value:bool) -> void:
   if is_instance_valid(saved_focus) and saved_focus.is_visible_in_tree():saved_focus.grab_focus()
   saved_focus=null
 
+func _open_galley(field:bool) -> void:
+ walker.walking=false;walker.attend(null);galley.open(field)
+ get_viewport().disable_3d=true
+
+func _apply_meal(order:Dictionary,reply:Dictionary) -> bool:
+ if profile=="" or order.get("pilot")!=profile or avatar_client.profile_id!=profile or not store.writable:return false
+ if store.last_meal==order.args.operation_id:return true
+ var effects:Variant=reply.get("effects")
+ if not effects is Dictionary or effects.is_empty():return false
+ for pool in effects:
+  if pool not in ["health","energy","mana","shield"] or not Store.finite_number(effects[pool]) or effects[pool]<=0:return false
+ var before:=walker.suit_state()
+ var previous:String=store.last_meal
+ for pool in effects:walker.vitals.restore(pool,effects[pool])
+ store.last_meal=order.args.operation_id
+ if store.save(rows):return true
+ store.last_meal=previous;store.suit=before
+ for pool in before:walker.vitals.set(pool,before[pool])
+ walker.vitals.changed.emit()
+ return false
+
 func _close_fabricator() -> void:
  if computer.return_to_computer and not profile.is_empty() and computer.memory_owner==profile:
   computer.reopen_workstation()
@@ -457,6 +479,8 @@ func _input(event:InputEvent) -> void:
   else:return
   get_viewport().set_input_as_handled();return
  if not walker.seated:
+  if event.is_action_pressed("field_rations") and not transit_locked and walker.can_explore() and walker.is_on_floor():
+   _open_galley(true);get_viewport().set_input_as_handled();return
   if event.is_action_pressed("quick_ship") and _on_deck():
    if not (event is InputEventJoypadButton and Input.is_joy_button_pressed(event.device,JOY_BUTTON_LEFT_SHOULDER)):_open_quick()
    get_viewport().set_input_as_handled()
@@ -1033,9 +1057,7 @@ func _interact() -> void:
    else:computer.open()
    status.hide();prompts.actions(computer.action_hints());get_viewport().disable_3d=true
    Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-  "galley":
-   walker.walking=false;walker.attend(null);galley.open()
-   get_viewport().disable_3d=true
+  "galley":_open_galley(false)
   "workbench","refinery":
    if station=="workbench":studio.scan=2.4
    walker.walking=false;walker.attend(null);fabricator.open(station=="refinery")

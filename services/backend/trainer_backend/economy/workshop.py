@@ -46,11 +46,24 @@ BAZAAR_GOODS = {
 UPGRADES = {'economiser': 'Cruise economiser', 'capacitor': 'Boost capacitor'}
 
 
+# Initial Ship Home balance. Each dish is one transferable inventory instance.
+MEALS = {
+    'tamagoyaki': ('Rolled omelette', {'egg': 3, 'salt': 1}, {'energy': 30}),
+    'fried_rice': ('Garlic fried rice', dict(rice=1, garlic=1, scallion=1, soy=1), {'energy': 35}),
+    'salad': ('Garden salad', dict(cucumber=1, tomato=1, lettuce=1, pepper=1), {'health': 25}),
+    'ramen': ('Shoyu ramen', dict(noodles=1, egg=1, broth=1, scallion=1), {'health': 15, 'energy': 20}),
+    'pancakes': ('Buttermilk pancakes', dict(egg=1, milk=1, flour=1), {'energy': 30, 'mana': 5}),
+    'steak': ('Seared steak', dict(steak=1, salt=1), {'health': 35}),
+    'tomato_soup': ('Tomato soup', dict(onion=1, tomato=2, stock=1), {'health': 15, 'mana': 10}),
+    'miso': ('Miso soup', dict(tofu=1, scallion=1, dashi=1, miso=1), {'mana': 20}),
+}
+
+
 def item_title(kind, sku):
     if kind == 'ingredient':
-        return {'egg': 'Eggs', 'salt': 'Sea salt'}[sku]
+        return {'egg': 'Eggs', 'salt': 'Sea salt', 'miso': 'Miso paste'}.get(sku, sku.capitalize())
     if kind == 'food':
-        return 'Rolled omelette'
+        return MEALS[sku][0]
     if kind == 'upgrade':
         return UPGRADES[sku]
     if kind == 'blueprint' and sku == 'empty':
@@ -78,6 +91,10 @@ def write(conn, player, kind, payload, item=None):
         facts.append({'label': 'Use', 'value': 'Reusable · cartridge shell' if sku == 'empty' else 'Reusable · 4 printable parts'})
     if kind in ('material', 'ingredient'):
         facts.append({'label': 'Units', 'value': str(payload['units'])})
+    if kind == 'food':
+        effects = payload.get('effects', MEALS[sku][2])
+        labels = {'health': 'HP', 'energy': 'energy', 'mana': 'mana'}
+        facts.append({'label': 'Ship suit', 'value': ' · '.join(f'+{n} {labels[pool]}' for pool, n in effects.items())})
     if kind == 'pigment':
         facts.append({'label': 'Finish', 'value': COLORS[sku][2].title()})
         facts.append({'label': 'Use', 'value': 'Load in the fitting station · one colour channel per cartridge'})
@@ -151,7 +168,17 @@ def snapshot(conn, player):
     wallet = conn.execute('SELECT balance FROM trainer_backend.progression_accounts WHERE player_id=%s', (player,)).fetchone()
     fitted = conn.execute("""SELECT payload->>'sku' sku FROM trainer_backend.loot_items WHERE player_id=%s
         AND adapter_id='octofox.workshop' AND kind='upgrade' AND state='consumed' AND payload->>'installed'='true'""", (player,)).fetchall()
-    return {'galley': {'can_claim': not ration_claimed(conn, player), 'recipe': 'tamagoyaki'},
+    portions = conn.execute("SELECT DISTINCT ON (payload->>'sku') payload->>'sku' sku,id,payload "
+                            + STOCK + " AND kind='food' ORDER BY payload->>'sku',sequence", (player,)).fetchall()
+    cooked = conn.execute("""SELECT i.payload->>'sku' sku,count(*) portions FROM trainer_backend.operation_receipts r
+        JOIN trainer_backend.loot_items i ON i.id=r.resource_id
+        WHERE r.actor_id=%s AND r.operation_kind='inventory.serve' AND r.state='completed' GROUP BY 1""", (player,))
+    galley = {'cooked': {r['sku']: r['portions'] for r in cooked}, 'can_claim': not ration_claimed(conn, player), 'recipe': 'tamagoyaki',
+              'recipes': {sku: ingredients for sku, (_, ingredients, _) in MEALS.items()},
+              'effects': {sku: effects for sku, (_, _, effects) in MEALS.items()},
+              'portions': {p['sku']: {'id': p['id'], 'effects': p['payload'].get('effects', MEALS[p['sku']][2])}
+                           for p in portions}}
+    return {'galley': galley,
             'supplies': {key: {'kind': kind, 'sku': sku, 'price': price, 'title': item_title(kind, sku)}
                          for key, (kind, sku, price) in SUPPLIES.items()},
             'sparks': wallet['balance'] if wallet else 0, 'installed': sorted(row['sku'] for row in fitted),
@@ -180,14 +207,14 @@ def ration_claimed(conn, player):
                         (str(ration_key(conn, player)), player)).fetchone() is not None
 
 
-def provision_galley(conn, player):
-    eggs = write(conn, player, 'ingredient', {'sku': 'egg', 'units': 3, 'source': 'Ship provisions'})
-    write(conn, player, 'ingredient', {'sku': 'salt', 'units': 1, 'source': 'Ship provisions'})
-    return eggs
+def provision_galley(conn, player, recipe):
+    items = [write(conn, player, 'ingredient', {'sku': sku, 'units': units, 'source': 'Ship provisions'})
+             for sku, units in MEALS[recipe][1].items()]
+    return items[0]
 
 
-def serve_omelette(conn, player):
-    for sku, required in [('egg', 3), ('salt', 1)]:
+def prepare_meal(conn, player, recipe):
+    for sku, required in MEALS[recipe][1].items():
         while required:
             lot = stored(conn, player, 'ingredient', sku)
             if not lot:
@@ -198,7 +225,15 @@ def serve_omelette(conn, player):
             required -= used
     # The ship grades technique locally. Only the recipe and owned ingredients
     # determine the transferable item, irrespective of a client's score.
-    return write(conn, player, 'food', {'sku': 'tamagoyaki', 'source': 'Ship galley'})
+    return write(conn, player, 'food', {'sku': recipe, 'source': 'Ship galley', 'effects': MEALS[recipe][2]})
+
+
+def eat(conn, player, sku, item):
+    portion = conn.execute('SELECT payload ' + STOCK + " AND id=%s AND kind='food' AND payload->>'sku'=%s FOR UPDATE",
+                           (player, item, sku)).fetchone()
+    if not portion:
+        raise AuthError('portion_unavailable', 409)
+    return write(conn, player, 'food', {**portion['payload'], 'units': 0}, item)
 
 
 def purchase(conn, player, offer, price, *, bazaar=False):
