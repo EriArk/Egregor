@@ -24,6 +24,7 @@ var fabricator=preload("res://scripts/fabricator.gd").new()
 var fitting=preload("res://scripts/fitting_station.gd").new()
 var survey=preload("res://scripts/orchard_survey.gd").new()
 var mine=preload("res://scripts/ore_outcrop.gd").new()
+var kit=preload("res://scripts/field_kit.gd").new()
 var hare=preload("res://scripts/orchard_hare.gd").new()
 var garden=preload("res://scripts/botanical_garden.gd").new()
 var fish_retry:=Timer.new()
@@ -104,7 +105,9 @@ func _ready() -> void:
  Engine.max_fps=60
  _inputs()
  Input.joy_connection_changed.connect(func(_id:int, connected:bool):
-  if not connected and is_instance_valid(walker) and walker.seated:_reset_helm_input())
+  if not connected and is_instance_valid(walker):
+   kit.cancel_use();kit.trigger_latched=false;walker.field_sprinting=false
+   if walker.seated:_reset_helm_input())
  cabin.name="Cabin";add_child(cabin)
  for camera:Camera3D in get_tree().root.find_children("*","Camera3D",true,false):
   if camera.get_world_3d()==get_world_3d():Exterior.configure_camera(camera,false)
@@ -215,18 +218,20 @@ func _set_ship_view(at_dock:bool) -> void:
 func _inputs() -> void:
  for action in ["pilot_pitch_up","pilot_pitch_down","pilot_yaw_left","pilot_yaw_right","pilot_brake","roll_left","roll_right","throttle_down","throttle_up","pilot_thrust","pilot_fire","walk_left","walk_right","walk_forward","walk_back","look_left","look_right","look_up","look_down","fly_up","fly_down","fly_left","fly_right","walk_run","decorate","confirm_place","cancel_ship","next_item","previous_item","rotate_left","rotate_right","pick_item","undo_place","interact","pause_ship","quick_ship","remove_piece"]:
   if not InputMap.has_action(action):InputMap.add_action(action,0.18)
- var keys={"field_rations":KEY_I,"suit_jump":KEY_SPACE,"suit_crouch":KEY_CTRL,"suit_jet":KEY_J,"suit_ward":KEY_V,"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":KEY_F,"pause_ship":KEY_P}
+ var keys={"field_interact":KEY_F,"field_swap":KEY_Z,"field_jump":KEY_SPACE,"field_crouch":KEY_CTRL,"field_jet":KEY_J,"field_prev":KEY_Q,"field_next":KEY_E,"field_use":KEY_G,"field_rations":KEY_I,"suit_jump":KEY_SPACE,"suit_crouch":KEY_CTRL,"suit_jet":KEY_J,"suit_ward":KEY_V,"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":KEY_F,"pause_ship":KEY_P}
  for action in keys:
   if not InputMap.has_action(action):InputMap.add_action(action)
   var key=InputEventKey.new();key.physical_keycode=keys[action];InputMap.action_add_event(action,key)
- var pads={"field_rations":JOY_BUTTON_DPAD_DOWN,"suit_jump":JOY_BUTTON_RIGHT_SHOULDER,"suit_crouch":JOY_BUTTON_LEFT_SHOULDER,"suit_jet":JOY_BUTTON_X,"suit_ward":JOY_BUTTON_DPAD_UP,"undo_place":JOY_BUTTON_BACK,"remove_piece":JOY_BUTTON_RIGHT_STICK,"quick_ship":JOY_BUTTON_BACK,"pilot_brake":JOY_BUTTON_RIGHT_SHOULDER,"decorate":JOY_BUTTON_Y,"confirm_place":JOY_BUTTON_B,"cancel_ship":JOY_BUTTON_A,"next_item":JOY_BUTTON_RIGHT_SHOULDER,"previous_item":JOY_BUTTON_LEFT_SHOULDER,"rotate_left":JOY_BUTTON_DPAD_LEFT,"rotate_right":JOY_BUTTON_DPAD_RIGHT,"pick_item":JOY_BUTTON_X,"interact":JOY_BUTTON_B,"pause_ship":JOY_BUTTON_START,"walk_run":JOY_BUTTON_LEFT_STICK}
+ var pads={"field_interact":JOY_BUTTON_X,"field_swap":JOY_BUTTON_Y,"field_jump":JOY_BUTTON_A,"field_crouch":JOY_BUTTON_B,"field_jet":JOY_BUTTON_RIGHT_SHOULDER,"field_prev":JOY_BUTTON_DPAD_LEFT,"field_next":JOY_BUTTON_DPAD_RIGHT,"field_rations":JOY_BUTTON_DPAD_DOWN,"suit_jump":JOY_BUTTON_RIGHT_SHOULDER,"suit_crouch":JOY_BUTTON_LEFT_SHOULDER,"suit_jet":JOY_BUTTON_X,"suit_ward":JOY_BUTTON_DPAD_UP,"undo_place":JOY_BUTTON_BACK,"remove_piece":JOY_BUTTON_RIGHT_STICK,"quick_ship":JOY_BUTTON_BACK,"pilot_brake":JOY_BUTTON_RIGHT_SHOULDER,"decorate":JOY_BUTTON_Y,"confirm_place":JOY_BUTTON_B,"cancel_ship":JOY_BUTTON_A,"next_item":JOY_BUTTON_RIGHT_SHOULDER,"previous_item":JOY_BUTTON_LEFT_SHOULDER,"rotate_left":JOY_BUTTON_DPAD_LEFT,"rotate_right":JOY_BUTTON_DPAD_RIGHT,"pick_item":JOY_BUTTON_X,"interact":JOY_BUTTON_B,"pause_ship":JOY_BUTTON_START,"walk_run":JOY_BUTTON_LEFT_STICK}
  for action in pads:
   var button=InputEventJoypadButton.new();button.device=-1;button.button_index=pads[action];InputMap.action_add_event(action,button)
- var axes={"pilot_left":[JOY_AXIS_LEFT_X,-1],"pilot_right":[JOY_AXIS_LEFT_X,1],"pilot_up":[JOY_AXIS_LEFT_Y,-1],"pilot_down":[JOY_AXIS_LEFT_Y,1],"pilot_thrust":[JOY_AXIS_TRIGGER_LEFT,1],"pilot_fire":[JOY_AXIS_TRIGGER_RIGHT,1],"walk_left":[JOY_AXIS_LEFT_X,-1],"walk_right":[JOY_AXIS_LEFT_X,1],"walk_forward":[JOY_AXIS_LEFT_Y,-1],"walk_back":[JOY_AXIS_LEFT_Y,1],"look_left":[JOY_AXIS_RIGHT_X,-1],"look_right":[JOY_AXIS_RIGHT_X,1],"look_up":[JOY_AXIS_RIGHT_Y,-1],"look_down":[JOY_AXIS_RIGHT_Y,1]}
+ var axes={"field_aim":[JOY_AXIS_TRIGGER_LEFT,1],"field_use":[JOY_AXIS_TRIGGER_RIGHT,1],"pilot_left":[JOY_AXIS_LEFT_X,-1],"pilot_right":[JOY_AXIS_LEFT_X,1],"pilot_up":[JOY_AXIS_LEFT_Y,-1],"pilot_down":[JOY_AXIS_LEFT_Y,1],"pilot_thrust":[JOY_AXIS_TRIGGER_LEFT,1],"pilot_fire":[JOY_AXIS_TRIGGER_RIGHT,1],"walk_left":[JOY_AXIS_LEFT_X,-1],"walk_right":[JOY_AXIS_LEFT_X,1],"walk_forward":[JOY_AXIS_LEFT_Y,-1],"walk_back":[JOY_AXIS_LEFT_Y,1],"look_left":[JOY_AXIS_RIGHT_X,-1],"look_right":[JOY_AXIS_RIGHT_X,1],"look_up":[JOY_AXIS_RIGHT_Y,-1],"look_down":[JOY_AXIS_RIGHT_Y,1]}
  for action in axes:
   if not InputMap.has_action(action):InputMap.add_action(action,0.18)
   var axis=InputEventJoypadMotion.new();axis.device=-1;axis.axis=axes[action][0];axis.axis_value=axes[action][1];InputMap.action_add_event(action,axis)
 
+ var mouse:=InputEventMouseButton.new();mouse.button_index=MOUSE_BUTTON_LEFT;InputMap.action_add_event("field_use",mouse)
+ var aim_mouse:=InputEventMouseButton.new();aim_mouse.button_index=MOUSE_BUTTON_RIGHT;InputMap.action_add_event("field_aim",aim_mouse)
  for action in ["fish_reel","fish_hook"]:
   var reeling:bool=action=="fish_reel"
   if InputMap.has_action(action):continue
@@ -359,7 +364,7 @@ func _ui() -> void:
  station_key.add_theme_stylebox_override("normal",prompts.skin(Color("#193035dd"),8,12,5))
  station_key.pressed.connect(_open_quick)
  layer.add_child(quick);quick.chosen.connect(_visit);quick.dismissed.connect(_close_quick)
- survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);hare.configure(self);fabricator.ship=self
+ survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);hare.configure(self);kit.configure(self,layer);fabricator.ship=self
  prompts.used.connect(func(id:String):
   if id=="stand" and is_instance_valid(leisure):_end_leisure();return
   if not paused and not riding and not editing and not fitting.active and not fabricator.visible and not computer.visible and not walker.seated and id==_station():_interact())
@@ -436,6 +441,7 @@ func _pause(value:bool) -> void:
  if paused==value:return
  paused=value
  if value:
+  kit.cancel_use()
   saved_mouse=Input.mouse_mode;saved_focus=get_viewport().gui_get_focus_owner()
   stand_timer=-1;modifier=false;instruments.y_down=false
   saved_3d_disabled=get_viewport().disable_3d;get_viewport().disable_3d=false
@@ -510,6 +516,7 @@ func _input(event:InputEvent) -> void:
   else:return
   get_viewport().set_input_as_handled();return
  if not walker.seated:
+  if kit.input_event(event):get_viewport().set_input_as_handled();return
   if event.is_action_pressed("field_rations") and not transit_locked and walker.can_explore() and walker.is_on_floor():
    _open_galley(true);get_viewport().set_input_as_handled();return
   if event.is_action_pressed("quick_ship") and _on_deck():
@@ -636,7 +643,7 @@ func _process(delta:float) -> void:
   fitting.update(delta)
  garden.tick()
  if not paused:
-  mine.tick(delta);hare.tick(delta)
+  mine.tick(delta)
  if garden.active or mine.active:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if fishing.phase!=fishing.Phase.AWAY:
@@ -679,7 +686,8 @@ func _process(delta:float) -> void:
    caption="Plot course to "+flight.Regions.CONTACTS[room.ROUTES[flight.berth]].name
   elif station=="dock_lift":caption="Board ship" if outside else "Exit to "+flight.NAMES[flight.berth]
   elif station=="lift":caption="Go below" if lift_destination_is_below() else "Go upstairs"
-  prompts.show_world(station,caption,walker.camera,target+Vector3.UP*0.44,walker.position+Vector3.UP*1.48)
+  if station=="hare_observe" and kit.slot==1:prompts.clear_world()
+  else:prompts.show_world(station,caption,walker.camera,target+Vector3.UP*0.44,walker.position+Vector3.UP*1.48,"field_interact" if outside else "interact")
  else:prompts.clear_world()
  dot.visible=editing and not paused
  status.text=message if message_time>0 else ""
@@ -905,7 +913,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"hare_tracks":"Inspect tracks","hare_observe":"Observe reedhare","hare_catch":"Catch reedhare","galley":"Cook","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"hare_tracks":"Inspect tracks","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func _station() -> String:
  var p=Vector2(walker.position.x,walker.position.z)
@@ -987,6 +995,7 @@ func _fly_manual(delta:float) -> Vector2:
 
 func _physics_process(delta:float) -> void:
  if paused:return
+ hare.tick(delta);kit.tick(delta)
  if editing and not picture_picker.visible:_aim(delta)
  if stand_timer>=0 and walker.seated:
   stand_timer+=delta
@@ -1038,7 +1047,8 @@ func _physics_process(delta:float) -> void:
   walker.stationary=false;riding=false;ride_platform=null
 
 func _outside(value:bool) -> void:
- outside=value
+ kit.stow()
+ outside=value;walker.field_controls=value;walker.field_sprinting=false
  if flight.station_rooms.has(flight.berth):
   flight.station_rooms[flight.berth].crew_on_duty(value)
   for light in flight.station_rooms[flight.berth].lamps:light.visible=value
@@ -1065,6 +1075,7 @@ func _interact() -> void:
   return
  prompts.clear_world()
  var station:=_station()
+ if outside and station!="" and not station.begins_with("hare_") and station!="fish":kit.stow()
  match station:
   "rest":
    leisure=_rest_place()
@@ -1288,6 +1299,7 @@ func _notification(what:int) -> void:
  elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and not suspended_for_focus:
   # Home and Quick Apps can cover any station or the helm. Freeze that exact
   # activity rather than opening the local Start menu and closing the station.
+  kit.cancel_use()
   suspended_for_focus=true
   if walker.seated:stand_timer=-1;modifier=false;wait_neutral=true
   walker.require_neutral=true

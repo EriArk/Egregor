@@ -105,7 +105,7 @@ func run() -> void:
   await frames(20);await capture("station" if site==0 else "orchard")
   w.yaw=0;w.pitch=-0.18
   await walk_to(home.studio.EXIT_CENTER)
-  press(JOY_BUTTON_B);await frames(59)
+  press(JOY_BUTTON_X);await frames(59)
   check(home.riding and not home.viewing_exterior and sees(w.camera,hull,false) and sees(w.camera,cabin,true),"Cabin restores during ascent")
   await frames(61)
   check(not home.outside and home._station()=="dock_lift" and absf(w.position.y-ShipInterior.LOWER_Y)<0.12,"Reboard service room")

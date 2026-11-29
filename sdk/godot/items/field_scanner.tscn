@@ -1,0 +1,68 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="ink"]
+albedo_color = Color(0.09, 0.15, 0.17, 1)
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="ivory"]
+albedo_color = Color(0.84, 0.86, 0.73, 1)
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="mint"]
+albedo_color = Color(0.16, 0.85, 0.74, 1)
+roughness = 0.55
+emission_enabled = true
+emission = Color(0.16, 0.85, 0.74, 1)
+
+[sub_resource type="BoxMesh" id="GripMesh"]
+material = SubResource("ink")
+size = Vector3(0.045, 0.115, 0.046)
+
+[sub_resource type="BoxMesh" id="HousingMesh"]
+material = SubResource("ivory")
+size = Vector3(0.115, 0.073, 0.13)
+
+[sub_resource type="TorusMesh" id="ReceiverMesh"]
+material = SubResource("ink")
+inner_radius = 0.044
+outer_radius = 0.057
+rings = 20
+ring_segments = 8
+
+[sub_resource type="CylinderMesh" id="EmitterMesh"]
+material = SubResource("mint")
+top_radius = 0.042
+bottom_radius = 0.042
+height = 0.015
+radial_segments = 18
+
+[sub_resource type="BoxMesh" id="DisplayMesh"]
+material = SubResource("mint")
+size = Vector3(0.080, 0.041, 0.009)
+
+[node name="field_scanner" type="Node3D"]
+
+[node name="Grip" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, 0)
+rotation = Vector3(-0.22, 0, 0)
+mesh = SubResource("GripMesh")
+
+[node name="Housing" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.065, -0.036)
+rotation = Vector3(0, 0, 0)
+mesh = SubResource("HousingMesh")
+
+[node name="Receiver" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.072, -0.105)
+rotation = Vector3(1.57, 0, 0)
+mesh = SubResource("ReceiverMesh")
+
+[node name="Emitter" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.072, -0.106)
+rotation = Vector3(1.57, 0, 0)
+mesh = SubResource("EmitterMesh")
+
+[node name="Display" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.077, 0.032)
+rotation = Vector3(0.22, 0, 0)
+mesh = SubResource("DisplayMesh")

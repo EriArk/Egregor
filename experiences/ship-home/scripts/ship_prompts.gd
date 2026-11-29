@@ -17,6 +17,8 @@ func read_family() -> void:
 func button_name(index:int) -> String:
  var faces:Array={"playstation":["×","○","□","△"],"nintendo":["B","A","Y","X"],"generic":["↓","→","←","↑"]}.get(family,["A","B","X","Y"])
  if index>=0 and index<4:return faces[index]
+ if index==JOY_BUTTON_DPAD_LEFT:return "◀"
+ if index==JOY_BUTTON_DPAD_RIGHT:return "▶"
  if index==JOY_BUTTON_RIGHT_STICK:return "R3"
  if index==JOY_BUTTON_BACK:return {"playstation":"Share","xbox":"View","steam":"View"}.get(family,"Select")
  if index==JOY_BUTTON_LEFT_SHOULDER:return {"xbox":"LB","steam":"LB","nintendo":"L"}.get(family,"L1")
@@ -69,6 +71,8 @@ func _input(event:InputEvent) -> void:
 
 func glyph(action:String) -> String:
  match action:
+  "field_aim":return ({"xbox":"LT","steam":"LT","nintendo":"ZL"}.get(family,"L2")) if gamepad else "RMB"
+  "field_use":return ({"xbox":"RT","steam":"RT","nintendo":"ZR"}.get(family,"R2")) if gamepad else "G / LMB"
   "vertical":return "↕"
   "ui_up":return "↑"
   "horizontal":return "↔"
@@ -97,12 +101,12 @@ func badge(label:Label,action:String) -> void:
 func clear_world() -> void:
  station="";pressed_station="";bubble.hide();tail.hide()
 
-func show_world(id:String,caption:String,camera:Camera3D,at:Vector3,character:Vector3) -> void:
+func show_world(id:String,caption:String,camera:Camera3D,at:Vector3,character:Vector3,action:="interact") -> void:
  if id!=station or caption!=bubble.text:
   pressed_station=""
   bubble.text=caption;bubble.reset_size()
  station=id
- if mark.text!=glyph("interact"):badge(mark,"interact")
+ if mark.text!=glyph(action):badge(mark,action)
  var safe:=Rect2(Vector2.ZERO,size).grow(-9)
  var tip:Vector2
  for point in [at,character]:

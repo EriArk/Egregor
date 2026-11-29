@@ -68,7 +68,7 @@ func exit_lifts() -> void:
  await walk_to(home.studio.exit_lift.position);press(JOY_BUTTON_B);await frames(120)
  check(home.outside,"Leave through boarding hatch")
 func board() -> void:
- await walk_to(home.studio.exit_lift.position);press(JOY_BUTTON_B);await frames(120)
+ await walk_to(home.studio.exit_lift.position);press(JOY_BUTTON_X);await frames(120)
  await walk_to(home.studio.lift.position);press(JOY_BUTTON_B);await frames(120)
  check(not home.outside and absf(home.walker.position.y)<0.12,"Board and return upstairs")
 
@@ -114,7 +114,7 @@ func run() -> void:
   cam.position=Vector3(-16.0,4.6,3.7);cam.look_at(Vector3(0,-3.8,16.6));cam.fov=55;cam.make_current()
   home.prompts.hide()
   await shot("biostation");home.prompts.show();cam.free();w.camera.make_current()
- press(JOY_BUTTON_B);check(s.visible and not w.walking,"Read biologist's invitation")
+ press(JOY_BUTTON_X);check(s.visible and not w.walking,"Read biologist's invitation")
  await shot("biologist")
  press(JOY_BUTTON_B);press(JOY_BUTTON_A);check(stock.survey_started and f.avionics.target==1,"Accept and plot orchard")
  var rooms:Node3D=f.station_rooms[f.lab.SITE]
@@ -125,7 +125,7 @@ func run() -> void:
  check(home._station()=="microscope","Reach sample lab through interior partition")
  await room_shot("sample-lab",rooms,Vector3(2.70,1.76,21.41),Vector3(-0.53,1.55,24.96))
  await room_shot("research-hall",rooms,Vector3(-2.12,2.08,13.34),Vector3(1.24,1.41,17.3))
- press(JOY_BUTTON_B);check(s.visible and s.slide==0 and s.lens.visible,"Read glassfin reference slide")
+ press(JOY_BUTTON_X);check(s.visible and s.slide==0 and s.lens.visible,"Read glassfin reference slide")
  press(JOY_BUTTON_B);check(s.slide==1 and s.body.text.contains("Copper loach"),"Change microscope slide")
  await shot("microscopy");press(JOY_BUTTON_A)
  check(not s.lens.visible and w.walking and stock.observations.is_empty(),"Studying a reference preserves survey progress")
@@ -138,7 +138,7 @@ func run() -> void:
  await exit_lifts()
  await walk_to(f.to_global(f.fishing_spots[1]))
  var game=home.fishing
- press(JOY_BUTTON_B);trigger(JOY_AXIS_TRIGGER_RIGHT,1);game.tick(0.14);trigger(JOY_AXIS_TRIGGER_RIGHT,0)
+ press(JOY_BUTTON_X);trigger(JOY_AXIS_TRIGGER_RIGHT,1);game.tick(0.14);trigger(JOY_AXIS_TRIGGER_RIGHT,0)
  for i in 400:
   if game.phase==game.Phase.BITE:break
   game.tick(1.0/60)
@@ -151,7 +151,7 @@ func run() -> void:
  press(JOY_BUTTON_B);press(JOY_BUTTON_A)
  var fish_id:String=stock.fish[0].id
  await board();fly(f.lab.SITE);await exit_lifts();await walk_to(meet)
- press(JOY_BUTTON_B);stock.writable=false;press(JOY_BUTTON_B)
+ press(JOY_BUTTON_X);stock.writable=false;press(JOY_BUTTON_B)
  check(stock.observations.is_empty() and not home.studio.species_plates.glassfin.visible,"Failed save rolls back reward")
  stock.writable=true;press(JOY_BUTTON_B);press(JOY_BUTTON_A)
  check(stock.observations.glassfin.id==fish_id and stock.fish[0].id==fish_id and home.studio.species_plates.glassfin.visible,"Record and plate without consuming specimen")
@@ -174,7 +174,7 @@ func run() -> void:
  check(home.keep_fish(loach)=="" and s.candidate().id==loach.id,"Second species is eligible")
  check(home.move_fish(loach.id,"tank")=="" and s.candidate().id==loach.id,"Aquarium specimen can be documented")
  fly(f.lab.SITE);await exit_lifts();await walk_to(meet)
- press(JOY_BUTTON_B);press(JOY_BUTTON_B);press(JOY_BUTTON_A)
+ press(JOY_BUTTON_X);press(JOY_BUTTON_B);press(JOY_BUTTON_A)
  check(stock.observations.size()==2 and home.studio.species_plates.loach.visible and s.brief().contains("complete"),"Complete two-species survey")
  # The other ports use the same collar and have reachable, enclosed aft rooms.
  for site in [0,2,4]:

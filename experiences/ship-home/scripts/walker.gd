@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name ShipWalker
 extends CharacterBody3D
+var equipment=preload("res://addons/avatar/character_equipment.gd").new()
+var field_controls:=false
+var field_aiming:=false
+var field_sprinting:=false
+var guest_hand:Node3D
 var pivot:Node3D
 var arm:SpringArm3D
 var camera:Camera3D
@@ -62,6 +67,7 @@ const PILOT_ORIGIN=Vector3(0,0.02,-3.40)+ShipInterior.SEAT_RAIL
 const PILOT_EYE=Vector3(0,1.14,0.0)
 
 func _ready() -> void:
+ add_child(equipment)
  collision_layer=4;collision_mask=3;floor_snap_length=0.3
  # The hull, lift and furnishings were built for the ship avatar's capsule.
  motor.standing_height=1.3;motor.crouch_height=0.85;motor.radius=0.25
@@ -104,6 +110,7 @@ func anonymous() -> void:
   guest_arms.append(art.box(visual,Vector3(side*0.29,0.70,0),Vector3(0.13,0.48,0.15),Color("648c85")))
   art.box(visual,Vector3(side*0.07,1.20,0.16),Vector3(0.025,0.025,0.025),Color("273e3b"))
 
+ guest_hand=Node3D.new();guest_arms[0].add_child(guest_hand);guest_hand.position.y=-0.23;guest_hand.rotation.y=PI
  if seated:_seat_pose()
 
 func preview_avatar(descriptor:Dictionary,owner:String,selected:Callable) -> bool:
@@ -154,6 +161,7 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  visual=presenter;visual.rotation.y=facing;add_child(visual)
  visual.scale=Vector3.ONE*(1.15/max(presenter.eye_height,0.5))
  var rigs=presenter.find_children("*","Skeleton3D",true,false)
+ guest_hand=null
  skeleton=rigs[0] if not rigs.is_empty() else null
  motion=load("res://addons/avatar/avatar_locomotion.gd").new();add_child(motion)
  if not motion.bind(presenter):
@@ -311,7 +319,7 @@ func look_pitch(value:float) -> float:
 
 func _unhandled_input(event:InputEvent) -> void:
  if walking and not stationary and event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
-  yaw-=event.relative.x*0.003*look_sensitivity;pitch=look_pitch(pitch-event.relative.y*0.0025*look_sensitivity*look_y_sign)
+  yaw-=event.relative.x*0.003*look_sensitivity*(0.55 if field_aiming else 1.0);pitch=look_pitch(pitch-event.relative.y*0.0025*look_sensitivity*(0.55 if field_aiming else 1.0)*look_y_sign)
 
 func stop_maneuvers() -> void:
  motor.reset()
@@ -359,7 +367,8 @@ func _physics_process(delta:float) -> void:
  if walking and not require_neutral:
   var look=Input.get_vector("look_left","look_right","look_up","look_down",0.20)
   if seated:look=Vector2.ZERO
-  yaw-=look.x*delta*2.2*look_sensitivity;pitch=look_pitch(pitch-look.y*delta*1.7*look_sensitivity*look_y_sign)
+  var sensitivity:float=look_sensitivity*(0.55 if field_aiming else 1.0)
+  yaw-=look.x*delta*2.2*sensitivity;pitch=look_pitch(pitch-look.y*delta*1.7*sensitivity*look_y_sign)
   var v=Input.get_vector("walk_left","walk_right","walk_forward","walk_back",0.18)
   direction=Basis(Vector3.UP,yaw)*Vector3(v.x,0,v.y)
  if seated:
@@ -368,12 +377,14 @@ func _physics_process(delta:float) -> void:
   return
  pivot.rotation=Vector3(pitch,yaw,0)
  var exploring:=can_explore() and not require_neutral
- var jet:=Input.is_action_pressed("suit_jet")
- var crouch:=Input.is_action_pressed("suit_crouch")
- var jump:=Input.is_action_just_pressed("suit_jump")
+ var jump_action:="field_jump" if field_controls else "suit_jump"
+ var crouch_action:="field_crouch" if field_controls else "suit_crouch"
+ var jet:=Input.is_action_pressed("field_jet" if field_controls else "suit_jet")
+ var crouch:=Input.is_action_pressed(crouch_action)
+ var jump:=Input.is_action_just_pressed(jump_action)
  if not exploring:
   wait_for_release=true
- elif wait_for_release and not (jet or crouch or Input.is_action_pressed("suit_jump") or Input.is_action_pressed("suit_ward")):
+ elif wait_for_release and not (jet or crouch or Input.is_action_pressed(jump_action) or Input.is_action_pressed("suit_ward")):
   wait_for_release=false
  var active:=exploring and not wait_for_release and vitals.health>0
  var request:StringName=&""
@@ -383,11 +394,14 @@ func _physics_process(delta:float) -> void:
     request=&"bullet_jump"
     if direction.is_zero_approx():direction=Vector3(sin(visual.rotation.y),0,cos(visual.rotation.y))
    else:suit_notice.emit("Bullet jump needs 18 energy")
-  elif Input.is_action_just_pressed("suit_crouch"):request=&"slide"
+  elif Input.is_action_just_pressed(crouch_action):request=&"slide"
   elif jet and vitals.energy>=THRUST_RATE*delta:request=&"jetpack"
   if Input.is_action_just_pressed("suit_ward"):recharge_shield()
  var impact:float=-velocity.y
- motor.step(delta,direction,Input.is_action_pressed("walk_run"),active and crouch,active and jump and not crouch,
+ if direction.is_zero_approx() or field_aiming or not active:field_sprinting=false
+ var sprint:bool=(field_sprinting or Input.is_action_pressed("walk_run")) and not field_aiming
+ if field_aiming:direction*=0.65
+ motor.step(delta,direction,sprint,active and crouch,active and jump and not crouch,
      walking and (not require_neutral) and vitals.health>0,false,request)
  if motor.started_mobility==&"bullet_jump":
   vitals.try_spend(&"energy",LEAP_COST);energy_delay=1.5
@@ -402,6 +416,19 @@ func _physics_process(delta:float) -> void:
  is_moving=motor.actual_speed>0.1
  if is_moving and is_instance_valid(visual):visual.rotation.y=lerp_angle(visual.rotation.y,atan2(velocity.x,velocity.z),minf(delta*12,1.0))
  _locomotion(delta,motor.actual_speed)
+ if equipment.definition!=null and equipment.definition.action in [&"scan",&"attack"] and exploring:
+  var forward:Vector3=-camera.global_basis.z
+  visual.rotation.y=lerp_angle(visual.rotation.y,atan2(forward.x,forward.z),minf(1,delta*12))
+  if is_instance_valid(skeleton):
+   var bones:Dictionary=pose.bones
+   if bones.has("upper_arm.R") and bones.has("forearm.R") and bones.has("hand.R"):
+    var side:Vector3=camera.global_basis.x
+    var grip:=global_position+Vector3.UP*0.9+side*0.19+forward*0.32
+    pose.reach(bones["upper_arm.R"],bones["forearm.R"],bones["hand.R"],grip,side-Vector3.UP)
+  elif is_instance_valid(guest_hand):
+   guest_arms[0].rotation.x=-1.14
+ elif is_instance_valid(guest_hand):
+  guest_arms[0].rotation.x=0.0
 
 func _locomotion(delta:float,travel:float) -> void:
  if is_instance_valid(motion):

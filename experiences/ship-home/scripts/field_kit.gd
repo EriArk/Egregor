@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Control
+## Island field kit. One SDK hand slot serves free exploration and pier fishing.
+const Scanner=preload("res://addons/avatar/items/field_scanner.tres")
+const Rod=preload("res://addons/avatar/items/fishing_rod.tres")
+const Pulse=preload("res://addons/avatar/items/pulse_sidearm.tres")
+const ITEMS=[null,Scanner,Rod,Pulse]
+const NAMES=["Hands","Scanner","Rod","Pulse"]
+const ICONS=[preload("res://assets/field-kit/hands.svg"),preload("res://assets/field-kit/scanner.svg"),preload("res://assets/field-kit/rod.svg"),preload("res://assets/field-kit/pulse.svg")]
+const IDS=["","ship-field-scanner","ship-field-rod","ship-field-pulse"]
+const SCAN_SECONDS=1.65
+const RANGE=6.0
+var home
+var slot:=0
+var last_device:=1
+var bound_visual:Node3D
+var bar:=HBoxContainer.new()
+var slots:Array[Button]=[]
+var previous:=Button.new()
+var following:=Button.new()
+var readout:=Label.new()
+var locked:=""
+var progress:=0.0
+var held:=false
+var cooldown:=0.0
+var reticle:=false
+var display_progress:=-1
+var trigger_latched:=false
+
+func configure(scene:Node,layer:CanvasLayer) -> void:
+ home=scene;layer.add_child(self);set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+ mouse_filter=MOUSE_FILTER_IGNORE;bar.mouse_filter=MOUSE_FILTER_IGNORE
+ add_child(bar);bar.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
+ bar.grow_horizontal=GROW_DIRECTION_BOTH;bar.grow_vertical=GROW_DIRECTION_BEGIN;bar.offset_bottom=-12
+ bar.add_theme_constant_override("separation",4)
+ bar.add_child(previous);previous.pressed.connect(cycle.bind(-1))
+ for i in ITEMS.size():
+  var button:=Button.new();button.text=NAMES[i];button.icon=ICONS[i];button.toggle_mode=true
+  button.custom_minimum_size=Vector2(98,41);bar.add_child(button);slots.append(button)
+  button.pressed.connect(select_slot.bind(i))
+ bar.add_child(following);following.pressed.connect(cycle.bind(1))
+ for button:Button in bar.get_children():
+  button.focus_mode=FOCUS_NONE
+  button.add_theme_stylebox_override("normal",home.prompts.skin(Color("#142d32e6"),8,9,4))
+  button.add_theme_stylebox_override("pressed",home.prompts.skin(Color("#426e62"),8,9,4))
+  button.add_theme_font_size_override("font_size",18)
+ add_child(readout);readout.mouse_filter=MOUSE_FILTER_IGNORE
+ readout.set_anchors_and_offsets_preset(PRESET_CENTER)
+ readout.offset_left=-180;readout.offset_right=180;readout.offset_top=26;readout.offset_bottom=55
+ readout.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ readout.add_theme_constant_override("outline_size",4);readout.add_theme_font_size_override("font_size",19)
+ home.walker.equipment.used.connect(_used)
+ hide()
+
+func available() -> bool:
+ return home!=null and home.outside and home.flight.mode==home.flight.Mode.BERTH and home.walker.can_explore() and not (home.paused or home.riding or home.transit_locked or home.editing or home.galley.visible or home.survey.visible or home.mine.active or home.garden.active or home.fishing.phase!=home.fishing.Phase.AWAY)
+
+func cancel_use() -> void:
+ held=false;locked="";progress=0
+ if home!=null and slot in [1,3]:
+  home.walker.field_aiming=false;home.walker.camera.fov=68
+
+func stow() -> void:
+ cancel_use()
+ slot=0;last_device=1;bound_visual=null
+ if home!=null:home.walker.camera.h_offset=0.0
+ if home!=null and home.walker.equipment.definition in [Scanner,Pulse,Rod]:home.walker.equipment.unequip()
+ hide()
+
+func cycle(direction:int) -> void:
+ select_slot(posmod(slot+direction,ITEMS.size()))
+
+func select_slot(index:int) -> void:
+ if not available():return
+ cancel_use()
+ var walker:ShipWalker=home.walker
+ var item=ITEMS[index]
+ if item==null:walker.equipment.unequip()
+ elif not walker.equipment.equip(IDS[index],item,walker.skeleton,walker.guest_hand):
+  home.notify("Tool unavailable on this avatar");return
+ walker.camera.h_offset=0.62 if index in [1,3] else 0.0
+ if index in [1,2]:last_device=index
+ slot=index;bound_visual=walker.visual
+ for i in slots.size():slots[i].set_pressed_no_signal(i==slot)
+
+func input_event(event:InputEvent) -> bool:
+ if event.is_action_released("field_use"):
+  trigger_latched=false;held=false
+ if event.is_action_released("field_aim"):home.walker.field_aiming=false
+ if not available():return false
+ if event is InputEventMouseButton and get_viewport().gui_get_hovered_control()!=null:return false
+ if event.is_action("field_aim") and slot in [1,3]:
+  home.walker.field_aiming=event.get_action_strength("field_aim")>0.35
+  return true
+ if event.is_action_pressed("field_interact"):
+  home._interact();return true
+ if event.is_action_pressed("field_swap"):
+  select_slot(last_device if slot==3 else 3);return true
+ if event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_LEFT_STICK:
+  home.walker.field_sprinting=not home.walker.field_sprinting;return true
+ if event.is_action_pressed("field_jump") or event.is_action_pressed("field_crouch"):
+  return true
+ if event.is_action_pressed("field_prev"):cycle(-1);return true
+ if event.is_action_pressed("field_next"):cycle(1);return true
+ if event.is_action_pressed("field_use") and slot!=0:
+  if not trigger_latched:
+   trigger_latched=true;home.walker.equipment.use_item()
+  return true
+ return false
+
+func _used(_id:String,action:StringName) -> void:
+ if not available():return
+ match action:
+  &"scan":held=true
+  &"cast":
+   if home._station()=="fish":home.fishing.open_shore()
+   else:home.notify("Use the rod at a fishing pier")
+  &"attack":
+   if cooldown<=0:fire_pulse()
+
+func fire_pulse() -> void:
+ cooldown=0.34
+ var cam:Camera3D=home.walker.camera
+ var centre:=size/2
+ var origin:=cam.project_ray_origin(centre)
+ var endpoint:=origin+cam.project_ray_normal(centre)*18
+ var hit:=obstruction(origin,endpoint)
+ if not hit.is_empty():endpoint=hit.position
+ var burst:=Node3D.new();home.add_child(burst)
+ var muzzle:Vector3=home.walker.global_position+Vector3.UP*0.95+cam.global_basis.x*0.25
+ home.art.beam(burst,muzzle,endpoint,0.018,Color("#ffc573"),true)
+ var tween:=burst.create_tween();tween.tween_interval(0.085);tween.tween_callback(burst.queue_free)
+ if home.hare.is_visible_in_tree() and home.hare.animal.visible and home.walker.global_position.distance_to(home.hare.animal.global_position)<7:
+  home.hare.startled=2.8
+
+func obstruction(origin:Vector3,end:Vector3) -> Dictionary:
+ var walker:ShipWalker=home.walker
+ var query:=PhysicsRayQueryParameters3D.create(origin,end,walker.collision_mask,[walker.get_rid()])
+ return walker.get_world_3d().direct_space_state.intersect_ray(query)
+
+func aim(key:String,at:Vector3,owner:Node3D) -> String:
+ var walker:ShipWalker=home.walker
+ if walker.global_position.distance_to(at)>RANGE or walker.camera.is_position_behind(at):return ""
+ if walker.camera.unproject_position(at).distance_to(size/2)>size.y*0.085:return ""
+ var hit:=obstruction(walker.camera.global_position,at)
+ if not hit.is_empty() and not owner.is_ancestor_of(hit.collider) and at.distance_to(hit.position)>0.18:return ""
+ return key
+
+func scan_target() -> String:
+ var hare=home.hare
+ if hare.is_visible_in_tree() and hare.animal.visible and hare.startled<=0:
+  var result:=aim(hare.SKU,hare.target(),hare)
+  if result!="":return result
+ var garden=home.garden
+ if garden.is_visible_in_tree():
+  var result:=aim(garden.PLANTS[garden.plant],garden.global_position+Vector3.UP*0.55,garden)
+  if result!="":return result
+ var mine=home.mine
+ if mine.is_visible_in_tree():return aim(mine.ORES[mine.index],mine.global_position+Vector3.UP*0.6,mine)
+ return ""
+
+func known(key:String) -> bool:
+ if key==home.hare.SKU:return home.store.hare_note!=""
+ return home.store.field_scans.has(key)
+
+func record(key:String) -> void:
+ var stock:ShipLayoutStore=home.store
+ if key==home.hare.SKU:stock.hare_note="seen"
+ else:
+  var contact:int=home.flight.Regions.BERTH_CONTACT[home.flight.berth]
+  stock.field_scans[key]=home.flight.Regions.CONTACTS[contact].sector
+ if not stock.save(home.rows):
+  if key==home.hare.SKU:stock.hare_note=""
+  else:stock.field_scans.erase(key)
+  home.notify(stock.error);return
+ home.notify(key.capitalize()+" scanned · Field atlas")
+
+func tick(delta:float) -> void:
+ cooldown=maxf(0,cooldown-delta)
+ visible=available()
+ if not visible:
+  cancel_use();return
+ if not is_instance_valid(bound_visual) or bound_visual!=home.walker.visual or ITEMS[slot]!=home.walker.equipment.definition:select_slot(slot)
+ previous.text="◀" if home.prompts.gamepad else "Q";following.text="▶" if home.prompts.gamepad else "E"
+ home.walker.camera.fov=lerpf(home.walker.camera.fov,49.0 if home.walker.field_aiming else 68.0,1-exp(-14.0*delta))
+ var key:=scan_target() if slot==1 else ""
+ if key!=locked:locked=key;progress=0
+ if held and key!="" and not known(key):
+  progress+=delta
+  if progress>=SCAN_SECONDS:
+   record(key);progress=0;held=false
+ else:progress=0
+ var use:String=home.prompts.glyph("field_use")
+ match slot:
+  1:
+   if key=="":readout.text="Aim at a specimen"
+   elif known(key):readout.text=key.capitalize()+" · Recorded"
+   elif held:readout.text="Scanning   %d%%"%roundi(100*progress/SCAN_SECONDS)
+   else:readout.text="Unidentified   ·   Hold "+use
+  2:readout.text=use+"   Fish" if home._station()=="fish" else ""
+  3:readout.text=use+"   Fire" if home.walker.field_aiming else home.prompts.glyph("field_aim")+"   Aim     "+use+"   Fire"
+  _:readout.text=""
+ var next_reticle:=slot in [1,3]
+ var percent:=roundi(100*progress/SCAN_SECONDS)
+ if next_reticle!=reticle or percent!=display_progress:
+  reticle=next_reticle;display_progress=percent;queue_redraw()
+
+func _draw() -> void:
+ if not reticle:return
+ var c:=size/2
+ draw_arc(c,12,0,TAU,36,Color("#12282edd"),4,true)
+ draw_arc(c,12,0,TAU,36,Color("#d4e4d7"),1.4,true)
+ if display_progress>0:draw_arc(c,16,-PI/2,-PI/2+TAU*display_progress/100,48,Color("#75edce"),3,true)

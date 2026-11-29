@@ -48,7 +48,7 @@ func run() -> void:
   await exit_lifts();await walk_to(room.to_global(Vector3(0,0,14.38)))
   await walk_to(room.to_global(Vector3(-1.25,0,14.77)))
   check(home._station()=="port_crew","Reach "+room.STAFF[site].name)
-  press(JOY_BUTTON_B);check(a.target==id and home.message.contains("marked"),"Navigator receives local transponder")
+  press(JOY_BUTTON_X);check(a.target==id and home.message.contains("marked"),"Navigator receives local transponder")
   if site==8:
    home.message_time=0;home.status.hide()
    await room_shot("factor-orin",room,Vector3(-0.47,1.65,13.48),room.STAFF_POST+Vector3.UP*0.96)

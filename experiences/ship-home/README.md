@@ -33,11 +33,13 @@ At the ship's **Refinery**, switch to **Plants** with the shoulder buttons. Harv
 
 ### Field specimens aboard
 
+On foot outside the ship, use D-pad left/right (Q/E) to switch between empty hands, the field scanner, the fishing rod and the pulse sidearm. The north face button swaps between the sidearm and the last device. Hold the left trigger (right mouse button) for shoulder aim. Use the right trigger (G or left mouse button) for the selected item. On foot the south button jumps, east crouches or slides, west interacts and the right shoulder powers the jetpack. Click the left stick to sprint. Keep a nearby animal, flowering plant or ore deposit in the scanner reticle until the ring fills. Its entry stays in the current profile’s Field atlas. The rod opens casting at a pier. A pulse can spook nearby wildlife.
+
 Approach the shelf beside the sleeping alcove and use the interaction shown on the controller. Each press displays the next kind of flower or ore held locally or in inventory. The last choice clears the shelf. The shelf follows the selected harvest into inventory. Selling or processing that exact sample clears its display when inventory refreshes. Another sample of the same kind stays in cargo for later selection.
 
 | Activity | Facility | Source of the displayed result |
 | --- | --- | --- |
-| Reedhare tracking | Field atlas, galley and fabricator | Follow the paired tracks and approach quietly. Observe the animal to report a sighting to Dr. Neri, or continue to catch it. A catch yields steak for the galley and one hide for Guild shoes. Offline catches sync once per profile and UTC day. |
+| Reedhare tracking | Field atlas, galley and fabricator | Follow the paired tracks and approach quietly. Scan the animal to report a sighting to Dr. Neri, or continue to catch it. A catch yields steak for the galley and one hide for Guild shoes. Offline catches sync once per profile and UTC day. |
 | Fishing | Aquarium | Local livewell and confirmed profile fish, matched by specimen UUID |
 | Botany and geology | Specimen shelf | The current home's plant and ore cargo, identified by SKU and harvest day |
 | Orchard survey | Field atlas on the ship computer | Open the survey notes or select a recorded species to see its length, catch site and reference scale impression. Tracking a site is a separate action. |

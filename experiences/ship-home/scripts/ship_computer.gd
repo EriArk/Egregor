@@ -176,13 +176,13 @@ func refresh() -> void:
  close_button.text="Back" if journal else "Close"
  account.visible=not journal;atlas_header.visible=journal
  for tab in tabs:tab.visible=not journal
- var species_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")
- if journal:atlas_count.text="%d of %d species recorded"%[species_count,ship.survey.NOTES.size()+1]
+ var entry_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")+ship.store.field_scans.size()
+ if journal:atlas_count.text="%d records"%entry_count
  match page:
   0:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
     "Hull, shields and fuel", "flight-status")
-   add_entry("Field atlas","Echo Orchard   ·   %d / %d species"%[species_count,ship.survey.NOTES.size()+1],ship.survey.brief(),"field-atlas")
+   add_entry("Field atlas","Field journal   ·   %d records"%entry_count,ship.survey.brief(),"field-atlas")
    var modules:Array[String]=[]
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
    add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules))
@@ -193,10 +193,16 @@ func refresh() -> void:
     add_entry(ship.Catch.SPECIES[species][0],"%d cm   ·   %s"%[ship.Catch.length_cm(record),ship.Catch.WATERS[int(record.site)]],ship.survey.NOTES[species],species)
     items.back()["site"]=int(record.site)
    var report:String=ship.store.hare_note
-   var description:="Dr. Neri is looking for reedhare sightings in Lantern Reach. Follow paired tracks and observe one quietly."
+   var description:="Dr. Neri is looking for reedhare sightings in Lantern Reach. Follow paired tracks and hold the field scanner on one quietly."
    if report=="seen":description="Observed while grazing. Bring your field note to Dr. Neri on Lantern Biostation."
    elif report=="filed":description="Dr. Neri filed your sighting. The reedhare lowers its ears to feed and raises them at approaching footsteps."
    add_entry("Reedhare",ship.hare.region_name()+"   ·   "+({"seen":"Observed","filed":"Report filed"}.get(report,"Field request")),description,"hare-note")
+   for key:String in ship.store.field_scans:
+    var plant:int=ship.garden.PLANTS.find(key)
+    var info:String
+    if plant>=0:info="The refinery extracts "+ship.garden.COLORS[plant]+" pigment from this flower."
+    else:info="The refinery processes this ore into "+str(ship.mine.METALS[ship.mine.ORES.find(key)])+"."
+    add_entry(key.capitalize(),ship.flight.Regions.NAMES[int(ship.store.field_scans[key])],info,"scan-"+key)
   1:
    cargo_filters.assign(["All"])
    for group:Dictionary in [ship.store.botany,ship.store.ore]:
@@ -326,6 +332,7 @@ func draw_selection() -> void:
  var specimen:bool=page==JOURNAL and row.has("site")
  reference_slide.visible=specimen;slide_caption.visible=specimen
  if page==JOURNAL:
+  if row.id.begins_with("scan-"):return
   if row.id=="hare-note":
    if ship.store.hare_note=="seen":
     action.text="Track Lantern Biostation";action.disabled=false;action.show()

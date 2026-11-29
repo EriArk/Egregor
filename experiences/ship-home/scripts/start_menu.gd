@@ -108,7 +108,7 @@ func select_entry(i:int) -> void:
   0:ship._pause(false)
   1:build("settings")
   2:
-   guide.context=1 if ship.walker.seated else (3 if ship.computer.visible or ship.fabricator.visible or ship.quick.visible else 0)
+   guide.context=1 if ship.walker.seated else (3 if ship.computer.visible or ship.fabricator.visible or ship.quick.visible else (guide.FIELD if ship.outside else 0))
    modifier_held=false;modifier_preview=false;build("controls")
   3:
    photo.enter(ship)

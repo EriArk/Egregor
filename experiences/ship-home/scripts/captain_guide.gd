@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
-const CONTEXTS=["Walking","Flight","Combat","Interfaces"]
+const FIELD=4
+const CONTEXTS=["Walking","Flight","Combat","Interfaces","Field equipment"]
 var context:=0
 var alternate:=false
 var prompts
@@ -36,6 +37,9 @@ func _draw() -> void:
 
   1:rows=["RS ↔   Yaw","L2   Reverse thrust",select+"   Jump / cancel charge",west+"   Lock target",north+"   Cycle weapon"] if alternate else ["LS   Strafe / lift       RS   Pitch / roll","L2   Thrust      R1   Brake      L3   Boost",east+"   Launch / request / land",south+"   Stabilize · hold to stand",select+"   Cruise      R3   Scope"]
   2:rows=[west+"   Acquire / release lock",north+"   Cycle weapon","RS ↔   Yaw"] if alternate else [north+"   Deploy / stow weapons",west+"   Target ahead","R2   Fire current weapon","SYS → Fire control   Mount / defence"]
+  FIELD:
+   var shoulder:String=prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)
+   rows=[south+"   Jump     "+east+"   Crouch / slide",east+" + "+south+"   Bullet jump",shoulder+"   Hold jetpack", "↑   Shield pulse     ↓   Field rations"] if alternate else ["LS   Move / L3 sprint     RS   Look","L2   Aim     R2   Fire / use tool",west+"   Interact     "+north+"   Weapon / device","← →   Quick slots",south+"   Jump     "+east+"   Crouch / slide"]
   _:rows=["D-pad   Navigate",east+"   Select / use",south+"   Back","L1 / R1   Station tabs where available"]
  if alternate and context==3:rows=["No alternate layer in this context"]
  for i in rows.size():

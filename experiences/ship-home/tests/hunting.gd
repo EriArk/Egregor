@@ -3,10 +3,21 @@ extends SceneTree
 var errors:Array[String]=[]
 func check(ok:bool,why:String) -> void:
  if not ok:errors.append(why);push_error(why)
-func press() -> void:
+func press(key:=JOY_BUTTON_X) -> void:
  for down in [true,false]:
   var event:=InputEventJoypadButton.new()
-  event.button_index=JOY_BUTTON_B;event.pressed=down;root.push_input(event,true)
+  event.button_index=key;event.pressed=down;root.push_input(event,true)
+func frames(n:int) -> void:
+ for i in n:await physics_frame
+func physical_button(key:int,down:bool) -> void:
+ var event:=InputEventJoypadButton.new();event.button_index=key;event.pressed=down
+ Input.parse_input_event(event);Input.flush_buffered_events()
+func trigger(value:float,axis:=JOY_AXIS_TRIGGER_RIGHT) -> void:
+ var e:=InputEventJoypadMotion.new();e.axis=axis;e.axis_value=value;root.push_input(e,true)
+func face(w:ShipWalker,point:Vector3) -> void:
+ var axis:=w.pivot.global_position.direction_to(point).cross(Vector3.UP).normalized()
+ var direction:=w.pivot.global_position.direction_to(point-axis*w.camera.h_offset)
+ w.yaw=atan2(-direction.x,-direction.z);w.pitch=asin(direction.y)
 func _initialize() -> void:run.call_deferred()
 func run() -> void:
  var home=load("res://main.tscn").instantiate();root.add_child(home)
@@ -16,8 +27,17 @@ func run() -> void:
  home._pause(false);home.flight.reset(1);home._outside(true)
  var hare=home.hare
  var walker=home.walker
+ var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
+ if descriptor!="":check(walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor))),"Load SDK character")
  walker.global_position=hare.to_global(Vector3(-5,0.04,6))
  for frame in 8:await physics_frame
+ var start_height:float=walker.position.y
+ physical_button(JOY_BUTTON_A,true);await frames(3);physical_button(JOY_BUTTON_A,false)
+ check(walker.position.y>start_height+0.08 and not home.paused,"South jumps in the field")
+ await frames(45)
+ physical_button(JOY_BUTTON_B,true);await frames(4)
+ check(walker.motor.crouched and hare.step==0,"East crouches without interacting")
+ physical_button(JOY_BUTTON_B,false);await frames(6)
  for i in hare.TRAIL.size():
   var destination:Vector3=hare.target()
   var direction:Vector3=destination-walker.global_position
@@ -35,7 +55,32 @@ func run() -> void:
  hare.tick(0.1);check(hare.prompt()=="","Moving quickly startles animal")
  walker.velocity=Vector3.ZERO;hare.tick(3.0);walker.global_position=hare.target()
  check(home._station()=="hare_observe","Quiet approach")
- press();check(home.store.hare_note=="seen" and home.store.hunts.is_empty(),"Nonlethal journal entry")
+ press();check(walker.equipment.definition==home.kit.Scanner and home.store.hare_note=="","Equip scanner · no instant record")
+ check(walker.equipment._attachment!=null and walker.equipment._attachment.get_child_count()==1,"Scanner model attached to hand")
+ walker.global_position=hare.target()+Vector3(0,0.35,-3.4)
+ await frames(36);face(walker,hare.target());await frames(12)
+ check(home.kit.locked==hare.SKU,"Scanner acquires animal")
+ trigger(1,JOY_AXIS_TRIGGER_LEFT);await frames(18)
+ check(walker.field_aiming and walker.camera.fov<53,"Left trigger aims over shoulder")
+ trigger(1);await frames(24);check(home.kit.progress>0,"Hold trigger to scan")
+ var shot:=OS.get_environment("SHIP_SCANNER_SHOT")
+ if shot!="":
+  await RenderingServer.frame_post_draw
+  check(root.get_texture().get_image().save_png(shot)==OK,"Capture quick slots and scanner")
+
+ walker.yaw+=PI;await frames(4)
+ check(home.kit.progress==0 and home.store.hare_note=="","Aim loss resets progress")
+ trigger(0);face(walker,hare.target());await frames(6)
+ trigger(1);await frames(112);trigger(0)
+ check(home.store.hare_note=="seen" and home.store.hunts.is_empty(),"Completed scan enters journal")
+ trigger(0,JOY_AXIS_TRIGGER_LEFT);press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Pulse,"North button draws sidearm")
+ press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Scanner,"North button returns to scanner")
+ press(JOY_BUTTON_DPAD_RIGHT);check(walker.equipment.definition==home.kit.Rod,"Rod replaces scanner")
+ press(JOY_BUTTON_DPAD_RIGHT);check(walker.equipment.definition==home.kit.Pulse,"Weapon replaces rod")
+ trigger(1);await frames(3);trigger(0);check(hare.startled>0,"Pulse startles nearby wildlife")
+ press(JOY_BUTTON_DPAD_RIGHT);check(walker.equipment.definition==null,"Stow weapon")
+ await frames(180);walker.global_position=hare.target()
+
  press()
  var today:int=home.garden.today()
  check(home.store.hunts.get("reedhare",{}).get("days",[])==[today],"Durable pending meat and hide")
@@ -53,5 +98,18 @@ func run() -> void:
  check(client.pending.get(str(client.serial),{}).get("sample",[])==["tracker","reedhare",today,player],"Bound inventory delivery")
  home.sample_sent(["tracker","reedhare",today,player],player,"")
  check(home.store.hunts.reedhare.days.is_empty(),"Receipt drains queue")
- print("PASS: tracks, spook, observation, hunt, journal and transfer" if errors.is_empty() else str(errors))
+ home.computer.close()
+ for site in [1,3]:
+  home.flight.reset(site);home._outside(true)
+  var sample=home.garden if site==1 else home.mine
+  var target:Vector3=sample.global_position+Vector3.UP*0.6
+  walker.global_position=target+Vector3(0,0.25,-3.5);await frames(40)
+  press(JOY_BUTTON_DPAD_RIGHT);face(walker,target);await frames(8)
+  trigger(1);await frames(115);trigger(0)
+  check(home.store.field_scans.has("sunbell" if site==1 else "bauxite"),"Scan field resource at site "+str(site))
+ home.store.load_home("tracker")
+ check(home.store.field_scans.size()==2 and home.store.hare_note=="filed","Atlas scans survive reload")
+ home._load_profile("another-tracker")
+ check(home.store.field_scans.is_empty() and home.store.hare_note=="" and walker.equipment.definition==null,"Changing profile clears personal scans and gear")
+ print("PASS: quick slots, scan interruptions, species, minerals, plants, harvest and journal" if errors.is_empty() else str(errors))
  quit(0 if errors.is_empty() else 1)

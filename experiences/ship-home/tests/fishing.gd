@@ -43,7 +43,7 @@ func run() -> void:
   Input.action_release(move);Input.action_release("walk_run");await frames(16)
   check(home._station()=="fish" and w.is_on_floor(),"Walk from landing pad to "+str(site)+" pier. At "+str(w.position)+" target "+str(pier))
   if home._station()!="fish":break
-  press(JOY_BUTTON_B);check(game.phase==game.Phase.READY and game.equipment.definition==game.Rod,"Equip the SDK rod")
+  press(JOY_BUTTON_X);check(game.phase==game.Phase.READY and game.equipment.definition==game.Rod,"Equip the SDK rod")
   trigger(JOY_AXIS_TRIGGER_RIGHT,1);game.tick(0.72 if site==3 else 0.14);trigger(JOY_AXIS_TRIGGER_RIGHT,0)
   check(game.phase==game.Phase.CAST,"Release trigger to cast")
   for i in 350:

@@ -67,6 +67,15 @@ func run() -> void:
 	equipment.unequip()
 	check(rig.get_child_count() == 0 and not equipment.use_item(), "Unequip clears prop and action")
 
+	var scanner = preload("../items/field_scanner.tres")
+	var pulse = preload("../items/pulse_sidearm.tres")
+	var guest_hand := Marker3D.new()
+	root.add_child(guest_hand)
+	check(equipment.equip("field-scanner", scanner, null, guest_hand) and guest_hand.get_child_count() == 1, "Scanner model in guest hand")
+	check(equipment.use_item() and actions.back() == "field-scanner/scan", "Scanner device action")
+	check(equipment.equip("pulse", pulse, rig) and rig.get_child_count() == 1 and guest_hand.get_child_count() == 0, "Weapon replaces guest device on new rig")
+	equipment.unequip()
+
 	var floor_body := StaticBody3D.new()
 	var collider := CollisionShape3D.new()
 	var box := BoxShape3D.new()

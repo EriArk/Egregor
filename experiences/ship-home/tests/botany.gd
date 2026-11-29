@@ -45,7 +45,7 @@ func run() -> void:
   Input.action_release("walk_forward");await frames(10)
   check(home._station()=="garden" and w.is_on_floor(),"Walk from pad to "+Garden.SHORES[i]+" patch at "+str(dest))
   if home._station()!="garden":break
-  press(JOY_BUTTON_B)
+  press(JOY_BUTTON_X)
   check(garden.active and garden.view.current,"Inspect the real flower heads")
   var closed:=0
   while closed in garden.ripe:closed+=1
@@ -53,13 +53,13 @@ func run() -> void:
   check(garden.picked.is_empty(),"Leave closed buds alone")
   select_flower(garden.ripe[0]);press(JOY_BUTTON_B);press(JOY_BUTTON_A)
   check(not garden.active and not home.store.botany.has(Garden.PLANTS[i]),"Leaving a partial harvest does not spend the bloom")
-  press(JOY_BUTTON_B);select_flower(garden.ripe[0])
+  press(JOY_BUTTON_X);select_flower(garden.ripe[0])
   if i==0:await shot("flowers")
   press(JOY_BUTTON_B);press(JOY_BUTTON_B)
   check(garden.picked.size()==1,"One head cannot fill both slots")
   select_flower(garden.ripe[1]);press(JOY_BUTTON_B)
   check(not garden.active and w.visible and home.store.botany[Garden.PLANTS[i]].days.size()==1,"Save completed sample and restore camera")
-  press(JOY_BUTTON_B);check(not garden.active,"Cleared bed cannot be harvested twice")
+  press(JOY_BUTTON_X);check(not garden.active,"Cleared bed cannot be harvested twice")
  home._load_profile("other");check(home.store.botany.is_empty(),"Profile separation")
  home._load_profile("gardener");check(home.store.botany.size()==3,"All samples survive reload")
  w.position=home.studio.REFINERY_POS+Vector3(0.30,0.1,0.89);press(JOY_BUTTON_B)

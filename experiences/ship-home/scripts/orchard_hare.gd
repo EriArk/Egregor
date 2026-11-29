@@ -5,8 +5,8 @@ const SKU="reedhare"
 const HIDE="Reedhare hide"
 const SITE=1
 const Region=preload("res://scripts/egregore_regions.gd")
-const TRAIL=[Vector3(-6,0,9),Vector3(-8,0,12),Vector3(-10,0,15)]
-const NEST=Vector3(-11,0,18)
+const TRAIL=[Vector3(-6,0,9),Vector3(-8,0,12),Vector3(-6,0,15)]
+const NEST=Vector3(-5,0,18)
 var home:Node
 var animal:=Node3D.new()
 var head:=Node3D.new()
@@ -15,9 +15,10 @@ var prints:Array[Node3D]=[]
 var step:=0
 var elapsed:=0.0
 var startled:=0.0
+var nest:=NEST
+var align_ground:=true
 var day:=-1
 var next_day_check:=0
-var watching:=false
 
 static func region_name() -> String:
  return Region.NAMES[Region.CONTACTS[Region.BERTH_CONTACT[SITE]].sector]
@@ -56,35 +57,46 @@ func set_site(site:int) -> void:
  reset_trail()
 
 func reset_trail() -> void:
- day=home.garden.today();step=0;watching=false;startled=0.0
+ day=home.garden.today();step=0;startled=0.0
  var available:=int(home.store.hunts.get(SKU,{}).get("last",-1))!=day
- trail.visible=available;animal.visible=false;animal.position=NEST
+ align_ground=true
+ trail.visible=available;animal.visible=false;animal.position=nest
  for mark in prints:mark.visible=available
+
+func ground_at(point:Vector3) -> Vector3:
+ var at:=to_global(point)
+ var query:=PhysicsRayQueryParameters3D.create(at+Vector3.UP*5,at+Vector3.DOWN*8,home.flight.WALK_LAYER)
+ var hit:=get_world_3d().direct_space_state.intersect_ray(query)
+ return to_local(hit.position) if not hit.is_empty() else point
 
 func tick(delta:float) -> void:
  if not visible:return
  if Time.get_ticks_msec()>=next_day_check:
   next_day_check=Time.get_ticks_msec()+1000
   if day!=home.garden.today():reset_trail()
+ if align_ground:
+  for i in prints.size():prints[i].position=ground_at(TRAIL[i])
+  nest=ground_at(NEST);animal.position=nest;align_ground=false
  if not animal.visible:return
  elapsed+=delta
  var speed:Vector3=home.walker.velocity
  var distance:=animal.global_position.distance_to(home.walker.global_position)
  if startled<=0 and distance<5.2 and Vector2(speed.x,speed.z).length()>2.15:
-  startled=2.8;watching=false;home.notify("Spooked! Wait quietly for the reedhare.")
+  startled=2.8;home.notify("Spooked! Wait quietly for the reedhare.")
  if startled>0:
   startled=maxf(0,startled-delta)
-  animal.position=NEST+Vector3(-2,0,2)*sin(PI*startled/2.8)+Vector3.UP*absf(sin(startled*12))*0.18
+  if startled==0 and home.message.begins_with("Spooked!"):home.message_time=0
+  animal.position=ground_at(NEST+Vector3(-2,0,2)*sin(PI*startled/2.8))+Vector3.UP*absf(sin(startled*12))*0.18
   animal.rotation.y=2.36 if startled>1.4 else -0.78
  else:
-  animal.position=NEST;animal.rotation.y=-0.65
+  animal.position=nest;animal.rotation.y=-0.65
   head.rotation.x=0.23+0.22*sin(elapsed*2) if distance>3.0 else -0.20
 
 func prompt() -> String:
  if not visible or not trail.visible or startled>0:return ""
  if home.walker.global_position.distance_to(target())>2.2:return ""
  if step<TRAIL.size():return "hare_tracks"
- return "hare_catch" if watching else "hare_observe"
+ return "hare_catch" if home.store.hare_note!="" else "hare_observe"
 
 func target() -> Vector3:
  return prints[step].global_position if step<prints.size() else animal.global_position+Vector3.UP*0.32
@@ -95,12 +107,7 @@ func interact() -> void:
    prints[step].hide();step+=1
    animal.visible=step==prints.size()
    home.notify("A reedhare. Approach slowly." if animal.visible else "Fresh tracks lead farther into the grass.")
-  "hare_observe":
-   if home.store.hare_note=="":
-    home.store.hare_note="seen"
-    if not home.store.save(home.rows):
-     home.store.hare_note="";home.notify(home.store.error);return
-   watching=true;home.notify("Reedhare observed · Field atlas")
+  "hare_observe":home.kit.select_slot(1)
   "hare_catch":
    var problem:String=home.keep_sample(SKU,day)
    if problem!="":home.notify(problem);return

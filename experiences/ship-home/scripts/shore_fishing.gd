@@ -6,7 +6,7 @@ const Rod=preload("res://addons/avatar/items/fishing_rod.tres")
 enum Phase {AWAY, READY, WINDUP, CAST, WAIT, BITE, FIGHT, LANDED, MISSED, AQUARIUM}
 var phase:=Phase.AWAY
 var fight:=Catch.new()
-var equipment:=Equipment.new()
+var equipment:Equipment
 var home:Node
 var walker:ShipWalker
 var view:=Camera3D.new()
@@ -37,7 +37,7 @@ var camera_yaw:=0.0
 func configure(scene:Node,overlay:CanvasLayer) -> void:
  home=scene;walker=home.walker
  view.fov=58;view.near=0.045;view.far=2400;add_child(view)
- add_child(equipment);add_child(pole);add_child(line);add_child(float_root);add_child(speaker)
+ equipment=walker.equipment;add_child(pole);add_child(line);add_child(float_root);add_child(speaker)
  for frequency in [330,660,880]:
   var sound:=AudioStreamWAV.new()
   sound.format=AudioStreamWAV.FORMAT_16_BITS;sound.mix_rate=16000
@@ -106,7 +106,8 @@ func close() -> void:
   walker.show();walker.camera.make_current();walker.stationary=false
   if phase!=Phase.AQUARIUM:
    walker.pitch=camera_pitch;walker.yaw=camera_yaw
- phase=Phase.AWAY;equipment.unequip();pole.hide();line.hide();float_root.hide();panel.hide()
+ if equipment.definition==Rod:equipment.unequip()
+ phase=Phase.AWAY;pole.hide();line.hide();float_root.hide();panel.hide()
  aquarium.close();clear_catch()
  specimen={}
 

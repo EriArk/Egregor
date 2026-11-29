@@ -35,9 +35,8 @@ def main():
         (stage/'addons'/'avatar').mkdir(parents=True)
         for name in ('avatar_client.gd', 'avatar_presenter.gd', 'avatar_locomotion.gd', 'character_motor.gd', 'character_vitals.gd', 'character_equipment.gd', 'held_item.gd'):
             shutil.copy2(sdk/name, stage/'addons'/'avatar'/name)
-        (stage/'addons/avatar/items').mkdir()
-        shutil.copy2(sdk/'items/fishing_rod.tres', stage/'addons/avatar/items')
-        shutil.copytree(sdk/'animations', stage/'addons'/'avatar'/'animations')
+        shutil.copytree(sdk/'items', stage/'addons/avatar/items', ignore=shutil.ignore_patterns('*.import', '*.uid'))
+        shutil.copytree(sdk/'animations', stage/'addons'/'avatar'/'animations', ignore=shutil.ignore_patterns('*.import', '*.uid'))
         (stage/'runtime.json').write_text(json.dumps({'engine': str(engine)}))
         digest = hashlib.sha256()
         for path in sorted(stage.rglob('*')):

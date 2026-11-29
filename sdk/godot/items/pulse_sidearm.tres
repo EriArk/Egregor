@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="OctoFoxHeldItem" load_steps=3 format=3]
+
+[ext_resource type="Script" path="../held_item.gd" id="1"]
+
+[ext_resource type="PackedScene" path="pulse_sidearm.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+model = ExtResource("2")
+kind = 0
+action = &"attack"
