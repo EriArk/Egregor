@@ -61,7 +61,7 @@ A short cast finds glassfins. Casting farther reaches copper loaches at Echo Orc
 
 The livewell holds 24 fish. At the cabin aquarium, select a fish with the D-pad, shoulders or on-screen arrows. You can also tap a swimmer to select it. A marker follows the selected swimmer, and the card shows where the specimen is now. Confirm **Add to aquarium** or **Return** to move it in one press. Local catches return to the livewell and profile fish return to inventory. The display holds eight fish. **X** offers to release a livewell specimen. The ship saves its ID, species and shore with the current local profile. Length and colour follow the same ID.
 
-A shell and backend with the fishing inventory extension also offer **Y** to transfer a livewell fish to Profile Inventory. An interrupted transfer can be retried with the original ID. If a display request loses its reply, the tank checks inventory before offering another move. Profile inventory fish, including purchased specimens, can be selected for display at the same tank. Listing a server fish for sale clears its display placement. The development backend admits up to 24 offline-reported specimens per account per rolling 24 hours. Catching and the local aquarium work offline.
+Choosing **Keep** saves the specimen immediately. The ship automatically adds it to **Profile → Inventory → Fishing** when the profile is connected. The livewell keeps offline catches and retries interrupted deliveries with the same specimen ID. Aquarium fish stay on display until returned. The backend accepts up to 24 specimens per account per rolling 24 hours. Excess catches stay aboard for a later sync.
 
 ### Ship station references
 

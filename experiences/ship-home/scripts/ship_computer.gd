@@ -202,10 +202,10 @@ func refresh() -> void:
       var source:String=ship.fabricator.Mine.SHORES[ore] if ore>=0 else (ship.fabricator.Garden.SHORES[plant] if plant>=0 else "")
       add_cargo(str(sku).capitalize(),"On ship   × %d"%units,"Gathered at "+source+". Take this sample to the refinery to store or process it.","Samples",sku)
    var fish:Dictionary={}
-   for catch_data in ship.store.fish:
+   for catch_data in ship._owned_fish():
     if catch_data.place!="tank":
      var species:String=catch_data.species;fish[species]=fish.get(species,0)+1
-   for species in fish:add_cargo(ship.Catch.SPECIES[species][0],"Livewell   × %d"%fish[species],"Visit the aquarium to display or transfer your catch.","Fish",species)
+   for species in fish:add_cargo(ship.Catch.SPECIES[species][0],"Kept   × %d"%fish[species],"Choose this fish at the aquarium to put it on display.","Fish",species)
    for row in inventory.get("stock",[]):
     if int(row.units)<=0:continue
     var sku_name:String=str(row.sku).capitalize()

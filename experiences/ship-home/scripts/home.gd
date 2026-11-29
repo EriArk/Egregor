@@ -25,6 +25,7 @@ var fitting=preload("res://scripts/fitting_station.gd").new()
 var survey=preload("res://scripts/orchard_survey.gd").new()
 var mine=preload("res://scripts/ore_outcrop.gd").new()
 var garden=preload("res://scripts/botanical_garden.gd").new()
+var fish_retry:=Timer.new()
 var fishing=preload("res://scripts/shore_fishing.gd").new()
 const Catch=preload("res://scripts/shore_catch.gd")
 var riding=false
@@ -157,7 +158,11 @@ func _ready() -> void:
    var problem:String=store.confirm_sample_transfer(rows,plant,day)
    if problem!="":notify(problem)
    fabricator.refresh())
+ fish_retry.one_shot=true
+ add_child(fish_retry)
+ fish_retry.timeout.connect(retry_catches)
  avatar_client.fish_stock_changed.connect(update_fish)
+ avatar_client.fish_stock_changed.connect(sync_catches,CONNECT_DEFERRED)
  avatar_client.fish_transferred.connect(fish_sent)
  avatar_client.workshop_changed.connect(func():
   var stock:Dictionary=avatar_client.inventory
@@ -255,7 +260,7 @@ func _load_profile(id:String) -> void:
  _sync_service_deck()
  flight.reset(store.berth)
  if is_instance_valid(avatar_client):
-  avatar_client.reset_fish()
+  fish_retry.stop();avatar_client.reset_fish()
   if profile!="":avatar_client.read_fish()
  if is_instance_valid(avatar_client):trophies.restore()
  update_fish()
@@ -1098,6 +1103,7 @@ func _owned_fish() -> Array:
 func update_fish() -> void:
  studio.set_fish(fish_stock())
  if fishing.phase==fishing.Phase.AQUARIUM:fishing.refresh()
+ if survey.visible and survey.is_inside_tree():survey.refresh_specimen()
 
 func tank_full() -> bool:return studio.fish.size()>=Catch.TANK_LIMIT
 
@@ -1112,8 +1118,13 @@ func save_fish(next:Array) -> String:
 
 func keep_fish(item:Dictionary) -> String:
  var next:Array=store.fish.duplicate(true)
- next.append(item.duplicate())
- return save_fish(next)
+ var kept:=item.duplicate()
+ if can_export() and avatar_client.profile_id==profile and not avatar_client.fish_player.is_empty():
+  kept.destination=avatar_client.fish_player
+ next.append(kept)
+ var problem:=save_fish(next)
+ if problem.is_empty():sync_catches()
+ return problem
 
 func release_fish(id:String) -> String:
  var next:Array=store.fish.filter(func(row):return row.id!=id or row.place!="bag")
@@ -1125,7 +1136,10 @@ func move_fish(id:String,place:String) -> String:
  var next:Array=store.fish.duplicate(true)
  for item in next:
   if item.id==id and item.place!="sending" and place in ["tank","bag"]:
-   item.place=place;return save_fish(next)
+   item.place=place
+   var problem:=save_fish(next)
+   if problem.is_empty() and place=="bag":sync_catches.call_deferred()
+   return problem
  return "Fish unavailable"
 
 func can_export() -> bool:
@@ -1134,32 +1148,53 @@ func can_export() -> bool:
 func can_query_fish() -> bool:
  return not profile.is_empty() and is_instance_valid(avatar_client) and avatar_client.fish_supported
 
-func export_fish(item:Dictionary) -> void:
- if not can_export() or avatar_client.fish_busy or item.place=="tank":return
- var next:Array=store.fish.duplicate(true)
- for row in next:
-  if row.id==item.id:
-   row.place="sending"
-   var problem:=save_fish(next)
-   if problem!="":fishing.outcome=problem;return
-   avatar_client.send_fish(row,profile)
-   fishing.outcome="Transferring to inventory…"
+func sync_catches() -> void:
+ if not can_query_fish() or avatar_client.profile_id!=profile or not store.writable:return
+ if avatar_client.fish_busy or not fish_retry.is_stopped():return
+ for fish in store.fish:
+  if fish.place=="tank":continue
+  if not can_export():
+   if avatar_client.fish_error.is_empty():avatar_client.read_fish()
+   else:fish_retry.start(30.0)
    return
+  if avatar_client.fish_player.is_empty():return
+  if fish.get("destination",avatar_client.fish_player)!=avatar_client.fish_player:continue
+  if fish.place!="sending" or not fish.has("destination"):
+   var next:Array=store.fish.duplicate(true)
+   for row in next:
+    if row.id==fish.id:
+     row.place="sending";row.destination=avatar_client.fish_player;break
+   var problem:=save_fish(next)
+   if not problem.is_empty():
+    fishing.outcome=problem;fish_retry.start(30.0);return
+  avatar_client.send_fish(fish,profile)
+  return
+
+func retry_catches() -> void:
+ if not can_query_fish() or avatar_client.profile_id!=profile:return
+ if not avatar_client.fish_ready and not avatar_client.fish_busy:avatar_client.read_fish()
+ else:sync_catches()
 
 func fish_sent(owner:String,id:String,problem:String) -> void:
  if owner!=profile:return
- if problem=="Daily Landing Limit":
-  var retry:Array=store.fish.duplicate(true)
-  for item in retry:
-   if item.id==id:item.place="bag"
-  var error:=save_fish(retry)
-  problem="Inventory transfer limit reached · still in livewell" if error=="" else error
- elif problem.is_empty():
-  var next:Array=store.fish.filter(func(row):return row.id!=id)
-  problem=save_fish(next)
- fishing.outcome="In profile inventory" if problem.is_empty() else problem
+ var limited:=problem=="Daily Landing Limit"
+ if problem.is_empty():
+  var remaining:Array=store.fish.filter(func(row):return row.id!=id)
+  problem=save_fish(remaining)
+ elif limited:
+  var kept:Array=store.fish.duplicate(true)
+  for fish in kept:
+   if fish.id==id:fish.place="bag";break
+  save_fish(kept)
+ if problem.is_empty():
+  fishing.outcome="Added to inventory · Fishing"
+  sync_catches()
+  if not avatar_client.fish_busy:avatar_client.read_fish()
+ else:
+  fishing.outcome="Daily catch limit · saved aboard" if limited else "Catch saved aboard · inventory sync pending"
+  if problem=="Identity Changed":avatar_client.fish_ready=false
+  fish_retry.start(3600.0 if limited else 30.0)
  fishing.refresh()
- if problem.is_empty():avatar_client.read_fish()
 
 func _quit() -> void:
  if flight.mode==flight.Mode.BERTH:store.systems=flight.avionics.snapshot()

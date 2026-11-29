@@ -28,6 +28,8 @@ func finish_photo(saved:bool) -> void:
 
 signal fish_stock_changed
 var fish_busy:=false
+var fish_player:=""
+var fish_owner_check:=false
 var fish_ready:=false
 var fish_supported:=false
 var fish_tank:Array=[]
@@ -116,12 +118,14 @@ func disconnect_host() -> void:
 func send_fish(fish:Dictionary,owner:String) -> void:
  if fish_busy:return
  fish_busy=true
- _request("workshop.fish",{"id":fish.id,"species":fish.species,"site":int(fish.site)})
+ var args:={"id":fish.id,"species":fish.species,"site":int(fish.site)}
+ if fish_owner_check:args.expected_player_id=fish_player
+ _request("workshop.fish",args)
  pending[str(serial)].merge({"owner":owner,"fish":fish.id,"epoch":fish_epoch})
  fish_stock_changed.emit()
 
 func reset_fish() -> void:
- fish_epoch+=1;fish_busy=false;fish_ready=false;fish_tank=[];fish_bag=[];fish_next="";fish_error="";fish_move_note=""
+ fish_epoch+=1;fish_player="";fish_busy=false;fish_ready=false;fish_tank=[];fish_bag=[];fish_next="";fish_error="";fish_move_note=""
 
 func read_fish(more:=false, attempts:=0) -> void:
  if fish_busy or not fish_supported or (more and fish_next==""):return
@@ -263,7 +267,7 @@ func _packet(packet:Dictionary) -> void:
     fish_tank=[];fish_bag=[];fish_next=""
   else:
    var stock:Dictionary=packet.result
-   fish_ready=true;fish_tank=stock.tank
+   fish_player=str(stock.get("player_id",""));fish_ready=true;fish_tank=stock.tank
    var seen:Dictionary={}
    for item in fish_tank:
     item.merge({"place":"tank","account":true});seen[item.id]=true
@@ -286,6 +290,7 @@ func _packet(packet:Dictionary) -> void:
  if method=="hello":
   photos_supported=packet.get("result",{}).get("capabilities",{}).get("ship.photo")==1
   trophies_supported=packet.get("result",{}).get("capabilities",{}).get("trophies.collection")==1
+  fish_owner_check=packet.get("result",{}).get("capabilities",{}).get("ship.fishing.owner")==1
   fish_supported=packet.get("result",{}).get("capabilities",{}).get("ship.fishing")==1
   parts_paged=packet.get("result",{}).get("capabilities",{}).get("ship.parts.paged")==1
   looks_supported=packet.get("result",{}).get("capabilities",{}).get("ship.looks")==1

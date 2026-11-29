@@ -69,6 +69,9 @@ void BackendAccount::workshopPulse(const QString& session) {
 
 void BackendAccount::workshopRequest(const QString& method,QJsonObject args,Reply done) {
     if(!inventoryConnected()){done(401,{{"code","sign_in_required"}});return;}
+    if(method=="workshop.fish" && args.contains("expected_player_id") && args.take("expected_player_id").toString()!=player_){
+        done(409,{{"code","identity_changed"}});return;
+    }
     QString path="/v1/me/workshop";
     QByteArray verb="GET";
     if(method=="workshop.garments"||method=="workshop.fishstock"){

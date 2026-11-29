@@ -32,8 +32,8 @@ func configure(ship,layer:CanvasLayer) -> void:
  hide()
 
 func candidate() -> Dictionary:
- for fish in home.store.fish:
-  if fish.site==1 and fish.place in ["bag","tank"] and not home.store.observations.has(fish.species):return fish
+ for fish in home._owned_fish():
+  if fish.site==1 and not home.store.observations.has(fish.species):return fish
  return {}
 
 func next_site() -> int:
@@ -52,7 +52,14 @@ func open() -> void:
  camera.global_position=speaker+Vector3(-1.48,1.52,-1.75)
  camera.look_at(speaker+Vector3(0,0.92,0));camera.make_current()
  home.walker.hide();Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;show()
+ refresh_specimen()
+
+func refresh_specimen() -> void:
+ if not visible or done or slide>=0:return
  var fish:=candidate()
+ if home.store.survey_started and fish.is_empty() and home.store.observations.size()<NOTES.size() and home.can_export():
+  var client=home.avatar_client
+  if not client.fish_busy and not client.fish_next.is_empty():client.read_fish(true)
  if not home.store.survey_started:
   body.text="Will you survey Echo Orchard for me? Keep a fish from the reed pier and bring it back. I’ll record its markings and engrave a species plate for your aquarium."
   primary.text="Accept survey"
@@ -91,7 +98,7 @@ func activate() -> void:
   if fish.is_empty():
    if next_site()==1:home.flight.avionics.navigate_to(1)
    close();return
-  store.observations[fish.species]=fish.duplicate(true)
+  store.observations[fish.species]={"id":fish.id,"species":fish.species,"site":fish.site,"place":"bag"}
   if not store.save(home.rows):
    store.observations.erase(fish.species);body.text=store.error if store.error!="" else "Field atlas is read-only.";return
   body.text="%s entered in your field atlas. Your aquarium now carries its species plate.\n%s"%[Catch.SPECIES[fish.species][0],NOTES[fish.species]]

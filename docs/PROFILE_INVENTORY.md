@@ -24,7 +24,7 @@ touch selection and directional focus update the inspector immediately, without
 Confirm or a page transition. The inspector shows name/source, metadata and moves.
 Transfer/list/withdraw controls remain explicitly disabled.
 
-L2 and R2 cycle through All, Fishing, Mining, Resources, Kitchen, Equipment, Blueprints and Other. Tapping a tab selects it directly. Fish appear in Fishing, raw ore in Mining, and plants, material cartridges and pigments in Resources. Unknown item kinds remain available in Other. If a category has no matches on the loaded pages, the inventory continues reading until it finds a match or reaches the last page.
+L2 and R2 cycle through All, Fishing, Mining, Resources, Kitchen, Equipment, Blueprints and Other. Tabs scroll within the item grid width. Swipe the strip or tap a visible tab. The active tab stays in view when changing categories with the triggers. Choosing Keep at a pier delivers the catch to Fishing automatically. Catches saved aboard while offline sync when the same profile reconnects. Fish appear in Fishing, raw ore in Mining, and plants, material cartridges and pigments in Resources. Unknown item kinds remain available in Other. If a category has no matches on the loaded pages, the inventory continues reading until it finds a match or reaches the last page.
 
 The compact toolbar provides shared-keyboard search by name/source, All / Stored /
 On sale filtering, and received order / name / descending numeric level sorting.

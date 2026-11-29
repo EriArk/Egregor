@@ -95,21 +95,24 @@ func run() -> void:
   check(home.studio.fish.size()==2 and home.store.fish[0].id==first,"Tank persists across profile change")
   check(home.move_fish(first,"bag")=="" and home.studio.fish.size()==1,"Remove one aquarium specimen")
   var client=home.avatar_client
-  client.fish_supported=true
+  client.profile_id="angler";client.fish_supported=true
+  var player:="11111111-1111-4111-8111-111111111111"
   check(not home.can_export(),"Older service cannot lock a local catch")
   client.read_fish()
-  client._packet({"id":str(client.serial),"result":{"tank":[],"items":[],"next":null}})
-  home.export_fish(home.store.fish[0])
+  client._packet({"id":str(client.serial),"result":{"player_id":player,"tank":[],"items":[],"next":null}})
+  await frames(2)
   check(home.store.fish[0].place=="sending" and home.move_fish(first,"tank")!="","Pending handoff locks local specimen")
   var request:int=client.serial
   client._packet({"id":str(request),"error":{"code":"backend_unavailable"}})
-  home.export_fish(home.store.fish[0])
+  check(not home.fish_retry.is_stopped(),"Unconfirmed catch waits before automatic retry")
+  home.fish_retry.stop();home.fish_retry.timeout.emit()
   check(client.pending[str(client.serial)].fish==first,"Retry same stable ID")
   client._packet({"id":str(client.serial),"result":{"item_id":first}})
   check(home.store.fish.size()==1,"Only confirmed handoff removes local specimen")
   var imported={"id":first,"species":"glassfin","site":1}
   client._packet({"id":str(client.serial),"result":{"items":[imported.duplicate()],"tank":[],"next":null}})
   check(home.fish_stock().size()==2 and home.fish_stock()[1].place=="inventory","Inventory fish available to display")
+  check(home.survey.candidate().id==first,"Synced specimens still qualify for field research")
   game.open_tank()
   var bag_stock={"items":[imported.duplicate()],"tank":[],"next":null}
   client._packet({"id":str(client.serial),"result":bag_stock.duplicate(true)})
@@ -161,6 +164,17 @@ func run() -> void:
   press(JOY_BUTTON_Y);press(JOY_BUTTON_B)
   check(home.store.fish.is_empty(),"Confirmed release removes just the selected specimen")
   press(JOY_BUTTON_A)
+  client.read_fish()
+  client._packet({"id":str(client.serial),"result":{"player_id":player,"tank":[],"items":[],"next":null}})
+  var fresh=Catch.specimen(1,4)
+  check(home.keep_fish(fresh)=="" and client.pending[str(client.serial)].get("fish")==fresh.id,"Keep starts a deposit without opening the aquarium")
+  var preserved:int=client.serial
+  client._packet({"id":str(preserved),"error":{"code":"daily_landing_limit"}})
+  check(home.store.fish.size()==1 and home.store.fish[0].place=="bag" and not home.fish_retry.is_stopped(),"Daily cap keeps the fish available offline")
+  home._load_profile("angler");client.profile_id="angler"
+  client._packet({"id":str(client.serial),"result":{"player_id":"other","tank":[],"items":[],"next":null}})
+  await frames(2)
+  check(not client.fish_busy and home.store.fish[0].id==fresh.id,"Other account cannot receive a pending catch")
  var model=Catch.new();model.rng.seed=14
  var fish=Catch.specimen(1,15)
  check(fish.species=="loach","Bottom fish on longer orchard cast")

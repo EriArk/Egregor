@@ -132,7 +132,7 @@ func control(event:InputEvent) -> void:
  elif phase==Phase.LANDED:
   if event.is_action_pressed("interact"):
    outcome=home.keep_fish(specimen)
-   if outcome=="":phase=Phase.READY;specimen={};outcome="In the livewell"
+   if outcome=="":phase=Phase.READY;specimen={};outcome="Catch kept" if home.can_export() else ("Saved aboard · pending inventory sync" if not home.profile.is_empty() else "Catch saved aboard")
   elif event.is_action_pressed("pick_item"):
    phase=Phase.READY;specimen={};outcome="Released into the water"
   if phase==Phase.READY:clear_catch();line.hide()

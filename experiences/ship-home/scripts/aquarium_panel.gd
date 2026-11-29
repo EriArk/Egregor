@@ -54,7 +54,6 @@ func configure(activity) -> void:
  column.add_child(origin)
  var actions:=row(column)
  button(actions,"use",apply)
- button(actions,"export",transfer)
  button(actions,"release",ask_release)
  button(actions,"retry",retry)
  message.modulate=Color("#ffde9b");column.add_child(message)
@@ -131,19 +130,13 @@ func apply() -> void:
   releasing="";refresh();return
  if item.is_empty():return
  fishing.outcome=""
- if item.place=="sending":
-  transfer();return
+ if item.place=="sending":return
  if item.get("account",false):
   follow_move=item.id
   client.display_fish(item.id,item.place!="tank")
  else:
   fishing.outcome=ship.move_fish(item.id,"bag" if item.place=="tank" else "tank")
  refresh()
-
-func transfer() -> void:
- var item:=selected()
- if not item.is_empty() and item.place in ["bag","sending"] and ship.can_export() and not client.fish_busy:
-  ship.export_fish(item);refresh()
 
 func ask_release() -> void:
  if buttons.release.visible and not buttons.release.disabled:
@@ -180,18 +173,16 @@ func refresh() -> void:
  show_button("prev","‹  "+ship.prompts.glyph("previous_item") if more and not confirming else "")
  show_button("next",ship.prompts.glyph("next_item")+"  ›" if more and not confirming else "")
  title.text="Release this fish?" if confirming else ("No fish here yet" if item.is_empty() else Catch.title(item))
- origin.text="%s   ·   %s"%[{"tank":"In aquarium","bag":"In livewell","inventory":"In inventory","sending":"Inventory transfer"}.get(place,""),Catch.WATERS[int(item.site)]] if not item.is_empty() else "Keep a catch at Echo Orchard or Table Isle."
+ origin.text="%s   ·   %s"%[{"tank":"In aquarium","bag":"In livewell","inventory":"In inventory","sending":"Syncing to inventory"}.get(place,""),Catch.WATERS[int(item.site)]] if not item.is_empty() else "Keep a catch at Echo Orchard or Table Isle."
  if confirming:origin.text=Catch.title(item)+"   ·   This releases it into the wild."
  var action:=""
  if confirming:action="Release fish"
  elif place=="tank":action="Return to inventory" if owned else "Return to livewell"
- elif place=="sending":action="Retry transfer"
+ elif place=="sending":action=""
  elif place!="":action="Add to aquarium"
  var full:bool=place in ["bag","inventory"] and ship.tank_full()
  var can_move:bool=not uncertain and not full and (not owned or (client.fish_ready and not waiting)) and (place!="sending" or (ship.can_export() and not waiting))
  show_button("use",ship.prompts.glyph("interact")+"  "+action if action!="" else "",can_move)
- var exportable:bool=place=="bag" and ship.can_export() and not confirming
- show_button("export",ship.prompts.glyph("pick_item")+"  To inventory" if exportable else "",not waiting)
  show_button("release",ship.prompts.glyph("decorate")+"  Release…" if place=="bag" and not confirming else "")
  show_button("retry",ship.prompts.glyph("interact" if item.is_empty() else "pick_item")+"  Retry inventory" if failed and not confirming else "")
  message.text=client.fish_move_note if not client.fish_move_note.is_empty() else fishing.outcome
@@ -199,7 +190,7 @@ func refresh() -> void:
   message.text="Sign in to your OctoFox account to see inventory fish." if client.fish_error=="Sign In Required" else "Couldn’t verify profile inventory."
  elif waiting:message.text="Checking inventory…"
  elif full:message.text="Aquarium full. Return a fish to make room."
- elif place=="sending" and not ship.can_export():message.text="Reconnect to finish this transfer."
+ elif place=="sending" and not ship.can_export():message.text="Catch saved aboard. Sync resumes when connected."
  elif item.is_empty() and not ship.can_query_fish():message.text="Connect your profile to see inventory fish."
  if item.is_empty() and (failed or waiting):
   title.text="Profile inventory";origin.text=""
@@ -219,4 +210,3 @@ func control(event:InputEvent) -> void:
  elif event.is_action_pressed("next_item") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_right"):browse(1)
  elif event.is_action_pressed("previous_item") or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_left"):browse(-1)
  elif event.is_action_pressed("decorate"):ask_release()
- elif event.is_action_pressed("pick_item"):transfer()
