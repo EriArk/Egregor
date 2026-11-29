@@ -44,13 +44,21 @@ def test_sell_refine_and_print(account, postgres, monkeypatch, ore, metal, style
         assert land(ore='gold').status_code == 422
         lump = land().json()['item_id']
         assert land().json()['item_id'] == lump
+        def exhibit(user, item):
+            state = client.get(workshop_url, headers=auth(user), params={'specimen': item}).json()
+            assert state['checked_specimen'] == item
+            return state['specimens'].get(ore)
+        assert exhibit(seller, lump) == lump
+        assert exhibit(buyer, lump) is None
         lease = rentals.rent(bazaar, seller['access_token'], uuid4(), bid, place, 1, 100)['receipt']
         trading.hire(bazaar, seller['access_token'], lease['id'], uuid4(), 'Frog', 1, 100)
         lot = trading.create_listing(bazaar, seller['access_token'], lease['id'], lump, uuid4(), 1)['listing']
+        assert exhibit(seller, lump) is None
         assert command(seller, 'print', ore=ore, hours=2).status_code == 409
         trading.buy(bazaar, buyer['access_token'], lot['id'], uuid4(), 1, 1)
         assert command(buyer, 'print', ore=ore, hours=1).status_code == 409
         job = command(buyer, 'print', ore=ore, hours=status(buyer)['refining_hours']).json()['job_id']
+        assert exhibit(buyer, lump) is None
         assert 7190 <= status(buyer)['prints']['material.'+metal]['remaining_seconds'] <= 7200
         assert command(buyer, 'collect', job=job).status_code == 409
         assert command(buyer, 'print', ore=ore, hours=2).status_code == 409
@@ -63,3 +71,8 @@ def test_sell_refine_and_print(account, postgres, monkeypatch, ore, metal, style
         hours = status(buyer)['print_hours'][style][part]
         assert command(buyer, 'print', style=style, part=part, hours=hours).status_code == 200
         assert all(r['sku'] != metal for r in status(buyer)['stock'])
+
+        with psycopg.connect(postgres[0]) as db:
+            exhibits = [str(workshop.write(db, seller['player_id'], 'ore', {'sku': ore})) for _ in range(2)]
+        for item in exhibits:
+            assert exhibit(seller, item) == item

@@ -26,6 +26,8 @@ var survey=preload("res://scripts/orchard_survey.gd").new()
 var mine=preload("res://scripts/ore_outcrop.gd").new()
 var garden=preload("res://scripts/botanical_garden.gd").new()
 var fish_retry:=Timer.new()
+var sample_retry:=Timer.new()
+var rejected_harvests:Dictionary={}
 var fishing=preload("res://scripts/shore_fishing.gd").new()
 const Catch=preload("res://scripts/shore_catch.gd")
 var riding=false
@@ -153,11 +155,17 @@ func _ready() -> void:
  avatar_client.galley_served.connect(galley._confirmed)
  avatar_client.workshop_changed.connect(galley.sync_inventory)
  fabricator.workshop=avatar_client;dye.workshop=avatar_client;dye.fitting=fitting
- avatar_client.sample_stored.connect(func(owner:String,plant:String,day:int):
-  if owner==profile:
-   var problem:String=store.confirm_sample_transfer(rows,plant,day)
-   if problem!="":notify(problem)
-   fabricator.refresh())
+ avatar_client.shelf_probe=store.shelf_probe
+ avatar_client.specimens_received.connect(func(data:Dictionary):
+  if not profile.is_empty() and avatar_client.profile_id==profile:
+   store.update_specimens(rows,data);_sync_service_deck())
+ avatar_client.sample_finished.connect(sample_sent)
+ avatar_client.workshop_changed.connect(sync_samples,CONNECT_DEFERRED)
+ sample_retry.one_shot=true
+ add_child(sample_retry)
+ sample_retry.timeout.connect(func():
+  if sample_player()=="":avatar_client.refresh_workshop()
+  else:sync_samples())
  fish_retry.one_shot=true
  add_child(fish_retry)
  fish_retry.timeout.connect(retry_catches)
@@ -260,6 +268,8 @@ func _load_profile(id:String) -> void:
  _sync_service_deck()
  flight.reset(store.berth)
  if is_instance_valid(avatar_client):
+  sample_retry.stop();rejected_harvests.clear()
+  if profile!="" and avatar_client.profile_id==profile:avatar_client.refresh_workshop()
   fish_retry.stop();avatar_client.reset_fish()
   if profile!="":avatar_client.read_fish()
  if is_instance_valid(avatar_client):trophies.restore()
@@ -1072,6 +1082,7 @@ func _interact() -> void:
   "wardrobe":fitting.enter()
   "trophies":trophies.read(true)
   "cabin":
+   if Time.get_ticks_msec()-avatar_client.stock_received_ms>5000:avatar_client.refresh_workshop()
    if shelf_choices.is_empty():
     notify("Gather a flower or mine ore on an island to display a sample here.")
    else:
@@ -1115,6 +1126,49 @@ func save_fish(next:Array) -> String:
   store.fish=previous;return store.error if not store.error.is_empty() else "Could not save the livewell"
  update_fish()
  return ""
+
+func sample_player() -> String:
+ if profile.is_empty() or not is_instance_valid(avatar_client) or avatar_client.profile_id!=profile or avatar_client.inventory_profile!=profile:return ""
+ return str(avatar_client.inventory.get("player_id",""))
+
+func keep_sample(sku:String,day:int) -> String:
+ var problem:=store.record_harvest(rows,sku,day,sample_player())
+ if problem.is_empty():sync_samples()
+ return problem
+
+func sync_samples() -> void:
+ if profile.is_empty() or avatar_client.profile_id!=profile or not avatar_client.supported:return
+ if avatar_client.busy or not sample_retry.is_stopped() or not store.writable:return
+ var player:=sample_player()
+ if player=="" and store.shelf_probe()!="" and not avatar_client.notice.is_empty():
+  sample_retry.start(30.0);return
+ for catalogue:Array in [garden.PLANTS,mine.ORES]:
+  for sku in catalogue:
+   var cargo:=store.field_cargo(sku)
+   if not cargo.has(sku):continue
+   var entry:Dictionary=cargo[sku]
+   for value in entry.days:
+    var day:=int(value)
+    if day>garden.today():continue
+    if player=="":
+     if avatar_client.notice.is_empty():avatar_client.refresh_workshop()
+     else:sample_retry.start(30.0)
+     return
+    var target:String=entry.get("targets",{}).get(str(day),"")
+    if target!="" and target!=player:continue
+    if rejected_harvests.has([player,sku,day]):continue
+    if not avatar_client.inventory.has("refining_hours" if sku in mine.ORES else "extraction_hours"):continue
+    if target=="" and not store.bind_harvest(rows,sku,day,player):
+     sample_retry.start(30.0);return
+    avatar_client.store_sample(sku,day,profile)
+    return
+
+func sample_sent(batch:Array,item:String,issue:String) -> void:
+ if batch[0]!=profile or avatar_client.profile_id!=profile:return
+ if issue=="invalid_harvest_day":
+  rejected_harvests[[batch[3],batch[1],batch[2]]]=true
+ elif issue!="" or store.confirm_sample_transfer(rows,batch[1],batch[2],item)!="":
+  sample_retry.start(30.0)
 
 func keep_fish(item:Dictionary) -> String:
  var next:Array=store.fish.duplicate(true)
@@ -1219,6 +1273,7 @@ func _notification(what:int) -> void:
   Engine.max_fps=10
  elif what==NOTIFICATION_APPLICATION_FOCUS_IN and suspended_for_focus:
   suspended_for_focus=false
+  if not profile.is_empty():avatar_client.refresh_workshop()
   get_tree().paused=paused
   Engine.max_fps=preferences.values.get("Frame limit",60)
 

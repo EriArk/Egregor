@@ -138,7 +138,7 @@ def reward(conn, player, event):
 STOCK = """FROM trainer_backend.loot_items WHERE player_id=%s AND adapter_id='octofox.workshop' AND state='stored'"""
 
 
-def snapshot(conn, player):
+def snapshot(conn, player, specimen=None):
     # Group in SQL: a large inventory still yields one small row per catalogue entry.
     counts = conn.execute("SELECT kind,payload->>'sku' sku,sum(coalesce((payload->>'units')::int,1)) units "
                           + STOCK + ' GROUP BY 1,2 ORDER BY 1,2', (player,)).fetchall()
@@ -178,7 +178,12 @@ def snapshot(conn, player):
               'effects': {sku: effects for sku, (_, _, effects) in MEALS.items()},
               'portions': {p['sku']: {'id': p['id'], 'effects': p['payload'].get('effects', MEALS[p['sku']][2])}
                            for p in portions}}
-    return {'galley': galley,
+    # Return one owned exhibit per species, giving the selected exact item priority.
+    samples = conn.execute("SELECT DISTINCT ON (payload->>'sku') payload->>'sku' sku,id " + STOCK
+                           + " AND kind IN ('botanical','ore') ORDER BY payload->>'sku',"
+                             " (id=%s::uuid) DESC NULLS LAST,sequence", (player, specimen))
+    return {'specimens': {row['sku']: row['id'] for row in samples}, 'checked_specimen': specimen,
+            'galley': galley,
             'supplies': {key: {'kind': kind, 'sku': sku, 'price': price, 'title': item_title(kind, sku)}
                          for key, (kind, sku, price) in SUPPLIES.items()},
             'sparks': wallet['balance'] if wallet else 0, 'installed': sorted(row['sku'] for row in fitted),

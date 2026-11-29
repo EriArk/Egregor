@@ -74,7 +74,11 @@ void BackendAccount::workshopRequest(const QString& method,QJsonObject args,Repl
     }
     QString path="/v1/me/workshop";
     QByteArray verb="GET";
-    if(method=="workshop.garments"||method=="workshop.fishstock"){
+    if(method=="workshop.get" && args.contains("specimen")){
+        const auto specimen=args.take("specimen");
+        if(!id(specimen)){done(422,{{"code","invalid_specimen"}});return;}
+        path+="?specimen="+QUuid(specimen.toString()).toString(QUuid::WithoutBraces);
+    }else if(method=="workshop.garments"||method=="workshop.fishstock"){
         path+="/"+method.section('.',1);
         if(args.contains("after")){
             const auto cursor=args.take("after");

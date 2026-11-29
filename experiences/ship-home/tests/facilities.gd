@@ -49,5 +49,14 @@ func run() -> void:
  check(store.shelf_id=="" and store.botany.sunbell.days.size()==1 and store.owns_sample("sunbell/21"),"Removal persists without substituting another harvest")
  home.facilities.register("fixture","prize","fixture-case",func():return [{"id":"fixture-owned"}])
  check(home.facilities.results("fixture-case")[0].result_type=="prize" and home.facilities.results("missing").is_empty(),"Additional result provider requires no core changes")
+ var item:="45a683ff-2bd0-4b36-b02e-7a9f63c26162"
+ store.select_specimen(home.rows,"sunbell/21")
+ check(store.confirm_sample_transfer(home.rows,"sunbell",21,item)=="" and store.owns_sample(store.shelf_id),"Pinned specimen follows upload")
+ home._load_profile("collector")
+ store.update_specimens(home.rows,{"checked_specimen":item,"specimens":{"sunbell":item}})
+ check(store.shelf_id=="sunbell/"+item and store.shelf_samples("botany").size()==1,"Exact exhibit survives reload")
+ store.update_specimens(home.rows,{"checked_specimen":item,"specimens":{"sunbell":"081ba589-4370-4717-84b2-ed9021e0c99e"}})
+ check(store.shelf_id=="","Consumed exhibit is not replaced by another sample")
+
  print("FACILITIES ", "PASS" if failures.is_empty() else "FAIL")
  quit(0 if failures.is_empty() else 1)

@@ -72,14 +72,14 @@ func run() -> void:
   var job:="872b73c6-5a2e-4fc1-8c67-fdee9b48c159"
   var data={"revision":"0","player_id":player,"extraction_hours":1,"prints":{},"colors":{},"stock":[]}
   var receive=func(result):client._packet({"id":str(client.serial),"result":result})
-  client.supported=true;client.inventory=data;fab.refresh()
-  press(JOY_BUTTON_B)
-  check(client.pending[str(client.serial)].sample==["gardener","sunbell",today],"Submit original harvest identity")
+  client.supported=true;client.profile_id="gardener";client.inventory_profile="gardener";client.inventory=data
+  home.sync_samples()
+  check(client.pending[str(client.serial)].sample==["gardener","sunbell",today,player],"Submit original harvest identity")
   var request:int=client.serial
   client._packet({"id":str(request),"error":{"code":"backend_unavailable"}})
   receive.call(data);receive.call({"items":[],"next":null})
   check(home.store.botany.sunbell.days.size()==1,"Retain sample on error")
-  press(JOY_BUTTON_B);receive.call({"player_id":player,"item_id":job})
+  home.sample_retry.stop();home.sync_samples();receive.call({"player_id":player,"item_id":job})
   data.stock=[{"kind":"botanical","sku":"sunbell","units":1}]
   receive.call(data);receive.call({"items":[],"next":null})
   check(home.store.botany.sunbell.days.is_empty() and fab.print_button.text=="Start extraction","Sample moved to inventory")

@@ -72,7 +72,7 @@ func build_payloads() -> void:
 func sync(store:ShipLayoutStore,installed:Array) -> void:
  for sku in SAMPLES:
   if sku=="livewell":payloads[sku].visible=store.fish.any(func(row):return row.place!="tank")
-  else:payloads[sku].visible=not store.field_cargo(sku).get(sku,{}).get("days",[]).is_empty()
+  else:payloads[sku].visible=store.inventory_specimens.has(sku) or not store.field_cargo(sku).get(sku,{}).get("days",[]).is_empty()
  for kit in Computer.KITS:payloads[kit].visible=kit in installed
 
 func nearest(p:Vector2) -> String:

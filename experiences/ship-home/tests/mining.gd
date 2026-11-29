@@ -67,18 +67,22 @@ func run() -> void:
  home._load_profile("miner");check(home.store.ore.size()==2,"Both ores survive reload")
  w.position=home.studio.REFINERY_POS+Vector3(0.30,0.1,0.89);press(JOY_BUTTON_B)
  var fab=home.fabricator
- check(fab.refining() and fab.note.text.contains("Ship 1") and fab.print_button.disabled,"Offline cargo in Cartridges")
+ check(fab.refining() and fab.note.text.contains("Awaiting inventory sync") and fab.print_button.disabled,"Offline cargo in Cartridges")
  if home.store.ore.size()==2:
   var player:="d69c6f99-d23a-4f1f-a357-74169d4d043a"
   var job:="45a683ff-2bd0-4b36-b02e-7a9f63c26162"
   var data={"revision":"0","player_id":player,"refining_hours":2,"prints":{},"colors":{},"stock":[]}
   var receive=func(result):client._packet({"id":str(client.serial),"result":result})
-  client.supported=true;client.inventory=data;fab.refresh()
-  press(JOY_BUTTON_B);check(client.last_action=="store_sample","Deposit ore")
-  receive.call({});check(not home.store.ore.bauxite.days.is_empty(),"Keep ore until confirmed")
-  press(JOY_BUTTON_B);receive.call({"player_id":player,"item_id":job})
+  press(JOY_BUTTON_A);check(not fab.visible,"Collect away from the refinery")
+  client.supported=true;client.profile_id="miner";client.inventory_profile="miner";client.inventory=data
+  client.workshop_changed.emit();await frames(2)
+  check(client.last_action=="store_sample","Ore sync starts without a button press")
+  receive.call({"player_id":"wrong","item_id":job});check(not home.store.ore.bauxite.days.is_empty(),"Keep ore until confirmed")
+  receive.call(data);receive.call({"items":[],"next":null})
+  home.sample_retry.stop();home.sync_samples();receive.call({"player_id":player,"item_id":job})
   data.stock=[{"kind":"ore","sku":"bauxite","units":1}]
   receive.call(data);receive.call({"items":[],"next":null})
+  press(JOY_BUTTON_B);receive.call(data);receive.call({"items":[],"next":null})
   check(home.store.ore.bauxite.days.is_empty() and fab.print_button.text=="Start refining","Confirmed movement to inventory")
   press(JOY_BUTTON_B);press(JOY_BUTTON_B);check(client.last_action=="refine","Start refining")
   receive.call({"job_id":job});data.stock=[]

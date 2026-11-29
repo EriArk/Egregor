@@ -174,9 +174,9 @@ func control(event:InputEvent) -> void:
  if Vector2(cursor.position.x,cursor.position.y).distance_to(SEAM[CUTS[cut]])>TOLERANCE:
   hint("Missed the seam · wait for the next sweep");return
  if cut==CUTS.size()-1:
-  var problem:String=home.store.record_harvest(home.rows,ORES[index],mining_day)
+  var problem:String=home.keep_sample(ORES[index],mining_day)
   if problem!="":hint(problem);return
-  close();home.notify(ORES[index].capitalize()+" recovered · refine at the refinery");return
+  close();home.notify(ORES[index].capitalize()+" ore recovered");return
  deposits[cut].hide();cut+=1;aim();hint("Fracture opened · follow the next ring")
 
 func close() -> void:

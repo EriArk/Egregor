@@ -15,7 +15,7 @@ central aisle connects the cockpit, lift and berth. The earlier warm interior sh
 
 Land at **Table Isle** for bauxite or **Cinder Garden** for magnetite. Walk from the landing circle to the exposed vein and press **A** on the controller or **F** on the keyboard. Follow the cutter along the seam and pulse as it crosses each of the three rings. A miss leaves the current fracture available. Leaving the outcrop restores an unfinished cut. Each vein yields one sample per UTC day. Offline ore travels with the current ship profile.
 
-Open **Refinery → Ore** next to the fabricator and select **Bauxite** for aluminium or **Magnetite** for steel. **Store ore** transfers the field sample to profile inventory, where it can be traded. **Start refining** consumes one sample. After two hours, **Collect cartridge** adds one unit of the selected metal for existing outfit recipes or trade. If the workshop is unavailable, the ore stays on the ship.
+Open **Refinery → Ore** next to the fabricator and select **Bauxite** for aluminium or **Magnetite** for steel. Ore syncs automatically to **Profile → Inventory → Mining**, where it can be traded. **Start refining** consumes one sample. After two hours, **Collect cartridge** adds one unit of the selected metal for existing outfit recipes or trade. If the workshop is unavailable, the ore stays on the ship.
 
 ### Island flowers and pigment cartridges
 
@@ -27,18 +27,18 @@ Walk past the landing circle on Echo Orchard, Table Isle or Cinder Garden. Press
 | Table Isle | Tideflower | Sea glass, satin |
 | Cinder Garden | Starbloom | Aurora violet, iridescent |
 
-At the ship's **Refinery**, switch to **Plants** with the shoulder buttons. Choose **Store sample** to place the harvest in Profile Inventory. The sample can be sold at the Bazaar or used to start a one-hour extraction. The timer keeps running after exit. **Collect cartridge** adds a tradable pigment cartridge to Profile Inventory. Insert it in the fitting station to unlock its colour and load one application. The server recognises a harvest by account, garden and UTC day, so retrying a transfer after a lost reply recovers the original inventory item. The field sample stays on the ship until the service confirms it.
+At the ship's **Refinery**, switch to **Plants** with the shoulder buttons. Harvested plants sync automatically to **Profile → Inventory → Resources**. The sample can be sold at the Bazaar or used to start a one-hour extraction. The timer keeps running after exit. **Collect cartridge** adds a tradable pigment cartridge to Profile Inventory. Insert it in the fitting station to unlock its colour and load one application. The server recognises a harvest by account, garden and UTC day, so retrying a transfer after a lost reply recovers the original inventory item. The field sample stays on the ship until the service confirms it.
 
 ### Field specimens aboard
 
-Approach the shelf beside the sleeping alcove and use the interaction shown on the controller. Each press displays the next kind of flower or ore in local cargo. The last choice clears the shelf. The shelf remembers the particular harvest, including its UTC day. Processing or unloading that sample clears its display when the transfer is confirmed. Another sample of the same kind stays in cargo for later selection.
+Approach the shelf beside the sleeping alcove and use the interaction shown on the controller. Each press displays the next kind of flower or ore held locally or in inventory. The last choice clears the shelf. The shelf follows the selected harvest into inventory. Selling or processing that exact sample clears its display when inventory refreshes. Another sample of the same kind stays in cargo for later selection.
 
 | Activity | Facility | Source of the displayed result |
 | --- | --- | --- |
 | Fishing | Aquarium | Local livewell and confirmed profile fish, matched by specimen UUID |
 | Botany and geology | Specimen shelf | The current home's plant and ore cargo, identified by SKU and harvest day |
 | Orchard survey | Field atlas on the ship computer | Open the survey notes or select a recorded species to see its length, catch site and reference scale impression. Tracking a site is a separate action. |
-| Botany and geology | Refinery | Existing sample transfer, cartridge recipes and jobs |
+| Botany and geology | Refinery | Cartridge recipes and jobs |
 
 Ship Home registers a result provider with `facilities.register(activity, result_type, facility, owned_results)`. On inspection or refresh, `facilities.results(facility)` reads from the current profile and attaches the activity and type to each result. Providers supply a stable ID and the fields their facility needs. Aquarium placement uses its existing fish actions. The shelf stores an optional display reference in the existing home save. Older homes open with an empty shelf. Both facilities work with local finds offline.
 

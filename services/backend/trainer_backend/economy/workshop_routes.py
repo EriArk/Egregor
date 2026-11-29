@@ -115,12 +115,12 @@ def revision(conn, player):
 
 
 @router.get('/v1/me/workshop')
-def overview(request: Request):
+def overview(request: Request, specimen: UUID | None = None):
     api = service(request)
     with api.db.transaction() as conn:
         conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
         player = api.accounts.authenticate(conn, bearer(request)).player_id
-        return wire({**workshop.snapshot(conn, player), 'revision': revision(conn, player)})
+        return wire({**workshop.snapshot(conn, player, specimen), 'revision': revision(conn, player)})
 
 
 @router.get('/v1/me/workshop/garments')

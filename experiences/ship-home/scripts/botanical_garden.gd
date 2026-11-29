@@ -36,6 +36,7 @@ static func valid_samples(value:Variant, catalogue:Array=PLANTS) -> bool:
   if key not in catalogue or not value[key] is Dictionary:return false
   var entry:Dictionary=value[key]
   if not entry.get("days") is Array or not whole_day(entry.get("last")):return false
+  if not entry.get("targets",{}) is Dictionary:return false
   var previous:=-1
   for d in entry.days:
    if not whole_day(d) or d<=previous:return false
@@ -184,8 +185,8 @@ func control(event:InputEvent) -> void:
   elif selected in picked:message="This flower has been picked"
   else:
    if picked.size()==1:
-    var error:String=home.store.record_harvest(home.rows,PLANTS[plant],day)
+    var error:String=home.keep_sample(PLANTS[plant],day)
     if error!="":message=error;refresh();return
-    close();home.notify(NAMES[plant]+" sample saved · process at the refinery");return
+    close();home.notify(NAMES[plant]+" sample gathered");return
    picked.append(selected);blossoms[selected].hide();message="Find the other open flower"
  refresh()

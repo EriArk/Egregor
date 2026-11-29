@@ -20,6 +20,7 @@ var fish:Array=[]
 var botany:Dictionary={}
 var ore:Dictionary={}
 var shelf_id:=""
+var inventory_specimens:Dictionary={}
 var trophy_key:=""
 
 func path() -> String: return directory+"/"+owner.sha256_text()+".json"
@@ -55,6 +56,7 @@ static func valid(rows: Variant) -> bool:
  return true
 
 func load_home(profile: String) -> Array:
+ inventory_specimens={}
  shelf_id="";trophy_key="";suit={};last_meal=""
  owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};fish=[];botany={};ore={}
  if not FileAccess.file_exists(path()):return defaults()
@@ -86,7 +88,7 @@ func load_home(profile: String) -> Array:
  ore=saved_ore
  botany=saved_botany
  var selected:Variant=value.get("shelf","")
- if selected is String and owns_sample(selected):shelf_id=selected
+ if selected is String and (owns_sample(selected) or selected.get_slice("/",1).length()==36):shelf_id=selected
  var pinned:Variant=value.get("trophy","")
  if pinned is String and pinned.length()<=129:trophy_key=pinned
  if value.get("last_meal") is String:last_meal=value.last_meal
@@ -125,15 +127,27 @@ func shelf_samples(activity:String) -> Array:
  var catalogue:Array=preload("res://scripts/botanical_garden.gd").PLANTS if activity=="botany" else preload("res://scripts/ore_outcrop.gd").ORES
  for sku in catalogue:
   var days:Array=cargo.get(sku,{}).get("days",[])
-  if days.is_empty():continue
-  var day:=int(days[0])
-  if shelf_id.begins_with(str(sku)+"/") and owns_sample(shelf_id):day=int(shelf_id.get_slice("/",1))
-  choices.append({"id":"%s/%d"%[sku,day],"sku":sku,"day":day})
+  var id:=""
+  if shelf_id.begins_with(str(sku)+"/") and owns_sample(shelf_id):id=shelf_id
+  elif not days.is_empty():id="%s/%d"%[sku,int(days[0])]
+  elif inventory_specimens.has(sku):id=sku+"/"+str(inventory_specimens[sku])
+  if id!="":choices.append({"id":id,"sku":sku})
  return choices
+
+func shelf_probe() -> String:
+ var item:=shelf_id.get_slice("/",1)
+ return item if item.length()==36 else ""
+
+func update_specimens(rows:Array,data:Dictionary) -> void:
+ inventory_specimens=data.get("specimens",{}).duplicate()
+ var item:=shelf_probe()
+ if item!="" and data.get("checked_specimen")==item and not owns_sample(shelf_id):
+  select_specimen(rows,"")
 
 func owns_sample(id:String) -> bool:
  var parts:=id.split("/")
- if parts.size()!=2 or not parts[1].is_valid_int():return false
+ if parts.size()!=2:return false
+ if not parts[1].is_valid_int():return inventory_specimens.get(parts[0])==parts[1]
  var day:=int(parts[1])
  if str(day)!=parts[1]:return false
  var days:Array=field_cargo(parts[0]).get(parts[0],{}).get("days",[])
@@ -149,25 +163,43 @@ func select_specimen(rows:Array,id:String) -> bool:
 func field_cargo(sku:String) -> Dictionary:
  return ore if sku in preload("res://scripts/ore_outcrop.gd").ORES else botany
 
-func record_harvest(rows:Array,sku:String,day:int) -> String:
+func record_harvest(rows:Array,sku:String,day:int,player:String="") -> String:
  var cargo:=field_cargo(sku)
  var entry:Dictionary=cargo.get(sku,{"last":-1,"days":[]}).duplicate(true)
  if entry.last==day or entry.days.any(func(sample):return int(sample)==day):return "Already gathered today"
+ if player!="":
+  if not entry.has("targets"):entry.targets={}
+  entry.targets[str(day)]=player
  entry.last=day;entry.days.append(day);entry.days.sort()
  return save_samples(rows,cargo,sku,entry)
 
-func confirm_sample_transfer(rows:Array,sku:String,day:int) -> String:
+func bind_harvest(rows:Array,sku:String,day:int,player:String) -> bool:
+ var cargo:=field_cargo(sku)
+ var entry:Dictionary=cargo[sku].duplicate(true)
+ if not entry.has("targets"):entry.targets={}
+ entry.targets[str(day)]=player
+ return save_samples(rows,cargo,sku,entry)==""
+
+func confirm_sample_transfer(rows:Array,sku:String,day:int,item:String="") -> String:
  var cargo:=field_cargo(sku)
  if not cargo.has(sku):return ""
  var entry:Dictionary=cargo[sku].duplicate(true)
  entry.days=entry.days.filter(func(sample):return int(sample)!=day)
- return save_samples(rows,cargo,sku,entry)
+ if entry.has("targets"):entry.targets.erase(str(day))
+ var pinned:=shelf_id
+ var previous:=inventory_specimens.duplicate()
+ if item!="":
+  if pinned=="%s/%d"%[sku,day]:shelf_id=sku+"/"+item
+  if not inventory_specimens.has(sku) or pinned!=shelf_id:inventory_specimens[sku]=item
+ var problem:=save_samples(rows,cargo,sku,entry)
+ if problem!="":shelf_id=pinned;inventory_specimens=previous
+ return problem
 
 func save_samples(rows:Array,cargo:Dictionary,sku:String,entry:Dictionary) -> String:
  var previous:Variant=cargo.get(sku)
  var old_display:=shelf_id
  cargo[sku]=entry
- if shelf_id!="" and not owns_sample(shelf_id):shelf_id=""
+ if shelf_id!="" and shelf_probe()=="" and not owns_sample(shelf_id):shelf_id=""
  if save(rows):return ""
  shelf_id=old_display
  if previous==null:cargo.erase(sku)

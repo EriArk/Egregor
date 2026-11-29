@@ -30,7 +30,6 @@ var station_title:Label
 var ore_index:=0
 var pigment_index:=0
 var collect_all_button:Button
-var store_sample_button:Button
 var available_plans:Array[int]=[]
 var empty_catalogue:=false
 var queue=preload("res://scripts/workshop_queue.gd").new()
@@ -141,7 +140,6 @@ func _ready() -> void:
  queue.machine=self;place(sheet,queue,Rect2(44,137,1180,440));queue.mouse_filter=Control.MOUSE_FILTER_PASS
  note=label(sheet,"",Rect2(44,616,900,44),20,MUTED)
  print_button=button("Print part",Rect2(1022,617,211,42),print_selected)
- store_sample_button=button("Store sample",Rect2(803,617,200,42),store_selected_sample);store_sample_button.hide()
  collect_all_button=button("Collect all",Rect2(808,617,200,42),queue.collect_all);collect_all_button.hide()
  print_button.disabled=true
  print_button.add_theme_stylebox_override("disabled",style(BG,LINE))
@@ -198,7 +196,6 @@ func print_selected() -> void:
    else:args={"plant":sku,"hours":int(workshop.inventory.extraction_hours)}
    if not job.is_empty():args.extra_case=true
    request_print(args,"refine" if refining() else "extract","1 "+sku.capitalize()+(" + 1 empty cartridge" if args.has("extra_case") else ""))
-  else:store_selected_sample()
   return
  if page==0 and not print_button.disabled and is_instance_valid(workshop):
   var style_id:String=Garment.STYLES[blueprint]
@@ -233,13 +230,6 @@ func show_quote() -> void:
  if print_button.disabled or workshop.busy or workshop.inventory.get("revision")!=print_quote.revision or workshop.inventory.get("player_id")!=print_quote.player or ship.profile!=print_quote.profile or print_button.text.begins_with("Collect"):
   print_quote.clear();return
  print_button.text="Confirm";note.text="Use %s   ·   %s h   ·   %s"%[print_quote.cost,print_quote.args.hours,heading.text]
-
-func store_selected_sample() -> void:
- var plant:=sample_sku()
- var days:Array=ship.store.field_cargo(plant).get(plant,{}).get("days",[])
- for i in range(days.size()-1,-1,-1):
-  if int(days[i])<=Garden.today():
-   workshop.store_sample(plant,int(days[i]),ship.profile);return
 
 func seconds_left(job:Dictionary) -> int:
  var elapsed:=int((Time.get_ticks_msec()-int(workshop.stock_received_ms))/1000.0)
@@ -328,7 +318,7 @@ func select_part(index:int) -> void:
 func refresh() -> void:
  if not is_node_ready() or not visible:return
  for i in tabs.size():Style.tab(tabs[i],i,i==page)
- collect_all_button.hide();store_sample_button.hide();note.size.x=900
+ collect_all_button.hide();note.size.x=900
  if queue.visible!=(page>=2) or empty_catalogue:
   for node in recipe_nodes:node.visible=page<2
  empty_catalogue=false;queue.visible=page>=2
@@ -505,20 +495,13 @@ func refresh_processing(connected:bool, purpose:String) -> void:
  var held:int=workshop.units("ore" if refining() else "botanical",sku) if connected else 0
  var progress:="Refining   " if refining() else "Extracting   "
  part_label.text=purpose if job.is_empty() else ("Ready to collect" if ready else progress+time_text(seconds_left(job)))
- var deposit:="Store ore" if refining() else "Store sample"
  print_button.show();print_button.text="Start refining" if refining() else "Start extraction"
  if ready:print_button.text="Collect cartridge"
- elif available and held==0:print_button.text=deposit
- print_button.disabled=not connected or workshop.busy or not (ready or available or held>0)
- store_sample_button.text=deposit;store_sample_button.visible=connected and available and (ready or held>0)
- store_sample_button.disabled=not connected or workshop.busy
- note.size.x=732 if store_sample_button.visible else 900
- if refining():
-  note.text="%s ore   ·   Ship %d"%[sku.capitalize(),samples.size()]
-  note.text+=("   ·   Inventory %d"%held) if connected else "   ·   Connect to a workshop with ore refining."
- else:
-  note.text="Field sample stored on this ship." if available else "Pick two open flowers at "+Garden.SHORES[pigment_index]+"."
-  if not connected:note.text="Samples stay on this ship. Connect to a workshop with pigment extraction."
+ print_button.disabled=not connected or workshop.busy or not (ready or held>0)
+ note.text="Inventory   × %d"%held if connected else "Connect to process samples."
+ if not samples.is_empty():note.text+="   ·   Awaiting inventory sync   × %d"%samples.size()
+ elif connected and held==0 and job.is_empty():
+  note.text="Gather at "+(Mine.SHORES[ore_index] if refining() else Garden.SHORES[pigment_index])+"."
  if not job.is_empty() and not ready:
   var shells:int=workshop.units("material","Empty")
   rows[3].text="Extra batch shell";amounts[3].text="%d / 1"%shells
@@ -544,7 +527,6 @@ func action_hints() -> Array:
   actions.append(["horizontal","Part"])
   if not print_button.disabled:actions.append(["interact",print_button.text])
  if processor and not print_button.disabled:actions.append(["interact",print_button.text])
- if store_sample_button.visible:actions.append(["pick_item",store_sample_button.text])
  actions.append(["cancel_ship","Close"])
  return actions
 
@@ -583,7 +565,6 @@ func _input(event:InputEvent) -> void:
  elif event.is_action_pressed("ui_left",true):navigate(Vector2i.LEFT)
  elif event.is_action_pressed("ui_right",true):navigate(Vector2i.RIGHT)
  elif event.is_action_pressed("pick_item") and collect_all_button.visible:queue.collect_all()
- elif event.is_action_pressed("pick_item") and store_sample_button.visible:store_selected_sample()
  elif (page>=2 or processor or case_recipe()) and (event.is_action_pressed("ui_accept") or event.is_action_pressed("interact")):print_selected()
  elif page==0 and (event.is_action_pressed("ui_accept") or event.is_action_pressed("interact")):
   if not print_button.disabled:print_selected()

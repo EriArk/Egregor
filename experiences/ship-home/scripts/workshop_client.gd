@@ -39,7 +39,11 @@ var fish_epoch:=0
 var fish_error:=""
 var fish_move_note:=""
 
-signal sample_stored(owner:String,plant:String,day:int)
+signal sample_finished(batch:Array,item:String,issue:String)
+signal specimens_received(data:Dictionary)
+var shelf_probe:Callable
+var shelf_supported:=false
+var inventory_profile:=""
 var apply_meal:Callable
 signal galley_served(player:String,operation:String)
 signal workshop_changed
@@ -112,6 +116,7 @@ func disconnect_host() -> void:
  parts_ticket=-1;parts_paged=false
  looks_supported=false;looks_loading=false;wearing=false;saved_looks.clear();pending_looks.clear();look_notice=""
  looks_changed.emit()
+ shelf_supported=false;inventory_profile=""
  expired.clear();supplies_supported=false;supported=false;timed_prints=false;busy=false;inventory.clear();stock.clear();garments.clear();next_page="";notice=""
  workshop_changed.emit()
 
@@ -170,12 +175,17 @@ func store_sample(sku:String,day:int,owner:String) -> void:
  var batch={"day":day,"player_id":inventory.player_id}
  batch["ore" if mineral else "plant"]=sku
  _request("workshop.collect",batch)
- pending[str(serial)].sample=[owner,sku,day]
+ pending[str(serial)].sample=[owner,sku,day,inventory.player_id]
  workshop_changed.emit()
+
+func request_stock() -> void:
+ var item:String=shelf_probe.call() if shelf_supported and shelf_probe.is_valid() else ""
+ _request("workshop.get",{"specimen":item} if item!="" else {})
+ pending[str(serial)].pilot=profile_id
 
 func refresh_workshop() -> void:
  if not supported or busy:return
- busy=true;_request("workshop.get")
+ busy=true;request_stock()
  workshop_changed.emit()
 
 func more_garments() -> void:
@@ -232,6 +242,7 @@ func _process(delta:float) -> void:
     continue
    pending.erase(id);expired[id]=true;busy=false;inventory.clear();stock.clear();garments.clear();next_page=""
    if expired.size()>32:expired.erase(expired.keys()[0])
+   if entry.has("sample"):sample_finished.emit(entry.sample,"","timeout")
    notice="Connection timed out. Reopen the station to check your inventory."
    workshop_changed.emit()
  super._process(delta)
@@ -288,6 +299,7 @@ func _packet(packet:Dictionary) -> void:
   fish_transferred.emit(entry.owner,entry.fish,issue)
   return
  if method=="hello":
+  shelf_supported=packet.get("result",{}).get("capabilities",{}).get("ship.specimen.shelf")==1
   photos_supported=packet.get("result",{}).get("capabilities",{}).get("ship.photo")==1
   trophies_supported=packet.get("result",{}).get("capabilities",{}).get("trophies.collection")==1
   fish_owner_check=packet.get("result",{}).get("capabilities",{}).get("ship.fishing.owner")==1
@@ -343,9 +355,17 @@ func _packet(packet:Dictionary) -> void:
    DirAccess.remove_absolute(receipt_path(str(order.args.player_id)))
   elif not packet.has("error"):
    packet={"id":packet.id,"error":{"code":"order_not_confirmed"}}
+ var pilot:String=pending[str(packet.id)].get("pilot",profile_id)
  var sample:Array=pending[str(packet.id)].get("sample",[])
  pending.erase(str(packet.id))
  var data:Dictionary=packet.get("result",{})
+ if method=="workshop.get" and pilot!=profile_id:
+  busy=false;refresh_workshop();return
+ if not sample.is_empty():
+  var item:String=data.get("item_id","")
+  if item.length()!=36 or data.get("player_id")!=sample[3]:
+   if not packet.has("error"):packet={"id":packet.id,"error":{"code":"sample_not_confirmed"}}
+  sample_finished.emit(sample,item if not packet.has("error") else "",packet.get("error",{}).get("code",""))
  if packet.has("error"):
   notice=str(packet.error.get("code","Service unavailable")).replace("_"," ").capitalize()
   busy=false
@@ -355,6 +375,8 @@ func _packet(packet:Dictionary) -> void:
   workshop_changed.emit()
   return
  if method=="workshop.get":
+  inventory_profile=pilot
+  if data.has("specimens"):specimens_received.emit(data)
   stock_received_ms=Time.get_ticks_msec();inventory=data;stock.clear()
   for entry in data.get("stock",[]):stock[entry.kind+"/"+entry.sku]=int(entry.units)
   if retry_on_open:
@@ -370,10 +392,6 @@ func _packet(packet:Dictionary) -> void:
   next_page=str(data.next) if data.get("next") else ""
   busy=false
  else:
-  if not sample.is_empty():
-   if str(data.get("item_id","")).length()!=36:
-    busy=false;notice="Could not confirm transfer. Your sample has been kept.";workshop_changed.emit();return
-   sample_stored.emit(sample[0],sample[1],sample[2])
   notice={"galley_provisions":"Provisions added","galley_serve":"Dish added to inventory","eat":"Portion eaten · suit restored","load_dye":"Cartridge inserted","apply_dye":"Finish saved","print_set":"Set started · 4 parts printing","collect_all":"Ready items added to inventory","buy":"Order added to inventory","install":"Module installed","print_case":"Cartridge print started","refine":"Ore refining started","collect_material":"Material cartridge added to inventory","store_sample":"Field sample added to inventory","extract":"Pigment extraction started","collect_pigment":"Cartridge added to inventory","print":"Print started","collect":"Part added to inventory","paint":"Finish saved","activate":"Colour added to your palette"}.get(last_action,"Saved")
-  _request("workshop.get")
+  request_stock()
  workshop_changed.emit()
