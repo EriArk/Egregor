@@ -309,6 +309,7 @@ func local_credit_report(world,site:int) -> Dictionary:
  if site>=0:
   var held:int=world.freight_held(site)
   account+="\n%s · %d cr available · %d cr reserved"%[world.R.CONTACTS[site].name,world.ports[str(site)].credits-held,held]
+  account+="\nFreighter depot: %d fuel · %d cr/unit"%[world.ports[str(site)].fuel,world.PUMP_PRICE]
  return {"name":"Captain’s local credits","measure":"%d cr"%world.captain_credits,"body":account,"id":"local-credits"}
 
 var yard_second:=-1
