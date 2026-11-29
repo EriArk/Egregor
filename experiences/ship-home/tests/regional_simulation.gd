@@ -19,12 +19,39 @@ func _initialize() -> void:
  var converted:=Director.upgrade_save(JSON.parse_string(JSON.stringify(legacy)))
  check(Director.valid_save(converted) and converted.jobs[key].fee==job.fee and converted.jobs[key].phase=="aboard","In-transit legacy cargo gains a funded quote")
  var limited:=Director.new();limited.jobs.clear()
- limited.ports[key].credits=job.fee/job.units;limited.post_jobs()
- check(limited.jobs[key].units==1 and limited.jobs[key].fee==limited.ports[key].credits,"Only post affordable units")
- limited.jobs.erase(key);limited.ports[key].credits=0;limited.post_jobs()
- check(not limited.jobs.has(key),"No unfunded offers")
+ limited.ports[key].credits=Director.purchase_total(job)/job.units;limited.post_jobs()
+ check(limited.jobs[key].units==1 and Director.purchase_total(limited.jobs[key])==limited.ports[key].credits,"Only post affordable units")
+ limited.jobs.erase(key);limited.ports[key].credits=job.fee/job.units;limited.post_jobs()
+ check(not limited.jobs.has(key),"Covering freight alone cannot fund a purchase")
+ # A cash-poor exporter can fund an import out of actual sale proceeds.
+ var trade:=Director.new()
+ var lot:Dictionary=trade.jobs[key];var exporter:String=str(lot.source)
+ trade.jobs.erase(exporter)
+ trade.ports[key].credits+=trade.ports[exporter].credits
+ trade.ports[exporter].credits=0
+ trade.post_jobs()
+ check(not trade.jobs.has(exporter),"Empty treasury cannot fund a purchase")
+ var quoted_price:int=lot.goods_value
+ trade.ports[exporter].stock[lot.good]=lot.units
+ check(Director.goods_unit_price(lot.good,lot.units)*lot.units>quoted_price,"Fresh quote would rise with scarcity")
+ check(trade.load_freight(key,lot.source) and trade.unload_freight(key,lot.dest),"First real sale")
+ trade.post_jobs()
+ check(trade.jobs.has(exporter) and trade.ports[exporter].credits==quoted_price,"Original quote honoured and sale reopens purchasing")
+ if trade.jobs.has(exporter):
+  var purchase:Dictionary=trade.jobs[exporter]
+  check(trade.load_freight(exporter,purchase.source) and trade.unload_freight(exporter,purchase.dest),"Exporter spends its proceeds on an import")
+  check(trade.ports[exporter].credits==lot.goods_value-Director.purchase_total(purchase),"Both legs settle from finite balances")
+ var old_money:=world.snapshot();old_money.schema=4
+ old_money.ports[key].credits-=10;old_money.captain_credits+=10
+ for order in old_money.jobs.values():order.erase("goods_value")
+ var carried:=Director.upgrade_save(JSON.parse_string(JSON.stringify(old_money)))
+ check(Director.valid_save(carried) and carried.jobs[key].goods_value==0 and carried.captain_credits==10,"Existing agreements and balances keep their original terms")
+ var previous:=Director.new();previous.restore(carried)
+ check(previous.unload_freight(key,job.dest) and previous.captain_credits==10+job.fee and previous.ports[str(job.source)].credits==Director.STATION_FLOAT,"Old freight settles at its original quote")
  var saved:Dictionary=JSON.parse_string(JSON.stringify(world.snapshot()))
  check(Director.valid_save(saved),"Validate occupied captain manifest")
+ var overbooked:=saved.duplicate(true);overbooked.jobs[key].goods_value=overbooked.ports[key].credits
+ check(not Director.valid_save(overbooked),"Reject underfunded combined hold")
  var resumed:=Director.new();resumed.restore(saved)
  check(not resumed.unload_freight(key,job.source) and resumed.unload_freight(key,job.dest) and not resumed.unload_freight(key,job.dest),"Deliver once at destination after reload")
  var phases:Dictionary={}

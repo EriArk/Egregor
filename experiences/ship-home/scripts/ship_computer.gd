@@ -352,7 +352,9 @@ func add_freight_orders(world) -> void:
    var route:String=world.R.CONTACTS[job.source].name+" → "+world.R.CONTACTS[job.dest].name
    var id:String=world.Board.freight_id(job)
    var cargo:String=world.GOODS[job.good]
-   add_entry(status+" · "+cargo,route,"%d local credits · %d units\nCollect at %s. Deliver to %s."%[job.fee,job.units,world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name],"freight-"+key)
+   var terms:="Your pay: %d local credits · %d units"%[job.fee,job.units]
+   if job.goods_value>0:terms+="\nSupplier: %d cr (%d per unit)"%[job.goods_value,int(job.goods_value)/int(job.units)]
+   add_entry(status+" · "+cargo,route,terms+"\nCollect at %s. Deliver to %s."%[world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name],"freight-"+key)
    items.back().merge({"key":key,"lot":id,"operation":action_id})
    if job.phase=="claimed":
     add_entry("Release reservation",route,"Return the uncollected consignment to dispatch.","release-"+key)
@@ -367,6 +369,7 @@ func add_delivery_log(world) -> void:
   var route:String=world.R.CONTACTS[int(r.source)].name+" → "+world.R.CONTACTS[int(r.dest)].name
   var outcome:String=r.outcome
   if r.has("paid"):outcome+=" · +%d local credits"%r.paid
+  if r.get("goods_value",0)>0:outcome+="\nSupplier paid: %d cr"%r.goods_value
   add_entry("Passengers" if r.family=="passengers" else "Freight",route,
    "%d %s · %s\n%s"%[r.units,"passengers" if r.family=="passengers" else "units",outcome,r.id],"receipt-"+r.id)
 

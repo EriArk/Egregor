@@ -26,6 +26,8 @@ static var FLEET:Dictionary={3:[0,0,73],6:[2,2,62],21:[17,1,64],22:[16,2,76],23:
 static var RESPONDERS:Array=[27,28,29]+R.frontier.responders
 # Local campaign policy. A quote is frozen when published, including for short lots.
 const STATION_FLOAT:=4096
+# Unit values for provisions, components and samples at a well-stocked supplier.
+const GOODS_BASE_PRICE:=[3,6,4]
 const FREIGHT_PER_UNIT:=2
 const FREIGHT_DISTANCE_STEP:=2000.0
 var captain_credits:=0
@@ -33,10 +35,18 @@ var captain_credits:=0
 static func freight_quote(units:int,distance:float) -> int:
  return units*(FREIGHT_PER_UNIT+ceili(distance/FREIGHT_DISTANCE_STEP))
 
+# A supplier holding fewer than two full uncommitted lots asks a scarcity premium.
+static func goods_unit_price(good:int,free:int) -> int:
+ var coverage:=clampi(free,0,2*LOT)
+ return GOODS_BASE_PRICE[good]+ceili(float(GOODS_BASE_PRICE[good]*(2*LOT-coverage))/(2*LOT))
+
+static func purchase_total(order:Dictionary) -> int:
+ return int(order.fee)+int(order.goods_value)
+
 # One unloading slot per buyer. The accepted lot itself is the escrow record.
 func freight_held(site:int) -> int:
  var order:Dictionary=jobs.get(str(site),{})
- return int(order.fee) if order.get("phase","open")!="open" else 0
+ return purchase_total(order) if order.get("phase","open")!="open" else 0
 
 const LOT:=4
 const MAX_STOCK:=32
@@ -102,20 +112,25 @@ func post_jobs() -> void:
   for good:int in goods:
    var wanted:=mini(LOT,supply_gap(dest,good))
    if wanted==0:continue
-   var source:=-1
-   var units:=0
-   var best:=INF
+   var offer:={}
+   var best_rate:=2147483647
+   var best_distance:=INF
    for site:int in PORTS:
-    if R.CONTACTS[site].sector!=R.CONTACTS[dest].sector or PORTS[site][0]!=good:continue
+    if site==dest or R.CONTACTS[site].sector!=R.CONTACTS[dest].sector or PORTS[site][0]!=good:continue
     var free:=int(ports[str(site)].stock[good])-reserved_exports(site,good)
     if free<=0:continue
-    var cost:=distance_between(site,dest)
-    if cost<best:source=site;best=cost;units=mini(wanted,free)
-   if source<0:continue
-   var rate:=freight_quote(1,best)
-   units=mini(units,floori(float(ports[key].credits)/rate))
-   if units>0:
-    jobs[key]={"source":source,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1,"units":units,"fee":units*rate}
+    var distance:=distance_between(site,dest)
+    var haul:=freight_quote(1,distance)
+    var price:=goods_unit_price(good,free)
+    var rate:=price+haul
+    if rate>best_rate or (rate==best_rate and distance>=best_distance):continue
+    var units:=mini(mini(wanted,free),floori(float(ports[key].credits)/rate))
+    if units==0:continue
+    best_rate=rate;best_distance=distance
+    offer={"source":site,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1,
+     "units":units,"fee":units*haul,"goods_value":units*price}
+   if not offer.is_empty():
+    jobs[key]=offer
     break
 
 func assign_job(id:int,s:Dictionary) -> void:
@@ -333,7 +348,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":4,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":5,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -348,13 +363,15 @@ func manifest() -> String:
  return key if key!="" and jobs[key].phase=="aboard" else ""
 
 func claim_freight(job:Dictionary,carrier:int) -> bool:
- if ports[str(job.dest)].credits<job.fee:return false
+ if ports[str(job.dest)].credits<purchase_total(job):return false
  return Board.accept(job,carrier)
 
 func settle_freight(job:Dictionary,carrier:int,site:int) -> bool:
  var buyer:Dictionary=ports[str(job.dest)]
- if buyer.credits<job.fee or not Board.deliver(job,carrier,site,buyer.stock,job.units):return false
- buyer.credits-=job.fee
+ var total:=purchase_total(job)
+ if buyer.credits<total or not Board.deliver(job,carrier,site,buyer.stock,job.units):return false
+ buyer.credits-=total
+ ports[str(job.source)].credits+=int(job.goods_value)
  if carrier==CAPTAIN:captain_credits+=int(job.fee)
  else:ships[str(carrier)].credits+=int(job.fee)
  return true
@@ -384,6 +401,7 @@ func unload_freight(key:String,site:int) -> bool:
  if not settle_freight(job,CAPTAIN,site):return false
  record_delivery(Board.freight_id(job),"freight",job.source,site,job.units,"Delivered")
  deliveries.back().paid=job.fee
+ deliveries.back().goods_value=job.goods_value
  report(site,"Captain delivered %s to %s."%[GOODS[job.good],R.CONTACTS[site].name])
  jobs.erase(key)
  return true
@@ -402,7 +420,16 @@ static func valid_site(value:Variant) -> bool:
 
 static func upgrade_save(value:Variant) -> Dictionary:
  if not value is Dictionary:return {}
- if value.get("schema")==4:return value
+ if value.get("schema")==5:return value
+ if value.get("schema")==4:
+  # Honour every outstanding freight-only agreement, including cargo already aboard.
+  var previous:Dictionary=value.duplicate(true)
+  if not previous.get("jobs") is Dictionary:return {}
+  for order in previous.jobs.values():
+   if not order is Dictionary:return {}
+   order.goods_value=0
+  previous.schema=5
+  return previous
  if value.get("schema")!=1 and value.get("schema")!=2 and value.get("schema")!=3:return {}
  # Version one ended at contact 32. Extend only those three registries. Leave every
  # existing contract, queue and in-flight leg intact; valid_save checks the result.
@@ -433,12 +460,13 @@ static func upgrade_save(value:Variant) -> Dictionary:
   if not whole(job.get("units"),1,LOT):return {}
   var distance:float=R.CONTACTS[int(job.source)].p.distance_to(R.CONTACTS[int(job.dest)].p)
   job.fee=freight_quote(int(job.units),distance)
+  job.goods_value=0
  expanded.captain_credits=0
- expanded.schema=4
+ expanded.schema=5
  return expanded
 
 static func valid_save(v:Variant) -> bool:
- if not v is Dictionary or v.get("schema")!=4 or not whole(v.get("now"),0,2147483647):return false
+ if not v is Dictionary or v.get("schema")!=5 or not whole(v.get("now"),0,2147483647):return false
  var supply:=PORTS.size()*STATION_FLOAT
  if not whole(v.get("captain_credits"),0,supply):return false
  var balances:=int(v.captain_credits)
@@ -458,6 +486,7 @@ static func valid_save(v:Variant) -> bool:
   if not whole(entry.get("at"),0,v.now) or not whole(entry.get("units"),1,maxi(Deck.SEATS,LOT)):return false
   if entry.get("family")=="freight":
    if entry.get("outcome")!="Delivered":return false
+   if entry.has("goods_value") and (not entry.has("paid") or not whole(entry.goods_value,0,supply)):return false
    if entry.has("paid") and not whole(entry.paid,1,supply):return false
   elif entry.get("family")!="passengers" or entry.get("outcome") not in ["on time","late"]:return false
   ids[entry.id]=true
@@ -529,6 +558,8 @@ static func valid_save(v:Variant) -> bool:
   if not j is Dictionary or not valid_site(j.get("dest")) or key!=str(int(j.dest)) or not valid_site(j.get("source")):return false
   if not whole(j.get("good"),0,GOODS.size()-1) or not whole(j.get("born"),0,v.now) or not whole(j.get("owner"),CAPTAIN,99):return false
   if not whole(j.get("units"),1,LOT) or not whole(j.get("fee"),1,int(v.ports[key].credits)):return false
+  if j.source==j.dest or not whole(j.get("goods_value"),0,int(v.ports[key].credits)-int(j.fee)):return false
+  if int(j.goods_value)%int(j.units)!=0:return false
   if is_yard(int(j.dest)):
    if not Yard.accepts(int(j.good)):return false
   elif PORTS[int(j.dest)][1]!=j.good:return false
@@ -585,6 +616,7 @@ func restore(v:Dictionary) -> void:
  tenders=v.tenders.duplicate(true);pirate_quiet_until=int(v.quiet_until)
  for row:Dictionary in deliveries:
   if row.has("paid"):row.paid=int(row.paid)
+  if row.has("goods_value"):row.goods_value=int(row.goods_value)
   for key in ["source","dest","units","at"]:row[key]=int(row[key])
  for t:Dictionary in tenders.values():
   for key in ["site","to","start","until","patient"]:t[key]=int(t[key])
@@ -599,6 +631,6 @@ func restore(v:Dictionary) -> void:
   for list:Array in [p.stock,p.queue]:
    for i in list.size():list[i]=int(list[i])
  for j:Dictionary in jobs.values():
-  j.units=int(j.units);j.fee=int(j.fee)
+  j.units=int(j.units);j.fee=int(j.fee);j.goods_value=int(j.goods_value)
   for key in ["source","dest","good","owner","born"]:j[key]=int(j[key])
  for n:Dictionary in news:n.at=int(n.at);n.sector=int(n.sector)
