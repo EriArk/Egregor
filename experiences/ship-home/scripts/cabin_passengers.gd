@@ -63,9 +63,9 @@ func sync(current) -> void:
   var seat:Node3D=deck.seats[deck.BOARDING_ORDER[i]]
   if not guests.has(id):
    var node:=Node3D.new();add_child(node)
-   Resident.dress(node,entry.model,Color("6b918f") if i%2==0 else Color("ae785a"))
+   Resident.dress(node,entry.model,Color("6b918f") if i%2==0 else Color("ae785a"),Resident.PASSENGER_HEIGHT)
    var animator:AnimationPlayer=node.find_child("AnimationPlayer",true,false)
-   var bubble:=Label3D.new();node.add_child(bubble);bubble.position.y=1.77
+   var bubble:=Label3D.new();node.add_child(bubble);bubble.position.y=Resident.PASSENGER_HEIGHT+0.16
    bubble.billboard=BaseMaterial3D.BILLBOARD_ENABLED;bubble.pixel_size=0.0021;bubble.font_size=33;bubble.outline_size=7;bubble.hide()
    guests[id]={"node":node,"anim":animator,"bubble":bubble,"label":entry.label,"seat":null,"state":"","speech":0.0}
   var guest:Dictionary=guests[id]
@@ -85,6 +85,16 @@ func seat_guest(g:Dictionary) -> void:
  var hips:=rig.find_bone("Hips")
  if hips>=0:
   node.global_position+=seat.to_global(Vector3(0,0.74,0.13))-rig.to_global(rig.get_bone_global_pose(hips).origin)
+ # The native SitDown clip has short shins and a different stride per model.
+ # Seat the hips on the cushion and let both ankles clear the upholstered edge.
+ var front:float=home.studio.mission_deck.CUSHION_DEPTH*0.5+0.045
+ var advance:=0.0
+ for bone in ["Foot.L","Foot.R"]:
+  var foot_index:=rig.find_bone(bone)
+  if foot_index>=0:
+   var ankle:=seat.to_local(rig.to_global(rig.get_bone_global_pose(foot_index).origin))
+   advance=maxf(advance,front-ankle.z)
+ node.global_position+=seat.global_basis.z*advance
  g.state="seated"
 
 func point(v:Vector3) -> Vector2i:return Vector2i(roundi(v.x/CELL),roundi(v.z/CELL))

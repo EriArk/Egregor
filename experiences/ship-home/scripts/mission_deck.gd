@@ -3,6 +3,7 @@ extends RefCounted
 ## Lower pressure deck. Fixtures use metres relative to each deck.
 const Art = preload("res://scripts/interior.gd")
 const SEATS := 4
+const CUSHION_DEPTH := 0.75
 const BOARDING_ORDER := [0,3,1,2]
 const LARK_CREW := 2
 const BAY_LABELS := {"buggy-bay":"Surface buggy", "fighter-bay":"Fighter cradle", "reserve-bay":"Spare fighter cradle"}
@@ -37,7 +38,7 @@ func build_saloon(room:Node3D,builder:ShipInterior) -> void:
    var x:float=(place-0.5)*0.85
    var seat:=mount(bench,Vector3(x,0,0),0)
    seats.append(seat)
-   art.box(seat,Vector3(0,0.542,0),Vector3(0.84,0.17,0.75),velvet,true)
+   art.box(seat,Vector3(0,0.542,0),Vector3(0.84,0.17,CUSHION_DEPTH),velvet,true)
    var back:=mount(seat,Vector3(0,0.99,-0.27),0)
    back.rotation.x=-0.12
    art.box(back,Vector3.ZERO,Vector3(0.84,0.82,0.16),velvet)

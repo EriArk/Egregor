@@ -16,6 +16,7 @@ var previous_avatar:Node3D
 var previous_key := ""
 var preview_generation:=0
 var decode:=Thread.new()
+const AVATAR_EYE_HEIGHT:=1.15
 const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
 var look_sensitivity:=1.0
 var look_y_sign:=1.0
@@ -159,7 +160,7 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
   else:visual.queue_free()
  avatar_owner=owner;visual_key=key
  visual=presenter;visual.rotation.y=facing;add_child(visual)
- visual.scale=Vector3.ONE*(1.15/max(presenter.eye_height,0.5))
+ visual.scale=Vector3.ONE*(AVATAR_EYE_HEIGHT/max(presenter.eye_height,0.5))
  var rigs=presenter.find_children("*","Skeleton3D",true,false)
  guest_hand=null
  skeleton=rigs[0] if not rigs.is_empty() else null

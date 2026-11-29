@@ -1,7 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## Scale the original Bazaar residents to deck height and keep their authored idle.
-static func dress(keeper:Node3D,model:String,uniform:Color) -> void:
+## Bazaar population.gd normalizes a 0.48 counter worker to 1.50 m and uses
+## 0.46 for a pedestrian. Its walker displays the shared 0.799 m eye line at 1.8x.
+## Carry that NPC-to-avatar proportion into the smaller ship walker's frame.
+const BAZAAR_TO_DECK := ShipWalker.AVATAR_EYE_HEIGHT / (0.799 * 1.8)
+const STAFF_HEIGHT := 1.50 * BAZAAR_TO_DECK
+const PASSENGER_HEIGHT := STAFF_HEIGHT * (0.46 / 0.48)
+
+static func dress(keeper:Node3D,model:String,uniform:Color,height:float=STAFF_HEIGHT) -> void:
  var visual:=(load("res://assets/residents/"+model+".glb") as PackedScene).instantiate() as Node3D
  keeper.add_child(visual)
  var bounds:=AABB()
@@ -15,7 +21,7 @@ static func dress(keeper:Node3D,model:String,uniform:Color) -> void:
    if base is StandardMaterial3D and palette.has(base.resource_name):
     var material:StandardMaterial3D=base.duplicate();material.albedo_color=palette[base.resource_name]
     material.roughness=0.83;part.set_surface_override_material(surface,material)
- var factor:=1.56/maxf(bounds.size.y,0.01)
+ var factor:=height/maxf(bounds.size.y,0.01)
  visual.scale=Vector3.ONE*factor;visual.position.y=-bounds.position.y*factor
  var animator:AnimationPlayer=visual.find_child("AnimationPlayer",true,false)
  animator.get_animation("Idle").loop_mode=Animation.LOOP_LINEAR;animator.play("Idle")

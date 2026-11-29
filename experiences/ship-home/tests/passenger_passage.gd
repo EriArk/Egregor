@@ -3,6 +3,14 @@ extends SceneTree
 var errors:Array[String]=[]
 func check(ok:bool,why:String) -> void:
  if not ok:errors.append(why);push_error(why)
+# Visual scales measured on the same three GLBs via Bazaar Population.figure
+# (pedestrian size 0.46). Compare relative to the rendered SDK captain.
+const BAZAAR_MODELS:={"Casual_Female":0.44861025,"Kimono_Female":0.44861025,"OldClassy_Male":0.38110214}
+func check_scale(actor:Node3D,model:String) -> void:
+ var visual:Node3D=actor.get_child(0)
+ var expected:float=BAZAAR_MODELS[model]*(ShipWalker.AVATAR_EYE_HEIGHT/0.799)/1.8
+ check(visual.global_basis.get_scale().is_equal_approx(Vector3.ONE*expected),model+" relative to captain")
+
 func _initialize() -> void:run.call_deferred()
 func run() -> void:
  var home=load("res://main.tscn").instantiate();root.add_child(home)
@@ -10,6 +18,10 @@ func run() -> void:
  home.store.directory="user://passage-"+str(Time.get_ticks_usec());home._load_profile("captain");home._pause(false)
  var f=home.flight;var a=f.avionics;var crew=home.passengers;var ap=f.autopilot
  check(crew.guests.is_empty(),"No decorative passengers")
+ for model:String in BAZAAR_MODELS:
+  var actor:=Node3D.new();root.add_child(actor)
+  crew.Resident.dress(actor,model,Color.WHITE,crew.Resident.PASSENGER_HEIGHT)
+  check_scale(actor,model);actor.free()
  home.walker.sit();f.mode=f.Mode.FLYING
  a.select(a.Rescue.POD);f.location=a.position_of(a.target)+Vector3.RIGHT*18
  check(a.story_action("hail") and a.story_action("board"),"Board mission crew at capsule")
@@ -20,6 +32,7 @@ func run() -> void:
  check(helm.chart.controls().has("Fly on autopilot"),"Atlas offers automatic passage to distant station")
  helm.chart.act(1)
  check(ap.destination==17 and home._leave_pilot(),"Engage passage and leave helm")
+ check_scale(crew.guests["lark/0"].node,"Casual_Female")
  var previous:Vector3=f.location
  home._physics_process(0.1)
  check(ap.destination==17 and f.location!=previous,"Standing on deck does not brake the ship")
@@ -29,6 +42,7 @@ func run() -> void:
   if step%4==0:
    crew.tick(0.4,true)
    for guest:Dictionary in crew.guests.values():
+    if guest.state=="walking" and not been.has("walking"):check_scale(guest.node,"Casual_Female" if guest.label=="Lark engineer" else "OldClassy_Male")
     been[guest.state]=true
     if guest.speech>0:talk_seen=true
   f.tick(0.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
