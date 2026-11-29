@@ -459,6 +459,7 @@ func equipment_blocker(action:String) -> String:
    if target!=Rescue.POD or world.rescue_story!="answered":return "Hail the capsule"
    if not enabled[3]:return "Power comms"
    if action=="decline":return "Approach within 850 m" if range_to(target)>850 else ""
+   if world.Deck.SEATS-world.passengers()<world.Deck.LARK_CREW:return "Two free passenger seats required"
    if f.mode!=f.Mode.FLYING or cruise or transit>0 or charge>0:return "Normal flight required"
    if range_to(target)>50:return "Approach within 50 m"
    if f.velocity.length()>5:return "Match speed below 5 m/s"

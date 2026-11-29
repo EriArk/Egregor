@@ -8,6 +8,7 @@ const CERAMIC = Color("e8d4ba")
 const PRINTER_POS=Vector3(-2.85,0,1.48)
 const REFINERY_POS=Vector3(-1.64,0,0.89)
 const COMPUTER_POS=Vector3(-4.11,0,1.55)
+var mission_deck=preload("res://scripts/mission_deck.gd").new()
 var service=preload("res://scripts/service_racks.gd").new()
 var art: ShipInterior
 var printer: Node3D
@@ -292,8 +293,8 @@ func tank() -> void:
  block.shape=bounds;block.position.y=0.89
 
 func lower_deck() -> void:
- var room:=module(Vector3(-0.52,Art.LOWER_Y,2.22),0)
- var radius:=2.53
+ var room:=module(Vector3(0,Art.LOWER_Y,0.55),0)
+ var radius:=6.40
  # Cut the second shaft through the service floor. The original lift still
  # comes to rest on the opposite side of this room.
  var opening:=Vector3(EXIT_CENTER.x-room.position.x,0,EXIT_CENTER.y-room.position.z)
@@ -309,6 +310,11 @@ func lower_deck() -> void:
    floor_surface.set_normal(Vector3.DOWN);floor_surface.add_vertex(point+Vector3.DOWN*0.14)
   for point in [lip_a,lip_b,lip_b+Vector3.DOWN*0.14,lip_a,lip_b+Vector3.DOWN*0.14,lip_a+Vector3.DOWN*0.14]:
    floor_surface.set_normal((opening-Vector3(point.x,0,point.z)).normalized());floor_surface.add_vertex(point)
+ # Close the outer shoulder where this deck extends beyond the studio above it.
+  var ceiling_a:=Vector3(Art.HULL_RADII.x*cos(a),2.50,Art.HULL_RADII.y*sin(a)+Art.HULL_CENTER.y-room.position.z)
+  var ceiling_b:=Vector3(Art.HULL_RADII.x*cos(b),2.50,Art.HULL_RADII.y*sin(b)+Art.HULL_CENTER.y-room.position.z)
+  for point in [ceiling_a,ceiling_b,edge_b+Vector3.UP*2.50,ceiling_a,edge_b+Vector3.UP*2.50,edge_a+Vector3.UP*2.50]:
+   floor_surface.set_normal(Vector3.DOWN);floor_surface.add_vertex(point)
  var floor_mesh:=MeshInstance3D.new();floor_mesh.mesh=floor_surface.commit()
  floor_mesh.material_override=art.material(Art.NIGHT);room.add_child(floor_mesh);floor_mesh.create_trimesh_collision()
  ring(room,opening+Vector3.UP*0.014,EXIT_RADIUS+0.026,0.024,Art.BRASS)
@@ -319,7 +325,7 @@ func lower_deck() -> void:
  for i in 40:
   var a:=TAU*(i+0.5)/40
   var radial:=Vector3(sin(a),0,cos(a))
-  var panel=art.box(room,radial*radius+Vector3.UP*1.27,Vector3(0.42,2.54,0.11),Color("52666a") if i%5 else INK,true)
+  var panel=art.box(room,radial*radius+Vector3.UP*1.27,Vector3(2.0*radius*tan(PI/40)+0.035,2.54,0.11),Color("52666a") if i%5 else INK,true)
   panel.rotation.y=a
  for i in 8:
   var angle:=TAU*i/8
@@ -329,7 +335,8 @@ func lower_deck() -> void:
   var light_bar=art.box(room,radial*(radius-0.18)+Vector3.UP*1.73,Vector3(0.036,0.32,0.022),Color("e2b57d"),false,true)
   light_bar.rotation.y=angle
 
- service.build_fixed(room,art)
+ service.build_fixed(room,art,radius)
+ mission_deck.build(room,art,service.targets)
  # Four recessed inspection covers correspond to the four gravity emitters.
  for i in 4:
   var angle:float=PI/8+i*PI/2
@@ -358,7 +365,12 @@ func lower_deck() -> void:
  for y in [0.14,1.96,2.46]:
   ring(room,Vector3.UP*y,radius-0.09,0.022,MINT if y==1.96 else Art.BRASS,y==1.96)
  var light:=OmniLight3D.new();room.add_child(light)
- light.position.y=1.92;light.light_color=Color("b6dcda");light.light_energy=0.9;light.omni_range=4
+ light.position.y=2.15;light.light_color=Color("b6dcda");light.light_energy=0.8;light.omni_range=7
+ for z in [-3.3,3.5]:
+  var task_light:=OmniLight3D.new();room.add_child(task_light)
+  task_light.position=Vector3(0,2.26,z);task_light.light_color=MINT if z<0 else AMBER
+  task_light.light_energy=0.68;task_light.omni_range=5.6
+  art.box(room,Vector3(0,2.42,z),Vector3(1.6,0.045,0.14),MINT if z<0 else AMBER,false,true)
  ring(self,Vector3(Art.LIFT.x,0.015,Art.LIFT.y),Art.SHAFT_RADIUS+0.035,0.029,Art.BRASS)
 
 func set_exit_height(height:float) -> void:
@@ -367,6 +379,7 @@ func set_exit_height(height:float) -> void:
 
 func build_moving(dock:Node3D) -> void:
  service.build_payloads()
+ mission_deck.build_moving()
  var species_ids:=["glassfin","loach"]
  for i in species_ids.size():
   var plate:=Node3D.new();aquarium.add_child(plate);plate.position=Vector3((2*i-1)*0.66,0.35,0.404)

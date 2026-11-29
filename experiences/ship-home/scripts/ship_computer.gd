@@ -138,6 +138,27 @@ func open(start_page:=-1,start_index:=-1) -> void:
  workshop.notice="";show();refresh()
  if not portable:workshop.refresh_workshop()
 
+func open_deck_station(id:String) -> void:
+ open(0)
+ var section:="hangar" if id in ship.studio.mission_deck.BAY_LABELS else id
+ var selected:=items.find_custom(func(row):return row.id==section)
+ if selected>=0:index=selected;draw_selection()
+
+func deck_manifest(world) -> void:
+ var parties:=PackedStringArray()
+ if world.rescue_story=="aboard":parties.append("Lark crew   ·   %d seats"%world.Deck.LARK_CREW)
+ for party:Dictionary in world.guest_parties.values():parties.append("%s   ·   %d seats"%[party.title,party.seats])
+ var seats:int=world.passengers()
+ add_entry("Passenger cabin","%d / %d seats occupied"%[seats,world.Deck.SEATS],
+  "Boarding aisle beside the dock lift." if parties.is_empty() else "\n".join(parties),"guest-seats")
+ var key:String=world.manifest()
+ var cargo:="Ready for a freight consignment."
+ if key!="":
+  var job:Dictionary=world.jobs[key]
+  cargo="%s   × %d\nDeliver to %s."%[str(world.GOODS[job.good]).capitalize(),world.LOT,ship.flight.avionics.CATALOG[job.dest].name]
+ add_entry("Freight pallet","Vacant" if key=="" else "Secured",cargo,"freight-pallet")
+ add_entry("Vehicle hangar","2 occupied   ·   1 spare","Surface buggy   ·   Secured\nMini-fighter   ·   Secured\nSecond fighter cradle   ·   Vacant","hangar")
+
 func close() -> void:
  if visible:
   memory[page]=index;confirmation.clear();return_to_computer=false
@@ -217,6 +238,7 @@ func refresh() -> void:
     var route:String=a.CATALOG[job.source].name+" → "+a.CATALOG[job.dest].name
     add_entry(("Cargo aboard · " if manifest!="" else "Freight · ")+cargo,route,
      "Deliver %d units of %s to %s."%[world.LOT,cargo,a.CATALOG[job.dest].name],"freight-"+key)
+   deck_manifest(world)
   JOURNAL:
    populate_atlas()
 

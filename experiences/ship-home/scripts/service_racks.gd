@@ -11,11 +11,11 @@ var payloads:Dictionary={}
 var mounts:Dictionary={}
 var targets:Dictionary={}
 
-func build_fixed(room:Node3D,builder:ShipInterior) -> void:
+func build_fixed(room:Node3D,builder:ShipInterior,radius:float) -> void:
  art=builder
  for rack in [cargo,sockets]:
   var angle:=deg_to_rad(247.5 if rack==cargo else 67.5)
-  room.add_child(rack);rack.position=Vector3(sin(angle),0,cos(angle))*2.25;rack.rotation.y=angle+PI
+  room.add_child(rack);rack.position=Vector3(sin(angle),0,cos(angle))*(radius-0.34);rack.rotation.y=angle+PI
   art.box(rack,Vector3(0,1.00,0.07),Vector3(1.68,1.70,0.26),Art.NIGHT,true)
   for x in [-0.81,0.81]:
    art.box(rack,Vector3(x,1.00,0.19),Vector3(0.075,1.77,0.36),Art.TRIM,true)

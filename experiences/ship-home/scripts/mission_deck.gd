@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Lower pressure deck. Fixtures use metres relative to the deck centre.
+const Art = preload("res://scripts/interior.gd")
+const SEATS := 4
+const LARK_CREW := 2
+const BAY_LABELS := {"buggy-bay":"Surface buggy", "fighter-bay":"Fighter cradle", "reserve-bay":"Spare fighter cradle"}
+var art:ShipInterior
+var seats:Array[Node3D]=[]
+var occupied:Array[MeshInstance3D]=[]
+var freight_mount:Node3D
+var cases:Node3D
+
+func mount(room:Node3D, point:Vector3, yaw:float) -> Node3D:
+ var base:=Node3D.new()
+ room.add_child(base)
+ base.position=point
+ base.rotation.y=yaw
+ return base
+
+func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
+ art=builder
+ # The right-side embarkation aisle joins both lifts with the aft guest seats.
+ for i in SEATS:
+  var seat:=mount(room,Vector3((i-1.5)*0.94+1.5,0,4.25),PI)
+  seats.append(seat)
+  art.box(seat,Vector3(0,0.25,0),Vector3(0.44,0.48,0.45),Art.TRIM)
+  art.box(seat,Vector3(0,0.51,0),Vector3(0.76,0.18,0.67),Art.ENAMEL,true)
+  var back:=art.box(seat,Vector3(0,0.99,-0.33),Vector3(0.74,0.95,0.17),Art.ENAMEL,true)
+  back.rotation.x=-0.10
+  art.box(seat,Vector3(0,1.49,-0.39),Vector3(0.50,0.20,0.21),Art.WALNUT)
+  for x in [-0.35,0.35]:
+   art.box(seat,Vector3(x,0.72,0),Vector3(0.065,0.09,0.53),Art.BRASS)
+  targets["guest-seat-"+str(i)]=seat.to_global(Vector3(0,0.95,0.46))
+ targets["guest-seats"]=seats[1].to_global(Vector3(0,0.95,0.46))
+ art.label(seats[1],"PASSENGER CABIN",Vector3(-0.46,1.86,-0.50),0,34,Art.PAPER)
+ # A padded bulkhead backs onto the guest seats. Keep its front open to the aisle.
+ for i in SEATS:
+  var seat:=seats[i]
+  art.box(seat,Vector3(0,1.04,-0.67),Vector3(0.95,1.98,0.10),Art.TRIM,true)
+  for y in [0.60,1.03,1.47]:
+   art.box(seat,Vector3(0,y,-0.606),Vector3(0.86,0.31,0.035),Art.WEAVE)
+  art.box(seat,Vector3(0,1.95,-0.60),Vector3(0.82,0.04,0.045),Art.LAMP,false,true)
+ freight_mount=mount(room,Vector3(-4.1,0,0.8),PI/2)
+ art.box(freight_mount,Vector3(0,0.07,0),Vector3(2.0,0.14,1.45),Art.TRIM,true)
+ for x in [-0.86,0.86]:
+  art.box(freight_mount,Vector3(x,0.15,0),Vector3(0.07,0.04,1.36),Art.BRASS)
+ targets["freight-pallet"]=freight_mount.to_global(Vector3(0,0.65,0.78))
+ for i in BAY_LABELS.size():
+  var key:String=BAY_LABELS.keys()[i]
+  var base:=mount(room,Vector3((i-1)*3.05,0,-2.95),0)
+  art.box(base,Vector3(0,0.065,0),Vector3(2.68,0.13,3.15),Art.TRIM,true)
+  for side in [-1,1]:
+   art.box(base,Vector3(side*1.18,0.15,0),Vector3(0.055,0.035,2.91),Art.BRASS)
+   art.box(base,Vector3(side*0.72,0.21,-0.12),Vector3(0.14,0.23,2.4),Art.NIGHT)
+  art.box(base,Vector3(0,0.44,1.57),Vector3(1.65,0.56,0.14),Art.NIGHT,true)
+  art.label(base,BAY_LABELS[key].to_upper(),Vector3(0,0.50,1.65),0,23,Art.PAPER)
+  targets[key]=base.to_global(Vector3(0,0.50,1.70))
+  var rear:=Vector3(0,1.11,-1.66)
+  art.box(base,rear,Vector3(2.68,2.19,0.12),Art.NIGHT,true)
+  for slat in 7:
+   art.box(base,Vector3(0,0.33+slat*0.24,-1.58),Vector3(2.38,0.18,0.05),Art.TRIM)
+  for side in [-1,1]:
+   art.box(base,Vector3(side*1.27,1.09,-1.51),Vector3(0.045,1.86,0.05),Art.SEA_GLASS,false,true)
+  if i==0:buggy(base)
+  if i==1:fighter(base)
+ # Guidelights also delineate the centre cross-aisle in third person.
+ for side in [-1,1]:
+  for section in 4:
+   art.box(room,Vector3((section-1.5)*1.34,0.012,side*0.45-0.36),Vector3(0.94,0.018,0.035),Art.SEA_GLASS,false,true)
+
+func buggy(base:Node3D) -> void:
+ art.box(base,Vector3(0,0.75,0),Vector3(1.20,0.46,1.99),Art.ENAMEL,true)
+ art.box(base,Vector3(0,0.99,0.70),Vector3(1.32,0.16,0.65),Art.COPPER)
+ art.box(base,Vector3(0,1.12,-0.31),Vector3(0.76,0.47,0.16),Art.WEAVE)
+ for side in [-1,1]:
+  for axle in [-0.78,0.73]:
+   var wheel=art.cylinder(base,Vector3(side*0.75,0.57,axle),0.39,0.26,Art.NIGHT)
+   wheel.rotation.z=PI/2
+   var hub=art.cylinder(base,Vector3(side*0.89,0.57,axle),0.19,0.035,Art.BRASS)
+   hub.rotation.z=PI/2
+  art.tube(base,[Vector3(side*0.56,0.85,-0.8),Vector3(side*0.56,1.58,-0.50),Vector3(side*0.56,1.58,0.18),Vector3(side*0.56,0.85,0.61)],0.045,Art.BRASS)
+  art.box(base,Vector3(side*0.47,0.94,1.045),Vector3(0.25,0.09,0.035),Art.LAMP,false,true)
+
+func aerofoil(base:Node3D,outline:Array[Vector3],thickness:float,color:Color) -> void:
+ # A solid tapered panel. Reverse reflected outlines so both wings face out.
+ if (outline[1]-outline[0]).cross(outline[2]-outline[0]).y>0:outline.reverse()
+ var surface:=SurfaceTool.new()
+ surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var drop:=Vector3.DOWN*thickness
+ for i in range(1,outline.size()-1):
+  for p in [outline[0],outline[i],outline[i+1],outline[0]+drop,outline[i+1]+drop,outline[i]+drop]:
+   surface.add_vertex(p)
+ for i in outline.size():
+  var a:=outline[i]
+  var b:=outline[(i+1)%outline.size()]
+  for p in [a,a+drop,b,b,a+drop,b+drop]:surface.add_vertex(p)
+ surface.generate_normals()
+ var panel:=MeshInstance3D.new();panel.mesh=surface.commit()
+ panel.material_override=art.material(color);base.add_child(panel)
+
+func fighter(base:Node3D) -> void:
+ aerofoil(base,[Vector3(0,0.77,1.42),Vector3(0.36,0.85,0.29),Vector3(0.40,0.86,-0.93),
+  Vector3(0,0.82,-1.25),Vector3(-0.40,0.86,-0.93),Vector3(-0.36,0.85,0.29)],0.21,Art.PAPER)
+ for side in [-1,1]:
+  aerofoil(base,[Vector3(side*0.24,0.75,0.56),Vector3(side*1.31,0.65,-0.46),
+   Vector3(side*1.24,0.66,-0.84),Vector3(side*0.26,0.77,-0.56)],0.085,Art.ENAMEL)
+  var engine=art.cylinder(base,Vector3(side*0.47,0.76,-0.74),0.19,0.96,Art.TRIM,0.14)
+  engine.rotation.x=PI/2
+  var exhaust=art.cylinder(base,Vector3(side*0.47,0.76,-1.20),0.178,0.10,Art.COPPER)
+  exhaust.rotation.x=PI/2
+  var fin=art.box(base,Vector3(side*0.42,1.04,-0.89),Vector3(0.065,0.51,0.42),Art.ENAMEL)
+  fin.rotation=Vector3(-0.49,0,-side*0.38)
+ var glass:=SphereMesh.new();glass.radial_segments=20;glass.rings=10
+ var canopy:=MeshInstance3D.new();canopy.mesh=glass;base.add_child(canopy)
+ canopy.position=Vector3(0,0.86,0.02);canopy.scale=Vector3(0.54,0.51,1.29)
+ canopy.material_override=art.material(Color("315565"))
+ art.tube(base,[Vector3(-0.25,0.88,-0.22),Vector3(-0.19,1.04,-0.22),
+  Vector3(0,1.10,-0.22),Vector3(0.19,1.04,-0.22),Vector3(0.25,0.88,-0.22)],0.023,Art.COPPER)
+ art.box(base,Vector3(0,0.56,0),Vector3(0.64,0.88,1.45),Art.NIGHT,true)
+
+func build_moving() -> void:
+ for seat in seats:
+  occupied.append(art.box(seat,Vector3(0,1.48,-0.275),Vector3(0.30,0.055,0.018),Art.LAMP,false,true))
+ cases=Node3D.new()
+ freight_mount.add_child(cases)
+ for i in 4:
+  var crate:=mount(cases,Vector3((i%2-0.5)*0.86,0.49,(floori(i/2.0)-0.5)*0.61),0)
+  art.box(crate,Vector3.ZERO,Vector3(0.78,0.64,0.55),Art.ENAMEL)
+  for x in [-0.25,0.25]:art.box(crate,Vector3(x,0,0),Vector3(0.052,0.66,0.57),Art.BRASS)
+ art.batch_static(cases)
+
+func sync(people:int,loaded:bool) -> void:
+ for i in occupied.size():occupied[i].visible=i<people
+ cases.visible=loaded

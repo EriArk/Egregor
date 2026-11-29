@@ -2,6 +2,8 @@
 extends RefCounted
 ## One simulation per captain. Stores only IDs, quantities and simulation deadlines.
 const R:=preload("res://scripts/egregore_regions.gd")
+const Deck:=preload("res://scripts/mission_deck.gd")
+var guest_parties:Dictionary={}
 const Rescue:=preload("res://scripts/derelict_rescue.gd")
 const Cat:=preload("res://scripts/black_cat.gd")
 var rescue_story:="silent"
@@ -239,8 +241,24 @@ func bulletin(sector:int) -> String:
  if lines.is_empty():lines.append("No recent arrivals.")
  return "\n".join(lines)
 
+# The existing rescue log already records the Lark party. Deriving its seats
+# here keeps old campaigns valid and makes boarding/disembarkation atomic.
+func passengers() -> int:
+ var count:=Deck.LARK_CREW if rescue_story=="aboard" else 0
+ for party:Dictionary in guest_parties.values():count+=int(party.seats)
+ return count
+
+func embark_party(id:String,title:String,seats:int) -> bool:
+ if id.is_empty() or id.length()>64 or id=="lark" or guest_parties.has(id):return false
+ if title.strip_edges().is_empty() or title.length()>80 or seats<1 or seats>Deck.SEATS-passengers():return false
+ guest_parties[id]={"title":title,"seats":seats}
+ return true
+
+func disembark_party(id:String) -> bool:
+ return guest_parties.erase(id)
+
 func snapshot() -> Dictionary:
- return {"schema":2,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":2,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -296,6 +314,16 @@ static func valid_save(v:Variant) -> bool:
  if not Survey.new().valid(v.get("survey")):return false
  if typeof(v.get("fraction")) not in [TYPE_INT,TYPE_FLOAT] or not (v.fraction>=0 and v.fraction<1):return false
  if v.get("rescue_story") not in Rescue.STATES or v.get("cat_story") not in Cat.STATES:return false
+ var parties:Variant=v.get("guest_parties",{})
+ if not parties is Dictionary or parties.size()>Deck.SEATS:return false
+ var occupied:=Deck.LARK_CREW if v.rescue_story=="aboard" else 0
+ for id in parties:
+  var party:Variant=parties[id]
+  if not id is String or id.is_empty() or id.length()>64 or id=="lark" or not party is Dictionary:return false
+  if not party.get("title") is String or party.title.strip_edges().is_empty() or party.title.length()>80:return false
+  if not whole(party.get("seats"),1,Deck.SEATS):return false
+  occupied+=int(party.seats)
+ if occupied>Deck.SEATS:return false
  for key in ["ships","jobs","ports","tenders"]:
   if not v.get(key) is Dictionary:return false
  if v.ships.size()!=FLEET.size() or v.ports.size()!=PORTS.size() or v.jobs.size()>PORTS.size():return false
@@ -361,6 +389,7 @@ static func valid_save(v:Variant) -> bool:
 
 func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
+ guest_parties=v.get("guest_parties",{}).duplicate(true)
  survey.restore(v.survey)
  cat_story=v.cat_story;rescue_story=v.rescue_story
  now=int(v.now);fraction=v.fraction
