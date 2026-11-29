@@ -41,6 +41,7 @@ const SERVICE_DISPATCH_DELAY:=180
 const PUMP_PRICE:=1
 const Line:=preload("res://scripts/public_line.gd")
 var passage:Dictionary={}
+var commuters:Dictionary={}
 var captain_credits:=0
 
 static func freight_quote(units:int,distance:float) -> int:
@@ -302,6 +303,7 @@ func advance(dt:float,observer:int) -> void:
   fraction-=1.0;now+=1
   if now%Service.SHIFT==0:Service.release_offers(self)
   if not duty.is_empty():expire_shifts()
+  Service.tick_public(self)
   if now%30==0:
    for site:int in PORTS:
     var goods:Array=PORTS[site]
@@ -500,7 +502,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"passage":passage,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"passage":passage,"commuters":commuters,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -721,6 +723,16 @@ static func valid_save(v:Variant) -> bool:
   if run.is_empty() or site!=str(int(run.dest)) or port_service(run.dest).is_empty() or run.seats!=team.get("seats"):return false
   if departures_log.get(str(int(team.origin)),-1)<team.slot:return false
   shifts[site]=true
+ var crew:Variant=v.get("commuters",{})
+ if not crew is Dictionary:return false
+ if not crew.is_empty():
+  if not whole(crew.get("leg"),0,int(v.now)/Line.LEG) or not whole(crew.get("slot"),0,current_slot):return false
+  var ferry:=Line.service(int(crew.leg)*Line.LEG)
+  var run:=Service.departure(ferry.origin,int(crew.slot)*Service.SHIFT)
+  if run.is_empty() or run.dest!=ferry.dest or ferry.origin!=crew.get("origin") or ferry.dest!=crew.get("dest") or run.seats!=crew.get("seats"):return false
+  if int(ferry.leave/Service.SHIFT)!=crew.slot or int(v.now)<ferry.leave or int(v.now)>=ferry.arrive or run.seats>Line.CAPACITY-1-ferry.riders:return false
+  if port_service(ferry.dest).is_empty() or shifts.has(str(int(ferry.dest))) or departures_log.get(str(int(ferry.origin)),-1)!=crew.slot:return false
+  shifts[str(int(ferry.dest))]=true
  var occupied:=Deck.LARK_CREW if v.rescue_story=="aboard" else 0
  for id in parties:
   var party:Variant=parties[id]
@@ -864,6 +876,8 @@ func restore(v:Dictionary) -> void:
  fare_offers=v.fare_offers.duplicate(true)
  for hold:Dictionary in fare_offers.values():
   hold.dest=int(hold.dest);hold.fare=int(hold.fare)
+ commuters=v.get("commuters",{}).duplicate()
+ for key in commuters:commuters[key]=int(commuters[key])
  passage=v.get("passage",{}).duplicate()
  for key in ["home","leg","dest","step"]:
   if passage.has(key):passage[key]=int(passage[key])

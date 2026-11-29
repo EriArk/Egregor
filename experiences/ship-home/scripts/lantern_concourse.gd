@@ -168,4 +168,5 @@ func build_canteen(r,flight) -> void:
 func show_departure(world,run:Dictionary) -> void:
  var text:="Awaiting next service"
  if not run.is_empty():text="%s\n%d seats   /   boarding"%[world.R.CONTACTS[run.dest].name,run.seats]
+ if run.get("public_pier",false):text="%s\nWillow  /  Pier 02"%world.R.CONTACTS[run.dest].name
  if departure_board.text!=text:departure_board.text=text

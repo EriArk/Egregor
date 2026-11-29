@@ -11,6 +11,8 @@ var owner="guest"
 var error=""
 var writable=true
 var berth:=0
+var shore_berth:=-1
+var recall:Dictionary={}
 var region_state:Dictionary={}
 const Director:=preload("res://scripts/region_director.gd")
 const MAX_HOME_BYTES:=131072
@@ -63,7 +65,7 @@ static func valid(rows: Variant) -> bool:
  return true
 
 func load_home(profile: String) -> Array:
- inventory_specimens={}
+ inventory_specimens={};shore_berth=-1;recall={}
  shelf_id="";trophy_key="";suit={};last_meal=""
  owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};last_scan=""
  if not FileAccess.file_exists(path()):return defaults()
@@ -120,6 +122,20 @@ func load_home(profile: String) -> Array:
  var ticket:Dictionary=region_state.get("passage",{})
  if ticket.get("phase","booked")!="booked" and Director.R.BERTH_CONTACT[berth]!=int(ticket.home):
   error="The parked ship does not match the saved passage. Your save has been kept.";writable=false;region_state={};return value.items
+ var shore:Variant=value.get("shore_berth",-1)
+ var order:Variant=value.get("recall",{})
+ var clock:int=region_state.get("now",0)
+ if not Director.whole(shore,-1,BERTH_KEYS.size()-1) or not order is Dictionary:
+  error="Could not read the captain’s landing place.";writable=false;return value.items
+ if not order.is_empty():
+  if not Director.whole(order.get("start"),0,clock) or not Director.whole(order.get("due"),int(order.start)+1,int(order.start)+3600) or shore<0 or shore==berth:
+   error="Could not read the ship recall.";writable=false;return value.items
+  recall={"start":int(order.start),"due":int(order.due)}
+ if shore>=0 and not ticket.is_empty():
+  var route:=Director.Line.itinerary(ticket)
+  if ticket.phase not in ["visiting","transfer"] or Director.R.BERTH_CONTACT[int(shore)]!=route[Director.Line.progress(ticket)]:
+   error="The captain’s landing place does not match the ticket.";writable=false;return value.items
+ shore_berth=int(shore)
  var state:Variant=value.get("flight",{})
  if state is Dictionary and not state.is_empty():
   var buses:Variant=state.get("pips");var modules:Variant=state.get("modules")
@@ -135,6 +151,8 @@ func save(rows: Array) -> bool:
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
  var payload:Dictionary={"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
+ if shore_berth>=0:payload.shore_berth=shore_berth
+ if not recall.is_empty():payload.recall=recall
  if not region_state.is_empty():payload.region_state=region_state
  var content:=JSON.stringify(payload,"\t")
  if content.to_utf8_buffer().size()>MAX_HOME_BYTES:error="Home storage is full.";return false

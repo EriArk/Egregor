@@ -345,7 +345,9 @@ func sync_teams(world,force:=false) -> void:
  crew_second=world.now
  var site:int=R.BERTH_CONTACT[port]
  sync_freight(world,site)
- var waiting:Dictionary=world.Service.offer(world,site)
+ var waiting:Dictionary=world.Service.candidate(world,site)
+ if not world.Service.rides_public(world,waiting):waiting=world.Service.offer(world,site)
+ elif not waiting.is_empty():waiting.public_pier=true
  if concourse:concourse.show_departure(world,waiting)
  set_team("waiting",waiting if concourse or waiting.get("shift",false) else {})
  var assigned:Dictionary=world.duty.get(str(site),{})

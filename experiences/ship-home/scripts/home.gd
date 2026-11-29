@@ -92,6 +92,7 @@ var transit_locked:=false
 var quick=preload("res://scripts/cabin_menu.gd").new()
 var station_key:=Button.new()
 var last_landing_attempt:=-1
+var recall_retry_at:=-1
 const Ferry=preload("res://scripts/passenger_ferry.gd")
 var lines:Array[Ferry]=[Ferry.new(),Ferry.new()]
 var ferry:Ferry:
@@ -405,11 +406,77 @@ func visit_berth() -> int:
  if w.passage.get("phase","") in ["visiting","transfer"]:
   var stops:Array=w.Line.itinerary(w.passage)
   return flight.Regions.CONTACTS[stops[w.Line.progress(w.passage)]].site
- return flight.berth
+ return store.shore_berth if store.shore_berth>=0 else flight.berth
 
 func passage_site() -> int:
  var berth:=visit_berth()
  return flight.Regions.BERTH_CONTACT[berth] if berth>=0 and flight.mode==flight.Mode.BERTH else -1
+
+# Landing point shared by passenger transports. The private ship keeps its own berth.
+func arrive_by_transport(berth:int) -> bool:
+ if berth<0 or berth>=flight.BERTHS.size() or flight.mode!=flight.Mode.BERTH or not store.recall.is_empty() or not flight.avionics.world.passage.is_empty():return false
+ var previous:int=store.shore_berth
+ store.shore_berth=berth
+ if not store.save(rows):
+  store.shore_berth=previous;return false
+ restore_shore()
+ return true
+
+func restore_shore() -> void:
+ var berth:=visit_berth()
+ var contact:int=flight.Regions.BERTH_CONTACT[berth]
+ if contact in ferry.Line.PORTS:step_onto_pier(1 if contact==1 else 0)
+ else:
+  _outside(true)
+  walker.global_position=flight.to_global(flight.BERTHS[berth]+Vector3(0,flight.GROUND_Y+0.08,6.4))
+  if berth==flight.berth:studio.set_exit_height(flight.GROUND_Y)
+  walker.velocity=Vector3.ZERO;walker.require_neutral=true;walker.reset_physics_interpolation()
+
+func can_recall() -> bool:
+ return outside and flight.mode==flight.Mode.BERTH and visit_berth()>=0 and visit_berth()!=flight.berth
+
+func recall_duration() -> int:
+ return clampi(14+ceili(flight.BERTHS[flight.berth].distance_to(flight.BERTHS[visit_berth()])/flight.Regions.CRUISE_SPEED),15,600)
+
+func call_ship() -> String:
+ if not can_recall():return "Call the ship from a landing site on foot."
+ if not store.recall.is_empty():return "Your ship is already on its way."
+ var old_shore:int=store.shore_berth
+ store.systems=flight.avionics.snapshot()
+ var now:int=flight.avionics.world.now
+ store.shore_berth=visit_berth();store.recall={"start":now,"due":now+recall_duration()}
+ if not store.save(rows):
+  store.shore_berth=old_shore;store.recall={};return store.error
+ recall_retry_at=-1
+ return "Ship dispatched to the landing pad."
+
+func tick_recall() -> void:
+ if store.recall.is_empty() or not can_recall():return
+ var w=flight.avionics.world
+ var destination:=visit_berth()
+ var t:=clampf((w.now+w.fraction-store.recall.start)/float(store.recall.due-store.recall.start),0,1)
+ var position_at:Vector3=flight.BERTHS[flight.berth].lerp(flight.BERTHS[destination],smoothstep(0,1,t))+Vector3.UP*48*sin(PI*t)
+ var heading:Basis=flight.dock_basis(flight.berth).slerp(flight.dock_basis(destination),t)
+ exterior.transform=flight.transform*Transform3D(heading,position_at)
+ exterior.set_propulsion(smoothstep(0.85,1,t),sin(PI*t))
+ if t<1 or w.now<recall_retry_at:return
+ # Rebase the on-foot physics frame once free-standing, leaving active field cameras intact.
+ if walker.stationary or riding or fishing.phase!=fishing.Phase.AWAY or mine.active or garden.active:return
+ var order:Dictionary=store.recall;var old_berth:int=store.berth;var ticket:Dictionary=w.passage
+ var refund:int=w.Line.escrow(ticket)
+ store.berth=destination;store.recall={};w.passage={};w.captain_credits+=refund
+ if not store.save(rows):
+  store.berth=old_berth;store.recall=order;w.passage=ticket;w.captain_credits-=refund
+  recall_retry_at=w.now+5;notify(store.error);return
+ var foot:=flight.to_local(walker.global_position)
+ var facing:Vector3=flight.global_basis.inverse()*Vector3(sin(walker.yaw),0,cos(walker.yaw))
+ flight.reset(destination);exterior.transform=Transform3D.IDENTITY;exterior.set_propulsion(1,0)
+ studio.set_exit_height(flight.GROUND_Y)
+ walker.global_position=flight.to_global(foot);facing=flight.global_basis*facing
+ walker.yaw=atan2(facing.x,facing.z);walker.pivot.rotation=Vector3(walker.pitch,walker.yaw,0);walker.velocity=Vector3.ZERO
+ _outside(true);walker.reset_physics_interpolation()
+ if computer.visible:computer.refresh()
+ notify("Your ship is at the landing pad."+(" Unused fare refunded: %d cr."%refund if refund else ""))
 
 func nearby_pier() -> int:
  var site:=passage_site()
@@ -431,6 +498,8 @@ func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
  var w=flight.avionics.world
  if not outside or site!=passage_site():return "The boarding point has changed."
  var current:=ferry
+ var old_shore:int=store.shore_berth
+ if not store.recall.is_empty():return "Your ship is approaching this landing site."
  var before:Dictionary=w.snapshot()
  var changed:=false
  match op:
@@ -445,8 +514,9 @@ func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
    changed=at_ferry_gate() and (w.passage.get("phase","") in ["visiting","transfer"] or visit_berth()==flight.berth) and w.Line.board(w,site,number)
   "alight":changed=w.Line.disembark(w)
  if not changed:return "Service changed. Check the timetable."
+ if op in ["buy","board"]:store.shore_berth=-1
  if not store.save(rows):
-  w.restore(before);return store.error
+  store.shore_berth=old_shore;w.restore(before);return store.error
  if op=="wait":flight.avionics.orbit_time=w.now+w.fraction
  if op=="board":
   last_landing_attempt=-1;computer.close();ferry.last_second=-1;ferry.tick(false);_outside(true);ferry.carry_aboard()
@@ -457,7 +527,7 @@ func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
  return {"buy":"Ticket issued · Pier "+ferry.Line.PIERS[ferry.line_id],"cancel":"Ticket refunded.","wait":"Your shuttle is alongside.","board":"","alight":""}[op]
 
 func restore_passage() -> void:
- last_landing_attempt=-1
+ last_landing_attempt=-1;recall_retry_at=-1;exterior.transform=Transform3D.IDENTITY
  var w=flight.avionics.world
  for boat in lines:
   boat.last_second=-1;boat.roster_leg=-1;boat.tick(false)
@@ -465,6 +535,8 @@ func restore_passage() -> void:
   _outside(true);ferry.carry_aboard()
  elif w.passage.get("phase","") in ["visiting","transfer"]:
   step_onto_pier(w.Line.arrival_line(w.passage))
+ elif store.shore_berth>=0:restore_shore()
+ if not store.recall.is_empty():tick_recall()
 
 func step_onto_pier(which:=-1) -> void:
  _outside(true)
@@ -1171,6 +1243,7 @@ func _physics_process(delta:float) -> void:
   stand_timer+=delta
   if stand_timer>=STAND_HOLD:
    stand_timer=-1;_leave_pilot()
+ tick_recall()
  for boat in lines:boat.tick(true)
  var voyage:Dictionary=flight.avionics.world.passage
  if outside and not voyage.is_empty() and Engine.get_physics_frames()%12==0:flight.update_air(flight.to_local(walker.global_position))
@@ -1209,7 +1282,8 @@ func _physics_process(delta:float) -> void:
    store.berth=flight.berth;store.systems=flight.avionics.snapshot()
    var receipt:=receive_arrivals()
    if not receipt.is_empty():notify(receipt)
- if outside and not riding and walker.position.y<flight.GROUND_Y-1.6:
+ var ground:float=flight.GROUND_Y if visit_berth()<0 else flight.to_global(flight.BERTHS[visit_berth()]+Vector3.UP*flight.GROUND_Y).y
+ if outside and not riding and walker.position.y<ground-1.6:
   if visit_berth()!=flight.berth:
    _rescue_character();return
   walker.position=studio.exit_lift.position+Vector3.UP*0.06;walker.stop_maneuvers()
@@ -1228,10 +1302,19 @@ func _physics_process(delta:float) -> void:
  if ride_time>=1:
   if ride_platform==studio.exit_lift:
    _outside(is_equal_approx(lift_end,flight.GROUND_Y))
+   if not outside and store.shore_berth>=0:
+    store.shore_berth=-1
+    if not store.save(rows):notify(store.error)
   walker.stationary=false;riding=false;ride_platform=null
 
 func _outside(value:bool) -> void:
  kit.stow()
+ if flight.sector_nodes.size()>0:
+  var sector:int=flight.avionics.sector
+  if value and visit_berth()>=0:sector=flight.Regions.CONTACTS[flight.Regions.BERTH_CONTACT[visit_berth()]].sector
+  for i in flight.sector_nodes.size():
+   flight.sector_nodes[i].visible=i==sector
+   flight.sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sector else Node.PROCESS_MODE_DISABLED
  if not value and flight.station_rooms.has(0):flight.station_rooms[0].concourse.track("")
  outside=value;walker.field_controls=value;walker.field_sprinting=false
  for berth in flight.station_rooms:
@@ -1259,7 +1342,7 @@ func _rescue_character() -> void:
  walker.stop_maneuvers()
  if outside and visit_berth()!=flight.berth:
   if visit_berth()<0:ferry.carry_aboard()
-  else:step_onto_pier()
+  else:restore_shore()
   walker.vitals.refill();return
  walker.position=studio.exit_lift.position+Vector3.UP*0.06 if outside else Vector3(0,0.08,-0.55)
  walker.vitals.refill();walker.reset_physics_interpolation()
@@ -1285,7 +1368,7 @@ func _interact() -> void:
    leisure=ferry.seat;walker.rest_at(leisure)
   "ferry_guest":
    var guest:=ferry.nearby_person()
-   if guest:notify("%s · %s"%[guest.get_meta("name"),["I am checking sample deliveries on this line.","I keep the berthing collars in working order.","The lab grows its cultures under filtered light."][ferry.guests.find(guest)]])
+   if guest:notify("%s · %s"%[guest.get_meta("name"),guest.get_meta("speech")])
   "passenger":
    var id:String=passengers.nearby(walker.position)
    if id!="":passengers.chat(passengers.guests[id])

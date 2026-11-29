@@ -46,7 +46,7 @@ static func service(now:int,line:=0) -> Dictionary:
  var number:=floori(float(now)/LEG)
  var origin:int=ROUTES[line][number%2]
  var start:=number*LEG
- return {"number":number,"origin":origin,"dest":other(origin,line),"leave":start+DWELL,"arrive":start+LEG,"docked":now-start<DWELL,"riders":1+(number+line)%(CAPACITY-1)}
+ return {"number":number,"origin":origin,"dest":other(origin,line),"leave":start+DWELL,"arrive":start+LEG,"docked":now-start<DWELL,"riders":1+(number+line+1)%(CAPACITY-1)}
 
 static func wait_at(site:int,now:int,line:=0) -> int:
  var run:=service(now,line)

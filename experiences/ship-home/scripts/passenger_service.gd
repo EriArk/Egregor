@@ -39,6 +39,7 @@ static func member(party:String,title:String,index:int) -> Dictionary:
   "uniform":Color("6b918f") if index%2==0 else Color("ae785a")}
 
 static func shift_en_route(world,site:int) -> bool:
+ if not world.commuters.is_empty() and world.commuters.dest==site:return true
  for party:Dictionary in world.guest_parties.values():
   var ticket:Dictionary=party.get("ticket",{})
   if ticket.get("shift",false) and ticket.dest==site:return true
@@ -61,9 +62,43 @@ static func candidate(world,origin:int) -> Dictionary:
 static func fare(run:Dictionary) -> int:
  return int(run.seats)*(4+ceili(float(run.duration)/60.0))
 
+# Keep seat 01 for a public ticket. A work party travels together.
+static func regular_crossing(world,run:Dictionary) -> Dictionary:
+ if not run.get("shift",false) or run.origin not in world.Line.ROUTES[0] or world.Line.other(run.origin)!=run.dest:return {}
+ var start:int=world.now+world.Line.wait_at(run.origin,world.now)
+ var ferry:Dictionary=world.Line.service(start)
+ if floori(float(ferry.leave)/SHIFT)!=run.slot:return {}
+ return ferry
+
+static func rides_public(world,run:Dictionary) -> bool:
+ var ferry:=regular_crossing(world,run)
+ return not ferry.is_empty() and run.seats<=world.Line.CAPACITY-1-ferry.riders
+
+static func tick_public(world) -> void:
+ var line=world.Line
+ if world.now%line.LEG==0 and not world.commuters.is_empty():
+  var crew:Dictionary=world.commuters
+  world.duty[str(int(crew.dest))]={"origin":crew.origin,"slot":crew.slot,"seats":crew.seats,"until":world.now+SHIFT}
+  world.report(crew.dest,"Willow delivered %d relief workers."%crew.seats)
+  world.commuters={}
+ if world.now%line.LEG!=line.DWELL:return
+ var ferry:Dictionary=line.service(world.now)
+ var run:=candidate(world,ferry.origin)
+ if not run.get("shift",false) or run.dest!=ferry.dest or run.seats>line.CAPACITY-1-ferry.riders:return
+ var buyer:Dictionary=world.ports[str(int(run.dest))]
+ var hold:Dictionary=world.fare_offers.get(str(int(run.origin)),{})
+ var order:Dictionary=world.jobs.get(str(int(run.dest)),{})
+ var cost:int=line.FARE*run.seats
+ if buyer.credits+int(hold.get("fare",0))-(0 if order.is_empty() else world.purchase_total(order))<cost:return
+ release_offers(world,run.dest)
+ buyer.credits-=cost;world.ports[str(int(run.origin))].credits+=cost
+ world.departures[str(int(run.origin))]=run.slot
+ world.commuters={"origin":run.origin,"dest":run.dest,"slot":run.slot,"seats":run.seats,"leg":ferry.number}
+ world.report(run.origin,"%s boarded Willow for %s."%[run.title,R.CONTACTS[run.dest].name])
+
 static func offer(world,origin:int) -> Dictionary:
  var run:=candidate(world,origin)
- if run.is_empty():return {}
+ if run.is_empty() or rides_public(world,run):return {}
  var key:=str(origin)
  if not world.fare_offers.has(key):
   var dest:=str(int(run.dest))

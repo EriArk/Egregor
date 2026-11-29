@@ -15,6 +15,7 @@ var seat:Marker3D
 var board:=Label3D.new()
 var last_second:=-1
 var roster_leg:=-1
+var crew_id:=""
 var guests:Array[Node3D]=[]
 var operator_seat:=Node3D.new()
 var gangway:=Node3D.new()
@@ -160,17 +161,26 @@ func tick(carry:bool) -> void:
  board.text="Next  ·  "+dest
  if riding and world.now>=run.arrive:board.text="Arrived  ·  "+dest
  if not visible_in_tree_for_crew():return
- if roster_leg==run.number:return
- roster_leg=run.number
+ var team:Dictionary=world.commuters
+ var working:bool=line_id==0 and team.get("leg",-1)==run.number
+ var group:Dictionary=Service.departure(team.origin,team.slot*Service.SHIFT) if working else {}
+ var next_id:String=group.get("id","")
+ if roster_leg==run.number and crew_id==next_id:return
+ roster_leg=run.number;crew_id=next_id
  for g in guests:g.hide();g.queue_free()
  guests.clear()
- for i in int(run.riders):
+ for i in int(run.riders)+int(group.get("seats",0)):
   var person:=Service.member("%s-%d"%[Line.NAMES[line_id],run.number],"Passenger",i)
+  var worker:bool=i>=run.riders
+  if worker:person=Service.member(group.id,world.port_service(team.dest).title+" crew",i-int(run.riders))
   var actor:=Node3D.new();add_child(actor)
+  actor.set_meta("traveller",person.id)
   Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT)
   var chair:=deck.seats[i+1]
   home.passengers.seat_guest({"node":actor,"anim":actor.find_child("AnimationPlayer",true,false),"seat":chair})
-  actor.set_meta("name",["Surveyor","Dock engineer","Field botanist"][i]);guests.append(actor)
+  actor.set_meta("name",person.label if worker else ["Surveyor","Dock engineer","Field botanist"][i])
+  actor.set_meta("speech","Our shift starts at "+str(world.R.CONTACTS[team.dest].name)+"." if worker else ["I am checking sample deliveries on this line.","I keep the berthing collars in working order.","The lab grows its cultures under filtered light."][i])
+  guests.append(actor)
 
 func visible_in_tree_for_crew() -> bool:
  return (Line.travelling(home.flight.avionics.world.passage) and Line.route(home.flight.avionics.world.passage)==line_id) or (home.outside and global_position.distance_squared_to(home.walker.global_position)<900)

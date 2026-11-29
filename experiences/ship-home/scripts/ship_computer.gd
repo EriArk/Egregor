@@ -266,6 +266,7 @@ func refresh() -> void:
    deck_manifest(world)
   PASSAGE:
    add_public_passage(a.world)
+   add_ship_recall()
   PORT_MAP:
    if not ship.lantern_port():close();return
    var district=ship.flight.station_rooms[0].concourse
@@ -275,6 +276,7 @@ func refresh() -> void:
     var info:String={"berth":"Return aboard using the lift.","departures":"Check the timetable and board passengers.","port_service":"Check production and reserve a supply run.","loading_bay":"Collect, dispatch or receive a shipment.","mess":"Prepare a meal with ingredients from your inventory.","pier":"Tickets and boarding for the Willow passenger shuttle."}[stop]
     add_entry(district.STOPS[stop][1],"",info,stop)
    add_entry("Field atlas","","Research notes and regional surveys.","journal")
+   add_ship_recall()
   WAREHOUSE:
    var site:=freight_port()
    if site<0:open_deck_station("freight-pallet");return
@@ -282,6 +284,7 @@ func refresh() -> void:
    latest_label.text=a.CATALOG[site].name;atlas_count.text="Port logistics"
   JOURNAL:
    populate_atlas()
+   if portable:add_ship_recall()
 
   1:
    cargo_filters.assign(["All"])
@@ -527,6 +530,8 @@ var departure_second:=-1
 func update_dispatch() -> void:
  if items.is_empty():return
  var world=ship.flight.avionics.world
+ if items[index].id=="recall" and not ship.store.recall.is_empty():
+  figures.text="%d s to landing"%maxi(0,int(ship.store.recall.due)-world.now)
  if page==PASSAGE:
   if ticket_second!=world.now:
    var chosen:String=items[index].id;var message:=notice.text
@@ -583,6 +588,8 @@ func add_passenger_runs(world,run:Dictionary) -> void:
  if not run.is_empty():
   var free:int=world.Deck.SEATS-world.passengers()
   var detail:="%d cabin seats available. Allow %d min from boarding to docking."%[free,ceili(run.duration/60.0)]
+  var public_run:Dictionary=world.Service.regular_crossing(world,run)
+  if not public_run.is_empty():detail+="\nWillow has %d free crew seats. The group needs %d together."%[world.Line.CAPACITY-1-public_run.riders,run.seats]
   detail+="\nPaid by %s on arrival."%world.R.CONTACTS[int(run.dest)].name
   if run.get("shift",false):
    var recipe:Dictionary=world.port_service(run.dest)
@@ -609,7 +616,10 @@ func departure_wait(world,port:int) -> Dictionary:
  var scheduled:Dictionary=world.Service.departure(port,world.now)
  if not scheduled.is_empty() and world.departures.get(str(port),-1)<scheduled.slot:
   var site:int=scheduled.dest
-  if not world.Service.candidate(world,port).is_empty():
+  var team:Dictionary=world.Service.candidate(world,port)
+  if world.Service.rides_public(world,team):
+   return {"measure":"Crew booked on Willow","body":"%d workers are taking the public shuttle to %s from Pier 02."%[team.seats,world.R.CONTACTS[team.dest].name]}
+  if not team.is_empty():
    headline="Destination cannot fund this flight"
   elif not world.port_service(site).is_empty():
    var destination:String=world.R.CONTACTS[site].name
@@ -640,6 +650,16 @@ func passenger_action(row:Dictionary) -> void:
    a.world.restore(before);message=ship.store.error
  refresh();notice.text=message
 
+func add_ship_recall() -> void:
+ if not ship.can_recall():return
+ var pending:bool=not ship.store.recall.is_empty()
+ var eta:int=maxi(0,int(ship.store.recall.due)-ship.flight.avionics.world.now) if pending else ship.recall_duration()
+ var text:="From %s to the landing pad at %s. Cargo and passengers stay aboard."%[ship.flight.NAMES[ship.flight.berth],ship.flight.NAMES[ship.visit_berth()]]
+ var refund:int=ship.ferry.Line.escrow(ship.flight.avionics.world.passage)
+ if refund:text+="\nUnused ticket fare refunded on arrival: %d cr."%refund
+ add_entry("Your ship · approaching" if pending else "Call my ship","%d s to landing"%eta,text,"recall")
+ if page in [JOURNAL,PORT_MAP]:items.push_front(items.pop_back())
+
 func add_public_passage(world) -> void:
  ticket_second=world.now
  var line=world.Line
@@ -661,6 +681,7 @@ func add_public_passage(world) -> void:
   items.back().merge({"op":"alight","cta":"Disembark","leg":run.number,"site":site,"available":arrived})
   return
  if site not in line.PORTS:return
+ if ticket.is_empty() and ship.visit_berth()!=ship.flight.berth:return
  if ticket.is_empty():
   for dest:int in line.PORTS:
    if dest!=site:add_departure(world,site,dest,false)
@@ -691,6 +712,7 @@ func add_departure(world,origin:int,dest:int,booked:bool) -> void:
   op="wait" if wait else "board";cta=("Wait for " if wait else "Board ")+vessel
   enabled=ship.passage_site()==origin and ship.nearby_pier()==route
   if not enabled:cta="Go to Pier "+pier+" · "+str(world.R.CONTACTS[origin].name)
+  if not ship.store.recall.is_empty():enabled=false;cta="Ship en route"
   detail+="Seat 01 reserved · all remaining crossings paid."
  else:
   detail+="%d cr round trip · fully refundable before boarding."%price
@@ -830,6 +852,11 @@ func draw_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if row.id=="recall":
+  port_chart.hide();reference_slide.hide();slide_caption.hide();action.show()
+  action.disabled=not ship.store.recall.is_empty()
+  action.text="Ship en route" if action.disabled else "Call to this pad"
+  return
  if page==PASSAGE:
   reference_slide.hide();slide_caption.hide()
   if row.has("op"):
@@ -1032,6 +1059,10 @@ func freight_action(row:Dictionary) -> void:
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
+ if row.id=="recall":
+  var message:String=ship.call_ship()
+  refresh();notice.text=message
+  return
  if row.id=="willow":
   if not ship.outside:notice.text="Visit the passenger hall or Pier 02 on foot.";return
   ship.ferry_menu();return
