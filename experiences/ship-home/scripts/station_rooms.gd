@@ -8,13 +8,13 @@ const WALL=Color("ced1bd")
 const FRAME=Color("364f55")
 const FLOOR=Color("4c6263")
 const GLOW=Color("f7ca8e")
-const PORTS={
+static var PORTS:Dictionary={
  0:["LANTERN STATION","ARRIVALS","DISPATCH",Color("50918b")],
  2:["PRISM ANCHORAGE","CHART ROOM","SIGNAL OFFICE",Color("827b9f")],
  4:["CINDER ANCHORAGE","CREW HALL","SERVICE SHOP",Color("a76a4d")],
  6:["LANTERN BIOSTATION","LIVE COLLECTION","SAMPLE LAB",Color("468d80")],
  7:["WAYFARER HOUSE","WAYFINDERS’ HALL","CHART LOFT",Color("637d9d")],
- 8:["CINDER EXCHANGE","FREIGHT RECEIVING","ASSAY ROOM",Color("b4764b")]}
+ 8:["CINDER EXCHANGE","FREIGHT RECEIVING","ASSAY ROOM",Color("b4764b")]}.merged(R.frontier.rooms)
 const ROUTES={7:14,8:20}
 const R=preload("res://scripts/egregore_regions.gd")
 const STAFF={
@@ -23,6 +23,7 @@ const STAFF={
  8:{"name":"Factor Orin","model":"OldClassy_Male","contact":R.HAULER,"report":"Hail Marigold for the convoy destination.","color":Color("b98966")}
 }
 const STAFF_POST:=Vector3(-1.86,0,15.72)
+var survey_desk:=Vector3.INF
 var resident:Node3D
 const ROUTE_DESK:=Vector3(0,1.15,24.65)
 var art:ShipInterior
@@ -121,7 +122,35 @@ func build(flight,index:int) -> void:
   6:pass # Biostation mounts its own live collection and sample lab.
   7:wayfinder_hall(flight)
   8:freight_exchange(flight)
-  _:fit_port(accent)
+  _:
+   if R.frontier.rooms.has(port):survey_lab()
+   else:fit_port(accent)
+
+ for brief:Array in flight.avionics.world.survey.BRIEFS.values():
+  if brief[0]==R.BERTH_CONTACT[port]:
+   if R.frontier.rooms.has(port):survey_desk=ROUTE_DESK
+   else:fit_survey_counter()
+   break
+
+func fit_survey_counter() -> void:
+ survey_desk=Vector3(3.44,1.16,14.86)
+ block(survey_desk,Vector3(0.55,0.86,1.45),FRAME,true)
+ block(survey_desk+Vector3(-0.295,0.06,0),Vector3(0.044,0.54,1.13),Color("183842"))
+ for row in 3:
+  block(survey_desk+Vector3(-0.325,-0.07+0.13*row,0),Vector3(0.023,0.034,0.76-0.15*row),Art.SEA_GLASS,false,true)
+ art.label(self,"SURVEYS",survey_desk+Vector3(-0.32,0.63,0),-PI/2,28,Art.PAPER)
+
+func survey_lab() -> void:
+ fit_port(Color("558b9c"))
+ # Relief slices and the three receiver heads identify the hydrography desk.
+ for i in 5:
+  var y:=1.25+i*0.09
+  art.scope_arc(self,Vector3(-0.8,y,24.75),0.74-i*0.105,0,TAU,Art.SEA_GLASS,0.025)
+ for i in 3:
+  var x:=0.45+0.4*i
+  art.beam(self,Vector3(x,1.18,24.8),Vector3(x,1.68,24.8),0.05,Art.BRASS)
+  art.cylinder(self,Vector3(x,1.70,24.8),0.15,0.08,Art.SEA_GLASS)
+ art.label(self,"SURVEY CONTRACTS",Vector3(0,0.78,24.22),PI,28,Art.PAPER)
 
 func fit_port(accent:Color) -> void:
  # An arrivals bench, plotting table or repair bench gives each port a different workspace.

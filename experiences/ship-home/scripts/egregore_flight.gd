@@ -4,6 +4,7 @@ extends Node3D
 enum Mode { BERTH, DEPARTING, FLYING, LANDING }
 const GROUND_Y:=-5.35
 const WALK_LAYER:=8
+const ISLAND_CENTER:=Regions.ISLAND_OFFSET
 const Regions:=preload("res://scripts/egregore_regions.gd")
 var BERTHS:Array[Vector3]=[]
 var NAMES:Array[String]=[]
@@ -40,19 +41,23 @@ var last_attitude:=Basis.IDENTITY
 var sky_sector:=-1
 var sky_jump:=-1.0
 var avionics:=preload("res://scripts/ship_avionics.gd").new()
+var sector_nodes:Array[Node3D]=[]
 var station_rooms:Dictionary={}
 var lab:=preload("res://scripts/biostation.gd").new()
 var art:ShipInterior
 
 func build(interior:ShipInterior,staged:=false) -> void:
  art=interior
+ for label:String in Regions.NAMES:
+  var cluster:=Node3D.new();cluster.name=label.replace(" ","");add_child(cluster);sector_nodes.append(cluster)
  for id in Regions.BERTH_CONTACT:
   var item:Dictionary=Regions.CONTACTS[id]
   BERTHS.append(Regions.ORIGINS[item.sector]+item.p);NAMES.append(item.name)
  for i in BERTHS.size():
   if staged:await get_tree().process_frame
   building_berth=i;obstacles_by_berth.append([]);obstacle_bounds.append(AABB(BERTHS[i],Vector3.ZERO))
-  var site:=Node3D.new();add_child(site);site.position=BERTHS[i]+Vector3.UP*(GROUND_Y+3.9)
+  var region:int=Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector
+  var site:=Node3D.new();sector_nodes[region].add_child(site);site.position=BERTHS[i]+Vector3.UP*(GROUND_Y+3.9)
   var mooring:Vector3=BERTHS[i]+avionics.Director.MOORING
   var cradle:=mooring-site.position+Vector3.DOWN*2.5
   art.box(site,cradle,Vector3(11,0.75,13),Color("56686b"))
@@ -70,7 +75,8 @@ func build(interior:ShipInterior,staged:=false) -> void:
    var pad_number:=Label3D.new();pad_number.text="01";pad_number.font_size=72;pad_number.pixel_size=0.016
    pad_number.modulate=Color("f1d49d");pad_number.outline_size=0;pad_number.rotation.x=-PI/2
    pad_number.position=surface+Vector3(0,0.22,-6.3);site.add_child(pad_number)
-   if i in [lab.SITE,7,8]:
+   if Regions.frontier.rooms.has(i):build_receiver_array(site)
+   if i in [lab.SITE,7,8] or Regions.frontier.rooms.has(i):
     await art.batch_static(site,staged);continue
    if i==2:
     # An inclined navigation hoop marks the inner-ring anchorage from cruise range.
@@ -96,20 +102,54 @@ func build(interior:ShipInterior,staged:=false) -> void:
   else:
    var contact:int=Regions.BERTH_CONTACT[i]
    var terrain:Array=Regions.ISLANDS[contact]
-   island(site,Vector3(30,-3.902,-48),terrain[0],64,contact,true)
+   island(site,ISLAND_CENTER-Vector3.UP*(GROUND_Y+3.9),terrain[0],64,contact,true)
+   if Regions.frontier.terrain.has(contact):build_survey_marker(site,contact)
    if i in [1,3]:build_fishing_pier(site,i)
   await art.batch_static(site,staged)
  # Keep each station in its own render bounds, including its dockside equipment.
  for i in preload("res://scripts/station_rooms.gd").PORTS:
   building_berth=i
   var rooms:=preload("res://scripts/station_rooms.gd").new()
-  add_child(rooms);rooms.position=BERTHS[i]+Vector3.UP*GROUND_Y
+  sector_nodes[Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector].add_child(rooms);rooms.position=BERTHS[i]+Vector3.UP*GROUND_Y
   rooms.build(self,i)
   if i==lab.SITE:
    rooms.add_child(lab);lab.build(self)
   await art.batch_static(rooms,staged);rooms.mount_doors();station_rooms[i]=rooms
  avionics.configure(self)
  reset(0)
+
+func build_receiver_array(site:Node3D) -> void:
+ # The antennas flank the pressure hall. Nothing crosses the landing approach.
+ for side in [-1,1]:
+  var foot:=Vector3(side*10.5,-3.9,20)
+  art.beam(site,foot+Vector3(-2,0,0),foot+Vector3(0,7,0),0.26,Color("50656b"))
+  art.beam(site,foot+Vector3(2,0,0),foot+Vector3(0,7,0),0.26,Color("50656b"))
+  var dish:=Node3D.new();site.add_child(dish);dish.position=foot+Vector3.UP*7;dish.rotation.z=side*0.45
+  art.scope_arc(dish,Vector3.ZERO,3.65,0,TAU,Color("bd956e"),0.16)
+  art.scope_arc(dish,Vector3.DOWN*0.75,1.8,0,TAU,Color("78b5bb"),0.10)
+  for i in 8:
+   var angle:=TAU*i/8
+   art.beam(dish,Vector3.DOWN,Vector3(cos(angle)*3.65,0,sin(angle)*3.65),0.075,Color("92a9ad"))
+  art.beam(dish,Vector3.DOWN,Vector3.UP*1.35,0.11,Color("99ddcc"),true)
+  solid(site.position+foot+Vector3.UP*4,Vector3(7.6,9.5,7.6))
+
+func build_survey_marker(site:Node3D,id:int) -> void:
+ # Keep instruments on the flat edge of the landing apron, outside the lift path.
+ var base:=Vector3(6.8,-3.90,1)
+ art.cylinder(site,base+Vector3.UP*0.19,0.57,0.36,Color("40585b"))
+ art.beam(site,base,base+Vector3.UP*1.8,0.075,Color("b58a61"))
+ var head:=base+Vector3.UP*1.5
+ var marker:Dictionary=Regions.frontier.markers[id]
+ match marker.type:
+  "gauge":
+   for i in 4:art.beam(site,head+Vector3.UP*i*0.18,head+Vector3(0.32,i*0.18,0),0.025,Color("93c9bd"))
+  "receiver":
+   for side in [-1,1]:
+    art.beam(site,head,head+Vector3(side*0.31,0.25,0),0.055,Color("bdd5d2"))
+    art.beam(site,head+Vector3(side*0.31,0.25,0),head+Vector3(side*0.31,0.68,0),0.055,Color("bdd5d2"))
+  "datum":
+   for i in 3:art.cylinder(site,head+Vector3.UP*i*0.12,0.33-i*0.065,0.1,Color("b47255"))
+ preload("res://scripts/scan_target.gd").attach(site,marker.key,head)
 
 func build_fishing_pier(site:Node3D, index:int) -> void:
  # Follow the flat path out from the lift (+Z). Find the real beach at its end.
@@ -267,6 +307,7 @@ func hits_island(pos:Vector3) -> bool:
  return false
 
 func reset(site:int) -> void:
+ avionics.world.survey.reset_pass()
  berth=clampi(site,0,BERTHS.size()-1);destination=1-berth if berth<2 else berth
  avionics.docked(berth)
  lab.staff_visible(berth==lab.SITE)
@@ -382,7 +423,14 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
   if hits_island(next) or hits_structure(location,next):
    avionics.impact(velocity.length());avionics.cruise=false
    velocity=Vector3.ZERO;throttle=0;next=location
+  var complete:=avionics.world.survey.update_pass(self,location,next)
   location=next
+  if complete:
+   var order=avionics.world.survey
+   var office:int=order.BRIEFS[order.active][0]
+   if avionics.target==order.active and avionics.route<0:avionics.navigate_to(office)
+   avionics.say("Survey complete · Return to "+Regions.CONTACTS[office].name)
+   if avionics.save_campaign.is_valid() and not avionics.save_campaign.call():avionics.say("Survey aboard · Save failed; retry from Home")
  sync_view()
 
 func sync_view() -> void:
@@ -400,6 +448,9 @@ func sync_view() -> void:
  var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
  if sky_sector!=avionics.sector:
   sky_sector=avionics.sector
+  for i in sector_nodes.size():
+   sector_nodes[i].visible=i==sky_sector
+   sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sky_sector else Node.PROCESS_MODE_DISABLED
   sky.set_shader_parameter("sector_shift",clampf(float(sky_sector),0,1))
   sky.set_shader_parameter("source_bearing",-Regions.CENTRES[sky_sector].normalized())
   sky.set_shader_parameter("cluster_tint",Regions.TINTS[sky_sector])

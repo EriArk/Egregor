@@ -3,7 +3,7 @@ class_name ShipLayoutStore
 extends RefCounted
 signal saving
 signal saved
-const BERTH_KEYS:=["station","orchard","prism","table","cinder-port","cinder-garden","lantern-biolab","wayfarer-house","cinder-exchange","reedwater-delta","meridian-rift","kiln-caldera","crown-isle","twin-spurs","ember-isle","glass-atoll"]
+static var BERTH_KEYS:Array=["station","orchard","prism","table","cinder-port","cinder-garden","lantern-biolab","wayfarer-house","cinder-exchange","reedwater-delta","meridian-rift","kiln-caldera","crown-isle","twin-spurs","ember-isle","glass-atoll"]+preload("res://scripts/egregore_regions.gd").frontier.keys_list
 const MAX_ITEMS=48
 # Different deck coordinates: preserve all earlier preview layouts in homes/.
 var directory="user://homes/studio-v1"
@@ -76,9 +76,10 @@ func load_home(profile: String) -> Array:
  if not value is Dictionary or value.get("schema")!=1 or value.get("owner")!=owner or not valid(value.get("items")):
   error="This layout could not be loaded. Your saved file has been kept.";writable=false;return []
  if value.has("region_state"):
-  if not Director.valid_save(value.region_state):
+  var expanded:=Director.upgrade_save(value.region_state)
+  if not Director.valid_save(expanded):
    error="Regional traffic could not be loaded. Your save has been kept.";writable=false;return value.items
-  region_state=value.region_state
+  region_state=expanded
  var survey:Variant=value.get("observations",{})
  if not survey is Dictionary or not value.get("survey_started",false) is bool:
   error="Could not read the field atlas.";writable=false;return value.items

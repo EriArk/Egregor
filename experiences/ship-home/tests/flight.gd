@@ -32,10 +32,10 @@ func run() -> void:
  check(not home.paused and not w.seated,"Face buttons on an empty deck never open Start")
  w.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_B)
  check(w.seated and f.mode==f.Mode.BERTH,"Board at station")
- check(f.air_zones.size()==10 and f.find_children("Waterfalls","MeshInstance3D",true,false).size()==10,"Running water on each open island")
- check(f.find_children("RisingSpray","MultiMeshInstance3D",true,false).size()==10,"Spray at all island rims")
+ check(f.air_zones.size()==f.Regions.ISLANDS.size() and f.find_children("Waterfalls","MeshInstance3D",true,false).size()==f.Regions.ISLANDS.size(),"Running water on each open island")
+ check(f.find_children("RisingSpray","MultiMeshInstance3D",true,false).size()==f.Regions.ISLANDS.size(),"Spray at all island rims")
  check(f.local_air==0.0 and home.art.field_stars.visible,"Station opens onto the Egregore")
- check(f.find_children("AtmosphereClouds*","MultiMeshInstance3D",true,false).size()==10,"Each open sea has spatial cloud banks")
+ check(f.find_children("AtmosphereClouds*","MultiMeshInstance3D",true,false).size()==f.Regions.ISLANDS.size(),"Each open sea has spatial cloud banks")
  for zone in f.air_zones:
   var center:=Vector3(zone.x,zone.y,zone.z)
   for heading in [Vector3.BACK,Vector3.UP*f.coast.CLOUD_HEIGHT]:
@@ -228,7 +228,7 @@ func exercise_island_approaches(f) -> void:
    check(clear_path and f.mode==f.Mode.BERTH and f.berth==site,"Clear approach: "+f.NAMES[site]+" / "+str(heading))
    approaches+=1
   check(approaches>0,"Reachable pad: "+f.NAMES[site]);sites_checked+=1
- check(sites_checked==10,"Every open island accepts assisted landings")
+ check(sites_checked==f.Regions.ISLANDS.size(),"Every open island accepts assisted landings")
 
 func exercise_station_approaches(f) -> void:
  for site in f.BERTHS.size():

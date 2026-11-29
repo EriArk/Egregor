@@ -12,22 +12,22 @@ var line_leg:=-1
 var assisting:=-1
 var transfer_time:=0.0
 const Regions:=preload("res://scripts/egregore_regions.gd")
-const SECTORS:=Regions.NAMES
-const ORIGINS:=Regions.ORIGINS
+static var SECTORS:=Regions.NAMES
+static var ORIGINS:=Regions.ORIGINS
 const ENTRY_OFFSET:=Vector3(0,6,700)
 const JUMP_COST := 22.0
 const TANK := 100.0
 const MODULES = ["Thrusters","Shields","Sensors","Comms","Shift drive","Emitter bank"]
 const BUSES = ["SYS","ENG","WEP"]
-const CATALOG:=Regions.CONTACTS
+static var CATALOG:Array=Regions.CONTACTS
 enum Group { PULSE, LASER, MISSILES }
 const GROUP_NAMES:=["Pulse cannon","Beam laser","Seeker rack"]
 const WARDEN:=5
 const Hulls:=preload("res://scripts/traffic_hulls.gd")
 var hostile_id:int:
- get:return [-1,WARDEN,Regions.JACKAL][sector]
-var shield_by_region:Array[float]=[100,100,100]
-var recovery_by_region:Array[float]=[0,0,0]
+ get:return {1:WARDEN,2:Regions.JACKAL}.get(sector,-1)
+var shield_by_region:Array[float]=[]
+var recovery_by_region:Array[float]=[]
 var pirate_warning:=false
 var received_from:=-1
 var received_waypoint:=-1
@@ -86,6 +86,10 @@ var reply_time:=0.0
 var bodies: Dictionary={}
 var path_line:=MeshInstance3D.new()
 var line_target:=-2
+
+func _init() -> void:
+ shield_by_region.resize(SECTORS.size());shield_by_region.fill(100.0)
+ recovery_by_region.resize(SECTORS.size());recovery_by_region.fill(0.0)
 
 func configure(flight) -> void:
  f=flight

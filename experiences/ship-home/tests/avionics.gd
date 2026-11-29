@@ -124,7 +124,7 @@ func run() -> void:
   chart_finger(1,Vector2(430,300),true);chart_drag(1,Vector2(465,300))
   chart_finger(1,Vector2(465,300),false);chart_finger(0,Vector2(355,300),false)
   check(hud.chart.yaw!=previous_yaw and hud.chart.goal<previous_zoom and hud.page=="Chart","Drag and pinch orbit and zoom without selecting a marker")
- press(JOY_BUTTON_LEFT_SHOULDER)
+ press(JOY_BUTTON_LEFT_SHOULDER);press(JOY_BUTTON_LEFT_SHOULDER)
  check(hud.chart.region==2,"Cycle to Cinder Drift")
  chart_action("Explore cluster");press(JOY_BUTTON_DPAD_RIGHT);press(JOY_BUTTON_B)
  check(a.route==1 and a.arrival_target==12,"Full-screen atlas plots both legs to Cinder Garden")

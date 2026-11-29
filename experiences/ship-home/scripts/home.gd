@@ -674,9 +674,9 @@ func _process(delta:float) -> void:
  if studio.service.targets.has(station):target=studio.service.targets[station]
  elif station=="port_crew":
   target=flight.station_rooms[flight.berth].resident.global_position+Vector3.UP*1.26
- elif station=="route_desk":
+ elif station in ["route_desk","survey_desk"]:
   var room=flight.station_rooms[flight.berth]
-  target=room.to_global(room.ROUTE_DESK)
+  target=room.to_global(room.survey_desk if station=="survey_desk" else room.ROUTE_DESK)
  elif station=="hare_tracks" and hare.near_track!=null:target=hare.near_track.global_position
  elif station.begins_with("hare_"):target=hare.target()
  elif station=="mine":target=mine.global_position+Vector3.UP*0.6
@@ -930,7 +930,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func _station() -> String:
  var p=Vector2(walker.position.x,walker.position.z)
@@ -939,6 +939,7 @@ func _station() -> String:
   if flight.mode==flight.Mode.BERTH and flight.station_rooms.has(flight.berth):
    var room=flight.station_rooms[flight.berth]
    if room.resident!=null and room.resident.visible and room.resident.global_position.distance_to(walker.global_position)<1.9:return "port_crew"
+   if room.survey_desk.is_finite() and room.to_local(walker.global_position).distance_to(room.survey_desk)<2.1:return "survey_desk"
    if room.ROUTES.has(flight.berth) and room.to_local(walker.global_position).distance_to(room.ROUTE_DESK)<2.42:return "route_desk"
   if flight.mode==flight.Mode.BERTH and flight.berth==flight.lab.SITE:
    var local:Vector3=flight.lab.to_local(walker.global_position)
@@ -1117,9 +1118,10 @@ func _interact() -> void:
   "pilot":
    if editing:_edit(false)
    _reset_helm_input();walker.sit()
-  "computer","cargo","economiser","capacitor":
+  "survey_desk","computer","cargo","economiser","capacitor":
    walker.walking=false;walker.attend(null)
-   if station=="cargo":computer.open(1)
+   if station=="survey_desk":computer.open_survey_desk()
+   elif station=="cargo":computer.open(1)
    elif station in computer.KITS:computer.open(2,computer.KITS.find(station))
    else:computer.open()
    status.hide();prompts.actions(computer.action_hints());get_viewport().disable_3d=true

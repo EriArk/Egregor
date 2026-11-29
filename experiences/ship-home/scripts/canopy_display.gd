@@ -123,6 +123,12 @@ func paint() -> void:
   fire_sight(systems,eye,local_basis)
  else:
   navigation(systems,eye,local_basis)
+ var survey=systems.world.survey
+ if survey.active>=0 and not survey.hint.is_empty() and not survey.ready():
+  survey.draw_grid(drawing,Rect2(103,122,84,84),survey.active,flight.location,forward)
+  text_at(Vector2(103,115),"N   SURVEY",INK,16)
+  text_at(Vector2(103,232),"%d / %d"%[survey.surveyed(survey.mask),survey.REQUIRED],INK,21)
+  text_at(Vector2(103,256),survey.hint,INK,17)
  if systems.reply_time>0:text_at(Vector2(104,306),systems.reply,INK,19)
  if systems.incoming>0 or systems.flare_time>0:
   var warning:String="INBOUND  %.1f s"%systems.incoming if systems.incoming>0 else "INTERCEPTED"

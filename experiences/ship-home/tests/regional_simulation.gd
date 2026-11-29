@@ -47,5 +47,5 @@ func _initialize() -> void:
  check(resumed.news.size()<=Director.HISTORY and JSON.stringify(resumed.snapshot()).length()<24000,"Bounded history and save size")
  var damaged:=resumed.snapshot();damaged.ports["0"].queue.append(999)
  check(not Director.valid_save(damaged),"Invalid queue is rejected")
- if failures.is_empty():print("PASS: three simulated hours across three regions, freight, recovery, persistence (",Time.get_ticks_usec()-begin," us).")
+ if failures.is_empty():print("PASS: three simulated hours across four regions, freight, recovery, persistence (",Time.get_ticks_usec()-begin," us).")
  quit(0 if failures.is_empty() else 1)

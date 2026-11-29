@@ -137,7 +137,7 @@ func update_view(dt:float) -> void:
   model.visible=is_detail() and R.CONTACTS[id].sector==region and id in a.chart_contacts(region)
   if model.visible:
    model.position=marker(id)
-   if R.CONTACTS[id].has("site"):model.position+=Vector3(30,-5.35,-48)*MAP_SCALE
+   if R.CONTACTS[id].has("site"):model.position+=R.ISLAND_OFFSET*MAP_SCALE
    var extent_m:=model.mesh.get_aabb().size.x
    model.scale=Vector3.ONE*maxf(MAP_SCALE,minf(distance,.9)*.042/extent_m)
  queue_redraw()
@@ -287,6 +287,11 @@ func _draw() -> void:
   label(Vector2(870,305),kind,SEA,16)
   var m:=reference().distance_to(a.position_of(focus))
   label(Vector2(870,337),R.range_text(m)+"   ·   "+R.cruise_time(m)+" cruise",INK,19)
+  var survey=a.world.survey
+  if survey.active==focus or survey.reports.has(str(focus)):
+   survey.draw_grid(self,Rect2(870,443,92,92),focus,helm.f.location,-helm.f.attitude.z)
+   label(Vector2(976,468),"N ↑",INK,18)
+   label(Vector2(976,499),"Survey chart",SEA,18)
   if region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
  else:
   var dest:=preview_destination()

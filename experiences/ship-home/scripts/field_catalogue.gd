@@ -19,6 +19,9 @@ const ENTRIES={
 
 static func entry(key:String) -> Array:
  if ENTRIES.has(key):return ENTRIES[key]
+ if key.begins_with("instrument-"):
+  for marker:Dictionary in preload("res://scripts/egregore_regions.gd").frontier.markers.values():
+   if marker.key==key:return marker.entry
  if Fish.SPECIES.has(key):
   return ["Wildlife",Fish.SPECIES[key][0],Survey.NOTES.get(key,"A broad, ribbon-tailed ray found in the deeper water off Table Isle.")]
  var i:=Garden.PLANTS.find(key)

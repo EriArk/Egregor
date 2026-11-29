@@ -11,14 +11,14 @@ func run() -> void:
  home.store.directory="user://regional-route-"+str(Time.get_ticks_usec());home._load_profile("scout");home._pause(false)
  var f=home.flight
  physics_frame.connect(watch_doors)
- var ports:=[0,0,0]
+ var ports:=[0,0,0,0]
  for site in f.BERTHS.size():
   var contact:int=f.Regions.BERTH_CONTACT[site]
   var item:Dictionary=f.Regions.CONTACTS[contact]
   check(item.site==site and item.name==f.NAMES[site],"Berth matches chart")
   check(home.store.BERTH_KEYS.count(home.store.BERTH_KEYS[site])==1,"Unique saved berth")
   if item.kind=="station":ports[item.sector]+=1
- check(ports==[2,2,2] and f.island_ids.size()==10,"Six ports and ten real islands")
+ check(ports==[2,2,2,1] and f.island_ids.size()==13,"Seven ports and thirteen real islands")
  for pair in [[1,3],[10,15],[5,11]]:
   var cruise_seconds:float=f.BERTHS[pair[0]].distance_to(f.BERTHS[pair[1]])/f.Regions.CRUISE_SPEED
   check(cruise_seconds>=120 and cruise_seconds<=240,"Travel between island groups takes two to four minutes")

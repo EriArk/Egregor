@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Atlas units measure distance along the field. Each cluster has its own flight space in metres.
-const NAMES:=["Lantern Reach","Prism Shoal","Cinder Drift"]
-const CENTRES:=[Vector3(-30,1,12),Vector3(0,4,33),Vector3(31,-1,11)]
-const TINTS:=[Color("65e0cf"),Color("ae9dfd"),Color("ffb578")]
+const Generator:=preload("res://scripts/region_generator.gd")
+const SOUNDING:=33
+const SOUNDING_BERTH:=16
+static var frontier:=Generator.build(Generator.CLUSTERS,3,SOUNDING,SOUNDING_BERTH)
+static var NAMES:Array=["Lantern Reach","Prism Shoal","Cinder Drift"]+frontier.names
+static var CENTRES:Array=[Vector3(-30,1,12),Vector3(0,4,33),Vector3(31,-1,11)]+frontier.centres
+static var TINTS:Array=[Color("65e0cf"),Color("ae9dfd"),Color("ffb578")]+frontier.tints
 const JUMP_RANGE:=42.0
-const ORIGINS:=[Vector3.ZERO,Vector3(64000,800,-68000),Vector3(127000,1800,9000)]
-const GATE_CONTACT:=[0,2,11]
-const BERTH_CONTACT:=[0,1,2,8,11,12,15,16,17,18,19,20,9,10,13,14]
+static var ORIGINS:Array=[Vector3.ZERO,Vector3(64000,800,-68000),Vector3(127000,1800,9000)]+frontier.origins
+static var GATE_CONTACT:Array=[0,2,11]+frontier.gates
+static var BERTH_CONTACT:Array=[0,1,2,8,11,12,15,16,17,18,19,20,9,10,13,14]+frontier.berths
+const ISLAND_OFFSET:=Vector3(30,-5.352,-48)
 const FLIGHT_RADIUS:=39000.0
 const CRUISE_SPEED:=155.0
-const CONTACTS:=[
+const AUTHORED_CONTACTS:=[
  {"name":"Lantern Station","kind":"station","site":0,"sector":0,"p":Vector3.ZERO},
  {"name":"Echo Orchard","kind":"island","site":1,"sector":0,"p":Vector3(0,0,-600)},
  {"name":"Prism Anchorage","kind":"station","site":2,"sector":1,"p":Vector3.ZERO},
@@ -44,6 +49,7 @@ const CONTACTS:=[
  {"name":"Lark escape capsule","kind":"capsule","sector":0,"p":Vector3(-240,72,-980)},
  {"name":"Drifting freight case","kind":"salvage","sector":2,"p":Vector3(-320,65,-640)},
  {"name":"Unlit courier","kind":"stranger","role":"Envoy","sector":1,"p":Vector3(-125,85,270),"orbit":Vector2(24,38),"period":80.0}]
+static var CONTACTS:Array=AUTHORED_CONTACTS+frontier.contacts
 const HAULER:=21
 const PATHFINDER:=22
 const ENVOY:=23
@@ -76,11 +82,13 @@ static func contact_position(id:int,clock:float) -> Vector3:
  return pos
 
 # Shore orientation belongs to the place. Adding berths must not rotate an existing coast.
-const ISLANDS={
+const AUTHORED_ISLANDS={
  1:[94.0,0.0,"ridge"], 8:[94.0,1.7,"mesa"], 12:[94.0,3.4,"summit"],
  9:[106.0,5.1,"spurs"], 10:[86.0,6.8,"spurs"], 13:[92.0,8.5,"spurs"], 14:[132.0,10.2,"spurs"],
  18:[136.0,11.9,"delta"], 19:[148.0,13.6,"rift"], 20:[143.0,15.3,"caldera"]
 }
+
+static var ISLANDS:Dictionary=AUTHORED_ISLANDS.merged(frontier.terrain)
 
 static func linked(from:int,to:int) -> bool:
  return from>=0 and to>=0 and from<CENTRES.size() and to<CENTRES.size() and from!=to and CENTRES[from].distance_to(CENTRES[to])<=JUMP_RANGE

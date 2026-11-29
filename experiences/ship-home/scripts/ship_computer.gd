@@ -189,6 +189,7 @@ func refresh() -> void:
  var entry_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")+ship.store.field_scans.size()
  for species in ship.store.observations:
   if ship.store.field_scans.has(species):entry_count-=1
+ entry_count+=a.world.survey.reports.size()
  if journal:atlas_count.text="%d records"%entry_count
  match page:
   0:
@@ -204,6 +205,7 @@ func refresh() -> void:
     add_entry("Captain’s log · The Lark",world.Rescue.LABEL[world.rescue_story],world.Rescue.JOURNAL[world.rescue_story],"lark")
    if world.cat_story!="silent":
     add_entry("Captain’s log · Black Cat",world.Cat.LABEL[world.cat_story],world.Cat.JOURNAL[world.cat_story],"black-cat")
+   add_survey_offers()
    var manifest:String=world.manifest()
    var berth:=freight_port()
    for site:int in world.PORTS:
@@ -276,6 +278,29 @@ func refresh() -> void:
   entries.add_child(b)
  draw_selection()
 
+func add_survey_offers() -> void:
+ var a=ship.flight.avionics
+ var survey=a.world.survey
+ var at_port:=freight_port()
+ var office:=-1
+ for id:int in survey.BRIEFS:
+  var brief:Array=survey.BRIEFS[id]
+  if survey.reports.has(str(id)):continue
+  if a.CATALOG[id].sector==a.sector:office=brief[0]
+  if survey.active!=id and (survey.active>=0 or at_port!=brief[0]):continue
+  var status:String=("%d / %d cells"%[survey.surveyed(survey.mask),survey.REQUIRED]) if survey.active==id else "Commission available"
+  var detail:String="%s Fly parallel passes at 28–85 m above terrain with sensors powered. Return the chart to %s."%[brief[2],a.CATALOG[brief[0]].name]
+  if survey.active==id and survey.ready():status="Ready to file"
+  add_entry(brief[1]+" · "+a.CATALOG[id].name,status,detail,"sounding-"+str(id))
+ if survey.active<0 and at_port!=office and office>=0:
+  add_entry("Survey office",a.CATALOG[office].name,"Dock here to collect local survey commissions.","office-"+str(office))
+
+func open_survey_desk() -> void:
+ open(0)
+ for i in items.size():
+  if items[i].id.begins_with("sounding-"):select(i);return
+ select_page(JOURNAL)
+
 func populate_atlas() -> void:
  add_entry("Survey notes","Field request   ·   Lantern Biostation",ship.survey.brief(),"survey")
  items.back()["group"]="Requests"
@@ -293,6 +318,12 @@ func populate_atlas() -> void:
   var entry:=Catalogue.entry(key)
   add_entry(entry[1],entry[0]+"   ·   "+ship.flight.Regions.NAMES[int(ship.store.field_scans[key])],entry[2],"scan-"+key)
   items.back()["group"]=entry[0]
+ var campaign=ship.flight.avionics.world.survey
+ for key:String in campaign.reports:
+  var id:=int(key)
+  var brief:Array=campaign.BRIEFS[id]
+  add_entry(brief[1],ship.flight.Regions.CONTACTS[id].name+" · Filed chart",brief[3],"chart-"+key)
+  items.back()["group"]="Places"
  atlas_groups.assign(["All entries"])
  for group in Catalogue.CATEGORIES.slice(1)+["Requests"]:
   if items.any(func(row):return row.group==group):atlas_groups.append(group)
@@ -380,6 +411,8 @@ func draw_selection() -> void:
  var specimen:bool=page==JOURNAL and row.has("site")
  reference_slide.visible=specimen;slide_caption.visible=specimen
  if page==JOURNAL:
+  if row.id.begins_with("chart-"):
+   action.text="Track surveyed island";action.disabled=false;action.show();return
   if row.id.begins_with("scan-"):return
   if row.id=="hare-note":
    if ship.store.hare_note=="seen":
@@ -393,6 +426,16 @@ func draw_selection() -> void:
     notice.text="Docked at "+ship.flight.NAMES[site]
    else:action.text="Track "+ship.flight.NAMES[site];action.disabled=false;action.show()
   return
+ if row.id.begins_with("office-"):
+  action.text="Track survey office";action.disabled=false;action.show()
+ if row.id.begins_with("sounding-"):
+  var survey=ship.flight.avionics.world.survey
+  var id:=int(row.id.trim_prefix("sounding-"))
+  action.text="Accept and plot course"
+  if survey.active==id:
+   if survey.ready():action.text="File chart" if freight_port()==survey.BRIEFS[id][0] else "Track survey office"
+   else:action.text="Track survey area"
+  action.disabled=false;action.show()
  if row.id=="black-cat" and ship.flight.avionics.world.cat_story in ["found","aboard","called"]:
   action.text="Track contact";action.disabled=false;action.show()
  if row.id=="lark" and ship.flight.avionics.world.rescue_story in ["answered","aboard"]:
@@ -462,6 +505,22 @@ func market_preview(offer_id:String) -> void:
 func reveal_selection() -> void:
  if visible and index<entries.get_child_count():scroll.ensure_control_visible(entries.get_child(index))
 
+func survey_order(id:int) -> void:
+ var a=ship.flight.avionics
+ var survey=a.world.survey
+ var issuer:int=survey.BRIEFS[id][0]
+ var at_port:=freight_port()
+ if survey.active==id and not (survey.ready() and at_port==issuer):
+  a.navigate_to(issuer if survey.ready() else id);notice.text=a.reply;return
+ var old:Dictionary=survey.save()
+ var submitting:bool=survey.active==id
+ var changed:bool=survey.file(at_port) if submitting else survey.take(id,at_port)
+ if not changed:refresh();notice.text="Commission unavailable";return
+ if not ship.store.save(ship.rows):
+  survey.restore(old);refresh();notice.text=ship.store.error;return
+ if not submitting:a.navigate_to(id)
+ refresh();notice.text="Chart filed in the field atlas." if submitting else "Survey accepted · "+a.CATALOG[id].name
+
 func freight_port() -> int:
  return ship.flight.Regions.BERTH_CONTACT[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else -1
 
@@ -486,6 +545,10 @@ func activate() -> void:
  var row:Dictionary=items[index]
  if row.id=="flight-status" and page==0:
   ship.flight.avionics.service();refresh();notice.text=ship.flight.avionics.reply
+ elif row.id.begins_with("sounding-"):survey_order(int(row.id.trim_prefix("sounding-")))
+ elif row.id.begins_with("chart-") or row.id.begins_with("office-"):
+  var a=ship.flight.avionics
+  a.navigate_to(int(row.id.get_slice("-",1)));notice.text=a.reply
  elif row.id=="black-cat":
   var a=ship.flight.avionics
   var id:int=a.Cat.CACHE if a.world.cat_story=="found" else a.Cat.CALLER

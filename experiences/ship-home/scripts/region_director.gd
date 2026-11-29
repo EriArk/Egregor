@@ -6,14 +6,16 @@ const Rescue:=preload("res://scripts/derelict_rescue.gd")
 const Cat:=preload("res://scripts/black_cat.gd")
 var rescue_story:="silent"
 var cat_story:="silent"
+const Survey:=preload("res://scripts/surface_survey.gd")
+var survey:=Survey.new()
 const Planner:=preload("res://scripts/regional_planner.gd")
 const GOODS:=["provisions","components","samples"]
 # A site's export and its local demand. Other goods can be added independently.
-const PORTS:={0:[1,0],1:[0,2],8:[2,1],9:[0,1],10:[1,0],15:[2,1],18:[0,2],
- 2:[1,2],16:[2,0],14:[0,2],19:[2,1],11:[1,0],12:[0,1],13:[0,2],17:[2,1],20:[1,2]}
+static var PORTS:Dictionary={0:[1,0],1:[0,2],8:[2,1],9:[0,1],10:[1,0],15:[2,1],18:[0,2],
+ 2:[1,2],16:[2,0],14:[0,2],19:[2,1],11:[1,0],12:[0,1],13:[0,2],17:[2,1],20:[1,2]}.merged(R.frontier.ports)
 # Home port, speciality, cruise speed. All coordinates are derived from real berths.
-const FLEET:={3:[0,0,73],6:[2,2,62],21:[17,1,64],22:[16,2,76],23:[0,1,70]}
-const RESPONDERS:=[27,28,29]
+static var FLEET:Dictionary={3:[0,0,73],6:[2,2,62],21:[17,1,64],22:[16,2,76],23:[0,1,70]}.merged(R.frontier.fleet)
+static var RESPONDERS:Array=[27,28,29]+R.frontier.responders
 const LOT:=4
 const MAX_STOCK:=32
 const SERVICE_TIME:=12
@@ -238,7 +240,7 @@ func bulletin(sector:int) -> String:
  return "\n".join(lines)
 
 func snapshot() -> Dictionary:
- return {"schema":1,"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":2,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -272,8 +274,26 @@ static func whole(value:Variant,low:int,high:int) -> bool:
 static func valid_site(value:Variant) -> bool:
  return whole(value,0,R.CONTACTS.size()-1) and PORTS.has(int(value))
 
+static func upgrade_save(value:Variant) -> Dictionary:
+ if not value is Dictionary:return {}
+ if value.get("schema")!=1:return value
+ # Version one ended at contact 32. Extend only those three registries. Leave every
+ # existing contract, queue and in-flight leg intact; valid_save checks the result.
+ var fresh:=new()
+ var expanded:Dictionary=value.duplicate(true)
+ for group in ["ports","ships","tenders"]:
+  if not expanded.get(group) is Dictionary:return {}
+  for key:String in fresh.get(group):
+   if int(key)<R.SOUNDING:continue
+   if expanded[group].has(key):return {}
+   expanded[group][key]=fresh.get(group)[key]
+ expanded.survey=fresh.survey.save()
+ expanded.schema=2
+ return expanded
+
 static func valid_save(v:Variant) -> bool:
- if not v is Dictionary or v.get("schema")!=1 or not whole(v.get("now"),0,2147483647):return false
+ if not v is Dictionary or v.get("schema")!=2 or not whole(v.get("now"),0,2147483647):return false
+ if not Survey.new().valid(v.get("survey")):return false
  if typeof(v.get("fraction")) not in [TYPE_INT,TYPE_FLOAT] or not (v.fraction>=0 and v.fraction<1):return false
  if v.get("rescue_story") not in Rescue.STATES or v.get("cat_story") not in Cat.STATES:return false
  for key in ["ships","jobs","ports","tenders"]:
@@ -281,7 +301,7 @@ static func valid_save(v:Variant) -> bool:
  if v.ships.size()!=FLEET.size() or v.ports.size()!=PORTS.size() or v.jobs.size()>PORTS.size():return false
  if not v.get("news") is Array or v.news.size()>HISTORY:return false
  for n in v.news:
-  if not n is Dictionary or not whole(n.get("at"),0,v.now) or not whole(n.get("sector"),0,2) or not n.get("text") is String or n.text.length()>160:return false
+  if not n is Dictionary or not whole(n.get("at"),0,v.now) or not whole(n.get("sector"),0,R.NAMES.size()-1) or not n.get("text") is String or n.text.length()>160:return false
  var queued:Dictionary={}
  for site:int in PORTS:
   var port:Variant=v.ports.get(str(site))
@@ -341,6 +361,7 @@ static func valid_save(v:Variant) -> bool:
 
 func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
+ survey.restore(v.survey)
  cat_story=v.cat_story;rescue_story=v.rescue_story
  now=int(v.now);fraction=v.fraction
  ships=v.ships.duplicate(true);ports=v.ports.duplicate(true)

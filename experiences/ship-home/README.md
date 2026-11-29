@@ -373,3 +373,11 @@ The ship computer shows local dispatches and freight available at the current be
 Contacts also operates the life scanner and opens encounters. Investigate the Lark capsule in Lantern Reach or the drifting freight case in Cinder Drift. The ship computer keeps the objective, tracking action and outcome of each encounter. Touchdown at Lantern Biostation delivers passengers automatically. Save and exit resumes traffic, cargo and stories for this local profile. Time advances while the world is open and unpaused.
 
 The donor inventory and asset credits are included with the game. [Regional simulation sources](licenses/Regional-simulation.md)
+
+## Scout commissions
+
+From Lantern Reach take the Prism and Cinder corridors to Stillwater Fold. Sounding House has a walk-in hydrography lab, a freight tender and a lifeboat. Its survey counter commissions charts of Raincatch Basin, Split Choir and Copper Steps. Each island has a landing pad and a field instrument you can inspect with the handheld scanner. Lantern Biostation, Wayfarer House and Cinder Exchange also commission surveys of their local islands. From the ship computer, **Survey office** tracks the base for the current region.
+
+Accept a commission while docked. Fly parallel passes in normal flight with Sensors powered, keeping 28–85 m above the terrain. The north-up grid on the canopy shows your heading, altitude guidance and covered ground. The local atlas also shows coverage for the selected island. Survey 20 of its 25 cells, dock at the commissioning office and choose **File chart**. The finding and mapped footprint stay in the captain's field atlas and navigation chart.
+
+The world recipe in region_generator.gd gives each island a stable seed, berth key, terrain type, survey objective, instrument and economic role. New cluster recipes append to the catalogue in order. Published slots and seeds are persistent world identifiers. Additional slots inside an existing released layout need a catalogue migration. The current implementation builds terrain during ship loading and activates the visible region’s scene and collision bodies when the captain arrives.
