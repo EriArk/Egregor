@@ -4,9 +4,9 @@ extends Node3D
 const Art=preload("res://scripts/interior.gd")
 const LIFT=preload("res://scripts/studio.gd").EXIT_CENTER
 const POINTS=[LIFT,Vector2(0,7.6),Vector2(0,13.65),Vector2(0,18.86),Vector2(0,22.38),Vector2(2.70,22.38),
- Vector2(-4.1,18.86),Vector2(-9.3,18.86),Vector2(-12.65,18.86),Vector2(-12.65,16.68),Vector2(-9.3,21.04),Vector2(-12.65,24.05),Vector2(-13.25,26.72)]
-const EDGES=[[0,1],[1,2],[2,3],[3,4],[4,5],[3,6],[6,7],[7,8],[8,9],[7,10],[8,11],[11,12]]
-const STOPS={"berth":[0,"Ship lift"],"departures":[9,"Passenger lounge"],"port_service":[10,"Shipyard workshop"],"loading_bay":[5,"Freight warehouse"],"mess":[12,"Crew canteen"]}
+ Vector2(-4.1,18.86),Vector2(-9.3,18.86),Vector2(-12.65,18.86),Vector2(-12.65,16.68),Vector2(-9.3,21.04),Vector2(-12.65,24.05),Vector2(-13.25,26.72),Vector2(4.58,7.15)]
+const EDGES=[[0,1],[1,2],[2,3],[3,4],[4,5],[3,6],[6,7],[7,8],[8,9],[7,10],[8,11],[11,12],[1,13]]
+const STOPS={"berth":[0,"Ship lift"],"departures":[9,"Passenger lounge"],"port_service":[10,"Shipyard workshop"],"loading_bay":[5,"Freight warehouse"],"mess":[12,"Crew canteen"],"pier":[13,"Ferry pier 02"]}
 const WING:=Rect2(-15.8,15.35,11.8,7.02)
 const MESS:=Rect2(-15.8,22.36,5.50,6.0)
 const STOVE:=Vector3(-13.25,0.77,27.49)

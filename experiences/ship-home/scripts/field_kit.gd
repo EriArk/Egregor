@@ -56,7 +56,7 @@ func configure(scene:Node,layer:CanvasLayer) -> void:
  hide()
 
 func available() -> bool:
- return home!=null and home.outside and home.flight.mode==home.flight.Mode.BERTH and home.walker.can_explore() and not (home.paused or home.riding or home.transit_locked or home.editing or home.galley.visible or home.survey.visible or home.mine.active or home.garden.active or home.fishing.phase!=home.fishing.Phase.AWAY)
+ return home!=null and home.outside and home.visit_berth()>=0 and home.flight.mode==home.flight.Mode.BERTH and home.walker.can_explore() and not (home.paused or home.riding or home.transit_locked or home.editing or home.galley.visible or home.survey.visible or home.mine.active or home.garden.active or home.fishing.phase!=home.fishing.Phase.AWAY)
 
 func cancel_use() -> void:
  held=false;locked="";progress=0

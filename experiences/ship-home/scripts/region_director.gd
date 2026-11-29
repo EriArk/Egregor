@@ -39,6 +39,8 @@ const REORDER_FUEL:=DEPOT_CAPACITY/2
 const PLATFORM_FLIGHT_RESERVE:=16
 const SERVICE_DISPATCH_DELAY:=180
 const PUMP_PRICE:=1
+const Line:=preload("res://scripts/public_line.gd")
+var passage:Dictionary={}
 var captain_credits:=0
 
 static func freight_quote(units:int,distance:float) -> int:
@@ -498,7 +500,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"passage":passage,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -663,7 +665,8 @@ static func valid_save(v:Variant) -> bool:
  if not v is Dictionary or v.get("schema")!=10 or not whole(v.get("now"),0,2147483647):return false
  var supply:=PORTS.size()*STATION_FLOAT
  if not whole(v.get("captain_credits"),0,supply):return false
- var balances:=int(v.captain_credits)
+ if not Line.valid(v.get("passage",{}),int(v.now)):return false
+ var balances:=int(v.captain_credits)+Line.escrow(v.get("passage",{}))
  if not Survey.new().valid(v.get("survey")):return false
  # JSON from existing homes may round the remainder up to one second.
  # advance() carries that second into the simulation on its next tick.
@@ -861,6 +864,8 @@ func restore(v:Dictionary) -> void:
  fare_offers=v.fare_offers.duplicate(true)
  for hold:Dictionary in fare_offers.values():
   hold.dest=int(hold.dest);hold.fare=int(hold.fare)
+ passage=v.get("passage",{}).duplicate()
+ if not passage.is_empty():passage.home=int(passage.home);passage.leg=int(passage.leg)
  captain_credits=int(v.captain_credits)
  freight_receipts=v.get("freight_receipts",[]).duplicate(true)
  for receipt:Dictionary in freight_receipts:

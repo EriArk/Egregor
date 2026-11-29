@@ -117,6 +117,9 @@ func load_home(profile: String) -> Array:
  if value.get("suit") is Dictionary:suit=value.suit
  fish=saved_fish
  berth=maxi(0,BERTH_KEYS.find(value.get("berth","station")))
+ var ticket:Dictionary=region_state.get("passage",{})
+ if ticket.get("phase","booked")!="booked" and Director.R.BERTH_CONTACT[berth]!=int(ticket.home):
+  error="The parked ship does not match the saved passage. Your save has been kept.";writable=false;region_state={};return value.items
  var state:Variant=value.get("flight",{})
  if state is Dictionary and not state.is_empty():
   var buses:Variant=state.get("pips");var modules:Variant=state.get("modules")

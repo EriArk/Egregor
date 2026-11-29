@@ -79,7 +79,7 @@ func sync(current) -> void:
 
 func seat_guest(g:Dictionary) -> void:
  var node:Node3D=g.node;var seat:Node3D=g.seat
- node.transform=seat.global_transform
+ node.global_transform=seat.global_transform
  var player:AnimationPlayer=g.anim;player.play("SitDown");player.seek(player.get_animation("SitDown").length,true);player.pause()
  var rig:Skeleton3D=node.find_children("*","Skeleton3D",true,false)[0]
  var hips:=rig.find_bone("Hips")

@@ -9,6 +9,8 @@ var last_opened_scan:=""
 const JOURNAL:=4
 const WAREHOUSE:=5
 const PORT_MAP:=6
+const PASSAGE:=7
+var ticket_second:=-1
 var port_chart:=preload("res://scripts/port_chart.gd").new()
 var warehouse_walk_in:=false
 var warehouse_second:=-1
@@ -222,11 +224,12 @@ func refresh() -> void:
  account.text=("%d Sparks"%inventory.sparks) if online() and inventory.has("sparks") else "Balance unavailable"
  var journal:=page==JOURNAL
  var warehouse:=page==WAREHOUSE
+ var passage:=page==PASSAGE
  var map:=page==PORT_MAP
- nameplate.text="Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
+ nameplate.text="Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
  close_button.text="Back" if journal or (warehouse and not warehouse_walk_in) else "Close"
- account.visible=not journal and not warehouse and not map;atlas_header.visible=journal or warehouse or map
- for tab in tabs:tab.visible=not journal and not warehouse and not map
+ account.visible=not journal and not warehouse and not map and not passage;atlas_header.visible=journal or warehouse or map or passage
+ for tab in tabs:tab.visible=not journal and not warehouse and not map and not passage
  var entry_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")+ship.store.field_scans.size()
  for species in ship.store.observations:
   if ship.store.field_scans.has(species):entry_count-=1
@@ -253,6 +256,7 @@ func refresh() -> void:
    items.append(fuel_report(world,site))
    if site>=0 and not world.port_service(site).is_empty():items.append(service_report(world,site))
    add_passenger_runs(world,run)
+   if site in world.Line.PORTS:add_entry("Willow · public passage","Pier 02","Travel by scheduled shuttle with your own ship parked here.","willow")
    add_survey_offers()
    add_freight_orders(world)
    add_delivery_log(world)
@@ -260,12 +264,15 @@ func refresh() -> void:
     add_entry("Autopilot",a.CATALOG[ship.flight.autopilot.destination].name,
      ship.flight.autopilot.phase+" · The helm will hold above the arrival pad.","passage-status")
    deck_manifest(world)
+  PASSAGE:
+   add_public_passage(a.world)
   PORT_MAP:
    if not ship.lantern_port():close();return
    var district=ship.flight.station_rooms[0].concourse
    latest_label.text=a.CATALOG[0].name;atlas_count.text="Berth 01"
    for stop:String in district.STOPS:
-    var info:String={"berth":"Return aboard using the lift.","departures":"Check the timetable and board passengers.","port_service":"Check production and reserve a supply run.","loading_bay":"Collect, dispatch or receive a shipment.","mess":"Prepare a meal with ingredients from your inventory."}[stop]
+    if stop=="berth" and ship.visit_berth()!=ship.flight.berth:continue
+    var info:String={"berth":"Return aboard using the lift.","departures":"Check the timetable and board passengers.","port_service":"Check production and reserve a supply run.","loading_bay":"Collect, dispatch or receive a shipment.","mess":"Prepare a meal with ingredients from your inventory.","pier":"Tickets and boarding for the Willow passenger shuttle."}[stop]
     add_entry(district.STOPS[stop][1],"",info,stop)
    add_entry("Field atlas","","Research notes and regional surveys.","journal")
   WAREHOUSE:
@@ -520,6 +527,14 @@ var departure_second:=-1
 func update_dispatch() -> void:
  if items.is_empty():return
  var world=ship.flight.avionics.world
+ if page==PASSAGE:
+  if ticket_second!=world.now:
+   var chosen:String=items[index].id;var message:=notice.text
+   refresh()
+   var found:=items.find_custom(func(r):return r.id==chosen)
+   if found>=0:select(found)
+   notice.text=message
+  return
  if page==WAREHOUSE:
   if warehouse_second==world.now:return
   warehouse_second=world.now
@@ -624,6 +639,52 @@ func passenger_action(row:Dictionary) -> void:
   else:
    a.world.restore(before);message=ship.store.error
  refresh();notice.text=message
+
+func add_public_passage(world) -> void:
+ ticket_second=world.now
+ var line=world.Line
+ var ticket:Dictionary=world.passage
+ var site:int=ship.passage_site()
+ var sailing:bool=line.travelling(ticket)
+ var run:Dictionary=line.service(int(ticket.leg)*line.LEG if sailing else world.now)
+ latest_label.text="Willow   ·   Lantern Transit";atlas_count.text="%d local credits"%world.captain_credits
+ if sailing:
+  var arrived:bool=world.now>=run.arrive
+  var dest:String=world.R.CONTACTS[run.dest].name
+  var own:String=world.R.CONTACTS[ticket.home].name
+  var wait:int=maxi(0,run.leave-world.now)
+  var time:String="Alongside · gangway open" if arrived else ("Departs in %d s"%wait if wait else "Arrives in %d s"%(run.arrive-world.now))
+  add_entry("Your passage · "+dest,time,"Window seat 01   ·   %d other passengers\nYour ship is at %s. %s"%[run.riders,own,"Return fare included." if ticket.phase=="outbound" else "This is your return crossing."],"ticket")
+  items.back().merge({"op":"alight","cta":"Disembark","leg":run.number,"site":site,"available":arrived})
+  return
+ if site not in line.PORTS:
+  add_entry("Willow","Lantern Reach","Tickets are available at Lantern Station and Lantern Biostation.","ticket");return
+ var dest:String=world.R.CONTACTS[line.other(site)].name
+ var wait:int=line.wait_at(site,world.now)
+ var booked:=not ticket.is_empty()
+ var leg:int=run.number if wait==0 else line.service(world.now+wait).number
+ var service:Dictionary=line.service(leg*line.LEG)
+ var available:int=line.CAPACITY-service.riders
+ var detail:="%s → %s\n%d %s available · %d s crossing\n"%[world.R.CONTACTS[site].name,dest,available,"seat" if available==1 else "seats",line.CROSSING]
+ var op:="buy";var cta:="Buy return ticket";var enabled:bool=world.captain_credits>=2*line.FARE
+ if booked:
+  op="board" if wait==0 else "wait";cta="Board Willow" if wait==0 else "Wait for Willow"
+  detail+="Paid · seat 01 reserved. Board at Pier 02, beside the landing pad."
+  enabled=ship.at_ferry_gate()
+  if not enabled:cta="Board at Pier 02"
+  if ticket.phase=="booked" and site!=ticket.home:
+   enabled=false;cta="Ticket from "+str(world.R.CONTACTS[ticket.home].name);detail="Your unused ticket starts at "+str(world.R.CONTACTS[ticket.home].name)+". You can refund it here."
+ else:
+  detail+="%d cr covers both legs. Refundable before boarding. Your ship stays at this port."%(2*line.FARE)
+  if not enabled:detail+="\nEarn local credits by carrying passengers or freight."
+ add_entry("Willow to "+dest,"Boarding now" if wait==0 else "Next boarding in %d s"%wait,detail,"ticket")
+ items.back().merge({"op":op,"cta":cta,"available":enabled,"leg":leg,"site":site})
+ if ticket.get("phase","")=="booked":
+  add_entry("Cancel ticket","%d cr refund"%(2*line.FARE),"Release your reservation and refund both fares.","refund")
+  items.back().merge({"op":"cancel","cta":"Refund ticket","leg":leg,"site":site})
+ if ticket.get("phase","")=="visiting":
+  var shift:=service_report(world,site);shift.id="shift";items.append(shift)
+  var stock:=warehouse_rows(world,site)[0];items.append(stock)
 
 func open_departures() -> void:
  open(0)
@@ -757,11 +818,16 @@ func draw_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if page==PASSAGE:
+  reference_slide.hide();slide_caption.hide()
+  if row.has("op"):
+   action.text=row.cta;action.disabled=not row.get("available",true);action.show()
+  return
  if page==PORT_MAP:
   reference_slide.hide();slide_caption.hide()
   var room=ship.flight.station_rooms[0]
   var at:Vector3=room.to_local(ship.walker.global_position)
-  port_chart.focus_stop(room.concourse,Vector2(at.x,at.z),row.id)
+  port_chart.focus_stop(room.concourse,Vector2(at.x,at.z),row.id,ship.visit_berth()==ship.flight.berth)
   if row.id!="journal":
    var path:PackedVector2Array=room.concourse.route(Vector2(at.x,at.z),row.id)
    var length:=0.0
@@ -820,6 +886,8 @@ func draw_selection() -> void:
   elif row.has("dest"):action.text="Disembark passengers" if freight_port()==row.dest else "Track destination"
   else:action.text="Refresh departures"
  if row.id in ["yard-production","port-service"]:service_action_button(row)
+ if row.id=="willow":
+  action.text="View tickets";action.disabled=false;action.show()
  if row.id=="warehouse":
   action.text="Open freight dispatch";action.disabled=false;action.show()
  if row.id=="fuel-supply":
@@ -952,6 +1020,13 @@ func freight_action(row:Dictionary) -> void:
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
+ if row.id=="willow":
+  if not ship.outside:notice.text="Visit the passenger hall or Pier 02 on foot.";return
+  ship.ferry_menu();return
+ if page==PASSAGE:
+  var result:String=ship.passage_action(row.op,row.leg,row.site)
+  if visible:refresh();notice.text=result
+  return
  if page==PORT_MAP:
   if row.id=="journal":open(JOURNAL,0);return
   var district=ship.flight.station_rooms[0].concourse
@@ -1026,7 +1101,7 @@ func open_plan(plan:String) -> void:
 
 func action_hints() -> Array:
  var hints:Array=[]
- if page not in [JOURNAL,WAREHOUSE,PORT_MAP]:hints.append(["tab_pair","Pages"])
+ if page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE]:hints.append(["tab_pair","Pages"])
  if items.size()>1:hints.append(["vertical","Select"])
  if page in [1,3,JOURNAL] and not filter_button.disabled:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
@@ -1039,8 +1114,8 @@ func _input(event:InputEvent) -> void:
   if not confirmation.is_empty():confirmation.clear();draw_selection()
   else:leave_page()
  elif page==WAREHOUSE and event.is_action_pressed("previous_item"):call_hauler()
- elif page not in [JOURNAL,WAREHOUSE,PORT_MAP] and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
- elif page not in [JOURNAL,WAREHOUSE,PORT_MAP] and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
+ elif page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE] and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
+ elif page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE] and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
  elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
   var t:=int(event.axis==JOY_AXIS_TRIGGER_RIGHT)
   if event.axis_value>0.6 and not trigger_down[t]:trigger_down[t]=true;cycle_category(1 if t else -1)

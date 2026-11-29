@@ -21,7 +21,7 @@ func run() -> void:
  for model:String in BAZAAR_MODELS:
   var actor:=Node3D.new();root.add_child(actor)
   crew.Resident.dress(actor,model,Color.WHITE,crew.Resident.PASSENGER_HEIGHT)
-  check_scale(actor,model);actor.free()
+  check_scale(actor,model);actor.queue_free()
  home.walker.sit();f.mode=f.Mode.FLYING
  a.select(a.Rescue.POD);f.location=a.position_of(a.target)+Vector3.RIGHT*18
  check(a.story_action("hail") and a.story_action("board"),"Board mission crew at capsule")

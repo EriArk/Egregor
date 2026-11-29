@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Node3D
+const Line=preload("res://scripts/public_line.gd")
+const Service=preload("res://scripts/passenger_service.gd")
+const Resident=preload("res://scripts/port_resident.gd")
+const Deck=preload("res://scripts/mission_deck.gd")
+const Art=preload("res://scripts/interior.gd")
+const LAYER:=256
+const GATE:=Vector3(4.58,0.0,7.15)
+const MOORING:=Vector3(8.08,0.0,7.15)
+const AISLE:=Vector3(-1.03,0.07,-0.85)
+var home
+var deck:=Deck.new()
+var seat:Marker3D
+var board:=Label3D.new()
+var last_second:=-1
+var roster_leg:=-1
+var guests:Array[Node3D]=[]
+var operator_seat:=Node3D.new()
+var gangway:=Node3D.new()
+const EXIT:=Vector3(-1.46,0.0,1.85)
+
+func build(owner_ship) -> void:
+ home=owner_ship
+ var art=home.art
+ # Piers are part of the station and remain at their stop throughout the trip.
+ for site:int in Line.PORTS:
+  var room=home.flight.station_rooms[home.flight.Regions.CONTACTS[site].site]
+  room.block(GATE+Vector3(0.45,-0.15,0),Vector3(3.4,0.30,2.6),Art.TRIM,true)
+  room.block(GATE+Vector3(0.64,0.51,0.65),Vector3(0.36,1.02,0.59),Art.WALNUT,true)
+  room.block(GATE+Vector3(0.64,1.06,0.65),Vector3(0.48,0.095,0.62),Art.BRASS)
+  art.label(room,"WILLOW  /  PIER 02",GATE+Vector3(0.26,1.43,0.63),-PI/2,27,Art.PAPER)
+ deck.build_saloon(self,art);deck.saloon.position=Vector3(0.5,0,0.04);deck.saloon.rotation.y=0
+ var anchors:=deck.seats[0].find_children("*","Marker3D",true,false)
+ seat=anchors[0]
+ art.box(self,Vector3(0,-0.18,0),Vector3(4.08,0.36,6.45),Art.TRIM,true)
+ art.box(self,Vector3(0,2.29,0),Vector3(4.12,0.22,6.46),Art.ENAMEL,true)
+ for side in [-1,1]:
+  var x:float=side*1.95
+  art.box(self,Vector3(x,0.29,0),Vector3(0.15,0.58,6.35),Art.WALNUT,true)
+  art.box(self,Vector3(x,2.00,0),Vector3(0.15,0.40,6.35),Art.TRIM,true)
+  for z in [-2.99,-1.54,1.54,2.99]:art.box(self,Vector3(x,1.18,z),Vector3(0.15,1.39,0.13),Art.BRASS)
+  # Clear sealed panes retain the view and keep the passenger in the saloon.
+  var glass:MeshInstance3D=art.box(self,Vector3(x,1.18,0),Vector3(0.08,1.29,6.35),Art.SEA_GLASS,true)
+  var mat:=StandardMaterial3D.new();mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;mat.albedo_color=Color(0.30,0.56,0.58,0.13);glass.material_override=mat
+  art.box(self,Vector3(side*2.0,-0.25,1.82),Vector3(0.70,0.68,2.26),Art.ENAMEL)
+  art.box(self,Vector3(side*2.0,-0.25,3.0),Vector3(0.44,0.39,0.10),Art.LAMP,false,true)
+ for z in [-3.11,3.11]:
+  art.box(self,Vector3(0,1.12,z),Vector3(3.85,2.25,0.15),Art.ENAMEL,true)
+ fit_carbody(art)
+ art.box(self,Vector3(0.48,0.41,-2.47),Vector3(2.15,0.82,0.52),Art.TRIM,true)
+ art.box(self,Vector3(0.48,0.85,-2.45),Vector3(2.21,0.10,0.61),Art.BRASS)
+ art.box(self,Vector3(0,1.64,-2.99),Vector3(3.23,0.70,0.07),Art.TRIM)
+ art.label(self,"WILLOW   /   LANTERN TRANSIT",Vector3(0,1.83,-2.93),0,23,Art.PAPER)
+ board.position=Vector3(0,1.52,-2.92);board.font_size=23;board.pixel_size=0.0038;board.modulate=Color("ffcf84");board.outline_size=0;add_child(board)
+ art.box(self,Vector3(-0.54,2.12,0.53),Vector3(0.24,0.06,2.55),Art.LAMP,false,true)
+ for body:StaticBody3D in find_children("*","StaticBody3D",true,false):body.collision_layer=LAYER
+ art.batch_static(self)
+ add_child(gangway);gangway.position=Vector3(-1.99,0.0,1.83)
+ art.box(gangway,Vector3(-0.65,-0.04,0),Vector3(1.34,0.10,1.0),Art.BRASS)
+ add_child(operator_seat);operator_seat.position=Vector3(0.4,0,-2.00);operator_seat.rotation.y=PI
+ Resident.dress(operator_seat,"OldClassy_Male",Color("4d7974"))
+ tick(false)
+
+# Streamlined end caps and reversible drive pods; the launch can berth either end first.
+func fairing(art,at:Vector3,radii:Vector3,tint:Color,outward:=Vector3.ZERO) -> void:
+ var part:=MeshInstance3D.new();var shell:=SphereMesh.new()
+ shell.radius=1;shell.height=2;shell.radial_segments=32;shell.rings=12
+ var axes:=Basis.IDENTITY
+ if outward!=Vector3.ZERO:
+  shell.is_hemisphere=true;shell.height=1
+  axes=Basis(Vector3.RIGHT,PI) if outward==Vector3.DOWN else Basis(Quaternion(Vector3.UP,outward))
+ part.mesh=shell;part.basis=Basis.from_scale(radii)*axes;part.position=at;part.material_override=art.material(tint);add_child(part)
+
+func fit_carbody(art:ShipInterior) -> void:
+ var ivory:=Color("dfd5af");var green:=Color("28645d");var amber:=Color("d3914a")
+ fairing(art,Vector3(0,-0.16,0),Vector3(2.20,0.53,4.88),green,Vector3.DOWN)
+ fairing(art,Vector3(0,2.37,0),Vector3(2.08,0.36,4.47),ivory,Vector3.UP)
+ for end in [-1,1]:
+  fairing(art,Vector3(0,0.49,end*3.17),Vector3(2.05,0.88,1.73),ivory,Vector3.BACK*end)
+  fairing(art,Vector3(0,1.14,end*3.17),Vector3(1.63,0.81,1.32),Color("416977"),Vector3.BACK*end)
+  for x in [-1.18,1.18]:
+   art.box(self,Vector3(x,0.55,end*4.28),Vector3(0.31,0.084,0.13),Art.LAMP,false,true)
+ for side in [-1,1]:
+  var x:float=2.02*side
+  art.box(self,Vector3(x,0.28,0),Vector3(0.09,0.55,6.3),green)
+  art.box(self,Vector3(x+0.051*side,0.47,0),Vector3(0.023,0.065,6.27),amber)
+  art.box(self,Vector3(x,2.06,0),Vector3(0.10,0.29,6.39),ivory)
+  art.label(self,"W I L L O W     •     0 2",Vector3(x+0.063*side,2.05,0),side*PI/2,34,green)
+  var nacelle:=Vector3(x+0.28*side,-0.19,0.37)
+  fairing(art,nacelle,Vector3(0.43,0.44,2.14),ivory)
+  for end in [-1,1]:
+   var nozzle:=art.cylinder(self,nacelle+Vector3(0,0,end*1.91),0.27,0.32,Art.TRIM,0.23)
+   nozzle.rotation.x=PI/2
+   var ring:=art.cylinder(self,nacelle+Vector3(0,0,end*2.08),0.19,0.03,Art.LAMP)
+   ring.rotation.x=PI/2
+ # Sliding pressure hatch on the port side and its route plaque.
+ art.box(self,Vector3(-1.99,1.04,1.83),Vector3(0.12,1.97,0.94),ivory)
+ for z in [1.61,2.05]:
+  art.box(self,Vector3(-2.065,1.31,z),Vector3(0.033,0.51,0.32),Art.NIGHT)
+  art.box(self,Vector3(-1.914,1.31,z),Vector3(0.024,0.51,0.32),Art.NIGHT)
+ art.label(self,"GANGWAY",Vector3(-1.90,0.76,1.83),PI/2,19,green)
+
+func cabin_origin(clock:float) -> Vector3:
+ var run:=Line.service(floori(clock));var f=home.flight
+ var a:Vector3=f.BERTHS[f.Regions.CONTACTS[run.origin].site]
+ var b:Vector3=f.BERTHS[f.Regions.CONTACTS[run.dest].site]
+ var t:=clampf((clock-run.leave)/Line.CROSSING,0,1)
+ return a.lerp(b,smoothstep(0,1,t))+MOORING+Vector3(22*sin(PI*t),f.GROUND_Y+45*sin(PI*t),0)
+
+func tick(carry:bool) -> void:
+ var world=home.flight.avionics.world
+ var clock:float=world.now+world.fraction
+ var riding:=Line.travelling(world.passage)
+ if not riding and home.flight.avionics.sector!=0:return
+ if riding:
+  # Remain alongside until the saved disembarkation has succeeded.
+  clock=minf(clock,(int(world.passage.leg)+1)*Line.LEG)
+ var before:=global_position
+ position=cabin_origin(clock)
+ if carry and riding:home.walker.global_position+=global_position-before
+ if world.now==last_second:return
+ last_second=world.now
+ var run:=Line.service(world.now)
+ if riding:run=Line.service(int(world.passage.leg)*Line.LEG)
+ var dest:String=world.R.CONTACTS[run.dest].name
+ gangway.visible=Line.service(world.now).docked or (riding and world.now>=run.arrive)
+ board.text="Next  ·  "+dest
+ if riding and world.now>=run.arrive:board.text="Arrived  ·  "+dest
+ if not visible_in_tree_for_crew():return
+ if roster_leg==run.number:return
+ roster_leg=run.number
+ for g in guests:g.hide();g.queue_free()
+ guests.clear()
+ for i in int(run.riders):
+  var person:=Service.member("willow-%d"%run.number,"Passenger",i)
+  var actor:=Node3D.new();add_child(actor)
+  Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT)
+  var chair:=deck.seats[i+1]
+  home.passengers.seat_guest({"node":actor,"anim":actor.find_child("AnimationPlayer",true,false),"seat":chair})
+  actor.set_meta("name",["Surveyor","Dock engineer","Field botanist"][i]);guests.append(actor)
+
+func visible_in_tree_for_crew() -> bool:
+ return Line.travelling(home.flight.avionics.world.passage) or (home.outside and global_position.distance_squared_to(home.walker.global_position)<900)
+
+func nearby_person() -> Node3D:
+ var nearest:Node3D
+ var distance:=1.30
+ for guest in guests:
+  var gap:float=home.walker.global_position.distance_to(guest.global_position)
+  if gap<distance:distance=gap;nearest=guest
+ return nearest
+
+func carry_aboard() -> void:
+ home.walker.global_position=to_global(AISLE)
+ home.walker.velocity=Vector3.ZERO;home.walker.collision_mask=LAYER;home.walker.arm.collision_mask=LAYER
+ home.walker.yaw=0;home.walker.reset_physics_interpolation()
