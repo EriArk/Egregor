@@ -686,6 +686,8 @@ func _process(delta:float) -> void:
  elif studio.service.targets.has(station):target=studio.service.targets[station]
  elif station=="port_crew":
   target=flight.station_rooms[flight.berth].resident.global_position+Vector3.UP*1.26
+ elif station=="port_service":
+  var room=flight.station_rooms[flight.berth];target=room.to_global(room.SERVICE_COUNTER)
  elif station in ["route_desk","survey_desk","departures"]:
   var room=flight.station_rooms[flight.berth]
   target=room.to_global(room.survey_desk if station=="survey_desk" else (room.DEPARTURES if station=="departures" else room.ROUTE_DESK))
@@ -708,6 +710,7 @@ func _process(delta:float) -> void:
   if station=="passenger":caption="Talk to "+str(passengers.guests[passengers.nearby(walker.position)].label)
   if station=="trophies" and not trophies.shown.is_empty():caption=str(trophies.shown.title)+" · Next trophy"
   elif station=="cabin":caption=shelf_action
+  elif station=="port_service":caption=flight.station_rooms[flight.berth].service_title
   elif station=="port_crew":
    var room=flight.station_rooms[flight.berth]
    caption="Talk to "+room.STAFF[room.port].name
@@ -965,6 +968,7 @@ func _station() -> String:
  if outside:
   if flight.mode==flight.Mode.BERTH and flight.station_rooms.has(flight.berth):
    var room=flight.station_rooms[flight.berth]
+   if room.service_title!="" and room.to_local(walker.global_position).distance_to(room.SERVICE_COUNTER)<1.7:return "port_service"
    if room.to_local(walker.global_position).distance_to(room.DEPARTURES)<1.7:return "departures"
    if room.resident!=null and room.resident.visible and room.resident.global_position.distance_to(walker.global_position)<1.9:return "port_crew"
    if room.survey_desk.is_finite() and room.to_local(walker.global_position).distance_to(room.survey_desk)<2.1:return "survey_desk"
@@ -1157,9 +1161,10 @@ func _interact() -> void:
   "pilot":
    if editing:_edit(false)
    _reset_helm_input();walker.sit()
-  "departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
+  "port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
-   if station=="departures":computer.open_departures()
+   if station=="port_service":computer.open_deck_station("yard-production" if flight.avionics.world.is_yard(computer.freight_port()) else "port-service")
+   elif station=="departures":computer.open_departures()
    elif station=="survey_desk":computer.open_survey_desk()
    elif station in ["guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay"]:computer.open_deck_station(station)
    elif station=="cargo":computer.open(1)

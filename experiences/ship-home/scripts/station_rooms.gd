@@ -25,6 +25,8 @@ const STAFF={
 const STAFF_POST:=Vector3(-1.86,0,15.72)
 var survey_desk:=Vector3.INF
 var resident:Node3D
+var service_title:=""
+const SERVICE_COUNTER:=Vector3(-1.48,1.14,11.72)
 const DEPARTURES:=Vector3(1.48,1.18,11.18)
 const ROUTE_DESK:=Vector3(0,1.15,24.65)
 var art:ShipInterior
@@ -122,6 +124,12 @@ func build(flight,index:int) -> void:
  block(DEPARTURES,Vector3(0.22,0.66,1.24),FRAME)
  block(DEPARTURES+Vector3.LEFT*0.12,Vector3(0.04,0.53,1.07),Color("234744"))
  art.label(self,"DEPARTURES",DEPARTURES+Vector3(-0.15,0.06,0),-PI/2,26,Art.PAPER)
+ var service:Dictionary=flight.avionics.world.port_service(R.BERTH_CONTACT[port])
+ if not service.is_empty():
+  service_title=service.title
+  block(SERVICE_COUNTER,Vector3(0.22,0.64,1.35),FRAME)
+  block(SERVICE_COUNTER+Vector3.RIGHT*0.12,Vector3(0.04,0.52,1.22),Color("204441"))
+  art.label(self,"OPERATIONS",SERVICE_COUNTER+Vector3.RIGHT*0.15,PI/2,28,Art.PAPER)
  match port:
   6:pass # Biostation mounts its own live collection and sample lab.
   7:wayfinder_hall(flight)

@@ -10,25 +10,31 @@ const OUTPUT:=4
 const CYCLE:=60
 const BUFFER_BATCHES:=5
 
-static func accepts(good:int) -> bool:
- return INPUTS.has(good)
+# Freight categories are shared across regions. The local service determines
+# what the shift does and how many units it consumes and releases to dispatch.
+const SHIPYARD:={"title":"Shipyard production","activity":"Fabricating","product":"Replacement components","inputs":INPUTS,"good":COMPONENTS,"yield":OUTPUT,"cycle":CYCLE}
+const SERVICES:={
+ "life_sciences":{"title":"Life sciences lab","activity":"Culturing specimens","product":"Culture samples","inputs":{1:2,0:1},"good":2,"yield":4,"cycle":90},
+ "cartography":{"title":"Wayfinders’ chart office","activity":"Processing field surveys","product":"Survey data samples","inputs":{0:2,1:1},"good":2,"yield":3,"cycle":60},
+ "mineral_assay":{"title":"Mineral assay office","activity":"Assaying component lots","product":"Graded mineral samples","inputs":{1:2},"good":2,"yield":3,"cycle":60},
+ "hydrography":{"title":"Hydrography workshop","activity":"Calibrating instruments","product":"Calibrated sensor components","inputs":{0:1,2:2},"good":1,"yield":4,"cycle":90}
+}
 
-static func has_space(stock:Array,capacity:int) -> bool:
- return int(stock[COMPONENTS])+OUTPUT<=capacity
+static func has_space(stock:Array,capacity:int,recipe:Dictionary=SHIPYARD) -> bool:
+ return int(stock[recipe.good])+int(recipe["yield"])<=capacity
 
-static func ready(stock:Array) -> bool:
- for good:int in INPUTS:
-  if stock[good]<INPUTS[good]:return false
+static func ready(stock:Array,recipe:Dictionary=SHIPYARD) -> bool:
+ for good:int in recipe.inputs:
+  if stock[good]<recipe.inputs[good]:return false
  return true
 
-# The deadline is also the reservation for the four output slots. A yard only
-# imports its inputs; freight pickups may free more slots while a batch runs.
-static func tick(port:Dictionary,now:int,capacity:int) -> void:
+# A running shift holds its output capacity and has already consumed its inputs.
+static func tick(port:Dictionary,now:int,capacity:int,recipe:Dictionary=SHIPYARD) -> void:
  var stock:Array=port.stock
  if port.batch_due>0:
   if now<port.batch_due:return
-  stock[COMPONENTS]+=OUTPUT
+  stock[recipe.good]+=int(recipe["yield"])
   port.batches+=1;port.batch_due=0
- if not has_space(stock,capacity) or not ready(stock):return
- for good:int in INPUTS:stock[good]-=INPUTS[good]
- port.batch_due=now+CYCLE
+ if not has_space(stock,capacity,recipe) or not ready(stock,recipe):return
+ for good:int in recipe.inputs:stock[good]-=int(recipe.inputs[good])
+ port.batch_due=now+int(recipe.cycle)

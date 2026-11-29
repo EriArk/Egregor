@@ -229,7 +229,7 @@ func refresh() -> void:
    var site:=freight_port()
    items.append(local_credit_report(world,site))
    items.append(fuel_report(world,site))
-   if site>=0 and world.is_yard(site):items.append(yard_report(world,site))
+   if site>=0 and not world.port_service(site).is_empty():items.append(service_report(world,site))
    add_passenger_runs(world)
    add_survey_offers()
    add_freight_orders(world)
@@ -342,25 +342,28 @@ func fuel_report(world,site:int) -> Dictionary:
   if at_platform:target=depot
  return {"name":"Regional fuel supply","measure":state,"body":"\n".join(lines),"id":"fuel-supply","fuel_target":target}
 
-var yard_second:=-1
-func yard_report(world,site:int) -> Dictionary:
- yard_second=world.now
+var service_second:=-1
+func service_report(world,site:int) -> Dictionary:
+ service_second=world.now
  var port:Dictionary=world.ports[str(site)]
- var yard=world.Yard
+ var recipe:Dictionary=world.port_service(site)
  var state:="Waiting for supplies"
- if port.batch_due>0:state="Fabricating · %d s left"%(port.batch_due-world.now)
- elif not yard.has_space(port.stock,world.MAX_STOCK):state="Output storage full"
- elif yard.ready(port.stock):state="Ready for the next shift"
+ if port.batch_due>0:state="%s · %d s left"%[recipe.activity,port.batch_due-world.now]
+ elif not world.Yard.has_space(port.stock,world.MAX_STOCK,recipe):state="Output storage full"
+ elif world.Yard.ready(port.stock,recipe):state="Ready for the next shift"
  var lines:=PackedStringArray()
  var incoming:Dictionary=world.jobs.get(str(site),{})
- for good:int in yard.INPUTS:
-  var line:="%s: %d on hand · %d per batch"%[world.GOODS[good].capitalize(),port.stock[good],yard.INPUTS[good]]
+ for good:int in recipe.inputs:
+  var line:="%s: %d on hand · %d per batch"%[world.GOODS[good].capitalize(),port.stock[good],recipe.inputs[good]]
   if incoming.get("good",-1)==good:
    line+=" · %d %s"%[incoming.units,"in transit" if incoming.phase=="aboard" else "awaiting pickup"]
   lines.append(line)
- lines.append("Components: %d stored · %d reserved"%[port.stock[yard.COMPONENTS],world.reserved_exports(site,yard.COMPONENTS)])
- lines.append("%d components per batch · %d batches completed"%[yard.OUTPUT,port.batches])
- return {"name":"Shipyard production","measure":state,"body":"\n".join(lines),"id":"yard-production"}
+ lines.append("%s: %d stored · %d reserved"%[recipe.product,port.stock[recipe.good],world.reserved_exports(site,recipe.good)])
+ lines.append("%d per batch · %d batches completed"%[recipe["yield"],port.batches])
+ var row:={"name":recipe.title,"measure":state,"body":"\n".join(lines),"id":"yard-production" if world.is_yard(site) else "port-service"}
+ if recipe.inputs.has(incoming.get("good",-1)) and (incoming.owner==world.CAPTAIN or (incoming.phase=="open" and world.cargo_contract()=="")):
+  row.work_order=world.Board.freight_id(incoming)
+ return row
 
 func add_freight_orders(world) -> void:
  var port:=freight_port()
@@ -384,6 +387,8 @@ func add_freight_orders(world) -> void:
    var id:String=world.Board.freight_id(job)
    var cargo:String=world.GOODS[job.good]
    var terms:="Your pay: %d local credits · %d units"%[job.fee,job.units]
+   var service:Dictionary=world.port_service(job.dest)
+   if not service.is_empty() and service.inputs.has(job.good):terms+="\nRequested by "+str(service.title)
    if job.goods_value>0:terms+="\nSupplier: %d cr (%d per unit)"%[job.goods_value,int(job.goods_value)/int(job.units)]
    add_entry(status+" · "+cargo,route,terms+"\nCollect at %s. Deliver to %s."%[world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name],"freight-"+key)
    items.back().merge({"key":key,"lot":id,"operation":action_id})
@@ -415,14 +420,19 @@ func update_dispatch() -> void:
  if items[index].id=="fuel-supply" and fuel_second!=world.now:
   items[index]=fuel_report(world,freight_port())
   figures.text=items[index].measure;description.text=items[index].body
- if items[index].id=="yard-production" and yard_second!=world.now:
+ if items[index].id in ["yard-production","port-service"] and service_second!=world.now:
   var site:=freight_port()
-  if site<0 or not world.is_yard(site):refresh();return
-  items[index]=yard_report(world,site)
+  if site<0 or world.port_service(site).is_empty():refresh();return
+  items[index]=service_report(world,site)
   figures.text=items[index].measure;description.text=items[index].body
+  service_action_button(items[index])
  if not items[index].id.begins_with("passenger-"):return
  var minute:=floori(ship.flight.avionics.world.now/60.0)
  if minute!=departure_minute:refresh()
+
+func service_action_button(row:Dictionary) -> void:
+ action.visible=row.has("work_order");action.disabled=not action.visible
+ if action.visible:action.text="View supply order"
 
 func add_passenger_runs(world) -> void:
  var port:=freight_port()
@@ -643,6 +653,7 @@ func draw_selection() -> void:
    action.text="Cabin full for this group" if action.disabled else "Board and plot course"
   elif row.has("dest"):action.text="Disembark passengers" if freight_port()==row.dest else "Track destination"
   else:action.text="Refresh departures"
+ if row.id in ["yard-production","port-service"]:service_action_button(row)
  if row.id=="fuel-supply":
   action.text="Track depot" if freight_port()==ship.flight.avionics.world.R.GATE_CONTACT[ship.flight.avionics.sector] else "Track platform";action.disabled=false;action.show()
  if row.id=="dispatch":
@@ -779,6 +790,13 @@ func activate() -> void:
   else:a.navigate_to(a.Rescue.INFIRMARY if a.world.rescue_story=="aboard" else a.Rescue.POD)
   notice.text=a.reply
  elif row.id.begins_with("passenger-"):passenger_action(row)
+ elif row.has("work_order"):
+  var world=ship.flight.avionics.world;var key:=str(freight_port())
+  var order:Dictionary=world.jobs.get(key,{})
+  if not order.is_empty() and world.Board.freight_id(order)==row.work_order and (order.owner==world.CAPTAIN or (order.phase=="open" and world.cargo_contract()=="")):
+   open_deck_station("freight-"+key)
+  else:
+   refresh();notice.text="Supply order changed."
  elif row.id=="fuel-supply":
   ship.flight.avionics.navigate_to(row.fuel_target);notice.text=ship.flight.avionics.reply
  elif row.id=="dispatch":refresh()

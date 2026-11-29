@@ -4,7 +4,7 @@ extends RefCounted
 ## Slots occupy separate arcs of a cluster; individual features use independent samples.
 const CLUSTERS:=[{
  "name":"Stillwater Fold","seed":"stillwater/v1","center":Vector3(28,4,-21),"origin":Vector3(192000,1600,-61000),"tint":Color("97c7ff"),
- "office":"Sounding House","key":"sounding-house","courier":"Sounding Tender","lifeboat":"Stillwater Lifeboat",
+ "office":"Sounding House","industry":"hydrography","key":"sounding-house","courier":"Sounding Tender","lifeboat":"Stillwater Lifeboat",
  "islands":[
   {"name":"Raincatch Basin","key":"raincatch-basin","form":"delta","goods":[0,2],"instrument":"gauge",
    "marker":"Raincatch water gauge","brief":["Rain basin","Chart the branching watercourses.","Two spill channels feed the same suspended reservoir."]},
@@ -26,7 +26,7 @@ static func build(recipes:Array,first_region:int,first_id:int,first_berth:int) -
   g.names.append(recipe.name);g.origins.append(recipe.origin);g.centres.append(recipe.center);g.tints.append(recipe.tint)
   g.gates.append(office);g.keys_list.append(recipe.key);g.berths.append(office);g.ports[office]=[1,0]
   g.rooms[berth]=[recipe.office.to_upper(),"SURVEY OPERATIONS","HYDROGRAPHY LAB",recipe.tint.darkened(0.36)]
-  g.contacts.append({"name":recipe.office,"kind":"station","sector":region,"site":berth,"p":Vector3.ZERO})
+  g.contacts.append({"name":recipe.office,"industry":recipe.get("industry",""),"kind":"station","sector":region,"site":berth,"p":Vector3.ZERO})
   var rotation:=TAU*sample(recipe.seed+"/axis")
   for i in recipe.islands.size():
    var spec:Dictionary=recipe.islands[i]
