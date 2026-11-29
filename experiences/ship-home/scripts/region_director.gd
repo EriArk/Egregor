@@ -24,6 +24,20 @@ static var PORTS:Dictionary={0:[1,0],1:[0,2],8:[2,1],9:[0,1],10:[1,0],15:[2,1],1
 # Home port, speciality, cruise speed. All coordinates are derived from real berths.
 static var FLEET:Dictionary={3:[0,0,73],6:[2,2,62],21:[17,1,64],22:[16,2,76],23:[0,1,70]}.merged(R.frontier.fleet)
 static var RESPONDERS:Array=[27,28,29]+R.frontier.responders
+# Local campaign policy. A quote is frozen when published, including for short lots.
+const STATION_FLOAT:=4096
+const FREIGHT_PER_UNIT:=2
+const FREIGHT_DISTANCE_STEP:=2000.0
+var captain_credits:=0
+
+static func freight_quote(units:int,distance:float) -> int:
+ return units*(FREIGHT_PER_UNIT+ceili(distance/FREIGHT_DISTANCE_STEP))
+
+# One unloading slot per buyer. The accepted lot itself is the escrow record.
+func freight_held(site:int) -> int:
+ var order:Dictionary=jobs.get(str(site),{})
+ return int(order.fee) if order.get("phase","open")!="open" else 0
+
 const LOT:=4
 const MAX_STOCK:=32
 const SERVICE_TIME:=12
@@ -42,12 +56,12 @@ func _init() -> void:
  for site:int in PORTS:
   var stock:=[6,6,6]
   stock[PORTS[site][0]]=18
-  ports[str(site)]={"stock":stock,"queue":[]}
+  ports[str(site)]={"stock":stock,"queue":[],"credits":STATION_FLOAT}
   if is_yard(site):
    ports[str(site)].merge({"batch_due":0,"batches":0})
  for id:int in FLEET:
   var site:int=FLEET[id][0]
-  ships[str(id)]={"site":site,"to":site,"phase":"idle","start":0,"until":0,"job":"","plan":[],"runs":0,"raided":false}
+  ships[str(id)]={"site":site,"to":site,"phase":"idle","start":0,"until":0,"job":"","plan":[],"runs":0,"credits":0,"raided":false}
  for region in RESPONDERS.size():
   var home:int=R.GATE_CONTACT[region]
   tenders[str(RESPONDERS[region])]={"site":home,"to":home,"phase":"standby","start":0,"until":0,"patient":-1}
@@ -97,8 +111,11 @@ func post_jobs() -> void:
     if free<=0:continue
     var cost:=distance_between(site,dest)
     if cost<best:source=site;best=cost;units=mini(wanted,free)
-   if source>=0:
-    jobs[key]={"source":source,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1,"units":units}
+   if source<0:continue
+   var rate:=freight_quote(1,best)
+   units=mini(units,floori(float(ports[key].credits)/rate))
+   if units>0:
+    jobs[key]={"source":source,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1,"units":units,"fee":units*rate}
     break
 
 func assign_job(id:int,s:Dictionary) -> void:
@@ -117,7 +134,7 @@ func assign_job(id:int,s:Dictionary) -> void:
  var j:Dictionary=jobs[selected]
  s.plan=Planner.itinerary(s.site,j.source,j.dest,false,distance_between)
  if s.plan.is_empty():return
- if not Board.accept(j,id):return
+ if not claim_freight(j,id):return
  s.job=selected;s.raided=false
  next_step(id,s)
 
@@ -137,7 +154,7 @@ func finish_service(id:int,s:Dictionary) -> void:
  if s.plan[0][0]=="collect":
   if not Board.pick_up(j,id,s.site,stock,j.units):return
  else:
-  if not Board.deliver(j,id,s.site,stock,j.units):return
+  if not settle_freight(j,id,s.site):return
   s.runs+=1
   report(id,"%s delivered %s to %s."%[R.CONTACTS[id].name,GOODS[j.good],R.CONTACTS[s.site].name])
   jobs.erase(s.job);s.job=""
@@ -316,7 +333,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":3,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":4,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -330,11 +347,23 @@ func manifest() -> String:
  var key:=cargo_contract()
  return key if key!="" and jobs[key].phase=="aboard" else ""
 
+func claim_freight(job:Dictionary,carrier:int) -> bool:
+ if ports[str(job.dest)].credits<job.fee:return false
+ return Board.accept(job,carrier)
+
+func settle_freight(job:Dictionary,carrier:int,site:int) -> bool:
+ var buyer:Dictionary=ports[str(job.dest)]
+ if buyer.credits<job.fee or not Board.deliver(job,carrier,site,buyer.stock,job.units):return false
+ buyer.credits-=job.fee
+ if carrier==CAPTAIN:captain_credits+=int(job.fee)
+ else:ships[str(carrier)].credits+=int(job.fee)
+ return true
+
 func reserve_freight(key:String,site:int,advert:String) -> bool:
  if not jobs.has(key) or cargo_contract()!="":return false
  var job:Dictionary=jobs[key]
  if site not in [job.dest,job.source] or advert!=Board.freight_id(job):return false
- return Board.accept(job,CAPTAIN)
+ return claim_freight(job,CAPTAIN)
 
 func release_freight(key:String,advert:String) -> bool:
  if not jobs.has(key) or advert!=Board.freight_id(jobs[key]):return false
@@ -352,8 +381,9 @@ func load_freight(key:String,site:int) -> bool:
 func unload_freight(key:String,site:int) -> bool:
  if not jobs.has(key) or not ports.has(str(site)):return false
  var job:Dictionary=jobs[key]
- if not Board.deliver(job,CAPTAIN,site,ports[str(site)].stock,job.units):return false
+ if not settle_freight(job,CAPTAIN,site):return false
  record_delivery(Board.freight_id(job),"freight",job.source,site,job.units,"Delivered")
+ deliveries.back().paid=job.fee
  report(site,"Captain delivered %s to %s."%[GOODS[job.good],R.CONTACTS[site].name])
  jobs.erase(key)
  return true
@@ -372,8 +402,8 @@ static func valid_site(value:Variant) -> bool:
 
 static func upgrade_save(value:Variant) -> Dictionary:
  if not value is Dictionary:return {}
- if value.get("schema")==3:return value
- if value.get("schema")!=1 and value.get("schema")!=2:return {}
+ if value.get("schema")==4:return value
+ if value.get("schema")!=1 and value.get("schema")!=2 and value.get("schema")!=3:return {}
  # Version one ended at contact 32. Extend only those three registries. Leave every
  # existing contract, queue and in-flight leg intact; valid_save checks the result.
  var expanded:Dictionary=value.duplicate(true)
@@ -387,19 +417,31 @@ static func upgrade_save(value:Variant) -> Dictionary:
     expanded[group][key]=fresh.get(group)[key]
   expanded.survey=fresh.survey.save()
  if not expanded.get("ports") is Dictionary or not expanded.get("jobs") is Dictionary:return {}
+ if not expanded.get("ships") is Dictionary:return {}
  for site:int in PORTS:
-  if not is_yard(site):continue
   var port:Variant=expanded.ports.get(str(site))
   if not port is Dictionary:return {}
-  port.batch_due=0;port.batches=0
+  port.credits=STATION_FLOAT
+  if expanded.schema<3 and is_yard(site):
+   port.batch_due=0;port.batches=0
+ for ship in expanded.ships.values():
+  if not ship is Dictionary:return {}
+  ship.credits=0
  for job in expanded.jobs.values():
-  if not job is Dictionary:return {}
-  job.units=LOT
- expanded.schema=3
+  if not job is Dictionary or not valid_site(job.get("source")) or not valid_site(job.get("dest")):return {}
+  if expanded.schema<3:job.units=LOT
+  if not whole(job.get("units"),1,LOT):return {}
+  var distance:float=R.CONTACTS[int(job.source)].p.distance_to(R.CONTACTS[int(job.dest)].p)
+  job.fee=freight_quote(int(job.units),distance)
+ expanded.captain_credits=0
+ expanded.schema=4
  return expanded
 
 static func valid_save(v:Variant) -> bool:
- if not v is Dictionary or v.get("schema")!=3 or not whole(v.get("now"),0,2147483647):return false
+ if not v is Dictionary or v.get("schema")!=4 or not whole(v.get("now"),0,2147483647):return false
+ var supply:=PORTS.size()*STATION_FLOAT
+ if not whole(v.get("captain_credits"),0,supply):return false
+ var balances:=int(v.captain_credits)
  if not Survey.new().valid(v.get("survey")):return false
  # JSON from existing homes may round the remainder up to one second.
  # advance() carries that second into the simulation on its next tick.
@@ -416,6 +458,7 @@ static func valid_save(v:Variant) -> bool:
   if not whole(entry.get("at"),0,v.now) or not whole(entry.get("units"),1,maxi(Deck.SEATS,LOT)):return false
   if entry.get("family")=="freight":
    if entry.get("outcome")!="Delivered":return false
+   if entry.has("paid") and not whole(entry.paid,1,supply):return false
   elif entry.get("family")!="passengers" or entry.get("outcome") not in ["on time","late"]:return false
   ids[entry.id]=true
  var departures_log:Variant=v.get("departures",{})
@@ -458,6 +501,8 @@ static func valid_save(v:Variant) -> bool:
  for site:int in PORTS:
   var port:Variant=v.ports.get(str(site))
   if not port is Dictionary or not port.get("stock") is Array or port.stock.size()!=GOODS.size() or not port.get("queue") is Array:return false
+  if not whole(port.get("credits"),0,supply):return false
+  balances+=int(port.credits)
   for units in port.stock:
    if not whole(units,0,MAX_STOCK+LOT):return false
   if is_yard(site):
@@ -483,7 +528,7 @@ static func valid_save(v:Variant) -> bool:
   var j:Variant=v.jobs[key]
   if not j is Dictionary or not valid_site(j.get("dest")) or key!=str(int(j.dest)) or not valid_site(j.get("source")):return false
   if not whole(j.get("good"),0,GOODS.size()-1) or not whole(j.get("born"),0,v.now) or not whole(j.get("owner"),CAPTAIN,99):return false
-  if not whole(j.get("units"),1,LOT):return false
+  if not whole(j.get("units"),1,LOT) or not whole(j.get("fee"),1,int(v.ports[key].credits)):return false
   if is_yard(int(j.dest)):
    if not Yard.accepts(int(j.good)):return false
   elif PORTS[int(j.dest)][1]!=j.good:return false
@@ -503,6 +548,8 @@ static func valid_save(v:Variant) -> bool:
   var s:Variant=v.ships.get(str(id))
   if not s is Dictionary or not s.get("raided") is bool or not valid_site(s.get("site")) or not valid_site(s.get("to")):return false
   if R.CONTACTS[int(s.site)].sector!=R.CONTACTS[id].sector or R.CONTACTS[int(s.to)].sector!=R.CONTACTS[id].sector:return false
+  if not whole(s.get("credits"),0,supply):return false
+  balances+=int(s.credits)
   if not whole(s.get("runs"),0,v.now) or not whole(s.get("start"),0,v.now) or not whole(s.get("until"),0,int(v.now)+1200):return false
   if s.get("phase") not in ["idle","flight","queue","service","distress"] or not s.get("plan") is Array or s.plan.size()>4:return false
   var key:String=owners.get(id,"")
@@ -521,10 +568,11 @@ static func valid_save(v:Variant) -> bool:
   if s.phase=="flight":
    if expected[0][0]!="fly" or s.to!=expected[0][1]:return false
   elif expected[0][0]=="fly" or s.site!=s.to:return false
- return true
+ return balances==supply
 
 func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
+ captain_credits=int(v.captain_credits)
  deliveries=v.get("deliveries",[]).duplicate(true)
  departures=v.get("departures",{}).duplicate()
  eaten=v.get("eaten",{}).duplicate()
@@ -536,19 +584,21 @@ func restore(v:Dictionary) -> void:
  jobs=v.jobs.duplicate(true);news=v.news.duplicate(true)
  tenders=v.tenders.duplicate(true);pirate_quiet_until=int(v.quiet_until)
  for row:Dictionary in deliveries:
+  if row.has("paid"):row.paid=int(row.paid)
   for key in ["source","dest","units","at"]:row[key]=int(row[key])
  for t:Dictionary in tenders.values():
   for key in ["site","to","start","until","patient"]:t[key]=int(t[key])
  for s:Dictionary in ships.values():
-  for key in ["site","to","start","until","runs"]:s[key]=int(s[key])
+  for key in ["site","to","start","until","runs","credits"]:s[key]=int(s[key])
   for op:Array in s.plan:op[1]=int(op[1])
  for site:int in PORTS:
   var p:Dictionary=ports[str(site)]
+  p.credits=int(p.credits)
   if is_yard(site):
    p.batch_due=int(p.batch_due);p.batches=int(p.batches)
   for list:Array in [p.stock,p.queue]:
    for i in list.size():list[i]=int(list[i])
  for j:Dictionary in jobs.values():
-  j.units=int(j.units)
+  j.units=int(j.units);j.fee=int(j.fee)
   for key in ["source","dest","good","owner","born"]:j[key]=int(j[key])
  for n:Dictionary in news:n.at=int(n.at);n.sector=int(n.sector)

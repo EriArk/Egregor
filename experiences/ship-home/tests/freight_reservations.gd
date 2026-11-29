@@ -15,6 +15,7 @@ func run() -> void:
  home.store.directory="user://dispatch-"+str(Time.get_ticks_usec());home._load_profile("carrier");home._pause(false)
  var f=home.flight;var w=f.avionics.world;var pc=home.computer
  var key:String=w.jobs.keys()[0];var job:Dictionary=w.jobs[key]
+ var fee:int=job.fee;var budget:int=w.ports[key].credits
  var lot:String=w.Board.freight_id(job)
  var target:int=job.dest;var origin:int=job.source;var good:int=job.good
  var old:Dictionary=w.snapshot();old.erase("deliveries");check(w.valid_save(old),"Prior checkpoints still load")
@@ -23,14 +24,17 @@ func run() -> void:
  check(not w.valid_save(short_stock),"Reject oversubscribed freight stock")
  f.reset(w.R.CONTACTS[target].site)
  pc.open_deck_station("freight-"+key)
+ check(pc.description.text.contains("%d local credits"%fee),"Firm offer visible before claiming")
  check(pc.action.text=="Reserve consignment","Receiver offers pickup contract")
  var initial:int=w.ports[str(origin)].stock[good]
  home.store.writable=false;home.store.error="Test disk unavailable";press(JOY_BUTTON_B)
  check(w.jobs[key].phase=="open" and pc.notice.text==home.store.error,"Failed save rolls back acceptance")
  home.store.writable=true;press(JOY_BUTTON_B)
+ check(w.freight_held(target)==fee and w.ports[key].credits==budget and w.captain_credits==0,"Reserve full fee without payment")
  check(w.cargo_contract()==key and w.manifest()=="" and w.ports[str(origin)].stock[good]==initial,"Reservation neither loads nor consumes")
  check(not w.Board.accept(w.jobs[key],3) and not w.Board.release(w.jobs[key],3),"Another ship cannot claim or cancel it")
  pc.open_deck_station("release-"+key);press(JOY_BUTTON_B)
+ check(w.freight_held(target)==0 and w.ports[key].credits==budget,"Release unlocks entire fee")
  check(w.cargo_contract()=="" and w.jobs[key].owner==-1,"Release via gamepad")
  pc.open_deck_station("freight-"+key);press(JOY_BUTTON_B)
  home._load_profile("carrier");home._pause(false);w=f.avionics.world
@@ -42,16 +46,23 @@ func run() -> void:
  check(not w.unload_freight(key,origin),"Correct receiver required")
  f.reset(w.R.CONTACTS[target].site);pc.open_deck_station("freight-"+key)
  var stale:Dictionary=pc.items[pc.index].duplicate();var prior:int=w.ports[key].stock[good]
- press(JOY_BUTTON_B)
+ home.store.writable=false;press(JOY_BUTTON_B)
+ check(w.manifest()==key and w.freight_held(target)==fee and w.captain_credits==0 and w.ports[key].stock[good]==prior,"Failed save restores cargo and credit reservation")
+ home.store.writable=true;press(JOY_BUTTON_B)
+ check(w.captain_credits==fee and w.ports[key].credits==budget-fee and w.freight_held(target)==0,"Receiver paid carrier once")
  check(w.ports[key].stock[good]==prior+w.LOT and w.deliveries.size()==1 and w.deliveries[0].id==lot,"Receipt tied to the physical transfer")
  w.advance(30,0);pc.freight_action(stale)
- check(w.deliveries.size()==1 and pc.notice.text.contains("no longer"),"A stale card cannot act on a later lot")
+ check(w.captain_credits==fee and w.deliveries.size()==1 and pc.notice.text.contains("no longer"),"A stale card cannot act on a later lot")
  pc.open_deck_station("delivery-log");press(JOY_BUTTON_B)
  check(pc.items.any(func(row):return row.id=="receipt-"+lot),"Controller shows receipt")
+ pc.open_deck_station("receipt-"+lot)
+ check(pc.description.text.contains("+%d local credits"%fee),"Receipt identifies amount paid")
+ pc.open_deck_station("local-credits")
+ check(pc.figures.text=="%d cr"%fee and pc.description.text.contains("reserved"),"Separate balance and station reserve visible")
  var damaged:Dictionary=w.snapshot();damaged.deliveries.append(damaged.deliveries[0])
  check(not w.valid_save(damaged),"Duplicate receipt rejected")
  home._load_profile("carrier");w=f.avionics.world
- check(w.deliveries.size()==1 and w.deliveries[0].id==lot,"Log survives reopening")
- home._load_profile("visitor");check(f.avionics.world.deliveries.is_empty(),"Separate captain's log")
- if faults.is_empty():print("PASS: dispatch reservation, rollback, NPC contention, release, tracking, physical custody, receipts, stale actions and profile reload.")
+ check(w.deliveries.size()==1 and w.deliveries[0].paid==fee and w.captain_credits==fee,"Ledger and paid receipt survive reopening")
+ home._load_profile("visitor");check(f.avionics.world.captain_credits==0 and f.avionics.world.deliveries.is_empty(),"Separate captain's log")
+ if faults.is_empty():print("PASS: gamepad freight quote, escrow, cancellation, pickup, settlement rollback, paid receipt, local credits and profile isolation.")
  quit(0 if faults.is_empty() else 1)

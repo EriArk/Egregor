@@ -227,6 +227,7 @@ func refresh() -> void:
    if world.cat_story!="silent":
     add_entry("Captain’s log · Black Cat",world.Cat.LABEL[world.cat_story],world.Cat.JOURNAL[world.cat_story],"black-cat")
    var site:=freight_port()
+   items.append(local_credit_report(world,site))
    if site>=0 and world.is_yard(site):items.append(yard_report(world,site))
    add_passenger_runs(world)
    add_survey_offers()
@@ -301,6 +302,15 @@ var receipts_expanded:=false
 const FREIGHT_ACTIONS:={"reserve":"Reserve consignment","load":"Load freight","deliver":"Unload freight",
  "release":"Release reservation","pickup-route":"Track pickup","delivery-route":"Track destination"}
 
+var credit_second:=-1
+func local_credit_report(world,site:int) -> Dictionary:
+ credit_second=world.now
+ var account:="Freight earnings in this local campaign."
+ if site>=0:
+  var held:int=world.freight_held(site)
+  account+="\n%s · %d cr available · %d cr reserved"%[world.R.CONTACTS[site].name,world.ports[str(site)].credits-held,held]
+ return {"name":"Captain’s local credits","measure":"%d cr"%world.captain_credits,"body":account,"id":"local-credits"}
+
 var yard_second:=-1
 func yard_report(world,site:int) -> Dictionary:
  yard_second=world.now
@@ -342,7 +352,7 @@ func add_freight_orders(world) -> void:
    var route:String=world.R.CONTACTS[job.source].name+" → "+world.R.CONTACTS[job.dest].name
    var id:String=world.Board.freight_id(job)
    var cargo:String=world.GOODS[job.good]
-   add_entry(status+" · "+cargo,route,"%d units requested by %s. Collect the assigned lot at %s."%[job.units,world.R.CONTACTS[job.dest].name,world.R.CONTACTS[job.source].name],"freight-"+key)
+   add_entry(status+" · "+cargo,route,"%d local credits · %d units\nCollect at %s. Deliver to %s."%[job.fee,job.units,world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name],"freight-"+key)
    items.back().merge({"key":key,"lot":id,"operation":action_id})
    if job.phase=="claimed":
     add_entry("Release reservation",route,"Return the uncollected consignment to dispatch.","release-"+key)
@@ -355,14 +365,19 @@ func add_delivery_log(world) -> void:
  for i in range(world.deliveries.size()-1,-1,-1):
   var r:Dictionary=world.deliveries[i]
   var route:String=world.R.CONTACTS[int(r.source)].name+" → "+world.R.CONTACTS[int(r.dest)].name
+  var outcome:String=r.outcome
+  if r.has("paid"):outcome+=" · +%d local credits"%r.paid
   add_entry("Passengers" if r.family=="passengers" else "Freight",route,
-   "%d %s · %s\n%s"%[r.units,"passengers" if r.family=="passengers" else "units",r.outcome,r.id],"receipt-"+r.id)
+   "%d %s · %s\n%s"%[r.units,"passengers" if r.family=="passengers" else "units",outcome,r.id],"receipt-"+r.id)
 
 var departure_minute:=-1
 
 func update_dispatch() -> void:
  if page!=0 or items.is_empty():return
  var world=ship.flight.avionics.world
+ if items[index].id=="local-credits" and credit_second!=world.now:
+  items[index]=local_credit_report(world,freight_port())
+  figures.text=items[index].measure;description.text=items[index].body
  if items[index].id=="yard-production" and yard_second!=world.now:
   var site:=freight_port()
   if site<0 or not world.is_yard(site):refresh();return
@@ -695,7 +710,7 @@ func freight_action(row:Dictionary) -> void:
   "load":
    changed=world.load_freight(row.key,site);result="Freight secured aboard."
   "deliver":
-   changed=world.unload_freight(row.key,site);result="Delivered. Receipt added to the log."
+   changed=world.unload_freight(row.key,site);result="Delivered · +%d local credits"%job.fee
  if not changed:result="Dispatch changed. Check this consignment again."
  elif not ship.store.save(ship.rows):
   world.restore(before);result=ship.store.error
