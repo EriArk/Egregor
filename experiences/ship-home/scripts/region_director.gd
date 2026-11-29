@@ -7,6 +7,7 @@ const Yard:=preload("res://scripts/yard_production.gd")
 const Board:=preload("res://scripts/contract_board.gd")
 const Service:=preload("res://scripts/passenger_service.gd")
 var departures:Dictionary={}
+var fare_offers:Dictionary={}
 var duty:Dictionary={}
 var guest_parties:Dictionary={}
 # One packed meal per traveller, carried with their party.
@@ -280,6 +281,7 @@ func advance(dt:float,observer:int) -> void:
  fraction+=maxf(dt,0)
  while fraction>=1.0:
   fraction-=1.0;now+=1
+  if now%Service.SHIFT==0:Service.release_offers(self)
   if not duty.is_empty():expire_shifts()
   if now%30==0:
    for site:int in PORTS:
@@ -470,6 +472,8 @@ func embark_party(id:String,title:String,seats:int) -> bool:
 
 func disembark_party(id:String) -> bool:
  if not guest_parties.has(id):return false
+ var ticket:Dictionary=guest_parties[id].get("ticket",{})
+ if ticket.has("fare"):ports[str(int(ticket.dest))].credits+=int(ticket.fare)
  for i in int(guest_parties[id].seats):eaten.erase("%s/%d"%[id,i])
  return guest_parties.erase(id)
 
@@ -477,7 +481,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":9,"duty":duty,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -551,7 +555,8 @@ static func valid_site(value:Variant) -> bool:
 
 static func upgrade_save(value:Variant) -> Dictionary:
  if not value is Dictionary:return {}
- if value.get("schema")==9:return value
+ if value.get("schema")==10:return value
+ if value.get("schema")==9:return add_fares(value.duplicate(true))
  if value.get("schema")==8:return add_duty_roster(value.duplicate(true))
  if value.get("schema")==7:return add_service_shifts(value.duplicate(true))
  if value.get("schema")==6:return add_pump_prices(value.duplicate(true))
@@ -626,11 +631,15 @@ static func add_service_shifts(expanded:Dictionary) -> Dictionary:
  return add_duty_roster(expanded)
 
 static func add_duty_roster(expanded:Dictionary) -> Dictionary:
- expanded.duty={};expanded.schema=9
+ expanded.duty={}
+ return add_fares(expanded)
+
+static func add_fares(expanded:Dictionary) -> Dictionary:
+ expanded.fare_offers={};expanded.schema=10
  return expanded
 
 static func valid_save(v:Variant) -> bool:
- if not v is Dictionary or v.get("schema")!=9 or not whole(v.get("now"),0,2147483647):return false
+ if not v is Dictionary or v.get("schema")!=10 or not whole(v.get("now"),0,2147483647):return false
  var supply:=PORTS.size()*STATION_FLOAT
  if not whole(v.get("captain_credits"),0,supply):return false
  var balances:=int(v.captain_credits)
@@ -651,8 +660,8 @@ static func valid_save(v:Variant) -> bool:
   if entry.get("family")=="freight":
    if entry.get("outcome")!="Delivered":return false
    if entry.has("goods_value") and (not entry.has("paid") or not whole(entry.goods_value,0,supply)):return false
-   if entry.has("paid") and not whole(entry.paid,1,supply):return false
   elif entry.get("family")!="passengers" or entry.get("outcome") not in ["on time","late"]:return false
+  if entry.has("paid") and not whole(entry.paid,1,supply):return false
   ids[entry.id]=true
  var departures_log:Variant=v.get("departures",{})
  if not departures_log is Dictionary or departures_log.size()>R.BERTH_CONTACT.size():return false
@@ -660,6 +669,16 @@ static func valid_save(v:Variant) -> bool:
  for origin in departures_log:
   if not origin is String or str(int(origin))!=origin or not Service.station(int(origin)):return false
   if not whole(departures_log[origin],0,current_slot):return false
+ var offers:Variant=v.get("fare_offers")
+ if not offers is Dictionary or offers.size()>R.BERTH_CONTACT.size():return false
+ for origin in offers:
+  var hold:Variant=offers[origin]
+  if not origin is String or str(int(origin))!=origin or not hold is Dictionary:return false
+  var run:=Service.departure(int(origin),int(v.now))
+  if run.is_empty() or run.dest!=hold.get("dest") or departures_log.get(origin,-1)>=current_slot:return false
+  var price:=Service.fare(run)
+  if not whole(hold.get("fare"),price,price):return false
+  balances+=price
  var assigned:Variant=v.get("duty")
  if not assigned is Dictionary or assigned.size()>PORTS.size():return false
  var shifts:Dictionary={}
@@ -684,6 +703,12 @@ static func valid_save(v:Variant) -> bool:
     if not whole(ticket.get(key),0,R.CONTACTS.size()-1) or not Service.station(int(ticket[key])):return false
    if ticket.origin==ticket.dest or not whole(ticket.get("slot"),0,current_slot):return false
    if departures_log.get(str(int(ticket.origin)),-1)<ticket.slot or id!="line-%d-%d"%[ticket.origin,ticket.slot]:return false
+   if ticket.has("fare"):
+    var booked:=Service.departure(int(ticket.origin),int(ticket.slot)*Service.SHIFT)
+    if booked.is_empty() or booked.dest!=ticket.dest or booked.seats!=party.seats:return false
+    var price:=Service.fare(booked)
+    if not whole(ticket.fare,price,price):return false
+    balances+=price
    if not ticket.get("shift",false) is bool:return false
    if ticket.get("shift",false):
     var site:=str(int(ticket.dest))
@@ -805,6 +830,9 @@ static func valid_save(v:Variant) -> bool:
 
 func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
+ fare_offers=v.fare_offers.duplicate(true)
+ for hold:Dictionary in fare_offers.values():
+  hold.dest=int(hold.dest);hold.fare=int(hold.fare)
  captain_credits=int(v.captain_credits)
  deliveries=v.get("deliveries",[]).duplicate(true)
  duty=v.duty.duplicate(true)

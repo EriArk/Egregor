@@ -40,6 +40,11 @@ func run() -> void:
  check(home._station()=="departures","Physical board accessible from station vestibule")
  press(JOY_BUTTON_X)
  check(pc.visible and pc.action.text=="Board and plot course","Controller opens departures")
+ var fee:int=s.fare(first)
+ check(pc.figures.text.contains("%d cr"%fee) and pc.description.text.contains("Paid by"),"Fare and payer shown before boarding")
+ check(w.fare_offers.has("0") and w.captain_credits==0,"Publication reserves station funds")
+ var funds:int=w.ports["15"].credits
+ pc.refresh();check(w.ports["15"].credits==funds,"Refresh does not charge twice")
  home.store.writable=false;home.store.error="Disk unavailable"
  press(JOY_BUTTON_B)
  check(w.passengers()==0 and w.departures.is_empty() and pc.notice.text=="Disk unavailable","Booking failure keeps seats and ad available")
@@ -52,6 +57,7 @@ func run() -> void:
  press(JOY_BUTTON_A);home._outside(false)
  home._load_profile("line");home._pause(false);w=a.world
  check(w.passengers()==2 and home.passengers.guests.size()==2,"Cabin restored after relaunch")
+ check(w.guest_parties[first.id].ticket.fare==fee and w.captain_credits==0,"Ticket retains the full reserved fare across reload")
  home.walker.sit();f.interact()
  for i in 20:f.tick(0.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
  check(f.autopilot.engage(f,15),"Autopilot accepts scheduled destination")
@@ -65,6 +71,7 @@ func run() -> void:
   if f.mode==f.Mode.BERTH:break
   home._physics_process(0.1)
  check(f.berth==6 and w.duty.is_empty() and w.passengers()==2 and home.passengers.guests.size()==2,"Failed landing save retains scheduled group")
+ check(w.captain_credits==0 and w.guest_parties[first.id].ticket.fare==fee,"Failed landing cannot spend the reserve")
  home.store.writable=true
  home.computer.open_deck_station("passenger-run-"+str(first.id))
  press(JOY_BUTTON_B)
@@ -72,6 +79,7 @@ func run() -> void:
  pc.close()
  check(s.arrive(w,15).is_empty() and not s.board(w,0,first.id),"Settled ad cannot replay")
  home._load_profile("line");home._pause(false);w=a.world
+ check(w.captain_credits==fee and w.deliveries.back().paid==fee,"Single payout and receipt after save, retry and reload")
  check(w.passengers()==0 and w.bulletin(0).contains("on time"),"Receipt and booking survive relaunch")
  home._outside(true)
  var lab=f.station_rooms[6];var workers:Node3D=lab.crew_groups["working"]
@@ -89,7 +97,10 @@ func run() -> void:
  check(port.batch_due-test_world.now==60 and port.stock==[5,4,0],"Relief shift saves time and still consumes full supplies")
  test_world.advance(int(test_world.duty["15"].until)-test_world.now,0)
  check(test_world.duty.is_empty(),"Offscreen relief shift ends on its deadline")
- var old:Dictionary=w.snapshot();old.schema=8;old.erase("duty")
+ var legacy_world=a.Director.new()
+ legacy_world.restore(w.snapshot())
+ s.release_offers(legacy_world)
+ var old:Dictionary=legacy_world.snapshot();old.schema=8;old.erase("duty");old.erase("fare_offers")
  var upgraded:Dictionary=a.Director.upgrade_save(old)
  check(a.Director.valid_save(upgraded) and upgraded.duty.is_empty(),"Previous saves retain ticket history without invented workers")
  var return_run:Dictionary=s.departure(15,w.now)
@@ -103,7 +114,43 @@ func run() -> void:
   home._physics_process(0.1)
  check(w.passengers()==0 and w.bulletin(a.sector).contains("late"),"Late group automatically received on normal touchdown")
  check(w.valid_save(JSON.parse_string(JSON.stringify(w.snapshot()))),"Valid serialized timetable")
+ check(w.captain_credits==fee+s.fare(return_run),"Late delivery honours the published fare")
+ check_funding(a.Director)
  home._load_profile("visitor")
  check(a.world.departures.is_empty() and a.world.passengers()==0,"Separate captain's timetable")
- if failures.is_empty():print("PASS: hall, controller booking, same cabin and on-duty crew, landing rollback, production shift, expiry and profile reload.")
+ if failures.is_empty():print("PASS: funded timetable, controller booking, two paid arrivals, conserved credits, rollback, fare expiry and legacy tickets.")
  quit(0 if failures.is_empty() else 1)
+
+
+func check_funding(director) -> void:
+ var world=director.new();var line=world.Service
+ var buyer:Dictionary=world.ports["15"]
+ var budget:int=buyer.credits
+ var freight:int=world.purchase_total(world.jobs["15"])
+ var quote:int=line.fare(line.departure(0,world.now))
+ # Leave exactly one credit less than a fare once the existing freight order is honoured.
+ var moved:=budget-freight-quote+1
+ buyer.credits-=moved;world.captain_credits+=moved
+ check(line.offer(world,0).is_empty() and world.fare_offers.is_empty(),"An unfunded flight cannot use freight money")
+ buyer.credits+=1;world.captain_credits-=1
+ var run:Dictionary=line.offer(world,0)
+ check(run.get("fare",0)==quote and buyer.credits==freight,"Exactly funded flight can be published")
+ var saved:Dictionary=JSON.parse_string(JSON.stringify(world.snapshot()))
+ check(director.valid_save(saved),"Published escrow preserves money supply")
+ var invalid:=saved.duplicate(true);invalid.fare_offers["0"].fare+=1
+ check(not director.valid_save(invalid),"Inflated fare is rejected")
+ var resumed=director.new();resumed.restore(saved)
+ check(line.offer(resumed,0).fare==quote and resumed.ports["15"].credits==freight,"Published offer survives reload without a second debit")
+ # Let the regional clock turn over without unrelated trade settling in this single tick.
+ resumed.now=line.SHIFT-1;resumed.advance(1,0)
+ check(resumed.fare_offers.is_empty() and resumed.ports["15"].credits==freight+quote,"Expired offer refunds the paying port")
+ check(line.board(world,0,run.id) and world.disembark_party(run.id) and buyer.credits==freight+quote,"Removing a booked party returns unused escrow")
+ var old:=saved.duplicate(true);old.schema=9;old.erase("fare_offers")
+ old.ports["15"].credits+=quote
+ old.departures={"0":0};old.guest_parties={run.id:{"title":run.title,"seats":run.seats,"ticket":{"origin":0,"dest":15,"slot":0,"due":run.duration,"shift":true}}}
+ var upgraded:Dictionary=director.upgrade_save(old)
+ check(director.valid_save(upgraded),"Pre-fare contract migrates without inventing funds")
+ resumed.restore(upgraded)
+ var balance:int=resumed.captain_credits
+ line.arrive(resumed,15)
+ check(resumed.captain_credits==balance and not resumed.deliveries.back().has("paid"),"Legacy crew finishes under its original terms")

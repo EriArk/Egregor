@@ -227,10 +227,11 @@ func refresh() -> void:
    if world.cat_story!="silent":
     add_entry("Captain’s log · Black Cat",world.Cat.LABEL[world.cat_story],world.Cat.JOURNAL[world.cat_story],"black-cat")
    var site:=freight_port()
+   var run:Dictionary=world.Service.offer(world,site)
    items.append(local_credit_report(world,site))
    items.append(fuel_report(world,site))
    if site>=0 and not world.port_service(site).is_empty():items.append(service_report(world,site))
-   add_passenger_runs(world)
+   add_passenger_runs(world,run)
    add_survey_offers()
    add_freight_orders(world)
    add_delivery_log(world)
@@ -306,10 +307,10 @@ const FREIGHT_ACTIONS:={"reserve":"Reserve consignment","load":"Load freight","d
 var credit_second:=-1
 func local_credit_report(world,site:int) -> Dictionary:
  credit_second=world.now
- var account:="Freight earnings in this local campaign."
+ var account:="Income from freight and passenger flights in this campaign."
  if site>=0:
   var held:int=world.freight_held(site)
-  account+="\n%s · %d cr available · %d cr reserved"%[world.R.CONTACTS[site].name,world.ports[str(site)].credits-held,held]
+  account+="\n%s · %d cr available · %d cr reserved"%[world.R.CONTACTS[site].name,world.ports[str(site)].credits-held,held+world.Service.held_at(world,site)]
  return {"name":"Captain’s local credits","measure":"%d cr"%world.captain_credits,"body":account,"id":"local-credits"}
 
 var fuel_second:=-1
@@ -437,18 +438,19 @@ func service_action_button(row:Dictionary) -> void:
  action.visible=row.has("work_order");action.disabled=not action.visible
  if action.visible:action.text="View supply order"
 
-func add_passenger_runs(world) -> void:
+func add_passenger_runs(world,run:Dictionary) -> void:
  var port:=freight_port()
  departure_minute=floori(world.now/60.0)
- var run:Dictionary=world.Service.offer(world,port)
  if not run.is_empty():
   var free:int=world.Deck.SEATS-world.passengers()
   var detail:="%d cabin seats available. Allow %d min from boarding to docking."%[free,ceili(run.duration/60.0)]
+  detail+="\nPaid by %s on arrival."%world.R.CONTACTS[int(run.dest)].name
   if run.get("shift",false):detail+="\nRelief shift: 10 min at "+str(world.port_service(run.dest).title)+"."
-  add_entry("Passengers to "+world.R.CONTACTS[run.dest].name,"%s · %d seats"%[run.title,run.seats],detail,"passenger-board")
+  add_entry("Passengers to "+world.R.CONTACTS[run.dest].name,"%s · %d seats · %d cr"%[run.title,run.seats,run.fare],detail,"passenger-board")
   items.back().advert=run.id;items.back().seats=run.seats
  elif world.Service.station(port):
-  add_entry("Passenger departures","No group waiting","Timetable refreshes in %d min."%ceili((world.Service.SHIFT-world.now%world.Service.SHIFT)/60.0),"passenger-wait")
+  var waiting:="No group waiting" if world.Service.candidate(world,port).is_empty() else "Destination cannot fund this flight"
+  add_entry("Passenger departures",waiting,"Timetable refreshes in %d min."%ceili((world.Service.SHIFT-world.now%world.Service.SHIFT)/60.0),"passenger-wait")
  for id:String in world.guest_parties:
   var party:Dictionary=world.guest_parties[id]
   if not party.has("ticket"):continue
@@ -456,7 +458,7 @@ func add_passenger_runs(world) -> void:
   var minutes:=ceili(absf(ticket.due-world.now)/60.0)
   var timing:="%d min remaining"%minutes if world.now<=ticket.due else "%d min overdue"%minutes
   add_entry("Passengers aboard · "+world.R.CONTACTS[int(ticket.dest)].name,"%s · %d seats"%[party.title,party.seats],
-   "%s. Dock at the destination to disembark."%timing,"passenger-run-"+id)
+   "%s. Dock at the destination to disembark."%timing+("\nReserved for arrival: %d local credits."%ticket.fare if ticket.has("fare") else ""),"passenger-run-"+id)
   items.back().dest=int(ticket.dest)
 
 func passenger_action(row:Dictionary) -> void:
