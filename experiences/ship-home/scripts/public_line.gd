@@ -1,52 +1,100 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## The Willow runs continuously between the Lantern wharves, on regional time.
-const PORTS:=[0,15] # Contact IDs; never berth indices.
+## Stable contact IDs; Lantern Biostation is the interchange.
+const PORTS:=[0,15,1]
+const ROUTES:=[[0,15],[1,15]]
+const NAMES:=["Willow","Reed"]
+const PIERS:=["02","03"]
 const DWELL:=45
 const CROSSING:=95
 const LEG:=DWELL+CROSSING
 const FARE:=4
 const CAPACITY:=4
 
-static func other(site:int) -> int:return PORTS[1] if site==PORTS[0] else PORTS[0]
+static func other(site:int,line:=0) -> int:
+ var ends:Array=ROUTES[line]
+ return ends[1] if site==ends[0] else ends[0]
 
-static func service(now:int) -> Dictionary:
+static func path_between(home:int,dest:int) -> Array:
+ if home==dest or home not in PORTS or dest not in PORTS:return []
+ if 15 in [home,dest]:return [home,dest]
+ return [home,15,dest]
+
+static func itinerary(ticket:Dictionary) -> Array:
+ var path:=path_between(ticket.home,ticket.get("dest",other(ticket.home)))
+ var round_trip:=path.duplicate()
+ for i in range(path.size()-2,-1,-1):round_trip.append(path[i])
+ return round_trip
+
+static func progress(ticket:Dictionary) -> int:
+ # Original single-line tickets stored only a phase and run number.
+ return ticket.get("step",legacy_step(ticket))
+
+static func legacy_step(ticket:Dictionary) -> int:
+ return 1 if ticket.get("phase") in ["return","visiting"] else 0
+
+static func route_at(stops:Array,step:int) -> int:
+ return 1 if 1 in [stops[step],stops[step+1]] else 0
+
+static func route(ticket:Dictionary) -> int:
+ return route_at(itinerary(ticket),progress(ticket)) if not ticket.is_empty() else 0
+
+static func arrival_line(ticket:Dictionary) -> int:
+ return route_at(itinerary(ticket),maxi(0,progress(ticket)-1))
+
+static func service(now:int,line:=0) -> Dictionary:
  var number:=floori(float(now)/LEG)
- var origin:int=PORTS[number%2]
+ var origin:int=ROUTES[line][number%2]
  var start:=number*LEG
- return {"number":number,"origin":origin,"dest":other(origin),"leave":start+DWELL,"arrive":start+LEG,"docked":now-start<DWELL,"riders":1+number%(CAPACITY-1)}
+ return {"number":number,"origin":origin,"dest":other(origin,line),"leave":start+DWELL,"arrive":start+LEG,"docked":now-start<DWELL,"riders":1+(number+line)%(CAPACITY-1)}
 
-static func wait_at(site:int,now:int) -> int:
- var run:=service(now)
+static func wait_at(site:int,now:int,line:=0) -> int:
+ var run:=service(now,line)
  if run.origin==site and run.docked:return 0
  return run.arrive-now+(LEG if run.origin==site else 0)
 
 static func escrow(ticket:Dictionary) -> int:
- match ticket.get("phase",""):
-  "booked":return 2*FARE
-  "outbound","visiting":return FARE
- return 0
+ if ticket.is_empty():return 0
+ return FARE*(itinerary(ticket).size()-1-progress(ticket)-int(travelling(ticket)))
+
+static func whole(value:Variant) -> bool:
+ return (value is int or value is float) and is_finite(float(value)) and value==floor(value)
 
 static func valid(ticket:Variant,now:int) -> bool:
  if not ticket is Dictionary:return false
  if ticket.is_empty():return true
- var port:Variant=ticket.get("home")
- if not (port is int or port is float) or not is_finite(float(port)) or port!=int(port) or int(port) not in PORTS:return false
- if ticket.get("phase") not in ["booked","outbound","visiting","return"]:return false
+ var home:Variant=ticket.get("home")
+ if not whole(home) or int(home) not in PORTS:return false
+ if ticket.has("dest")!=ticket.has("step"):return false
+ if not ticket.has("dest") and int(home) not in ROUTES[0]:return false
+ var dest:Variant=ticket.get("dest",other(home))
+ if not whole(dest) or int(dest) not in PORTS or dest==home:return false
+ var phase:Variant=ticket.get("phase")
+ if phase not in ["booked","outbound","transfer","visiting","return"]:return false
+ var stops:=itinerary(ticket)
+ var step:Variant=ticket.get("step",legacy_step(ticket))
+ if not whole(step) or step<0 or step>=stops.size()-1:return false
  var leg:Variant=ticket.get("leg")
- if not (leg is int or leg is float) or not is_finite(float(leg)) or leg!=floor(leg) or leg< -1 or leg>floori(float(now)/LEG):return false
- if ticket.phase=="booked":return leg==-1
+ if not whole(leg) or leg< -1 or leg>floori(float(now)/LEG):return false
+ if phase=="booked":return step==0 and leg==-1
  if leg<0:return false
- var run:=service(int(leg)*LEG)
- if ticket.phase=="visiting" and now<run.arrive:return false
- return run.origin==(other(int(port)) if ticket.phase=="return" else int(port))
+ var halfway:=stops.size()>>1
+ if travelling(ticket):
+  if (phase=="outbound")!=(step<halfway):return false
+  return service(int(leg)*LEG,route_at(stops,step)).origin==stops[step]
+ if step==0 or (phase=="visiting")!=(step==halfway):return false
+ var arrived:=service(int(leg)*LEG,route_at(stops,step-1))
+ return now>=arrived.arrive and arrived.dest==stops[step]
 
 static func travelling(ticket:Dictionary) -> bool:return ticket.get("phase","") in ["outbound","return"]
 
-static func buy(world,site:int) -> bool:
- if site not in PORTS or not world.passage.is_empty() or world.captain_credits<2*FARE:return false
- world.captain_credits-=2*FARE
- world.passage={"home":site,"phase":"booked","leg":-1}
+static func buy(world,site:int,dest:=-1) -> bool:
+ if dest<0:dest=other(site)
+ var stops:=path_between(site,dest)
+ var price:=2*FARE*(stops.size()-1)
+ if stops.is_empty() or not world.passage.is_empty() or world.captain_credits<price:return false
+ world.captain_credits-=price
+ world.passage={"home":site,"dest":dest,"step":0,"phase":"booked","leg":-1}
  return true
 
 static func cancel(world,site:int) -> bool:
@@ -56,17 +104,20 @@ static func cancel(world,site:int) -> bool:
 
 static func board(world,site:int,number:int) -> bool:
  var ticket:Dictionary=world.passage
- if ticket.get("phase","") not in ["booked","visiting"]:return false
- var returning:bool=ticket.phase=="visiting"
- var run:=service(world.now)
- if site!=(other(ticket.home) if returning else ticket.home) or number!=run.number or not run.docked or site!=run.origin:return false
+ if ticket.get("phase","") not in ["booked","transfer","visiting"]:return false
+ var stops:=itinerary(ticket);var step:=progress(ticket)
+ var run:=service(world.now,route_at(stops,step))
+ if site!=stops[step] or number!=run.number or not run.docked or site!=run.origin:return false
  world.ports[str(site)].credits+=FARE
- ticket.phase="return" if returning else "outbound";ticket.leg=number
+ ticket.phase="outbound" if step<(stops.size()>>1) else "return";ticket.leg=number
  return true
 
 static func disembark(world) -> bool:
  var ticket:Dictionary=world.passage
  if not travelling(ticket) or world.now<(int(ticket.leg)+1)*LEG:return false
- if ticket.phase=="return":world.passage={}
- else:ticket.phase="visiting"
+ var stops:=itinerary(ticket);var step:=progress(ticket)+1
+ if step==stops.size()-1:world.passage={}
+ else:
+  ticket.dest=stops[stops.size()>>1];ticket.step=step
+  ticket.phase="visiting" if step==(stops.size()>>1) else "transfer"
  return true

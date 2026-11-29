@@ -7,9 +7,9 @@ const Deck=preload("res://scripts/mission_deck.gd")
 const Art=preload("res://scripts/interior.gd")
 const LAYER:=256
 const GATE:=Vector3(4.58,0.0,7.15)
-const MOORING:=Vector3(8.08,0.0,7.15)
 const AISLE:=Vector3(-1.03,0.07,-0.85)
 var home
+var line_id:=0
 var deck:=Deck.new()
 var seat:Marker3D
 var board:=Label3D.new()
@@ -20,16 +20,49 @@ var operator_seat:=Node3D.new()
 var gangway:=Node3D.new()
 const EXIT:=Vector3(-1.46,0.0,1.85)
 
-func build(owner_ship) -> void:
- home=owner_ship
+func gate(site:int) -> Vector3:
+ var f=home.flight
+ if site==1:return f.fishing_spots[1]+Vector3(-3.5,0,-3.4)
+ var offset:=GATE
+ if line_id==1:offset.x=-offset.x
+ return f.BERTHS[f.Regions.CONTACTS[site].site]+Vector3.UP*f.GROUND_Y+offset
+
+func gate_world(site:int) -> Vector3:return home.flight.to_global(gate(site))
+
+func build_pier(site:int) -> void:
+ var f=home.flight;var art=home.art
+ var pier:=Node3D.new();f.sector_nodes[0].add_child(pier);pier.position=gate(site)
+ var side:=1 if line_id==0 else -1
+ var hue:=Art.TRIM if line_id==0 else Color("704a3a")
+ var slab=art.box(pier,Vector3(0,-0.15,0),Vector3(7.5 if site==1 else 3.5,0.30,2.6),hue)
+ f.walk_surface(slab)
+ var desk=art.box(pier,Vector3(side*0.68,0.51,0.82),Vector3(0.41,1.02,0.55),Art.WALNUT)
+ f.walk_surface(desk)
+ art.box(pier,Vector3(side*0.68,1.06,0.82),Vector3(0.55,0.09,0.66),Art.BRASS)
+ var sign:String="PIER "+Line.PIERS[line_id]+"  /  "+Line.NAMES[line_id].to_upper()
+ for angle in [0.0,PI]:
+  art.label(pier,sign,Vector3(0,1.68,1.12+0.045*cos(angle)),angle,30,Art.PAPER)
+ art.box(pier,Vector3(0,1.68,1.12),Vector3(2.18,0.34,0.075),hue)
+ for x in [-1.04,1.04]:
+  art.box(pier,Vector3(x,0.78,1.12),Vector3(0.055,1.56,0.055),Art.BRASS)
+ if site==15:
+  var next:=1-line_id
+  var direction:Vector3=Vector3.LEFT if line_id==0 else Vector3.RIGHT
+  for mark:float in [1.3,2.2,3.1]:
+   var center:=direction*mark+Vector3.UP*0.026
+   for z in [-0.12,0.12]:art.beam(pier,center+Vector3.BACK*z,center+direction*0.15,0.020,Art.BRASS)
+  art.label(pier,("←  " if line_id==0 else "")+"PIER "+Line.PIERS[next]+("  →" if line_id==1 else ""),Vector3(0,1.37,1.17),0,22,Art.PAPER)
+ if site==1:
+  for x in [-2.8,2.8]:
+   art.cylinder(pier,Vector3(x,-0.55,0.82),0.11,1.28,Art.WALNUT)
+  art.label(pier,"ANGLERS  →",Vector3(0,1.35,1.17),0,22,Art.PAPER)
+ art.batch_static(pier)
+
+func build(owner_ship,which:=0) -> void:
+ home=owner_ship;line_id=which
+ if line_id==1:rotation.y=PI
  var art=home.art
- # Piers are part of the station and remain at their stop throughout the trip.
- for site:int in Line.PORTS:
-  var room=home.flight.station_rooms[home.flight.Regions.CONTACTS[site].site]
-  room.block(GATE+Vector3(0.45,-0.15,0),Vector3(3.4,0.30,2.6),Art.TRIM,true)
-  room.block(GATE+Vector3(0.64,0.51,0.65),Vector3(0.36,1.02,0.59),Art.WALNUT,true)
-  room.block(GATE+Vector3(0.64,1.06,0.65),Vector3(0.48,0.095,0.62),Art.BRASS)
-  art.label(room,"WILLOW  /  PIER 02",GATE+Vector3(0.26,1.43,0.63),-PI/2,27,Art.PAPER)
+ for site:int in Line.ROUTES[line_id]:build_pier(site)
  deck.build_saloon(self,art);deck.saloon.position=Vector3(0.5,0,0.04);deck.saloon.rotation.y=0
  var anchors:=deck.seats[0].find_children("*","Marker3D",true,false)
  seat=anchors[0]
@@ -51,7 +84,7 @@ func build(owner_ship) -> void:
  art.box(self,Vector3(0.48,0.41,-2.47),Vector3(2.15,0.82,0.52),Art.TRIM,true)
  art.box(self,Vector3(0.48,0.85,-2.45),Vector3(2.21,0.10,0.61),Art.BRASS)
  art.box(self,Vector3(0,1.64,-2.99),Vector3(3.23,0.70,0.07),Art.TRIM)
- art.label(self,"WILLOW   /   LANTERN TRANSIT",Vector3(0,1.83,-2.93),0,23,Art.PAPER)
+ art.label(self,Line.NAMES[line_id].to_upper()+"   /   LANTERN TRANSIT",Vector3(0,1.83,-2.93),0,23,Art.PAPER)
  board.position=Vector3(0,1.52,-2.92);board.font_size=23;board.pixel_size=0.0038;board.modulate=Color("ffcf84");board.outline_size=0;add_child(board)
  art.box(self,Vector3(-0.54,2.12,0.53),Vector3(0.24,0.06,2.55),Art.LAMP,false,true)
  for body:StaticBody3D in find_children("*","StaticBody3D",true,false):body.collision_layer=LAYER
@@ -73,7 +106,7 @@ func fairing(art,at:Vector3,radii:Vector3,tint:Color,outward:=Vector3.ZERO) -> v
  part.mesh=shell;part.basis=Basis.from_scale(radii)*axes;part.position=at;part.material_override=art.material(tint);add_child(part)
 
 func fit_carbody(art:ShipInterior) -> void:
- var ivory:=Color("dfd5af");var green:=Color("28645d");var amber:=Color("d3914a")
+ var ivory:=Color("dfd5af");var green:=Color("28645d") if line_id==0 else Color("934e39");var amber:=Color("d3914a")
  fairing(art,Vector3(0,-0.16,0),Vector3(2.20,0.53,4.88),green,Vector3.DOWN)
  fairing(art,Vector3(0,2.37,0),Vector3(2.08,0.36,4.47),ivory,Vector3.UP)
  for end in [-1,1]:
@@ -86,7 +119,7 @@ func fit_carbody(art:ShipInterior) -> void:
   art.box(self,Vector3(x,0.28,0),Vector3(0.09,0.55,6.3),green)
   art.box(self,Vector3(x+0.051*side,0.47,0),Vector3(0.023,0.065,6.27),amber)
   art.box(self,Vector3(x,2.06,0),Vector3(0.10,0.29,6.39),ivory)
-  art.label(self,"W I L L O W     •     0 2",Vector3(x+0.063*side,2.05,0),side*PI/2,34,green)
+  art.label(self,Line.NAMES[line_id].to_upper()+"    •    "+Line.PIERS[line_id],Vector3(x+0.063*side,2.05,0),side*PI/2,34,green)
   var nacelle:=Vector3(x+0.28*side,-0.19,0.37)
   fairing(art,nacelle,Vector3(0.43,0.44,2.14),ivory)
   for end in [-1,1]:
@@ -102,16 +135,15 @@ func fit_carbody(art:ShipInterior) -> void:
  art.label(self,"GANGWAY",Vector3(-1.90,0.76,1.83),PI/2,19,green)
 
 func cabin_origin(clock:float) -> Vector3:
- var run:=Line.service(floori(clock));var f=home.flight
- var a:Vector3=f.BERTHS[f.Regions.CONTACTS[run.origin].site]
- var b:Vector3=f.BERTHS[f.Regions.CONTACTS[run.dest].site]
+ var run:=Line.service(floori(clock),line_id)
+ var offset:=Vector3(3.5 if line_id==0 else -3.5,0,0)
  var t:=clampf((clock-run.leave)/Line.CROSSING,0,1)
- return a.lerp(b,smoothstep(0,1,t))+MOORING+Vector3(22*sin(PI*t),f.GROUND_Y+45*sin(PI*t),0)
+ return gate(run.origin).lerp(gate(run.dest),smoothstep(0,1,t))+offset+Vector3(22*sin(PI*t),45*sin(PI*t),0)
 
 func tick(carry:bool) -> void:
  var world=home.flight.avionics.world
  var clock:float=world.now+world.fraction
- var riding:=Line.travelling(world.passage)
+ var riding:=Line.travelling(world.passage) and Line.route(world.passage)==line_id
  if not riding and home.flight.avionics.sector!=0:return
  if riding:
   # Remain alongside until the saved disembarkation has succeeded.
@@ -121,10 +153,10 @@ func tick(carry:bool) -> void:
  if carry and riding:home.walker.global_position+=global_position-before
  if world.now==last_second:return
  last_second=world.now
- var run:=Line.service(world.now)
- if riding:run=Line.service(int(world.passage.leg)*Line.LEG)
+ var run:=Line.service(world.now,line_id)
+ if riding:run=Line.service(int(world.passage.leg)*Line.LEG,line_id)
  var dest:String=world.R.CONTACTS[run.dest].name
- gangway.visible=Line.service(world.now).docked or (riding and world.now>=run.arrive)
+ gangway.visible=Line.service(world.now,line_id).docked or (riding and world.now>=run.arrive)
  board.text="Next  ·  "+dest
  if riding and world.now>=run.arrive:board.text="Arrived  ·  "+dest
  if not visible_in_tree_for_crew():return
@@ -133,7 +165,7 @@ func tick(carry:bool) -> void:
  for g in guests:g.hide();g.queue_free()
  guests.clear()
  for i in int(run.riders):
-  var person:=Service.member("willow-%d"%run.number,"Passenger",i)
+  var person:=Service.member("%s-%d"%[Line.NAMES[line_id],run.number],"Passenger",i)
   var actor:=Node3D.new();add_child(actor)
   Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT)
   var chair:=deck.seats[i+1]
@@ -141,7 +173,7 @@ func tick(carry:bool) -> void:
   actor.set_meta("name",["Surveyor","Dock engineer","Field botanist"][i]);guests.append(actor)
 
 func visible_in_tree_for_crew() -> bool:
- return Line.travelling(home.flight.avionics.world.passage) or (home.outside and global_position.distance_squared_to(home.walker.global_position)<900)
+ return (Line.travelling(home.flight.avionics.world.passage) and Line.route(home.flight.avionics.world.passage)==line_id) or (home.outside and global_position.distance_squared_to(home.walker.global_position)<900)
 
 func nearby_person() -> Node3D:
  var nearest:Node3D

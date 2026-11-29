@@ -75,7 +75,7 @@ func cue(hz:int,pulse:float) -> void:
 func open_shore() -> void:
  if not equipment.equip("ship-field-rod",Rod):return
  camera_pitch=walker.pitch;camera_yaw=walker.yaw
- direction=home.flight.dock_basis(home.flight.berth).inverse()*Vector3.BACK
+ direction=home.flight.global_basis*Vector3.BACK
  walker.yaw=atan2(-direction.x,-direction.z)
  walker.pitch=-0.16;walker.pivot.rotation=Vector3(walker.pitch,walker.yaw,0)
  walker.visual.rotation.y=atan2(direction.x,direction.z)
@@ -84,7 +84,7 @@ func open_shore() -> void:
  var side:=direction.cross(Vector3.UP)
  var foot:=walker.global_position
  set_view(foot-direction*1.65+side*1.15+Vector3.UP*1.65,foot+direction*2.8+side*0.4+Vector3.UP*0.90,false)
- water_y=home.flight.GROUND_Y+home.flight.coast.SEA_Y
+ water_y=foot.y+home.flight.coast.SEA_Y
  walker.stationary=true;walker.attend(null);phase=Phase.READY
  aim=0;specimen={};outcome="";pole.show();panel.show();refresh()
 
@@ -124,7 +124,7 @@ func control(event:InputEvent) -> void:
   phase=Phase.WINDUP;timer=0;outcome="";refresh()
  elif phase==Phase.WINDUP and event.is_action_released("fish_reel") and equipment.use_item():
   reach=lerpf(4.0,17.0,clampf(timer/1.1,0,1))
-  specimen=Catch.specimen(home.flight.berth,reach);phase=Phase.CAST;timer=0
+  specimen=Catch.specimen(home.visit_berth(),reach);phase=Phase.CAST;timer=0
   launch=pole.to_global(Vector3.UP*1.64);line.show();float_root.show();cue(330,0.15);refresh()
  elif phase==Phase.BITE and event.is_action_pressed("fish_hook"):
   fight.start(specimen,reach);phase=Phase.FIGHT;cue(660,0.5);refresh()
@@ -213,7 +213,7 @@ func refresh() -> void:
  gauge.visible=phase in [Phase.WINDUP,Phase.FIGHT]
  match phase:
   Phase.READY,Phase.MISSED:
-   caption.text=outcome if outcome!="" else str(Catch.WATERS[home.flight.berth])
+   caption.text=outcome if outcome!="" else str(Catch.WATERS[home.visit_berth()])
    text="Hold %s to cast · %s Leave"%[reel,back]
   Phase.WINDUP:
    caption.text="Cast distance · %d m"%roundi(lerpf(4,17,minf(timer/1.1,1)))

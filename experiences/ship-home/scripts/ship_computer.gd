@@ -256,7 +256,7 @@ func refresh() -> void:
    items.append(fuel_report(world,site))
    if site>=0 and not world.port_service(site).is_empty():items.append(service_report(world,site))
    add_passenger_runs(world,run)
-   if site in world.Line.PORTS:add_entry("Willow · public passage","Pier 02","Travel by scheduled shuttle with your own ship parked here.","willow")
+   if site in world.Line.PORTS:add_entry("Public departures","Lantern Transit","Travel by scheduled shuttle with your own ship parked here.","willow")
    add_survey_offers()
    add_freight_orders(world)
    add_delivery_log(world)
@@ -646,45 +646,57 @@ func add_public_passage(world) -> void:
  var ticket:Dictionary=world.passage
  var site:int=ship.passage_site()
  var sailing:bool=line.travelling(ticket)
- var run:Dictionary=line.service(int(ticket.leg)*line.LEG if sailing else world.now)
- latest_label.text="Willow   ·   Lantern Transit";atlas_count.text="%d local credits"%world.captain_credits
+ latest_label.text="Lantern Transit   ·   Departures";atlas_count.text="%d local credits"%world.captain_credits
  if sailing:
+  var run:Dictionary=line.service(int(ticket.leg)*line.LEG,line.route(ticket))
   var arrived:bool=world.now>=run.arrive
-  var dest:String=world.R.CONTACTS[run.dest].name
-  var own:String=world.R.CONTACTS[ticket.home].name
-  var wait:int=maxi(0,run.leave-world.now)
-  var time:String="Alongside · gangway open" if arrived else ("Departs in %d s"%wait if wait else "Arrives in %d s"%(run.arrive-world.now))
-  add_entry("Your passage · "+dest,time,"Window seat 01   ·   %d other passengers\nYour ship is at %s. %s"%[run.riders,own,"Return fare included." if ticket.phase=="outbound" else "This is your return crossing."],"ticket")
+  var time:String="Alongside · gangway open" if arrived else ("Departs in %d s"%(run.leave-world.now) if world.now<run.leave else "Arrives in %d s"%(run.arrive-world.now))
+  var stops:Array=line.itinerary(ticket);var step:int=line.progress(ticket)
+  var detail:="Aboard %s  ·  Window seat 01\n"%line.NAMES[line.route(ticket)]
+  if step+1<stops.size()-1 and step+1!=(stops.size()>>1):
+   var connection:int=line.route_at(stops,step+1)
+   detail+="Change to %s at Pier %s for %s.\n"%[line.NAMES[connection],line.PIERS[connection],world.R.CONTACTS[stops[step+2]].name]
+  detail+="Your ship is at "+str(world.R.CONTACTS[ticket.home].name)+"."
+  add_entry("Your passage · "+str(world.R.CONTACTS[run.dest].name),time,detail,"ticket")
   items.back().merge({"op":"alight","cta":"Disembark","leg":run.number,"site":site,"available":arrived})
   return
- if site not in line.PORTS:
-  add_entry("Willow","Lantern Reach","Tickets are available at Lantern Station and Lantern Biostation.","ticket");return
- var dest:String=world.R.CONTACTS[line.other(site)].name
- var wait:int=line.wait_at(site,world.now)
- var booked:=not ticket.is_empty()
- var leg:int=run.number if wait==0 else line.service(world.now+wait).number
- var service:Dictionary=line.service(leg*line.LEG)
- var available:int=line.CAPACITY-service.riders
- var detail:="%s → %s\n%d %s available · %d s crossing\n"%[world.R.CONTACTS[site].name,dest,available,"seat" if available==1 else "seats",line.CROSSING]
- var op:="buy";var cta:="Buy return ticket";var enabled:bool=world.captain_credits>=2*line.FARE
- if booked:
-  op="board" if wait==0 else "wait";cta="Board Willow" if wait==0 else "Wait for Willow"
-  detail+="Paid · seat 01 reserved. Board at Pier 02, beside the landing pad."
-  enabled=ship.at_ferry_gate()
-  if not enabled:cta="Board at Pier 02"
-  if ticket.phase=="booked" and site!=ticket.home:
-   enabled=false;cta="Ticket from "+str(world.R.CONTACTS[ticket.home].name);detail="Your unused ticket starts at "+str(world.R.CONTACTS[ticket.home].name)+". You can refund it here."
- else:
-  detail+="%d cr covers both legs. Refundable before boarding. Your ship stays at this port."%(2*line.FARE)
-  if not enabled:detail+="\nEarn local credits by carrying passengers or freight."
- add_entry("Willow to "+dest,"Boarding now" if wait==0 else "Next boarding in %d s"%wait,detail,"ticket")
- items.back().merge({"op":op,"cta":cta,"available":enabled,"leg":leg,"site":site})
- if ticket.get("phase","")=="booked":
-  add_entry("Cancel ticket","%d cr refund"%(2*line.FARE),"Release your reservation and refund both fares.","refund")
-  items.back().merge({"op":"cancel","cta":"Refund ticket","leg":leg,"site":site})
- if ticket.get("phase","")=="visiting":
+ if site not in line.PORTS:return
+ if ticket.is_empty():
+  for dest:int in line.PORTS:
+   if dest!=site:add_departure(world,site,dest,false)
+  return
+ var travel:Array=line.itinerary(ticket);var step:int=line.progress(ticket)
+ add_departure(world,travel[step],travel[step+1],true)
+ if ticket.phase=="booked":
+  add_entry("Cancel ticket","%d cr refund"%line.escrow(ticket),"Release your reservation for a full refund.","refund")
+  items.back().merge({"op":"cancel","cta":"Refund ticket","leg":-1,"site":site})
+ if ticket.phase=="visiting" and world.R.CONTACTS[site].kind=="station":
   var shift:=service_report(world,site);shift.id="shift";items.append(shift)
-  var stock:=warehouse_rows(world,site)[0];items.append(stock)
+  items.append(warehouse_rows(world,site)[0])
+
+func add_departure(world,origin:int,dest:int,booked:bool) -> void:
+ var line=world.Line
+ var stops:Array=line.path_between(origin,dest)
+ var route:int=line.route_at(stops,0)
+ var vessel:String=line.NAMES[route];var pier:String=line.PIERS[route]
+ var wait:int=line.wait_at(origin,world.now,route);var run:Dictionary=line.service(world.now+wait,route)
+ var names:=PackedStringArray()
+ for stop:int in stops:names.append(world.R.CONTACTS[stop].name)
+ var price:int=2*line.FARE*(stops.size()-1)
+ var detail:=" → ".join(names)+"\n"
+ if stops.size()>2:detail+="Change to %s at Pier %s · %d s flying\n"%[line.NAMES[line.route_at(stops,1)],line.PIERS[line.route_at(stops,1)],2*line.CROSSING]
+ detail+="%s · Pier %s · %d s per crossing\n"%[vessel,pier,line.CROSSING]
+ var op:="buy";var cta:="Buy return ticket";var enabled:bool=world.captain_credits>=price
+ if booked:
+  op="wait" if wait else "board";cta=("Wait for " if wait else "Board ")+vessel
+  enabled=ship.passage_site()==origin and ship.nearby_pier()==route
+  if not enabled:cta="Go to Pier "+pier+" · "+str(world.R.CONTACTS[origin].name)
+  detail+="Seat 01 reserved · all remaining crossings paid."
+ else:
+  detail+="%d cr round trip · fully refundable before boarding."%price
+  if not enabled:detail+="\nEarn local credits from passenger or freight work."
+ add_entry(str(world.R.CONTACTS[dest].name)+"  ·  "+("via Biostation" if stops.size()>2 else vessel),"Boarding now" if wait==0 else "Next boarding in %d s"%wait,detail,"ticket" if booked else "to-%d"%dest)
+ items.back().merge({"op":op,"cta":cta,"available":enabled,"leg":run.number,"site":ship.passage_site(),"dest":dest})
 
 func open_departures() -> void:
  open(0)
@@ -1024,8 +1036,10 @@ func activate() -> void:
   if not ship.outside:notice.text="Visit the passenger hall or Pier 02 on foot.";return
   ship.ferry_menu();return
  if page==PASSAGE:
-  var result:String=ship.passage_action(row.op,row.leg,row.site)
-  if visible:refresh();notice.text=result
+  var result:String=ship.passage_action(row.op,row.leg,row.site,row.get("dest",-1))
+  if visible:
+   if row.op in ["buy","cancel"]:index=0
+   refresh();notice.text=result
   return
  if page==PORT_MAP:
   if row.id=="journal":open(JOURNAL,0);return

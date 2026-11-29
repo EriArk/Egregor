@@ -253,11 +253,11 @@ func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,wal
 func shell_radius(radius:float) -> float:
  return radius*coast.SEA_RADIUS*1.31
 
-func update_air() -> void:
+func update_air(observer:=location) -> void:
  var nearest := INF
  for i in air_zones.size():
   var zone:=air_zones[i]
-  var offset := location-Vector3(zone.x,zone.y,zone.z)
+  var offset := observer-Vector3(zone.x,zone.y,zone.z)
   offset.y/=coast.CLOUD_HEIGHT
   var distance:=offset.length()/shell_radius(zone.w)
   nearest=minf(nearest,distance)

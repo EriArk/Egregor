@@ -194,7 +194,7 @@ func record(key:String,region:int=-1) -> void:
  stock.last_scan=identity
  if identity==home.hare.SKU:stock.hare_note="seen"
  else:
-  var contact:int=home.flight.Regions.BERTH_CONTACT[home.flight.berth]
+  var contact:int=home.flight.Regions.BERTH_CONTACT[home.visit_berth()]
   stock.field_scans[identity]=region if region>=0 else home.flight.Regions.CONTACTS[contact].sector
  if not stock.save(home.rows):
   stock.last_scan=previous

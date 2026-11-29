@@ -865,7 +865,8 @@ func restore(v:Dictionary) -> void:
  for hold:Dictionary in fare_offers.values():
   hold.dest=int(hold.dest);hold.fare=int(hold.fare)
  passage=v.get("passage",{}).duplicate()
- if not passage.is_empty():passage.home=int(passage.home);passage.leg=int(passage.leg)
+ for key in ["home","leg","dest","step"]:
+  if passage.has(key):passage[key]=int(passage[key])
  captain_credits=int(v.captain_credits)
  freight_receipts=v.get("freight_receipts",[]).duplicate(true)
  for receipt:Dictionary in freight_receipts:
