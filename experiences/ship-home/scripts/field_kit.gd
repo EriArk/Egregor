@@ -9,6 +9,7 @@ const NAMES=["Hands","Scanner","Rod","Pulse"]
 const ICONS=[preload("res://assets/field-kit/hands.svg"),preload("res://assets/field-kit/scanner.svg"),preload("res://assets/field-kit/rod.svg"),preload("res://assets/field-kit/pulse.svg")]
 const IDS=["","ship-field-scanner","ship-field-rod","ship-field-pulse"]
 const SCAN_SECONDS=1.65
+const TRACK_SECONDS=0.55
 const RANGE=6.0
 var home
 var slot:=0
@@ -131,7 +132,7 @@ func fire_pulse() -> void:
  home.art.beam(burst,muzzle,endpoint,0.018,Color("#ffc573"),true)
  var tween:=burst.create_tween();tween.tween_interval(0.085);tween.tween_callback(burst.queue_free)
  if home.hare.is_visible_in_tree() and home.hare.animal.visible and home.walker.global_position.distance_to(home.hare.animal.global_position)<7:
-  home.hare.startled=2.8
+  home.hare.spook()
 
 func obstruction(origin:Vector3,end:Vector3) -> Dictionary:
  var walker:ShipWalker=home.walker
@@ -148,7 +149,7 @@ func aim(key:String,at:Vector3,owner:Node3D) -> String:
 
 func scan_target() -> String:
  var hare=home.hare
- if hare.is_visible_in_tree() and hare.animal.visible and hare.startled<=0:
+ if hare.is_visible_in_tree() and hare.animal.visible:
   var result:=aim(hare.SKU,hare.target(),hare)
   if result!="":return result
  var garden=home.garden
@@ -156,14 +157,29 @@ func scan_target() -> String:
   var result:=aim(garden.PLANTS[garden.plant],garden.global_position+Vector3.UP*0.55,garden)
   if result!="":return result
  var mine=home.mine
- if mine.is_visible_in_tree():return aim(mine.ORES[mine.index],mine.global_position+Vector3.UP*0.6,mine)
- return ""
+ if mine.is_visible_in_tree():
+  var result:=aim(mine.ORES[mine.index],mine.global_position+Vector3.UP*0.6,mine)
+  if result!="":return result
+ if not hare.is_visible_in_tree() or not hare.trail.visible:return ""
+ var best:=""
+ var closest:=INF
+ var camera:Camera3D=home.walker.camera
+ for mark in hare.tracks.values():
+  var at:Vector3=mark.global_position+Vector3.UP*0.05
+  if home.walker.global_position.distance_squared_to(at)>RANGE*RANGE or camera.is_position_behind(at):continue
+  var offset:=camera.unproject_position(at).distance_squared_to(size/2)
+  if offset<=closest and aim(mark.key,at,hare)!="":
+   closest=offset;best=mark.key
+ return best
 
 func known(key:String) -> bool:
+ if home.hare.tracks.has(key):return home.hare.tracks[key].identified
  if key==home.hare.SKU:return home.store.hare_note!=""
  return home.store.field_scans.has(key)
 
 func record(key:String) -> void:
+ if home.hare.tracks.has(key):
+  home.hare.tracks[key].identified=true;return
  var stock:ShipLayoutStore=home.store
  if key==home.hare.SKU:stock.hare_note="seen"
  else:
@@ -184,24 +200,30 @@ func tick(delta:float) -> void:
  previous.text="◀" if home.prompts.gamepad else "Q";following.text="▶" if home.prompts.gamepad else "E"
  home.walker.camera.fov=lerpf(home.walker.camera.fov,49.0 if home.walker.field_aiming else 68.0,1-exp(-14.0*delta))
  var key:=scan_target() if slot==1 else ""
+ var is_track:bool=home.hare.tracks.has(key)
+ var duration:=TRACK_SECONDS if is_track else SCAN_SECONDS
  if key!=locked:locked=key;progress=0
  if held and key!="" and not known(key):
   progress+=delta
-  if progress>=SCAN_SECONDS:
+  if progress>=duration:
    record(key);progress=0;held=false
  else:progress=0
  var use:String=home.prompts.glyph("field_use")
  match slot:
   1:
-   if key=="":readout.text="Aim at a specimen"
+   if key=="":readout.text="Aim at a specimen or tracks"
+   elif is_track:
+    if known(key):readout.text=home.hare.track_reading(home.hare.tracks[key],home.walker.camera)
+    elif held:readout.text="Reading tracks   %d%%"%roundi(100*progress/duration)
+    else:readout.text="Tracks   ·   Hold "+use
    elif known(key):readout.text=key.capitalize()+" · Recorded"
-   elif held:readout.text="Scanning   %d%%"%roundi(100*progress/SCAN_SECONDS)
+   elif held:readout.text="Scanning   %d%%"%roundi(100*progress/duration)
    else:readout.text="Unidentified   ·   Hold "+use
   2:readout.text=use+"   Fish" if home._station()=="fish" else ""
   3:readout.text=use+"   Fire" if home.walker.field_aiming else home.prompts.glyph("field_aim")+"   Aim     "+use+"   Fire"
   _:readout.text=""
  var next_reticle:=slot in [1,3]
- var percent:=roundi(100*progress/SCAN_SECONDS)
+ var percent:=roundi(100*progress/duration)
  if next_reticle!=reticle or percent!=display_progress:
   reticle=next_reticle;display_progress=percent;queue_redraw()
 

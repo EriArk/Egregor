@@ -1,38 +1,70 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
-## A short walking trail on the level ground beside the orchard landing pad.
+## A grazing reedhare leaves time-stamped spoor as it crosses the meadow.
 const SKU="reedhare"
 const HIDE="Reedhare hide"
 const SITE=1
 const Region=preload("res://scripts/egregore_regions.gd")
-const TRAIL=[Vector3(-6,0,9),Vector3(-8,0,12),Vector3(-6,0,15)]
-const NEST=Vector3(-5,0,18)
+const FEED=[Vector3(-5,0,18),Vector3(2,0,22),Vector3(-4,0,27)]
+const COVER=[Vector3(-8,0,21),Vector3(4,0,27)]
+const TRAILHEAD=Vector3(-6,0,9)
+const TRACK_SPACING=1.7
+const MAX_TRACKS=18
+const TRACK_LIFE=105.0
+enum State { GRAZE, FORAGE, FLEE, SHELTER }
+
+class Track extends Node3D:
+ var key:=""
+ var stamp:=0.0
+ var heading:=Vector3.ZERO
+ var identified:=false
+
 var home:Node
 var animal:=Node3D.new()
 var head:=Node3D.new()
 var trail:=Node3D.new()
-var prints:Array[Node3D]=[]
-var step:=0
+var prints:Array[Track]=[]
+var tracks:Dictionary[String,Track]={}
+var cover_nodes:Array[Node3D]=[]
+var near_track:Track
+var sequence:=0
 var elapsed:=0.0
-var startled:=0.0
-var nest:=NEST
-var align_ground:=true
 var day:=-1
 var next_day_check:=0
+var align_ground:=true
+var state:=State.GRAZE
+var feed_index:=0
+var resting:=0.0
+var foot:=Vector3.ZERO
+var goal:=Vector3.ZERO
+var last_print:=Vector3.ZERO
 
 static func region_name() -> String:
  return Region.NAMES[Region.CONTACTS[Region.BERTH_CONTACT[SITE]].sector]
 
 func configure(scene:Node) -> void:
  home=scene;add_child(trail);add_child(animal)
- var sand:=Color("#bd9674")
- for point:Vector3 in TRAIL:
-  var mark:=Node3D.new();trail.add_child(mark);mark.position=point;prints.append(mark)
-  for i in 3:
-   for side in [-1,1]:
-    var paw:=Vector3(side*0.10-i*0.20,0.035,i*0.34+side*0.07)
-    home.garden.oval(mark,paw,Vector3(0.12,0.045,0.22),sand.darkened(0.52))
-  home.art.batch_static(mark)
+ var mark:=Track.new();trail.add_child(mark)
+ var soil:=Color("#684d39")
+ for side in [-1,1]:
+  var paw:=Vector3(side*0.12,0.023,side*0.05)
+  home.garden.oval(mark,paw,Vector3(0.11,0.032,0.21),soil)
+  home.garden.oval(mark,paw+Vector3(0,0,0.15),Vector3(0.07,0.026,0.07),soil)
+ home.art.batch_static(mark)
+ mark.hide();prints.append(mark)
+ for i in range(1,MAX_TRACKS):
+  var copy:=Track.new();trail.add_child(copy)
+  for part in mark.get_children():copy.add_child(part.duplicate())
+  copy.hide();prints.append(copy)
+ for point:Vector3 in COVER:
+  var reeds:=Node3D.new();add_child(reeds);reeds.position=point;cover_nodes.append(reeds)
+  for i in 12:
+   var angle:=i*2.4
+   var base:=Vector3(cos(angle),0,sin(angle))*(0.55+0.12*cos(i))
+   var stem:Node3D=home.garden.oval(reeds,base+Vector3.UP*0.28,Vector3(0.08,0.65+0.1*sin(i),0.07),Color("#7e9564"))
+   stem.rotation.z=0.22*sin(angle)
+   home.garden.oval(reeds,base+Vector3(-0.07*sin(angle),0.59,0),Vector3(0.07,0.18,0.07),Color("#ad8659"))
+  home.art.batch_static(reeds)
  var body:=Node3D.new();animal.add_child(body)
  var fur:=Color("#bf8961")
  home.garden.oval(body,Vector3(0,0.32,0),Vector3(0.51,0.51,0.83),fur)
@@ -57,17 +89,48 @@ func set_site(site:int) -> void:
  reset_trail()
 
 func reset_trail() -> void:
- day=home.garden.today();step=0;startled=0.0
- var available:=int(home.store.hunts.get(SKU,{}).get("last",-1))!=day
+ day=home.garden.today();elapsed=0;state=State.GRAZE;resting=18.0
+ feed_index=posmod(day,FEED.size());foot=FEED[feed_index];goal=foot
+ tracks.clear();near_track=null
+ for mark in prints:mark.hide()
  align_ground=true
- trail.visible=available;animal.visible=false;animal.position=nest
- for mark in prints:mark.visible=available
+ trail.visible=int(home.store.hunts.get(SKU,{}).get("last",-1))!=day
+ animal.visible=trail.visible
+
+func ground(point:Vector3) -> Dictionary:
+ var at:=to_global(point)
+ var query:=PhysicsRayQueryParameters3D.create(at+Vector3.UP*6,at+Vector3.DOWN*9,home.flight.WALK_LAYER)
+ return get_world_3d().direct_space_state.intersect_ray(query)
 
 func ground_at(point:Vector3) -> Vector3:
- var at:=to_global(point)
- var query:=PhysicsRayQueryParameters3D.create(at+Vector3.UP*5,at+Vector3.DOWN*8,home.flight.WALK_LAYER)
- var hit:=get_world_3d().direct_space_state.intersect_ray(query)
+ var hit:=ground(point)
  return to_local(hit.position) if not hit.is_empty() else point
+
+func leave_track(point:Vector3,direction:Vector3,stamp:float) -> void:
+ var mark:=prints[sequence%prints.size()]
+ tracks.erase(mark.key);sequence+=1;mark.key="track-%d"%sequence
+ var hit:=ground(point)
+ var normal:Vector3=hit.get("normal",Vector3.UP)
+ mark.position=to_local(hit.position) if not hit.is_empty() else point
+ mark.heading=direction.normalized()
+ mark.basis=Basis.looking_at(-mark.heading.slide(normal).normalized(),normal)
+ mark.stamp=stamp;mark.identified=false;tracks[mark.key]=mark;mark.show()
+ last_print=point
+
+func begin_move(destination:Vector3,mode:State) -> void:
+ goal=destination;state=mode
+ leave_track(foot,foot.direction_to(goal),elapsed)
+
+func spook() -> void:
+ if not is_visible_in_tree() or not animal.visible or state==State.FLEE:return
+ var refuge:Vector3=COVER[0]
+ var player:=to_local(home.walker.global_position)
+ # Pick cover away from the disturbance and don't circle back to the same clump.
+ for point:Vector3 in COVER:
+  if point.distance_to(foot)>1 and (refuge.distance_to(foot)<=1 or point.distance_squared_to(player)>refuge.distance_squared_to(player)):
+   refuge=point
+ begin_move(refuge,State.FLEE)
+ home.notify("Spooked! Look for fresh tracks in the reeds.")
 
 func tick(delta:float) -> void:
  if not visible:return
@@ -75,39 +138,68 @@ func tick(delta:float) -> void:
   next_day_check=Time.get_ticks_msec()+1000
   if day!=home.garden.today():reset_trail()
  if align_ground:
-  for i in prints.size():prints[i].position=ground_at(TRAIL[i])
-  nest=ground_at(NEST);animal.position=nest;align_ground=false
+  align_ground=false
+  for i in COVER.size():cover_nodes[i].position=ground_at(COVER[i])
+  animal.position=ground_at(foot)
+  if animal.visible:
+   var direction:=TRAILHEAD.direction_to(foot)
+   for i in ceili(TRAILHEAD.distance_to(foot)/TRACK_SPACING):
+    leave_track(TRAILHEAD+direction*i*TRACK_SPACING,direction,-(TRAILHEAD.distance_to(foot)-i*TRACK_SPACING)/0.8)
  if not animal.visible:return
  elapsed+=delta
- var speed:Vector3=home.walker.velocity
+ while not tracks.is_empty():
+  var oldest:Track=prints[(sequence-tracks.size())%prints.size()]
+  if track_age(oldest)<TRACK_LIFE:break
+  oldest.hide();tracks.erase(oldest.key)
  var distance:=animal.global_position.distance_to(home.walker.global_position)
- if startled<=0 and distance<5.2 and Vector2(speed.x,speed.z).length()>2.15:
-  startled=2.8;home.notify("Spooked! Wait quietly for the reedhare.")
- if startled>0:
-  startled=maxf(0,startled-delta)
-  if startled==0 and home.message.begins_with("Spooked!"):home.message_time=0
-  animal.position=ground_at(NEST+Vector3(-2,0,2)*sin(PI*startled/2.8))+Vector3.UP*absf(sin(startled*12))*0.18
-  animal.rotation.y=2.36 if startled>1.4 else -0.78
- else:
-  animal.position=nest;animal.rotation.y=-0.65
-  head.rotation.x=0.23+0.22*sin(elapsed*2) if distance>3.0 else -0.20
+ var speed:Vector3=home.walker.velocity
+ if distance<4.5 and Vector2(speed.x,speed.z).length()>2.15:spook()
+ if state in [State.GRAZE,State.SHELTER]:
+  resting-=delta
+  head.rotation.x=-0.20 if distance<=3 else 0.24+0.22*sin(elapsed*2.0)
+  if resting>0:return
+  feed_index=(feed_index+1)%FEED.size()
+  begin_move(FEED[feed_index],State.FORAGE)
+ var fleeing:=state==State.FLEE
+ var heading:=foot.direction_to(goal)
+ foot=foot.move_toward(goal,delta*(4.3 if fleeing else 0.78))
+ animal.position=ground_at(foot)+Vector3.UP*absf(sin(elapsed*(17 if fleeing else 6)))*(0.15 if fleeing else 0.055)
+ animal.rotation.y=atan2(-heading.x,-heading.z);head.rotation.x=-0.14
+ if foot.distance_to(last_print)>=TRACK_SPACING:leave_track(foot,heading,elapsed)
+ if foot.is_equal_approx(goal):
+  state=State.SHELTER if fleeing else State.GRAZE
+  resting=12.0 if fleeing else 20.0
+  animal.position=ground_at(foot)
+
+func track_age(mark:Track) -> float:return elapsed-mark.stamp
+
+func track_reading(mark:Track,camera:Camera3D) -> String:
+ var age:=track_age(mark)
+ var freshness:="Fresh" if age<16 else ("Recent" if age<48 else "Old")
+ var bearing:=Vector2(mark.heading.dot(camera.global_basis.x),-mark.heading.dot(camera.global_basis.z.slide(Vector3.UP).normalized()))
+ var sector:=posmod(roundi(atan2(bearing.x,bearing.y)/(PI/4)),8)
+ return "Reedhare · %s · %s"%[freshness,["↑ Ahead","↗ Ahead right","→ Right","↘ Back right","↓ Behind","↙ Back left","← Left","↖ Ahead left"][sector]]
 
 func prompt() -> String:
- if not visible or not trail.visible or startled>0:return ""
- if home.walker.global_position.distance_to(target())>2.2:return ""
- if step<TRAIL.size():return "hare_tracks"
- return "hare_catch" if home.store.hare_note!="" else "hare_observe"
+ near_track=null
+ if not visible or not animal.visible:return ""
+ var player:Vector3=home.walker.global_position
+ if state!=State.FLEE and player.distance_to(target())<2.2:
+  if home.store.hare_note!="":return "hare_catch"
+  if home.kit.slot!=1:return "hare_observe"
+ if home.kit.slot==1:return ""
+ var closest:=1.45*1.45
+ for mark:Track in tracks.values():
+  var distance:=mark.global_position.distance_squared_to(player)
+  if distance<closest and track_age(mark)<TRACK_LIFE:
+   closest=distance;near_track=mark
+ return "hare_tracks" if near_track!=null else ""
 
-func target() -> Vector3:
- return prints[step].global_position if step<prints.size() else animal.global_position+Vector3.UP*0.32
+func target() -> Vector3:return animal.global_position+Vector3.UP*0.32
 
 func interact() -> void:
  match prompt():
-  "hare_tracks":
-   prints[step].hide();step+=1
-   animal.visible=step==prints.size()
-   home.notify("A reedhare. Approach slowly." if animal.visible else "Fresh tracks lead farther into the grass.")
-  "hare_observe":home.kit.select_slot(1)
+  "hare_tracks","hare_observe":home.kit.select_slot(1)
   "hare_catch":
    var problem:String=home.keep_sample(SKU,day)
    if problem!="":home.notify(problem);return

@@ -36,24 +36,53 @@ func run() -> void:
  check(walker.position.y>start_height+0.08 and not home.paused,"South jumps in the field")
  await frames(45)
  physical_button(JOY_BUTTON_B,true);await frames(4)
- check(walker.motor.crouched and hare.step==0,"East crouches without interacting")
+ check(walker.motor.crouched and home.kit.slot==0,"East crouches without interacting")
  physical_button(JOY_BUTTON_B,false);await frames(6)
- for i in hare.TRAIL.size():
-  var destination:Vector3=hare.target()
-  var direction:Vector3=destination-walker.global_position
-  walker.yaw=atan2(-direction.x,-direction.z)
-  Input.action_press("walk_forward")
-  for frame in 200:
-   if walker.global_position.distance_to(destination)<1.1:break
-   await physics_frame
-  Input.action_release("walk_forward")
-  for frame in 8:await physics_frame
-  check(walker.is_on_floor() and home._station()=="hare_tracks","reachable track "+str(i))
-  press()
- check(hare.animal.visible,"Trail reveals animal")
+ var first=hare.tracks.values()[0]
+ var destination:Vector3=first.global_position
+ var direction:Vector3=destination-walker.global_position
+ walker.yaw=atan2(-direction.x,-direction.z)
+ Input.action_press("walk_forward")
+ for frame in 160:
+  if walker.global_position.distance_to(destination)<1.05:break
+  await physics_frame
+ Input.action_release("walk_forward");await frames(8)
+ check(walker.is_on_floor() and home._station()=="hare_tracks","Reach paired prints on foot")
+ press()
+ check(home.kit.slot==1,"Interact at prints equips scanner")
+ walker.global_position=destination+Vector3(0,0.4,-3.4)
+ await frames(32);face(walker,destination+Vector3.UP*0.05);await frames(8)
+ check(home.kit.locked==first.key,"Aim at paired prints")
+ trigger(1);await frames(38);trigger(0)
+ check(first.identified and "Reedhare" in home.kit.readout.text,"Quick scan identifies species")
+ check(home.store.hare_note=="" and home.store.field_scans.is_empty() and home.store.hunts.is_empty(),"Tracks give clues only")
+ var clue_key:String=first.key
+ var stamp:float=first.stamp
+ first.stamp=hare.elapsed-55
+ check("Old" in hare.track_reading(first,walker.camera),"Scanner distinguishes old prints")
+ first.stamp=stamp
+ var start:Vector3=hare.foot
+ hare.resting=0
+ for i in 12:hare.tick(0.1)
+ check(hare.state==hare.State.FORAGE and start.distance_to(hare.foot)>0.5,"Grazer moves between feeding sites")
+ for i in 200:
+  if hare.state==hare.State.GRAZE:break
+  hare.tick(0.1)
+ check(hare.state==hare.State.GRAZE and start.distance_to(hare.foot)>4,"Arrives at next feeding site")
+ var flee_start:Vector3=hare.foot
  walker.global_position=hare.target();walker.velocity=Vector3.RIGHT*3
- hare.tick(0.1);check(hare.prompt()=="","Moving quickly startles animal")
- walker.velocity=Vector3.ZERO;hare.tick(3.0);walker.global_position=hare.target()
+ hare.tick(0.1)
+ check(hare.state==hare.State.FLEE,"Fast approach startles animal")
+ walker.velocity=Vector3.ZERO
+ for i in 100:
+  if hare.state==hare.State.SHELTER:break
+  hare.tick(0.1)
+ check(hare.state==hare.State.SHELTER and hare.foot in hare.COVER,"Flees to reed cover")
+ var fresh=hare.tracks.values().back()
+ var reading:String=hare.track_reading(fresh,walker.camera)
+ check("Fresh" in reading and fresh.heading.dot((hare.goal-flee_start).normalized())>0.6,"Fresh trail leads into shelter")
+ walker.global_position=hare.target()
+ home.kit.select_slot(0)
  check(home._station()=="hare_observe","Quiet approach")
  press();check(walker.equipment.definition==home.kit.Scanner and home.store.hare_note=="","Equip scanner · no instant record")
  check(walker.equipment._attachment!=null and walker.equipment._attachment.get_child_count()==1,"Scanner model attached to hand")
@@ -77,12 +106,16 @@ func run() -> void:
  press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Scanner,"North button returns to scanner")
  press(JOY_BUTTON_DPAD_RIGHT);check(walker.equipment.definition==home.kit.Rod,"Rod replaces scanner")
  press(JOY_BUTTON_DPAD_RIGHT);check(walker.equipment.definition==home.kit.Pulse,"Weapon replaces rod")
- trigger(1);await frames(3);trigger(0);check(hare.startled>0,"Pulse startles nearby wildlife")
+ trigger(1);await frames(3);trigger(0);check(hare.state==hare.State.FLEE,"Pulse startles nearby wildlife")
  press(JOY_BUTTON_DPAD_RIGHT);check(walker.equipment.definition==null,"Stow weapon")
- await frames(180);walker.global_position=hare.target()
+ for i in 350:
+  if hare.state==hare.State.SHELTER:break
+  await physics_frame
+ walker.global_position=hare.target()
 
  press()
  var today:int=home.garden.today()
+ check(not hare.tracks.has(clue_key),"Harvest clears the local trail")
  check(home.store.hunts.get("reedhare",{}).get("days",[])==[today],"Durable pending meat and hide")
  home.store.load_home("tracker");hare.set_site(1)
  check(hare.prompt()=="" and not hare.trail.visible,"Daily limit after reload")
@@ -111,5 +144,5 @@ func run() -> void:
  check(home.store.field_scans.size()==2 and home.store.hare_note=="filed","Atlas scans survive reload")
  home._load_profile("another-tracker")
  check(home.store.field_scans.is_empty() and home.store.hare_note=="" and walker.equipment.definition==null,"Changing profile clears personal scans and gear")
- print("PASS: quick slots, scan interruptions, species, minerals, plants, harvest and journal" if errors.is_empty() else str(errors))
+ print("PASS: grazing, escape, track analysis, quick slots, scan interruptions, species, minerals, plants, harvest and journal" if errors.is_empty() else str(errors))
  quit(0 if errors.is_empty() else 1)

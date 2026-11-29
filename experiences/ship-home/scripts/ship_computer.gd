@@ -193,7 +193,7 @@ func refresh() -> void:
     add_entry(ship.Catch.SPECIES[species][0],"%d cm   ·   %s"%[ship.Catch.length_cm(record),ship.Catch.WATERS[int(record.site)]],ship.survey.NOTES[species],species)
     items.back()["site"]=int(record.site)
    var report:String=ship.store.hare_note
-   var description:="Dr. Neri is looking for reedhare sightings in Lantern Reach. Follow paired tracks and hold the field scanner on one quietly."
+   var description:="Dr. Neri is looking for reedhare sightings in Lantern Reach. Scan paired tracks for a bearing, then hold the scanner on the live animal to record the sighting."
    if report=="seen":description="Observed while grazing. Bring your field note to Dr. Neri on Lantern Biostation."
    elif report=="filed":description="Dr. Neri filed your sighting. The reedhare lowers its ears to feed and raises them at approaching footsteps."
    add_entry("Reedhare",ship.hare.region_name()+"   ·   "+({"seen":"Observed","filed":"Report filed"}.get(report,"Field request")),description,"hare-note")
