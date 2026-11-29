@@ -155,7 +155,7 @@ func deck_manifest(world) -> void:
  var cargo:="Ready for a freight consignment."
  if key!="":
   var job:Dictionary=world.jobs[key]
-  cargo="%s   × %d\nDeliver to %s."%[str(world.GOODS[job.good]).capitalize(),world.LOT,ship.flight.avionics.CATALOG[job.dest].name]
+  cargo="%s   × %d\nDeliver to %s."%[str(world.GOODS[job.good]).capitalize(),job.units,ship.flight.avionics.CATALOG[job.dest].name]
  add_entry("Freight pallet","Vacant" if key=="" else "Secured",cargo,"freight-pallet")
  add_entry("Vehicle hangar","2 occupied   ·   1 spare","Surface buggy   ·   Secured\nMini-fighter   ·   Secured\nSecond fighter cradle   ·   Vacant","hangar")
 
@@ -226,6 +226,8 @@ func refresh() -> void:
     add_entry("Captain’s log · The Lark",world.Rescue.LABEL[world.rescue_story],world.Rescue.JOURNAL[world.rescue_story],"lark")
    if world.cat_story!="silent":
     add_entry("Captain’s log · Black Cat",world.Cat.LABEL[world.cat_story],world.Cat.JOURNAL[world.cat_story],"black-cat")
+   var site:=freight_port()
+   if site>=0 and world.is_yard(site):items.append(yard_report(world,site))
    add_passenger_runs(world)
    add_survey_offers()
    add_freight_orders(world)
@@ -299,6 +301,26 @@ var receipts_expanded:=false
 const FREIGHT_ACTIONS:={"reserve":"Reserve consignment","load":"Load freight","deliver":"Unload freight",
  "release":"Release reservation","pickup-route":"Track pickup","delivery-route":"Track destination"}
 
+var yard_second:=-1
+func yard_report(world,site:int) -> Dictionary:
+ yard_second=world.now
+ var port:Dictionary=world.ports[str(site)]
+ var yard=world.Yard
+ var state:="Waiting for supplies"
+ if port.batch_due>0:state="Fabricating · %d s left"%(port.batch_due-world.now)
+ elif not yard.has_space(port.stock,world.MAX_STOCK):state="Output storage full"
+ elif yard.ready(port.stock):state="Ready for the next shift"
+ var lines:=PackedStringArray()
+ var incoming:Dictionary=world.jobs.get(str(site),{})
+ for good:int in yard.INPUTS:
+  var line:="%s: %d on hand · %d per batch"%[world.GOODS[good].capitalize(),port.stock[good],yard.INPUTS[good]]
+  if incoming.get("good",-1)==good:
+   line+=" · %d %s"%[incoming.units,"in transit" if incoming.phase=="aboard" else "awaiting pickup"]
+  lines.append(line)
+ lines.append("Components: %d stored · %d reserved"%[port.stock[yard.COMPONENTS],world.reserved_exports(site,yard.COMPONENTS)])
+ lines.append("%d components per batch · %d batches completed"%[yard.OUTPUT,port.batches])
+ return {"name":"Shipyard production","measure":state,"body":"\n".join(lines),"id":"yard-production"}
+
 func add_freight_orders(world) -> void:
  var port:=freight_port()
  var mine:String=world.cargo_contract()
@@ -320,7 +342,7 @@ func add_freight_orders(world) -> void:
    var route:String=world.R.CONTACTS[job.source].name+" → "+world.R.CONTACTS[job.dest].name
    var id:String=world.Board.freight_id(job)
    var cargo:String=world.GOODS[job.good]
-   add_entry(status+" · "+cargo,route,"%d units requested by %s. Collect the assigned lot at %s."%[world.LOT,world.R.CONTACTS[job.dest].name,world.R.CONTACTS[job.source].name],"freight-"+key)
+   add_entry(status+" · "+cargo,route,"%d units requested by %s. Collect the assigned lot at %s."%[job.units,world.R.CONTACTS[job.dest].name,world.R.CONTACTS[job.source].name],"freight-"+key)
    items.back().merge({"key":key,"lot":id,"operation":action_id})
    if job.phase=="claimed":
     add_entry("Release reservation",route,"Return the uncollected consignment to dispatch.","release-"+key)
@@ -338,8 +360,15 @@ func add_delivery_log(world) -> void:
 
 var departure_minute:=-1
 
-func update_departure_board() -> void:
- if page!=0 or items.is_empty() or not items[index].id.begins_with("passenger-"):return
+func update_dispatch() -> void:
+ if page!=0 or items.is_empty():return
+ var world=ship.flight.avionics.world
+ if items[index].id=="yard-production" and yard_second!=world.now:
+  var site:=freight_port()
+  if site<0 or not world.is_yard(site):refresh();return
+  items[index]=yard_report(world,site)
+  figures.text=items[index].measure;description.text=items[index].body
+ if not items[index].id.begins_with("passenger-"):return
  var minute:=floori(ship.flight.avionics.world.now/60.0)
  if minute!=departure_minute:refresh()
 

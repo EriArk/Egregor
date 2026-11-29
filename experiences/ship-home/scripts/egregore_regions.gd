@@ -16,9 +16,9 @@ const ISLAND_OFFSET:=Vector3(30,-5.352,-48)
 const FLIGHT_RADIUS:=39000.0
 const CRUISE_SPEED:=155.0
 const AUTHORED_CONTACTS:=[
- {"name":"Lantern Station","kind":"station","site":0,"sector":0,"p":Vector3.ZERO},
+ {"name":"Lantern Station","kind":"station","shipyard":true,"site":0,"sector":0,"p":Vector3.ZERO},
  {"name":"Echo Orchard","kind":"island","site":1,"sector":0,"p":Vector3(0,0,-600)},
- {"name":"Prism Anchorage","kind":"station","site":2,"sector":1,"p":Vector3.ZERO},
+ {"name":"Prism Anchorage","kind":"station","shipyard":true,"site":2,"sector":1,"p":Vector3.ZERO},
  {"name":"Amber Courier","role":"Courier","kind":"ship","sector":0,"p":Vector3(0,25,-130),"orbit":Vector2(76,40)},
  {"name":"Veil signal","kind":"signal","sector":0,"p":Vector3(-120,48,-380)},
  {"name":"Prism Warden","role":"Patrol","kind":"hostile","sector":1,"p":Vector3(78,22,300),"orbit":Vector2(55,45)},
@@ -27,7 +27,7 @@ const AUTHORED_CONTACTS:=[
  {"name":"Table Isle","kind":"island","site":3,"sector":0,"p":Vector3(-24000,68,-13000)},
  {"name":"Crown Isle","kind":"island","site":12,"sector":0,"p":Vector3(11000,90,-23000)},
  {"name":"Twin Spurs","kind":"island","site":13,"sector":0,"p":Vector3(23000,122,13000)},
- {"name":"Cinder Anchorage","kind":"station","site":4,"sector":2,"p":Vector3.ZERO},
+ {"name":"Cinder Anchorage","kind":"station","shipyard":true,"site":4,"sector":2,"p":Vector3.ZERO},
  {"name":"Cinder Garden","kind":"island","site":5,"sector":2,"p":Vector3(0,0,-1600)},
  {"name":"Ember Isle","kind":"island","site":14,"sector":2,"p":Vector3(-22000,180,12000)},
  {"name":"Glass Atoll","kind":"island","site":15,"sector":1,"p":Vector3(23000,120,-11500)},

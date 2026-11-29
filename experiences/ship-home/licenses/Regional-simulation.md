@@ -18,3 +18,7 @@ Passenger departures adapt Pioneer's Taxi group booking, cabin capacity check, d
 ## Dispatch contracts
 
 contract_board.gd ports the guarded accept, owner-checked pre-pickup release, pickup and delivery transitions of The Space Project (MIT, copyright 2026 Kalcode). Both regional haulers and the captain call these transitions on the same freight record. OctoFox additionally requires physical custody and the correct berth to deliver. Its IDs, bounded captain's receipts and ship-computer controls are local implementations. [Pinned ContractBoard source](https://github.com/Kalcode/spaceprojectsim/blob/967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d/crates/sim_core/src/economy/contracts.rs#L827-L913) · [MIT notice](The-Space-Project-MIT.txt)
+
+## Station production
+
+yard_production.gd adapts the all-input availability check and batch consumption from The Space Project (MIT, copyright 2026 Kalcode). Ship Home checks output capacity before consuming inputs, reserves that capacity during the regional timer and delivers finished components to the existing export stock. The recipe, shift timing and replenishment quantities are Ship Home simulation parameters. [Pinned module_production.rs](https://github.com/Kalcode/spaceprojectsim/blob/967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d/crates/sim_core/src/economy/module_production.rs#L129-L152) · [MIT notice](The-Space-Project-MIT.txt)

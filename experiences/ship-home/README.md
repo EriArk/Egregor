@@ -411,4 +411,10 @@ The owner-approved direction is a complete, autonomous living-world system, not 
 
 ### Local freight reservations
 
-Dock at the requesting port and use **Reserve consignment** on its ship-computer freight entry. Track the pickup, or release the reservation before loading. At the origin, **Load freight** transfers the four units to the physical pallet. The captain can also load an open consignment directly there. At the receiving berth, **Unload freight** completes the transfer. The **Delivery log** keeps the last 24 freight and passenger receipts for this captain. Taking freight does not occupy passenger seats.
+Dock at the requesting port and use **Reserve consignment** on its ship-computer freight entry. Track the pickup, or release the reservation before loading. At the origin, **Load freight** transfers the listed quantity (up to four units) to the physical pallet. The captain can also load an open consignment directly there. At the receiving berth, **Unload freight** completes the transfer. The **Delivery log** keeps the last 24 freight and passenger receipts for this captain. Taking freight does not occupy passenger seats.
+
+### Shipyard production
+
+At Lantern Station, Prism Anchorage or Cinder Anchorage, open **Ship computer → Shipyard production**. The report shows each input on hand, freight awaiting pickup or in transit, output reserved for export, and the time left in the current batch. The yard uses two provisions for the shift and two units of samples as feedstock to produce four regional components. Work starts on a 30-second shift boundary when both inputs and output space are available. The active batch completes 60 simulation seconds later, including in an unobserved region. Components enter the same warehouse from which carriers load consignments.
+
+Each yard orders toward a five-batch input buffer while it has room or outbound demand. The commercial dock handles one incoming consignment at a time. Orders respect the outstanding shortage, the supplier’s unreserved stock and the pallet limit. Old cargo keeps its original four-unit quantity. Production uses the regional simulation clock and the captain’s saved world.

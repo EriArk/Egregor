@@ -658,7 +658,7 @@ func _process(delta:float) -> void:
  if survey.visible:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if computer.visible:
-  computer.update_departure_board()
+  computer.update_dispatch()
   prompts.clear_world();prompts.actions(computer.action_hints());status.hide();dot.hide();return
  if fabricator.visible:
   prompts.clear_world();prompts.actions(fabricator.action_hints());status.hide();dot.hide();return

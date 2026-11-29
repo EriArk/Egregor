@@ -3,6 +3,7 @@ extends RefCounted
 ## One simulation per captain. Stores only IDs, quantities and simulation deadlines.
 const R:=preload("res://scripts/egregore_regions.gd")
 const Deck:=preload("res://scripts/mission_deck.gd")
+const Yard:=preload("res://scripts/yard_production.gd")
 const Board:=preload("res://scripts/contract_board.gd")
 const Service:=preload("res://scripts/passenger_service.gd")
 var departures:Dictionary={}
@@ -42,6 +43,8 @@ func _init() -> void:
   var stock:=[6,6,6]
   stock[PORTS[site][0]]=18
   ports[str(site)]={"stock":stock,"queue":[]}
+  if is_yard(site):
+   ports[str(site)].merge({"batch_due":0,"batches":0})
  for id:int in FLEET:
   var site:int=FLEET[id][0]
   ships[str(id)]={"site":site,"to":site,"phase":"idle","start":0,"until":0,"job":"","plan":[],"runs":0,"raided":false}
@@ -53,24 +56,50 @@ func _init() -> void:
 func distance_between(a:int,b:int) -> float:
  return R.CONTACTS[a].p.distance_to(R.CONTACTS[b].p)
 
+static func is_yard(site:int) -> bool:
+ return R.CONTACTS[site].get("shipyard",false)
+
+func reserved_exports(site:int,good:int) -> int:
+ var units:=0
+ for job:Dictionary in jobs.values():
+  if job.source==site and job.good==good and job.phase!="aboard":units+=int(job.units)
+ return units
+
+func supply_gap(site:int,good:int) -> int:
+ var port:Dictionary=ports[str(site)]
+ var target:=10
+ if is_yard(site):
+  var projected:int=port.stock[Yard.COMPONENTS]+(Yard.OUTPUT if port.batch_due>0 else 0)
+  if projected-reserved_exports(site,Yard.COMPONENTS)+Yard.OUTPUT>MAX_STOCK:return 0
+  target=Yard.INPUTS[good]*Yard.BUFFER_BATCHES
+ var incoming:Dictionary=jobs.get(str(site),{})
+ var booked:=int(incoming.units) if incoming.get("good",-1)==good else 0
+ return maxi(0,target-int(port.stock[good])-booked)
+
 func post_jobs() -> void:
  for dest:int in PORTS:
   var key:=str(dest)
-  if jobs.has(key):continue
-  var good:int=PORTS[dest][1]
-  if ports[key].stock[good]>9:continue
-  var source:=-1
-  var best:=INF
-  for site:int in PORTS:
-   if R.CONTACTS[site].sector!=R.CONTACTS[dest].sector or PORTS[site][0]!=good:continue
-   var stock:int=ports[str(site)].stock[good]
-   for reserved:Dictionary in jobs.values():
-    if reserved.source==site and reserved.phase!="aboard":stock-=LOT
-   if stock<LOT:continue
-   var cost:=distance_between(site,dest)
-   if cost<best:source=site;best=cost
-  if source>=0:
-   jobs[key]={"source":source,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1}
+  if jobs.has(key):continue # One commercial unloading slot per port.
+  var goods:Array=[PORTS[dest][1]]
+  if is_yard(dest):
+   for good:int in Yard.INPUTS:
+    if good not in goods:goods.append(good)
+   goods.sort_custom(func(a:int,b:int):return supply_gap(dest,a)>supply_gap(dest,b))
+  for good:int in goods:
+   var wanted:=mini(LOT,supply_gap(dest,good))
+   if wanted==0:continue
+   var source:=-1
+   var units:=0
+   var best:=INF
+   for site:int in PORTS:
+    if R.CONTACTS[site].sector!=R.CONTACTS[dest].sector or PORTS[site][0]!=good:continue
+    var free:=int(ports[str(site)].stock[good])-reserved_exports(site,good)
+    if free<=0:continue
+    var cost:=distance_between(site,dest)
+    if cost<best:source=site;best=cost;units=mini(wanted,free)
+   if source>=0:
+    jobs[key]={"source":source,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1,"units":units}
+    break
 
 func assign_job(id:int,s:Dictionary) -> void:
  var selected:=""
@@ -106,9 +135,9 @@ func finish_service(id:int,s:Dictionary) -> void:
  var j:Dictionary=jobs[s.job]
  var stock:Array=ports[str(s.site)].stock
  if s.plan[0][0]=="collect":
-  if not Board.pick_up(j,id,s.site,stock,LOT):return
+  if not Board.pick_up(j,id,s.site,stock,j.units):return
  else:
-  if not Board.deliver(j,id,s.site,stock,LOT):return
+  if not Board.deliver(j,id,s.site,stock,j.units):return
   s.runs+=1
   report(id,"%s delivered %s to %s."%[R.CONTACTS[id].name,GOODS[j.good],R.CONTACTS[s.site].name])
   jobs.erase(s.job);s.job=""
@@ -126,7 +155,10 @@ func advance(dt:float,observer:int) -> void:
   if now%30==0:
    for site:int in PORTS:
     var goods:Array=PORTS[site]
-    var stock:Array=ports[str(site)].stock
+    var port:Dictionary=ports[str(site)]
+    if is_yard(site):
+     Yard.tick(port,now,MAX_STOCK);continue
+    var stock:Array=port.stock
     stock[goods[0]]=mini(MAX_STOCK,int(stock[goods[0]])+2)
     stock[goods[1]]=maxi(0,int(stock[goods[1]])-1)
    post_jobs()
@@ -284,7 +316,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":2,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":3,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -313,15 +345,15 @@ func load_freight(key:String,site:int) -> bool:
  var job:Dictionary=jobs[key]
  if job.source!=site:return false
  var stock:Array=ports[str(site)].stock
- if stock[job.good]<LOT:return false
+ if stock[job.good]<job.units:return false
  if job.phase=="open" and not reserve_freight(key,site,Board.freight_id(job)):return false
- return Board.pick_up(job,CAPTAIN,site,stock,LOT)
+ return Board.pick_up(job,CAPTAIN,site,stock,job.units)
 
 func unload_freight(key:String,site:int) -> bool:
  if not jobs.has(key) or not ports.has(str(site)):return false
  var job:Dictionary=jobs[key]
- if not Board.deliver(job,CAPTAIN,site,ports[str(site)].stock,LOT):return false
- record_delivery(Board.freight_id(job),"freight",job.source,site,LOT,"Delivered")
+ if not Board.deliver(job,CAPTAIN,site,ports[str(site)].stock,job.units):return false
+ record_delivery(Board.freight_id(job),"freight",job.source,site,job.units,"Delivered")
  report(site,"Captain delivered %s to %s."%[GOODS[job.good],R.CONTACTS[site].name])
  jobs.erase(key)
  return true
@@ -340,23 +372,34 @@ static func valid_site(value:Variant) -> bool:
 
 static func upgrade_save(value:Variant) -> Dictionary:
  if not value is Dictionary:return {}
- if value.get("schema")!=1:return value
+ if value.get("schema")==3:return value
+ if value.get("schema")!=1 and value.get("schema")!=2:return {}
  # Version one ended at contact 32. Extend only those three registries. Leave every
  # existing contract, queue and in-flight leg intact; valid_save checks the result.
- var fresh:=new()
  var expanded:Dictionary=value.duplicate(true)
- for group in ["ports","ships","tenders"]:
-  if not expanded.get(group) is Dictionary:return {}
-  for key:String in fresh.get(group):
-   if int(key)<R.SOUNDING:continue
-   if expanded[group].has(key):return {}
-   expanded[group][key]=fresh.get(group)[key]
- expanded.survey=fresh.survey.save()
- expanded.schema=2
+ if expanded.schema==1:
+  var fresh:=new()
+  for group in ["ports","ships","tenders"]:
+   if not expanded.get(group) is Dictionary:return {}
+   for key:String in fresh.get(group):
+    if int(key)<R.SOUNDING:continue
+    if expanded[group].has(key):return {}
+    expanded[group][key]=fresh.get(group)[key]
+  expanded.survey=fresh.survey.save()
+ if not expanded.get("ports") is Dictionary or not expanded.get("jobs") is Dictionary:return {}
+ for site:int in PORTS:
+  if not is_yard(site):continue
+  var port:Variant=expanded.ports.get(str(site))
+  if not port is Dictionary:return {}
+  port.batch_due=0;port.batches=0
+ for job in expanded.jobs.values():
+  if not job is Dictionary:return {}
+  job.units=LOT
+ expanded.schema=3
  return expanded
 
 static func valid_save(v:Variant) -> bool:
- if not v is Dictionary or v.get("schema")!=2 or not whole(v.get("now"),0,2147483647):return false
+ if not v is Dictionary or v.get("schema")!=3 or not whole(v.get("now"),0,2147483647):return false
  if not Survey.new().valid(v.get("survey")):return false
  # JSON from existing homes may round the remainder up to one second.
  # advance() carries that second into the simulation on its next tick.
@@ -417,6 +460,10 @@ static func valid_save(v:Variant) -> bool:
   if not port is Dictionary or not port.get("stock") is Array or port.stock.size()!=GOODS.size() or not port.get("queue") is Array:return false
   for units in port.stock:
    if not whole(units,0,MAX_STOCK+LOT):return false
+  if is_yard(site):
+   var due:Variant=port.get("batch_due")
+   if not whole(due,0,int(v.now)+Yard.CYCLE) or not whole(port.get("batches"),0,v.now):return false
+   if due!=0 and (due<=v.now or int(due)%30!=0 or not Yard.has_space(port.stock,MAX_STOCK)):return false
   for id in port.queue:
    if not whole(id,0,99) or not FLEET.has(int(id)) or queued.has(int(id)):return false
    queued[int(id)]=site
@@ -436,11 +483,15 @@ static func valid_save(v:Variant) -> bool:
   var j:Variant=v.jobs[key]
   if not j is Dictionary or not valid_site(j.get("dest")) or key!=str(int(j.dest)) or not valid_site(j.get("source")):return false
   if not whole(j.get("good"),0,GOODS.size()-1) or not whole(j.get("born"),0,v.now) or not whole(j.get("owner"),CAPTAIN,99):return false
-  if PORTS[int(j.dest)][1]!=j.good or PORTS[int(j.source)][0]!=j.good or R.CONTACTS[int(j.dest)].sector!=R.CONTACTS[int(j.source)].sector:return false
+  if not whole(j.get("units"),1,LOT):return false
+  if is_yard(int(j.dest)):
+   if not Yard.accepts(int(j.good)):return false
+  elif PORTS[int(j.dest)][1]!=j.good:return false
+  if PORTS[int(j.source)][0]!=j.good or R.CONTACTS[int(j.dest)].sector!=R.CONTACTS[int(j.source)].sector:return false
   if ids.has(Board.freight_id(j)):return false
   if j.get("phase")!="aboard":
    var source:=str(int(j.source))
-   reserved_units[source]=int(reserved_units.get(source,0))+LOT
+   reserved_units[source]=int(reserved_units.get(source,0))+int(j.units)
    if reserved_units[source]>v.ports[source].stock[int(j.good)]:return false
   if j.get("phase")=="open":
    if j.owner!=-1:return false
@@ -491,9 +542,13 @@ func restore(v:Dictionary) -> void:
  for s:Dictionary in ships.values():
   for key in ["site","to","start","until","runs"]:s[key]=int(s[key])
   for op:Array in s.plan:op[1]=int(op[1])
- for p:Dictionary in ports.values():
+ for site:int in PORTS:
+  var p:Dictionary=ports[str(site)]
+  if is_yard(site):
+   p.batch_due=int(p.batch_due);p.batches=int(p.batches)
   for list:Array in [p.stock,p.queue]:
    for i in list.size():list[i]=int(list[i])
  for j:Dictionary in jobs.values():
+  j.units=int(j.units)
   for key in ["source","dest","good","owner","born"]:j[key]=int(j[key])
  for n:Dictionary in news:n.at=int(n.at);n.sector=int(n.sector)

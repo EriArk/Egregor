@@ -71,7 +71,7 @@ func run() -> void:
  check(w.passengers()==0 and w.bulletin(0).contains("on time"),"Receipt and booking survive relaunch")
  var return_run:Dictionary=s.departure(15,w.now)
  check(s.board(w,15,return_run.id),"Board return group")
- w.now=w.guest_parties[return_run.id].ticket.due+1
+ w.advance(w.guest_parties[return_run.id].ticket.due+1-w.now,a.sector)
  f.mode=f.Mode.FLYING;home.walker.sit();a.navigate_to(return_run.dest)
  f.location=f.BERTHS[a.CATALOG[return_run.dest].site]+Vector3(0,12,10);f.sync_view()
  f.interact();f.interact()
