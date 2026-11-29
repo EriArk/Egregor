@@ -7,6 +7,9 @@ var atlas_group:="All entries"
 var atlas_groups:Array[String]=[]
 var last_opened_scan:=""
 const JOURNAL:=4
+const WAREHOUSE:=5
+var warehouse_walk_in:=false
+var warehouse_second:=-1
 const TABS=["Ship","Cargo","Upgrades","Market"]
 const OFFERS=["case-plan","traveller-plan","merchant-plan"]
 const TITLES=["Empty cartridge blueprint","Traveller set blueprint","Merchant set blueprint"]
@@ -63,6 +66,7 @@ var title:=Label.new()
 var description:=Label.new()
 var figures:=Label.new()
 var notice:=Label.new()
+var collection_button:Button
 var action:Button
 var items:Array[Dictionary]=[]
 
@@ -122,6 +126,7 @@ func _ready() -> void:
  material_lines.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;typeface(material_lines,21,MINT);detail.add_child(material_lines)
  typeface(title,32,TEXT);typeface(figures,24,INK);typeface(description,21,MINT)
  typeface(notice,20,MINT);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;place(notice,Rect2(44,615,800,61))
+ collection_button=button("Call a local hauler",call_hauler);place(collection_button,Rect2(550,608,310,49));collection_button.hide()
  action=button("",activate);place(action,Rect2(879,608,357,49))
  resized.connect(fit);fit();hide()
 
@@ -151,22 +156,31 @@ func deck_manifest(world) -> void:
  var seats:int=world.passengers()
  add_entry("Passenger cabin","%d / %d seats occupied"%[seats,world.Deck.SEATS],
   "Upper deck, starboard lounge. Four seats in two facing pairs." if parties.is_empty() else "\n".join(parties),"guest-seats")
- var key:String=world.manifest()
- var cargo:="Ready for a freight consignment."
- if key!="":
+ var key:String=world.cargo_contract()
+ if key=="":
+  add_entry("Freight pallet","Vacant","Reserve a consignment at either port or visit the freight dispatch rack.","freight-pallet")
+ else:
   var job:Dictionary=world.jobs[key]
-  cargo="%s   × %d\nDeliver to %s."%[str(world.GOODS[job.good]).capitalize(),job.units,ship.flight.avionics.CATALOG[job.dest].name]
- add_entry("Freight pallet","Vacant" if key=="" else "Secured",cargo,"freight-pallet")
+  var aboard:bool=job.phase=="aboard"
+  var operation:="deliver" if freight_port()==job.dest else "delivery-route"
+  if not aboard:operation="load" if freight_port()==job.source else "pickup-route"
+  add_entry("Freight pallet","Secured aboard" if aboard else "Reserved for pickup",
+   "%s  × %d\nFrom %s\nTo %s\nCarrier pay on delivery: %d cr"%[world.GOODS[job.good].capitalize(),job.units,world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name,job.fee],"freight-pallet")
+  items.back().merge({"key":key,"lot":world.Board.freight_id(job),"operation":operation})
  add_entry("Vehicle hangar","2 occupied   ·   1 spare","Surface buggy   ·   Secured\nMini-fighter   ·   Secured\nSecond fighter cradle   ·   Vacant","hangar")
 
 func close() -> void:
  if visible:
   memory[page]=index;confirmation.clear();return_to_computer=false
+  if page==WAREHOUSE:page=0;index=int(memory.get(0,0))
   if portable:portable=false;page=0
   hide();dismissed.emit()
 
 func leave_page() -> void:
- if page==JOURNAL and not portable:select_page(0)
+ if page==WAREHOUSE:
+  if warehouse_walk_in:close()
+  else:open_deck_station("warehouse")
+ elif page==JOURNAL and not portable:select_page(0)
  else:close()
 
 func select_page(value:int) -> void:
@@ -203,10 +217,11 @@ func refresh() -> void:
  var inventory:Dictionary=workshop.inventory
  account.text=("%d Sparks"%inventory.sparks) if online() and inventory.has("sparks") else "Balance unavailable"
  var journal:=page==JOURNAL
- nameplate.text="Field atlas" if journal else "Ship computer"
- close_button.text="Back" if journal else "Close"
- account.visible=not journal;atlas_header.visible=journal
- for tab in tabs:tab.visible=not journal
+ var warehouse:=page==WAREHOUSE
+ nameplate.text="Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
+ close_button.text="Back" if journal or (warehouse and not warehouse_walk_in) else "Close"
+ account.visible=not journal and not warehouse;atlas_header.visible=journal or warehouse
+ for tab in tabs:tab.visible=not journal and not warehouse
  var entry_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")+ship.store.field_scans.size()
  for species in ship.store.observations:
   if ship.store.field_scans.has(species):entry_count-=1
@@ -228,6 +243,7 @@ func refresh() -> void:
     add_entry("Captain’s log · Black Cat",world.Cat.LABEL[world.cat_story],world.Cat.JOURNAL[world.cat_story],"black-cat")
    var site:=freight_port()
    var run:Dictionary=world.Service.offer(world,site)
+   if site>=0:add_entry("Freight dispatch",a.CATALOG[site].name,"Warehouse stock, buyers, carriers and signed deliveries.","warehouse")
    items.append(local_credit_report(world,site))
    items.append(fuel_report(world,site))
    if site>=0 and not world.port_service(site).is_empty():items.append(service_report(world,site))
@@ -239,6 +255,11 @@ func refresh() -> void:
     add_entry("Autopilot",a.CATALOG[ship.flight.autopilot.destination].name,
      ship.flight.autopilot.phase+" · The helm will hold above the arrival pad.","passage-status")
    deck_manifest(world)
+  WAREHOUSE:
+   var site:=freight_port()
+   if site<0:open_deck_station("freight-pallet");return
+   items=warehouse_rows(a.world,site);warehouse_second=a.world.now
+   latest_label.text=a.CATALOG[site].name;atlas_count.text="Port logistics"
   JOURNAL:
    populate_atlas()
 
@@ -302,7 +323,7 @@ func refresh() -> void:
 
 var receipts_expanded:=false
 const FREIGHT_ACTIONS:={"reserve":"Reserve consignment","load":"Load freight","deliver":"Unload freight",
- "release":"Release reservation","pickup-route":"Track pickup","delivery-route":"Track destination"}
+ "collection":"Request collection","carrier-route":"Track carrier","release":"Release reservation","pickup-route":"Track pickup","delivery-route":"Track destination"}
 
 var credit_second:=-1
 func local_credit_report(world,site:int) -> Dictionary:
@@ -385,6 +406,57 @@ func workload_note(world,site:int) -> String:
   if shortfall>0:missing.append("%d %s"%[shortfall,world.GOODS[good]])
  return "Relief needs "+", ".join(missing)
 
+func open_warehouse(walk_in:bool) -> void:
+ if freight_port()<0:return
+ warehouse_walk_in=walk_in
+ open(WAREHOUSE,0)
+
+func warehouse_rows(world,site:int) -> Array[Dictionary]:
+ var good:int=world.PORTS[site][0]
+ var port:Dictionary=world.ports[str(site)]
+ var reserved:int=world.reserved_exports(site,good)
+ var stock:int=port.stock[good]
+ var recipe:Dictionary=world.port_service(site)
+ var product:String=recipe.get("product",world.GOODS[good].capitalize())
+ var outgoing:=0
+ for job:Dictionary in world.jobs.values():
+  if job.source==site:outgoing+=1
+ var summary:="%s   ·   %d available   ·   %d allocated"%[product,stock-reserved,reserved]
+ if not recipe.is_empty() and not world.Yard.has_space(port.stock,world.MAX_STOCK,recipe):
+  summary+="\nProduction paused until a shipment frees storage."
+ summary+="\n%d outbound orders"%outgoing if outgoing else "\nNo outbound orders. Buyers post when they need supplies."
+ var rows:Array[Dictionary]=[{"id":"stock","name":"Warehouse stock","measure":"%d / %d units stored"%[stock,world.MAX_STOCK],"body":summary}]
+ var mine:String=world.cargo_contract()
+ for key:String in world.jobs:
+  var job:Dictionary=world.jobs[key]
+  if site not in [job.source,job.dest]:continue
+  var outbound:bool=site==job.source
+  var peer:String=world.R.CONTACTS[job.dest if outbound else job.source].name
+  var carrier:String="Awaiting a carrier" if job.owner==-1 else ("Your ship" if job.owner==world.CAPTAIN else world.R.CONTACTS[job.owner].name)
+  var status:String={"open":"Available","claimed":"Awaiting pickup","aboard":"In transit"}[job.phase]
+  var terms:="%s  × %d\nCarrier: %s\nGoods: %d cr   ·   Transport: %d cr"%[world.GOODS[job.good].capitalize(),job.units,carrier,job.goods_value,job.fee]
+  var row:={"id":"shipment-"+key,"key":key,"lot":world.Board.freight_id(job),"name":("To " if outbound else "From ")+peer,"measure":status,"body":terms}
+  if job.owner==world.CAPTAIN:
+   if job.phase=="aboard":row.operation="delivery-route" if outbound else "deliver"
+   else:row.operation="load" if outbound else "pickup-route"
+  elif job.owner>=0:
+   row.operation="carrier-route";row.carrier=job.owner
+  elif mine=="":row.operation="load" if outbound else "reserve"
+  else:row.body+="\nYour freight pallet is already booked."
+  if outbound and job.phase=="open":
+   if row.has("operation"):row.call_hauler=true
+   else:row.operation="collection"
+  rows.append(row)
+ for i in range(world.freight_receipts.size()-1,-1,-1):
+  var receipt:Dictionary=world.freight_receipts[i]
+  if site not in [receipt.source,receipt.dest]:continue
+  var sent:bool=site==receipt.source
+  var peer:String=world.R.CONTACTS[receipt.dest if sent else receipt.source].name
+  var carrier:String="Your ship" if receipt.carrier==world.CAPTAIN else world.R.CONTACTS[receipt.carrier].name
+  rows.append({"id":"signed-%d-%d-%d"%[receipt.at,receipt.source,receipt.dest],"name":("Sent to " if sent else "Received from ")+peer,
+   "measure":"Delivery signed","body":"%s  × %d\nDelivered by %s"%[world.GOODS[receipt.good].capitalize(),receipt.units,carrier]})
+ return rows
+
 func add_freight_orders(world) -> void:
  var port:=freight_port()
  var mine:String=world.cargo_contract()
@@ -433,8 +505,20 @@ var departure_minute:=-1
 var departure_second:=-1
 
 func update_dispatch() -> void:
- if page!=0 or items.is_empty():return
+ if items.is_empty():return
  var world=ship.flight.avionics.world
+ if page==WAREHOUSE:
+  if warehouse_second==world.now:return
+  warehouse_second=world.now
+  var site:=freight_port()
+  if site<0:open_deck_station("freight-pallet");return
+  if warehouse_rows(world,site)!=items:
+   var selected:String=items[index].id
+   refresh()
+   var next:=items.find_custom(func(row):return row.id==selected)
+   select(maxi(0,next))
+  return
+ if page!=0:return
  if items[index].id=="local-credits" and credit_second!=world.now:
   items[index]=local_credit_report(world,freight_port())
   figures.text=items[index].measure;description.text=items[index].body
@@ -656,6 +740,8 @@ func draw_selection() -> void:
  elif previews.visible:
   var visual:=item_art(row)
   if visual:visual.custom_minimum_size=Vector2(286,179);previews.add_child(visual)
+ collection_button.visible=row.get("call_hauler",false)
+ notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
  if overview:
   var a=ship.flight.avionics
@@ -708,6 +794,8 @@ func draw_selection() -> void:
   elif row.has("dest"):action.text="Disembark passengers" if freight_port()==row.dest else "Track destination"
   else:action.text="Refresh departures"
  if row.id in ["yard-production","port-service"]:service_action_button(row)
+ if row.id=="warehouse":
+  action.text="Open freight dispatch";action.disabled=false;action.show()
  if row.id=="fuel-supply":
   action.text="Track depot" if freight_port()==ship.flight.avionics.world.R.GATE_CONTACT[ship.flight.avionics.sector] else "Track platform";action.disabled=false;action.show()
  if row.id=="dispatch":
@@ -718,7 +806,7 @@ func draw_selection() -> void:
   action.text="Close log" if receipts_expanded else "Show receipts";action.disabled=false;action.show()
  if row.id=="field-atlas":
   action.text="Open journal";action.disabled=false;action.show()
- if page>=2 and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
+ if page in [2,3] and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
  if page==1:
   if workshop.inventory.is_empty():notice.text="Profile inventory is offline."
   if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
@@ -791,6 +879,11 @@ func survey_order(id:int) -> void:
 func freight_port() -> int:
  return ship.flight.Regions.BERTH_CONTACT[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else -1
 
+func call_hauler() -> void:
+ if page!=WAREHOUSE or not collection_button.visible:return
+ var row:=items[index].duplicate()
+ row.operation="collection";freight_action(row)
+
 func freight_action(row:Dictionary) -> void:
  var a=ship.flight.avionics
  var world=a.world
@@ -798,6 +891,10 @@ func freight_action(row:Dictionary) -> void:
  var job:Dictionary=world.jobs.get(row.key,{})
  if job.is_empty() or world.Board.freight_id(job)!=row.lot:
   refresh();notice.text="This consignment is no longer available.";return
+ if row.operation=="carrier-route":
+  if job.owner==row.carrier and a.navigate_to(row.carrier):notice.text=a.reply
+  else:refresh();notice.text="Carrier no longer available."
+  return
  if row.operation in ["pickup-route","delivery-route"]:
   if job.owner==world.CAPTAIN:
    a.navigate_to(job.source if row.operation=="pickup-route" else job.dest);notice.text=a.reply
@@ -807,6 +904,8 @@ func freight_action(row:Dictionary) -> void:
  var changed:=false
  var result:String
  match row.operation:
+  "collection":
+   changed=world.request_collection(row.key,site,row.lot);result="Assigned to "+str(world.R.CONTACTS[job.owner].name) if changed else "No available hauler can take this shipment."
   "reserve":
    changed=world.reserve_freight(row.key,site,row.lot);result="Reserved. Track pickup when ready."
   "release":
@@ -815,12 +914,13 @@ func freight_action(row:Dictionary) -> void:
    changed=world.load_freight(row.key,site);result="Freight secured aboard."
   "deliver":
    changed=world.unload_freight(row.key,site);result="Delivered · +%d local credits"%job.fee
- if not changed:result="Dispatch changed. Check this consignment again."
- elif not ship.store.save(ship.rows):
-  world.restore(before);result=ship.store.error
+ if not changed and row.operation!="collection":result="Dispatch changed. Check this consignment again."
+ if changed and not ship.store.save(ship.rows):
+  world.restore(before);changed=false;result=ship.store.error
  refresh()
  var updated:=items.find_custom(func(item):return item.id==row.id)
  if updated>=0:select(updated)
+ elif page==WAREHOUSE:select(0)
  notice.text=result
 
 func activate() -> void:
@@ -853,6 +953,7 @@ func activate() -> void:
    refresh();notice.text="Supply order changed."
  elif row.id=="fuel-supply":
   ship.flight.avionics.navigate_to(row.fuel_target);notice.text=ship.flight.avionics.reply
+ elif row.id=="warehouse":open_warehouse(false)
  elif row.id=="dispatch":refresh()
  elif row.has("operation"):freight_action(row)
  elif row.id=="delivery-log":receipts_expanded=not receipts_expanded;refresh()
@@ -895,9 +996,10 @@ func open_plan(plan:String) -> void:
 
 func action_hints() -> Array:
  var hints:Array=[]
- if page!=JOURNAL:hints.append(["tab_pair","Pages"])
+ if page not in [JOURNAL,WAREHOUSE]:hints.append(["tab_pair","Pages"])
  if items.size()>1:hints.append(["vertical","Select"])
  if page in [1,3,JOURNAL] and not filter_button.disabled:hints.append(["category_pair","Category"])
+ if collection_button.visible:hints.append(["previous_item","Call hauler"])
  if action.visible and not action.disabled:hints.append(["interact",action.text])
  hints.append(["cancel_ship","Back"]);return hints
 
@@ -906,8 +1008,9 @@ func _input(event:InputEvent) -> void:
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):
   if not confirmation.is_empty():confirmation.clear();draw_selection()
   else:leave_page()
- elif page!=JOURNAL and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
- elif page!=JOURNAL and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
+ elif page==WAREHOUSE and event.is_action_pressed("previous_item"):call_hauler()
+ elif page not in [JOURNAL,WAREHOUSE] and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
+ elif page not in [JOURNAL,WAREHOUSE] and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
  elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
   var t:=int(event.axis==JOY_AXIS_TRIGGER_RIGHT)
   if event.axis_value>0.6 and not trigger_down[t]:trigger_down[t]=true;cycle_category(1 if t else -1)

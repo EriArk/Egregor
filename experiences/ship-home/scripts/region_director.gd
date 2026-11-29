@@ -182,7 +182,21 @@ static func leg_fuel(origin:int,dest:int) -> int:
  if origin==dest:return 0
  return maxi(1,ceili(R.CONTACTS[origin].p.distance_to(R.CONTACTS[dest].p)/FUEL_RANGE_PER_UNIT))
 
-func assign_job(id:int,s:Dictionary) -> void:
+# Invite available haulers in approach-distance order. Each still checks its fuel,
+# funds and margin through the same dispatch rules as autonomous departures.
+func request_collection(key:String,site:int,lot:String) -> bool:
+ var job:Dictionary=jobs.get(key,{})
+ if job.is_empty() or job.source!=site or job.phase!="open" or Board.freight_id(job)!=lot:return false
+ var fleet:=FLEET.keys()
+ fleet.sort_custom(func(a:int,b:int):return distance_between(ships[str(a)].site,site)<distance_between(ships[str(b)].site,site))
+ for id:int in fleet:
+  var vessel:Dictionary=ships[str(id)]
+  if vessel.until>now or R.CONTACTS[id].sector!=R.CONTACTS[site].sector:continue
+  assign_job(id,vessel,key)
+  if job.owner==id:return true
+ return false
+
+func assign_job(id:int,s:Dictionary,requested:="") -> void:
  if s.phase!="idle" or s.job!="":return
  var depot:Dictionary=ports[str(s.site)]
  var available:=pump_stock(s.site)
@@ -192,7 +206,7 @@ func assign_job(id:int,s:Dictionary) -> void:
  var best:=-INF
  for site:int in PORTS:
   var key:=str(site)
-  if not jobs.has(key):continue
+  if (requested!="" and key!=requested) or not jobs.has(key):continue
   var j:Dictionary=jobs[key]
   if j.phase!="open" or R.CONTACTS[j.dest].sector!=R.CONTACTS[id].sector:continue
   var burn:=leg_fuel(s.site,j.source)+leg_fuel(j.source,j.dest)
@@ -208,7 +222,7 @@ func assign_job(id:int,s:Dictionary) -> void:
   if j.good==Board.FUEL and ports[key].fuel<=Board.CANISTER:score+=4.0
   if score>best:best=score;selected=key;selected_topup=topup
  if selected=="":
-  if (now+id)%30==0:consider_fuel_stop(id,s)
+  if requested=="" and (now+id)%30==0:consider_fuel_stop(id,s)
   return
  var j:Dictionary=jobs[selected]
  var plan:=Planner.itinerary(s.site,j.source,j.dest,false,distance_between)
@@ -484,7 +498,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -512,6 +526,8 @@ func settle_freight(job:Dictionary,carrier:int,site:int) -> bool:
  if carrier in RESPONDERS:ports[str(job.source)].credits+=int(job.fee)
  elif carrier==CAPTAIN:captain_credits+=int(job.fee)
  else:ships[str(carrier)].credits+=int(job.fee)
+ freight_receipts.append({"source":job.source,"dest":site,"good":job.good,"units":job.units,"carrier":carrier,"at":now})
+ if freight_receipts.size()>RECEIPT_LIMIT:freight_receipts.pop_front()
  return true
 
 func reserve_freight(key:String,site:int,advert:String) -> bool:
@@ -546,6 +562,8 @@ func unload_freight(key:String,site:int) -> bool:
 
 const LOG_SIZE:=24
 var deliveries:Array=[]
+var freight_receipts:Array=[]
+const RECEIPT_LIMIT:=16
 func record_delivery(id:String,family:String,source:int,dest:int,units:int,outcome:String) -> void:
  deliveries.append({"id":id,"family":family,"source":source,"dest":dest,"units":units,"outcome":outcome,"at":now})
  if deliveries.size()>LOG_SIZE:deliveries.pop_front()
@@ -653,6 +671,13 @@ static func valid_save(v:Variant) -> bool:
  if v.get("rescue_story") not in Rescue.STATES or v.get("cat_story") not in Cat.STATES:return false
  var parties:Variant=v.get("guest_parties",{})
  if not parties is Dictionary or parties.size()>Deck.SEATS:return false
+ var receipts:Variant=v.get("freight_receipts",[])
+ if not receipts is Array or receipts.size()>RECEIPT_LIMIT:return false
+ for r in receipts:
+  if not r is Dictionary or not valid_site(r.get("source")) or not valid_site(r.get("dest")) or r.source==r.dest:return false
+  if not whole(r.get("at"),0,v.now) or not whole(r.get("good"),0,Board.FUEL) or not whole(r.get("units"),1,LOT):return false
+  if not whole(r.get("carrier"),CAPTAIN,R.CONTACTS.size()-1):return false
+  if int(r.carrier)!=CAPTAIN and int(r.carrier) not in FLEET and int(r.carrier) not in RESPONDERS:return false
  var log_rows:Variant=v.get("deliveries",[])
  if not log_rows is Array or log_rows.size()>LOG_SIZE:return false
  var ids:Dictionary={}
@@ -837,6 +862,9 @@ func restore(v:Dictionary) -> void:
  for hold:Dictionary in fare_offers.values():
   hold.dest=int(hold.dest);hold.fare=int(hold.fare)
  captain_credits=int(v.captain_credits)
+ freight_receipts=v.get("freight_receipts",[]).duplicate(true)
+ for receipt:Dictionary in freight_receipts:
+  for key:String in receipt:receipt[key]=int(receipt[key])
  deliveries=v.get("deliveries",[]).duplicate(true)
  duty=v.duty.duplicate(true)
  for team:Dictionary in duty.values():

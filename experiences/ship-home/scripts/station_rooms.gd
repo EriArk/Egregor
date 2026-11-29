@@ -28,6 +28,9 @@ var survey_desk:=Vector3.INF
 var resident:Node3D
 var service_title:=""
 const SERVICE_COUNTER:=Vector3(-1.48,0.89,11.72)
+const LOADING_BAY:=Vector3(3.46,0.92,22.38)
+var crate_bodies:Array[MeshInstance3D]=[]
+var crate_seals:Array[MeshInstance3D]=[]
 const DEPARTURES:=Vector3(1.48,0.89,11.18)
 const BENCH_FLOOR:=Vector3(0,0,24.40)
 const BENCH_SCALE:=0.58
@@ -137,6 +140,16 @@ func build(flight,index:int) -> void:
  block(DEPARTURES,Vector3(0.22,0.66,1.24),FRAME)
  block(DEPARTURES+Vector3.LEFT*0.12,Vector3(0.04,0.53,1.07),Color("234744"))
  art.label(self,"DEPARTURES",DEPARTURES+Vector3(-0.15,0.06,0),-PI/2,26,Art.PAPER)
+ # A two-tier warehouse rack in the aft room, at the residents’ working height.
+ for y in [0.12,0.58]:
+  block(Vector3(3.62,y,22.38),Vector3(0.70,0.08,2.34),FRAME)
+ for end in [-1,1]:
+  block(Vector3(3.62,0.52,22.38+1.16*end),Vector3(0.7,1.04,0.07),FRAME,true)
+ var body:=StaticBody3D.new();body.collision_layer=8;body.collision_mask=0
+ var shape:=CollisionShape3D.new();var bounds:=BoxShape3D.new();bounds.size=Vector3(0.68,1.02,2.3)
+ shape.shape=bounds;body.add_child(shape);body.position=Vector3(3.62,0.51,22.38);add_child(body)
+ block(LOADING_BAY+Vector3(0.08,0.20,0),Vector3(0.50,0.22,2.39),FRAME)
+ art.label(self,"FREIGHT  /  DISPATCH",LOADING_BAY+Vector3(-0.18,0.20,0),-PI/2,29,Art.PAPER)
  var service:Dictionary=flight.avionics.world.port_service(R.BERTH_CONTACT[port])
  if not service.is_empty():
   service_title=service.title
@@ -317,6 +330,7 @@ func sync_teams(world,force:=false) -> void:
  if not force and crew_second==world.now:return
  crew_second=world.now
  var site:int=R.BERTH_CONTACT[port]
+ sync_freight(world,site)
  var waiting:Dictionary=world.Service.offer(world,site)
  set_team("waiting",waiting if waiting.get("shift",false) else {})
  var assigned:Dictionary=world.duty.get(str(site),{})
@@ -331,6 +345,24 @@ func sync_teams(world,force:=false) -> void:
     var anim:AnimationPlayer=actor.get_meta("animator")
     if anim.has_animation("PickUp"):
      anim.play("PickUp",0.18);anim.queue("Idle")
+
+# Eight cases represent up to four units each. Amber seals mark committed stock.
+func sync_freight(world,site:int) -> void:
+ var good:int=world.PORTS[site][0]
+ var stock:int=world.ports[str(site)].stock[good]
+ var reserved:int=world.reserved_exports(site,good)
+ if crate_bodies.is_empty():
+  var tint:Color=[Color("ad8261"),Color("748d9d"),Color("67938a")][good]
+  for i in 8:
+   var at:=Vector3(3.54,0.33+0.46*(i/4),21.57+0.54*(i%4))
+   crate_bodies.append(block(at,Vector3(0.43,0.34,0.47),tint))
+   var case_body:=crate_bodies.back() as MeshInstance3D
+   art.box(case_body,Vector3(0,0.158,0),Vector3(0.46,0.045,0.49),FRAME)
+   art.box(case_body,Vector3(-0.218,0.045,0),Vector3(0.025,0.052,0.19),Art.BRASS)
+   crate_seals.append(art.box(case_body,Vector3(-0.223,-0.069,0.093),Vector3(0.022,0.055,0.12),GLOW,false))
+ for i in crate_bodies.size():
+  crate_bodies[i].visible=i*world.LOT<stock
+  crate_seals[i].visible=i*world.LOT<reserved and crate_bodies[i].visible
 
 func set_team(role:String,run:Dictionary) -> void:
  var group:Node3D=crew_groups.get(role)
