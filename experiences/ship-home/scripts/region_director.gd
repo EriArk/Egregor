@@ -41,6 +41,8 @@ const SERVICE_DISPATCH_DELAY:=180
 const PUMP_PRICE:=1
 const Line:=preload("res://scripts/public_line.gd")
 var passage:Dictionary={}
+const Trip=preload("res://scripts/field_expedition.gd")
+var expedition:Dictionary={}
 var commuters:Dictionary={}
 var captain_credits:=0
 
@@ -502,7 +504,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"passage":passage,"commuters":commuters,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -676,6 +678,9 @@ static func valid_save(v:Variant) -> bool:
  if v.get("rescue_story") not in Rescue.STATES or v.get("cat_story") not in Cat.STATES:return false
  var parties:Variant=v.get("guest_parties",{})
  if not parties is Dictionary or parties.size()>Deck.SEATS:return false
+ var field:Variant=v.get("expedition",{})
+ if not Trip.valid(field,int(v.now),parties,v.get("passage",{})):return false
+ balances+=Trip.grant(field)+Line.escrow(field.get("prior",{}))
  var receipts:Variant=v.get("freight_receipts",[])
  if not receipts is Array or receipts.size()>RECEIPT_LIMIT:return false
  for r in receipts:
@@ -876,6 +881,14 @@ func restore(v:Dictionary) -> void:
  fare_offers=v.fare_offers.duplicate(true)
  for hold:Dictionary in fare_offers.values():
   hold.dest=int(hold.dest);hold.fare=int(hold.fare)
+ expedition=v.get("expedition",{}).duplicate(true)
+ for key in ["slot","need","samples","anchor"]:
+  if expedition.has(key):expedition[key]=int(expedition[key])
+ if expedition.has("archive"):
+  for i in expedition.archive.size():expedition.archive[i]=int(expedition.archive[i])
+ if expedition.has("prior"):
+  for key in ["home","leg","dest","step"]:
+   if expedition.prior.has(key):expedition.prior[key]=int(expedition.prior[key])
  commuters=v.get("commuters",{}).duplicate()
  for key in commuters:commuters[key]=int(commuters[key])
  passage=v.get("passage",{}).duplicate()

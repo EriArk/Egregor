@@ -94,6 +94,9 @@ var station_key:=Button.new()
 var last_landing_attempt:=-1
 var recall_retry_at:=-1
 const Ferry=preload("res://scripts/passenger_ferry.gd")
+const Camp=preload("res://scripts/field_camp.gd")
+var field_camp:=Camp.new()
+var field_case:Node3D
 var lines:Array[Ferry]=[Ferry.new(),Ferry.new()]
 var ferry:Ferry:
  get:return lines[Ferry.Line.route(flight.avionics.world.passage)]
@@ -134,6 +137,9 @@ func _ready() -> void:
  walker=Walker.new();walker.helm=art;walker.position=Vector3(0,0.1,-0.55);add_child(walker)
  for i in lines.size():
   flight.sector_nodes[0].add_child(lines[i]);lines[i].build(self,i)
+ flight.sector_nodes[0].add_child(field_camp);field_camp.hide()
+ field_camp.position=flight.fishing_spots[1]+Vector3(2.4,0,-8)
+ field_case=Camp.field_case(art,studio.mission_deck.freight_mount,Vector3(0.54,0.16,0.52));field_case.hide()
  walker.suit_notice.connect(notify)
  walker.vitals.defeated.connect(_rescue_character)
  store.saving.connect(func():
@@ -309,6 +315,9 @@ func _sync_service_deck() -> void:
  var world=flight.avionics.world
  studio.mission_deck.sync(world.passengers(),world.manifest()!="")
  passengers.sync(world)
+ field_case.visible=world.Trip.aboard(world.expedition) and world.expedition.carrier=="private"
+ field_case.position=Vector3(0.43,0.82 if studio.mission_deck.cases.visible else 0.16,0.30)
+ field_camp.sync(self)
  if outside and flight.station_rooms.has(visit_berth()):flight.station_rooms[visit_berth()].sync_teams(world,true)
  shelf_choices=facilities.results("specimen-shelf")
  var selected:=shelf_choices.find_custom(func(row):return row.id==store.shelf_id)
@@ -462,11 +471,12 @@ func tick_recall() -> void:
  if t<1 or w.now<recall_retry_at:return
  # Rebase the on-foot physics frame once free-standing, leaving active field cameras intact.
  if walker.stationary or riding or fishing.phase!=fishing.Phase.AWAY or mine.active or garden.active:return
- var order:Dictionary=store.recall;var old_berth:int=store.berth;var ticket:Dictionary=w.passage
- var refund:int=w.Line.escrow(ticket)
+ var order:Dictionary=store.recall;var old_berth:int=store.berth;var before:Dictionary=w.snapshot()
+ w.Trip.recall(w)
+ var refund:int=w.Line.escrow(w.passage)
  store.berth=destination;store.recall={};w.passage={};w.captain_credits+=refund
  if not store.save(rows):
-  store.berth=old_berth;store.recall=order;w.passage=ticket;w.captain_credits-=refund
+  store.berth=old_berth;store.recall=order;w.restore(before)
   recall_retry_at=w.now+5;notify(store.error);return
  var foot:=flight.to_local(walker.global_position)
  var facing:Vector3=flight.global_basis.inverse()*Vector3(sin(walker.yaw),0,cos(walker.yaw))
@@ -487,9 +497,9 @@ func nearby_pier() -> int:
 
 func at_ferry_gate() -> bool:return nearby_pier()==ferry.line_id
 
-func ferry_menu(selected:="ticket") -> void:
+func ferry_menu(selected:="ticket",field_only:=false) -> void:
  walker.walking=false;walker.velocity=Vector3.ZERO;walker.attend(null)
- computer.portable=true;computer.open(computer.PASSAGE,0)
+ computer.field_only=field_only;computer.portable=true;computer.open(computer.PASSAGE,0)
  var i:int=computer.items.find_custom(func(row):return row.id==selected)
  if i>=0:computer.select(i)
  get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -511,20 +521,61 @@ func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
     var seconds:int=w.Line.wait_at(site,w.now,ferry.line_id)
     if seconds>0:w.advance(seconds,flight.avionics.sector);changed=true
   "board":
+   if w.Trip.on_reed(w.expedition):return expedition_action("board",number)
    changed=at_ferry_gate() and (w.passage.get("phase","") in ["visiting","transfer"] or visit_berth()==flight.berth) and w.Line.board(w,site,number)
-  "alight":changed=w.Line.disembark(w)
+  "alight":
+   if not w.Line.travelling(w.passage):return "Already ashore."
+   var port:int=w.Line.service(int(w.passage.leg)*w.Line.LEG,current.line_id).dest
+   changed=w.Line.disembark(w)
+   if changed and w.Trip.on_reed(w.expedition) and w.Trip.aboard(w.expedition):
+    w.Trip.land(w,port,"reed")
+    if w.passage.is_empty() and flight.Regions.CONTACTS[port].site!=flight.berth:store.shore_berth=flight.Regions.CONTACTS[port].site
  if not changed:return "Service changed. Check the timetable."
  if op in ["buy","board"]:store.shore_berth=-1
  if not store.save(rows):
   store.shore_berth=old_shore;w.restore(before);return store.error
  if op=="wait":flight.avionics.orbit_time=w.now+w.fraction
  if op=="board":
-  last_landing_attempt=-1;computer.close();ferry.last_second=-1;ferry.tick(false);_outside(true);ferry.carry_aboard()
+  board_ferry()
   notify("Welcome aboard %s · Select for your ticket."%ferry.Line.NAMES[ferry.line_id])
  elif op=="alight":
   _end_leisure();computer.close();step_onto_pier(current.line_id)
   notify("Change to %s at Pier %s"%[ferry.Line.NAMES[ferry.line_id],ferry.Line.PIERS[ferry.line_id]] if w.passage.get("phase")=="transfer" else flight.NAMES[visit_berth()])
  return {"buy":"Ticket issued · Pier "+ferry.Line.PIERS[ferry.line_id],"cancel":"Ticket refunded.","wait":"Your shuttle is alongside.","board":"","alight":""}[op]
+
+func board_ferry() -> void:
+ last_landing_attempt=-1;computer.close();ferry.last_second=-1;ferry.tick(false);_outside(true);ferry.carry_aboard()
+
+func expedition_action(op:String,number:=-1) -> String:
+ var w=flight.avionics.world
+ var site:=passage_site()
+ if not store.recall.is_empty():return "Wait for your ship to land."
+ var before:Dictionary=w.snapshot()
+ var shore:int=store.shore_berth
+ var changed:=false
+ match op:
+  "pilot","researcher":
+   if outside and site==w.Trip.LAB and (op!="pilot" or (visit_berth()==flight.berth and w.passage.is_empty())):
+    changed=w.Trip.start(w,op)
+  "wait","board":
+   if nearby_pier()!=1 or w.expedition.get("carrier")!="reed":return "Meet Reed at Pier 03."
+   if not ((site==w.Trip.LAB and w.expedition.phase=="ready") or (site==w.Trip.ISLAND and w.expedition.phase=="packed")):return "The field team is not ready to leave."
+   if op=="wait":
+    var seconds:int=w.Trip.wait_for_team(site,w.now)
+    if seconds>0:w.advance(seconds,flight.avionics.sector);changed=true
+   else:
+    changed=w.Trip.embark_reed(w,site,number,flight.Regions.BERTH_CONTACT[flight.berth])
+    if changed:store.shore_berth=-1
+  "unload":changed=site>=0 and site==flight.Regions.BERTH_CONTACT[flight.berth] and w.Trip.land(w,site,"private")
+  "pack":changed=field_camp.at_desk(self) and w.Trip.pack(w)
+  "load":changed=field_camp.at_desk(self) and flight.berth==visit_berth() and w.Trip.load_return(w)
+  "file":changed=site==w.Trip.LAB and w.Trip.file(w)
+ if not changed or not store.save(rows):
+  store.shore_berth=shore;w.restore(before)
+  return store.error if changed else "Check the team, berth and available seats."
+ if op=="board":board_ferry()
+ if op=="wait":flight.avionics.orbit_time=w.now+w.fraction
+ return {"pilot":"Two researchers aboard · Set course for Echo Orchard.","researcher":"Meet the field team at Pier 03.","wait":"Reed is alongside.","board":"","unload":"Field team ashore.","pack":"Case sealed for transport.","load":"Researchers and case aboard · Return to Lantern Biostation.","file":"Biostation received the case and paid your grant."}[op]
 
 func restore_passage() -> void:
  last_landing_attempt=-1;recall_retry_at=-1;exterior.transform=Transform3D.IDENTITY
@@ -846,7 +897,9 @@ func _process(delta:float) -> void:
   return
  var station = _station()
  var target=STATION_TARGETS.get(station)
- if station=="ferry_pier":target=lines[nearby_pier()].gate_world(passage_site())
+ if station=="field_desk":target=field_camp.to_global(field_camp.DESK)
+ elif station=="field_office":target=flight.lab.to_global(flight.lab.FIELD_OFFICE)
+ elif station=="ferry_pier":target=lines[nearby_pier()].gate_world(passage_site())
  elif station=="ferry_seat":target=ferry.seat.global_position
  elif station=="ferry_guest":target=ferry.nearby_person().global_position+Vector3.UP
  elif station=="ferry_gangway":target=ferry.to_global(ferry.EXIT+Vector3.UP*0.8)
@@ -1123,7 +1176,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -1131,6 +1184,8 @@ func receive_arrivals() -> String:
  var site:int=a.Regions.BERTH_CONTACT[flight.berth]
  var before:Dictionary=a.world.snapshot()
  var receipt:String=a.world.Service.arrive(a.world,site)
+ if a.world.Trip.land(a.world,site,"private"):
+  receipt+="Field team ashore · "+("Meet at the camp near Pier 03." if site==1 else "File the case at the biostation.")
  if site==a.Rescue.INFIRMARY and a.world.rescue_story=="aboard":
   if a.story_action("land"):return a.reply if receipt.is_empty() else receipt+"\n"+a.reply
  elif store.save(rows):return receipt
@@ -1146,6 +1201,7 @@ func _station() -> String:
   if local.z< -0.32:return "ferry_seat"
   if ferry.nearby_person():return "ferry_guest"
   return "ferry_ticket"
+ if field_camp.at_desk(self):return "field_desk"
  if nearby_pier()>=0:return "ferry_pier"
  if visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09 and absf(walker.position.y-studio.exit_lift.position.y)<0.3:return "dock_lift"
  if outside:
@@ -1160,6 +1216,7 @@ func _station() -> String:
    if room.ROUTES.has(visit_berth()) and room.to_local(walker.global_position).distance_to(room.ROUTE_DESK)<2.42:return "route_desk"
   if flight.mode==flight.Mode.BERTH and visit_berth()==flight.lab.SITE:
    var local:Vector3=flight.lab.to_local(walker.global_position)
+   if local.z>=17.15 and local.distance_to(flight.lab.FIELD_OFFICE)<1.75:return "field_office"
    if local.z>13.5 and local.distance_to(flight.lab.BIOLOGIST)<2.25:return "biologist"
    if local.distance_to(flight.lab.SCOPE)<2.04:return "microscope"
   var hare_action:String=hare.prompt()
@@ -1316,7 +1373,7 @@ func _outside(value:bool) -> void:
    flight.sector_nodes[i].visible=i==sector
    flight.sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sector else Node.PROCESS_MODE_DISABLED
  if not value and flight.station_rooms.has(0):flight.station_rooms[0].concourse.track("")
- outside=value;walker.field_controls=value;walker.field_sprinting=false
+ outside=value;field_camp.sync(self);walker.field_controls=value;walker.field_sprinting=false
  for berth in flight.station_rooms:
   if berth!=visit_berth():
    var prior=flight.station_rooms[berth]
@@ -1363,6 +1420,7 @@ func _interact() -> void:
   "ferry_gangway":
    var result:=passage_action("alight",flight.avionics.world.passage.leg,-1)
    if result!="":notify(result)
+  "field_office","field_desk":ferry_menu("field-status",true)
   "ferry_pier","ferry_ticket":ferry_menu()
   "ferry_seat":
    leisure=ferry.seat;walker.rest_at(leisure)

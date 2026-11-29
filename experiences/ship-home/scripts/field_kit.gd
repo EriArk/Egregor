@@ -177,6 +177,10 @@ func scan_target() -> String:
  return best
 
 func known(key:String) -> bool:
+ var i:int=home.field_camp.Trip.KEYS.find(key)
+ if i>=0 and home.field_camp.visible:
+  var e:Dictionary=home.flight.avionics.world.expedition
+  if e.get("phase")=="field" and int(e.need)&(1<<i):return bool(int(e.samples)&(1<<i))
  if home.hare.tracks.has(key):return home.hare.tracks[key].identified
  if key==home.hare.SKU:return home.store.hare_note!=""
  return home.store.field_scans.has(key) or home.store.observations.has(key)
@@ -190,6 +194,14 @@ func record(key:String,region:int=-1) -> void:
   return
  var entry:=Catalogue.entry(identity)
  if entry.is_empty():return
+ var index:int=home.field_camp.Trip.KEYS.find(identity)
+ var e:Dictionary=home.flight.avionics.world.expedition
+ var previous_samples:=int(e.get("samples",0))
+ var previous_region:int=stock.field_scans.get(identity,-1)
+ if index>=0:
+  if not home.field_camp.visible or e.get("phase")!="field" or not (int(e.need)&(1<<index)):return
+  if home.walker.global_position.distance_to(home.field_camp.markers[index].global_position)>RANGE:return
+  e.samples=previous_samples|(1<<index)
  var previous:=stock.last_scan
  stock.last_scan=identity
  if identity==home.hare.SKU:stock.hare_note="seen"
@@ -199,10 +211,13 @@ func record(key:String,region:int=-1) -> void:
  if not stock.save(home.rows):
   stock.last_scan=previous
   if identity==home.hare.SKU:stock.hare_note=""
+  elif previous_region>=0:stock.field_scans[identity]=previous_region
   else:stock.field_scans.erase(identity)
+  if index>=0:e.samples=previous_samples
   home.notify(stock.error);return
  if track!=null:track.identified=true
- home.notify("Field atlas   ·   "+str(entry[1]))
+ if index>=0:home.notify("Sample recorded · "+str(entry[1])+(" · Return to the field desk" if e.samples==e.need else ""))
+ else:home.notify("Field atlas   ·   "+str(entry[1]))
 
 func tick(delta:float) -> void:
  cooldown=maxf(0,cooldown-delta)

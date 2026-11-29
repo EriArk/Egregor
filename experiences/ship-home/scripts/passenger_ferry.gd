@@ -8,6 +8,7 @@ const Art=preload("res://scripts/interior.gd")
 const LAYER:=256
 const GATE:=Vector3(4.58,0.0,7.15)
 const AISLE:=Vector3(-1.03,0.07,-0.85)
+var field_case:Node3D
 var home
 var line_id:=0
 var deck:=Deck.new()
@@ -90,6 +91,8 @@ func build(owner_ship,which:=0) -> void:
  art.box(self,Vector3(-0.54,2.12,0.53),Vector3(0.24,0.06,2.55),Art.LAMP,false,true)
  for body:StaticBody3D in find_children("*","StaticBody3D",true,false):body.collision_layer=LAYER
  art.batch_static(self)
+ if line_id==1:
+  field_case=home.Camp.field_case(art,self,Vector3(1.44,0.02,-1.99));field_case.hide()
  add_child(gangway);gangway.position=Vector3(-1.99,0.0,1.83)
  art.box(gangway,Vector3(-0.65,-0.04,0),Vector3(1.34,0.10,1.0),Art.BRASS)
  add_child(operator_seat);operator_seat.position=Vector3(0.4,0,-2.00);operator_seat.rotation.y=PI
@@ -164,22 +167,30 @@ func tick(carry:bool) -> void:
  var team:Dictionary=world.commuters
  var working:bool=line_id==0 and team.get("leg",-1)==run.number
  var group:Dictionary=Service.departure(team.origin,team.slot*Service.SHIFT) if working else {}
+ var field:bool=riding and line_id==1 and world.Trip.on_reed(world.expedition) and world.Trip.aboard(world.expedition)
+ var title:String=world.port_service(team.dest).title+" crew" if working else ""
+ var speech:String="Our shift starts at "+str(world.R.CONTACTS[team.dest].name)+"." if working else ""
+ var regular:int=run.riders
+ if line_id==1:field_case.visible=field
+ if field:
+  group={"id":world.Trip.team_id(world.expedition),"seats":world.Trip.PEOPLE}
+  title=world.Trip.TITLE;speech="Our field case goes back to the biostation with us."
  var next_id:String=group.get("id","")
  if roster_leg==run.number and crew_id==next_id:return
  roster_leg=run.number;crew_id=next_id
  for g in guests:g.hide();g.queue_free()
  guests.clear()
- for i in int(run.riders)+int(group.get("seats",0)):
+ for i in regular+int(group.get("seats",0)):
   var person:=Service.member("%s-%d"%[Line.NAMES[line_id],run.number],"Passenger",i)
-  var worker:bool=i>=run.riders
-  if worker:person=Service.member(group.id,world.port_service(team.dest).title+" crew",i-int(run.riders))
+  var worker:bool=i>=regular
+  if worker:person=Service.member(group.id,title,i-regular)
   var actor:=Node3D.new();add_child(actor)
   actor.set_meta("traveller",person.id)
   Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT)
   var chair:=deck.seats[i+1]
   home.passengers.seat_guest({"node":actor,"anim":actor.find_child("AnimationPlayer",true,false),"seat":chair})
   actor.set_meta("name",person.label if worker else ["Surveyor","Dock engineer","Field botanist"][i])
-  actor.set_meta("speech","Our shift starts at "+str(world.R.CONTACTS[team.dest].name)+"." if worker else ["I am checking sample deliveries on this line.","I keep the berthing collars in working order.","The lab grows its cultures under filtered light."][i])
+  actor.set_meta("speech",speech if worker else ["I am checking sample deliveries on this line.","I keep the berthing collars in working order.","The lab grows its cultures under filtered light."][i])
   guests.append(actor)
 
 func visible_in_tree_for_crew() -> bool:

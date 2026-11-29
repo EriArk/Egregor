@@ -263,10 +263,15 @@ func refresh() -> void:
    if ship.flight.autopilot.destination>=0:
     add_entry("Autopilot",a.CATALOG[ship.flight.autopilot.destination].name,
      ship.flight.autopilot.phase+" · The helm will hold above the arrival pad.","passage-status")
+   add_expedition(world)
    deck_manifest(world)
   PASSAGE:
-   add_public_passage(a.world)
-   add_ship_recall()
+   if field_only:
+    nameplate.text="Field expeditions";latest_label.text="Echo Orchard   ·   Field camp" if ship.visit_berth()==1 else "Lantern Biostation   ·   Field collection"
+    atlas_count.text="%d local credits"%a.world.captain_credits;ticket_second=a.world.now
+    add_expedition(a.world)
+   else:
+    add_public_passage(a.world);add_expedition(a.world);add_ship_recall()
   PORT_MAP:
    if not ship.lantern_port():close();return
    var district=ship.flight.station_rooms[0].concourse
@@ -284,7 +289,8 @@ func refresh() -> void:
    latest_label.text=a.CATALOG[site].name;atlas_count.text="Port logistics"
   JOURNAL:
    populate_atlas()
-   if portable:add_ship_recall()
+   if portable:
+    add_expedition(a.world);add_ship_recall()
 
   1:
    cargo_filters.assign(["All"])
@@ -524,6 +530,7 @@ func add_delivery_log(world) -> void:
   add_entry("Passengers" if r.family=="passengers" else "Freight",route,
    "%d %s · %s\n%s"%[r.units,"passengers" if r.family=="passengers" else "units",outcome,r.id],"receipt-"+r.id)
 
+var field_only:=false
 var departure_minute:=-1
 var departure_second:=-1
 
@@ -655,10 +662,64 @@ func add_ship_recall() -> void:
  var pending:bool=not ship.store.recall.is_empty()
  var eta:int=maxi(0,int(ship.store.recall.due)-ship.flight.avionics.world.now) if pending else ship.recall_duration()
  var text:="From %s to the landing pad at %s. Cargo and passengers stay aboard."%[ship.flight.NAMES[ship.flight.berth],ship.flight.NAMES[ship.visit_berth()]]
- var refund:int=ship.ferry.Line.escrow(ship.flight.avionics.world.passage)
+ var world=ship.flight.avionics.world
+ var refund:int=ship.ferry.Line.escrow(world.expedition.get("prior",world.passage))
+ if world.Trip.on_reed(world.expedition):text+="\nThe expedition will return aboard your ship."
  if refund:text+="\nUnused ticket fare refunded on arrival: %d cr."%refund
  add_entry("Your ship · approaching" if pending else "Call my ship","%d s to landing"%eta,text,"recall")
  if page in [JOURNAL,PORT_MAP]:items.push_front(items.pop_back())
+
+func expedition_row(title_text:String,measure:String,detail:String,id:String,op:="",cta:="",available:=true,leg:=-1) -> void:
+ add_entry(title_text,measure,detail,id)
+ items.back().merge({"field_op":op,"cta":cta,"available":available,"leg":leg})
+
+func add_expedition(w) -> void:
+ var e:Dictionary=w.expedition
+ var site:int=ship.passage_site()
+ var at_lab:bool=ship.outside and site==w.Trip.LAB
+ if e.is_empty() or e.phase=="done":
+  if not at_lab:return
+  if not e.is_empty():
+   var archive:=PackedStringArray()
+   for i in w.Trip.KEYS.size():archive.append("%s · %d"%[w.Trip.LABELS[i],int(e.archive[i])])
+   expedition_row("Filed · Orchard field case","+%d cr paid"%w.Trip.reward(e),w.Trip.brief(e.need)+"\nLab collection   /   "+"   ·   ".join(archive),"field-status")
+   if e.slot==floori(float(w.now)/w.Trip.SHIFT):return
+  var funds:int=w.Trip.budget(w)
+  var sponsored:bool=funds>=w.Trip.RESEARCH_FEE+2*(1+w.Trip.PEOPLE)*w.Line.FARE
+  var wanted:String=w.Trip.brief(w.Trip.requested(w))
+  expedition_row("Field expedition · Researcher","%d cr   /   Reed shuttle"%w.Trip.RESEARCH_FEE,wanted+"\nJoin two researchers at Pier 03. The lab covers all three return fares.","field-research","researcher","Join field team" if sponsored else "Awaiting lab funding",sponsored)
+  var seats:bool=ship.visit_berth()==ship.flight.berth and w.passage.is_empty() and w.Deck.SEATS-w.passengers()>=w.Trip.PEOPLE
+  expedition_row("Field expedition · Pilot","%d cr   /   Your ship"%w.Trip.PILOT_FEE,wanted+"\nTake two researchers to Echo Orchard and bring their field case back.","field-pilot","pilot","Awaiting lab funding" if funds<w.Trip.PILOT_FEE else "Take charter" if seats else "Own ship · two free seats required",seats and funds>=w.Trip.PILOT_FEE)
+  return
+ var measure:String=w.Trip.brief(e.need)
+ var detail:="";var op:="";var cta:="";var enabled:=true;var leg:=-1
+ match e.phase:
+  "ready","packed":
+   if e.carrier=="reed":
+    var port:int=w.Trip.LAB if e.phase=="ready" else w.Trip.ISLAND
+    var wait:int=w.Trip.wait_for_team(port,w.now)
+    op="wait" if wait else "board";leg=w.Line.service(w.now+wait,1).number
+    enabled=ship.nearby_pier()==1 and site==port
+    cta=("Wait for Reed" if wait else "Board with team") if enabled else "Meet at Pier 03"
+    detail="Two researchers and their field case travel together. All seats paid.\n"+("Reed boards in %d s."%wait if wait else "Reed is alongside.")
+   else:
+    detail="Bring the ship to Echo Orchard, then collect the field team at the camp desk."
+    op="load";cta="Embark team and case";enabled=ship.field_camp.at_desk(ship) and ship.flight.berth==1 and w.Deck.SEATS-w.passengers()>=w.Trip.PEOPLE
+  "out","back":
+   detail="Destination · "+("Echo Orchard. Meet at the camp just inland of Pier 03." if e.phase=="out" else "Lantern Biostation. File the sealed case ashore.")
+   if e.carrier=="private" and site==(w.Trip.ISLAND if e.phase=="out" else w.Trip.LAB) and ship.flight.berth==ship.visit_berth():
+    op="unload";cta="Disembark field team"
+  "field":
+   var missing:=int(e.need)&~int(e.samples)
+   if missing:
+    detail="At the camp near Pier 03, aim your scanner at each marked sampler and hold the trigger.\nStill needed · "+w.Trip.brief(missing)
+   else:
+    detail="Both readings recorded. Seal the sample case at the camp desk."
+    op="pack";cta="Seal field case";enabled=ship.field_camp.at_desk(ship)
+  "lab":
+   detail="The team has delivered the sealed case. File the readings to collect the grant."
+   op="file";cta="File case · +%d cr"%w.Trip.reward(e);enabled=at_lab
+ expedition_row("Echo Orchard · Field expedition",measure,detail,"field-status",op,cta,enabled,leg)
 
 func add_public_passage(world) -> void:
  ticket_second=world.now
@@ -676,10 +737,11 @@ func add_public_passage(world) -> void:
   if step+1<stops.size()-1 and step+1!=(stops.size()>>1):
    var connection:int=line.route_at(stops,step+1)
    detail+="Change to %s at Pier %s for %s.\n"%[line.NAMES[connection],line.PIERS[connection],world.R.CONTACTS[stops[step+2]].name]
-  detail+="Your ship is at "+str(world.R.CONTACTS[ticket.home].name)+"."
+  detail+="Your ship is at "+str(ship.flight.NAMES[ship.flight.berth])+"."
   add_entry("Your passage · "+str(world.R.CONTACTS[run.dest].name),time,detail,"ticket")
   items.back().merge({"op":"alight","cta":"Disembark","leg":run.number,"site":site,"available":arrived})
   return
+ if world.Trip.on_reed(world.expedition):return
  if site not in line.PORTS:return
  if ticket.is_empty() and ship.visit_berth()!=ship.flight.berth:return
  if ticket.is_empty():
@@ -852,6 +914,10 @@ func draw_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if row.has("field_op"):
+  port_chart.hide();reference_slide.hide();slide_caption.hide()
+  action.visible=row.field_op!="";action.disabled=not row.available;action.text=row.cta
+  return
  if row.id=="recall":
   port_chart.hide();reference_slide.hide();slide_caption.hide();action.show()
   action.disabled=not ship.store.recall.is_empty()
@@ -1059,6 +1125,14 @@ func freight_action(row:Dictionary) -> void:
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
+ if row.has("field_op"):
+  var result:String=ship.expedition_action(row.field_op,row.leg)
+  if visible:
+   refresh()
+   var active:=items.find_custom(func(r):return r.id=="field-status")
+   if active>=0:select(active)
+   notice.text=result
+  return
  if row.id=="recall":
   var message:String=ship.call_ship()
   refresh();notice.text=message

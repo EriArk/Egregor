@@ -6,6 +6,7 @@ const SITE:=6
 const BIOLOGIST:=Vector3(0.60,0,15.35)
 const BENCH_TOP:=0.66
 const SCOPE:=Vector3(-0.76,BENCH_TOP,23.98)
+const FIELD_OFFICE:=Vector3(0,0.65,17.40)
 const SCOPE_SCALE:=0.48
 const FRAME=Color("375461")
 const LIGHT=Color("9ce4cd")
@@ -62,6 +63,7 @@ func build(flight) -> void:
  var collection:=art.fixture_mount(self,Vector3(0,0,17.1),BENCH_TOP/1.22)
  flight.walk_surface(art.box(collection,Vector3(0,0.58,0),Vector3(3.28,1.16,0.78),Art.ENAMEL))
  flight.walk_surface(art.box(collection,Vector3(0,1.17,0),Vector3(3.48,0.10,0.94),Art.WALNUT))
+ art.label(collection,"FIELD EXPEDITIONS",Vector3(0,0.79,0.41),0,34,Art.PAPER)
  art.label(collection,"FIELD COLLECTION",Vector3(0,0.72,-0.41),PI,40,Art.PAPER)
  # Bench instruments for measuring and logging the live collection.
  var screen:=Node3D.new();collection.add_child(screen);screen.position=Vector3(0.97,1.70,0.01);screen.rotation.y=PI-0.14

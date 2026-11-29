@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Local research commissions. The lab reserves the grant before a party leaves.
+const LAB:=15
+const ISLAND:=1
+const PEOPLE:=2
+const PILOT_FEE:=28
+const RESEARCH_FEE:=16
+const TITLE:="Orchard field team"
+const KEYS:=["orchard-water","orchard-sand","orchard-pollen"]
+const LABELS:=["Lagoon water","Beach sand","Orchard pollen"]
+const MASKS:=[3,5,6]
+const SHIFT:=600
+const Line=preload("res://scripts/public_line.gd")
+
+static func team_id(e:Dictionary) -> String:return "orchard-field-%d"%e.slot
+static func reward(e:Dictionary) -> int:return PILOT_FEE if e.role=="pilot" else RESEARCH_FEE
+static func aboard(e:Dictionary) -> bool:return e.get("phase") in ["out","back"]
+static func on_reed(e:Dictionary) -> bool:
+ return e.get("carrier")=="reed" and e.get("phase") in ["out","field","packed","back"]
+
+static func grant(e:Dictionary) -> int:
+ if e.is_empty() or e.phase=="done":return 0
+ var fare:=0
+ if e.carrier=="reed":
+  if e.phase=="ready":fare=2*(PEOPLE+1)*Line.FARE
+  elif e.phase in ["out","field","packed"]:fare=PEOPLE*Line.FARE
+ return reward(e)+fare
+
+static func requested(w) -> int:
+ # Request the two least represented samples; rotate ties per production shift.
+ var counts:Array=w.expedition.get("archive",[0,0,0])
+ var offset:=posmod(floori(float(w.now)/SHIFT)+int(w.ports[str(LAB)].batches),KEYS.size())
+ var order:=[0,1,2]
+ order.sort_custom(func(a,b):return counts[a]<counts[b] if counts[a]!=counts[b] else posmod(a-offset,3)<posmod(b-offset,3))
+ return (1<<int(order[0]))|(1<<int(order[1]))
+
+static func budget(w) -> int:
+ var order:Dictionary=w.jobs.get(str(LAB),{})
+ return int(w.ports[str(LAB)].credits)-(0 if order.is_empty() else w.purchase_total(order))
+
+static func wait_for_team(site:int,now:int) -> int:
+ # Two scientists travel together and seat 01 belongs to the captain.
+ var wait:=Line.wait_at(site,now,1)
+ while Line.service(now+wait,1).riders>Line.CAPACITY-1-PEOPLE:
+  wait=(Line.service(now+wait,1).number+2)*Line.LEG-now
+ return wait
+
+static func brief(mask:int) -> String:
+ var names:=PackedStringArray()
+ for i in KEYS.size():
+  if mask & (1<<i):names.append(LABELS[i])
+ return " + ".join(names)
+
+static func start(w,role:String) -> bool:
+ if role not in ["pilot","researcher"]:return false
+ var old:Dictionary=w.expedition;var slot:=floori(float(w.now)/SHIFT)
+ if not old.is_empty() and (old.phase!="done" or old.slot==slot):return false
+ var e:={"slot":slot,"role":role,"carrier":"private" if role=="pilot" else "reed","phase":"ready","need":requested(w),"samples":0}
+ e.archive=old.get("archive",[0,0,0]).duplicate()
+ var port:Dictionary=w.ports[str(LAB)]
+ if budget(w)<grant(e):return false
+ if role=="pilot" and not w.embark_party(team_id(e),TITLE,PEOPLE):return false
+ port.credits-=grant(e)
+ if role=="pilot":e.phase="out"
+ w.expedition=e
+ return true
+
+static func embark_reed(w,site:int,number:int,anchor:int) -> bool:
+ var e:Dictionary=w.expedition
+ if e.get("carrier")!="reed":return false
+ var outward:bool=e.phase=="ready" and site==LAB
+ if not outward and not (e.phase=="packed" and site==ISLAND):return false
+ var run:=Line.service(w.now,1)
+ if not run.docked or run.origin!=site or run.number!=number or run.riders>Line.CAPACITY-1-PEOPLE:return false
+ if outward:
+  e.prior=w.passage.duplicate(true);e.anchor=anchor
+  w.passage={"home":LAB,"dest":ISLAND,"step":0,"phase":"booked","leg":-1}
+ if not Line.board(w,site,number):return false
+ w.ports[str(site)].credits+=PEOPLE*Line.FARE
+ e.phase="out" if outward else "back"
+ return true
+
+static func land(w,site:int,carrier:String) -> bool:
+ var e:Dictionary=w.expedition
+ if e.get("carrier")!=carrier or not aboard(e):return false
+ if site!=(ISLAND if e.phase=="out" else LAB):return false
+ if carrier=="private" and not w.disembark_party(team_id(e)):return false
+ if e.phase=="back" and carrier=="reed":
+  w.passage=e.prior;e.erase("prior");e.erase("anchor")
+ e.phase="field" if site==ISLAND else "lab"
+ return true
+
+static func pack(w) -> bool:
+ var e:Dictionary=w.expedition
+ if e.get("phase")!="field" or e.samples!=e.need:return false
+ e.phase="packed"
+ return true
+
+static func load_return(w) -> bool:
+ var e:Dictionary=w.expedition
+ if e.get("phase")!="packed" or e.carrier!="private" or not w.embark_party(team_id(e),TITLE,PEOPLE):return false
+ e.phase="back";return true
+
+static func file(w) -> bool:
+ var e:Dictionary=w.expedition
+ if e.get("phase")!="lab" or e.samples!=e.need:return false
+ for i in KEYS.size():
+  if int(e.samples)&(1<<i):e.archive[i]+=1
+ w.captain_credits+=reward(e);e.phase="done"
+ w.report(LAB,"Echo Orchard field case received: "+brief(e.need)+".")
+ return true
+
+# The captain can change their mind on the island and call their own ship.
+static func recall(w) -> void:
+ var e:Dictionary=w.expedition
+ if not on_reed(e) or e.phase not in ["field","packed"]:return
+ w.ports[str(LAB)].credits+=Line.escrow(w.passage)+PEOPLE*Line.FARE
+ w.passage=e.prior;e.erase("prior");e.erase("anchor");e.carrier="private"
+
+static func valid(e:Variant,now:int,parties:Dictionary,ticket:Dictionary) -> bool:
+ if not e is Dictionary:return false
+ if e.is_empty():return true
+ if not Line.whole(e.get("slot")) or e.slot<0 or e.slot>int(now/SHIFT):return false
+ if e.get("role") not in ["researcher","pilot"] or e.get("carrier") not in ["private","reed"]:return false
+ if e.role=="pilot" and e.carrier!="private":return false
+ if e.get("phase") not in ["ready","out","field","packed","back","lab","done"]:return false
+ if not Line.whole(e.get("need")) or int(e.need) not in MASKS or not Line.whole(e.get("samples")):return false
+ var archive:Variant=e.get("archive")
+ if not archive is Array or archive.size()!=KEYS.size():return false
+ var total:=0
+ for n in archive:
+  if not Line.whole(n) or n<0 or n>e.slot+1:return false
+  total+=int(n)
+ if total%2!=0 or total>2*(int(e.slot)+int(e.phase=="done")):return false
+ if e.phase=="ready" and e.carrier!="reed":return false
+ var samples:=int(e.samples)
+ if (samples & int(e.need))!=samples or (e.phase in ["ready","out"] and samples!=0):return false
+ if e.phase in ["packed","back","lab","done"] and e.need!=samples:return false
+ var party:Dictionary=parties.get(team_id(e),{}) if parties.get(team_id(e),{}) is Dictionary else {}
+ if aboard(e) and e.carrier=="private":
+  if party.get("seats")!=PEOPLE or party.get("title")!=TITLE or party.has("ticket"):return false
+ elif not party.is_empty():return false
+ if not on_reed(e):return not e.has("prior") and not e.has("anchor")
+ if not Line.whole(e.get("anchor")) or int(e.anchor) not in preload("res://scripts/egregore_regions.gd").BERTH_CONTACT:return false
+ var prior:Variant=e.get("prior")
+ if not Line.valid(prior,now):return false
+ if not prior.is_empty():
+  if Line.travelling(prior) or Line.itinerary(prior)[Line.progress(prior)]!=LAB:return false
+  if prior.phase!="booked" and prior.home!=e.anchor:return false
+ var expected:String={"out":"outbound","field":"visiting","packed":"visiting","back":"return"}[e.phase]
+ return ticket.get("home")==LAB and ticket.get("dest")==ISLAND and ticket.get("phase")==expected

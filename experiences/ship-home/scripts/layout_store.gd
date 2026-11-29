@@ -120,7 +120,7 @@ func load_home(profile: String) -> Array:
  fish=saved_fish
  berth=maxi(0,BERTH_KEYS.find(value.get("berth","station")))
  var ticket:Dictionary=region_state.get("passage",{})
- if ticket.get("phase","booked")!="booked" and Director.R.BERTH_CONTACT[berth]!=int(ticket.home):
+ if ticket.get("phase","booked")!="booked" and Director.R.BERTH_CONTACT[berth]!=int(region_state.get("expedition",{}).get("anchor",ticket.home)):
   error="The parked ship does not match the saved passage. Your save has been kept.";writable=false;region_state={};return value.items
  var shore:Variant=value.get("shore_berth",-1)
  var order:Variant=value.get("recall",{})
