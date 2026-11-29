@@ -103,7 +103,7 @@ func run() -> void:
  check(hud.extensions==[0.0,1.0],"Only the selected drawer is raised")
  await shot("power")
  panel(JOY_BUTTON_DPAD_LEFT);choose(2);choose(0)
- check(a.target==3 and a.reply.contains("Passing"),"Track and hail an orbiting courier")
+ check(a.target==3 and a.received_from==3 and a.received_waypoint==a.world.destination(3),"Track and hail a working courier")
  await frames(33)
  check(hud.extensions==[1.0,0.0],"Changing sides stows the previous drawer")
  await shot("contacts")

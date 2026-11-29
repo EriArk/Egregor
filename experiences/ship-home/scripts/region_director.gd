@@ -1,0 +1,359 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## One simulation per captain. Stores only IDs, quantities and simulation deadlines.
+const R:=preload("res://scripts/egregore_regions.gd")
+const Rescue:=preload("res://scripts/derelict_rescue.gd")
+const Cat:=preload("res://scripts/black_cat.gd")
+var rescue_story:="silent"
+var cat_story:="silent"
+const Planner:=preload("res://scripts/regional_planner.gd")
+const GOODS:=["provisions","components","samples"]
+# A site's export and its local demand. Other goods can be added independently.
+const PORTS:={0:[1,0],1:[0,2],8:[2,1],9:[0,1],10:[1,0],15:[2,1],18:[0,2],
+ 2:[1,2],16:[2,0],14:[0,2],19:[2,1],11:[1,0],12:[0,1],13:[0,2],17:[2,1],20:[1,2]}
+# Home port, speciality, cruise speed. All coordinates are derived from real berths.
+const FLEET:={3:[0,0,73],6:[2,2,62],21:[17,1,64],22:[16,2,76],23:[0,1,70]}
+const RESPONDERS:=[27,28,29]
+const LOT:=4
+const MAX_STOCK:=32
+const SERVICE_TIME:=12
+const MOORING:=Vector3(54,74,-60)
+const HISTORY:=24
+var now:=0
+var fraction:=0.0
+var ports:Dictionary={}
+var ships:Dictionary={}
+var jobs:Dictionary={}
+var tenders:Dictionary={}
+var pirate_quiet_until:=0
+var news:Array=[]
+
+func _init() -> void:
+ for site:int in PORTS:
+  var stock:=[6,6,6]
+  stock[PORTS[site][0]]=18
+  ports[str(site)]={"stock":stock,"queue":[]}
+ for id:int in FLEET:
+  var site:int=FLEET[id][0]
+  ships[str(id)]={"site":site,"to":site,"phase":"idle","start":0,"until":0,"job":"","plan":[],"runs":0,"raided":false}
+ for region in RESPONDERS.size():
+  var home:int=R.GATE_CONTACT[region]
+  tenders[str(RESPONDERS[region])]={"site":home,"to":home,"phase":"standby","start":0,"until":0,"patient":-1}
+ post_jobs()
+
+func distance_between(a:int,b:int) -> float:
+ return R.CONTACTS[a].p.distance_to(R.CONTACTS[b].p)
+
+func post_jobs() -> void:
+ for dest:int in PORTS:
+  var key:=str(dest)
+  if jobs.has(key):continue
+  var good:int=PORTS[dest][1]
+  if ports[key].stock[good]>9:continue
+  var source:=-1
+  var best:=INF
+  for site:int in PORTS:
+   if R.CONTACTS[site].sector!=R.CONTACTS[dest].sector or PORTS[site][0]!=good:continue
+   var stock:int=ports[str(site)].stock[good]
+   for reserved:Dictionary in jobs.values():
+    if reserved.source==site and reserved.phase!="aboard":stock-=LOT
+   if stock<LOT:continue
+   var cost:=distance_between(site,dest)
+   if cost<best:source=site;best=cost
+  if source>=0:
+   jobs[key]={"source":source,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1}
+
+func assign_job(id:int,s:Dictionary) -> void:
+ var selected:=""
+ var best:=-INF
+ for site:int in PORTS:
+  var key:=str(site)
+  if not jobs.has(key):continue
+  var j:Dictionary=jobs[key]
+  if j.phase!="open" or R.CONTACTS[j.dest].sector!=R.CONTACTS[id].sector:continue
+  var values:=[1.0-ports[key].stock[j.good]/16.0,float(now-j.born)/360.0,
+   1.0 if j.good==FLEET[id][1] else 0.0,distance_between(s.site,j.source)/30000.0]
+  var score:=Planner.utility(values,[1.0,2.0,0.4,-0.8])
+  if score>best:best=score;selected=key
+ if selected=="":return
+ var j:Dictionary=jobs[selected]
+ s.plan=Planner.itinerary(s.site,j.source,j.dest,false,distance_between)
+ if s.plan.is_empty():return
+ j.owner=id;j.phase="claimed";s.job=selected;s.raided=false
+ next_step(id,s)
+
+func next_step(id:int,s:Dictionary) -> void:
+ if s.plan.is_empty():
+  s.phase="idle";s.until=now+6;return
+ var op:Array=s.plan.front()
+ s.to=int(op[1]);s.start=now
+ if op[0]=="fly":
+  s.phase="flight";s.until=now+maxi(12,ceili(distance_between(s.site,s.to)/float(FLEET[id][2])))
+ else:
+  s.phase="queue";ports[str(s.site)].queue.append(id)
+
+func finish_service(id:int,s:Dictionary) -> void:
+ var j:Dictionary=jobs[s.job]
+ var stock:Array=ports[str(s.site)].stock
+ if s.plan[0][0]=="collect":
+  stock[j.good]-=LOT;j.phase="aboard"
+ else:
+  stock[j.good]+=LOT;s.runs+=1
+  report(id,"%s delivered %s to %s."%[R.CONTACTS[id].name,GOODS[j.good],R.CONTACTS[s.site].name])
+  jobs.erase(s.job);s.job=""
+ s.plan.pop_front()
+ next_step(id,s)
+
+func report(id:int,message:String) -> void:
+ news.append({"at":now,"sector":R.CONTACTS[id].sector,"text":message})
+ if news.size()>HISTORY:news.pop_front()
+
+func advance(dt:float,observer:int) -> void:
+ fraction+=maxf(dt,0)
+ while fraction>=1.0:
+  fraction-=1.0;now+=1
+  if now%30==0:
+   for site:int in PORTS:
+    var goods:Array=PORTS[site]
+    var stock:Array=ports[str(site)].stock
+    stock[goods[0]]=mini(MAX_STOCK,int(stock[goods[0]])+2)
+    stock[goods[1]]=maxi(0,int(stock[goods[1]])-1)
+   post_jobs()
+  for id:int in FLEET:
+   var s:Dictionary=ships[str(id)]
+   match s.phase:
+    "idle":
+     var cadence:=1 if observer==R.CONTACTS[id].sector else 5
+     if now>=s.until and (now+id)%cadence==0:assign_job(id,s)
+    "flight":
+     if id==R.HAULER and not s.raided and now>=pirate_quiet_until and jobs[s.job].phase=="aboard":
+      if position(id).distance_to(R.contact_position(R.JACKAL,now))<520:
+       s.raided=true;pirate_quiet_until=now+240
+       report(id,"Ash Jackal hit the hauler's drive. Escort requested on approach.")
+     if now<s.until:continue
+     s.site=s.to;s.plan.pop_front()
+     # A worn drive cuts out on approach. The freight stays aboard until serviced.
+     if (s.raided or s.runs%5==2) and jobs[s.job].phase=="aboard":
+      s.phase="distress";s.start=now
+      report(id,"%s requests drive assistance near %s."%[R.CONTACTS[id].name,R.CONTACTS[s.site].name])
+     else:next_step(id,s)
+  dispatch_rescue()
+  # One commercial berth per site. Arrivals and releases run even outside the visible region.
+  for site:int in PORTS:
+   var port:Dictionary=ports[str(site)]
+   if port.queue.is_empty():continue
+   var id:int=port.queue.front()
+   var s:Dictionary=ships[str(id)]
+   if s.phase=="queue":s.phase="service";s.start=now;s.until=now+SERVICE_TIME
+   elif now>=s.until:
+    port.queue.pop_front();finish_service(id,s)
+
+func dispatch_rescue() -> void:
+ for region in RESPONDERS.size():
+  var tender:Dictionary=tenders[str(RESPONDERS[region])]
+  match tender.phase:
+   "standby":
+    var oldest:=now+1
+    var patient:=-1
+    for id:int in FLEET:
+     var s:Dictionary=ships[str(id)]
+     if R.CONTACTS[id].sector==region and s.phase=="distress" and s.start<oldest:
+      oldest=s.start;patient=id
+    if patient>=0:
+     tender.patient=patient
+     dispatch_leg(tender,ships[str(patient)].site,"outbound")
+   "outbound":
+    if now>=tender.until:
+     tender.site=tender.to;tender.phase="repair";tender.until=now+8
+   "repair":
+    if now>=tender.until:
+     if ships[str(tender.patient)].phase=="distress" and ships[str(tender.patient)].site==tender.site:
+      rescue(tender.patient,false)
+     tender.patient=-1;dispatch_leg(tender,R.GATE_CONTACT[region],"return")
+   "return":
+    if now>=tender.until:tender.site=tender.to;tender.phase="standby"
+
+func dispatch_leg(tender:Dictionary,site:int,phase:String) -> void:
+ tender.to=site;tender.start=now;tender.phase=phase
+ tender.until=now+maxi(6,ceili(distance_between(tender.site,site)/125.0))
+
+func rescue(id:int,by_player:bool) -> bool:
+ var s:Dictionary=ships.get(str(id),{})
+ if s.get("phase")!="distress":return false
+ report(id,("%s restarted with captain's assistance." if by_player else "%s recovered by station service.")%R.CONTACTS[id].name)
+ next_step(id,s)
+ return true
+
+func destination(id:int) -> int:
+ var s:Dictionary=ships[str(id)]
+ if s.phase=="flight":return s.to
+ if jobs.has(s.job):
+  var j:Dictionary=jobs[s.job]
+  return j.dest if j.phase=="aboard" or s.site==j.source else j.source
+ return s.site
+
+func phase_of(id:int) -> String:
+ return ships[str(id)].phase
+
+func port_position(site:int,id:int) -> Vector3:
+ # Separate holding positions above the commercial side, clear of the captain's pad.
+ return R.contact_position(site,0)+Vector3(55+(id%3)*14,88+(id%4)*8,-35-(id%5)*9)
+
+func vessel(id:int) -> Dictionary:
+ return tenders[str(id)] if id in RESPONDERS else ships[str(id)]
+
+func underway(id:int) -> bool:
+ return vessel(id).phase in ["flight","outbound","return"]
+
+func position(id:int,offset:float=0) -> Vector3:
+ var s:Dictionary=vessel(id)
+ var origin:=port_position(s.site,id)
+ if s.phase=="service":
+  var elapsed:=clampf(now+fraction+offset-s.start,0,SERVICE_TIME)
+  var blend:=smoothstep(0,3,minf(elapsed,SERVICE_TIME-elapsed))
+  return origin.lerp(R.contact_position(s.site,0)+MOORING,blend)
+ if not underway(id):return origin
+ var progress:=clampf((now+fraction+offset-s.start)/maxf(1,s.until-s.start),0,1)
+ var finish:=port_position(s.to,id)
+ return origin.lerp(finish,smoothstep(0,1,progress))+Vector3.UP*110*sin(PI*progress)
+
+func transmission(id:int) -> String:
+ if id in RESPONDERS:
+  var tender:Dictionary=vessel(id)
+  if tender.patient>=0:return "Assisting "+R.CONTACTS[tender.patient].name+" · "+R.CONTACTS[tender.to].name
+  return "Station rescue · "+str(tender.phase).capitalize()
+ var s:Dictionary=ships[str(id)]
+ var status:String={"idle":"Standing by","flight":"Under way","queue":"Waiting for berth","service":"Cargo transfer","distress":"Drive offline"}[s.phase]
+ var load_text:="" if not jobs.has(s.job) else " · "+str(GOODS[jobs[s.job].good])
+ if s.raided and s.phase=="flight":status="Drive damaged"
+ return status+load_text+" · "+R.CONTACTS[destination(id)].name
+
+func bulletin(sector:int) -> String:
+ var lines:=PackedStringArray()
+ for i in range(news.size()-1,-1,-1):
+  if news[i].sector==sector:
+   lines.append(news[i].text)
+   if lines.size()==3:break
+ if lines.is_empty():lines.append("No recent arrivals.")
+ return "\n".join(lines)
+
+func snapshot() -> Dictionary:
+ return {"schema":1,"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+
+# The captain and NPCs claim the same finite supply. A freight lot is held for the
+# destination inside the local campaign, separate from the account's personal inventory.
+const CAPTAIN:=-2
+func manifest() -> String:
+ for key:String in jobs:
+  if jobs[key].owner==CAPTAIN:return key
+ return ""
+
+func load_freight(key:String,site:int) -> bool:
+ if manifest()!="" or not jobs.has(key):return false
+ var j:Dictionary=jobs[key]
+ if j.phase!="open" or j.source!=site:return false
+ var stock:Array=ports[str(site)].stock
+ if stock[j.good]<LOT:return false
+ stock[j.good]-=LOT;j.phase="aboard";j.owner=CAPTAIN
+ return true
+
+func unload_freight(key:String,site:int) -> bool:
+ if key=="" or manifest()!=key:return false
+ var j:Dictionary=jobs[key]
+ if j.dest!=site:return false
+ ports[key].stock[j.good]+=LOT
+ report(site,"Captain delivered %s to %s."%[GOODS[j.good],R.CONTACTS[site].name])
+ jobs.erase(key)
+ return true
+
+static func whole(value:Variant,low:int,high:int) -> bool:
+ return (value is int or value is float) and value>=low and value<=high and value==int(value)
+
+static func valid_site(value:Variant) -> bool:
+ return whole(value,0,R.CONTACTS.size()-1) and PORTS.has(int(value))
+
+static func valid_save(v:Variant) -> bool:
+ if not v is Dictionary or v.get("schema")!=1 or not whole(v.get("now"),0,2147483647):return false
+ if typeof(v.get("fraction")) not in [TYPE_INT,TYPE_FLOAT] or not (v.fraction>=0 and v.fraction<1):return false
+ if v.get("rescue_story") not in Rescue.STATES or v.get("cat_story") not in Cat.STATES:return false
+ for key in ["ships","jobs","ports","tenders"]:
+  if not v.get(key) is Dictionary:return false
+ if v.ships.size()!=FLEET.size() or v.ports.size()!=PORTS.size() or v.jobs.size()>PORTS.size():return false
+ if not v.get("news") is Array or v.news.size()>HISTORY:return false
+ for n in v.news:
+  if not n is Dictionary or not whole(n.get("at"),0,v.now) or not whole(n.get("sector"),0,2) or not n.get("text") is String or n.text.length()>160:return false
+ var queued:Dictionary={}
+ for site:int in PORTS:
+  var port:Variant=v.ports.get(str(site))
+  if not port is Dictionary or not port.get("stock") is Array or port.stock.size()!=GOODS.size() or not port.get("queue") is Array:return false
+  for units in port.stock:
+   if not whole(units,0,MAX_STOCK+LOT):return false
+  for id in port.queue:
+   if not whole(id,0,99) or not FLEET.has(int(id)) or queued.has(int(id)):return false
+   queued[int(id)]=site
+ if v.tenders.size()!=RESPONDERS.size() or not whole(v.get("quiet_until"),0,int(v.now)+300):return false
+ for region in RESPONDERS.size():
+  var t:Variant=v.tenders.get(str(RESPONDERS[region]))
+  if not t is Dictionary or not valid_site(t.get("site")) or not valid_site(t.get("to")):return false
+  if R.CONTACTS[int(t.site)].sector!=region or R.CONTACTS[int(t.to)].sector!=region:return false
+  if t.get("phase") not in ["standby","outbound","repair","return"] or not whole(t.get("start"),0,v.now) or not whole(t.get("until"),0,int(v.now)+1200):return false
+  if not whole(t.get("patient"),-1,99):return false
+  if t.phase in ["outbound","repair"]:
+   if not FLEET.has(int(t.patient)) or R.CONTACTS[int(t.patient)].sector!=region:return false
+  elif t.patient!=-1:return false
+ var owners:Dictionary={}
+ for key in v.jobs:
+  var j:Variant=v.jobs[key]
+  if not j is Dictionary or not valid_site(j.get("dest")) or key!=str(int(j.dest)) or not valid_site(j.get("source")):return false
+  if not whole(j.get("good"),0,GOODS.size()-1) or not whole(j.get("born"),0,v.now) or not whole(j.get("owner"),CAPTAIN,99):return false
+  if PORTS[int(j.dest)][1]!=j.good or PORTS[int(j.source)][0]!=j.good or R.CONTACTS[int(j.dest)].sector!=R.CONTACTS[int(j.source)].sector:return false
+  if j.get("phase")=="open":
+   if j.owner!=-1:return false
+  else:
+   if j.get("phase") not in ["claimed","aboard"] or owners.has(int(j.owner)):return false
+   if j.owner==CAPTAIN:
+    if j.phase!="aboard":return false
+   elif not FLEET.has(int(j.owner)) or R.CONTACTS[int(j.owner)].sector!=R.CONTACTS[int(j.dest)].sector:return false
+   owners[int(j.owner)]=key
+ for id:int in FLEET:
+  var s:Variant=v.ships.get(str(id))
+  if not s is Dictionary or not s.get("raided") is bool or not valid_site(s.get("site")) or not valid_site(s.get("to")):return false
+  if R.CONTACTS[int(s.site)].sector!=R.CONTACTS[id].sector or R.CONTACTS[int(s.to)].sector!=R.CONTACTS[id].sector:return false
+  if not whole(s.get("runs"),0,v.now) or not whole(s.get("start"),0,v.now) or not whole(s.get("until"),0,int(v.now)+1200):return false
+  if s.get("phase") not in ["idle","flight","queue","service","distress"] or not s.get("plan") is Array or s.plan.size()>4:return false
+  var key:String=owners.get(id,"")
+  if s.get("job")!=key or (key=="")!=(s.phase=="idle"):return false
+  if queued.has(id)!=(s.phase in ["queue","service"]) or queued.get(id,s.site)!=s.site:return false
+  if s.phase=="service" and v.ports[str(int(s.site))].queue.front()!=id:return false
+  if key=="":
+   if not s.plan.is_empty():return false
+   continue
+  var j:Dictionary=v.jobs[key]
+  var expected:=Planner.itinerary(int(s.site),int(j.source),int(j.dest),j.phase=="aboard",func(_a,_b):return 1.0)
+  if expected.size()!=s.plan.size() or expected.is_empty():return false
+  for i in expected.size():
+   var op:Variant=s.plan[i]
+   if not op is Array or op.size()!=2 or op[0]!=expected[i][0] or op[1]!=expected[i][1]:return false
+  if s.phase=="flight":
+   if expected[0][0]!="fly" or s.to!=expected[0][1]:return false
+  elif expected[0][0]=="fly" or s.site!=s.to:return false
+ return true
+
+func restore(v:Dictionary) -> void:
+ # layout_store validates the complete graph before replacing a profile.
+ cat_story=v.cat_story;rescue_story=v.rescue_story
+ now=int(v.now);fraction=v.fraction
+ ships=v.ships.duplicate(true);ports=v.ports.duplicate(true)
+ jobs=v.jobs.duplicate(true);news=v.news.duplicate(true)
+ tenders=v.tenders.duplicate(true);pirate_quiet_until=int(v.quiet_until)
+ for t:Dictionary in tenders.values():
+  for key in ["site","to","start","until","patient"]:t[key]=int(t[key])
+ for s:Dictionary in ships.values():
+  for key in ["site","to","start","until","runs"]:s[key]=int(s[key])
+  for op:Array in s.plan:op[1]=int(op[1])
+ for p:Dictionary in ports.values():
+  for list:Array in [p.stock,p.queue]:
+   for i in list.size():list[i]=int(list[i])
+ for j:Dictionary in jobs.values():
+  for key in ["source","dest","good","owner","born"]:j[key]=int(j[key])
+ for n:Dictionary in news:n.at=int(n.at);n.sector=int(n.sector)

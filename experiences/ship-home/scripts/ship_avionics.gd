@@ -1,6 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Navigation, sensors and cockpit panels all read the same sector catalogue.
+signal contact_scanned(key:String,region:int)
+const Director:=preload("res://scripts/region_director.gd")
+var world:=Director.new()
+const Rescue:=Director.Rescue
+const Cat:=Director.Cat
+var save_campaign:Callable
+var visible_sector:=-1
+var line_leg:=-1
+var assisting:=-1
+var transfer_time:=0.0
 const Regions:=preload("res://scripts/egregore_regions.gd")
 const SECTORS:=Regions.NAMES
 const ORIGINS:=Regions.ORIGINS
@@ -79,11 +89,23 @@ var line_target:=-2
 
 func configure(flight) -> void:
  f=flight
+ f.add_child(receiver);receiver.volume_db=-14
+ f.add_child(path_line)
+ var ink:=StandardMaterial3D.new();ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ink.albedo_color=Color("78b6b3")
+ path_line.material_override=ink
+ update_traffic(0)
+
+func mount_region() -> void:
+ if visible_sector==sector:return
+ visible_sector=sector
+ for node:Node3D in bodies.values():
+  node.hide();node.queue_free()
+ bodies.clear();traffic_plumes.clear()
  for i in range(3,CATALOG.size()):
   var item:Dictionary=CATALOG[i]
-  if item.has("site"):continue
+  if item.has("site") or item.sector!=sector:continue
   var node:=Node3D.new();node.name=item.name.replace(" ","");f.add_child(node);bodies[i]=node
-  if item.kind in ["ship","hostile"]:
+  if item.kind in ["ship","hostile","responder","stranger"]:
    if i==WARDEN:
     var hull_scene:=preload("res://assets/ship/saucer.glb").instantiate() as Node3D
     node.add_child(hull_scene)
@@ -91,24 +113,27 @@ func configure(flight) -> void:
    else:Hulls.vessel(node,f.art,item.role)
    var plumes:=preload("res://scripts/drive_plumes.gd").new()
    node.add_child(plumes);plumes.mount(node);traffic_plumes[i]=plumes
+  elif item.kind=="salvage":
+   var crate:=MeshInstance3D.new();crate.mesh=preload("res://assets/story/cargo_container.obj")
+   crate.material_override=f.art.material(Color("99775a"));crate.scale=Vector3.ONE*0.68;node.add_child(crate)
+   f.art.box(node,Vector3(0,2.58,0),Vector3(1.0,0.12,0.6),Color("a0e5dc"),false,true)
+  elif item.kind=="capsule":node.add_child(preload("res://assets/story/escape_pod.dae").instantiate())
   elif item.kind=="fauna":
    Hulls.ray(node);node.scale=Vector3.ONE*float(item.get("size",1.0))
   else:
    f.art.cylinder(node,Vector3.ZERO,1.7,5.5,Color("586677"),0.4)
    f.art.cylinder(node,Vector3.UP*2.7,0.65,0.4,Color("74e2d2"),0.4)
- f.add_child(receiver);receiver.volume_db=-14
- f.add_child(path_line)
- var ink:=StandardMaterial3D.new();ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ink.albedo_color=Color("78b6b3")
- path_line.material_override=ink
- update_traffic(0)
 
-func fresh(saved:Dictionary) -> void:
+func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
+ world=Director.new()
+ if not regional.is_empty():world.restore(regional)
+ assisting=-1;transfer_time=0;line_target=-2
  installed=saved.get("installed",[]).duplicate() if saved.get("installed") is Array else []
  fuel=clampf(float(saved.get("fuel",TANK)),0,TANK)
  pips.assign(saved.get("pips",[2,2,2]));enabled.assign(saved.get("modules",[true,true,true,true,true,true]))
  group=clampi(int(saved.get("fireGroup",Group.PULSE)),Group.PULSE,Group.MISSILES)
  gimballed=bool(saved.get("gimballed",true));missiles=clampi(int(saved.get("missiles",RACK_SIZE)),0,RACK_SIZE)
- shield=100;hull=100;engine=100;weapon=100;shield_by_region.fill(100.0);recovery_by_region.fill(0.0);orbit_time=0
+ shield=100;hull=100;engine=100;weapon=100;shield_by_region.fill(100.0);recovery_by_region.fill(0.0);orbit_time=world.now+world.fraction
  reply="";reply_time=0
 
 func snapshot() -> Dictionary:
@@ -125,12 +150,24 @@ func say(text:String) -> void:
  reply=text;reply_time=5
 
 func position_of(id:int,at:float=-1) -> Vector3:
+ if Director.FLEET.has(id) or id in Director.RESPONDERS:return world.position(id,0 if at<0 else at-orbit_time)
  return Regions.contact_position(id,orbit_time if at<0 else at)
+
+func trajectory(id:int,count:int) -> PackedVector3Array:
+ var points:=PackedVector3Array()
+ if Director.FLEET.has(id) or id in Director.RESPONDERS:
+  var s:Dictionary=world.vessel(id)
+  if not world.underway(id):return points
+  for i in count+1:points.append(world.position(id,lerpf(s.start,s.until,float(i)/count)-world.now-world.fraction))
+ else:
+  for i in count+1:points.append(position_of(id,i*Regions.period(CATALOG[id])/count))
+ return points
 
 func chart_contacts(region:int) -> Array[int]:
  var result:Array[int]=[]
  for i in CATALOG.size():
   var entry:Dictionary=CATALOG[i]
+  if not contact_present(i):continue
   if entry.sector!=region or (not enabled[2] and not entry.has("site")):continue
   if region!=sector and Regions.moving(entry):continue
   result.append(i)
@@ -189,14 +226,12 @@ func hail() -> void:
  match CATALOG[target].kind:
   "station":
    permit=target;f.destination=CATALOG[target].site;say(CATALOG[target].name+" · Cleared for pad 01")
+  "capsule":
+   if story_action("hail") or world.rescue_story=="answered":say("Lark · Collar jammed. Can you take our crew to Lantern Biostation?")
+  "responder":say(world.transmission(target))
   "ship":
-   var entry:Dictionary=CATALOG[target]
-   if entry.has("lane"):
-    received_from=target;received_waypoint=Regions.lane_destination(entry,orbit_time)
-    var call:String={"Freighter":"Ore convoy","Pathfinder":"Survey run","Envoy":"Delegation"}[entry.role]
-    say(call+" to "+CATALOG[received_waypoint].name+" · Fix sent")
-   elif target==3:say("Passing Lantern · Orchard mail aboard.")
-   else:say("Field survey · Ray calls near Prism Anchorage.")
+   received_from=target;received_waypoint=world.destination(target)
+   say(world.transmission(target)+" · Fix sent")
   "hostile":
    if disabled_time>0:say("Transponder only · Drive offline")
    else:say("Ash Jackal · Leave the convoy lane." if target==Regions.JACKAL else "Warden · Restricted patrol. Keep your distance.")
@@ -206,6 +241,52 @@ func hail() -> void:
    receiver.play();say(CATALOG[target].name+" · Paired harmonic call")
   "island":say("Open landing site · Approach at your discretion" if CATALOG[target].has("site") else "Survey contact · No landing pad")
   _:say("Beacon · Sector coordinates confirmed")
+
+func contact_present(id:int) -> bool:
+ match id:
+  Rescue.POD:return world.rescue_story in ["silent","answered"]
+  Cat.CACHE:return world.cat_story in ["silent","found"]
+  Cat.CALLER:return world.cat_story in ["aboard","called"]
+ return true
+
+func story_action(action:String) -> bool:
+ if action in ["board","decline"] and not permitted(action):return false
+ if action=="land" and (f.mode!=f.Mode.BERTH or Regions.BERTH_CONTACT[f.berth]!=Rescue.INFIRMARY):return false
+ var old:=world.rescue_story
+ var new_state:=Rescue.transition(old,action)
+ if old==new_state:return false
+ world.rescue_story=new_state
+ if save_campaign.is_valid() and not save_campaign.call():
+  world.rescue_story=old;say("Could not save the captain's log");return false
+ if not contact_present(Rescue.POD) and target==Rescue.POD:select(Rescue.INFIRMARY)
+ if action=="board":say("Crew aboard · Course set for Lantern Biostation")
+ elif action=="decline":say("Passage declined · Log filed")
+ elif action=="land":say("Lark crew received by the clinic · Log filed")
+ return true
+
+func cat_action(action:String) -> void:
+ if not permitted(action):return
+ var old:=world.cat_story
+ var next:=Cat.transition(old,action)
+ if old==next:return
+ world.cat_story=next
+ if save_campaign.is_valid() and not save_campaign.call():
+  world.cat_story=old;say("Could not save the captain's log");return
+ match next:
+  "found":say("Two eyes in the thermal scope. Something inside is scratching.")
+  "aboard":
+   select(Regions.GATE_CONTACT[sector]);plot(Regions.GATE_CONTACT[CATALOG[Cat.CALLER].sector]);say("Cat aboard · Return frequency plotted in Prism Shoal")
+  "called":say("Unlit courier · Is that my cat? Come alongside.")
+  "returned":select(Regions.GATE_CONTACT[sector]);say("The collar opens. A black streak vanishes into the other ship.")
+  "left":select(Regions.GATE_CONTACT[sector]);say("Case coordinates logged")
+
+func start_assistance() -> void:
+ if not permitted("rescue"):return
+ assisting=target;transfer_time=0;say("Hold position · drive power transfer")
+
+func scan_contact() -> void:
+ if not permitted("scan_contact"):return
+ contact_scanned.emit("veil-ray" if target==Regions.VEIL_RAY else "lantern-calf",sector)
 
 func track_transmission() -> void:
  if target==received_from and received_waypoint>=0:navigate_to(received_waypoint)
@@ -268,6 +349,7 @@ func gun_ray() -> Vector3:
 func hit_hostile(amount:float) -> void:
  npc_shield=maxf(0,npc_shield-amount)
  if npc_shield<=0:
+  if hostile_id==Regions.JACKAL:world.pirate_quiet_until=maxi(world.pirate_quiet_until,world.now+30)
   disabled_time=30;lock_id=-1;seeker=0;retaliation=0;say(CATALOG[hostile_id].name+" disabled")
  else:
   if retaliation<=0:retaliation=0.8
@@ -359,6 +441,33 @@ func equipment_blocker(action:String) -> String:
    if CATALOG[target].kind=="station":
     if f.mode!=f.Mode.FLYING:return "Already alongside"
     if deployed:return "Stow hardpoints"
+  "inspect_case","take_cat","leave_cat","answer_caller","return_cat":
+   var expected:=Cat.CALLER if action in ["answer_caller","return_cat"] else Cat.CACHE
+   if target!=expected or not contact_present(target):return "Contact unavailable"
+   if action=="answer_caller":
+    if not enabled[3]:return "Power comms"
+    return "Approach within 850 m" if range_to(target)>850 else ""
+   if action=="inspect_case" and not enabled[2]:return "Power sensors"
+   if f.mode!=f.Mode.FLYING or cruise or charge>0 or transit>0:return "Normal flight required"
+   if range_to(target)>50:return "Approach within 50 m"
+   if f.velocity.length()>5:return "Match speed below 5 m/s"
+  "board","decline":
+   if target!=Rescue.POD or world.rescue_story!="answered":return "Hail the capsule"
+   if not enabled[3]:return "Power comms"
+   if action=="decline":return "Approach within 850 m" if range_to(target)>850 else ""
+   if f.mode!=f.Mode.FLYING or cruise or transit>0 or charge>0:return "Normal flight required"
+   if range_to(target)>50:return "Approach within 50 m"
+   if f.velocity.length()>5:return "Match speed below 5 m/s"
+  "rescue":
+   if not Director.FLEET.has(target) or world.phase_of(target)!="distress":return "No active distress call"
+   if f.mode!=f.Mode.FLYING or cruise or transit>0:return "Normal flight required"
+   if not enabled[3]:return "Power comms"
+   if range_to(target)>90:return "Close to 90 m"
+   if fuel<2:return "Need 2 fuel"
+  "scan_contact":
+   if CATALOG[target].kind!="fauna":return "No biological signature"
+   if not enabled[2]:return "Power sensors"
+   if range_to(target)>300:return "Close to 300 m"
   "arms":
    if not enabled[5]:return "Power emitter bank"
    if f.mode!=f.Mode.FLYING or cruise or charge>0 or transit>0:return "Normal flight required"
@@ -498,19 +607,34 @@ func advance(dt:float) -> void:
    charge=0;transit=2;fuel-=JUMP_COST;clear_ordnance()
 
 func update_traffic(dt:float) -> void:
+ mount_region()
+ world.advance(dt,sector)
  orbit_time+=dt
+ if assisting>=0:
+  if target!=assisting or blocker("rescue")!="":
+   assisting=-1;say("Power transfer interrupted")
+  else:
+   transfer_time+=dt
+   if transfer_time>=5:
+    if world.rescue(assisting,true):fuel-=2;say("Drive online · transfer complete")
+    assisting=-1
  for id:int in bodies:
-  var node:Node3D=bodies[id];node.visible=CATALOG[id].sector==sector
+  var node:Node3D=bodies[id];node.visible=contact_present(id)
   if not node.visible:continue
-  if traffic_plumes.has(id):traffic_plumes[id].set_power(0.0 if id==hostile_id and disabled_time>0 else 0.62)
+  if traffic_plumes.has(id):traffic_plumes[id].set_power(0.0 if (id==hostile_id and disabled_time>0) or ((Director.FLEET.has(id) or id in Director.RESPONDERS) and not world.underway(id)) else 0.62)
   var pos:=position_of(id)
   if node.position!=pos:node.position=pos
   if Regions.moving(CATALOG[id]):
    var ahead:=position_of(id,orbit_time+0.1)
-   node.rotation.y=atan2(pos.x-ahead.x,pos.z-ahead.z)
- if target!=line_target:
+   if ahead.distance_squared_to(pos)>0.0000001:node.rotation.y=atan2(pos.x-ahead.x,pos.z-ahead.z)
+ var leg:=-1
+ if (Director.FLEET.has(target) or target in Director.RESPONDERS) and world.underway(target):leg=world.vessel(target).start
+ if target!=line_target or leg!=line_leg:
+  line_leg=leg
   line_target=target;path_line.mesh=null
   if Regions.moving(CATALOG[target]):
+   var points:=trajectory(target,36)
+   if points.is_empty():return
    var line:=ImmediateMesh.new();line.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-   for i in 73:line.surface_add_vertex(position_of(target,i*Regions.period(CATALOG[target])/72))
+   for vertex in points:line.surface_add_vertex(vertex)
    line.surface_end();path_line.mesh=line

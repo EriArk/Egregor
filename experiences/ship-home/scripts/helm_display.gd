@@ -154,7 +154,7 @@ func scan() -> void:
   var ink:=RED if kind=="hostile" else (AMBER if id==a.target else MINT)
   line3(mesh,base,top,ink)
   match kind:
-   "ship":glyph(mesh,top,[Vector2(-1,-0.55),Vector2(1,-0.55),Vector2(1,0.55),Vector2(-1,0.55)],ink)
+   "ship","responder","stranger":glyph(mesh,top,[Vector2(-1,-0.55),Vector2(1,-0.55),Vector2(1,0.55),Vector2(-1,0.55)],ink)
    "fauna":glyph(mesh,top,[Vector2(-1,-0.6),Vector2(0,0.2),Vector2(1,-0.6),Vector2(0,1)],Color("bca2eb"))
    "hostile":glyph(mesh,top,[Vector2(0,-1),Vector2(1,0.7),Vector2(-1,0.7)],ink)
    "station":glyph(mesh,top,[Vector2(-1,0),Vector2(0,-1),Vector2(1,0),Vector2(0,1)],ink)
@@ -304,12 +304,24 @@ func raw_rows() -> Array:
  match page:
   "Contacts":
    var entries:Array=[]
-   for id in a.contacts():entries.append([a.CATALOG[id].name,"%d m"%roundi(a.range_to(id)),id])
+   for id in a.contacts():
+    var distress:bool=a.Director.FLEET.has(id) and a.world.phase_of(id)=="distress"
+    entries.append([a.CATALOG[id].name,("SOS · " if distress else "")+"%d m"%roundi(a.range_to(id)),id])
    return entries
   "Contact":
    var id:int=a.target;var kind:String=a.CATALOG[id].kind
    if kind=="hostile":return [["Target lock","TRACKING" if a.lock_id==id else "ACQUIRE","lock"],[a.GROUP_NAMES[a.group],"%d LEFT"%a.missiles if a.group==a.Group.MISSILES else "%d%%"%roundi(a.weapon),"fire"],["Hail ship","COMMS","hail"]]
-   if kind=="fauna":return [["Listen to call","RECEIVER","hail"]]
+   if id==a.Cat.CACHE:
+    if a.world.cat_story=="found":return [["Take cat aboard","AIRLOCK","take_cat"],["Leave the case","LOG","leave_cat"]]
+    return [["Inspect freight case","THERMAL SCAN","inspect_case"]]
+   if id==a.Cat.CALLER:
+    if a.world.cat_story=="called":return [["Return the cat","AIRLOCK","return_cat"]]
+    return [["Answer caller","COMMS","answer_caller"]]
+   if kind=="capsule" and a.world.rescue_story=="answered":
+    return [["Transfer survivors","PASSENGERS","board"],["Decline passage","COMMS","decline"],["Repeat transmission","COMMS","hail"]]
+   if kind=="fauna":return [["Listen to call","RECEIVER","hail"],["Scan lifeform","FIELD ATLAS","scan_contact"]]
+   if a.Director.FLEET.has(id) and a.world.phase_of(id)=="distress":
+    return [["Hail ship","SOS","hail"],["Transfer drive power","2 FUEL","rescue"]]
    if id==a.received_from and a.received_waypoint>=0:
     return [["Hail again","COMMS","hail"],["Track "+a.CATALOG[a.received_waypoint].name,"COURSE","fix"]]
    return [["Request pad 01" if kind=="station" else "Hail contact","CLEARED" if a.permit==id else "COMMS","hail"]]
@@ -349,6 +361,7 @@ func rows() -> Array:
 func activate(power_delta:int=1) -> void:
  var entries:=rows()
  if cursor>=entries.size() or entries.is_empty() or a.transit>0:return
+ var id_before:int=a.target
  var action:Variant=entries[cursor][2]
  match page:
   "Contacts":a.select(action);open("Contact")
@@ -365,6 +378,13 @@ func activate(power_delta:int=1) -> void:
     "boost":a.boost_drive()
     "service":a.service()
     "hail":a.hail()
+    "inspect_case","take_cat","leave_cat","answer_caller","return_cat":
+     a.cat_action(action)
+     if not a.contact_present(id_before):open("")
+    "board","decline":
+     if a.story_action(action):open("")
+    "rescue":a.start_assistance()
+    "scan_contact":a.scan_contact()
     "fix":a.track_transmission();open("")
     "assist":f.assisted=not f.assisted
     "fire_control":open("Fire control")

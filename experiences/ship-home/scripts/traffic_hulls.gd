@@ -32,7 +32,7 @@ static func engine(parent:Node3D,art:ShipInterior,x:float,z:float,port:String) -
  var socket:=Marker3D.new();socket.name=port;socket.position=end+Vector3.BACK*0.08;parent.add_child(socket)
 
 static func vessel(parent:Node3D,art:ShipInterior,role:String) -> void:
- var tint:Color={"Courier":Color("d39758"),"Freighter":Color("ad7160"),"Envoy":Color("719a91"),"Surveyor":Color("bcc9c5"),"Pathfinder":Color("648ba3"),"Pirate":Color("89545b")}[role]
+ var tint:Color={"Rescue":Color("d8d6bd"),"Courier":Color("d39758"),"Freighter":Color("ad7160"),"Envoy":Color("719a91"),"Surveyor":Color("bcc9c5"),"Pathfinder":Color("648ba3"),"Pirate":Color("89545b")}[role]
  var wide:=role=="Freighter" or role=="Envoy"
  var width:=2.12 if wide else 1.46
  shell(parent,art,[Vector4(-5.2,0.04,0.04,0.02),Vector4(-3.0,width*0.73,0.65,0.11),Vector4(-0.6,width,1.05,0.05),Vector4(2.4,width*0.85,0.81,-0.03),Vector4(3.08,0.03,0.03,0)],tint)
@@ -54,6 +54,9 @@ static func vessel(parent:Node3D,art:ShipInterior,role:String) -> void:
    "Pirate","Pathfinder","Courier":
     var foil:=Node3D.new();parent.add_child(foil);foil.position=Vector3(x*2.15,0.02,0);foil.rotation.y=x*(-0.40 if role=="Pirate" else 0.48)
     shell(foil,art,[Vector4(-3.2,0.02,0.02,0),Vector4(0.6,0.89,0.14,0.1),Vector4(2.65,0.54,0.17,0.16),Vector4(3.02,0.02,0.02,0.16)],tint)
+   "Rescue":
+    art.box(parent,Vector3(x*1.62,0.12,0.6),Vector3(0.74,0.86,2.2),Color("ce694a"))
+    art.box(parent,Vector3(x*1.64,0.56,0.6),Vector3(0.50,0.08,0.94),ICE,true)
    "Surveyor":
     art.beam(parent,Vector3(x,0.5,-0.3),Vector3(x*3.8,1.44,-0.8),0.11,BRASS)
     var dish:=art.cylinder(parent,Vector3(x*3.8,1.54,-0.8),0.31,0.48,Color("d1d9cf"),1.03)

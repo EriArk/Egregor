@@ -240,6 +240,26 @@ func crew_on_duty(on:bool) -> void:
  resident.visible=on
  resident.process_mode=Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 
+# Walk along the clear centre aisle between arrivals and the actual work counter.
+# The timetable is derived from regional time and survives leaving the building.
+func staff_round(clock:float) -> void:
+ if not is_instance_valid(resident) or not resident.visible:return
+ var cycle:=fposmod(clock,180.0)
+ var work:=Vector3(0.3,0,23.25)
+ var aisle:=Vector3(0.3,0,16.4)
+ var foot:Vector3
+ if cycle<60 or cycle>=156:foot=STAFF_POST
+ elif cycle<63:foot=STAFF_POST.lerp(aisle,(cycle-60)/3)
+ elif cycle<70:foot=aisle.lerp(work,(cycle-63)/7)
+ elif cycle<146:foot=work
+ elif cycle<153:foot=work.lerp(aisle,(cycle-146)/7)
+ else:foot=aisle.lerp(STAFF_POST,(cycle-153)/3)
+ var delta:=foot-resident.position
+ if delta.length_squared()>0.000001:resident.rotation.y=atan2(delta.x,delta.z)
+ resident.position=foot
+ if foot==work:resident.rotation.y=0
+ elif foot==STAFF_POST:resident.rotation.y=PI-0.32
+
 func mount_doors() -> void:
  for z in LOCKS:
   var leaves:Array[AnimatableBody3D]=[]

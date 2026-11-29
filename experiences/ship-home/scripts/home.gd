@@ -126,7 +126,15 @@ func _ready() -> void:
  walker=Walker.new();walker.helm=art;walker.position=Vector3(0,0.1,-0.55);add_child(walker)
  walker.suit_notice.connect(notify)
  walker.vitals.defeated.connect(_rescue_character)
- store.saving.connect(func():store.suit=walker.suit_state())
+ store.saving.connect(func():
+  store.suit=walker.suit_state()
+  store.region_state=flight.avionics.world.snapshot())
+ flight.avionics.save_campaign=func():return store.save(rows)
+ flight.avionics.contact_scanned.connect(func(key:String,region:int):
+  if kit.known(key):flight.avionics.say("Already recorded in field atlas")
+  else:
+   kit.record(key,region)
+   flight.avionics.say("Field atlas · "+key.capitalize() if kit.known(key) else store.error))
  add_child(fitting);fitting.configure(walker,studio)
  Exterior.configure_camera(walker.pilot_camera,true);Exterior.configure_camera(fitting.camera,true)
  add_child(mine);add_child(garden);add_child(hare);add_child(fishing)
@@ -270,7 +278,7 @@ func _load_profile(id:String) -> void:
  profile=id;rows=store.load_home(id);preferences.load_for(self);undo_rows=[];has_undo=false;moving_index=-1
  walker.load_suit(store.suit);store.suit=walker.suit_state()
  if instruments.is_inside_tree():instruments.clear()
- flight.avionics.fresh(store.systems)
+ flight.avionics.fresh(store.systems,store.region_state)
  _sync_service_deck()
  flight.reset(store.berth)
  if is_instance_valid(avatar_client):
@@ -1012,6 +1020,7 @@ func _physics_process(delta:float) -> void:
    stand_timer=-1;_leave_pilot()
  if outside and flight.station_rooms.has(flight.berth):
   var rooms:Node3D=flight.station_rooms[flight.berth]
+  rooms.staff_round(flight.avionics.world.now+flight.avionics.world.fraction)
   rooms.cycle_lock(delta,rooms.to_local(walker.global_position))
  if walker.seated or flight.mode!=flight.Mode.BERTH:
   var mode_before=flight.mode
@@ -1035,7 +1044,8 @@ func _physics_process(delta:float) -> void:
   if walker.seated:walker.steer(stick,flight.throttle)
   if mode_before==flight.Mode.LANDING and flight.mode==flight.Mode.BERTH:
    store.berth=flight.berth;store.systems=flight.avionics.snapshot()
-   if not store.save(rows):notify(store.error)
+   if flight.avionics.story_action("land"):notify(flight.avionics.reply)
+   elif not store.save(rows):notify(store.error)
  if outside and not riding and walker.position.y<flight.GROUND_Y-1.6:
   walker.position=studio.exit_lift.position+Vector3.UP*0.06;walker.stop_maneuvers()
   notify("Back at the boarding lift.");walker.damage(35)
@@ -1093,7 +1103,7 @@ func _interact() -> void:
    var room=flight.station_rooms[flight.berth]
    var staff:Dictionary=room.STAFF[room.port]
    var tracked:bool=flight.avionics.navigate_to(staff.contact)
-   notify(staff.report+(" Contact marked." if tracked else " Power sensors to track."))
+   notify(flight.Regions.CONTACTS[staff.contact].name+" · "+flight.avionics.world.transmission(staff.contact)+(" · Contact marked." if tracked else " · Power sensors to track."))
   "route_desk":
    var room=flight.station_rooms[flight.berth]
    if flight.avionics.navigate_to(room.ROUTES[flight.berth]):notify(flight.avionics.reply)

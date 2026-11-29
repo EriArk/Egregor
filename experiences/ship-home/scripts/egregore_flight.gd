@@ -53,6 +53,12 @@ func build(interior:ShipInterior,staged:=false) -> void:
   if staged:await get_tree().process_frame
   building_berth=i;obstacles_by_berth.append([]);obstacle_bounds.append(AABB(BERTHS[i],Vector3.ZERO))
   var site:=Node3D.new();add_child(site);site.position=BERTHS[i]+Vector3.UP*(GROUND_Y+3.9)
+  var mooring:Vector3=BERTHS[i]+avionics.Director.MOORING
+  var cradle:=mooring-site.position+Vector3.DOWN*2.5
+  art.box(site,cradle,Vector3(11,0.75,13),Color("56686b"))
+  solid(site.position+cradle,Vector3(11,0.75,13))
+  for side in [-1,1]:
+   art.beam(site,cradle+Vector3(side*5.2,0.5,-5.9),cradle+Vector3(side*5.2,0.5,5.9),0.12,Color("d5b67a"),true)
   var surface:=Vector3.DOWN*4.1
   var deck=art.cylinder(site,surface,9.0,0.4,Color("535e68"))
   walk_surface(deck)

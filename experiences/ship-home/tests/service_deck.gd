@@ -64,6 +64,6 @@ func run() -> void:
  await shot("under-thrust",false,Vector3(10,4.9,16),Vector3(0,0.8,3.65))
  a.enabled[0]=false;await tick();check(not jets.visible,"Disabled engines cut plume")
  a.enabled[0]=true;f.throttle=-0.2;await tick();check(not jets.visible,"Reverse has no aft thrust")
- check(a.traffic_plumes[3].is_visible_in_tree(),"Courier has running engines")
+ check(a.traffic_plumes[3].is_visible_in_tree()==a.world.underway(3),"Courier engines follow the actual flight phase")
  a.sector=1;a.disabled_time=10;a.update_traffic(0);check(not a.traffic_plumes[a.WARDEN].visible,"Disabled contact stops firing engines")
  print("SERVICE DECK: ","PASSED" if failures.is_empty() else failures);quit(0 if failures.is_empty() else 1)

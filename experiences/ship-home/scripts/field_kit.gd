@@ -181,7 +181,7 @@ func known(key:String) -> bool:
  if key==home.hare.SKU:return home.store.hare_note!=""
  return home.store.field_scans.has(key) or home.store.observations.has(key)
 
-func record(key:String) -> void:
+func record(key:String,region:int=-1) -> void:
  var stock:ShipLayoutStore=home.store
  var track=home.hare.tracks.get(key)
  var identity:="reedhare-prints" if track!=null else key
@@ -195,7 +195,7 @@ func record(key:String) -> void:
  if identity==home.hare.SKU:stock.hare_note="seen"
  else:
   var contact:int=home.flight.Regions.BERTH_CONTACT[home.flight.berth]
-  stock.field_scans[identity]=home.flight.Regions.CONTACTS[contact].sector
+  stock.field_scans[identity]=region if region>=0 else home.flight.Regions.CONTACTS[contact].sector
  if not stock.save(home.rows):
   stock.last_scan=previous
   if identity==home.hare.SKU:stock.hare_note=""

@@ -198,6 +198,23 @@ func refresh() -> void:
    var modules:Array[String]=[]
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
    add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules))
+   var world=a.world
+   add_entry("Regional dispatch",a.SECTORS[a.sector],world.bulletin(a.sector),"dispatch")
+   if world.rescue_story!="silent":
+    add_entry("Captain’s log · The Lark",world.Rescue.LABEL[world.rescue_story],world.Rescue.JOURNAL[world.rescue_story],"lark")
+   if world.cat_story!="silent":
+    add_entry("Captain’s log · Black Cat",world.Cat.LABEL[world.cat_story],world.Cat.JOURNAL[world.cat_story],"black-cat")
+   var manifest:String=world.manifest()
+   var berth:=freight_port()
+   for site:int in world.PORTS:
+    var key:=str(site)
+    if not world.jobs.has(key):continue
+    var job:Dictionary=world.jobs[key]
+    if key!=manifest and (manifest!="" or job.source!=berth or job.phase!="open"):continue
+    var cargo:String=world.GOODS[job.good]
+    var route:String=a.CATALOG[job.source].name+" → "+a.CATALOG[job.dest].name
+    add_entry(("Cargo aboard · " if manifest!="" else "Freight · ")+cargo,route,
+     "Deliver %d units of %s to %s."%[world.LOT,cargo,a.CATALOG[job.dest].name],"freight-"+key)
   JOURNAL:
    populate_atlas()
 
@@ -376,6 +393,19 @@ func draw_selection() -> void:
     notice.text="Docked at "+ship.flight.NAMES[site]
    else:action.text="Track "+ship.flight.NAMES[site];action.disabled=false;action.show()
   return
+ if row.id=="black-cat" and ship.flight.avionics.world.cat_story in ["found","aboard","called"]:
+  action.text="Track contact";action.disabled=false;action.show()
+ if row.id=="lark" and ship.flight.avionics.world.rescue_story in ["answered","aboard"]:
+  var aboard:bool=ship.flight.avionics.world.rescue_story=="aboard"
+  action.text=("Disembark crew" if freight_port()==ship.flight.avionics.Rescue.INFIRMARY else "Track clinic") if aboard else "Track capsule"
+  action.disabled=false;action.show()
+ if row.id=="dispatch":
+  action.text="Refresh dispatch";action.disabled=false;action.show()
+ if row.id.begins_with("freight-"):
+  var key:String=row.id.trim_prefix("freight-")
+  var aboard:bool=ship.flight.avionics.world.manifest()==key
+  action.text=("Unload freight" if freight_port()==int(key) else "Track destination") if aboard else "Load freight"
+  action.disabled=false;action.show()
  if row.id=="field-atlas":
   action.text="Open journal";action.disabled=false;action.show()
  if page>=2 and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
@@ -432,11 +462,43 @@ func market_preview(offer_id:String) -> void:
 func reveal_selection() -> void:
  if visible and index<entries.get_child_count():scroll.ensure_control_visible(entries.get_child(index))
 
+func freight_port() -> int:
+ return ship.flight.Regions.BERTH_CONTACT[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else -1
+
+func freight_action(key:String) -> void:
+ var a=ship.flight.avionics
+ var world=a.world
+ var site:=freight_port()
+ var aboard:bool=world.manifest()==key
+ if aboard and site!=int(key):
+  a.navigate_to(int(key));notice.text=a.reply;return
+ var before:Dictionary=world.snapshot()
+ var changed:bool=world.unload_freight(key,site) if aboard else world.load_freight(key,site)
+ var result:="Another ship claimed this consignment."
+ if changed:
+  result="Delivered to the port." if aboard else "Freight secured aboard."
+  if not ship.store.save(ship.rows):
+   world.restore(before);result=ship.store.error
+ refresh();notice.text=result
+
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
  if row.id=="flight-status" and page==0:
   ship.flight.avionics.service();refresh();notice.text=ship.flight.avionics.reply
+ elif row.id=="black-cat":
+  var a=ship.flight.avionics
+  var id:int=a.Cat.CACHE if a.world.cat_story=="found" else a.Cat.CALLER
+  if a.CATALOG[id].sector!=a.sector and id==a.Cat.CALLER:a.plot(a.Regions.GATE_CONTACT[a.CATALOG[id].sector])
+  else:a.navigate_to(id)
+  notice.text=a.reply
+ elif row.id=="lark":
+  var a=ship.flight.avionics
+  if a.world.rescue_story=="aboard" and freight_port()==a.Rescue.INFIRMARY:a.story_action("land");refresh()
+  else:a.navigate_to(a.Rescue.INFIRMARY if a.world.rescue_story=="aboard" else a.Rescue.POD)
+  notice.text=a.reply
+ elif row.id=="dispatch":refresh()
+ elif row.id.begins_with("freight-"):freight_action(row.id.trim_prefix("freight-"))
  elif row.id=="field-atlas":select_page(JOURNAL)
  elif page==JOURNAL:
   var site:int=ship.flight.lab.SITE if row.id=="hare-note" else (row.site if row.has("site") else ship.survey.next_site())

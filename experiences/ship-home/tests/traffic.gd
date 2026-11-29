@@ -67,8 +67,7 @@ func run() -> void:
   for step in 65:f.tick(0.06,Vector2.ZERO,0,0,Vector2.ZERO,true)
   check(a.range_to(id)<850,"Close to radio range under power")
   comms(id);press(JOY_BUTTON_B)
-  var entry:Dictionary=a.CATALOG[id]
-  check(a.received_from==id and a.received_waypoint==r.lane_destination(entry,a.orbit_time),"Hail near departure and receive current destination")
+  check(a.received_from==id and a.received_waypoint==a.world.destination(id),"Hail near departure and receive current destination")
   var destination:int=a.received_waypoint
   if site==8:
    await frames(30);await shot("convoy-radio")
@@ -82,12 +81,11 @@ func run() -> void:
     press(JOY_BUTTON_B);press(JOY_BUTTON_B)
   press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_B)
   check(a.target==destination and f.destination==a.CATALOG[destination].site and home.instruments.page=="","Transfer received waypoint to glass")
-  a.orbit_time=r.period(entry)*0.75;a.select(id);f.location=a.position_of(id)+Vector3.RIGHT*1500
-  a.hail();check(a.reply.contains("range") and a.received_from==-1,"No radio fix beyond range")
+  a.select(id);f.location=a.position_of(id)+Vector3.RIGHT*1500
+  a.hail();check(a.reply.contains("850 m") and a.received_from==-1,"No radio fix beyond range")
   f.location=a.position_of(id)+Vector3.RIGHT*40;a.hail()
-  check(a.received_waypoint==entry.lane.x,"Inbound leg broadcasts the other port")
-  var pos:Vector3=a.position_of(id,0)
-  check(pos.distance_to(a.position_of(id,r.period(entry)))<0.10 and pos.distance_to(a.position_of(id,r.period(entry)*0.5))>5000,"Route loops between real berths")
+  check(a.received_waypoint==a.world.destination(id),"Transponder broadcasts current commercial destination")
+  check(a.position_of(id).is_equal_approx(a.world.position(id)),"Sensor contact shares the simulated vessel position")
   check(id not in a.chart_contacts((a.sector+1)%3),"Live traffic stays local")
   f.sync_view();a.update_traffic(0)
   if site==8:

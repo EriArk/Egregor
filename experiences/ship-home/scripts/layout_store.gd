@@ -11,6 +11,9 @@ var owner="guest"
 var error=""
 var writable=true
 var berth:=0
+var region_state:Dictionary={}
+const Director:=preload("res://scripts/region_director.gd")
+const MAX_HOME_BYTES:=131072
 var systems:Dictionary={}
 var suit:Dictionary={}
 var last_meal:=""
@@ -62,16 +65,20 @@ static func valid(rows: Variant) -> bool:
 func load_home(profile: String) -> Array:
  inventory_specimens={}
  shelf_id="";trophy_key="";suit={};last_meal=""
- owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};last_scan=""
+ owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};last_scan=""
  if not FileAccess.file_exists(path()):return defaults()
  var f=FileAccess.open(path(),FileAccess.READ)
- if f==null or f.get_length()>65536:
+ if f==null or f.get_length()>MAX_HOME_BYTES:
   error="Could not read this home's layout. Your saved file has been kept.";writable=false;return []
  var parser=JSON.new()
  var parsed=parser.parse(f.get_as_text())
  var value=parser.data if parsed==OK else null
  if not value is Dictionary or value.get("schema")!=1 or value.get("owner")!=owner or not valid(value.get("items")):
   error="This layout could not be loaded. Your saved file has been kept.";writable=false;return []
+ if value.has("region_state"):
+  if not Director.valid_save(value.region_state):
+   error="Regional traffic could not be loaded. Your save has been kept.";writable=false;return value.items
+  region_state=value.region_state
  var survey:Variant=value.get("observations",{})
  if not survey is Dictionary or not value.get("survey_started",false) is bool:
   error="Could not read the field atlas.";writable=false;return value.items
@@ -123,8 +130,10 @@ func save(rows: Array) -> bool:
  if not valid(rows):error="Could not save this furniture arrangement.";return false
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
- var content:=JSON.stringify({"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key},"\t")
- if content.to_utf8_buffer().size()>65536:error="Home storage is full.";return false
+ var payload:Dictionary={"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
+ if not region_state.is_empty():payload.region_state=region_state
+ var content:=JSON.stringify(payload,"\t")
+ if content.to_utf8_buffer().size()>MAX_HOME_BYTES:error="Home storage is full.";return false
  var temp=path()+".tmp";var f=FileAccess.open(temp,FileAccess.WRITE)
  if f==null:error="Could not write your home. Your previous layout is safe.";return false
  f.store_string(content);f.flush()

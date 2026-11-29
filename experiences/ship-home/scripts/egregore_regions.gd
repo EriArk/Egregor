@@ -37,7 +37,13 @@ const CONTACTS:=[
  {"name":"Vesper Envoy","role":"Envoy","kind":"ship","sector":0,"lane":Vector2i(0,15),"period":164.0},
  {"name":"Ash Jackal","role":"Pirate","kind":"hostile","sector":2,"p":Vector3(-18780,195,-10100),"orbit":Vector2(152,91)},
  {"name":"Veil ray","role":"Field fauna","kind":"fauna","sector":1,"p":Vector3(135,73,-210),"orbit":Vector2(125,64),"period":132.0},
- {"name":"Lantern calf","role":"Field fauna","kind":"fauna","sector":0,"p":Vector3(86,71,6000),"orbit":Vector2(82,43),"period":95.0,"size":0.63}]
+ {"name":"Lantern calf","role":"Field fauna","kind":"fauna","sector":0,"p":Vector3(86,71,6000),"orbit":Vector2(82,43),"period":95.0,"size":0.63},
+ {"name":"Lantern Lifeboat","kind":"responder","role":"Rescue","sector":0,"service":true,"p":Vector3.ZERO},
+ {"name":"Prism Lifeboat","kind":"responder","role":"Rescue","sector":1,"service":true,"p":Vector3.ZERO},
+ {"name":"Cinder Lifeboat","kind":"responder","role":"Rescue","sector":2,"service":true,"p":Vector3.ZERO},
+ {"name":"Lark escape capsule","kind":"capsule","sector":0,"p":Vector3(-240,72,-980)},
+ {"name":"Drifting freight case","kind":"salvage","sector":2,"p":Vector3(-320,65,-640)},
+ {"name":"Unlit courier","kind":"stranger","role":"Envoy","sector":1,"p":Vector3(-125,85,270),"orbit":Vector2(24,38),"period":80.0}]
 const HAULER:=21
 const PATHFINDER:=22
 const ENVOY:=23
@@ -45,7 +51,7 @@ const JACKAL:=24
 const VEIL_RAY:=25
 
 static func moving(entry:Dictionary) -> bool:
- return entry.has("orbit") or entry.has("lane")
+ return entry.has("orbit") or entry.has("lane") or entry.has("service")
 
 static func period(entry:Dictionary) -> float:
  return entry.get("period",TAU/0.072)

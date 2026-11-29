@@ -6,6 +6,8 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "veil-ray":["Wildlife","Veil ray","Prism Shoal's large field glider transmits a low, paired harmonic call."],
+ "lantern-calf":["Wildlife","Lantern calf","A small field glider near Lantern Biostation. Its paired call is higher than the adult ray's."],
  "reedhare":["Wildlife","Reedhare","Grazes between feeding patches and seeks cover in reeds when startled."],
  "reedhare-prints":["Field signs","Reedhare tracks","Look for paired prints. Scan an individual track to read its freshness and the animal's heading."],
  "microscope":["Technology","Field microscope","The biostation keeps reference slides here. Compare scale impressions from the orchard fish survey."],

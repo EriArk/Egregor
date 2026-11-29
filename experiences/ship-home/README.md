@@ -365,3 +365,11 @@ A bullet jump costs 18 energy, jet thrust uses 16 per second and a shield pulse 
 Use Select to go straight to the kitchen. Browse eight recipes with the D-pad, choose one and follow its stick and button prompts. The daily provision pack supplies the selected recipe once per account per UTC day. Offline practice uses the same techniques. Serving a meal with ingredients puts a portion in the shared inventory.
 
 While exploring on foot, press D-pad Down (keyboard I) to open field rations. The inventory shows the portion count, its effect and the suit’s current levels. Eating consumes one portion and restores the listed pools up to their caps. A full suit keeps the portion. Reopening after a lost reply resumes the original operation for the same pilot.
+
+## Regional traffic and captain’s log
+
+The ship computer shows local dispatches and freight available at the current berth. Load a consignment, track its destination and unload it there. Five working vessels share port stock and queue at the commercial moorings. Hailing a vessel gives its current destination. A ship with a damaged drive can request assistance. Its region's lifeboat responds, or the captain can close to 90 m and transfer power for five seconds using Contacts.
+
+Contacts also operates the life scanner and opens encounters. Investigate the Lark capsule in Lantern Reach or the drifting freight case in Cinder Drift. The ship computer keeps the objective, tracking action and outcome of each encounter. Touchdown at Lantern Biostation delivers passengers automatically. Save and exit resumes traffic, cargo and stories for this local profile. Time advances while the world is open and unpaused.
+
+The donor inventory and asset credits are included with the game. [Regional simulation sources](licenses/Regional-simulation.md)
