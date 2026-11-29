@@ -21,6 +21,7 @@ const ROOMS = {
 const LIFT = Vector2(-1.6,3.65)
 const SHAFT_RADIUS = 0.84
 const LOWER_Y = -2.65
+const BOOTH_SCALE := 0.85
 const BOOTH = Vector3(2.45,0,3.95)
 
 static func inside_hull(point:Vector2,margin:float=0.0) -> bool:
@@ -107,6 +108,14 @@ func rounded_box(size:Vector3) -> ArrayMesh:
  result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
  meshes[size]=result
  return result
+
+# Keep detailed props, their collisions and instrument markers in one local frame.
+static func fixture_mount(parent:Node3D,at:Vector3,factor:float) -> Node3D:
+ var fixture:=Node3D.new()
+ fixture.position=at
+ fixture.scale=Vector3.ONE*factor
+ parent.add_child(fixture)
+ return fixture
 
 func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, solid: bool=false, glow: bool=false) -> MeshInstance3D:
  var mesh=MeshInstance3D.new()
@@ -625,6 +634,10 @@ func lighting_details(parent:Node3D) -> void:
    var a=i*TAU/144;var p=HULL_CENTER+Vector2(sin(a),-cos(a))*HULL_RADII*r
    path.append(Vector3(p.x,0.008,p.y))
   tube(parent,path,0.008,Color("d6b57d"))
+const GALLEY_ORIGIN:=Vector3(-3.65,0,-0.85)
+const GALLEY_SCALE:=0.76
+static var galley_frame:=Transform3D(Basis(Vector3.UP,0.5).scaled(Vector3.ONE*GALLEY_SCALE),GALLEY_ORIGIN)
+
 func fittings(parent:Node3D) -> void:
  # Owner: machinery is beneath the deck. Only flush service access remains above it.
  for side in [-1,1]:
@@ -633,9 +646,9 @@ func fittings(parent:Node3D) -> void:
    for z in [-0.27,0.27]:cylinder(hatch_plate,Vector3(x,0.014,z),0.018,0.006,Color("89979a"))
   box(hatch_plate,Vector3(0,0.014,0),Vector3(0.18,0.008,0.025),TRIM)
  # Small galley integrated into the opposite shoulder, with overhead storage.
- var galley=Node3D.new();galley.position=Vector3(-3.65,0,-0.85);galley.rotation.y=0.5;parent.add_child(galley)
+ var galley=Node3D.new();galley.transform=galley_frame;parent.add_child(galley)
  box(galley,Vector3(0,0.42,0),Vector3(1.7,0.84,0.64),Color("74917b"),true)
- box(galley,Vector3(0,0.88,0.085),Vector3(1.74,0.08,0.87),WALNUT)
+ box(galley,Vector3(0,0.88,0.085),Vector3(1.74,0.08,0.87),WALNUT,true)
  # Lidded ceramic cups nest in a brass rack at the end of the breakfast ledge.
  for i in 2:
   var at:=Vector3(0.57+i*0.15,0.976,0.33)
@@ -703,7 +716,7 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  ceiling.light_color=Color("ffdcbb");ceiling.light_energy=0.43;ceiling.omni_range=3.8
 
 func footprint(id: String) -> Vector2:
- return {"armchair":Vector2(1.25,1.25),"low-table":Vector2(1.6,1.0),"plant":Vector2(0.7,0.7),"lamp":Vector2(0.5,0.5),"stool":Vector2(0.65,0.65),"books":Vector2(0.5,0.38),"rug":Vector2(2.8,2.0)}.get(id,Vector2.ONE)
+ return {"armchair":Vector2(1.02,1.02),"low-table":Vector2(1.6,1.0),"plant":Vector2(0.7,0.7),"lamp":Vector2(0.5,0.5),"stool":Vector2(0.48,0.48),"books":Vector2(0.5,0.38),"rug":Vector2(2.8,2.0)}.get(id,Vector2.ONE)
 
 func rest_anchor(parent:Node3D,kind:String,at:Vector3,approach:Vector3) -> Marker3D:
  var seat:=Marker3D.new();parent.add_child(seat);seat.position=at
@@ -736,25 +749,25 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
  match id:
   "picture-frame","poster":size=wall_picture(root,id=="picture-frame",picture)
   "armchair":
-   if solid:rest_anchor(root,"armchair",Vector3(0,0.59,0),Vector3(0,0,-1.05))
-   cylinder(root,Vector3(0,0.08,0),0.42,0.16,TRIM)
-   cylinder(root,Vector3(0,0.28,0),0.14,0.40,BRASS)
-   cylinder(root,Vector3(0,0.51,0),0.54,0.16,Color("bd906b"))
+   if solid:rest_anchor(root,"armchair",Vector3(0,0.40,0),Vector3(0,0,-1.05))
+   cylinder(root,Vector3(0,0.06,0),0.34,0.12,TRIM)
+   cylinder(root,Vector3(0,0.19,0),0.12,0.26,BRASS)
+   cylinder(root,Vector3(0,0.34,0),0.44,0.12,Color("bd906b"))
    # Curved pressure-moulded shell wraps around the padded seat.
    var surface=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
    for i in 48:
     var a=-PI*0.64+i*PI*1.28/48;var b=-PI*0.64+(i+1)*PI*1.28/48
-    for radius in [0.56,0.62]:
+    for radius in [0.45,0.50]:
      var va=Vector3(sin(a)*radius,0,cos(a)*radius);var vb=Vector3(sin(b)*radius,0,cos(b)*radius)
-     var vertices=[va+Vector3.UP*0.43,vb+Vector3.UP*0.43,vb+Vector3.UP*(0.85+0.28*cos(b)),va+Vector3.UP*(0.85+0.28*cos(a))]
-     var order=[0,2,1,0,3,2] if radius>0.6 else [0,1,2,0,2,3]
+     var vertices=[va+Vector3.UP*0.30,vb+Vector3.UP*0.30,vb+Vector3.UP*(0.62+0.21*cos(b)),va+Vector3.UP*(0.62+0.21*cos(a))]
+     var order=[0,2,1,0,3,2] if radius>0.48 else [0,1,2,0,2,3]
      for k in order:
-      var normal=Vector3(vertices[k].x,0,vertices[k].z).normalized()*(1 if radius>0.6 else -1)
+      var normal=Vector3(vertices[k].x,0,vertices[k].z).normalized()*(1 if radius>0.48 else -1)
       surface.set_normal(normal);surface.add_vertex(vertices[k])
    var mesh=MeshInstance3D.new();mesh.mesh=surface.commit();mesh.material_override=material(PAPER);root.add_child(mesh)
    var rim:Array[Vector3]=[]
    for i in 49:
-    var a=-PI*0.64+i*PI*1.28/48;rim.append(Vector3(sin(a)*0.59,0.85+0.28*cos(a),cos(a)*0.59))
+    var a=-PI*0.64+i*PI*1.28/48;rim.append(Vector3(sin(a)*0.475,0.62+0.21*cos(a),cos(a)*0.475))
    tube(root,rim,0.035,Color("bd906b"))
   "low-table":
    cylinder(root,Vector3(0,0.04,0),0.38,0.08,TRIM)
@@ -778,9 +791,9 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
    var lens=cylinder(head,Vector3(0,-0.050,0),0.184,0.008,Color("e4c294"))
    lens.material_override=material(Color("e4c294"),true)
   "stool":
-   cylinder(root,Vector3(0,0.6,0),0.32,0.16,Color("8eaa92"))
+   cylinder(root,Vector3(0,0.36,0),0.24,0.10,Color("8eaa92"))
    for i in 3:
-    var a=i*TAU/3;cylinder(root,Vector3(sin(a)*0.2,0.27,cos(a)*0.2),0.035,0.54,WOOD)
+    var a=i*TAU/3;cylinder(root,Vector3(sin(a)*0.16,0.16,cos(a)*0.16),0.028,0.32,WOOD)
   "books":
    for i in 4:box(root,Vector3(0,0.045+i*0.075,0),Vector3(0.42,0.07,0.3),[Color("a55e48"),Color("d4b978"),TRIM,Color("6e8d80")][i])
   "rug":
@@ -793,7 +806,7 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
   var flat:=id in ["rug","poster","picture-frame"]
   var body=StaticBody3D.new();body.collision_layer=DECOR_LAYER if flat else 2;body.collision_mask=0
   var c=CollisionShape3D.new();var b=BoxShape3D.new()
-  var height:float={"armchair":1.0,"rug":0.03,"poster":0.006,"picture-frame":0.051,"low-table":0.535,"books":0.305}.get(id,0.6)
+  var height:float={"armchair":0.81,"stool":0.41,"rug":0.03,"poster":0.006,"picture-frame":0.051,"low-table":0.535,"books":0.305}.get(id,0.6)
   b.size=Vector3(size.x,height,size.y);c.shape=b;c.position.y=height/2
   body.add_child(c);root.add_child(body)
  return root

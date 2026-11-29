@@ -422,3 +422,11 @@ Each yard orders toward a five-batch input buffer while it has room or outbound 
 ## Settlements, megastations and infrastructure — target design (29 November 2026)
 
 The living-world design requires island microcities, functional settlements and intermediate facilities, large multi-sector stations, persistent population and businesses, procedural semantic layouts, public passenger transport and growth. Preserve authored sites, wild islands and free exploration. See [full settlements and infrastructure specification and open-source generator audit (RU)](../../docs/EGREGORE_SETTLEMENTS_INFRASTRUCTURE_RU.md), linked to the World Director and contract generator. This is an approved design direction, not a claim of implemented cities, imported generator code or ready production payments.
+
+### Character scale for 3D fixtures
+
+Fit the ship to the standing and seated captain. The SDK avatar's eye line is 1.15 deck metres. Check worktops against the captain's elbows and fit the seat anchor, cushion and controls together. The galley worktop is 0.70 m high and the saloon cushions are 0.39 m high.
+
+Fit station and island work areas to the local residents. The Bazaar resident-to-player ratio comes from `port_resident.gd`. At deck scale a passenger is about 1.15 m tall. Station worktops sit at 0.66–0.70 m and the biostation eyepieces at 1.05 m. Allow clearance for the visiting captain in doors and aisles. Keep the mesh, collision shape, scanner marker and interaction target aligned when resizing a fixture.
+
+Run `tests/fixture_scale.gd` in Godot to measure the walk collisions after mesh batching.

@@ -18,7 +18,7 @@ func run() -> void:
  # These checks own synthetic profiles; a live handheld host must not replace them.
  home.avatar_client.appearance_changed.disconnect(home._appearance)
  home.avatar_client.unavailable.disconnect(home._identity_lost)
- home.avatar_client.queue_free()
+ home.avatar_client.disconnect_host()
  home.store.directory="user://pilot-checks-"+str(Time.get_ticks_usec());home._load_profile("pilot")
  home._pause(false)
  for i in 5:await physics_frame

@@ -4,7 +4,9 @@ extends Node3D
 const Art=preload("res://scripts/interior.gd")
 const SITE:=6
 const BIOLOGIST:=Vector3(0.60,0,15.35)
-const SCOPE:=Vector3(-1.44,1.18,24.1)
+const BENCH_TOP:=0.66
+const SCOPE:=Vector3(-0.76,BENCH_TOP,23.98)
+const SCOPE_SCALE:=0.48
 const FRAME=Color("375461")
 const LIGHT=Color("9ce4cd")
 var studio:Node3D
@@ -57,11 +59,12 @@ func build(flight) -> void:
    var leaf:=art.cylinder(self,base.lerp(tip,0.45+j*0.18),0.20,0.40,Color("a3ce89"),0.03)
    leaf.rotation.z=0.92 if (i+j)%2 else -0.92
   art.cylinder(self,tip,0.15,0.14,Color("eab477"),0.07)
- flight.walk_surface(art.box(self,Vector3(0,0.58,17.1),Vector3(3.28,1.16,0.78),Art.ENAMEL))
- art.box(self,Vector3(0,1.17,17.1),Vector3(3.48,0.10,0.94),Art.WALNUT)
- art.label(self,"FIELD COLLECTION",Vector3(0,0.72,16.69),PI,40,Art.PAPER)
+ var collection:=art.fixture_mount(self,Vector3(0,0,17.1),BENCH_TOP/1.22)
+ flight.walk_surface(art.box(collection,Vector3(0,0.58,0),Vector3(3.28,1.16,0.78),Art.ENAMEL))
+ flight.walk_surface(art.box(collection,Vector3(0,1.17,0),Vector3(3.48,0.10,0.94),Art.WALNUT))
+ art.label(collection,"FIELD COLLECTION",Vector3(0,0.72,-0.41),PI,40,Art.PAPER)
  # Bench instruments for measuring and logging the live collection.
- var screen:=Node3D.new();add_child(screen);screen.position=Vector3(0.97,1.70,17.11);screen.rotation.y=PI-0.14
+ var screen:=Node3D.new();collection.add_child(screen);screen.position=Vector3(0.97,1.70,0.01);screen.rotation.y=PI-0.14
  art.box(screen,Vector3(0,-0.36,-0.01),Vector3(0.14,0.39,0.17),FRAME)
  art.veneer_case(screen,Vector3.ZERO,Vector2(0.92,0.59),0.09,0.065)
  art.faceplate(screen,Vector3.BACK*0.008,Vector2(0.81,0.46),0.036,Art.NIGHT)
@@ -69,64 +72,67 @@ func build(flight) -> void:
  for i in 5:
   var x:float=-0.29+0.14*i
   art.beam(screen,Vector3(x,-0.095,0.021),Vector3(x,0.025+0.043*cos(i*1.8),0.021),0.014,LIGHT,true)
- art.box(self,Vector3(-0.56,1.27,17.09),Vector3(1.19,0.11,0.38),Art.PAPER)
+ art.box(collection,Vector3(-0.56,1.27,-0.01),Vector3(1.19,0.11,0.38),Art.PAPER)
  for i in 12:
   var x:float=-1.09+i*0.092
-  art.box(self,Vector3(x,1.33,16.98),Vector3(0.014,0.014,0.094 if i%3==0 else 0.05),FRAME)
+  art.box(collection,Vector3(x,1.33,-0.12),Vector3(0.014,0.014,0.094 if i%3==0 else 0.05),FRAME)
  for i in 3:
-  var jar:=Vector3(-1.30+i*0.18,1.36,17.26)
-  art.cylinder(self,jar,0.060,0.29,Color("8cc5b8"));art.cylinder(self,jar+Vector3.UP*0.15,0.065,0.025,Art.BRASS)
- preload("res://scripts/scan_target.gd").attach(self,"microscope",SCOPE+Vector3.UP*0.55)
+  var jar:=Vector3(-1.30+i*0.18,1.36,0.16)
+  art.cylinder(collection,jar,0.060,0.29,Color("8cc5b8"));art.cylinder(collection,jar+Vector3.UP*0.15,0.065,0.025,Art.BRASS)
+ preload("res://scripts/scan_target.gd").attach(self,"microscope",SCOPE+Vector3.UP*(0.55*SCOPE_SCALE))
  prepare_lab(flight)
  var body:=StaticBody3D.new();body.position=BIOLOGIST;body.collision_layer=flight.WALK_LAYER;add_child(body)
- var shape:=CollisionShape3D.new();var capsule:=CapsuleShape3D.new();capsule.radius=0.27;capsule.height=1.52
- shape.shape=capsule;shape.position.y=0.76;body.add_child(shape)
+ var shape:=CollisionShape3D.new();var capsule:=CapsuleShape3D.new();capsule.radius=0.27;capsule.height=preload("res://scripts/port_resident.gd").STAFF_HEIGHT
+ shape.shape=capsule;shape.position.y=capsule.height/2;body.add_child(shape)
 
 func prepare_lab(flight) -> void:
  var art:ShipInterior=flight.art
  # Continuous counter with a microscope, reference slides and a compact centrifuge.
- flight.walk_surface(art.box(self,Vector3(0,0.55,24.23),Vector3(5.35,1.10,1.22),Art.ENAMEL))
- art.box(self,Vector3(0,1.13,24.23),Vector3(5.49,0.10,1.35),Art.PAPER)
- art.box(self,SCOPE+Vector3.UP*0.035,Vector3(0.61,0.07,0.44),FRAME)
- art.beam(self,SCOPE+Vector3(0.21,0.07,0.13),SCOPE+Vector3(0.21,0.62,0.13),0.065,Art.BRASS)
- art.beam(self,SCOPE+Vector3(0.21,0.62,0.13),SCOPE+Vector3(-0.10,0.60,0.02),0.07,Art.BRASS)
- art.box(self,SCOPE+Vector3(0,0.28,0),Vector3(0.41,0.055,0.30),FRAME)
- art.box(self,SCOPE+Vector3(-0.045,0.316,0),Vector3(0.145,0.012,0.062),Art.SEA_GLASS,false,true)
- art.beam(self,SCOPE+Vector3(-0.08,0.40,0.02),SCOPE+Vector3(-0.08,0.70,0.02),0.071,Art.TRIM)
+ flight.walk_surface(art.box(self,Vector3(0,0.30,24.13),Vector3(3.32,0.60,0.71),Art.ENAMEL))
+ flight.walk_surface(art.box(self,Vector3(0,BENCH_TOP-0.03,24.13),Vector3(3.42,0.06,0.78),Art.PAPER))
+ var scope:=art.fixture_mount(self,SCOPE,SCOPE_SCALE)
+ art.box(scope,Vector3.UP*0.035,Vector3(0.61,0.07,0.44),FRAME)
+ art.beam(scope,Vector3(0.21,0.07,0.13),Vector3(0.21,0.62,0.13),0.065,Art.BRASS)
+ art.beam(scope,Vector3(0.21,0.62,0.13),Vector3(-0.10,0.60,0.02),0.07,Art.BRASS)
+ art.box(scope,Vector3(0,0.28,0),Vector3(0.41,0.055,0.30),FRAME)
+ art.box(scope,Vector3(-0.045,0.316,0),Vector3(0.145,0.012,0.062),Art.SEA_GLASS,false,true)
+ art.beam(scope,Vector3(-0.08,0.40,0.02),Vector3(-0.08,0.70,0.02),0.071,Art.TRIM)
  # Focusing wheel, revolving objectives and substage light condenser.
- art.beam(self,SCOPE+Vector3(0.09,0.37,0.13),SCOPE+Vector3(0.32,0.37,0.13),0.10,Art.TRIM)
- art.beam(self,SCOPE+Vector3(0.31,0.37,0.13),SCOPE+Vector3(0.35,0.37,0.13),0.058,Art.COPPER)
- art.cylinder(self,SCOPE+Vector3(-0.08,0.48,0.02),0.115,0.09,Art.PAPER)
+ art.beam(scope,Vector3(0.09,0.37,0.13),Vector3(0.32,0.37,0.13),0.10,Art.TRIM)
+ art.beam(scope,Vector3(0.31,0.37,0.13),Vector3(0.35,0.37,0.13),0.058,Art.COPPER)
+ art.cylinder(scope,Vector3(-0.08,0.48,0.02),0.115,0.09,Art.PAPER)
  for j in 3:
-  var nose:=SCOPE+Vector3(-0.08+0.06*cos(TAU*j/3),0.435,0.02+0.06*sin(TAU*j/3))
-  art.beam(self,nose,nose+Vector3.DOWN*0.064,0.026,Art.BRASS)
- art.cylinder(self,SCOPE+Vector3(-0.057,0.145,0),0.075,0.055,LIGHT)
+  var nose:=Vector3(-0.08+0.06*cos(TAU*j/3),0.435,0.02+0.06*sin(TAU*j/3))
+  art.beam(scope,nose,nose+Vector3.DOWN*0.064,0.026,Art.BRASS)
+ art.cylinder(scope,Vector3(-0.057,0.145,0),0.075,0.055,LIGHT)
  for i in [-1,1]:
-  var ocular:=SCOPE+Vector3(-0.08+i*0.045,0.82,-0.1)
-  art.beam(self,SCOPE+Vector3(-0.08,0.67,0.02),ocular,0.041,Art.TRIM)
-  art.cylinder(self,ocular,0.05,0.044,Art.NIGHT)
+  var ocular:=Vector3(-0.08+i*0.045,0.82,-0.1)
+  art.beam(scope,Vector3(-0.08,0.67,0.02),ocular,0.041,Art.TRIM)
+  art.cylinder(scope,ocular,0.05,0.044,Art.NIGHT)
+ var samples:=art.fixture_mount(self,Vector3(0,BENCH_TOP,24),0.55)
  for i in 4:
   var x:float=-0.57+0.16*i
-  art.box(self,Vector3(x,1.22,24.09),Vector3(0.13,0.075,0.32),Art.BRASS)
-  art.box(self,Vector3(x,1.263,24.08),Vector3(0.085,0.012,0.20),Art.SEA_GLASS)
- art.cylinder(self,Vector3(1.46,1.38,24.23),0.38,0.39,Art.TRIM,0.45)
- art.cylinder(self,Vector3(1.46,1.60,24.23),0.41,0.055,Art.BRASS)
+  art.box(samples,Vector3(x,0.037,0.09),Vector3(0.13,0.075,0.32),Art.BRASS)
+  art.box(samples,Vector3(x,0.08,0.08),Vector3(0.085,0.012,0.20),Art.SEA_GLASS)
+ var rotor:=art.fixture_mount(self,Vector3(0.86,BENCH_TOP,24.04),0.53)
+ art.cylinder(rotor,Vector3(0,0.195,0),0.38,0.39,Art.TRIM,0.45)
+ art.cylinder(rotor,Vector3(0,0.418,0),0.41,0.055,Art.BRASS)
  for j in 8:
-  var at:=Vector3(1.46+0.28*cos(TAU*j/8),1.67,24.23+0.28*sin(TAU*j/8))
-  art.cylinder(self,at,0.052,0.14,Color("80bcae"))
-  art.cylinder(self,at+Vector3.UP*0.074,0.054,0.025,Art.PAPER)
- art.label(self,"MICROSCOPY",Vector3(-1.4,0.88,23.608),PI,24,Art.PAPER)
- art.label(self,"SEPARATION",Vector3(1.45,0.88,23.608),PI,24,Art.PAPER)
+  var at:=Vector3(0.28*cos(TAU*j/8),0.51,0.28*sin(TAU*j/8))
+  art.cylinder(rotor,at,0.052,0.14,Color("80bcae"))
+  art.cylinder(rotor,at+Vector3.UP*0.074,0.054,0.025,Art.PAPER)
+ art.label(self,"MICROSCOPY",Vector3(-0.77,0.45,23.766),PI,17,Art.PAPER)
+ art.label(self,"SEPARATION",Vector3(0.87,0.45,23.766),PI,17,Art.PAPER)
  # Wall-mounted archive of sealed vials, sorted by sampling depth.
  for row in 2:
-  var y:float=1.44+row*0.60
-  art.box(self,Vector3(-1.35,y,26.05),Vector3(3.8,0.08,0.46),Art.WALNUT)
+  var y:float=0.78+row*0.33
+  art.box(self,Vector3(-0.95,y,26.13),Vector3(2.35,0.05,0.32),Art.WALNUT)
   for i in 8:
-   var at:=Vector3(-2.90+0.43*i,y+0.20,26.02)
-   art.cylinder(self,at,0.098,0.31,[Color("739c94"),Color("ba9879"),Color("998caa")][i%3])
-   art.cylinder(self,at+Vector3.UP*0.17,0.108,0.042,Art.BRASS)
-   art.box(self,at+Vector3.FORWARD*0.097,Vector3(0.078,0.089,0.012),Art.PAPER)
- art.label(self,"REFERENCE SLIDES   /   ECHO ORCHARD",Vector3(-1.32,2.76,26.27),PI,37,FRAME)
+   var at:=Vector3(-1.94+0.28*i,y+0.115,26.09)
+   art.cylinder(self,at,0.057,0.18,[Color("739c94"),Color("ba9879"),Color("998caa")][i%3])
+   art.cylinder(self,at+Vector3.UP*0.10,0.062,0.025,Art.BRASS)
+   art.box(self,at+Vector3.FORWARD*0.057,Vector3(0.045,0.052,0.008),Art.PAPER)
+ art.label(self,"REFERENCE SLIDES   /   ECHO ORCHARD",Vector3(-0.95,1.57,26.27),PI,26,FRAME)
  # The sample bay shares its water circuit with the adjacent live collection.
  for i in 3:
   var x:float=1.29+i*0.65
@@ -134,7 +140,7 @@ func prepare_lab(flight) -> void:
   for y in [0.51,2.24]:art.cylinder(self,Vector3(x,y,25.90),0.245,0.12,Art.BRASS)
   art.beam(self,Vector3(x,2.30,25.9),Vector3(x,2.67,25.9),0.072,Art.COPPER)
  art.beam(self,Vector3(1.29,2.66,25.90),Vector3(3.71,2.66,25.90),0.09,Art.COPPER)
- art.label(self,"WATER LOOP",Vector3(2.08,3.0,26.27),PI,31,FRAME)
+ art.label(self,"WATER LOOP",Vector3(2.08,2.52,26.27),PI,31,FRAME)
 
 func _staff() -> void:
  keeper=Node3D.new();keeper.position=BIOLOGIST;keeper.rotation.y=PI;add_child(keeper)

@@ -77,7 +77,7 @@ func refresh_specimen() -> void:
 func inspect() -> void:
  var scope:Vector3=home.flight.lab.to_global(home.flight.lab.SCOPE)
  home.walker.walking=false;home.walker.velocity=Vector3.ZERO
- camera.global_position=scope+Vector3(-0.73,0.94,-1.10);camera.look_at(scope+Vector3(0,0.36,0));camera.make_current()
+ camera.global_position=scope+Vector3(-0.73,0.94,-1.10)*home.flight.lab.SCOPE_SCALE;camera.look_at(scope+Vector3(0,0.36,0)*home.flight.lab.SCOPE_SCALE);camera.make_current()
  home.walker.hide();Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;show();lens.show();show_slide(0)
 
 func show_slide(index:int) -> void:

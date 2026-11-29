@@ -60,6 +60,7 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  berth()
  if staged:await get_tree().process_frame
  printer=module(PRINTER_POS,0.45)
+ printer.scale=Vector3.ONE*0.79
  art.box(printer,Vector3(0,0.43,0),Vector3(1.13,0.85,0.76),INK,true)
  art.box(printer,Vector3(0,0.86,0),Vector3(1.36,0.10,0.89),CERAMIC)
  art.cylinder(printer,Vector3(0,0.94,0),0.36,0.055,Art.TRIM)
@@ -90,6 +91,7 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  tank()
  if staged:await get_tree().process_frame
  booth=module(Art.BOOTH,-2.6)
+ booth.scale=Vector3.ONE*Art.BOOTH_SCALE
  art.cylinder(booth,Vector3(0,0.037,0),0.82,0.074,INK)
  ring(booth,Vector3(0,0.078,0),0.70,0.012,MINT,true)
  ring(booth,Vector3(0,2.08,0),0.79,0.051,Art.ENAMEL)
@@ -139,6 +141,7 @@ func build_refinery() -> void:
 
 func build_computer() -> void:
  var pc:=module(COMPUTER_POS,0.70)
+ pc.scale=Vector3.ONE*0.87
  art.box(pc,Vector3(0,0.37,0),Vector3(0.65,0.74,0.58),Art.ENAMEL,true)
  art.box(pc,Vector3(0,0.76,0.04),Vector3(0.92,0.085,0.65),Art.WALNUT)
  art.box(pc,Vector3(0,0.94,-0.17),Vector3(0.19,0.34,0.16),Art.BRASS)
@@ -156,10 +159,10 @@ func build_computer() -> void:
 
 func berth() -> void:
  var bay:=module(Vector3(0,0,5.67),PI)
- art.rest_anchor(bay,"bed",Vector3(-0.68,0.98,0.04),Vector3(0,0,1.05))
+ art.rest_anchor(bay,"bed",Vector3(-0.68,0.78,0.04),Vector3(0,0,1.05))
  # The mattress sits inside a deep lined recess with a continuous outer fascia.
  art.box(bay,Vector3(0,1.05,-0.53),Vector3(3.75,2.08,0.14),INK,true)
- art.box(bay,Vector3(0,0.28,0),Vector3(3.74,0.55,1.03),Art.WOOD,true)
+ art.box(bay,Vector3(0,0.175,0),Vector3(3.74,0.35,1.03),Art.WOOD,true)
  art.box(bay,Vector3(0,1.96,0),Vector3(3.74,0.22,1.07),CERAMIC,true)
  for side in [-1,1]:
   art.box(bay,Vector3(side*1.25,1.23,0),Vector3(0.10,1.40,1.0),CERAMIC,true)
@@ -185,20 +188,20 @@ func berth() -> void:
    art.box(wing,sconce+Vector3(0,0.007,0.059),Vector3(0.29,0.086,0.126),Art.ENAMEL)
    art.box(wing,sconce+Vector3(0,-0.039,0.068),Vector3(0.234,0.015,0.088),Art.LAMP,false,true)
    art.fixture_light(wing,sconce+Vector3(0,-0.052,0.135),grille+Vector3(0,0.09,0.0),Color("ffbd83"),1.30,1.55,62)
-  art.box(bay,Vector3(side*0.85,0.27,0.525),Vector3(1.61,0.41,0.036),Art.WALNUT)
-  art.box(bay,Vector3(side*0.85,0.42,0.552),Vector3(0.57,0.024,0.024),Art.BRASS)
+  art.box(bay,Vector3(side*0.85,0.17,0.525),Vector3(1.61,0.28,0.036),Art.WALNUT)
+  art.box(bay,Vector3(side*0.85,0.26,0.552),Vector3(0.57,0.024,0.024),Art.BRASS)
  # A single fitted lintel meets the rising roof over the central recess.
  var fascia: Array[Vector3]=[Vector3(-1.87,2.02,0.48),Vector3(1.87,2.02,0.48)]
  for i in 25:
   var x:float=1.87-3.74*i/24
   fascia.append(Vector3(x,2.52-0.069*x*x,0.48))
  art.panel(bay,fascia,CERAMIC)
- art.box(bay,Vector3(0,0.64,0.04),Vector3(2.36,0.20,0.92),CERAMIC)
+ art.box(bay,Vector3(0,0.44,0.04),Vector3(2.36,0.20,0.92),CERAMIC)
  var quilt_color:=Color("638f89")
  # One continuous quilt drapes over the front of the berth. Quilted channels
  # and a rolled hem give a soft silhouette at handheld resolutions.
  var quilt:=SurfaceTool.new();quilt.begin(Mesh.PRIMITIVE_TRIANGLES)
- var profile: Array[Vector2]=[Vector2(-0.38,0.756),Vector2(-0.14,0.78),Vector2(0.18,0.79),Vector2(0.43,0.77),Vector2(0.50,0.746),Vector2(0.52,0.70),Vector2(0.52,0.62)]
+ var profile: Array[Vector2]=[Vector2(-0.38,0.556),Vector2(-0.14,0.58),Vector2(0.18,0.59),Vector2(0.43,0.57),Vector2(0.50,0.546),Vector2(0.52,0.50),Vector2(0.52,0.42)]
  for col in 56:
   for row in profile.size()-1:
    for uv in [Vector2i(0,0),Vector2i(1,0),Vector2i(1,1),Vector2i(0,0),Vector2i(1,1),Vector2i(0,1)]:
@@ -213,7 +216,7 @@ func berth() -> void:
   var trim:Array[Vector3]=[]
   for v in profile:trim.append(Vector3(x,v.y+0.025,v.x+0.004))
   art.tube(bay,trim,0.008,Art.BRASS)
- var pillow=oval(bay,Vector3(0.83,0.82,0.025),Vector3(0.65,0.22,0.78),Color("eed5ae"))
+ var pillow=oval(bay,Vector3(0.83,0.62,0.025),Vector3(0.65,0.22,0.78),Color("eed5ae"))
  pillow.rotation.z=-0.12
  art.beam(bay,Vector3(1.13,1.33,-0.35),Vector3(1.04,1.48,-0.18),0.026,Art.BRASS)
  oval(bay,Vector3(1.04,1.47,-0.16),Vector3(0.17,0.11,0.15),CERAMIC)

@@ -944,8 +944,8 @@ func _leave_pilot() -> bool:
  notify("There is no clear space to stand up.");return false
 
 const STATION_TARGETS = {
- "galley":Vector3(-3.65,0.95,-0.85), "pilot": Vector3(0,0.9,-3.4), "workbench": Studio.PRINTER_POS+Vector3.UP*0.9,
- "refinery":Studio.REFINERY_POS+Vector3.UP*0.84,"computer":Studio.COMPUTER_POS+Vector3.UP,
+ "galley":Art.GALLEY_ORIGIN+Vector3.UP*(0.95*Art.GALLEY_SCALE), "pilot": Vector3(0,0.9,-3.4), "workbench": Studio.PRINTER_POS+Vector3.UP*0.72,
+ "refinery":Studio.REFINERY_POS+Vector3.UP*0.84,"computer":Studio.COMPUTER_POS+Vector3.UP*0.98,
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }

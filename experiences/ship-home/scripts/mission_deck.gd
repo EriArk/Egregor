@@ -3,7 +3,8 @@ extends RefCounted
 ## Lower pressure deck. Fixtures use metres relative to each deck.
 const Art = preload("res://scripts/interior.gd")
 const SEATS := 4
-const CUSHION_DEPTH := 0.75
+const SEAT_TOP := 0.39
+const CUSHION_DEPTH := 0.55
 const BOARDING_ORDER := [0,3,1,2]
 const LARK_CREW := 2
 const BAY_LABELS := {"buggy-bay":"Surface buggy", "fighter-bay":"Fighter cradle", "reserve-bay":"Spare fighter cradle"}
@@ -31,43 +32,43 @@ func build_saloon(room:Node3D,builder:ShipInterior) -> void:
  var piping:=Color("b77b66")
  for row in 2:
   var bench:=mount(saloon,Vector3(0,0,-1.02 if row==0 else 1.02),0 if row==0 else PI)
-  art.box(bench,Vector3(0,0.28,-0.03),Vector3(1.70,0.46,0.64),Art.WALNUT,true)
-  art.box(bench,Vector3(0,0.44,0),Vector3(1.83,0.08,0.80),Art.BRASS)
-  art.box(bench,Vector3(0,0.91,-0.385),Vector3(1.84,1.17,0.12),Art.WALNUT,true)
+  art.box(bench,Vector3(0,0.16,-0.03),Vector3(1.70,0.28,0.49),Art.WALNUT,true)
+  art.box(bench,Vector3(0,0.30,0),Vector3(1.83,0.05,0.57),Art.BRASS)
+  art.box(bench,Vector3(0,0.69,-0.29),Vector3(1.84,0.88,0.10),Art.WALNUT,true)
   for place in 2:
    var x:float=(place-0.5)*0.85
    var seat:=mount(bench,Vector3(x,0,0),0)
    seats.append(seat)
-   art.box(seat,Vector3(0,0.542,0),Vector3(0.84,0.17,CUSHION_DEPTH),velvet,true)
-   var back:=mount(seat,Vector3(0,0.99,-0.27),0)
+   art.box(seat,Vector3(0,SEAT_TOP-0.05,0),Vector3(0.84,0.10,CUSHION_DEPTH),velvet,true)
+   var back:=mount(seat,Vector3(0,0.73,-0.23),0)
    back.rotation.x=-0.12
-   art.box(back,Vector3.ZERO,Vector3(0.84,0.82,0.16),velvet)
+   art.box(back,Vector3.ZERO,Vector3(0.84,0.66,0.13),velvet)
    # Vertical channels and a linen headrest, like an upholstered railway bench.
    for seam in [-0.21,0,0.21]:
-    art.box(back,Vector3(seam,-0.03,0.082),Vector3(0.012,0.58,0.012),piping)
-   art.box(back,Vector3(0,0.31,0.095),Vector3(0.53,0.22,0.045),Art.PAPER)
-   art.box(back,Vector3(0,0.23,0.120),Vector3(0.49,0.013,0.008),piping)
+    art.box(back,Vector3(seam,-0.03,0.068),Vector3(0.012,0.46,0.012),piping)
+   art.box(back,Vector3(0,0.23,0.075),Vector3(0.53,0.22,0.045),Art.PAPER)
+   art.box(back,Vector3(0,0.15,0.101),Vector3(0.49,0.013,0.008),piping)
    # Offer the aisle-side place on each bench when it is free.
    if place==row:
     var approach_x:float=-1.24 if row==0 else 1.24
-    var anchor:=art.rest_anchor(seat,"bench",Vector3(0,0.63,0),Vector3(approach_x-x,0,0.27))
+    var anchor:=art.rest_anchor(seat,"bench",Vector3(0,SEAT_TOP,0),Vector3(approach_x-x,0,0.27))
     anchor.set_meta("guest_index",seats.size()-1)
   for side in [-1,1]:
-   art.box(bench,Vector3(side*0.89,0.68,-0.04),Vector3(0.095,0.24,0.64),Art.WALNUT)
-   art.tube(bench,[Vector3(side*0.82,1.49,-0.39),Vector3(side*0.82,1.83,-0.42),
-    Vector3(side*0.82,1.83,-0.12)],0.023,Art.BRASS)
-  for z in [-0.42,-0.32,-0.22,-0.12]:
-   art.beam(bench,Vector3(-0.82,1.83,z),Vector3(0.82,1.83,z),0.016,Art.BRASS)
+   art.box(bench,Vector3(side*0.89,0.46,-0.04),Vector3(0.095,0.19,0.48),Art.WALNUT)
+   art.tube(bench,[Vector3(side*0.82,1.13,-0.30),Vector3(side*0.82,1.50,-0.32),
+    Vector3(side*0.82,1.50,-0.07)],0.023,Art.BRASS)
+  for z in [-0.32,-0.24,-0.16,-0.07]:
+   art.beam(bench,Vector3(-0.82,1.50,z),Vector3(0.82,1.50,z),0.016,Art.BRASS)
  # A single pedestal keeps both footwells clear. The lamp sits at the window end.
  art.cylinder(saloon,Vector3(0.21,0.045,0),0.21,0.08,Art.TRIM)
- art.cylinder(saloon,Vector3(0.21,0.42,0),0.065,0.76,Art.BRASS)
- art.box(saloon,Vector3(0.08,0.80,0),Vector3(1.39,0.074,0.57),Art.WALNUT,true)
- art.cylinder(saloon,Vector3(0.59,0.86,0),0.105,0.035,Art.BRASS)
- art.cylinder(saloon,Vector3(0.59,1.01,0),0.023,0.28,Art.BRASS)
- art.cylinder(saloon,Vector3(0.59,1.19,0),0.143,0.16,Art.LAMP,0.088)
- art.fixture_light(saloon,Vector3(0.59,1.13,0),Vector3(0,0.81,0),Art.LAMP,0.55,1.5,55)
- art.label(saloon,"01   –   04",Vector3(-0.62,0.80,0),-PI/2,13,Art.PAPER)
- manifest_point=saloon.to_global(Vector3(-0.63,0.81,0))
+ art.cylinder(saloon,Vector3(0.21,0.33,0),0.055,0.55,Art.BRASS)
+ art.box(saloon,Vector3(0.08,0.62,0),Vector3(1.39,0.074,0.57),Art.WALNUT,true)
+ art.cylinder(saloon,Vector3(0.59,0.68,0),0.105,0.035,Art.BRASS)
+ art.cylinder(saloon,Vector3(0.59,0.83,0),0.023,0.28,Art.BRASS)
+ art.cylinder(saloon,Vector3(0.59,1.01,0),0.143,0.16,Art.LAMP,0.088)
+ art.fixture_light(saloon,Vector3(0.59,0.95,0),Vector3(0,0.63,0),Art.LAMP,0.55,1.5,55)
+ art.label(saloon,"01   –   04",Vector3(-0.62,0.62,0),-PI/2,13,Art.PAPER)
+ manifest_point=saloon.to_global(Vector3(-0.63,0.63,0))
 
 func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
  art=builder
@@ -151,7 +152,7 @@ func fighter(base:Node3D) -> void:
 
 func build_moving() -> void:
  for seat in seats:
-  occupied.append(art.box(seat,Vector3(0,1.44,-0.312),Vector3(0.18,0.025,0.018),Art.LAMP,false,true))
+  occupied.append(art.box(seat,Vector3(0,1.08,-0.21),Vector3(0.18,0.025,0.018),Art.LAMP,false,true))
  cases=Node3D.new()
  freight_mount.add_child(cases)
  for i in 4:

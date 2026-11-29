@@ -37,7 +37,7 @@ func configure(character: ShipWalker, interior) -> void:
 func enter() -> void:
  previous=walker.position;facing=walker.visual.rotation.y
  active=true;walker.stationary=true;walker.velocity=Vector3.ZERO
- walker.position=ShipInterior.BOOTH+Vector3.UP*0.082
+ walker.position=ShipInterior.BOOTH+Vector3.UP*(0.082*ShipInterior.BOOTH_SCALE)
  walker.visual.rotation.y=atan2(camera.position.x-walker.position.x,camera.position.z-walker.position.z)
  walker.visual.show();camera.current=true
  if is_instance_valid(walker.skeleton):walker.skeleton.reset_bone_poses()

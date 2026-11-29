@@ -4,7 +4,7 @@ extends Node3D
 const Resident:=preload("res://scripts/port_resident.gd")
 const STOPS:=["aquarium","water","meal"]
 const CELL:=0.28
-const GALLEY:=Transform3D(Basis(Vector3.UP,0.5),Vector3(-3.65,0,-0.85))
+
 var home
 var world
 var guests:Dictionary={}
@@ -33,7 +33,7 @@ var stream:MeshInstance3D
 
 func setup(ship) -> void:
  home=ship
- kitchenware=Node3D.new();add_child(kitchenware);kitchenware.transform=GALLEY
+ kitchenware=Node3D.new();add_child(kitchenware);kitchenware.transform=ShipInterior.galley_frame
  cup=Node3D.new();kitchenware.add_child(cup);cup.position=Vector3(-0.52,0.96,0.10)
  home.art.cylinder(cup,Vector3.UP*0.068,0.058,0.135,home.Art.PAPER)
  home.art.cylinder(cup,Vector3.UP*0.136,0.050,0.005,home.Art.SEA_GLASS)
@@ -84,7 +84,7 @@ func seat_guest(g:Dictionary) -> void:
  var rig:Skeleton3D=node.find_children("*","Skeleton3D",true,false)[0]
  var hips:=rig.find_bone("Hips")
  if hips>=0:
-  node.global_position+=seat.to_global(Vector3(0,0.74,0.13))-rig.to_global(rig.get_bone_global_pose(hips).origin)
+  node.global_position+=seat.to_global(Vector3(0,home.studio.mission_deck.SEAT_TOP+0.105,0.10))-rig.to_global(rig.get_bone_global_pose(hips).origin)
  # The native SitDown clip has short shins and a different stride per model.
  # Seat the hips on the cushion and let both ankles clear the upholstered edge.
  var front:float=home.studio.mission_deck.CUSHION_DEPTH*0.5+0.045
@@ -133,7 +133,7 @@ func aisle(g:Dictionary) -> Vector3:
 
 func destination() -> Vector3:
  if stop=="aquarium":return home.studio.aquarium.to_global(Vector3(0.76,0,0.91))
- return GALLEY*Vector3(-0.48 if stop=="water" else 0.38,0,0.85)
+ return ShipInterior.galley_frame*Vector3(-0.48 if stop=="water" else 0.38,0,0.85)
 
 func walk(g:Dictionary,start:Vector3,end:Vector3) -> bool:
  if rebuild_grid:map_floor()
@@ -227,7 +227,7 @@ func tick(dt:float,flight_time:bool) -> void:
     g.node.position=seat_from;g.node.rotation.y=turn_from
     g.anim.play("SitDown");g.anim.seek(0,true);g.state="sitting";wait=0;return
    g.state=stop;g.anim.play("Idle",0.15);wait=8
-   var focus:Vector3=home.studio.aquarium.position if stop=="aquarium" else GALLEY.origin
+   var focus:Vector3=home.studio.aquarium.position if stop=="aquarium" else ShipInterior.GALLEY_ORIGIN
    var facing:Vector3=focus-g.node.position;g.node.rotation.y=atan2(facing.x,facing.z)
    if stop in ["water","meal"]:
     cup.visible=stop=="water";pot.visible=stop=="meal";stream.visible=cup.visible

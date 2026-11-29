@@ -138,18 +138,18 @@ func build_survey_marker(site:Node3D,id:int) -> void:
  # Keep instruments on the flat edge of the landing apron, outside the lift path.
  var base:=Vector3(6.8,-3.90,1)
  art.cylinder(site,base+Vector3.UP*0.19,0.57,0.36,Color("40585b"))
- art.beam(site,base,base+Vector3.UP*1.8,0.075,Color("b58a61"))
- var head:=base+Vector3.UP*1.5
+ art.beam(site,base,base+Vector3.UP*1.22,0.075,Color("b58a61"))
+ var head:=base+Vector3.UP*0.98
  var marker:Dictionary=Regions.frontier.markers[id]
  match marker.type:
   "gauge":
-   for i in 4:art.beam(site,head+Vector3.UP*i*0.18,head+Vector3(0.32,i*0.18,0),0.025,Color("93c9bd"))
+   for i in 4:art.beam(site,head+Vector3.UP*i*0.12,head+Vector3(0.22,i*0.12,0),0.025,Color("93c9bd"))
   "receiver":
    for side in [-1,1]:
-    art.beam(site,head,head+Vector3(side*0.31,0.25,0),0.055,Color("bdd5d2"))
-    art.beam(site,head+Vector3(side*0.31,0.25,0),head+Vector3(side*0.31,0.68,0),0.055,Color("bdd5d2"))
+    art.beam(site,head,head+Vector3(side*0.22,0.18,0),0.055,Color("bdd5d2"))
+    art.beam(site,head+Vector3(side*0.22,0.18,0),head+Vector3(side*0.22,0.47,0),0.055,Color("bdd5d2"))
   "datum":
-   for i in 3:art.cylinder(site,head+Vector3.UP*i*0.12,0.33-i*0.065,0.1,Color("b47255"))
+   for i in 3:art.cylinder(site,head+Vector3.UP*i*0.09,0.24-i*0.048,0.1,Color("b47255"))
  preload("res://scripts/scan_target.gd").attach(site,marker.key,head)
 
 func build_fishing_pier(site:Node3D, index:int) -> void:
