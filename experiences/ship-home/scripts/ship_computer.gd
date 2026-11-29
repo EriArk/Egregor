@@ -356,6 +356,9 @@ func service_report(world,site:int) -> Dictionary:
  var team:Dictionary=world.duty.get(str(site),{})
  if not team.is_empty():
   lines.append("%d crew on shift · %d min left · new batches take %d s"%[team.seats,ceili((team.until-world.now)/60.0),maxi(30,recipe.cycle-30)])
+ elif world.Service.shift_en_route(world,site):lines.append("Relief crew aboard · awaiting arrival")
+ elif world.fare_offers.values().any(func(hold):return hold.dest==site):lines.append("Relief flight posted")
+ else:lines.append(workload_note(world,site))
  var incoming:Dictionary=world.jobs.get(str(site),{})
  for good:int in recipe.inputs:
   var line:="%s: %d on hand · %d per batch"%[world.GOODS[good].capitalize(),port.stock[good],recipe.inputs[good]]
@@ -368,6 +371,19 @@ func service_report(world,site:int) -> Dictionary:
  if recipe.inputs.has(incoming.get("good",-1)) and (incoming.owner==world.CAPTAIN or (incoming.phase=="open" and world.cargo_contract()=="")):
   row.work_order=world.Board.freight_id(incoming)
  return row
+
+func workload_note(world,site:int) -> String:
+ var recipe:Dictionary=world.port_service(site)
+ var port:Dictionary=world.ports[str(site)]
+ var slots:int=world.Yard.output_slots(port,world.MAX_STOCK,recipe)
+ var batches:int=world.Yard.queued_batches(port,world.MAX_STOCK,recipe)
+ if batches>=world.Yard.RELIEF_BATCHES:return "Relief crew needed · %d batches ready"%batches
+ if slots<world.Yard.RELIEF_BATCHES:return "Relief on hold · output needs collecting"
+ var missing:=PackedStringArray()
+ for good:int in recipe.inputs:
+  var shortfall:int=world.Yard.RELIEF_BATCHES*recipe.inputs[good]-port.stock[good]
+  if shortfall>0:missing.append("%d %s"%[shortfall,world.GOODS[good]])
+ return "Relief needs "+", ".join(missing)
 
 func add_freight_orders(world) -> void:
  var port:=freight_port()
@@ -414,6 +430,7 @@ func add_delivery_log(world) -> void:
    "%d %s · %s\n%s"%[r.units,"passengers" if r.family=="passengers" else "units",outcome,r.id],"receipt-"+r.id)
 
 var departure_minute:=-1
+var departure_second:=-1
 
 func update_dispatch() -> void:
  if page!=0 or items.is_empty():return
@@ -432,7 +449,17 @@ func update_dispatch() -> void:
   service_action_button(items[index])
  if not items[index].id.begins_with("passenger-"):return
  var minute:=floori(ship.flight.avionics.world.now/60.0)
- if minute!=departure_minute:refresh()
+ if minute!=departure_minute:
+  refresh();return
+ if items[index].id=="passenger-wait" and departure_second!=world.now:
+  departure_second=world.now
+  var port:=freight_port()
+  if not world.Service.offer(world,port).is_empty():
+   refresh()
+  else:
+   var wait:=departure_wait(world,port)
+   items[index].measure=wait.measure;items[index].body=wait.body
+   figures.text=wait.measure;description.text=wait.body
 
 func service_action_button(row:Dictionary) -> void:
  action.visible=row.has("work_order");action.disabled=not action.visible
@@ -445,12 +472,15 @@ func add_passenger_runs(world,run:Dictionary) -> void:
   var free:int=world.Deck.SEATS-world.passengers()
   var detail:="%d cabin seats available. Allow %d min from boarding to docking."%[free,ceili(run.duration/60.0)]
   detail+="\nPaid by %s on arrival."%world.R.CONTACTS[int(run.dest)].name
-  if run.get("shift",false):detail+="\nRelief shift: 10 min at "+str(world.port_service(run.dest).title)+"."
+  if run.get("shift",false):
+   var recipe:Dictionary=world.port_service(run.dest)
+   var batches:int=world.Yard.queued_batches(world.ports[str(int(run.dest))],world.MAX_STOCK,recipe)
+   detail+="\n10 min relief shift · %s · %d batches ready now."%[recipe.title,batches]
   add_entry("Passengers to "+world.R.CONTACTS[run.dest].name,"%s · %d seats · %d cr"%[run.title,run.seats,run.fare],detail,"passenger-board")
   items.back().advert=run.id;items.back().seats=run.seats
  elif world.Service.station(port):
-  var waiting:="No group waiting" if world.Service.candidate(world,port).is_empty() else "Destination cannot fund this flight"
-  add_entry("Passenger departures",waiting,"Timetable refreshes in %d min."%ceili((world.Service.SHIFT-world.now%world.Service.SHIFT)/60.0),"passenger-wait")
+  var wait:=departure_wait(world,port)
+  add_entry("Passenger departures",wait.measure,wait.body,"passenger-wait")
  for id:String in world.guest_parties:
   var party:Dictionary=world.guest_parties[id]
   if not party.has("ticket"):continue
@@ -460,6 +490,23 @@ func add_passenger_runs(world,run:Dictionary) -> void:
   add_entry("Passengers aboard · "+world.R.CONTACTS[int(ticket.dest)].name,"%s · %d seats"%[party.title,party.seats],
    "%s. Dock at the destination to disembark."%timing+("\nReserved for arrival: %d local credits."%ticket.fare if ticket.has("fare") else ""),"passenger-run-"+id)
   items.back().dest=int(ticket.dest)
+
+func departure_wait(world,port:int) -> Dictionary:
+ var headline:="No group waiting"
+ var reason:="Timetable refreshes in %d min."%ceili((world.Service.SHIFT-world.now%world.Service.SHIFT)/60.0)
+ var scheduled:Dictionary=world.Service.departure(port,world.now)
+ if not scheduled.is_empty() and world.departures.get(str(port),-1)<scheduled.slot:
+  var site:int=scheduled.dest
+  if not world.Service.candidate(world,port).is_empty():
+   headline="Destination cannot fund this flight"
+  elif not world.port_service(site).is_empty():
+   var destination:String=world.R.CONTACTS[site].name
+   if world.duty.has(str(site)):reason=destination+" · crew already on shift."
+   elif world.Service.shift_en_route(world,site):reason=destination+" · relief crew already aboard."
+   else:
+    headline="Waiting for work at destination"
+    reason=destination+" · "+workload_note(world,site)+"."
+ return {"measure":headline,"body":reason}
 
 func passenger_action(row:Dictionary) -> void:
  var a=ship.flight.avionics

@@ -119,10 +119,9 @@ func supply_gap(site:int,good:int) -> int:
  var recipe:=port_service(site)
  if not recipe.is_empty():
   if not recipe.inputs.has(good):return 0
-  var output:int=recipe["yield"]
-  var projected:int=port.stock[recipe.good]+(output if port.batch_due>0 else 0)
-  if projected-reserved_exports(site,recipe.good)+output>MAX_STOCK:return 0
-  target=recipe.inputs[good]*Yard.BUFFER_BATCHES
+  # Freight can replenish for committed exports. Only physical space counts for staffing.
+  var slots:=Yard.output_slots(port,MAX_STOCK+reserved_exports(site,recipe.good),recipe)
+  target=recipe.inputs[good]*mini(slots,Yard.BUFFER_BATCHES)
  return maxi(0,target-int(port.stock[good])-booked)
 
 func post_jobs() -> void:
@@ -140,9 +139,13 @@ func post_jobs() -> void:
   var goods:Array=[PORTS[dest][1]]
   var recipe:=port_service(dest)
   if not recipe.is_empty():
-   for good:int in recipe.inputs:
-    if good not in goods:goods.append(good)
-   goods.sort_custom(func(a:int,b:int):return supply_gap(dest,a)>supply_gap(dest,b))
+   goods=recipe.inputs.keys()
+   # Prioritise the ingredient that runs out first, even when its order is smaller.
+   var stock:Array=ports[key].stock
+   goods.sort_custom(func(a:int,b:int):
+    var coverage_a:=int(stock[a])*int(recipe.inputs[b])
+    var coverage_b:=int(stock[b])*int(recipe.inputs[a])
+    return coverage_a<coverage_b if coverage_a!=coverage_b else supply_gap(dest,a)>supply_gap(dest,b))
   for good:int in goods:
    var wanted:=mini(LOT,supply_gap(dest,good))
    if wanted==0:continue

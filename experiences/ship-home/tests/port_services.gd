@@ -26,7 +26,15 @@ func run() -> void:
   check(background.ports[str(site)].batches>0,"Working shift completed at "+world.R.CONTACTS[site].name)
  check(world.port_service(1).is_empty(),"No industrial shift on a wild island")
  var port:Dictionary=world.ports["15"]
+ world.Service.release_offers(world)
+ world.jobs.clear();port.stock=[0,3,0];world.post_jobs()
+ check(world.jobs["15"].good==0,"Order missing provisions ahead of the larger component top-up")
  world.jobs.clear();port.stock=[2,0,0];world.post_jobs()
+ var budget:int=port.credits
+ check(world.Service.offer(world,0).is_empty() and port.credits==budget,"A material order alone cannot fund a crew")
+ computer.open_departures()
+ check(computer.figures.text=="Waiting for work at destination" and computer.description.text.contains("4 components"),"Departures explains the shortage")
+ computer.close()
  var order:Dictionary=world.jobs["15"];var units:int=order.units
  check(order.good==1 and units>=2,"Lab orders its missing components")
  flight.reset(world.R.CONTACTS[15].site);home._outside(true)
@@ -42,14 +50,25 @@ func run() -> void:
  flight.reset(world.R.CONTACTS[order.source].site);computer.open_deck_station("freight-15");press(JOY_BUTTON_B)
  flight.reset(world.R.CONTACTS[15].site);computer.open_deck_station("port-service")
  check(computer.description.text.contains("in transit"),"Staff distinguish loaded cargo from local stock")
+ check(world.Service.offer(world,0).is_empty(),"Goods in transit do not release a relief flight")
  press(JOY_BUTTON_B);press(JOY_BUTTON_B)
  check(port.stock[1]==units and world.manifest()=="","Receiving the shipment restores the actual lab inputs")
+ var run:Dictionary=world.Service.offer(world,0)
+ check(run.get("shift",false) and run.dest==15 and port.credits==budget-world.purchase_total(order)-run.fare,"Unloading two complete batches funds the scheduled crew")
  world.advance(30,2);computer.open_deck_station("port-service")
+ check(world.Service.offer(world,0).id==run.id,"Published quote survives normal production drawing down its supplies")
  check(port.batch_due==120 and port.stock==[1,units-2,0] and computer.figures.text.contains("Culturing specimens"),"Funded lab shift starts once")
  check(home.store.save(home.rows),"Save during the shift")
  home._load_profile("courier");home._pause(false);world=flight.avionics.world;port=world.ports["15"]
  world.advance(89,2);check(port.batches==0 and port.stock[2]==0,"Offscreen lab does not finish early")
  world.advance(1,2);check(port.batches==1 and port.stock[2]==4,"Culture samples join export stock at deadline")
+ var capacity:=Director.new()
+ var lab_stock:Dictionary=capacity.ports["15"]
+ lab_stock.stock=[8,8,24];lab_stock.batch_due=capacity.now+90
+ var recipe:=Director.port_service(15)
+ check(capacity.Yard.queued_batches(lab_stock,32,recipe)==1 and capacity.Service.offer(capacity,0).is_empty(),"The running batch already owns one of the last two output slots")
+ lab_stock.stock[2]=20
+ check(capacity.Service.offer(capacity,0).get("shift",false),"Two physically free output slots permit a new crew request")
  var legacy:=Director.new().snapshot();legacy.schema=7
  for site in [15,16,17,world.R.SOUNDING]:
   legacy.ports[str(site)].erase("batches");legacy.ports[str(site)].erase("batch_due")
@@ -72,5 +91,5 @@ func run() -> void:
  var resumed:=Director.new();resumed.restore(save)
  resumed.advance(ship.until-ferry.now,1)
  check(resumed.ships[str(id)].site==hub and resumed.ships[str(id)].credits==ship.credits,"Arrival at the hub does not charge twice")
- if faults.is_empty():print("PASS: four services, physical station terminal, gamepad procurement, offscreen production across reload, legacy migration and paid fuel stop.")
+ if faults.is_empty():print("PASS: recipe shortages, controller freight delivery, funded relief after receipt, reserved output, saved production and four station services.")
  quit(0 if faults.is_empty() else 1)

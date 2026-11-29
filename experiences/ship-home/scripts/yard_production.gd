@@ -9,6 +9,7 @@ const INPUTS:={0:2,2:2}
 const OUTPUT:=4
 const CYCLE:=60
 const BUFFER_BATCHES:=5
+const RELIEF_BATCHES:=2
 
 # Freight categories are shared across regions. The local service determines
 # what the shift does and how many units it consumes and releases to dispatch.
@@ -27,6 +28,17 @@ static func ready(stock:Array,recipe:Dictionary=SHIPYARD) -> bool:
  for good:int in recipe.inputs:
   if stock[good]<recipe.inputs[good]:return false
  return true
+
+# Count future batches. The current batch already owns its inputs and its output space.
+static func output_slots(port:Dictionary,capacity:int,recipe:Dictionary) -> int:
+ var free:=capacity-int(port.stock[recipe.good])
+ return maxi(0,floori(float(free)/int(recipe["yield"]))-int(port.batch_due>0))
+
+static func queued_batches(port:Dictionary,capacity:int,recipe:Dictionary) -> int:
+ var count:=output_slots(port,capacity,recipe)
+ for good:int in recipe.inputs:
+  count=mini(count,floori(float(port.stock[good])/int(recipe.inputs[good])))
+ return count
 
 # A running shift holds its output capacity and has already consumed its inputs.
 static func tick(port:Dictionary,now:int,capacity:int,recipe:Dictionary=SHIPYARD,relief:bool=false) -> void:

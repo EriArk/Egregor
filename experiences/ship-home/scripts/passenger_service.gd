@@ -38,15 +38,22 @@ static func member(party:String,title:String,index:int) -> Dictionary:
  return {"id":id,"label":"%s · %d"%[title,index+1],"model":model,
   "uniform":Color("6b918f") if index%2==0 else Color("ae785a")}
 
+static func shift_en_route(world,site:int) -> bool:
+ for party:Dictionary in world.guest_parties.values():
+  var ticket:Dictionary=party.get("ticket",{})
+  if ticket.get("shift",false) and ticket.dest==site:return true
+ return false
+
 static func candidate(world,origin:int) -> Dictionary:
  var run:=departure(origin,world.now)
  if run.is_empty() or world.departures.get(str(origin),-1)>=run.slot:return {}
  var service:Dictionary=world.port_service(run.dest)
  if service.is_empty():return run
- if world.duty.has(str(int(run.dest))):return {}
- for party:Dictionary in world.guest_parties.values():
-  var ticket:Dictionary=party.get("ticket",{})
-  if ticket.get("shift",false) and ticket.dest==run.dest:return {}
+ if world.duty.has(str(int(run.dest))) or shift_en_route(world,run.dest):return {}
+ # A published fare is a promise. Stock changes only affect new requests.
+ if not world.fare_offers.has(str(origin)):
+  var buyer:Dictionary=world.ports[str(int(run.dest))]
+  if world.Yard.queued_batches(buyer,world.MAX_STOCK,service)<world.Yard.RELIEF_BATCHES:return {}
  run.title=service.title+" crew";run.shift=true
  return run
 
