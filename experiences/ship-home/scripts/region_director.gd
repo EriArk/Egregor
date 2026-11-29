@@ -17,7 +17,7 @@ var cat_story:="silent"
 const Survey:=preload("res://scripts/surface_survey.gd")
 var survey:=Survey.new()
 const Planner:=preload("res://scripts/regional_planner.gd")
-const GOODS:=["provisions","components","samples"]
+const GOODS:=["provisions","components","samples","fuel canisters"]
 # A site's export and its local demand. Other goods can be added independently.
 static var PORTS:Dictionary={0:[1,0],1:[0,2],8:[2,1],9:[0,1],10:[1,0],15:[2,1],18:[0,2],
  2:[1,2],16:[2,0],14:[0,2],19:[2,1],11:[1,0],12:[0,1],13:[0,2],17:[2,1],20:[1,2]}.merged(R.frontier.ports)
@@ -27,12 +27,15 @@ static var RESPONDERS:Array=[27,28,29]+R.frontier.responders
 # Local campaign policy. A quote is frozen when published, including for short lots.
 const STATION_FLOAT:=4096
 # Unit values for provisions, components and samples at a well-stocked supplier.
-const GOODS_BASE_PRICE:=[3,6,4]
+const GOODS_BASE_PRICE:=[3,6,4,3]
 const FREIGHT_PER_UNIT:=2
 const FREIGHT_DISTANCE_STEP:=2000.0
 const FUEL_RANGE_PER_UNIT:=4000.0
 const HAULER_TANK:=32
-const DEPOT_CAPACITY:=32
+const DEPOT_CAPACITY:=Board.DEPOT_CAPACITY
+const REORDER_FUEL:=DEPOT_CAPACITY/2
+const PLATFORM_FLIGHT_RESERVE:=16
+const SERVICE_DISPATCH_DELAY:=180
 const PUMP_PRICE:=1
 var captain_credits:=0
 
@@ -70,7 +73,7 @@ func _init() -> void:
  for site:int in PORTS:
   var stock:=[6,6,6]
   stock[PORTS[site][0]]=18
-  ports[str(site)]={"stock":stock,"queue":[],"credits":STATION_FLOAT,"fuel":DEPOT_CAPACITY}
+  ports[str(site)]={"stock":stock,"queue":[],"credits":STATION_FLOAT,"fuel":DEPOT_CAPACITY,"pump_price":PUMP_PRICE}
   if is_yard(site):
    ports[str(site)].merge({"batch_due":0,"batches":0})
  for id:int in FLEET:
@@ -87,6 +90,13 @@ func distance_between(a:int,b:int) -> float:
 static func is_yard(site:int) -> bool:
  return R.CONTACTS[site].get("shipyard",false)
 
+static func fuel_platform(site:int) -> int:
+ return int(R.GATE_CONTACT[R.CONTACTS[site].sector])
+
+# Uncollected canisters and pump sales draw on the same tank.
+func pump_stock(site:int) -> int:
+ return int(ports[str(site)].fuel)-Board.CANISTER*reserved_exports(site,Board.FUEL)
+
 func reserved_exports(site:int,good:int) -> int:
  var units:=0
  for job:Dictionary in jobs.values():
@@ -95,19 +105,29 @@ func reserved_exports(site:int,good:int) -> int:
 
 func supply_gap(site:int,good:int) -> int:
  var port:Dictionary=ports[str(site)]
+ var incoming:Dictionary=jobs.get(str(site),{})
+ var booked:=int(incoming.units) if incoming.get("good",-1)==good else 0
+ if good==Board.FUEL:
+  return maxi(0,floori(float(DEPOT_CAPACITY-port.fuel)/Board.CANISTER)-booked) if port.fuel<=REORDER_FUEL else 0
  var target:=10
  if is_yard(site):
   var projected:int=port.stock[Yard.COMPONENTS]+(Yard.OUTPUT if port.batch_due>0 else 0)
   if projected-reserved_exports(site,Yard.COMPONENTS)+Yard.OUTPUT>MAX_STOCK:return 0
   target=Yard.INPUTS[good]*Yard.BUFFER_BATCHES
- var incoming:Dictionary=jobs.get(str(site),{})
- var booked:=int(incoming.units) if incoming.get("good",-1)==good else 0
  return maxi(0,target-int(port.stock[good])-booked)
 
 func post_jobs() -> void:
  for dest:int in PORTS:
   var key:=str(dest)
-  if jobs.has(key):continue # One commercial unloading slot per port.
+  var current:Dictionary=jobs.get(key,{})
+  # Reassign an unclaimed import slot when fuel runs low. A claimed contract always stands.
+  if dest!=fuel_platform(dest) and (current.is_empty() or (current.phase=="open" and current.good!=Board.FUEL and current.born<now)):
+   var needed:=supply_gap(dest,Board.FUEL)
+   if needed>0:
+    var fuel_order:=freight_offer(dest,Board.FUEL,needed)
+    if not fuel_order.is_empty():
+     jobs[key]=fuel_order;continue
+  if not current.is_empty():continue
   var goods:Array=[PORTS[dest][1]]
   if is_yard(dest):
    for good:int in Yard.INPUTS:
@@ -116,26 +136,34 @@ func post_jobs() -> void:
   for good:int in goods:
    var wanted:=mini(LOT,supply_gap(dest,good))
    if wanted==0:continue
-   var offer:={}
-   var best_rate:=2147483647
-   var best_distance:=INF
-   for site:int in PORTS:
-    if site==dest or R.CONTACTS[site].sector!=R.CONTACTS[dest].sector or PORTS[site][0]!=good:continue
-    var free:=int(ports[str(site)].stock[good])-reserved_exports(site,good)
-    if free<=0:continue
-    var distance:=distance_between(site,dest)
-    var haul:=freight_quote(1,distance)
-    var price:=goods_unit_price(good,free)
-    var rate:=price+haul
-    if rate>best_rate or (rate==best_rate and distance>=best_distance):continue
-    var units:=mini(mini(wanted,free),floori(float(ports[key].credits)/rate))
-    if units==0:continue
-    best_rate=rate;best_distance=distance
-    offer={"source":site,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1,
-     "units":units,"fee":units*haul,"goods_value":units*price}
+   var offer:=freight_offer(dest,good,wanted)
    if not offer.is_empty():
     jobs[key]=offer
     break
+
+func freight_offer(dest:int,good:int,wanted:int) -> Dictionary:
+ var offer:={}
+ var best_rate:=2147483647
+ var best_distance:=INF
+ for site:int in PORTS:
+  if site==dest or R.CONTACTS[site].sector!=R.CONTACTS[dest].sector:continue
+  if good==Board.FUEL:
+   if site!=fuel_platform(dest):continue
+  elif PORTS[site][0]!=good:continue
+  var free:=Board.quantity(ports[str(site)],good)-reserved_exports(site,good)
+  if good==Board.FUEL:free-=PLATFORM_FLIGHT_RESERVE/Board.CANISTER
+  if free<=0:continue
+  var distance:=distance_between(site,dest)
+  var haul:=freight_quote(1,distance)
+  var price:=goods_unit_price(good,free)
+  var rate:=price+haul
+  if rate>best_rate or (rate==best_rate and distance>=best_distance):continue
+  var units:=mini(mini(wanted,free),floori(float(ports[str(dest)].credits)/rate))
+  if units==0:continue
+  best_rate=rate;best_distance=distance
+  offer={"source":site,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1,
+   "units":units,"fee":units*haul,"goods_value":units*price}
+ return offer
 
 static func leg_fuel(origin:int,dest:int) -> int:
  if origin==dest:return 0
@@ -144,6 +172,8 @@ static func leg_fuel(origin:int,dest:int) -> int:
 func assign_job(id:int,s:Dictionary) -> void:
  if s.phase!="idle" or s.job!="":return
  var depot:Dictionary=ports[str(s.site)]
+ var available:=pump_stock(s.site)
+ var price:int=depot.pump_price
  var selected_topup:=0
  var selected:=""
  var best:=-INF
@@ -154,14 +184,15 @@ func assign_job(id:int,s:Dictionary) -> void:
   if j.phase!="open" or R.CONTACTS[j.dest].sector!=R.CONTACTS[id].sector:continue
   var burn:=leg_fuel(s.site,j.source)+leg_fuel(j.source,j.dest)
   var topup:=maxi(0,burn-int(s.fuel))
-  var net:=int(j.fee)-burn*PUMP_PRICE
-  if net<=0 or burn>HAULER_TANK or topup>depot.fuel or topup*PUMP_PRICE>s.credits:continue
+  var net:=int(j.fee)-burn*price
+  if net<=0 or burn>HAULER_TANK or topup>available or topup*price>s.credits:continue
   # Compare earnings per simulated minute, including empty approach and both berth stops.
   var distance:=distance_between(s.site,j.source)+distance_between(j.source,j.dest)
   var minutes:=(2*SERVICE_TIME+distance/float(FLEET[id][2]))/60.0
-  var values:=[1.0-ports[key].stock[j.good]/16.0,float(now-j.born)/360.0,
+  var values:=[1.0-Board.quantity(ports[key],j.good)/16.0,float(now-j.born)/360.0,
    1.0 if j.good==FLEET[id][1] else 0.0,distance_between(s.site,j.source)/30000.0]
   var score:=Planner.utility(values,[1.0,2.0,0.4,-0.8])+net/minutes
+  if j.good==Board.FUEL and ports[key].fuel<=Board.CANISTER:score+=4.0
   if score>best:best=score;selected=key;selected_topup=topup
  if selected=="":return
  var j:Dictionary=jobs[selected]
@@ -169,7 +200,7 @@ func assign_job(id:int,s:Dictionary) -> void:
  if plan.is_empty() or not claim_freight(j,id):return
  s.plan=plan
  if selected_topup>0:
-  var cost:=selected_topup*PUMP_PRICE
+  var cost:=selected_topup*price
   depot.fuel-=selected_topup;depot.credits+=cost
   s.fuel+=selected_topup;s.credits-=cost
   report(id,"%s bought %d fuel for %d cr at %s · %s"%[R.CONTACTS[id].name,selected_topup,cost,R.CONTACTS[s.site].name,Board.freight_id(j)])
@@ -189,9 +220,8 @@ func next_step(id:int,s:Dictionary) -> void:
 
 func finish_service(id:int,s:Dictionary) -> void:
  var j:Dictionary=jobs[s.job]
- var stock:Array=ports[str(s.site)].stock
  if s.plan[0][0]=="collect":
-  if not Board.pick_up(j,id,s.site,stock,j.units):return
+  if not Board.pick_up(j,id,s.site,ports[str(s.site)],j.units):return
  else:
   if not settle_freight(j,id,s.site):return
   s.runs+=1
@@ -212,7 +242,7 @@ func advance(dt:float,observer:int) -> void:
    for site:int in PORTS:
     var goods:Array=PORTS[site]
     var port:Dictionary=ports[str(site)]
-    if now%60==0:port.fuel=mini(DEPOT_CAPACITY,int(port.fuel)+1)
+    if site==fuel_platform(site) and now%60==0:port.fuel=mini(DEPOT_CAPACITY,int(port.fuel)+Board.CANISTER)
     if is_yard(site):
      Yard.tick(port,now,MAX_STOCK);continue
     var stock:Array=port.stock
@@ -262,6 +292,15 @@ func dispatch_rescue() -> void:
     if patient>=0:
      tender.patient=patient
      dispatch_leg(tender,ships[str(patient)].site,"outbound")
+    elif now%30==0:dispatch_fuel(region,tender)
+   "supply":
+    if now>=tender.until:
+     var key:=str(int(tender.to))
+     var order:Dictionary=jobs[key]
+     if settle_freight(order,RESPONDERS[region],tender.to):
+      tender.site=tender.to
+      report(tender.site,"Service tender delivered %d fuel to %s."%[order.units*Board.CANISTER,R.CONTACTS[tender.site].name])
+      jobs.erase(key);dispatch_leg(tender,R.GATE_CONTACT[region],"return")
    "outbound":
     if now>=tender.until:
      tender.site=tender.to;tender.phase="repair";tender.until=now+8
@@ -272,6 +311,26 @@ func dispatch_rescue() -> void:
      tender.patient=-1;dispatch_leg(tender,R.GATE_CONTACT[region],"return")
    "return":
     if now>=tender.until:tender.site=tender.to;tender.phase="standby"
+
+# The platform's service vessel can carry an unclaimed load. Reserve fuel for the
+# return leg at departure as well, so an empty receiving pump can still be served.
+func dispatch_fuel(region:int,tender:Dictionary) -> void:
+ var source:int=R.GATE_CONTACT[region]
+ var available:=pump_stock(source)
+ var oldest:=now-SERVICE_DISPATCH_DELAY+1
+ var order:Dictionary={}
+ for candidate:Dictionary in jobs.values():
+  if candidate.good!=Board.FUEL or candidate.phase!="open" or candidate.source!=source:continue
+  if candidate.born<oldest and 2*leg_fuel(source,candidate.dest)<=available:
+   order=candidate;oldest=candidate.born
+ if order.is_empty():return
+ var id:int=RESPONDERS[region]
+ if not claim_freight(order,id):return
+ var platform:Dictionary=ports[str(source)]
+ if not Board.pick_up(order,id,source,platform,order.units):
+  Board.release(order,id);return
+ platform.fuel-=2*leg_fuel(source,order.dest)
+ dispatch_leg(tender,order.dest,"supply")
 
 func dispatch_leg(tender:Dictionary,site:int,phase:String) -> void:
  tender.to=site;tender.start=now;tender.phase=phase
@@ -303,7 +362,7 @@ func vessel(id:int) -> Dictionary:
  return tenders[str(id)] if id in RESPONDERS else ships[str(id)]
 
 func underway(id:int) -> bool:
- return vessel(id).phase in ["flight","outbound","return"]
+ return vessel(id).phase in ["flight","outbound","return","supply"]
 
 func position(id:int,offset:float=0) -> Vector3:
  var s:Dictionary=vessel(id)
@@ -320,6 +379,7 @@ func position(id:int,offset:float=0) -> Vector3:
 func transmission(id:int) -> String:
  if id in RESPONDERS:
   var tender:Dictionary=vessel(id)
+  if tender.phase=="supply":return "Fuel delivery · "+R.CONTACTS[tender.to].name
   if tender.patient>=0:return "Assisting "+R.CONTACTS[tender.patient].name+" · "+R.CONTACTS[tender.to].name
   return "Station rescue · "+str(tender.phase).capitalize()
  var s:Dictionary=ships[str(id)]
@@ -373,7 +433,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":6,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":7,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -394,10 +454,12 @@ func claim_freight(job:Dictionary,carrier:int) -> bool:
 func settle_freight(job:Dictionary,carrier:int,site:int) -> bool:
  var buyer:Dictionary=ports[str(job.dest)]
  var total:=purchase_total(job)
- if buyer.credits<total or not Board.deliver(job,carrier,site,buyer.stock,job.units):return false
+ if buyer.credits<total or not Board.deliver(job,carrier,site,buyer,job.units):return false
+ if job.good==Board.FUEL:buyer.pump_price=ceili(float(total)/(job.units*Board.CANISTER))
  buyer.credits-=total
  ports[str(job.source)].credits+=int(job.goods_value)
- if carrier==CAPTAIN:captain_credits+=int(job.fee)
+ if carrier in RESPONDERS:ports[str(job.source)].credits+=int(job.fee)
+ elif carrier==CAPTAIN:captain_credits+=int(job.fee)
  else:ships[str(carrier)].credits+=int(job.fee)
  return true
 
@@ -415,10 +477,10 @@ func load_freight(key:String,site:int) -> bool:
  if not jobs.has(key):return false
  var job:Dictionary=jobs[key]
  if job.source!=site:return false
- var stock:Array=ports[str(site)].stock
- if stock[job.good]<job.units:return false
+ var port:Dictionary=ports[str(site)]
+ if Board.quantity(port,job.good)<job.units:return false
  if job.phase=="open" and not reserve_freight(key,site,Board.freight_id(job)):return false
- return Board.pick_up(job,CAPTAIN,site,stock,job.units)
+ return Board.pick_up(job,CAPTAIN,site,port,job.units)
 
 func unload_freight(key:String,site:int) -> bool:
  if not jobs.has(key) or not ports.has(str(site)):return false
@@ -445,7 +507,8 @@ static func valid_site(value:Variant) -> bool:
 
 static func upgrade_save(value:Variant) -> Dictionary:
  if not value is Dictionary:return {}
- if value.get("schema")==6:return value
+ if value.get("schema")==7:return value
+ if value.get("schema")==6:return add_pump_prices(value.duplicate(true))
  if value.get("schema")==5:return add_fuel_to_legacy(value.duplicate(true))
  if value.get("schema")==4:
   # Honour every outstanding freight-only agreement, including cargo already aboard.
@@ -498,11 +561,18 @@ static func add_fuel_to_legacy(expanded:Dictionary) -> Dictionary:
  for carrier in expanded.ships.values():
   if not carrier is Dictionary:return {}
   carrier.fuel=HAULER_TANK
- expanded.schema=6
+ return add_pump_prices(expanded)
+
+static func add_pump_prices(expanded:Dictionary) -> Dictionary:
+ if not expanded.get("ports") is Dictionary:return {}
+ for port in expanded.ports.values():
+  if not port is Dictionary:return {}
+  port.pump_price=PUMP_PRICE
+ expanded.schema=7
  return expanded
 
 static func valid_save(v:Variant) -> bool:
- if not v is Dictionary or v.get("schema")!=6 or not whole(v.get("now"),0,2147483647):return false
+ if not v is Dictionary or v.get("schema")!=7 or not whole(v.get("now"),0,2147483647):return false
  var supply:=PORTS.size()*STATION_FLOAT
  if not whole(v.get("captain_credits"),0,supply):return false
  var balances:=int(v.captain_credits)
@@ -565,8 +635,9 @@ static func valid_save(v:Variant) -> bool:
  var queued:Dictionary={}
  for site:int in PORTS:
   var port:Variant=v.ports.get(str(site))
-  if not port is Dictionary or not port.get("stock") is Array or port.stock.size()!=GOODS.size() or not port.get("queue") is Array:return false
+  if not port is Dictionary or not port.get("stock") is Array or port.stock.size()!=Board.FUEL or not port.get("queue") is Array:return false
   if not whole(port.get("fuel"),0,DEPOT_CAPACITY):return false
+  if not whole(port.get("pump_price"),1,supply):return false
   if not whole(port.get("credits"),0,supply):return false
   balances+=int(port.credits)
   for units in port.stock:
@@ -583,7 +654,7 @@ static func valid_save(v:Variant) -> bool:
   var t:Variant=v.tenders.get(str(RESPONDERS[region]))
   if not t is Dictionary or not valid_site(t.get("site")) or not valid_site(t.get("to")):return false
   if R.CONTACTS[int(t.site)].sector!=region or R.CONTACTS[int(t.to)].sector!=region:return false
-  if t.get("phase") not in ["standby","outbound","repair","return"] or not whole(t.get("start"),0,v.now) or not whole(t.get("until"),0,int(v.now)+1200):return false
+  if t.get("phase") not in ["standby","outbound","repair","return","supply"] or not whole(t.get("start"),0,v.now) or not whole(t.get("until"),0,int(v.now)+1200):return false
   if not whole(t.get("patient"),-1,99):return false
   if t.phase in ["outbound","repair"]:
    if not FLEET.has(int(t.patient)) or R.CONTACTS[int(t.patient)].sector!=region:return false
@@ -597,21 +668,30 @@ static func valid_save(v:Variant) -> bool:
   if not whole(j.get("units"),1,LOT) or not whole(j.get("fee"),1,int(v.ports[key].credits)):return false
   if j.source==j.dest or not whole(j.get("goods_value"),0,int(v.ports[key].credits)-int(j.fee)):return false
   if int(j.goods_value)%int(j.units)!=0:return false
-  if is_yard(int(j.dest)):
+  if R.CONTACTS[int(j.dest)].sector!=R.CONTACTS[int(j.source)].sector:return false
+  if j.good==Board.FUEL:
+   if int(j.source)!=fuel_platform(int(j.dest)) or v.ports[key].fuel+j.units*Board.CANISTER>DEPOT_CAPACITY:return false
+  elif PORTS[int(j.source)][0]!=j.good:return false
+  elif is_yard(int(j.dest)):
    if not Yard.accepts(int(j.good)):return false
   elif PORTS[int(j.dest)][1]!=j.good:return false
-  if PORTS[int(j.source)][0]!=j.good or R.CONTACTS[int(j.dest)].sector!=R.CONTACTS[int(j.source)].sector:return false
   if ids.has(Board.freight_id(j)):return false
   if j.get("phase")!="aboard":
    var source:=str(int(j.source))
-   reserved_units[source]=int(reserved_units.get(source,0))+int(j.units)
-   if reserved_units[source]>v.ports[source].stock[int(j.good)]:return false
+   var product:="%s/%d"%[source,j.good]
+   reserved_units[product]=int(reserved_units.get(product,0))+int(j.units)
+   if reserved_units[product]>Board.quantity(v.ports[source],int(j.good)):return false
   if j.get("phase")=="open":
    if j.owner!=-1:return false
   else:
    if j.get("phase") not in ["claimed","aboard"] or owners.has(int(j.owner)):return false
-   if j.owner!=CAPTAIN and (not FLEET.has(int(j.owner)) or R.CONTACTS[int(j.owner)].sector!=R.CONTACTS[int(j.dest)].sector):return false
+   if int(j.owner) in RESPONDERS:
+    var tender:Dictionary=v.tenders[str(int(j.owner))]
+    if tender.phase!="supply" or j.phase!="aboard" or j.good!=Board.FUEL or tender.site!=j.source or tender.to!=j.dest:return false
+   elif j.owner!=CAPTAIN and (not FLEET.has(int(j.owner)) or R.CONTACTS[int(j.owner)].sector!=R.CONTACTS[int(j.dest)].sector):return false
    owners[int(j.owner)]=key
+ for id:int in RESPONDERS:
+  if (v.tenders[str(id)].phase=="supply")!=owners.has(id):return false
  for id:int in FLEET:
   var s:Variant=v.ships.get(str(id))
   if not s is Dictionary or not s.get("raided") is bool or not valid_site(s.get("site")) or not valid_site(s.get("to")):return false
@@ -669,7 +749,7 @@ func restore(v:Dictionary) -> void:
   for op:Array in s.plan:op[1]=int(op[1])
  for site:int in PORTS:
   var p:Dictionary=ports[str(site)]
-  p.credits=int(p.credits);p.fuel=int(p.fuel)
+  p.credits=int(p.credits);p.fuel=int(p.fuel);p.pump_price=int(p.pump_price)
   if is_yard(site):
    p.batch_due=int(p.batch_due);p.batches=int(p.batches)
   for list:Array in [p.stock,p.queue]:

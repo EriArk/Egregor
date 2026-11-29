@@ -228,6 +228,7 @@ func refresh() -> void:
     add_entry("Captain’s log · Black Cat",world.Cat.LABEL[world.cat_story],world.Cat.JOURNAL[world.cat_story],"black-cat")
    var site:=freight_port()
    items.append(local_credit_report(world,site))
+   items.append(fuel_report(world,site))
    if site>=0 and world.is_yard(site):items.append(yard_report(world,site))
    add_passenger_runs(world)
    add_survey_offers()
@@ -309,8 +310,37 @@ func local_credit_report(world,site:int) -> Dictionary:
  if site>=0:
   var held:int=world.freight_held(site)
   account+="\n%s · %d cr available · %d cr reserved"%[world.R.CONTACTS[site].name,world.ports[str(site)].credits-held,held]
-  account+="\nFreighter depot: %d fuel · %d cr/unit"%[world.ports[str(site)].fuel,world.PUMP_PRICE]
  return {"name":"Captain’s local credits","measure":"%d cr"%world.captain_credits,"body":account,"id":"local-credits"}
+
+var fuel_second:=-1
+func fuel_report(world,site:int) -> Dictionary:
+ fuel_second=world.now
+ var sector:int=ship.flight.avionics.sector
+ var supplier:int=world.R.GATE_CONTACT[sector]
+ var at_platform:=site==supplier
+ var depot:=site
+ if site<0 or at_platform:
+  # At the platform or in flight, show the destination most in need.
+  depot=-1
+  for contact:int in world.PORTS:
+   if contact==supplier or world.R.CONTACTS[contact].sector!=sector:continue
+   if depot<0 or world.ports[str(contact)].fuel<world.ports[str(depot)].fuel:depot=contact
+ var target:=supplier
+ var lines:=PackedStringArray(["%s · %d fuel available at platform"%[world.R.CONTACTS[supplier].name,world.pump_stock(supplier)]])
+ var state:="Supplied"
+ if depot>=0:
+  var port:Dictionary=world.ports[str(depot)]
+  var order:Dictionary=world.jobs.get(str(depot),{})
+  var low:bool=port.fuel<=world.REORDER_FUEL
+  lines.append("%s · %d/%d fuel · %d cr/unit"%[world.R.CONTACTS[depot].name,port.fuel,world.DEPOT_CAPACITY,port.pump_price])
+  if order.get("good",-1)==world.Board.FUEL:
+   state={"open":"Carrier wanted","claimed":"Awaiting pickup","aboard":"In transit"}[order.phase]
+   lines.append("%d canisters · %d fuel incoming"%[order.units,order.units*world.Board.CANISTER])
+  elif low:
+   state="Awaiting supply"
+   lines.append("Depot will order when stock, budget and berth are available.")
+  if at_platform:target=depot
+ return {"name":"Regional fuel supply","measure":state,"body":"\n".join(lines),"id":"fuel-supply","fuel_target":target}
 
 var yard_second:=-1
 func yard_report(world,site:int) -> Dictionary:
@@ -381,6 +411,9 @@ func update_dispatch() -> void:
  var world=ship.flight.avionics.world
  if items[index].id=="local-credits" and credit_second!=world.now:
   items[index]=local_credit_report(world,freight_port())
+  figures.text=items[index].measure;description.text=items[index].body
+ if items[index].id=="fuel-supply" and fuel_second!=world.now:
+  items[index]=fuel_report(world,freight_port())
   figures.text=items[index].measure;description.text=items[index].body
  if items[index].id=="yard-production" and yard_second!=world.now:
   var site:=freight_port()
@@ -610,6 +643,8 @@ func draw_selection() -> void:
    action.text="Cabin full for this group" if action.disabled else "Board and plot course"
   elif row.has("dest"):action.text="Disembark passengers" if freight_port()==row.dest else "Track destination"
   else:action.text="Refresh departures"
+ if row.id=="fuel-supply":
+  action.text="Track depot" if freight_port()==ship.flight.avionics.world.R.GATE_CONTACT[ship.flight.avionics.sector] else "Track platform";action.disabled=false;action.show()
  if row.id=="dispatch":
   action.text="Refresh dispatch";action.disabled=false;action.show()
  if row.has("operation"):
@@ -744,6 +779,8 @@ func activate() -> void:
   else:a.navigate_to(a.Rescue.INFIRMARY if a.world.rescue_story=="aboard" else a.Rescue.POD)
   notice.text=a.reply
  elif row.id.begins_with("passenger-"):passenger_action(row)
+ elif row.id=="fuel-supply":
+  ship.flight.avionics.navigate_to(row.fuel_target);notice.text=ship.flight.avionics.reply
  elif row.id=="dispatch":refresh()
  elif row.has("operation"):freight_action(row)
  elif row.id=="delivery-log":receipts_expanded=not receipts_expanded;refresh()

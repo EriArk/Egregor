@@ -42,8 +42,8 @@ func run() -> void:
  w.assign_job(id,ship)
  check(depot.credits==balance+cost and ship.fuel==laden,"Active flight cannot purchase twice")
  home.flight.reset(w.R.CONTACTS[site].site)
- home.computer.open_deck_station("local-credits")
- check(home.computer.description.text.contains("Freighter depot: 0 fuel"),"Ship computer shows the exhausted depot")
+ home.computer.open_deck_station("fuel-supply")
+ check(home.computer.description.text.contains("0/32 fuel"),"Ship computer shows the exhausted depot")
  check(home.store.save(home.rows),"Save during the empty leg")
  home._load_profile("hauler");home._pause(false);w=home.flight.avionics.world;ship=w.ships[str(id)]
  check(ship.fuel==laden and w.ports[key].fuel==0 and w.ports[key].credits==balance+cost,"Restored fuel purchase and current leg")
@@ -56,7 +56,7 @@ func run() -> void:
  var migrated:=Director.upgrade_save(JSON.parse_string(JSON.stringify(checkpoint)))
  check(Director.valid_save(migrated) and migrated.ships[str(id)].phase=="flight" and migrated.ports[key].credits==balance+cost,"Prior campaign resumes mid-flight with original money and job")
  w.advance(60,0)
- check(w.ports[key].fuel==1,"Empty depot replenishes during regional operation")
+ check(w.ports[key].fuel==0,"Import depot stays empty until physical delivery")
  for tick in 1200:
   if ship.runs>0:break
   w.advance(1,0)

@@ -14,14 +14,27 @@ static func release(job:Dictionary,owner:int) -> bool:
  job.phase="open";job.owner=-1
  return true
 
-static func pick_up(job:Dictionary,owner:int,site:int,stock:Array,units:int) -> bool:
- if job.phase!="claimed" or job.owner!=owner or job.source!=site or stock[job.good]<units:return false
- stock[job.good]-=units;job.phase="aboard"
+const FUEL:=3
+const CANISTER:=8
+const DEPOT_CAPACITY:=32
+
+static func quantity(port:Dictionary,good:int) -> int:
+ if good==FUEL:return floori(float(port.fuel)/CANISTER)
+ return int(port.stock[good])
+
+static func transfer(port:Dictionary,good:int,units:int) -> void:
+ if good==FUEL:port.fuel+=units*CANISTER
+ else:port.stock[good]+=units
+
+static func pick_up(job:Dictionary,owner:int,site:int,port:Dictionary,units:int) -> bool:
+ if job.phase!="claimed" or job.owner!=owner or job.source!=site or quantity(port,job.good)<units:return false
+ transfer(port,job.good,-units);job.phase="aboard"
  return true
 
-static func deliver(job:Dictionary,owner:int,site:int,stock:Array,units:int) -> bool:
+static func deliver(job:Dictionary,owner:int,site:int,port:Dictionary,units:int) -> bool:
  if job.phase!="aboard" or job.owner!=owner or job.dest!=site:return false
- stock[job.good]+=units;job.phase="delivered"
+ if job.good==FUEL and port.fuel+units*CANISTER>DEPOT_CAPACITY:return false
+ transfer(port,job.good,units);job.phase="delivered"
  return true
 
 static func freight_id(job:Dictionary) -> String:

@@ -130,11 +130,25 @@ func build(flight,index:int) -> void:
    if R.frontier.rooms.has(port):survey_lab()
    else:fit_port(accent)
 
+ if R.BERTH_CONTACT[port] in R.GATE_CONTACT:fit_fuel_platform()
  for brief:Array in flight.avionics.world.survey.BRIEFS.values():
   if brief[0]==R.BERTH_CONTACT[port]:
    if R.frontier.rooms.has(port):survey_desk=ROUTE_DESK
    else:fit_survey_counter()
    break
+
+# Service wing outside the starboard hall windows. Leave the pad and doors clear.
+func fit_fuel_platform() -> void:
+ block(Vector3(6.45,-0.25,17.2),Vector3(4.8,0.5,6.0),FRAME,true)
+ for z in [15.8,18.6]:
+  var base:=Vector3(6.9,0,z)
+  art.cylinder(self,base+Vector3.UP*1.5,1.12,3.0,Art.BRASS)
+  art.cylinder(self,base+Vector3.UP*3.28,1.12,0.56,FRAME,0.48)
+  for y in [0.48,2.65]:
+   art.cylinder(self,base+Vector3.UP*y,1.16,0.14,Art.SEA_GLASS)
+  art.beam(self,base+Vector3.UP*3.65,Vector3(4.44,3.65,z),0.12,Art.BRASS)
+ block(Vector3(6.45,0.5,14.25),Vector3(3.9,0.63,0.16),FRAME)
+ art.label(self,"FUEL  /  TRANSFER",Vector3(6.45,0.52,14.15),PI,32,Art.PAPER)
 
 func fit_survey_counter() -> void:
  survey_desk=Vector3(3.44,1.16,14.86)

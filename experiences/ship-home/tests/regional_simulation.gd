@@ -87,5 +87,14 @@ func _initialize() -> void:
  check(not Director.valid_save(inflated),"Reject credits without matching station debit")
  var damaged:=resumed.snapshot();damaged.ports["0"].queue.append(999)
  check(not Director.valid_save(damaged),"Invalid queue is rejected")
- if failures.is_empty():print("PASS: three simulated hours across four regions, freight, recovery, persistence (",Time.get_ticks_usec()-begin," us).")
+ # Fuel starvation previously stopped every region after the short checkpoint run.
+ var traffic:=Director.new()
+ traffic.advance(9*3600,0)
+ var runs:Dictionary={}
+ for id:int in Director.FLEET:runs[id]=traffic.ships[str(id)].runs
+ traffic.advance(3*3600,0)
+ for id:int in Director.FLEET:
+  check(traffic.ships[str(id)].runs>runs[id],"Freighter still delivering during hours 9–12: "+str(id))
+ check(Director.valid_save(traffic.snapshot()),"Long-term fuel and credit balances remain valid")
+ if failures.is_empty():print("PASS: regional checkpoints and twelve-hour unattended fuel and freight operation (",Time.get_ticks_usec()-begin," us).")
  quit(0 if failures.is_empty() else 1)
