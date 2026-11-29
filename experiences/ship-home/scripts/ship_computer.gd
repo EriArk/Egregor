@@ -328,6 +328,8 @@ func draw_selection() -> void:
   if workshop.inventory.is_empty():notice.text="Profile inventory is offline."
   if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
    action.show();action.text="Open in Refinery";action.disabled=false
+  elif row.get("group")=="Cartridges" and ship.fabricator.holds_metal(row.id):
+   action.show();action.text=row.id+" recipes";action.disabled=workshop.busy
   elif row.get("group")=="Colours" and ship.can_try_pigment(row.id):
    action.show();action.text="Try on clothing";action.disabled=workshop.busy
   elif row.get("group")=="Blueprints" and (row.id=="empty" or row.id in ship.fabricator.Garment.STYLES):
@@ -386,6 +388,9 @@ func activate() -> void:
   ship.flight.avionics.navigate_to(ship.flight.Regions.BERTH_CONTACT[site]);notice.text=ship.flight.avionics.reply
  elif page==1:
   if row.get("group")=="Blueprints":open_plan(row.id)
+  elif row.get("group")=="Cartridges":
+   if ship.fabricator.holds_metal(row.id):
+    return_to_computer=true;hide();ship.fabricator.open(false,row.id)
   elif row.get("group")=="Colours":ship.try_pigment(row.id)
   else:
    return_to_computer=true;hide();ship.fabricator.open(true)

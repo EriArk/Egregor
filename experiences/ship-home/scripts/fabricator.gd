@@ -29,8 +29,11 @@ var processor:=false
 var station_title:Label
 var ore_index:=0
 var pigment_index:=0
-var studio_button:Button
-var queue_pigment:=""
+var shortcut_button:Button
+var queue_product:=""
+var material_filter:=""
+var refinery_return_page:=-1
+var available_parts:Array[int]=[]
 var collect_all_button:Button
 var available_plans:Array[int]=[]
 var empty_catalogue:=false
@@ -112,7 +115,7 @@ func _ready() -> void:
  station_title=label(sheet,"Fabricator",Rect2(45,21,354,66),46,IVORY,true)
  for i in 4:
   tabs.append(button(["Craft","Cartridges","In progress","Ready"][i],Rect2(414+i*171,32,162,48),select_page.bind(i)))
- button("Close",Rect2(1117,33,119,45),close)
+ button("Close",Rect2(1117,33,119,45),back)
  block(Rect2(44,98,1192,1),LINE)
  var first_recipe_node:=sheet.get_child_count()
  group_label=label(sheet,"",Rect2(44,115,330,41),26,IVORY,true)
@@ -143,7 +146,7 @@ func _ready() -> void:
  note=label(sheet,"",Rect2(44,616,900,44),20,MUTED)
  print_button=button("Print part",Rect2(1022,617,211,42),print_selected)
  collect_all_button=button("Collect all",Rect2(808,617,200,42),queue.collect_all);collect_all_button.hide()
- studio_button=button("Colour studio",Rect2(533,617,262,42),try_selected_pigment);studio_button.hide()
+ shortcut_button=button("Colour studio",Rect2(533,617,262,42),use_shortcut);shortcut_button.hide()
  print_button.disabled=true
  print_button.add_theme_stylebox_override("disabled",style(BG,LINE))
  print_button.add_theme_color_override("font_disabled_color",MUTED)
@@ -154,12 +157,13 @@ func fit_screen() -> void:
  var factor:=minf(size.x/CANVAS.x,size.y/CANVAS.y)
  sheet.scale=Vector2.ONE*factor;sheet.position=(size-CANVAS*factor)/2
 
-func open(use_processor:=false) -> void:
- print_quote.clear();queue_pigment="";processor=use_processor
+func open(use_processor:=false,material:String="") -> void:
+ print_quote.clear();queue_product="";processor=use_processor
+ material_filter=material;refinery_return_page=-1
  station_title.text="Refinery" if processor else "Fabricator"
  tabs[0].text="Ore" if processor else "Craft"
  tabs[1].text="Plants" if processor else "Cartridges"
- ore_index=0;page=0;blueprint=0;part=0;material_index=0;pigment_index=0;on_parts=false;stick=Vector2i.ZERO
+ ore_index=0;page=0;blueprint=-1 if material!="" else 0;part=0;material_index=0;pigment_index=0;on_parts=false;stick=Vector2i.ZERO
  if is_instance_valid(workshop):workshop.notice=""
  last_ready.clear();show();refresh()
  if is_instance_valid(workshop):workshop.retry_on_open=true;workshop.refresh_workshop()
@@ -232,6 +236,7 @@ func show_quote() -> void:
  if print_quote.is_empty():return
  if print_button.disabled or workshop.busy or workshop.inventory.get("revision")!=print_quote.revision or workshop.inventory.get("player_id")!=print_quote.player or ship.profile!=print_quote.profile or print_button.text.begins_with("Collect"):
   print_quote.clear();return
+ if material_filter!="":shortcut_button.hide();note.size.x=900
  print_button.text="Confirm";note.text="Use %s   ·   %s h   ·   %s"%[print_quote.cost,print_quote.args.hours,heading.text]
 
 func seconds_left(job:Dictionary) -> int:
@@ -300,8 +305,17 @@ func _process(_delta:float) -> void:
 func close() -> void:
  if visible:print_quote.clear();hide();dismissed.emit()
 
+func back() -> void:
+ if not print_quote.is_empty():print_quote.clear();refresh();return
+ if refinery_return_page<0:close();return
+ var previous_page:=refinery_return_page
+ var previous_ore:=ore_index
+ var product:=queue_product
+ open(true)
+ ore_index=previous_ore;queue_product=product;select_page(previous_page)
+
 func select_page(index:int) -> void:
- print_quote.clear();page=index;on_parts=false;refresh()
+ print_quote.clear();material_filter="";page=index;on_parts=false;refresh()
 
 func select_entry(index:int) -> void:
  if page>=2:return
@@ -318,10 +332,29 @@ func select_entry(index:int) -> void:
 func select_part(index:int) -> void:
  print_quote.clear();on_parts=true;part=index;refresh()
 
+func matching_parts(style_id:String) -> Array[int]:
+ var matches:Array[int]=[]
+ var recipes:Dictionary=workshop.inventory.get("recipes",{}).get(style_id,{})
+ for i in Garment.SLOTS.size():
+  if int(recipes.get(Garment.SLOTS[i].to_lower(),{}).get(material_filter,0))>0:matches.append(i)
+ var set_costs:Dictionary=workshop.inventory.get("sets",{}).get(style_id,{}).get("costs",{})
+ if int(set_costs.get(material_filter,0))>0:matches.append(SET_PART)
+ return matches
+
+func select_affordable_part() -> void:
+ for plan in available_plans:
+  var style:String=Garment.STYLES[plan]
+  for slot in matching_parts(style):
+   var costs:Dictionary
+   if slot==SET_PART:costs=workshop.inventory.sets[style].costs
+   else:costs=workshop.inventory.recipes[style][Garment.SLOTS[slot].to_lower()]
+   if costs.keys().all(func(key):return workshop.units("material",key)>=int(costs[key])):
+    blueprint=plan;part=slot;return
+
 func refresh() -> void:
  if not is_node_ready() or not visible:return
  for i in tabs.size():Style.tab(tabs[i],i,i==page)
- studio_button.hide();collect_all_button.hide();note.size.x=900
+ shortcut_button.hide();collect_all_button.hide();note.size.x=900
  if queue.visible!=(page>=2) or empty_catalogue:
   for node in recipe_nodes:node.visible=page<2
  empty_catalogue=false;queue.visible=page>=2
@@ -329,31 +362,50 @@ func refresh() -> void:
   print_button.visible=false
   queue.update_jobs(page==3,processor)
   note.text="Updating inventory…" if workshop.busy else workshop.notice
-  update_studio_button();return
+  update_shortcut_button();return
  if processor:
-  refresh_refinery();show_quote();update_studio_button();return
+  refresh_refinery();show_quote();update_shortcut_button();return
  var connected:bool=is_instance_valid(workshop) and not workshop.inventory.is_empty()
  var browsing_sets:=page==0
+ var filtered:=browsing_sets and material_filter!=""
  available_plans.clear()
  for idx in Garment.STYLES.size()+1:
   var id:String=Garment.STYLES[idx] if idx<Garment.STYLES.size() else "empty"
+  if filtered:
+   if ship.sample_player()!="" and workshop.units("blueprint",id)>0 and not matching_parts(id).is_empty():available_plans.append(idx)
+   continue
   var planned_job:=false
   if connected:
    for key:String in workshop.inventory.get("prints",{}):
     if (id=="empty" and key=="material.Empty") or key.begins_with(id+"."):planned_job=true;break
   if not connected or workshop.units("blueprint",id)>0 or planned_job:available_plans.append(idx)
+ if filtered:
+  shortcut_button.text="All blueprints";shortcut_button.show();shortcut_button.disabled=false;note.size.x=478
  if browsing_sets and available_plans.is_empty():
   empty_catalogue=true
   for node in recipe_nodes:node.hide()
   heading.show();heading.text="No blueprints yet"
   part_label.show();part_label.text="Visit Market on the ship computer to choose a blueprint."
+  if filtered:
+   blueprint=-1;print_quote.clear()
+   heading.text=material_filter+" recipes"
+   part_label.text="No owned blueprint uses this cartridge." if connected and ship.sample_player()!="" else "Connect to see your blueprints."
   print_button.hide();print_button.disabled=true;note.text=workshop.notice
   return
- if browsing_sets and blueprint not in available_plans:blueprint=available_plans.front();part=0
+ if browsing_sets and blueprint not in available_plans:
+  blueprint=available_plans.front();part=0;print_quote.clear()
+  if filtered:select_affordable_part()
  if part==SET_PART and not has_set_recipe():part=0
  var index:int=blueprint if browsing_sets else material_index
  var style_id:String=Garment.STYLES[blueprint] if blueprint<Garment.STYLES.size() else ""
- group_label.text="Blueprints" if browsing_sets else "Cartridge types"
+ available_parts.clear()
+ if browsing_sets:
+  if filtered:available_parts=matching_parts(style_id)
+  else:
+   available_parts.assign(range(SET_PART))
+   if has_set_recipe():available_parts.append(SET_PART)
+  if part not in available_parts:part=available_parts.front();print_quote.clear()
+ group_label.text=material_filter+" recipes" if filtered else ("Blueprints" if browsing_sets else "Cartridge types")
  for i in list.size():
   list[i].visible=not browsing_sets or i in available_plans
   if not list[i].visible:continue
@@ -377,7 +429,8 @@ func refresh() -> void:
   thumbs[i].present(i,0,not browsing_sets)
   highlight(list[i],i==index,i==index and not on_parts)
  for i in parts.size():
-  parts[i].visible=browsing_sets and (i!=SET_PART or has_set_recipe())
+  parts[i].visible=i in available_parts
+  if parts[i].visible:parts[i].position.x=437+160*available_parts.find(i)
   highlight(parts[i],i==part,i==part and on_parts)
  part_label.visible=browsing_sets;print_button.visible=browsing_sets
  for i in rows.size():
@@ -516,29 +569,44 @@ func refresh_processing(connected:bool, purpose:String) -> void:
   if workshop.busy:note.text="Updating inventory…"
   elif workshop.notice!="":note.text=workshop.notice
 
-func studio_pigment() -> String:
+func refinery_product() -> String:
  if not processor:return ""
- if page==1:return Garden.COLORS[pigment_index]
- return queue_pigment if page==3 else ""
+ if page==1:return "pigment."+Garden.COLORS[pigment_index]
+ if page==0:return "material."+Mine.METALS[ore_index]
+ return queue_product if page==3 else ""
 
-func update_studio_button() -> void:
- var key:=studio_pigment()
- studio_button.visible=key!="" and ship.can_try_pigment(key)
- if not studio_button.visible:return
- studio_button.disabled=workshop.busy
- studio_button.text="Try "+str(workshop.inventory.colors[key].name)
+func holds_metal(key:String) -> bool:
+ return key in Mine.METALS and ship.sample_player()!="" and workshop.units("material",key)>0
+
+func update_shortcut_button() -> void:
+ var product:=refinery_product()
+ var key:=product.get_slice(".",1)
+ if product.begins_with("pigment.") and ship.can_try_pigment(key):
+  shortcut_button.text="Try "+str(workshop.inventory.colors[key].name)
+ elif product.begins_with("material.") and holds_metal(key):shortcut_button.text=key+" recipes"
+ else:return
+ shortcut_button.show();shortcut_button.disabled=workshop.busy
  note.size.x=478
  note.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 
-func try_selected_pigment() -> void:
- if studio_button.visible and not studio_button.disabled:ship.try_pigment(studio_pigment())
+func use_shortcut() -> void:
+ if not shortcut_button.visible or shortcut_button.disabled:return
+ if material_filter!="":select_page(0);return
+ var product:=refinery_product()
+ var key:=product.get_slice(".",1)
+ if product.begins_with("pigment."):ship.try_pigment(key)
+ elif holds_metal(key):
+  var previous_page:=page
+  var previous_ore:=ore_index
+  open(false,key)
+  refinery_return_page=previous_page;ore_index=previous_ore;queue_product=product
 
 func action_hints() -> Array:
  if page>=2:
   var hints:Array=[["tab_pair","Tabs"],["vertical","Select"]]
   if print_button.visible and not print_button.disabled:hints.append(["interact","Collect item"])
   if collect_all_button.visible and not collect_all_button.disabled:hints.append(["pick_item","Collect all"])
-  if studio_button.visible and not studio_button.disabled:hints.append(["decorate",studio_button.text])
+  if shortcut_button.visible and not shortcut_button.disabled:hints.append(["decorate",shortcut_button.text])
   hints.append(["cancel_ship","Back"]);return hints
  var labels:Array=["Ore","Plant"] if processor else ["Blueprint","Cartridge"]
  var actions:Array=[["vertical",labels[page]],["tab_pair","Tabs"]]
@@ -548,7 +616,7 @@ func action_hints() -> Array:
   actions.append(["horizontal","Part"])
   if not print_button.disabled:actions.append(["interact",print_button.text])
  if processor and not print_button.disabled:actions.append(["interact",print_button.text])
- if studio_button.visible and not studio_button.disabled:actions.append(["decorate",studio_button.text])
+ if shortcut_button.visible and not shortcut_button.disabled:actions.append(["decorate",shortcut_button.text])
  actions.append(["cancel_ship","Close"])
  return actions
 
@@ -564,15 +632,14 @@ func navigate(direction:Vector2i) -> void:
    if not available_plans.is_empty():select_entry(available_plans[posmod(available_plans.find(blueprint)+direction.y,available_plans.size())])
   else:select_entry(posmod(material_index+direction.y,MATERIALS.size()))
  elif not processor and not available_plans.is_empty() and not case_recipe() and page==0 and direction.x!=0:
-  select_part(posmod(part+direction.x,parts.size() if has_set_recipe() else SET_PART))
+  select_part(available_parts[posmod(available_parts.find(part)+direction.x,available_parts.size())])
 
 func _input(event:InputEvent) -> void:
  if not is_visible_in_tree():return
  if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:return
  if event.is_action_pressed("pause_ship"):return
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):
-  if not print_quote.is_empty():print_quote.clear();refresh()
-  else:close()
+  back()
  elif event.is_action_pressed("previous_item"):select_page(posmod(page-1,tabs.size()))
  elif event.is_action_pressed("next_item"):select_page((page+1)%tabs.size())
  elif event is InputEventJoypadMotion:
@@ -586,7 +653,7 @@ func _input(event:InputEvent) -> void:
  elif event.is_action_pressed("ui_down",true):navigate(Vector2i.DOWN)
  elif event.is_action_pressed("ui_left",true):navigate(Vector2i.LEFT)
  elif event.is_action_pressed("ui_right",true):navigate(Vector2i.RIGHT)
- elif event.is_action_pressed("decorate") and studio_button.visible:try_selected_pigment()
+ elif event.is_action_pressed("decorate") and shortcut_button.visible:use_shortcut()
  elif event.is_action_pressed("pick_item") and collect_all_button.visible:queue.collect_all()
  elif (page>=2 or processor or case_recipe()) and (event.is_action_pressed("ui_accept") or event.is_action_pressed("interact")):print_selected()
  elif page==0 and (event.is_action_pressed("ui_accept") or event.is_action_pressed("interact")):

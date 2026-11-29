@@ -97,7 +97,7 @@ func run() -> void:
   data.dye_block=[];data.palette=[];data.prints={}
   data.stock=[{"kind":"pigment","sku":"saffron","units":1}]
   receive.call({"player_id":player,"item_id":job});receive.call(data);receive.call({"items":[garment],"next":null})
-  check(fab.studio_button.visible and fab.studio_button.text=="Try Saffron","Collected cartridge offers its colour")
+  check(fab.shortcut_button.visible and fab.shortcut_button.text=="Try Saffron","Collected cartridge offers its colour")
   press(JOY_BUTTON_Y)
   var dye=home.dye
   check(home.fitting.active and dye.visible and not fab.visible and not root.disable_3d,"Open the physical colour studio in one press")

@@ -83,7 +83,7 @@ func choose(key:String,redraw:=false) -> void:
  machine.print_button.text="Collect item"
  machine.collect_all_button.visible=ready_jobs and boundary()!=""
  machine.collect_all_button.disabled=machine.workshop.busy
- if machine.collect_all_button.visible and not machine.studio_button.visible:machine.note.size.x=730
+ if machine.collect_all_button.visible and not machine.shortcut_button.visible:machine.note.size.x=730
  if key.is_empty():
   heading.text="Ready to collect" if ready_jobs else "In progress"
   timing.text="Connect to see your orders." if not machine.workshop.inventory.has("prints") else ("No items ready yet." if ready_jobs else "No orders in progress.")
@@ -108,7 +108,7 @@ func collect() -> void:
  if not ready_jobs or selected.is_empty() or machine.workshop.busy:return
  var job:Dictionary=orders(true).get(selected,{})
  if job.is_empty() or machine.seconds_left(job)>0:return
- machine.queue_pigment=selected.trim_prefix("pigment.") if selected.begins_with("pigment.") else ""
+ machine.queue_product=selected
  machine.workshop.commit("collect",{"job":job.id})
 
 
@@ -117,8 +117,5 @@ func boundary() -> String:
 
 func collect_all() -> void:
  if not ready_jobs or machine.workshop.busy or boundary().is_empty():return
- machine.queue_pigment=selected.trim_prefix("pigment.") if selected.begins_with("pigment.") else ""
- if refinery and machine.queue_pigment.is_empty():
-  var pigments:=keys.filter(func(key):return key.begins_with("pigment."))
-  if pigments.size()==1:machine.queue_pigment=pigments[0].trim_prefix("pigment.")
+ machine.queue_product=selected
  machine.workshop.commit("collect",{"through":boundary(),"player_id":machine.workshop.inventory.player_id},"collect_all")

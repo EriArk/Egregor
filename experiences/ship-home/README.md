@@ -17,6 +17,8 @@ Land at **Table Isle** for bauxite or **Cinder Garden** for magnetite. Walk from
 
 Open **Refinery → Ore** next to the fabricator and select **Bauxite** for aluminium or **Magnetite** for steel. Ore syncs automatically to **Profile → Inventory → Mining**, where it can be traded. **Start refining** consumes one sample. After two hours, **Collect cartridge** adds one unit of the selected metal for existing outfit recipes or trade. If the workshop is unavailable, the ore stays on the ship.
 
+From **Ore**, **Ready** or a metal cartridge in **Cargo**, choose **Aluminium recipes** or **Steel recipes**. The fabricator lists owned blueprints and parts that use that metal, including full-set recipes. It selects an affordable recipe when possible. Review the material cost and confirm to print. **Back** returns to the source, and **All blueprints** clears the filter.
+
 ### Island flowers and pigment cartridges
 
 Walk past the landing circle on Echo Orchard, Table Isle or Cinder Garden. Press **A / F** by the flower patch. Select a stem with left or right and pick the two open heads with visible pollen. Closed buds stay on the plant. Completing the pair saves a field sample to the current ship profile, including while offline. Each patch blooms again at midnight UTC.
