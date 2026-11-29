@@ -65,6 +65,13 @@ contain the owner's library, credentials, saves or private artwork. `--ephemeral
 the development fixture instead of persistent personal data; it is not evidence
 of a live account, supported save or working multiplayer connection.
 
+On Linux with X11 or Xwayland, install the build with `cmake --install` and add
+`--desktop-apps` to run Ship Home and desktop applications from the shell.
+The desktop compositor handles window switching and the controller stays
+available to the game. Install the Ship Home desktop entry with
+`experiences/ship-home/install-dev.py --godot /absolute/path/to/godot`.
+Crates uses native packages for the host architecture and the current Trainer.
+
 Omit `--windowed` to request fullscreen in the existing graphical session.
 Supply `-DCMAKE_PREFIX_PATH=/path/to/qt` if Qt is outside the system prefix.
 Build natively on ARM64 or use a proper toolchain/sysroot; a Windows executable

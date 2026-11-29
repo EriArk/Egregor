@@ -73,6 +73,7 @@ func build(section:String) -> void:
   "root":
    heading("Paused")
    for i in ENTRIES.size():button(ENTRIES[i],select_entry.bind(i),COLORS[i])
+   if OS.get_environment("OCTOFOX_DESKTOP_SESSION")=="1":button("Save and return to OctoFox",ship._quit,COLORS[0])
    if ship.save_problem.visible:
     body.add_child(ship.save_problem);body.add_child(ship.discard_exit);items.append(ship.discard_exit)
   "settings":
