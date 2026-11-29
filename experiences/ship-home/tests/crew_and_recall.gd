@@ -96,7 +96,7 @@ func run() -> void:
  check(not home.outside and home.store.shore_berth==-1,"Leave shore state when back aboard")
  # Other transport providers can land the captain without creating a ferry ticket.
  reopen("expedition")
- check(home.arrive_by_transport(3) and home.can_recall() and world.passage.is_empty(),"Non-ferry landing on Table Isle")
+ check(home.arrive_by_transport(3) and flight.local_air>0.9 and home.can_recall() and world.passage.is_empty(),"Non-ferry landing on Table Isle")
  check(not home.call_ship().is_empty() and not home.store.recall.is_empty(),"Recall without ticket or credits")
  reopen("expedition");world.advance(home.store.recall.due-world.now,0);home.tick_recall()
  check(home.store.berth==3 and world.captain_credits==0,"Other transport and zero balance")

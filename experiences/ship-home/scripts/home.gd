@@ -427,8 +427,8 @@ func restore_shore() -> void:
  var contact:int=flight.Regions.BERTH_CONTACT[berth]
  if contact in ferry.Line.PORTS:step_onto_pier(1 if contact==1 else 0)
  else:
-  _outside(true)
   walker.global_position=flight.to_global(flight.BERTHS[berth]+Vector3(0,flight.GROUND_Y+0.08,6.4))
+  _outside(true)
   if berth==flight.berth:studio.set_exit_height(flight.GROUND_Y)
   walker.velocity=Vector3.ZERO;walker.require_neutral=true;walker.reset_physics_interpolation()
 
@@ -1246,7 +1246,7 @@ func _physics_process(delta:float) -> void:
  tick_recall()
  for boat in lines:boat.tick(true)
  var voyage:Dictionary=flight.avionics.world.passage
- if outside and not voyage.is_empty() and Engine.get_physics_frames()%12==0:flight.update_air(flight.to_local(walker.global_position))
+ if outside and (not voyage.is_empty() or store.shore_berth>=0) and Engine.get_physics_frames()%12==0:flight.update_air(flight.to_local(walker.global_position))
  if ferry.Line.travelling(voyage) and last_landing_attempt!=int(voyage.leg) and flight.avionics.world.now>=(int(voyage.leg)+1)*ferry.Line.LEG+ferry.Line.DWELL-1:
   last_landing_attempt=int(voyage.leg)
   var result:=passage_action("alight",voyage.leg,-1)
