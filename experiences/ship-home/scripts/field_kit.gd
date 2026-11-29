@@ -10,6 +10,8 @@ const ICONS=[preload("res://assets/field-kit/hands.svg"),preload("res://assets/f
 const IDS=["","ship-field-scanner","ship-field-rod","ship-field-pulse"]
 const SCAN_SECONDS=1.65
 const TRACK_SECONDS=0.55
+const Catalogue=preload("res://scripts/field_catalogue.gd")
+const Target=preload("res://scripts/scan_target.gd")
 const RANGE=6.0
 var home
 var slot:=0
@@ -134,36 +136,38 @@ func fire_pulse() -> void:
  if home.hare.is_visible_in_tree() and home.hare.animal.visible and home.walker.global_position.distance_to(home.hare.animal.global_position)<7:
   home.hare.spook()
 
-func obstruction(origin:Vector3,end:Vector3) -> Dictionary:
+func obstruction(origin:Vector3,end:Vector3,scan:=false) -> Dictionary:
  var walker:ShipWalker=home.walker
  var query:=PhysicsRayQueryParameters3D.create(origin,end,walker.collision_mask,[walker.get_rid()])
- return walker.get_world_3d().direct_space_state.intersect_ray(query)
+ var space:=walker.get_world_3d().direct_space_state
+ var hit:=space.intersect_ray(query)
+ while scan and not hit.is_empty() and hit.collider.is_in_group(&"scanner_glass"):
+  var excluded:=query.exclude
+  excluded.append(hit.rid);query.exclude=excluded
+  hit=space.intersect_ray(query)
+ return hit
 
 func aim(key:String,at:Vector3,owner:Node3D) -> String:
  var walker:ShipWalker=home.walker
  if walker.global_position.distance_to(at)>RANGE or walker.camera.is_position_behind(at):return ""
  if walker.camera.unproject_position(at).distance_to(size/2)>size.y*0.085:return ""
- var hit:=obstruction(walker.camera.global_position,at)
+ var hit:=obstruction(walker.camera.global_position,at,true)
  if not hit.is_empty() and not owner.is_ancestor_of(hit.collider) and at.distance_to(hit.position)>0.18:return ""
  return key
 
 func scan_target() -> String:
- var hare=home.hare
- if hare.is_visible_in_tree() and hare.animal.visible:
-  var result:=aim(hare.SKU,hare.target(),hare)
-  if result!="":return result
- var garden=home.garden
- if garden.is_visible_in_tree():
-  var result:=aim(garden.PLANTS[garden.plant],garden.global_position+Vector3.UP*0.55,garden)
-  if result!="":return result
- var mine=home.mine
- if mine.is_visible_in_tree():
-  var result:=aim(mine.ORES[mine.index],mine.global_position+Vector3.UP*0.6,mine)
-  if result!="":return result
- if not hare.is_visible_in_tree() or not hare.trail.visible:return ""
  var best:=""
  var closest:=INF
  var camera:Camera3D=home.walker.camera
+ for marker:Target in get_tree().get_nodes_in_group(Target.GROUP):
+  if not marker.is_visible_in_tree() or not home.is_ancestor_of(marker):continue
+  var at:=marker.global_position
+  if home.walker.global_position.distance_squared_to(at)>RANGE*RANGE or camera.is_position_behind(at):continue
+  var offset:=camera.unproject_position(at).distance_squared_to(size/2)
+  if offset<=closest and aim(marker.key,at,marker.surface if marker.surface!=null else marker)!="":
+   closest=offset;best=marker.key
+ var hare=home.hare
+ if not hare.is_visible_in_tree() or not hare.trail.visible:return best
  for mark in hare.tracks.values():
   var at:Vector3=mark.global_position+Vector3.UP*0.05
   if home.walker.global_position.distance_squared_to(at)>RANGE*RANGE or camera.is_position_behind(at):continue
@@ -175,21 +179,30 @@ func scan_target() -> String:
 func known(key:String) -> bool:
  if home.hare.tracks.has(key):return home.hare.tracks[key].identified
  if key==home.hare.SKU:return home.store.hare_note!=""
- return home.store.field_scans.has(key)
+ return home.store.field_scans.has(key) or home.store.observations.has(key)
 
 func record(key:String) -> void:
- if home.hare.tracks.has(key):
-  home.hare.tracks[key].identified=true;return
  var stock:ShipLayoutStore=home.store
- if key==home.hare.SKU:stock.hare_note="seen"
+ var track=home.hare.tracks.get(key)
+ var identity:="reedhare-prints" if track!=null else key
+ if known(identity):
+  if track!=null:track.identified=true
+  return
+ var entry:=Catalogue.entry(identity)
+ if entry.is_empty():return
+ var previous:=stock.last_scan
+ stock.last_scan=identity
+ if identity==home.hare.SKU:stock.hare_note="seen"
  else:
   var contact:int=home.flight.Regions.BERTH_CONTACT[home.flight.berth]
-  stock.field_scans[key]=home.flight.Regions.CONTACTS[contact].sector
+  stock.field_scans[identity]=home.flight.Regions.CONTACTS[contact].sector
  if not stock.save(home.rows):
-  if key==home.hare.SKU:stock.hare_note=""
-  else:stock.field_scans.erase(key)
+  stock.last_scan=previous
+  if identity==home.hare.SKU:stock.hare_note=""
+  else:stock.field_scans.erase(identity)
   home.notify(stock.error);return
- home.notify(key.capitalize()+" scanned · Field atlas")
+ if track!=null:track.identified=true
+ home.notify("Field atlas   ·   "+str(entry[1]))
 
 func tick(delta:float) -> void:
  cooldown=maxf(0,cooldown-delta)
@@ -211,12 +224,12 @@ func tick(delta:float) -> void:
  var use:String=home.prompts.glyph("field_use")
  match slot:
   1:
-   if key=="":readout.text="Aim at a specimen or tracks"
+   if key=="":readout.text="Aim at an object"
    elif is_track:
     if known(key):readout.text=home.hare.track_reading(home.hare.tracks[key],home.walker.camera)
     elif held:readout.text="Reading tracks   %d%%"%roundi(100*progress/duration)
     else:readout.text="Tracks   ·   Hold "+use
-   elif known(key):readout.text=key.capitalize()+" · Recorded"
+   elif known(key):readout.text=str(Catalogue.entry(key)[1])+" · Recorded"
    elif held:readout.text="Scanning   %d%%"%roundi(100*progress/duration)
    else:readout.text="Unidentified   ·   Hold "+use
   2:readout.text=use+"   Fish" if home._station()=="fish" else ""

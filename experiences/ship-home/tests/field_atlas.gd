@@ -59,6 +59,8 @@ func run() -> void:
  press(JOY_BUTTON_X);check(ship.survey.visible,"Reach the field biologist")
  press(JOY_BUTTON_B);press(JOY_BUTTON_A)
  check(ship.store.survey_started,"Accept the field survey")
+ ship.kit.record("loach")
+ check(ship.store.field_scans.has("loach") and ship.store.observations.is_empty(),"Scanner species entry is independent of the survey")
  var loach:Dictionary=ship.Catch.specimen(1,16)
  for fish:Dictionary in [ship.Catch.specimen(1,4),loach]:
   check(ship.keep_fish(fish)=="","Keep the catch")
@@ -66,6 +68,8 @@ func run() -> void:
   check(ship.store.observations[fish.species].id==fish.id,"Journal records the individual specimen")
  ship._outside(false);ship._load_profile("reader")
  open_computer();press(JOY_BUTTON_B)
+ check(pc.title.text=="Copper loach" and pc.atlas_count.text=="2 records","Survey enriches an existing scan and keeps one species card")
+ pc.select(0)
  check(pc.page==pc.JOURNAL and pc.items.size()==4 and not pc.action.visible,"Completed survey has two records and no outstanding errand")
  for i in 2:
   press(JOY_BUTTON_DPAD_DOWN)

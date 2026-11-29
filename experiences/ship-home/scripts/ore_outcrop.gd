@@ -16,6 +16,7 @@ const TOLERANCE = 0.13
 const OFFSET = Vector3(3.5,-5.35,12.0)
 
 var home:Node
+var scan_point
 var index := -1
 var active := false
 var cut := 0
@@ -105,6 +106,8 @@ func set_site(site:int) -> void:
  visible=next>=0
  obstacle.collision_layer=home.flight.WALK_LAYER if visible else 0
  if not visible:return
+ if scan_point==null:scan_point=preload("res://scripts/scan_target.gd").attach(self,"",Vector3.UP*0.6,self)
+ scan_point.key=ORES[next]
  global_transform=home.flight.global_transform*Transform3D(Basis(Vector3.UP,2.8),home.flight.BERTHS[site]+OFFSET)
  if index!=next:
   index=next

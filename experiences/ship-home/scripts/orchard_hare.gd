@@ -44,6 +44,7 @@ static func region_name() -> String:
 
 func configure(scene:Node) -> void:
  home=scene;add_child(trail);add_child(animal)
+ preload("res://scripts/scan_target.gd").attach(animal,SKU,Vector3.UP*0.32)
  var mark:=Track.new();trail.add_child(mark)
  var soil:=Color("#684d39")
  for side in [-1,1]:

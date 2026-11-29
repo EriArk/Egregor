@@ -142,6 +142,7 @@ func build_fishing_pier(site:Node3D, index:int) -> void:
    var rock:=art.cylinder(site,Vector3(4.9+1.23*(j%3),water_level,beach+6+j*0.80),0.72,h,Color("526d79"),0.49)
    rock.rotation.z=0.14*sin(j)
    art.cylinder(site,rock.position+Vector3.UP*(h*0.49),0.49,0.08,Color("96a6a0"),0.46).rotation.z=rock.rotation.z
+ preload("res://scripts/scan_target.gd").attach(site,"orchard-pier" if index==1 else "table-pier",point+Vector3(1.1,0.55,0.4))
  fishing_spots[index]=site.position+point
 
 func solid(center:Vector3,size_m:Vector3) -> void:

@@ -55,7 +55,7 @@ func run() -> void:
  check(home.kit.locked==first.key,"Aim at paired prints")
  trigger(1);await frames(38);trigger(0)
  check(first.identified and "Reedhare" in home.kit.readout.text,"Quick scan identifies species")
- check(home.store.hare_note=="" and home.store.field_scans.is_empty() and home.store.hunts.is_empty(),"Tracks give clues only")
+ check(home.store.hare_note=="" and home.store.field_scans.keys()==["reedhare-prints"] and home.store.hunts.is_empty(),"Tracks document signs without recording a live sighting")
  var clue_key:String=first.key
  var stamp:float=first.stamp
  first.stamp=hare.elapsed-55
@@ -140,9 +140,49 @@ func run() -> void:
   press(JOY_BUTTON_DPAD_RIGHT);face(walker,target);await frames(8)
   trigger(1);await frames(115);trigger(0)
   check(home.store.field_scans.has("sunbell" if site==1 else "bauxite"),"Scan field resource at site "+str(site))
+ home.flight.reset(6);home._outside(true)
+ var lab=home.flight.lab
+ var fish:Node3D=lab.swimmers.back()
+ walker.global_position=lab.to_global(Vector3(2.55,0.10,15.1))
+ await frames(30);press(JOY_BUTTON_DPAD_RIGHT)
+ # Track the animal nearest the viewing side as it swims past.
+ for i in 800:
+  if fish.position.x<4.55:break
+  await physics_frame
+ face(walker,fish.global_position);await frames(3);trigger(1)
+ for i in 140:
+  face(walker,fish.global_position);await physics_frame
+  if home.store.field_scans.has("ribbon"):break
+ trigger(0)
+ check(home.store.field_scans.has("ribbon") and home.store.observations.is_empty(),"Scan live collection without completing the fish survey")
+ for discovery in [[6,"microscope"],[3,"table-pier"]]:
+  home.flight.reset(discovery[0]);home._outside(true)
+  var markers:=get_nodes_in_group(home.kit.Target.GROUP)
+  var marker=markers[markers.find_custom(func(m):return m.key==discovery[1])]
+  var at:Vector3=marker.global_position
+  var offset:=Vector3(0,0.3,-3.2) if discovery[0]==6 else Vector3(-1.1,0.3,-3.4)
+  walker.global_position=at+offset;await frames(46)
+  press(JOY_BUTTON_DPAD_RIGHT);face(walker,at);await frames(8)
+  trigger(1);await frames(115);trigger(0)
+  check(home.store.field_scans.has(discovery[1]),"Field scan: "+str(discovery[1]))
  home.store.load_home("tracker")
- check(home.store.field_scans.size()==2 and home.store.hare_note=="filed","Atlas scans survive reload")
+ check(home.store.field_scans.size()==6 and home.store.hare_note=="filed","Atlas scans survive reload")
+ press(JOY_BUTTON_BACK);await frames(2)
+ check(home.computer.portable and home.computer.visible,"Select opens field atlas on location")
+ check(home.computer.title.text=="Table Isle fishing pier","Atlas opens the latest discovery")
+ var atlas_shot:=OS.get_environment("SHIP_FIELD_ATLAS_SHOT")
+ if atlas_shot!="":
+  home.computer.select(home.computer.items.find_custom(func(row):return row.id=="scan-sunbell"))
+  await frames(6)
+  await RenderingServer.frame_post_draw
+  check(root.get_texture().get_image().save_png(atlas_shot)==OK,"Capture the populated exploration atlas")
+ for i in home.computer.atlas_groups.size():
+  home.computer.cycle_category(1)
+  if home.computer.atlas_group=="Technology":break
+ check(home.computer.title.text=="Field microscope" and home.computer.items.size()==1,"Filter discoveries by technology")
+ press(JOY_BUTTON_A);await frames(2)
+ check(home.outside and walker.walking and not home.computer.visible and home.kit.slot==1,"Back returns to equipped scanner")
  home._load_profile("another-tracker")
  check(home.store.field_scans.is_empty() and home.store.hare_note=="" and walker.equipment.definition==null,"Changing profile clears personal scans and gear")
- print("PASS: grazing, escape, track analysis, quick slots, scan interruptions, species, minerals, plants, harvest and journal" if errors.is_empty() else str(errors))
+ print("PASS: tracking, field tools, wildlife, flora, minerals, technology, landmarks and portable atlas" if errors.is_empty() else str(errors))
  quit(0 if errors.is_empty() else 1)

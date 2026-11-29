@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+const Garden=preload("res://scripts/botanical_garden.gd")
+const Mine=preload("res://scripts/ore_outcrop.gd")
+const Fish=preload("res://scripts/shore_catch.gd")
+const Survey=preload("res://scripts/orchard_survey.gd")
+const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
+const ENTRIES={
+ "reedhare":["Wildlife","Reedhare","Grazes between feeding patches and seeks cover in reeds when startled."],
+ "reedhare-prints":["Field signs","Reedhare tracks","Look for paired prints. Scan an individual track to read its freshness and the animal's heading."],
+ "microscope":["Technology","Field microscope","The biostation keeps reference slides here. Compare scale impressions from the orchard fish survey."],
+ "core-scanner":["Technology","Core scanner","Cinder Exchange uses this station to examine ore cores from Kiln Caldera."],
+ "orrery":["Technology","Route orrery","The moving display at Wayfarer House charts the route to Glass Atoll."],
+ "orchard-pier":["Places","Echo Orchard fishing pier","Reeds shelter small shoals near the pier. Cast beyond the shelf for copper loach."],
+ "table-pier":["Places","Table Isle fishing pier","Basalt marks the deep inlet. Ribbon rays take the bait beyond the shallows."],
+}
+
+static func entry(key:String) -> Array:
+ if ENTRIES.has(key):return ENTRIES[key]
+ if Fish.SPECIES.has(key):
+  return ["Wildlife",Fish.SPECIES[key][0],Survey.NOTES.get(key,"A broad, ribbon-tailed ray found in the deeper water off Table Isle.")]
+ var i:=Garden.PLANTS.find(key)
+ if i>=0:return ["Flora",Garden.NAMES[i],"The refinery extracts "+Garden.COLORS[i]+" pigment from this flower."]
+ i=Mine.ORES.find(key)
+ if i>=0:return ["Minerals",key.capitalize(),"The refinery processes this ore into "+Mine.METALS[i]+"."]
+ return []

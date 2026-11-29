@@ -11,6 +11,7 @@ const PATCH_OFFSET = Vector3(-3.1,-5.35,12.0)
 const BLOOMS = 5
 
 var home:Node
+var scan_point
 var plant:=-1
 var active:=false
 var selected:=0
@@ -63,6 +64,8 @@ func set_site(site:int) -> void:
  plant=SITES.get(site,-1)
  visible=plant>=0
  if not visible:return
+ if scan_point==null:scan_point=preload("res://scripts/scan_target.gd").attach(self,"",Vector3.UP*0.55,self)
+ scan_point.key=PLANTS[plant]
  var flight=home.flight
  global_transform=flight.global_transform*Transform3D(Basis(Vector3.UP,2.32),flight.BERTHS[site]+PATCH_OFFSET)
  prepare_flowers()

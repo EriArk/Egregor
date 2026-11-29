@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends ColorRect
 signal dismissed
+const Catalogue=preload("res://scripts/field_catalogue.gd")
+var portable:=false
+var atlas_group:="All entries"
+var atlas_groups:Array[String]=[]
+var last_opened_scan:=""
 const JOURNAL:=4
 const TABS=["Ship","Cargo","Upgrades","Market"]
 const OFFERS=["case-plan","traveller-plan","merchant-plan"]
@@ -32,6 +37,7 @@ var nameplate:=Label.new()
 var close_button:Button
 var atlas_header:=PanelContainer.new()
 var atlas_count:=Label.new()
+var latest_label:=Label.new()
 var reference_slide:=ColorRect.new()
 var slide_caption:=Label.new()
 var tabs:Array[Button]=[]
@@ -87,8 +93,8 @@ func _ready() -> void:
  atlas_header.add_theme_stylebox_override("panel",style(Style.SELECTED,LINE))
  place(atlas_header,Rect2(43,96,1193,50))
  var summary:=HBoxContainer.new();atlas_header.add_child(summary)
- var location:=Label.new();location.text="Echo Orchard   /   Field biology";typeface(location,23,TEXT)
- location.size_flags_horizontal=Control.SIZE_EXPAND_FILL;summary.add_child(location)
+ typeface(latest_label,23,TEXT)
+ latest_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;summary.add_child(latest_label)
  typeface(atlas_count,22,MINT);summary.add_child(atlas_count)
  filter_button=button("",cycle_category.bind(1));place(filter_button,Rect2(42,164,483,45))
  place(scroll,Rect2(42,173,483,438));scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -125,18 +131,21 @@ func fit() -> void:
 
 func open(start_page:=-1,start_index:=-1) -> void:
  if memory_owner!=ship.profile:
-  memory.clear();category=0;cargo_filter="All";page=0;memory_owner=ship.profile
+  memory.clear();atlas_group="All entries";last_opened_scan="";category=0;cargo_filter="All";page=0;memory_owner=ship.profile
  page=start_page if start_page>=0 else page
  index=start_index if start_index>=0 else int(memory.get(page,0))
  scroll.scroll_vertical=0;stick=0;last_axis=0;trigger_down=[false,false];confirmation.clear()
- workshop.notice="";show();refresh();workshop.refresh_workshop()
+ workshop.notice="";show();refresh()
+ if not portable:workshop.refresh_workshop()
 
 func close() -> void:
  if visible:
-  memory[page]=index;confirmation.clear();return_to_computer=false;hide();dismissed.emit()
+  memory[page]=index;confirmation.clear();return_to_computer=false
+  if portable:portable=false;page=0
+  hide();dismissed.emit()
 
 func leave_page() -> void:
- if page==JOURNAL:select_page(0)
+ if page==JOURNAL and not portable:select_page(0)
  else:close()
 
 func select_page(value:int) -> void:
@@ -145,6 +154,7 @@ func select_page(value:int) -> void:
 
 func cycle_category(direction:int) -> void:
  if page==3:category=posmod(category+direction,FILTERS.size())
+ elif page==JOURNAL and atlas_groups.size()>1:atlas_group=atlas_groups[posmod(atlas_groups.find(atlas_group)+direction,atlas_groups.size())]
  elif page==1 and cargo_filters.size()>1:cargo_filter=cargo_filters[posmod(cargo_filters.find(cargo_filter)+direction,cargo_filters.size())]
  else:return
  index=0;confirmation.clear();refresh()
@@ -165,7 +175,7 @@ func refresh() -> void:
  if not visible or not is_node_ready():return
  items.clear()
  entries.columns=2 if page in [1,3] else 1
- var filtered:=page in [1,3]
+ var filtered:=page in [1,3,JOURNAL]
  filter_button.visible=filtered;filter_button.text="‹    "+FILTERS[category]+"    ›"
  scroll.position.y=224 if filtered else 173;scroll.size.y=387 if filtered else 438
  var a=ship.flight.avionics
@@ -177,32 +187,20 @@ func refresh() -> void:
  account.visible=not journal;atlas_header.visible=journal
  for tab in tabs:tab.visible=not journal
  var entry_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")+ship.store.field_scans.size()
+ for species in ship.store.observations:
+  if ship.store.field_scans.has(species):entry_count-=1
  if journal:atlas_count.text="%d records"%entry_count
  match page:
   0:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
     "Hull, shields and fuel", "flight-status")
-   add_entry("Field atlas","Field journal   ·   %d records"%entry_count,ship.survey.brief(),"field-atlas")
+   add_entry("Field atlas","Field journal   ·   %d records"%entry_count,"Explore your discoveries, research notes and survey requests.","field-atlas")
    var modules:Array[String]=[]
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
    add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules))
   JOURNAL:
-   add_entry("Survey notes","Dr. Neri   ·   Lantern Biostation",ship.survey.brief(),"survey")
-   for record:Dictionary in ship.facilities.results("field-atlas"):
-    var species:String=record.species
-    add_entry(ship.Catch.SPECIES[species][0],"%d cm   ·   %s"%[ship.Catch.length_cm(record),ship.Catch.WATERS[int(record.site)]],ship.survey.NOTES[species],species)
-    items.back()["site"]=int(record.site)
-   var report:String=ship.store.hare_note
-   var description:="Dr. Neri is looking for reedhare sightings in Lantern Reach. Scan paired tracks for a bearing, then hold the scanner on the live animal to record the sighting."
-   if report=="seen":description="Observed while grazing. Bring your field note to Dr. Neri on Lantern Biostation."
-   elif report=="filed":description="Dr. Neri filed your sighting. The reedhare lowers its ears to feed and raises them at approaching footsteps."
-   add_entry("Reedhare",ship.hare.region_name()+"   ·   "+({"seen":"Observed","filed":"Report filed"}.get(report,"Field request")),description,"hare-note")
-   for key:String in ship.store.field_scans:
-    var plant:int=ship.garden.PLANTS.find(key)
-    var info:String
-    if plant>=0:info="The refinery extracts "+ship.garden.COLORS[plant]+" pigment from this flower."
-    else:info="The refinery processes this ore into "+str(ship.mine.METALS[ship.mine.ORES.find(key)])+"."
-    add_entry(key.capitalize(),ship.flight.Regions.NAMES[int(ship.store.field_scans[key])],info,"scan-"+key)
+   populate_atlas()
+
   1:
    cargo_filters.assign(["All"])
    for group:Dictionary in [ship.store.botany,ship.store.ore]:
@@ -261,6 +259,39 @@ func refresh() -> void:
   entries.add_child(b)
  draw_selection()
 
+func populate_atlas() -> void:
+ add_entry("Survey notes","Field request   ·   Lantern Biostation",ship.survey.brief(),"survey")
+ items.back()["group"]="Requests"
+ for record:Dictionary in ship.facilities.results("field-atlas"):
+  var key:String=record.species
+  add_entry(ship.Catch.SPECIES[key][0],"%d cm   ·   %s"%[ship.Catch.length_cm(record),ship.Catch.WATERS[int(record.site)]],ship.survey.NOTES[key],key)
+  items.back()["site"]=int(record.site);items.back()["group"]="Wildlife"
+ var report:String=ship.store.hare_note
+ var note:="Dr. Neri is looking for reedhare sightings in Lantern Reach. Scan paired tracks for a bearing, then scan the animal."
+ if report!="":note=Catalogue.entry("reedhare")[2]+(" Bring your sighting to Dr. Neri." if report=="seen" else " Dr. Neri filed your report.")
+ add_entry("Reedhare",ship.hare.region_name()+"   ·   "+({"seen":"Observed","filed":"Report filed"}.get(report,"Field request")),note,"hare-note")
+ items.back()["group"]="Wildlife" if report!="" else "Requests"
+ for key:String in ship.store.field_scans:
+  if ship.store.observations.has(key):continue
+  var entry:=Catalogue.entry(key)
+  add_entry(entry[1],entry[0]+"   ·   "+ship.flight.Regions.NAMES[int(ship.store.field_scans[key])],entry[2],"scan-"+key)
+  items.back()["group"]=entry[0]
+ atlas_groups.assign(["All entries"])
+ for group in Catalogue.CATEGORIES.slice(1)+["Requests"]:
+  if items.any(func(row):return row.group==group):atlas_groups.append(group)
+ var latest:String=ship.store.last_scan
+ var latest_entry:=Catalogue.entry(latest)
+ latest_label.text="Discoveries" if latest_entry.is_empty() else "Latest discovery   ·   "+str(latest_entry[1])
+ var new_scan:=latest!="" and latest!=last_opened_scan
+ if new_scan or atlas_group not in atlas_groups:atlas_group="All entries"
+ if atlas_group!="All entries":items.assign(items.filter(func(row):return row.group==atlas_group))
+ var latest_id:="hare-note" if latest=="reedhare" else (latest if ship.store.observations.has(latest) else "scan-"+latest)
+ if new_scan:
+  var found:=items.find_custom(func(row):return row.id==latest_id)
+  if found>=0:index=found
+  last_opened_scan=latest
+ filter_button.disabled=atlas_groups.size()<2;filter_button.text="‹    "+atlas_group+"    ›"
+
 func item_card(b:Button,row:Dictionary) -> void:
  var visual:=item_art(row)
  b.text="";b.custom_minimum_size.y=138
@@ -275,7 +306,7 @@ func item_card(b:Button,row:Dictionary) -> void:
  var measure:=Label.new();measure.text=row.measure;measure.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;typeface(measure,18,MINT);content.add_child(measure)
 
 func item_art(row:Dictionary) -> Control:
- var sku:String=row.id
+ var sku:String=str(row.id).trim_prefix("scan-")
  var plate:=Plate.new()
  if sku in Plate.SAMPLE_KEYS:
   plate.specimen(sku);return plate
@@ -314,7 +345,7 @@ func draw_selection() -> void:
  for child in previews.get_children():previews.remove_child(child);child.queue_free()
  var overview:bool=row.id=="flight-status" and page==0
  ship_art.visible=overview or page==2;gauges.visible=overview;description.visible=not overview
- previews.visible=page==3 or page==1
+ previews.visible=page in [1,3] or (page==JOURNAL and row.id.begins_with("scan-") and row.id.trim_prefix("scan-") in Plate.SAMPLE_KEYS)
  material_lines.text="";material_lines.visible=page==3
  if page==3:market_preview(row.id)
  elif previews.visible:
@@ -447,7 +478,7 @@ func action_hints() -> Array:
  var hints:Array=[]
  if page!=JOURNAL:hints.append(["tab_pair","Pages"])
  if items.size()>1:hints.append(["vertical","Select"])
- if page in [1,3] and not filter_button.disabled:hints.append(["category_pair","Category"])
+ if page in [1,3,JOURNAL] and not filter_button.disabled:hints.append(["category_pair","Category"])
  if action.visible and not action.disabled:hints.append(["interact",action.text])
  hints.append(["cancel_ship","Back"]);return hints
 

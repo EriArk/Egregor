@@ -362,7 +362,7 @@ func _ui() -> void:
  layer.add_child(prompts)
  layer.add_child(station_key);station_key.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT);station_key.offset_left=14;station_key.offset_top=-50;station_key.offset_bottom=-12;station_key.focus_mode=Control.FOCUS_NONE
  station_key.add_theme_stylebox_override("normal",prompts.skin(Color("#193035dd"),8,12,5))
- station_key.pressed.connect(_open_quick)
+ station_key.pressed.connect(_open_walk_menu)
  layer.add_child(quick);quick.chosen.connect(_visit);quick.dismissed.connect(_close_quick)
  survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);hare.configure(self);kit.configure(self,layer);fabricator.ship=self
  prompts.used.connect(func(id:String):
@@ -374,6 +374,14 @@ func _ui() -> void:
 
 func _on_deck() -> bool:
  return cabin_ready and walker.walking and not (paused or outside or editing or riding or walker.stationary or walker.seated or fitting.active or computer.visible or fabricator.visible or survey.visible or mine.active or garden.active or fishing.phase!=fishing.Phase.AWAY)
+
+func _open_walk_menu() -> void:
+ if not outside:
+  _open_quick();return
+ if not kit.available():return
+ kit.cancel_use();walker.walking=false;walker.velocity=Vector3.ZERO;walker.attend(null)
+ computer.portable=true;computer.open(computer.JOURNAL)
+ get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _open_quick() -> void:
  if not _on_deck():return
@@ -519,8 +527,8 @@ func _input(event:InputEvent) -> void:
   if kit.input_event(event):get_viewport().set_input_as_handled();return
   if event.is_action_pressed("field_rations") and not transit_locked and walker.can_explore() and walker.is_on_floor():
    _open_galley(true);get_viewport().set_input_as_handled();return
-  if event.is_action_pressed("quick_ship") and _on_deck():
-   if not (event is InputEventJoypadButton and Input.is_joy_button_pressed(event.device,JOY_BUTTON_LEFT_SHOULDER)):_open_quick()
+  if event.is_action_pressed("quick_ship") and (_on_deck() or kit.available()):
+   if not (event is InputEventJoypadButton and Input.is_joy_button_pressed(event.device,JOY_BUTTON_LEFT_SHOULDER)):_open_walk_menu()
    get_viewport().set_input_as_handled()
   return
  if event is InputEventKey:
@@ -619,8 +627,8 @@ func _unhandled_input(event:InputEvent) -> void:
 func _process(delta:float) -> void:
  suit_hud.visible=not (paused or transit_locked) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync()
- station_key.visible=_on_deck()
- if station_key.visible:station_key.text=prompts.glyph("quick_ship")+"  Stations"
+ station_key.visible=_on_deck() or kit.available()
+ if station_key.visible:station_key.text=prompts.glyph("quick_ship")+("  Field atlas" if outside else "  Stations")
  instruments.tick(delta,walker.seated and not paused)
  if not paused:
   flight.coast.animate(delta)

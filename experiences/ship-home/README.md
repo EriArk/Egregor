@@ -39,6 +39,7 @@ Approach the shelf beside the sleeping alcove and use the interaction shown on t
 
 | Activity | Facility | Source of the displayed result |
 | --- | --- | --- |
+| Field scanner | Field atlas | Hold the use trigger on wildlife, field signs, flowers, ore, instruments or marked landmarks. Select opens your atlas on foot. Triggers filter discovered categories. The latest discovery is selected automatically. |
 | Reedhare tracking | Field atlas, galley and fabricator | Scan paired prints to read their age and direction. The reedhare grazes at three feeding sites and bolts into reeds if startled. Follow its fresh prints and approach quietly. Scan the animal to report a sighting to Dr. Neri, or continue to catch it. A catch yields steak for the galley and one hide for Guild shoes. Offline catches sync once per profile and UTC day. |
 | Fishing | Aquarium | Local livewell and confirmed profile fish, matched by specimen UUID |
 | Botany and geology | Specimen shelf | The current home's plant and ore cargo, identified by SKU and harvest day |

@@ -18,6 +18,7 @@ var survey_started:=false
 var observations:Dictionary={}
 var fish:Array=[]
 var hunts:Dictionary={}
+var last_scan:=""
 var field_scans:Dictionary={}
 var hare_note:=""
 var botany:Dictionary={}
@@ -61,7 +62,7 @@ static func valid(rows: Variant) -> bool:
 func load_home(profile: String) -> Array:
  inventory_specimens={}
  shelf_id="";trophy_key="";suit={};last_meal=""
- owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={}
+ owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};last_scan=""
  if not FileAccess.file_exists(path()):return defaults()
  var f=FileAccess.open(path(),FileAccess.READ)
  if f==null or f.get_length()>65536:
@@ -92,9 +93,10 @@ func load_home(profile: String) -> Array:
  if not preload("res://scripts/botanical_garden.gd").valid_samples(saved_hunts,["reedhare"]) or value.get("hare_note","") not in ["","seen","filed"]:
   error="Could not read the hunting journal.";writable=false;return value.items
  var scans:Variant=value.get("field_scans",{})
- var catalogue:Array=preload("res://scripts/botanical_garden.gd").PLANTS+preload("res://scripts/ore_outcrop.gd").ORES
- if not scans is Dictionary or not scans.keys().all(func(k):return k in catalogue and finite_number(scans[k]) and scans[k]==int(scans[k]) and scans[k]>=0 and scans[k]<preload("res://scripts/egregore_regions.gd").NAMES.size()):
+ if not scans is Dictionary or not scans.keys().all(func(k):return k is String and not preload("res://scripts/field_catalogue.gd").entry(k).is_empty() and finite_number(scans[k]) and scans[k]==int(scans[k]) and scans[k]>=0 and scans[k]<preload("res://scripts/egregore_regions.gd").NAMES.size()):
   error="Could not read the scanner log.";writable=false;return value.items
+ var latest:Variant=value.get("last_scan","")
+ if latest is String and (scans.has(latest) or latest=="reedhare"):last_scan=latest
  field_scans=scans
  hunts=saved_hunts;hare_note=value.get("hare_note","")
  ore=saved_ore
@@ -121,7 +123,7 @@ func save(rows: Array) -> bool:
  if not valid(rows):error="Could not save this furniture arrangement.";return false
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
- var content:=JSON.stringify({"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"field_scans":field_scans,"shelf":shelf_id,"trophy":trophy_key},"\t")
+ var content:=JSON.stringify({"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key},"\t")
  if content.to_utf8_buffer().size()>65536:error="Home storage is full.";return false
  var temp=path()+".tmp";var f=FileAccess.open(temp,FileAccess.WRITE)
  if f==null:error="Could not write your home. Your previous layout is safe.";return false

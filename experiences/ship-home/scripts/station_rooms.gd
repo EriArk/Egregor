@@ -31,10 +31,11 @@ var doors:Array=[]
 var openings:Array[float]=[0,0]
 var lamps:Array[SpotLight3D]=[]
 
-func block(at:Vector3,size:Vector3,tint:Color,solid:=false,glow:=false) -> MeshInstance3D:
+func block(at:Vector3,size:Vector3,tint:Color,solid:=false,glow:=false,scan_through:=false) -> MeshInstance3D:
  var mesh:=art.box(self,at,size,tint,false,glow)
  if solid:
   var body:=StaticBody3D.new();body.collision_layer=8;body.collision_mask=0
+  if scan_through:body.add_to_group(&"scanner_glass")
   var shape:=CollisionShape3D.new();var box:=BoxShape3D.new();box.size=size;shape.shape=box
   body.add_child(shape);body.position=at;add_child(body)
  return mesh
@@ -71,7 +72,7 @@ func build(flight,index:int) -> void:
    block(Vector3(x,3.31,z),Vector3(0.28,1.08,span),WALL,true)
    for edge in [-1,1]:
     block(Vector3(x,1.88,z+edge*(span/2-0.34)),Vector3(0.29,1.80,0.70),WALL,true)
-   var window:=block(Vector3(x,1.88,z),Vector3(0.13,1.80,span-1.30),Art.SEA_GLASS,true)
+   var window:=block(Vector3(x,1.88,z),Vector3(0.13,1.80,span-1.30),Art.SEA_GLASS,true,false,true)
    var glass:=StandardMaterial3D.new();glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
    glass.albedo_color=Color(0.27,0.53,0.58,0.18);glass.roughness=0.18
    window.mesh=window.mesh.duplicate();window.mesh.surface_set_material(0,glass);window.material_override=null
@@ -140,6 +141,7 @@ func fit_port(accent:Color) -> void:
  art.label(self,PORTS[port][2],Vector3(0,2.42,26.27),PI,51,FRAME)
 
 func wayfinder_hall(flight) -> void:
+ preload("res://scripts/scan_target.gd").attach(self,"orrery",ROUTE_DESK+Vector3(0,0.38,0.2))
  # The sextant above the loft can be recognised from the pad.
  var gimbal:=Node3D.new();add_child(gimbal);gimbal.position=Vector3(0,7.1,21.5)
  gimbal.rotation.z=0.48
@@ -185,6 +187,7 @@ func wayfinder_hall(flight) -> void:
  art.label(self,"GLASS ATOLL   /   "+distance,Vector3(0,0.72,24.20),PI,27,Art.PAPER)
 
 func freight_exchange(flight) -> void:
+ preload("res://scripts/scan_target.gd").attach(self,"core-scanner",ROUTE_DESK+Vector3(0,0.38,0.2))
  # The loading gantry straddles the aft hull. Its boom stays clear of arrivals.
  for side in [-1,1]:
   var x:float=side*5.65

@@ -474,6 +474,7 @@ func make_fish(parent:Node3D,record:Dictionary) -> Node3D:
  var swimmer:=Node3D.new();parent.add_child(swimmer)
  var catch_data=preload("res://scripts/shore_catch.gd")
  var color:Color=catch_data.tint(record)
+ preload("res://scripts/scan_target.gd").attach(swimmer,record.species)
  swimmer.name="Fish_"+str(record.id)
  swimmer.scale=Vector3.ONE*(0.55+0.018*catch_data.length_cm(record))
  if record.species=="ribbon":swimmer.scale*=Vector3(1.1,0.65,1.65)

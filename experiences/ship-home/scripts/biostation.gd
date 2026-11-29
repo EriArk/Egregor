@@ -76,6 +76,7 @@ func build(flight) -> void:
  for i in 3:
   var jar:=Vector3(-1.30+i*0.18,1.36,17.26)
   art.cylinder(self,jar,0.060,0.29,Color("8cc5b8"));art.cylinder(self,jar+Vector3.UP*0.15,0.065,0.025,Art.BRASS)
+ preload("res://scripts/scan_target.gd").attach(self,"microscope",SCOPE+Vector3.UP*0.55)
  prepare_lab(flight)
  var body:=StaticBody3D.new();body.position=BIOLOGIST;body.collision_layer=flight.WALK_LAYER;add_child(body)
  var shape:=CollisionShape3D.new();var capsule:=CapsuleShape3D.new();capsule.radius=0.27;capsule.height=1.52
@@ -138,8 +139,8 @@ func prepare_lab(flight) -> void:
 func _staff() -> void:
  keeper=Node3D.new();keeper.position=BIOLOGIST;keeper.rotation.y=PI;add_child(keeper)
  preload("res://scripts/port_resident.gd").dress(keeper,"Casual_Female",Color("89bbb0"))
- for i in 5:
-  var fish:Node3D=studio.make_fish(self,{"id":"%04x1000-1000-4100-8110-000000000000"%(i*1021),"species":"glassfin" if i%2==0 else "loach"})
+ for i in 6:
+  var fish:Node3D=studio.make_fish(self,{"id":"%04x1000-1000-4100-8110-000000000000"%(i*1021),"species":"ribbon" if i==5 else ("glassfin" if i%2==0 else "loach")})
   fish.scale*=2.5;swimmers.append(fish)
 
 func staff_visible(on:bool) -> void:
