@@ -25,6 +25,7 @@ const STAFF={
 const STAFF_POST:=Vector3(-1.86,0,15.72)
 var survey_desk:=Vector3.INF
 var resident:Node3D
+const DEPARTURES:=Vector3(1.48,1.18,11.18)
 const ROUTE_DESK:=Vector3(0,1.15,24.65)
 var art:ShipInterior
 var port:int
@@ -118,6 +119,9 @@ func build(flight,index:int) -> void:
  art.label(self,PORTS[port][0],Vector3(0,3.53,12.62),PI,62,Art.PAPER)
  flight.solid(position+Vector3(0,1.9,19.8),Vector3(8.42,4.4,13.8))
  flight.solid(position+Vector3(0,1.9,11.15),Vector3(3.68,4.0,3.7))
+ block(DEPARTURES,Vector3(0.22,0.66,1.24),FRAME)
+ block(DEPARTURES+Vector3.LEFT*0.12,Vector3(0.04,0.53,1.07),Color("234744"))
+ art.label(self,"DEPARTURES",DEPARTURES+Vector3(-0.15,0.06,0),-PI/2,26,Art.PAPER)
  match port:
   6:pass # Biostation mounts its own live collection and sample lab.
   7:wayfinder_hall(flight)

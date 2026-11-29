@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends SceneTree
+var failures:Array[String]=[]
+func check(ok:bool,label:String) -> void:
+ if not ok:failures.append(label);push_error(label)
+
+func press(key:int) -> void:
+ for down in [true,false]:
+  var e:=InputEventJoypadButton.new();e.button_index=key;e.pressed=down;root.push_input(e,true)
+
+func _initialize() -> void:run.call_deferred()
+func run() -> void:
+ var home=load("res://main.tscn").instantiate();root.add_child(home)
+ home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
+ home.store.directory="user://service-"+str(Time.get_ticks_usec())
+ home._load_profile("line");home._pause(false)
+ var f=home.flight;var a=f.avionics;var w=a.world;var s=w.Service;var pc=home.computer
+ var legacy:Dictionary=w.snapshot();legacy.erase("departures")
+ check(w.valid_save(legacy),"Load previous timetable-free save")
+ legacy.fraction=1.0
+ var rounded=a.Director.new()
+ check(rounded.valid_save(legacy),"Rounded clock in an older save is readable")
+ rounded.restore(legacy);rounded.advance(0.1,0)
+ check(rounded.now==1 and is_equal_approx(rounded.fraction,0.1),"Carry the saved second once")
+ var first:Dictionary=s.departure(0,0)
+ check(first.dest==15 and first.seats==2 and s.departure(1,0).is_empty(),"Lantern shift and station-only offers")
+ for site:int in f.Regions.BERTH_CONTACT:
+  if not s.station(site):continue
+  for shift in 8:
+   var run:Dictionary=s.departure(site,shift*s.SHIFT)
+   check(s.station(run.dest) and run.dest!=site and run.seats<=w.Deck.SEATS,"Reachable group from each station")
+ check(w.embark_party("other","Existing passengers",3) and not s.board(w,0,first.id),"No partial bookings")
+ w.disembark_party("other")
+ check(not s.board(w,15,first.id) and not s.board(w,0,s.departure(0,s.SHIFT).id),"Reject remote and expired or future ads")
+ home._outside(true)
+ var room=f.station_rooms[0];home.walker.global_position=room.to_global(Vector3(0.8,0.1,11.18))
+ check(home._station()=="departures","Physical board accessible from station vestibule")
+ press(JOY_BUTTON_X)
+ check(pc.visible and pc.action.text=="Board and plot course","Controller opens departures")
+ home.store.writable=false;home.store.error="Disk unavailable"
+ press(JOY_BUTTON_B)
+ check(w.passengers()==0 and w.departures.is_empty() and pc.notice.text=="Disk unavailable","Booking failure keeps seats and ad available")
+ home.store.writable=true
+ press(JOY_BUTTON_B)
+ check(w.passengers()==2 and home.passengers.guests.size()==2 and a.target==15,"Board via controller and plot correct course")
+ check(not s.board(w,0,first.id),"No duplicate booking")
+ check(s.arrive(w,2).is_empty() and w.passengers()==2,"Wrong station retains group")
+ press(JOY_BUTTON_A);home._outside(false)
+ home._load_profile("line");home._pause(false);w=a.world
+ check(w.passengers()==2 and home.passengers.guests.size()==2,"Cabin restored after relaunch")
+ home.walker.sit();f.interact()
+ for i in 20:f.tick(0.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
+ check(f.autopilot.engage(f,15),"Autopilot accepts scheduled destination")
+ for i in 4000:
+  f.tick(0.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
+  if f.autopilot.destination<0:break
+ f.interact();f.interact()
+ check(f.mode==f.Mode.LANDING,"Clearance and assisted approach")
+ home.store.writable=false;home.store.error="Disk unavailable"
+ for i in 110:
+  if f.mode==f.Mode.BERTH:break
+  home._physics_process(0.1)
+ check(f.berth==6 and w.passengers()==2 and home.passengers.guests.size()==2,"Failed landing save retains scheduled group")
+ home.store.writable=true
+ home.computer.open_deck_station("passenger-run-"+str(first.id))
+ press(JOY_BUTTON_B)
+ check(w.passengers()==0 and home.passengers.guests.is_empty() and pc.notice.text.contains("on time"),"Retry at destination settles on-time group once")
+ pc.close()
+ check(s.arrive(w,15).is_empty() and not s.board(w,0,first.id),"Settled ad cannot replay")
+ home._load_profile("line");home._pause(false);w=a.world
+ check(w.passengers()==0 and w.bulletin(0).contains("on time"),"Receipt and booking survive relaunch")
+ var return_run:Dictionary=s.departure(15,w.now)
+ check(s.board(w,15,return_run.id),"Board return group")
+ w.now=w.guest_parties[return_run.id].ticket.due+1
+ f.mode=f.Mode.FLYING;home.walker.sit();a.navigate_to(return_run.dest)
+ f.location=f.BERTHS[a.CATALOG[return_run.dest].site]+Vector3(0,12,10);f.sync_view()
+ f.interact();f.interact()
+ for i in 110:
+  if f.mode==f.Mode.BERTH:break
+  home._physics_process(0.1)
+ check(w.passengers()==0 and w.bulletin(a.sector).contains("late"),"Late group automatically received on normal touchdown")
+ check(w.valid_save(JSON.parse_string(JSON.stringify(w.snapshot()))),"Valid serialized timetable")
+ home._load_profile("visitor")
+ check(a.world.departures.is_empty() and a.world.passengers()==0,"Separate captain's timetable")
+ if failures.is_empty():print("PASS: station board, controller booking, cabin capacity, saved residents, autopilot, clearance, arrival rollback and retry, deadlines and separate captains.")
+ quit(0 if failures.is_empty() else 1)

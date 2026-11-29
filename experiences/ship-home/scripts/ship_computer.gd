@@ -226,6 +226,7 @@ func refresh() -> void:
     add_entry("Captain’s log · The Lark",world.Rescue.LABEL[world.rescue_story],world.Rescue.JOURNAL[world.rescue_story],"lark")
    if world.cat_story!="silent":
     add_entry("Captain’s log · Black Cat",world.Cat.LABEL[world.cat_story],world.Cat.JOURNAL[world.cat_story],"black-cat")
+   add_passenger_runs(world)
    add_survey_offers()
    var manifest:String=world.manifest()
    var berth:=freight_port()
@@ -302,6 +303,60 @@ func refresh() -> void:
   if entries.columns==2 and not str(row.id).is_empty():item_card(b,row)
   entries.add_child(b)
  draw_selection()
+
+var departure_minute:=-1
+
+func update_departure_board() -> void:
+ if page!=0 or items.is_empty() or not items[index].id.begins_with("passenger-"):return
+ var minute:=floori(ship.flight.avionics.world.now/60.0)
+ if minute!=departure_minute:refresh()
+
+func add_passenger_runs(world) -> void:
+ var port:=freight_port()
+ departure_minute=floori(world.now/60.0)
+ var run:Dictionary=world.Service.departure(port,world.now)
+ if not run.is_empty():
+  if world.departures.get(str(port),-1)<run.slot:
+   var free:int=world.Deck.SEATS-world.passengers()
+   add_entry("Passengers to "+world.R.CONTACTS[run.dest].name,"%s · %d seats"%[run.title,run.seats],
+    "%d cabin seats available. Allow %d min from boarding to docking."%[free,ceili(run.duration/60.0)],"passenger-board")
+   items.back().advert=run.id;items.back().seats=run.seats
+  else:
+   add_entry("Passenger departures","Booked","The next group posts in %d min."%ceili(((run.slot+1)*world.Service.SHIFT-world.now)/60.0),"passenger-wait")
+ for id:String in world.guest_parties:
+  var party:Dictionary=world.guest_parties[id]
+  if not party.has("ticket"):continue
+  var ticket:Dictionary=party.ticket
+  var minutes:=ceili(absf(ticket.due-world.now)/60.0)
+  var timing:="%d min remaining"%minutes if world.now<=ticket.due else "%d min overdue"%minutes
+  add_entry("Passengers aboard · "+world.R.CONTACTS[int(ticket.dest)].name,"%s · %d seats"%[party.title,party.seats],
+   "%s. Dock at the destination to disembark."%timing,"passenger-run-"+id)
+  items.back().dest=int(ticket.dest)
+
+func passenger_action(row:Dictionary) -> void:
+ var a=ship.flight.avionics
+ if row.id=="passenger-wait":refresh();return
+ if row.has("dest"):
+  if freight_port()==row.dest:
+   var receipt:String=ship.receive_arrivals()
+   refresh();notice.text=receipt
+  else:
+   a.navigate_to(row.dest);notice.text=a.reply
+  return
+ var before:Dictionary=a.world.snapshot()
+ var message:="Departure changed. Check the current timetable."
+ if a.world.Service.board(a.world,freight_port(),row.advert):
+  var ticket:Dictionary=a.world.guest_parties[row.advert].ticket
+  if ship.store.save(ship.rows):
+   a.navigate_to(int(ticket.dest));message="Passengers aboard · "+a.CATALOG[int(ticket.dest)].name
+  else:
+   a.world.restore(before);message=ship.store.error
+ refresh();notice.text=message
+
+func open_departures() -> void:
+ open(0)
+ for i in items.size():
+  if items[i].id.begins_with("passenger-"):select(i);return
 
 func add_survey_offers() -> void:
  var a=ship.flight.avionics
@@ -467,6 +522,14 @@ func draw_selection() -> void:
   var aboard:bool=ship.flight.avionics.world.rescue_story=="aboard"
   action.text=("Disembark crew" if freight_port()==ship.flight.avionics.Rescue.INFIRMARY else "Track clinic") if aboard else "Track capsule"
   action.disabled=false;action.show()
+ if row.id.begins_with("passenger-"):
+  action.disabled=false;action.show()
+  if row.has("advert"):
+   var world=ship.flight.avionics.world
+   action.disabled=world.Deck.SEATS-world.passengers()<row.seats
+   action.text="Cabin full for this group" if action.disabled else "Board and plot course"
+  elif row.has("dest"):action.text="Disembark passengers" if freight_port()==row.dest else "Track destination"
+  else:action.text="Refresh departures"
  if row.id=="dispatch":
   action.text="Refresh dispatch";action.disabled=false;action.show()
  if row.id.begins_with("freight-"):
@@ -585,6 +648,7 @@ func activate() -> void:
   if a.world.rescue_story=="aboard" and freight_port()==a.Rescue.INFIRMARY:a.story_action("land");refresh()
   else:a.navigate_to(a.Rescue.INFIRMARY if a.world.rescue_story=="aboard" else a.Rescue.POD)
   notice.text=a.reply
+ elif row.id.begins_with("passenger-"):passenger_action(row)
  elif row.id=="dispatch":refresh()
  elif row.id.begins_with("freight-"):freight_action(row.id.trim_prefix("freight-"))
  elif row.id=="field-atlas":select_page(JOURNAL)

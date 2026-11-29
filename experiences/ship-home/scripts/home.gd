@@ -658,6 +658,7 @@ func _process(delta:float) -> void:
  if survey.visible:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if computer.visible:
+  computer.update_departure_board()
   prompts.clear_world();prompts.actions(computer.action_hints());status.hide();dot.hide();return
  if fabricator.visible:
   prompts.clear_world();prompts.actions(fabricator.action_hints());status.hide();dot.hide();return
@@ -685,9 +686,9 @@ func _process(delta:float) -> void:
  elif studio.service.targets.has(station):target=studio.service.targets[station]
  elif station=="port_crew":
   target=flight.station_rooms[flight.berth].resident.global_position+Vector3.UP*1.26
- elif station in ["route_desk","survey_desk"]:
+ elif station in ["route_desk","survey_desk","departures"]:
   var room=flight.station_rooms[flight.berth]
-  target=room.to_global(room.survey_desk if station=="survey_desk" else room.ROUTE_DESK)
+  target=room.to_global(room.survey_desk if station=="survey_desk" else (room.DEPARTURES if station=="departures" else room.ROUTE_DESK))
  elif station=="hare_tracks" and hare.near_track!=null:target=hare.near_track.global_position
  elif station.begins_with("hare_"):target=hare.target()
  elif station=="mine":target=mine.global_position+Vector3.UP*0.6
@@ -944,7 +945,19 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+
+func receive_arrivals() -> String:
+ if flight.mode!=flight.Mode.BERTH:return ""
+ var a=flight.avionics
+ var site:int=a.Regions.BERTH_CONTACT[flight.berth]
+ var before:Dictionary=a.world.snapshot()
+ var receipt:String=a.world.Service.arrive(a.world,site)
+ if site==a.Rescue.INFIRMARY and a.world.rescue_story=="aboard":
+  if a.story_action("land"):return a.reply if receipt.is_empty() else receipt+"\n"+a.reply
+ elif store.save(rows):return receipt
+ a.world.restore(before)
+ return store.error
 
 func _station() -> String:
  var p=Vector2(walker.position.x,walker.position.z)
@@ -952,6 +965,7 @@ func _station() -> String:
  if outside:
   if flight.mode==flight.Mode.BERTH and flight.station_rooms.has(flight.berth):
    var room=flight.station_rooms[flight.berth]
+   if room.to_local(walker.global_position).distance_to(room.DEPARTURES)<1.7:return "departures"
    if room.resident!=null and room.resident.visible and room.resident.global_position.distance_to(walker.global_position)<1.9:return "port_crew"
    if room.survey_desk.is_finite() and room.to_local(walker.global_position).distance_to(room.survey_desk)<2.1:return "survey_desk"
    if room.ROUTES.has(flight.berth) and room.to_local(walker.global_position).distance_to(room.ROUTE_DESK)<2.42:return "route_desk"
@@ -1067,8 +1081,8 @@ func _physics_process(delta:float) -> void:
   if walker.seated:walker.steer(stick,flight.throttle)
   if mode_before==flight.Mode.LANDING and flight.mode==flight.Mode.BERTH:
    store.berth=flight.berth;store.systems=flight.avionics.snapshot()
-   if flight.avionics.story_action("land"):notify(flight.avionics.reply)
-   elif not store.save(rows):notify(store.error)
+   var receipt:=receive_arrivals()
+   if not receipt.is_empty():notify(receipt)
  if outside and not riding and walker.position.y<flight.GROUND_Y-1.6:
   walker.position=studio.exit_lift.position+Vector3.UP*0.06;walker.stop_maneuvers()
   notify("Back at the boarding lift.");walker.damage(35)
@@ -1143,9 +1157,10 @@ func _interact() -> void:
   "pilot":
    if editing:_edit(false)
    _reset_helm_input();walker.sit()
-  "survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
+  "departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
-   if station=="survey_desk":computer.open_survey_desk()
+   if station=="departures":computer.open_departures()
+   elif station=="survey_desk":computer.open_survey_desk()
    elif station in ["guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay"]:computer.open_deck_station(station)
    elif station=="cargo":computer.open(1)
    elif station in computer.KITS:computer.open(2,computer.KITS.find(station))

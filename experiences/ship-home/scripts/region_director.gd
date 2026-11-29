@@ -3,6 +3,8 @@ extends RefCounted
 ## One simulation per captain. Stores only IDs, quantities and simulation deadlines.
 const R:=preload("res://scripts/egregore_regions.gd")
 const Deck:=preload("res://scripts/mission_deck.gd")
+const Service:=preload("res://scripts/passenger_service.gd")
+var departures:Dictionary={}
 var guest_parties:Dictionary={}
 # One packed meal per traveller, carried with their party.
 var eaten:Dictionary={}
@@ -279,7 +281,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":2,"eaten":meals,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":2,"eaten":meals,"departures":departures,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -333,16 +335,32 @@ static func upgrade_save(value:Variant) -> Dictionary:
 static func valid_save(v:Variant) -> bool:
  if not v is Dictionary or v.get("schema")!=2 or not whole(v.get("now"),0,2147483647):return false
  if not Survey.new().valid(v.get("survey")):return false
- if typeof(v.get("fraction")) not in [TYPE_INT,TYPE_FLOAT] or not (v.fraction>=0 and v.fraction<1):return false
+ # JSON from existing homes may round the remainder up to one second.
+ # advance() carries that second into the simulation on its next tick.
+ if typeof(v.get("fraction")) not in [TYPE_INT,TYPE_FLOAT] or not (v.fraction>=0 and v.fraction<=1):return false
  if v.get("rescue_story") not in Rescue.STATES or v.get("cat_story") not in Cat.STATES:return false
  var parties:Variant=v.get("guest_parties",{})
  if not parties is Dictionary or parties.size()>Deck.SEATS:return false
+ var departures_log:Variant=v.get("departures",{})
+ if not departures_log is Dictionary or departures_log.size()>R.BERTH_CONTACT.size():return false
+ var current_slot:=floori(float(v.now)/Service.SHIFT)
+ for origin in departures_log:
+  if not origin is String or str(int(origin))!=origin or not Service.station(int(origin)):return false
+  if not whole(departures_log[origin],0,current_slot):return false
  var occupied:=Deck.LARK_CREW if v.rescue_story=="aboard" else 0
  for id in parties:
   var party:Variant=parties[id]
   if not id is String or id.is_empty() or id.length()>64 or id=="lark" or not party is Dictionary:return false
   if not party.get("title") is String or party.title.strip_edges().is_empty() or party.title.length()>80:return false
   if not whole(party.get("seats"),1,Deck.SEATS):return false
+  if party.has("ticket"):
+   var ticket:Variant=party.ticket
+   if not ticket is Dictionary:return false
+   for key in ["origin","dest"]:
+    if not whole(ticket.get(key),0,R.CONTACTS.size()-1) or not Service.station(int(ticket[key])):return false
+   if ticket.origin==ticket.dest or not whole(ticket.get("slot"),0,current_slot):return false
+   if departures_log.get(str(int(ticket.origin)),-1)<ticket.slot or id!="line-%d-%d"%[ticket.origin,ticket.slot]:return false
+   if not whole(ticket.get("due"),int(ticket.slot)*Service.SHIFT,2147483647):return false
   occupied+=int(party.seats)
  if occupied>Deck.SEATS:return false
  var meals:Variant=v.get("eaten",{})
@@ -418,6 +436,7 @@ static func valid_save(v:Variant) -> bool:
 
 func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
+ departures=v.get("departures",{}).duplicate()
  eaten=v.get("eaten",{}).duplicate()
  guest_parties=v.get("guest_parties",{}).duplicate(true)
  survey.restore(v.survey)
