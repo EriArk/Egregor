@@ -211,6 +211,7 @@ func refresh() -> void:
     var sku_name:String=str(row.sku).capitalize()
     if row.kind=="garment":sku_name=garment_name(row.sku)
     var group:String={"garment":"Clothing","material":"Cartridges","pigment":"Colours","blueprint":"Blueprints","ore":"Samples","botanical":"Samples","upgrade":"Equipment","fish":"Fish"}.get(row.kind,"Other")
+    if row.kind=="pigment":sku_name=str(inventory.get("colors",{}).get(row.sku,{}).get("name",sku_name))+" cartridge"
     if row.kind=="material":sku_name+=" cartridge"
     if row.kind=="blueprint":sku_name+=" blueprint"
     add_cargo(sku_name,"Inventory   × %d"%int(row.units),"Available in your profile inventory.",group,row.sku)
@@ -327,6 +328,8 @@ func draw_selection() -> void:
   if workshop.inventory.is_empty():notice.text="Profile inventory is offline."
   if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
    action.show();action.text="Open in Refinery";action.disabled=false
+  elif row.get("group")=="Colours" and ship.can_try_pigment(row.id):
+   action.show();action.text="Try on clothing";action.disabled=workshop.busy
   elif row.get("group")=="Blueprints" and (row.id=="empty" or row.id in ship.fabricator.Garment.STYLES):
    action.show();action.text="Open in Fabricator";action.disabled=not online() or workshop.busy
  if page==2 and row.id not in ship.flight.avionics.installed:
@@ -383,6 +386,7 @@ func activate() -> void:
   ship.flight.avionics.navigate_to(ship.flight.Regions.BERTH_CONTACT[site]);notice.text=ship.flight.avionics.reply
  elif page==1:
   if row.get("group")=="Blueprints":open_plan(row.id)
+  elif row.get("group")=="Colours":ship.try_pigment(row.id)
   else:
    return_to_computer=true;hide();ship.fabricator.open(true)
    var plant:int=ship.fabricator.Garden.PLANTS.find(row.id)

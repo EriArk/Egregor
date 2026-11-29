@@ -157,4 +157,26 @@ func run() -> void:
  press(JOY_BUTTON_A);w.position=ShipInterior.BOOTH+Vector3(-0.65,0.08,-0.65);press(JOY_BUTTON_B)
  receive.call(data);receive.call({"items":garments,"next":null})
  check(home.fitting.active and home.fitting.owned_slots(1).size()==4,"All four collected pieces reach the home wardrobe")
+ home.fitting.finish()
+ client.profile_id="captain"
+ data.dye_block=[];data.colors={"aurora":{"name":"Aurora violet","finish":"iridescent","hex":"#7966c2"}}
+ data.queue.ready={"pigment.aurora":ready_job};data.queue.through={"refinery":player};data.extraction_hours=1
+ w.position=home.studio.REFINERY_POS+Vector3(0.30,0.10,0.89);press(JOY_BUTTON_B)
+ receive.call(data);receive.call({"items":garments,"next":null});press(JOY_BUTTON_LEFT_SHOULDER)
+ check(fab.queue.selected=="pigment.aurora" and not fab.studio_button.visible,"An uncollected pigment is not available for preview")
+ press(JOY_BUTTON_X);receive.call({"player_id":player,"item_id":player})
+ data.queue.ready={};data.queue.through={};data.stock.append({"kind":"pigment","sku":"aurora","units":1})
+ receive.call(data);receive.call({"items":garments,"next":null})
+ check(fab.queue.keys.is_empty() and fab.studio_button.visible and fab.studio_button.text=="Try Aurora violet","Bulk collection retains its selected swatch after the queue empties")
+ press(JOY_BUTTON_A);w.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69);press(JOY_BUTTON_B)
+ receive.call(data);receive.call({"items":garments,"next":null});pc.select_page(1)
+ pc.select(pc.items.find_custom(func(row):return row.id=="aurora"))
+ check(pc.action.visible and pc.action.text=="Try on clothing","Cargo links a pigment to the fitting booth")
+ press(JOY_BUTTON_B);receive.call(data);receive.call({"items":garments,"next":null})
+ check(home.dye.visible and home.dye.colors[home.dye.color_index]=="aurora" and not pc.visible,"Cargo opens the matching preview")
+ var preview_path:=OS.get_environment("SHIP_CARTRIDGE_PREVIEW")
+ if not preview_path.is_empty() and DisplayServer.get_name()!="headless":
+  for frame in 75:await physics_frame
+  await RenderingServer.frame_post_draw
+  check(root.get_texture().get_image().save_png(preview_path)==OK,"Capture the selected cartridge preview")
  print("SHIP COMPUTER: ","PASSED" if failures.is_empty() else failures);quit(0 if failures.is_empty() else 1)

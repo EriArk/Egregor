@@ -386,13 +386,16 @@ func _visit(id:String) -> void:
  _close_quick()
  if not _on_deck():return
  if id=="decorate":_edit(true);return
+ if approach_station(id):_interact()
+
+func approach_station(id:String) -> bool:
  var goal:Vector3
  match id:
   "tank":goal=studio.aquarium.to_global(Vector3(0,0,0.95))
   "cargo":goal=studio.service.cargo.to_global(Vector3(0,0,1.08))
   "pilot":goal=Walker.PILOT_ORIGIN+Vector3.BACK
   "computer","workbench","refinery","wardrobe","trophies","galley":goal=STATION_TARGETS[id]
-  _:return
+  _:return false
  var floor_y:float=Art.LOWER_Y if id=="cargo" else 0.0
  goal.y=floor_y+0.08
  # Start on the aisle-facing side. Check the capsule and actual deck underfoot
@@ -408,8 +411,20 @@ func _visit(id:String) -> void:
     var facing:Vector3=studio.service.targets.cargo if id=="cargo" else (studio.aquarium.global_position if id=="tank" else STATION_TARGETS[id])
     walker.yaw=atan2(at.x-facing.x,at.z-facing.z);walker.pitch=-0.18
     walker.visual.rotation.y=walker.yaw+PI
-    walker.reset_physics_interpolation();_interact();return
- walker.position=original;notify("No clear approach to this station.")
+    walker.reset_physics_interpolation();return true
+ walker.position=original;notify("No clear approach to this station.");return false
+
+func can_try_pigment(color_id:String) -> bool:
+ var stock:Dictionary=avatar_client.inventory
+ return sample_player()!="" and stock.get("colors",{}).has(color_id) and stock.has("dye_block") and (avatar_client.units("pigment",color_id)>0 or color_id in stock.dye_block)
+
+func try_pigment(color_id:String) -> void:
+ if paused or avatar_client.busy or not can_try_pigment(color_id):return
+ if not (computer.visible or fabricator.visible) or not approach_station("wardrobe"):return
+ computer.return_to_computer=false
+ computer.close();fabricator.close()
+ fitting.enter()
+ dye.open(color_id)
 
 func _open_colours() -> void:
  if avatar_client.garments.is_empty():return

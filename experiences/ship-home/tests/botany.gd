@@ -92,5 +92,29 @@ func run() -> void:
   client.inventory.prints["pigment.saffron"].remaining_seconds=0;fab.refresh()
   check(fab.print_button.text=="Collect cartridge" and not fab.print_button.disabled,"Collect when ready")
   press(JOY_BUTTON_B);check(client.last_action=="collect_pigment","Use the existing inventory collection command")
-  press(JOY_BUTTON_A)
+  var garment={"id":"1ce54ade-9327-4204-bbbf-d4fd840be59b","sku":"traveller.top","colors":{}}
+  data.colors={"sea-glass":{"name":"Sea glass","hex":"#479b91","finish":"satin"},"saffron":{"name":"Saffron","hex":"#dfae43","finish":"matte"}}
+  data.dye_block=[];data.palette=[];data.prints={}
+  data.stock=[{"kind":"pigment","sku":"saffron","units":1}]
+  receive.call({"player_id":player,"item_id":job});receive.call(data);receive.call({"items":[garment],"next":null})
+  check(fab.studio_button.visible and fab.studio_button.text=="Try Saffron","Collected cartridge offers its colour")
+  press(JOY_BUTTON_Y)
+  var dye=home.dye
+  check(home.fitting.active and dye.visible and not fab.visible and not root.disable_3d,"Open the physical colour studio in one press")
+  receive.call(data);receive.call({"items":[garment],"next":null})
+  check(dye.colors[dye.color_index]=="saffron" and dye.garment().id==garment.id,"Preview the collected colour and exact garment after refresh")
+  check(client.last_action=="collect_pigment" and client.units("pigment","saffron")==1,"Preview keeps the cartridge in inventory")
+  press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_DPAD_RIGHT)
+  check(dye.colors[dye.color_index]=="saffron","Trying a different channel keeps the selected pigment")
+  press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_B);press(JOY_BUTTON_B)
+  check(client.last_action=="load_dye","Insert the previewed pigment on confirmation")
+  data.dye_block=["saffron"];data.palette=["saffron"];data.stock=[]
+  receive.call({"player_id":player,"item_id":job});receive.call(data);receive.call({"items":[garment],"next":null})
+  press(JOY_BUTTON_B)
+  var order:Dictionary=client.pending_order(player)
+  check(client.last_action=="apply_dye" and order.args.item==garment.id and order.args.color=="saffron","Paint targets the previewed instance and colour")
+  garment.colors[order.args.channel]="saffron";data.dye_block=[]
+  receive.call({"player_id":player,"item_id":garment.id});receive.call(data);receive.call({"items":[garment],"next":null})
+  check(dye.buttons[3].disabled and "saffron" in client.inventory.palette,"Applied channel disables a second spend and remembers the colour")
+  press(JOY_BUTTON_A);check(home.fitting.active and not dye.visible,"Back returns to wardrobe")
  print("SHIP BOTANY: ","PASSED" if failures.is_empty() else failures);quit(0 if failures.is_empty() else 1)

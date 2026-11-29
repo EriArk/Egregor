@@ -29,6 +29,8 @@ var processor:=false
 var station_title:Label
 var ore_index:=0
 var pigment_index:=0
+var studio_button:Button
+var queue_pigment:=""
 var collect_all_button:Button
 var available_plans:Array[int]=[]
 var empty_catalogue:=false
@@ -141,6 +143,7 @@ func _ready() -> void:
  note=label(sheet,"",Rect2(44,616,900,44),20,MUTED)
  print_button=button("Print part",Rect2(1022,617,211,42),print_selected)
  collect_all_button=button("Collect all",Rect2(808,617,200,42),queue.collect_all);collect_all_button.hide()
+ studio_button=button("Colour studio",Rect2(533,617,262,42),try_selected_pigment);studio_button.hide()
  print_button.disabled=true
  print_button.add_theme_stylebox_override("disabled",style(BG,LINE))
  print_button.add_theme_color_override("font_disabled_color",MUTED)
@@ -152,7 +155,7 @@ func fit_screen() -> void:
  sheet.scale=Vector2.ONE*factor;sheet.position=(size-CANVAS*factor)/2
 
 func open(use_processor:=false) -> void:
- print_quote.clear();processor=use_processor
+ print_quote.clear();queue_pigment="";processor=use_processor
  station_title.text="Refinery" if processor else "Fabricator"
  tabs[0].text="Ore" if processor else "Craft"
  tabs[1].text="Plants" if processor else "Cartridges"
@@ -318,7 +321,7 @@ func select_part(index:int) -> void:
 func refresh() -> void:
  if not is_node_ready() or not visible:return
  for i in tabs.size():Style.tab(tabs[i],i,i==page)
- collect_all_button.hide();note.size.x=900
+ studio_button.hide();collect_all_button.hide();note.size.x=900
  if queue.visible!=(page>=2) or empty_catalogue:
   for node in recipe_nodes:node.visible=page<2
  empty_catalogue=false;queue.visible=page>=2
@@ -326,9 +329,9 @@ func refresh() -> void:
   print_button.visible=false
   queue.update_jobs(page==3,processor)
   note.text="Updating inventory…" if workshop.busy else workshop.notice
-  return
+  update_studio_button();return
  if processor:
-  refresh_refinery();show_quote();return
+  refresh_refinery();show_quote();update_studio_button();return
  var connected:bool=is_instance_valid(workshop) and not workshop.inventory.is_empty()
  var browsing_sets:=page==0
  available_plans.clear()
@@ -513,11 +516,29 @@ func refresh_processing(connected:bool, purpose:String) -> void:
   if workshop.busy:note.text="Updating inventory…"
   elif workshop.notice!="":note.text=workshop.notice
 
+func studio_pigment() -> String:
+ if not processor:return ""
+ if page==1:return Garden.COLORS[pigment_index]
+ return queue_pigment if page==3 else ""
+
+func update_studio_button() -> void:
+ var key:=studio_pigment()
+ studio_button.visible=key!="" and ship.can_try_pigment(key)
+ if not studio_button.visible:return
+ studio_button.disabled=workshop.busy
+ studio_button.text="Try "+str(workshop.inventory.colors[key].name)
+ note.size.x=478
+ note.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+
+func try_selected_pigment() -> void:
+ if studio_button.visible and not studio_button.disabled:ship.try_pigment(studio_pigment())
+
 func action_hints() -> Array:
  if page>=2:
   var hints:Array=[["tab_pair","Tabs"],["vertical","Select"]]
   if print_button.visible and not print_button.disabled:hints.append(["interact","Collect item"])
   if collect_all_button.visible and not collect_all_button.disabled:hints.append(["pick_item","Collect all"])
+  if studio_button.visible and not studio_button.disabled:hints.append(["decorate",studio_button.text])
   hints.append(["cancel_ship","Back"]);return hints
  var labels:Array=["Ore","Plant"] if processor else ["Blueprint","Cartridge"]
  var actions:Array=[["vertical",labels[page]],["tab_pair","Tabs"]]
@@ -527,6 +548,7 @@ func action_hints() -> Array:
   actions.append(["horizontal","Part"])
   if not print_button.disabled:actions.append(["interact",print_button.text])
  if processor and not print_button.disabled:actions.append(["interact",print_button.text])
+ if studio_button.visible and not studio_button.disabled:actions.append(["decorate",studio_button.text])
  actions.append(["cancel_ship","Close"])
  return actions
 
@@ -564,6 +586,7 @@ func _input(event:InputEvent) -> void:
  elif event.is_action_pressed("ui_down",true):navigate(Vector2i.DOWN)
  elif event.is_action_pressed("ui_left",true):navigate(Vector2i.LEFT)
  elif event.is_action_pressed("ui_right",true):navigate(Vector2i.RIGHT)
+ elif event.is_action_pressed("decorate") and studio_button.visible:try_selected_pigment()
  elif event.is_action_pressed("pick_item") and collect_all_button.visible:queue.collect_all()
  elif (page>=2 or processor or case_recipe()) and (event.is_action_pressed("ui_accept") or event.is_action_pressed("interact")):print_selected()
  elif page==0 and (event.is_action_pressed("ui_accept") or event.is_action_pressed("interact")):

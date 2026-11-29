@@ -9,6 +9,7 @@ var color_index:=0
 var cursor:=0
 var chosen_id:=""
 var choice_key:=""
+var preferred_color:=""
 var channel_names:Array=[]
 var colors:Array=[]
 var buttons:Array[Button]=[]
@@ -42,7 +43,8 @@ func _ready() -> void:
  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(note)
  hide()
 
-func open() -> void:
+func open(color_id:String="") -> void:
+ preferred_color=color_id
  entry_index=fitting.requested
  entry_id=fitting.selected_id;open_next_page=false;requested_page=""
  scope=Garment.STYLES[entry_index-1] if entry_index>0 and entry_index<=Garment.STYLES.size() else ""
@@ -90,6 +92,7 @@ func garment() -> Dictionary:
  return item if chosen_id.is_empty() or item.id==chosen_id else {}
 
 func pick_swatch(index:int) -> void:
+ preferred_color=""
  color_index=index;cursor=2;workshop.notice="";refresh()
 
 func show_swatches(palette:Dictionary) -> void:
@@ -139,7 +142,7 @@ func refresh() -> void:
  var item:=garment()
  var palette:Dictionary=workshop.inventory.get("colors",{})
  colors=["original"];colors.append_array(palette.keys())
- color_index=clampi(color_index,0,colors.size()-1)
+ color_index=colors.find(preferred_color) if preferred_color in colors else clampi(color_index,0,colors.size()-1)
  channel_names=[]
  var title:="No printed parts"
  if not item.is_empty():
@@ -155,7 +158,8 @@ func refresh() -> void:
   var identity:String=item.sku+"/"+chosen_id+"/"+str(channel_names[channel_index])
   if identity!=choice_key:
    choice_key=identity
-   color_index=maxi(0,colors.find(item.colors.get(channel_names[channel_index],"original")))
+   var swatch:String=preferred_color if preferred_color in colors else item.colors.get(channel_names[channel_index],"original")
+   color_index=maxi(0,colors.find(swatch))
   fitting.select(Garment.STYLES.find(sku[0])+1)
  var key:String=colors[color_index]
  var spec:Dictionary=palette.get(key,{})
@@ -179,6 +183,7 @@ func refresh() -> void:
   note.text+="\n"+("Colour saved in palette" if known else "Inserting a cartridge unlocks this colour")
  if same:note.text+=" · Already applied"
  if not workshop.inventory.is_empty() and not workshop.inventory.has("dye_block"):note.text="Colour changes require an updated workshop service."
+ if item.is_empty() and chosen_id.is_empty():note.text="Print or buy a garment to try this colour."
  if item.is_empty() and not chosen_id.is_empty():
   buttons[0].text="‹  Select another garment  ›"
   note.text="Selected garment unavailable."
@@ -202,7 +207,8 @@ func step(row:int, amount:int) -> void:
   if rows.is_empty():return
   garment_index=posmod(garment_index+amount,rows.size());channel_index=0
  elif row==1 and not channel_names.is_empty():channel_index=posmod(channel_index+amount,channel_names.size())
- elif row==2 and not colors.is_empty():color_index=clampi(color_index+amount,0,colors.size()-1)
+ elif row==2 and not colors.is_empty():
+  pick_swatch(clampi(color_index+amount,0,colors.size()-1));return
  refresh()
 
 func action_hints() -> Array:
