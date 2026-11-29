@@ -300,6 +300,7 @@ func _sync_service_deck() -> void:
  var world=flight.avionics.world
  studio.mission_deck.sync(world.passengers(),world.manifest()!="")
  passengers.sync(world)
+ if outside and flight.station_rooms.has(flight.berth):flight.station_rooms[flight.berth].sync_teams(world,true)
  shelf_choices=facilities.results("specimen-shelf")
  var selected:=shelf_choices.find_custom(func(row):return row.id==store.shelf_id)
  studio.show_specimen(shelf_choices[selected] if selected>=0 else {})
@@ -1060,6 +1061,7 @@ func _physics_process(delta:float) -> void:
    stand_timer=-1;_leave_pilot()
  if outside and flight.station_rooms.has(flight.berth):
   var rooms:Node3D=flight.station_rooms[flight.berth]
+  rooms.sync_teams(flight.avionics.world)
   rooms.staff_round(flight.avionics.world.now+flight.avionics.world.fraction)
   rooms.cycle_lock(delta,rooms.to_local(walker.global_position))
  if walker.seated or flight.mode!=flight.Mode.BERTH:
@@ -1109,8 +1111,13 @@ func _physics_process(delta:float) -> void:
 func _outside(value:bool) -> void:
  kit.stow()
  outside=value;walker.field_controls=value;walker.field_sprinting=false
+ for berth in flight.station_rooms:
+  if berth!=flight.berth and not flight.station_rooms[berth].crew_groups.is_empty():flight.station_rooms[berth].clear_teams()
  if flight.station_rooms.has(flight.berth):
-  flight.station_rooms[flight.berth].crew_on_duty(value)
+  var room=flight.station_rooms[flight.berth]
+  room.crew_on_duty(value)
+  if value:room.sync_teams(flight.avionics.world,true)
+  else:room.clear_teams()
   for light in flight.station_rooms[flight.berth].lamps:light.visible=value
  if hare.home!=null:hare.set_site(flight.berth if value else -1)
  if mine.home!=null:mine.set_site(flight.berth if value else -1)

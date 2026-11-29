@@ -352,6 +352,9 @@ func service_report(world,site:int) -> Dictionary:
  elif not world.Yard.has_space(port.stock,world.MAX_STOCK,recipe):state="Output storage full"
  elif world.Yard.ready(port.stock,recipe):state="Ready for the next shift"
  var lines:=PackedStringArray()
+ var team:Dictionary=world.duty.get(str(site),{})
+ if not team.is_empty():
+  lines.append("%d crew on shift · %d min left · new batches take %d s"%[team.seats,ceili((team.until-world.now)/60.0),maxi(30,recipe.cycle-30)])
  var incoming:Dictionary=world.jobs.get(str(site),{})
  for good:int in recipe.inputs:
   var line:="%s: %d on hand · %d per batch"%[world.GOODS[good].capitalize(),port.stock[good],recipe.inputs[good]]
@@ -437,15 +440,15 @@ func service_action_button(row:Dictionary) -> void:
 func add_passenger_runs(world) -> void:
  var port:=freight_port()
  departure_minute=floori(world.now/60.0)
- var run:Dictionary=world.Service.departure(port,world.now)
+ var run:Dictionary=world.Service.offer(world,port)
  if not run.is_empty():
-  if world.departures.get(str(port),-1)<run.slot:
-   var free:int=world.Deck.SEATS-world.passengers()
-   add_entry("Passengers to "+world.R.CONTACTS[run.dest].name,"%s · %d seats"%[run.title,run.seats],
-    "%d cabin seats available. Allow %d min from boarding to docking."%[free,ceili(run.duration/60.0)],"passenger-board")
-   items.back().advert=run.id;items.back().seats=run.seats
-  else:
-   add_entry("Passenger departures","Booked","The next group posts in %d min."%ceili(((run.slot+1)*world.Service.SHIFT-world.now)/60.0),"passenger-wait")
+  var free:int=world.Deck.SEATS-world.passengers()
+  var detail:="%d cabin seats available. Allow %d min from boarding to docking."%[free,ceili(run.duration/60.0)]
+  if run.get("shift",false):detail+="\nRelief shift: 10 min at "+str(world.port_service(run.dest).title)+"."
+  add_entry("Passengers to "+world.R.CONTACTS[run.dest].name,"%s · %d seats"%[run.title,run.seats],detail,"passenger-board")
+  items.back().advert=run.id;items.back().seats=run.seats
+ elif world.Service.station(port):
+  add_entry("Passenger departures","No group waiting","Timetable refreshes in %d min."%ceili((world.Service.SHIFT-world.now%world.Service.SHIFT)/60.0),"passenger-wait")
  for id:String in world.guest_parties:
   var party:Dictionary=world.guest_parties[id]
   if not party.has("ticket"):continue
@@ -478,6 +481,8 @@ func passenger_action(row:Dictionary) -> void:
 
 func open_departures() -> void:
  open(0)
+ for i in items.size():
+  if items[i].id.begins_with("passenger-run-") and items[i].dest==freight_port():select(i);return
  for i in items.size():
   if items[i].id.begins_with("passenger-"):select(i);return
 

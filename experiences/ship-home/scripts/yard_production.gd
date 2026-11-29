@@ -29,7 +29,7 @@ static func ready(stock:Array,recipe:Dictionary=SHIPYARD) -> bool:
  return true
 
 # A running shift holds its output capacity and has already consumed its inputs.
-static func tick(port:Dictionary,now:int,capacity:int,recipe:Dictionary=SHIPYARD) -> void:
+static func tick(port:Dictionary,now:int,capacity:int,recipe:Dictionary=SHIPYARD,relief:bool=false) -> void:
  var stock:Array=port.stock
  if port.batch_due>0:
   if now<port.batch_due:return
@@ -37,4 +37,4 @@ static func tick(port:Dictionary,now:int,capacity:int,recipe:Dictionary=SHIPYARD
   port.batches+=1;port.batch_due=0
  if not has_space(stock,capacity,recipe) or not ready(stock,recipe):return
  for good:int in recipe.inputs:stock[good]-=int(recipe.inputs[good])
- port.batch_due=now+int(recipe.cycle)
+ port.batch_due=now+maxi(30,int(recipe.cycle)-(30 if relief else 0))

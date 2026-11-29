@@ -7,6 +7,7 @@ const Yard:=preload("res://scripts/yard_production.gd")
 const Board:=preload("res://scripts/contract_board.gd")
 const Service:=preload("res://scripts/passenger_service.gd")
 var departures:Dictionary={}
+var duty:Dictionary={}
 var guest_parties:Dictionary={}
 # One packed meal per traveller, carried with their party.
 var eaten:Dictionary={}
@@ -271,10 +272,15 @@ func report(id:int,message:String) -> void:
  news.append({"at":now,"sector":R.CONTACTS[id].sector,"text":message})
  if news.size()>HISTORY:news.pop_front()
 
+func expire_shifts() -> void:
+ for site:String in duty.keys():
+  if duty[site].until<=now:duty.erase(site)
+
 func advance(dt:float,observer:int) -> void:
  fraction+=maxf(dt,0)
  while fraction>=1.0:
   fraction-=1.0;now+=1
+  if not duty.is_empty():expire_shifts()
   if now%30==0:
    for site:int in PORTS:
     var goods:Array=PORTS[site]
@@ -282,7 +288,7 @@ func advance(dt:float,observer:int) -> void:
     if site==fuel_platform(site) and now%60==0:port.fuel=mini(DEPOT_CAPACITY,int(port.fuel)+Board.CANISTER)
     var recipe:=port_service(site)
     if not recipe.is_empty():
-     Yard.tick(port,now,MAX_STOCK,recipe);continue
+     Yard.tick(port,now,MAX_STOCK,recipe,duty.has(str(site)));continue
     var stock:Array=port.stock
     stock[goods[0]]=mini(MAX_STOCK,int(stock[goods[0]])+2)
     stock[goods[1]]=maxi(0,int(stock[goods[1]])-1)
@@ -453,9 +459,7 @@ func travellers() -> Array[Dictionary]:
  parties.sort()
  for party:String in parties:
   for i in int(guest_parties[party].seats):
-   var id:="%s/%d"%[party,i]
-   var model:String=["Casual_Female","OldClassy_Male","Kimono_Female"][id.sha256_text().substr(0,4).hex_to_int()%3]
-   roster.append({"id":id,"label":"%s · %d"%[guest_parties[party].title,i+1],"model":model})
+   roster.append(Service.member(party,guest_parties[party].title,i))
  return roster
 
 func embark_party(id:String,title:String,seats:int) -> bool:
@@ -473,7 +477,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":8,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":9,"duty":duty,"captain_credits":captain_credits,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -547,7 +551,8 @@ static func valid_site(value:Variant) -> bool:
 
 static func upgrade_save(value:Variant) -> Dictionary:
  if not value is Dictionary:return {}
- if value.get("schema")==8:return value
+ if value.get("schema")==9:return value
+ if value.get("schema")==8:return add_duty_roster(value.duplicate(true))
  if value.get("schema")==7:return add_service_shifts(value.duplicate(true))
  if value.get("schema")==6:return add_pump_prices(value.duplicate(true))
  if value.get("schema")==5:return add_fuel_to_legacy(value.duplicate(true))
@@ -618,11 +623,14 @@ static func add_service_shifts(expanded:Dictionary) -> Dictionary:
   var port:Variant=expanded.ports.get(str(site))
   if not port is Dictionary:return {}
   port.batch_due=0;port.batches=0
- expanded.schema=8
+ return add_duty_roster(expanded)
+
+static func add_duty_roster(expanded:Dictionary) -> Dictionary:
+ expanded.duty={};expanded.schema=9
  return expanded
 
 static func valid_save(v:Variant) -> bool:
- if not v is Dictionary or v.get("schema")!=8 or not whole(v.get("now"),0,2147483647):return false
+ if not v is Dictionary or v.get("schema")!=9 or not whole(v.get("now"),0,2147483647):return false
  var supply:=PORTS.size()*STATION_FLOAT
  if not whole(v.get("captain_credits"),0,supply):return false
  var balances:=int(v.captain_credits)
@@ -652,6 +660,17 @@ static func valid_save(v:Variant) -> bool:
  for origin in departures_log:
   if not origin is String or str(int(origin))!=origin or not Service.station(int(origin)):return false
   if not whole(departures_log[origin],0,current_slot):return false
+ var assigned:Variant=v.get("duty")
+ if not assigned is Dictionary or assigned.size()>PORTS.size():return false
+ var shifts:Dictionary={}
+ for site in assigned:
+  var team:Variant=assigned[site]
+  if not site is String or not team is Dictionary or not valid_site(team.get("origin")):return false
+  if not whole(team.get("slot"),0,current_slot) or not whole(team.get("until"),int(v.now)+1,int(v.now)+Service.SHIFT):return false
+  var run:=Service.departure(int(team.origin),int(team.slot)*Service.SHIFT)
+  if run.is_empty() or site!=str(int(run.dest)) or port_service(run.dest).is_empty() or run.seats!=team.get("seats"):return false
+  if departures_log.get(str(int(team.origin)),-1)<team.slot:return false
+  shifts[site]=true
  var occupied:=Deck.LARK_CREW if v.rescue_story=="aboard" else 0
  for id in parties:
   var party:Variant=parties[id]
@@ -665,6 +684,13 @@ static func valid_save(v:Variant) -> bool:
     if not whole(ticket.get(key),0,R.CONTACTS.size()-1) or not Service.station(int(ticket[key])):return false
    if ticket.origin==ticket.dest or not whole(ticket.get("slot"),0,current_slot):return false
    if departures_log.get(str(int(ticket.origin)),-1)<ticket.slot or id!="line-%d-%d"%[ticket.origin,ticket.slot]:return false
+   if not ticket.get("shift",false) is bool:return false
+   if ticket.get("shift",false):
+    var site:=str(int(ticket.dest))
+    if shifts.has(site) or port_service(int(ticket.dest)).is_empty():return false
+    var run:=Service.departure(int(ticket.origin),int(ticket.slot)*Service.SHIFT)
+    if run.is_empty() or run.dest!=ticket.dest or run.seats!=party.seats:return false
+    shifts[site]=true
    if not whole(ticket.get("due"),int(ticket.slot)*Service.SHIFT,2147483647):return false
   occupied+=int(party.seats)
  if occupied>Deck.SEATS:return false
@@ -781,6 +807,9 @@ func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
  captain_credits=int(v.captain_credits)
  deliveries=v.get("deliveries",[]).duplicate(true)
+ duty=v.duty.duplicate(true)
+ for team:Dictionary in duty.values():
+  for key in ["origin","slot","seats","until"]:team[key]=int(team[key])
  departures=v.get("departures",{}).duplicate()
  eaten=v.get("eaten",{}).duplicate()
  guest_parties=v.get("guest_parties",{}).duplicate(true)

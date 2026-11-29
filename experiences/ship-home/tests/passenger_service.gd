@@ -34,6 +34,9 @@ func run() -> void:
  check(not s.board(w,15,first.id) and not s.board(w,0,s.departure(0,s.SHIFT).id),"Reject remote and expired or future ads")
  home._outside(true)
  var room=f.station_rooms[0];home.walker.global_position=room.to_global(Vector3(0.8,0.1,11.18))
+ var waiting:Node3D=room.crew_groups["waiting"]
+ var worker_id:String=waiting.get_child(0).get_meta("traveller")
+ check(waiting.get_child_count()==first.seats and worker_id==first.id+"/0","Booked identities waiting in the departure hall")
  check(home._station()=="departures","Physical board accessible from station vestibule")
  press(JOY_BUTTON_X)
  check(pc.visible and pc.action.text=="Board and plot course","Controller opens departures")
@@ -43,6 +46,7 @@ func run() -> void:
  home.store.writable=true
  press(JOY_BUTTON_B)
  check(w.passengers()==2 and home.passengers.guests.size()==2 and a.target==15,"Board via controller and plot correct course")
+ check(not room.crew_groups.has("waiting") and home.passengers.guests.has(worker_id),"Same crew moves from concourse to cabin")
  check(not s.board(w,0,first.id),"No duplicate booking")
  check(s.arrive(w,2).is_empty() and w.passengers()==2,"Wrong station retains group")
  press(JOY_BUTTON_A);home._outside(false)
@@ -60,7 +64,7 @@ func run() -> void:
  for i in 110:
   if f.mode==f.Mode.BERTH:break
   home._physics_process(0.1)
- check(f.berth==6 and w.passengers()==2 and home.passengers.guests.size()==2,"Failed landing save retains scheduled group")
+ check(f.berth==6 and w.duty.is_empty() and w.passengers()==2 and home.passengers.guests.size()==2,"Failed landing save retains scheduled group")
  home.store.writable=true
  home.computer.open_deck_station("passenger-run-"+str(first.id))
  press(JOY_BUTTON_B)
@@ -69,6 +73,25 @@ func run() -> void:
  check(s.arrive(w,15).is_empty() and not s.board(w,0,first.id),"Settled ad cannot replay")
  home._load_profile("line");home._pause(false);w=a.world
  check(w.passengers()==0 and w.bulletin(0).contains("on time"),"Receipt and booking survive relaunch")
+ home._outside(true)
+ var lab=f.station_rooms[6];var workers:Node3D=lab.crew_groups["working"]
+ check(workers.get_child_count()==first.seats and workers.get_child(0).get_meta("traveller")==worker_id,"Same team starts work at destination after reload")
+ pc.open_deck_station("port-service")
+ check(pc.description.text.contains("2 crew on shift"),"Operations lists the relief shift")
+ pc.close();home._outside(false)
+ var test_world=a.Director.new()
+ var checkpoint:Dictionary=JSON.parse_string(JSON.stringify(w.snapshot()))
+ check(test_world.valid_save(checkpoint),"Occupied duty roster survives JSON")
+ test_world.restore(checkpoint)
+ var port:Dictionary=test_world.ports["15"]
+ port.batch_due=0;port.stock=[6,6,0]
+ test_world.advance(30-test_world.now%30,0)
+ check(port.batch_due-test_world.now==60 and port.stock==[5,4,0],"Relief shift saves time and still consumes full supplies")
+ test_world.advance(int(test_world.duty["15"].until)-test_world.now,0)
+ check(test_world.duty.is_empty(),"Offscreen relief shift ends on its deadline")
+ var old:Dictionary=w.snapshot();old.schema=8;old.erase("duty")
+ var upgraded:Dictionary=a.Director.upgrade_save(old)
+ check(a.Director.valid_save(upgraded) and upgraded.duty.is_empty(),"Previous saves retain ticket history without invented workers")
  var return_run:Dictionary=s.departure(15,w.now)
  check(s.board(w,15,return_run.id),"Board return group")
  w.advance(w.guest_parties[return_run.id].ticket.due+1-w.now,a.sector)
@@ -82,5 +105,5 @@ func run() -> void:
  check(w.valid_save(JSON.parse_string(JSON.stringify(w.snapshot()))),"Valid serialized timetable")
  home._load_profile("visitor")
  check(a.world.departures.is_empty() and a.world.passengers()==0,"Separate captain's timetable")
- if failures.is_empty():print("PASS: station board, controller booking, cabin capacity, saved residents, autopilot, clearance, arrival rollback and retry, deadlines and separate captains.")
+ if failures.is_empty():print("PASS: hall, controller booking, same cabin and on-duty crew, landing rollback, production shift, expiry and profile reload.")
  quit(0 if failures.is_empty() else 1)

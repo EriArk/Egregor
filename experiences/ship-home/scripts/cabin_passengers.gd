@@ -63,7 +63,7 @@ func sync(current) -> void:
   var seat:Node3D=deck.seats[deck.BOARDING_ORDER[i]]
   if not guests.has(id):
    var node:=Node3D.new();add_child(node)
-   Resident.dress(node,entry.model,Color("6b918f") if i%2==0 else Color("ae785a"),Resident.PASSENGER_HEIGHT)
+   Resident.dress(node,entry.model,entry.get("uniform",Color("6b918f") if i%2==0 else Color("ae785a")),Resident.PASSENGER_HEIGHT)
    var animator:AnimationPlayer=node.find_child("AnimationPlayer",true,false)
    var bubble:=Label3D.new();node.add_child(bubble);bubble.position.y=Resident.PASSENGER_HEIGHT+0.16
    bubble.billboard=BaseMaterial3D.BILLBOARD_ENABLED;bubble.pixel_size=0.0021;bubble.font_size=33;bubble.outline_size=7;bubble.hide()

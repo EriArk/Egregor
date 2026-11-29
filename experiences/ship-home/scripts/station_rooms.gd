@@ -286,6 +286,54 @@ func freight_exchange(flight) -> void:
  art.label(self,"KILN CALDERA  /  ORE RECEIVING",Vector3(0,2.99,26.25),PI,42,FRAME)
  art.label(self,"CORE SCANNER",Vector3(0.68,0.71,24.20),PI,26,Art.PAPER)
 
+# Only the station the captain is visiting instantiates scheduled travellers.
+var crew_groups:Dictionary={}
+var crew_second:=-1
+
+func clear_teams() -> void:
+ for group:Node3D in crew_groups.values():
+  group.hide();group.queue_free()
+ crew_groups.clear();crew_second=-1
+
+func sync_teams(world,force:=false) -> void:
+ if not force and crew_second==world.now:return
+ crew_second=world.now
+ var site:int=R.BERTH_CONTACT[port]
+ var waiting:Dictionary=world.Service.offer(world,site)
+ set_team("waiting",waiting if waiting.get("shift",false) else {})
+ var assigned:Dictionary=world.duty.get(str(site),{})
+ if assigned.is_empty():
+  set_team("working",{})
+ else:
+  var run:Dictionary=world.Service.departure(assigned.origin,assigned.slot*world.Service.SHIFT)
+  run.title=world.port_service(site).title+" crew"
+  set_team("working",run)
+  for actor in crew_groups["working"].get_children():
+   if (world.now+5*actor.get_index())%17==0:
+    var anim:AnimationPlayer=actor.get_meta("animator")
+    if anim.has_animation("PickUp"):
+     anim.play("PickUp",0.18);anim.queue("Idle")
+
+func set_team(role:String,run:Dictionary) -> void:
+ var group:Node3D=crew_groups.get(role)
+ if group!=null:
+  if group.get_meta("run")==run.get("id",""):return
+  group.hide();group.queue_free();crew_groups.erase(role)
+ if run.is_empty():return
+ group=Node3D.new();add_child(group);crew_groups[role]=group;group.set_meta("run",run.id)
+ for i in int(run.seats):
+  var person:=preload("res://scripts/passenger_service.gd").member(run.id,run.title,i)
+  var actor:=Node3D.new();group.add_child(actor);actor.set_meta("traveller",person.id)
+  if role=="waiting":
+   actor.position=Vector3(-0.9+(i%2)*1.12,0,14.45+floori(i/2.0)*1.10)
+   actor.rotation.y=-0.6 if i%2 else 0.55
+  else:
+   actor.position=Vector3(-1.40+(i%3)*1.24,0,23.15-floori(i/3.0)*1.05)
+   actor.rotation.y=0.18 if i%2 else -0.25
+  var cast=preload("res://scripts/port_resident.gd")
+  cast.dress(actor,person.model,person.uniform,cast.PASSENGER_HEIGHT)
+  if role=="working":actor.set_meta("animator",actor.find_child("AnimationPlayer",true,false))
+
 func crew_on_duty(on:bool) -> void:
  if not STAFF.has(port):return
  if resident==null:
