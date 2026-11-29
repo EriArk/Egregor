@@ -400,3 +400,11 @@ At a station, use **Departures** on the airlock wall or open the ship computer. 
 The lounge follows the captain’s passenger manifest. The two Lark survivors board from the capsule and leave at Lantern Biostation. Passengers sit together, talk and take turns visiting the aquarium or the galley on longer flights. Approach a guest and select **Talk**. Each traveller carries a packed meal. Warming it uses their own provisions and the meal stays spent after reloading.
 
 After takeoff, select an island, station or region in the atlas and choose **Fly on autopilot**. Hold the stand button to leave the helm. The ship crosses the plotted corridors in order, uses drive fuel and holds above the destination pad for the captain. The ship computer shows the active destination and phase. Use the flight controls or **Disengage autopilot** to take over. If the route is obstructed the ship stops and calls for the captain.
+
+## Living Egregore — target design (29 November 2026)
+
+The owner-approved direction is a complete, autonomous living-world system, not a reduced quest MVP: one World Director, NPC economy and reputation, an internal NPC/contract currency, Sparks for premium/global player trade, and a strictly controlled, deliberately unfavorable local-currency-to-Sparks exchange. Reuse compatible working logic from The Space Project and other audited donors. Existing implementation is described above; these are design requirements, not a claim that the full system or production payments are available.
+
+- [World simulation, NPC economy, reputation and integration (RU)](../../docs/EGREGORE_WORLD_ECONOMY_RU.md)
+- [Complete contract generator map, families, evidence and scenarios (RU)](../../docs/EGREGORE_CONTRACT_GENERATOR_RU.md)
+- [Global Sparks economy](../../docs/ECONOMY_LIVING_SPEC_RU.md), [#279](https://github.com/EriArk/OctoFox-OS/issues/279), [#278](https://github.com/EriArk/OctoFox-OS/issues/278).

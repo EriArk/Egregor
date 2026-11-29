@@ -25,7 +25,7 @@
 | **Доверие, сейвы, торговый лут** | [живая спецификация доверенных сейвов](TRUSTED_SAVE_TRADE_RU.md), [Save Lineage](SAVE_LINEAGE.md), [#93](https://github.com/EriArk/OctoFox-OS/issues/93) / [#94](https://github.com/EriArk/OctoFox-OS/issues/94) |
 | **Онлайн и мультиплеер** | [Lobby](LOBBY.md), [сеть и транспорт](MULTIPLAYER_EXPERIENCE.md), [Social](SOCIAL.md), [Fluxer](FLUXER_CAPABILITIES_RU.md): приглашения, комнаты, связь, совместная игра |
 | **Crates и SDK** | [Crates](CRATES77_CATALOGUE.md), [SDK](../sdk/README.md), [контракт SDK](PLATFORM_SDK.md): игры, приложения, расширения, виджеты, поставка |
-| **Эгрегор / Ship Home** | **[Живой обзор корабля и Эгрегора](SHIP_HOME_EGREGORE_DISCUSSION_RU.md)**, [исходный Ship Home](../experiences/ship-home/README.md), [связанная экономика](ECONOMY_LIVING_SPEC_RU.md); [космология AbyssWorldGame](https://github.com/EriArk/AbyssWorldGame/blob/main/docs/COSMOLOGY.md): миры, корабли, добыча, производство, исследование |
+| **Эгрегор / Ship Home** | **[Живой обзор корабля и Эгрегора](SHIP_HOME_EGREGORE_DISCUSSION_RU.md)**, [World Director и экономика NPC](EGREGORE_WORLD_ECONOMY_RU.md), [полная карта генератора заказов](EGREGORE_CONTRACT_GENERATOR_RU.md), [исходный Ship Home](../experiences/ship-home/README.md), [связанная экономика](ECONOMY_LIVING_SPEC_RU.md); [космология AbyssWorldGame](https://github.com/EriArk/AbyssWorldGame/blob/main/docs/COSMOLOGY.md): миры, корабли, добыча, производство, исследование |
 | **Bazaar и социальные пространства** | [Bazaar](BAZAAR.md), [серверная торговля](../services/backend/bazaar-trading.md), [живая экономика](ECONOMY_LIVING_SPEC_RU.md): торговые места, товары, игроки, экономика |
 | **Устройства, производительность и выпуск** | [производительность](PERFORMANCE72.md), [устройства](ARMADA_PLATFORM.md), [OTA/готовность](PUBLIC_READINESS.md), [статус функций](FEATURE_READINESS.md) |
 
@@ -69,3 +69,9 @@
 ## 27 ноября 2026 · Домашняя примерочная и магазины
 
 **[РЕШЕНО]** В примерочной на корабле игрок меняет свою одежду. Профиль и примерочная используют общий гардероб. Внешность персонажа редактируется в профиле. Блюпринты приобретаются в корабельном Market, готовые товары — в Базаре. У декоратора можно выбрать сцену. Активация платежей остаётся отдельным решением. [Экономика](ECONOMY_LIVING_SPEC_RU.md) · [Проверки](evidence/ship-wardrobe-20261127/README.md)
+
+## 29 ноября 2026 · Живой мир Эгрегора, квесты, репутация и две валюты
+
+**[РЕШЕНО]** Полноценная система без урезанной первой версии; все семейства и общие контракты закладывать сразу. Эгрегор — автономное общество, а не генератор заданий вокруг игрока. The Space Project — основной донор симуляции, дополнить проверенными совместимыми частями Pioneer/Naev и других проектов. Репутация; внутренняя NPC-валюта для квестов и повседневных операций; Искры — премиальная глобальная валюта для торговли игроков и самых значимых действий. Предусмотрен крайне невыгодный обмен локальной валюты в Искры с серверной защитой. Конкретные ставки, обратный обмен, последствия опоздания и перехвата и прочие политики остаются открытыми. Не считать предложение уже реализованным или включать платежи.
+
+Канон: [World Director и экономика](EGREGORE_WORLD_ECONOMY_RU.md) · [полная карта заказов](EGREGORE_CONTRACT_GENERATOR_RU.md) · [экономика OctoFox](ECONOMY_LIVING_SPEC_RU.md). Связанные задачи [#279](https://github.com/EriArk/OctoFox-OS/issues/279), [#278](https://github.com/EriArk/OctoFox-OS/issues/278).
