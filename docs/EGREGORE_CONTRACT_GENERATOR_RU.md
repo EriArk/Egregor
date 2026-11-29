@@ -253,3 +253,7 @@ Sounding House заказывает покрытие района Raincatch Basi
 - [Naev common bounty](https://github.com/naev/naev/blob/main/dat/scripts/common/bounty.lua) — идентичность цели, условия появления, чужой вклад; проверить license и адаптировать.
 - [Vega Strike dynamic_mission.py](https://github.com/vegastrike/Assets-Production/blob/3a779638a17ef0ccb85ecf72ec2cb0c558ec5bd9/modules/dynamic_mission.py) — реальные участники конфликтов, связность работы и мира; **не копировать GPLv2-only код без проверки совместимости**.
 - [Фактическая атрибуция доноров Ship Home](../experiences/ship-home/licenses/Regional-simulation.md). Примеры выше — проектные варианты для Эгрегора, не заявление о наличии полного аналога у донора.
+
+## Связанная карта населённых мест — 29 ноября 2026
+
+[EGREGORE_SETTLEMENTS_INFRASTRUCTURE_RU.md](EGREGORE_SETTLEMENTS_INFRASTRUCTURE_RU.md) определяет типы учреждений, городов, станций и инфраструктуры, которые порождают потребности для этой карты. Генератор заказов использует фактические функции, запасы, районы, маршруты и организации SettlementPlan/World Director; не дублирует семейства квестов по типу места. Рост инфраструктуры, реальный общественный транспорт и личные NPC используют существующие build, supply, passengers, service и другие общие предикаты. Нельзя заменять полный функциональный узел площадкой с терминалом.
