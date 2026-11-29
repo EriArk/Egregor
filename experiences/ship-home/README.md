@@ -382,8 +382,10 @@ Accept a commission while docked. Fly parallel passes in normal flight with Sens
 
 The world recipe in region_generator.gd gives each island a stable seed, berth key, terrain type, survey objective, instrument and economic role. New cluster recipes append to the catalogue in order. Published slots and seeds are persistent world identifiers. Additional slots inside an existing released layout need a catalogue migration. The current implementation builds terrain during ship loading and activates the visible region’s scene and collision bodies when the captain arrives.
 
-## Lower deck
+## Passenger lounge and lower deck
 
-Take the studio lift down and cross the centre aisle to the dock lift. The passenger cabin has four seats. Its manifest shows the parties aboard, including the two Lark survivors until they disembark at Lantern Biostation. The freight pallet holds the active consignment. The sample shelves and drive-module sockets are on opposite bulkheads. Inspect the seats, pallet or a hangar stand with the interaction button to open the corresponding ship-computer entry.
+[View the upper-deck lounge](../../docs/evidence/2026-11-29-passenger-lounge/upper-deck.webp).
+
+The upper deck has a railway-style window lounge on the starboard side. Two upholstered benches face across a walnut table. Approach the aisle end of the table to inspect the passenger manifest, or sit on a free aisle seat. The manifest shows the parties aboard, including the two Lark survivors until they disembark at Lantern Biostation. Take the studio lift down for freight, drive modules, hangar stands and the dock lift. The freight pallet holds the active consignment. The sample shelves and drive-module sockets are on opposite bulkheads. Inspect the pallet or a hangar stand with the interaction button to open the corresponding ship-computer entry.
 
 The hangar has a secured surface buggy, a compact fighter and one empty fighter cradle. Vehicle deployment and piloting are future work.

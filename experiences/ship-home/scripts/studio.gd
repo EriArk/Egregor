@@ -103,6 +103,7 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  for i in DYE_SLOTS.size():
   var socket:=dye_socket_position(i)
   art.faceplate(booth,socket,Vector2(0.087,0.10),0.018,INK)
+ mission_deck.build_saloon(self,art)
  lower_deck()
 
 func dye_socket_position(index:int) -> Vector3:

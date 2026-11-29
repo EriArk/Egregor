@@ -150,7 +150,7 @@ func deck_manifest(world) -> void:
  for party:Dictionary in world.guest_parties.values():parties.append("%s   ·   %d seats"%[party.title,party.seats])
  var seats:int=world.passengers()
  add_entry("Passenger cabin","%d / %d seats occupied"%[seats,world.Deck.SEATS],
-  "Boarding aisle beside the dock lift." if parties.is_empty() else "\n".join(parties),"guest-seats")
+  "Upper deck, starboard lounge. Four seats in two facing pairs." if parties.is_empty() else "\n".join(parties),"guest-seats")
  var key:String=world.manifest()
  var cargo:="Ready for a freight consignment."
  if key!="":

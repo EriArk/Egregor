@@ -18,17 +18,27 @@ func run() -> void:
  var deck=home.studio.mission_deck
  var offset:=Vector3(0,0,0.42)
  for station:String in ["buggy-bay","fighter-bay","reserve-bay","freight-pallet","guest-seats"]:
-  var target:Vector3=home.studio.service.targets[station]
+  var target:Vector3=deck.manifest_point if station=="guest-seats" else home.studio.service.targets[station]
   var approach:=target+offset
-  if station=="guest-seats":approach=target-offset
+  if station=="guest-seats":approach=deck.saloon.to_global(Vector3(-1.26,0,0))
   if station=="freight-pallet":approach=target+Vector3.RIGHT*0.40
-  home.walker.position=Vector3(approach.x,home.Art.LOWER_Y+0.12,approach.z)
+  home.walker.position=Vector3(approach.x,0.12 if station=="guest-seats" else home.Art.LOWER_Y+0.12,approach.z)
   for frame in 12:await physics_frame
   check(home.walker.is_on_floor() and home._station()==station,"Walkable approach to "+station)
   press(JOY_BUTTON_B)
   var id:String="hangar" if station in deck.BAY_LABELS else station
   check(home.computer.visible and home.computer.items[home.computer.index].id==id,"Open "+station+" from controller")
   press(JOY_BUTTON_A)
+ for i in deck.SEATS:
+  var seat:Node3D=deck.seats[i]
+  var opposite:Node3D=deck.seats[3-i]
+  check(seat.global_position.y==0 and seat.global_basis.z.dot(seat.global_position.direction_to(opposite.global_position))>0.99,"Facing pair on upper deck")
+ home.walker.position=deck.saloon.to_global(Vector3(-1.24,0.08,-0.75))
+ for frame in 12:await physics_frame
+ check(home._station()=="rest","Free bench reachable from aisle")
+ press(JOY_BUTTON_B)
+ check(home.leisure!=null and home.walker.stationary,"Sit at table")
+ home._end_leisure()
  var occupied_key:=""
  for key:String in world.jobs:
   if world.load_freight(key,world.jobs[key].source):occupied_key=key;break
@@ -38,6 +48,10 @@ func run() -> void:
  home.store.save(home.rows);home._load_profile("captain");home._pause(false)
  world=avionics.world
  check(world.passengers()==3 and deck.occupied[2].visible and not deck.occupied[3].visible,"Seat occupancy survives reload")
+ home.walker.position=deck.saloon.to_global(Vector3(-1.24,0.08,-0.75))
+ check(home._rest_place(0.60)==null,"Occupied aisle seat cannot be used")
+ home.walker.position.y=home.Art.LOWER_Y+0.08
+ check(home._station()!="guest-seats","No upper-deck prompt through the floor")
  world.rescue_story="answered";avionics.select(avionics.Rescue.POD)
  check(avionics.blocker("board")=="Two free passenger seats required","Rescue honours other parties")
  check(world.disembark_party("transfer") and not world.disembark_party("transfer"),"Release only matching party")

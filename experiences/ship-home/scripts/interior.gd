@@ -14,10 +14,10 @@ const WALNUT = Color("996344")
 const WEAVE = Color("59493c")
 const BRASS = Color("d0ac72")
 # One shallow oval pressure hull; rooms are clipped by its actual footprint.
-const HULL_RADII = Vector2(5.3,6.2)
+const HULL_RADII = Vector2(6.05,6.2)
 const HULL_CENTER = Vector2(0,0.6)
 const ROOMS = {
- "Cockpit": Rect2(-1.85,-5.6,3.7,3.6), "Studio": Rect2(-5.3,-2.0,10.6,8.8)}
+ "Cockpit": Rect2(-1.85,-5.6,3.7,3.6), "Studio": Rect2(-6.05,-2.0,12.1,8.8)}
 const LIFT = Vector2(-1.6,3.65)
 const SHAFT_RADIUS = 0.84
 const LOWER_Y = -2.65
@@ -632,24 +632,6 @@ func fittings(parent:Node3D) -> void:
   for x in [-0.44,0.44]:
    for z in [-0.27,0.27]:cylinder(hatch_plate,Vector3(x,0.014,z),0.018,0.006,Color("89979a"))
   box(hatch_plate,Vector3(0,0.014,0),Vector3(0.18,0.008,0.025),TRIM)
- # Two-person dinette fitted into the forward starboard shoulder.
- var booth=Node3D.new();booth.position=Vector3(3.35,0,-0.62);booth.rotation.y=-0.50;parent.add_child(booth)
- rest_anchor(booth,"bench",Vector3(-0.35,0.64,0.04),Vector3(-0.6,0,0.93))
- box(booth,Vector3(0,0.26,0),Vector3(1.75,0.52,0.72),TRIM,true)
- box(booth,Vector3(0,0.57,0),Vector3(1.74,0.14,0.73),Color("c77f50"))
- box(booth,Vector3(0,0.88,-0.29),Vector3(1.78,0.65,0.18),ENAMEL)
- for side in [-1,1]:
-  faceplate(booth,Vector3(side*0.425,0.88,-0.188),Vector2(0.80,0.48),0.11,Color("698773"))
-  bezel(booth,Vector3(side*0.425,0.88,-0.18),Vector2(0.80,0.48),0.11,0.018,Color("acb49a"))
- # The portable table serves both this banquette and the facing lounge chair.
- for side in [-1,1]:
-  box(booth,Vector3(side*0.83,0.69,-0.01),Vector3(0.13,0.19,0.59),WOOD)
-  box(booth,Vector3(side*0.83,0.76,-0.01),Vector3(0.14,0.055,0.58),Color("b5734d"))
- # Upholstery seams and a practical reading strip finish the fitted dinette.
- for x in [-0.56,0.56]:
-  tube(booth,[Vector3(x,1.12,-0.33),Vector3(x,1.84,-0.33),Vector3(x,1.91,-0.24)],0.022,TRIM)
- strip_lamp(booth,Vector3(0,1.91,-0.24),1.22)
- fixture_light(booth,Vector3(0.38,1.84,-0.20),Vector3(-0.15,0.66,0.12),Color("ffc489"),1.65,2.6,48)
  # Small galley integrated into the opposite shoulder, with overhead storage.
  var galley=Node3D.new();galley.position=Vector3(-3.65,0,-0.85);galley.rotation.y=0.5;parent.add_child(galley)
  box(galley,Vector3(0,0.42,0),Vector3(1.7,0.84,0.64),Color("74917b"),true)
@@ -723,10 +705,11 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
 func footprint(id: String) -> Vector2:
  return {"armchair":Vector2(1.25,1.25),"low-table":Vector2(1.6,1.0),"plant":Vector2(0.7,0.7),"lamp":Vector2(0.5,0.5),"stool":Vector2(0.65,0.65),"books":Vector2(0.5,0.38),"rug":Vector2(2.8,2.0)}.get(id,Vector2.ONE)
 
-func rest_anchor(parent:Node3D,kind:String,at:Vector3,approach:Vector3) -> void:
+func rest_anchor(parent:Node3D,kind:String,at:Vector3,approach:Vector3) -> Marker3D:
  var seat:=Marker3D.new();parent.add_child(seat);seat.position=at
  seat.set_meta("rest",kind);seat.set_meta("approach",approach-at)
  seat.add_to_group("ship_rest")
+ return seat
 
 static func mount_basis(normal:Vector3,turn:float) -> Basis:
  var top:=Vector3.FORWARD if absf(normal.y)>0.95 else Vector3.UP

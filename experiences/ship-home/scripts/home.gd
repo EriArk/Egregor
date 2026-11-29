@@ -673,9 +673,8 @@ func _process(delta:float) -> void:
  var station = _station()
  var target=STATION_TARGETS.get(station)
  if station=="rest":target=_rest_place().global_position
- if studio.service.targets.has(station):
-  var nearest:String=studio.service.nearest(Vector2(walker.position.x,walker.position.z)) if station=="guest-seats" else station
-  target=studio.service.targets.get(nearest,studio.service.targets[station])
+ if station=="guest-seats":target=studio.mission_deck.manifest_point
+ elif studio.service.targets.has(station):target=studio.service.targets[station]
  elif station=="port_crew":
   target=flight.station_rooms[flight.berth].resident.global_position+Vector3.UP*1.26
  elif station in ["route_desk","survey_desk"]:
@@ -958,10 +957,10 @@ func _station() -> String:
   return ""
  if p.distance_to(Art.LIFT)<0.89 and abs(walker.position.y-studio.lift.position.y)<0.4:return "lift"
  if absf(walker.position.y-Art.LOWER_Y)<0.45:
-  var near:String=studio.service.nearest(p)
-  if near.begins_with("guest-seat-"):return "guest-seats"
-  return near
+  return studio.service.nearest(p)
  if walker.position.y< -0.4 or walker.position.y>0.85:return ""
+ var saloon_pos:Vector3=studio.mission_deck.saloon.to_local(walker.position)
+ if saloon_pos.x>=-1.60 and saloon_pos.x<=-0.48 and absf(saloon_pos.z)<0.43:return "guest-seats"
  if _rest_place(0.60)!=null:return "rest"
  if studio.aquarium.to_local(walker.position).distance_to(Vector3(0,0,0.95))<1.42:return "tank"
  if _near_pilot():return "pilot"
@@ -984,6 +983,7 @@ func _rest_place(distance:float=1.18) -> Node3D:
  var best:Node3D
  for anchor:Node3D in get_tree().get_nodes_in_group("ship_rest"):
   if not cabin.is_ancestor_of(anchor):continue
+  if anchor.has_meta("guest_index") and studio.mission_deck.occupied[int(anchor.get_meta("guest_index"))].visible:continue
   var d:=walker.global_position.distance_to(anchor.to_global(anchor.get_meta("approach")))
   if d<distance:best=anchor;distance=d
  return best
