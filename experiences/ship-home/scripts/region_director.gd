@@ -3,6 +3,7 @@ extends RefCounted
 ## One simulation per captain. Stores only IDs, quantities and simulation deadlines.
 const R:=preload("res://scripts/egregore_regions.gd")
 const Deck:=preload("res://scripts/mission_deck.gd")
+const Board:=preload("res://scripts/contract_board.gd")
 const Service:=preload("res://scripts/passenger_service.gd")
 var departures:Dictionary={}
 var guest_parties:Dictionary={}
@@ -87,7 +88,8 @@ func assign_job(id:int,s:Dictionary) -> void:
  var j:Dictionary=jobs[selected]
  s.plan=Planner.itinerary(s.site,j.source,j.dest,false,distance_between)
  if s.plan.is_empty():return
- j.owner=id;j.phase="claimed";s.job=selected;s.raided=false
+ if not Board.accept(j,id):return
+ s.job=selected;s.raided=false
  next_step(id,s)
 
 func next_step(id:int,s:Dictionary) -> void:
@@ -104,9 +106,10 @@ func finish_service(id:int,s:Dictionary) -> void:
  var j:Dictionary=jobs[s.job]
  var stock:Array=ports[str(s.site)].stock
  if s.plan[0][0]=="collect":
-  stock[j.good]-=LOT;j.phase="aboard"
+  if not Board.pick_up(j,id,s.site,stock,LOT):return
  else:
-  stock[j.good]+=LOT;s.runs+=1
+  if not Board.deliver(j,id,s.site,stock,LOT):return
+  s.runs+=1
   report(id,"%s delivered %s to %s."%[R.CONTACTS[id].name,GOODS[j.good],R.CONTACTS[s.site].name])
   jobs.erase(s.job);s.job=""
  s.plan.pop_front()
@@ -281,33 +284,53 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":2,"eaten":meals,"departures":departures,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":2,"eaten":meals,"departures":departures,"deliveries":deliveries,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
 const CAPTAIN:=-2
-func manifest() -> String:
+func cargo_contract() -> String:
  for key:String in jobs:
   if jobs[key].owner==CAPTAIN:return key
  return ""
 
+func manifest() -> String:
+ var key:=cargo_contract()
+ return key if key!="" and jobs[key].phase=="aboard" else ""
+
+func reserve_freight(key:String,site:int,advert:String) -> bool:
+ if not jobs.has(key) or cargo_contract()!="":return false
+ var job:Dictionary=jobs[key]
+ if site not in [job.dest,job.source] or advert!=Board.freight_id(job):return false
+ return Board.accept(job,CAPTAIN)
+
+func release_freight(key:String,advert:String) -> bool:
+ if not jobs.has(key) or advert!=Board.freight_id(jobs[key]):return false
+ return Board.release(jobs[key],CAPTAIN)
+
 func load_freight(key:String,site:int) -> bool:
- if manifest()!="" or not jobs.has(key):return false
- var j:Dictionary=jobs[key]
- if j.phase!="open" or j.source!=site:return false
+ if not jobs.has(key):return false
+ var job:Dictionary=jobs[key]
+ if job.source!=site:return false
  var stock:Array=ports[str(site)].stock
- if stock[j.good]<LOT:return false
- stock[j.good]-=LOT;j.phase="aboard";j.owner=CAPTAIN
- return true
+ if stock[job.good]<LOT:return false
+ if job.phase=="open" and not reserve_freight(key,site,Board.freight_id(job)):return false
+ return Board.pick_up(job,CAPTAIN,site,stock,LOT)
 
 func unload_freight(key:String,site:int) -> bool:
- if key=="" or manifest()!=key:return false
- var j:Dictionary=jobs[key]
- if j.dest!=site:return false
- ports[key].stock[j.good]+=LOT
- report(site,"Captain delivered %s to %s."%[GOODS[j.good],R.CONTACTS[site].name])
+ if not jobs.has(key) or not ports.has(str(site)):return false
+ var job:Dictionary=jobs[key]
+ if not Board.deliver(job,CAPTAIN,site,ports[str(site)].stock,LOT):return false
+ record_delivery(Board.freight_id(job),"freight",job.source,site,LOT,"Delivered")
+ report(site,"Captain delivered %s to %s."%[GOODS[job.good],R.CONTACTS[site].name])
  jobs.erase(key)
  return true
+
+const LOG_SIZE:=24
+var deliveries:Array=[]
+func record_delivery(id:String,family:String,source:int,dest:int,units:int,outcome:String) -> void:
+ deliveries.append({"id":id,"family":family,"source":source,"dest":dest,"units":units,"outcome":outcome,"at":now})
+ if deliveries.size()>LOG_SIZE:deliveries.pop_front()
 
 static func whole(value:Variant,low:int,high:int) -> bool:
  return (value is int or value is float) and value>=low and value<=high and value==int(value)
@@ -341,6 +364,17 @@ static func valid_save(v:Variant) -> bool:
  if v.get("rescue_story") not in Rescue.STATES or v.get("cat_story") not in Cat.STATES:return false
  var parties:Variant=v.get("guest_parties",{})
  if not parties is Dictionary or parties.size()>Deck.SEATS:return false
+ var log_rows:Variant=v.get("deliveries",[])
+ if not log_rows is Array or log_rows.size()>LOG_SIZE:return false
+ var ids:Dictionary={}
+ for entry in log_rows:
+  if not entry is Dictionary or not entry.get("id") is String or entry.id.length()>64 or entry.id.is_empty() or ids.has(entry.id):return false
+  if not valid_site(entry.get("source")) or not valid_site(entry.get("dest")) or entry.source==entry.dest:return false
+  if not whole(entry.get("at"),0,v.now) or not whole(entry.get("units"),1,maxi(Deck.SEATS,LOT)):return false
+  if entry.get("family")=="freight":
+   if entry.get("outcome")!="Delivered":return false
+  elif entry.get("family")!="passengers" or entry.get("outcome") not in ["on time","late"]:return false
+  ids[entry.id]=true
  var departures_log:Variant=v.get("departures",{})
  if not departures_log is Dictionary or departures_log.size()>R.BERTH_CONTACT.size():return false
  var current_slot:=floori(float(v.now)/Service.SHIFT)
@@ -397,18 +431,22 @@ static func valid_save(v:Variant) -> bool:
    if not FLEET.has(int(t.patient)) or R.CONTACTS[int(t.patient)].sector!=region:return false
   elif t.patient!=-1:return false
  var owners:Dictionary={}
+ var reserved_units:Dictionary={}
  for key in v.jobs:
   var j:Variant=v.jobs[key]
   if not j is Dictionary or not valid_site(j.get("dest")) or key!=str(int(j.dest)) or not valid_site(j.get("source")):return false
   if not whole(j.get("good"),0,GOODS.size()-1) or not whole(j.get("born"),0,v.now) or not whole(j.get("owner"),CAPTAIN,99):return false
   if PORTS[int(j.dest)][1]!=j.good or PORTS[int(j.source)][0]!=j.good or R.CONTACTS[int(j.dest)].sector!=R.CONTACTS[int(j.source)].sector:return false
+  if ids.has(Board.freight_id(j)):return false
+  if j.get("phase")!="aboard":
+   var source:=str(int(j.source))
+   reserved_units[source]=int(reserved_units.get(source,0))+LOT
+   if reserved_units[source]>v.ports[source].stock[int(j.good)]:return false
   if j.get("phase")=="open":
    if j.owner!=-1:return false
   else:
    if j.get("phase") not in ["claimed","aboard"] or owners.has(int(j.owner)):return false
-   if j.owner==CAPTAIN:
-    if j.phase!="aboard":return false
-   elif not FLEET.has(int(j.owner)) or R.CONTACTS[int(j.owner)].sector!=R.CONTACTS[int(j.dest)].sector:return false
+   if j.owner!=CAPTAIN and (not FLEET.has(int(j.owner)) or R.CONTACTS[int(j.owner)].sector!=R.CONTACTS[int(j.dest)].sector):return false
    owners[int(j.owner)]=key
  for id:int in FLEET:
   var s:Variant=v.ships.get(str(id))
@@ -436,6 +474,7 @@ static func valid_save(v:Variant) -> bool:
 
 func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
+ deliveries=v.get("deliveries",[]).duplicate(true)
  departures=v.get("departures",{}).duplicate()
  eaten=v.get("eaten",{}).duplicate()
  guest_parties=v.get("guest_parties",{}).duplicate(true)
@@ -445,6 +484,8 @@ func restore(v:Dictionary) -> void:
  ships=v.ships.duplicate(true);ports=v.ports.duplicate(true)
  jobs=v.jobs.duplicate(true);news=v.news.duplicate(true)
  tenders=v.tenders.duplicate(true);pirate_quiet_until=int(v.quiet_until)
+ for row:Dictionary in deliveries:
+  for key in ["source","dest","units","at"]:row[key]=int(row[key])
  for t:Dictionary in tenders.values():
   for key in ["site","to","start","until","patient"]:t[key]=int(t[key])
  for s:Dictionary in ships.values():

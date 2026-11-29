@@ -48,6 +48,7 @@ static func arrive(world,site:int) -> String:
   if ticket.is_empty() or ticket.dest!=site:continue
   var status:="on time" if world.now<=ticket.due else "late"
   var text:="%s from %s · %d arrived %s."%[party.title,R.CONTACTS[int(ticket.origin)].name,party.seats,status]
+  world.record_delivery(id,"passengers",int(ticket.origin),site,int(party.seats),status)
   world.disembark_party(id)
   world.report(site,text)
   receipts.append(text)

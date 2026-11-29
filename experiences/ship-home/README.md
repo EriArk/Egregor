@@ -408,3 +408,7 @@ The owner-approved direction is a complete, autonomous living-world system, not 
 - [World simulation, NPC economy, reputation and integration (RU)](../../docs/EGREGORE_WORLD_ECONOMY_RU.md)
 - [Complete contract generator map, families, evidence and scenarios (RU)](../../docs/EGREGORE_CONTRACT_GENERATOR_RU.md)
 - [Global Sparks economy](../../docs/ECONOMY_LIVING_SPEC_RU.md), [#279](https://github.com/EriArk/OctoFox-OS/issues/279), [#278](https://github.com/EriArk/OctoFox-OS/issues/278).
+
+### Local freight reservations
+
+Dock at the requesting port and use **Reserve consignment** on its ship-computer freight entry. Track the pickup, or release the reservation before loading. At the origin, **Load freight** transfers the four units to the physical pallet. The captain can also load an open consignment directly there. At the receiving berth, **Unload freight** completes the transfer. The **Delivery log** keeps the last 24 freight and passenger receipts for this captain. Taking freight does not occupy passenger seats.
