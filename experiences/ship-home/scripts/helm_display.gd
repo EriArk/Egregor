@@ -223,6 +223,7 @@ func next_action() -> String:
  if f.mode==f.Mode.DEPARTING:return "Launching"
  if f.mode==f.Mode.LANDING:return operate+"  Cancel landing"
  if a.transit>0:return "In transit · "+a.SECTORS[a.route]
+ if f.autopilot.destination>=0:return "Autopilot · "+f.autopilot.phase+" · "+a.CATALOG[f.autopilot.destination].name
  if a.charge>0:return "Charging %d%%    %s  Cancel"%[roundi(a.charge/3*100),shortcut("jump")]
  if a.reply_time>0 and a.reply.begins_with("Arrived"):return a.reply
  if a.route>=0:
@@ -328,6 +329,7 @@ func raw_rows() -> Array:
   "Ship":return [["Components","6 MODULES","modules"],["Hardpoints","DEPLOYED" if a.deployed else "STOWED","arms"],["Cruise drive","ENGAGED" if a.cruise else "STANDBY","cruise"],["Engine boost","%d%%"%roundi(a.engine),"boost"],["Station service","FUEL / REPAIR","service"],["Fire control",a.GROUP_NAMES[a.group].to_upper(),"fire_control"],["Landing assist","ON" if f.assisted else "MANUAL","assist"],["Drive checklist","NAV / SYS","drive"],[flight_order(),"HELM","operate"]]
   "Drive":
    var entries:Array=[]
+   entries.append(["Disengage autopilot" if f.autopilot.destination>=0 else "Fly on autopilot","PLANNED COURSE","autopilot"])
    for cmd in ["cruise","jump","boost"]:
     var reasons:PackedStringArray=a.drive_blockers(cmd)
     var name:String={"cruise":"Exit cruise" if a.cruise else "Engage cruise","jump":"Cancel charge" if a.charge>0 else "Shift jump","boost":"Boost"}[cmd]
@@ -369,6 +371,9 @@ func activate(power_delta:int=1) -> void:
   "Modules":a.module_switch(action)
   _:
    match action:
+    "autopilot":
+     if f.autopilot.destination>=0:f.autopilot.stop(f,"Manual helm")
+     elif f.autopilot.engage(f,a.arrival_target if a.route>=0 else a.target):open("")
     "operate":operate.emit()
     "drive":open("Drive")
     "jump":a.jump()

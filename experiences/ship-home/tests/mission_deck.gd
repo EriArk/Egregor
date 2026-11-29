@@ -47,7 +47,7 @@ func run() -> void:
  check(not world.embark_party("transfer","Station crew",1) and not world.embark_party("overflow","Overbooked",2),"Forbid duplicated or excess seats")
  home.store.save(home.rows);home._load_profile("captain");home._pause(false)
  world=avionics.world
- check(world.passengers()==3 and deck.occupied[2].visible and not deck.occupied[3].visible,"Seat occupancy survives reload")
+ check(world.passengers()==3 and deck.occupied[3].visible and not deck.occupied[2].visible,"Seat occupancy survives reload")
  home.walker.position=deck.saloon.to_global(Vector3(-1.24,0.08,-0.75))
  check(home._rest_place(0.60)==null,"Occupied aisle seat cannot be used")
  home.walker.position.y=home.Art.LOWER_Y+0.08

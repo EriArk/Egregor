@@ -15,6 +15,7 @@ var art=Art.new()
 var flight=preload("res://scripts/egregore_flight.gd").new()
 var suit_hud=preload("res://scripts/suit_hud.gd").new()
 var studio=Studio.new()
+var passengers=preload("res://scripts/cabin_passengers.gd").new()
 var dye=preload("res://scripts/dye_console.gd").new()
 var parts=preload("res://scripts/look_parts.gd").new()
 var cards=preload("res://scripts/look_cards.gd").new()
@@ -116,6 +117,7 @@ func _ready() -> void:
  cabin.add_child(studio);await studio.build_fixed(art,staged_start)
  await art.batch_static(cabin,staged_start)
  if staged_start:await get_tree().process_frame
+ cabin.add_child(passengers);passengers.setup(self)
  studio.build_moving(self);art.moving_controls()
  if staged_start:await get_tree().process_frame
  exterior.local_ship=true;add_child(exterior)
@@ -142,6 +144,8 @@ func _ready() -> void:
  facilities.register("orchard-survey","observation","field-atlas",func():return store.observations.values())
  facilities.register("botany","plant","specimen-shelf",store.shelf_samples.bind("botany"))
  facilities.register("geology","mineral","specimen-shelf",store.shelf_samples.bind("geology"))
+ flight.autopilot.finished.connect(func(report:String):
+  if not walker.seated:notify(report))
  store.saved.connect(_sync_service_deck)
  _load_profile("");_ui()
  avatar_client=AvatarClient.new();avatar_client.app_id="art.abysstail.octofox.ship-home"
@@ -295,6 +299,7 @@ func _sync_service_deck() -> void:
  studio.service.sync(store,flight.avionics.installed)
  var world=flight.avionics.world
  studio.mission_deck.sync(world.passengers(),world.manifest()!="")
+ passengers.sync(world)
  shelf_choices=facilities.results("specimen-shelf")
  var selected:=shelf_choices.find_custom(func(row):return row.id==store.shelf_id)
  studio.show_specimen(shelf_choices[selected] if selected>=0 else {})
@@ -509,7 +514,7 @@ func _close_fabricator() -> void:
 func _reset_helm_input() -> void:
  modifier=false;stand_timer=-1;trigger_thrust=false;stabilizing=false
  wait_neutral=not Input.get_vector("pilot_left","pilot_right","pilot_down","pilot_up",0.18).is_zero_approx() or not Input.get_vector("look_left","look_right","look_down","look_up",0.18).is_zero_approx() or Input.is_action_pressed("pilot_thrust") or Input.is_action_pressed("pilot_fire")
- flight.throttle=0
+ if flight.autopilot.destination<0:flight.throttle=0
 
 func _pilot_interact() -> void:
  if flight.mode==flight.Mode.BERTH:
@@ -673,7 +678,10 @@ func _process(delta:float) -> void:
  var station = _station()
  var target=STATION_TARGETS.get(station)
  if station=="rest":target=_rest_place().global_position
- if station=="guest-seats":target=studio.mission_deck.manifest_point
+ if station=="passenger":
+  var id:String=passengers.nearby(walker.position)
+  if id!="":target=passengers.guests[id].node.position+Vector3.UP
+ elif station=="guest-seats":target=studio.mission_deck.manifest_point
  elif studio.service.targets.has(station):target=studio.service.targets[station]
  elif station=="port_crew":
   target=flight.station_rooms[flight.berth].resident.global_position+Vector3.UP*1.26
@@ -696,6 +704,7 @@ func _process(delta:float) -> void:
  if exploring and target!=null:
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
   if station=="rest" and _rest_place().get_meta("rest")=="bed":caption="Lie down"
+  if station=="passenger":caption="Talk to "+str(passengers.guests[passengers.nearby(walker.position)].label)
   if station=="trophies" and not trophies.shown.is_empty():caption=str(trophies.shown.title)+" · Next trophy"
   elif station=="cabin":caption=shelf_action
   elif station=="port_crew":
@@ -759,6 +768,7 @@ func notify(text:String) -> void:
  else:message=text;message_time=6
 
 func _draw_furniture() -> void:
+ passengers.rebuild_grid=true
  _end_leisure()
  for node in furnishings.get_children():furnishings.remove_child(node);node.queue_free()
  for i in rows.size():
@@ -923,7 +933,8 @@ func _leave_pilot() -> bool:
   if walker.can_stand(at):
    walker.stand(at);instruments.clear()
    _reset_helm_input()
-   flight.throttle=0;flight.avionics.cruise=false;flight.avionics.boost=0
+   if flight.autopilot.destination<0:
+    flight.throttle=0;flight.avionics.cruise=false;flight.avionics.boost=0
    return true
  notify("There is no clear space to stand up.");return false
 
@@ -933,7 +944,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func _station() -> String:
  var p=Vector2(walker.position.x,walker.position.z)
@@ -961,6 +972,7 @@ func _station() -> String:
  if walker.position.y< -0.4 or walker.position.y>0.85:return ""
  var saloon_pos:Vector3=studio.mission_deck.saloon.to_local(walker.position)
  if saloon_pos.x>=-1.60 and saloon_pos.x<=-0.48 and absf(saloon_pos.z)<0.43:return "guest-seats"
+ if passengers.nearby(walker.position)!="":return "passenger"
  if _rest_place(0.60)!=null:return "rest"
  if studio.aquarium.to_local(walker.position).distance_to(Vector3(0,0,0.95))<1.42:return "tank"
  if _near_pilot():return "pilot"
@@ -1013,6 +1025,7 @@ func _fly_manual(delta:float) -> Vector2:
   flight.throttle=0;trigger_thrust=false
  if fire>0.35 and flight.avionics.pulse_time<=0 and flight.avionics.missile_time<=0:flight.avionics.fire()
  if not axes.is_zero_approx() or roll!=0 or not translate.is_zero_approx() or thrust>0 or trim!=0:stabilizing=false
+ if flight.autopilot.destination>=0 and (thrust>0 or fire>0.35):flight.autopilot.stop(flight,"Manual helm")
  if stabilizing:flight.level_ship(delta)
  var brake:=Input.is_action_pressed("pilot_brake") or Input.is_physical_key_pressed(KEY_TAB) or stabilizing
  flight.tick(delta,axes,roll,trim,translate.limit_length(),brake)
@@ -1020,6 +1033,7 @@ func _fly_manual(delta:float) -> Vector2:
 
 func _physics_process(delta:float) -> void:
  if paused:return
+ passengers.tick(delta,flight.mode==flight.Mode.FLYING)
  hare.tick(delta);kit.tick(delta)
  if editing and not picture_picker.visible:_aim(delta)
  if stand_timer>=0 and walker.seated:
@@ -1034,9 +1048,10 @@ func _physics_process(delta:float) -> void:
   var mode_before=flight.mode
   var stick:=Vector2.ZERO
   if not walker.seated:
-   flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,true)
+   flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,flight.autopilot.destination<0)
   elif instruments.y_down or instruments.page!="":
-   stick=Vector2.ZERO;flight.throttle=0
+   stick=Vector2.ZERO
+   if flight.autopilot.destination<0:flight.throttle=0
    flight.tick(delta,stick,0,0,Vector2.ZERO,false)
   elif flight.mode==flight.Mode.FLYING:stick=_fly_manual(delta)
   else:flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,false)
@@ -1104,6 +1119,9 @@ func _interact() -> void:
  var station:=_station()
  if outside and station!="" and not station.begins_with("hare_") and station!="fish":kit.stow()
  match station:
+  "passenger":
+   var id:String=passengers.nearby(walker.position)
+   if id!="":passengers.chat(passengers.guests[id])
   "rest":
    leisure=_rest_place()
    if leisure:walker.rest_at(leisure)

@@ -8,6 +8,7 @@ const ISLAND_CENTER:=Regions.ISLAND_OFFSET
 const Regions:=preload("res://scripts/egregore_regions.gd")
 var BERTHS:Array[Vector3]=[]
 var NAMES:Array[String]=[]
+var autopilot:=preload("res://scripts/passage_pilot.gd").new()
 var mode:=Mode.BERTH
 var berth:=0
 var destination:=1
@@ -307,6 +308,7 @@ func hits_island(pos:Vector3) -> bool:
  return false
 
 func reset(site:int) -> void:
+ autopilot.stop(self,"")
  avionics.world.survey.reset_pass()
  berth=clampi(site,0,BERTHS.size()-1);destination=1-berth if berth<2 else berth
  avionics.docked(berth)
@@ -341,6 +343,8 @@ func clearance() -> String:
  return ""
 
 func interact() -> void:
+ if autopilot.destination>=0:
+  autopilot.stop(self,"Manual helm");return
  if mode==Mode.BERTH:
   mode=Mode.DEPARTING;lab.staff_visible(false)
  elif mode==Mode.LANDING:
@@ -383,10 +387,14 @@ func level_ship(dt:float) -> void:
  attitude=attitude.slerp(Basis.looking_at(bearing.normalized()),1-exp(-3.0*dt)).orthonormalized()
 
 func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool) -> void:
+ if autopilot.destination>=0 and (brake or not axes.is_zero_approx() or absf(roll)+absf(power)>0.01 or not strafe.is_zero_approx()):
+  autopilot.stop(self,"Manual helm")
  avionics.advance(dt)
  if mode==Mode.BERTH:return
  if avionics.transit>0 or avionics.charge>0:
   sync_view();return
+ if autopilot.destination>=0 and mode==Mode.FLYING:
+  autopilot.steer(self,dt);sync_view();return
  if mode!=Mode.FLYING:
   transition=minf(1,transition+dt/(landing_duration if mode==Mode.LANDING else 1.5))
   var goal:Vector3=BERTHS[destination] if mode==Mode.LANDING else from.origin+Vector3.UP*6

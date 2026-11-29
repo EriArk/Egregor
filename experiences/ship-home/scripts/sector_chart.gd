@@ -242,17 +242,26 @@ func reviewing_course() -> bool:
 func controls() -> Array[String]:
  var a=helm.a
  if is_detail():
-  if region!=a.sector:return ["Plot route"]
-  return ["Set course" if a.CATALOG[focus].has("site") else "Track contact"]
+  var actions:Array[String]=["Plot route" if region!=a.sector else ("Set course" if a.CATALOG[focus].has("site") else "Track contact")]
+  if helm.f.mode==helm.f.Mode.FLYING and a.CATALOG[focus].has("site"):
+   actions.append("Disengage autopilot" if helm.f.autopilot.destination>=0 else "Fly on autopilot")
+  return actions
  var options:Array[String]=["Explore cluster"]
  if reviewing_course():options.append("Clear course")
  elif region!=a.sector:options.append("Plot route")
  if reviewing_course():options.append("Cancel charge" if a.charge>0 else "Charge drive")
+ if helm.f.mode==helm.f.Mode.FLYING and (region!=a.sector or reviewing_course() or helm.f.autopilot.destination>=0):
+  options.append("Disengage autopilot" if helm.f.autopilot.destination>=0 else "Fly on autopilot")
  return options
 
 func act(index:int) -> void:
  var a=helm.a
- if is_detail():helm.commit_waypoint();return
+ if is_detail():
+  if index==0:helm.commit_waypoint()
+  elif index==1 and controls().size()>1:
+   if helm.f.autopilot.destination>=0:helm.f.autopilot.stop(helm.f,"Manual helm")
+   elif helm.f.autopilot.engage(helm.f,focus):helm.open("")
+  return
  var options:=controls()
  if index<0 or index>=options.size():return
  match options[index]:
@@ -260,9 +269,13 @@ func act(index:int) -> void:
   "Clear course":a.clear_course()
   "Charge drive","Cancel charge":a.jump()
   "Plot route":a.plot(R.GATE_CONTACT[region])
+  "Disengage autopilot":helm.f.autopilot.stop(helm.f,"Manual helm")
+  "Fly on autopilot":
+   var goal:int=a.arrival_target if reviewing_course() else R.GATE_CONTACT[region]
+   if helm.f.autopilot.engage(helm.f,goal):helm.open("");return
  helm.cursor=clampi(helm.cursor,0,controls().size()-1)
 
-func row(i:int) -> Rect2:return Rect2(870,383+i*54,236,45)
+func row(i:int) -> Rect2:return Rect2(870,383+i*50,236,45)
 
 func _draw() -> void:
  if not visible or helm==null:return

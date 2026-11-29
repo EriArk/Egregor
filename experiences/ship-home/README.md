@@ -389,3 +389,10 @@ The world recipe in region_generator.gd gives each island a stable seed, berth k
 The upper deck has a railway-style window lounge on the starboard side. Two upholstered benches face across a walnut table. Approach the aisle end of the table to inspect the passenger manifest, or sit on a free aisle seat. The manifest shows the parties aboard, including the two Lark survivors until they disembark at Lantern Biostation. Take the studio lift down for freight, drive modules, hangar stands and the dock lift. The freight pallet holds the active consignment. The sample shelves and drive-module sockets are on opposite bulkheads. Inspect the pallet or a hangar stand with the interaction button to open the corresponding ship-computer entry.
 
 The hangar has a secured surface buggy, a compact fighter and one empty fighter cradle. Vehicle deployment and piloting are future work.
+
+
+### Passengers under way
+
+The lounge follows the captain’s passenger manifest. The two Lark survivors board from the capsule and leave at Lantern Biostation. Passengers sit together, talk and take turns visiting the aquarium or the galley on longer flights. Approach a guest and select **Talk**. Each traveller carries a packed meal. Warming it uses their own provisions and the meal stays spent after reloading.
+
+After takeoff, select an island, station or region in the atlas and choose **Fly on autopilot**. Hold the stand button to leave the helm. The ship crosses the plotted corridors in order, uses drive fuel and holds above the destination pad for the captain. The ship computer shows the active destination and phase. Use the flight controls or **Disengage autopilot** to take over. If the route is obstructed the ship stops and calls for the captain.

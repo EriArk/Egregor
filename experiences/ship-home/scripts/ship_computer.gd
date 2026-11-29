@@ -238,6 +238,9 @@ func refresh() -> void:
     var route:String=a.CATALOG[job.source].name+" → "+a.CATALOG[job.dest].name
     add_entry(("Cargo aboard · " if manifest!="" else "Freight · ")+cargo,route,
      "Deliver %d units of %s to %s."%[world.LOT,cargo,a.CATALOG[job.dest].name],"freight-"+key)
+   if ship.flight.autopilot.destination>=0:
+    add_entry("Autopilot",a.CATALOG[ship.flight.autopilot.destination].name,
+     ship.flight.autopilot.phase+" · The helm will hold above the arrival pad.","passage-status")
    deck_manifest(world)
   JOURNAL:
    populate_atlas()

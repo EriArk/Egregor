@@ -3,6 +3,7 @@ extends RefCounted
 ## Lower pressure deck. Fixtures use metres relative to each deck.
 const Art = preload("res://scripts/interior.gd")
 const SEATS := 4
+const BOARDING_ORDER := [0,3,1,2]
 const LARK_CREW := 2
 const BAY_LABELS := {"buggy-bay":"Surface buggy", "fighter-bay":"Fighter cradle", "reserve-bay":"Spare fighter cradle"}
 var art:ShipInterior
@@ -159,5 +160,5 @@ func build_moving() -> void:
  art.batch_static(cases)
 
 func sync(people:int,loaded:bool) -> void:
- for i in occupied.size():occupied[i].visible=i<people
+ for i in occupied.size():occupied[i].visible=BOARDING_ORDER.find(i)<people
  cases.visible=loaded

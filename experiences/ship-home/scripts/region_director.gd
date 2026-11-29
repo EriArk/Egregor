@@ -4,6 +4,8 @@ extends RefCounted
 const R:=preload("res://scripts/egregore_regions.gd")
 const Deck:=preload("res://scripts/mission_deck.gd")
 var guest_parties:Dictionary={}
+# One packed meal per traveller, carried with their party.
+var eaten:Dictionary={}
 const Rescue:=preload("res://scripts/derelict_rescue.gd")
 const Cat:=preload("res://scripts/black_cat.gd")
 var rescue_story:="silent"
@@ -248,6 +250,20 @@ func passengers() -> int:
  for party:Dictionary in guest_parties.values():count+=int(party.seats)
  return count
 
+func travellers() -> Array[Dictionary]:
+ var roster:Array[Dictionary]=[]
+ if rescue_story=="aboard":
+  roster.append({"id":"lark/0","label":"Lark engineer","model":"Casual_Female"})
+  roster.append({"id":"lark/1","label":"Lark crewmate","model":"OldClassy_Male"})
+ var parties:=guest_parties.keys()
+ parties.sort()
+ for party:String in parties:
+  for i in int(guest_parties[party].seats):
+   var id:="%s/%d"%[party,i]
+   var model:String=["Casual_Female","OldClassy_Male","Kimono_Female"][id.sha256_text().substr(0,4).hex_to_int()%3]
+   roster.append({"id":id,"label":"%s · %d"%[guest_parties[party].title,i+1],"model":model})
+ return roster
+
 func embark_party(id:String,title:String,seats:int) -> bool:
  if id.is_empty() or id.length()>64 or id=="lark" or guest_parties.has(id):return false
  if title.strip_edges().is_empty() or title.length()>80 or seats<1 or seats>Deck.SEATS-passengers():return false
@@ -255,10 +271,15 @@ func embark_party(id:String,title:String,seats:int) -> bool:
  return true
 
 func disembark_party(id:String) -> bool:
+ if not guest_parties.has(id):return false
+ for i in int(guest_parties[id].seats):eaten.erase("%s/%d"%[id,i])
  return guest_parties.erase(id)
 
 func snapshot() -> Dictionary:
- return {"schema":2,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ var meals:Dictionary={}
+ for person in travellers():
+  if eaten.has(person.id):meals[person.id]=true
+ return {"schema":2,"eaten":meals,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -324,6 +345,14 @@ static func valid_save(v:Variant) -> bool:
   if not whole(party.get("seats"),1,Deck.SEATS):return false
   occupied+=int(party.seats)
  if occupied>Deck.SEATS:return false
+ var meals:Variant=v.get("eaten",{})
+ if not meals is Dictionary or meals.size()>occupied:return false
+ for id in meals:
+  if not id is String or not meals[id] is bool or not meals[id] or "/" not in id:return false
+  var group:String=id.left(id.rfind("/"))
+  var places:int=Deck.LARK_CREW if group=="lark" and v.rescue_story=="aboard" else int(parties.get(group,{}).get("seats",0))
+  var suffix:String=id.get_file()
+  if not suffix.is_valid_int() or int(suffix)<0 or int(suffix)>=places or str(int(suffix))!=suffix:return false
  for key in ["ships","jobs","ports","tenders"]:
   if not v.get(key) is Dictionary:return false
  if v.ships.size()!=FLEET.size() or v.ports.size()!=PORTS.size() or v.jobs.size()>PORTS.size():return false
@@ -389,6 +418,7 @@ static func valid_save(v:Variant) -> bool:
 
 func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
+ eaten=v.get("eaten",{}).duplicate()
  guest_parties=v.get("guest_parties",{}).duplicate(true)
  survey.restore(v.survey)
  cat_story=v.cat_story;rescue_story=v.rescue_story
