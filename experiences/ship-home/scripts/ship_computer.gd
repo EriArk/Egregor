@@ -8,6 +8,8 @@ var atlas_groups:Array[String]=[]
 var last_opened_scan:=""
 const JOURNAL:=4
 const WAREHOUSE:=5
+const PORT_MAP:=6
+var port_chart:=preload("res://scripts/port_chart.gd").new()
 var warehouse_walk_in:=false
 var warehouse_second:=-1
 const TABS=["Ship","Cargo","Upgrades","Market"]
@@ -107,6 +109,7 @@ func _ready() -> void:
  place(detail,Rect2(580,203,625,365));detail.add_theme_constant_override("separation",8)
  for label in [title,figures,description]:
   label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.add_child(label)
+ port_chart.custom_minimum_size=Vector2(605,235);port_chart.mouse_filter=Control.MOUSE_FILTER_IGNORE;detail.add_child(port_chart);port_chart.hide()
  detail.add_child(previews)
  var optic:=ShaderMaterial.new();optic.shader=preload("res://shaders/reference_slide.gdshader")
  reference_slide.material=optic;reference_slide.custom_minimum_size=Vector2(144,144)
@@ -180,6 +183,7 @@ func leave_page() -> void:
  if page==WAREHOUSE:
   if warehouse_walk_in:close()
   else:open_deck_station("warehouse")
+ elif page==JOURNAL and portable and ship.lantern_port():open(PORT_MAP,0)
  elif page==JOURNAL and not portable:select_page(0)
  else:close()
 
@@ -218,10 +222,11 @@ func refresh() -> void:
  account.text=("%d Sparks"%inventory.sparks) if online() and inventory.has("sparks") else "Balance unavailable"
  var journal:=page==JOURNAL
  var warehouse:=page==WAREHOUSE
- nameplate.text="Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
+ var map:=page==PORT_MAP
+ nameplate.text="Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
  close_button.text="Back" if journal or (warehouse and not warehouse_walk_in) else "Close"
- account.visible=not journal and not warehouse;atlas_header.visible=journal or warehouse
- for tab in tabs:tab.visible=not journal and not warehouse
+ account.visible=not journal and not warehouse and not map;atlas_header.visible=journal or warehouse or map
+ for tab in tabs:tab.visible=not journal and not warehouse and not map
  var entry_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")+ship.store.field_scans.size()
  for species in ship.store.observations:
   if ship.store.field_scans.has(species):entry_count-=1
@@ -255,6 +260,14 @@ func refresh() -> void:
     add_entry("Autopilot",a.CATALOG[ship.flight.autopilot.destination].name,
      ship.flight.autopilot.phase+" · The helm will hold above the arrival pad.","passage-status")
    deck_manifest(world)
+  PORT_MAP:
+   if not ship.lantern_port():close();return
+   var district=ship.flight.station_rooms[0].concourse
+   latest_label.text=a.CATALOG[0].name;atlas_count.text="Berth 01"
+   for stop:String in district.STOPS:
+    var info:String={"berth":"Return aboard using the lift.","departures":"Check the timetable and board passengers.","port_service":"Check production and reserve a supply run.","loading_bay":"Collect, dispatch or receive a shipment.","mess":"Prepare a meal with ingredients from your inventory."}[stop]
+    add_entry(district.STOPS[stop][1],"",info,stop)
+   add_entry("Field atlas","","Research notes and regional surveys.","journal")
   WAREHOUSE:
    var site:=freight_port()
    if site<0:open_deck_station("freight-pallet");return
@@ -732,6 +745,7 @@ func draw_selection() -> void:
  reveal_selection.call_deferred()
  var row:Dictionary=items[index];title.text=row.name;figures.text=row.measure;description.text=row.body
  for child in previews.get_children():previews.remove_child(child);child.queue_free()
+ port_chart.visible=page==PORT_MAP
  var overview:bool=row.id=="flight-status" and page==0
  ship_art.visible=overview or page==2;gauges.visible=overview;description.visible=not overview
  previews.visible=page in [1,3] or (page==JOURNAL and row.id.begins_with("scan-") and row.id.trim_prefix("scan-") in Plate.SAMPLE_KEYS)
@@ -743,6 +757,18 @@ func draw_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if page==PORT_MAP:
+  reference_slide.hide();slide_caption.hide()
+  var room=ship.flight.station_rooms[0]
+  var at:Vector3=room.to_local(ship.walker.global_position)
+  port_chart.focus_stop(room.concourse,Vector2(at.x,at.z),row.id)
+  if row.id!="journal":
+   var path:PackedVector2Array=room.concourse.route(Vector2(at.x,at.z),row.id)
+   var length:=0.0
+   for i in range(1,path.size()):length+=path[i-1].distance_to(path[i])
+   figures.text="%d m on foot"%ceili(length)
+  action.text="Open field atlas" if row.id=="journal" else ("Clear walking route" if room.concourse.destination==row.id else "Guide me there")
+  action.disabled=false;action.show();return
  if overview:
   var a=ship.flight.avionics
   var values:=[roundi(a.hull),roundi(a.shield),floori(a.fuel)]
@@ -926,6 +952,10 @@ func freight_action(row:Dictionary) -> void:
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
+ if page==PORT_MAP:
+  if row.id=="journal":open(JOURNAL,0);return
+  var district=ship.flight.station_rooms[0].concourse
+  district.track("" if district.destination==row.id else row.id);close();return
  if row.id=="flight-status" and page==0:
   ship.flight.avionics.service();refresh();notice.text=ship.flight.avionics.reply
  elif row.id.begins_with("sounding-"):survey_order(int(row.id.trim_prefix("sounding-")))
@@ -996,7 +1026,7 @@ func open_plan(plan:String) -> void:
 
 func action_hints() -> Array:
  var hints:Array=[]
- if page not in [JOURNAL,WAREHOUSE]:hints.append(["tab_pair","Pages"])
+ if page not in [JOURNAL,WAREHOUSE,PORT_MAP]:hints.append(["tab_pair","Pages"])
  if items.size()>1:hints.append(["vertical","Select"])
  if page in [1,3,JOURNAL] and not filter_button.disabled:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
@@ -1009,8 +1039,8 @@ func _input(event:InputEvent) -> void:
   if not confirmation.is_empty():confirmation.clear();draw_selection()
   else:leave_page()
  elif page==WAREHOUSE and event.is_action_pressed("previous_item"):call_hauler()
- elif page not in [JOURNAL,WAREHOUSE] and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
- elif page not in [JOURNAL,WAREHOUSE] and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
+ elif page not in [JOURNAL,WAREHOUSE,PORT_MAP] and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
+ elif page not in [JOURNAL,WAREHOUSE,PORT_MAP] and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
  elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
   var t:=int(event.axis==JOY_AXIS_TRIGGER_RIGHT)
   if event.axis_value>0.6 and not trigger_down[t]:trigger_down[t]=true;cycle_category(1 if t else -1)

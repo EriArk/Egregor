@@ -391,12 +391,17 @@ func _ui() -> void:
 func _on_deck() -> bool:
  return cabin_ready and walker.walking and not (paused or outside or editing or riding or walker.stationary or walker.seated or fitting.active or computer.visible or fabricator.visible or survey.visible or mine.active or garden.active or fishing.phase!=fishing.Phase.AWAY)
 
+func lantern_port() -> bool:
+ return outside and flight.mode==flight.Mode.BERTH and flight.berth==0 and flight.station_rooms.has(0)
+
 func _open_walk_menu() -> void:
  if not outside:
   _open_quick();return
  if not kit.available():return
  kit.cancel_use();walker.walking=false;walker.velocity=Vector3.ZERO;walker.attend(null)
- computer.portable=true;computer.open(computer.JOURNAL)
+ computer.portable=true
+ if lantern_port():computer.open(computer.PORT_MAP,0)
+ else:computer.open(computer.JOURNAL)
  get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _open_quick() -> void:
@@ -644,7 +649,7 @@ func _process(delta:float) -> void:
  suit_hud.visible=not (paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync()
  station_key.visible=_on_deck() or kit.available()
- if station_key.visible:station_key.text=prompts.glyph("quick_ship")+("  Field atlas" if outside else "  Stations")
+ if station_key.visible:station_key.text=prompts.glyph("quick_ship")+("  Port map" if lantern_port() else ("  Field atlas" if outside else "  Stations"))
  instruments.tick(delta,walker.seated and not paused)
  if not paused:
   flight.coast.animate(delta)
@@ -687,12 +692,13 @@ func _process(delta:float) -> void:
  elif studio.service.targets.has(station):target=studio.service.targets[station]
  elif station=="port_crew":
   target=flight.station_rooms[flight.berth].resident.global_position+Vector3.UP*1.26
+ elif station=="mess":target=flight.station_rooms[0].to_global(flight.station_rooms[0].concourse.STOVE)
  elif station=="loading_bay":target=flight.station_rooms[flight.berth].to_global(flight.station_rooms[flight.berth].LOADING_BAY)
  elif station=="port_service":
-  var room=flight.station_rooms[flight.berth];target=room.to_global(room.SERVICE_COUNTER)
+  var room=flight.station_rooms[flight.berth];target=room.to_global(room.desk_point(station,room.to_local(walker.global_position)))
  elif station in ["route_desk","survey_desk","departures"]:
   var room=flight.station_rooms[flight.berth]
-  target=room.to_global(room.survey_desk if station=="survey_desk" else (room.DEPARTURES if station=="departures" else room.ROUTE_DESK))
+  target=room.to_global(room.survey_desk if station=="survey_desk" else (room.desk_point(station,room.to_local(walker.global_position)) if station=="departures" else room.ROUTE_DESK))
  elif station=="hare_tracks" and hare.near_track!=null:target=hare.near_track.global_position
  elif station.begins_with("hare_"):target=hare.target()
  elif station=="mine":target=mine.global_position+Vector3.UP*0.6
@@ -950,7 +956,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -970,9 +976,10 @@ func _station() -> String:
  if outside:
   if flight.mode==flight.Mode.BERTH and flight.station_rooms.has(flight.berth):
    var room=flight.station_rooms[flight.berth]
+   if room.concourse and room.to_local(walker.global_position).distance_to(room.concourse.STOVE)<1.7:return "mess"
    if room.to_local(walker.global_position).distance_to(room.LOADING_BAY)<1.72:return "loading_bay"
-   if room.service_title!="" and room.to_local(walker.global_position).distance_to(room.SERVICE_COUNTER)<1.7:return "port_service"
-   if room.to_local(walker.global_position).distance_to(room.DEPARTURES)<1.7:return "departures"
+   if room.service_title!="" and room.to_local(walker.global_position).distance_to(room.desk_point("port_service",room.to_local(walker.global_position)))<1.7:return "port_service"
+   if room.to_local(walker.global_position).distance_to(room.desk_point("departures",room.to_local(walker.global_position)))<1.7:return "departures"
    if room.resident!=null and room.resident.visible and room.resident.global_position.distance_to(walker.global_position)<1.9:return "port_crew"
    if room.survey_desk.is_finite() and room.to_local(walker.global_position).distance_to(room.survey_desk)<2.1:return "survey_desk"
    if room.ROUTES.has(flight.berth) and room.to_local(walker.global_position).distance_to(room.ROUTE_DESK)<2.42:return "route_desk"
@@ -1064,6 +1071,7 @@ func _physics_process(delta:float) -> void:
  if outside and flight.station_rooms.has(flight.berth):
   var rooms:Node3D=flight.station_rooms[flight.berth]
   rooms.sync_teams(flight.avionics.world)
+  if rooms.concourse:rooms.concourse.guide_walk(rooms.to_local(walker.global_position))
   rooms.staff_round(flight.avionics.world.now+flight.avionics.world.fraction)
   rooms.cycle_lock(delta,rooms.to_local(walker.global_position))
  if walker.seated or flight.mode!=flight.Mode.BERTH:
@@ -1112,6 +1120,7 @@ func _physics_process(delta:float) -> void:
 
 func _outside(value:bool) -> void:
  kit.stow()
+ if not value and flight.station_rooms.has(0):flight.station_rooms[0].concourse.track("")
  outside=value;walker.field_controls=value;walker.field_sprinting=false
  for berth in flight.station_rooms:
   if berth!=flight.berth and not flight.station_rooms[berth].crew_groups.is_empty():flight.station_rooms[berth].clear_teams()
@@ -1182,7 +1191,7 @@ func _interact() -> void:
    else:computer.open()
    status.hide();prompts.actions(computer.action_hints());get_viewport().disable_3d=true
    Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-  "galley":_open_galley(false)
+  "galley","mess":_open_galley(false)
   "workbench","refinery":
    if station=="workbench":studio.scan=2.4
    walker.walking=false;walker.attend(null);fabricator.open(station=="refinery")

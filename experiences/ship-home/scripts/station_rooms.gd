@@ -36,6 +36,7 @@ const BENCH_FLOOR:=Vector3(0,0,24.40)
 const BENCH_SCALE:=0.58
 const ROUTE_DESK:=BENCH_FLOOR+Vector3(0,1.15,-0.25)*BENCH_SCALE
 var art:ShipInterior
+var concourse:Node3D
 var port:int
 var doors:Array=[]
 var openings:Array[float]=[0,0]
@@ -79,6 +80,7 @@ func build(flight,index:int) -> void:
   block(Vector3(side*1.77,HEIGHT/2,11.16),Vector3(0.23,HEIGHT,3.67),WALL,true)
   block(Vector3(side*1.636,1.18,11.16),Vector3(0.040,0.18,3.64),accent)
   for z in [15.02,18.86,23.60]:
+   if port==0 and side==-1 and z==18.86:continue # Sealed connection to the west concourse.
    var span:=3.84 if z<20 else 5.84
    var x:float=side*4.09
    block(Vector3(x,0.34,z),Vector3(0.28,0.68,span),WALL,true)
@@ -164,6 +166,9 @@ func build(flight,index:int) -> void:
    if R.frontier.rooms.has(port):survey_lab()
    else:fit_port(accent)
 
+ if port==0:
+  concourse=preload("res://scripts/lantern_concourse.gd").new()
+  add_child(concourse);concourse.build(self,flight)
  if R.BERTH_CONTACT[port] in R.GATE_CONTACT:fit_fuel_platform()
  for brief:Array in flight.avionics.world.survey.BRIEFS.values():
   if brief[0]==R.BERTH_CONTACT[port]:
@@ -208,6 +213,7 @@ func survey_lab() -> void:
 func fit_port(accent:Color) -> void:
  # An arrivals bench, plotting table or repair bench gives each port a different workspace.
  for side in [-1,1]:
+  if port==0 and side==-1:continue
   block(Vector3(side*3.46,0.18,18.2),Vector3(0.52,0.36,2.13),accent,true)
   block(Vector3(side*3.72,0.54,18.2),Vector3(0.12,0.68,2.13),Art.WALNUT)
  var bench:=art.fixture_mount(self,BENCH_FLOOR,BENCH_SCALE)
@@ -321,6 +327,14 @@ func freight_exchange(flight) -> void:
 var crew_groups:Dictionary={}
 var crew_second:=-1
 
+func desk_point(id:String,foot:Vector3) -> Vector3:
+ var kiosk:=SERVICE_COUNTER if id=="port_service" else DEPARTURES
+ if concourse:
+  var stop:Vector2=concourse.POINTS[concourse.STOPS[id][0]]
+  var counter:=Vector3(stop.x,0.82,stop.y+(0.8 if id=="port_service" else -0.67))
+  if foot.distance_squared_to(counter)<foot.distance_squared_to(kiosk):return counter
+ return kiosk
+
 func clear_teams() -> void:
  for group:Node3D in crew_groups.values():
   group.hide();group.queue_free()
@@ -332,7 +346,8 @@ func sync_teams(world,force:=false) -> void:
  var site:int=R.BERTH_CONTACT[port]
  sync_freight(world,site)
  var waiting:Dictionary=world.Service.offer(world,site)
- set_team("waiting",waiting if waiting.get("shift",false) else {})
+ if concourse:concourse.show_departure(world,waiting)
+ set_team("waiting",waiting if concourse or waiting.get("shift",false) else {})
  var assigned:Dictionary=world.duty.get(str(site),{})
  if assigned.is_empty():
   set_team("working",{})
@@ -340,7 +355,10 @@ func sync_teams(world,force:=false) -> void:
   var run:Dictionary=world.Service.departure(assigned.origin,assigned.slot*world.Service.SHIFT)
   run.title=world.port_service(site).title+" crew"
   set_team("working",run)
+  if concourse:
+   crew_groups["working"].set_meta("arrived",assigned.until-world.Service.SHIFT)
   for actor in crew_groups["working"].get_children():
+   if concourse and not actor.position.is_equal_approx(actor.get_meta("post")):continue
    if (world.now+5*actor.get_index())%17==0:
     var anim:AnimationPlayer=actor.get_meta("animator")
     if anim.has_animation("PickUp"):
@@ -374,7 +392,20 @@ func set_team(role:String,run:Dictionary) -> void:
  for i in int(run.seats):
   var person:=preload("res://scripts/passenger_service.gd").member(run.id,run.title,i)
   var actor:=Node3D.new();group.add_child(actor);actor.set_meta("traveller",person.id)
-  if role=="waiting":
+  if concourse:
+   var end:Vector2=concourse.POINTS[9 if role=="waiting" else 10]
+   end.x+=(i%2-0.5)*1.2
+   end.y+=floori(i/2.0)*0.68*(1 if role=="waiting" else -1)
+   actor.position=Vector3(end.x,0,end.y);actor.rotation.y=PI if role=="waiting" else 0.0
+   actor.set_meta("post",actor.position)
+   if role=="working":
+    var path:PackedVector2Array=concourse.route(concourse.POINTS[2],"port_service")
+    path.append(end);actor.set_meta("approach",path)
+    var lunch:PackedVector2Array=concourse.route(end,"mess")
+    # A different spot at the mess counter for each member of the group.
+    lunch.append(lunch[-1]+Vector2((i%2-0.5)*0.85,-0.48*floori(i/2.0)))
+    actor.set_meta("to_mess",lunch);var back:=lunch.duplicate();back.reverse();actor.set_meta("to_work",back)
+  elif role=="waiting":
    actor.position=Vector3(-0.9+(i%2)*1.12,0,14.45+floori(i/2.0)*1.10)
    actor.rotation.y=-0.6 if i%2 else 0.55
   else:
@@ -398,6 +429,10 @@ func crew_on_duty(on:bool) -> void:
 # Walk along the clear centre aisle between arrivals and the actual work counter.
 # The timetable is derived from regional time and survives leaving the building.
 func staff_round(clock:float) -> void:
+ if concourse and crew_groups.has("working"):
+  var group:Node3D=crew_groups["working"]
+  for actor:Node3D in group.get_children():
+   walk_to_shift(actor,clock-group.get_meta("arrived")-1.05*actor.get_index())
  if not is_instance_valid(resident) or not resident.visible:return
  var cycle:=fposmod(clock,180.0)
  var work:=Vector3(0.3,0,BENCH_FLOOR.z-0.84)
@@ -414,6 +449,30 @@ func staff_round(clock:float) -> void:
  resident.position=foot
  if foot==work:resident.rotation.y=0
  elif foot==STAFF_POST:resident.rotation.y=PI-0.32
+
+func walk_to_shift(actor:Node3D,age:float) -> void:
+ var post:Vector3=actor.get_meta("post")
+ var break_at:=210.0+28.0*actor.get_index()
+ var path:PackedVector2Array
+ if age<35:path=actor.get_meta("approach")
+ elif age<break_at or age>=break_at+105:
+  if not actor.position.is_equal_approx(post):
+   actor.position=post;actor.rotation.y=0;actor.get_meta("animator").play("Idle",0.2)
+  return
+ elif age<break_at+75:path=actor.get_meta("to_mess");age-=break_at
+ else:path=actor.get_meta("to_work");age-=break_at+75
+ var remaining:=maxf(age,0)*1.05
+ var anim:AnimationPlayer=actor.get_meta("animator")
+ for i in range(1,path.size()):
+  var leg:=path[i]-path[i-1]
+  if remaining>=leg.length():remaining-=leg.length();continue
+  var foot:=path[i-1]+leg.normalized()*remaining
+  actor.position=Vector3(foot.x,0,foot.y);actor.rotation.y=atan2(leg.x,leg.y)
+  var clip:="Walk" if age>0 else "Idle"
+  if anim.current_animation!=clip:anim.play(clip,0.15)
+  return
+ if anim.current_animation=="Walk":anim.play("Idle",0.2)
+ actor.position=Vector3(path[-1].x,0,path[-1].y);actor.rotation.y=0
 
 func mount_doors() -> void:
  for z in LOCKS:
