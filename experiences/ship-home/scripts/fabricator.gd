@@ -57,6 +57,7 @@ var names:Array[Label]=[]
 var subtitles:Array[Label]=[]
 var parts:Array[Button]=[]
 var rows:Array[Label]=[]
+var sources:Array[Label]=[]
 var amounts:Array[Label]=[]
 var ingredients:Array[Control]=[]
 var art=Plate.new()
@@ -136,6 +137,7 @@ func _ready() -> void:
  for i in 4:
   var icon:=Plate.new();place(sheet,icon,Rect2(866,314+i*48,50,36));ingredients.append(icon)
   rows.append(label(sheet,"",Rect2(928,313+i*48,177,40),22))
+  sources.append(label(rows[i],"",Rect2(0,25,295,22),17,MUTED))
   var amount:=label(sheet,"",Rect2(1106,313+i*48,115,40),22,Style.INK,true)
   amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;amounts.append(amount)
  part_label=label(sheet,"Choose a part",Rect2(436,511,790,38),22,IVORY,true)
@@ -353,6 +355,8 @@ func select_affordable_part() -> void:
 
 func refresh() -> void:
  if not is_node_ready() or not visible:return
+ for i in sources.size():
+  sources[i].hide();rows[i].vertical_alignment=VERTICAL_ALIGNMENT_CENTER
  for i in tabs.size():Style.tab(tabs[i],i,i==page)
  shortcut_button.hide();collect_all_button.hide();note.size.x=900
  if queue.visible!=(page>=2) or empty_catalogue:
@@ -470,7 +474,11 @@ func refresh() -> void:
    var held:int=workshop.units("material",material_name) if connected else 0
    amounts[i].text=("%d / %d"%[held,costs[material_name]]) if connected else "— / %d"%costs[material_name]
    var deficit:=int(costs[material_name])-held
-   if deficit>0:missing.append("%d %s"%[deficit,material_name])
+   if deficit>0:
+    missing.append("%d %s"%[deficit,material_name])
+    sources[i].text=Mine.source_hint(material_name,ship.flight.avionics.sector)
+    if not sources[i].text.is_empty():
+     rows[i].vertical_alignment=VERTICAL_ALIGNMENT_TOP;sources[i].show()
    printable=printable and deficit<=0;i+=1
   has_materials=printable
   update_print_status()

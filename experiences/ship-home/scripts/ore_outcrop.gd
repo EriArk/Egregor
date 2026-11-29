@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 
+const Regions=preload("res://scripts/egregore_regions.gd")
 const SITES = {3:0, 5:1, 10:0, 11:1, 14:0}
 const ORES = ["bauxite", "magnetite"]
 const METALS = ["Aluminium", "Steel"]
@@ -29,6 +30,20 @@ var cursor := Node3D.new()
 var target := MeshInstance3D.new()
 var view := Camera3D.new()
 var help := Label.new()
+
+# Prefer a local deposit when the same ore occurs in several atlas regions.
+static func source_hint(metal:String,current_region:int) -> String:
+ var ore:=METALS.find(metal)
+ if ore<0:return ""
+ var region:=-1
+ for site in SITES:
+  if SITES[site]!=ore:continue
+  var candidate:int=Regions.CONTACTS[Regions.BERTH_CONTACT[site]].sector
+  if region<0:region=candidate
+  if candidate==current_region:
+   region=candidate;break
+ if region<0:return ""
+ return "%s · %s"%[ORES[ore].capitalize(),Regions.NAMES[region]]
 
 func configure(ship:Node, layer:CanvasLayer) -> void:
  home=ship
