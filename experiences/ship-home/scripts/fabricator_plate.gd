@@ -15,6 +15,9 @@ var ink:=Color.TRANSPARENT
 func present(index: int, part: int, material_view: bool) -> void:
  specimen_index=-1;ink=Color.TRANSPARENT;row=index;column=part;cartridge=material_view;queue_redraw()
 
+func hide_skin() -> void:
+ present(0,0,false);row=-1
+
 func pigment(tint:Color) -> void:
  specimen_index=-1;cartridge=true;ink=tint;queue_redraw()
 
@@ -36,6 +39,10 @@ func _draw() -> void:
  if specimen_index>=0:
   var region:=Rect2((specimen_index%4)*224,(specimen_index/4)*224,224,224)
   draw_texture_rect_region(SPECIMENS,Rect2((size-Vector2.ONE*side)/2,Vector2.ONE*side),region)
+ elif row==-1 and not cartridge:
+  draw_set_transform(size/2,0,Vector2.ONE*side/60)
+  draw_colored_polygon(PackedVector2Array([Vector2(-18,-22),Vector2(-6,-18),Vector2(9,-18),Vector2(20,-24),Vector2(16,-6),Vector2(22,20),Vector2(6,16),Vector2(0,23),Vector2(-8,17),Vector2(-23,20),Vector2(-16,-4)]),Color("#bc8967"))
+  draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
  elif cartridge:
   draw_set_transform(size/2,-0.15,Vector2.ONE*side/132)
   draw_cartridge()

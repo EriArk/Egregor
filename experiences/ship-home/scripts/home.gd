@@ -24,6 +24,7 @@ var fabricator=preload("res://scripts/fabricator.gd").new()
 var fitting=preload("res://scripts/fitting_station.gd").new()
 var survey=preload("res://scripts/orchard_survey.gd").new()
 var mine=preload("res://scripts/ore_outcrop.gd").new()
+var hare=preload("res://scripts/orchard_hare.gd").new()
 var garden=preload("res://scripts/botanical_garden.gd").new()
 var fish_retry:=Timer.new()
 var sample_retry:=Timer.new()
@@ -125,7 +126,7 @@ func _ready() -> void:
  store.saving.connect(func():store.suit=walker.suit_state())
  add_child(fitting);fitting.configure(walker,studio)
  Exterior.configure_camera(walker.pilot_camera,true);Exterior.configure_camera(fitting.camera,true)
- add_child(mine);add_child(garden);add_child(fishing)
+ add_child(mine);add_child(garden);add_child(hare);add_child(fishing)
  facilities.register("fishing","fish","aquarium",_owned_fish)
  facilities.register("orchard-survey","observation","field-atlas",func():return store.observations.values())
  facilities.register("botany","plant","specimen-shelf",store.shelf_samples.bind("botany"))
@@ -358,7 +359,7 @@ func _ui() -> void:
  station_key.add_theme_stylebox_override("normal",prompts.skin(Color("#193035dd"),8,12,5))
  station_key.pressed.connect(_open_quick)
  layer.add_child(quick);quick.chosen.connect(_visit);quick.dismissed.connect(_close_quick)
- survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);fabricator.ship=self
+ survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);hare.configure(self);fabricator.ship=self
  prompts.used.connect(func(id:String):
   if id=="stand" and is_instance_valid(leisure):_end_leisure();return
   if not paused and not riding and not editing and not fitting.active and not fabricator.visible and not computer.visible and not walker.seated and id==_station():_interact())
@@ -634,7 +635,8 @@ func _process(delta:float) -> void:
   if not viewing_exterior:studio.animate(delta)
   fitting.update(delta)
  garden.tick()
- if not paused:mine.tick(delta)
+ if not paused:
+  mine.tick(delta);hare.tick(delta)
  if garden.active or mine.active:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if fishing.phase!=fishing.Phase.AWAY:
@@ -652,6 +654,7 @@ func _process(delta:float) -> void:
  elif station=="route_desk":
   var room=flight.station_rooms[flight.berth]
   target=room.to_global(room.ROUTE_DESK)
+ elif station.begins_with("hare_"):target=hare.target()
  elif station=="mine":target=mine.global_position+Vector3.UP*0.6
  elif station=="microscope":target=flight.lab.to_global(flight.lab.SCOPE)
  elif station=="biologist":target=flight.lab.keeper.global_position+Vector3.UP*1.28
@@ -902,7 +905,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"galley":"Cook","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"hare_tracks":"Inspect tracks","hare_observe":"Observe reedhare","hare_catch":"Catch reedhare","galley":"Cook","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func _station() -> String:
  var p=Vector2(walker.position.x,walker.position.z)
@@ -916,6 +919,8 @@ func _station() -> String:
    var local:Vector3=flight.lab.to_local(walker.global_position)
    if local.z>13.5 and local.distance_to(flight.lab.BIOLOGIST)<2.25:return "biologist"
    if local.distance_to(flight.lab.SCOPE)<2.04:return "microscope"
+  var hare_action:String=hare.prompt()
+  if hare_action!="":return hare_action
   if flight.mode==flight.Mode.BERTH and mine.visible and walker.global_position.distance_to(mine.global_position)<2.35:return "mine"
   if flight.mode==flight.Mode.BERTH and garden.visible and walker.global_position.distance_to(garden.global_position)<2.3:return "garden"
   if flight.mode==flight.Mode.BERTH and flight.fishing_spots.has(flight.berth):
@@ -1037,6 +1042,7 @@ func _outside(value:bool) -> void:
  if flight.station_rooms.has(flight.berth):
   flight.station_rooms[flight.berth].crew_on_duty(value)
   for light in flight.station_rooms[flight.berth].lamps:light.visible=value
+ if hare.home!=null:hare.set_site(flight.berth if value else -1)
  if mine.home!=null:mine.set_site(flight.berth if value else -1)
  if garden.home!=null:garden.set_site(flight.berth if value else -1)
  walker.collision_mask=(flight.WALK_LAYER|Exterior.HULL_COLLISION) if value else 3
@@ -1073,6 +1079,7 @@ func _interact() -> void:
    if flight.avionics.navigate_to(room.ROUTES[flight.berth]):notify(flight.avionics.reply)
   "microscope":survey.inspect()
   "biologist":survey.open()
+  "hare_tracks","hare_observe","hare_catch":hare.interact()
   "mine":mine.open()
   "garden":garden.open()
   "fish":fishing.open_shore()
@@ -1157,7 +1164,7 @@ func sync_samples() -> void:
  var player:=sample_player()
  if player=="" and store.shelf_probe()!="" and not avatar_client.notice.is_empty():
   sample_retry.start(30.0);return
- for catalogue:Array in [garden.PLANTS,mine.ORES]:
+ for catalogue:Array in [garden.PLANTS,mine.ORES,[hare.SKU]]:
   for sku in catalogue:
    var cargo:=store.field_cargo(sku)
    if not cargo.has(sku):continue
@@ -1172,7 +1179,7 @@ func sync_samples() -> void:
     var target:String=entry.get("targets",{}).get(str(day),"")
     if target!="" and target!=player:continue
     if rejected_harvests.has([player,sku,day]):continue
-    if not avatar_client.inventory.has("refining_hours" if sku in mine.ORES else "extraction_hours"):continue
+    if not avatar_client.supports_sample(sku):continue
     if target=="" and not store.bind_harvest(rows,sku,day,player):
      sample_retry.start(30.0);return
     avatar_client.store_sample(sku,day,profile)
@@ -1182,7 +1189,7 @@ func sample_sent(batch:Array,item:String,issue:String) -> void:
  if batch[0]!=profile or avatar_client.profile_id!=profile:return
  if issue=="invalid_harvest_day":
   rejected_harvests[[batch[3],batch[1],batch[2]]]=true
- elif issue!="" or store.confirm_sample_transfer(rows,batch[1],batch[2],item)!="":
+ elif issue!="" or store.confirm_sample_transfer(rows,batch[1],batch[2],"" if batch[1]==hare.SKU else item)!="":
   sample_retry.start(30.0)
 
 func keep_fish(item:Dictionary) -> String:

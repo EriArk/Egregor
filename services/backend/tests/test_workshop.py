@@ -339,3 +339,40 @@ def test_cookbook_ration_and_consumption(account, postgres, sku):
         after = stock()
         assert after['stock'] == [] and after['galley']['portions'] == {}
         assert after['galley']['cooked'] == {sku: 1}
+
+
+def test_reedhare_hunt_feeds_galley_and_printer(account, postgres):
+    user = login(account)
+    player = str(user['player_id'])
+    auth = {'Authorization': 'Bearer ' + user['access_token']}
+    path = '/v1/me/workshop'
+    with account.db.transaction() as conn:
+        day = conn.execute("SELECT floor(extract(epoch FROM now())/86400)::int AS day").fetchone()['day']
+        workshop.write(conn, player, 'blueprint', {'sku': 'merchant'})
+        for kind, sku in [('material', 'Steel'), ('ingredient', 'salt')]:
+            workshop.write(conn, player, kind, {'sku': sku, 'units': 1})
+    with TestClient(create_app(Settings(postgres[1], 'test', oauth=CONFIG), provider=Provider())) as client:
+        def state():
+            return client.get(path, headers=auth).json()
+
+        def post(action, **payload):
+            return client.post(path+'/'+action, headers=auth, json=payload)
+
+        batch = dict(hunt='reedhare', player_id=player, day=day)
+        assert state()['hunting']
+        assert post('collect', **{**batch, 'day': day+1}).status_code == 422
+        assert post('collect', **{**batch, 'player_id': str(uuid4())}).status_code == 409
+        first = post('collect', **batch)
+        assert first.status_code == 200
+        assert post('collect', **batch).json() == first.json()
+        stock = state()['stock']
+        for kind, sku in [('material', 'Reedhare hide'), ('ingredient', 'steak')]:
+            assert {'kind': kind, 'sku': sku, 'units': 1} in stock
+        assert post('collect', operation_id=str(uuid4()), revision=state()['revision'],
+                    player_id=player, galley='steak').status_code == 200
+        assert post('print', operation_id=str(uuid4()), revision=state()['revision'],
+                    style='merchant', part='boots', hours=4).status_code == 200
+        assert post('collect', **batch).json() == first.json()
+        final = state()
+        assert 'merchant.boots' in final['prints'] and 'steak' in final['galley']['portions']
+        assert all(r['sku'] != 'Reedhare hide' and r['kind'] != 'ingredient' for r in final['stock'])

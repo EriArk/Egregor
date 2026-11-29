@@ -176,12 +176,13 @@ func refresh() -> void:
  close_button.text="Back" if journal else "Close"
  account.visible=not journal;atlas_header.visible=journal
  for tab in tabs:tab.visible=not journal
- if journal:atlas_count.text="%d of %d species recorded"%[ship.store.observations.size(),ship.survey.NOTES.size()]
+ var species_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")
+ if journal:atlas_count.text="%d of %d species recorded"%[species_count,ship.survey.NOTES.size()+1]
  match page:
   0:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
     "Hull, shields and fuel", "flight-status")
-   add_entry("Field atlas","Echo Orchard   ·   %d / %d species"%[ship.store.observations.size(),ship.survey.NOTES.size()],ship.survey.brief(),"field-atlas")
+   add_entry("Field atlas","Echo Orchard   ·   %d / %d species"%[species_count,ship.survey.NOTES.size()+1],ship.survey.brief(),"field-atlas")
    var modules:Array[String]=[]
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
    add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules))
@@ -191,6 +192,11 @@ func refresh() -> void:
     var species:String=record.species
     add_entry(ship.Catch.SPECIES[species][0],"%d cm   ·   %s"%[ship.Catch.length_cm(record),ship.Catch.WATERS[int(record.site)]],ship.survey.NOTES[species],species)
     items.back()["site"]=int(record.site)
+   var report:String=ship.store.hare_note
+   var description:="Dr. Neri is looking for reedhare sightings in Lantern Reach. Follow paired tracks and observe one quietly."
+   if report=="seen":description="Observed while grazing. Bring your field note to Dr. Neri on Lantern Biostation."
+   elif report=="filed":description="Dr. Neri filed your sighting. The reedhare lowers its ears to feed and raises them at approaching footsteps."
+   add_entry("Reedhare",ship.hare.region_name()+"   ·   "+({"seen":"Observed","filed":"Report filed"}.get(report,"Field request")),description,"hare-note")
   1:
    cargo_filters.assign(["All"])
    for group:Dictionary in [ship.store.botany,ship.store.ore]:
@@ -201,6 +207,9 @@ func refresh() -> void:
       var plant:int=ship.fabricator.Garden.PLANTS.find(sku)
       var source:String=ship.fabricator.Mine.SHORES[ore] if ore>=0 else (ship.fabricator.Garden.SHORES[plant] if plant>=0 else "")
       add_cargo(str(sku).capitalize(),"On ship   × %d"%units,"Gathered at "+source+". Saved aboard until inventory sync.","Samples",sku)
+   var pending_hunts:int=ship.store.hunts.get(ship.hare.SKU,{}).get("days",[]).size()
+   if pending_hunts>0:
+    add_cargo("Reedhare hide + steak","On ship   × %d"%pending_hunts,"Saved aboard until inventory sync.","Field harvest",ship.hare.SKU)
    var fish:Dictionary={}
    for catch_data in ship._owned_fish():
     if catch_data.place!="tank":
@@ -212,7 +221,10 @@ func refresh() -> void:
     if row.kind=="garment":sku_name=garment_name(row.sku)
     var group:String={"garment":"Clothing","material":"Cartridges","pigment":"Colours","blueprint":"Blueprints","ore":"Samples","botanical":"Samples","upgrade":"Equipment","fish":"Fish"}.get(row.kind,"Other")
     if row.kind=="pigment":sku_name=str(inventory.get("colors",{}).get(row.sku,{}).get("name",sku_name))+" cartridge"
-    if row.kind=="material":sku_name+=" cartridge"
+    if row.kind=="material":
+     if row.sku==ship.hare.HIDE:group="Field harvest"
+     else:sku_name+=" cartridge"
+    if row.kind=="ingredient":group="Ingredients"
     if row.kind=="blueprint":sku_name+=" blueprint"
     add_cargo(sku_name,"Inventory   × %d"%int(row.units),"Available in your profile inventory.",group,row.sku)
    if cargo_filter not in cargo_filters:cargo_filter="All"
@@ -264,6 +276,7 @@ func item_art(row:Dictionary) -> Control:
  var plan:String=PLAN_STYLE.get(sku,sku)
  if plan=="empty" or sku=="Empty":plate.pigment(Color("#b6b9aa"))
  elif plan in ship.fabricator.Garment.STYLES:plate.present(ship.fabricator.Garment.STYLES.find(plan),0,false)
+ elif sku==ship.hare.HIDE:plate.hide_skin()
  elif sku in ship.fabricator.MATERIALS:plate.present(ship.fabricator.MATERIALS.find(sku),0,true)
  elif row.get("group")=="Clothing" and sku.contains("."):
   var fields:=sku.split(".");var slot:=["top","bottom","boots","hat"].find(fields[1])
@@ -313,6 +326,10 @@ func draw_selection() -> void:
  var specimen:bool=page==JOURNAL and row.has("site")
  reference_slide.visible=specimen;slide_caption.visible=specimen
  if page==JOURNAL:
+  if row.id=="hare-note":
+   if ship.store.hare_note=="seen":
+    action.text="Track Lantern Biostation";action.disabled=false;action.show()
+   return
   if specimen:reference_slide.material.set_shader_parameter("loach",row.id=="loach")
   var complete:bool=ship.store.observations.size()==ship.survey.NOTES.size()
   if specimen or not complete:
@@ -328,7 +345,7 @@ func draw_selection() -> void:
   if workshop.inventory.is_empty():notice.text="Profile inventory is offline."
   if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
    action.show();action.text="Open in Refinery";action.disabled=false
-  elif row.get("group")=="Cartridges" and ship.fabricator.holds_metal(row.id):
+  elif row.id==ship.hare.HIDE or (row.get("group")=="Cartridges" and ship.fabricator.holds_metal(row.id)):
    action.show();action.text=row.id+" recipes";action.disabled=workshop.busy
   elif row.get("group")=="Colours" and ship.can_try_pigment(row.id):
    action.show();action.text="Try on clothing";action.disabled=workshop.busy
@@ -384,10 +401,12 @@ func activate() -> void:
   ship.flight.avionics.service();refresh();notice.text=ship.flight.avionics.reply
  elif row.id=="field-atlas":select_page(JOURNAL)
  elif page==JOURNAL:
-  var site:int=row.site if row.has("site") else ship.survey.next_site()
+  var site:int=ship.flight.lab.SITE if row.id=="hare-note" else (row.site if row.has("site") else ship.survey.next_site())
   ship.flight.avionics.navigate_to(ship.flight.Regions.BERTH_CONTACT[site]);notice.text=ship.flight.avionics.reply
  elif page==1:
   if row.get("group")=="Blueprints":open_plan(row.id)
+  elif row.id==ship.hare.HIDE:
+   return_to_computer=true;hide();ship.fabricator.open(false,row.id)
   elif row.get("group")=="Cartridges":
    if ship.fabricator.holds_metal(row.id):
     return_to_computer=true;hide();ship.fabricator.open(false,row.id)

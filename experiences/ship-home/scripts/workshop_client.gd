@@ -168,12 +168,16 @@ func wear_look(row:Dictionary,field:String="",item:String="") -> void:
  _request("ship.wear",args)
  looks_changed.emit()
 
+func supports_sample(sku:String) -> bool:
+ if sku=="reedhare":return inventory.get("hunting",false)==true
+ return inventory.has("refining_hours" if sku in preload("res://scripts/ore_outcrop.gd").ORES else "extraction_hours")
+
 func store_sample(sku:String,day:int,owner:String) -> void:
  var mineral:=sku in preload("res://scripts/ore_outcrop.gd").ORES
- if busy or owner=="" or not inventory.has("refining_hours" if mineral else "extraction_hours"):return
+ if busy or owner=="" or not supports_sample(sku):return
  busy=true;notice="";last_action="store_sample"
  var batch={"day":day,"player_id":inventory.player_id}
- batch["ore" if mineral else "plant"]=sku
+ batch["hunt" if sku=="reedhare" else ("ore" if mineral else "plant")]=sku
  _request("workshop.collect",batch)
  pending[str(serial)].sample=[owner,sku,day,inventory.player_id]
  workshop_changed.emit()

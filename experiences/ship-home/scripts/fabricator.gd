@@ -12,7 +12,7 @@ const SET_PART = 4
 const REQUIREMENTS = {
  "traveller":[{"Cotton":6,"Aluminium":1},{"Cotton":4},{"Plastic":3,"Steel":1},{"Cotton":2,"Aluminium":1}],
  "mage":[{"Cotton":7,"Aluminium":2},{"Cotton":4},{"Plastic":3,"Aluminium":1},{"Cotton":3,"Plastic":1}],
- "merchant":[{"Cotton":5,"Steel":1},{"Cotton":4},{"Plastic":3,"Steel":1},{"Cotton":2}]
+ "merchant":[{"Cotton":5,"Steel":1},{"Cotton":4},{"Reedhare hide":1,"Steel":1},{"Cotton":2}]
 }
 const CANVAS = Vector2(1280,720)
 const Style=preload("res://scripts/terminal_style.gd")
@@ -459,7 +459,7 @@ func refresh() -> void:
   caption.text=style_id.capitalize()+"   /   Reusable set blueprint"
   heading.text=style_id.capitalize()+" set" if part==SET_PART else Garment.NAMES[style_id][part]
   art.present(blueprint,0 if part==SET_PART else part+1,false)
-  section.text="Required cartridges";columns.text="Material";quantity_heading.text="Held / Needed"
+  section.text="Required materials";columns.text="Material";quantity_heading.text="Held / Needed"
   var costs:Dictionary={} if part==SET_PART else REQUIREMENTS[style_id][part]
   var live_costs:Dictionary={}
   if part==SET_PART:live_costs=workshop.inventory.sets[style_id].costs
@@ -469,14 +469,16 @@ func refresh() -> void:
   var printable:bool=connected and not live_costs.is_empty() and not workshop.busy and workshop.units("blueprint",style_id)>0
   var i:=0
   for material_name in costs:
-   ingredients[i].present(MATERIALS.find(material_name),0,true);ingredients[i].show()
+   if material_name==ship.hare.HIDE:ingredients[i].hide_skin()
+   else:ingredients[i].present(MATERIALS.find(material_name),0,true)
+   ingredients[i].show()
    rows[i].text=material_name
    var held:int=workshop.units("material",material_name) if connected else 0
    amounts[i].text=("%d / %d"%[held,costs[material_name]]) if connected else "— / %d"%costs[material_name]
    var deficit:=int(costs[material_name])-held
    if deficit>0:
     missing.append("%d %s"%[deficit,material_name])
-    sources[i].text=Mine.source_hint(material_name,ship.flight.avionics.sector)
+    sources[i].text=ship.hare.region_name() if material_name==ship.hare.HIDE else Mine.source_hint(material_name,ship.flight.avionics.sector)
     if not sources[i].text.is_empty():
      rows[i].vertical_alignment=VERTICAL_ALIGNMENT_TOP;sources[i].show()
    printable=printable and deficit<=0;i+=1
@@ -488,7 +490,7 @@ func refresh() -> void:
   elif print_button.disabled and not workshop.busy:
    if workshop.units("blueprint",style_id)==0:note.text="Reusable blueprint required."
    elif live_costs.is_empty():note.text="Recipe unavailable."
-   elif not missing.is_empty():note.text="Missing cartridges · "+", ".join(missing)
+   elif not missing.is_empty():note.text="Missing materials · "+", ".join(missing)
  else:
   var selected:String=MATERIALS[material_index]
   caption.text="Printer cartridge";heading.text=selected;art.present(material_index,0,true)

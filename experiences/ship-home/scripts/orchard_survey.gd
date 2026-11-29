@@ -56,6 +56,9 @@ func open() -> void:
 
 func refresh_specimen() -> void:
  if not visible or done or slide>=0:return
+ if home.store.hare_note=="seen":
+  body.text="You saw a reedhare in Lantern Reach? I can file your sighting with the station."
+  primary.text="Submit field note";return
  var fish:=candidate()
  if home.store.survey_started and fish.is_empty() and home.store.observations.size()<NOTES.size() and home.can_export():
   var client=home.avatar_client
@@ -68,6 +71,7 @@ func refresh_specimen() -> void:
   primary.text="Record observation"
  else:
   body.text=brief()
+  if home.store.hare_note=="":body.text+=" I’m also collecting reedhare sightings from Lantern Reach."
   primary.text="Mark Echo Orchard" if next_site()==1 else "Finish conversation"
 
 func inspect() -> void:
@@ -87,6 +91,12 @@ func activate() -> void:
  if slide>=0:show_slide(1-slide);return
  if done:close();return
  var store:ShipLayoutStore=home.store
+ if store.hare_note=="seen":
+  store.hare_note="filed"
+  if not store.save(home.rows):
+   store.hare_note="seen";body.text=store.error;return
+  body.text="Observation filed. Reedhares graze with their ears down and listen when approached."
+  done=true;primary.text="Finish conversation";return
  if not store.survey_started:
   store.survey_started=true
   if not store.save(home.rows):

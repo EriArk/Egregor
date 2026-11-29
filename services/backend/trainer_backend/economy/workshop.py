@@ -13,7 +13,7 @@ RECIPES = {
     'mage': [('Starweave coat', {'Cotton': 7, 'Aluminium': 2}), ('Indigo leggings', {'Cotton': 4}),
              ('Rune boots', {'Plastic': 3, 'Aluminium': 1}), ('Astral hat', {'Cotton': 3, 'Plastic': 1})],
     'merchant': [('Apron & vest', {'Cotton': 5, 'Steel': 1}), ('Market breeches', {'Cotton': 4}),
-                 ('Guild shoes', {'Plastic': 3, 'Steel': 1}), ('Market beret', {'Cotton': 2})],
+                 ('Guild shoes', {'Reedhare hide': 1, 'Steel': 1}), ('Market beret', {'Cotton': 2})],
 }
 # Hours per part in PARTS order, frozen into the job at start.
 PRINT_HOURS = {'traveller': (6, 2, 4, 2), 'mage': (24, 4, 8, 6), 'merchant': (8, 2, 4, 1)}
@@ -73,7 +73,7 @@ def item_title(kind, sku):
     if kind == 'botanical':
         return sku.capitalize() + ' sample'
     if kind == 'material':
-        return sku + ' cartridge'
+        return sku if sku == 'Reedhare hide' else sku + ' cartridge'
     if kind == 'pigment':
         return COLORS[sku][0] + ' pigment cartridge'
     if kind == 'blueprint':
@@ -183,7 +183,7 @@ def snapshot(conn, player, specimen=None):
                            + " AND kind IN ('botanical','ore') ORDER BY payload->>'sku',"
                              " (id=%s::uuid) DESC NULLS LAST,sequence", (player, specimen))
     return {'specimens': {row['sku']: row['id'] for row in samples}, 'checked_specimen': specimen,
-            'galley': galley,
+            'galley': galley, 'hunting': True,
             'supplies': {key: {'kind': kind, 'sku': sku, 'price': price, 'title': item_title(kind, sku)}
                          for key, (kind, sku, price) in SUPPLIES.items()},
             'sparks': wallet['balance'] if wallet else 0, 'installed': sorted(row['sku'] for row in fitted),
@@ -333,6 +333,10 @@ def harvest(conn, player, sample, day):
         FROM trainer_backend.principals WHERE id=%s""", (player,)).fetchone()
     if not dates['first_day'] <= day <= dates['today']:
         raise AuthError('invalid_harvest_day', 422)
+    if sample == 'reedhare':
+        source = {'source': 'Reedhare hunt', 'day': day, 'units': 1}
+        write(conn, player, 'ingredient', {**source, 'sku': 'steak'})
+        return write(conn, player, 'material', {**source, 'sku': 'Reedhare hide'})
     kind, source = ('ore', 'Island outcrop') if sample in ORES else ('botanical', 'Island harvest')
     return write(conn, player, kind, {'sku': sample, 'source': source, 'day': day})
 

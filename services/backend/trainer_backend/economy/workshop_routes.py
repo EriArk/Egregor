@@ -40,7 +40,7 @@ class SetPrint(Operation):
     style: Literal['traveller', 'mage', 'merchant']
     part: Literal['set']
     hours: int = Field(ge=1, le=24)
-    costs: dict[Literal['Cotton', 'Aluminium', 'Plastic', 'Steel'], int]
+    costs: dict[Literal['Cotton', 'Aluminium', 'Plastic', 'Steel', 'Reedhare hide'], int]
 
 
 Plant = Literal['sunbell', 'tideflower', 'starbloom']
@@ -73,6 +73,10 @@ class FieldBatch(StrictBody):
 
 class Harvest(FieldBatch):
     plant: Plant
+
+
+class HuntBatch(FieldBatch):
+    hunt: Literal['reedhare']
 
 
 class OreBatch(FieldBatch):
@@ -184,7 +188,7 @@ def print_part(request: Request, body: Print | SetPrint | BotanicalPrint | OrePr
 
 
 @router.post('/v1/me/workshop/collect')
-def collect(request: Request, body: Collect | CollectReady | Harvest | OreBatch | GalleyOrder | Provisions | EatMeal):
+def collect(request: Request, body: Collect | CollectReady | Harvest | OreBatch | HuntBatch | GalleyOrder | Provisions | EatMeal):
     if isinstance(body, EatMeal):
         return mutate(request, 'eat', body, lambda c, p: workshop.eat(c, p, body.eat, body.item))
     if isinstance(body, GalleyOrder):
@@ -212,7 +216,12 @@ def collect(request: Request, body: Collect | CollectReady | Harvest | OreBatch 
     if isinstance(body, CollectReady):
         return mutate(request, 'collect', body, lambda c, p: workshop.collect_ready(c, p, body.through))
     if isinstance(body, FieldBatch):
-        origin, sku = ('mining', body.ore) if isinstance(body, OreBatch) else ('botany', body.plant)
+        if isinstance(body, HuntBatch):
+            origin, sku = 'hunting', body.hunt
+        elif isinstance(body, OreBatch):
+            origin, sku = 'mining', body.ore
+        else:
+            origin, sku = 'botany', body.plant
         api = service(request)
         with api.db.transaction() as conn:
             player = api.account(conn, bearer(request)).player_id
