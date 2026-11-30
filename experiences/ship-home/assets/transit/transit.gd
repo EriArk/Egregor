@@ -19,7 +19,6 @@ var flight_frames := 0
 var since := 0
 var attached_at := 0
 var party := Party.new()
-var awaiting_guest := false
 var attach_pending := false
 var arrival_generation := 0
 var revealing := false
@@ -30,12 +29,14 @@ func _ready() -> void:
 	layer=120
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	_begin_flight()
+	if OS.get_environment("OCTOFOX_SHIP_LAUNCH").is_empty():
+		_boarding_error()
+		return
 	if loader.start(ResourceLoader.load.bind(GAME))!=OK:_load_error()
 
 func _begin_flight() -> void:
 	arrival_generation+=1
 	revealing=false
-	awaiting_guest=false
 	if screen==null:
 		screen=ColorRect.new()
 		screen.color=Color("101626")
@@ -100,7 +101,7 @@ func _process(delta: float) -> void:
 	if party.bridge:
 		party.tick(delta,flying,flight.drift if flying else Vector2.ZERO)
 		if flying:flight.set_party(party.roster,party.own,party.poses)
-	if phase=="error" or phase=="idle":return
+	if phase in ["error","boarding-error","idle"]:return
 	if not game:
 		if attach_pending:return
 		if not loader.is_alive() and now-since>=500:
@@ -114,11 +115,10 @@ func _process(delta: float) -> void:
 	if flying and flight_frames>=12 and now-since>=(4500 if not party.own.is_empty() else 2100):
 		_arrive()
 	elif phase=="arrival" and now-since>=850:
-		if game.transit_avatar_ready():
+		if game.transit_boarding_ready() and (game.transit_avatar_ready() or now-attached_at>=10000):
 			_reveal()
-		elif not awaiting_guest and now-attached_at>=10000:
-			awaiting_guest=true
-			hint.text="Waiting for character   ·   A / Enter to continue as guest"
+		elif not game.avatar_client.active or now-attached_at>=30000:
+			_boarding_error()
 
 func _attach_game() -> void:
 	var scene:PackedScene=loader.wait_to_finish()
@@ -171,16 +171,26 @@ func _reveal() -> void:
 	else:
 		await RenderingServer.frame_post_draw
 	if generation!=arrival_generation or phase!="arrival" or not is_instance_valid(game):return
+	if not game.transit_boarding_ready():
+		_boarding_error()
+		return
 	game.set_transit_controls(false)
 	screen.queue_free()
 	screen=null
 	flight=null
 	phase="idle"
-	awaiting_guest=false
 	set_process_input(false)
 	# Keep the small lobby listener for a session admitted from the game's menu.
 	print("Egregore arrival complete: ",destination)
 	if not party.bridge:queue_free()
+
+func _boarding_error() -> void:
+	phase="boarding-error"
+	title.text="Ship sign-in required"
+	hint.text="Open your ship from OctoFox OS after signing in with Fluxer.   ·   A / Enter to exit"
+	set_process(false)
+	flight.hide()
+	flight.space.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
 func _load_error() -> void:
 	phase="error"
@@ -193,7 +203,7 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if event.is_action_pressed("ui_accept"):
 		if phase=="error":get_tree().reload_current_scene()
-		elif phase=="arrival" and awaiting_guest:_reveal()
+		elif phase=="boarding-error":get_tree().quit()
 
 func _exit_tree() -> void:
 	if loader.is_started():loader.wait_to_finish()

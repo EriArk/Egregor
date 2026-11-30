@@ -73,6 +73,9 @@ public:
     void publishProfileFavorites(QJsonArray games,QString revision,Reply done);
     // Private read-only collectible projection; no caller-chosen URL or owner.
     void readInventory(QString before,QString revision,Reply done);
+    QString verifiedSocialPlayer() const {
+        return inventoryConnected() && socialConnected_ && !subject_.isEmpty() && subject_==socialSubject_ ? player_ : QString();
+    }
     bool inventoryConnected() const { return state_=="connected" && !player_.isEmpty(); }
     QVariantMap progression() const;
     QString rewardStatus() const { return rewardStatus_; }

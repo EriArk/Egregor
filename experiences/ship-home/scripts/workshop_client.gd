@@ -47,6 +47,9 @@ var inventory_profile:=""
 var apply_meal:Callable
 signal galley_served(player:String,operation:String)
 signal workshop_changed
+signal boarding_verified(owner:String)
+var boarding_required := false
+var boarding_authorized := false
 var supported := false
 signal looks_changed
 signal parts_received(ticket:int,items:Array,error:String)
@@ -108,6 +111,7 @@ func _request(method: String, params: Dictionary={}) -> void:
  if method.begins_with("workshop."):pending[str(serial)].deadline=Time.get_ticks_msec()+25000
 
 func disconnect_host() -> void:
+ boarding_authorized=false
  photos_supported=false;finish_photo(false)
  trophies_supported=false;trophies_disconnected.emit()
  fish_supported=false;reset_fish()
@@ -303,6 +307,11 @@ func _packet(packet:Dictionary) -> void:
   fish_transferred.emit(entry.owner,entry.fish,issue)
   return
  if method=="hello":
+  var account:Dictionary=packet.get("result",{}).get("context",{}).get("account",{})
+  boarding_authorized=packet.get("result",{}).get("capabilities",{}).get("ship.workshop")==1 and account.get("state")=="signed_in" and not str(account.get("player_id","")).is_empty()
+  if boarding_required and not boarding_authorized:
+   _fail("Sign in through OctoFox OS to board your ship")
+   return
   shelf_supported=packet.get("result",{}).get("capabilities",{}).get("ship.specimen.shelf")==1
   photos_supported=packet.get("result",{}).get("capabilities",{}).get("ship.photo")==1
   trophies_supported=packet.get("result",{}).get("capabilities",{}).get("trophies.collection")==1
@@ -342,7 +351,13 @@ func _packet(packet:Dictionary) -> void:
    saved_looks=pending_looks;pending_looks=[];looks_loading=false
   looks_changed.emit();return
  if not method.begins_with("workshop."):
-  super._packet(packet)
+  if method=="hello" and boarding_authorized and packet.result.capabilities.get("avatar.local")!=1:
+   # A verified pilot can board while the host has no avatar renderer.
+   profile_id=str(packet.result.context.get("profile",""))
+   pending.erase(str(packet.id))
+  else:
+   super._packet(packet)
+  if method=="hello" and boarding_authorized and not profile_id.is_empty():boarding_verified.emit(profile_id)
   return
  var order:Dictionary=pending[str(packet.id)].get("order",{})
  if not order.is_empty():

@@ -274,9 +274,10 @@ presentation is hidden until the camera clears it, avoiding an inside-head view.
 The three preview garments are bundled in `assets/outfits`. The game consumes `sdk/godot/avatar_client.gd` and `avatar_presenter.gd`, plus `avatar_locomotion.gd` and its animation dependency; run
 `sync_sdk.py` after SDK updates. The host provides the active profile's checked
 model descriptor. The character body comes from the host. Same-owner
-appearance refreshes preserve furniture; a revoked/disconnected identity clears
-the character and returns to a separate guest home. A basic guest figure is
-available when the host is absent.
+appearance refreshes preserve furniture. Boarding from Home, Apps or Quick Apps
+requires a connected OctoFox OS account for the current Fluxer identity.
+The shell offers Fluxer sign-in and resumes boarding after account confirmation.
+Ship Home checks the host grant and the signed-in account before revealing the cabin.
 
 Layouts live under Godot's custom user folder, normally
 `$XDG_DATA_HOME/octofox-ship-home/homes/studio-v1/<profile-hash>.json` (or

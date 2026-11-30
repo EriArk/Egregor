@@ -166,6 +166,7 @@ func _ready() -> void:
  store.saved.connect(_sync_service_deck)
  _load_profile("");_ui()
  avatar_client=AvatarClient.new();avatar_client.app_id="art.abysstail.octofox.ship-home"
+ avatar_client.boarding_required=staged_start
  cabin.add_child(trophies);trophies.configure(self,avatar_client)
  facilities.register("game-trophies","trophy","trophy-case",trophies.owned)
  parts.client=avatar_client;parts.fitting=fitting
@@ -216,6 +217,8 @@ func _ready() -> void:
  avatar_client.workshop_changed.connect(dye.refresh)
  avatar_client.workshop_changed.connect(func():studio.sync_dye_block(avatar_client.inventory))
  fitting.changed.connect(dye.paint_preview)
+ avatar_client.boarding_verified.connect(func(owner:String):
+  if profile!=owner:_load_profile(owner))
  avatar_client.appearance_changed.connect(_appearance)
  avatar_client.unavailable.connect(_identity_lost)
  # The account connection stays live while Home owns the controller.
@@ -342,6 +345,9 @@ func set_transit_controls(locked:bool) -> void:
  if locked:_close_quick();_end_leisure()
  walker.walking=not locked and not paused
 
+func transit_boarding_ready() -> bool:
+ return avatar_client.active and avatar_client.boarding_authorized and not profile.is_empty() and profile==avatar_client.profile_id
+
 func transit_avatar_ready() -> bool:
  return arrival_identity_resolved
 
@@ -369,6 +375,9 @@ func _appearance(descriptor:Dictionary) -> void:
  if not arrival_identity_resolved:notify("Your character could not be loaded.")
 
 func _identity_lost(reason:String) -> void:
+ if staged_start and not transit_locked and not profile.is_empty():
+  _quit()
+  return
  _end_leisure()
  arrival_identity_resolved=true
  parts.close()
