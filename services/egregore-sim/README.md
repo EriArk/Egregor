@@ -80,3 +80,9 @@ PYTHONPATH="services/backend:services/backend/tests:${PYTHONPATH:-}" python3 -m 
 An optional `SECOND_SHIP_RUNNER` executable can run the receiving client on a second machine. Give it a private tunnel to the test SDK socket specified by `TRAINEROS_SDK_ENDPOINT` and a separate temporary Godot data directory.
 
 With the same native binary, seed, Godot executable and imported project, run `python3 services/egregore-sim/traffic_smoke.py` for a disposable regional arrival. It pauses the native clock on approach and at docking to verify a single vessel across the 3D scene, scope and station selection.
+
+### Port production and onward freight
+
+Ship Home exports the local shipyard and four workshop recipes to `production-lines.json`. The native service uses the matching catalogue shipped with the binary for older seeds. Each shift runs one complete recipe against the same sellable market stock used by NPCs, warehouse deliveries and moving handoffs. A closed facility, missing input or full output shelf prevents the batch. A funded regional order can source the output for another workshop. Open a docked port’s production entry in the ship computer or its shared warehouse to inspect the live input quantities, product and storage limit.
+
+Run `python3 services/egregore-sim/industry_smoke.py /path/to/octofox-egregore /path/to/exported/seed` to exercise a food delivery, component fabrication, onward shipment and culture-sample production on a disposable three-port route.

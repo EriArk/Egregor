@@ -277,7 +277,9 @@ func refresh() -> void:
    if site>=0:add_entry("Freight dispatch",a.CATALOG[site].name,"Warehouse stock, buyers, carriers and signed deliveries.","warehouse")
    items.append(local_credit_report(world,site))
    items.append(fuel_report(world,site))
-   if site>=0 and not world.port_service(site).is_empty():items.append(service_report(world,site))
+   if site>=0 and not world.port_service(site).is_empty():
+    if use_shared_freight():add_entry(world.port_service(site).title,"Station warehouse","Check production inputs and finished stock.","industry-board")
+    else:items.append(service_report(world,site))
    add_passenger_runs(world,run)
    if site in world.Line.PORTS:add_entry("Public departures","Lantern Transit","Travel by scheduled shuttle with your own ship parked here.","willow")
    add_survey_offers()
@@ -463,11 +465,14 @@ func workload_note(world,site:int) -> String:
 func use_shared_freight() -> bool:
  return (shared_dispatch.port>0 or captain_freight.account_enabled()) and ship.flight.avionics.world.cargo_contract()==""
 
-func open_shared_freight(walk_in:=false) -> void:
+var focus_production:=false
+func open_shared_freight(walk_in:=false,production:=false) -> void:
+ focus_production=production
  warehouse_walk_in=walk_in
  captain_freight.next_poll=0
  captain_freight.poll(ship.profile,shared_dispatch.port,freight_port())
  open(SHARED_FREIGHT,0)
+ select_requested_production()
 
 func open_warehouse(walk_in:bool) -> void:
  if use_shared_freight():open_shared_freight(walk_in);return
@@ -982,7 +987,7 @@ func draw_selection() -> void:
   notice.text=captain_freight.status
   action.visible=row.has("freight_op");action.disabled=captain_freight.writing or not captain_freight.ready_manifest or ship.instruments.radio.pending!=""
   action.text=row.get("cta","");return
- if row.id=="native-freight" or (row.id=="freight-pallet" and use_shared_freight()):
+ if row.id in ["industry-board","native-freight"] or (row.id=="freight-pallet" and use_shared_freight()):
   reference_slide.hide();slide_caption.hide();action.show();action.disabled=false;action.text="Open freight board";return
  if row.has("field_op"):
   port_chart.hide();reference_slide.hide();slide_caption.hide()
@@ -1156,6 +1161,13 @@ func refresh_freight() -> void:
  refresh()
  var match_index:=items.find_custom(func(item):return item.id==selected)
  if match_index>=0:select(match_index)
+ select_requested_production()
+
+func select_requested_production() -> void:
+ if not focus_production or not captain_freight.ready_manifest:return
+ focus_production=false
+ var found:=items.find_custom(func(item):return item.id=="station-production")
+ if found>=0:select(found)
 
 func populate_shared_freight() -> void:
  var feed=captain_freight
@@ -1197,6 +1209,14 @@ func populate_shared_freight() -> void:
   if stage==1 and at>=0:
    add_entry("Release reservation",route,"Return the uncollected pallet to the supplier.",lot.id+"-release")
    items.back().merge({"freight_op":"release","cta":"Release reservation","lot":lot.id,"fee":lot.fee,"attempt":int(lot.get("attempt",0))})
+ if not feed.industry.is_empty():
+  var line:Dictionary=feed.industry
+  var details:=PackedStringArray()
+  for input:Dictionary in line.inputs:
+   details.append("%s · %d on hand / %d per batch"%[str(input.good).capitalize(),floori(input.stock),int(input.required)])
+  details.append("%s · %d stored / %d capacity"%[line.product,floori(line.stock),int(line.capacity)])
+  details.append("%d per batch · %d s per shift"%[int(line.quantity),int(line.cycle)])
+  add_entry(line.title,{"ready":"Ready for next shift","awaiting":"Waiting for supplies","full":"Output storage full","closed":"Facility closed"}.get(line.state,""),"\n".join(details),"station-production")
  if items.is_empty():add_entry("No open consignments","Pallet available","Dock at a supplier or receiving port to see funded freight orders." if at<0 else "Dispatch has no funded lots with available stock at this port.","freight-status")
 
 func freight_port() -> int:
@@ -1249,8 +1269,9 @@ func freight_action(row:Dictionary) -> void:
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
- if row.id=="native-freight" or (row.id=="freight-pallet" and use_shared_freight()):
-  open_shared_freight();return
+ if row.id in ["industry-board","native-freight"] or (row.id=="freight-pallet" and use_shared_freight()):
+  open_shared_freight(false,row.id=="industry-board")
+  return
  if page==SHARED_FREIGHT:
   if not row.has("freight_op"):return
   if row.freight_op=="track":

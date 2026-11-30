@@ -71,6 +71,7 @@ pub async fn run() -> Result<()> {
     info!("DB: {db_path}");
     let pool = sim_db::pool::create_pool(&db_path).await?;
     crate::captain::init(&pool).await?;
+    crate::industry::init(&resolve_data_dir())?;
     crate::service::init(&pool,&resolve_data_dir()).await?;
     sim_db::pool::run_migrations(&pool).await?;
     info!("Migrations: done");

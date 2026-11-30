@@ -165,7 +165,7 @@ pub fn replenish(world: &mut World, store: &mut AgentStore, registry: &WorldRegi
         let buyer = world.get::<MarketPricing>(dest).unwrap();
         let mut best = None;
         for &good in Commodity::ALL {
-            let demand = buyer.demand.get(&good).copied().unwrap_or_default();
+            let demand = crate::industry::demand(&location, good, buyer);
             let stock = buyer.supply.get(&good).copied().unwrap_or_default();
             if occupied.contains(&(location.clone(), good)) || demand < 1.0 || stock >= demand * 2.0
             {
@@ -186,7 +186,7 @@ pub fn replenish(world: &mut World, store: &mut AgentStore, registry: &WorldRegi
                             let e = store.market_by_id.get(&format!("market-{}", route.to))?;
                             let m = world.get::<MarketPricing>(*e)?;
                             let free = m.supply.get(&good).copied().unwrap_or_default()
-                                - 2. * m.demand.get(&good).copied().unwrap_or_default()
+                                - 2. * crate::industry::demand(&route.to, good, m)
                                 - promised
                                     .get(&(route.to.clone(), good))
                                     .copied()
@@ -216,7 +216,7 @@ pub fn replenish(world: &mut World, store: &mut AgentStore, registry: &WorldRegi
                     .copied()
                     .unwrap_or_default();
                 let free = seller.supply.get(&good).copied().unwrap_or_default()
-                    - seller.demand.get(&good).copied().unwrap_or_default() * 2.0
+                    - crate::industry::demand(&route.to, good, seller) * 2.0
                     - held as f32;
                 let qty = free.min(demand * 3.0 - stock).clamp(0.0, 20.0).floor() as u32;
                 if qty == 0 {

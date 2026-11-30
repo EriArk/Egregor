@@ -136,6 +136,7 @@ pub async fn run_tick_loop(
     let mut steps_remaining: u32 = 0;
     let mut services=crate::service::Tracker::new(&pool,&persist_tx,&flush_tx);
     let mut watching_services=true;
+    crate::industry::configure(&mut world, &store);
 
     info!(
         "Engine: tick loop started at {}ms/tick ({} tps, world_speed={}, mult={})",
@@ -149,7 +150,7 @@ pub async fn run_tick_loop(
         // Drain control commands (non-blocking)
         while let Ok(cmd) = control_rx.try_recv() {
             match cmd {
-                ControlCommand::FreightQuotes{site,reply} => {let _=reply.send(crate::captain::offers(&world,&store,site,&snapshots));}
+                ControlCommand::FreightQuotes{site,reply} => {let _=reply.send((crate::captain::offers(&world,&store,site,&snapshots),crate::industry::report(&world,&store,site)));}
                 ControlCommand::Service(cmd) => {
                     let reply=services.apply(&cmd,&mut world,&mut store,&snapshots,tick_counter.load(Ordering::Relaxed)).await;
                     if reply.is_ok(){watching_services=true;}
@@ -287,6 +288,7 @@ pub async fn run_tick_loop(
 
         let tick = tick_counter.fetch_add(1, Ordering::Relaxed) + 1;
         let t_start = std::time::Instant::now();
+        crate::industry::tick(&mut world, &store, tick, tick_mult);
         if tick == 1 || tick.is_multiple_of(32) { crate::regional_freight::replenish(&mut world,&mut store,&registry,tick); }
 
         // `phase!` records elapsed microseconds into a local accumulator

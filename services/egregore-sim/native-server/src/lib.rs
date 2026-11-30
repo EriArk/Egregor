@@ -21,6 +21,7 @@ mod traffic;
 mod captain;
 mod service;
 mod regional_freight;
+mod industry;
 pub mod engine;
 pub mod http;
 pub mod runtime;

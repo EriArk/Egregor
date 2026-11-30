@@ -66,7 +66,7 @@ func bulletin(sector:int) -> String:
   if dest < 0 or Regions.CONTACTS[dest].sector != sector:continue
   var category:String = order.get("mission_category","") if order.get("mission_category") else order.get("contract_type","")
   var subject := category.capitalize()
-  if category in ["delivery","courier","supply","construction","subsidy"]:
+  if category in ["delivery","regional_supply","courier","supply","construction","subsidy"]:
    subject = "%s × %d" % [str(order.get("commodity","")).capitalize(),int(order.get("quantity",0))]
   entries.append("%s · %s · %s" % [Regions.CONTACTS[dest].name,subject,str(order.status).capitalize()])
  entries.sort()

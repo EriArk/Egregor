@@ -18,11 +18,21 @@ func _initialize() -> void:
   printerr("Cannot create a fresh seed at ", output)
   quit(1)
   return
+ var lines := {}
  var anchors := {}
  for id:int in Regions.BERTH_CONTACT:
   var c:Dictionary=Regions.CONTACTS[id]
   var p:Vector3=c.p+Director.MOORING
   anchors["port-%d"%id]={"sector":Regions.NAMES[c.sector],"point":[p.x,p.y,p.z]}
+  var recipe := Director.port_service(id)
+  if not recipe.is_empty():
+   var inputs := {}
+   for good:int in recipe.inputs:inputs[COMMODITIES[good]]=recipe.inputs[good]
+   var legacy:String=COMMODITIES[Director.PORTS[id][0]]
+   if c.get("industry","")=="mineral_assay":legacy="ore"
+   lines["port-%d"%id]={"title":recipe.title,"product":recipe.product,"inputs":inputs,"output":COMMODITIES[recipe.good],
+    "quantity":recipe["yield"],"cycle":recipe.cycle,"capacity":Director.MAX_STOCK,"legacy_export":legacy}
+ if not write_json(output.path_join("production-lines.json"),lines):quit(1);return
  if not write_json(output.path_join("flight-ports.json"),anchors):quit(1);return
  var factions := []
  for sector in Regions.NAMES.size():
@@ -67,8 +77,14 @@ func region(sector:int, faction:String) -> Dictionary:
   if recipe.is_empty():demand[needed] = 4
   else:
    for input:int in recipe.inputs:demand[COMMODITIES[input]] = 2*int(recipe.inputs[input])
+  var production := {export_good:3}
+  var consumption := demand.duplicate()
+  if not recipe.is_empty():
+   if export_good!="ore":production.clear()
+   for input:int in recipe.inputs:consumption.erase(COMMODITIES[input])
+   if export_good==COMMODITIES[recipe.good]:supply[export_good]=int(recipe["yield"])
   world.markets.append({"facility_id":port,"prices":{},
-   "supply":supply,"demand":demand,"production":{export_good:3},"consumption":demand})
+   "supply":supply,"demand":demand,"production":production,"consumption":consumption})
   world.populations.append({"label":"%s residents" % contact.name,"facility_id":port,"faction_id":faction,
    "population_count":120,"total_wealth":16000,"food_satisfaction":45,"consumption":{"food":2}})
   for other:int in sites:

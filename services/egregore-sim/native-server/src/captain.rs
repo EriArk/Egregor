@@ -120,11 +120,17 @@ pub async fn manifest(
         Some(b) => b.departed.is_none().then_some(b.port),
         None => loc.site,
     };
-    let offers = match (site, &lot) {
-        (Some(site), None) => port_offers(&s, site, &captain).await?,
-        _ => Vec::new(),
+    let (mut offers, industry) = match site {
+        Some(site) => port_offers(&s, site, &captain).await?,
+        None => (Vec::new(), Value::Null),
     };
+    if lot.is_some() {
+        offers.clear()
+    }
     let mut manifest = json!({"balance":balance,"active":lot.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"offers":offers});
+    if !industry.is_null() {
+        manifest["industry"] = industry;
+    }
     manifest["service"] = service;
     if let Some(berth) = berth {
         manifest["flight"] =
@@ -133,7 +139,11 @@ pub async fn manifest(
     }
     Ok(Json(manifest))
 }
-async fn port_offers(s: &AppState, site: u32, captain: &str) -> Result<Vec<Value>, Failure> {
+async fn port_offers(
+    s: &AppState,
+    site: u32,
+    captain: &str,
+) -> Result<(Vec<Value>, Value), Failure> {
     let (reply, rx) = oneshot::channel();
     let offline = || {
         fail(
@@ -145,7 +155,7 @@ async fn port_offers(s: &AppState, site: u32, captain: &str) -> Result<Vec<Value
         .send(ControlCommand::FreightQuotes { site, reply })
         .await
         .map_err(|_| offline())?;
-    let candidates = rx.await.map_err(|_| offline())?;
+    let (candidates, industry) = rx.await.map_err(|_| offline())?;
     // Once this captain has released a rendezvous, show the stocked warehouse
     // route for that same order. Both routes compete for the same native lot.
     let mut offers = Vec::with_capacity(candidates.len());
@@ -178,7 +188,7 @@ async fn port_offers(s: &AppState, site: u32, captain: &str) -> Result<Vec<Value
             .unwrap_or(0)
             .into();
     }
-    Ok(offers)
+    Ok((offers, industry))
 }
 
 // A vessel relays its arrival port's dispatch (or its last port on a gate-bound leg).
@@ -265,6 +275,7 @@ pub async fn hail(State(s): State<AppState>, headers: HeaderMap, Json(req): Json
     if let Some(site) = site.filter(|_| !occupied) {
         let offers: Vec<_> = port_offers(&s, site, &captain)
             .await?
+            .0
             .into_iter()
             .filter(|o| o.get("ship").is_none())
             .collect();
