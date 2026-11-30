@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Stable contact IDs; Lantern Biostation is the interchange.
+const Search:=preload("res://scripts/action_planner.gd")
 const PORTS:=[0,15,1]
 const ROUTES:=[[0,15],[1,15]]
 const NAMES:=["Willow","Reed"]
@@ -17,8 +18,20 @@ static func other(site:int,line:=0) -> int:
 
 static func path_between(home:int,dest:int) -> Array:
  if home==dest or home not in PORTS or dest not in PORTS:return []
- if 15 in [home,dest]:return [home,dest]
- return [home,15,dest]
+ var pair:=Vector2i(home,dest)
+ if not _paths.has(pair):
+  var ops:Array=[]
+  for ends:Array in ROUTES:
+   ops.append(Search.travel(ends[0],ends[1],LEG,"ride"))
+   ops.append(Search.travel(ends[1],ends[0],LEG,"ride"))
+  var route:=Search.plan(Vector2i(home,0),dest,0,ops)
+  if route.is_empty():return []
+  var stops:=[home]
+  for step:Array in route.actions:stops.append(step[1])
+  _paths[pair]=stops
+ return _paths[pair].duplicate()
+
+static var _paths:Dictionary={}
 
 static func itinerary(ticket:Dictionary) -> Array:
  var path:=path_between(ticket.home,ticket.get("dest",other(ticket.home)))
@@ -34,7 +47,9 @@ static func legacy_step(ticket:Dictionary) -> int:
  return 1 if ticket.get("phase") in ["return","visiting"] else 0
 
 static func route_at(stops:Array,step:int) -> int:
- return 1 if 1 in [stops[step],stops[step+1]] else 0
+ for line in ROUTES.size():
+  if stops[step] in ROUTES[line] and stops[step+1] in ROUTES[line]:return line
+ return -1
 
 static func route(ticket:Dictionary) -> int:
  return route_at(itinerary(ticket),progress(ticket)) if not ticket.is_empty() else 0

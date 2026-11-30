@@ -24,9 +24,9 @@ const SERVICES:={
 static func has_space(stock:Array,capacity:int,recipe:Dictionary=SHIPYARD) -> bool:
  return int(stock[recipe.good])+int(recipe["yield"])<=capacity
 
-static func ready(stock:Array,recipe:Dictionary=SHIPYARD) -> bool:
+static func ready(stock:Array,recipe:Dictionary=SHIPYARD,held:Dictionary={}) -> bool:
  for good:int in recipe.inputs:
-  if stock[good]<recipe.inputs[good]:return false
+  if stock[good]-int(held.get(good,0))<recipe.inputs[good]:return false
  return true
 
 # Count future batches. The current batch already owns its inputs and its output space.
@@ -41,12 +41,12 @@ static func queued_batches(port:Dictionary,capacity:int,recipe:Dictionary) -> in
  return count
 
 # A running shift holds its output capacity and has already consumed its inputs.
-static func tick(port:Dictionary,now:int,capacity:int,recipe:Dictionary=SHIPYARD,relief:bool=false) -> void:
+static func tick(port:Dictionary,now:int,capacity:int,recipe:Dictionary=SHIPYARD,relief:bool=false,held:Dictionary={}) -> void:
  var stock:Array=port.stock
  if port.batch_due>0:
   if now<port.batch_due:return
   stock[recipe.good]+=int(recipe["yield"])
   port.batches+=1;port.batch_due=0
- if not has_space(stock,capacity,recipe) or not ready(stock,recipe):return
+ if not has_space(stock,capacity,recipe) or not ready(stock,recipe,held):return
  for good:int in recipe.inputs:stock[good]-=int(recipe.inputs[good])
  port.batch_due=now+maxi(30,int(recipe.cycle)-(30 if relief else 0))

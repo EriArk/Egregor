@@ -159,28 +159,42 @@ func post_jobs() -> void:
     jobs[key]=offer
     break
 
+# Uncommitted stock above the port's own buffer can cover another port's
+# shortage. This mirrors the facility agent's market fallback in spaceprojectsim.
+func exportable(site:int,good:int) -> int:
+ var free:=Board.quantity(ports[str(site)],good)-reserved_exports(site,good)
+ if good==Board.FUEL:return free-PLATFORM_FLIGHT_RESERVE/Board.CANISTER
+ if PORTS[site][0]==good:return free
+ var recipe:=port_service(site)
+ var buffer:=maxi(10,int(recipe.get("inputs",{}).get(good,0))*Yard.BUFFER_BATCHES)
+ return free-buffer
+
 func freight_offer(dest:int,good:int,wanted:int) -> Dictionary:
  var offer:={}
+ var best_primary:=false
+ var best_free:=0
  var best_rate:=2147483647
  var best_distance:=INF
  for site:int in PORTS:
   if site==dest or R.CONTACTS[site].sector!=R.CONTACTS[dest].sector:continue
-  if good==Board.FUEL:
-   if site!=fuel_platform(dest):continue
-  elif PORTS[site][0]!=good:continue
-  var free:=Board.quantity(ports[str(site)],good)-reserved_exports(site,good)
-  if good==Board.FUEL:free-=PLATFORM_FLIGHT_RESERVE/Board.CANISTER
+  if good==Board.FUEL and site!=fuel_platform(dest):continue
+  var primary:bool=good==Board.FUEL or PORTS[site][0]==good
+  if best_primary and not primary:continue
+  var free:=exportable(site,good)
   if free<=0:continue
   var distance:=distance_between(site,dest)
   var haul:=freight_quote(1,distance)
   var price:=goods_unit_price(good,free)
   var rate:=price+haul
-  if rate>best_rate or (rate==best_rate and distance>=best_distance):continue
   var units:=mini(mini(wanted,free),floori(float(ports[str(dest)].credits)/rate))
-  if units==0:continue
-  best_rate=rate;best_distance=distance
+  if units<=0:continue
+  if not offer.is_empty() and primary==best_primary:
+   if not primary and free<best_free:continue
+   if (primary or free==best_free) and (rate>best_rate or (rate==best_rate and distance>=best_distance)):continue
+  best_primary=primary;best_free=free;best_rate=rate;best_distance=distance
   offer={"source":site,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1,
    "units":units,"fee":units*haul,"goods_value":units*price}
+  if not primary:offer.surplus=true
  return offer
 
 static func leg_fuel(origin:int,dest:int) -> int:
@@ -313,10 +327,12 @@ func advance(dt:float,observer:int) -> void:
     if site==fuel_platform(site) and now%60==0:port.fuel=mini(DEPOT_CAPACITY,int(port.fuel)+Board.CANISTER)
     var recipe:=port_service(site)
     if not recipe.is_empty():
-     Yard.tick(port,now,MAX_STOCK,recipe,duty.has(str(site)));continue
+     var held:Dictionary={}
+     for good:int in recipe.inputs:held[good]=reserved_exports(site,good)
+     Yard.tick(port,now,MAX_STOCK,recipe,duty.has(str(site)),held);continue
     var stock:Array=port.stock
     stock[goods[0]]=mini(MAX_STOCK,int(stock[goods[0]])+2)
-    stock[goods[1]]=maxi(0,int(stock[goods[1]])-1)
+    if int(stock[goods[1]])>reserved_exports(site,goods[1]):stock[goods[1]]-=1
    post_jobs()
   for id:int in FLEET:
    var s:Dictionary=ships[str(id)]
@@ -819,9 +835,10 @@ static func valid_save(v:Variant) -> bool:
   if j.source==j.dest or not whole(j.get("goods_value"),0,int(v.ports[key].credits)-int(j.fee)):return false
   if int(j.goods_value)%int(j.units)!=0:return false
   if R.CONTACTS[int(j.dest)].sector!=R.CONTACTS[int(j.source)].sector:return false
+  var surplus:Variant=j.get("surplus",false)
+  if not surplus is bool or surplus!=(j.good!=Board.FUEL and PORTS[int(j.source)][0]!=j.good):return false
   if j.good==Board.FUEL:
    if int(j.source)!=fuel_platform(int(j.dest)) or v.ports[key].fuel+j.units*Board.CANISTER>DEPOT_CAPACITY:return false
-  elif PORTS[int(j.source)][0]!=j.good:return false
   elif not port_service(int(j.dest)).is_empty():
    if not port_service(int(j.dest)).inputs.has(int(j.good)):return false
   elif PORTS[int(j.dest)][1]!=j.good:return false

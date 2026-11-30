@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Adapted from Kalcode's The Space Project. See licenses/The-Space-Project-MIT.txt.
 extends RefCounted
-## Signed utility considerations and bounded forward cost search, specialised for cargo.
+const Search:=preload("res://scripts/action_planner.gd")
 static func utility(values:Array, weights:Array) -> float:
  var total:=0.0
  for i in values.size():
@@ -10,31 +10,13 @@ static func utility(values:Array, weights:Array) -> float:
 
 static func itinerary(here:int, source:int, destination:int, loaded:bool, distance:Callable) -> Array:
  # Each state is a port and a manifest stage (waiting, on board, delivered).
- var initial:=Vector2i(here,1 if loaded else 0)
- var frontier:Array=[initial]
- var costs:Dictionary={initial:0.0}
- var previous:Dictionary={}
- while not frontier.is_empty():
-  var best:=0
-  for i in range(1,frontier.size()):
-   if costs[frontier[i]]<costs[frontier[best]]:best=i
-  var state:Vector2i=frontier.pop_at(best)
-  if state.y==2:
-   var plan:Array=[]
-   while state!=initial:
-    var edge:Array=previous[state]
-    plan.push_front(edge[1]);state=edge[0]
-   return plan
-  var options:Array=[]
-  for site:int in [source,destination]:
-   if site!=state.x:
-    options.append([Vector2i(site,state.y),["fly",site],maxf(1,distance.call(state.x,site))])
-  if state.x==source and state.y==0:options.append([Vector2i(source,1),["collect",source],1.0])
-  if state.x==destination and state.y==1:options.append([Vector2i(destination,2),["deliver",destination],1.0])
-  for edge:Array in options:
-   var next:Vector2i=edge[0]
-   var cost:float=costs[state]+edge[2]
-   if cost>=costs.get(next,INF):continue
-   previous[next]=[state,edge[1]];costs[next]=cost
-   if next not in frontier:frontier.append(next)
- return []
+ const LOADED:=1
+ const DELIVERED:=2
+ var ops:Array=[]
+ for at:int in [here,source,destination]:
+  for to:int in [source,destination]:
+   if to!=at:ops.append(Search.travel(at,to,maxf(1,distance.call(at,to)),"fly"))
+ # A loaded vessel goes directly to unloading; loading the same lot twice has no effect.
+ ops.append(Search.work(source,0,LOADED,["collect",source]))
+ ops.append(Search.work(destination,LOADED,DELIVERED,["deliver",destination],LOADED))
+ return Search.plan(Vector2i(here,LOADED if loaded else 0),destination,DELIVERED,ops).get("actions",[])

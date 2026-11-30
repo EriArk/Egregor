@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Search=preload("res://scripts/action_planner.gd")
 const Trip=preload("res://scripts/field_expedition.gd")
 const Service=preload("res://scripts/passenger_service.gd")
 const Resident=preload("res://scripts/port_resident.gd")
@@ -87,3 +88,24 @@ func sync(home) -> void:
 
 func at_desk(home) -> bool:
  return visible and to_local(home.walker.global_position).distance_to(DESK)<1.9
+
+# Build a field itinerary from the readings the lab requested and those already taken.
+# The cost includes the walk back to the case desk after the last instrument.
+static func survey_plan(position_in_camp:Vector3,need:int,samples:int) -> Array:
+ var desk:=SITES.size()
+ var start:=desk+1
+ var points:=SITES.duplicate()
+ points.append(DESK);points.append(position_in_camp)
+ var ops:Array=[]
+ for i in SITES.size():
+  var bit:=1<<i
+  if (need & bit) and not (samples & bit):
+   ops.append(Search.work(i,0,bit,["scan",i]))
+ for at in points.size():
+  for to in desk+1:
+   if at==to:continue
+   if to!=desk and ((need & ~samples) & (1<<to))==0:continue
+   ops.append(Search.travel(at,to,points[at].distance_to(points[to]),"walk"))
+ var sealed:=1<<SITES.size()
+ ops.append(Search.work(desk,need,sealed,["pack",desk]))
+ return Search.plan(Vector2i(start,samples),desk,sealed,ops).get("actions",[])

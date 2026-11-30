@@ -718,7 +718,13 @@ func add_expedition(w) -> void:
   "field":
    var missing:=int(e.need)&~int(e.samples)
    if missing:
-    detail="At the camp near Pier 03, aim your scanner at each marked sampler and hold the trigger.\nStill needed · "+w.Trip.brief(missing)
+    detail="At the camp near Pier 03, hold the scanner trigger at a marked sampler.\nStill needed · "+w.Trip.brief(missing)
+    if ship.field_camp.visible:
+     var local:Vector3=ship.field_camp.to_local(ship.walker.global_position)
+     for step:Array in ship.field_camp.survey_plan(local,int(e.need),int(e.samples)):
+      if step[0]=="scan":
+       detail+="\nSuggested next stop · "+w.Trip.LABELS[step[1]]
+       break
    else:
     detail="Both readings recorded. Seal the sample case at the camp desk."
     op="pack";cta="Seal field case";enabled=ship.field_camp.at_desk(ship)
