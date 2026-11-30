@@ -2,6 +2,7 @@
 extends RefCounted
 ## One shoreline drives the rock shelf, beach, lagoon, pouring lips and spray.
 const SEGMENTS := 112
+const MEADOW := 30
 const SEA_RADIUS := 2.85
 const SEA_Y := -0.95
 const PAD_FROM_CENTER := Vector2(-30,48)
@@ -139,6 +140,47 @@ func vertex(surface: SurfaceTool, pos: Vector3, uv: Vector2, color: Color, norma
  surface.set_uv(uv)
  surface.add_vertex(pos)
 
+# Interpolate the two triangles actually rendered in each annular terrain cell.
+# Keep the cache local to the current island during a headless bake.
+var height_key:=Vector3.INF
+var height_form:=""
+var corners:Dictionary[Vector2i,Vector3]={}
+
+func land_corner(sector:int,row:int,radius:float,angle:float,form:String) -> Vector3:
+ var key:=Vector2i(posmod(sector,SEGMENTS),row)
+ if corners.has(key):return corners[key]
+ var a:=TAU*key.x/SEGMENTS
+ var fraction:=float(row)/MEADOW
+ var p:=polar(a,radius*headland(a,angle)*fraction)
+ var corner:=Vector3(p.x,relief(p,radius,angle,fraction,form),p.y)
+ corners[key]=corner
+ return corner
+
+func shore_height(p:Vector2,radius:float,angle:float,form:String) -> float:
+ var identity:=Vector3(radius,angle,0)
+ if identity!=height_key or form!=height_form:
+  height_key=identity;height_form=form;corners.clear()
+ var a:=fposmod((p/Vector2(1,.90)).angle(),TAU)
+ var sector:=floori(a*SEGMENTS/TAU)
+ var left:=land_corner(sector,MEADOW,radius,angle,form)
+ var right:=land_corner(sector+1,MEADOW,radius,angle,form)
+ var l:=Vector2(left.x,left.z);var r:=Vector2(right.x,right.z)
+ var det:=l.cross(r)
+ var u:=p.cross(r)/det;var v:=l.cross(p)/det
+ var fraction:=u+v
+ if fraction>=.97:return -INF
+ var row:=maxi(0,floori(fraction*MEADOW))
+ var p0:=land_corner(sector,row,radius,angle,form)
+ var p1:=land_corner(sector,row+1,radius,angle,form)
+ var p2:=land_corner(sector+1,row+1,radius,angle,form)
+ var radial:=fraction*MEADOW-row
+ if row>0 and v*MEADOW>radial*(row+1):
+  p1=p2;p2=land_corner(sector+1,row,radius,angle,form)
+ var x:=Vector2(p1.x-p0.x,p1.z-p0.z);var y:=Vector2(p2.x-p0.x,p2.z-p0.z)
+ var delta:=p-Vector2(p0.x,p0.z)
+ var bary:=Vector2(delta.cross(y),x.cross(delta))/x.cross(y)
+ return p0.y+bary.x*(p1.y-p0.y)+bary.y*(p2.y-p0.y)
+
 func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_angle: float, form: String) -> MeshInstance3D:
  var root := Node3D.new()
  root.name = "OpenIsland"
@@ -149,7 +191,6 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
  # The same sampled vertices form the visible ridges, beach and walking surface.
  var rows: Array[PackedVector3Array] = []
  var tints: Array[PackedColorArray] = []
- const MEADOW := 30
  const SHELF := 19
  for row in range(MEADOW+SHELF+6):
   var points := PackedVector3Array()
@@ -255,7 +296,7 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
 
 # Cluster small plants in the meadow and leave the landing pad and its lifts clear.
 # Each species draws in one batch per island, including on the mobile renderer.
-func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form: String) -> void:
+func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form: String, reserved:=Callable()) -> void:
  var root := ground.get_parent() as Node3D
  var rng := RandomNumberGenerator.new()
  rng.seed = 15103+roundi(seed_angle*100)
@@ -271,6 +312,7 @@ func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form:
    for i in count:
     var pos := patches[cluster]+Vector3(rng.randf_range(-0.85,0.85),0,rng.randf_range(-0.85,0.85))
     var flat := Vector2(pos.x,pos.z)
+    if reserved.is_valid() and reserved.call(flat):continue
     if is_zero_approx(seed_angle) and flat.distance_to(PAD_FROM_CENTER)<10:continue
     var planar := flat/Vector2(1,0.90)
     pos.y=relief(flat,radius,seed_angle,planar.length()/(radius*headland(planar.angle(),seed_angle)),form)

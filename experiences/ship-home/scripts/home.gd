@@ -976,6 +976,7 @@ func _process(delta:float) -> void:
  elif station=="microscope":target=flight.lab.to_global(flight.lab.SCOPE)
  elif station=="biologist":target=flight.lab.keeper.global_position+Vector3.UP*1.28
  elif station=="garden":target=garden.global_position+Vector3.UP*0.55
+ elif station=="island_depot":target=flight.to_global(flight.island_depots[visit_berth()])
  elif station=="fish":target=flight.to_global(flight.fishing_spots[visit_berth()])
  elif station=="tank":target=studio.aquarium.to_global(Vector3(0,1.05,0.42))
  elif station=="lift":target=studio.lift.position+Vector3.UP*0.12
@@ -985,6 +986,7 @@ func _process(delta:float) -> void:
  var exploring:bool=not (paused or editing or fitting.active or riding or walker.seated)
  if exploring and target!=null:
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
+  if station=="island_depot" and visit_berth()!=flight.berth:caption="Call your ship for freight"
   if station=="rest" and _rest_place().get_meta("rest")=="bed":caption="Lie down"
   if station=="passenger":caption="Talk to "+str(passengers.guests[passengers.nearby(walker.position)].label)
   if station=="trophies" and not trophies.shown.is_empty():caption=str(trophies.shown.title)+" · Next trophy"
@@ -1227,7 +1229,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"island_depot":"Freight dispatch","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -1275,6 +1277,7 @@ func _station() -> String:
   if hare_action!="":return hare_action
   if flight.mode==flight.Mode.BERTH and mine.visible and walker.global_position.distance_to(mine.global_position)<2.35:return "mine"
   if flight.mode==flight.Mode.BERTH and garden.visible and walker.global_position.distance_to(garden.global_position)<2.3:return "garden"
+  if flight.mode==flight.Mode.BERTH and flight.island_depots.has(visit_berth()) and walker.global_position.distance_to(flight.to_global(flight.island_depots[visit_berth()]))<1.72:return "island_depot"
   if flight.mode==flight.Mode.BERTH and flight.fishing_spots.has(visit_berth()):
    if walker.global_position.distance_to(flight.to_global(flight.fishing_spots[visit_berth()]))<2.6:return "fish"
   return ""
@@ -1505,12 +1508,14 @@ func _interact() -> void:
   "pilot":
    if editing:_edit(false)
    _reset_helm_input();walker.sit()
-  "loading_bay","port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
+  "island_depot","loading_bay","port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
+   if station=="island_depot" and visit_berth()!=flight.berth:
+    ferry_menu("recall");return
    if outside and visit_berth()!=flight.berth and station in ["loading_bay","port_service","departures","survey_desk"]:
     ferry_menu("stock" if station=="loading_bay" else "shift" if station=="port_service" else "ticket");return
    if station=="port_service":computer.open_deck_station("yard-production" if flight.avionics.world.is_yard(computer.freight_port()) else "port-service")
-   elif station=="loading_bay":computer.open_warehouse(true)
+   elif station in ["island_depot","loading_bay"]:computer.open_warehouse(true)
    elif station=="departures":computer.open_departures()
    elif station=="survey_desk":computer.open_survey_desk()
    elif station in ["guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay"]:computer.open_deck_station(station)

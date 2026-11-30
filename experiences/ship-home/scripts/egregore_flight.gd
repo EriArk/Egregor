@@ -33,6 +33,10 @@ var coast := preload("res://scripts/island_coast.gd").new()
 var air_zones: Array[Vector4] = []
 var cloud_materials: Array[ShaderMaterial] = []
 var cloud_densities: Array[float] = []
+const Settlement:=preload("res://scripts/island_settlement.gd")
+const Plan:=preload("res://scripts/island_plan.gd")
+var settlement_catalog:=Settlement.catalog()
+var island_depots:Dictionary[int,Vector3]={}
 var fishing_spots:Dictionary[int,Vector3]={}
 var chart_islands:Dictionary[int,Array]={}
 var island_ids:Array[int]=[]
@@ -222,8 +226,16 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  island_ids.append(contact)
  var crown := coast.build(parent,center,radius,depth,seed_angle,form)
  chart_islands[contact]=[crown.mesh,crown.get_node("../Water").mesh,crown.get_node("../Waterfalls").mesh]
- coast.plant_shore(crown,radius,seed_angle,form)
- plant_groves(parent,center,radius,seed_angle,walkable,form)
+ var key:String=ShipLayoutStore.BERTH_KEYS[Regions.CONTACTS[contact].site]
+ var layout:Dictionary=settlement_catalog.get(key,{}) if walkable else {}
+ if not layout.is_empty():
+  var anchor:=Settlement.new().build(crown.get_parent(),layout,art,WALK_LAYER)
+  if anchor.is_finite():island_depots[building_berth]=sector_center+anchor
+  for lot:Dictionary in layout.plots:
+   var c:=absf(cos(lot.yaw));var s:=absf(sin(lot.yaw))
+   solid(sector_center+Plan.point(lot.center)+Vector3.UP,Vector3(c*lot.width+s*lot.depth,3.2,s*lot.width+c*lot.depth))
+ coast.plant_shore(crown,radius,seed_angle,form,func(p:Vector2):return Plan.occupied(layout,p,.65))
+ plant_groves(parent,center,radius,seed_angle,walkable,form,layout)
  air_zones.append(Vector4(sector_center.x,sector_center.y,sector_center.z,radius))
  island_depths.append(depth)
  cloud_densities.append(-1.0)
@@ -235,13 +247,14 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    var a:=j*TAU/16.0;var b:=a+0.22
    art.beam(parent,pad+Vector3(7*cos(a),0.07,7*sin(a)),pad+Vector3(7*cos(b),0.07,7*sin(b)),0.05,art.BRASS)
 
-func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String) -> void:
+func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary) -> void:
  var trees: Array[Transform3D] = []
  var rng:=RandomNumberGenerator.new();rng.seed=3412+roundi(seed_angle*100)
  for i in (96 if walkable else 44):
   var a:=float(i%10)*TAU/10+seed_angle+rng.randf_range(-0.23,0.23)
   var fraction:=rng.randf_range(0.37,0.80)
   var flat:=coast.polar(a,radius*coast.headland(a,seed_angle)*fraction)
+  if Plan.occupied(layout,flat,1.5):continue
   if walkable and absf(flat.x-coast.PAD_FROM_CENTER.x)<13 and flat.y>coast.PAD_FROM_CENTER.y-14:continue
   if walkable and seed_angle==0.0 and form=="ridge":
    var relative:=flat-coast.PAD_FROM_CENTER
