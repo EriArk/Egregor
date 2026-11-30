@@ -1,0 +1,31 @@
+services:
+  api:
+    env_file: [./secrets/egregore.env]
+  egregore:
+    image: ${EGREGORE_IMAGE:?set the shared universe image}
+    network_mode: service:api
+    depends_on:
+      api: {condition: service_healthy, restart: true}
+    env_file: [./secrets/egregore.env]
+    environment:
+      BIND_ADDR: 127.0.0.1:8786
+      DATA_DIR: /opt/egregore/seed
+      DATABASE_PATH: /var/lib/egregore/accounts.sqlite
+    volumes: [egregore-world:/var/lib/egregore]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    cpus: 0.75
+    pids_limit: 96
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8786/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 4
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: '2'}
+volumes:
+  egregore-world:
