@@ -308,6 +308,7 @@ func _load_profile(id:String) -> void:
  flight.avionics.fresh(store.systems,store.region_state)
  _sync_service_deck()
  flight.reset(store.berth)
+ if not id.is_empty():call_deferred("_restore_shared_pallet",id)
  restore_passage()
  if is_instance_valid(avatar_client):
   sample_retry.stop();rejected_harvests.clear()
@@ -319,10 +320,16 @@ func _load_profile(id:String) -> void:
  _draw_furniture()
  if not store.error.is_empty():notify(store.error)
 
+func _restore_shared_pallet(id:String) -> void:
+ if profile==id and computer.shared_dispatch.port>0:
+  computer.captain_freight.poll(id,computer.shared_dispatch.port,computer.freight_port())
+
 func _sync_service_deck() -> void:
  studio.service.sync(store,flight.avionics.installed)
  var world=flight.avionics.world
- studio.mission_deck.sync(world.passengers(),world.manifest()!="")
+ var shared=computer.captain_freight
+ var aboard:bool=shared.profile==profile and shared.active.get("stage",0)==2
+ studio.mission_deck.sync(world.passengers(),world.manifest()!="" or aboard)
  passengers.sync(world)
  field_case.visible=world.Trip.aboard(world.expedition) and world.expedition.carrier=="private"
  field_case.position=Vector3(0.43,0.82 if studio.mission_deck.cases.visible else 0.16,0.30)

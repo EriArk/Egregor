@@ -1,6 +1,6 @@
 # Egregore regional simulation
 
-A headless native universe for OctoFox. Cargo links the complete Space Project server tick loop, ECS agents, economy, contract board, database and protocol from [revision 967b9b6](https://github.com/Kalcode/spaceprojectsim/tree/967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d). The shared runtime runs once per universe. Ship Home reads its regional traffic on demand.
+A headless native universe for OctoFox. The server tick loop and its dependencies use the Space Project ECS agents, economy, contract board, database and protocol from [revision 967b9b6](https://github.com/Kalcode/spaceprojectsim/tree/967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d). The shared runtime runs once per universe. Ship Home reads regional traffic and submits freight commands to that same tick loop.
 
 ## Run on a development PC
 
@@ -22,8 +22,16 @@ SQLite and the seed live under `$XDG_DATA_HOME/octofox-egregore` (default `~/.lo
 
 ## Integration boundary
 
-The port dispatch panel observes native contracts. Personal freight, passenger jobs, expeditions, campaign credits and account inventory retain their current owners. Connecting acceptance and custody to the shared runtime requires a captain identity, authoritative commands, a durable acknowledgement and save migration. A native NPC payment never enters a captain's personal wallet via this bulletin.
+In native mode the ship computer, loading bay and lower-deck pallet open the same freight board. Each order quotes the carrier fee after the supplier’s share. Reserve at either endpoint, collect at the supplier, then deliver at the receiving port. Before loading, a reservation can be released. The station’s existing local manifest can be finished first. Offline campaign mode, passenger jobs and account inventory retain their existing owners.
+
+New public delivery lots use native market demand, reachable suppliers, their surplus and the receiving facility’s credits. Captains compete with NPCs for the same native order. A successful reservation moves a finite quantity out of sellable supply. Delivery credits the receiving stock, pays the supplier and records the carrier’s fee in one SQLite transaction. A retry replays the existing stage. Releasing a reservation restores supply and opens a new attempt on the lot. Late commands from an earlier attempt cannot release or collect the new one.
+
+Each local Ship Home profile has a private random bearer credential in Godot user data. The server stores its hash as the carrier identity. Port evidence comes from the local flight scene; the server checks the reported berth against the order. This development API stays on loopback. Cross-device account binding and server-authoritative flight position are prerequisites for public multiplayer. Carrier credits belong to this universe.
+
+The MIT-licensed [server source](native-server) is vendored from [the pinned revision](https://github.com/Kalcode/spaceprojectsim/tree/967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d/crates/sim_server) to extend the tick loop’s exclusive command phase. Local changes cover regional freight posting, captain commands, conditional delivery by the owning NPC, and checkpointing before custody changes. Core agents, SQLite persistence and wire types still build directly from the pinned upstream crates.
 
 ## Verification
 
 `python3 services/egregore-sim/smoke.py /absolute/path/to/octofox-egregore /absolute/path/to/seed` builds a disposable universe with the supplied binary and verifies simulated markets, NPC settlement and SQLite recovery across two launches. With the service running, `OCTOFOX_EGREGORE_PORT=8786 godot --headless --path experiences/ship-home --script res://tests/shared_dispatch.gd` opens the real computer panel and checks its response.
+
+Run `python3 services/egregore-sim/freight_smoke.py /absolute/path/to/octofox-egregore /absolute/path/to/seed` to exercise competing carriers, release, stale commands and abrupt restarts. With a funded order at Lantern Station in a disposable running universe, `OCTOFOX_EGREGORE_PORT=8786 godot --headless --path experiences/ship-home --script res://tests/captain_freight.gd` exercises reservation, physical loading and settlement through the controller UI.

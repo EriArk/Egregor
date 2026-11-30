@@ -1,0 +1,70 @@
+[package]
+name = "sim_server"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "sim_server"
+path = "src/lib.rs"
+
+# Phase D: the standalone `simulator` binary is retired. The headless
+# server lives in `sim_server::runtime::run()` and is launched by
+# `client_bevy --headless` (see crates/client_bevy/src/main.rs). The
+# sim_server crate stays as a [lib] until a future Phase D-tail folds
+# its HTTP/WS/engine modules into client_bevy directly.
+
+[dependencies]
+sha2 = "0.10"
+sim_core = { git = "https://github.com/Kalcode/spaceprojectsim", rev = "967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d" }
+sim_db = { git = "https://github.com/Kalcode/spaceprojectsim", rev = "967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d" }
+sim_protocol = { git = "https://github.com/Kalcode/spaceprojectsim", rev = "967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+sqlx = { version = "0.8", features = ["sqlite", "runtime-tokio", "json", "migrate", "macros"] }
+dashmap = "6"
+flume = "0.11"
+rayon = "1"
+arc-swap = "1"
+bevy_ecs = "0.18"
+# bevy_tasks: explicit dep so sim_server can init ComputeTaskPool for
+# the parallel ship sub-phases (see Phase C in the migration plan).
+# Pinned to match bevy_ecs's transitive version.
+bevy_tasks = "0.18"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+anyhow = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["v4"] }
+rand = "0.8"
+
+# Match sqlx's transitive libsqlite3-sys version and enable bundled (static) SQLite.
+# Needed for Windows cross-compile — no system sqlite3.dll required.
+libsqlite3-sys = { version = "0.28", features = ["bundled"] }
+
+# WebSocket framing
+tokio-tungstenite = "0.24"
+futures-util = "0.3"
+
+# Env vars from .env file
+dotenvy = "0.15"
+
+# POSIX `kill(pid, 0)` for the parent-process watcher so a crashed
+# Godot can't leave the sim orphaned. Already a transitive dep of
+# tokio; making it explicit so the use is obvious.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Windows equivalent: OpenProcess + GetExitCodeProcess. Same polling
+# contract as the POSIX side so the upstream watcher task stays
+# platform-agnostic.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+] }

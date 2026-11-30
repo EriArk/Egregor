@@ -7,7 +7,7 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 anyhow = "1"
-sim_server = { git = "https://github.com/Kalcode/spaceprojectsim", rev = "967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d" }
+sim_server = { path = "native-server" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 sim_db = { git = "https://github.com/Kalcode/spaceprojectsim", rev = "967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d" }
