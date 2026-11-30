@@ -54,8 +54,10 @@ A vessel on a same-sector leg can broadcast a regional rendezvous call through C
 | Call | Pickup | Handover | Fee |
 | --- | --- | --- | --- |
 | Fuel rendezvous | Up to 12 fuel units from the departure port | Low-tank vessel in flight | 300 CR |
-| Freight handoff | Up to four uncommitted units from the vessel | Destination market with demand for that commodity | 400 CR |
+| Freight handoff | Up to four uncommitted units from the vessel | Destination market with demand for that commodity | Prepaid station fee shown in the quote |
 | Crew evacuation | One crewmate from a vessel in distress with at least two aboard | Crew at the destination facility | 600 CR |
+
+For a local market shortage, regional dispatch funds one delivery contract. The station board lists the name of a vessel already bringing suitable unassigned cargo, the quantity, the receiving port and the carrier fee. The same lot can be booked from the vessel’s radio. On handoff the vessel sells the goods to the station and the captain takes custody. Only unloading credits the receiving market and pays the carrier. A cancelled or missed pickup leaves the order available from its warehouse supplier if stock and funding permit. Previously accepted independent freight calls retain their original terms.
 
 The tick checks the leg and cargo at transfer time. The ledger stores custody and reserves the fuel purchase price until handover. If the fuel meeting is missed, the canisters can be returned at their supplier and the vessel recovers its money. A carrier with freight or a survivor aboard can finish at the destination after the original vessel leaves. Run the three handoffs and the missed-meeting regression with `pytest services/egregore-sim/account_smoke.py -k rendezvous` in the account smoke environment.
 

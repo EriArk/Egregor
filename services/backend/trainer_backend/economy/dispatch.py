@@ -35,6 +35,9 @@ class Hail(StrictBody):
 
 
 class FlightService(StrictBody):
+    lot: str | None = Field(default=None,pattern=r'^contract-[0-9]+$',max_length=80)
+    fee: int | None = Field(default=None,ge=0)
+    site: int | None = Field(default=None,ge=0)
     action: Literal['accept', 'cancel', 'collect', 'deliver', 'return']
     ship: str = Field(min_length=1, max_length=100)
     kind: Literal['escort', 'refuel', 'tanker', 'transship', 'evacuate']

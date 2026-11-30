@@ -12,6 +12,8 @@ import subprocess
 import threading
 from urllib.request import Request, urlopen
 
+import pytest
+
 from fastapi.testclient import TestClient
 from conftest import db, postgres
 from smoke import wait_for
@@ -389,7 +391,44 @@ def test_fuel_assistance(postgres, account, monkeypatch, tmp_path):
     exercise_service('refuel', postgres, account, monkeypatch, tmp_path)
 
 
-def exercise_rendezvous(kind, postgres, account, monkeypatch, tmp_path, missed=False):
+def prepare_rendezvous(world, kind, vessel, standalone=False):
+    db_path = world.env['DATABASE_PATH']
+    wait_for(world.process, lambda: world.request('health'))
+    world.stop()
+    with sqlite3.connect(db_path) as db:
+        db.execute(
+            """UPDATE ships SET docked_at=NULL, location_name='', transit_from='port-0',
+            transit_to='port-15',transit_departure_tick=127,transit_arrival_tick=50000,position_x=-30,position_y=12,
+            active_contract_id=NULL, fuel=?,fuel_capacity=100, fuel_consumption_rate=0,
+            class='freighter', cargo='{"food":8}',credits=10000 WHERE name='Amber Courier'""",
+            ({'evacuate': 4, 'tanker': 15, 'transship': 80}[kind],),
+        )
+        db.execute("""UPDATE markets SET demand=json_set(demand,'$.food',10000)
+            WHERE facility_id=(SELECT id FROM facilities WHERE location_name='port-15')""")
+    if standalone:
+        world.env.pop('OCTOFOX_EGREGORE_BRIDGE_KEY')
+    world.env['WORLD_SPEED'] = '2' if kind == 'transship' else '0.3'
+    world.start()
+
+    def track():
+        return next(
+            (
+                s
+                for s in world.request('traffic/Lantern%20Reach')['ships']
+                if s['id'] == vessel
+            ),
+            {},
+        )
+
+    wait_for(world.process, lambda: track().get('service_signal') == kind, 90)
+    world.request('sim/pause', b'{}')
+    wait_for(world.process, lambda: not world.request('health')['running'])
+    npc = track()
+    assert npc['service_signal'] == kind, npc
+    return track
+
+
+def exercise_rendezvous(kind, postgres, account, monkeypatch, tmp_path, missed=False, board=False):
     """Restore a moving vessel in a known condition, then use normal helm and radio controls."""
     world = Universe(monkeypatch, tmp_path)
     db_path = world.env['DATABASE_PATH']
@@ -398,36 +437,10 @@ def exercise_rendezvous(kind, postgres, account, monkeypatch, tmp_path, missed=F
         (Path(world.env['DATA_DIR']) / 'flight-ports.json').read_text()
     )
     try:
-        wait_for(world.process, lambda: world.request('health'))
-        world.stop()
-        with sqlite3.connect(db_path) as db:
-            db.execute(
-                """UPDATE ships SET docked_at=NULL, location_name='', transit_from='port-0',
-                transit_to='port-15',transit_departure_tick=127,transit_arrival_tick=50000,position_x=-30,position_y=12,
-                active_contract_id=NULL, fuel=?,fuel_capacity=100, fuel_consumption_rate=0,
-                class='freighter', cargo='{"food":8}',credits=10000 WHERE name='Amber Courier'""",
-                ({'evacuate': 4, 'tanker': 15, 'transship': 80}[kind],),
-            )
-            db.execute("""UPDATE markets SET demand=json_set(demand,'$.food',10000)
-                WHERE facility_id=(SELECT id FROM facilities WHERE location_name='port-15')""")
-        world.env['WORLD_SPEED'] = '2' if kind == 'transship' else '0.3'
-        world.start()
-
-        def track():
-            return next(
-                (
-                    s
-                    for s in world.request('traffic/Lantern%20Reach')['ships']
-                    if s['id'] == vessel
-                ),
-                {},
-            )
-
-        wait_for(world.process, lambda: track().get('service_signal') == kind, 90)
-        world.request('sim/pause', b'{}')
-        wait_for(world.process, lambda: not world.request('health')['running'])
+        track = prepare_rendezvous(world, kind, vessel)
         npc = track()
-        assert npc['service_signal'] == kind, npc
+        if board:
+            monkeypatch.setenv('STATION_BOARD', '1')
         session = login(account)
         headers = {'Authorization': 'Bearer ' + session['access_token']}
         with TestClient(
@@ -436,6 +449,15 @@ def exercise_rendezvous(kind, postgres, account, monkeypatch, tmp_path, missed=F
             )
         ) as api:
             monkeypatch.setenv('TRAFFIC_SHIP', vessel)
+            if kind == 'transship':
+                quoted = api.get('/v1/me/dispatch', headers=headers).json()['offers']
+                quote = next(row for row in quoted if row.get('ship') == vessel)
+                hail = api.post('/v1/me/dispatch/hail', headers=headers, json={'ship': vessel})
+                assert hail.json()['service']['lot'] == quote['id']
+                with sqlite3.connect(db_path) as db:
+                    supplier_before = db.execute("SELECT credits FROM ships WHERE name='Amber Courier'").fetchone()[0]
+                    starting_stock = db.execute("""SELECT COALESCE(json_extract(supply,'$.food'),0) FROM markets
+                        JOIN facilities ON facilities.id=markets.facility_id WHERE location_name='port-15'""").fetchone()[0]
             run_ship(api, session, kind, tmp_path / 'cockpit')
 
             def manifest():
@@ -557,7 +579,7 @@ def exercise_rendezvous(kind, postgres, account, monkeypatch, tmp_path, missed=F
                         "SELECT json_extract(crew_state,'$.crew_count') FROM facilities WHERE location_name='port-15'"
                     ).fetchone()[0]
                 if kind == 'transship':
-                    return db.execute("""SELECT json_extract(supply,'$.food') FROM markets
+                    return db.execute("""SELECT COALESCE(json_extract(supply,'$.food'),0) FROM markets
                         JOIN facilities ON facilities.id=markets.facility_id WHERE facilities.location_name='port-15'""").fetchone()[
                         0
                     ]
@@ -565,6 +587,11 @@ def exercise_rendezvous(kind, postgres, account, monkeypatch, tmp_path, missed=F
             with sqlite3.connect(db_path) as db:
                 before = stock(db)
                 if kind == 'transship':
+                    prepaid = db.execute('SELECT initial_payment FROM contracts WHERE id=?', (job['lot'],)).fetchone()[0]
+                    assert db.execute("SELECT credits FROM ships WHERE name='Amber Courier'").fetchone()[0] == supplier_before + prepaid - job['fee']
+                    assert before == starting_stock and manifest()['balance'] == 0
+                    assert job['lot'] == quote['id']
+                    assert db.execute('SELECT status FROM contracts WHERE id=?', (job['lot'],)).fetchone() == ('picked_up',)
                     assert (
                         db.execute(
                             "SELECT json_extract(cargo,'$.food') FROM ships WHERE name='Amber Courier'"
@@ -577,6 +604,8 @@ def exercise_rendezvous(kind, postgres, account, monkeypatch, tmp_path, missed=F
             assert manifest()['balance'] == job['fee']
             if before is not None:
                 with sqlite3.connect(db_path) as db:
+                    if kind == 'transship':
+                        assert db.execute('SELECT status FROM contracts WHERE id=?', (job['lot'],)).fetchone() == ('paid',)
                     assert abs(stock(db) - before - job['units']) < 0.01
             print(
                 f"PASS: cockpit {kind}, physical custody, range rejection and single settlement",
@@ -600,3 +629,69 @@ def test_rendezvous_rescue(postgres, account, monkeypatch, tmp_path):
 
 def test_rendezvous_return(postgres, account, monkeypatch, tmp_path):
     exercise_rendezvous('tanker', postgres, account, monkeypatch, tmp_path, missed=True)
+
+
+def test_station_pickup_board(postgres, account, monkeypatch, tmp_path):
+    exercise_rendezvous('transship', postgres, account, monkeypatch, tmp_path, board=True)
+
+
+@pytest.mark.parametrize('missed', [False, True], ids=['released', 'missed'])
+def test_station_pickup_warehouse_fallback(monkeypatch, tmp_path, missed):
+    world = Universe(monkeypatch, tmp_path)
+    vessel = 'ship-amber-courier'
+    try:
+        prepare_rendezvous(world, 'transship', vessel, standalone=True)
+        key = secrets.token_hex(32)
+
+        def request(path, **payload):
+            body = json.dumps(payload).encode() if payload else None
+            req = Request(f'http://127.0.0.1:{world.port}/api/captain/{path}', data=body,
+                          headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+            with urlopen(req, timeout=5) as response:
+                return json.load(response)
+
+        def board():
+            return request('freight?site=15')
+
+        def stock(db, site):
+            return db.execute("""SELECT COALESCE(json_extract(supply,'$.food'),0) FROM markets
+                JOIN facilities ON facilities.id=markets.facility_id WHERE location_name=?""", (site,)).fetchone()[0]
+
+        offer = next(o for o in board()['offers'] if o.get('ship') == vessel)
+        fields = {k: offer[k] for k in ('ship', 'leg', 'origin', 'kind', 'good', 'units', 'lot', 'fee')}
+        job = request('service', action='accept', site=15, **fields)
+        assert job['status'] == 'active'
+        if missed:
+            # The original vessel leaves the lane before the captain collects.
+            world.stop()
+            with sqlite3.connect(world.env['DATABASE_PATH']) as db:
+                db.execute("UPDATE ships SET transit_to='port-1' WHERE name='Amber Courier'")
+            world.start()
+            wait_for(world.process, lambda: board().get('service', {}).get('status') == 'lost')
+            world.request('sim/pause', b'{}')
+            wait_for(world.process, lambda: not world.request('health')['running'])
+        else:
+            assert request('service', action='cancel', job=job['id'], **fields)['status'] == 'cancelled'
+        choices = [o for o in board()['offers'] if o['id'] == offer['id']]
+        assert len(choices) == 1 and 'ship' not in choices[0]
+        warehouse = choices[0]
+        supplier = int(warehouse['source'].split('-')[1])
+        terms = dict(lot=warehouse['id'], fee=warehouse['fee'], attempt=warehouse['attempt'])
+        with sqlite3.connect(world.env['DATABASE_PATH']) as db:
+            assert db.execute('SELECT status FROM contracts WHERE id=?', (terms['lot'],)).fetchone() == ('posted',)
+            starting = stock(db, 'port-15')
+            supplied = stock(db, warehouse['source'])
+        request('freight', action='reserve', site=15, **terms)
+        request('freight', action='load', site=supplier, **terms)
+        with sqlite3.connect(world.env['DATABASE_PATH']) as db:
+            assert stock(db, 'port-15') == starting
+            assert stock(db, warehouse['source']) == supplied - warehouse['units']
+        assert board()['balance'] == 0
+        request('freight', action='deliver', site=15, **terms)
+        assert request('freight', action='deliver', site=15, **terms)['replayed']
+        assert board()['balance'] == warehouse['fee']
+        with sqlite3.connect(world.env['DATABASE_PATH']) as db:
+            assert stock(db, 'port-15') == starting + warehouse['units']
+            assert db.execute('SELECT status FROM contracts WHERE id=?', (terms['lot'],)).fetchone() == ('paid',)
+    finally:
+        world.stop()

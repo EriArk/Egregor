@@ -121,7 +121,7 @@ pub async fn manifest(
         None => loc.site,
     };
     let offers = match (site, &lot) {
-        (Some(site), None) => port_offers(&s, site).await?,
+        (Some(site), None) => port_offers(&s, site, &captain).await?,
         _ => Vec::new(),
     };
     let mut manifest = json!({"balance":balance,"active":lot.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"offers":offers});
@@ -133,7 +133,7 @@ pub async fn manifest(
     }
     Ok(Json(manifest))
 }
-async fn port_offers(s: &AppState, site: u32) -> Result<Vec<Value>, Failure> {
+async fn port_offers(s: &AppState, site: u32, captain: &str) -> Result<Vec<Value>, Failure> {
     let (reply, rx) = oneshot::channel();
     let offline = || {
         fail(
@@ -145,7 +145,22 @@ async fn port_offers(s: &AppState, site: u32) -> Result<Vec<Value>, Failure> {
         .send(ControlCommand::FreightQuotes { site, reply })
         .await
         .map_err(|_| offline())?;
-    let mut offers = rx.await.map_err(|_| offline())?;
+    let candidates = rx.await.map_err(|_| offline())?;
+    // Once this captain has released a rendezvous, show the stocked warehouse
+    // route for that same order. Both routes compete for the same native lot.
+    let mut offers = Vec::with_capacity(candidates.len());
+    let mut seen = std::collections::HashSet::new();
+    for row in candidates {
+        if let Some(ship) = row["ship"].as_str() {
+            let quote = crate::service::offer(s, ship, captain).await?;
+            if quote["lot"] != row["id"] || quote["leg"] != row["leg"] {
+                continue;
+            }
+        }
+        if seen.insert(row["id"].as_str().unwrap().to_owned()) {
+            offers.push(row);
+        }
+    }
     let ids: Vec<&Value> = offers.iter().map(|offer| &offer["id"]).collect();
     let released: Vec<(String, i64)> = sqlx::query_as(
         "SELECT lot,COUNT(*) FROM captain_releases WHERE lot IN
@@ -248,7 +263,11 @@ pub async fn hail(State(s): State<AppState>, headers: HeaderMap, Json(req): Json
     .map_err(storage)?;
     report["occupied"] = occupied.into();
     if let Some(site) = site.filter(|_| !occupied) {
-        let offers = port_offers(&s, site).await?;
+        let offers: Vec<_> = port_offers(&s, site, &captain)
+            .await?
+            .into_iter()
+            .filter(|o| o.get("ship").is_none())
+            .collect();
         let source = format!("port-{site}");
         if let Some(offer) = offers
             .iter()
@@ -415,15 +434,30 @@ fn quote(
     ))
 }
 
-pub fn offers(w: &World, store: &AgentStore, site: u32) -> Vec<Value> {
+pub fn offers(
+    w: &World,
+    store: &AgentStore,
+    site: u32,
+    cache: &crate::snapshot::SnapshotCache,
+) -> Vec<Value> {
+    let plans = cache.station_pickups.read().unwrap();
     let here = format!("port-{site}");
     let mut rows = Vec::new();
     for c in store.contracts.posted() {
         if c.contract_type != ContractType::Delivery
             || c.min_reputation > 0
             || c.source_location == c.destination_location
-            || (c.source_location != here && c.destination_location != here)
         {
+            continue;
+        }
+        if let Some(a) = plans.values().find(|a| a.lot == c.id) {
+            let p = &a.pickup;
+            if p.origin == here || p.dest == here {
+                rows.push(json!({"id":c.id,"lot":c.id,"source":p.origin,"origin":p.origin,"dest":p.dest,"good":p.good.as_str(),"units":p.units,
+                    "fee":a.fee,"kind":"transship","ship":p.ship,"name":p.name,"leg":p.leg}));
+            }
+        }
+        if c.source_location != here && c.destination_location != here {
             continue;
         }
         let Some(&src) = store
@@ -578,7 +612,7 @@ pub async fn apply(
                 return Err(conflict("Dock at either freight port"));
             }
             if sqlx::query_scalar::<_, i64>(
-                "SELECT COUNT(*) FROM captain_freight WHERE captain=? AND stage<3",
+                "SELECT (SELECT COUNT(*) FROM captain_freight WHERE captain=?1 AND stage<3)+(SELECT COUNT(*) FROM captain_services WHERE captain=?1 AND lot IS NOT NULL AND status='active')",
             )
             .bind(captain)
             .fetch_one(pool)

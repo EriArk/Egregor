@@ -704,6 +704,7 @@ func paint(c:Control,side:int) -> void:
   label(c,20,120,j.get("name",radio.report.get("name","Vessel")),WHITE,24)
   var route:=radio_port(j.origin)
   if j.origin!=j.dest:route+="  →  "+radio_port(j.dest)
+  if j.get("lot")!=null:route="Requested by "+radio_port(j.dest)
   label(c,20,154,route,WHITE,21)
   var status:String=j.get("status","offered")
   var line:="Stay within 650 m for 75% of the remaining leg" if escort else "Within 250 m · transfer %d units from port stock"%int(j.get("units",0))

@@ -25,6 +25,16 @@ pub(super) async fn migrate(pool: &SqlitePool) -> anyhow::Result<()> {
         .execute(&mut *tx)
         .await?;
     }
+    if !sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('captain_services') WHERE name='lot')",
+    )
+    .fetch_one(&mut *tx)
+    .await?
+    {
+        sqlx::query("ALTER TABLE captain_services ADD COLUMN lot TEXT")
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::raw_sql("CREATE UNIQUE INDEX IF NOT EXISTS rendezvous_leg ON captain_services(ship,leg,kind)
         WHERE kind IN ('tanker','transship','evacuate') AND status IN ('active','completed');
         CREATE TABLE IF NOT EXISTS rescue_complements(ship_id INTEGER PRIMARY KEY REFERENCES ships(id) ON DELETE CASCADE,size INTEGER NOT NULL);")
@@ -86,30 +96,22 @@ pub(super) fn proposal(cache: &SnapshotCache, s: &ShipSnapshot) -> Option<Offer>
         }
         ("tanker", "fuel", n, 300)
     } else {
-        if s.active_contract_id.is_some() || fraction(s) <= 0.30 {
-            return None;
-        }
-        let m = cache.markets.get(&format!("market-{}", t.to))?;
-        let (good, n) = s
-            .cargo
-            .iter()
-            .filter(|(g, n)| {
-                **n > 0
-                    && Commodity::parse(g).is_some()
-                    && m.demand.get(*g).copied().unwrap_or(0.)
-                        > m.supply.get(*g).copied().unwrap_or(0.)
-            })
-            .min_by_key(|(g, _)| g.as_str())?;
-        let shortage = (m.demand[good] - m.supply.get(good).copied().unwrap_or(0.)).ceil() as u32;
-        (
-            "transship",
-            good.as_str(),
-            i64::from((*n).min(4).min(shortage)),
-            400,
-        )
+        let plans = cache.station_pickups.read().unwrap();
+        let plan = plans.get(&s.id)?;
+        return Some(Offer {
+            kind: "transship",
+            lot: Some(plan.lot.clone()),
+            good: plan.pickup.good.as_str().into(),
+            origin: t.from.clone(),
+            dest: t.to.clone(),
+            leg: t.departure_tick as i64,
+            units: i64::from(plan.pickup.units),
+            fee: plan.fee,
+        });
     };
     (s.credits >= fee).then(|| Offer {
         kind,
+        lot: None,
         good: good.into(),
         origin: t.from.clone(),
         dest: t.to.clone(),
@@ -339,6 +341,19 @@ impl Tracker<'_> {
                 ));
             }
         }
+        if let Some(lot) = &j.lot {
+            if phase == "deliver" {
+                station::advance(&mut tx, lot, j.id, "accepted", "picked_up").await?;
+                let e = vessel.unwrap();
+                let value = station::goods_value(&j.good, j.units)?;
+                effects.push(Effect::Wallet(
+                    e,
+                    w.get::<ShipEconomy>(e).unwrap().credits + value,
+                ));
+            } else {
+                station::advance(&mut tx, lot, j.id, "picked_up", "paid").await?;
+            }
+        }
         for effect in &effects {
             effect.persist(w, &mut tx).await?;
         }
@@ -349,6 +364,13 @@ impl Tracker<'_> {
         }
         let reply = latest(&mut *tx, &cmd.captain).await?;
         tx.commit().await.map_err(storage)?;
+        if let Some(lot) = &j.lot {
+            if phase == "deliver" {
+                store.contracts.mark_picked_up(lot);
+            } else {
+                store.contracts.mark_delivered(lot);
+            }
+        }
         for effect in effects {
             effect.apply(w);
         }

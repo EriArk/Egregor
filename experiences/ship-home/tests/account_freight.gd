@@ -130,6 +130,18 @@ func radio_order() -> void:
  var f=home.flight
  var helm=home.instruments
  var id:="npc/"+OS.get_environment("TRAFFIC_SHIP")
+ var board:=OS.get_environment("STATION_BOARD")=="1"
+ if board:
+  pc.open_warehouse(true)
+  var index_of:=func():return pc.items.find_custom(func(row):return row.get("station_pickup",{}).get("ship")==OS.get_environment("TRAFFIC_SHIP"))
+  if not await wait_until(func():return index_of.call()>=0,15):reject("Station pickup missing");return
+  pc.select(index_of.call())
+  var lot:String=pc.items[pc.index].id
+  await capture("station-vessel-order")
+  confirm()
+  if not await wait_until(func():return feed.service.get("status")=="active" and feed.service.get("lot")==lot,15):
+   reject("Station booking failed: "+helm.radio.notice);return
+  pc.hide()
  home.walker.position=Vector3(0,0.08,-2.4);home.walker.yaw=0;home.walker.pitch=-0.10
  for down in [true,false]:
   var event:=InputEventKey.new()
@@ -141,30 +153,32 @@ func radio_order() -> void:
  # Put the test pilot alongside the selected native hull in the paused universe.
  f.location=f.traffic.tracks[id].from+Vector3(0,5,15)
  f.traffic.update_models();f.sync_view()
- helm.open("Contacts")
- helm.cursor=helm.rows().find_custom(func(row):return row[2]==id)
- if helm.cursor<0:reject("Missing radio contact");return
- helm.activate()
- helm.cursor=helm.rows().find_custom(func(row):return row[2]=="traffic_hail")
- if helm.cursor<0:reject("Hail missing");return
- f.avionics.enabled[3]=false;helm.activate()
- if helm.page!="Transponder":reject("Unpowered comms transmitted");return
- f.avionics.enabled[3]=true;helm.activate()
+ if not board:
+  helm.open("Contacts")
+  helm.cursor=helm.rows().find_custom(func(row):return row[2]==id)
+  if helm.cursor<0:reject("Missing radio contact");return
+  helm.activate()
+  helm.cursor=helm.rows().find_custom(func(row):return row[2]=="traffic_hail")
+  if helm.cursor<0:reject("Hail missing");return
+  f.avionics.enabled[3]=false;helm.activate()
+  if helm.page!="Transponder":reject("Unpowered comms transmitted");return
+  f.avionics.enabled[3]=true;helm.activate()
  var leg:=OS.get_environment("FREIGHT_LEG")
  if leg in ["escort","refuel","tanker","transship","evacuate"]:
-  if not await wait_until(func():return helm.radio.report.get("service") is Dictionary,18):
-   reject("No flight service: "+helm.radio.notice);return
-  helm.cursor=helm.rows().find_custom(func(row):return row[2]=="service_offer")
-  if helm.cursor<0:reject("Service offer hidden");return
-  confirm()
-  if helm.page!="Flight service":reject("Service panel did not open");return
-  await create_timer(2.0).timeout
-  await capture("service-"+leg+"-offer")
-  confirm()
-  if not await wait_until(func():return feed.service.get("status")=="active",15):
-   reject("Service not accepted: "+helm.radio.notice);return
-  await create_timer(0.5).timeout
-  await capture("service-"+leg+"-active")
+  if not board:
+   if not await wait_until(func():return helm.radio.report.get("service") is Dictionary,18):
+    reject("No flight service: "+helm.radio.notice);return
+   helm.cursor=helm.rows().find_custom(func(row):return row[2]=="service_offer")
+   if helm.cursor<0:reject("Service offer hidden");return
+   confirm()
+   if helm.page!="Flight service":reject("Service panel did not open");return
+   await create_timer(2.0).timeout
+   await capture("service-"+leg+"-offer")
+   confirm()
+   if not await wait_until(func():return feed.service.get("status")=="active",15):
+    reject("Service not accepted: "+helm.radio.notice);return
+   await create_timer(0.5).timeout
+   await capture("service-"+leg+"-active")
   if leg in helm.radio.ENCOUNTERS:
    if leg=="tanker":
     var source:int=f.traffic.port_id(str(feed.service.origin))

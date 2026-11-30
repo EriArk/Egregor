@@ -79,18 +79,22 @@ func _beacon() -> void:
   beacon.request("http://127.0.0.1:%d/api/captain/service"%feed.port,["Authorization: Bearer "+feed.key,"Content-Type: application/json"],HTTPClient.METHOD_POST,JSON.stringify(body))
  feed.poll(feed.profile,feed.port,feed.ship.computer.freight_port())
 
-func service_order(action:String) -> void:
+func service_order(action:String,board:Dictionary={},site:int=-1) -> void:
  if pending!="" or not service_available():return
  var q:Dictionary
- if action!="accept":q=feed.service
+ if not board.is_empty():q=board
+ elif action!="accept":q=feed.service
  elif report.get("service") is Dictionary:q=report.service
  else:return
- var id:String=q.ship if action!="accept" else contact.trim_prefix("npc/")
+ var id:String=q.ship if action!="accept" or site>=0 else contact.trim_prefix("npc/")
  var args:={"action":action,"ship":id,"kind":q.kind,"leg":int(q.leg),"origin":q.origin}
  if action=="accept" and q.kind in ENCOUNTERS:
   args["good"]=q.good;args["units"]=int(q.units)
+ if q.get("lot")!=null:
+  args["lot"]=str(q.lot);args["fee"]=int(q.fee)
+ if site>=0:args["site"]=site
  if action!="accept":args["job"]=int(q.id)
- if action=="accept" and feed.ship.flight.mode!=feed.ship.flight.Mode.FLYING:
+ if action=="accept" and site<0 and feed.ship.flight.mode!=feed.ship.flight.Mode.FLYING:
   notice="Launch and approach the vessel";changed.emit();return
  if not feed.account_enabled():args["fix"]=_fix()
  _begin("service",args)
@@ -120,7 +124,7 @@ func _process(_dt:float) -> void:
  if Time.get_ticks_msec()>deadline:
   cancel_request();_finish({},"Radio timed out");return
  if not ticket.is_empty():return
- if payload.get("action")!="cancel" and (not feed.ship.flight.avionics.enabled[3] or (payload.get("action","") in ["","reserve","accept"] and not linked(contact))):
+ if not (pending=="service" and payload.has("site")) and payload.get("action")!="cancel" and (not feed.ship.flight.avionics.enabled[3] or (payload.get("action","") in ["","reserve","accept"] and not linked(contact))):
   _finish({},"Radio contact lost");return
  if account!="":
   if not feed.ticket.is_empty() or not feed.host.pending.is_empty():return
@@ -148,6 +152,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
  _finish(data,issue.replace("_"," ").capitalize() if not issue.is_empty() else "")
 
 func _finish(data:Dictionary,issue:String) -> void:
+ var from_board:=pending=="service" and payload.has("site")
  var was_service:=pending=="service"
  var was_order:=pending=="freight"
  set_process(false)
@@ -157,6 +162,8 @@ func _finish(data:Dictionary,issue:String) -> void:
    feed.service=data;report.erase("service");feed.changed.emit()
    notice="";feed.read_required=true;feed.next_poll=0
   else:notice=issue if issue!="" else "Review the service order"
+  if from_board:
+   feed.status=notice;feed.read_required=true;feed.next_poll=0;feed.changed.emit()
  elif was_order:
   accepted=issue.is_empty() and int(data.get("stage",0))>=1
   notice="Reserved · collect at supplier" if accepted else (issue if issue!="" else "Check freight manifest")
@@ -166,7 +173,7 @@ func _finish(data:Dictionary,issue:String) -> void:
    feed.poll(profile_id,feed.ship.computer.shared_dispatch.port,feed.ship.computer.freight_port())
  elif issue.is_empty() and data.get("ship")==contact.trim_prefix("npc/"):
   report=data
-  notice="Pallet already reserved" if data.get("occupied",false) else ("No freight posted" if not data.get("offer") is Dictionary else "")
+  notice="Pallet already reserved" if data.get("occupied",false) else ("No freight posted" if not data.get("offer") is Dictionary and not data.get("service") is Dictionary else "")
  else:
   report={}
   notice=issue if issue!="" else "Contact lost"

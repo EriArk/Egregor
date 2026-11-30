@@ -26,6 +26,7 @@ use std::{collections::HashMap, sync::OnceLock};
 use tokio::sync::{mpsc, oneshot};
 
 mod rendezvous;
+mod station;
 pub use rendezvous::restore_crew;
 
 const FORMATION: f64 = 650.;
@@ -74,6 +75,7 @@ struct Job {
     covered: f64,
     nearby: bool,
     phase: String,
+    lot: Option<String>,
     #[serde(skip_serializing)]
     supply_cost: i64,
     good: String,
@@ -98,6 +100,7 @@ pub async fn latest<'e>(
 #[derive(Serialize)]
 struct Offer {
     kind: &'static str,
+    lot: Option<String>,
     good: String,
     origin: String,
     dest: String,
@@ -133,6 +136,7 @@ fn proposal(cache: &SnapshotCache, ship: &ShipSnapshot) -> Option<Offer> {
         let fee = missions::get("vip_escort")?.base_payment;
         Offer {
             kind: "escort",
+            lot: None,
             good: String::new(),
             origin: t.from.clone(),
             dest: t.to.clone(),
@@ -163,6 +167,7 @@ fn proposal(cache: &SnapshotCache, ship: &ShipSnapshot) -> Option<Offer> {
         }
         Offer {
             kind: "refuel",
+            lot: None,
             good: "fuel".into(),
             origin: port.clone(),
             dest: port.clone(),
@@ -202,6 +207,12 @@ pub async fn offer(s: &AppState, id: &str, captain: &str) -> Result<Value, Failu
        (status='active' AND (captain=? OR ship=?)) OR (ship=? AND kind<>'refuel' AND kind=? AND leg=? AND (status IN ('active','completed') OR captain=?)))")
         .bind(captain).bind(id).bind(id).bind(q.kind).bind(q.leg).bind(captain).fetch_one(&*s.db_pool).await.map_err(storage)?;
     Ok(if unavailable { Value::Null } else { json!(q) })
+}
+pub(crate) fn local_lane(from: &str, to: &str) -> Option<f64> {
+    let ports = PORTS.get()?;
+    let a = ports.get(from)?;
+    let b = ports.get(to)?;
+    (a.sector == b.sector).then(|| distance(a.point, b.point))
 }
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.iter()
@@ -243,6 +254,9 @@ pub struct Request {
     leg: i64,
     origin: String,
     job: Option<i64>,
+    lot: Option<String>,
+    fee: Option<i64>,
+    site: Option<u32>,
     good: Option<String>,
     units: Option<i64>,
     fix: Option<Fix>,
@@ -464,6 +478,7 @@ impl<'a> Tracker<'a> {
                 && job.kind == req.kind
                 && job.leg == req.leg
                 && job.origin == req.origin
+                && job.lot == req.lot
             {
                 return Ok(Json(json!(job)));
             }
@@ -495,6 +510,9 @@ impl<'a> Tracker<'a> {
         if q.kind != req.kind || q.origin != req.origin || q.leg != req.leg {
             return Err(conflict("Vessel has changed plans"));
         }
+        if q.lot != req.lot || (q.lot.is_some() && req.fee != Some(q.fee)) {
+            return Err(conflict("Station order changed; refresh the quote"));
+        }
         let market = store
             .market_by_id
             .get(&format!("market-{}", q.origin))
@@ -519,16 +537,33 @@ impl<'a> Tracker<'a> {
                 (tank.fuel + q.units as f32).min(tank.fuel_capacity),
             ));
         }
-        let funds = w.get::<ShipEconomy>(e).unwrap().credits - bill - q.fee;
+        let funds = w.get::<ShipEconomy>(e).unwrap().credits
+            - bill
+            - if q.lot.is_some() { 0 } else { q.fee };
         if funds < 0 {
             return Err(conflict("Vessel cannot fund this service"));
         }
         checkpoint(w, store, tick, self.pool, self.writes, self.flush).await?;
         let mut tx = self.pool.begin().await.map_err(storage)?;
         let fix = pilot(&mut tx, cmd).await?;
+        if let Some(lot) = &q.lot {
+            station::reserve(&mut tx, store, lot, &q, &cmd.captain, tick).await?;
+        }
         if rendezvous::is_kind(q.kind) {
             let sector = &PORTS.get().unwrap()[&q.origin].sector;
-            if !fix.as_ref().is_some_and(|p| &p.sector == sector) {
+            let mut on_board = false;
+            if q.lot.is_some()
+                && req.site.is_some_and(|site| {
+                    format!("port-{site}") == q.dest || format!("port-{site}") == q.origin
+                })
+            {
+                on_board = if cmd.captain.starts_with("player-") {
+                    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM captain_berths WHERE captain=? AND departed IS NULL AND port=?)").bind(&cmd.captain).bind(req.site).fetch_one(&mut *tx).await.map_err(storage)?
+                } else {
+                    true
+                };
+            }
+            if !on_board && !fix.as_ref().is_some_and(|p| &p.sector == sector) {
                 return Err(conflict("Take the helm in this sector"));
             }
         } else if !in_range(
@@ -557,10 +592,11 @@ impl<'a> Tracker<'a> {
         }
         if rendezvous::is_kind(q.kind) {
             let stage = if q.kind == "tanker" { "supply" } else { "meet" };
-            sqlx::query("UPDATE captain_services SET phase=?,good=?,units=? WHERE id=?")
+            sqlx::query("UPDATE captain_services SET phase=?,good=?,units=?,lot=? WHERE id=?")
                 .bind(stage)
                 .bind(&q.good)
                 .bind(q.units)
+                .bind(&q.lot)
                 .bind(inserted.last_insert_rowid())
                 .execute(&mut *tx)
                 .await
@@ -589,6 +625,9 @@ impl<'a> Tracker<'a> {
                 .map_err(storage)?;
         }
         tx.commit().await.map_err(storage)?;
+        if let Some(lot) = &q.lot {
+            store.contracts.accept(lot, cmd.captain.clone(), tick);
+        }
         w.get_mut::<ShipEconomy>(e).unwrap().credits = funds;
         if let Some((m, free, facility, balance, fuel)) = sale {
             w.get_mut::<MarketPricing>(m)
@@ -617,11 +656,13 @@ impl<'a> Tracker<'a> {
             covered=COALESCE(?,covered),nearby=COALESCE(?,nearby),observed=? WHERE id=? AND status='active'")
             .bind(status).bind(measure.map(|s|s.fraction)).bind(measure.map(|s|s.covered)).bind(measure.map(|s|s.near))
             .bind(tick as i64).bind(job.id).execute(&mut *tx).await.map_err(storage)?;
-        let refund = store
-            .ship_by_id
-            .get(&job.ship)
-            .copied()
-            .filter(|_| status != "completed" && done.rows_affected() == 1);
+        if let Some(lot) = &job.lot {
+            station::advance(&mut tx, lot, job.id, "accepted", "posted").await?;
+        }
+        let refund =
+            store.ship_by_id.get(&job.ship).copied().filter(|_| {
+                job.lot.is_none() && status != "completed" && done.rows_affected() == 1
+            });
         let fee = job.fee;
         if let Some(e) = refund {
             sqlx::query("UPDATE ships SET credits=? WHERE id=?")
@@ -632,6 +673,9 @@ impl<'a> Tracker<'a> {
                 .map_err(storage)?;
         }
         tx.commit().await.map_err(storage)?;
+        if let Some(lot) = &job.lot {
+            store.contracts.release(lot, None);
+        }
         if let Some(e) = refund {
             w.get_mut::<ShipEconomy>(e).unwrap().credits += fee;
         }

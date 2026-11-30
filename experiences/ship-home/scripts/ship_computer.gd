@@ -980,7 +980,7 @@ func draw_selection() -> void:
  if page==SHARED_FREIGHT:
   reference_slide.hide();slide_caption.hide()
   notice.text=captain_freight.status
-  action.visible=row.has("freight_op");action.disabled=captain_freight.writing or not captain_freight.ready_manifest
+  action.visible=row.has("freight_op");action.disabled=captain_freight.writing or not captain_freight.ready_manifest or ship.instruments.radio.pending!=""
   action.text=row.get("cta","");return
  if row.id=="native-freight" or (row.id=="freight-pallet" and use_shared_freight()):
   reference_slide.hide();slide_caption.hide();action.show();action.disabled=false;action.text="Open freight board";return
@@ -1165,7 +1165,24 @@ func populate_shared_freight() -> void:
  if not feed.ready_manifest:
   add_entry("Carrier manifest","Awaiting dispatch",feed.status if feed.status!="" else "Contacting regional dispatch.","freight-status");return
  var rows:Array=[feed.active] if not feed.active.is_empty() else feed.offers
+ if feed.service.get("status")=="active" and feed.service.get("lot")!=null:rows=[feed.service]
  for lot:Dictionary in rows:
+  if lot.get("lot")!=null and lot.get("kind")=="transship":
+   var dest:=shared_dispatch.site_for(lot.dest)
+   if dest<0:continue
+   var destination:String=ship.flight.avionics.CATALOG[dest].name
+   var phase:String=lot.get("phase","offered")
+   var detail:String="%s needs %d %s. Collect from %s in flight."%[destination,int(lot.units),str(lot.good),lot.name]
+   if phase=="meet":detail+=" Take the helm and track the vessel in Contacts."
+   if phase=="deliver":detail="Pallet aboard. Unload at "+destination+"."
+   add_entry("%s × %d"%[str(lot.good).capitalize(),lot.units],{"offered":"Vessel pickup","meet":"Rendezvous booked","deliver":"Aboard"}.get(phase,phase),
+    "%s\nCarrier fee · %d cr\n%s"%[detail,lot.fee,lot.lot],str(lot.lot))
+   var row:Dictionary=items.back()
+   row.merge({"station_pickup":lot,"target":dest})
+   if phase=="offered" and feed.service.get("status")!="active":row.merge({"freight_op":"accept","cta":"Book vessel pickup"})
+   elif phase=="meet":row.merge({"freight_op":"cancel","cta":"Release reservation"})
+   elif phase=="deliver":row.merge({"freight_op":"deliver" if at==dest else "track","cta":"Unload consignment" if at==dest else "Track receiving port"})
+   continue
   var src:=shared_dispatch.site_for(lot.source);var dest:=shared_dispatch.site_for(lot.dest)
   if src<0 or dest<0:continue
   var stage:=int(lot.get("stage",0))
@@ -1235,9 +1252,13 @@ func activate() -> void:
  if row.id=="native-freight" or (row.id=="freight-pallet" and use_shared_freight()):
   open_shared_freight();return
  if page==SHARED_FREIGHT:
+  if not row.has("freight_op"):return
   if row.freight_op=="track":
    var a=ship.flight.avionics
    a.navigate_to(row.target);notice.text=a.reply
+  elif row.has("station_pickup"):
+   ship.instruments.radio.service_order(row.freight_op,row.station_pickup,freight_port())
+   notice.text=ship.instruments.radio.notice;action.disabled=true
   else:captain_freight.submit(row,freight_port())
   return
  if row.id=="shared-dispatch":

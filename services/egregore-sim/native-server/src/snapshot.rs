@@ -43,6 +43,7 @@ pub struct RelationSnapshot {
 
 #[derive(Default)]
 pub struct SnapshotCache {
+    pub station_pickups: std::sync::RwLock<std::collections::HashMap<String, crate::regional_freight::Allocation>>,
     pub ships: DashMap<String, ShipSnapshot>,
     pub markets: DashMap<String, MarketSnapshot>,
     pub facilities: DashMap<String, FacilitySnapshot>,
@@ -92,6 +93,8 @@ impl SnapshotCache {
     pub fn update_from(&self, world: &mut World, store: &mut AgentStore, tick: u64) {
         // Hot path — every tick.
         self.update_ships(world, store);
+        let pickups = crate::regional_freight::allocations(world, store);
+        *self.station_pickups.write().unwrap() = pickups;
         self.update_construction_sites(world, store);
         self.update_body_positions(world, store);
         self.update_facility_positions(world, store);

@@ -79,7 +79,7 @@ def exercise(binary, seed, directory):
         assert move(owners[0], "reserve", npc_site, dict(id=npc["id"], fee=0))[0] == 409
         # A second, still-open order comes from the same board as the NPC's.
         contacts = {int(m["facility_location"].split("-")[1]) for m in api("markets")[1]["data"]}
-        lot = next(lot for site in sorted(contacts) for lot in api(f"captain/freight?site={site}", owner=owners[0])[1]["offers"])
+        lot = next(lot for site in sorted(contacts) for lot in api(f"captain/freight?site={site}", owner=owners[0])[1]["offers"] if "ship" not in lot)
         src, dst = [int(lot[key].split("-")[1]) for key in ("source", "dest")]
         assert move(owners[0], "reserve", src, dict(lot, fee=lot["fee"]+1))[0] == 409
         initial_stock = live_stock(lot["source"], lot["good"])
@@ -123,7 +123,7 @@ def exercise(binary, seed, directory):
         process = launch()
         wait_for(process, lambda: api("health")[0] == 200)
         assert move(owner, "deliver", dst, lot)[1]["replayed"]
-        assert manifest(owner) == dict(active=None, balance=lot["fee"], offers=[])
+        assert manifest(owner) == dict(active=None, service=None, balance=lot["fee"], offers=[])
         print(f"PASS: NPC won {npc['id']}; one of two captains won {lot['id']}; custody and one payout survived two abrupt restarts.")
     finally:
         if process.poll() is None:
