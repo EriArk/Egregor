@@ -12,6 +12,7 @@ var art:ShipInterior
 var seats:Array[Node3D]=[]
 var occupied:Array[MeshInstance3D]=[]
 var buggy_mount:Node3D
+var rescue_seat:Node3D
 var parked_buggy:Node3D
 var freight_mount:Node3D
 var cases:Node3D
@@ -162,6 +163,11 @@ func fighter(base:Node3D) -> void:
  art.box(base,Vector3(0,0.56,0),Vector3(0.64,0.88,1.45),Art.NIGHT,true)
 
 func build_moving() -> void:
+ rescue_seat=mount(saloon,Vector3(0.42,0,1.68),0)
+ art.box(rescue_seat,Vector3(0,SEAT_TOP-0.05,0),Vector3(0.68,0.10,CUSHION_DEPTH),Art.SEA_GLASS)
+ art.box(rescue_seat,Vector3(0,0.68,-0.27),Vector3(0.68,0.56,0.09),Art.ENAMEL)
+ for x in [-0.26,0.26]:art.beam(rescue_seat,Vector3(x,0.12,-0.25),Vector3(x,0.34,0.2),0.025,Art.BRASS)
+ rescue_seat.hide()
  parked_buggy=mount(buggy_mount,Vector3.ZERO,0);buggy(parked_buggy,true);art.batch_static(parked_buggy)
  for seat in seats:
   occupied.append(art.box(seat,Vector3(0,1.08,-0.21),Vector3(0.18,0.025,0.018),Art.LAMP,false,true))

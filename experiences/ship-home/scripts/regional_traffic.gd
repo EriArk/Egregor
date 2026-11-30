@@ -95,10 +95,11 @@ func apply(region:String,peers:Array,traffic:Dictionary) -> void:
   if source<0 or dest<0 or Regions.CONTACTS[source].sector!=index or Regions.CONTACTS[dest].sector!=index:continue
   # Stable berthing positions alongside the station keep hulls clear of the landing pad.
   var slot:int=absi(str(ship.id).hash())%32
-  var offset:=Director.MOORING+Vector3(cos(slot*TAU/32),0,sin(slot*TAU/32))*34
+  var moving:bool=ship.from!=ship.to
+  var offset:=Director.MOORING
+  if not moving:offset+=Vector3(cos(slot*TAU/32),0,sin(slot*TAU/32))*34
   var start:Vector3=Regions.ORIGINS[index]+Regions.CONTACTS[source].p+offset
   var end:Vector3=Regions.ORIGINS[index]+Regions.CONTACTS[dest].p+offset
-  var moving:bool=ship.from!=ship.to
   var id:="npc/"+str(ship.id)
   var duration:=float(ship.remaining_ms)*0.001
   var servicing:bool=not moving and ship.get("docked",false) and not cradles.has(dest)

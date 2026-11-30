@@ -1148,8 +1148,9 @@ func survey_order(id:int) -> void:
 func refresh_freight() -> void:
  if is_instance_valid(ship) and captain_freight.profile==ship.profile:
   var world=ship.flight.avionics.world
-  var loaded:bool=world.manifest()!="" or captain_freight.active.get("stage",0)==2
-  if loaded!=ship.studio.mission_deck.cases.visible:ship._sync_service_deck()
+  var loaded:bool=world.manifest()!="" or captain_freight.active.get("stage",0)==2 or captain_freight.service_cargo()
+  var rescue:bool=captain_freight.service.get("kind")=="evacuate" and captain_freight.service.get("phase")=="deliver"
+  if loaded!=ship.studio.mission_deck.cases.visible or rescue!=ship.studio.mission_deck.rescue_seat.visible:ship._sync_service_deck()
  if not visible or page!=SHARED_FREIGHT:return
  var selected:String=items[index].id if index<items.size() else ""
  refresh()

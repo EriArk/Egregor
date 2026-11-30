@@ -49,6 +49,16 @@ With comms powered, **Hail vessel** opens the NPC’s current activity and cargo
 * A stationary ship at a port with at most 20% fuel can ask for a transfer from that port's market. Fly within 250 m. The vessel buys enough available fuel to reach 55% and reserves 200 credits for the captain. The fee settles when the ship starts travelling from that port. If the order expires or is cancelled, the NPC recovers its service fee and keeps any fuel already purchased.
 * The native tick owns settlement and escrow. The account's current helm publishes the flight position. In a standalone universe the local captain transmits a position while flying. The generated seed includes sector-local port coordinates and existing exports can use the bundled flight catalogue.
 
+A vessel on a same-sector leg can broadcast a regional rendezvous call through Contacts. The locator tracks it beyond visual range. An accepted contact slows to 20 m/s for the approach. Ship-to-ship transfers require a current helm fix within 180 m. Port transfers accept a verified berth or a fix within 250 m.
+
+| Call | Pickup | Handover | Fee |
+| --- | --- | --- | --- |
+| Fuel rendezvous | Up to 12 fuel units from the departure port | Low-tank vessel in flight | 300 CR |
+| Freight handoff | Up to four uncommitted units from the vessel | Destination market with demand for that commodity | 400 CR |
+| Crew evacuation | One crewmate from a vessel in distress with at least two aboard | Crew at the destination facility | 600 CR |
+
+The tick checks the leg and cargo at transfer time. The ledger stores custody and reserves the fuel purchase price until handover. If the fuel meeting is missed, the canisters can be returned at their supplier and the vessel recovers its money. A carrier with freight or a survivor aboard can finish at the destination after the original vessel leaves. Run the three handoffs and the missed-meeting regression with `pytest services/egregore-sim/account_smoke.py -k rendezvous` in the account smoke environment.
+
 In a shared region, the local campaign copy of a native fleet ship is hidden.
 
 The MIT-licensed [server source](native-server) is vendored from [the pinned revision](https://github.com/Kalcode/spaceprojectsim/tree/967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d/crates/sim_server) to extend the tick loop’s exclusive command phase. Local changes cover regional freight posting, captain commands, conditional delivery by the owning NPC, and checkpointing before custody changes. Core agents, SQLite persistence and wire types still build directly from the pinned upstream crates.

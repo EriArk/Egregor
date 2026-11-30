@@ -16,6 +16,9 @@ var ready_manifest := false
 var next_poll := 0
 var status := ""
 
+func service_cargo() -> bool:
+ return service.get("kind")=="transship" and service.get("phase")=="deliver" or service.get("kind")=="tanker" and service.get("phase") in ["meet","return"]
+
 func _ready() -> void:
  timeout = 5
  max_redirects = 0

@@ -35,11 +35,13 @@ class Hail(StrictBody):
 
 
 class FlightService(StrictBody):
-    action: Literal['accept', 'cancel']
+    action: Literal['accept', 'cancel', 'collect', 'deliver', 'return']
     ship: str = Field(min_length=1, max_length=100)
-    kind: Literal['escort', 'refuel']
+    kind: Literal['escort', 'refuel', 'tanker', 'transship', 'evacuate']
     leg: int = Field(ge=0)
     origin: str = Field(min_length=1,max_length=100)
+    good: str | None = Field(default=None,min_length=1,max_length=32)
+    units: int | None = Field(default=None,ge=1,le=12)
     job: int | None = Field(default=None,ge=1)
 
 

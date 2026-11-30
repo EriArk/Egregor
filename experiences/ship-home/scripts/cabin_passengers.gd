@@ -49,18 +49,20 @@ func setup(ship) -> void:
 func clear_trip() -> void:
  traveller="";path.clear();returning=false;wait=0;cup.hide();pot.hide()
 
-func sync(current) -> void:
+func sync(current,rescue:Dictionary={}) -> void:
  var roster:Array=current.travellers()
  if current!=world:
   world=current;clear_trip();clock=0;trip=0;exchange=0;reply_at=-1;next_trip=28;chat_time=0;talking_to=""
   for guest in guests.values():guest.node.free()
   guests.clear()
+ if not rescue.is_empty():
+  roster.append(current.Service.member("evac-%d"%int(rescue.id),str(rescue.name)+" crew",0))
  var present:Dictionary={}
  var deck=home.studio.mission_deck
  for i in roster.size():
   var entry:Dictionary=roster[i];var id:String=entry.id
   present[id]=true
-  var seat:Node3D=deck.seats[deck.BOARDING_ORDER[i]]
+  var seat:Node3D=deck.rescue_seat if id.begins_with("evac-") else deck.seats[deck.BOARDING_ORDER[i]]
   if not guests.has(id):
    var node:=Node3D.new();add_child(node)
    Resident.dress(node,entry.model,entry.get("uniform",Color("6b918f") if i%2==0 else Color("ae785a")),Resident.PASSENGER_HEIGHT)
@@ -149,7 +151,8 @@ func walk(g:Dictionary,start:Vector3,end:Vector3) -> bool:
  return true
 
 func begin_trip() -> void:
- var ids:=guests.keys()
+ var ids:=guests.keys().filter(func(id):return not str(id).begins_with("evac-"))
+ if ids.is_empty():next_trip=clock+28;return
  var id:String=ids[trip%ids.size()]
  stop=STOPS[(floori(float(trip)/ids.size())+trip%ids.size())%STOPS.size()];trip+=1
  if stop=="meal" and world.eaten.has(id):stop="water"

@@ -40,7 +40,7 @@ func run() -> void:
  if not await wait_until(func():return feed.account_enabled() and feed.ready_manifest,30):
   reject("Account freight never connected");return
  home._pause(false)
- if OS.get_environment("FREIGHT_LEG") in ["radio","escort","refuel"]:
+ if OS.get_environment("FREIGHT_LEG") in ["radio","escort","refuel","tanker","transship","evacuate"]:
   await radio_order()
   return
  if OS.get_environment("FREIGHT_LEG")=="observe":
@@ -151,7 +151,7 @@ func radio_order() -> void:
  if helm.page!="Transponder":reject("Unpowered comms transmitted");return
  f.avionics.enabled[3]=true;helm.activate()
  var leg:=OS.get_environment("FREIGHT_LEG")
- if leg in ["escort","refuel"]:
+ if leg in ["escort","refuel","tanker","transship","evacuate"]:
   if not await wait_until(func():return helm.radio.report.get("service") is Dictionary,18):
    reject("No flight service: "+helm.radio.notice);return
   helm.cursor=helm.rows().find_custom(func(row):return row[2]=="service_offer")
@@ -165,6 +165,37 @@ func radio_order() -> void:
    reject("Service not accepted: "+helm.radio.notice);return
   await create_timer(0.5).timeout
   await capture("service-"+leg+"-active")
+  if leg in helm.radio.ENCOUNTERS:
+   if leg=="tanker":
+    var source:int=f.traffic.port_id(str(feed.service.origin))
+    f.location=f.Regions.CONTACTS[source].p+f.Regions.ORIGINS[f.avionics.sector]+f.avionics.Director.MOORING
+   var seq:int=feed.transit.sequence
+   if not await wait_until(func():return feed.transit.sequence>=seq+2,15):reject("Transfer helm not synced");return
+   helm.open("Contacts")
+   helm.cursor=helm.rows().find_custom(func(row):return row[2]=="service_log")
+   if helm.cursor<0:reject("Missing active service");return
+   confirm()
+   helm.cursor=helm.rows().find_custom(func(row):return row[2]=="collect")
+   if helm.cursor<0:reject("Pickup not available");return
+   confirm()
+   var phase:="meet" if leg=="tanker" else "deliver"
+   if not await wait_until(func():return feed.service.get("phase")==phase,15):reject("Transfer failed: "+helm.radio.notice);return
+   if leg=="evacuate":
+    if not home.studio.mission_deck.rescue_seat.visible or not home.passengers.guests.has("evac-%d/0"%int(feed.service.id)):
+     reject("Evacuated crewmate missing in cabin");return
+   elif not home.studio.mission_deck.cases.visible:reject("Transfer cargo missing from deck");return
+   await create_timer(0.6).timeout
+   await capture("service-"+leg+"-handoff")
+   if leg=="evacuate" and not OS.get_environment("FREIGHT_SHOTS").is_empty() and DisplayServer.get_name()!="headless":
+    home._leave_pilot()
+    var seat:Node3D=home.studio.mission_deck.rescue_seat
+    var camera:=Camera3D.new();home.add_child(camera)
+    camera.global_position=seat.to_global(Vector3(-0.10,1.27,1.12))
+    camera.near=0.035;camera.fov=68
+    camera.look_at(seat.to_global(Vector3(0,0.75,0)),Vector3.UP)
+    home.Exterior.configure_camera(camera,true);home.prompts.hide();home.game_hud.hide()
+    camera.make_current()
+    await capture("service-rescue-cabin")
   print("PASS: cockpit accepted ",leg," for ",id)
   home.queue_free();await process_frame;quit();return
  if not await wait_until(func():return helm.page=="Radio" and helm.radio.report.get("offer") is Dictionary,15):

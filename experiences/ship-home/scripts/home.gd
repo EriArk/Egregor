@@ -333,9 +333,12 @@ func _sync_service_deck() -> void:
  studio.service.sync(store,flight.avionics.installed)
  var world=flight.avionics.world
  var shared=computer.captain_freight
- var aboard:bool=shared.profile==profile and shared.active.get("stage",0)==2
+ var aboard:bool=shared.profile==profile and (shared.active.get("stage",0)==2 or shared.service_cargo())
+ var j:Dictionary=shared.service if shared.profile==profile else {}
+ var rescue:Dictionary=j if j.get("kind")=="evacuate" and j.get("phase")=="deliver" else {}
+ studio.mission_deck.rescue_seat.visible=not rescue.is_empty()
  studio.mission_deck.sync(world.passengers(),world.manifest()!="" or aboard)
- passengers.sync(world)
+ passengers.sync(world,rescue)
  field_case.visible=world.Trip.aboard(world.expedition) and world.expedition.carrier=="private"
  field_case.position=Vector3(0.43,0.82 if studio.mission_deck.cases.visible else 0.16,0.30)
  field_camp.sync(self);rover.sync()

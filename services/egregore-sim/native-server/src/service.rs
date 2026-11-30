@@ -25,6 +25,9 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::{collections::HashMap, sync::OnceLock};
 use tokio::sync::{mpsc, oneshot};
 
+mod rendezvous;
+pub use rendezvous::restore_crew;
+
 const FORMATION: f64 = 650.;
 const REFUEL_RANGE: f64 = 250.;
 #[derive(Deserialize)]
@@ -51,6 +54,7 @@ pub async fn init(pool: &SqlitePool, seed: &std::path::Path) -> anyhow::Result<(
         CREATE UNIQUE INDEX IF NOT EXISTS service_vessel ON captain_services(ship) WHERE status='active';
         CREATE UNIQUE INDEX IF NOT EXISTS escort_leg ON captain_services(ship,leg) WHERE kind='escort' AND status IN ('active','completed');
         CREATE INDEX IF NOT EXISTS service_history ON captain_services(captain,id DESC);").execute(pool).await?;
+    rendezvous::migrate(pool).await?;
     Ok(())
 }
 
@@ -69,6 +73,11 @@ struct Job {
     progress: f64,
     covered: f64,
     nearby: bool,
+    phase: String,
+    #[serde(skip_serializing)]
+    supply_cost: i64,
+    good: String,
+    units: i64,
 }
 async fn latest_job<'e>(
     db: impl sqlx::Executor<'e, Database = Sqlite>,
@@ -89,6 +98,7 @@ pub async fn latest<'e>(
 #[derive(Serialize)]
 struct Offer {
     kind: &'static str,
+    good: String,
     origin: String,
     dest: String,
     leg: i64,
@@ -108,6 +118,11 @@ fn proposal(cache: &SnapshotCache, ship: &ShipSnapshot) -> Option<Offer> {
     let q = if let Some(t) = &ship.transit {
         let a = ports.get(&t.from)?;
         let b = ports.get(&t.to)?;
+        if a.sector == b.sector && distance(a.point, b.point) >= 2000. && fraction(ship) < 0.85 {
+            if let Some(q) = rendezvous::proposal(cache, ship) {
+                return Some(q);
+            }
+        }
         if a.sector != b.sector
             || distance(a.point, b.point) < 2000.
             || fraction(ship) > 0.30
@@ -118,6 +133,7 @@ fn proposal(cache: &SnapshotCache, ship: &ShipSnapshot) -> Option<Offer> {
         let fee = missions::get("vip_escort")?.base_payment;
         Offer {
             kind: "escort",
+            good: String::new(),
             origin: t.from.clone(),
             dest: t.to.clone(),
             leg: t.departure_tick as i64,
@@ -147,6 +163,7 @@ fn proposal(cache: &SnapshotCache, ship: &ShipSnapshot) -> Option<Offer> {
         }
         Offer {
             kind: "refuel",
+            good: "fuel".into(),
             origin: port.clone(),
             dest: port.clone(),
             leg: 0,
@@ -182,7 +199,7 @@ pub async fn offer(s: &AppState, id: &str, captain: &str) -> Result<Value, Failu
         q.leg = fuel_call(&s.db_pool, id).await?;
     }
     let unavailable:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM captain_services WHERE
-       (status='active' AND (captain=? OR ship=?)) OR (ship=? AND kind='escort' AND kind=? AND leg=? AND (status IN ('active','completed') OR captain=?)))")
+       (status='active' AND (captain=? OR ship=?)) OR (ship=? AND kind<>'refuel' AND kind=? AND leg=? AND (status IN ('active','completed') OR captain=?)))")
         .bind(captain).bind(id).bind(id).bind(q.kind).bind(q.leg).bind(captain).fetch_one(&*s.db_pool).await.map_err(storage)?;
     Ok(if unavailable { Value::Null } else { json!(q) })
 }
@@ -214,6 +231,9 @@ enum Action {
     Accept,
     Cancel,
     Position,
+    Collect,
+    Deliver,
+    Return,
 }
 #[derive(Debug, Deserialize)]
 pub struct Request {
@@ -223,6 +243,8 @@ pub struct Request {
     leg: i64,
     origin: String,
     job: Option<i64>,
+    good: Option<String>,
+    units: Option<i64>,
     fix: Option<Fix>,
 }
 #[derive(Debug)]
@@ -278,7 +300,7 @@ pub struct Tracker<'a> {
     pool: &'a SqlitePool,
     writes: &'a mpsc::Sender<DbWrite>,
     flush: &'a mpsc::Sender<oneshot::Sender<()>>,
-    convoys: HashMap<String, u64>,
+    convoys: HashMap<String, (u64, f32)>,
     samples: HashMap<i64, Progress>,
 }
 #[derive(Clone, Copy)]
@@ -332,7 +354,7 @@ impl<'a> Tracker<'a> {
     ) -> Vec<(Entity, f32)> {
         use sim_core::agents::ship::{ShipTransit, SHIP_BASE_VELOCITY};
         let mut saved = Vec::new();
-        for (id, departure) in &self.convoys {
+        for (id, (departure, speed)) in &self.convoys {
             let Some(&e) = store.ship_by_id.get(id) else {
                 continue;
             };
@@ -382,7 +404,7 @@ impl<'a> Tracker<'a> {
                 pos.position.1 += dy;
             }
             let limit =
-                120. * native_length / (metres * SHIP_BASE_VELOCITY * world_speed.max(0.00001));
+                speed * native_length / (metres * SHIP_BASE_VELOCITY * world_speed.max(0.00001));
             if let Some(mut fuel) = w.get_mut::<ShipFuel>(e) {
                 if limit < fuel.speed_modifier {
                     saved.push((e, fuel.speed_modifier));
@@ -410,11 +432,29 @@ impl<'a> Tracker<'a> {
             return Ok(Json(json!({"sampled":true})));
         }
         let last = latest_job(self.pool, &cmd.captain).await?;
+        if matches!(
+            req.action,
+            Action::Collect | Action::Deliver | Action::Return
+        ) {
+            let job = last
+                .filter(|j| {
+                    Some(j.id) == req.job
+                        && j.ship == req.ship
+                        && j.leg == req.leg
+                        && j.kind == req.kind
+                        && j.origin == req.origin
+                })
+                .ok_or_else(|| conflict("Service order changed"))?;
+            return self.transfer(cmd, w, store, tick, &job).await;
+        }
         if matches!(req.action, Action::Cancel) {
             let job = last
                 .filter(|j| Some(j.id) == req.job)
                 .ok_or_else(|| conflict("Service order changed"))?;
             if job.status == "active" {
+                if rendezvous::carrying(&job) {
+                    return Err(conflict("Deliver or return the transfer first"));
+                }
                 self.finish(w, store, tick, &job, "cancelled", None).await?;
             }
             return Ok(Json(latest(self.pool, &cmd.captain).await?));
@@ -446,6 +486,11 @@ impl<'a> Tracker<'a> {
         };
         if q.kind == "refuel" {
             q.leg = fuel_call(self.pool, &req.ship).await?;
+        }
+        if rendezvous::is_kind(q.kind)
+            && (req.good.as_deref() != Some(&q.good) || req.units != Some(q.units))
+        {
+            return Err(conflict("Load changed; hail again for a fresh offer"));
         }
         if q.kind != req.kind || q.origin != req.origin || q.leg != req.leg {
             return Err(conflict("Vessel has changed plans"));
@@ -481,7 +526,12 @@ impl<'a> Tracker<'a> {
         checkpoint(w, store, tick, self.pool, self.writes, self.flush).await?;
         let mut tx = self.pool.begin().await.map_err(storage)?;
         let fix = pilot(&mut tx, cmd).await?;
-        if !in_range(
+        if rendezvous::is_kind(q.kind) {
+            let sector = &PORTS.get().unwrap()[&q.origin].sector;
+            if !fix.as_ref().is_some_and(|p| &p.sector == sector) {
+                return Err(conflict("Take the helm in this sector"));
+            }
+        } else if !in_range(
             fix.as_ref(),
             &q.origin,
             &q.dest,
@@ -504,6 +554,17 @@ impl<'a> Tracker<'a> {
           .execute(&mut *tx).await.map_err(storage)?;
         if inserted.rows_affected() != 1 {
             return Err(conflict("Service already claimed"));
+        }
+        if rendezvous::is_kind(q.kind) {
+            let stage = if q.kind == "tanker" { "supply" } else { "meet" };
+            sqlx::query("UPDATE captain_services SET phase=?,good=?,units=? WHERE id=?")
+                .bind(stage)
+                .bind(&q.good)
+                .bind(q.units)
+                .bind(inserted.last_insert_rowid())
+                .execute(&mut *tx)
+                .await
+                .map_err(storage)?;
         }
         let dbid = w.get::<ShipIdentity>(e).unwrap().db_id;
         sqlx::query("UPDATE ships SET credits=?,fuel=COALESCE(?,fuel) WHERE id=?")
@@ -603,7 +664,29 @@ impl<'a> Tracker<'a> {
             let mut result = None;
             let mut observation = None;
             let mut terminal_measure = None;
-            if let Some(ship) = cache.ships.get(&j.ship) {
+            if rendezvous::is_kind(&j.kind) {
+                let same = cache.ships.get(&j.ship).is_some_and(|s| {
+                    s.transit.as_ref().is_some_and(|t| {
+                        t.departure_tick as i64 == j.leg && t.from == j.origin && t.to == j.dest
+                    })
+                });
+                if j.phase == "deliver" || j.phase == "return" {
+                    // No live vessel observation is needed until the captain acts.
+                    continue;
+                } else if same {
+                    self.convoys.insert(j.ship.clone(), (j.leg as u64, 20.));
+                } else if rendezvous::carrying(&j) {
+                    sqlx::query(
+                        "UPDATE captain_services SET phase='return' WHERE id=? AND status='active'",
+                    )
+                    .bind(j.id)
+                    .execute(self.pool)
+                    .await
+                    .map_err(storage)?;
+                } else {
+                    result = Some("lost");
+                }
+            } else if let Some(ship) = cache.ships.get(&j.ship) {
                 if j.kind == "refuel" {
                     if ship
                         .transit
@@ -641,7 +724,7 @@ impl<'a> Tracker<'a> {
                             "lost"
                         });
                     } else {
-                        self.convoys.insert(j.ship.clone(), j.leg as u64);
+                        self.convoys.insert(j.ship.clone(), (j.leg as u64, 120.));
                         new_samples.insert(j.id, sample);
                         if tick.is_multiple_of(8) || near != previous.near {
                             observation = Some((sample.fraction, sample.covered, near));

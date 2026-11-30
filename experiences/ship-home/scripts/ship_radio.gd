@@ -2,6 +2,14 @@
 extends HTTPRequest
 ## A short-lived radio conversation. Confirmed cargo always belongs to the freight ledger.
 signal changed
+const TITLES:={"escort":"Flight escort","refuel":"Fuel assistance","evacuate":"Crew evacuation","transship":"Freight handoff","tanker":"Fuel rendezvous"}
+const ENCOUNTERS:=["evacuate","transship","tanker"]
+
+func linked(id:String) -> bool:
+ if not is_instance_valid(feed):return false
+ var traffic=feed.ship.flight.traffic
+ return traffic.models.has(id) or traffic.tracks.get(id,{}).get("service_signal") in ENCOUNTERS
+
 var feed
 var contact:=""
 var report:Dictionary={}
@@ -71,18 +79,20 @@ func _beacon() -> void:
   beacon.request("http://127.0.0.1:%d/api/captain/service"%feed.port,["Authorization: Bearer "+feed.key,"Content-Type: application/json"],HTTPClient.METHOD_POST,JSON.stringify(body))
  feed.poll(feed.profile,feed.port,feed.ship.computer.freight_port())
 
-func service_order(cancel:bool) -> void:
+func service_order(action:String) -> void:
  if pending!="" or not service_available():return
  var q:Dictionary
- if cancel:q=feed.service
+ if action!="accept":q=feed.service
  elif report.get("service") is Dictionary:q=report.service
  else:return
- var id:String=q.ship if cancel else contact.trim_prefix("npc/")
- var args:={"action":"cancel" if cancel else "accept","ship":id,"kind":q.kind,"leg":int(q.leg),"origin":q.origin}
- if cancel:args["job"]=int(q.id)
- elif feed.ship.flight.mode!=feed.ship.flight.Mode.FLYING:
+ var id:String=q.ship if action!="accept" else contact.trim_prefix("npc/")
+ var args:={"action":action,"ship":id,"kind":q.kind,"leg":int(q.leg),"origin":q.origin}
+ if action=="accept" and q.kind in ENCOUNTERS:
+  args["good"]=q.good;args["units"]=int(q.units)
+ if action!="accept":args["job"]=int(q.id)
+ if action=="accept" and feed.ship.flight.mode!=feed.ship.flight.Mode.FLYING:
   notice="Launch and approach the vessel";changed.emit();return
- elif not feed.account_enabled():args["fix"]=_fix()
+ if not feed.account_enabled():args["fix"]=_fix()
  _begin("service",args)
 
 func reserve() -> void:
@@ -110,7 +120,7 @@ func _process(_dt:float) -> void:
  if Time.get_ticks_msec()>deadline:
   cancel_request();_finish({},"Radio timed out");return
  if not ticket.is_empty():return
- if payload.get("action")!="cancel" and (not feed.ship.flight.traffic.models.has(contact) or not feed.ship.flight.avionics.enabled[3]):
+ if payload.get("action")!="cancel" and (not feed.ship.flight.avionics.enabled[3] or (payload.get("action","") in ["","reserve","accept"] and not linked(contact))):
   _finish({},"Radio contact lost");return
  if account!="":
   if not feed.ticket.is_empty() or not feed.host.pending.is_empty():return
@@ -144,7 +154,7 @@ func _finish(data:Dictionary,issue:String) -> void:
  pending="";ticket="";payload={}
  if was_service:
   if issue=="" and data.has("id"):
-   feed.service=data;report.erase("service");_service_update()
+   feed.service=data;report.erase("service");feed.changed.emit()
    notice="";feed.read_required=true;feed.next_poll=0
   else:notice=issue if issue!="" else "Review the service order"
  elif was_order:

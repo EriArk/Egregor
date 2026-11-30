@@ -135,6 +135,7 @@ pub async fn run() -> Result<()> {
     // through to per-phase helpers.
     let mut world = bevy_ecs::world::World::new();
     let mut store = sim_db::spawner::load_agents(&mut world, &pool, &registry, &config).await?;
+    crate::service::restore_crew(&pool, &mut world, &store).await?;
     // Pump the contract board on a fresh seed so the first client to
     // connect isn't looking at an empty ledger. No-op when the board
     // was hydrated from DB by the loader.
