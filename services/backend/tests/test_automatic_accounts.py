@@ -45,6 +45,32 @@ def test_new_identity_has_temporary_name_and_returning_keeps_custom_profile(acco
     assert oauth['player_id']==first['player_id']
     assert account.profile(oauth['access_token'])==current
 
+def test_desktop_and_handheld_keep_independent_sessions_for_one_fluxer_user(account):
+    device_tokens = {device: secrets.token_urlsafe(32) for device in ('desktop', 'handheld')}
+
+    def identify(token):
+        assert token in device_tokens.values()
+        return {'subject': account.provider.subject}
+
+    account.provider.identify_session = identify
+    sessions = {}
+    for device, token in device_tokens.items():
+        attempt, proof = begin(account)
+        account.verify_social(attempt, proof, token)
+        sessions[device] = account.claim(attempt, proof)
+
+    desktop, handheld = sessions['desktop'], sessions['handheld']
+    assert desktop['player_id'] == handheld['player_id']
+    assert desktop['session_id'] != handheld['session_id']
+    desktop = account.refresh(desktop['refresh_token'])
+    assert account.me(handheld['access_token'])['player_id'] == desktop['player_id']
+    account.revoke(desktop['access_token'], desktop['session_id'])
+    with pytest.raises(AuthError):
+        account.refresh(desktop['refresh_token'])
+    restored = account.refresh(handheld['refresh_token'])
+    assert restored['session_id'] == handheld['session_id']
+    assert account.me(restored['access_token'])['player_id'] == desktop['player_id']
+
 def test_session_verification_rejects_forgery_and_does_not_create_players(account,db):
     provider(account)
     for subject,proof_bad,token in [('999999',False,TOKEN),(None,True,TOKEN),(None,False,'wrong-token-value')]:
