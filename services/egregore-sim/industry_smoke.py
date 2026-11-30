@@ -56,9 +56,15 @@ def exercise(binary, seed, directory):
             quote = next((o for o in board(dest)['offers'] if o['source'] == f'port-{source}'
                           and o['dest'] == f'port-{dest}' and o['good'] == good), None)
             if quote:
+                observer = next(i for i in (0, 1, 15) if i not in (source, dest))
+                remote = board(observer)
+                lead = next(x for x in remote['nearby'] if x['id'] == quote['id'])
+                assert lead['pickup_seconds'] > 0 and lead['fee'] == quote['fee']
+                assert all(x['id'] != quote['id'] for x in remote['offers'])
                 for action, site in [('reserve', source), ('load', source), ('deliver', dest)]:
                     api('captain/freight', dict(action=action, site=site, lot=quote['id'],
                         attempt=quote['attempt'], fee=quote['fee']))
+                assert all(x['id'] != quote['id'] for x in board(observer).get('nearby', []))
                 return quote
             advance()
         raise AssertionError(f'Missing {source} → {dest} order for {good}: {board(dest)}')

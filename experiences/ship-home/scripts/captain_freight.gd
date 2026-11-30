@@ -10,6 +10,7 @@ var service:Dictionary = {}
 var industry:Dictionary = {}
 var active:Dictionary = {}
 var offers:Array = []
+var nearby:Array = []
 var balance := 0
 var busy := false
 var writing := false
@@ -46,7 +47,7 @@ func poll(identity:String,endpoint:int,berth:int) -> void:
   if profile!=identity or port!=endpoint:
    key=credential(identity) if endpoint>0 else "";active={};service={};industry={};balance=0
   profile=identity;port=endpoint;site=berth;busy=false;writing=false
-  ready_manifest=false;offers=[];status="";next_poll=0
+  ready_manifest=false;offers=[];nearby=[];status="";next_poll=0
  if port==0 or busy or Time.get_ticks_msec()<next_poll:return
  next_poll=Time.get_ticks_msec()+5000
  if key.is_empty():
@@ -84,6 +85,7 @@ func received(result:int,code:int,_headers:PackedStringArray,body:PackedByteArra
   service=data.service if data.get("service") is Dictionary else {}
   industry=data.industry if data.get("industry") is Dictionary else {}
   active=data.active if data.get("active") is Dictionary else {}
+  nearby=data.nearby if data.get("nearby") is Array else []
   balance=int(data.balance);offers=data.offers;ready_manifest=true
   if status=="Regional freight is offline." or status=="Confirmation interrupted. Checking your manifest…":status=""
  else:

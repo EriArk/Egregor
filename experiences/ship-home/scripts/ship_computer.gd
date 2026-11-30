@@ -1217,6 +1217,19 @@ func populate_shared_freight() -> void:
   details.append("%s · %d stored / %d capacity"%[line.product,floori(line.stock),int(line.capacity)])
   details.append("%d per batch · %d s per shift"%[int(line.quantity),int(line.cycle)])
   add_entry(line.title,{"ready":"Ready for next shift","awaiting":"Waiting for supplies","full":"Output storage full","closed":"Facility closed"}.get(line.state,""),"\n".join(details),"station-production")
+ if at>=0 and feed.active.is_empty() and feed.service.get("status")!="active":
+  for lot:Dictionary in feed.nearby:
+   var src:=shared_dispatch.site_for(lot.source)
+   var dest:=shared_dispatch.site_for(lot.dest)
+   if src<0 or dest<0:continue
+   var catalogue=ship.flight.avionics.CATALOG
+   var supplier:String=catalogue[src].name
+   var seconds:=int(lot.pickup_seconds)
+   var eta:="%d:%02d"%[floori(seconds/60.0),seconds%60]
+   add_entry("%s at %s"%[str(lot.good).capitalize(),supplier],"Regional pickup",
+    "%s × %d\nCollect at %s · %s cruise\nDeliver to %s\nCarrier fee · %d cr"%[
+     str(lot.good).capitalize(),lot.units,supplier,eta,catalogue[dest].name,lot.fee],"pickup/"+str(lot.id))
+   items.back().merge({"freight_op":"track","target":src,"cta":"Track supplier"})
  if items.is_empty():add_entry("No open consignments","Pallet available","Dock at a supplier or receiving port to see funded freight orders." if at<0 else "Dispatch has no funded lots with available stock at this port.","freight-status")
 
 func freight_port() -> int:

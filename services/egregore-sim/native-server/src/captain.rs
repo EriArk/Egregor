@@ -120,16 +120,20 @@ pub async fn manifest(
         Some(b) => b.departed.is_none().then_some(b.port),
         None => loc.site,
     };
-    let (mut offers, industry) = match site {
+    let mut board = match site {
         Some(site) => port_offers(&s, site, &captain).await?,
-        None => (Vec::new(), Value::Null),
+        None => PortBoard::default(),
     };
     if lot.is_some() {
-        offers.clear()
+        board.local.clear();
+        board.nearby.clear()
     }
-    let mut manifest = json!({"balance":balance,"active":lot.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"offers":offers});
-    if !industry.is_null() {
-        manifest["industry"] = industry;
+    let mut manifest = json!({"balance":balance,"active":lot.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"offers":board.local});
+    if !board.nearby.is_empty() {
+        manifest["nearby"] = board.nearby.into();
+    }
+    if !board.industry.is_null() {
+        manifest["industry"] = board.industry;
     }
     manifest["service"] = service;
     if let Some(berth) = berth {
@@ -139,11 +143,7 @@ pub async fn manifest(
     }
     Ok(Json(manifest))
 }
-async fn port_offers(
-    s: &AppState,
-    site: u32,
-    captain: &str,
-) -> Result<(Vec<Value>, Value), Failure> {
+async fn port_offers(s: &AppState, site: u32, captain: &str) -> Result<PortBoard, Failure> {
     let (reply, rx) = oneshot::channel();
     let offline = || {
         fail(
@@ -155,7 +155,8 @@ async fn port_offers(
         .send(ControlCommand::FreightQuotes { site, reply })
         .await
         .map_err(|_| offline())?;
-    let (candidates, industry) = rx.await.map_err(|_| offline())?;
+    let mut board = rx.await.map_err(|_| offline())?;
+    let candidates = std::mem::take(&mut board.local);
     // Once this captain has released a rendezvous, show the stocked warehouse
     // route for that same order. Both routes compete for the same native lot.
     let mut offers = Vec::with_capacity(candidates.len());
@@ -188,7 +189,12 @@ async fn port_offers(
             .unwrap_or(0)
             .into();
     }
-    Ok((offers, industry))
+    board
+        .nearby
+        .retain(|row| !seen.contains(row["id"].as_str().unwrap_or("")));
+    board.nearby.truncate(6);
+    board.local = offers;
+    Ok(board)
 }
 
 // A vessel relays its arrival port's dispatch (or its last port on a gate-bound leg).
@@ -275,7 +281,7 @@ pub async fn hail(State(s): State<AppState>, headers: HeaderMap, Json(req): Json
     if let Some(site) = site.filter(|_| !occupied) {
         let offers: Vec<_> = port_offers(&s, site, &captain)
             .await?
-            .0
+            .local
             .into_iter()
             .filter(|o| o.get("ship").is_none())
             .collect();
@@ -445,15 +451,27 @@ fn quote(
     ))
 }
 
+#[derive(Default, Debug)]
+pub struct PortBoard {
+    local: Vec<Value>,
+    nearby: Vec<Value>,
+    industry: Value,
+}
+
 pub fn offers(
     w: &World,
     store: &AgentStore,
     site: u32,
     cache: &crate::snapshot::SnapshotCache,
-) -> Vec<Value> {
+    registry: &sim_core::world::registry::WorldRegistry,
+) -> PortBoard {
     let plans = cache.station_pickups.read().unwrap();
     let here = format!("port-{site}");
-    let mut rows = Vec::new();
+    let sector = crate::service::port_sector(&here);
+    let mut board = PortBoard {
+        industry: crate::industry::report(w, store, site),
+        ..Default::default()
+    };
     for c in store.contracts.posted() {
         if c.contract_type != ContractType::Delivery
             || c.min_reputation > 0
@@ -464,13 +482,22 @@ pub fn offers(
         if let Some(a) = plans.values().find(|a| a.lot == c.id) {
             let p = &a.pickup;
             if p.origin == here || p.dest == here {
-                rows.push(json!({"id":c.id,"lot":c.id,"source":p.origin,"origin":p.origin,"dest":p.dest,"good":p.good.as_str(),"units":p.units,
+                board.local.push(json!({"id":c.id,"lot":c.id,"source":p.origin,"origin":p.origin,"dest":p.dest,"good":p.good.as_str(),"units":p.units,
                     "fee":a.fee,"kind":"transship","ship":p.ship,"name":p.name,"leg":p.leg}));
             }
         }
-        if c.source_location != here && c.destination_location != here {
-            continue;
-        }
+        let local = c.source_location == here || c.destination_location == here;
+        let pickup_seconds = if local {
+            None
+        } else {
+            if sector.is_none() || crate::service::port_sector(&c.source_location) != sector {
+                continue;
+            }
+            let Some(seconds) = registry.travel_distance(&here, &c.source_location) else {
+                continue;
+            };
+            Some(seconds)
+        };
         let Some(&src) = store
             .market_by_id
             .get(&format!("market-{}", c.source_location))
@@ -484,14 +511,27 @@ pub fn offers(
             continue;
         }
         if let Ok((_, _, value, _)) = quote(w, store, c, src) {
-            rows.push(
-                json!({"id":c.id,"source":c.source_location,"dest":c.destination_location,
-                "good":c.commodity.as_str(),"units":c.quantity,"fee":c.payment-value}),
-            );
+            let mut row = json!({"id":c.id,"source":c.source_location,"dest":c.destination_location,
+                "good":c.commodity.as_str(),"units":c.quantity,"fee":c.payment-value});
+            if let Some(seconds) = pickup_seconds {
+                row["pickup_seconds"] = seconds.into();
+                board.nearby.push(row);
+            } else {
+                board.local.push(row);
+            }
         }
     }
-    rows.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
-    rows
+    board
+        .local
+        .sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    board.nearby.sort_by(|a, b| {
+        a["pickup_seconds"]
+            .as_u64()
+            .cmp(&b["pickup_seconds"].as_u64())
+            .then_with(|| b["fee"].as_i64().cmp(&a["fee"].as_i64()))
+            .then_with(|| a["id"].as_str().cmp(&b["id"].as_str()))
+    });
+    board
 }
 
 pub async fn apply(

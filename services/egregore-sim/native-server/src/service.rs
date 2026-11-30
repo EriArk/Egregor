@@ -37,6 +37,10 @@ struct Anchor {
     point: [f64; 3],
 }
 static PORTS: OnceLock<HashMap<String, Anchor>> = OnceLock::new();
+pub(crate) fn port_sector(port: &str) -> Option<&'static str> {
+    Some(PORTS.get()?.get(port)?.sector.as_str())
+}
+
 pub async fn init(pool: &SqlitePool, seed: &std::path::Path) -> anyhow::Result<()> {
     let path = seed.join("flight-ports.json");
     let ports = if path.exists() {

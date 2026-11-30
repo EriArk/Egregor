@@ -57,7 +57,7 @@ pub enum ControlCommand {
     Pause,
     Service(crate::service::Command),
     Captain(crate::captain::Command),
-    FreightQuotes { site:u32, reply:tokio::sync::oneshot::Sender<(Vec<serde_json::Value>,serde_json::Value)> },
+    FreightQuotes { site:u32, reply:tokio::sync::oneshot::Sender<crate::captain::PortBoard> },
     /// Unfreeze.
     Resume,
     /// Change tick resolution (interval_ms = 1000 / tps). Does NOT touch

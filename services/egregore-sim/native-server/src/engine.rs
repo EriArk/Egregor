@@ -150,7 +150,7 @@ pub async fn run_tick_loop(
         // Drain control commands (non-blocking)
         while let Ok(cmd) = control_rx.try_recv() {
             match cmd {
-                ControlCommand::FreightQuotes{site,reply} => {let _=reply.send((crate::captain::offers(&world,&store,site,&snapshots),crate::industry::report(&world,&store,site)));}
+                ControlCommand::FreightQuotes{site,reply} => {let _=reply.send(crate::captain::offers(&world,&store,site,&snapshots,&registry));}
                 ControlCommand::Service(cmd) => {
                     let reply=services.apply(&cmd,&mut world,&mut store,&snapshots,tick_counter.load(Ordering::Relaxed)).await;
                     if reply.is_ok(){watching_services=true;}
