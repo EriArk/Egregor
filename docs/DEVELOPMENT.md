@@ -133,3 +133,7 @@ session, emulators, account settings and saves. Do not run every installer scrip
 as a substitute for understanding its target and rollback.
 
 New work follows the current task register, not the archived prototype's next steps.
+
+## Dedicated desktop target — 30 November 2026
+
+The existing --desktop-apps option above remains useful for development/compatibility in another Linux session. It is **not** the agreed final desktop experience. See [OctoFox Desktop session and unified settings specification (RU)](OCTOFOX_DESKTOP_SESSION_RU.md): independent display-manager login, a selected Wayland compositor, real Workspace/Overlay windows, same adaptive shell and system settings across modes, verified distro/GPU support. Keep the existing Gamescope/Armada integration and recovery; the design does not certify a new installer or build.
