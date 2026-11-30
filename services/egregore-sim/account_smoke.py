@@ -1,10 +1,13 @@
 """Two real Ship Home processes against disposable PostgreSQL, native ECS and separate OS sessions."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
 import secrets
 import socket
 import socketserver
+import sqlite3
+import time
 import subprocess
 import threading
 from urllib.request import Request, urlopen
@@ -33,9 +36,9 @@ def run_ship(api, session, leg, directory):
                 reply = {'id': packet['id']}
                 if method == 'hello' and args.get('token') == cookie:
                     authenticated = True
-                    reply['result'] = {'capabilities': {'ship.workshop': 1, 'ship.dispatch': 1},
+                    reply['result'] = {'capabilities': {'ship.workshop': 1, 'ship.dispatch': 1, 'ship.flight': 1},
                                        'context': {'profile': profile, 'account': {'state': 'signed_in', 'player_id': player}}}
-                elif authenticated and method in ('workshop.manifest', 'workshop.berth', 'workshop.freight',
+                elif authenticated and method in ('workshop.flight', 'workshop.manifest', 'workshop.berth', 'workshop.freight',
                                                   'workshop.get', 'workshop.garments'):
                     if method in ('workshop.get', 'workshop.garments'):
                         path = '/v1/me/workshop' + ('/garments' if method.endswith('garments') else '')
@@ -112,10 +115,17 @@ def test_account_passage(postgres, account, monkeypatch, tmp_path):
                 return any(o['source'] == 'port-0' for o in r.json()['offers'])
             wait_for(native, outgoing)
             native_api('sim/pause', b'{}')
-            run_ship(api, desktop, 'load', tmp_path / 'pc')
+            account.provider.subject = '777555333111'
+            observer = login(account)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                watching = pool.submit(run_ship, api, observer, 'observe', tmp_path / 'observer')
+                run_ship(api, desktop, 'load', tmp_path / 'pc')
+                watching.result()
+
             manifest = api.get(path, headers=other).json()
             lot = manifest['active']
-            assert lot['stage'] == 2
+            assert lot['stage'] == 2 and manifest['flight']['frame']['cruise_to'] is not None
+            assert manifest['flight']['control'] == 'remote'
             destination = int(lot['dest'].split('-')[1])
             order = dict(lot=lot['id'], action='deliver', site=destination, fee=lot['fee'],
                          attempt=lot['attempt'], revision=manifest['berth']['revision'])
@@ -125,6 +135,9 @@ def test_account_passage(postgres, account, monkeypatch, tmp_path):
             run_ship(api, handheld, 'deliver', tmp_path / 'handheld')
             paid = api.get(path, headers=auth).json()
             assert paid['active'] is None and paid['balance'] == lot['fee'] and paid['berth']['port'] == destination
+            assert paid['flight']['control'] == 'free' and paid['flight']['frame'] is None
+            observer_auth = {'Authorization': 'Bearer ' + observer['access_token']}
+            assert not api.get(path, headers=observer_auth).json()['flight']['contacts']
             assert api.post(path+'/freight', headers=auth, json=order).json()['replayed']
             assert api.get(path, headers=other).json()['balance'] == paid['balance']
             assert api.post(path+'/berth', headers=auth, json=dict(action='depart',site=destination,revision=0)).status_code == 409
@@ -136,7 +149,7 @@ def test_saved_flight_and_account_isolation(postgres, account, monkeypatch, tmp_
     universe = Universe(monkeypatch, tmp_path)
     try:
         wait_for(universe.process, lambda: universe.request('health'))
-        pilot = login(account)
+        pilot, new_helm = login(account), login(account)
         account.provider.subject = '777555333111'
         stranger = login(account)
         headers = {'Authorization': 'Bearer ' + pilot['access_token']}
@@ -152,11 +165,46 @@ def test_saved_flight_and_account_isolation(postgres, account, monkeypatch, tmp_
             assert plotted['target'] == 2 and plotted['due'] > plotted['departed']
             assert maneuver('dock', 2, 2).status_code == 409
             assert maneuver('dock', 1, 2).status_code == 409
+            assert maneuver('take_helm', 0, 2).status_code == 200
+            frame = dict(sector='Lantern Reach', position=[0, 350, 0], velocity=[155, 0, 0],
+                         rotation=[0, 0, 0, 1], pilot=True, cruise_to=[3000, 350, 0])
+            def publish(auth, sequence, revision, **changes):
+                return api.post(path+'/flight', headers=auth,
+                                json=dict(sequence=sequence, revision=revision, frame={**frame, **changes}))
+            def picture(auth):
+                result = api.get(path, headers=auth)
+                assert result.status_code == 200, result.text
+                return result.json()['flight']
+            assert publish(headers, 1, 3).status_code == 200
+            assert publish(headers, 1, 3).status_code == 409
+            assert publish(headers, 2, 3, sector='Unknown').status_code == 409
+            assert not picture(headers)['contacts']
+            peer = picture(second)['contacts'][0]
+            assert set(peer) == {'id', 'sector', 'position', 'velocity', 'cruise_to'}
+            time.sleep(0.12)
+            assert picture(second)['contacts'][0]['position'][0] > peer['position'][0]
+            replacement = {'Authorization': 'Bearer ' + new_helm['access_token']}
+            assert picture(replacement)['control'] == 'remote'
+            plotted = api.post(path+'/berth', headers=replacement,
+                               json=dict(action='take_helm', site=0, revision=3)).json()['berth']
+            assert picture(replacement)['control'] == 'mine'
+            assert publish(headers, 2, 4).status_code == 409
+            assert maneuver('plot', 1, 4).status_code == 409
+            assert publish(replacement, 1, 4, sector='Prism Shoal').status_code == 200
+            assert not picture(second)['contacts']
+            assert publish(replacement, 2, 4).status_code == 200
+            # Move only the disposable universe clock fixture past this leg's end and radar TTL.
+            with sqlite3.connect(universe.env['DATABASE_PATH']) as fixture:
+                fixture.execute("UPDATE captain_flights SET sampled=sampled-60000, expires=0")
+            assert not picture(second)['contacts']
             universe.process.kill()
             universe.process.wait(timeout=10)
             universe.start()
             wait_for(universe.process, lambda: universe.request('health'))
             assert api.get(path, headers=headers).json()['berth'] == plotted
+            recovered = picture(replacement)['frame']
+            assert recovered['position'] == frame['cruise_to'] and recovered['cruise_to'] is None
+            assert recovered['velocity'] == [0, 0, 0]
             assert api.get(path, headers=second).json()['berth']['revision'] == 0
             response = api.post(path+'/berth', headers=second, json=dict(action='dock',site=2,revision=2,player_id=str(pilot['player_id'])))
             assert response.status_code == 422

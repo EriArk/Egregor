@@ -17,7 +17,7 @@ func wait_until(check:Callable,seconds:int) -> bool:
 
 func capture(name_value:String) -> void:
  var directory:=OS.get_environment("FREIGHT_SHOTS")
- if directory.is_empty():return
+ if directory.is_empty() or DisplayServer.get_name()=="headless":return
  for frame in 3:await RenderingServer.frame_post_draw
  var error:=root.get_texture().get_image().save_webp(directory.path_join(name_value+".webp"),true,0.9)
  if error!=OK:reject("Could not save freight screenshot")
@@ -39,7 +39,24 @@ func run() -> void:
  root.add_child(home);pc=home.computer;feed=pc.captain_freight
  if not await wait_until(func():return feed.account_enabled() and feed.ready_manifest,30):
   reject("Account freight never connected");return
- home._pause(false);pc.open_warehouse(true)
+ home._pause(false)
+ if OS.get_environment("FREIGHT_LEG")=="observe":
+  home.walker.position=Vector3(0,0.08,-2.4);home.walker.yaw=0;home.walker.pitch=-0.10
+  for down in [true,false]:
+   var event:=InputEventKey.new()
+   event.physical_keycode=KEY_F;event.pressed=down;root.push_input(event,true)
+  if not home.walker.seated:reject("Observer could not board helm");return
+  home.instruments.open("Scope")
+  if not await wait_until(func():return not home.instruments.nearest_pilot.is_empty(),100):
+   reject("No captain visible on cockpit scope");return
+  print("PASS: second captain's moored scope reports ",home.instruments.nearest_pilot)
+  await capture("03-scope-contact")
+  home.instruments.open("")
+  if DisplayServer.get_name()!="headless":
+   await create_timer(0.35).timeout
+   await capture("04-observer-helm")
+  home.queue_free();await process_frame;quit();return
+ pc.open_warehouse(true)
  if pc.page!=pc.SHARED_FREIGHT:reject("Warehouse opened the wrong board");return
  if OS.get_environment("FREIGHT_LEG")=="load":
   if not await wait_until(func():return manifest(0),10):reject("No manifest");return
@@ -53,16 +70,29 @@ func run() -> void:
   if not await wait_until(func():return manifest(2),10) or not home.studio.mission_deck.cases.visible:
    reject("Load failed");return
   await capture("02-account-pallet")
-  print("PASS: desktop secured ",id," for ",feed.active.dest)
+  var flight=home.flight
+  var dest:int=pc.shared_dispatch.site_for(feed.active.dest)
+  pc.hide();flight.interact()
+  if not await wait_until(func():return flight.mode==flight.Mode.FLYING,8) or not flight.autopilot.engage(flight,dest):
+   reject("Departure failed");return
+  if not await wait_until(func():return flight.avionics.cruise and flight.location.distance_to(flight.landing_point(0))>300 and feed.transit.control=="mine" and feed.berth.target==dest,120):
+   reject("Cruise sample missing");return
+  var previous:int=feed.transit.sequence
+  if not await wait_until(func():return feed.transit.sequence>=previous+2,15):reject("Cruise unpublished");return
+  print("PASS: desktop suspended ",id," at ",roundi(flight.location.distance_to(flight.landing_point(0)))," m from origin")
+
  else:
   if not await wait_until(func():return manifest(2),12) or not home.studio.mission_deck.cases.visible:
    reject("Pallet missing on arrival");return
   var fee:int=int(feed.active.fee);var before:int=feed.balance
   var dest:int=pc.shared_dispatch.site_for(feed.active.dest)
   var flight=home.flight
-  pc.hide();flight.interact()
-  if not await wait_until(func():return flight.mode==flight.Mode.FLYING,8) or not flight.autopilot.engage(flight,dest):
-   reject("Departure failed");return
+  pc.hide()
+  if not await wait_until(func():return feed.transit.control=="mine" and flight.mode==flight.Mode.FLYING,20):
+   reject("Second device could not take helm");return
+  if flight.autopilot.destination!=dest or flight.location.distance_to(flight.landing_point(0))<300:
+   reject("Flight resumed at the wrong position or lost its course");return
+  print("PASS: second device resumed cruise ",roundi(flight.location.distance_to(flight.landing_point(0)))," m from origin")
   if not await wait_until(func():return flight.autopilot.destination<0,420):reject("Passage timed out");return
   flight.assisted=true;flight.interact()
   if flight.mode==flight.Mode.FLYING:flight.interact()

@@ -80,6 +80,9 @@ pub(crate) fn identity(headers: &HeaderMap) -> Result<String, Failure> {
 pub async fn init(pool: &SqlitePool) -> anyhow::Result<()> {
     sqlx::raw_sql("CREATE TABLE IF NOT EXISTS captain_berths(
       captain TEXT PRIMARY KEY, port INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0, departed INTEGER,target INTEGER,due INTEGER);
+      CREATE TABLE IF NOT EXISTS captain_flights(captain TEXT PRIMARY KEY,helm TEXT NOT NULL,sequence INTEGER NOT NULL DEFAULT 0,
+        sector TEXT,frame TEXT,sampled INTEGER NOT NULL DEFAULT 0,expires INTEGER NOT NULL DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS airborne_sector ON captain_flights(sector,sampled DESC);
       CREATE TABLE IF NOT EXISTS captain_freight(
       lot TEXT PRIMARY KEY, captain TEXT NOT NULL, stage INTEGER NOT NULL CHECK(stage BETWEEN 1 AND 3),
       source TEXT NOT NULL, dest TEXT NOT NULL, good TEXT NOT NULL, units INTEGER NOT NULL,
@@ -148,6 +151,9 @@ pub async fn manifest(
     }
     let mut manifest = json!({"balance":balance,"active":lot.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"offers":offers});
     if let Some(berth) = berth {
+        manifest["flight"] =
+            crate::flight::picture(&s.db_pool, &captain, crate::flight::helm(&headers), &berth)
+                .await?;
         manifest["berth"] = json!(berth)
     }
     Ok(Json(manifest))

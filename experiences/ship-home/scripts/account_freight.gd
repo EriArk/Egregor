@@ -3,6 +3,8 @@ extends "res://scripts/captain_freight.gd"
 ## The shell owns authentication. The native world owns this account's berth and pallet.
 var host
 var ship
+var transit:=preload("res://scripts/shared_flight.gd").new()
+var has_flight:=false
 var account_id := ""
 var berth:Dictionary = {}
 var ticket := ""
@@ -19,6 +21,7 @@ func account_enabled() -> bool:
  return is_instance_valid(host) and ship.computer.shared_dispatch.port==0 and host.dispatch_enabled and host.boarding_authorized and host.profile_id==ship.profile and not ship.profile.is_empty()
 
 func reset_account() -> void:
+ transit.clear(ship.flight);has_flight=false
  profile="";account_id="";berth={};ticket="";last_course=-1;queued={};read_required=true
  active={};offers=[];balance=0;ready_manifest=false;writing=false;next_poll=0;status=""
  if busy:cancel_request();busy=false
@@ -34,10 +37,19 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
   reset_account()
   account_id=host.dispatch_player;profile=identity
  site=local_site
- if not ticket.is_empty() or Time.get_ticks_msec()<next_poll:return
- if not host.pending.is_empty():return
+ if not ticket.is_empty() or not host.pending.is_empty():return
+ var now:=Time.get_ticks_msec()
+ if now<next_poll:
+  if has_flight and not read_required and transit.control=="mine" and ship.flight.mode==ship.flight.Mode.FLYING and now>=transit.next_sample:
+   transit.next_sample=now+1500
+   _send("flight",{"sequence":transit.sequence+1,"revision":int(berth.revision),"frame":transit.sample(ship.flight,ship.paused)})
+  return
  if not read_required and not berth.is_empty():
   var reported:=int(berth.port) if berth.departed==null else -1
+  if reported<0 and has_flight and transit.control!="mine":
+   if transit.following:_send("manifest",{})
+   else:_send("berth",{"action":"take_helm","site":int(berth.port),"revision":int(berth.revision)})
+   return
   if reported<0 and berth.target!=course():
    _send("berth",{"action":"plot","site":course(),"revision":int(berth.revision)})
    return
@@ -49,7 +61,7 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
  _send("manifest",{})
 
 func _send(method:String,args:Dictionary) -> void:
- writing=method!="manifest"
+ writing=method not in ["manifest","flight"]
  if writing:ready_manifest=false
  args["expected_player_id"]=account_id
  ticket=host.send_dispatch(method,args)
@@ -75,13 +87,20 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
    status="Dispatch returned an incomplete manifest.";ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+5000
   else:
    var position:Dictionary=data.berth
-   if berth.get("revision",-1)!=position.revision:
+   var restore:bool=berth.get("revision",-1)!=position.revision
+   if restore:
     _restore_position(position)
+   has_flight=host.flight_capable and data.get("flight") is Dictionary
+   if has_flight:transit.apply_manifest(ship,position,data.flight,restore)
    berth=position;active=data.active if data.get("active") is Dictionary else {}
    balance=int(data.balance);offers=data.offers;read_required=false
    ready_manifest=site==int(berth.port) if berth.departed==null else site<0
    next_poll=Time.get_ticks_msec()+5000 if ready_manifest else 0
+   if has_flight and position.departed!=null and transit.control!="mine" and not transit.following:next_poll=0
    if status!="Ship still in transit" or ready_manifest:status=""
+ elif method=="flight":
+  transit.sequence=int(data.sequence)
+  if queued.is_empty():return
  else:
   if method=="berth" and data.get("berth") is Dictionary:berth=data.berth
   read_required=true;ready_manifest=false;next_poll=0

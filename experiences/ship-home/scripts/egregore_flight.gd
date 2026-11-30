@@ -9,6 +9,9 @@ const Regions:=preload("res://scripts/egregore_regions.gd")
 var BERTHS:Array[Vector3]=[]
 var NAMES:Array[String]=[]
 var autopilot:=preload("res://scripts/passage_pilot.gd").new()
+var remote_helm:=false
+var scope_contacts:Array=[]
+var scope_received:=0
 var mode:=Mode.BERTH
 var berth:=0
 var destination:=1
@@ -358,6 +361,7 @@ func clearance() -> String:
  return ""
 
 func interact() -> void:
+ if remote_helm:return
  if autopilot.destination>=0:
   autopilot.stop(self,"Manual helm");return
  if mode==Mode.BERTH:
@@ -404,6 +408,7 @@ func level_ship(dt:float) -> void:
  attitude=attitude.slerp(Basis.looking_at(bearing.normalized()),1-exp(-3.0*dt)).orthonormalized()
 
 func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool) -> void:
+ if remote_helm:return
  if autopilot.destination>=0 and (brake or not axes.is_zero_approx() or absf(roll)+absf(power)>0.01 or not strafe.is_zero_approx()):
   autopilot.stop(self,"Manual helm")
  avionics.advance(dt)

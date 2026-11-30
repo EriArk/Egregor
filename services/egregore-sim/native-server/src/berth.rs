@@ -58,9 +58,10 @@ fn cruise_seconds(state: &AppState, origin: u32, destination: u32) -> Option<i64
     )
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Copy, Clone, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Maneuver {
+    TakeHelm,
     Depart,
     Plot,
     Dock,
@@ -92,6 +93,11 @@ pub async fn maneuver(
         .await
         .map_err(storage)?;
     let (port, departed, target, due) = match order.action {
+        Maneuver::TakeHelm
+            if last.departed.is_some() && !crate::flight::helm(&headers).is_empty() =>
+        {
+            (last.port, last.departed, last.target, last.due)
+        }
         Maneuver::Depart if last.departed.is_none() && last.port == order.site => {
             (last.port, Some(now), Some(last.port), Some(now + 1))
         }
@@ -113,20 +119,36 @@ pub async fn maneuver(
         }
         _ => return Err(conflict("Ship position changed")),
     };
+    let writer = crate::flight::helm(&headers);
+    let mut tx = pool.begin().await.map_err(storage)?;
     let berth: Option<Berth> = sqlx::query_as(
         "UPDATE captain_berths SET port=?, departed=?, target=?, due=?, revision=revision+1
-        WHERE captain=? AND revision=? RETURNING port,departed,target,due,revision",
+        WHERE captain=? AND revision=? AND (? OR NOT EXISTS(SELECT 1 FROM captain_flights f WHERE f.captain=captain_berths.captain AND f.helm<>?)) RETURNING port,departed,target,due,revision",
     )
     .bind(port)
     .bind(departed)
     .bind(target)
     .bind(due)
     .bind(&owner)
-    .bind(last.revision)
-    .fetch_optional(pool)
+    .bind(last.revision).bind(order.action==Maneuver::TakeHelm).bind(writer)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(storage)?;
-    Ok(Json(
-        serde_json::json!({"berth":berth.ok_or_else(||conflict("Ship position changed"))?}),
-    ))
+    let berth = berth.ok_or_else(|| conflict("Ship position changed"))?;
+    match order.action {
+        Maneuver::TakeHelm => {
+            sqlx::query("INSERT INTO captain_flights(captain,helm) VALUES(?,?) ON CONFLICT(captain) DO UPDATE SET helm=excluded.helm, sequence=0")
+                .bind(&owner).bind(writer).execute(&mut *tx).await.map_err(storage)?;
+        }
+        Maneuver::Dock => {
+            sqlx::query("DELETE FROM captain_flights WHERE captain=?")
+                .bind(&owner)
+                .execute(&mut *tx)
+                .await
+                .map_err(storage)?;
+        }
+        _ => {}
+    }
+    tx.commit().await.map_err(storage)?;
+    Ok(Json(serde_json::json!({"berth":berth})))
 }

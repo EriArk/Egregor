@@ -5,7 +5,7 @@ import hmac
 import http.client
 import json
 import os
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import Field
@@ -30,15 +30,36 @@ class Freight(StrictBody):
 
 
 class Maneuver(StrictBody):
-    action: Literal['depart', 'plot', 'dock']
+    action: Literal['depart', 'plot', 'dock', 'take_helm']
     site: int = Field(ge=0)
     revision: int = Field(ge=0)
+
+
+Point = Annotated[list[float], Field(min_length=3, max_length=3)]
+
+
+class FlightFrame(StrictBody):
+    sector: str = Field(min_length=1, max_length=100)
+    position: Point
+    velocity: Point
+    rotation: list[float] = Field(min_length=4, max_length=4)
+    throttle: float = Field(default=0, ge=-0.321, le=1)
+    cruise: bool = False
+    pilot: bool
+    cruise_to: Point | None
+
+
+class FlightSample(StrictBody):
+    revision: int = Field(ge=0)
+    sequence: int = Field(ge=1)
+    frame: FlightFrame
 
 
 def forward(request, route, order=None):
     api = service(request)
     with api.db.transaction() as conn:
-        player = str(api.accounts.authenticate(conn, bearer(request)).player_id)
+        session = api.accounts.authenticate(conn, bearer(request))
+        player = str(session.player_id)
     if not configured():
         raise AuthError('dispatch_unavailable', 503)
     try:
@@ -46,11 +67,12 @@ def forward(request, route, order=None):
         if len(key) != 32:
             raise ValueError('invalid bridge configuration')
         proof = hmac.new(key, f'egregore-captain-v1/{player}'.encode(), hashlib.sha256).hexdigest()
+        helm = hmac.new(key, f'egregore-helm/{session.session_id}'.encode(), hashlib.sha256).hexdigest()
         conn = http.client.HTTPConnection('127.0.0.1', int(os.environ['OCTOFOX_EGREGORE_PORT']), timeout=5)
         try:
             conn.request('GET' if order is None else 'POST', '/api/captain/' + route,
                          body=json.dumps(order.model_dump()) if order is not None else None,
-                         headers={'Authorization': 'Bearer ' + proof, 'X-OctoFox-Player': player,
+                         headers={'Authorization': 'Bearer ' + proof, 'X-OctoFox-Player': player, 'X-OctoFox-Helm': helm,
                                   'Content-Type': 'application/json'})
             response = conn.getresponse()
             data = json.loads(response.read(60001))
@@ -78,3 +100,8 @@ def freight(request: Request, order: Freight):
 @router.post('/v1/me/dispatch/berth')
 def berth(request: Request, order: Maneuver):
     return forward(request, 'berth', order)
+
+
+@router.post('/v1/me/dispatch/flight')
+def flight(request: Request, order: FlightSample):
+    return forward(request, 'flight', order)

@@ -759,6 +759,12 @@ func _reset_helm_input() -> void:
  if flight.autopilot.destination<0:flight.throttle=0
 
 func _pilot_interact() -> void:
+ if flight.remote_helm:
+  var shared=computer.captain_freight
+  shared.transit.following=false
+  shared.next_poll=0
+  notify("Requesting helm")
+  return
  if flight.mode==flight.Mode.BERTH:
   store.systems=flight.avionics.snapshot()
   if not store.save(rows):notify(store.error)

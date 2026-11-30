@@ -34,6 +34,9 @@ var radar_mesh:=ImmediateMesh.new()
 var ordnance:=preload("res://scripts/ordnance_effects.gd").new()
 var scanner:=MeshInstance3D.new()
 var prompts
+const Flight=preload("res://scripts/shared_flight.gd")
+var nearest_pilot:=""
+var scope_label:=Label3D.new()
 var sweep:=0.0
 
 
@@ -43,6 +46,12 @@ func bind(flight,walker) -> void:
  var ink:=StandardMaterial3D.new();ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ink.vertex_color_use_as_albedo=true;ink.cull_mode=BaseMaterial3D.CULL_DISABLED;ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
  scanner.material_override=ink;f.art.radar.add_child(scanner)
  scanner.mesh=radar_mesh
+ f.art.radar.add_child(scope_label)
+ scope_label.position=Vector3(0,0.065,0.143)
+ scope_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+ scope_label.font_size=52;scope_label.pixel_size=0.00024
+ scope_label.outline_size=5;scope_label.modulate=Color("9eefff")
+ scope_label.hide()
  var dial_glass:=MeshInstance3D.new();var lens:=QuadMesh.new();lens.size=Vector2.ONE*0.51;dial_glass.mesh=lens
  var phosphor:=ShaderMaterial.new();phosphor.shader=preload("res://shaders/scope_phosphor.gdshader");dial_glass.material_override=phosphor
  f.art.radar.add_child(dial_glass);dial_glass.rotation.x=-PI/2;dial_glass.position.y=0.046
@@ -144,31 +153,59 @@ func scan() -> void:
  var mesh:=radar_mesh;mesh.clear_surfaces();mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
  line3(mesh,Vector3(-0.007,0.062,0),Vector3(0.007,0.062,0),MINT)
  for id in a.contacts():
-  var ray:Vector3=f.attitude.inverse()*(a.position_of(id)-f.location)
-  var distance:=ray.length()
-  if distance<1 or distance>1600:continue
-  var planar:=Vector2(ray.x,ray.z).normalized()*clampf(log(1.0+distance/30.0)/4.0,0.08,1.0)*0.205
-  var base:=Vector3(planar.x,0.056,planar.y)
-  var top:=base+Vector3.UP*clampf(ray.y/maxf(12,distance)*0.12,-0.046,0.084)
   var kind:String=a.CATALOG[id].kind
   var ink:=RED if kind=="hostile" else (AMBER if id==a.target else MINT)
-  line3(mesh,base,top,ink)
-  match kind:
-   "ship","responder","stranger":glyph(mesh,top,[Vector2(-1,-0.55),Vector2(1,-0.55),Vector2(1,0.55),Vector2(-1,0.55)],ink)
-   "fauna":glyph(mesh,top,[Vector2(-1,-0.6),Vector2(0,0.2),Vector2(1,-0.6),Vector2(0,1)],Color("bca2eb"))
-   "hostile":glyph(mesh,top,[Vector2(0,-1),Vector2(1,0.7),Vector2(-1,0.7)],ink)
-   "station":glyph(mesh,top,[Vector2(-1,0),Vector2(0,-1),Vector2(1,0),Vector2(0,1)],ink)
-   "island":glyph(mesh,top,[Vector2(-1,0.6),Vector2(-0.4,-0.7),Vector2(0.4,-0.3),Vector2(1,0.6)],ink)
-   _:glyph(mesh,top,[Vector2(-0.32,0),Vector2(0,-0.32),Vector2(0.32,0),Vector2(0,0.32)],ink)
+  var heading:=Vector3.ZERO
   if a.Regions.moving(a.CATALOG[id]):
-   var heading:Vector3=f.attitude.inverse()*(a.position_of(id,a.orbit_time+1)-a.position_of(id)).normalized()
-   line3(mesh,top,top+heading*0.037,ink)
-  if id==a.target:
-   glyph(mesh,top,[Vector2(-1.6,-1.6),Vector2(1.6,-1.6),Vector2(1.6,1.6),Vector2(-1.6,1.6)],WHITE)
+   heading=a.position_of(id,a.orbit_time+1)-a.position_of(id)
+  scope_marker(a.position_of(id),heading,kind,ink,id==a.target)
+ nearest_pilot=""
+ var nearest:=INF
+ var age:float=(Time.get_ticks_msec()-f.scope_received)*0.001
+ if age<9:
+  for peer in f.scope_contacts:
+   if peer.sector!=a.SECTORS[a.sector]:continue
+   var pos:=Flight.vector(peer.position)
+   var velocity:=Flight.vector(peer.velocity)
+   if peer.cruise_to is Array:
+    var end:=Flight.vector(peer.cruise_to)
+    velocity=pos.direction_to(end)*a.Regions.CRUISE_SPEED
+    pos=pos.move_toward(end,a.Regions.CRUISE_SPEED*age)
+   else:pos+=velocity*minf(age,1.0)
+   pos+=Vector3(a.ORIGINS[a.sector])
+   var distance:float=pos.distance_to(f.location)
+   if scope_marker(pos,velocity,"captain",Color("64dbff"),false) and distance<nearest:
+    nearest=distance
+    nearest_pilot="Pilot %s · %d m"%[str(peer.id).left(4).to_upper(),roundi(distance)]
+ scope_label.text=nearest_pilot
+ scope_label.visible=page=="Scope" and nearest_pilot!=""
  mesh.surface_end()
+
+func scope_marker(position_world:Vector3,heading:Vector3,kind:String,ink:Color,selected:bool) -> bool:
+ var ray:Vector3=f.attitude.inverse()*(position_world-f.location)
+ var distance:=ray.length()
+ if distance<1 or distance>1600:return false
+ var planar:=Vector2(ray.x,ray.z).normalized()*clampf(log(1.0+distance/30.0)/4.0,0.08,1.0)*0.205
+ var base:=Vector3(planar.x,0.056,planar.y)
+ var top:=base+Vector3.UP*clampf(ray.y/maxf(12,distance)*0.12,-0.046,0.084)
+ var mesh:=radar_mesh
+ line3(mesh,base,top,ink)
+ match kind:
+  "ship","responder","stranger":glyph(mesh,top,[Vector2(-1,-0.55),Vector2(1,-0.55),Vector2(1,0.55),Vector2(-1,0.55)],ink)
+  "captain":glyph(mesh,top,[Vector2(0,-1.15),Vector2(1,0.9),Vector2(0,0.45),Vector2(-1,0.9)],ink)
+  "fauna":glyph(mesh,top,[Vector2(-1,-0.6),Vector2(0,0.2),Vector2(1,-0.6),Vector2(0,1)],Color("bca2eb"))
+  "hostile":glyph(mesh,top,[Vector2(0,-1),Vector2(1,0.7),Vector2(-1,0.7)],ink)
+  "station":glyph(mesh,top,[Vector2(-1,0),Vector2(0,-1),Vector2(1,0),Vector2(0,1)],ink)
+  "island":glyph(mesh,top,[Vector2(-1,0.6),Vector2(-0.4,-0.7),Vector2(0.4,-0.3),Vector2(1,0.6)],ink)
+  _:glyph(mesh,top,[Vector2(-0.32,0),Vector2(0,-0.32),Vector2(0.32,0),Vector2(0,0.32)],ink)
+ if not heading.is_zero_approx():
+  line3(mesh,top,top+f.attitude.inverse()*heading.normalized()*0.037,ink)
+ if selected:glyph(mesh,top,[Vector2(-1.6,-1.6),Vector2(1.6,-1.6),Vector2(1.6,1.6),Vector2(-1.6,1.6)],WHITE)
+ return true
 
 func tick(dt:float,active:bool) -> void:
  visible=active;scanner.visible=active
+ if not active:scope_label.hide()
  var selected:=-1 if not active or page in ["","Scope","Chart","Local"] else side_of(page)
  # Fully lower the previous drawer before exposing its opposite.
  var retract_first:=selected>=0 and extensions[1-selected]>0.0
@@ -203,7 +240,7 @@ func tick(dt:float,active:bool) -> void:
  if sweep>=0.10 or gauges[0].text.is_empty():
   sweep=0
   var ray:Vector3=f.attitude.transposed()*(a.jump_axis() if a.route>=0 else a.position_of(a.target)-f.location)
-  update_keys(ray.z>=0);canopy.instruction=next_action();scan();refresh()
+  scan();update_keys(ray.z>=0);canopy.instruction=next_action();refresh()
 
 func shortcut(action:String) -> String:
  if prompts==null or not prompts.gamepad:
@@ -219,6 +256,7 @@ func shortcut(action:String) -> String:
 
 func next_action() -> String:
  var operate:=shortcut("land")
+ if f.remote_helm:return operate+"  Take helm"
  if f.mode==f.Mode.BERTH:return operate+"  Launch"
  if f.mode==f.Mode.DEPARTING:return "Launching"
  if f.mode==f.Mode.LANDING:return operate+"  Cancel landing"
