@@ -11,9 +11,13 @@ func run() -> void:
   printerr("Shared avatar meshes missing");quit(1);return
  if home.walker.skeleton==null or not is_instance_valid(home.walker.motion) or not home.walker.motion.ready_to_animate:
   printerr("Shared locomotion rig is incomplete");quit(1);return
+ var skeleton:Skeleton3D=home.walker.skeleton
+ var thigh:=skeleton.find_bone("thigh.L")
+ if thigh<0:
+  printerr("Shared rig is missing the left thigh");quit(1);return
+ var initial_pose:=skeleton.get_bone_pose_rotation(thigh)
  home.walker.velocity=Vector3(0,0,-2.7);home.walker._locomotion(0.1,2.7)
- var thigh=home.walker.joints["thigh.L"]
- if home.walker.skeleton.get_bone_pose_rotation(thigh[0]).is_equal_approx(thigh[1]):
+ if skeleton.get_bone_pose_rotation(thigh).is_equal_approx(initial_pose):
   printerr("Walking did not pose the shared rig");quit(1);return
  var layout=home.rows.duplicate(true)
  # Same-owner appearance notifications may not reset furniture/undo state.
