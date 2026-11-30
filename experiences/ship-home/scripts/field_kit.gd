@@ -91,7 +91,7 @@ func input_event(event:InputEvent) -> bool:
   trigger_latched=false;held=false
  if event.is_action_released("field_aim"):home.walker.field_aiming=false
  if not available():return false
- if event is InputEventMouseButton and get_viewport().gui_get_hovered_control()!=null:return false
+ if event is InputEventMouseButton and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and get_viewport().gui_get_hovered_control()!=null:return false
  if event.is_action("field_aim") and slot in [1,3]:
   home.walker.field_aiming=event.get_action_strength("field_aim")>0.35
   return true

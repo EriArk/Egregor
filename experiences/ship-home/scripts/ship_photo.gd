@@ -29,11 +29,11 @@ func leave(ship) -> void:
 
 func move(ship,dt:float) -> void:
  if not is_instance_valid(camera) or rendering:return
- var look:=Input.get_vector("look_left","look_right","look_up","look_down")+pan
+ var look:Vector2=ship.walker.sticks.look_stick()+pan
  pan=Vector2.ZERO
  direction.x-=look.x*dt*1.7;direction.y=clampf(direction.y-look.y*dt*1.5,-1.45,1.45)
  camera.rotation=Vector3(direction.y,direction.x,0)
- var stick:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
+ var stick:Vector2=ship.walker.sticks.move_stick()
  var vertical:=Input.get_axis("pilot_thrust","pilot_fire")+Input.get_axis("fly_down","fly_up")
  var pos:=camera.global_position
  var target:=pos+(camera.global_basis*Vector3(stick.x,0,stick.y)+Vector3.UP*vertical)*dt*2.0

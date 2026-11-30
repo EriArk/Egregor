@@ -110,8 +110,8 @@ func rotate_by(delta:Vector2) -> void:
 func update_view(dt:float) -> void:
  var a=helm.a
  if not focus in a.chart_contacts(region):browse(a,region)
- var stick:=Input.get_vector("look_left","look_right","look_up","look_down",.18)
- var keys:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back",.18)
+ var stick:Vector2=helm.pilot.sticks.look_stick()
+ var keys:Vector2=helm.pilot.sticks.move_stick()
  rotate_by((stick+keys).limit_length()*dt*1.8)
  var triggers:=Input.get_axis("pilot_fire","pilot_thrust")
  if Input.is_physical_key_pressed(KEY_X):triggers=-1

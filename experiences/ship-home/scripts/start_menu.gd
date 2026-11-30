@@ -14,7 +14,8 @@ var hint:=Label.new()
 var guide=preload("res://scripts/captain_guide.gd").new()
 var photo=preload("res://scripts/ship_photo.gd").new()
 var return_index:=0
-var items:Array[Button]=[]
+var items:Array[Control]=[]
+var travel_readout:Label
 var highlighted:=0
 var modifier_preview:=false
 var modifier_held:=false
@@ -80,7 +81,14 @@ func build(section:String) -> void:
    heading("Game settings")
    for key:String in ship.preferences.OPTIONS:
     setting_buttons[key]=button("",adjust.bind(key,1),COLORS[1]);setting_label(key)
+   button("Stick travel",build.bind("travel"),COLORS[1])
    button("Back",back,COLORS[0])
+  "travel":
+   heading("Stick travel")
+   for right in [false,true]:travel_slider(right)
+   travel_readout=Label.new();travel_readout.add_theme_color_override("font_color",INK);body.add_child(travel_readout)
+   button("Back",back,COLORS[0])
+   footer("Set full input to the travel your stick can reach. At 60%, pushing the stick 60% gives full speed.")
   "controls":
    heading("Controls")
    context_button=button("",change_context.bind(1),COLORS[1])
@@ -116,6 +124,24 @@ func select_entry(i:int) -> void:
    if is_instance_valid(photo.camera):build("photo")
    else:footer("Camera unavailable")
 
+func travel_slider(right:bool) -> void:
+ var sticks=ship.walker.sticks
+ var nameplate:=Label.new();nameplate.add_theme_color_override("font_color",INK);body.add_child(nameplate)
+ var slider:=HSlider.new()
+ slider.min_value=sticks.MIN_PERCENT;slider.max_value=100;slider.step=5
+ slider.value=sticks.right if right else sticks.left
+ var title:="Right stick" if right else "Left stick"
+ nameplate.text="%s     %d%%"%[title,slider.value]
+ slider.custom_minimum_size=Vector2(320,32)
+ slider.add_theme_stylebox_override("slider",Style.skin(Color("779093"),3,0,3))
+ slider.add_theme_stylebox_override("grabber_area",Style.skin(Color("315c62"),3,0,3))
+ body.add_child(slider);items.append(slider)
+ slider.focus_entered.connect(func():highlighted=items.find(slider))
+ slider.value_changed.connect(func(value:float):
+  if sticks.set_travel(right,roundi(value))!=OK:
+   slider.set_value_no_signal(sticks.right if right else sticks.left);footer("Could not save stick travel")
+  nameplate.text="%s     %d%%"%[title,slider.value])
+
 func setting_label(key:String) -> void:
  setting_buttons[key].text=key+"     "+ship.preferences.display(ship,key)
 
@@ -138,6 +164,8 @@ func back() -> void:
  if photo.rendering:return
  if page=="root":ship._pause(false);return
  if page=="photo":photo.leave(ship)
+ if page=="travel":
+  build("settings");items[setting_buttons.size()].grab_focus();return
  build("root")
 
 func toggle_hud() -> void:
@@ -155,6 +183,11 @@ func zoom(step:int) -> void:
  if is_instance_valid(photo.camera):photo.camera.fov=clampf(photo.camera.fov+step,30,95)
 
 func _physics_process(delta:float) -> void:
+ if visible and page=="travel":
+  var left:=0.0;var right:=0.0
+  for device in Input.get_connected_joypads():
+   left=maxf(left,ship.walker.sticks.physical(device,false));right=maxf(right,ship.walker.sticks.physical(device,true))
+  travel_readout.text="Physical input     L  %d%%     R  %d%%"%[roundi(left*100),roundi(right*100)]
  if visible and page=="photo" and not ship.suspended_for_focus:photo.move(ship,delta)
 
 func _input(e:InputEvent) -> void:
@@ -168,6 +201,9 @@ func _input(e:InputEvent) -> void:
   modifier_held=e.pressed;update_guide()
  elif page=="controls" and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right") or e.is_action_pressed("next_item")):
   change_context(-1 if e.is_action_pressed("ui_left") else 1)
+ elif page=="travel" and items[highlighted] is HSlider and (e.is_action_pressed("ui_left",true) or e.is_action_pressed("ui_right",true)):
+  var slider:=items[highlighted] as HSlider
+  slider.value+=slider.step*(-1 if e.is_action_pressed("ui_left",true) else 1)
  elif page=="settings" and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right")):
   if highlighted<setting_buttons.size():adjust(setting_buttons.keys()[highlighted],-1 if e.is_action_pressed("ui_left") else 1)
  elif page=="photo" and (e.is_action_pressed("pick_item") or (hud_hidden and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT)):toggle_hud()
@@ -176,7 +212,7 @@ func _input(e:InputEvent) -> void:
  elif page=="photo" and e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:zoom(-4 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 4)
  elif e.is_action_pressed("interact") or e.is_action_pressed("ui_accept"):
   if hud_hidden:shoot()
-  elif not items.is_empty():items[highlighted].pressed.emit()
+  elif not items.is_empty() and items[highlighted] is Button:(items[highlighted] as Button).pressed.emit()
  elif e.is_action_pressed("ui_up",true) or e.is_action_pressed("ui_down",true):
   if not hud_hidden:items[posmod(highlighted+(-1 if e.is_action_pressed("ui_up",true) else 1),items.size())].grab_focus()
  else:return

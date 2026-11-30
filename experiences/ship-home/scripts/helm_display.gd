@@ -37,6 +37,8 @@ var prompts
 var radio:=preload("res://scripts/ship_radio.gd").new()
 var service_from_log:=false
 var traffic_id:=""
+var legend:=Label.new()
+var legend_state:Array=[]
 var nearest_pilot:=""
 var scope_label:=Label3D.new()
 var sweep:=0.0
@@ -44,6 +46,15 @@ var sweep:=0.0
 
 func bind(flight,walker) -> void:
  f=flight;a=f.avionics;pilot=walker
+ add_child(legend);legend.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ legend.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+ legend.offset_top=-51;legend.offset_bottom=-8;legend.offset_left=6;legend.offset_right=-6
+ legend.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ legend.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ legend.add_theme_stylebox_override("normal",preload("res://scripts/ship_prompts.gd").skin(Color("102229dd"),4,4,1))
+ legend.add_theme_color_override("font_color",Color("accac4"))
+ legend.add_theme_constant_override("line_spacing",0)
+ legend.hide()
  mouse_filter=MOUSE_FILTER_IGNORE;set_anchors_and_offsets_preset(PRESET_FULL_RECT)
  var ink:=StandardMaterial3D.new();ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ink.vertex_color_use_as_albedo=true;ink.cull_mode=BaseMaterial3D.CULL_DISABLED;ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
  scanner.material_override=ink;f.art.radar.add_child(scanner)
@@ -98,6 +109,50 @@ func bind(flight,walker) -> void:
  f.add_child(ordnance)
  add_child(chart);chart.setup(self)
  hide()
+
+func update_legend(modifier:bool) -> void:
+ legend.visible=page==""
+ if not legend.visible:return
+ var dock:=""
+ if f.remote_helm:dock="Take helm"
+ elif f.autopilot.destination>=0:dock="Manual helm"
+ elif f.mode==f.Mode.BERTH:dock="Launch"
+ elif f.mode==f.Mode.LANDING:dock="Cancel landing"
+ elif f.mode==f.Mode.FLYING:
+  match f.clearance():
+   "":dock="Land"
+   "Request docking clearance":dock="Request dock"
+   _:dock="Approach info"
+ var state:=[prompts.gamepad,prompts.family,modifier,y_down,dock,a.deployed,roundi(size.x)]
+ if state==legend_state:return
+ legend_state=state
+ var lines:=PackedStringArray()
+ var dock_key:String=prompts.button_name(JOY_BUTTON_B) if prompts.gamepad else "Enter"
+ var approach:String=dock_key+" "+dock+"    " if dock!="" else ""
+ if prompts.gamepad:
+  var layer:String=prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)
+  var back_key:String=prompts.button_name(JOY_BUTTON_A)
+  var weapon:String=prompts.button_name(JOY_BUTTON_Y)
+  var target_key:String=prompts.button_name(JOY_BUTTON_X)
+  var select:String=prompts.button_name(JOY_BUTTON_BACK)
+  var thrust:String=prompts.glyph("field_aim")
+  if modifier:
+   lines.append(layer+" held     RS ↔ Yaw    "+thrust+" Reverse    "+weapon+" Cycle weapon    "+target_key+" Lock / unlock    "+select+" Jump")
+  else:
+   lines.append("LS Strafe / lift    RS Roll / pitch    "+thrust+" Thrust    "+prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)+" Brake    L3 Boost    "+prompts.glyph("field_use")+" Fire    R3 Scope")
+   lines.append(approach+back_key+" Steady / hold to stand    "+weapon+(" Stow" if a.deployed else " Deploy")+"    "+target_key+" Target    "+select+" Cruise    D-pad Panels    Hold "+layer+" for combos")
+ elif y_down:
+  lines.append("Y held     ← Contacts    → Systems    ↑ Atlas    ↓ Power    G Mount    F Intercept")
+ else:
+  lines.append("W/S Pitch    A/D Yaw    Q/E Roll    Z/X Strafe    R/C Lift    [ / ] Throttle    Tab Brake    Mouse Look")
+  lines.append(approach+"Esc Stand    Y Target / hold for panels    V Scope    M Cruise    Shift+M Jump"+("    F Fire" if a.deployed else ""))
+ legend.text="\n".join(lines)
+ var font:=legend.get_theme_font("font")
+ var font_size:=16
+ for line in lines:
+  var width:=font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+  font_size=mini(font_size,floori(16*maxf(1,size.x-26)/maxf(1,width)))
+ legend.add_theme_font_size_override("font_size",clampi(font_size,9,16))
 
 func key_text(key:Node3D,at:Vector3,size:int,ink:Color) -> Label3D:
  var line:=Label3D.new()

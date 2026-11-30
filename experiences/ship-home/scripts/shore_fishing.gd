@@ -149,7 +149,7 @@ func tick(dt:float) -> void:
  if phase==Phase.WAIT:timer-=dt
  else:timer+=dt
  var side:=direction.cross(Vector3.UP)
- var stick:=Input.get_axis("look_left","look_right")+Input.get_axis("rotate_left","rotate_right")
+ var stick:=walker.sticks.look_stick().x+Input.get_axis("rotate_left","rotate_right")
  aim=lerpf(aim,clampf(stick,-1,1),1-exp(-dt*7))
  if is_instance_valid(walker.motion):walker.motion.advance(dt,0,true)
  var hand:=walker.global_position+Vector3.UP*0.84+side*0.26+direction*0.18

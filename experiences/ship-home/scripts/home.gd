@@ -70,6 +70,7 @@ var picker_owner:=""
 var picker_mouse:=Input.MOUSE_MODE_CAPTURED
 var moving_index=-1
 var paused=false
+var restore_pointer_capture:=false
 var suspended_for_focus := false
 var save_problem := Label.new()
 var discard_exit := Button.new()
@@ -359,6 +360,7 @@ func set_transit_controls(locked:bool) -> void:
  transit_locked=locked
  if locked:_close_quick();_end_leisure()
  walker.walking=not locked and not paused
+ if not locked:_capture_gameplay.call_deferred()
 
 func transit_boarding_ready() -> bool:
  return avatar_client.active and avatar_client.boarding_authorized and not profile.is_empty() and profile==avatar_client.profile_id
@@ -777,8 +779,24 @@ func _pilot_interact() -> void:
   if not store.save(rows):notify(store.error)
  flight.interact()
 
+func _free_look() -> bool:
+ if not cabin_ready or paused or suspended_for_focus or transit_locked:return false
+ if fitting.active or picture_picker.visible or rover.driving or survey.visible:return false
+ if garden.active or mine.active or fishing.phase!=fishing.Phase.AWAY:return false
+ return walker.walking and not walker.stationary and instruments.page==""
+
+func _capture_gameplay() -> void:
+ if DisplayServer.get_name()!="headless" and get_window().has_focus() and _free_look():
+  get_viewport().gui_release_focus()
+  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+
 func _input(event:InputEvent) -> void:
- if not is_instance_valid(walker) or paused:return
+ if not is_instance_valid(walker) or paused or suspended_for_focus:return
+ if (event is InputEventMouseMotion or event is InputEventMouseButton) and event.device!=InputEvent.DEVICE_ID_EMULATION and _free_look():
+  if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and event is InputEventMouseMotion:
+   walker.mouse_look(event.screen_relative);get_viewport().set_input_as_handled();return
+  if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+   _capture_gameplay();get_viewport().set_input_as_handled();return
  if rover.driving:
   if event.is_action_pressed("field_interact"):rover.interact();get_viewport().set_input_as_handled()
   elif not event.is_action("pause_ship") and not event.is_action("cancel_ship"):get_viewport().set_input_as_handled()
@@ -943,7 +961,7 @@ func _process(delta:float) -> void:
   fishing.tick(delta);prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if walker.seated and not paused:
   walker.attend(null);message_time=maxf(0.0,message_time-delta)
-  prompts.clear_world();prompts.actions(_action_hints());prompts.strip.hide();dot.hide();status.hide()
+  prompts.clear_world();prompts.actions([]);instruments.update_legend(modifier);dot.hide();status.hide()
   return
  var station = _station()
  var target=STATION_TARGETS.get(station)
@@ -1026,15 +1044,6 @@ func _action_hints() -> Array:
   if not avatar_client.garments.is_empty() and cards.action.text!="Garment colours":rows.append(["pick_item","Colours"])
   if prompts.gamepad:rows.append(["turn","Turn"])
   rows.append(["cancel_ship","Leave"]);return rows
- if walker.seated:
-  if instruments.page!="":return []
-  if flight.mode==flight.Mode.BERTH:return [["interact","Launch"],["cancel_ship","Hold to stand"]]
-  if flight.mode==flight.Mode.LANDING:return [["interact","Cancel landing"],["cancel_ship","Hold to stand"]]
-  if flight.mode!=flight.Mode.FLYING:return []
-  var commands:Array=[["throttle","Thrust / brake"],["pick_item","Target"]]
-  if flight.clearance().is_empty():commands.append(["interact","Land"])
-  elif flight.clearance()=="Request docking clearance":commands.append(["interact","Request pad"])
-  return commands
  if editing:
   var rows:Array=[["tab_pair","Furniture"],["rotation","Rotate"]]
   if _picture_item() and art_key=="":rows.append(["confirm_place","Choose picture"])
@@ -1320,8 +1329,8 @@ func _end_leisure() -> void:
  walker.finish_rest();leisure=null
 
 func _fly_manual(delta:float) -> Vector2:
- var translate:=Input.get_vector("pilot_left","pilot_right","pilot_down","pilot_up",0.18)
- var rotate:=Input.get_vector("look_left","look_right","look_down","look_up",0.18)
+ var translate:=walker.sticks.read("pilot_left","pilot_right","pilot_down","pilot_up",false)
+ var rotate:=walker.sticks.read("look_left","look_right","look_down","look_up",true)
  var thrust:=Input.get_action_strength("pilot_thrust")
  var fire:=Input.get_action_strength("pilot_fire")
  if wait_neutral:
@@ -1728,6 +1737,8 @@ func _notification(what:int) -> void:
   # Home and Quick Apps can cover any station or the helm. Freeze that exact
   # activity rather than opening the local Start menu and closing the station.
   kit.cancel_use()
+  restore_pointer_capture=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+  if restore_pointer_capture:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   suspended_for_focus=true
   if walker.seated:stand_timer=-1;modifier=false;wait_neutral=true
   walker.require_neutral=true
@@ -1735,9 +1746,16 @@ func _notification(what:int) -> void:
   Engine.max_fps=10
  elif what==NOTIFICATION_APPLICATION_FOCUS_IN and suspended_for_focus:
   suspended_for_focus=false
+  if restore_pointer_capture:_restore_window_pointer.call_deferred()
   if not profile.is_empty():avatar_client.refresh_workshop()
   get_tree().paused=paused
   Engine.max_fps=preferences.values.get("Frame limit",60)
+
+func _restore_window_pointer() -> void:
+ if not restore_pointer_capture or suspended_for_focus:return
+ restore_pointer_capture=false
+ if not paused and not picture_picker.visible and get_window().has_focus():
+  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
 func _exit_tree() -> void:
  if picture_thread.is_started():picture_thread.wait_to_finish()

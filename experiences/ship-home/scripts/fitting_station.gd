@@ -200,7 +200,7 @@ func restore_colors() -> void:
 func update(delta: float) -> void:
  if not active:return
  if not returning:
-  walker.visual.rotation.y-=Input.get_axis("look_left","look_right")*delta*2.6
+  walker.visual.rotation.y-=walker.sticks.look_stick().x*delta*2.6
  hold=maxf(0,hold-delta)
  var saved:=selected_look(current)
  var waiting:=loading_piece if editing_parts else not returning and not saved.is_empty() and render_key!=recipe_key(saved) and preview_error.is_empty()

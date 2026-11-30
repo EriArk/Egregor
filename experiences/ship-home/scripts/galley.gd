@@ -171,7 +171,7 @@ func crack_meter() -> float:
 
 func _process(delta:float) -> void:
  if step in [Step.MENU,Step.RESULT] or leaving:return
- var stick:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back",0.18)
+ var stick:Vector2=ship.walker.sticks.move_stick()
  if stick.is_zero_approx():stick=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
  tick(delta,stick);queue_redraw()
 

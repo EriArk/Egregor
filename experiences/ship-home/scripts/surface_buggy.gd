@@ -98,10 +98,11 @@ func leave() -> void:
  walker.camera.make_current();walker.velocity=Vector3.ZERO;walker.reset_physics_interpolation()
 
 func step(dt:float) -> void:
- var stick:=Input.get_axis("walk_back","walk_forward")
+ var movement:Vector2=home.walker.sticks.move_stick()
+ var stick:=-movement.y
  var throttle:=maxf(stick,Input.get_action_strength("field_use"))-maxf(-stick,Input.get_action_strength("field_aim"))
  speed=move_toward(speed,throttle*(7.0 if throttle>=0 else 3.8),dt*(9.0 if is_zero_approx(throttle) else 5.5))
- rotation.y-=Input.get_axis("walk_left","walk_right")*clampf(speed/2,-1,1)*1.65*dt
+ rotation.y-=movement.x*clampf(speed/2,-1,1)*1.65*dt
  var travel:=global_basis.z*speed
  var ahead:=global_position+travel.normalized()*(1.05+absf(speed)*dt)
  var ray:=PhysicsRayQueryParameters3D.create(ahead+Vector3.UP*1.6,ahead-Vector3.UP*2.4,home.flight.WALK_LAYER)
