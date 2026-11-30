@@ -2,6 +2,7 @@
 extends ColorRect
 signal dismissed
 const Catalogue=preload("res://scripts/field_catalogue.gd")
+var shared_dispatch:=preload("res://scripts/shared_dispatch.gd").new()
 var portable:=false
 var atlas_group:="All entries"
 var atlas_groups:Array[String]=[]
@@ -91,6 +92,7 @@ func button(text_value:String,callback:Callable) -> Button:
  b.add_theme_stylebox_override("disabled",style(Style.PAPER,LINE));b.add_theme_stylebox_override("normal",style(PANEL,LINE));b.pressed.connect(callback);return b
 
 func _ready() -> void:
+ add_child(shared_dispatch)
  color=Style.PAPER;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(sheet);sheet.size=Vector2(1280,720);sheet.mouse_filter=Control.MOUSE_FILTER_IGNORE
  nameplate.text="Ship computer";typeface(nameplate,42,TEXT);place(nameplate,Rect2(42,18,420,60))
@@ -250,6 +252,8 @@ func refresh() -> void:
    add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules))
    var world=a.world
    add_entry("Regional dispatch",a.SECTORS[a.sector],world.bulletin(a.sector),"dispatch")
+   if shared_dispatch.port>0:
+    add_entry("Shared regional traffic",a.SECTORS[a.sector],shared_dispatch.bulletin(a.sector),"shared-dispatch")
    if world.rescue_story!="silent":
     add_entry("Captain’s log · The Lark",world.Rescue.LABEL[world.rescue_story],world.Rescue.JOURNAL[world.rescue_story],"lark")
    if world.cat_story!="silent":
@@ -564,6 +568,11 @@ func update_dispatch() -> void:
    select(maxi(0,next))
   return
  if page!=0:return
+ if items[index].id=="shared-dispatch":
+  shared_dispatch.poll()
+  description.text=shared_dispatch.bulletin(ship.flight.avionics.sector)
+  action.visible=shared_dispatch.page_count>1;action.disabled=false;action.text="Next page"
+  return
  if items[index].id=="local-credits" and credit_second!=world.now:
   items[index]=local_credit_report(world,freight_port())
   figures.text=items[index].measure;description.text=items[index].body
@@ -1150,6 +1159,10 @@ func freight_action(row:Dictionary) -> void:
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
+ if row.id=="shared-dispatch":
+  shared_dispatch.page=(shared_dispatch.page+1)%shared_dispatch.page_count
+  update_dispatch()
+  return
  if row.has("field_op"):
   var result:String=ship.expedition_action(row.field_op,row.leg)
   if visible:

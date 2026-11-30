@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+
+service=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+project="$service/../../experiences/ship-home"
+world="${XDG_DATA_HOME:-$HOME/.local/share}/octofox-egregore"
+export DATABASE_PATH="$world/universe.sqlite"
+export DATA_DIR="$world/seed"
+port="${OCTOFOX_EGREGORE_PORT:-8786}"
+export BIND_ADDR="127.0.0.1:$port"
+mkdir -p -- "$world"
+# Publish a complete catalogue even if two shells launch the service together.
+(
+  flock -x 9
+  if [[ ! -d "$DATA_DIR" ]]; then
+    scratch=$(mktemp -d "$world/.export.XXXXXX")
+    trap 'rmdir -- "$scratch" 2>/dev/null || true' EXIT
+    "${GODOT_BIN:-godot}" --headless --path "$project" --script res://tools/export_regional_seed.gd -- "$scratch/seed"
+    mv -T -- "$scratch/seed" "$DATA_DIR"
+  fi
+) 9>"$world/.seed.lock"
+
+exec cargo run --locked --manifest-path "$service/Cargo.toml"
