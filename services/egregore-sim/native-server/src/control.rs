@@ -55,6 +55,7 @@ pub struct AdminSpawnFacilityPayload {
 pub enum ControlCommand {
     /// Freeze the tick loop. Preserves current world_speed / tps.
     Pause,
+    Service(crate::service::Command),
     Captain(crate::captain::Command),
     FreightQuotes { site:u32, reply:tokio::sync::oneshot::Sender<Vec<serde_json::Value>> },
     /// Unfreeze.

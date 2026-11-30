@@ -52,9 +52,10 @@ signal dispatch_reply(id:String,method:String,data:Dictionary,issue:String)
 var dispatch_enabled:=false
 var dispatch_player:=""
 var dispatch_capable:=false
+var service_capable:=false
 var radio_capable:=false
 var flight_capable:=false
-const DISPATCH_METHODS:=["workshop.manifest","workshop.berth","workshop.freight","workshop.flight","workshop.hail"]
+const DISPATCH_METHODS:=["workshop.manifest","workshop.berth","workshop.freight","workshop.flight","workshop.hail","workshop.service"]
 
 func send_dispatch(method:String,args:Dictionary) -> String:
  _request("workshop."+method,args)
@@ -123,7 +124,7 @@ func _request(method: String, params: Dictionary={}) -> void:
  if method.begins_with("workshop."):pending[str(serial)].deadline=Time.get_ticks_msec()+25000
 
 func disconnect_host() -> void:
- dispatch_enabled=false;dispatch_player="";dispatch_capable=false;flight_capable=false;radio_capable=false
+ dispatch_enabled=false;dispatch_player="";dispatch_capable=false;flight_capable=false;radio_capable=false;service_capable=false
  boarding_authorized=false
  photos_supported=false;finish_photo(false)
  trophies_supported=false;trophies_disconnected.emit()
@@ -329,6 +330,7 @@ func _packet(packet:Dictionary) -> void:
   return
  if method=="hello":
   var account:Dictionary=packet.get("result",{}).get("context",{}).get("account",{})
+  service_capable=packet.get("result",{}).get("capabilities",{}).get("ship.service")==1
   radio_capable=packet.get("result",{}).get("capabilities",{}).get("ship.radio")==1
   flight_capable=packet.get("result",{}).get("capabilities",{}).get("ship.flight")==1
   dispatch_capable=packet.get("result",{}).get("capabilities",{}).get("ship.dispatch")==1

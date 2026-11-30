@@ -18,6 +18,12 @@ func _initialize() -> void:
   printerr("Cannot create a fresh seed at ", output)
   quit(1)
   return
+ var anchors := {}
+ for id:int in Regions.BERTH_CONTACT:
+  var c:Dictionary=Regions.CONTACTS[id]
+  var p:Vector3=c.p+Director.MOORING
+  anchors["port-%d"%id]={"sector":Regions.NAMES[c.sector],"point":[p.x,p.y,p.z]}
+ if not write_json(output.path_join("flight-ports.json"),anchors):quit(1);return
  var factions := []
  for sector in Regions.NAMES.size():
   var faction := "region-%d" % sector

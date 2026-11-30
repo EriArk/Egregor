@@ -1,0 +1,162 @@
+{
+ "port-0": {
+  "sector": "Lantern Reach",
+  "point": [
+   54.0,
+   74.0,
+   -60.0
+  ]
+ },
+ "port-1": {
+  "sector": "Lantern Reach",
+  "point": [
+   54.0,
+   74.0,
+   -660.0
+  ]
+ },
+ "port-2": {
+  "sector": "Prism Shoal",
+  "point": [
+   54.0,
+   74.0,
+   -60.0
+  ]
+ },
+ "port-8": {
+  "sector": "Lantern Reach",
+  "point": [
+   -23946.0,
+   142.0,
+   -13060.0
+  ]
+ },
+ "port-11": {
+  "sector": "Cinder Drift",
+  "point": [
+   54.0,
+   74.0,
+   -60.0
+  ]
+ },
+ "port-12": {
+  "sector": "Cinder Drift",
+  "point": [
+   54.0,
+   74.0,
+   -1660.0
+  ]
+ },
+ "port-15": {
+  "sector": "Lantern Reach",
+  "point": [
+   54.0,
+   74.0,
+   6140.0
+  ]
+ },
+ "port-16": {
+  "sector": "Prism Shoal",
+  "point": [
+   23054.0,
+   194.0,
+   -4960.0
+  ]
+ },
+ "port-17": {
+  "sector": "Cinder Drift",
+  "point": [
+   -18946.0,
+   184.0,
+   -8560.0
+  ]
+ },
+ "port-18": {
+  "sector": "Lantern Reach",
+  "point": [
+   -1346.0,
+   109.0,
+   22040.0
+  ]
+ },
+ "port-19": {
+  "sector": "Prism Shoal",
+  "point": [
+   54.0,
+   74.0,
+   -6760.0
+  ]
+ },
+ "port-20": {
+  "sector": "Cinder Drift",
+  "point": [
+   -18946.0,
+   184.0,
+   -15060.0
+  ]
+ },
+ "port-9": {
+  "sector": "Lantern Reach",
+  "point": [
+   11054.0,
+   164.0,
+   -23060.0
+  ]
+ },
+ "port-10": {
+  "sector": "Lantern Reach",
+  "point": [
+   23054.0,
+   196.0,
+   12940.0
+  ]
+ },
+ "port-13": {
+  "sector": "Cinder Drift",
+  "point": [
+   -21946.0,
+   254.0,
+   11940.0
+  ]
+ },
+ "port-14": {
+  "sector": "Prism Shoal",
+  "point": [
+   23054.0,
+   194.0,
+   -11560.0
+  ]
+ },
+ "port-33": {
+  "sector": "Stillwater Fold",
+  "point": [
+   54.0,
+   74.0,
+   -60.0
+  ]
+ },
+ "port-34": {
+  "sector": "Stillwater Fold",
+  "point": [
+   -16525.0,
+   179.0,
+   -13629.0
+  ]
+ },
+ "port-35": {
+  "sector": "Stillwater Fold",
+  "point": [
+   18118.0,
+   190.0,
+   -18345.0
+  ]
+ },
+ "port-36": {
+  "sector": "Stillwater Fold",
+  "point": [
+   7.0,
+   8.0,
+   24554.0
+  ]
+ }
+}

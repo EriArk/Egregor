@@ -102,12 +102,15 @@ pub async fn manifest(
     Query(loc): Query<Location>,
 ) -> Reply {
     let captain = identity(&headers)?;
+    let mut ledger = s.db_pool.begin().await.map_err(storage)?;
     let (balance,lot): (i64,Option<String>) = sqlx::query_as(
-        "SELECT COALESCE(SUM(fee),0),
+        "SELECT COALESCE(SUM(fee),0)+(SELECT COALESCE(SUM(fee),0) FROM captain_services WHERE captain=?1 AND status='completed'),
             (SELECT json_object('id',lot,'stage',stage,'source',source,'dest',dest,'good',good,
                                 'units',units,'fee',fee,'attempt',(SELECT COUNT(*) FROM captain_releases r WHERE r.lot=captain_freight.lot)) FROM captain_freight WHERE captain=?1 AND stage<3)
          FROM captain_freight WHERE captain=?1 AND stage=3")
-        .bind(&captain).fetch_one(&*s.db_pool).await.map_err(storage)?;
+        .bind(&captain).fetch_one(&mut *ledger).await.map_err(storage)?;
+    let service = crate::service::latest(&mut *ledger, &captain).await?;
+    ledger.commit().await.map_err(storage)?;
     let berth = if captain.starts_with("player-") {
         Some(crate::berth::read(&s.db_pool, &captain).await?)
     } else {
@@ -122,6 +125,7 @@ pub async fn manifest(
         _ => Vec::new(),
     };
     let mut manifest = json!({"balance":balance,"active":lot.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"offers":offers});
+    manifest["service"] = service;
     if let Some(berth) = berth {
         manifest["flight"] =
             crate::flight::picture(&s, &captain, crate::flight::helm(&headers), &berth).await?;
@@ -255,6 +259,7 @@ pub async fn hail(State(s): State<AppState>, headers: HeaderMap, Json(req): Json
             report["offer"]["site"] = site.into();
         }
     }
+    report["service"] = crate::service::offer(&s, &req.ship, &captain).await?;
     Ok(Json(report))
 }
 #[derive(Debug, Deserialize, Copy, Clone, PartialEq)]
@@ -629,25 +634,7 @@ pub async fn apply(
     }
     // Drain older snapshots before the synchronous transfer. No NPC tick can
     // interleave between validation, checkpoint, commit and the ECS transition.
-    let unavailable = || {
-        fail(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Unable to checkpoint the region",
-        )
-    };
-    crate::engine::persist::emit_persist_writes(w, store, tick, writes, true);
-    drop(
-        writes
-            .reserve_many(writes.max_capacity())
-            .await
-            .map_err(|_| unavailable())?,
-    );
-    let (ack, rx) = oneshot::channel();
-    flush.send(ack).await.map_err(|_| unavailable())?;
-    rx.await.map_err(|_| unavailable())?;
-    if sim_db::persistence::load_tick_counter(pool).await != tick {
-        return Err(unavailable());
-    }
+    checkpoint(w, store, tick, pool, writes, flush).await?;
     let mut tx = pool.begin().await.map_err(storage)?;
     if captain.starts_with("player-") {
         let allowed = if let Some((from, to)) = &relay_leg {
@@ -713,7 +700,7 @@ pub async fn apply(
     let affected=sqlx::query("UPDATE contracts SET status=?1,fulfiller_id=?2,fulfiller_type=CASE WHEN ?2 IS NULL THEN NULL ELSE 'ship' END,accepted_at_tick=CASE WHEN ?2 IS NULL THEN NULL ELSE COALESCE(accepted_at_tick,?3) END WHERE id=?4 AND status=?5")
         .bind(status).bind(if *action==Action::Release{None}else{Some(captain)}).bind(tick as i64).bind(lot).bind(previous).execute(&mut *tx).await.map_err(storage)?;
     if affected.rows_affected() != 1 {
-        return Err(unavailable());
+        return Err(checkpoint_unavailable());
     }
     if let Some((e, qty)) = stock {
         let id = w.get::<MarketIdentity>(e).unwrap().db_id;
@@ -725,7 +712,7 @@ pub async fn apply(
             .await
             .map_err(storage)?;
         if result.rows_affected() != 1 {
-            return Err(unavailable());
+            return Err(checkpoint_unavailable());
         }
     }
     if let Some((wallet, balance)) = &funds {
@@ -756,4 +743,38 @@ pub async fn apply(
         wallet.set(w, balance)
     }
     Ok(Json(json!({"stage":stage,"fee":fee})))
+}
+
+fn checkpoint_unavailable() -> Failure {
+    fail(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Unable to checkpoint the region",
+    )
+}
+
+pub(crate) async fn checkpoint(
+    w: &mut World,
+    store: &mut AgentStore,
+    tick: u64,
+    pool: &SqlitePool,
+    writes: &mpsc::Sender<DbWrite>,
+    flush: &mpsc::Sender<oneshot::Sender<()>>,
+) -> Result<(), Failure> {
+    crate::engine::persist::emit_persist_writes(w, store, tick, writes, true);
+    drop(
+        writes
+            .reserve_many(writes.max_capacity())
+            .await
+            .map_err(|_| checkpoint_unavailable())?,
+    );
+    let (ack, rx) = oneshot::channel();
+    flush
+        .send(ack)
+        .await
+        .map_err(|_| checkpoint_unavailable())?;
+    rx.await.map_err(|_| checkpoint_unavailable())?;
+    if sim_db::persistence::load_tick_counter(pool).await != tick {
+        return Err(checkpoint_unavailable());
+    }
+    Ok(())
 }

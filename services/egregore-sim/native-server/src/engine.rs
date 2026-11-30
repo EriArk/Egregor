@@ -134,6 +134,8 @@ pub async fn run_tick_loop(
     // Step-debug counter. When > 0, the tick loop runs regardless of the
     // `running` flag, and decrements — stops itself when it reaches 0.
     let mut steps_remaining: u32 = 0;
+    let mut services=crate::service::Tracker::new(&pool,&persist_tx,&flush_tx);
+    let mut watching_services=true;
 
     info!(
         "Engine: tick loop started at {}ms/tick ({} tps, world_speed={}, mult={})",
@@ -148,6 +150,11 @@ pub async fn run_tick_loop(
         while let Ok(cmd) = control_rx.try_recv() {
             match cmd {
                 ControlCommand::FreightQuotes{site,reply} => {let _=reply.send(crate::captain::offers(&world,&store,site));}
+                ControlCommand::Service(cmd) => {
+                    let reply=services.apply(&cmd,&mut world,&mut store,&snapshots,tick_counter.load(Ordering::Relaxed)).await;
+                    if reply.is_ok(){watching_services=true;}
+                    let _=cmd.reply.send(reply);
+                }
                 ControlCommand::Captain(cmd) => {
                     let reply = crate::captain::apply(&cmd, &mut world, &mut store,
                         tick_counter.load(Ordering::Relaxed), &pool, &persist_tx, &flush_tx).await;
@@ -327,6 +334,7 @@ pub async fn run_tick_loop(
         // updated when gates spawn/despawn (admin operations).
         let gate_pairs_snapshot = store.gate_pairs.clone();
         phase!(ships, {
+            let pacing=services.pace_convoys(&mut world,&store,tick_config.world_speed,tick_scale);
             ship::tick_ships(
                 &mut world,
                 &registry,
@@ -338,6 +346,16 @@ pub async fn run_tick_loop(
                 tick_scale,
                 tick_mult,
             );
+            for (ship,speed) in pacing {
+                world.get_mut::<ship::ShipFuel>(ship).unwrap().speed_modifier=speed;
+            }
+            // The exported pathfinder weights are cruise seconds. Native motion
+            // measures Euclidean world units and lazily sets its own total from zero.
+            for mut motion in world.query::<&mut ship::ShipTransit>().iter_mut(&mut world) {
+                if let Some(leg)=motion.transit.as_mut().filter(|leg|leg.departure_tick==tick) {
+                    leg.distance_total=0.;
+                }
+            }
         });
         phase!(apply1, {
             record_command_trace(&mut world, &mut store, &commands, tick, &command_trace);
@@ -435,6 +453,12 @@ pub async fn run_tick_loop(
 
         // Snapshot write
         snapshots.update_from(&mut world, &mut store, tick);
+        if watching_services {
+            match services.observe(&mut world,&mut store,&snapshots,tick).await {
+                Ok(active)=>watching_services=active,
+                Err(error)=>tracing::warn!(?error,"flight service observation failed"),
+            }
+        }
         let total_us = t_start.elapsed().as_micros() as u64;
 
         // Emit dirty-state writes for the persistence worker (cheap: try_send + mark clean)

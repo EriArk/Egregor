@@ -23,7 +23,7 @@ func account_enabled() -> bool:
 func reset_account() -> void:
  transit.clear(ship.flight);has_flight=false
  profile="";account_id="";berth={};ticket="";last_course=-1;queued={};read_required=true
- active={};offers=[];balance=0;ready_manifest=false;writing=false;next_poll=0;status=""
+ active={};service={};offers=[];balance=0;ready_manifest=false;writing=false;next_poll=0;status=""
  if busy:cancel_request();busy=false
  port=0;site=-2;key=""
  changed.emit()
@@ -92,6 +92,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
     _restore_position(position)
    has_flight=host.flight_capable and data.get("flight") is Dictionary
    if has_flight:transit.apply_manifest(ship,position,data.flight,restore)
+   service=data.service if data.get("service") is Dictionary else {}
    berth=position;active=data.active if data.get("active") is Dictionary else {}
    balance=int(data.balance);offers=data.offers;read_required=false
    ready_manifest=site==int(berth.port) if berth.departed==null else site<0

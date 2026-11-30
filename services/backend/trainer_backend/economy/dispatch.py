@@ -34,6 +34,15 @@ class Hail(StrictBody):
     ship: str = Field(min_length=1, max_length=100)
 
 
+class FlightService(StrictBody):
+    action: Literal['accept', 'cancel']
+    ship: str = Field(min_length=1, max_length=100)
+    kind: Literal['escort', 'refuel']
+    leg: int = Field(ge=0)
+    origin: str = Field(min_length=1,max_length=100)
+    job: int | None = Field(default=None,ge=1)
+
+
 class Maneuver(StrictBody):
     action: Literal['depart', 'plot', 'dock', 'take_helm']
     site: int = Field(ge=0)
@@ -95,6 +104,11 @@ def forward(request, route, order=None):
 @router.get('/v1/me/dispatch')
 def manifest(request: Request):
     return forward(request, 'freight')
+
+
+@router.post('/v1/me/dispatch/service')
+def flight_service(request: Request, order: FlightService):
+    return forward(request, 'service', order)
 
 
 @router.post('/v1/me/dispatch/hail')

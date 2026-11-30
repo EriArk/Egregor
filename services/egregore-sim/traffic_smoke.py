@@ -1,5 +1,6 @@
 """Follow a native ECS ship into port, including its Godot hull, scope and transponder."""
 import json
+import math
 import os
 from pathlib import Path
 import socket
@@ -27,9 +28,14 @@ def run(directory):
     try:
         wait_for(native, lambda: api("health"))
         route = "traffic/Lantern%20Reach"
+        points_path=Path(env["DATA_DIR"])/"flight-ports.json"
+        if not points_path.exists():
+            points_path=Path(__file__).parent/"native-server/src/flight-ports.json"
+        anchors=json.loads(points_path.read_text())
         def approaching():
             return next((s for s in api(route)["ships"] if s["from"] != s["to"]
-                         and s["to"].startswith("port-") and 0.985 < s["progress"] < 0.998), None)
+                         and s["from"] in anchors and s["to"] in anchors and s["progress"]>0
+                         and 160 < (1-s["progress"])*math.dist(anchors[s["from"]]["point"],anchors[s["to"]]["point"]) < 1000), None)
         # Freeze the real tick loop once the hull is in sensor range, allowing for Godot startup.
         for _ in range(6):
             vessel = wait_for(native, approaching)

@@ -54,7 +54,7 @@ pub async fn picture(s: &AppState, sector: &str) -> Result<Value, Failure> {
             continue;
         };
         ships.push(
-            json!({"radio":true,"id":ship.id,"name":ship.name,"class":ship.class,"from":from,"to":to,
+            json!({"radio":true,"service_signal":crate::service::signal(&s.snapshots,&ship),"id":ship.id,"name":ship.name,"class":ship.class,"from":from,"to":to,
                           "docked":ship.docked,"progress":fraction,"remaining_ms":remaining_ms}),
         );
     }

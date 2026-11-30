@@ -36,9 +36,9 @@ def run_ship(api, session, leg, directory):
                 reply = {'id': packet['id']}
                 if method == 'hello' and args.get('token') == cookie:
                     authenticated = True
-                    reply['result'] = {'capabilities': {'ship.workshop': 1, 'ship.dispatch': 1, 'ship.flight': 1, 'ship.radio': 1},
+                    reply['result'] = {'capabilities': {'ship.workshop': 1, 'ship.dispatch': 1, 'ship.flight': 1, 'ship.radio': 1, 'ship.service': 1},
                                        'context': {'profile': profile, 'account': {'state': 'signed_in', 'player_id': player}}}
-                elif authenticated and method in ('workshop.hail', 'workshop.flight', 'workshop.manifest', 'workshop.berth', 'workshop.freight',
+                elif authenticated and method in ('workshop.service', 'workshop.hail', 'workshop.flight', 'workshop.manifest', 'workshop.berth', 'workshop.freight',
                                                   'workshop.get', 'workshop.garments'):
                     if method in ('workshop.get', 'workshop.garments'):
                         path = '/v1/me/workshop' + ('/garments' if method.endswith('garments') else '')
@@ -252,3 +252,138 @@ def test_ship_radio(postgres, account, monkeypatch, tmp_path):
             print('PASS: airborne radio reservation survives a second login; only the supplier can load it.')
     finally:
         universe.stop()
+
+
+def exercise_service(kind, postgres, account, monkeypatch, tmp_path):
+    universe = Universe(monkeypatch, tmp_path)
+    path = '/v1/me/dispatch'
+    try:
+        wait_for(universe.process, lambda: universe.request('health'))
+        if kind == 'refuel':
+            # Prepare an actual low tank in the disposable world before loading the ECS.
+            universe.stop()
+            with sqlite3.connect(universe.env['DATABASE_PATH']) as fixture:
+                fixture.execute("UPDATE ships SET fuel=1, credits=20000")
+            universe.start()
+            wait_for(universe.process, lambda: universe.request('health'))
+        session = login(account)
+        auth = {'Authorization': 'Bearer ' + session['access_token']}
+        with TestClient(
+            create_app(
+                Settings(postgres[1], 'test', oauth=CONFIG), provider=account.provider
+            )
+        ) as api:
+
+            def post(route, **args):
+                res = api.post(path + '/' + route, headers=auth, json=args)
+                assert res.is_success, res.text
+                return res.json()
+
+            def manifest():
+                response = api.get(path, headers=auth)
+                assert response.is_success, response.text
+                return response.json()
+
+            def traffic():
+                return universe.request('traffic/Lantern%20Reach')['ships']
+
+            def candidate():
+                return next(
+                    (r for r in traffic() if r.get('service_signal') == kind), None
+                )
+
+            if kind == 'escort':
+                universe.request('sim/speed', b'{"world_speed":3}')
+            for _ in range(5):
+                wait_for(universe.process, candidate)
+                universe.request('sim/pause', b'{}')
+                wait_for(
+                    universe.process, lambda: not universe.request('health')['running']
+                )
+                npc = candidate()
+                if npc:
+                    break
+                universe.request('sim/resume', b'{}')
+            assert npc
+            q = post('hail', ship=npc['id'])['service']
+            cmd = dict(
+                action='accept',
+                ship=npc['id'],
+                kind=kind,
+                leg=q['leg'],
+                origin=q['origin'],
+            )
+            assert (
+                api.post(path + '/service', headers=auth, json=cmd).status_code == 409
+            )  # still docked
+            monkeypatch.setenv('TRAFFIC_SHIP', npc['id'])
+            run_ship(api, session, kind, tmp_path / kind)
+            saved = manifest()
+            assert saved['service']['status'] == 'active' and saved['balance'] == 0
+            assert post('service', **cmd)['id'] == saved['service']['id']
+            if kind == 'refuel':
+                with sqlite3.connect(universe.env['DATABASE_PATH']) as fixture:
+                    fuel, capacity = fixture.execute(
+                        'SELECT fuel,fuel_capacity FROM ships WHERE name=?',
+                        (npc['name'],),
+                    ).fetchone()
+                    assert fuel >= capacity * 0.55
+            # A simulated pilot follows the real vessel through its leg using regular
+            # helm samples. The server alone observes arrival, coverage and payment.
+            anchors = json.loads(
+                (
+                    Path(__file__).parent / 'native-server/src/flight-ports.json'
+                ).read_text()
+            )
+            frame = saved['flight']['frame']
+            sequence = saved['flight']['sequence']
+            revision = saved['berth']['revision']
+            universe.request('sim/speed', b'{"world_speed":3,"ticks_per_second":20}')
+            universe.request('sim/resume', b'{}')
+            end = time.monotonic() + 180
+            read_at = 0
+            job = saved["service"]
+            while time.monotonic() < end:
+                if time.monotonic() >= read_at:
+                    job = manifest()["service"]
+                    read_at = time.monotonic() + 5
+                if job['status'] != 'active':
+                    break
+                track = next((t for t in traffic() if t['id'] == npc['id']), None)
+                if (
+                    kind == 'escort'
+                    and track
+                    and track['from'] in anchors
+                    and track['to'] in anchors
+                ):
+                    a, b = (
+                        anchors[track['from']]['point'],
+                        anchors[track['to']]['point'],
+                    )
+                    position = [x + (y - x) * track['progress'] for x, y in zip(a, b)]
+                    sequence += 1
+                    post(
+                        'flight',
+                        revision=revision,
+                        sequence=sequence,
+                        frame={**frame, 'position': position},
+                    )
+                time.sleep(0.8)
+            assert job['status'] == 'completed', job
+            assert manifest()['balance'] == q['fee']
+            post('service', **{**cmd, 'action': 'cancel', 'job': job['id']})
+            assert manifest()['balance'] == q['fee']
+            print(
+                f"PASS: {kind} confirmed on native vessel {npc['name']}, paid {q['fee']} once",
+                flush=True,
+            )
+    finally:
+        universe.stop()
+
+
+def test_flight_escort(postgres, account, monkeypatch, tmp_path):
+    exercise_service('escort', postgres, account, monkeypatch, tmp_path)
+
+
+def test_fuel_assistance(postgres, account, monkeypatch, tmp_path):
+    exercise_service('refuel', postgres, account, monkeypatch, tmp_path)

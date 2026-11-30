@@ -71,6 +71,7 @@ pub async fn run() -> Result<()> {
     info!("DB: {db_path}");
     let pool = sim_db::pool::create_pool(&db_path).await?;
     crate::captain::init(&pool).await?;
+    crate::service::init(&pool,&resolve_data_dir()).await?;
     sim_db::pool::run_migrations(&pool).await?;
     info!("Migrations: done");
 
@@ -489,6 +490,7 @@ fn build_router(state: AppState) -> Router {
         .route("/api/traffic/{sector}", get(crate::traffic::regional_traffic))
         .route("/api/positions", get(api::positions))
         .route("/api/contracts", get(api::contracts))
+        .route("/api/captain/service", axum::routing::post(crate::service::submit))
         .route("/api/captain/hail", axum::routing::post(crate::captain::hail))
         .route("/api/captain/flight", axum::routing::post(crate::flight::sample))
         .route("/api/captain/berth", axum::routing::post(crate::berth::maneuver))

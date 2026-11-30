@@ -40,7 +40,7 @@ func run() -> void:
  if not await wait_until(func():return feed.account_enabled() and feed.ready_manifest,30):
   reject("Account freight never connected");return
  home._pause(false)
- if OS.get_environment("FREIGHT_LEG")=="radio":
+ if OS.get_environment("FREIGHT_LEG") in ["radio","escort","refuel"]:
   await radio_order()
   return
  if OS.get_environment("FREIGHT_LEG")=="observe":
@@ -150,6 +150,23 @@ func radio_order() -> void:
  f.avionics.enabled[3]=false;helm.activate()
  if helm.page!="Transponder":reject("Unpowered comms transmitted");return
  f.avionics.enabled[3]=true;helm.activate()
+ var leg:=OS.get_environment("FREIGHT_LEG")
+ if leg in ["escort","refuel"]:
+  if not await wait_until(func():return helm.radio.report.get("service") is Dictionary,18):
+   reject("No flight service: "+helm.radio.notice);return
+  helm.cursor=helm.rows().find_custom(func(row):return row[2]=="service_offer")
+  if helm.cursor<0:reject("Service offer hidden");return
+  confirm()
+  if helm.page!="Flight service":reject("Service panel did not open");return
+  await create_timer(2.0).timeout
+  await capture("service-"+leg+"-offer")
+  confirm()
+  if not await wait_until(func():return feed.service.get("status")=="active",15):
+   reject("Service not accepted: "+helm.radio.notice);return
+  await create_timer(0.5).timeout
+  await capture("service-"+leg+"-active")
+  print("PASS: cockpit accepted ",leg," for ",id)
+  home.queue_free();await process_frame;quit();return
  if not await wait_until(func():return helm.page=="Radio" and helm.radio.report.get("offer") is Dictionary,15):
   reject("Funded offer missing: "+helm.radio.notice);return
  var offer:Dictionary=helm.radio.report.offer

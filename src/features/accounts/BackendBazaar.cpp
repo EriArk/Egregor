@@ -74,7 +74,7 @@ void BackendAccount::workshopRequest(const QString& method,QJsonObject args,Repl
     }
     QString path="/v1/me/workshop";
     QByteArray verb="GET";
-    if(method=="workshop.hail" || method=="workshop.flight" || method=="workshop.manifest" || method=="workshop.berth" || method=="workshop.freight"){
+    if(method=="workshop.service" || method=="workshop.hail" || method=="workshop.flight" || method=="workshop.manifest" || method=="workshop.berth" || method=="workshop.freight"){
         if(args.take("expected_player_id").toString()!=player_){done(409,{{"code","identity_changed"}});return;}
         path="/v1/me/dispatch";
         if(method!="workshop.manifest"){verb="POST";path+="/"+method.section('.',1);}

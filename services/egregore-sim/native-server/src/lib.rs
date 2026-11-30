@@ -19,6 +19,7 @@ mod berth;
 mod flight;
 mod traffic;
 mod captain;
+mod service;
 mod regional_freight;
 pub mod engine;
 pub mod http;
