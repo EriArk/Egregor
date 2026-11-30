@@ -23,22 +23,52 @@ use sim_db::persistence::DbWrite;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use tokio::sync::{mpsc, oneshot};
 
-type Failure = (StatusCode, Json<Value>);
-type Reply = Result<Json<Value>, Failure>;
+pub(crate) type Failure = (StatusCode, Json<Value>);
+pub(crate) type Reply = Result<Json<Value>, Failure>;
 fn fail(status: StatusCode, msg: &str) -> Failure {
     (status, Json(json!({"error":msg})))
 }
-fn conflict(msg: &str) -> Failure {
+pub(crate) fn conflict(msg: &str) -> Failure {
     fail(StatusCode::CONFLICT, msg)
 }
-fn storage(e: sqlx::Error) -> Failure {
+pub(crate) fn storage(e: sqlx::Error) -> Failure {
     tracing::error!(%e,"captain freight storage");
     fail(
         StatusCode::SERVICE_UNAVAILABLE,
         "Freight storage unavailable",
     )
 }
-fn identity(headers: &HeaderMap) -> Result<String, Failure> {
+pub(crate) fn identity(headers: &HeaderMap) -> Result<String, Failure> {
+    if let Ok(secret) = std::env::var("OCTOFOX_EGREGORE_BRIDGE_KEY") {
+        use hmac::{Hmac, Mac};
+        let denied = || fail(StatusCode::UNAUTHORIZED, "OctoFox account required");
+        let subject = headers
+            .get("x-octofox-player")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| uuid::Uuid::parse_str(v).ok())
+            .ok_or_else(denied)?
+            .to_string();
+        let proof = headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .and_then(|v| hex::decode(v).ok())
+            .ok_or_else(denied)?;
+        let key = hex::decode(secret)
+            .ok()
+            .filter(|key| key.len() == 32)
+            .ok_or_else(denied)?;
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).map_err(|_| denied())?;
+        mac.update(format!("egregore-captain-v1/{subject}").as_bytes());
+        mac.verify_slice(&proof).map_err(|_| denied())?;
+        return Ok(format!("player-{subject}"));
+    }
+    if headers.contains_key("x-octofox-player") {
+        return Err(fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Account dispatch is not configured",
+        ));
+    }
     let key = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
@@ -48,7 +78,9 @@ fn identity(headers: &HeaderMap) -> Result<String, Failure> {
     Ok(format!("captain-{:x}", Sha256::digest(key.as_bytes())))
 }
 pub async fn init(pool: &SqlitePool) -> anyhow::Result<()> {
-    sqlx::raw_sql("CREATE TABLE IF NOT EXISTS captain_freight(
+    sqlx::raw_sql("CREATE TABLE IF NOT EXISTS captain_berths(
+      captain TEXT PRIMARY KEY, port INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0, departed INTEGER,target INTEGER,due INTEGER);
+      CREATE TABLE IF NOT EXISTS captain_freight(
       lot TEXT PRIMARY KEY, captain TEXT NOT NULL, stage INTEGER NOT NULL CHECK(stage BETWEEN 1 AND 3),
       source TEXT NOT NULL, dest TEXT NOT NULL, good TEXT NOT NULL, units INTEGER NOT NULL,
       supplier_value INTEGER NOT NULL, fee INTEGER NOT NULL, paid_tick INTEGER);
@@ -73,8 +105,17 @@ pub async fn manifest(
                                 'units',units,'fee',fee,'attempt',(SELECT COUNT(*) FROM captain_releases r WHERE r.lot=captain_freight.lot)) FROM captain_freight WHERE captain=?1 AND stage<3)
          FROM captain_freight WHERE captain=?1 AND stage=3")
         .bind(&captain).fetch_one(&*s.db_pool).await.map_err(storage)?;
+    let berth = if captain.starts_with("player-") {
+        Some(crate::berth::read(&s.db_pool, &captain).await?)
+    } else {
+        None
+    };
+    let site = match &berth {
+        Some(b) => b.departed.is_none().then_some(b.port),
+        None => loc.site,
+    };
     let mut offers = Vec::new();
-    if let (Some(site), None) = (loc.site, &lot) {
+    if let (Some(site), None) = (site, &lot) {
         let (reply, rx) = oneshot::channel();
         let offline = || {
             fail(
@@ -105,9 +146,11 @@ pub async fn manifest(
                 .into();
         }
     }
-    Ok(Json(
-        json!({"balance":balance,"active":lot.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"offers":offers}),
-    ))
+    let mut manifest = json!({"balance":balance,"active":lot.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"offers":offers});
+    if let Some(berth) = berth {
+        manifest["berth"] = json!(berth)
+    }
+    Ok(Json(manifest))
 }
 #[derive(Debug, Deserialize, Copy, Clone, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -132,6 +175,7 @@ pub struct Request {
     action: Action,
     lot: String,
     site: u32,
+    revision: Option<i64>,
     fee: Option<i64>,
     #[serde(default)]
     attempt: i64,
@@ -307,6 +351,7 @@ pub async fn apply(
         site,
         fee,
         attempt,
+        revision,
     } = &cmd.req;
     let captain = &cmd.captain;
     let generation: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM captain_releases WHERE lot=?")
@@ -351,6 +396,12 @@ pub async fn apply(
         }
     } else if *action != Action::Reserve {
         return Err(conflict("Reserve this consignment first"));
+    }
+    if captain.starts_with("player-") {
+        let berth = crate::berth::read(pool, captain).await?;
+        if berth.departed.is_some() || berth.port != *site || Some(berth.revision) != *revision {
+            return Err(conflict("Dock at the confirmed freight port"));
+        }
     }
     let c = store
         .contracts
@@ -467,6 +518,13 @@ pub async fn apply(
         return Err(unavailable());
     }
     let mut tx = pool.begin().await.map_err(storage)?;
+    if captain.starts_with("player-") {
+        let docked = sqlx::query("UPDATE captain_berths SET port=port WHERE captain=? AND port=? AND revision=? AND departed IS NULL")
+            .bind(captain).bind(site).bind(revision).execute(&mut *tx).await.map_err(storage)?.rows_affected();
+        if docked == 0 {
+            return Err(conflict("Dock at the confirmed freight port"));
+        }
+    }
     if *action == Action::Release {
         sqlx::query("INSERT INTO captain_releases(lot,attempt,captain) VALUES(?,?,?)")
             .bind(lot)

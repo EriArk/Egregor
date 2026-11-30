@@ -216,7 +216,7 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         auto caps=capabilities();
         peer.shipWorkshop=backend_ && app=="art.abysstail.octofox.ship-home" && takeShipLaunchKey
             && takeShipLaunchKey(args["ship_key"].toString());
-        if(peer.shipWorkshop){caps["ship.workshop"]=1;caps["ship.timed_prints"]=1;caps["ship.fishing"]=1;caps["ship.fishing.owner"]=1;caps["ship.specimen.shelf"]=1;caps["ship.supplies"]=1;}
+        if(peer.shipWorkshop){caps["ship.workshop"]=1;caps["ship.dispatch"]=1;caps["ship.timed_prints"]=1;caps["ship.fishing"]=1;caps["ship.fishing.owner"]=1;caps["ship.specimen.shelf"]=1;caps["ship.supplies"]=1;}
         if(peer.shipWorkshop&&shipLooks&&wearShipLook){caps["ship.looks"]=1;caps["ship.parts.paged"]=1;}
         if(permitsStartWidgets&&!permitsStartWidgets(app))caps.remove("ui.start.widget");
         if(avatarAvailable_){caps["avatar.local"]=1;caps["avatar.recipe"]=1;caps["avatar.resource"]=1;}
@@ -294,11 +294,14 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         const bool workshop=method.startsWith("workshop.");
         if(workshop&&!peer.shipWorkshop){fail("workshop_unavailable");return;}
         if(method=="bazaar.festival.attempt" && args["game"]=="golf_online"){fail("unsupported_method");return;}
-        if(peer.playBusy){fail("service_busy");return;}
-        peer.playBusy=true;const QPointer<QTcpSocket> target(socket);const auto channel=peer.playChannel;const QPointer<PlatformHost> guard(this);
-        auto reply=[this,guard,target,channel,id](int status,QJsonObject result){
+        const bool dispatch = method=="workshop.manifest" || method=="workshop.berth" || method=="workshop.freight";
+        auto busy = dispatch ? &Peer::dispatchBusy : &Peer::playBusy;
+        if(peer.*busy){fail("service_busy");return;}
+        peer.*busy=true;
+        const QPointer<QTcpSocket> target(socket);const auto channel=peer.playChannel;const QPointer<PlatformHost> guard(this);
+        auto reply=[this,guard,target,channel,id,busy](int status,QJsonObject result){
             if(!guard||!target||!peers_.contains(target)||peers_[target].playChannel!=channel)return;
-            peers_[target].playBusy=false;
+            peers_[target].*busy=false;
             if(status>=200&&status<300)send(target,{{"id",id},{"result",result}});
             else send(target,{{"id",id},{"error",QJsonObject{{"code",result["code"].toString("backend_unavailable")}}}});
         };

@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Authenticated freight boundary to the private native Egregore process."""
+import hashlib
+import hmac
+import http.client
+import json
+import os
+from typing import Literal
+
+from fastapi import APIRouter, Request
+from pydantic import Field
+from ..accounts.provider import AuthError
+from ..accounts.routes import StrictBody, bearer
+from .routes import service
+
+router = APIRouter()
+
+
+def configured():
+    return bool(os.getenv('OCTOFOX_EGREGORE_PORT') and os.getenv('OCTOFOX_EGREGORE_BRIDGE_KEY'))
+
+
+class Freight(StrictBody):
+    action: Literal['reserve', 'release', 'load', 'deliver']
+    lot: str = Field(pattern=r'^contract-[0-9]+$', max_length=80)
+    site: int = Field(ge=0)
+    fee: int = Field(ge=0)
+    attempt: int = Field(ge=0)
+    revision: int = Field(ge=0)
+
+
+class Maneuver(StrictBody):
+    action: Literal['depart', 'plot', 'dock']
+    site: int = Field(ge=0)
+    revision: int = Field(ge=0)
+
+
+def forward(request, route, order=None):
+    api = service(request)
+    with api.db.transaction() as conn:
+        player = str(api.accounts.authenticate(conn, bearer(request)).player_id)
+    if not configured():
+        raise AuthError('dispatch_unavailable', 503)
+    try:
+        key = bytes.fromhex(os.environ['OCTOFOX_EGREGORE_BRIDGE_KEY'])
+        if len(key) != 32:
+            raise ValueError('invalid bridge configuration')
+        proof = hmac.new(key, f'egregore-captain-v1/{player}'.encode(), hashlib.sha256).hexdigest()
+        conn = http.client.HTTPConnection('127.0.0.1', int(os.environ['OCTOFOX_EGREGORE_PORT']), timeout=5)
+        try:
+            conn.request('GET' if order is None else 'POST', '/api/captain/' + route,
+                         body=json.dumps(order.model_dump()) if order is not None else None,
+                         headers={'Authorization': 'Bearer ' + proof, 'X-OctoFox-Player': player,
+                                  'Content-Type': 'application/json'})
+            response = conn.getresponse()
+            data = json.loads(response.read(60001))
+            if response.status == 409:
+                raise AuthError(data.get('error', 'Dispatch order changed'), 409)
+            if response.status != 200:
+                raise AuthError('dispatch_unavailable', 503)
+            return {**data, 'player_id': player}
+        finally:
+            conn.close()
+    except (OSError, http.client.HTTPException, ValueError):
+        raise AuthError('dispatch_unavailable', 503) from None
+
+
+@router.get('/v1/me/dispatch')
+def manifest(request: Request):
+    return forward(request, 'freight')
+
+
+@router.post('/v1/me/dispatch/freight')
+def freight(request: Request, order: Freight):
+    return forward(request, 'freight', order)
+
+
+@router.post('/v1/me/dispatch/berth')
+def berth(request: Request, order: Maneuver):
+    return forward(request, 'berth', order)

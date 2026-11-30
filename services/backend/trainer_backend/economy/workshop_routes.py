@@ -9,7 +9,7 @@ from ..accounts.routes import StrictBody, bearer, wire
 from ..commands import Conflict, Outcome, Principal, run_command
 from ..play.service import BoundDatabase
 from .routes import service
-from . import prizes, workshop
+from . import dispatch, prizes, workshop
 
 router = APIRouter()
 Id = Annotated[str, Field(pattern=r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')]
@@ -124,7 +124,7 @@ def overview(request: Request, specimen: UUID | None = None):
     with api.db.transaction() as conn:
         conn.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
         player = api.accounts.authenticate(conn, bearer(request)).player_id
-        return wire({**workshop.snapshot(conn, player, specimen), 'revision': revision(conn, player)})
+        return wire({**workshop.snapshot(conn, player, specimen), 'shared_dispatch': dispatch.configured(), 'revision': revision(conn, player)})
 
 
 @router.get('/v1/me/workshop/garments')

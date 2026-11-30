@@ -184,6 +184,7 @@ func _ready() -> void:
  fitting.workshop=avatar_client
  avatar_client.workshop_changed.connect(fitting.inventory_changed)
  computer.workshop=avatar_client;computer.ship=self
+ computer.captain_freight.configure(self,avatar_client)
  galley.ship=self;galley.workshop=avatar_client
  avatar_client.apply_meal=_apply_meal
  avatar_client.galley_served.connect(galley._confirmed)
@@ -891,6 +892,7 @@ func _unhandled_input(event:InputEvent) -> void:
  elif event.is_action_pressed("interact"):_interact()
 
 func _process(delta:float) -> void:
+ computer.captain_freight.observe()
  suit_hud.visible=not (paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync()
  station_key.visible=_on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)

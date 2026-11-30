@@ -15,6 +15,7 @@
 
 pub mod app_state;
 pub mod control;
+mod berth;
 mod captain;
 mod regional_freight;
 pub mod engine;

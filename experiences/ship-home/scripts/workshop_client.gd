@@ -48,6 +48,16 @@ var apply_meal:Callable
 signal galley_served(player:String,operation:String)
 signal workshop_changed
 signal boarding_verified(owner:String)
+signal dispatch_reply(id:String,method:String,data:Dictionary,issue:String)
+var dispatch_enabled:=false
+var dispatch_player:=""
+var dispatch_capable:=false
+const DISPATCH_METHODS:=["workshop.manifest","workshop.berth","workshop.freight"]
+
+func send_dispatch(method:String,args:Dictionary) -> String:
+ _request("workshop."+method,args)
+ return str(serial)
+
 var boarding_required := false
 var boarding_authorized := false
 var supported := false
@@ -111,6 +121,7 @@ func _request(method: String, params: Dictionary={}) -> void:
  if method.begins_with("workshop."):pending[str(serial)].deadline=Time.get_ticks_msec()+25000
 
 func disconnect_host() -> void:
+ dispatch_enabled=false;dispatch_player="";dispatch_capable=false
  boarding_authorized=false
  photos_supported=false;finish_photo(false)
  trophies_supported=false;trophies_disconnected.emit()
@@ -227,7 +238,11 @@ func commit(action:String, args:Dictionary, feedback:String="") -> void:
 func _process(delta:float) -> void:
  for id in pending.keys():
   var entry:Dictionary=pending[id]
-  if id==photo_request and Time.get_ticks_msec()>int(entry.deadline):
+  if entry.method in DISPATCH_METHODS and Time.get_ticks_msec()>int(entry.deadline):
+   pending.erase(id);expired[id]=true
+   if expired.size()>32:expired.erase(expired.keys()[0])
+   dispatch_reply.emit(str(id),str(entry.method).get_slice(".",1),{},"dispatch_timeout")
+  elif id==photo_request and Time.get_ticks_msec()>int(entry.deadline):
    expired[id]=true
    if expired.size()>32:expired.erase(expired.keys()[0])
    finish_photo(false)
@@ -258,6 +273,10 @@ func _process(delta:float) -> void:
 func _packet(packet:Dictionary) -> void:
  if expired.erase(str(packet.get("id",""))):return
  var method:String=pending.get(str(packet.get("id","")),{}).get("method","")
+ if method in DISPATCH_METHODS:
+  pending.erase(str(packet.id))
+  dispatch_reply.emit(str(packet.id),method.get_slice(".",1),packet.get("result",{}),packet.get("error",{}).get("code",""))
+  return
  if method=="ship.photo":
   finish_photo(packet.get("result",{}).get("saved",false)==true);return
  if method=="trophies.collection":
@@ -308,6 +327,8 @@ func _packet(packet:Dictionary) -> void:
   return
  if method=="hello":
   var account:Dictionary=packet.get("result",{}).get("context",{}).get("account",{})
+  dispatch_capable=packet.get("result",{}).get("capabilities",{}).get("ship.dispatch")==1
+  dispatch_player=str(account.get("player_id",""));dispatch_enabled=false
   boarding_authorized=packet.get("result",{}).get("capabilities",{}).get("ship.workshop")==1 and account.get("state")=="signed_in" and not str(account.get("player_id","")).is_empty()
   if boarding_required and not boarding_authorized:
    _fail("Sign in through OctoFox OS to board your ship")
@@ -394,6 +415,7 @@ func _packet(packet:Dictionary) -> void:
   workshop_changed.emit()
   return
  if method=="workshop.get":
+  dispatch_enabled=dispatch_capable and data.get("shared_dispatch",false)==true and data.get("player_id","")==dispatch_player
   inventory_profile=pilot
   if data.has("specimens"):specimens_received.emit(data)
   stock_received_ms=Time.get_ticks_msec();inventory=data;stock.clear()

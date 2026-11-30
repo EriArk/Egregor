@@ -3,7 +3,7 @@ extends ColorRect
 signal dismissed
 const Catalogue=preload("res://scripts/field_catalogue.gd")
 var shared_dispatch:=preload("res://scripts/shared_dispatch.gd").new()
-var captain_freight:=preload("res://scripts/captain_freight.gd").new()
+var captain_freight:=preload("res://scripts/account_freight.gd").new()
 const SHARED_FREIGHT:=8
 var portable:=false
 var atlas_group:="All entries"
@@ -265,8 +265,8 @@ func refresh() -> void:
    add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules))
    var world=a.world
    add_entry("Regional dispatch",a.SECTORS[a.sector],world.bulletin(a.sector),"dispatch")
+   if use_shared_freight() and freight_port()<0:add_entry("Shared freight","Carrier manifest","Regional freight and carrier fees.","native-freight")
    if shared_dispatch.port>0:
-    if use_shared_freight() and freight_port()<0:add_entry("Shared freight","Carrier manifest","Regional freight and carrier fees.","native-freight")
     add_entry("Shared regional traffic",a.SECTORS[a.sector],shared_dispatch.bulletin(a.sector),"shared-dispatch")
    if world.rescue_story!="silent":
     add_entry("Captain’s log · The Lark",world.Rescue.LABEL[world.rescue_story],world.Rescue.JOURNAL[world.rescue_story],"lark")
@@ -461,7 +461,7 @@ func workload_note(world,site:int) -> String:
  return "Relief needs "+", ".join(missing)
 
 func use_shared_freight() -> bool:
- return shared_dispatch.port>0 and ship.flight.avionics.world.cargo_contract()==""
+ return (shared_dispatch.port>0 or captain_freight.account_enabled()) and ship.flight.avionics.world.cargo_contract()==""
 
 func open_shared_freight(walk_in:=false) -> void:
  warehouse_walk_in=walk_in

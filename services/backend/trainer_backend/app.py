@@ -16,6 +16,7 @@ from .accounts.service import Accounts
 from .accounts.routes import router
 from .accounts.showcase_routes import router as showcase_router
 from .accounts.limits import AuthLimits
+from .economy.dispatch import router as dispatch_router
 from .economy.workshop_routes import router as workshop_router
 from .inventory import router as inventory_router
 from .economy.service import Progression
@@ -57,6 +58,7 @@ def create_app(settings=None, *, provider=None, reward_provider=None, support_pr
     app.include_router(showcase_router)
     app.include_router(inventory_router)
     app.include_router(workshop_router)
+    app.include_router(dispatch_router)
     app.include_router(play_router)
     app.include_router(progression_router)
     app.include_router(shop_router)

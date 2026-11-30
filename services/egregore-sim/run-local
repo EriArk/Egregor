@@ -5,7 +5,11 @@ set -euo pipefail
 service=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 project="$service/../../experiences/ship-home"
 world="${XDG_DATA_HOME:-$HOME/.local/share}/octofox-egregore"
-export DATABASE_PATH="$world/universe.sqlite"
+if [[ -n ${OCTOFOX_EGREGORE_BRIDGE_KEY:-} ]]; then
+  export DATABASE_PATH="$world/accounts.sqlite"
+else
+  export DATABASE_PATH="$world/universe.sqlite"
+fi
 export DATA_DIR="$world/seed"
 port="${OCTOFOX_EGREGORE_PORT:-8786}"
 export BIND_ADDR="127.0.0.1:$port"

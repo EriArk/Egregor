@@ -55,6 +55,7 @@ private:
         bool photoPending = false;
         bool shipWorkshop = false;
         bool playBusy = false;
+        bool dispatchBusy = false;
         bool trophyBusy = false;
         QString playChannel;
         std::shared_ptr<QTemporaryDir> avatarCache;

@@ -26,7 +26,13 @@ In native mode the ship computer, loading bay and lower-deck pallet open the sam
 
 New public delivery lots use native market demand, reachable suppliers, their surplus and the receiving facility’s credits. Captains compete with NPCs for the same native order. A successful reservation moves a finite quantity out of sellable supply. Delivery credits the receiving stock, pays the supplier and records the carrier’s fee in one SQLite transaction. A retry replays the existing stage. Releasing a reservation restores supply and opens a new attempt on the lot. Late commands from an earlier attempt cannot release or collect the new one.
 
-Each local Ship Home profile has a private random bearer credential in Godot user data. The server stores its hash as the carrier identity. Port evidence comes from the local flight scene; the server checks the reported berth against the order. This development API stays on loopback. Cross-device account binding and server-authoritative flight position are prerequisites for public multiplayer. Carrier credits belong to this universe.
+### Account dispatch
+
+The OctoFox backend authenticates the shell session for each manifest, maneuver and freight request. Only the launched Ship Home peer receives the dispatch SDK capability. The shell checks the expected player before sending a request and again before returning the reply. Different devices may use different local profile names and independent login sessions for the same server player.
+
+To run a shared universe, configure the backend and the native process with the same private 32-byte hex `OCTOFOX_EGREGORE_BRIDGE_KEY` and the same `OCTOFOX_EGREGORE_PORT`. Both must share loopback (including the network namespace when containerized). Configure these values in the service environment. Keep the key off client machines in a hosted deployment. The shell talks to its normal authenticated backend. The native admin listener remains private. With the bridge configured, `run-local` selects `accounts.sqlite`. The explicit standalone development universe keeps its own `universe.sqlite`, per-profile credentials, consignments and balances. A standalone client opts into that world by setting the port locally.
+
+A captain starts at Lantern Station. Departure, course and confirmed arrival carry a berth revision. The service computes the earliest arrival over native travel routes and reciprocal jump gates. Freight actions must match the current revision and confirmed berth in the same transaction that changes custody. Another device restores the port, destination, loaded pallet and balance. During flight it resumes near the departure pad with the recorded course. Continuous pose, collision and final approach are simulated on the active device. Carrier credits belong to the shared universe.
 
 The MIT-licensed [server source](native-server) is vendored from [the pinned revision](https://github.com/Kalcode/spaceprojectsim/tree/967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d/crates/sim_server) to extend the tick loop’s exclusive command phase. Local changes cover regional freight posting, captain commands, conditional delivery by the owning NPC, and checkpointing before custody changes. Core agents, SQLite persistence and wire types still build directly from the pinned upstream crates.
 
@@ -35,3 +41,11 @@ The MIT-licensed [server source](native-server) is vendored from [the pinned rev
 `python3 services/egregore-sim/smoke.py /absolute/path/to/octofox-egregore /absolute/path/to/seed` builds a disposable universe with the supplied binary and verifies simulated markets, NPC settlement and SQLite recovery across two launches. With the service running, `OCTOFOX_EGREGORE_PORT=8786 godot --headless --path experiences/ship-home --script res://tests/shared_dispatch.gd` opens the real computer panel and checks its response.
 
 Run `python3 services/egregore-sim/freight_smoke.py /absolute/path/to/octofox-egregore /absolute/path/to/seed` to exercise competing carriers, release, stale commands and abrupt restarts. With a funded order at Lantern Station in a disposable running universe, `OCTOFOX_EGREGORE_PORT=8786 godot --headless --path experiences/ship-home --script res://tests/captain_freight.gd` exercises reservation, physical loading and settlement through the controller UI.
+
+The account handoff test uses the backend test suite's disposable PostgreSQL and provider fixture. It starts the real native service and drives two Ship Home processes through a test shell socket. Set `EGREGORE_BIN`, `EGREGORE_SEED`, `TRAINEROS_TEST_POSTGRES_BIN`, `SHIP_PROJECT` (with SDK assets imported) and `GODOT_BIN`. From the repository root run:
+
+```sh
+PYTHONPATH="services/backend:services/backend/tests:${PYTHONPATH:-}" python3 -m pytest -q -s services/egregore-sim/account_smoke.py
+```
+
+An optional `SECOND_SHIP_RUNNER` executable can run the receiving client on a second machine. Give it a private tunnel to the test SDK socket specified by `TRAINEROS_SDK_ENDPOINT` and a separate temporary Godot data directory.

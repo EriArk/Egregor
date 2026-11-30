@@ -187,6 +187,7 @@ pub async fn run() -> Result<()> {
     let app_state = AppState {
         snapshots: snapshots.clone(),
         registry: registry.clone(),
+        gate_pairs: Arc::new(store.gate_pairs.clone()),
         tick: tick_counter.clone(),
         running: running.clone(),
         interval_ms: interval_ms.clone(),
@@ -487,6 +488,7 @@ fn build_router(state: AppState) -> Router {
         .route("/api/factions/relations", get(api::factions_relations))
         .route("/api/positions", get(api::positions))
         .route("/api/contracts", get(api::contracts))
+        .route("/api/captain/berth", axum::routing::post(crate::berth::maneuver))
         .route("/api/captain/freight", get(crate::captain::manifest).post(crate::captain::submit))
         .route("/api/observers", get(api::observers))
         .route("/api/agent/{id}", get(api::agent_by_id))

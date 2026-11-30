@@ -15,6 +15,8 @@ path = "src/lib.rs"
 # its HTTP/WS/engine modules into client_bevy directly.
 
 [dependencies]
+hmac = "0.12"
+hex = "0.4"
 sha2 = "0.10"
 sim_core = { git = "https://github.com/Kalcode/spaceprojectsim", rev = "967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d" }
 sim_db = { git = "https://github.com/Kalcode/spaceprojectsim", rev = "967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d" }

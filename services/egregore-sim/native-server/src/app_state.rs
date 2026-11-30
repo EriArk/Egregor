@@ -70,6 +70,7 @@ pub struct Observer {
 pub struct AppState {
     pub snapshots: Arc<SnapshotCache>,
     pub registry: Arc<WorldRegistry>,
+    pub gate_pairs: Arc<std::collections::HashMap<String, String>>,
     pub tick: Arc<AtomicU64>,
     pub running: Arc<AtomicBool>,
     pub interval_ms: Arc<AtomicU64>,
