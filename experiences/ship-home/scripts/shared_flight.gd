@@ -12,7 +12,7 @@ func clear(flight) -> void:
  following = false
  next_sample = 0
  flight.remote_helm = false
- flight.scope_contacts.clear()
+ flight.traffic.clear()
 
 static func coords(v:Vector3) -> Array:
  return [v.x, v.y, v.z]
@@ -45,8 +45,7 @@ func apply_manifest(ship, berth:Dictionary, data:Dictionary, restore:bool) -> vo
  var was_mine := control == "mine"
  control = str(data.control)
  sequence = int(data.sequence)
- flight.scope_contacts = data.contacts
- flight.scope_received = Time.get_ticks_msec()
+ flight.traffic.accept_manifest(data.contacts, data.get("traffic", {}))
  if berth.departed == null:
   following = false
   flight.remote_helm = false

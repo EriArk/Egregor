@@ -34,7 +34,7 @@ var radar_mesh:=ImmediateMesh.new()
 var ordnance:=preload("res://scripts/ordnance_effects.gd").new()
 var scanner:=MeshInstance3D.new()
 var prompts
-const Flight=preload("res://scripts/shared_flight.gd")
+var traffic_id:=""
 var nearest_pilot:=""
 var scope_label:=Label3D.new()
 var sweep:=0.0
@@ -161,30 +161,30 @@ func scan() -> void:
   scope_marker(a.position_of(id),heading,kind,ink,id==a.target)
  nearest_pilot=""
  var nearest:=INF
- var age:float=(Time.get_ticks_msec()-f.scope_received)*0.001
- if age<9:
-  for peer in f.scope_contacts:
-   if peer.sector!=a.SECTORS[a.sector]:continue
-   var pos:=Flight.vector(peer.position)
-   var velocity:=Flight.vector(peer.velocity)
-   if peer.cruise_to is Array:
-    var end:=Flight.vector(peer.cruise_to)
-    velocity=pos.direction_to(end)*a.Regions.CRUISE_SPEED
-    pos=pos.move_toward(end,a.Regions.CRUISE_SPEED*age)
-   else:pos+=velocity*minf(age,1.0)
-   pos+=Vector3(a.ORIGINS[a.sector])
+ if a.enabled[2]:
+  for id:String in f.traffic.models:
+   var model:Node3D=f.traffic.models[id]
+   var track:Dictionary=f.traffic.tracks[id]
+   var pos:=model.position
+   var heading:Vector3=track.end-track.from
+   var is_pilot:bool=track.kind=="captain"
    var distance:float=pos.distance_to(f.location)
-   if scope_marker(pos,velocity,"captain",Color("64dbff"),false) and distance<nearest:
+   if scope_marker(pos,heading,track.kind,Color("64dbff") if is_pilot else MINT,id==traffic_id) and is_pilot and distance<nearest:
     nearest=distance
-    nearest_pilot="Pilot %s · %d m"%[str(peer.id).left(4).to_upper(),roundi(distance)]
+    nearest_pilot="%s · %d m"%[track.name,roundi(distance)]
+ if page=="Transponder" and (not f.traffic.models.has(traffic_id) or not a.enabled[2]):
+  open("Contacts")
  scope_label.text=nearest_pilot
- scope_label.visible=page=="Scope" and nearest_pilot!=""
+ if a.enabled[2] and f.traffic.models.has(traffic_id):
+  var range_m:float=f.traffic.models[traffic_id].position.distance_to(f.location)
+  scope_label.text="%s · %d m"%[f.traffic.tracks[traffic_id].name,roundi(range_m)]
+ scope_label.visible=page=="Scope" and not scope_label.text.is_empty()
  mesh.surface_end()
 
 func scope_marker(position_world:Vector3,heading:Vector3,kind:String,ink:Color,selected:bool) -> bool:
  var ray:Vector3=f.attitude.inverse()*(position_world-f.location)
  var distance:=ray.length()
- if distance<1 or distance>1600:return false
+ if distance<1 or distance>f.traffic.RANGE:return false
  var planar:=Vector2(ray.x,ray.z).normalized()*clampf(log(1.0+distance/30.0)/4.0,0.08,1.0)*0.205
  var base:=Vector3(planar.x,0.056,planar.y)
  var top:=base+Vector3.UP*clampf(ray.y/maxf(12,distance)*0.12,-0.046,0.084)
@@ -343,9 +343,21 @@ func raw_rows() -> Array:
  match page:
   "Contacts":
    var entries:Array=[]
+   if a.enabled[2]:
+    var ids:Array=f.traffic.models.keys()
+    ids.sort()
+    for id:String in ids:
+     var model:Node3D=f.traffic.models[id]
+     var track:Dictionary=f.traffic.tracks[id]
+     entries.append([track.name,"%s · %d m"%[track.role,roundi(model.position.distance_to(f.location))],id])
    for id in a.contacts():
     var distress:bool=a.Director.FLEET.has(id) and a.world.phase_of(id)=="distress"
     entries.append([a.CATALOG[id].name,("SOS · " if distress else "")+"%d m"%roundi(a.range_to(id)),id])
+   return entries
+  "Transponder":
+   var entries:Array=[["Show on scope","LOCATOR","show_traffic"]]
+   var ship:Dictionary=f.traffic.tracks.get(traffic_id,{})
+   if int(ship.get("port",-1))>=0:entries.append(["Plot port","NAVIGATION","traffic_port"])
    return entries
   "Contact":
    var id:int=a.target;var kind:String=a.CATALOG[id].kind
@@ -404,7 +416,11 @@ func activate(power_delta:int=1) -> void:
  var id_before:int=a.target
  var action:Variant=entries[cursor][2]
  match page:
-  "Contacts":a.select(action);open("Contact")
+  "Contacts":
+   if action is String:
+    traffic_id=action;open("Transponder")
+   else:
+    traffic_id="";a.select(action);open("Contact")
   "Power":a.distribute(action,power_delta)
   "Modules":a.module_switch(action)
   _:
@@ -412,6 +428,9 @@ func activate(power_delta:int=1) -> void:
     "autopilot":
      if f.autopilot.destination>=0:f.autopilot.stop(f,"Manual helm")
      elif f.autopilot.engage(f,a.arrival_target if a.route>=0 else a.target):open("")
+    "show_traffic":open("Scope")
+    "traffic_port":
+     if f.traffic.models.has(traffic_id) and a.navigate_to(int(f.traffic.tracks[traffic_id].port)):open("")
     "operate":operate.emit()
     "drive":open("Drive")
     "jump":a.jump()
@@ -439,7 +458,7 @@ func activate(power_delta:int=1) -> void:
  refresh()
 
 func back() -> void:
- open("Contacts" if page=="Contact" else ("Ship" if page in ["Modules","Fire control","Drive"] else ("Chart" if page=="Local" else "")))
+ open("Contacts" if page in ["Contact","Transponder"] else ("Ship" if page in ["Modules","Fire control","Drive"] else ("Chart" if page=="Local" else "")))
 
 func event(e:InputEvent) -> bool:
  if y_down and e.is_action_pressed("interact"):
@@ -547,7 +566,7 @@ func paint(c:Control,side:int) -> void:
  if a==null or page in ["","Scope","Local","Chart"] or side_of(page)!=side:return
  c.draw_rect(Rect2(Vector2.ZERO,Vector2(PIXELS)),Color("0d2028"))
  var accent:=AMBER if side==0 else MINT
- var primary:=page in ["Contacts","Contact","Ship","Modules","Fire control"]
+ var primary:=page in ["Contacts","Contact","Transponder","Ship","Modules","Fire control"]
  label(c,20,32,"CONTACTS" if side==0 else "SYSTEMS",accent if primary else MUTED,22)
  label(c,274,32,"CHART" if side==0 else "POWER",MUTED if primary else accent,22)
  label(c,519,32,"STOW",WHITE,19)
@@ -573,6 +592,13 @@ func paint(c:Control,side:int) -> void:
   for i in loads.size():
    if a.enabled[i]:draw+=loads[i]
   label(c,18,75,"REACTOR   %d / 16 MW"%draw,AMBER,20);top=84
+ elif page=="Transponder":
+  if not f.traffic.models.has(traffic_id):return
+  var ship:Dictionary=f.traffic.tracks[traffic_id]
+  label(c,20,90,ship.name,AMBER,30)
+  label(c,20,130,ship.status,WHITE,24)
+  label(c,20,165,"%s · %d m"%[ship.role,roundi(f.traffic.models[traffic_id].position.distance_to(f.location))],MINT,21)
+  top=190
  elif page=="Contact":
   label(c,18,94,a.CATALOG[a.target].name,AMBER,32)
   if a.CATALOG[a.target].has("role"):label(c,362,94,a.CATALOG[a.target].role.to_upper(),MINT,19)
@@ -581,6 +607,7 @@ func paint(c:Control,side:int) -> void:
   label(c,25,85,"BUS",MUTED,19);label(c,244,85,"CHARGE",MUTED,19)
   label(c,375,85,"6 POWER UNITS",MINT,19);top=101;height=69
  var entries:=rows()
+ cursor=clampi(cursor,0,maxi(0,entries.size()-1))
  first_button=maxi(0,cursor-5)
  for i in range(first_button,mini(first_button+6,entries.size())):
   var r:=Rect2(14,top+(i-first_button)*height,571,height-2);buttons.append(r)

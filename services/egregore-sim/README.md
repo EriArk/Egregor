@@ -36,6 +36,12 @@ A captain starts at Lantern Station. Departure, course and confirmed arrival car
 
 During an autopilot cruise leg the native service advances the ship toward the reported waypoint using The Space Project’s transit progression. It holds at the leg endpoint until a client resumes approach. Manual physics, obstacle checks, shift activation and final approach run on the piloting device. Nearby captains appear on the cockpit scope within 1.6 km, with sector-local position, motion and a short callsign. Docking removes the contact. A disconnected manually flown ship ages off other scopes while retaining its account save. Carrier credits belong to the shared universe.
 
+### Regional traffic in the cockpit
+
+The exterior hull, cockpit scope and Contacts drawer share the same track within 1.6 km. Other pilots use their ship’s saved attitude and motion. For native NPCs the server publishes public leg endpoints, distance progress, estimated remaining time and docking state from the ECS ship snapshot. Ship Home maps these onto the sector's flight coordinates. The service cradle receives one ship while others can hold alongside. Cross-region gate crossings leave the departing region’s traffic. The account manifest includes these tracks. Standalone development clients poll the loopback region endpoint. Offline campaigns keep their local fleet.
+
+Select a vessel in Contacts to read its transponder, highlight it on the scope or plot the NPC’s destination port. In a shared region, the local campaign copy of a native fleet ship is hidden.
+
 The MIT-licensed [server source](native-server) is vendored from [the pinned revision](https://github.com/Kalcode/spaceprojectsim/tree/967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d/crates/sim_server) to extend the tick loop’s exclusive command phase. Local changes cover regional freight posting, captain commands, conditional delivery by the owning NPC, and checkpointing before custody changes. Core agents, SQLite persistence and wire types still build directly from the pinned upstream crates.
 
 ## Verification
@@ -51,3 +57,5 @@ PYTHONPATH="services/backend:services/backend/tests:${PYTHONPATH:-}" python3 -m 
 ```
 
 An optional `SECOND_SHIP_RUNNER` executable can run the receiving client on a second machine. Give it a private tunnel to the test SDK socket specified by `TRAINEROS_SDK_ENDPOINT` and a separate temporary Godot data directory.
+
+With the same native binary, seed, Godot executable and imported project, run `python3 services/egregore-sim/traffic_smoke.py` for a disposable regional arrival. It pauses the native clock on approach and at docking to verify a single vessel across the 3D scene, scope and station selection.

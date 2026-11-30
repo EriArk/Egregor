@@ -152,8 +152,7 @@ pub async fn manifest(
     let mut manifest = json!({"balance":balance,"active":lot.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"offers":offers});
     if let Some(berth) = berth {
         manifest["flight"] =
-            crate::flight::picture(&s.db_pool, &captain, crate::flight::helm(&headers), &berth)
-                .await?;
+            crate::flight::picture(&s, &captain, crate::flight::helm(&headers), &berth).await?;
         manifest["berth"] = json!(berth)
     }
     Ok(Json(manifest))

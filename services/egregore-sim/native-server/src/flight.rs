@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sim_core::world::travel::transit_progress;
-use sqlx::SqlitePool;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn helm(headers: &HeaderMap) -> &str {
@@ -124,12 +124,12 @@ pub async fn sample(
 }
 
 pub async fn picture(
-    pool: &SqlitePool,
+    state: &AppState,
     captain: &str,
     writer: &str,
     berth: &Berth,
 ) -> Result<Value, Failure> {
-    let mut tx = pool.begin().await.map_err(storage)?;
+    let mut tx = state.db_pool.begin().await.map_err(storage)?;
     let revision: i64 = sqlx::query_scalar("SELECT revision FROM captain_berths WHERE captain=?")
         .bind(captain)
         .fetch_one(&mut *tx)
@@ -173,7 +173,7 @@ pub async fn picture(
         "SELECT captain,frame,sampled FROM captain_flights WHERE sector=? AND captain<>?
          AND expires>? ORDER BY sampled DESC LIMIT 64",
     )
-    .bind(sector)
+    .bind(&sector)
     .bind(captain)
     .bind(now)
     .fetch_all(&mut *tx)
@@ -186,7 +186,10 @@ pub async fn picture(
             serde_json::from_str(&raw).map_err(|_| conflict("Unreadable traffic record"))?;
         f.advance(stamp, now);
         let tag = format!("{:x}", Sha256::digest(id.as_bytes()));
-        contacts.push(json!({"id":&tag[..16],"sector":f.sector,"position":f.position,"velocity":f.velocity,"cruise_to":f.cruise_to}));
+        contacts.push(json!({"id":&tag[..16],"sector":f.sector,"position":f.position,"velocity":f.velocity,"rotation":f.rotation,"cruise_to":f.cruise_to}));
     }
-    Ok(json!({"control":control,"sequence":sequence,"frame":frame,"contacts":contacts}))
+    let traffic = crate::traffic::picture(state, sector.as_deref().unwrap_or("")).await?;
+    Ok(
+        json!({"control":control,"sequence":sequence,"frame":frame,"contacts":contacts,"traffic":traffic}),
+    )
 }

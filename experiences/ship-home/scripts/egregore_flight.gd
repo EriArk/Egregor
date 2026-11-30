@@ -10,8 +10,7 @@ var BERTHS:Array[Vector3]=[]
 var NAMES:Array[String]=[]
 var autopilot:=preload("res://scripts/passage_pilot.gd").new()
 var remote_helm:=false
-var scope_contacts:Array=[]
-var scope_received:=0
+var traffic:=preload("res://scripts/regional_traffic.gd").new()
 var mode:=Mode.BERTH
 var berth:=0
 var destination:=1
@@ -119,6 +118,8 @@ func build(interior:ShipInterior,staged:=false) -> void:
   if i==lab.SITE:
    rooms.add_child(lab);lab.build(self)
   await art.batch_static(rooms,staged);rooms.mount_doors();station_rooms[i]=rooms
+ add_child(traffic)
+ traffic.bind(self)
  avionics.configure(self)
  reset(0)
 

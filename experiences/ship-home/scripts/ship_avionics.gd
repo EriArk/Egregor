@@ -247,6 +247,7 @@ func hail() -> void:
   _:say("Beacon · Sector coordinates confirmed")
 
 func contact_present(id:int) -> bool:
+ if Director.FLEET.has(id) and f!=null and f.traffic.native_fleet:return false
  match id:
   Rescue.POD:return world.rescue_story in ["silent","answered"]
   Cat.CACHE:return world.cat_story in ["silent","found"]

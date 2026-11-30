@@ -50,6 +50,23 @@ func run() -> void:
   if not await wait_until(func():return not home.instruments.nearest_pilot.is_empty(),100):
    reject("No captain visible on cockpit scope");return
   print("PASS: second captain's moored scope reports ",home.instruments.nearest_pilot)
+  var traffic=home.flight.traffic
+  var helm=home.instruments
+  helm.open("Contacts")
+  var index:int=helm.rows().find_custom(func(row):return str(row[2]).begins_with("pilot/"))
+  if index<0:reject("Captain missing from Contacts");return
+  helm.cursor=index;helm.activate()
+  if helm.page!="Transponder" or not traffic.models.has(helm.traffic_id):
+   reject("Captain has no corresponding external hull");return
+  var hull:Node3D=traffic.models[helm.traffic_id]
+  if hull.get_child_count()==0 or not hull.is_visible_in_tree():
+   reject("Captain hull missing");return
+  if DisplayServer.get_name()!="headless":
+   await create_timer(0.8).timeout
+   await capture("05-pilot-transponder")
+  helm.activate()
+  if helm.page!="Scope":reject("Transponder did not select scope");return
+  if DisplayServer.get_name()!="headless":await create_timer(0.8).timeout
   await capture("03-scope-contact")
   home.instruments.open("")
   if DisplayServer.get_name()!="headless":

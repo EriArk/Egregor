@@ -486,6 +486,7 @@ fn build_router(state: AppState) -> Router {
         .route("/api/populations", get(api::populations))
         .route("/api/factions", get(api::factions))
         .route("/api/factions/relations", get(api::factions_relations))
+        .route("/api/traffic/{sector}", get(crate::traffic::regional_traffic))
         .route("/api/positions", get(api::positions))
         .route("/api/contracts", get(api::contracts))
         .route("/api/captain/flight", axum::routing::post(crate::flight::sample))

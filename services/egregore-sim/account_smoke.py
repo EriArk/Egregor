@@ -180,7 +180,7 @@ def test_saved_flight_and_account_isolation(postgres, account, monkeypatch, tmp_
             assert publish(headers, 2, 3, sector='Unknown').status_code == 409
             assert not picture(headers)['contacts']
             peer = picture(second)['contacts'][0]
-            assert set(peer) == {'id', 'sector', 'position', 'velocity', 'cruise_to'}
+            assert set(peer) == {'id', 'sector', 'position', 'velocity', 'rotation', 'cruise_to'}
             time.sleep(0.12)
             assert picture(second)['contacts'][0]['position'][0] > peer['position'][0]
             replacement = {'Authorization': 'Bearer ' + new_helm['access_token']}
