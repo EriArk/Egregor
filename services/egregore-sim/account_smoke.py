@@ -36,9 +36,9 @@ def run_ship(api, session, leg, directory):
                 reply = {'id': packet['id']}
                 if method == 'hello' and args.get('token') == cookie:
                     authenticated = True
-                    reply['result'] = {'capabilities': {'ship.workshop': 1, 'ship.dispatch': 1, 'ship.flight': 1},
+                    reply['result'] = {'capabilities': {'ship.workshop': 1, 'ship.dispatch': 1, 'ship.flight': 1, 'ship.radio': 1},
                                        'context': {'profile': profile, 'account': {'state': 'signed_in', 'player_id': player}}}
-                elif authenticated and method in ('workshop.flight', 'workshop.manifest', 'workshop.berth', 'workshop.freight',
+                elif authenticated and method in ('workshop.hail', 'workshop.flight', 'workshop.manifest', 'workshop.berth', 'workshop.freight',
                                                   'workshop.get', 'workshop.garments'):
                     if method in ('workshop.get', 'workshop.garments'):
                         path = '/v1/me/workshop' + ('/garments' if method.endswith('garments') else '')
@@ -208,5 +208,47 @@ def test_saved_flight_and_account_isolation(postgres, account, monkeypatch, tmp_
             assert api.get(path, headers=second).json()['berth']['revision'] == 0
             response = api.post(path+'/berth', headers=second, json=dict(action='dock',site=2,revision=2,player_id=str(pilot['player_id'])))
             assert response.status_code == 422
+    finally:
+        universe.stop()
+
+
+def test_ship_radio(postgres, account, monkeypatch, tmp_path):
+    universe = Universe(monkeypatch, tmp_path)
+    try:
+        wait_for(universe.process, lambda: universe.request('health'))
+        session, handheld = login(account), login(account)
+        auth = {'Authorization': 'Bearer ' + session['access_token']}
+        other = {'Authorization': 'Bearer ' + handheld['access_token']}
+        path = '/v1/me/dispatch'
+        with TestClient(create_app(Settings(postgres[1], 'test', oauth=CONFIG), provider=account.provider)) as api:
+            def find_contact():
+                packet = api.get(path, headers=auth).json()
+                for ship in packet['flight']['traffic']['ships']:
+                    response = api.post(path+'/hail', headers=auth, json={'ship': ship['id']})
+                    assert response.is_success, response.text
+                    if response.json()['offer']:
+                        return response.json()
+            wait_for(universe.process, find_contact)
+            universe.request('sim/pause', b'{}')
+            wait_for(universe.process, lambda: not universe.request('health')['running'])
+            report = find_contact()
+            assert report and report['name']
+            offer = report['offer']
+            order = dict(action='reserve', lot=offer['id'], site=offer['site'], fee=offer['fee'],
+                         attempt=offer['attempt'], revision=0, relay=report['ship'])
+            for patch in [dict(relay='unknown'), dict(site=65000), dict(fee=offer['fee']+1)]:
+                assert api.post(path+'/freight', headers=auth, json={**order, **patch}).status_code == 409
+            monkeypatch.setenv('TRAFFIC_SHIP', report['ship'])
+            run_ship(api, session, 'radio', tmp_path/'radio')
+            saved = api.get(path, headers=other).json()
+            assert saved['active']['id'] == offer['id'] and saved['active']['stage'] == 1 and saved['balance'] == 0
+            assert saved['berth']['departed'] is not None
+            revision = saved['berth']['revision']
+            assert api.post(path+'/hail', headers=other, json={'ship':report['ship']}).status_code == 409
+            assert api.post(path+'/freight', headers=auth, json={**order, 'revision':revision}).json()['replayed']
+            for relay in [None, report['ship']]:
+                assert api.post(path+'/freight', headers=auth, json={**order, 'action':'load', 'relay':relay,
+                                'revision':revision, 'site':int(offer['source'].split('-')[1])}).status_code == 409
+            print('PASS: airborne radio reservation survives a second login; only the supplier can load it.')
     finally:
         universe.stop()

@@ -117,38 +117,10 @@ pub async fn manifest(
         Some(b) => b.departed.is_none().then_some(b.port),
         None => loc.site,
     };
-    let mut offers = Vec::new();
-    if let (Some(site), None) = (site, &lot) {
-        let (reply, rx) = oneshot::channel();
-        let offline = || {
-            fail(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "Regional dispatch unavailable",
-            )
-        };
-        s.control_tx
-            .send(ControlCommand::FreightQuotes { site, reply })
-            .await
-            .map_err(|_| offline())?;
-        offers = rx.await.map_err(|_| offline())?;
-        let ids: Vec<&Value> = offers.iter().map(|offer| &offer["id"]).collect();
-        let released: Vec<(String, i64)> = sqlx::query_as(
-            "SELECT lot,COUNT(*) FROM captain_releases WHERE lot IN
-               (SELECT value FROM json_each(?)) GROUP BY lot",
-        )
-        .bind(json!(ids).to_string())
-        .fetch_all(&*s.db_pool)
-        .await
-        .map_err(storage)?;
-        let attempts: std::collections::HashMap<_, _> = released.into_iter().collect();
-        for offer in &mut offers {
-            offer["attempt"] = attempts
-                .get(offer["id"].as_str().unwrap_or(""))
-                .copied()
-                .unwrap_or(0)
-                .into();
-        }
-    }
+    let offers = match (site, &lot) {
+        (Some(site), None) => port_offers(&s, site).await?,
+        _ => Vec::new(),
+    };
     let mut manifest = json!({"balance":balance,"active":lot.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"offers":offers});
     if let Some(berth) = berth {
         manifest["flight"] =
@@ -156,6 +128,134 @@ pub async fn manifest(
         manifest["berth"] = json!(berth)
     }
     Ok(Json(manifest))
+}
+async fn port_offers(s: &AppState, site: u32) -> Result<Vec<Value>, Failure> {
+    let (reply, rx) = oneshot::channel();
+    let offline = || {
+        fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Regional dispatch unavailable",
+        )
+    };
+    s.control_tx
+        .send(ControlCommand::FreightQuotes { site, reply })
+        .await
+        .map_err(|_| offline())?;
+    let mut offers = rx.await.map_err(|_| offline())?;
+    let ids: Vec<&Value> = offers.iter().map(|offer| &offer["id"]).collect();
+    let released: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT lot,COUNT(*) FROM captain_releases WHERE lot IN
+               (SELECT value FROM json_each(?)) GROUP BY lot",
+    )
+    .bind(json!(ids).to_string())
+    .fetch_all(&*s.db_pool)
+    .await
+    .map_err(storage)?;
+    let attempts: std::collections::HashMap<_, _> = released.into_iter().collect();
+    for offer in &mut offers {
+        offer["attempt"] = attempts
+            .get(offer["id"].as_str().unwrap_or(""))
+            .copied()
+            .unwrap_or(0)
+            .into();
+    }
+    Ok(offers)
+}
+
+// A vessel relays its arrival port's dispatch (or its last port on a gate-bound leg).
+fn relay_site(from: &str, to: &str) -> Option<u32> {
+    [to, from]
+        .iter()
+        .find_map(|name| name.strip_prefix("port-")?.parse().ok())
+}
+
+// Both ends of a visible leg must be in the captain's sector. At sea the sending
+// session must also own a live helm sample. Recheck inside the freight transaction.
+async fn check_link(
+    tx: &mut Transaction<'_, Sqlite>,
+    captain: &str,
+    helm: &str,
+    from: &str,
+    to: &str,
+) -> Result<(), Failure> {
+    let reachable:bool=sqlx::query_scalar("SELECT EXISTS(
+        SELECT 1 FROM captain_berths b
+        JOIN locations src ON src.name=?2 JOIN celestial_bodies a ON a.id=src.celestial_body_id
+        JOIN locations dst ON dst.name=?3 JOIN celestial_bodies z ON z.id=dst.celestial_body_id
+        JOIN star_systems region ON region.id=a.star_system_id
+        WHERE b.captain=?1 AND a.star_system_id=z.star_system_id AND (
+            (b.departed IS NULL AND EXISTS(SELECT 1 FROM locations home JOIN celestial_bodies hb ON hb.id=home.celestial_body_id
+                WHERE home.name='port-'||b.port AND hb.star_system_id=region.id))
+            OR (b.departed IS NOT NULL AND EXISTS(SELECT 1 FROM captain_flights f WHERE f.captain=b.captain AND f.helm=?4
+                AND f.sector=region.name AND f.expires>?5))))")
+        .bind(captain).bind(from).bind(to).bind(helm).bind(crate::flight::now_ms())
+        .fetch_one(&mut **tx).await.map_err(storage)?;
+    if reachable {
+        Ok(())
+    } else {
+        Err(conflict("Contact is outside your current dispatch sector"))
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Hail {
+    ship: String,
+}
+
+pub async fn hail(State(s): State<AppState>, headers: HeaderMap, Json(req): Json<Hail>) -> Reply {
+    let captain = identity(&headers)?;
+    let (site, mut report) = {
+        let ship = s
+            .snapshots
+            .ships
+            .get(&req.ship)
+            .ok_or_else(|| conflict("Contact lost"))?;
+        let port = ship.location_name.as_deref().unwrap_or("");
+        let (from, to) = ship
+            .transit
+            .as_ref()
+            .map(|t| (t.from.as_str(), t.to.as_str()))
+            .unwrap_or((port, port));
+        (
+            relay_site(from, to),
+            json!({"ship":ship.id,"name":ship.name,"from":from,"to":to,"activity":ship.current_goal,
+            "cargo":ship.cargo,"assignment":ship.active_contract_id,"offer":null}),
+        )
+    };
+    if captain.starts_with("player-") {
+        crate::berth::read(&s.db_pool, &captain).await?;
+        let mut tx = s.db_pool.begin().await.map_err(storage)?;
+        check_link(
+            &mut tx,
+            &captain,
+            crate::flight::helm(&headers),
+            report["from"].as_str().unwrap_or(""),
+            report["to"].as_str().unwrap_or(""),
+        )
+        .await?;
+        tx.commit().await.map_err(storage)?;
+    }
+    let occupied: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM captain_freight WHERE captain=? AND stage<3)",
+    )
+    .bind(&captain)
+    .fetch_one(&*s.db_pool)
+    .await
+    .map_err(storage)?;
+    report["occupied"] = occupied.into();
+    if let Some(site) = site.filter(|_| !occupied) {
+        let offers = port_offers(&s, site).await?;
+        let source = format!("port-{site}");
+        if let Some(offer) = offers
+            .iter()
+            .find(|o| o["source"] == source)
+            .or(offers.first())
+        {
+            report["offer"] = offer.clone();
+            report["offer"]["site"] = site.into();
+        }
+    }
+    Ok(Json(report))
 }
 #[derive(Debug, Deserialize, Copy, Clone, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -182,12 +282,14 @@ pub struct Request {
     site: u32,
     revision: Option<i64>,
     fee: Option<i64>,
+    relay: Option<String>,
     #[serde(default)]
     attempt: i64,
 }
 #[derive(Debug)]
 pub struct Command {
     captain: String,
+    helm: String,
     req: Request,
     pub reply: oneshot::Sender<Reply>,
 }
@@ -210,6 +312,7 @@ pub async fn submit(
     s.control_tx
         .send(ControlCommand::Captain(Command {
             captain,
+            helm: crate::flight::helm(&headers).to_owned(),
             req,
             reply,
         }))
@@ -357,8 +460,12 @@ pub async fn apply(
         fee,
         attempt,
         revision,
+        relay,
     } = &cmd.req;
     let captain = &cmd.captain;
+    if relay.is_some() && *action != Action::Reserve {
+        return Err(conflict("Radio can only reserve a consignment"));
+    }
     let generation: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM captain_releases WHERE lot=?")
         .bind(lot)
         .fetch_one(pool)
@@ -402,7 +509,26 @@ pub async fn apply(
     } else if *action != Action::Reserve {
         return Err(conflict("Reserve this consignment first"));
     }
-    if captain.starts_with("player-") {
+    let mut relay_leg = None;
+    if let Some(ship) = relay {
+        use sim_core::agents::ship::{ShipPosition, ShipTransit};
+        let e = *store
+            .ship_by_id
+            .get(ship)
+            .ok_or_else(|| conflict("Contact lost"))?;
+        let port = w
+            .get::<ShipPosition>(e)
+            .and_then(|p| p.location_name.as_deref())
+            .unwrap_or("");
+        let leg = w.get::<ShipTransit>(e).and_then(|t| t.transit.as_ref());
+        let (from, to) = leg
+            .map(|t| (t.from.as_str(), t.to.as_str()))
+            .unwrap_or((port, port));
+        relay_leg = Some((from.to_owned(), to.to_owned()));
+        if relay_site(from, to) != Some(*site) {
+            return Err(conflict("Vessel has changed route. Hail again"));
+        }
+    } else if captain.starts_with("player-") {
         let berth = crate::berth::read(pool, captain).await?;
         if berth.departed.is_some() || berth.port != *site || Some(berth.revision) != *revision {
             return Err(conflict("Dock at the confirmed freight port"));
@@ -524,10 +650,27 @@ pub async fn apply(
     }
     let mut tx = pool.begin().await.map_err(storage)?;
     if captain.starts_with("player-") {
-        let docked = sqlx::query("UPDATE captain_berths SET port=port WHERE captain=? AND port=? AND revision=? AND departed IS NULL")
-            .bind(captain).bind(site).bind(revision).execute(&mut *tx).await.map_err(storage)?.rows_affected();
-        if docked == 0 {
-            return Err(conflict("Dock at the confirmed freight port"));
+        let allowed = if let Some((from, to)) = &relay_leg {
+            let locked =
+                sqlx::query("UPDATE captain_berths SET port=port WHERE captain=? AND revision=?")
+                    .bind(captain)
+                    .bind(revision)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(storage)?
+                    .rows_affected();
+            check_link(&mut tx, captain, &cmd.helm, from, to).await?;
+            locked
+        } else {
+            sqlx::query("UPDATE captain_berths SET port=port WHERE captain=? AND port=? AND revision=? AND departed IS NULL")
+            .bind(captain).bind(site).bind(revision).execute(&mut *tx).await.map_err(storage)?.rows_affected()
+        };
+        if allowed == 0 {
+            return Err(conflict(if relay.is_some() {
+                "Contact is outside your current dispatch sector"
+            } else {
+                "Dock at the confirmed freight port"
+            }));
         }
     }
     if *action == Action::Release {

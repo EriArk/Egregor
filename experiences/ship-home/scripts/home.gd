@@ -185,6 +185,9 @@ func _ready() -> void:
  avatar_client.workshop_changed.connect(fitting.inventory_changed)
  computer.workshop=avatar_client;computer.ship=self
  computer.captain_freight.configure(self,avatar_client)
+ instruments.add_child(instruments.radio)
+ instruments.radio.configure(computer.captain_freight)
+ instruments.radio.changed.connect(instruments.refresh)
  galley.ship=self;galley.workshop=avatar_client
  avatar_client.apply_meal=_apply_meal
  avatar_client.galley_served.connect(galley._confirmed)
@@ -274,6 +277,7 @@ func _inputs() -> void:
   var key:=InputEventKey.new();key.physical_keycode=KEY_SPACE if reeling else KEY_R;InputMap.action_add_event(action,key)
 
 func _load_profile(id:String) -> void:
+ if profile!=id and instruments.radio.is_inside_tree():instruments.radio.clear()
  if rover.driving:
   if not store.save(rows):notify(store.error)
   rover.leave()

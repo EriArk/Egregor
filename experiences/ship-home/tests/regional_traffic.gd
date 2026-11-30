@@ -48,7 +48,14 @@ func run() -> void:
  helm.cursor=index
  helm.activate()
  if helm.page!="Transponder" or helm.traffic_id!=id:fail("Contact selection failed");return
+ helm.cursor=helm.rows().find_custom(func(row):return row[2]=="traffic_hail")
+ if helm.cursor<0:fail("Standalone radio unavailable");return
  helm.activate()
+ if not await until(func():return helm.page=="Radio" and helm.radio.report.get("ship")==id.trim_prefix("npc/")):
+  fail("Standalone radio did not answer: "+helm.radio.notice);return
+ if not helm.radio.report.cargo is Dictionary or helm.radio.report.to!=OS.get_environment("TRAFFIC_TO"):
+  fail("Radio and local simulation disagree");return
+ helm.back();helm.activate()
  helm.scan()
  if helm.page!="Scope" or not helm.scope_label.text.begins_with(fleet.tracks[id].name):
   fail("Scope and transponder disagree");return

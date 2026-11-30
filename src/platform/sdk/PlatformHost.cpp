@@ -216,7 +216,7 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         auto caps=capabilities();
         peer.shipWorkshop=backend_ && app=="art.abysstail.octofox.ship-home" && takeShipLaunchKey
             && takeShipLaunchKey(args["ship_key"].toString());
-        if(peer.shipWorkshop){caps["ship.workshop"]=1;caps["ship.dispatch"]=1;caps["ship.flight"]=1;caps["ship.timed_prints"]=1;caps["ship.fishing"]=1;caps["ship.fishing.owner"]=1;caps["ship.specimen.shelf"]=1;caps["ship.supplies"]=1;}
+        if(peer.shipWorkshop){caps["ship.workshop"]=1;caps["ship.dispatch"]=1;caps["ship.flight"]=1;caps["ship.radio"]=1;caps["ship.timed_prints"]=1;caps["ship.fishing"]=1;caps["ship.fishing.owner"]=1;caps["ship.specimen.shelf"]=1;caps["ship.supplies"]=1;}
         if(peer.shipWorkshop&&shipLooks&&wearShipLook){caps["ship.looks"]=1;caps["ship.parts.paged"]=1;}
         if(permitsStartWidgets&&!permitsStartWidgets(app))caps.remove("ui.start.widget");
         if(avatarAvailable_){caps["avatar.local"]=1;caps["avatar.recipe"]=1;caps["avatar.resource"]=1;}
@@ -294,7 +294,7 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         const bool workshop=method.startsWith("workshop.");
         if(workshop&&!peer.shipWorkshop){fail("workshop_unavailable");return;}
         if(method=="bazaar.festival.attempt" && args["game"]=="golf_online"){fail("unsupported_method");return;}
-        const bool dispatch = method=="workshop.flight" || method=="workshop.manifest" || method=="workshop.berth" || method=="workshop.freight";
+        const bool dispatch = method=="workshop.hail" || method=="workshop.flight" || method=="workshop.manifest" || method=="workshop.berth" || method=="workshop.freight";
         auto busy = dispatch ? &Peer::dispatchBusy : &Peer::playBusy;
         if(peer.*busy){fail("service_busy");return;}
         peer.*busy=true;

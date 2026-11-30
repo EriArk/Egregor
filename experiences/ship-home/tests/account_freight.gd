@@ -40,6 +40,9 @@ func run() -> void:
  if not await wait_until(func():return feed.account_enabled() and feed.ready_manifest,30):
   reject("Account freight never connected");return
  home._pause(false)
+ if OS.get_environment("FREIGHT_LEG")=="radio":
+  await radio_order()
+  return
  if OS.get_environment("FREIGHT_LEG")=="observe":
   home.walker.position=Vector3(0,0.08,-2.4);home.walker.yaw=0;home.walker.pitch=-0.10
   for down in [true,false]:
@@ -121,4 +124,43 @@ func run() -> void:
   if not await wait_until(func():return manifest(0),12) or feed.balance!=before+fee or home.studio.mission_deck.cases.visible:
    reject("Delivery failed");return
   print("PASS: second device flew to port-",dest,", docked and received ",fee," carrier credits.")
+ home.queue_free();await process_frame;quit()
+
+func radio_order() -> void:
+ var f=home.flight
+ var helm=home.instruments
+ var id:="npc/"+OS.get_environment("TRAFFIC_SHIP")
+ home.walker.position=Vector3(0,0.08,-2.4);home.walker.yaw=0;home.walker.pitch=-0.10
+ for down in [true,false]:
+  var event:=InputEventKey.new()
+  event.physical_keycode=KEY_F;event.pressed=down;root.push_input(event,true)
+ if not home.walker.seated:reject("Could not board helm");return
+ f.interact()
+ if not await wait_until(func():return feed.transit.sequence>0 and f.traffic.tracks.has(id),45):
+  reject("Airborne contact unavailable");return
+ # Put the test pilot alongside the selected native hull in the paused universe.
+ f.location=f.traffic.tracks[id].from+Vector3(0,5,15)
+ f.traffic.update_models();f.sync_view()
+ helm.open("Contacts")
+ helm.cursor=helm.rows().find_custom(func(row):return row[2]==id)
+ if helm.cursor<0:reject("Missing radio contact");return
+ helm.activate()
+ helm.cursor=helm.rows().find_custom(func(row):return row[2]=="traffic_hail")
+ if helm.cursor<0:reject("Hail missing");return
+ f.avionics.enabled[3]=false;helm.activate()
+ if helm.page!="Transponder":reject("Unpowered comms transmitted");return
+ f.avionics.enabled[3]=true;helm.activate()
+ if not await wait_until(func():return helm.page=="Radio" and helm.radio.report.get("offer") is Dictionary,15):
+  reject("Funded offer missing: "+helm.radio.notice);return
+ var offer:Dictionary=helm.radio.report.offer
+ await create_timer(1.5).timeout
+ await capture("07-radio-offer")
+ helm.cursor=0;confirm()
+ if not await wait_until(func():return helm.radio.accepted and manifest(1),20):
+  reject("Radio order failed: "+helm.radio.notice);return
+ if feed.active.id!=offer.id:reject("Manifest and offer disagree");return
+ await capture("08-radio-reserved")
+ helm.cursor=0;confirm()
+ if helm.page!="" or f.avionics.target!=f.traffic.port_id(offer.source):reject("Wrong pickup plotted");return
+ print("PASS: cockpit hailed ",id,", reserved ",offer.id," and plotted ",offer.source)
  home.queue_free();await process_frame;quit()

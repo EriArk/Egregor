@@ -34,6 +34,7 @@ var radar_mesh:=ImmediateMesh.new()
 var ordnance:=preload("res://scripts/ordnance_effects.gd").new()
 var scanner:=MeshInstance3D.new()
 var prompts
+var radio:=preload("res://scripts/ship_radio.gd").new()
 var traffic_id:=""
 var nearest_pilot:=""
 var scope_label:=Label3D.new()
@@ -172,7 +173,7 @@ func scan() -> void:
    if scope_marker(pos,heading,track.kind,Color("64dbff") if is_pilot else MINT,id==traffic_id) and is_pilot and distance<nearest:
     nearest=distance
     nearest_pilot="%s · %d m"%[track.name,roundi(distance)]
- if page=="Transponder" and (not f.traffic.models.has(traffic_id) or not a.enabled[2]):
+ if page in ["Transponder","Radio"] and (not f.traffic.models.has(traffic_id) or not a.enabled[2]):
   open("Contacts")
  scope_label.text=nearest_pilot
  if a.enabled[2] and f.traffic.models.has(traffic_id):
@@ -322,6 +323,10 @@ func update_keys(aft:bool) -> void:
  gauges[1].text=systems+("\n"+caution if caution!="" else "")
  gauges[1].modulate=AMBER if caution!="" else WHITE
 
+func radio_port(key:String) -> String:
+ var site:int=f.traffic.port_id(key)
+ return a.CATALOG[site].name if site>=0 else key.capitalize()
+
 func landing_order(instruction:String) -> String:
  match instruction:
   "Request docking clearance":return shortcut("land")+" · REQUEST PAD"
@@ -358,6 +363,16 @@ func raw_rows() -> Array:
    var entries:Array=[["Show on scope","LOCATOR","show_traffic"]]
    var ship:Dictionary=f.traffic.tracks.get(traffic_id,{})
    if int(ship.get("port",-1))>=0:entries.append(["Plot port","NAVIGATION","traffic_port"])
+   if ship.get("radio",false) and radio.available():entries.append(["Hail vessel","COMMS" if a.enabled[3] else "Power comms","traffic_hail"])
+   return entries
+  "Radio":
+   if radio.pending!="":return []
+   var entries:Array=[]
+   var quote:Variant=radio.report.get("offer")
+   if quote is Dictionary:
+    if not radio.accepted:entries.append(["Reserve freight","%d CR"%int(quote.fee) if a.enabled[3] else "Power comms","radio_reserve"])
+    entries.append(["Plot pickup","NAVIGATION","radio_pickup"])
+   if not radio.accepted:entries.append(["Call again","COMMS" if a.enabled[3] else "Power comms","traffic_hail"])
    return entries
   "Contact":
    var id:int=a.target;var kind:String=a.CATALOG[id].kind
@@ -428,6 +443,14 @@ func activate(power_delta:int=1) -> void:
     "autopilot":
      if f.autopilot.destination>=0:f.autopilot.stop(f,"Manual helm")
      elif f.autopilot.engage(f,a.arrival_target if a.route>=0 else a.target):open("")
+    "traffic_hail":
+     if a.enabled[3] and radio.pending=="" and f.traffic.models.has(traffic_id):
+      radio.hail(traffic_id);open("Radio")
+    "radio_reserve":
+     if a.enabled[3] and f.traffic.models.has(traffic_id):radio.reserve()
+    "radio_pickup":
+     var site:int=f.traffic.port_id(str(radio.report.offer.source))
+     if site>=0 and a.navigate_to(site):open("")
     "show_traffic":open("Scope")
     "traffic_port":
      if f.traffic.models.has(traffic_id) and a.navigate_to(int(f.traffic.tracks[traffic_id].port)):open("")
@@ -458,6 +481,7 @@ func activate(power_delta:int=1) -> void:
  refresh()
 
 func back() -> void:
+ if page=="Radio":open("Transponder");return
  open("Contacts" if page in ["Contact","Transponder"] else ("Ship" if page in ["Modules","Fire control","Drive"] else ("Chart" if page=="Local" else "")))
 
 func event(e:InputEvent) -> bool:
@@ -566,7 +590,7 @@ func paint(c:Control,side:int) -> void:
  if a==null or page in ["","Scope","Local","Chart"] or side_of(page)!=side:return
  c.draw_rect(Rect2(Vector2.ZERO,Vector2(PIXELS)),Color("0d2028"))
  var accent:=AMBER if side==0 else MINT
- var primary:=page in ["Contacts","Contact","Transponder","Ship","Modules","Fire control"]
+ var primary:=page in ["Contacts","Contact","Transponder","Radio","Ship","Modules","Fire control"]
  label(c,20,32,"CONTACTS" if side==0 else "SYSTEMS",accent if primary else MUTED,22)
  label(c,274,32,"CHART" if side==0 else "POWER",MUTED if primary else accent,22)
  label(c,519,32,"STOW",WHITE,19)
@@ -592,6 +616,25 @@ func paint(c:Control,side:int) -> void:
   for i in loads.size():
    if a.enabled[i]:draw+=loads[i]
   label(c,18,75,"REACTOR   %d / 16 MW"%draw,AMBER,20);top=84
+ elif page=="Radio":
+  var ship:Dictionary=f.traffic.tracks.get(traffic_id,{})
+  var logbook:Dictionary=radio.report
+  label(c,20,80,ship.get("name","Vessel"),AMBER,27)
+  var task:=str(logbook.get("activity",""))
+  var duty:String={"fulfill_delivery":"On delivery","trade_run":"Trading"}.get(task,task.capitalize())
+  var cargo:Dictionary=logbook.get("cargo",{})
+  var contents:Array=[]
+  for item:String in cargo:
+   if int(cargo[item])>0:contents.append("%d %s"%[int(cargo[item]),item.capitalize()])
+  contents.sort()
+  if not logbook.is_empty():
+   label(c,20,112,(duty+"  ·  " if duty!="" else "")+("Cargo hold empty" if contents.is_empty() else str(contents[0])+(" +%d"%int(contents.size()-1) if contents.size()>1 else "")),MINT,19)
+  var quote:Variant=logbook.get("offer")
+  if quote is Dictionary:
+   label(c,20,150,"Freight  ·  %s  ×%d"%[str(quote.good).capitalize(),int(quote.units)],WHITE,25)
+   label(c,20,181,radio_port(quote.source)+"  →  "+radio_port(quote.dest),WHITE,20)
+  if radio.notice!="":label(c,20,209,radio.notice,AMBER,19)
+  top=224
  elif page=="Transponder":
   if not f.traffic.models.has(traffic_id):return
   var ship:Dictionary=f.traffic.tracks[traffic_id]

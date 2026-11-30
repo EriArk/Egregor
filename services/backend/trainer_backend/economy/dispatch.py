@@ -22,11 +22,16 @@ def configured():
 
 class Freight(StrictBody):
     action: Literal['reserve', 'release', 'load', 'deliver']
+    relay: str | None = Field(default=None, min_length=1, max_length=100)
     lot: str = Field(pattern=r'^contract-[0-9]+$', max_length=80)
     site: int = Field(ge=0)
     fee: int = Field(ge=0)
     attempt: int = Field(ge=0)
     revision: int = Field(ge=0)
+
+
+class Hail(StrictBody):
+    ship: str = Field(min_length=1, max_length=100)
 
 
 class Maneuver(StrictBody):
@@ -90,6 +95,11 @@ def forward(request, route, order=None):
 @router.get('/v1/me/dispatch')
 def manifest(request: Request):
     return forward(request, 'freight')
+
+
+@router.post('/v1/me/dispatch/hail')
+def hail(request: Request, order: Hail):
+    return forward(request, 'hail', order)
 
 
 @router.post('/v1/me/dispatch/freight')
