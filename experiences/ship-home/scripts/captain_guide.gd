@@ -30,16 +30,15 @@ func _draw() -> void:
  var north:String=prompts.button_name(JOY_BUTTON_Y)
  var select:String=prompts.button_name(JOY_BUTTON_BACK)
  match context:
-  0:
-   var jump:String=prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)
-   var crouch:String=prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)
-   rows=[crouch+" + "+jump+"   Bullet jump · 18 energy",crouch+"   Hold to crouch",crouch+"   Press while running to slide",west+"   Hold for jetpack · uses energy","↑   Shield pulse · 10 mana"] if alternate else ["LS   Move / L3 sprint     RS   Look",jump+"   Jump     "+crouch+" + "+jump+"   Bullet jump",west+"   Hold for jetpack     ↑   Shield pulse",east+"   Use     "+north+"   Decorate",select+"   Stations     ↓   Field rations"]
-
+  0,FIELD:
+   var lb:String=prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)
+   var rb:String=prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)
+   if alternate:
+    rows=[lb+" Tap roll · hold crouch / slide",lb+" + "+south+"   Bullet jump",rb+" + "+south+"   Shield pulse",rb+" + "+west+"   Hold jetpack","← →   Select power     ↑   Mark / hold to clear"]
+   else:
+    rows=["LS Move · L3 sprint      RS Look",south+" Jump     "+west+" Use / reload     "+east+" Melee",north+" Swap / hold melee    R3 Alt fire / heavy" if context==FIELD else "R3 Heavy strike     ↓ Gear / decorate","L2 Aim   R2 Use / fire     ↓ Gear" if context==FIELD else "↑ Mark     "+select+" Stations",select+" Field atlas     "+rb+" Powers" if context==FIELD else rb+" Powers     "+lb+" Movement"]
   1:rows=["RS ↔   Yaw","L2   Reverse thrust",select+"   Jump / cancel charge",west+"   Lock target",north+"   Cycle weapon"] if alternate else ["LS   Strafe / lift       RS   Pitch / roll","L2   Thrust      R1   Brake      L3   Boost",east+"   Launch / request / land",south+"   Stabilize · hold to stand",select+"   Cruise      R3   Scope"]
   2:rows=[west+"   Acquire / release lock",north+"   Cycle weapon","RS ↔   Yaw"] if alternate else [north+"   Deploy / stow weapons",west+"   Target ahead","R2   Fire current weapon","SYS → Fire control   Mount / defence"]
-  FIELD:
-   var shoulder:String=prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)
-   rows=[south+"   Jump     "+east+"   Crouch / slide",east+" + "+south+"   Bullet jump",shoulder+"   Hold jetpack", "↑   Shield pulse     ↓   Field rations"] if alternate else ["LS   Move / L3 sprint     RS   Look","L2   Aim     R2   Fire / use tool",west+"   Interact     "+north+"   Weapon / device","← →   Quick slots",south+"   Jump     "+east+"   Crouch / slide"]
   _:rows=["D-pad   Navigate",east+"   Select / use",south+"   Back","L1 / R1   Station tabs where available"]
  if alternate and context==3:rows=["No alternate layer in this context"]
  for i in rows.size():

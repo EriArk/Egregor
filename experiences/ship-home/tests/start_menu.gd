@@ -19,7 +19,7 @@ func run() -> void:
  ship.avatar_client.appearance_changed.disconnect(ship._appearance)
  ship.avatar_client.unavailable.disconnect(ship._identity_lost);ship.avatar_client.disconnect_host()
  ship._load_profile("pause-check");ship._pause(false)
- ship.walker.position=Vector3(0,0.08,-2.4);tap(JOY_BUTTON_B)
+ ship.walker.position=Vector3(0,0.08,-2.4);tap(JOY_BUTTON_X)
  ship.flight.mode=ship.flight.Mode.FLYING;ship.flight.throttle=0.42
  tap(JOY_BUTTON_START)
  var menu=ship.menu

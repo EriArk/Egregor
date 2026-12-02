@@ -25,6 +25,9 @@ var readout:=Label.new()
 var locked:=""
 var progress:=0.0
 var held:=false
+const CELL_CAPACITY:=12
+var pulses:=CELL_CAPACITY
+var recharge:=0.0
 var cooldown:=0.0
 var reticle:=false
 var display_progress:=-1
@@ -96,11 +99,9 @@ func input_event(event:InputEvent) -> bool:
   home.walker.field_aiming=event.get_action_strength("field_aim")>0.35
   return true
  if event.is_action_pressed("field_interact"):
-  home._interact();return true
+  context_action();return true
  if event.is_action_pressed("field_swap"):
   select_slot(last_device if slot==3 else 3);return true
- if event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_LEFT_STICK:
-  home.walker.field_sprinting=not home.walker.field_sprinting;return true
  if event.is_action_pressed("field_jump") or event.is_action_pressed("field_crouch"):
   return true
  if event.is_action_pressed("field_prev"):cycle(-1);return true
@@ -110,6 +111,10 @@ func input_event(event:InputEvent) -> bool:
    trigger_latched=true;home.walker.equipment.use_item()
   return true
  return false
+
+func context_action() -> void:
+ if slot==3 and home._station()=="":reload_pulse()
+ else:home._interact()
 
 func _used(_id:String,action:StringName) -> void:
  if not available():return
@@ -121,17 +126,27 @@ func _used(_id:String,action:StringName) -> void:
   &"attack":
    if cooldown<=0:fire_pulse()
 
-func fire_pulse() -> void:
- cooldown=0.34
+func reload_pulse() -> void:
+ if slot!=3 or pulses==CELL_CAPACITY or recharge>0:return
+ recharge=.80
+ if home.walker.motion:home.walker.motion.action("Pistol_Reload")
+
+func fire_pulse(charged:=false) -> void:
+ if cooldown>0 or recharge>0:return
+ var cost:=3 if charged else 1
+ if pulses<cost:
+  reload_pulse();return
+ pulses-=cost
+ cooldown=.65 if charged else .34
  var cam:Camera3D=home.walker.camera
  var centre:=size/2
  var origin:=cam.project_ray_origin(centre)
- var endpoint:=origin+cam.project_ray_normal(centre)*18
+ var endpoint:=origin+cam.project_ray_normal(centre)*(26 if charged else 18)
  var hit:=obstruction(origin,endpoint)
  if not hit.is_empty():endpoint=hit.position
  var burst:=Node3D.new();home.add_child(burst)
  var muzzle:Vector3=home.walker.global_position+Vector3.UP*0.95+cam.global_basis.x*0.25
- home.art.beam(burst,muzzle,endpoint,0.018,Color("#ffc573"),true)
+ home.art.beam(burst,muzzle,endpoint,.045 if charged else .018,Color("#9be9ee") if charged else Color("#ffc573"),true)
  var tween:=burst.create_tween();tween.tween_interval(0.085);tween.tween_callback(burst.queue_free)
  if home.hare.is_visible_in_tree() and home.hare.animal.visible and home.walker.global_position.distance_to(home.hare.animal.global_position)<7:
   home.hare.spook()
@@ -220,12 +235,16 @@ func record(key:String,region:int=-1) -> void:
  else:home.notify("Field atlas   ·   "+str(entry[1]))
 
 func tick(delta:float) -> void:
+ if recharge>0:
+  recharge=maxf(0,recharge-delta)
+  if recharge==0:pulses=CELL_CAPACITY
  cooldown=maxf(0,cooldown-delta)
  visible=available()
  if not visible:
   cancel_use();return
  if not is_instance_valid(bound_visual) or bound_visual!=home.walker.visual or ITEMS[slot]!=home.walker.equipment.definition:select_slot(slot)
- previous.text="◀" if home.prompts.gamepad else "Q";following.text="▶" if home.prompts.gamepad else "E"
+ previous.visible=not home.prompts.gamepad;following.visible=previous.visible
+ previous.text="Q";following.text="E"
  home.walker.camera.fov=lerpf(home.walker.camera.fov,49.0 if home.walker.field_aiming else 68.0,1-exp(-14.0*delta))
  var key:=scan_target() if slot==1 else ""
  var is_track:bool=home.hare.tracks.has(key)
@@ -248,7 +267,9 @@ func tick(delta:float) -> void:
    elif held:readout.text="Scanning   %d%%"%roundi(100*progress/duration)
    else:readout.text="Unidentified   ·   Hold "+use
   2:readout.text=use+"   Fish" if home._station()=="fish" else ""
-  3:readout.text=use+"   Fire" if home.walker.field_aiming else home.prompts.glyph("field_aim")+"   Aim     "+use+"   Fire"
+  3:
+   var reload_key:String=home.prompts.button_name(JOY_BUTTON_X) if home.prompts.gamepad else home.prompts.glyph("field_interact")
+   readout.text="Recharging…" if recharge>0 else "%d/%d    %s Fire    %s Reload"%[pulses,CELL_CAPACITY,use,reload_key]
   _:readout.text=""
  var next_reticle:=slot in [1,3]
  var percent:=roundi(100*progress/duration)

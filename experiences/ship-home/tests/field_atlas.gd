@@ -26,7 +26,7 @@ func capture(name:String) -> void:
 
 func open_computer() -> void:
  ship.walker.position=ship.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69)
- press(JOY_BUTTON_B)
+ press(JOY_BUTTON_X)
  check(ship.computer.visible and not ship.walker.walking,"Use the ship computer")
 
 func _initialize() -> void:run.call_deferred()

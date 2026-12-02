@@ -30,7 +30,7 @@ func run() -> void:
  home._pause(false);w.position=Vector3(0,0.08,0)
  press(JOY_BUTTON_B);press(JOY_BUTTON_A)
  check(not home.paused and not w.seated,"Face buttons on an empty deck never open Start")
- w.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_B)
+ w.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)
  check(w.seated and f.mode==f.Mode.BERTH,"Board at station")
  check(f.air_zones.size()==f.Regions.ISLANDS.size() and f.find_children("Waterfalls","MeshInstance3D",true,false).size()==f.Regions.ISLANDS.size(),"Running water on each open island")
  check(f.find_children("RisingSpray","MultiMeshInstance3D",true,false).size()==f.Regions.ISLANDS.size(),"Spray at all island rims")
@@ -70,7 +70,7 @@ func run() -> void:
   check(not w.seated and not home.paused,"Stand during powered departure")
   await frames(100)
   check(f.mode==f.Mode.FLYING,"Departure completes with the seat empty")
-  press(JOY_BUTTON_B);check(w.seated,"Retake helm in flight")
+  press(JOY_BUTTON_X);check(w.seated,"Retake helm in flight")
   check(home.exterior.hover_amount==0,"Hover field shortens after departure")
   press(JOY_BUTTON_START);var stopped:Vector3=f.location;var field_phase:float=home.exterior.cycle
   var water_phase:float=f.coast.clock
@@ -92,7 +92,7 @@ func run() -> void:
    press(JOY_BUTTON_B);check(f.mode==f.Mode.LANDING and f.destination==1,"East button captures the local island")
    await stand();check(not w.seated and not home.paused,"Stand while the landing assist flies")
    await frames(620)
-   press(JOY_BUTTON_B);check(w.seated,"Retake helm at island")
+   press(JOY_BUTTON_X);check(w.seated,"Retake helm at island")
   else:
    f.avionics.select(0)
    press(JOY_BUTTON_B);check(f.mode==f.Mode.FLYING and f.avionics.permit==0,"First A requests the station pad")

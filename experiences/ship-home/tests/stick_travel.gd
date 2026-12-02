@@ -14,10 +14,17 @@ func run() -> void:
  home._pause(true);home.menu.build("travel")
  var left:HSlider=home.menu.items[0];left.value=60
  var local:=Sticks.new(path)
+ var held:=Vector2(.6,0)
+ check(local.stable_left(held,0,false,0)==held,"Held sample")
+ check(local.stable_left(Vector2.ZERO,0,true,16000)==held,"Single neutral report filtered")
+ check(local.stable_left(Vector2.ZERO,0,true,32000)==Vector2.ZERO,"Genuine release takes effect")
+ local.stable_left(held,0,false,40000)
+ check(local.stable_left(-held,0,true,45000)==-held,"Immediate reversal")
+ check(local.stable_left(Vector2.ZERO,-1,false,46000)==Vector2.ZERO,"Disconnect clears previous input")
  check(local.left==60 and local.right==100,"Left range persists independently of right")
  for v:Vector2 in [Vector2(.12,0),Vector2(.39,0),Vector2(.6,0),Vector2(.36,.48),Vector2(.9,0)]:
   Input.action_press("walk_right",v.x);Input.action_press("walk_back",v.y)
-  var result:=local.move_stick()
+  var result:=local.calibrate(v,false,.18) if not Input.get_connected_joypads().is_empty() else local.move_stick()
   var expected:=clampf((v.length()-.18)/(.60-.18),0,1)
   check(result.is_equal_approx(v.normalized()*expected),"Physical stick "+str(v)+" -> "+str(result))
  Input.action_release("walk_right");Input.action_release("walk_back")

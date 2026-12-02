@@ -5,6 +5,13 @@ var equipment=preload("res://addons/avatar/character_equipment.gd").new()
 var field_controls:=false
 var field_aiming:=false
 var field_sprinting:=false
+var gear_open:=false
+var pad_overlay:=false
+var pad_jet:=false
+var pad_crouch_time:=-1.0
+var pad_crouch_moving:=false
+var pad_roll:=false
+var air_time:=0.0
 var guest_hand:Node3D
 var pivot:Node3D
 var arm:SpringArm3D
@@ -73,7 +80,7 @@ func _ready() -> void:
  collision_layer=4;collision_mask=3;floor_snap_length=0.3
  # The hull, lift and furnishings were built for the ship avatar's capsule.
  motor.standing_height=1.3;motor.crouch_height=0.85;motor.radius=0.25
- motor.run_speed=2.7;motor.sprint_speed=4.3;motor.run_threshold=2.2
+ motor.run_speed=3.45;motor.sprint_speed=4.8;motor.run_threshold=1.95
  motor.bullet_speed=6.4;motor.bullet_lift=5.4;motor.jump_speed=4.4;motor.slide_speed=4.8
  add_child(motor);motor.bind(self)
  vitals.configure(100,25,50,100,40)
@@ -166,6 +173,7 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  guest_hand=null
  skeleton=rigs[0] if not rigs.is_empty() else null
  motion=load("res://addons/avatar/avatar_locomotion.gd").new();add_child(motion)
+ motion.run_clearance_limit=.028/maxf(.1,visual.scale.y)
  if not motion.bind(presenter):
   motion.free();motion=null;push_warning("Shared avatar locomotion is unavailable for this rig.")
  if skeleton!=null:pose.bind(skeleton)
@@ -370,7 +378,7 @@ func _physics_process(delta:float) -> void:
   for device in Input.get_connected_joypads():
    if sticks.physical(device,false)>.18 or sticks.physical(device,true)>.20:
     require_neutral=true;break
- if walking and not require_neutral:
+ if walking and not require_neutral and not gear_open:
   var look=sticks.look_stick()
   if seated:look=Vector2.ZERO
   var sensitivity:float=look_sensitivity*(0.55 if field_aiming else 1.0)
@@ -385,9 +393,14 @@ func _physics_process(delta:float) -> void:
  var exploring:=can_explore() and not require_neutral
  var jump_action:="field_jump" if field_controls else "suit_jump"
  var crouch_action:="field_crouch" if field_controls else "suit_crouch"
- var jet:=Input.is_action_pressed("field_jet" if field_controls else "suit_jet")
- var crouch:=Input.is_action_pressed(crouch_action)
- var jump:=Input.is_action_just_pressed(jump_action)
+ var jet:=pad_jet or Input.is_action_pressed("field_jet" if field_controls else "suit_jet")
+ var begin_slide:=false
+ if pad_crouch_time>=0:
+  var previous:=pad_crouch_time
+  pad_crouch_time+=delta
+  begin_slide=pad_crouch_moving and previous<.18 and pad_crouch_time>=.18
+ var crouch:=not pad_overlay and (Input.is_action_pressed(crouch_action) or pad_crouch_time>=0)
+ var jump:=not pad_overlay and Input.is_action_just_pressed(jump_action)
  if not exploring:
   wait_for_release=true
  elif wait_for_release and not (jet or crouch or Input.is_action_pressed(jump_action) or Input.is_action_pressed("suit_ward")):
@@ -400,14 +413,16 @@ func _physics_process(delta:float) -> void:
     request=&"bullet_jump"
     if direction.is_zero_approx():direction=Vector3(sin(visual.rotation.y),0,cos(visual.rotation.y))
    else:suit_notice.emit("Bullet jump needs 18 energy")
-  elif Input.is_action_just_pressed(crouch_action):request=&"slide"
+  elif pad_roll:request=&"roll"
+  elif begin_slide or (pad_crouch_time<0 and Input.is_action_just_pressed(crouch_action)):request=&"slide"
   elif jet and vitals.energy>=THRUST_RATE*delta:request=&"jetpack"
   if Input.is_action_just_pressed("suit_ward"):recharge_shield()
  var impact:float=-velocity.y
- if direction.is_zero_approx() or field_aiming or not active:field_sprinting=false
- var sprint:bool=(field_sprinting or Input.is_action_pressed("walk_run")) and not field_aiming
+ pad_roll=false
+ if not active:field_sprinting=false
+ var sprint:bool=(field_sprinting or Input.is_physical_key_pressed(KEY_SHIFT)) and not field_aiming
  if field_aiming:direction*=0.65
- motor.step(delta,direction,sprint,active and crouch,active and jump and not crouch,
+ motor.step(delta,direction,sprint,active and crouch and (not pad_crouch_moving or pad_crouch_time<0 or pad_crouch_time>=.18),active and jump and not crouch,
      walking and (not require_neutral) and vitals.health>0,false,request)
  if motor.started_mobility==&"bullet_jump":
   vitals.try_spend(&"energy",LEAP_COST);energy_delay=1.5
@@ -438,4 +453,6 @@ func _physics_process(delta:float) -> void:
 
 func _locomotion(delta:float,travel:float) -> void:
  if is_instance_valid(motion):
-  motion.advance(delta,travel,walking,motor.crouched,is_on_floor(),motor.gait)
+  air_time=0.0 if is_on_floor() else air_time+delta
+  var grounded:=is_on_floor() or (air_time<.085 and velocity.y<=0.0 and velocity.y> -2.0)
+  motion.advance(delta,travel,walking,motor.crouched,grounded,motor.gait)

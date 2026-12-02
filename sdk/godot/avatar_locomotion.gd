@@ -22,6 +22,8 @@ var reference: Dictionary = {}
 var alignment := Quaternion.IDENTITY
 var height_ratio := 1.0
 var current := ""
+var one_shot:=""
+var run_clearance_limit:=INF
 var ready_to_animate := false
 
 func skeleton(node: Node) -> Skeleton3D:
@@ -93,20 +95,35 @@ func visit(bone: int) -> void:
 
 ## State comes from the game's motor/simulation, never global input or a profile.
 ## speed is actual ground travel in metres/sec, after collision, not requested input.
+func action(clip:String) -> void:
+	if ready_to_animate and player.has_animation(clip):
+		one_shot=clip;player.play(clip,.07);player.speed_scale=1;current=clip
+
 func advance(delta: float, speed: float, enabled: bool, crouched := false, on_ground := true, gait := "") -> void:
 	if not ready_to_animate or not is_instance_valid(target):return
 	grounded=on_ground
+	if one_shot!="":
+		if enabled and on_ground and gait not in ["roll","slide","bullet_jump","jetpack"] and player.is_playing():
+			player.advance(delta);apply_pose(delta);return
+		one_shot=""
 	var clip := "Idle"
 	if enabled and gait in ["slide","jetpack","bullet_jump"]:clip="mobility/"+gait
+	elif gait=="roll" and enabled:clip="Roll"
 	elif not on_ground:clip="Jump"
 	elif crouched:clip="Crouch_Fwd" if speed>0.08 and enabled else "Crouch_Idle"
 	elif speed>0.08 and enabled:
 		clip="Sprint" if gait=="sprint" else "Jog_Fwd" if gait=="run" or (gait.is_empty() and speed>3.2) else "Walk"
-	if clip!=current:player.play(clip,0.0 if current.is_empty() else 0.12);current=clip
+	if clip!=current:
+		var cycle:=0.0
+		var inherit_phase:=stride_speed.has(current) and stride_speed.has(clip) and player.current_animation_length>0
+		if inherit_phase:cycle=fposmod(player.current_animation_position/player.current_animation_length,1.0)
+		player.play(clip,0.0 if current.is_empty() else 0.12);current=clip
+		if inherit_phase:player.seek(cycle*player.get_animation(clip).length,false)
 	# The stride is measured on this retargeted skeleton. Uniform scene scaling
 	# changes stride length, not the shared rig or the user's saved appearance.
 	var scale_factor := target.global_basis.get_scale().y
 	player.speed_scale=speed/maxf(0.01,float(stride_speed[clip])*scale_factor) if stride_speed.has(clip) else 1.0
+	if clip=="Roll":player.speed_scale=player.get_animation(clip).length/.46
 	player.advance(delta)
 	apply_pose(delta)
 
@@ -183,6 +200,6 @@ func apply_pose(delta: float) -> void:
 			var source_low := INF
 			for name in ["foot_l","foot_r","ball_l","ball_r"]:
 				source_low=minf(source_low,source.get_bone_global_pose(source.find_bone(name)).origin.y)
-			clearance=maxf(0.0,source_low-source_sole_height)*height_ratio
+			clearance=minf(run_clearance_limit,maxf(0.0,source_low-source_sole_height)*height_ratio)
 		position+=parent_rotation.inverse()*Vector3(0,sole_height+clearance-low,0)
 		target.set_bone_pose_position(hips,position)

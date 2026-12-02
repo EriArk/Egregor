@@ -4,7 +4,7 @@ extends Control
 const INK:=Color("#142d32ed")
 const TEXT:=Color("#f6efdd")
 const COLORS:=[Color("#ed9383"),Color("#8acadd"),Color("#edc574"),Color("#c4b1e5")]
-const STANCES:={"bullet_jump":"Bullet jump","jetpack":"Jetpack","slide":"Slide","crouch":"Crouched","sprint":"Sprint"}
+const STANCES:={"bullet_jump":"Bullet jump","jetpack":"Jetpack","slide":"Slide","roll":"Roll","crouch":"Crouched","sprint":"Sprint"}
 const LABELS:=["HP","Shield","Energy","Mana"]
 var walker:ShipWalker
 var readings:=PackedInt32Array([-1,-1,-1,-1])

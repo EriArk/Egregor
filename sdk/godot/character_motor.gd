@@ -82,23 +82,25 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 		_remaining = 0.64
 		_heading = direction.normalized()
 		body.velocity.y = bullet_lift
-	elif mobility == &"slide" and on_floor and actual_speed > walk_speed:
-		started_mobility = &"slide"
-		_mobility = &"slide"
-		_remaining = slide_duration
+	elif mobility in [&"slide",&"roll"] and on_floor and actual_speed > (0.1 if mobility==&"roll" else walk_speed):
+		started_mobility = mobility
+		_mobility = mobility
+		_remaining = 0.46 if mobility==&"roll" else slide_duration
 		_heading = Vector3(body.velocity.x, 0, body.velocity.z).normalized()
 	elif mobility == &"jetpack" and (not crouched or can_stand()):
 		_mobility = &"jetpack"
 	elif _mobility == &"jetpack" or _remaining <= 0.0 or (_mobility == &"slide" and not on_floor):
 		_mobility = &""
-	if _mobility == &"slide" or (wants_crouch and _mobility == &""):crouched=true
+	if _mobility in [&"slide",&"roll"] or (wants_crouch and _mobility == &""):crouched=true
 	elif crouched and can_stand():crouched=false
 	var height := crouch_height if crouched else standing_height
-	(collider.shape as CapsuleShape3D).height=height;collider.position.y=height*0.5
+	var capsule:=collider.shape as CapsuleShape3D
+	if not is_equal_approx(capsule.height,height):
+		capsule.height=height;collider.position.y=height*0.5
 	if _mobility != &"":
 		_step_mobility(delta, direction, on_floor)
 		return
-	gait="crouch" if crouched else "sprint" if wants_sprint else "walk" if wants_walk or direction.length()*run_speed<=walk_speed else "run"
+	var was_running:=gait in ["run","sprint"]
 	var speed := crouch_speed if crouched else sprint_speed if wants_sprint else walk_speed if wants_walk else run_speed
 	# Gentle stick travel is a walk; full stick is the usual game jog.
 	var target := direction*speed
@@ -116,7 +118,7 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 	elif crouched:gait="crouch"
 	# Do not slow a running clip almost to a stop for partial stick travel or
 	# acceleration. Choose the gait from actual travel; speed stays continuous.
-	elif actual_speed<=run_threshold:gait="walk"
+	elif actual_speed<=run_threshold+(-.12 if was_running else .12):gait="walk"
 	elif wants_sprint and actual_speed>run_speed+0.2:gait="sprint"
 	else:gait="run"
 
@@ -124,6 +126,9 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 func _step_mobility(delta: float, direction: Vector3, was_on_floor: bool) -> void:
 	var horizontal := Vector3(body.velocity.x, 0, body.velocity.z)
 	match _mobility:
+		&"roll":
+			horizontal=_heading*lerpf(walk_speed,run_speed*1.28,clampf(_remaining/.46,0,1))
+			body.velocity.y=-0.1
 		&"slide":
 			var progress := clampf(_remaining / maxf(slide_duration, 0.001), 0.0, 1.0)
 			horizontal = _heading * lerpf(walk_speed, slide_speed, progress)
