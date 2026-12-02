@@ -322,6 +322,8 @@ func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazed:bool, panoramic:bool=
    var inset_z:float=0.37*inset/h-width*width/44.0*(1.0-4*x*x/(width*width))+0.052
    faceplate(root,Vector3(x,0.37,inset_z),Vector2(width*0.078,0.021),0.01,SEA_GLASS,true).rotation.x=0.144
 
+ if panoramic:register_helm_body(root)
+
 func saucer(parent:Node3D,staged:=false) -> void:
  var floor_mesh=SurfaceTool.new();floor_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
  var underside=SurfaceTool.new();underside.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -458,6 +460,28 @@ var radar:Node3D
 var field_stars:MultiMeshInstance3D
 var sky_environment:Environment
 
+# Keep one cockpit copy per finish so fixed geometry still batches. The salon
+# and station meshes continue to use the originals, including their emission.
+var helm_finishes:Dictionary[StandardMaterial3D,StandardMaterial3D]={}
+
+func register_helm_body(branch:Node3D) -> void:
+ for mesh:MeshInstance3D in branch.find_children("*","MeshInstance3D",true,false):
+  var original:=mesh.material_override as StandardMaterial3D
+  if original==null or not mesh.visible:continue
+  if not helm_finishes.has(original):helm_finishes[original]=original.duplicate()
+  mesh.material_override=helm_finishes[original]
+
+func shade_helm(amount:float) -> void:
+ for original:StandardMaterial3D in helm_finishes:
+  var finish:=helm_finishes[original]
+  var ink:=original.albedo_color
+  finish.albedo_color=ink.lerp(ink*Color(.29,.34,.38,1),amount)
+  finish.metallic_specular=lerpf(original.metallic_specular,.21,amount)
+  finish.roughness=lerpf(original.roughness,.70,amount)
+  if original.emission_enabled:
+   finish.emission_energy_multiplier=lerpf(original.emission_energy_multiplier,.012,amount)
+ deck_finish.set_shader_parameter("helm_shade",amount)
+
 func pilot_seat(root:Node3D) -> void:
  var frame:=Color("364854");var leather:=Color("784e3a");var pad:=Color("b5734d")
  # Twin slide rails and a shock pedestal below the single-piece seat pan.
@@ -564,6 +588,7 @@ func moving_controls() -> void:
   else:
    var bar=box(lever,top,Vector3(0.095,0.047,0.060),Color("303e45"))
    for offset in [-0.027,0.027]:box(bar,Vector3(offset,0.025,0),Vector3(0.009,0.003,0.04),BRASS)
+  register_helm_body(lever)
   var marker:=right_grip if side>0 else left_grip
   lever.add_child(marker);marker.position=top+Vector3(0,0.020,0)
 
@@ -575,11 +600,14 @@ func console(parent:Node3D) -> void:
  var root:=Node3D.new();root.position=Vector3(0,0,-3.75);parent.add_child(root)
  helm_root=Node3D.new();helm_root.position=SEAT_RAIL;root.add_child(helm_root)
  flight_deck(root);pilot_seat(helm_root)
+ register_helm_body(root)
+ var canopy_frame:=Node3D.new();parent.add_child(canopy_frame)
  # Two outer canopy spars carry a small overhead panel, leaving the centre open.
  for side in [-1,1]:
-  strut(parent,Vector3(side*2.65,0.60,-4.65),Vector3(side*1.25,2.55,-3.5),0.065,0.10,TRIM)
- box(parent,Vector3(0,2.60,-3.40),Vector3(1.20,0.07,0.32),TRIM)
- for x in [-0.35,0,0.35]:box(parent,Vector3(x,2.55,-3.40),Vector3(0.20,0.015,0.15),Color("6c777b"))
+  strut(canopy_frame,Vector3(side*2.65,0.60,-4.65),Vector3(side*1.25,2.55,-3.5),0.065,0.10,TRIM)
+ box(canopy_frame,Vector3(0,2.60,-3.40),Vector3(1.20,0.07,0.32),TRIM)
+ for x in [-0.35,0,0.35]:box(canopy_frame,Vector3(x,2.55,-3.40),Vector3(0.20,0.015,0.15),Color("6c777b"))
+ register_helm_body(canopy_frame)
 
 # Low-profile luminous fixtures: a warm diffuser inside a machined housing.
 # Fixed housings share the cabin mesh batches.
@@ -632,11 +660,13 @@ func lighting_details(parent:Node3D) -> void:
   var a:=i*TAU/8.0+0.28;var radius:float=[0.66,0.26,0.91][i%3]
   cylinder(roof,lens_center+Vector3(cos(a)*radius,-0.078,sin(a)*radius),0.039 if i%3 else 0.068,0.02,COPPER)
  for x in [-2.65,2.65]:halo(roof,Vector3(x,2.57,2.5),0.29)
- # Bow eyebrow: small amber optics, recessed into the pilot overhead panel.
+ var eyebrow:=Node3D.new();parent.add_child(eyebrow)
+ # Recessed chart lights share the seated lighting transition.
  for x in [-0.35,0,0.35]:
-  cylinder(parent,Vector3(x,2.535,-3.40),0.065,0.025,BRASS)
-  var lens=cylinder(parent,Vector3(x,2.518,-3.40),0.048,0.012,Color("ffe0a6"))
+  cylinder(eyebrow,Vector3(x,2.535,-3.40),0.065,0.025,BRASS)
+  var lens=cylinder(eyebrow,Vector3(x,2.518,-3.40),0.048,0.012,Color("ffe0a6"))
   lens.material_override=material(Color("ffe0a6"),true)
+ register_helm_body(eyebrow)
  # A gentle deck border replaces the giant triangular floor facets.
  for r in [0.87,0.89]:
   var path:Array[Vector3]=[]
@@ -719,8 +749,10 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  helm_light=key
  key.light_specular=0.48
  key.shadow_enabled=true;key.shadow_bias=0.06;key.shadow_normal_bias=1.1
+ var footwell:=Node3D.new();helm_root.add_child(footwell)
  for side in [-1,1]:
-  box(helm_root,Vector3(side*0.44,0.59,-0.37),Vector3(0.23,0.012,0.023),SEA_GLASS,false,true)
+  box(footwell,Vector3(side*0.44,0.59,-0.37),Vector3(0.23,0.012,0.023),SEA_GLASS,false,true)
+ register_helm_body(footwell)
  foot_light=fixture_light(helm_root,Vector3(0,0.62,-0.37),Vector3(0,0.27,0.18),Color("76c9cf"),0.68,1.6,64)
  var ceiling:=OmniLight3D.new();parent.add_child(ceiling)
  ceiling.position=Vector3(0,2.65,HULL_CENTER.y)

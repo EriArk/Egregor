@@ -3,7 +3,8 @@ extends Control
 ## One set of selectable panel rows serves touch, keyboard and the pilot's pad.
 signal operate
 signal page_changed
-const AMBER=Color("ffce78")
+const NAV_BLUE=Color("94d6ff")
+const WEP_INK=Color("c1b6ff")
 const MINT=Color("94e5d5")
 const RED=Color("ff927a")
 const WHITE=Color("f2f0df")
@@ -93,6 +94,7 @@ func bind(flight,walker) -> void:
   f.art.faceplate(mount,Vector3(0,-0.218,-0.001),Vector2(0.551,0.039),0.017,f.art.WEAVE)
   f.art.bezel(mount,Vector3(0,-0.218,0),Vector2(0.558,0.045),0.019,0.003,f.art.BRASS)
   f.art.box(mount,Vector3(0,-0.411,-0.058),Vector3(0.14,0.47,0.045),Color("34434a"))
+  f.art.register_helm_body(track)
   var screen:=SubViewport.new();screen.size=PIXELS;screen.disable_3d=true
   screen.render_target_update_mode=SubViewport.UPDATE_DISABLED;screen.handle_input_locally=false;add_child(screen)
   var canvas:=Control.new();canvas.size=PIXELS;screen.add_child(canvas)
@@ -103,11 +105,11 @@ func bind(flight,walker) -> void:
   glass.material_override=face;glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mount.add_child(glass)
   var rim:=MeshInstance3D.new();var lens_rim:=QuadMesh.new();lens_rim.size=Vector2(0.694,0.454);rim.mesh=lens_rim
   var light:=ShaderMaterial.new();light.shader=preload("res://shaders/instrument_rim.gdshader")
-  light.set_shader_parameter("tint",AMBER if side<0 else MINT);rim.material_override=light
+  light.set_shader_parameter("tint",NAV_BLUE if side<0 else MINT);rim.material_override=light
   rim.position.z=0.001;rim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mount.add_child(rim)
   surfaces.append(glass);viewports.append(screen);canvases.append(canvas)
   var key:Node3D=f.art.helm_keys[index]
-  var title:=key_text(key,Vector3(-0.197,0.051,0.004),21,AMBER if side<0 else MINT)
+  var title:=key_text(key,Vector3(-0.197,0.051,0.004),21,NAV_BLUE if side<0 else MINT)
   title.text="NAV   ▴" if side<0 else "SYS   ▴"
   var summary:=key_text(key,Vector3(-0.197,-0.019,0.005),28,WHITE)
   summary.width=404;summary.autowrap_mode=TextServer.AUTOWRAP_OFF
@@ -122,7 +124,7 @@ func bind(flight,walker) -> void:
   var disc:=QuadMesh.new();disc.size=Vector2.ONE*.225
   screen_face.position.z=.003;screen_face.mesh=disc;screen_face.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   var scale_ink:=ShaderMaterial.new();scale_ink.shader=preload("res://shaders/helm_dial.gdshader")
-  scale_ink.set_shader_parameter("tint",MINT if side<0 else AMBER)
+  scale_ink.set_shader_parameter("tint",MINT if side<0 else WEP_INK)
   screen_face.material_override=scale_ink;dial.add_child(screen_face);dials.append(scale_ink)
   var dial_text:=key_text(dial,Vector3(0,0,.005),24,WHITE)
   dial_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -236,7 +238,7 @@ func scan() -> void:
  line3(mesh,Vector3(-0.007,0.062,0),Vector3(0.007,0.062,0),MINT)
  for id in a.contacts():
   var kind:String=a.CATALOG[id].kind
-  var ink:=RED if kind=="hostile" else (AMBER if id==a.target else MINT)
+  var ink:=RED if kind=="hostile" else (NAV_BLUE if id==a.target else MINT)
   var heading:=Vector3.ZERO
   if a.Regions.moving(a.CATALOG[id]):
    heading=a.position_of(id,a.orbit_time+1)-a.position_of(id)
@@ -262,7 +264,7 @@ func scan() -> void:
   scope_label.text="%s · %d m"%[f.traffic.tracks[traffic_id].name,roundi(range_m)]
  elif a.enabled[2] and f.traffic.tracks.has(traffic_id):
   var track:Dictionary=f.traffic.tracks[traffic_id]
-  scope_marker(track.from,track.end-track.from,track.kind,AMBER,true)
+  scope_marker(track.from,track.end-track.from,track.kind,NAV_BLUE,true)
   scope_label.text="%s · %.1f km"%[track.name,track.from.distance_to(f.location)/1000.0]
  scope_label.visible=page=="Scope" and not scope_label.text.is_empty()
  mesh.surface_end()
@@ -293,9 +295,12 @@ func quick_focus() -> bool:
  return page in ["Contacts","Contact","Ship","Power","Modules","Fire control","Drive"]
 
 func tick(dt:float,active:bool) -> void:
- pilot_dim=move_toward(pilot_dim,1.0 if pilot.seated else 0.0,dt*1.7)
- var cockpit_key:=lerpf(1.36,.39,pilot_dim)+ordnance.impact_life*effect_gain*1.2*pilot_dim
- var foot_fill:=lerpf(.68,.28,pilot_dim)
+ var next_dim:=move_toward(pilot_dim,1.0 if pilot.seated else 0.0,dt*1.35)
+ if next_dim!=pilot_dim:
+  pilot_dim=next_dim
+  f.art.shade_helm(smoothstep(0.0,1.0,pilot_dim))
+ var cockpit_key:=lerpf(1.36,.17,pilot_dim)+ordnance.impact_life*effect_gain*1.2*pilot_dim
+ var foot_fill:=lerpf(.68,.11,pilot_dim)
  if not is_equal_approx(f.art.helm_light.light_energy,cockpit_key):f.art.helm_light.light_energy=cockpit_key
  if not is_equal_approx(f.art.foot_light.light_energy,foot_fill):f.art.foot_light.light_energy=foot_fill
  for label in dial_labels:label.visible=pilot.seated
@@ -786,7 +791,7 @@ func label(c:Control,x:float,y:float,value:String,col:Color,px:int=23) -> void:
 func paint(c:Control,side:int) -> void:
  if a==null or page in ["","Scope","Local","Chart"] or side_of(page)!=side:return
  c.draw_rect(Rect2(Vector2.ZERO,Vector2(PIXELS)),Color("0d2028"))
- var accent:=AMBER if side==0 else MINT
+ var accent:=NAV_BLUE if side==0 else MINT
  var primary:=page in ["Contacts","Contact","Transponder","Radio","Flight service","Ship","Modules","Fire control"]
  label(c,20,32,"CONTACTS" if side==0 else "SYSTEMS",accent if primary else MUTED,22)
  label(c,274,32,"CHART" if side==0 else "POWER",MUTED if primary else accent,22)
@@ -818,12 +823,12 @@ func paint(c:Control,side:int) -> void:
   var loads:=[4,3,1,1,3,2];var draw:=0
   for i in loads.size():
    if a.enabled[i]:draw+=loads[i]
-  label(c,18,75,"REACTOR   %d / 16 MW"%draw,AMBER,20);top=84
+  label(c,18,75,"REACTOR   %d / 16 MW"%draw,NAV_BLUE,20);top=84
  elif page=="Flight service":
   var j:=service_details()
   if j.is_empty():return
   var escort:bool=j.kind=="escort"
-  label(c,20,84,radio.TITLES.get(j.kind,"Flight service"),AMBER,30)
+  label(c,20,84,radio.TITLES.get(j.kind,"Flight service"),NAV_BLUE,30)
   label(c,20,120,j.get("name",radio.report.get("name","Vessel")),WHITE,24)
   var route:=radio_port(j.origin)
   if j.origin!=j.dest:route+="  →  "+radio_port(j.dest)
@@ -837,13 +842,13 @@ func paint(c:Control,side:int) -> void:
   if status not in ["offered","active"]:line={"completed":"Completed","lost":"Rendezvous window closed" if not escort else "Escort incomplete","expired":"Departure window expired","cancelled":"Cancelled"}.get(status,status.capitalize())
   label(c,20,192,line,MINT,20)
   label(c,20,226,("Paid" if status=="completed" else "Service fee")+"  ·  %d CR"%int(j.fee),WHITE,21)
-  if radio.notice!="":label(c,20,253,radio.notice,AMBER,18)
+  if radio.notice!="":label(c,20,253,radio.notice,NAV_BLUE,18)
   top=234 if radio.notice.is_empty() else 258
   height=33
  elif page=="Radio":
   var ship:Dictionary=f.traffic.tracks.get(traffic_id,{})
   var logbook:Dictionary=radio.report
-  label(c,20,80,ship.get("name","Vessel"),AMBER,27)
+  label(c,20,80,ship.get("name","Vessel"),NAV_BLUE,27)
   var task:=str(logbook.get("activity",""))
   var duty:String={"fulfill_delivery":"On delivery","trade_run":"Trading"}.get(task,task.capitalize())
   var cargo:Dictionary=logbook.get("cargo",{})
@@ -857,17 +862,17 @@ func paint(c:Control,side:int) -> void:
   if quote is Dictionary:
    label(c,20,150,"Freight  ·  %s  ×%d"%[str(quote.good).capitalize(),int(quote.units)],WHITE,25)
    label(c,20,181,radio_port(quote.source)+"  →  "+radio_port(quote.dest),WHITE,20)
-  if radio.notice!="":label(c,20,209,radio.notice,AMBER,19)
+  if radio.notice!="":label(c,20,209,radio.notice,NAV_BLUE,19)
   top=224
  elif page=="Transponder":
   if not f.traffic.tracks.has(traffic_id):return
   var ship:Dictionary=f.traffic.tracks[traffic_id]
-  label(c,20,90,ship.name,AMBER,30)
+  label(c,20,90,ship.name,NAV_BLUE,30)
   label(c,20,130,ship.status,WHITE,24)
   label(c,20,165,"%s · %d m"%[ship.role,roundi(ship.from.distance_to(f.location))],MINT,21)
   top=190
  elif page=="Contact":
-  label(c,18,94,a.CATALOG[a.target].name,AMBER,32)
+  label(c,18,94,a.CATALOG[a.target].name,NAV_BLUE,32)
   if a.CATALOG[a.target].has("role"):label(c,362,94,a.CATALOG[a.target].role.to_upper(),MINT,19)
   top=121
  elif page=="Power":
@@ -878,14 +883,14 @@ func paint(c:Control,side:int) -> void:
  first_button=maxi(0,cursor-5)
  for i in range(first_button,mini(first_button+6,entries.size())):
   var r:=Rect2(14,top+(i-first_button)*height,571,height-2);buttons.append(r)
-  if i==cursor:c.draw_rect(r,Color("2a474e"));c.draw_rect(Rect2(r.position,Vector2(4,r.size.y)),AMBER)
+  if i==cursor:c.draw_rect(r,Color("2a474e"));c.draw_rect(Rect2(r.position,Vector2(4,r.size.y)),NAV_BLUE)
   label(c,25,r.position.y+(36 if page=="Power" else 27),str(entries[i][0]),WHITE,23)
   if page=="Power":
    label(c,245,r.position.y+36,"%d%%"%roundi([a.shield,a.engine,a.weapon][i]),MINT,21)
    label(c,342,r.position.y+38,"−",WHITE if a.pips[i]>0 else MUTED,30)
-   for j in 4:c.draw_rect(Rect2(389+31*j,r.position.y+19,23,17),AMBER if j<a.pips[i] else Color("36494e"))
+   for j in 4:c.draw_rect(Rect2(389+31*j,r.position.y+19,23,17),NAV_BLUE if j<a.pips[i] else Color("36494e"))
    label(c,536,r.position.y+38,"+",WHITE if a.pips[i]<4 else MUTED,30)
   else:label(c,330,r.position.y+26,str(entries[i][1]),MINT,17)
  if a.incoming>0 or a.reply_time>0:
   c.draw_rect(Rect2(0,320,600,40),Color("243b40"))
-  label(c,13,347,"MISSILE INBOUND  ·  %d s"%ceili(a.incoming) if a.incoming>0 else a.reply,RED if a.incoming>0 else AMBER,19)
+  label(c,13,347,"MISSILE INBOUND  ·  %d s"%ceili(a.incoming) if a.incoming>0 else a.reply,RED if a.incoming>0 else NAV_BLUE,19)

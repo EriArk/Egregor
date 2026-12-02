@@ -5,6 +5,7 @@ uniform vec4 timber : source_color = vec4(0.48, 0.355, 0.27, 1.0);
 uniform vec4 runner : source_color = vec4(0.115, 0.255, 0.26, 1.0);
 uniform vec4 binding : source_color = vec4(0.76, 0.57, 0.33, 1.0);
 uniform vec4 tank_spill; // Centre and tangent of the installed aquarium in deck coordinates.
+uniform float helm_shade : hint_range(0.0, 1.0) = 0.0;
 varying vec2 plan;
 
 void vertex() {
@@ -31,6 +32,9 @@ void fragment() {
     float stitch = 1.0 - smoothstep(0.007, 0.011 + aa, abs(end_motif - 0.045));
     weave = mix(weave, binding.rgb, stitch * 0.48 * (1.0 - smoothstep(0.65, 0.70, abs(plan.x))));
     ALBEDO = mix(wood, mix(weave, binding.rgb, 0.78 * piping), cloth);
+    // Only the forward recess falls into shadow when the pilot takes the seat.
+    float bow = (1.0-smoothstep(-3.65,-2.3,plan.y))*(1.0-smoothstep(1.65,2.7,abs(plan.x)));
+    ALBEDO *= mix(vec3(1.0),vec3(.078,.10,.13),bow*helm_shade);
     // A local ripple of refracted tank light on the deck in front of the glass.
     vec2 tank = plan - tank_spill.xy;
     vec2 patch = vec2(dot(tank, tank_spill.zw), dot(tank, vec2(-tank_spill.w, tank_spill.z)));

@@ -4,7 +4,7 @@ extends MeshInstance3D
 const PIXELS:=Vector2i(900,390)
 const GLASS:=Vector2(2.24,0.97067)
 const INK:=Color("a5ffe1")
-const TARGET:=Color("ffcf7a")
+const TARGET:=Color("a2dcff")
 const SHADOW:=Color("112e34cd")
 const FIELD:=Rect2(50,94,800,216)
 var screen:=SubViewport.new()

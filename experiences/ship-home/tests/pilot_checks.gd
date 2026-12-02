@@ -30,6 +30,12 @@ func run() -> void:
  check(home.walker.pilot_camera.current and not home.walker.camera.current,"Seating selects first-person camera")
  check(home.walker.pilot_pivot.global_position.distance_to(ShipWalker.PILOT_ORIGIN+ShipWalker.PILOT_EYE)<0.01,"View starts at pilot eye")
  check(home.walker.visual.visible,"First person retains the seated pilot and hands")
+ var cabin_lamp:StandardMaterial3D=home.art.material(ShipInterior.SEA_GLASS,true)
+ var sill_lamp:StandardMaterial3D=home.art.helm_finishes[cabin_lamp]
+ var normal_energy:=cabin_lamp.emission_energy_multiplier
+ for i in 52:await physics_frame
+ check(sill_lamp.emission_energy_multiplier<normal_energy*.05 and is_equal_approx(cabin_lamp.emission_energy_multiplier,normal_energy),"Only the pilot sill dims")
+ check(is_equal_approx(home.art.deck_finish.get_shader_parameter("helm_shade"),1.0),"Forward deck follows the pilot seat")
  var fixed=home.walker.position;Input.action_press("walk_forward");Input.action_press("look_right")
  for i in 25:await physics_frame
  Input.action_release("walk_forward");Input.action_release("look_right")
@@ -49,6 +55,9 @@ func run() -> void:
  for i in 3:await physics_frame
  check(not home.walker.seated and home.walker.camera.current,"Back exits to third person")
  check(home.walker.can_stand(home.walker.position+Vector3(0,0.08,0)),"Exit has a clear collision volume")
+ for i in 52:await physics_frame
+ check(is_equal_approx(sill_lamp.emission_energy_multiplier,normal_energy) and sill_lamp.albedo_color.is_equal_approx(cabin_lamp.albedo_color),"Standing restores the original bow finishes")
+ check(is_zero_approx(home.art.deck_finish.get_shader_parameter("helm_shade")),"Deck lighting returns after exit")
  pad(JOY_BUTTON_X);await physics_frame
  check(home.walker.seated,"On-foot interact enters seat")
  var back:=InputEventJoypadButton.new();back.button_index=JOY_BUTTON_A;back.pressed=true
