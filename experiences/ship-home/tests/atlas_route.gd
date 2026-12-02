@@ -45,7 +45,7 @@ func run() -> void:
  await frames(52)
  home._pause(false)
  home.walker.position=Vector3(0,0.08,-2.4)
- press(JOY_BUTTON_B);await frames(3)
+ press(JOY_BUTTON_X);await frames(3)
  check(home.walker.seated,"Take the helm")
  # Set a different active contact before previewing the island.
  press(JOY_BUTTON_DPAD_UP);press(JOY_BUTTON_B)

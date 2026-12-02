@@ -77,11 +77,15 @@ func build(section:String) -> void:
    if OS.get_environment("OCTOFOX_DESKTOP_SESSION")=="1":button("Save and return to OctoFox",ship._quit,COLORS[0])
    if ship.save_problem.visible:
     body.add_child(ship.save_problem);body.add_child(ship.discard_exit);items.append(ship.discard_exit)
-  "settings":
-   heading("Game settings")
+  "settings","optics":
+   var optics:=["Frame limit","Full flight hints","Field brightness","Nearby field fibres","Effect intensity"]
+   heading("Flight display" if page=="optics" else "Game settings")
    for key:String in ship.preferences.OPTIONS:
+    if optics.has(key)!=(page=="optics"):continue
     setting_buttons[key]=button("",adjust.bind(key,1),COLORS[1]);setting_label(key)
-   button("Stick travel",build.bind("travel"),COLORS[1])
+   if page=="settings":
+    button("Stick travel",build.bind("travel"),COLORS[1])
+    button("Flight display",build.bind("optics"),COLORS[1])
    button("Back",back,COLORS[0])
   "travel":
    heading("Stick travel")
@@ -164,8 +168,9 @@ func back() -> void:
  if photo.rendering:return
  if page=="root":ship._pause(false);return
  if page=="photo":photo.leave(ship)
- if page=="travel":
-  build("settings");items[setting_buttons.size()].grab_focus();return
+ if page in ["travel","optics"]:
+  var slot:=1 if page=="optics" else 0
+  build("settings");items[setting_buttons.size()+slot].grab_focus();return
  build("root")
 
 func toggle_hud() -> void:
@@ -204,7 +209,7 @@ func _input(e:InputEvent) -> void:
  elif page=="travel" and items[highlighted] is HSlider and (e.is_action_pressed("ui_left",true) or e.is_action_pressed("ui_right",true)):
   var slider:=items[highlighted] as HSlider
   slider.value+=slider.step*(-1 if e.is_action_pressed("ui_left",true) else 1)
- elif page=="settings" and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right")):
+ elif page in ["settings","optics"] and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right")):
   if highlighted<setting_buttons.size():adjust(setting_buttons.keys()[highlighted],-1 if e.is_action_pressed("ui_left") else 1)
  elif page=="photo" and (e.is_action_pressed("pick_item") or (hud_hidden and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT)):toggle_hud()
  elif page=="photo" and e is InputEventScreenDrag:photo.pan+=e.relative*0.09

@@ -64,12 +64,12 @@ func walk_to(point:Vector3) -> void:
 func exit_lifts() -> void:
  var w=home.walker
  w.position=Vector3(home.Art.LIFT.x,0.09,home.Art.LIFT.y);await frames(4)
- press(JOY_BUTTON_B);await frames(120)
- await walk_to(home.studio.exit_lift.position);press(JOY_BUTTON_B);await frames(120)
+ press(JOY_BUTTON_X);await frames(120)
+ await walk_to(home.studio.exit_lift.position);press(JOY_BUTTON_X);await frames(120)
  check(home.outside,"Leave through boarding hatch")
 func board() -> void:
  await walk_to(home.studio.exit_lift.position);press(JOY_BUTTON_X);await frames(120)
- await walk_to(home.studio.lift.position);press(JOY_BUTTON_B);await frames(120)
+ await walk_to(home.studio.lift.position);press(JOY_BUTTON_X);await frames(120)
  check(not home.outside and absf(home.walker.position.y)<0.12,"Board and return upstairs")
 
 func watch_doors() -> void:
@@ -156,7 +156,7 @@ func run() -> void:
  stock.writable=true;press(JOY_BUTTON_B);press(JOY_BUTTON_A)
  check(stock.observations.glassfin.id==fish_id and stock.fish[0].id==fish_id and home.studio.species_plates.glassfin.visible,"Record and plate without consuming specimen")
  check(s.candidate().is_empty(),"Duplicate species earns no second reward")
- await board();w.position=home.studio.aquarium.to_global(Vector3(0,0.04,1.2));press(JOY_BUTTON_B);press(JOY_BUTTON_B);press(JOY_BUTTON_A)
+ await board();w.position=home.studio.aquarium.to_global(Vector3(0,0.04,1.2));press(JOY_BUTTON_X);press(JOY_BUTTON_B);press(JOY_BUTTON_A)
  check(stock.fish[0].place=="tank","Display actual expedition catch")
  if out!="":
   var tank:Node3D=home.studio.aquarium;var camera:=Camera3D.new();home.add_child(camera)
@@ -164,7 +164,7 @@ func run() -> void:
   camera.position=tank.to_global(Vector3(-0.22,1.04,2.45));camera.look_at(tank.to_global(Vector3(0,0.98,0.0)))
   camera.make_current();w.hide();home.prompts.hide();await shot("species-plate")
   home.prompts.show();w.show();camera.free();w.camera.make_current()
- w.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69);press(JOY_BUTTON_B);press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_B);press(JOY_BUTTON_DPAD_DOWN)
+ w.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69);press(JOY_BUTTON_X);press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_B);press(JOY_BUTTON_DPAD_DOWN)
  check(home.computer.title.text=="Glassfin","Field atlas on ship PC")
  await shot("field-atlas");press(JOY_BUTTON_A);press(JOY_BUTTON_A)
  home._load_profile("other");check(stock.observations.is_empty() and not stock.survey_started and not home.studio.species_plates.glassfin.visible,"Separate profiles")

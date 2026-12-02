@@ -6,8 +6,12 @@ const OPTIONS={
  "Invert look Y":[false,true],
  "Camera distance":[1.7,2.1,2.6,3.0],
  "Frame limit":[30,45,60],
- "Game volume":[0,25,50,75,100]}
-const DEFAULTS=[true,1.0,false,2.1,60,100]
+ "Game volume":[0,25,50,75,100],
+ "Full flight hints":[false,true],
+ "Field brightness":[65,100,130],
+ "Nearby field fibres":[false,true],
+ "Effect intensity":[35,65,100]}
+const DEFAULTS=[true,1.0,false,2.1,60,100,false,100,true,100]
 var values:Dictionary={}
 var path:=""
 
@@ -37,6 +41,12 @@ func change(ship,key:String,step:int) -> Error:
  return error
 
 func apply(ship) -> void:
+ ship.instruments.full_guide=values["Full flight hints"]
+ ship.instruments.effect_gain=values["Effect intensity"]/100.0
+ ship.flight.field_drift.visible=values["Nearby field fibres"]
+ var sky:ShaderMaterial=ship.art.sky_environment.sky.sky_material
+ sky.set_shader_parameter("field_intensity",values["Field brightness"]/100.0)
+ sky.set_shader_parameter("transit_intensity",ship.instruments.effect_gain)
  ship.flight.assisted=values["Landing assist"]
  ship.walker.look_sensitivity=values["Look sensitivity"]
  ship.walker.look_y_sign=-1.0 if values["Invert look Y"] else 1.0
@@ -48,7 +58,7 @@ func display(ship,key:String) -> String:
  var v=values[key]
  match key:
   "Landing assist":return "On" if ship.flight.assisted else "Off"
-  "Invert look Y":return "On" if v else "Off"
+  "Invert look Y","Nearby field fibres","Full flight hints":return "On" if v else "Off"
   "Look sensitivity":return "%d%%"%roundi(v*100)
   "Camera distance":return "%.1f m"%v
   "Frame limit":return "%d fps"%v

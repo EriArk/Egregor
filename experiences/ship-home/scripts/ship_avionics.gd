@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Navigation, sensors and cockpit panels all read the same sector catalogue.
+signal impact_received(direction:Vector3,hull_hit:bool)
 signal contact_scanned(key:String,region:int)
 const Director:=preload("res://scripts/region_director.gd")
 var world:=Director.new()
@@ -409,6 +410,7 @@ func advance_ordnance(dt:float) -> void:
   if incoming==0:
    var absorbed:=minf(shield,20)
    shield-=absorbed;hull=maxf(0,hull-(20-absorbed));say("Missile impact")
+   impact_received.emit((incoming_from-f.location).normalized(),absorbed<20)
  if retaliation>0:
   retaliation=maxf(0,retaliation-dt)
   if retaliation==0 and disabled_time<=0 and hostile_id>=0 and f.mode==f.Mode.FLYING and range_to(hostile_id)<500 and not cruise and charge==0:
@@ -564,6 +566,7 @@ func impact(speed:float) -> void:
  if speed<5:return
  var hit:=clampf(speed*0.32,2,38)/lerpf(0.74,1.26,pips[0]/4.0);var absorbed:=minf(shield,hit)
  shield-=absorbed;hull=maxf(0,hull-hit+absorbed);say("Hull contact")
+ impact_received.emit(f.velocity.normalized(),absorbed<hit)
 
 func advance(dt:float) -> void:
  update_traffic(dt)
@@ -587,6 +590,7 @@ func advance(dt:float) -> void:
    pirate_warning=true;retaliation=5;say("Ash Jackal · Turn away from the convoy.")
  if hostile_id==WARDEN and disabled_time<=0 and f.mode==f.Mode.FLYING and range_to(WARDEN)<90:
   var hit:=dt*5.0/lerpf(0.74,1.26,pips[0]/4.0);var absorbed:=minf(hit,shield);shield-=absorbed;hull=maxf(0,hull-hit+absorbed)
+  if hit>0:impact_received.emit((position_of(WARDEN)-f.location).normalized(),absorbed<hit)
  advance_ordnance(dt)
  if hull<=0:
   f.reset(f.berth);service();hull=100;say("Recovery tow · last berth");return

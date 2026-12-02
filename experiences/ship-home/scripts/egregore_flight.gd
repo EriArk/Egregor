@@ -46,7 +46,9 @@ var local_air := -1.0
 var last_location:=Vector3.INF
 var last_attitude:=Basis.IDENTITY
 var sky_sector:=-1
-var sky_jump:=-1.0
+var field_drift:=Node3D.new()
+var drift_regions:Array[Node3D]=[]
+var sky_jump:=Vector2(-1,-1)
 var avionics:=preload("res://scripts/ship_avionics.gd").new()
 var sector_nodes:Array[Node3D]=[]
 var station_rooms:Dictionary={}
@@ -125,6 +127,13 @@ func build(interior:ShipInterior,staged:=false) -> void:
  add_child(traffic)
  traffic.bind(self)
  avionics.configure(self)
+ add_child(field_drift)
+ for region in Regions.NAMES.size():
+  var group:=Node3D.new();field_drift.add_child(group);drift_regions.append(group)
+  var sites:Array[Vector3]=[]
+  for site in BERTHS.size():
+   if Regions.CONTACTS[Regions.BERTH_CONTACT[site]].sector==region:sites.append(BERTHS[site])
+  preload("res://scripts/field_drift.gd").build(group,sites,region,Regions.TINTS[region])
  reset(0)
 
 func build_receiver_array(site:Node3D) -> void:
@@ -490,17 +499,22 @@ func sync_view() -> void:
   last_location=location
   update_air()
  var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
+ if moved or sky_sector!=avionics.sector:
+  sky.set_shader_parameter("sector_eye",(location-Regions.ORIGINS[avionics.sector])/64000.0)
  if sky_sector!=avionics.sector:
   sky_sector=avionics.sector
   for i in sector_nodes.size():
+   drift_regions[i].visible=i==sky_sector
    sector_nodes[i].visible=i==sky_sector
    sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sky_sector else Node.PROCESS_MODE_DISABLED
-  sky.set_shader_parameter("sector_shift",clampf(float(sky_sector),0,1))
+  sky.set_shader_parameter("field_seed",fmod(sky_sector*2.399963,TAU))
   sky.set_shader_parameter("source_bearing",-Regions.CENTRES[sky_sector].normalized())
   sky.set_shader_parameter("cluster_tint",Regions.TINTS[sky_sector])
- var glow:=sin(PI*avionics.transit/2.0)
- if not is_equal_approx(glow,sky_jump):
-  sky_jump=glow;sky.set_shader_parameter("jump_glow",glow)
+ var drive:=Vector2(avionics.charge/3.0,avionics.transit/2.0)
+ if not drive.is_equal_approx(sky_jump):
+  if sky_jump.x<=0 and drive.x>0:sky.set_shader_parameter("shift_axis",avionics.jump_axis().normalized())
+  sky_jump=drive
+  sky.set_shader_parameter("drive_phase",drive)
 
 func readout() -> String:
  if mode==Mode.BERTH:return NAMES[berth]+"   ·   Docked"

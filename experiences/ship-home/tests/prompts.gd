@@ -61,7 +61,7 @@ func run() -> void:
  home._pause(false);home.walker.position=Vector3(0,0.08,-2.35);home.walker.yaw=0;await settle()
  check(hud.station=="pilot","Seat prompt")
  pad(JOY_BUTTON_X);await settle()
- check(home.walker.seated and not hud.bubble.visible and "hold to stand" in home.instruments.legend.text and "Launch" in home.instruments.legend.text,"Docked pilot can launch or stand")
+ check(home.walker.seated and not hud.bubble.visible and not home.instruments.legend.visible and "Launch" in home.instruments.next_action(),"Docked pilot can launch or stand")
  key(KEY_ESCAPE);await settle()
  home.walker.position=ShipInterior.BOOTH+Vector3(-0.65,0.08,-0.65);await settle()
  check(hud.station=="wardrobe","Wardrobe prompt from any camera heading")

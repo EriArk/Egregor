@@ -34,6 +34,13 @@ func run() -> void:
  check(sens!=ship.walker.look_sensitivity,"Setting updates live")
  var updated:float=ship.walker.look_sensitivity
  ship.preferences.load_for(ship);check(ship.walker.look_sensitivity==updated,"Setting survives reload")
+ menu.build("optics")
+ var intensity=ship.instruments.effect_gain
+ menu.setting_buttons["Effect intensity"].pressed.emit()
+ check(ship.instruments.effect_gain!=intensity,"Flight effects change on the live helm")
+ ship.preferences.load_for(ship)
+ check(ship.instruments.effect_gain==ship.preferences.values["Effect intensity"]/100.0,"Optics persist through preference reload")
+ tap(JOY_BUTTON_A);check(menu.page=="settings" and menu.items[menu.highlighted].text=="Flight display","Returns to the display settings entry")
  tap(JOY_BUTTON_A);check(menu.highlighted==1,"Restores settings focus")
  tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B);check(menu.guide.context==1,"Flight guide at helm")
  pad(JOY_BUTTON_LEFT_SHOULDER,true);check(menu.guide.alternate and not ship.modifier,"Guide owns modifier")

@@ -8,7 +8,7 @@ const MINT=Color("94e5d5")
 const RED=Color("ff927a")
 const WHITE=Color("f2f0df")
 const MUTED=Color("afc4c4")
-const KEY_SIZE:=Vector2(0.454,0.166)
+const KEY_SIZE:=Vector2(0.454,0.201)
 const TRAVEL:=0.76
 const STOWED_Y:=-0.222
 var f
@@ -26,7 +26,13 @@ var surfaces:Array[MeshInstance3D]=[]
 var viewports:Array[SubViewport]=[]
 var canvases:Array[Control]=[]
 var saved_look:=Vector2.ZERO
+var return_offset:=Vector2.ZERO
 var extensions: Array[float]=[0.0,0.0]
+var dials:Array[ShaderMaterial]=[]
+var dial_labels:Array[Label3D]=[]
+var effect_gain:=1.0
+var pilot_dim:=0.0
+var full_guide:=false
 var gauges:Array[Label3D]=[]
 var chart:=preload("res://scripts/sector_chart.gd").new()
 var canopy:=preload("res://scripts/canopy_display.gd").new()
@@ -71,8 +77,8 @@ func bind(flight,walker) -> void:
  dial_glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  for side in [-1,1]:
   var track:=Node3D.new();f.art.helm_root.add_child(track)
-  track.position=Vector3(side*1.08,0.605,-0.385)
-  track.rotation=Vector3(-0.22,side*-0.94,0)
+  track.position=Vector3(side*.74,0.60,-0.665)
+  track.rotation=Vector3(-0.22,side*-.59,0)
   # The screen slides between two fixed lips; only the active leaf is rendered.
   f.art.box(track,Vector3(0,-0.265,0.050),Vector3(0.701,0.53,0.033),f.art.TRIM)
   f.art.box(track,Vector3(0,-0.265,-0.098),Vector3(0.701,0.53,0.036),f.art.NIGHT)
@@ -103,15 +109,33 @@ func bind(flight,walker) -> void:
   var key:Node3D=f.art.helm_keys[index]
   var title:=key_text(key,Vector3(-0.197,0.051,0.004),21,AMBER if side<0 else MINT)
   title.text="NAV   ▴" if side<0 else "SYS   ▴"
-  gauges.append(key_text(key,Vector3(-0.197,-0.019,0.005),30,WHITE))
+  var summary:=key_text(key,Vector3(-0.197,-0.019,0.005),28,WHITE)
+  summary.width=404;summary.autowrap_mode=TextServer.AUTOWRAP_OFF
+  gauges.append(summary)
+  if side>0:
+   var plan:=Sprite3D.new()
+   plan.texture=preload("res://assets/ship/hull-plan.png");plan.pixel_size=.00072
+   plan.modulate=MINT;plan.position=Vector3(.158,.058,.005)
+   plan.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;key.add_child(plan)
+  var dial:Node3D=f.art.helm_dials[index]
+  var screen_face:=MeshInstance3D.new()
+  var disc:=QuadMesh.new();disc.size=Vector2.ONE*.225
+  screen_face.position.z=.003;screen_face.mesh=disc;screen_face.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  var scale_ink:=ShaderMaterial.new();scale_ink.shader=preload("res://shaders/helm_dial.gdshader")
+  scale_ink.set_shader_parameter("tint",MINT if side<0 else AMBER)
+  screen_face.material_override=scale_ink;dial.add_child(screen_face);dials.append(scale_ink)
+  var dial_text:=key_text(dial,Vector3(0,0,.005),24,WHITE)
+  dial_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  dial_labels.append(dial_text)
  f.art.helm_root.add_child(canopy)
  canopy.configure(f,pilot)
  f.add_child(ordnance)
+ a.impact_received.connect(ordnance.on_impact)
  add_child(chart);chart.setup(self)
  hide()
 
 func update_legend(modifier:bool) -> void:
- legend.visible=page==""
+ legend.visible=page=="" and (full_guide or (modifier if prompts.gamepad else y_down))
  if not legend.visible:return
  var dock:=""
  if f.remote_helm:dock="Take helm"
@@ -172,16 +196,17 @@ func refresh() -> void:
  viewports[i].render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func open(section:String) -> void:
- if page=="" and section!="":saved_look=Vector2(pilot.yaw,pilot.pitch)
+ if page=="" and section!="":
+  saved_look=Vector2(pilot.yaw,pilot.pitch)-return_offset
+  return_offset=Vector2.ZERO
  if page!="" and section=="":
-  pilot.yaw=saved_look.x;pilot.pitch=saved_look.y
-  pilot.pilot_camera.fov=78
+  return_offset=Vector2(pilot.yaw,pilot.pitch)-saved_look
  var had_atlas:=page in ["Chart","Local"]
  page=section;cursor=0;buttons.clear()
  page_changed.emit()
  if page in ["Chart","Local"]:chart.show_page(not had_atlas)
  elif had_atlas:chart.stow()
- if section!="":canopy.update_projection(0,false)
+ if section!="" and not quick_focus():canopy.update_projection(0,false)
  if pilot.seated:
   pilot.walking=page==""
   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if page!="" else Input.MOUSE_MODE_CAPTURED
@@ -264,7 +289,16 @@ func scope_marker(position_world:Vector3,heading:Vector3,kind:String,ink:Color,s
  if selected:glyph(mesh,top,[Vector2(-1.6,-1.6),Vector2(1.6,-1.6),Vector2(1.6,1.6),Vector2(-1.6,1.6)],WHITE)
  return true
 
+func quick_focus() -> bool:
+ return page in ["Contacts","Contact","Ship","Power","Modules","Fire control","Drive"]
+
 func tick(dt:float,active:bool) -> void:
+ pilot_dim=move_toward(pilot_dim,1.0 if pilot.seated else 0.0,dt*1.7)
+ var cockpit_key:=lerpf(1.36,.39,pilot_dim)+ordnance.impact_life*effect_gain*1.2*pilot_dim
+ var foot_fill:=lerpf(.68,.28,pilot_dim)
+ if not is_equal_approx(f.art.helm_light.light_energy,cockpit_key):f.art.helm_light.light_energy=cockpit_key
+ if not is_equal_approx(f.art.foot_light.light_energy,foot_fill):f.art.foot_light.light_energy=foot_fill
+ for label in dial_labels:label.visible=pilot.seated
  visible=active;scanner.visible=active
  if not active:scope_label.hide()
  var selected:=-1 if not active or page in ["","Scope","Chart","Local"] else side_of(page)
@@ -279,10 +313,18 @@ func tick(dt:float,active:bool) -> void:
    mount.position.y=STOWED_Y+TRAVEL*smoothstep(0.0,1.0,extension)
   mount.visible=extensions[i]>0.0
   gauges[i].visible=active
- var glass_live:bool=active and page==""
+ var glass_live:bool=active and (page=="" or quick_focus())
  canopy.update_projection(dt,glass_live)
- ordnance.refresh(a)
- if not active:return
+ ordnance.refresh(a,dt,effect_gain)
+ if not active:
+  return_offset=Vector2.ZERO
+  pilot.pilot_camera.fov=78
+  return
+ if page=="":
+  var restore:=1.0-exp(-14.0*dt)
+  var step:=return_offset*restore
+  pilot.yaw-=step.x;pilot.pitch-=step.y;return_offset-=step
+  pilot.pilot_camera.fov=lerpf(pilot.pilot_camera.fov,78.0,restore)
  if page in ["Local","Chart"]:
   chart.update_view(dt);return
  if page!="":
@@ -296,7 +338,7 @@ func tick(dt:float,active:bool) -> void:
   var blend:=1.0-exp(-15.0*dt)
   pilot.yaw=lerp_angle(pilot.yaw,atan2(-ray.x,-ray.z),blend)
   pilot.pitch=lerpf(pilot.pitch,asin(ray.y),blend)
-  pilot.pilot_camera.fov=lerpf(pilot.pilot_camera.fov,23.0 if page=="Scope" else 32.0,blend)
+  pilot.pilot_camera.fov=lerpf(pilot.pilot_camera.fov,23.0 if page=="Scope" else (53.0 if quick_focus() else 32.0),blend)
  sweep+=dt
  if sweep>=0.10 or gauges[0].text.is_empty():
   sweep=0
@@ -308,7 +350,7 @@ func shortcut(action:String) -> String:
   return {"land":"Enter","jump":"Shift+M","cruise":"M","arms":"SYS","lock":"Contacts"}.get(action,"")
  var select:String=prompts.button_name(JOY_BUTTON_BACK)
  match action:
-  "land":return prompts.glyph("interact")
+  "land":return prompts.button_name(JOY_BUTTON_B)
   "jump":return prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)+" + "+select
   "cruise":return select
   "arms":return prompts.button_name(JOY_BUTTON_Y)
@@ -378,10 +420,27 @@ func update_keys(aft:bool) -> void:
   elif a.fuel<a.JUMP_COST:caution="LOW FUEL %d"%floori(a.fuel)
   elif a.shield<25:caution="SHIELD %d%%"%roundi(a.shield)
  gauges[0].text=nav
- if caution=="" and f.mode==f.Mode.FLYING and a.transit<=0 and not is_zero_approx(f.throttle):
-  systems+="\nTHR %+.0f%%"%(f.throttle*100)
- gauges[1].text=systems+("\n"+caution if caution!="" else "")
- gauges[1].modulate=AMBER if caution!="" else WHITE
+ var longest:=1.0
+ for row in nav.split("\n"):
+  longest=maxf(longest,ThemeDB.fallback_font.get_string_size(row,HORIZONTAL_ALIGNMENT_LEFT,-1,gauges[0].font_size).x)
+ gauges[0].pixel_size=minf(.001,.406/longest)
+ var drive:=systems if f.mode!=f.Mode.FLYING or a.charge>0 or a.transit>0 else ("BOOST" if a.boost>0 else mode)
+ if drive.begins_with("CHARGING"):drive="CHG %d%%"%roundi(a.charge/3.0*100)
+ dial_labels[0].text="ENG\n%d m/s\n%s"%[roundi(f.velocity.length()),drive]
+ if f.mode==f.Mode.FLYING and a.transit<=0 and a.charge<=0 and absf(f.throttle)>.01:
+  dial_labels[0].text="ENG %s\n%d m/s\n%+d%% THR"%[drive.left(3),roundi(f.velocity.length()),roundi(f.throttle*100)]
+ var rack:bool=a.group==a.Group.MISSILES
+ var group_name:String=["PULSE","BEAM","SEEKER"][a.group]
+ dial_labels[1].text="WEP\n%s\n%s"%[group_name,("STOWED" if not a.deployed else ("%d LEFT"%a.missiles if rack else "%d%%"%roundi(a.weapon)))]
+ set_dial_level(0,a.charge/3.0 if a.charge>0 else a.engine/100.0)
+ set_dial_level(1,(float(a.missiles)/a.RACK_SIZE if rack else a.weapon/100.0) if a.deployed else 0.0)
+ gauges[1].text="SH %d   HULL %d   F %d\n%s"%[roundi(a.shield),roundi(a.hull),floori(a.fuel),
+    caution if caution!="" else "SYS %d   ENG %d   WEP %d"%a.pips]
+ gauges[1].modulate=RED if caution!="" else MINT
+
+func set_dial_level(index:int,value:float) -> void:
+ var previous:Variant=dials[index].get_shader_parameter("level")
+ if previous==null or not is_equal_approx(previous,value):dials[index].set_shader_parameter("level",value)
 
 func service_details() -> Dictionary:
  var active:Dictionary=radio.feed.service
@@ -549,7 +608,7 @@ func activate(power_delta:int=1) -> void:
  var action:Variant=entries[cursor][2]
  match page:
   "Contacts":
-   if action=="service_log":
+   if action is String and action=="service_log":
     service_from_log=true;radio.notice="";open("Flight service")
    elif action is String:
     traffic_id=action;open("Transponder")
@@ -677,6 +736,9 @@ func _input(e:InputEvent) -> void:
  var camera:Camera3D=pilot.pilot_camera
  if page=="":
   for i in 2:
+   var dial_hit:=face_hit(camera,pos,f.art.helm_dials[i],Vector2.ONE*.225)
+   if dial_hit.x>=0 and dial_hit.distance_to(Vector2.ONE*.5)<=.5:
+    open("Drive" if i==0 else "Fire control");get_viewport().set_input_as_handled();return
    var uv:=face_hit(camera,pos,f.art.helm_keys[i],KEY_SIZE)
    if uv.x>=0:
     open("Contacts" if i==0 else "Power");get_viewport().set_input_as_handled();return
@@ -728,6 +790,12 @@ func paint(c:Control,side:int) -> void:
  var primary:=page in ["Contacts","Contact","Transponder","Radio","Flight service","Ship","Modules","Fire control"]
  label(c,20,32,"CONTACTS" if side==0 else "SYSTEMS",accent if primary else MUTED,22)
  label(c,274,32,"CHART" if side==0 else "POWER",MUTED if primary else accent,22)
+ var alert:=""
+ if a.incoming>0:alert="INBOUND"
+ elif a.hull<35:alert="HULL LOW"
+ elif a.shield<25:alert="SHIELD LOW"
+ elif a.fuel<a.JUMP_COST:alert="LOW FUEL"
+ if alert!="":label(c,380,32,alert,RED,17)
  label(c,519,32,"STOW",WHITE,19)
  c.draw_line(Vector2(15,47),Vector2(584,47),Color("345159"),1)
  var tab_x:=20 if primary else 274

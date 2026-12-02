@@ -13,7 +13,7 @@ void fragment() {
     float band = pow(0.5 + 0.5 * cos(along * 30.0 - TIME * 5.0), 3.0);
     float centre = abs(dot(normalize(NORMAL), normalize(VIEW)));
     vec3 plasma = mix(vec3(0.11, 0.32, 1.0), vec3(0.17, 0.91, 1.0), band);
-    ALBEDO = mix(plasma, vec3(0.86, 1.0, 1.0), core);
-    ALPHA = (0.50 + 0.50 * power) * (1.0 - along) *
+    ALBEDO = mix(plasma, vec3(1.25, 1.52, 1.58), core);
+    ALPHA = sqrt(power) * pow(1.0 - along, 1.4) *
             (0.12 + 0.54 * core + 0.40 * band + 0.22 * centre);
 }

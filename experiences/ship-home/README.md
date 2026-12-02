@@ -435,3 +435,9 @@ Run `tests/fixture_scale.gd` in Godot to measure the walk collisions after mesh 
 ## Egregore geography, formations and exploration — approved target (30 November 2026)
 
 See [canonical design specification (RU)](../../docs/EGREGORE_FORMATIONS_EXPLORATION_RU.md): shared seeded geography, sparse inhabited zones and luminous spatial fluctuations, diverse layered formations, discovery attribution and publication, scientific expeditions and shared settlement growth, local world-law profiles, optional dangerous profitable PvE/PvP arena worlds, scanner progression, archaeology and functional artifacts, arbitrary-surface shuttle landing and Gravity Rush-inspired mobility with gravity boots, jetpack/Archwing. Keep cozy daily life and existing content; no claim these features or external generator imports are already implemented.
+
+### Pilot instruments and field visibility
+
+The left display opens contacts. The round ENG dial opens Drive and shows speed, drive mode and the engine reserve or shift charge. The raised locator tracks real contacts in three dimensions. The WEP dial opens fire control and shows the selected group and its available charge or seekers. The right display opens power allocation and shows the hull, shield, fuel and distributor. The D-pad retains its flight shortcuts. Hold the modifier for alternate bindings or open the flight guide from Start.
+
+Start → Game settings → Flight display holds field brightness, nearby fibres, effect intensity, frame limit and the optional full bindings strip. These settings persist per profile. Regional flight coordinates drive parallax. The catalogue and routes used by navigation also supply the region origins and Source bearings. [Matched flight captures and performance measurements](../../docs/evidence/2026-12-02-flight-deck-field/README.md)

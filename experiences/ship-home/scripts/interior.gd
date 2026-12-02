@@ -451,6 +451,9 @@ var throttle:Node3D
 var left_grip:Marker3D
 var right_grip:Marker3D
 var helm_keys:Array[Node3D]=[]
+var helm_dials:Array[Node3D]=[]
+var helm_light:SpotLight3D
+var foot_light:SpotLight3D
 var radar:Node3D
 var field_stars:MultiMeshInstance3D
 var sky_environment:Environment
@@ -497,44 +500,51 @@ func scope_arc(parent:Node3D,origin:Vector3,radius:float,start:float,end:float,c
  tube(parent,path,wire,color,true)
 
 func flight_deck(root:Node3D) -> void:
- var graphite:=Color("283945");var inset:=Color("18262e");var amber:=Color("d3833a")
- # A single recessed island ties chair rails, side consoles and dash to the deck.
+ var graphite:=Color("253136")
  formed_shell(root,[Vector4(0.006,0.86,-1.14,0.94),Vector4(0.029,0.83,-1.12,0.92)],Color("475453"))
+ var dash:=Node3D.new()
+ dash.position=Vector3(0,0,-0.84)
+ root.add_child(dash)
+ # A single swept casting supported at the ends. The centre stays open below the emitter.
+ var upper:Array[Vector3]=[]
+ var lower:Array[Vector3]=[]
+ var lip:Array[Vector3]=[]
+ for i in 33:
+  var angle:=lerpf(-1.09,1.09,i/32.0)
+  var aft:=Vector3(.99*sin(angle),.815,.35*(1.0-cos(angle))+.07)
+  var front:=aft+Vector3(.055*sin(angle),.035,-.235*cos(angle))
+  if i>0:
+   panel(dash,[lower[-1],aft,front,upper[-1]],graphite)
+   panel(dash,[lower[-1]-Vector3.UP*.049,aft-Vector3.UP*.049,aft,lower[-1]],WALNUT)
+  lower.append(aft);upper.append(front);lip.append(aft-Vector3.UP*.036)
+ tube(dash,lip,.004,BRASS)
  for side in [-1,1]:
-  strut(root,Vector3(side*0.81,0.53,-0.98),Vector3(side*1.28,0.51,-1.45),0.12,0.14,graphite)
- # A low wraparound coaming with an inclined, open-faced navigation scope.
- var dash:=Node3D.new();dash.position=Vector3(0,0,-0.84);root.add_child(dash)
- formed_shell(dash,[Vector4(0.38,0.49,-0.09,0.13),Vector4(0.72,0.94,-0.22,0.19),Vector4(0.80,1.02,-0.24,0.20),Vector4(0.84,0.96,-0.21,0.18)],graphite)
- box(dash,Vector3(0,0.67,0),Vector3(1.72,0.26,0.34),graphite,true)
- var scope:=Node3D.new();scope.position=Vector3(0,0.868,0.018);scope.rotation.x=0.22;scope.scale=Vector3.ONE*0.84;dash.add_child(scope)
- radar=scope
- cylinder(scope,Vector3.ZERO,0.265,0.045,graphite)
- cylinder(scope,Vector3.UP*0.024,0.252,0.012,inset)
- var center:=Vector3.UP*0.042
- for radius in [0.08,0.155,0.235]:scope_arc(scope,center,radius,0,TAU,amber if radius>0.20 else Color("805733"),0.0024)
- for i in 12:
-  var direction:=Vector3(sin(i*TAU/12),0,cos(i*TAU/12))
-  beam(scope,center+direction*0.205,center+direction*0.233,0.003,amber,true)
- for i in 4:
-  var d:=Vector3(sin(i*PI/2),0,cos(i*PI/2))
-  beam(scope,center+d*0.078,center+d*0.205,0.002,Color("795d3a"),true)
- for x in [-0.042,0.042]:beam(scope,center+Vector3(x,0.001,0.036),center+Vector3(0,0.002,-0.045),0.004,amber,true)
- # These low switch faces carry flight telemetry and open the side drawers.
+  strut(dash,Vector3(side*.56,.04,.03),Vector3(side*.70,.82,.12),.093,.13,graphite)
+ var scope:=Node3D.new()
+ scope.position=Vector3(0,.897,-.016);scope.rotation.x=.24;scope.scale=Vector3.ONE*.82
+ dash.add_child(scope);radar=scope
+ cylinder(scope,Vector3.DOWN*.052,.106,.09,graphite,.074)
+ cylinder(scope,Vector3.DOWN*.002,.099,.012,TRIM)
+ cylinder(scope,Vector3.UP*.006,.054,.006,SEA_GLASS)
  for side in [-1,1]:
+  var dial:=Node3D.new()
+  dial.position=Vector3(side*.294,.903,-.052)
+  dial.rotation=Vector3(-.52,-side*.14,0)
+  dash.add_child(dial);helm_dials.append(dial)
+  var back=cylinder(dial,Vector3.FORWARD*.015,.118,.032,TRIM)
+  back.rotation.x=PI/2
   var key:=Node3D.new()
-  key.position=Vector3(side*0.47,0.908,0.045)
-  key.rotation=Vector3(-0.71,-side*0.20,0)
+  key.position=Vector3(side*.629,.927,-.025)
+  key.rotation=Vector3(-.56,-side*.32,0)
   dash.add_child(key);helm_keys.append(key)
-  veneer_case(key,Vector3.ZERO,Vector2(0.454,0.166),0.031,0.027)
-  faceplate(key,Vector3.BACK*0.002,Vector2(0.437,0.151),0.018,inset)
-  bezel(key,Vector3.BACK*0.003,Vector2(0.437,0.151),0.018,0.004,BRASS)
+  veneer_case(key,Vector3.ZERO,Vector2(.454,.201),.030,.023)
+  faceplate(key,Vector3.BACK*.002,Vector2(.442,.189),.018,Color("142128"))
+  bezel(key,Vector3.BACK*.003,Vector2(.442,.189),.018,.0025,BRASS)
  root=helm_root
  for side in [-1,1]:
   var wing:=Node3D.new()
   wing.position=Vector3(side*0.32,0.0,0.13);wing.scale=Vector3(0.66,0.88,0.63);root.add_child(wing)
   console_pod(wing,0.32,0.94)
-  for j in 3:
-   box(wing,Vector3(-0.08+0.08*j,0.798,-0.34),Vector3(0.055,0.027,0.075),graphite)
   var pedal=box(root,Vector3(side*0.13,0.18,-0.045),Vector3(0.13,0.045,0.19),graphite);pedal.rotation.x=0.27
   for i in 3:box(pedal,Vector3(0,0.027,-0.055+i*0.046),Vector3(0.10,0.008,0.012),BRASS)
 
@@ -706,11 +716,12 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  # Rake the chair and brass from the overhead optics. A dim cyan return under
  # the coaming separates the controls from the glass at night.
  var key:=fixture_light(parent,Vector3(-0.34,2.48,-3.39),Vector3(0.16,0.79,-4.26),Color("ffd3a4"),1.36,3.7,48)
+ helm_light=key
  key.light_specular=0.48
  key.shadow_enabled=true;key.shadow_bias=0.06;key.shadow_normal_bias=1.1
  for side in [-1,1]:
   box(helm_root,Vector3(side*0.44,0.59,-0.37),Vector3(0.23,0.012,0.023),SEA_GLASS,false,true)
- fixture_light(helm_root,Vector3(0,0.62,-0.37),Vector3(0,0.27,0.18),Color("76c9cf"),0.68,1.6,64)
+ foot_light=fixture_light(helm_root,Vector3(0,0.62,-0.37),Vector3(0,0.27,0.18),Color("76c9cf"),0.68,1.6,64)
  var ceiling:=OmniLight3D.new();parent.add_child(ceiling)
  ceiling.position=Vector3(0,2.65,HULL_CENTER.y)
  ceiling.light_color=Color("ffdcbb");ceiling.light_energy=0.43;ceiling.omni_range=3.8

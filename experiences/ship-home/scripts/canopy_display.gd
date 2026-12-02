@@ -62,7 +62,8 @@ func glass_point(eye:Vector3,local_ray:Vector3) -> Vector2:
  return Vector2(PIXELS)*0.5+Vector2(at.x,-at.y)*Vector2(PIXELS)/GLASS
 
 func stroke(points:PackedVector2Array,color:Color,width:=2.4) -> void:
- drawing.draw_polyline(points,SHADOW,width+2.8,true)
+ var daylight:=clampf(flight.local_air,0,1)
+ drawing.draw_polyline(points,SHADOW,width+lerpf(1.4,3.6,daylight),true)
  drawing.draw_polyline(points,color,width,true)
 
 func text_at(at:Vector2,value:String,color:Color,size:int) -> void:
@@ -135,10 +136,10 @@ func paint() -> void:
   text_at(Vector2(565,350),warning,Color("ff997e"),24)
  if approach and (not systems.deployed or island_pad>=0):
   var height:float=flight.location.y-flight.BERTHS[island_pad if island_pad>=0 else flight.destination].y
-  var instruction:String=flight.clearance()
+  var offset:Vector3=local_basis*(flight.BERTHS[island_pad if island_pad>=0 else flight.destination]-flight.location)
   text_at(Vector2(105,354),"PAD ΔH  %+.1f m"%height,INK,24)
   text_at(Vector2(595,354),"V/S  %+.1f m/s"%flight.velocity.y,INK,24)
-  if instruction=="":text_at(Vector2(403,354),"LAND",TARGET,26)
+  text_at(Vector2(357,354),"PAD X  %+.1f m"%offset.x,INK,22)
 
 func navigation(systems,eye:Vector3,local_basis:Basis) -> void:
  var ray:Vector3=local_basis*(systems.jump_axis() if systems.route>=0 else systems.position_of(systems.target)-flight.location)

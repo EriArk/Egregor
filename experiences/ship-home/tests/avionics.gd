@@ -66,7 +66,7 @@ func run() -> void:
  if not descriptor.is_empty():home.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
  # Let the window manager finish its startup focus transition before driving the bridge.
  if not out.is_empty():await frames(52)
- home._pause(false);home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_B);await frames(4)
+ home._pause(false);home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X);await frames(4)
  check(hud.extensions==[0.0,0.0] and not hud.surfaces[0].is_visible_in_tree() and not hud.surfaces[1].is_visible_in_tree(),"Both drawers are housed when seated")
  check(hud.canopy.visible and hud.next_action().ends_with("Launch"),"Parked canopy shows the launch control")
  await shot("moored")
@@ -113,8 +113,11 @@ func run() -> void:
  check(hud.chart.camera.current and hud.chart.size==root.get_visible_rect().size,"Atlas takes over the full viewport")
  await shot("chart")
  var initial:Transform3D=hud.chart.camera.transform
- Input.action_press("look_right");Input.action_press("pilot_fire");await frames(25)
- Input.action_release("look_right");Input.action_release("pilot_fire")
+ # With hardware attached the right stick comes from its physical axes. Drive the
+ # supported keyboard orbit action on that path instead of synthesising raw hardware.
+ var orbit_key:="look_right" if Input.get_connected_joypads().is_empty() else "walk_key_right"
+ Input.action_press(orbit_key);Input.action_press("pilot_fire");await frames(25)
+ Input.action_release(orbit_key);Input.action_release("pilot_fire")
  check(not initial.basis.is_equal_approx(hud.chart.camera.basis) and hud.chart.distance<110,"Orbit and zoom move the atlas camera")
  await shot("rotated")
  if not out.is_empty():
@@ -254,7 +257,7 @@ func run() -> void:
  check(f.berth==2 and f.mode==f.Mode.BERTH,"Land at Prism")
  home._load_profile("pilot");check(f.berth==2 and a.sector==1 and a.pips==[2,3,1] and a.fuel<79,"Reload dock, systems and fuel")
  check(a.group==a.Group.MISSILES and a.missiles==2,"Weapon group and rack count survive docking and reloading")
- home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_B)
+ home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)
  panel(JOY_BUTTON_DPAD_RIGHT);choose(4);check(a.fuel==100 and a.missiles==3,"Station refuels and replenishes the rack")
  panel(JOY_BUTTON_DPAD_RIGHT);choose(0);choose(2);check(not a.enabled[2] and a.contacts()==[2,14,16,19],"Sensor power changes contact list")
  await shot("modules")
@@ -283,5 +286,14 @@ func run() -> void:
  Input.action_release("pilot_pitch_down");Input.action_release("roll_right")
  check(absf(f.attitude.y.x)>0.05,"Bank the ship for the attitude ladder")
  await shot("bank")
+ a.shield=12;a.hull=100;f.velocity=-f.attitude.z*50
+ a.impact(20)
+ check(hud.ordnance.impact_life>0 and not hud.ordnance.hull_contact,"Absorbed collision pulses the shield")
+ a.impact(60)
+ check(hud.ordnance.hull_contact and a.hull<100,"Penetrating contact selects the hull effect")
+ hud.open("Power");hud.tick(.2,true)
+ check(hud.canopy.visible and home.walker.pilot_camera.fov>45,"Quick panel retains the canopy")
+ hud.open("");hud.tick(.5,true)
+ check(home.walker.pilot_camera.fov>77 and hud.dials.size()==2,"Recover the forward view with both instrument scales")
  home._load_profile("other");check(f.berth==0 and a.fuel==100 and a.enabled[2] and a.pips==[2,2,2],"Profile isolation")
  print("AVIONICS CIRCUIT: ","PASSED" if errors.is_empty() else errors);quit(0 if errors.is_empty() else 1)
