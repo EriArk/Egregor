@@ -441,3 +441,12 @@ See [canonical design specification (RU)](../../docs/EGREGORE_FORMATIONS_EXPLORA
 The left display opens contacts. The round ENG dial opens Drive and shows speed, drive mode and the engine reserve or shift charge. The raised locator tracks real contacts in three dimensions. The WEP dial opens fire control and shows the selected group and its available charge or seekers. The right display opens power allocation and shows the hull, shield, fuel and distributor. The D-pad retains its flight shortcuts. Hold the modifier for alternate bindings or open the flight guide from Start.
 
 Start → Game settings → Flight display holds field brightness, nearby fibres, effect intensity, frame limit and the optional full bindings strip. These settings persist per profile. Regional flight coordinates drive parallax. The catalogue and routes used by navigation also supply the region origins and Source bearings. [Matched flight captures and performance measurements](../../docs/evidence/2026-12-02-flight-deck-field/README.md)
+
+## ARM64 Software OTA
+
+Build the signed Software payload with the Ship Home player and resources from the same checkout.
+Run `python3 experiences/ship-home/tools/build-software.py --godot /path/to/godot --templates /path/to/templates /path/to/new/ship-home`
+with the matching Godot 4.7 editor and Linux ARM64 export template. Configure the shell with
+`-DOCTOFOX_SHIP_HOME_PACKAGE=/path/to/new/ship-home` before installing into the release staging tree.
+Home opens the pack from the active Software version. Rollback selects the previous package.
+An explicitly installed development preview can override the bundled copy. Both use the same player data.

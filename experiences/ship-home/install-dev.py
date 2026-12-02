@@ -62,7 +62,7 @@ def main():
     content = '\n'.join(('[Desktop Entry]', 'Type=Application', 'Name=OctoFox Ship Home',
         'Comment=Your personal ship — development preview',
         'Exec='+desktop_quote(sys.executable)+' '+desktop_quote(destination/'launch.py'),
-        'Icon=applications-games', 'Terminal=false', 'Categories=Game;', 'StartupNotify=true', ''))
+        'X-OctoFox-Ship-Development=true', 'Icon=applications-games', 'Terminal=false', 'Categories=Game;', 'StartupNotify=true', ''))
     temporary = target.with_suffix('.desktop.tmp')
     temporary.write_text(content); temporary.replace(target)
     print('Installed:', target)

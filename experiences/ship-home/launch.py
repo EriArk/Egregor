@@ -25,7 +25,11 @@ def fail(message):
 def main():
     root = Path(__file__).resolve().parent
     try:
-        engine = Path(json.loads((root/'runtime.json').read_text())['engine'])
+        engine = root/'ship-home'
+        args = []
+        if not engine.is_file():
+            engine = Path(json.loads((root/'runtime.json').read_text())['engine'])
+            args = ['--path', str(root)]
         if not engine.is_absolute() or not engine.is_file() or not os.access(engine, os.X_OK):
             return fail('The configured Godot runtime is missing. Reinstall the development preview with install-dev.py.')
         data = Path(os.environ.get('XDG_DATA_HOME', Path.home()/'.local/share'))/'octofox-ship-home'
@@ -38,7 +42,7 @@ def main():
             return fail('Your ship is already open. Return to it through Quick Apps.')
         os.set_inheritable(lock, True)
         # exec retains the PID used by the existing Apps supervisor, and the lock.
-        os.execv(str(engine), [str(engine), '--path', str(root)])
+        os.execv(str(engine), [str(engine), *args])
     except (OSError, ValueError, KeyError) as error:
         return fail(str(error))
 
