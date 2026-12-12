@@ -55,7 +55,7 @@ Node {
     function supportsExpression(name){return renderer.supportsExpression(name)}
     function supportsAction(name){return renderer.supportsClip(actions[name] || name)}
     function clearIdentity(){attention=Qt.point(0,0);source="";action="";expression="neutral";face=({});pose=({})}
-    AvatarScene { id:renderer;gpuSkinning:true;clip:root.actions[root.action] || root.action }
+    AvatarScene { id:renderer;displayYaw:root.eulerRotation.y;gpuSkinning:true;clip:root.actions[root.action] || root.action }
     Component { id:jointFactory; Node {} }
     Component { id:skinFactory; Skin {} }
     Connections {

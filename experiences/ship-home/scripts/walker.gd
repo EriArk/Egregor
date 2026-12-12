@@ -202,6 +202,9 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
 func attend(world_target: Variant) -> void:
  behavior.attend(world_target)
 
+func react(event:String) -> void:
+ if is_instance_valid(visual) and visual.has_method("react"):visual.react(event)
+
 func acknowledge(eyes:Vector3) -> void:
  if can_explore() and equipment.definition==null and is_on_floor():
   behavior.greet(eyes)

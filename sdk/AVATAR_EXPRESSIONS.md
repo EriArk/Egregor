@@ -1,6 +1,6 @@
 # Эмоции и рты персонажа
 
-Общий пакет `trainer-avatar-1` revision 19 содержит лицевые morph targets.
+Общий пакет `trainer-avatar-1` revision 20 содержит лицевые morph targets.
 Игра загружает персонажа обычным [способом](AVATAR_QUICKSTART.md), затем управляет
 его выражением через `avatar_presenter.gd`. Отдельные модели лиц в игру не нужны.
 Нужны вместе revision 6, resolver TrainerOS с поддержкой `eyeBodyMeshes` и
@@ -56,6 +56,12 @@ visual.reset_face()                   # плавный возврат к ней�
 | `squeezed` | Сильное зажмуривание `> <` с открытым ртом |
 | `love` | Карикатурные сердечки вместо глаз |
 | `shocked` | Круглые глаза с маленькими зрачками и открытый рот |
+| `curious` | Любопытство, приподнятая бровь и приоткрытый рот |
+| `focused` | Сосредоточенный взгляд и сомкнутые губы |
+| `proud` | Гордая улыбка одним уголком рта |
+| `relieved` | Облегчение с закрытыми глазами |
+| `delighted` | Радостная улыбка и открытый взгляд |
+| `skeptical` | Недоверчивый прищур |
 
 Рты: `rest`, `flat`, `smile`, `frown`, `smirk`, `open`, `laugh`, `tense`, `cat_smile`.
 Они общие для всех четырнадцати пар глаз; выбранные глаза, цвета и причёска
@@ -87,6 +93,14 @@ visual.set_mouth("cat_smile") # рот можно использовать от�
 | `disappointed` | `sad` | 1,4 с |
 | `startled` | `surprised` | 0,7 с |
 | `hurt` | `worried` | 0,65 с |
+| `discover` | `curious` | 0,9 с |
+| `concentrate` | `focused` | 1,2 с |
+| `succeed` | `proud` | 1,35 с |
+| `recover` | `relieved` | 0,65 с |
+| `welcome` | `delighted` | 0,8 с |
+| `doubt` | `skeptical` | 0,95 с |
+
+В Ship Home начало сканирования вызывает `concentrate` один раз. После записи новой находки в атлас персонаж реагирует через `discover`. Приветствие вызывает `welcome`, спасение — `recover`. Сохранённый улов даёт `succeed`, а сорвавшаяся рыба — `doubt`. [Сравнение шести выражений](../docs/evidence/2026-12-13-hairstyles-20/expressions.png)
 
 Название реакции обозначает визуальный ответ на игровое событие. Например,
 успех задания вызывает `celebrate`, промах — `disappointed`. Игра решает,

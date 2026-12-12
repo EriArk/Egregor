@@ -12,8 +12,8 @@
 New integration? Start with the [step-by-step guide and runnable Godot demo](AVATAR_QUICKSTART.md).
 This page is the protocol/reference companion.
 
-The current source pack is **revision 19**. It provides 14 eye styles, four
-hairstyles, 14 expressions and 58 garments. The resolver fits hair under golf
+The current source pack is **revision 20**. It provides 14 eye styles, seven
+hairstyles, 20 expressions, ten reactions and 58 garments. The resolver fits hair under golf
 caps, visors, both racing helmets and all six Workshop hats. Removing a hat
 restores the original hair mesh. See [collection integration](../docs/AVATAR_COLLECTION_DELIVERY_20261028.md),
 [wardrobe integration](../docs/AVATAR_WARDROBE_20261028.md) and
@@ -57,6 +57,34 @@ row and three signed int16 offsets per edit. The offline fit solves for
 deformation in the raised pose, maps the displacement back to bind space
 and transfers it to compatible garments. The number of runtime channels
 does not increase. Workshop meshes without morphs still follow the skeleton.
+
+### Hair and reactions in revision 20
+
+Choose `buns`, `waves` or `braid` through the existing `appearance.hair` field.
+Deploy the updated profile validator before enabling these options on clients.
+The profile stores the cut and colour. Each view computes movement locally.
+
+The selected hair mesh carries signed `HairSide` and `HairBack` targets. Qt and
+Godot sample a point behind the head and integrate a damped spring in local
+coordinates. Roots stay attached, while the tips of a braid can move farther
+than a fringe. Teleports clear inertia. The resolver drops both targets under
+a racing helmet. No extra bones or animation clips are required. Compatibility
+mode limits CPU hair updates to 20 Hz during motion and applies rest immediately.
+
+To rebuild, copy the revision 19 pack from `53790d16` to two separate
+directories. Keep the first unchanged. Use Python with NumPy, SciPy and Pillow.
+
+```sh
+python3 tools/avatar/hair_collection.py "$source19" "$pack"
+python3 tools/avatar/check_face_reference.py "$pack"
+python3 tools/avatar/check_eye_layers.py "$pack"
+python3 tools/avatar/check_pack_collection.py "$pack" collection.json
+python3 tools/avatar/check_expressions.py "$pack"
+godot --path sdk/godot -s res://tests/hair_motion.gd -- /absolute/path/to/braid.json
+```
+
+Pass a resolved descriptor for a visible hairstyle to the Godot test. Additional
+descriptor paths can include closed helmets. [Linux captures and results](../docs/evidence/2026-12-13-hairstyles-20/README.md)
 
 ### Portrait revision 19
 

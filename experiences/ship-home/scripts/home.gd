@@ -1473,9 +1473,10 @@ func _rescue_character() -> void:
  if outside and visit_berth()!=flight.berth:
   if visit_berth()<0:ferry.carry_aboard()
   else:restore_shore()
-  walker.vitals.refill();return
+  walker.vitals.refill();walker.react("recover");return
  walker.position=studio.exit_lift.position+Vector3.UP*0.06 if outside else Vector3(0,0.08,-0.55)
  walker.vitals.refill();walker.reset_physics_interpolation()
+ walker.react("recover")
  notify("Suit recovery · back at the boarding lift" if outside else "Suit recovery · back aboard")
 
 func _ride(platform:AnimatableBody3D,stop:float) -> void:
@@ -1654,7 +1655,9 @@ func keep_fish(item:Dictionary) -> String:
   kept.destination=avatar_client.fish_player
  next.append(kept)
  var problem:=save_fish(next)
- if problem.is_empty():sync_catches()
+ if problem.is_empty():
+  sync_catches()
+  walker.react("succeed")
  return problem
 
 func release_fish(id:String) -> String:

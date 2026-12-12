@@ -43,6 +43,93 @@ class AttentionHead extends SkeletonModifier3D:
 		var rig := get_skeleton()
 		rig.set_bone_pose_rotation(index, rig.get_bone_pose_rotation(index) * offset)
 
+# Hair is authored as signed, root-masked deltas on the selected mesh.
+# Only visible characters with free hair need a motion sampler. The host
+# can stop its expression updates while the tips finish settling.
+class HairMotion extends Node:
+	var rig: Skeleton3D
+	var head: AttentionHead
+	var mesh: MeshInstance3D
+	var proxy: Node
+	var side: int
+	var back: int
+	var sampled := false
+	var previous := Vector3.ZERO
+	var offset := Vector2.ZERO
+	var speed := Vector2.ZERO
+	var applied := Vector2.ZERO
+	var remaining := 0.0
+
+	func _process(delta: float) -> void:
+		if not is_instance_valid(mesh) or not is_instance_valid(rig) or not is_instance_valid(head):
+			set_process(false)
+			return
+		if not mesh.is_visible_in_tree():
+			sampled = false
+			return
+		var pose := rig.get_bone_global_pose(head.index)
+		pose.basis *= Basis(head.offset)
+		sample(rig.global_transform * pose, delta)
+
+	func sample(frame: Transform3D, delta: float) -> void:
+		# Sample a point behind the head. Yaw, nods and movement all
+		# contribute without reading controls or changing a skeleton pose.
+		var point := frame * Vector3(0, 0.08, -0.17)
+		var shift := point - previous
+		previous = point
+		if not sampled or delta <= 0 or delta > .15 or shift.length_squared() > .64:
+			offset = Vector2.ZERO
+			speed = Vector2.ZERO
+			remaining = 0.0
+		else:
+			var v := frame.basis.inverse() * shift / delta
+			var goal := Vector2(-v.x * .95, -v.z * .36 + v.y * .27).limit_length()
+			var steps := ceili(delta * 120.0)
+			var h := delta / steps
+			for i in steps:
+				speed += ((goal - offset) * 152.0 - speed * 15.0) * h
+				offset += speed * h
+			if goal.length_squared() < .00001 and offset.length_squared() < .00001 and speed.length_squared() < .001:
+				offset = Vector2.ZERO
+				speed = Vector2.ZERO
+		sampled = true
+		var value := offset.limit_length()
+		if proxy != null:
+			remaining -= delta
+			if remaining > 0.0 and value != Vector2.ZERO: return
+			remaining = .05
+			value = value.snapped(Vector2.ONE * .05)
+		if value == applied or (value != Vector2.ZERO and value.distance_squared_to(applied) < .000004): return
+		applied = value
+		if proxy != null:
+			proxy.values[side] = value.x
+			proxy.values[back] = value.y
+			proxy.dirty = true
+		else:
+			mesh.set_blend_shape_value(side, value.x)
+			mesh.set_blend_shape_value(back, value.y)
+
+func _bind_hair(skeleton: Skeleton3D) -> void:
+	for node in find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		var entry: Dictionary = _cpu_correctives.get(mesh.get_instance_id(), {})
+		var names: Array = entry.get("names", [])
+		var side: int = names.find("HairSide") if not entry.is_empty() else mesh.find_blend_shape_by_name("HairSide")
+		if side < 0: continue
+		var back: int = names.find("HairBack") if not entry.is_empty() else mesh.find_blend_shape_by_name("HairBack")
+		if back < 0: continue
+		var motion := HairMotion.new()
+		motion.name = "HairMotion"
+		motion.rig = skeleton
+		motion.head = _head
+		motion.mesh = mesh
+		motion.proxy = entry.get("proxy")
+		motion.side = side
+		motion.back = back
+		motion.process_priority = 80
+		add_child(motion)
+		return
+
 class CorrectiveWeights:
 	extends Node
 	var values := PackedFloat32Array()
@@ -140,6 +227,7 @@ static func from_descriptor(descriptor: Dictionary) -> TrainerAvatarPresenter:
 			presenter._head = AttentionHead.new()
 			presenter._head.index = index
 			skeleton.add_child(presenter._head)
+			presenter._bind_hair(skeleton)
 	return presenter
 
 func _prepare_cpu_faces(controls: Array) -> void:

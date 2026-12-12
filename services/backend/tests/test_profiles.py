@@ -85,6 +85,17 @@ def test_approved_eye_variants_preserve_recipe_contract(style,variant):
     with pytest.raises(AuthError,match='invalid_avatar_recipe'):avatar_recipe(value)
 
 
+@pytest.mark.parametrize('style', ['buns', 'waves', 'braid'])
+def test_new_hair_round_trip(account, style):
+    value = copy.deepcopy(RECIPE)
+    value['appearance'].update(schema=3, hair=style, top='tank', bottom='base-shorts',
+                               shoes='sandals', headwear='golf-cap', socks='none',
+                               socksColor='#f4f0df', shoesColor='#699598', headwearColor='#234f43')
+    token = login(account)['access_token']
+    account.profile(token, avatar=value)
+    assert account.profile(token)['avatar'] == value
+
+
 def test_own_avatar_update_retry_clear_and_revocation(account,postgres):
     user=login(account);token=user['access_token']
     first=account.profile(token,avatar=RECIPE)

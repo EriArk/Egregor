@@ -62,12 +62,12 @@ func greet(eye_position:Vector3) -> void:
  if not is_instance_valid(avatar) or not eye_position.is_finite():return
  _partner=eye_position
  _greeting=1.3
- avatar.react_expression("happy",.55,.95)
+ if not avatar.react("welcome",.78,.95):avatar.react_expression("happy",.55,.95)
 
 func discover() -> void:
  if not is_instance_valid(avatar):return
  _interest=.62
- avatar.react("startled",.38,.40)
+ if not avatar.react("discover",.92,.75):avatar.react("startled",.38,.40)
 
 func hurt() -> void:
  if not is_instance_valid(avatar):return

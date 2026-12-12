@@ -36,7 +36,7 @@ QStringList AvatarAssets::choices(const QString& key) {
     if(key=="socks")return {"none","ankle-socks","crew-socks"};
     if(key=="shoes")return {"sandals","golf-shoes-classic","golf-shoes-sport","canvas-shoes","racing-boots","rose-racing-boots"};
     if(key=="headwear")return {"none","golf-cap","golf-visor","racing-helmet","rose-racing-helmet"};
-    if(key=="hair")return {"swept","ponytail","crop","bob"};
+    if(key=="hair")return {"swept","ponytail","crop","bob","buns","waves","braid"};
     if(key=="eyes")return {"round","almond","rogue-base","rogue-feminine",
         "innocent-base","innocent-feminine","sly-base","sly-feminine",
         "calm-base","calm-feminine","sleepy-base","sleepy-feminine",
@@ -310,6 +310,7 @@ QJsonObject AvatarAssets::resolve(const QJsonObject& input,const QString& explic
         }
         g["materials"]=materials;
         auto scenes=g["scenes"].toArray();int scene=g["scene"].toInt();auto sc=scenes[scene].toObject();QJsonArray roots;const auto hairs=m["hairNodes"].toObject();
+        if(!hairs.contains(a["hair"].toString()))return fail("avatar_pack_mismatch");
         auto nodes=g["nodes"].toArray();
         if(!eyeNodes.isEmpty()){
             const auto bodyMeshes=m["eyeBodyMeshes"].toObject();

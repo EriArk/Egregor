@@ -11,6 +11,7 @@
 #include <QStandardPaths>
 #include <QCryptographicHash>
 #include <QMatrix4x4>
+#include <QVector2D>
 #include <QQuaternion>
 #include <QColor>
 #include <QSet>
@@ -124,6 +125,36 @@ struct AvatarScene::Data {
         }
         face["eyes_closed"]=lid;
     }
+    // Same signed channels, head sample and spring as the Godot presenter.
+    bool freeHair=false, sampledHair=false;
+    QVector3D hairPoint;
+    QVector2D hairOffset,hairSpeed;
+    bool hairMoving() const{return !hairOffset.isNull()||!hairSpeed.isNull();}
+    void sampleHair(const QMatrix4x4& head, double dt){
+        const auto point=head.map(QVector3D(0,.08f,-.17f));
+        const auto shift=point-hairPoint;
+        hairPoint=point;
+        if(!sampledHair||dt<=0||dt>.15||shift.lengthSquared()>.64f){
+            hairOffset={};hairSpeed={};
+        }else{
+            const auto v=head.inverted().mapVector(shift)/float(dt);
+            QVector2D goal(-v.x()*.95f,-v.z()*.36f+v.y()*.27f);
+            if(goal.lengthSquared()>1)goal.normalize();
+            const int count=int(std::ceil(dt*120));
+            const float h=float(dt/count);
+            for(int i=0;i<count;++i){
+                hairSpeed+=((goal-hairOffset)*152.f-hairSpeed*15.f)*h;
+                hairOffset+=hairSpeed*h;
+            }
+            if(goal.lengthSquared()<.00001f&&hairOffset.lengthSquared()<.00001f&&hairSpeed.lengthSquared()<.001f){
+                hairOffset={};hairSpeed={};
+            }
+        }
+        sampledHair=true;
+        const auto value=hairOffset.lengthSquared()>1?hairOffset.normalized():hairOffset;
+        face["HairSide"]=value.x();
+        face["HairBack"]=value.y();
+    }
     QPointF gaze,headTurn;
     QMap<QString,QVector3D> pose;int vertices=0;
     QVariantList materials;
@@ -147,7 +178,7 @@ int AvatarScene::vertexCount() const{return d_?d_->vertices:0;}
 bool AvatarScene::supportsExpression(const QString& name) const{return d_&&d_->expressions.contains(name);}
 bool AvatarScene::supportsClip(const QString& name) const{return d_&&d_->clips.contains(name);}
 void AvatarScene::setRunning(bool value){if(running_==value)return;running_=value;clock_.restart();if(value&&ready())timer_.start();else timer_.stop();
-    if(!value&&d_&&d_->blink>0){d_->blink=0;d_->nextBlink=3.;dirty_=true;frame();}
+    if(!value&&d_&&(d_->blink>0||d_->hairMoving())){d_->blink=0;d_->nextBlink=3.;dirty_=true;frame();}
     emit changed();}
 void AvatarScene::setExpression(const QString& value){if(expression_==value||(d_&&!supportsExpression(value)))return;expression_=value;dirty_=true;emit changed();if(!running_)frame();}
 void AvatarScene::setClip(const QString& value){
@@ -156,6 +187,15 @@ void AvatarScene::setClip(const QString& value){
     clip_=value;clipSeconds_=0;dirty_=true;emit changed();if(!running_)frame();
 }
 void AvatarScene::setClipPosition(qreal value){if(!std::isfinite(value)||clipPosition_==value)return;clipPosition_=std::clamp(value,-1.,1.);dirty_=true;emit changed();if(!running_)frame();}
+void AvatarScene::setDisplayYaw(qreal yaw){
+    if(!std::isfinite(yaw)||yaw==displayYaw_)return;
+    displayYaw_=yaw;
+    if(d_&&d_->freeHair){
+        dirty_=true;
+        if(!timer_.isActive()){clock_.restart();timer_.start();}
+    }
+    emit changed();
+}
 void AvatarScene::setAttention(QPointF target){
     if(!std::isfinite(target.x())||!std::isfinite(target.y()))return;
     target/=std::max(1.,std::hypot(target.x(),target.y()));
@@ -237,6 +277,7 @@ void AvatarScene::setSource(const QUrl& value){
                 if(p.skin>=0)for(int i=0;i<count;++i)for(int j=0;j<4;++j){const int bone=int(p.joints[i*4+j]);
                     require(bone>=0&&bone<data->skins[p.skin].nodes.size());p.base[i].joints[j]=bone;p.base[i].weights[j]=p.weights[i*4+j];}
                 for(const auto& name:mesh["extras"].toObject()["targetNames"].toArray())p.names.append(name.toString());
+                if(p.names.contains("HairSide")&&p.names.contains("HairBack"))data->freeHair=true;
                 for(const auto& tv:primitive["targets"].toArray()){const auto target=tv.toObject();const auto dp=target.contains("POSITION")?g.accessor(target["POSITION"].toInt()):QVector<float>();const auto dn=target.contains("NORMAL")?g.accessor(target["NORMAL"].toInt()):QVector<float>();require((dp.isEmpty()||dp.size()==count*3)&&(dn.isEmpty()||dn.size()==count*3));QVector<Delta> deltas;
                     for(int i=0;i<count;++i){const auto a=dp.isEmpty()?QVector3D():vec(dp,i*3),b=dn.isEmpty()?QVector3D():vec(dn,i*3);if(!a.isNull()||!b.isNull())deltas.append({i,a,b});}p.morphs.append(std::move(deltas));}
                 QVector<quint32> indices;if(primitive.contains("indices")){for(float f:g.accessor(primitive["indices"].toInt())){require(f>=0&&f<count);indices.append(quint32(f));}}else for(int i=0;i<count;++i)indices.append(i);require(indices.size()%3==0);
@@ -275,8 +316,8 @@ void AvatarScene::setSource(const QUrl& value){
 }
 void AvatarScene::frame(){
     if(!d_)return;
-    const double dt=std::clamp(clock_.restart()/1000.,0.,.1);if(running_)clipSeconds_+=dt;
-    bool updateNeeded=dirty_||(!clip_.isEmpty()&&clipPosition_<0)||!d_->transition.isEmpty();dirty_=false;
+    const double elapsed=clock_.restart()/1000.;const double dt=std::clamp(elapsed,0.,.1);if(running_)clipSeconds_+=dt;
+    bool updateNeeded=dirty_||d_->hairMoving()||(!clip_.isEmpty()&&clipPosition_<0)||!d_->transition.isEmpty();dirty_=false;
     const float smoothing=running_?float(1-std::exp(-dt/0.12)):1.f;
     auto expression=d_->expressions[expression_].toObject();
     for(auto i=face_.begin();i!=face_.end();++i)if(d_->controls.contains(i.key()))expression[i.key()]=std::clamp(i.value().toDouble(),0.,1.);
@@ -293,6 +334,7 @@ void AvatarScene::frame(){
     };
     follow(d_->gaze,.075);
     follow(d_->headTurn,.21);
+    const bool samplingMotion=running_||timer_.isActive();
     if(!running_){
         if(d_->gaze==attention_&&d_->headTurn==attention_)timer_.stop();
         else if(!timer_.isActive())timer_.start();
@@ -336,6 +378,15 @@ void AvatarScene::frame(){
     QVector<QMatrix4x4> world(nodes.size());QVector<int> state(nodes.size(),0);
     std::function<void(int)> update=[&](int i){if(state[i]==2)return;require(state[i]!=1);state[i]=1;const auto& n=nodes[i];QMatrix4x4 local=n.matrix;if(!n.matrixSet){local.setToIdentity();local.translate(n.p);local.rotate(n.r);local.scale(n.s);}if(n.parent>=0){update(n.parent);world[i]=world[n.parent]*local;}else world[i]=local;state[i]=2;};
     for(int i=0;i<nodes.size();++i)update(i);
+    if(d_->freeHair){
+        for(int i=0;i<nodes.size();++i)if(nodes[i].name=="head"){
+            QMatrix4x4 display;
+            display.rotate(float(displayYaw_),0,1,0);
+            d_->sampleHair(display*world[i], samplingMotion?elapsed:0.);
+            if(!running_&&d_->hairMoving()&&!timer_.isActive())timer_.start();
+            break;
+        }
+    }
     nodePoseUpdates_.clear();
     if(gpuSkinning_){
         const bool initial=d_->presented.size()!=nodes.size();

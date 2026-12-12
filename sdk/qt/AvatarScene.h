@@ -24,6 +24,7 @@ class AvatarScene : public QObject {
     Q_PROPERTY(QString expression READ expression WRITE setExpression NOTIFY changed)
     Q_PROPERTY(QString clip READ clip WRITE setClip NOTIFY changed)
     Q_PROPERTY(qreal clipPosition READ clipPosition WRITE setClipPosition NOTIFY changed)
+    Q_PROPERTY(qreal displayYaw READ displayYaw WRITE setDisplayYaw NOTIFY changed)
     Q_PROPERTY(QPointF attention READ attention WRITE setAttention NOTIFY changed)
     Q_PROPERTY(QVariantMap pose READ pose WRITE setPose NOTIFY changed)
     Q_PROPERTY(QVector3D rightHand READ rightHand NOTIFY frameChanged)
@@ -46,6 +47,7 @@ public:
     QString expression() const{return expression_;} void setExpression(const QString&);
     QString clip() const{return clip_;} void setClip(const QString&);
     qreal clipPosition() const{return clipPosition_;} void setClipPosition(qreal);
+    qreal displayYaw() const{return displayYaw_;} void setDisplayYaw(qreal);
     QPointF attention() const{return attention_;} void setAttention(QPointF);
     QVariantMap pose() const{return pose_;} void setPose(const QVariantMap&);
     QVector3D rightHand() const{return rightHand_;}
@@ -75,7 +77,7 @@ private:
     bool gpuSkinning_=false; // CPU reference remains available to native consumers/tests.
     int geometryUploads_=0;
     QString expression_="neutral",clip_,error_;
-    qreal clipPosition_=-1;
+    qreal clipPosition_=-1,displayYaw_=0;
     QPointF attention_;
     QVariantMap pose_;
     QVariantMap sockets_,face_;

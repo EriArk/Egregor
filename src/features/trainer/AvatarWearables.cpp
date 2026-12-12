@@ -176,6 +176,22 @@ bool applyAvatarWearables(QJsonObject& g,QByteArray& binary,const QJsonObject& m
             binary.replace(view["byteOffset"].toInt()+acc["byteOffset"].toInt(),replacement.size(),replacement);
             if(acc.contains("min")){acc["min"]=patch["min"];acc["max"]=patch["max"];}accessors[index]=acc;
         }g["accessors"]=accessors;
+        // A closed shell holds the entire hairstyle in its fitted pose.
+        if(fit=="racing-helmet" || fit=="rose-racing-helmet"){
+            auto meshes=g["meshes"].toArray();
+            const int hair=m["hairNodes"].toObject()[a["hair"].toString()].toInt(-1);
+            const int index=nodes.at(hair).toObject()["mesh"].toInt(-1);
+            if(index<0 || index>=meshes.size())return false;
+            auto mesh=meshes[index].toObject();
+            if(mesh["extras"].toObject()["targetNames"].toArray().contains("HairSide")){
+                auto primitives=mesh["primitives"].toArray();
+                for(int i=0;i<primitives.size();++i){
+                    auto p=primitives[i].toObject();p.remove("targets");primitives[i]=p;
+                }
+                mesh["primitives"]=primitives;mesh.remove("weights");mesh.remove("extras");
+                meshes[index]=mesh;g["meshes"]=meshes;
+            }
+        }
     }
     return true;
 }

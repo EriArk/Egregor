@@ -140,6 +140,7 @@ func control(event:InputEvent) -> void:
   refresh()
 
 func miss(reason:String) -> void:
+ walker.react("doubt")
  phase=Phase.MISSED;outcome=reason;line.hide();float_root.hide();specimen={};cue(330,0.2);refresh()
 
 func tick(dt:float) -> void:

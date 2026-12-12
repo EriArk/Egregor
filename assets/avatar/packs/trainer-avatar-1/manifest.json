@@ -1,1902 +1,2439 @@
 {
-  "schema": 1,
-  "pack": "trainer-avatar-1",
-  "revision": 19,
-  "template": "template.glb",
-  "bodyImage": 1,
-  "almondPatches": [
-    {
-      "file": "almond-position.bin",
-      "offset": 0,
-      "length": 702168
-    },
-    {
-      "file": "almond-normal.bin",
-      "offset": 702168,
-      "length": 702168
-    }
-  ],
-  "hairNodes": {
-    "swept": 58,
-    "ponytail": 59,
-    "crop": 60,
-    "bob": 61
-  },
-  "materialRoles": {
-    "12": "hairColor",
-    "1": "shirtColor",
-    "4": "hairColor",
-    "5": "hairColor",
-    "6": "hairColor",
-    "7": "hairColor"
-  },
-  "rig": "trainer-humanoid-54-v1",
-  "units": "metres",
-  "forward": "+Z",
-  "eyeHeight": 0.799,
-  "actions": {
-    "wave": "Wave",
-    "sit": "Sit",
-    "squat": "Squat",
-    "step": "Step",
-    "raise_arms": "Arms_Up"
-  },
-  "licenseStatus": "local-review-only",
-  "sourceSha256": {
-    "base-body\\trainer-body.glb": "ed818b016430665e7eaef50fdfd8188b894cf9607d6a4f1bc3ae9a7b4c55a333",
-    "2026-10-26\\anime-hair\\avatar-all-hair-options.glb": "2561aeb351feef8e8e0122cf4235351c36a0c184111720e8ef7c5de1a011f6f9",
-    "2026-10-26\\chibi-eyes\\avatar-prepared-face.glb": "f3f4af2d7c0c5ac181949a814c241d2fbdfe99880ff4742ae20c16af55f9fcda",
-    "2026-10-26\\chibi-eyes\\eyes-calm-base.glb": "0fd44342083fc8c75197633eedaf74b1ab8c6b9d801854b1bfe770f36bb14528",
-    "2026-10-26\\chibi-eyes\\eyes-calm-feminine.glb": "39b325b9b855c51b36c5bcc3b1c681e137b8ee5d3a13a9c3c14746cf4e57a28d",
-    "2026-10-26\\chibi-eyes\\eyes-determined-base.glb": "f07b9249792241152bd850b1b9a4d61732c2ed059facb90852e892946b3c2db7",
-    "2026-10-26\\chibi-eyes\\eyes-determined-feminine.glb": "a9f945c909b784b83d91da3fce46924a814f5fbef2df9d3fd0670e4444e55c52",
-    "2026-10-26\\chibi-eyes\\eyes-innocent-base.glb": "d97caba7eba06a8a2d596e978b1bfe28d7023d0798b420775b3809da4fdcb178",
-    "2026-10-26\\chibi-eyes\\eyes-innocent-feminine.glb": "77c9df5835037878e63f251483960a1df72ca9eaf520bf654fbb3d4887abc82f",
-    "2026-10-26\\chibi-eyes\\eyes-rogue-base.glb": "4fa390957fd84203008ffa1981d177c8b0a2167cc25098b1ee0d86112894c504",
-    "2026-10-26\\chibi-eyes\\eyes-rogue-feminine.glb": "23237a1d4c9d579d0d7788ce1acf8d8e8fd23df73c56807d299e3ee5c55f8f78",
-    "2026-10-26\\chibi-eyes\\eyes-sleepy-base.glb": "13e9a74f7533b3597c494b68d0bc4fe339ce0431a662c1cceb02837d5aeaae25",
-    "2026-10-26\\chibi-eyes\\eyes-sleepy-feminine.glb": "4b1bd43ab11a953051c391e06d47ddaeb23299a8f801acdc610ae7a57f668c1e",
-    "2026-10-26\\chibi-eyes\\eyes-sly-base.glb": "070b5aa55e68aaca4269a2fca7d993c3ec214a70867593e9df84de5710e41317",
-    "2026-10-26\\chibi-eyes\\eyes-sly-feminine.glb": "95eb58e728966485fbaf7a1197cff8f3571f020ef80282e4b4e39cb1062f2754"
-  },
-  "atlasVersion": 2,
-  "files": {
-    "template.glb": "7bfe06dddd734695e37d91f6741c7588d68c4f500c377b06ab2201950ede37f9",
-    "face-round.png": "ab8d363c7a0fafe920f38d6636f9e7163dc5b8f27e0990f9a2e9e6fc673abc5e",
-    "face-almond.png": "374ff3067e9a7b9622fb80bdcdb39f0b172ab1384b2186dac477f784ff6b0d99",
-    "mask-round.png": "c10d8575189afcf21654acddcb97d01b28658e295398bd10cca43c260a71cd00",
-    "mask-almond.png": "06cbd8cef7656bf906acf3707e2e989b49de580353292829514f89ca52a40ffa",
-    "almond-position.bin": "637954e887c522a9affe438ad5755b1e56d2b2da22ad6028de63f30c2974abe3",
-    "almond-normal.bin": "6e77f7fa693fafbc1b6161ed4b7f8beb1d6ab8285e81fabd5ae69fd39d2cf577",
-    "iris.png": "39046a7be4fca889957e4916bdc561f6c68794e188e980844183e184c9451557",
-    "mask-iris.png": "446f045d0980ebe6a99e05753b19867d9638e59b12156fff1c6e4013aee0abd4",
-    "wear-polo-short-sleeve.glb": "02db3ad562fa333a9627a621a3928cc2f81590f095ac65c924e9422ae1b0c3a1",
-    "wear-polo-sleeveless.glb": "6474ded109b41c56cf2c5d995f1e35c78f4be384e2f74451f0bb1ec19809ba0f",
-    "wear-golf-shorts.glb": "b1c10bd94f1df5e98535048f294dbeed4a20ceb7771360ef8ca5bf2d77a36b85",
-    "wear-pleated-skirt.glb": "c2004134ce7d5a095e2e9fd02707f1096efee53aeed8706138c53680677ccb66",
-    "wear-ankle-socks.glb": "c946e0abcd9ed193b4b9747a5c819ba8143fa4da12c538d8b7e6184e7e29be53",
-    "wear-crew-socks.glb": "1dc4cd2173e220f4361fd845bd40591ec7133eeb72b4d06356ce8c7f21e1f6f4",
-    "wear-golf-shoes-classic.glb": "3e03ef7dd0b68d3724a6a35aaa12fb85498ded03ef26323577f7c6056d0ffe74",
-    "wear-golf-shoes-sport.glb": "75ec719a20a223bbc0cb71c19fd4e4df1c7fe15006135d3d1d99fa09d73bf655",
-    "wear-golf-cap.glb": "6da7b0337eee6632735c9683ee36f823b85d76ff0f71070221d306afed804fc7",
-    "wear-golf-visor.glb": "e34f77338039d5f5a704f307935228098d4be33d91cc44f69641f9f030bb37e5",
-    "fit-golf-cap-swept-0-position.bin": "f81937330e254edbf894546c7a5f876bd2e2558c33dcebe9fab2897c50b2098e",
-    "fit-golf-cap-swept-0-normal.bin": "6d21b5e8a543bef326cf13af6f860ed7728a53754c53435f151d7260248df60a",
-    "fit-golf-cap-ponytail-0-position.bin": "a4ac00dbc7349f44ea59006d6052f1dbd139c17ec802d656be0fca386c02ca47",
-    "fit-golf-cap-ponytail-0-normal.bin": "1dbeff379aba01cc463d850b53f03744e30d620a719a6fecca1880e972ed7e16",
-    "fit-golf-cap-crop-0-position.bin": "8a22da222e33dc6cbac9f9c5bc64de1049fdd1f7d0acc5b356802277c296b010",
-    "fit-golf-cap-crop-0-normal.bin": "b331a1ca14e51002585e6f7c5b3377306ad7fc5b205676ee44b4437ad0ebdf35",
-    "fit-golf-cap-bob-0-position.bin": "f36d0aacf919239fa27db3153b11ca6c8ca6fcff7a7a8c4a3d863d98561ceaaa",
-    "fit-golf-cap-bob-0-normal.bin": "0731f76bb3ae6a2ff6d3b192dacbae7c5d209eed3eb37af0d72e53b2078b2709",
-    "fit-golf-cap-bob-1-position.bin": "c8ca4fec716c49751488b0bcf9b56dd977f7a359f9a39dfae8a15d8f094cfea3",
-    "fit-golf-cap-bob-1-normal.bin": "fdf0faabf33931edbe33e65e6ebc3d7d94a444bb0ca7bc5b5d88b721d454506c",
-    "fit-golf-visor-swept-0-position.bin": "95f5ad0910ce3758f486d98125ab762a9685a03f30bcc304382215d061ea4d04",
-    "fit-golf-visor-swept-0-normal.bin": "65c3e78ce3275d970f04da3a6f7e8a85853847b53b95518845db5a538b411a70",
-    "fit-golf-visor-ponytail-0-position.bin": "29d064e3ef84d522d40cb0216dafe4237addf9fb8e7d93c9a8a3de92b1100b88",
-    "fit-golf-visor-ponytail-0-normal.bin": "62e0752e225dbbc5bbb3aff07877c8b34b8cb6b84e9b9f2264bb661b2161e064",
-    "fit-golf-visor-crop-0-position.bin": "06caabe920d33308d6327d7f72259568df462f8fc5d7b46a452b16c4dc364076",
-    "fit-golf-visor-crop-0-normal.bin": "f098a5ac8269baaa8a279cec940e25577c12a6cb9d7e24319d703057267584e2",
-    "fit-golf-visor-bob-0-position.bin": "a262770a3efc036a19299392fc9bb80938db7124a2f4dc7513e564a966f4e81d",
-    "fit-golf-visor-bob-0-normal.bin": "0c37c169407b697a6a7aea71652c71de8302dd1943d70c5a2a940ad0453cabe9",
-    "fit-golf-visor-bob-1-position.bin": "3281006068055cd74b2ce43d687888bf18bf5b0cad5449caf7a730bbce76e0da",
-    "fit-golf-visor-bob-1-normal.bin": "784c3c5b80ea6f8a958aae5af84e64d64ec43b179bcb90580783f641235f1424",
-    "wear-sundress.glb": "fff6a688706fb146ab376398cc8fcd5ec34d3f62aaea860fea7f086c3e67d7c9",
-    "wear-everyday-tee.glb": "f9307742ce342e0aa1aa41f9d0b9be1efffc937f6cf8b1539e86337860254093",
-    "wear-denim-breeches.glb": "666eb3fae46261881b0fd342bd3208f728843098f11f94d5936fcebb7f175e0c",
-    "wear-canvas-shoes.glb": "adac5875e0c487cdd3bbecc5d0188d3095ef8e425c887c75d9ee5fcbc76cd99f",
-    "wear-racing-suit.glb": "2ec48f0bf68103e7ad4dfd3b965c4b9011f47da2943a3f5fddb40e0f22eca954",
-    "wear-racing-helmet.glb": "31e11a7d573fd0710edff838acbd87f51a2a225640a6604eb440a6c694c57d65",
-    "wear-racing-boots.glb": "92b985fb6ca52f1f591709d5e1d7d8e99a00ad4e04b8436dca0d6b0890b958ca",
-    "wear-racing-gloves.glb": "160941761382352a2610b06bd79f19c030185293d8d1940be2550fb8891c734a",
-    "wear-rose-racing-suit.glb": "1fa95055c3e6c11cb0f22e14724cf9d138ef25aec6d33c42c0c8a11294911d7c",
-    "wear-rose-racing-helmet.glb": "eb0204381e896587e1c7e30ac8f53be7772fa3857372a9004b1f65c611ba2171",
-    "wear-rose-racing-boots.glb": "873b22842898ae46871a3c5f3f8c3dcc2d8cf903dc2ec86c76d9b60b1e65eaf7",
-    "wear-rose-racing-gloves.glb": "81ce00e0575d924c6c8dc9293607529f108ca1c0fcfeb6369bf2691235e560f6",
-    "fit-racing-helmet-swept-0-position.bin": "cf7171f05135b39220e2171a028302a9e0aaf4ddb268e4e9d7408a363edb93c8",
-    "fit-racing-helmet-swept-0-normal.bin": "5719e7f34357c61d9a9a9b7b904ffdb5f2e4477efcfb5cda09f6dc979450f1c2",
-    "fit-racing-helmet-ponytail-0-position.bin": "6216783658d261abae008ead79257225eac902e9a6b6965369634e9464cca2cb",
-    "fit-racing-helmet-ponytail-0-normal.bin": "932f8eafb40f7f747d082bacd09fdbc7e359dd3e1c7d98db2799a61ebb7fb1d1",
-    "fit-racing-helmet-crop-0-position.bin": "ad22ded2d4dfd988728585cb9c0ad9975ca8a6de21e34afaff632d5d39aa433a",
-    "fit-racing-helmet-crop-0-normal.bin": "6afe5592cf4a93739cc30bfe446788541add8becfa6f4792cd6c3a2c8d9eef3c",
-    "fit-racing-helmet-bob-0-position.bin": "483fdc052ffbeb7d61e7c77a73fc03ffc69518f56ca2d402b13cec3a4693361c",
-    "fit-racing-helmet-bob-0-normal.bin": "ad4696a7de4315877bb24d0b078b7d7bf5f4049d16ed9b041e7277cd97aeaecd",
-    "fit-racing-helmet-bob-1-position.bin": "c8bd04a94c00327ac869e2d4a3d46a1a05aaaaba4233a7c14c80ab41305cdafb",
-    "fit-racing-helmet-bob-1-normal.bin": "770e189d41ceb46f2933e5e81305a39c48ac1a7b8980f66b02a2b5050d1108cf",
-    "wear-denim-breeches-womens.glb": "4704bee70431ab081b77071c58d61015fbe7708540991027a935a70c4fe6400f",
-    "wear-traveller.top.glb": "c579ff46ee3a0b43bf123c9b018ba4d58c064de611ec2dbed41ddcfb4d8a1322",
-    "wear-traveller.bottom.glb": "04b3c1535647a5f6d55d9d55d9794917802e89d8d7d7aec37d876e7d7133f57d",
-    "wear-traveller.boots.glb": "fd1c2536c7165d170eebda9c0eb6fff592b131df8dde688de0f02f2c6d84079e",
-    "wear-traveller.hat.glb": "490e80bd252e54866e748a8019d95f6867ce036b71902ef3b9baf77d5d79e0f6",
-    "wear-mage.top.glb": "dce244b5127f16b969365e1e7d067c5e7a38cf3d16c131727a18a064632a6970",
-    "wear-mage.bottom.glb": "f7ca37ab4caa5580171d6e0e3bd39ca39bf30e98572740aaae4234df1bc92be6",
-    "wear-mage.boots.glb": "26224feaecc7bbae7ab528c54723f984ba18a6a5b179afee71ffa3d06eadbaaa",
-    "wear-mage.hat.glb": "07de1e85ee51669cc7642e26adcde70d5e3327decebc46227bfbf8e5980d4c65",
-    "wear-merchant.top.glb": "a4040fc7e8f72ff26d5b02852644d8671f8892b29b2e7f256536851250386b2f",
-    "wear-merchant.bottom.glb": "4960000fc6c66dd79d71e9ed89c29e8e4de23f7394f3109ae3db23382ead241c",
-    "wear-merchant.boots.glb": "0970cb9b07165cce06e1de7ab37869457a6f5d2228c3430dc56788bde67711ae",
-    "wear-merchant.hat.glb": "1b4462f1c734f7fa7846a736eaf106dad830f11408c2e4a7e69249ab88b12e73",
-    "wear-racing-jacket.glb": "333aea82bb394cb3b9677565b737008f3d7f1dff6febe7e6a481abaa7e741c53",
-    "wear-racing-trousers.glb": "a2084afb73ea826327f108054316ff47727d963c0f56ff4fc8e21b8f39ce91c1",
-    "wear-rose-racing-jacket.glb": "9ff4a1859abcc1ec65f02df9f2b2521435092655a0a6d367960eeab992e1a434",
-    "wear-rose-racing-trousers.glb": "25064475eed56311a5ca32cf5a6cf3ffa92b1e89ef2932fbe302de0aae8888ed",
-    "wear-sundress-top.glb": "f738a0e01ffc4e0ecd9c2c733001cebf779779d6d03472153a35e46e9a7936f7",
-    "wear-sundress-skirt.glb": "747d7c275abcbfad17943462a226bb47864e8c39ebcd3b854c909393b95379bd",
-    "wear-reef-top.glb": "edf195513454574b5053421b69dbc5b6bddf12f4948248830c7ba7a3deaca672",
-    "wear-reef-shorts.glb": "32253abd855fba9e0f1727ad4c0cb44ad090e916b60c58777be72a0340c87786",
-    "wear-reef-suit.glb": "9a3bd269e36b33f70b8fbeea10ee8a49ea33d8234aa317d217a5db8f4796e072",
-    "wear-sunset-shorts.glb": "99fb9a7dbd9b0b019975fad97d85c325a7a960036ccfdc96eb4e9e000b4f0549",
-    "wear-aloha-shorts.glb": "12990d3563cc2de917e4b40f258ff9260e9d28374c881d06616dcc2659b47d4d",
-    "wear-captain.top.glb": "4ee951bf0d8277975cd891829f253a873654f027a0c4dd049e2019c43d6e13b8",
-    "wear-captain.bottom.glb": "875ea8afb5dad67de6c17a0060a1d87ab7b1c9acb9fac86d59079c852d870526",
-    "wear-captain.boots.glb": "fcda48ea34da7169d1cd8600e143bbffa8118385d5a240a1b1d752c0ec88d146",
-    "wear-captain.hat.glb": "360d907b2c21169528fbf6188147609756a3391ba4ec2e3270a4d9eaf08441f2",
-    "wear-botanist.top.glb": "1a6426c1d4bb23484c399b0522a30e7f821726f8e0a474c56a804cc75c8aa451",
-    "wear-botanist.bottom.glb": "2299f00051970dfd323a2afa2ec79b5f32cdf376bc3b82dcaf3d9219a4e6f053",
-    "wear-botanist.boots.glb": "de7a92bb520dbfd780f542835f803d16c09c230c27884fec71fb84cb11addb43",
-    "wear-botanist.hat.glb": "d5a4108b84e3bf006e8db621fa9968134480bef8feb43f4f42b1f2916b6c3302",
-    "wear-polar.top.glb": "b761077e2962cc7b337742d1b9ee1a6370eb086862da3782c4d9786cbe54ee76",
-    "wear-polar.bottom.glb": "39d32d7311ae8f2c375851ce74470650081433fea6c30c3bd909b888daa958da",
-    "wear-polar.boots.glb": "bb5f5360e5c0a31fe2bce766ca8189a6fc99752ae430211124debc52599a9049",
-    "wear-polar.hat.glb": "ae5042e1bc9ec6f0da4520b8365bbc7cfeaff181a5d3435a1cf6dfbff9220e2b",
-    "fit-workshop-swept-0-position.bin": "172da0a68a60ef70aced52eaa283883c6ea083c728cbedb234014f4f5c3e8ecd",
-    "fit-workshop-swept-0-normal.bin": "e83f8a3a1c41f2203f496797651974ff0fd6caab1627c485dd4f416879b2692b",
-    "fit-workshop-ponytail-0-position.bin": "76887eb5d1fd4384412b47e1e323e39085e1f3979ed40fb1a3194868ce52d200",
-    "fit-workshop-ponytail-0-normal.bin": "04973031b0d8167dbdd63255838dbeeaf7fb455a8ac99ad74fde91434e0810a4",
-    "fit-workshop-crop-0-position.bin": "170538fce7a7304e26db9a80fd01b3c4e6d79d7f0015c722386c443429848bca",
-    "fit-workshop-crop-0-normal.bin": "f153c54eb416808502d2996c2c84add27a28187a78516b3fd18b1f0e6ec43db6",
-    "fit-workshop-bob-0-position.bin": "19c7d0489ad2fe7a382556a31728b5a78e9f0a6fc865e808b1076b414d3a4a8c",
-    "fit-workshop-bob-0-normal.bin": "b12a96336364cb32b172c968e537f83a1972f44c63a887e6e9553aa7b769f15d",
-    "fit-workshop-bob-1-position.bin": "e10c0bc92907909e7b6c2e5f26d127072c539532b0cc48b1c43bc01cfaf72648",
-    "fit-workshop-bob-1-normal.bin": "a2a320959a5c13732f14b578718406884735c66ce7187d136f499c66857ac3a1"
-  },
-  "clothing": {
-    "deformation": "torso-skin",
-    "simulation": false,
-    "fit": 3
-  },
-  "eyeNodes": {
-    "rogue-base": [
-      62,
-      63,
-      64,
-      65,
-      119
-    ],
-    "rogue-feminine": [
-      66,
-      67,
-      68,
-      69,
-      120
-    ],
-    "innocent-base": [
-      70,
-      71,
-      72,
-      73,
-      121
-    ],
-    "innocent-feminine": [
-      74,
-      75,
-      76,
-      77,
-      122
-    ],
-    "sly-base": [
-      78,
-      79,
-      80,
-      81,
-      123
-    ],
-    "sly-feminine": [
-      82,
-      83,
-      84,
-      85,
-      124
-    ],
-    "calm-base": [
-      86,
-      87,
-      88,
-      89,
-      125
-    ],
-    "calm-feminine": [
-      90,
-      91,
-      92,
-      93,
-      126
-    ],
-    "sleepy-base": [
-      94,
-      95,
-      96,
-      97,
-      127
-    ],
-    "sleepy-feminine": [
-      98,
-      99,
-      100,
-      101,
-      128
-    ],
-    "determined-base": [
-      102,
-      103,
-      104,
-      105,
-      129
-    ],
-    "determined-feminine": [
-      106,
-      107,
-      108,
-      109,
-      130
-    ],
-    "round": [
-      111,
-      112,
-      113,
-      114,
-      131
-    ],
-    "almond": [
-      115,
-      116,
-      117,
-      118,
-      132
-    ]
-  },
-  "bodyNode": 54,
-  "legacyBodyMesh": 0,
-  "preparedBodyMesh": 7,
-  "vertexPalette": [
-    {
-      "accessor": 436,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 440,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 847,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 875,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 1322,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 1350,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 1509,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 1537,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 1696,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 1724,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 1883,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 1911,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 2070,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 2098,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 2257,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 2285,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 2444,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 2472,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 2631,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 2659,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 2818,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 2846,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 3005,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 3033,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 3192,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 3220,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 3379,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 3407,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 3566,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    },
-    {
-      "accessor": 3594,
-      "role": "skinColor",
-      "base": [
-        0.87137,
-        0.55201,
-        0.37626
-      ]
-    }
-  ],
-  "extraPaletteImages": [
-    {
-      "image": 2,
-      "file": "iris.png",
-      "mask": "mask-iris.png"
-    }
-  ],
-  "eyeBodyMeshes": {
-    "round": 7,
-    "almond": 7
-  },
-  "facialRig": {
-    "schema": 1,
-    "metadata": "extras.trainerFace",
-    "speech": false
-  },
-  "wearables": {
-    "polo-short-sleeve": {
-      "slot": "top",
-      "file": "wear-polo-short-sleeve.glb",
-      "sha256": "02db3ad562fa333a9627a621a3928cc2f81590f095ac65c924e9422ae1b0c3a1",
-      "tintMaterial": "ivory",
-      "tintRole": "shirtColor",
-      "defaultColor": "#f4f0df"
-    },
-    "polo-sleeveless": {
-      "slot": "top",
-      "file": "wear-polo-sleeveless.glb",
-      "sha256": "6474ded109b41c56cf2c5d995f1e35c78f4be384e2f74451f0bb1ec19809ba0f",
-      "tintMaterial": "forest",
-      "tintRole": "shirtColor",
-      "defaultColor": "#234f43"
-    },
-    "golf-shorts": {
-      "slot": "bottom",
-      "file": "wear-golf-shorts.glb",
-      "sha256": "b1c10bd94f1df5e98535048f294dbeed4a20ceb7771360ef8ca5bf2d77a36b85",
-      "tintMaterial": "forest",
-      "tintRole": "shortsColor",
-      "defaultColor": "#234f43"
-    },
-    "pleated-skirt": {
-      "slot": "bottom",
-      "file": "wear-pleated-skirt.glb",
-      "sha256": "c2004134ce7d5a095e2e9fd02707f1096efee53aeed8706138c53680677ccb66",
-      "tintMaterial": "ivory",
-      "tintRole": "shortsColor",
-      "defaultColor": "#f4f0df"
-    },
-    "ankle-socks": {
-      "slot": "socks",
-      "file": "wear-ankle-socks.glb",
-      "sha256": "c946e0abcd9ed193b4b9747a5c819ba8143fa4da12c538d8b7e6184e7e29be53"
-    },
-    "crew-socks": {
-      "slot": "socks",
-      "file": "wear-crew-socks.glb",
-      "sha256": "1dc4cd2173e220f4361fd845bd40591ec7133eeb72b4d06356ce8c7f21e1f6f4"
-    },
-    "golf-shoes-classic": {
-      "slot": "shoes",
-      "file": "wear-golf-shoes-classic.glb",
-      "sha256": "3e03ef7dd0b68d3724a6a35aaa12fb85498ded03ef26323577f7c6056d0ffe74"
-    },
-    "golf-shoes-sport": {
-      "slot": "shoes",
-      "file": "wear-golf-shoes-sport.glb",
-      "sha256": "75ec719a20a223bbc0cb71c19fd4e4df1c7fe15006135d3d1d99fa09d73bf655"
-    },
-    "golf-cap": {
-      "slot": "headwear",
-      "file": "wear-golf-cap.glb",
-      "sha256": "6da7b0337eee6632735c9683ee36f823b85d76ff0f71070221d306afed804fc7"
-    },
-    "golf-visor": {
-      "slot": "headwear",
-      "file": "wear-golf-visor.glb",
-      "sha256": "e34f77338039d5f5a704f307935228098d4be33d91cc44f69641f9f030bb37e5"
-    },
-    "sundress": {
-      "slot": "top",
-      "file": "wear-sundress.glb",
-      "sha256": "fff6a688706fb146ab376398cc8fcd5ec34d3f62aaea860fea7f086c3e67d7c9",
-      "tintMaterial": "dress",
-      "tintRole": "shirtColor",
-      "defaultColor": "#eab2a1",
-      "covers": [
-        "bottom"
-      ]
-    },
-    "everyday-tee": {
-      "slot": "top",
-      "file": "wear-everyday-tee.glb",
-      "sha256": "f9307742ce342e0aa1aa41f9d0b9be1efffc937f6cf8b1539e86337860254093",
-      "tintMaterial": "ivory",
-      "tintRole": "shirtColor",
-      "defaultColor": "#f4f0df"
-    },
-    "denim-breeches": {
-      "slot": "bottom",
-      "file": "wear-denim-breeches.glb",
-      "sha256": "666eb3fae46261881b0fd342bd3208f728843098f11f94d5936fcebb7f175e0c",
-      "tintMaterial": "denim",
-      "tintRole": "shortsColor",
-      "defaultColor": "#527899"
-    },
-    "canvas-shoes": {
-      "slot": "shoes",
-      "file": "wear-canvas-shoes.glb",
-      "sha256": "adac5875e0c487cdd3bbecc5d0188d3095ef8e425c887c75d9ee5fcbc76cd99f",
-      "tintMaterial": "ivory",
-      "tintRole": "shoesColor",
-      "defaultColor": "#f4f0df"
-    },
-    "racing-suit": {
-      "slot": "top",
-      "file": "wear-racing-suit.glb",
-      "sha256": "2ec48f0bf68103e7ad4dfd3b965c4b9011f47da2943a3f5fddb40e0f22eca954",
-      "tintMaterial": "race",
-      "tintRole": "shirtColor",
-      "defaultColor": "#3d6d7e",
-      "covers": [
-        "bottom"
-      ],
-      "companions": [
-        "racing-gloves"
-      ]
-    },
-    "racing-helmet": {
-      "slot": "headwear",
-      "file": "wear-racing-helmet.glb",
-      "sha256": "31e11a7d573fd0710edff838acbd87f51a2a225640a6604eb440a6c694c57d65",
-      "tintMaterial": "race",
-      "tintRole": "headwearColor",
-      "defaultColor": "#3d6d7e"
-    },
-    "racing-boots": {
-      "slot": "shoes",
-      "file": "wear-racing-boots.glb",
-      "sha256": "92b985fb6ca52f1f591709d5e1d7d8e99a00ad4e04b8436dca0d6b0890b958ca",
-      "tintMaterial": "race",
-      "tintRole": "shoesColor",
-      "defaultColor": "#3d6d7e"
-    },
-    "racing-gloves": {
-      "slot": "gloves",
-      "file": "wear-racing-gloves.glb",
-      "sha256": "160941761382352a2610b06bd79f19c030185293d8d1940be2550fb8891c734a",
-      "defaultColor": "#293c4c"
-    },
-    "rose-racing-suit": {
-      "slot": "top",
-      "file": "wear-rose-racing-suit.glb",
-      "sha256": "1fa95055c3e6c11cb0f22e14724cf9d138ef25aec6d33c42c0c8a11294911d7c",
-      "tintMaterial": "rose",
-      "tintRole": "shirtColor",
-      "defaultColor": "#d891ab",
-      "covers": [
-        "bottom"
-      ],
-      "companions": [
-        "rose-racing-gloves"
-      ]
-    },
-    "rose-racing-helmet": {
-      "slot": "headwear",
-      "file": "wear-rose-racing-helmet.glb",
-      "sha256": "eb0204381e896587e1c7e30ac8f53be7772fa3857372a9004b1f65c611ba2171",
-      "tintMaterial": "ivory",
-      "tintRole": "headwearColor",
-      "defaultColor": "#f4f0df"
-    },
-    "rose-racing-boots": {
-      "slot": "shoes",
-      "file": "wear-rose-racing-boots.glb",
-      "sha256": "873b22842898ae46871a3c5f3f8c3dcc2d8cf903dc2ec86c76d9b60b1e65eaf7",
-      "tintMaterial": "rose",
-      "tintRole": "shoesColor",
-      "defaultColor": "#d891ab"
-    },
-    "rose-racing-gloves": {
-      "slot": "gloves",
-      "file": "wear-rose-racing-gloves.glb",
-      "sha256": "81ce00e0575d924c6c8dc9293607529f108ca1c0fcfeb6369bf2691235e560f6",
-      "defaultColor": "#70546f"
-    },
-    "denim-breeches-womens": {
-      "slot": "bottom",
-      "file": "wear-denim-breeches-womens.glb",
-      "sha256": "4704bee70431ab081b77071c58d61015fbe7708540991027a935a70c4fe6400f",
-      "tintMaterial": "denim",
-      "tintRole": "shortsColor",
-      "defaultColor": "#527899"
-    },
-    "traveller.top": {
-      "slot": "top",
-      "file": "wear-traveller.top.glb",
-      "sha256": "c579ff46ee3a0b43bf123c9b018ba4d58c064de611ec2dbed41ddcfb4d8a1322",
-      "workshop": true
-    },
-    "traveller.bottom": {
-      "slot": "bottom",
-      "file": "wear-traveller.bottom.glb",
-      "sha256": "04b3c1535647a5f6d55d9d55d9794917802e89d8d7d7aec37d876e7d7133f57d",
-      "workshop": true
-    },
-    "traveller.boots": {
-      "slot": "shoes",
-      "file": "wear-traveller.boots.glb",
-      "sha256": "fd1c2536c7165d170eebda9c0eb6fff592b131df8dde688de0f02f2c6d84079e",
-      "workshop": true
-    },
-    "traveller.hat": {
-      "slot": "headwear",
-      "file": "wear-traveller.hat.glb",
-      "sha256": "490e80bd252e54866e748a8019d95f6867ce036b71902ef3b9baf77d5d79e0f6",
-      "workshop": true
-    },
-    "mage.top": {
-      "slot": "top",
-      "file": "wear-mage.top.glb",
-      "sha256": "dce244b5127f16b969365e1e7d067c5e7a38cf3d16c131727a18a064632a6970",
-      "workshop": true
-    },
-    "mage.bottom": {
-      "slot": "bottom",
-      "file": "wear-mage.bottom.glb",
-      "sha256": "f7ca37ab4caa5580171d6e0e3bd39ca39bf30e98572740aaae4234df1bc92be6",
-      "workshop": true
-    },
-    "mage.boots": {
-      "slot": "shoes",
-      "file": "wear-mage.boots.glb",
-      "sha256": "26224feaecc7bbae7ab528c54723f984ba18a6a5b179afee71ffa3d06eadbaaa",
-      "workshop": true
-    },
-    "mage.hat": {
-      "slot": "headwear",
-      "file": "wear-mage.hat.glb",
-      "sha256": "07de1e85ee51669cc7642e26adcde70d5e3327decebc46227bfbf8e5980d4c65",
-      "workshop": true
-    },
-    "merchant.top": {
-      "slot": "top",
-      "file": "wear-merchant.top.glb",
-      "sha256": "a4040fc7e8f72ff26d5b02852644d8671f8892b29b2e7f256536851250386b2f",
-      "workshop": true
-    },
-    "merchant.bottom": {
-      "slot": "bottom",
-      "file": "wear-merchant.bottom.glb",
-      "sha256": "4960000fc6c66dd79d71e9ed89c29e8e4de23f7394f3109ae3db23382ead241c",
-      "workshop": true
-    },
-    "merchant.boots": {
-      "slot": "shoes",
-      "file": "wear-merchant.boots.glb",
-      "sha256": "0970cb9b07165cce06e1de7ab37869457a6f5d2228c3430dc56788bde67711ae",
-      "workshop": true
-    },
-    "merchant.hat": {
-      "slot": "headwear",
-      "file": "wear-merchant.hat.glb",
-      "sha256": "1b4462f1c734f7fa7846a736eaf106dad830f11408c2e4a7e69249ab88b12e73",
-      "workshop": true
-    },
-    "racing-jacket": {
-      "slot": "top",
-      "file": "wear-racing-jacket.glb",
-      "tintMaterial": "race",
-      "tintRole": "shirtColor",
-      "defaultColor": "#42788c",
-      "sha256": "333aea82bb394cb3b9677565b737008f3d7f1dff6febe7e6a481abaa7e741c53"
-    },
-    "racing-trousers": {
-      "slot": "bottom",
-      "file": "wear-racing-trousers.glb",
-      "tintMaterial": "race",
-      "tintRole": "shortsColor",
-      "defaultColor": "#42788c",
-      "sha256": "a2084afb73ea826327f108054316ff47727d963c0f56ff4fc8e21b8f39ce91c1"
-    },
-    "rose-racing-jacket": {
-      "slot": "top",
-      "file": "wear-rose-racing-jacket.glb",
-      "tintMaterial": "rose",
-      "tintRole": "shirtColor",
-      "defaultColor": "#df91ad",
-      "sha256": "9ff4a1859abcc1ec65f02df9f2b2521435092655a0a6d367960eeab992e1a434"
-    },
-    "rose-racing-trousers": {
-      "slot": "bottom",
-      "file": "wear-rose-racing-trousers.glb",
-      "tintMaterial": "rose",
-      "tintRole": "shortsColor",
-      "defaultColor": "#df91ad",
-      "sha256": "25064475eed56311a5ca32cf5a6cf3ffa92b1e89ef2932fbe302de0aae8888ed"
-    },
-    "sundress-top": {
-      "slot": "top",
-      "file": "wear-sundress-top.glb",
-      "tintMaterial": "dress",
-      "tintRole": "shirtColor",
-      "defaultColor": "#efa58b",
-      "sha256": "f738a0e01ffc4e0ecd9c2c733001cebf779779d6d03472153a35e46e9a7936f7"
-    },
-    "sundress-skirt": {
-      "slot": "bottom",
-      "file": "wear-sundress-skirt.glb",
-      "tintMaterial": "dress",
-      "tintRole": "shortsColor",
-      "defaultColor": "#efa58b",
-      "sha256": "747d7c275abcbfad17943462a226bb47864e8c39ebcd3b854c909393b95379bd"
-    },
-    "reef-top": {
-      "slot": "top",
-      "file": "wear-reef-top.glb",
-      "tintMaterial": "ivory",
-      "tintRole": "shirtColor",
-      "defaultColor": "#228ca2",
-      "sha256": "edf195513454574b5053421b69dbc5b6bddf12f4948248830c7ba7a3deaca672"
-    },
-    "reef-shorts": {
-      "slot": "bottom",
-      "file": "wear-reef-shorts.glb",
-      "tintMaterial": "forest",
-      "tintRole": "shortsColor",
-      "defaultColor": "#196580",
-      "sha256": "32253abd855fba9e0f1727ad4c0cb44ad090e916b60c58777be72a0340c87786"
-    },
-    "reef-suit": {
-      "slot": "top",
-      "file": "wear-reef-suit.glb",
-      "tintMaterial": "forest",
-      "tintRole": "shirtColor",
-      "defaultColor": "#184976",
-      "covers": [
-        "bottom"
-      ],
-      "sha256": "9a3bd269e36b33f70b8fbeea10ee8a49ea33d8234aa317d217a5db8f4796e072"
-    },
-    "sunset-shorts": {
-      "slot": "top",
-      "file": "wear-sunset-shorts.glb",
-      "tintMaterial": "forest",
-      "tintRole": "shirtColor",
-      "defaultColor": "#512f7d",
-      "covers": [
-        "bottom"
-      ],
-      "sha256": "99fb9a7dbd9b0b019975fad97d85c325a7a960036ccfdc96eb4e9e000b4f0549"
-    },
-    "aloha-shorts": {
-      "slot": "top",
-      "file": "wear-aloha-shorts.glb",
-      "tintMaterial": "forest",
-      "tintRole": "shirtColor",
-      "defaultColor": "#1e958f",
-      "covers": [
-        "bottom"
-      ],
-      "sha256": "12990d3563cc2de917e4b40f258ff9260e9d28374c881d06616dcc2659b47d4d"
-    },
-    "captain.top": {
-      "slot": "top",
-      "file": "wear-captain.top.glb",
-      "sha256": "4ee951bf0d8277975cd891829f253a873654f027a0c4dd049e2019c43d6e13b8",
-      "workshop": true
-    },
-    "captain.bottom": {
-      "slot": "bottom",
-      "file": "wear-captain.bottom.glb",
-      "sha256": "875ea8afb5dad67de6c17a0060a1d87ab7b1c9acb9fac86d59079c852d870526",
-      "workshop": true
-    },
-    "captain.boots": {
-      "slot": "shoes",
-      "file": "wear-captain.boots.glb",
-      "sha256": "fcda48ea34da7169d1cd8600e143bbffa8118385d5a240a1b1d752c0ec88d146",
-      "workshop": true
-    },
-    "captain.hat": {
-      "slot": "headwear",
-      "file": "wear-captain.hat.glb",
-      "sha256": "360d907b2c21169528fbf6188147609756a3391ba4ec2e3270a4d9eaf08441f2",
-      "workshop": true
-    },
-    "botanist.top": {
-      "slot": "top",
-      "file": "wear-botanist.top.glb",
-      "sha256": "1a6426c1d4bb23484c399b0522a30e7f821726f8e0a474c56a804cc75c8aa451",
-      "workshop": true
-    },
-    "botanist.bottom": {
-      "slot": "bottom",
-      "file": "wear-botanist.bottom.glb",
-      "sha256": "2299f00051970dfd323a2afa2ec79b5f32cdf376bc3b82dcaf3d9219a4e6f053",
-      "workshop": true
-    },
-    "botanist.boots": {
-      "slot": "shoes",
-      "file": "wear-botanist.boots.glb",
-      "sha256": "de7a92bb520dbfd780f542835f803d16c09c230c27884fec71fb84cb11addb43",
-      "workshop": true
-    },
-    "botanist.hat": {
-      "slot": "headwear",
-      "file": "wear-botanist.hat.glb",
-      "sha256": "d5a4108b84e3bf006e8db621fa9968134480bef8feb43f4f42b1f2916b6c3302",
-      "workshop": true
-    },
-    "polar.top": {
-      "slot": "top",
-      "file": "wear-polar.top.glb",
-      "sha256": "b761077e2962cc7b337742d1b9ee1a6370eb086862da3782c4d9786cbe54ee76",
-      "workshop": true
-    },
-    "polar.bottom": {
-      "slot": "bottom",
-      "file": "wear-polar.bottom.glb",
-      "sha256": "39d32d7311ae8f2c375851ce74470650081433fea6c30c3bd909b888daa958da",
-      "workshop": true
-    },
-    "polar.boots": {
-      "slot": "shoes",
-      "file": "wear-polar.boots.glb",
-      "sha256": "bb5f5360e5c0a31fe2bce766ca8189a6fc99752ae430211124debc52599a9049",
-      "workshop": true
-    },
-    "polar.hat": {
-      "slot": "headwear",
-      "file": "wear-polar.hat.glb",
-      "sha256": "ae5042e1bc9ec6f0da4520b8365bbc7cfeaff181a5d3435a1cf6dfbff9220e2b",
-      "workshop": true
-    }
-  },
-  "headwearFits": {
-    "golf-cap/swept": [
-      {
-        "accessor": 102,
-        "file": "fit-golf-cap-swept-0-position.bin",
-        "sha256": "f81937330e254edbf894546c7a5f876bd2e2558c33dcebe9fab2897c50b2098e",
-        "sourceSha256": "f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
-        "min": [
-          -0.15635152471960476,
-          0.7345969676971436,
-          -0.19344238936901093
-        ],
-        "max": [
-          0.15635152471960476,
-          0.9922393663883209,
-          0.1744144805244016
-        ]
-      },
-      {
-        "accessor": 103,
-        "file": "fit-golf-cap-swept-0-normal.bin",
-        "sha256": "6d21b5e8a543bef326cf13af6f860ed7728a53754c53435f151d7260248df60a",
-        "sourceSha256": "ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
-        "min": [
-          -0.9998396371860344,
-          -0.999783911057367,
-          -0.9994155115952423
-        ],
-        "max": [
-          0.9999000482274247,
-          0.9999480517609667,
-          0.9999117046890743
-        ]
-      }
-    ],
-    "golf-cap/ponytail": [
-      {
-        "accessor": 108,
-        "file": "fit-golf-cap-ponytail-0-position.bin",
-        "sha256": "a4ac00dbc7349f44ea59006d6052f1dbd139c17ec802d656be0fca386c02ca47",
-        "sourceSha256": "8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
-        "min": [
-          -0.1576637476682663,
-          0.6887692809104919,
-          -0.3846067190170288
-        ],
-        "max": [
-          0.1576637476682663,
-          1.0426784753799438,
-          0.1766106814469986
-        ]
-      },
-      {
-        "accessor": 109,
-        "file": "fit-golf-cap-ponytail-0-normal.bin",
-        "sha256": "1dbeff379aba01cc463d850b53f03744e30d620a719a6fecca1880e972ed7e16",
-        "sourceSha256": "3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
-        "min": [
-          -0.9999342297550038,
-          -0.9999848755507692,
-          -0.9997736301717368
-        ],
-        "max": [
-          0.9999342297550038,
-          0.9995511191774142,
-          0.9991813798921582
-        ]
-      }
-    ],
-    "golf-cap/crop": [
-      {
-        "accessor": 114,
-        "file": "fit-golf-cap-crop-0-position.bin",
-        "sha256": "8a22da222e33dc6cbac9f9c5bc64de1049fdd1f7d0acc5b356802277c296b010",
-        "sourceSha256": "697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
-        "min": [
-          -0.16576367616653442,
-          0.7041166424751282,
-          -0.1790418177843094
-        ],
-        "max": [
-          0.16418345831116957,
-          0.9779948856592179,
-          0.1827217935118377
-        ]
-      },
-      {
-        "accessor": 115,
-        "file": "fit-golf-cap-crop-0-normal.bin",
-        "sha256": "b331a1ca14e51002585e6f7c5b3377306ad7fc5b205676ee44b4437ad0ebdf35",
-        "sourceSha256": "121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
-        "min": [
-          -0.999997683176658,
-          -0.999988651476866,
-          -0.9999963291496772
-        ],
-        "max": [
-          0.9999000482274247,
-          0.99977289795107,
-          0.999912548682855
-        ]
-      }
-    ],
-    "golf-cap/bob": [
-      {
-        "accessor": 120,
-        "file": "fit-golf-cap-bob-0-position.bin",
-        "sha256": "f36d0aacf919239fa27db3153b11ca6c8ca6fcff7a7a8c4a3d863d98561ceaaa",
-        "sourceSha256": "39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
-        "min": [
-          -0.14606484102651324,
-          0.7048211693763733,
-          -0.15507309138774872
-        ],
-        "max": [
-          0.14083527028560638,
-          0.9632092817783355,
-          0.16392555832862854
-        ]
-      },
-      {
-        "accessor": 121,
-        "file": "fit-golf-cap-bob-0-normal.bin",
-        "sha256": "0731f76bb3ae6a2ff6d3b192dacbae7c5d209eed3eb37af0d72e53b2078b2709",
-        "sourceSha256": "050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
-        "min": [
-          -0.9998648521746676,
-          -0.9997398483336166,
-          -0.9998423634246654
-        ],
-        "max": [
-          0.9999057904634824,
-          0.9996062485669169,
-          0.9998256773604235
-        ]
-      },
-      {
-        "accessor": 126,
-        "file": "fit-golf-cap-bob-1-position.bin",
-        "sha256": "c8ca4fec716c49751488b0bcf9b56dd977f7a359f9a39dfae8a15d8f094cfea3",
-        "sourceSha256": "e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
-        "min": [
-          0.09348863363265991,
-          0.8686479926109314,
-          0.0546380914747715
-        ],
-        "max": [
-          0.13287786172582705,
-          0.9074019618988037,
-          0.12072093784809113
-        ]
-      },
-      {
-        "accessor": 127,
-        "file": "fit-golf-cap-bob-1-normal.bin",
-        "sha256": "fdf0faabf33931edbe33e65e6ebc3d7d94a444bb0ca7bc5b5d88b721d454506c",
-        "sourceSha256": "a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
-        "min": [
-          -0.9440152945429555,
-          -0.9873364376388138,
-          -0.9854420169001238
-        ],
-        "max": [
-          0.9418811701624809,
-          0.9876143273194614,
-          0.8408143367249964
-        ]
-      }
-    ],
-    "golf-visor/swept": [
-      {
-        "accessor": 102,
-        "file": "fit-golf-visor-swept-0-position.bin",
-        "sha256": "95f5ad0910ce3758f486d98125ab762a9685a03f30bcc304382215d061ea4d04",
-        "sourceSha256": "f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
-        "min": [
-          -0.15809786319732666,
-          0.7345969676971436,
-          -0.19344238936901093
-        ],
-        "max": [
-          0.15809786319732666,
-          1.0152281522750854,
-          0.16512505174562225
-        ]
-      },
-      {
-        "accessor": 103,
-        "file": "fit-golf-visor-swept-0-normal.bin",
-        "sha256": "65c3e78ce3275d970f04da3a6f7e8a85853847b53b95518845db5a538b411a70",
-        "sourceSha256": "ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
-        "min": [
-          -0.9999739519953507,
-          -0.9996863734649698,
-          -0.9998079925372858
-        ],
-        "max": [
-          0.9999350791004834,
-          0.9999245951355288,
-          0.9998644195025752
-        ]
-      }
-    ],
-    "golf-visor/ponytail": [
-      {
-        "accessor": 108,
-        "file": "fit-golf-visor-ponytail-0-position.bin",
-        "sha256": "29d064e3ef84d522d40cb0216dafe4237addf9fb8e7d93c9a8a3de92b1100b88",
-        "sourceSha256": "8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
-        "min": [
-          -0.1576637476682663,
-          0.6887692809104919,
-          -0.3846067190170288
-        ],
-        "max": [
-          0.1576637476682663,
-          1.0426784753799438,
-          0.17451407917800507
-        ]
-      },
-      {
-        "accessor": 109,
-        "file": "fit-golf-visor-ponytail-0-normal.bin",
-        "sha256": "62e0752e225dbbc5bbb3aff07877c8b34b8cb6b84e9b9f2264bb661b2161e064",
-        "sourceSha256": "3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
-        "min": [
-          -0.9999812826727271,
-          -0.9999848755507692,
-          -0.9990194790234131
-        ],
-        "max": [
-          0.9999823173249437,
-          0.9995511191774142,
-          0.9987105790195479
-        ]
-      }
-    ],
-    "golf-visor/crop": [
-      {
-        "accessor": 114,
-        "file": "fit-golf-visor-crop-0-position.bin",
-        "sha256": "06caabe920d33308d6327d7f72259568df462f8fc5d7b46a452b16c4dc364076",
-        "sourceSha256": "697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
-        "min": [
-          -0.16576367616653442,
-          0.7041166424751282,
-          -0.1790418177843094
-        ],
-        "max": [
-          0.1668474363349992,
-          0.9980661273002625,
-          0.18317111475671172
-        ]
-      },
-      {
-        "accessor": 115,
-        "file": "fit-golf-visor-crop-0-normal.bin",
-        "sha256": "f098a5ac8269baaa8a279cec940e25577c12a6cb9d7e24319d703057267584e2",
-        "sourceSha256": "121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
-        "min": [
-          -0.9999739519953507,
-          -0.9999835267297206,
-          -0.9999719756370471
-        ],
-        "max": [
-          0.9999350791004834,
-          0.9996703917531986,
-          0.999912548682855
-        ]
-      }
-    ],
-    "golf-visor/bob": [
-      {
-        "accessor": 120,
-        "file": "fit-golf-visor-bob-0-position.bin",
-        "sha256": "a262770a3efc036a19299392fc9bb80938db7124a2f4dc7513e564a966f4e81d",
-        "sourceSha256": "39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
-        "min": [
-          -0.1463268448804591,
-          0.7048211693763733,
-          -0.15507309138774872
-        ],
-        "max": [
-          0.1387351266510674,
-          0.9802521467208862,
-          0.1562438456750831
-        ]
-      },
-      {
-        "accessor": 121,
-        "file": "fit-golf-visor-bob-0-normal.bin",
-        "sha256": "0c37c169407b697a6a7aea71652c71de8302dd1943d70c5a2a940ad0453cabe9",
-        "sourceSha256": "050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
-        "min": [
-          -0.9998648521746676,
-          -0.9996224331039064,
-          -0.9998423634246654
-        ],
-        "max": [
-          0.9999057904634824,
-          0.9994285869412239,
-          0.9998256773604235
-        ]
-      },
-      {
-        "accessor": 126,
-        "file": "fit-golf-visor-bob-1-position.bin",
-        "sha256": "3281006068055cd74b2ce43d687888bf18bf5b0cad5449caf7a730bbce76e0da",
-        "sourceSha256": "e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
-        "min": [
-          0.09165695933291931,
-          0.8686479926109314,
-          0.0546380914747715
-        ],
-        "max": [
-          0.12667760193330121,
-          0.9130144119262695,
-          0.1137750848506422
-        ]
-      },
-      {
-        "accessor": 127,
-        "file": "fit-golf-visor-bob-1-normal.bin",
-        "sha256": "784c3c5b80ea6f8a958aae5af84e64d64ec43b179bcb90580783f641235f1424",
-        "sourceSha256": "a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
-        "min": [
-          -0.922619315424719,
-          -0.9521089322351691,
-          -0.9327763563920762
-        ],
-        "max": [
-          0.9839789626863394,
-          0.9822323712203915,
-          0.9471130490853907
-        ]
-      }
-    ],
-    "racing-helmet/swept": [
-      {
-        "accessor": 102,
-        "file": "fit-racing-helmet-swept-0-position.bin",
-        "sha256": "cf7171f05135b39220e2171a028302a9e0aaf4ddb268e4e9d7408a363edb93c8",
-        "sourceSha256": "f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
-        "min": [
-          -0.1390990912914276,
-          0.736101508140564,
-          -0.1496351808309555
-        ],
-        "max": [
-          0.1390990912914276,
-          0.9859413504600525,
-          0.15764959156513214
-        ]
-      },
-      {
-        "accessor": 103,
-        "file": "fit-racing-helmet-swept-0-normal.bin",
-        "sha256": "5719e7f34357c61d9a9a9b7b904ffdb5f2e4477efcfb5cda09f6dc979450f1c2",
-        "sourceSha256": "ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
-        "min": [
-          -0.9999114871025085,
-          -0.9999727606773376,
-          -0.9998806118965149
-        ],
-        "max": [
-          0.9999470710754395,
-          0.9999945163726807,
-          0.9999971985816956
-        ]
-      }
-    ],
-    "rose-racing-helmet/swept": [
-      {
-        "accessor": 102,
-        "file": "fit-racing-helmet-swept-0-position.bin",
-        "sha256": "cf7171f05135b39220e2171a028302a9e0aaf4ddb268e4e9d7408a363edb93c8",
-        "sourceSha256": "f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
-        "min": [
-          -0.1390990912914276,
-          0.736101508140564,
-          -0.1496351808309555
-        ],
-        "max": [
-          0.1390990912914276,
-          0.9859413504600525,
-          0.15764959156513214
-        ]
-      },
-      {
-        "accessor": 103,
-        "file": "fit-racing-helmet-swept-0-normal.bin",
-        "sha256": "5719e7f34357c61d9a9a9b7b904ffdb5f2e4477efcfb5cda09f6dc979450f1c2",
-        "sourceSha256": "ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
-        "min": [
-          -0.9999114871025085,
-          -0.9999727606773376,
-          -0.9998806118965149
-        ],
-        "max": [
-          0.9999470710754395,
-          0.9999945163726807,
-          0.9999971985816956
-        ]
-      }
-    ],
-    "racing-helmet/ponytail": [
-      {
-        "accessor": 108,
-        "file": "fit-racing-helmet-ponytail-0-position.bin",
-        "sha256": "6216783658d261abae008ead79257225eac902e9a6b6965369634e9464cca2cb",
-        "sourceSha256": "8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
-        "min": [
-          -0.13797688484191895,
-          0.723305881023407,
-          -0.1530551314353943
-        ],
-        "max": [
-          0.1377745419740677,
-          0.9859601855278015,
-          0.1567067950963974
-        ]
-      },
-      {
-        "accessor": 109,
-        "file": "fit-racing-helmet-ponytail-0-normal.bin",
-        "sha256": "932f8eafb40f7f747d082bacd09fdbc7e359dd3e1c7d98db2799a61ebb7fb1d1",
-        "sourceSha256": "3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
-        "min": [
-          -0.9997730851173401,
-          -0.999581515789032,
-          -0.9999199509620667
-        ],
-        "max": [
-          0.9997807741165161,
-          0.9998376965522766,
-          0.9999065399169922
-        ]
-      }
-    ],
-    "rose-racing-helmet/ponytail": [
-      {
-        "accessor": 108,
-        "file": "fit-racing-helmet-ponytail-0-position.bin",
-        "sha256": "6216783658d261abae008ead79257225eac902e9a6b6965369634e9464cca2cb",
-        "sourceSha256": "8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
-        "min": [
-          -0.13797688484191895,
-          0.723305881023407,
-          -0.1530551314353943
-        ],
-        "max": [
-          0.1377745419740677,
-          0.9859601855278015,
-          0.1567067950963974
-        ]
-      },
-      {
-        "accessor": 109,
-        "file": "fit-racing-helmet-ponytail-0-normal.bin",
-        "sha256": "932f8eafb40f7f747d082bacd09fdbc7e359dd3e1c7d98db2799a61ebb7fb1d1",
-        "sourceSha256": "3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
-        "min": [
-          -0.9997730851173401,
-          -0.999581515789032,
-          -0.9999199509620667
-        ],
-        "max": [
-          0.9997807741165161,
-          0.9998376965522766,
-          0.9999065399169922
-        ]
-      }
-    ],
-    "racing-helmet/crop": [
-      {
-        "accessor": 114,
-        "file": "fit-racing-helmet-crop-0-position.bin",
-        "sha256": "ad22ded2d4dfd988728585cb9c0ad9975ca8a6de21e34afaff632d5d39aa433a",
-        "sourceSha256": "697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
-        "min": [
-          -0.13799947500228882,
-          0.7197450995445251,
-          -0.14831696450710297
-        ],
-        "max": [
-          0.13824893534183502,
-          0.9823863506317139,
-          0.1596015840768814
-        ]
-      },
-      {
-        "accessor": 115,
-        "file": "fit-racing-helmet-crop-0-normal.bin",
-        "sha256": "6afe5592cf4a93739cc30bfe446788541add8becfa6f4792cd6c3a2c8d9eef3c",
-        "sourceSha256": "121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
-        "min": [
-          -0.9999499917030334,
-          -0.9999958276748657,
-          -0.9989520311355591
-        ],
-        "max": [
-          0.9997937083244324,
-          0.9994322061538696,
-          0.9999971985816956
-        ]
-      }
-    ],
-    "rose-racing-helmet/crop": [
-      {
-        "accessor": 114,
-        "file": "fit-racing-helmet-crop-0-position.bin",
-        "sha256": "ad22ded2d4dfd988728585cb9c0ad9975ca8a6de21e34afaff632d5d39aa433a",
-        "sourceSha256": "697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
-        "min": [
-          -0.13799947500228882,
-          0.7197450995445251,
-          -0.14831696450710297
-        ],
-        "max": [
-          0.13824893534183502,
-          0.9823863506317139,
-          0.1596015840768814
-        ]
-      },
-      {
-        "accessor": 115,
-        "file": "fit-racing-helmet-crop-0-normal.bin",
-        "sha256": "6afe5592cf4a93739cc30bfe446788541add8becfa6f4792cd6c3a2c8d9eef3c",
-        "sourceSha256": "121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
-        "min": [
-          -0.9999499917030334,
-          -0.9999958276748657,
-          -0.9989520311355591
-        ],
-        "max": [
-          0.9997937083244324,
-          0.9994322061538696,
-          0.9999971985816956
-        ]
-      }
-    ],
-    "racing-helmet/bob": [
-      {
-        "accessor": 120,
-        "file": "fit-racing-helmet-bob-0-position.bin",
-        "sha256": "483fdc052ffbeb7d61e7c77a73fc03ffc69518f56ca2d402b13cec3a4693361c",
-        "sourceSha256": "39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
-        "min": [
-          -0.136581152677536,
-          0.7208291888237,
-          -0.1441652625799179
-        ],
-        "max": [
-          0.13357369601726532,
-          0.9767348170280457,
-          0.152676522731781
-        ]
-      },
-      {
-        "accessor": 121,
-        "file": "fit-racing-helmet-bob-0-normal.bin",
-        "sha256": "ad4696a7de4315877bb24d0b078b7d7bf5f4049d16ed9b041e7277cd97aeaecd",
-        "sourceSha256": "050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
-        "min": [
-          -0.9994779825210571,
-          -0.9997193813323975,
-          -0.9997141361236572
-        ],
-        "max": [
-          0.999861478805542,
-          0.9996668100357056,
-          0.9997813701629639
-        ]
-      },
-      {
-        "accessor": 126,
-        "file": "fit-racing-helmet-bob-1-position.bin",
-        "sha256": "c8bd04a94c00327ac869e2d4a3d46a1a05aaaaba4233a7c14c80ab41305cdafb",
-        "sourceSha256": "e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
-        "min": [
-          0.08954508602619171,
-          0.8675256371498108,
-          0.05153270810842514
-        ],
-        "max": [
-          0.1195838674902916,
-          0.907016396522522,
-          0.11202335357666016
-        ]
-      },
-      {
-        "accessor": 127,
-        "file": "fit-racing-helmet-bob-1-normal.bin",
-        "sha256": "770e189d41ceb46f2933e5e81305a39c48ac1a7b8980f66b02a2b5050d1108cf",
-        "sourceSha256": "a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
-        "min": [
-          -0.9701582193374634,
-          -0.9292504191398621,
-          -0.824621856212616
-        ],
-        "max": [
-          0.9884164929389954,
-          0.944632887840271,
-          0.9660546779632568
-        ]
-      }
-    ],
-    "rose-racing-helmet/bob": [
-      {
-        "accessor": 120,
-        "file": "fit-racing-helmet-bob-0-position.bin",
-        "sha256": "483fdc052ffbeb7d61e7c77a73fc03ffc69518f56ca2d402b13cec3a4693361c",
-        "sourceSha256": "39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
-        "min": [
-          -0.136581152677536,
-          0.7208291888237,
-          -0.1441652625799179
-        ],
-        "max": [
-          0.13357369601726532,
-          0.9767348170280457,
-          0.152676522731781
-        ]
-      },
-      {
-        "accessor": 121,
-        "file": "fit-racing-helmet-bob-0-normal.bin",
-        "sha256": "ad4696a7de4315877bb24d0b078b7d7bf5f4049d16ed9b041e7277cd97aeaecd",
-        "sourceSha256": "050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
-        "min": [
-          -0.9994779825210571,
-          -0.9997193813323975,
-          -0.9997141361236572
-        ],
-        "max": [
-          0.999861478805542,
-          0.9996668100357056,
-          0.9997813701629639
-        ]
-      },
-      {
-        "accessor": 126,
-        "file": "fit-racing-helmet-bob-1-position.bin",
-        "sha256": "c8bd04a94c00327ac869e2d4a3d46a1a05aaaaba4233a7c14c80ab41305cdafb",
-        "sourceSha256": "e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
-        "min": [
-          0.08954508602619171,
-          0.8675256371498108,
-          0.05153270810842514
-        ],
-        "max": [
-          0.1195838674902916,
-          0.907016396522522,
-          0.11202335357666016
-        ]
-      },
-      {
-        "accessor": 127,
-        "file": "fit-racing-helmet-bob-1-normal.bin",
-        "sha256": "770e189d41ceb46f2933e5e81305a39c48ac1a7b8980f66b02a2b5050d1108cf",
-        "sourceSha256": "a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
-        "min": [
-          -0.9701582193374634,
-          -0.9292504191398621,
-          -0.824621856212616
-        ],
-        "max": [
-          0.9884164929389954,
-          0.944632887840271,
-          0.9660546779632568
-        ]
-      }
-    ],
-    "workshop/swept": [
-      {
-        "accessor": 102,
-        "file": "fit-workshop-swept-0-position.bin",
-        "sha256": "172da0a68a60ef70aced52eaa283883c6ea083c728cbedb234014f4f5c3e8ecd",
-        "sourceSha256": "f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
-        "min": [
-          -0.16016703844070435,
-          0.7345969676971436,
-          -0.19599880278110504
-        ],
-        "max": [
-          0.16016703844070435,
-          0.970406174659729,
-          0.17129561305046082
-        ]
-      },
-      {
-        "accessor": 103,
-        "file": "fit-workshop-swept-0-normal.bin",
-        "sha256": "e83f8a3a1c41f2203f496797651974ff0fd6caab1627c485dd4f416879b2692b",
-        "sourceSha256": "ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
-        "min": [
-          -0.9999859929084778,
-          -0.9999122619628906,
-          -0.9999573826789856
-        ],
-        "max": [
-          0.9999949336051941,
-          0.9999264478683472,
-          0.99998539686203
-        ]
-      }
-    ],
-    "workshop/ponytail": [
-      {
-        "accessor": 108,
-        "file": "fit-workshop-ponytail-0-position.bin",
-        "sha256": "76887eb5d1fd4384412b47e1e323e39085e1f3979ed40fb1a3194868ce52d200",
-        "sourceSha256": "8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
-        "min": [
-          -0.1576637476682663,
-          0.5646515488624573,
-          -0.3676067292690277
-        ],
-        "max": [
-          0.1576637476682663,
-          0.9703297019004822,
-          0.18282242119312286
-        ]
-      },
-      {
-        "accessor": 109,
-        "file": "fit-workshop-ponytail-0-normal.bin",
-        "sha256": "04973031b0d8167dbdd63255838dbeeaf7fb455a8ac99ad74fde91434e0810a4",
-        "sourceSha256": "3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
-        "min": [
-          -0.9998070597648621,
-          -0.999941885471344,
-          -0.9999939203262329
-        ],
-        "max": [
-          0.9999960064888,
-          0.9999966025352478,
-          0.9999553561210632
-        ]
-      }
-    ],
-    "workshop/crop": [
-      {
-        "accessor": 114,
-        "file": "fit-workshop-crop-0-position.bin",
-        "sha256": "170538fce7a7304e26db9a80fd01b3c4e6d79d7f0015c722386c443429848bca",
-        "sourceSha256": "697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
-        "min": [
-          -0.16576367616653442,
-          0.7041166424751282,
-          -0.18103329837322235
-        ],
-        "max": [
-          0.168290376663208,
-          0.9636048674583435,
-          0.18611182272434235
-        ]
-      },
-      {
-        "accessor": 115,
-        "file": "fit-workshop-crop-0-normal.bin",
-        "sha256": "f153c54eb416808502d2996c2c84add27a28187a78516b3fd18b1f0e6ec43db6",
-        "sourceSha256": "121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
-        "min": [
-          -0.9999859929084778,
-          -0.9999544620513916,
-          -0.9998831152915955
-        ],
-        "max": [
-          0.9999949336051941,
-          0.9999172687530518,
-          0.9999153017997742
-        ]
-      }
-    ],
-    "workshop/bob": [
-      {
-        "accessor": 120,
-        "file": "fit-workshop-bob-0-position.bin",
-        "sha256": "19c7d0489ad2fe7a382556a31728b5a78e9f0a6fc865e808b1076b414d3a4a8c",
-        "sourceSha256": "39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
-        "min": [
-          -0.14657674729824066,
-          0.7048211693763733,
-          -0.15507309138774872
-        ],
-        "max": [
-          0.14013653993606567,
-          0.9556000828742981,
-          0.15556600689888
-        ]
-      },
-      {
-        "accessor": 121,
-        "file": "fit-workshop-bob-0-normal.bin",
-        "sha256": "b12a96336364cb32b172c968e537f83a1972f44c63a887e6e9553aa7b769f15d",
-        "sourceSha256": "050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
-        "min": [
-          -0.9998742341995239,
-          -0.9998686909675598,
-          -0.9997141361236572
-        ],
-        "max": [
-          0.999861478805542,
-          0.999681830406189,
-          0.9998124241828918
-        ]
-      },
-      {
-        "accessor": 126,
-        "file": "fit-workshop-bob-1-position.bin",
-        "sha256": "e10c0bc92907909e7b6c2e5f26d127072c539532b0cc48b1c43bc01cfaf72648",
-        "sourceSha256": "e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
-        "min": [
-          0.09176316857337952,
-          0.8686479926109314,
-          0.0546380914747715
-        ],
-        "max": [
-          0.12772341072559357,
-          0.9121413826942444,
-          0.11599883437156677
-        ]
-      },
-      {
-        "accessor": 127,
-        "file": "fit-workshop-bob-1-normal.bin",
-        "sha256": "a2a320959a5c13732f14b578718406884735c66ce7187d136f499c66857ac3a1",
-        "sourceSha256": "a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
-        "min": [
-          -0.9872950315475464,
-          -0.9447585344314575,
-          -0.9973047375679016
-        ],
-        "max": [
-          0.9967354536056519,
-          0.9305629134178162,
-          0.958706796169281
-        ]
-      }
-    ]
-  },
-  "wardrobeDefaults": {
-    "top": "tank",
-    "bottom": "base-shorts",
-    "socks": "none",
-    "shoes": "sandals",
-    "headwear": "none"
-  },
-  "resolvedGeometry": "selected-meshes-v1",
-  "starterSets": [
-    "starter-sundress",
-    "starter-denim"
-  ],
-  "outfitSets": {
-    "starter-sundress": [
-      "sundress"
-    ],
-    "starter-denim": [
-      "everyday-tee",
-      "denim-breeches",
-      "canvas-shoes"
-    ],
-    "racing-classic": [
-      "racing-suit",
-      "racing-helmet",
-      "racing-boots",
-      "racing-gloves"
-    ],
-    "racing-rose": [
-      "rose-racing-suit",
-      "rose-racing-helmet",
-      "rose-racing-boots",
-      "rose-racing-gloves"
-    ],
-    "reef-suit": [
-      "reef-suit"
-    ],
-    "aloha-shorts": [
-      "aloha-shorts"
-    ],
-    "sunset-shorts": [
-      "sunset-shorts"
-    ],
-    "reef-set": [
-      "reef-top",
-      "reef-shorts"
-    ]
-  },
-  "starterAvailability": "included-with-every-character",
-  "faceSurface": {
-    "version": 2,
-    "sourceSha256": "cbd88a5d387c5f74ed0d0657f23dc989aceb993c71da8cc0d4a15b30e7942354",
-    "referenceId": "painted-face-2026-10-29",
-    "headScale": 0.92,
-    "headPivot": [
-      0,
-      0.716,
-      0
-    ],
-    "method": "restore-source-and-project-eye-layers",
-    "eyePlacement": "bounded-orbit-2"
-  },
-  "faceContrast": {
-    "version": 1,
-    "skinReference": "#f7d8bf",
-    "curve": "sqrt-linear-luminance-ratio",
-    "minimumFactor": 0.12,
-    "materials": [
-      "Warm brown eyebrow",
-      "Soft warm eyelid",
-      "Mouth Contour"
-    ]
-  }
+"schema":1,
+"pack":"trainer-avatar-1",
+"revision":20,
+"template":"template.glb",
+"bodyImage":1,
+"almondPatches":[
+{
+"file":"almond-position.bin",
+"offset":0,
+"length":702168
+},
+{
+"file":"almond-normal.bin",
+"offset":702168,
+"length":702168
+}
+],
+"hairNodes":{
+"swept":58,
+"ponytail":59,
+"crop":60,
+"bob":61,
+"buns":133,
+"waves":134,
+"braid":135
+},
+"materialRoles":{
+"12":"hairColor",
+"1":"shirtColor",
+"4":"hairColor",
+"5":"hairColor",
+"6":"hairColor",
+"7":"hairColor"
+},
+"rig":"trainer-humanoid-54-v1",
+"units":"metres",
+"forward":"+Z",
+"eyeHeight":0.799,
+"actions":{
+"wave":"Wave",
+"sit":"Sit",
+"squat":"Squat",
+"step":"Step",
+"raise_arms":"Arms_Up"
+},
+"licenseStatus":"local-review-only",
+"sourceSha256":{
+"base-body\\trainer-body.glb":"ed818b016430665e7eaef50fdfd8188b894cf9607d6a4f1bc3ae9a7b4c55a333",
+"2026-10-26\\anime-hair\\avatar-all-hair-options.glb":"2561aeb351feef8e8e0122cf4235351c36a0c184111720e8ef7c5de1a011f6f9",
+"2026-10-26\\chibi-eyes\\avatar-prepared-face.glb":"f3f4af2d7c0c5ac181949a814c241d2fbdfe99880ff4742ae20c16af55f9fcda",
+"2026-10-26\\chibi-eyes\\eyes-calm-base.glb":"0fd44342083fc8c75197633eedaf74b1ab8c6b9d801854b1bfe770f36bb14528",
+"2026-10-26\\chibi-eyes\\eyes-calm-feminine.glb":"39b325b9b855c51b36c5bcc3b1c681e137b8ee5d3a13a9c3c14746cf4e57a28d",
+"2026-10-26\\chibi-eyes\\eyes-determined-base.glb":"f07b9249792241152bd850b1b9a4d61732c2ed059facb90852e892946b3c2db7",
+"2026-10-26\\chibi-eyes\\eyes-determined-feminine.glb":"a9f945c909b784b83d91da3fce46924a814f5fbef2df9d3fd0670e4444e55c52",
+"2026-10-26\\chibi-eyes\\eyes-innocent-base.glb":"d97caba7eba06a8a2d596e978b1bfe28d7023d0798b420775b3809da4fdcb178",
+"2026-10-26\\chibi-eyes\\eyes-innocent-feminine.glb":"77c9df5835037878e63f251483960a1df72ca9eaf520bf654fbb3d4887abc82f",
+"2026-10-26\\chibi-eyes\\eyes-rogue-base.glb":"4fa390957fd84203008ffa1981d177c8b0a2167cc25098b1ee0d86112894c504",
+"2026-10-26\\chibi-eyes\\eyes-rogue-feminine.glb":"23237a1d4c9d579d0d7788ce1acf8d8e8fd23df73c56807d299e3ee5c55f8f78",
+"2026-10-26\\chibi-eyes\\eyes-sleepy-base.glb":"13e9a74f7533b3597c494b68d0bc4fe339ce0431a662c1cceb02837d5aeaae25",
+"2026-10-26\\chibi-eyes\\eyes-sleepy-feminine.glb":"4b1bd43ab11a953051c391e06d47ddaeb23299a8f801acdc610ae7a57f668c1e",
+"2026-10-26\\chibi-eyes\\eyes-sly-base.glb":"070b5aa55e68aaca4269a2fca7d993c3ec214a70867593e9df84de5710e41317",
+"2026-10-26\\chibi-eyes\\eyes-sly-feminine.glb":"95eb58e728966485fbaf7a1197cff8f3571f020ef80282e4b4e39cb1062f2754"
+},
+"atlasVersion":2,
+"files":{
+"template.glb":"1c309db7d6fab8b20b35fc392850f5a0cef4f3b3d042e704d14fe8fd1ca752e1",
+"face-round.png":"ab8d363c7a0fafe920f38d6636f9e7163dc5b8f27e0990f9a2e9e6fc673abc5e",
+"face-almond.png":"374ff3067e9a7b9622fb80bdcdb39f0b172ab1384b2186dac477f784ff6b0d99",
+"mask-round.png":"c10d8575189afcf21654acddcb97d01b28658e295398bd10cca43c260a71cd00",
+"mask-almond.png":"06cbd8cef7656bf906acf3707e2e989b49de580353292829514f89ca52a40ffa",
+"almond-position.bin":"637954e887c522a9affe438ad5755b1e56d2b2da22ad6028de63f30c2974abe3",
+"almond-normal.bin":"6e77f7fa693fafbc1b6161ed4b7f8beb1d6ab8285e81fabd5ae69fd39d2cf577",
+"iris.png":"39046a7be4fca889957e4916bdc561f6c68794e188e980844183e184c9451557",
+"mask-iris.png":"446f045d0980ebe6a99e05753b19867d9638e59b12156fff1c6e4013aee0abd4",
+"wear-polo-short-sleeve.glb":"02db3ad562fa333a9627a621a3928cc2f81590f095ac65c924e9422ae1b0c3a1",
+"wear-polo-sleeveless.glb":"6474ded109b41c56cf2c5d995f1e35c78f4be384e2f74451f0bb1ec19809ba0f",
+"wear-golf-shorts.glb":"b1c10bd94f1df5e98535048f294dbeed4a20ceb7771360ef8ca5bf2d77a36b85",
+"wear-pleated-skirt.glb":"c2004134ce7d5a095e2e9fd02707f1096efee53aeed8706138c53680677ccb66",
+"wear-ankle-socks.glb":"c946e0abcd9ed193b4b9747a5c819ba8143fa4da12c538d8b7e6184e7e29be53",
+"wear-crew-socks.glb":"1dc4cd2173e220f4361fd845bd40591ec7133eeb72b4d06356ce8c7f21e1f6f4",
+"wear-golf-shoes-classic.glb":"3e03ef7dd0b68d3724a6a35aaa12fb85498ded03ef26323577f7c6056d0ffe74",
+"wear-golf-shoes-sport.glb":"75ec719a20a223bbc0cb71c19fd4e4df1c7fe15006135d3d1d99fa09d73bf655",
+"wear-golf-cap.glb":"6da7b0337eee6632735c9683ee36f823b85d76ff0f71070221d306afed804fc7",
+"wear-golf-visor.glb":"e34f77338039d5f5a704f307935228098d4be33d91cc44f69641f9f030bb37e5",
+"fit-golf-cap-swept-0-position.bin":"f81937330e254edbf894546c7a5f876bd2e2558c33dcebe9fab2897c50b2098e",
+"fit-golf-cap-swept-0-normal.bin":"6d21b5e8a543bef326cf13af6f860ed7728a53754c53435f151d7260248df60a",
+"fit-golf-cap-ponytail-0-position.bin":"a4ac00dbc7349f44ea59006d6052f1dbd139c17ec802d656be0fca386c02ca47",
+"fit-golf-cap-ponytail-0-normal.bin":"1dbeff379aba01cc463d850b53f03744e30d620a719a6fecca1880e972ed7e16",
+"fit-golf-cap-crop-0-position.bin":"8a22da222e33dc6cbac9f9c5bc64de1049fdd1f7d0acc5b356802277c296b010",
+"fit-golf-cap-crop-0-normal.bin":"b331a1ca14e51002585e6f7c5b3377306ad7fc5b205676ee44b4437ad0ebdf35",
+"fit-golf-cap-bob-0-position.bin":"f36d0aacf919239fa27db3153b11ca6c8ca6fcff7a7a8c4a3d863d98561ceaaa",
+"fit-golf-cap-bob-0-normal.bin":"0731f76bb3ae6a2ff6d3b192dacbae7c5d209eed3eb37af0d72e53b2078b2709",
+"fit-golf-cap-bob-1-position.bin":"c8ca4fec716c49751488b0bcf9b56dd977f7a359f9a39dfae8a15d8f094cfea3",
+"fit-golf-cap-bob-1-normal.bin":"fdf0faabf33931edbe33e65e6ebc3d7d94a444bb0ca7bc5b5d88b721d454506c",
+"fit-golf-visor-swept-0-position.bin":"7d7527646c32e69fe10365411de483573c29816af5bfdcae258156caca34c37b",
+"fit-golf-visor-swept-0-normal.bin":"52b4844780b5445cf897c6bf2b25add213ebfb1d68ad5a2e17dc1436c67346fe",
+"fit-golf-visor-ponytail-0-position.bin":"f6c441c2e85323591e5f84697dbfae15700382368f2489ca56a3d3501b90c193",
+"fit-golf-visor-ponytail-0-normal.bin":"8852eea9067aa04b5f5a5b031eb341ed8aa65b3d136dd0f30fd25dd0cf0cc3d2",
+"fit-golf-visor-crop-0-position.bin":"d3dae27a29211f8a0ca1a8fbacc3f62313f843b3b4f913ffa74b5d3a1f49206a",
+"fit-golf-visor-crop-0-normal.bin":"4478986a97978c2dac0b7d7fba5e1145d2eb4b034b21bd4e10c02d51ea69f23b",
+"fit-golf-visor-bob-0-position.bin":"a5f76f001dfa6a43b4a5bd5e25df212a848b4f48b59bf809b58b5295b785e0cb",
+"fit-golf-visor-bob-0-normal.bin":"41024c6aea4e275cb1cb9ad633712cfceee97ca6c27ce0342a3e66658931c64e",
+"fit-golf-visor-bob-1-position.bin":"ef288d9ebe6e2e607e0a59b254c6fc1ac9ad1610e3055a3b57ed03ec5e3abf0d",
+"fit-golf-visor-bob-1-normal.bin":"92768c495f2538a4f9ba6c56baf6cd1c02189f1dfb1c79ed54f731f6e6ee2c84",
+"wear-sundress.glb":"fff6a688706fb146ab376398cc8fcd5ec34d3f62aaea860fea7f086c3e67d7c9",
+"wear-everyday-tee.glb":"f9307742ce342e0aa1aa41f9d0b9be1efffc937f6cf8b1539e86337860254093",
+"wear-denim-breeches.glb":"666eb3fae46261881b0fd342bd3208f728843098f11f94d5936fcebb7f175e0c",
+"wear-canvas-shoes.glb":"adac5875e0c487cdd3bbecc5d0188d3095ef8e425c887c75d9ee5fcbc76cd99f",
+"wear-racing-suit.glb":"2ec48f0bf68103e7ad4dfd3b965c4b9011f47da2943a3f5fddb40e0f22eca954",
+"wear-racing-helmet.glb":"31e11a7d573fd0710edff838acbd87f51a2a225640a6604eb440a6c694c57d65",
+"wear-racing-boots.glb":"92b985fb6ca52f1f591709d5e1d7d8e99a00ad4e04b8436dca0d6b0890b958ca",
+"wear-racing-gloves.glb":"160941761382352a2610b06bd79f19c030185293d8d1940be2550fb8891c734a",
+"wear-rose-racing-suit.glb":"1fa95055c3e6c11cb0f22e14724cf9d138ef25aec6d33c42c0c8a11294911d7c",
+"wear-rose-racing-helmet.glb":"eb0204381e896587e1c7e30ac8f53be7772fa3857372a9004b1f65c611ba2171",
+"wear-rose-racing-boots.glb":"873b22842898ae46871a3c5f3f8c3dcc2d8cf903dc2ec86c76d9b60b1e65eaf7",
+"wear-rose-racing-gloves.glb":"81ce00e0575d924c6c8dc9293607529f108ca1c0fcfeb6369bf2691235e560f6",
+"fit-racing-helmet-swept-0-position.bin":"cf7171f05135b39220e2171a028302a9e0aaf4ddb268e4e9d7408a363edb93c8",
+"fit-racing-helmet-swept-0-normal.bin":"5719e7f34357c61d9a9a9b7b904ffdb5f2e4477efcfb5cda09f6dc979450f1c2",
+"fit-racing-helmet-ponytail-0-position.bin":"6216783658d261abae008ead79257225eac902e9a6b6965369634e9464cca2cb",
+"fit-racing-helmet-ponytail-0-normal.bin":"932f8eafb40f7f747d082bacd09fdbc7e359dd3e1c7d98db2799a61ebb7fb1d1",
+"fit-racing-helmet-crop-0-position.bin":"ad22ded2d4dfd988728585cb9c0ad9975ca8a6de21e34afaff632d5d39aa433a",
+"fit-racing-helmet-crop-0-normal.bin":"6afe5592cf4a93739cc30bfe446788541add8becfa6f4792cd6c3a2c8d9eef3c",
+"fit-racing-helmet-bob-0-position.bin":"483fdc052ffbeb7d61e7c77a73fc03ffc69518f56ca2d402b13cec3a4693361c",
+"fit-racing-helmet-bob-0-normal.bin":"ad4696a7de4315877bb24d0b078b7d7bf5f4049d16ed9b041e7277cd97aeaecd",
+"fit-racing-helmet-bob-1-position.bin":"c8bd04a94c00327ac869e2d4a3d46a1a05aaaaba4233a7c14c80ab41305cdafb",
+"fit-racing-helmet-bob-1-normal.bin":"770e189d41ceb46f2933e5e81305a39c48ac1a7b8980f66b02a2b5050d1108cf",
+"wear-denim-breeches-womens.glb":"4704bee70431ab081b77071c58d61015fbe7708540991027a935a70c4fe6400f",
+"wear-traveller.top.glb":"c579ff46ee3a0b43bf123c9b018ba4d58c064de611ec2dbed41ddcfb4d8a1322",
+"wear-traveller.bottom.glb":"04b3c1535647a5f6d55d9d55d9794917802e89d8d7d7aec37d876e7d7133f57d",
+"wear-traveller.boots.glb":"fd1c2536c7165d170eebda9c0eb6fff592b131df8dde688de0f02f2c6d84079e",
+"wear-traveller.hat.glb":"490e80bd252e54866e748a8019d95f6867ce036b71902ef3b9baf77d5d79e0f6",
+"wear-mage.top.glb":"dce244b5127f16b969365e1e7d067c5e7a38cf3d16c131727a18a064632a6970",
+"wear-mage.bottom.glb":"f7ca37ab4caa5580171d6e0e3bd39ca39bf30e98572740aaae4234df1bc92be6",
+"wear-mage.boots.glb":"26224feaecc7bbae7ab528c54723f984ba18a6a5b179afee71ffa3d06eadbaaa",
+"wear-mage.hat.glb":"07de1e85ee51669cc7642e26adcde70d5e3327decebc46227bfbf8e5980d4c65",
+"wear-merchant.top.glb":"a4040fc7e8f72ff26d5b02852644d8671f8892b29b2e7f256536851250386b2f",
+"wear-merchant.bottom.glb":"4960000fc6c66dd79d71e9ed89c29e8e4de23f7394f3109ae3db23382ead241c",
+"wear-merchant.boots.glb":"0970cb9b07165cce06e1de7ab37869457a6f5d2228c3430dc56788bde67711ae",
+"wear-merchant.hat.glb":"1b4462f1c734f7fa7846a736eaf106dad830f11408c2e4a7e69249ab88b12e73",
+"wear-racing-jacket.glb":"333aea82bb394cb3b9677565b737008f3d7f1dff6febe7e6a481abaa7e741c53",
+"wear-racing-trousers.glb":"a2084afb73ea826327f108054316ff47727d963c0f56ff4fc8e21b8f39ce91c1",
+"wear-rose-racing-jacket.glb":"9ff4a1859abcc1ec65f02df9f2b2521435092655a0a6d367960eeab992e1a434",
+"wear-rose-racing-trousers.glb":"25064475eed56311a5ca32cf5a6cf3ffa92b1e89ef2932fbe302de0aae8888ed",
+"wear-sundress-top.glb":"f738a0e01ffc4e0ecd9c2c733001cebf779779d6d03472153a35e46e9a7936f7",
+"wear-sundress-skirt.glb":"747d7c275abcbfad17943462a226bb47864e8c39ebcd3b854c909393b95379bd",
+"wear-reef-top.glb":"edf195513454574b5053421b69dbc5b6bddf12f4948248830c7ba7a3deaca672",
+"wear-reef-shorts.glb":"32253abd855fba9e0f1727ad4c0cb44ad090e916b60c58777be72a0340c87786",
+"wear-reef-suit.glb":"9a3bd269e36b33f70b8fbeea10ee8a49ea33d8234aa317d217a5db8f4796e072",
+"wear-sunset-shorts.glb":"99fb9a7dbd9b0b019975fad97d85c325a7a960036ccfdc96eb4e9e000b4f0549",
+"wear-aloha-shorts.glb":"12990d3563cc2de917e4b40f258ff9260e9d28374c881d06616dcc2659b47d4d",
+"wear-captain.top.glb":"4ee951bf0d8277975cd891829f253a873654f027a0c4dd049e2019c43d6e13b8",
+"wear-captain.bottom.glb":"875ea8afb5dad67de6c17a0060a1d87ab7b1c9acb9fac86d59079c852d870526",
+"wear-captain.boots.glb":"fcda48ea34da7169d1cd8600e143bbffa8118385d5a240a1b1d752c0ec88d146",
+"wear-captain.hat.glb":"360d907b2c21169528fbf6188147609756a3391ba4ec2e3270a4d9eaf08441f2",
+"wear-botanist.top.glb":"1a6426c1d4bb23484c399b0522a30e7f821726f8e0a474c56a804cc75c8aa451",
+"wear-botanist.bottom.glb":"2299f00051970dfd323a2afa2ec79b5f32cdf376bc3b82dcaf3d9219a4e6f053",
+"wear-botanist.boots.glb":"de7a92bb520dbfd780f542835f803d16c09c230c27884fec71fb84cb11addb43",
+"wear-botanist.hat.glb":"d5a4108b84e3bf006e8db621fa9968134480bef8feb43f4f42b1f2916b6c3302",
+"wear-polar.top.glb":"b761077e2962cc7b337742d1b9ee1a6370eb086862da3782c4d9786cbe54ee76",
+"wear-polar.bottom.glb":"39d32d7311ae8f2c375851ce74470650081433fea6c30c3bd909b888daa958da",
+"wear-polar.boots.glb":"bb5f5360e5c0a31fe2bce766ca8189a6fc99752ae430211124debc52599a9049",
+"wear-polar.hat.glb":"ae5042e1bc9ec6f0da4520b8365bbc7cfeaff181a5d3435a1cf6dfbff9220e2b",
+"fit-workshop-swept-0-position.bin":"172da0a68a60ef70aced52eaa283883c6ea083c728cbedb234014f4f5c3e8ecd",
+"fit-workshop-swept-0-normal.bin":"e83f8a3a1c41f2203f496797651974ff0fd6caab1627c485dd4f416879b2692b",
+"fit-workshop-ponytail-0-position.bin":"76887eb5d1fd4384412b47e1e323e39085e1f3979ed40fb1a3194868ce52d200",
+"fit-workshop-ponytail-0-normal.bin":"04973031b0d8167dbdd63255838dbeeaf7fb455a8ac99ad74fde91434e0810a4",
+"fit-workshop-crop-0-position.bin":"170538fce7a7304e26db9a80fd01b3c4e6d79d7f0015c722386c443429848bca",
+"fit-workshop-crop-0-normal.bin":"f153c54eb416808502d2996c2c84add27a28187a78516b3fd18b1f0e6ec43db6",
+"fit-workshop-bob-0-position.bin":"19c7d0489ad2fe7a382556a31728b5a78e9f0a6fc865e808b1076b414d3a4a8c",
+"fit-workshop-bob-0-normal.bin":"b12a96336364cb32b172c968e537f83a1972f44c63a887e6e9553aa7b769f15d",
+"fit-workshop-bob-1-position.bin":"e10c0bc92907909e7b6c2e5f26d127072c539532b0cc48b1c43bc01cfaf72648",
+"fit-workshop-bob-1-normal.bin":"a2a320959a5c13732f14b578718406884735c66ce7187d136f499c66857ac3a1",
+"fit-golf-cap-buns-0-position.bin":"50c24eb5355c71b8d9716416f69b921b1d1e9e6b27933a33395f19b77d94865f",
+"fit-golf-cap-buns-0-normal.bin":"872e9c39ab3a9f5393cbede08901c8641595e71507d23ca62720f3c08cc0031f",
+"fit-golf-visor-buns-0-position.bin":"4b06ddd70560c6192df6b66bf6be1a89fee1aa2c8fa631580660ccd0194dd1ec",
+"fit-golf-visor-buns-0-normal.bin":"c2928276e575f729d97be727e2ebf95698c341b86f261bb5d7ee9426cf50e9ec",
+"fit-workshop-buns-0-position.bin":"aee71e5ba01b08e527b7ce12bc85e68abfa439eaf6075c9c7652d90d023945a7",
+"fit-workshop-buns-0-normal.bin":"819726e43f90af67a53ff617d41219b6e8f88d0b0e27901813d3cb79f17f2c38",
+"fit-racing-helmet-buns-0-position.bin":"8956ce388db8219c7f71388b047ad50f7f6a142fc413128f2be6ddac56339686",
+"fit-racing-helmet-buns-0-normal.bin":"35e423bbd2d55bb53aed0941bbba804310276ecbf3408d2d534de255796465ae",
+"fit-golf-cap-waves-0-position.bin":"3b3618c7c6fad1a325c03e395e0c808d3251230bb0c667f9527acff01041207f",
+"fit-golf-cap-waves-0-normal.bin":"3b50645ecb89537ecd96baa718b33a83acf80f8d64905bca1f17e0e6a9975c2e",
+"fit-golf-visor-waves-0-position.bin":"21048a6bdeebb22f82d7cac0a961ccd54e6451225123fb108b8b481c80e7eac4",
+"fit-golf-visor-waves-0-normal.bin":"33ba2f1cc7e9b385b728fd8290c73eb6338fa0d55fef46dd9501fb6e8e0b97c4",
+"fit-workshop-waves-0-position.bin":"35d6c2dc3efdf403102e7a8490fe5bd79792c7be81629bac535ef956120c8e48",
+"fit-workshop-waves-0-normal.bin":"d113da2baa584e0e36627bdf84d4ad35465d432982ed6b34fc2421db47e34eb9",
+"fit-racing-helmet-waves-0-position.bin":"9b82cdfb25b8b97d585745e8fc443e763511ccb495107cfd534873344829f9f5",
+"fit-racing-helmet-waves-0-normal.bin":"b8ad561434826c3a06918623c9fbcd7f26c2c36d901051c8616b92e58984799e",
+"fit-golf-cap-braid-0-position.bin":"8b9d19e21f7e2cb96de828f2fb7c007bd05811f10e8b29700550ca000d25179b",
+"fit-golf-cap-braid-0-normal.bin":"d6166bf4183c8fb9c8b27bf5b307841343462b3218fc0293314863f756116ad8",
+"fit-golf-visor-braid-0-position.bin":"182fe36ca79c38c23abe2e5a390cb233af0e0790662072507df5232d2fe8f943",
+"fit-golf-visor-braid-0-normal.bin":"a5c13e708f7a616f3ef50f8d2f46a00f4d0a26ae9c542cd55af6230d96d49649",
+"fit-workshop-braid-0-position.bin":"58c560c895ca89df60a043cfe72c48bf315eab512f54f37de25a9de3f459de6e",
+"fit-workshop-braid-0-normal.bin":"59b643a2238a86bedc4eee79127249c63aa079925d6f0cc34313ae383bde9fee",
+"fit-racing-helmet-braid-0-position.bin":"09f451dd6c4d9fbd0eb93b5c6580bb64f9ecb070e088fad4860264f90328b616",
+"fit-racing-helmet-braid-0-normal.bin":"0a2623cc39f8506bf44d06bfebfc5a23911f52839e7cc0fee08dde3779ed8ae4"
+},
+"clothing":{
+"deformation":"torso-skin",
+"simulation":false,
+"fit":3
+},
+"eyeNodes":{
+"rogue-base":[
+62,
+63,
+64,
+65,
+119
+],
+"rogue-feminine":[
+66,
+67,
+68,
+69,
+120
+],
+"innocent-base":[
+70,
+71,
+72,
+73,
+121
+],
+"innocent-feminine":[
+74,
+75,
+76,
+77,
+122
+],
+"sly-base":[
+78,
+79,
+80,
+81,
+123
+],
+"sly-feminine":[
+82,
+83,
+84,
+85,
+124
+],
+"calm-base":[
+86,
+87,
+88,
+89,
+125
+],
+"calm-feminine":[
+90,
+91,
+92,
+93,
+126
+],
+"sleepy-base":[
+94,
+95,
+96,
+97,
+127
+],
+"sleepy-feminine":[
+98,
+99,
+100,
+101,
+128
+],
+"determined-base":[
+102,
+103,
+104,
+105,
+129
+],
+"determined-feminine":[
+106,
+107,
+108,
+109,
+130
+],
+"round":[
+111,
+112,
+113,
+114,
+131
+],
+"almond":[
+115,
+116,
+117,
+118,
+132
+]
+},
+"bodyNode":54,
+"legacyBodyMesh":0,
+"preparedBodyMesh":7,
+"vertexPalette":[
+{
+"accessor":436,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":440,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":847,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":875,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":1322,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":1350,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":1509,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":1537,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":1696,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":1724,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":1883,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":1911,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":2070,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":2098,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":2257,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":2285,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":2444,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":2472,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":2631,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":2659,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":2818,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":2846,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":3005,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":3033,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":3192,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":3220,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":3379,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":3407,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":3566,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+},
+{
+"accessor":3594,
+"role":"skinColor",
+"base":[
+0.87137,
+0.55201,
+0.37626
+]
+}
+],
+"extraPaletteImages":[
+{
+"image":2,
+"file":"iris.png",
+"mask":"mask-iris.png"
+}
+],
+"eyeBodyMeshes":{
+"round":7,
+"almond":7
+},
+"facialRig":{
+"schema":1,
+"metadata":"extras.trainerFace",
+"speech":false
+},
+"wearables":{
+"polo-short-sleeve":{
+"slot":"top",
+"file":"wear-polo-short-sleeve.glb",
+"sha256":"02db3ad562fa333a9627a621a3928cc2f81590f095ac65c924e9422ae1b0c3a1",
+"tintMaterial":"ivory",
+"tintRole":"shirtColor",
+"defaultColor":"#f4f0df"
+},
+"polo-sleeveless":{
+"slot":"top",
+"file":"wear-polo-sleeveless.glb",
+"sha256":"6474ded109b41c56cf2c5d995f1e35c78f4be384e2f74451f0bb1ec19809ba0f",
+"tintMaterial":"forest",
+"tintRole":"shirtColor",
+"defaultColor":"#234f43"
+},
+"golf-shorts":{
+"slot":"bottom",
+"file":"wear-golf-shorts.glb",
+"sha256":"b1c10bd94f1df5e98535048f294dbeed4a20ceb7771360ef8ca5bf2d77a36b85",
+"tintMaterial":"forest",
+"tintRole":"shortsColor",
+"defaultColor":"#234f43"
+},
+"pleated-skirt":{
+"slot":"bottom",
+"file":"wear-pleated-skirt.glb",
+"sha256":"c2004134ce7d5a095e2e9fd02707f1096efee53aeed8706138c53680677ccb66",
+"tintMaterial":"ivory",
+"tintRole":"shortsColor",
+"defaultColor":"#f4f0df"
+},
+"ankle-socks":{
+"slot":"socks",
+"file":"wear-ankle-socks.glb",
+"sha256":"c946e0abcd9ed193b4b9747a5c819ba8143fa4da12c538d8b7e6184e7e29be53"
+},
+"crew-socks":{
+"slot":"socks",
+"file":"wear-crew-socks.glb",
+"sha256":"1dc4cd2173e220f4361fd845bd40591ec7133eeb72b4d06356ce8c7f21e1f6f4"
+},
+"golf-shoes-classic":{
+"slot":"shoes",
+"file":"wear-golf-shoes-classic.glb",
+"sha256":"3e03ef7dd0b68d3724a6a35aaa12fb85498ded03ef26323577f7c6056d0ffe74"
+},
+"golf-shoes-sport":{
+"slot":"shoes",
+"file":"wear-golf-shoes-sport.glb",
+"sha256":"75ec719a20a223bbc0cb71c19fd4e4df1c7fe15006135d3d1d99fa09d73bf655"
+},
+"golf-cap":{
+"slot":"headwear",
+"file":"wear-golf-cap.glb",
+"sha256":"6da7b0337eee6632735c9683ee36f823b85d76ff0f71070221d306afed804fc7"
+},
+"golf-visor":{
+"slot":"headwear",
+"file":"wear-golf-visor.glb",
+"sha256":"e34f77338039d5f5a704f307935228098d4be33d91cc44f69641f9f030bb37e5"
+},
+"sundress":{
+"slot":"top",
+"file":"wear-sundress.glb",
+"sha256":"fff6a688706fb146ab376398cc8fcd5ec34d3f62aaea860fea7f086c3e67d7c9",
+"tintMaterial":"dress",
+"tintRole":"shirtColor",
+"defaultColor":"#eab2a1",
+"covers":[
+"bottom"
+]
+},
+"everyday-tee":{
+"slot":"top",
+"file":"wear-everyday-tee.glb",
+"sha256":"f9307742ce342e0aa1aa41f9d0b9be1efffc937f6cf8b1539e86337860254093",
+"tintMaterial":"ivory",
+"tintRole":"shirtColor",
+"defaultColor":"#f4f0df"
+},
+"denim-breeches":{
+"slot":"bottom",
+"file":"wear-denim-breeches.glb",
+"sha256":"666eb3fae46261881b0fd342bd3208f728843098f11f94d5936fcebb7f175e0c",
+"tintMaterial":"denim",
+"tintRole":"shortsColor",
+"defaultColor":"#527899"
+},
+"canvas-shoes":{
+"slot":"shoes",
+"file":"wear-canvas-shoes.glb",
+"sha256":"adac5875e0c487cdd3bbecc5d0188d3095ef8e425c887c75d9ee5fcbc76cd99f",
+"tintMaterial":"ivory",
+"tintRole":"shoesColor",
+"defaultColor":"#f4f0df"
+},
+"racing-suit":{
+"slot":"top",
+"file":"wear-racing-suit.glb",
+"sha256":"2ec48f0bf68103e7ad4dfd3b965c4b9011f47da2943a3f5fddb40e0f22eca954",
+"tintMaterial":"race",
+"tintRole":"shirtColor",
+"defaultColor":"#3d6d7e",
+"covers":[
+"bottom"
+],
+"companions":[
+"racing-gloves"
+]
+},
+"racing-helmet":{
+"slot":"headwear",
+"file":"wear-racing-helmet.glb",
+"sha256":"31e11a7d573fd0710edff838acbd87f51a2a225640a6604eb440a6c694c57d65",
+"tintMaterial":"race",
+"tintRole":"headwearColor",
+"defaultColor":"#3d6d7e"
+},
+"racing-boots":{
+"slot":"shoes",
+"file":"wear-racing-boots.glb",
+"sha256":"92b985fb6ca52f1f591709d5e1d7d8e99a00ad4e04b8436dca0d6b0890b958ca",
+"tintMaterial":"race",
+"tintRole":"shoesColor",
+"defaultColor":"#3d6d7e"
+},
+"racing-gloves":{
+"slot":"gloves",
+"file":"wear-racing-gloves.glb",
+"sha256":"160941761382352a2610b06bd79f19c030185293d8d1940be2550fb8891c734a",
+"defaultColor":"#293c4c"
+},
+"rose-racing-suit":{
+"slot":"top",
+"file":"wear-rose-racing-suit.glb",
+"sha256":"1fa95055c3e6c11cb0f22e14724cf9d138ef25aec6d33c42c0c8a11294911d7c",
+"tintMaterial":"rose",
+"tintRole":"shirtColor",
+"defaultColor":"#d891ab",
+"covers":[
+"bottom"
+],
+"companions":[
+"rose-racing-gloves"
+]
+},
+"rose-racing-helmet":{
+"slot":"headwear",
+"file":"wear-rose-racing-helmet.glb",
+"sha256":"eb0204381e896587e1c7e30ac8f53be7772fa3857372a9004b1f65c611ba2171",
+"tintMaterial":"ivory",
+"tintRole":"headwearColor",
+"defaultColor":"#f4f0df"
+},
+"rose-racing-boots":{
+"slot":"shoes",
+"file":"wear-rose-racing-boots.glb",
+"sha256":"873b22842898ae46871a3c5f3f8c3dcc2d8cf903dc2ec86c76d9b60b1e65eaf7",
+"tintMaterial":"rose",
+"tintRole":"shoesColor",
+"defaultColor":"#d891ab"
+},
+"rose-racing-gloves":{
+"slot":"gloves",
+"file":"wear-rose-racing-gloves.glb",
+"sha256":"81ce00e0575d924c6c8dc9293607529f108ca1c0fcfeb6369bf2691235e560f6",
+"defaultColor":"#70546f"
+},
+"denim-breeches-womens":{
+"slot":"bottom",
+"file":"wear-denim-breeches-womens.glb",
+"sha256":"4704bee70431ab081b77071c58d61015fbe7708540991027a935a70c4fe6400f",
+"tintMaterial":"denim",
+"tintRole":"shortsColor",
+"defaultColor":"#527899"
+},
+"traveller.top":{
+"slot":"top",
+"file":"wear-traveller.top.glb",
+"sha256":"c579ff46ee3a0b43bf123c9b018ba4d58c064de611ec2dbed41ddcfb4d8a1322",
+"workshop":true
+},
+"traveller.bottom":{
+"slot":"bottom",
+"file":"wear-traveller.bottom.glb",
+"sha256":"04b3c1535647a5f6d55d9d55d9794917802e89d8d7d7aec37d876e7d7133f57d",
+"workshop":true
+},
+"traveller.boots":{
+"slot":"shoes",
+"file":"wear-traveller.boots.glb",
+"sha256":"fd1c2536c7165d170eebda9c0eb6fff592b131df8dde688de0f02f2c6d84079e",
+"workshop":true
+},
+"traveller.hat":{
+"slot":"headwear",
+"file":"wear-traveller.hat.glb",
+"sha256":"490e80bd252e54866e748a8019d95f6867ce036b71902ef3b9baf77d5d79e0f6",
+"workshop":true
+},
+"mage.top":{
+"slot":"top",
+"file":"wear-mage.top.glb",
+"sha256":"dce244b5127f16b969365e1e7d067c5e7a38cf3d16c131727a18a064632a6970",
+"workshop":true
+},
+"mage.bottom":{
+"slot":"bottom",
+"file":"wear-mage.bottom.glb",
+"sha256":"f7ca37ab4caa5580171d6e0e3bd39ca39bf30e98572740aaae4234df1bc92be6",
+"workshop":true
+},
+"mage.boots":{
+"slot":"shoes",
+"file":"wear-mage.boots.glb",
+"sha256":"26224feaecc7bbae7ab528c54723f984ba18a6a5b179afee71ffa3d06eadbaaa",
+"workshop":true
+},
+"mage.hat":{
+"slot":"headwear",
+"file":"wear-mage.hat.glb",
+"sha256":"07de1e85ee51669cc7642e26adcde70d5e3327decebc46227bfbf8e5980d4c65",
+"workshop":true
+},
+"merchant.top":{
+"slot":"top",
+"file":"wear-merchant.top.glb",
+"sha256":"a4040fc7e8f72ff26d5b02852644d8671f8892b29b2e7f256536851250386b2f",
+"workshop":true
+},
+"merchant.bottom":{
+"slot":"bottom",
+"file":"wear-merchant.bottom.glb",
+"sha256":"4960000fc6c66dd79d71e9ed89c29e8e4de23f7394f3109ae3db23382ead241c",
+"workshop":true
+},
+"merchant.boots":{
+"slot":"shoes",
+"file":"wear-merchant.boots.glb",
+"sha256":"0970cb9b07165cce06e1de7ab37869457a6f5d2228c3430dc56788bde67711ae",
+"workshop":true
+},
+"merchant.hat":{
+"slot":"headwear",
+"file":"wear-merchant.hat.glb",
+"sha256":"1b4462f1c734f7fa7846a736eaf106dad830f11408c2e4a7e69249ab88b12e73",
+"workshop":true
+},
+"racing-jacket":{
+"slot":"top",
+"file":"wear-racing-jacket.glb",
+"tintMaterial":"race",
+"tintRole":"shirtColor",
+"defaultColor":"#42788c",
+"sha256":"333aea82bb394cb3b9677565b737008f3d7f1dff6febe7e6a481abaa7e741c53"
+},
+"racing-trousers":{
+"slot":"bottom",
+"file":"wear-racing-trousers.glb",
+"tintMaterial":"race",
+"tintRole":"shortsColor",
+"defaultColor":"#42788c",
+"sha256":"a2084afb73ea826327f108054316ff47727d963c0f56ff4fc8e21b8f39ce91c1"
+},
+"rose-racing-jacket":{
+"slot":"top",
+"file":"wear-rose-racing-jacket.glb",
+"tintMaterial":"rose",
+"tintRole":"shirtColor",
+"defaultColor":"#df91ad",
+"sha256":"9ff4a1859abcc1ec65f02df9f2b2521435092655a0a6d367960eeab992e1a434"
+},
+"rose-racing-trousers":{
+"slot":"bottom",
+"file":"wear-rose-racing-trousers.glb",
+"tintMaterial":"rose",
+"tintRole":"shortsColor",
+"defaultColor":"#df91ad",
+"sha256":"25064475eed56311a5ca32cf5a6cf3ffa92b1e89ef2932fbe302de0aae8888ed"
+},
+"sundress-top":{
+"slot":"top",
+"file":"wear-sundress-top.glb",
+"tintMaterial":"dress",
+"tintRole":"shirtColor",
+"defaultColor":"#efa58b",
+"sha256":"f738a0e01ffc4e0ecd9c2c733001cebf779779d6d03472153a35e46e9a7936f7"
+},
+"sundress-skirt":{
+"slot":"bottom",
+"file":"wear-sundress-skirt.glb",
+"tintMaterial":"dress",
+"tintRole":"shortsColor",
+"defaultColor":"#efa58b",
+"sha256":"747d7c275abcbfad17943462a226bb47864e8c39ebcd3b854c909393b95379bd"
+},
+"reef-top":{
+"slot":"top",
+"file":"wear-reef-top.glb",
+"tintMaterial":"ivory",
+"tintRole":"shirtColor",
+"defaultColor":"#228ca2",
+"sha256":"edf195513454574b5053421b69dbc5b6bddf12f4948248830c7ba7a3deaca672"
+},
+"reef-shorts":{
+"slot":"bottom",
+"file":"wear-reef-shorts.glb",
+"tintMaterial":"forest",
+"tintRole":"shortsColor",
+"defaultColor":"#196580",
+"sha256":"32253abd855fba9e0f1727ad4c0cb44ad090e916b60c58777be72a0340c87786"
+},
+"reef-suit":{
+"slot":"top",
+"file":"wear-reef-suit.glb",
+"tintMaterial":"forest",
+"tintRole":"shirtColor",
+"defaultColor":"#184976",
+"covers":[
+"bottom"
+],
+"sha256":"9a3bd269e36b33f70b8fbeea10ee8a49ea33d8234aa317d217a5db8f4796e072"
+},
+"sunset-shorts":{
+"slot":"top",
+"file":"wear-sunset-shorts.glb",
+"tintMaterial":"forest",
+"tintRole":"shirtColor",
+"defaultColor":"#512f7d",
+"covers":[
+"bottom"
+],
+"sha256":"99fb9a7dbd9b0b019975fad97d85c325a7a960036ccfdc96eb4e9e000b4f0549"
+},
+"aloha-shorts":{
+"slot":"top",
+"file":"wear-aloha-shorts.glb",
+"tintMaterial":"forest",
+"tintRole":"shirtColor",
+"defaultColor":"#1e958f",
+"covers":[
+"bottom"
+],
+"sha256":"12990d3563cc2de917e4b40f258ff9260e9d28374c881d06616dcc2659b47d4d"
+},
+"captain.top":{
+"slot":"top",
+"file":"wear-captain.top.glb",
+"sha256":"4ee951bf0d8277975cd891829f253a873654f027a0c4dd049e2019c43d6e13b8",
+"workshop":true
+},
+"captain.bottom":{
+"slot":"bottom",
+"file":"wear-captain.bottom.glb",
+"sha256":"875ea8afb5dad67de6c17a0060a1d87ab7b1c9acb9fac86d59079c852d870526",
+"workshop":true
+},
+"captain.boots":{
+"slot":"shoes",
+"file":"wear-captain.boots.glb",
+"sha256":"fcda48ea34da7169d1cd8600e143bbffa8118385d5a240a1b1d752c0ec88d146",
+"workshop":true
+},
+"captain.hat":{
+"slot":"headwear",
+"file":"wear-captain.hat.glb",
+"sha256":"360d907b2c21169528fbf6188147609756a3391ba4ec2e3270a4d9eaf08441f2",
+"workshop":true
+},
+"botanist.top":{
+"slot":"top",
+"file":"wear-botanist.top.glb",
+"sha256":"1a6426c1d4bb23484c399b0522a30e7f821726f8e0a474c56a804cc75c8aa451",
+"workshop":true
+},
+"botanist.bottom":{
+"slot":"bottom",
+"file":"wear-botanist.bottom.glb",
+"sha256":"2299f00051970dfd323a2afa2ec79b5f32cdf376bc3b82dcaf3d9219a4e6f053",
+"workshop":true
+},
+"botanist.boots":{
+"slot":"shoes",
+"file":"wear-botanist.boots.glb",
+"sha256":"de7a92bb520dbfd780f542835f803d16c09c230c27884fec71fb84cb11addb43",
+"workshop":true
+},
+"botanist.hat":{
+"slot":"headwear",
+"file":"wear-botanist.hat.glb",
+"sha256":"d5a4108b84e3bf006e8db621fa9968134480bef8feb43f4f42b1f2916b6c3302",
+"workshop":true
+},
+"polar.top":{
+"slot":"top",
+"file":"wear-polar.top.glb",
+"sha256":"b761077e2962cc7b337742d1b9ee1a6370eb086862da3782c4d9786cbe54ee76",
+"workshop":true
+},
+"polar.bottom":{
+"slot":"bottom",
+"file":"wear-polar.bottom.glb",
+"sha256":"39d32d7311ae8f2c375851ce74470650081433fea6c30c3bd909b888daa958da",
+"workshop":true
+},
+"polar.boots":{
+"slot":"shoes",
+"file":"wear-polar.boots.glb",
+"sha256":"bb5f5360e5c0a31fe2bce766ca8189a6fc99752ae430211124debc52599a9049",
+"workshop":true
+},
+"polar.hat":{
+"slot":"headwear",
+"file":"wear-polar.hat.glb",
+"sha256":"ae5042e1bc9ec6f0da4520b8365bbc7cfeaff181a5d3435a1cf6dfbff9220e2b",
+"workshop":true
+}
+},
+"headwearFits":{
+"golf-cap/swept":[
+{
+"accessor":102,
+"file":"fit-golf-cap-swept-0-position.bin",
+"sha256":"f81937330e254edbf894546c7a5f876bd2e2558c33dcebe9fab2897c50b2098e",
+"sourceSha256":"f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
+"min":[
+-0.15635152471960476,
+0.7345969676971436,
+-0.19344238936901093
+],
+"max":[
+0.15635152471960476,
+0.9922393663883209,
+0.1744144805244016
+]
+},
+{
+"accessor":103,
+"file":"fit-golf-cap-swept-0-normal.bin",
+"sha256":"6d21b5e8a543bef326cf13af6f860ed7728a53754c53435f151d7260248df60a",
+"sourceSha256":"ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
+"min":[
+-0.9998396371860344,
+-0.999783911057367,
+-0.9994155115952423
+],
+"max":[
+0.9999000482274247,
+0.9999480517609667,
+0.9999117046890743
+]
+}
+],
+"golf-cap/ponytail":[
+{
+"accessor":108,
+"file":"fit-golf-cap-ponytail-0-position.bin",
+"sha256":"a4ac00dbc7349f44ea59006d6052f1dbd139c17ec802d656be0fca386c02ca47",
+"sourceSha256":"8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
+"min":[
+-0.1576637476682663,
+0.6887692809104919,
+-0.3846067190170288
+],
+"max":[
+0.1576637476682663,
+1.0426784753799438,
+0.1766106814469986
+]
+},
+{
+"accessor":109,
+"file":"fit-golf-cap-ponytail-0-normal.bin",
+"sha256":"1dbeff379aba01cc463d850b53f03744e30d620a719a6fecca1880e972ed7e16",
+"sourceSha256":"3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
+"min":[
+-0.9999342297550038,
+-0.9999848755507692,
+-0.9997736301717368
+],
+"max":[
+0.9999342297550038,
+0.9995511191774142,
+0.9991813798921582
+]
+}
+],
+"golf-cap/crop":[
+{
+"accessor":114,
+"file":"fit-golf-cap-crop-0-position.bin",
+"sha256":"8a22da222e33dc6cbac9f9c5bc64de1049fdd1f7d0acc5b356802277c296b010",
+"sourceSha256":"697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
+"min":[
+-0.16576367616653442,
+0.7041166424751282,
+-0.1790418177843094
+],
+"max":[
+0.16418345831116957,
+0.9779948856592179,
+0.1827217935118377
+]
+},
+{
+"accessor":115,
+"file":"fit-golf-cap-crop-0-normal.bin",
+"sha256":"b331a1ca14e51002585e6f7c5b3377306ad7fc5b205676ee44b4437ad0ebdf35",
+"sourceSha256":"121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
+"min":[
+-0.999997683176658,
+-0.999988651476866,
+-0.9999963291496772
+],
+"max":[
+0.9999000482274247,
+0.99977289795107,
+0.999912548682855
+]
+}
+],
+"golf-cap/bob":[
+{
+"accessor":120,
+"file":"fit-golf-cap-bob-0-position.bin",
+"sha256":"f36d0aacf919239fa27db3153b11ca6c8ca6fcff7a7a8c4a3d863d98561ceaaa",
+"sourceSha256":"39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
+"min":[
+-0.14606484102651324,
+0.7048211693763733,
+-0.15507309138774872
+],
+"max":[
+0.14083527028560638,
+0.9632092817783355,
+0.16392555832862854
+]
+},
+{
+"accessor":121,
+"file":"fit-golf-cap-bob-0-normal.bin",
+"sha256":"0731f76bb3ae6a2ff6d3b192dacbae7c5d209eed3eb37af0d72e53b2078b2709",
+"sourceSha256":"050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
+"min":[
+-0.9998648521746676,
+-0.9997398483336166,
+-0.9998423634246654
+],
+"max":[
+0.9999057904634824,
+0.9996062485669169,
+0.9998256773604235
+]
+},
+{
+"accessor":126,
+"file":"fit-golf-cap-bob-1-position.bin",
+"sha256":"c8ca4fec716c49751488b0bcf9b56dd977f7a359f9a39dfae8a15d8f094cfea3",
+"sourceSha256":"e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
+"min":[
+0.09348863363265991,
+0.8686479926109314,
+0.0546380914747715
+],
+"max":[
+0.13287786172582705,
+0.9074019618988037,
+0.12072093784809113
+]
+},
+{
+"accessor":127,
+"file":"fit-golf-cap-bob-1-normal.bin",
+"sha256":"fdf0faabf33931edbe33e65e6ebc3d7d94a444bb0ca7bc5b5d88b721d454506c",
+"sourceSha256":"a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
+"min":[
+-0.9440152945429555,
+-0.9873364376388138,
+-0.9854420169001238
+],
+"max":[
+0.9418811701624809,
+0.9876143273194614,
+0.8408143367249964
+]
+}
+],
+"golf-visor/swept":[
+{
+"accessor":102,
+"file":"fit-golf-visor-swept-0-position.bin",
+"sha256":"7d7527646c32e69fe10365411de483573c29816af5bfdcae258156caca34c37b",
+"sourceSha256":"f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
+"min":[
+-0.14031991362571716,
+0.7345969676971436,
+-0.1738416999578476
+],
+"max":[
+0.14031991362571716,
+1.0152281522750854,
+0.15137964487075806
+]
+},
+{
+"accessor":103,
+"file":"fit-golf-visor-swept-0-normal.bin",
+"sha256":"52b4844780b5445cf897c6bf2b25add213ebfb1d68ad5a2e17dc1436c67346fe",
+"sourceSha256":"ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
+"min":[
+-0.9999793171882629,
+-0.9996532797813416,
+-0.9999982714653015
+],
+"max":[
+0.999983012676239,
+0.9996023774147034,
+0.9999991655349731
+]
+}
+],
+"golf-visor/ponytail":[
+{
+"accessor":108,
+"file":"fit-golf-visor-ponytail-0-position.bin",
+"sha256":"f6c441c2e85323591e5f84697dbfae15700382368f2489ca56a3d3501b90c193",
+"sourceSha256":"8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
+"min":[
+-0.1576637476682663,
+0.6887692809104919,
+-0.3846067190170288
+],
+"max":[
+0.1576637476682663,
+1.0426784753799438,
+0.15828512609004974
+]
+},
+{
+"accessor":109,
+"file":"fit-golf-visor-ponytail-0-normal.bin",
+"sha256":"8852eea9067aa04b5f5a5b031eb341ed8aa65b3d136dd0f30fd25dd0cf0cc3d2",
+"sourceSha256":"3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
+"min":[
+-0.9999946355819702,
+-0.999941885471344,
+-0.9999898672103882
+],
+"max":[
+0.9999973177909851,
+0.9999759197235107,
+0.9999956488609314
+]
+}
+],
+"golf-visor/crop":[
+{
+"accessor":114,
+"file":"fit-golf-visor-crop-0-position.bin",
+"sha256":"d3dae27a29211f8a0ca1a8fbacc3f62313f843b3b4f913ffa74b5d3a1f49206a",
+"sourceSha256":"697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
+"min":[
+-0.1373358964920044,
+0.7041166424751282,
+-0.17486275732517242
+],
+"max":[
+0.13827702403068542,
+0.9980661273002625,
+0.15882709622383118
+]
+},
+{
+"accessor":115,
+"file":"fit-golf-visor-crop-0-normal.bin",
+"sha256":"4478986a97978c2dac0b7d7fba5e1145d2eb4b034b21bd4e10c02d51ea69f23b",
+"sourceSha256":"121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
+"min":[
+-0.9999793171882629,
+-0.9998313188552856,
+-0.9999974370002747
+],
+"max":[
+0.9999876022338867,
+0.999548614025116,
+0.9999963641166687
+]
+}
+],
+"golf-visor/bob":[
+{
+"accessor":120,
+"file":"fit-golf-visor-bob-0-position.bin",
+"sha256":"a5f76f001dfa6a43b4a5bd5e25df212a848b4f48b59bf809b58b5295b785e0cb",
+"sourceSha256":"39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
+"min":[
+-0.1414354294538498,
+0.7048211693763733,
+-0.1531040072441101
+],
+"max":[
+0.1372087448835373,
+0.9802521467208862,
+0.1474122554063797
+]
+},
+{
+"accessor":121,
+"file":"fit-golf-visor-bob-0-normal.bin",
+"sha256":"41024c6aea4e275cb1cb9ad633712cfceee97ca6c27ce0342a3e66658931c64e",
+"sourceSha256":"050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
+"min":[
+-0.9999169707298279,
+-0.9997193813323975,
+-0.999876856803894
+],
+"max":[
+0.9999517202377319,
+0.9987583756446838,
+0.9999515414237976
+]
+},
+{
+"accessor":126,
+"file":"fit-golf-visor-bob-1-position.bin",
+"sha256":"ef288d9ebe6e2e607e0a59b254c6fc1ac9ad1610e3055a3b57ed03ec5e3abf0d",
+"sourceSha256":"e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
+"min":[
+0.08718306571245193,
+0.8686479926109314,
+0.05228729918599129
+],
+"max":[
+0.12006299197673798,
+0.9130144119262695,
+0.10822157561779022
+]
+},
+{
+"accessor":127,
+"file":"fit-golf-visor-bob-1-normal.bin",
+"sha256":"92768c495f2538a4f9ba6c56baf6cd1c02189f1dfb1c79ed54f731f6e6ee2c84",
+"sourceSha256":"a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
+"min":[
+-0.9210079908370972,
+-0.8829469680786133,
+-0.9933640360832214
+],
+"max":[
+0.9902309775352478,
+0.7771103978157043,
+0.9614764451980591
+]
+}
+],
+"racing-helmet/swept":[
+{
+"accessor":102,
+"file":"fit-racing-helmet-swept-0-position.bin",
+"sha256":"cf7171f05135b39220e2171a028302a9e0aaf4ddb268e4e9d7408a363edb93c8",
+"sourceSha256":"f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
+"min":[
+-0.1390990912914276,
+0.736101508140564,
+-0.1496351808309555
+],
+"max":[
+0.1390990912914276,
+0.9859413504600525,
+0.15764959156513214
+]
+},
+{
+"accessor":103,
+"file":"fit-racing-helmet-swept-0-normal.bin",
+"sha256":"5719e7f34357c61d9a9a9b7b904ffdb5f2e4477efcfb5cda09f6dc979450f1c2",
+"sourceSha256":"ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
+"min":[
+-0.9999114871025085,
+-0.9999727606773376,
+-0.9998806118965149
+],
+"max":[
+0.9999470710754395,
+0.9999945163726807,
+0.9999971985816956
+]
+}
+],
+"rose-racing-helmet/swept":[
+{
+"accessor":102,
+"file":"fit-racing-helmet-swept-0-position.bin",
+"sha256":"cf7171f05135b39220e2171a028302a9e0aaf4ddb268e4e9d7408a363edb93c8",
+"sourceSha256":"f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
+"min":[
+-0.1390990912914276,
+0.736101508140564,
+-0.1496351808309555
+],
+"max":[
+0.1390990912914276,
+0.9859413504600525,
+0.15764959156513214
+]
+},
+{
+"accessor":103,
+"file":"fit-racing-helmet-swept-0-normal.bin",
+"sha256":"5719e7f34357c61d9a9a9b7b904ffdb5f2e4477efcfb5cda09f6dc979450f1c2",
+"sourceSha256":"ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
+"min":[
+-0.9999114871025085,
+-0.9999727606773376,
+-0.9998806118965149
+],
+"max":[
+0.9999470710754395,
+0.9999945163726807,
+0.9999971985816956
+]
+}
+],
+"racing-helmet/ponytail":[
+{
+"accessor":108,
+"file":"fit-racing-helmet-ponytail-0-position.bin",
+"sha256":"6216783658d261abae008ead79257225eac902e9a6b6965369634e9464cca2cb",
+"sourceSha256":"8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
+"min":[
+-0.13797688484191895,
+0.723305881023407,
+-0.1530551314353943
+],
+"max":[
+0.1377745419740677,
+0.9859601855278015,
+0.1567067950963974
+]
+},
+{
+"accessor":109,
+"file":"fit-racing-helmet-ponytail-0-normal.bin",
+"sha256":"932f8eafb40f7f747d082bacd09fdbc7e359dd3e1c7d98db2799a61ebb7fb1d1",
+"sourceSha256":"3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
+"min":[
+-0.9997730851173401,
+-0.999581515789032,
+-0.9999199509620667
+],
+"max":[
+0.9997807741165161,
+0.9998376965522766,
+0.9999065399169922
+]
+}
+],
+"rose-racing-helmet/ponytail":[
+{
+"accessor":108,
+"file":"fit-racing-helmet-ponytail-0-position.bin",
+"sha256":"6216783658d261abae008ead79257225eac902e9a6b6965369634e9464cca2cb",
+"sourceSha256":"8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
+"min":[
+-0.13797688484191895,
+0.723305881023407,
+-0.1530551314353943
+],
+"max":[
+0.1377745419740677,
+0.9859601855278015,
+0.1567067950963974
+]
+},
+{
+"accessor":109,
+"file":"fit-racing-helmet-ponytail-0-normal.bin",
+"sha256":"932f8eafb40f7f747d082bacd09fdbc7e359dd3e1c7d98db2799a61ebb7fb1d1",
+"sourceSha256":"3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
+"min":[
+-0.9997730851173401,
+-0.999581515789032,
+-0.9999199509620667
+],
+"max":[
+0.9997807741165161,
+0.9998376965522766,
+0.9999065399169922
+]
+}
+],
+"racing-helmet/crop":[
+{
+"accessor":114,
+"file":"fit-racing-helmet-crop-0-position.bin",
+"sha256":"ad22ded2d4dfd988728585cb9c0ad9975ca8a6de21e34afaff632d5d39aa433a",
+"sourceSha256":"697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
+"min":[
+-0.13799947500228882,
+0.7197450995445251,
+-0.14831696450710297
+],
+"max":[
+0.13824893534183502,
+0.9823863506317139,
+0.1596015840768814
+]
+},
+{
+"accessor":115,
+"file":"fit-racing-helmet-crop-0-normal.bin",
+"sha256":"6afe5592cf4a93739cc30bfe446788541add8becfa6f4792cd6c3a2c8d9eef3c",
+"sourceSha256":"121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
+"min":[
+-0.9999499917030334,
+-0.9999958276748657,
+-0.9989520311355591
+],
+"max":[
+0.9997937083244324,
+0.9994322061538696,
+0.9999971985816956
+]
+}
+],
+"rose-racing-helmet/crop":[
+{
+"accessor":114,
+"file":"fit-racing-helmet-crop-0-position.bin",
+"sha256":"ad22ded2d4dfd988728585cb9c0ad9975ca8a6de21e34afaff632d5d39aa433a",
+"sourceSha256":"697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
+"min":[
+-0.13799947500228882,
+0.7197450995445251,
+-0.14831696450710297
+],
+"max":[
+0.13824893534183502,
+0.9823863506317139,
+0.1596015840768814
+]
+},
+{
+"accessor":115,
+"file":"fit-racing-helmet-crop-0-normal.bin",
+"sha256":"6afe5592cf4a93739cc30bfe446788541add8becfa6f4792cd6c3a2c8d9eef3c",
+"sourceSha256":"121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
+"min":[
+-0.9999499917030334,
+-0.9999958276748657,
+-0.9989520311355591
+],
+"max":[
+0.9997937083244324,
+0.9994322061538696,
+0.9999971985816956
+]
+}
+],
+"racing-helmet/bob":[
+{
+"accessor":120,
+"file":"fit-racing-helmet-bob-0-position.bin",
+"sha256":"483fdc052ffbeb7d61e7c77a73fc03ffc69518f56ca2d402b13cec3a4693361c",
+"sourceSha256":"39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
+"min":[
+-0.136581152677536,
+0.7208291888237,
+-0.1441652625799179
+],
+"max":[
+0.13357369601726532,
+0.9767348170280457,
+0.152676522731781
+]
+},
+{
+"accessor":121,
+"file":"fit-racing-helmet-bob-0-normal.bin",
+"sha256":"ad4696a7de4315877bb24d0b078b7d7bf5f4049d16ed9b041e7277cd97aeaecd",
+"sourceSha256":"050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
+"min":[
+-0.9994779825210571,
+-0.9997193813323975,
+-0.9997141361236572
+],
+"max":[
+0.999861478805542,
+0.9996668100357056,
+0.9997813701629639
+]
+},
+{
+"accessor":126,
+"file":"fit-racing-helmet-bob-1-position.bin",
+"sha256":"c8bd04a94c00327ac869e2d4a3d46a1a05aaaaba4233a7c14c80ab41305cdafb",
+"sourceSha256":"e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
+"min":[
+0.08954508602619171,
+0.8675256371498108,
+0.05153270810842514
+],
+"max":[
+0.1195838674902916,
+0.907016396522522,
+0.11202335357666016
+]
+},
+{
+"accessor":127,
+"file":"fit-racing-helmet-bob-1-normal.bin",
+"sha256":"770e189d41ceb46f2933e5e81305a39c48ac1a7b8980f66b02a2b5050d1108cf",
+"sourceSha256":"a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
+"min":[
+-0.9701582193374634,
+-0.9292504191398621,
+-0.824621856212616
+],
+"max":[
+0.9884164929389954,
+0.944632887840271,
+0.9660546779632568
+]
+}
+],
+"rose-racing-helmet/bob":[
+{
+"accessor":120,
+"file":"fit-racing-helmet-bob-0-position.bin",
+"sha256":"483fdc052ffbeb7d61e7c77a73fc03ffc69518f56ca2d402b13cec3a4693361c",
+"sourceSha256":"39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
+"min":[
+-0.136581152677536,
+0.7208291888237,
+-0.1441652625799179
+],
+"max":[
+0.13357369601726532,
+0.9767348170280457,
+0.152676522731781
+]
+},
+{
+"accessor":121,
+"file":"fit-racing-helmet-bob-0-normal.bin",
+"sha256":"ad4696a7de4315877bb24d0b078b7d7bf5f4049d16ed9b041e7277cd97aeaecd",
+"sourceSha256":"050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
+"min":[
+-0.9994779825210571,
+-0.9997193813323975,
+-0.9997141361236572
+],
+"max":[
+0.999861478805542,
+0.9996668100357056,
+0.9997813701629639
+]
+},
+{
+"accessor":126,
+"file":"fit-racing-helmet-bob-1-position.bin",
+"sha256":"c8bd04a94c00327ac869e2d4a3d46a1a05aaaaba4233a7c14c80ab41305cdafb",
+"sourceSha256":"e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
+"min":[
+0.08954508602619171,
+0.8675256371498108,
+0.05153270810842514
+],
+"max":[
+0.1195838674902916,
+0.907016396522522,
+0.11202335357666016
+]
+},
+{
+"accessor":127,
+"file":"fit-racing-helmet-bob-1-normal.bin",
+"sha256":"770e189d41ceb46f2933e5e81305a39c48ac1a7b8980f66b02a2b5050d1108cf",
+"sourceSha256":"a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
+"min":[
+-0.9701582193374634,
+-0.9292504191398621,
+-0.824621856212616
+],
+"max":[
+0.9884164929389954,
+0.944632887840271,
+0.9660546779632568
+]
+}
+],
+"workshop/swept":[
+{
+"accessor":102,
+"file":"fit-workshop-swept-0-position.bin",
+"sha256":"172da0a68a60ef70aced52eaa283883c6ea083c728cbedb234014f4f5c3e8ecd",
+"sourceSha256":"f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
+"min":[
+-0.16016703844070435,
+0.7345969676971436,
+-0.19599880278110504
+],
+"max":[
+0.16016703844070435,
+0.970406174659729,
+0.17129561305046082
+]
+},
+{
+"accessor":103,
+"file":"fit-workshop-swept-0-normal.bin",
+"sha256":"e83f8a3a1c41f2203f496797651974ff0fd6caab1627c485dd4f416879b2692b",
+"sourceSha256":"ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
+"min":[
+-0.9999859929084778,
+-0.9999122619628906,
+-0.9999573826789856
+],
+"max":[
+0.9999949336051941,
+0.9999264478683472,
+0.99998539686203
+]
+}
+],
+"workshop/ponytail":[
+{
+"accessor":108,
+"file":"fit-workshop-ponytail-0-position.bin",
+"sha256":"76887eb5d1fd4384412b47e1e323e39085e1f3979ed40fb1a3194868ce52d200",
+"sourceSha256":"8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
+"min":[
+-0.1576637476682663,
+0.5646515488624573,
+-0.3676067292690277
+],
+"max":[
+0.1576637476682663,
+0.9703297019004822,
+0.18282242119312286
+]
+},
+{
+"accessor":109,
+"file":"fit-workshop-ponytail-0-normal.bin",
+"sha256":"04973031b0d8167dbdd63255838dbeeaf7fb455a8ac99ad74fde91434e0810a4",
+"sourceSha256":"3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
+"min":[
+-0.9998070597648621,
+-0.999941885471344,
+-0.9999939203262329
+],
+"max":[
+0.9999960064888,
+0.9999966025352478,
+0.9999553561210632
+]
+}
+],
+"workshop/crop":[
+{
+"accessor":114,
+"file":"fit-workshop-crop-0-position.bin",
+"sha256":"170538fce7a7304e26db9a80fd01b3c4e6d79d7f0015c722386c443429848bca",
+"sourceSha256":"697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
+"min":[
+-0.16576367616653442,
+0.7041166424751282,
+-0.18103329837322235
+],
+"max":[
+0.168290376663208,
+0.9636048674583435,
+0.18611182272434235
+]
+},
+{
+"accessor":115,
+"file":"fit-workshop-crop-0-normal.bin",
+"sha256":"f153c54eb416808502d2996c2c84add27a28187a78516b3fd18b1f0e6ec43db6",
+"sourceSha256":"121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
+"min":[
+-0.9999859929084778,
+-0.9999544620513916,
+-0.9998831152915955
+],
+"max":[
+0.9999949336051941,
+0.9999172687530518,
+0.9999153017997742
+]
+}
+],
+"workshop/bob":[
+{
+"accessor":120,
+"file":"fit-workshop-bob-0-position.bin",
+"sha256":"19c7d0489ad2fe7a382556a31728b5a78e9f0a6fc865e808b1076b414d3a4a8c",
+"sourceSha256":"39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
+"min":[
+-0.14657674729824066,
+0.7048211693763733,
+-0.15507309138774872
+],
+"max":[
+0.14013653993606567,
+0.9556000828742981,
+0.15556600689888
+]
+},
+{
+"accessor":121,
+"file":"fit-workshop-bob-0-normal.bin",
+"sha256":"b12a96336364cb32b172c968e537f83a1972f44c63a887e6e9553aa7b769f15d",
+"sourceSha256":"050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
+"min":[
+-0.9998742341995239,
+-0.9998686909675598,
+-0.9997141361236572
+],
+"max":[
+0.999861478805542,
+0.999681830406189,
+0.9998124241828918
+]
+},
+{
+"accessor":126,
+"file":"fit-workshop-bob-1-position.bin",
+"sha256":"e10c0bc92907909e7b6c2e5f26d127072c539532b0cc48b1c43bc01cfaf72648",
+"sourceSha256":"e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
+"min":[
+0.09176316857337952,
+0.8686479926109314,
+0.0546380914747715
+],
+"max":[
+0.12772341072559357,
+0.9121413826942444,
+0.11599883437156677
+]
+},
+{
+"accessor":127,
+"file":"fit-workshop-bob-1-normal.bin",
+"sha256":"a2a320959a5c13732f14b578718406884735c66ce7187d136f499c66857ac3a1",
+"sourceSha256":"a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
+"min":[
+-0.9872950315475464,
+-0.9447585344314575,
+-0.9973047375679016
+],
+"max":[
+0.9967354536056519,
+0.9305629134178162,
+0.958706796169281
+]
+}
+],
+"golf-cap/buns":[
+{
+"accessor":3650,
+"file":"fit-golf-cap-buns-0-position.bin",
+"sha256":"50c24eb5355c71b8d9716416f69b921b1d1e9e6b27933a33395f19b77d94865f",
+"sourceSha256":"875799bd6593a3b0db2741d08af39cbcb314e1cc8364230b5250a1dcd4fd103e",
+"min":[
+-0.22173269093036652,
+0.6887692809104919,
+-0.17150333523750305
+],
+"max":[
+0.22173269093036652,
+0.9928727746009827,
+0.1769857555627823
+]
+},
+{
+"accessor":3651,
+"file":"fit-golf-cap-buns-0-normal.bin",
+"sha256":"872e9c39ab3a9f5393cbede08901c8641595e71507d23ca62720f3c08cc0031f",
+"sourceSha256":"8cb5dd4ddf87dbb17aec98cd6f3b1145651cb82fef174e477e8372798ee2158f",
+"min":[
+-0.999981701374054,
+-0.9996903538703918,
+-0.9994028210639954
+],
+"max":[
+0.999981701374054,
+0.9999831914901733,
+0.9999531507492065
+]
+}
+],
+"golf-visor/buns":[
+{
+"accessor":3650,
+"file":"fit-golf-visor-buns-0-position.bin",
+"sha256":"4b06ddd70560c6192df6b66bf6be1a89fee1aa2c8fa631580660ccd0194dd1ec",
+"sourceSha256":"875799bd6593a3b0db2741d08af39cbcb314e1cc8364230b5250a1dcd4fd103e",
+"min":[
+-0.22173269093036652,
+0.6887692809104919,
+-0.17150333523750305
+],
+"max":[
+0.22173269093036652,
+1.0150233507156372,
+0.15828512609004974
+]
+},
+{
+"accessor":3651,
+"file":"fit-golf-visor-buns-0-normal.bin",
+"sha256":"c2928276e575f729d97be727e2ebf95698c341b86f261bb5d7ee9426cf50e9ec",
+"sourceSha256":"8cb5dd4ddf87dbb17aec98cd6f3b1145651cb82fef174e477e8372798ee2158f",
+"min":[
+-0.9999946355819702,
+-0.999581515789032,
+-0.9999907612800598
+],
+"max":[
+0.9999973177909851,
+0.9999759197235107,
+0.9999956488609314
+]
+}
+],
+"workshop/buns":[
+{
+"accessor":3650,
+"file":"fit-workshop-buns-0-position.bin",
+"sha256":"aee71e5ba01b08e527b7ce12bc85e68abfa439eaf6075c9c7652d90d023945a7",
+"sourceSha256":"875799bd6593a3b0db2741d08af39cbcb314e1cc8364230b5250a1dcd4fd103e",
+"min":[
+-0.22173269093036652,
+0.6887692809104919,
+-0.17155255377292633
+],
+"max":[
+0.22173269093036652,
+0.9703297019004822,
+0.18282242119312286
+]
+},
+{
+"accessor":3651,
+"file":"fit-workshop-buns-0-normal.bin",
+"sha256":"819726e43f90af67a53ff617d41219b6e8f88d0b0e27901813d3cb79f17f2c38",
+"sourceSha256":"8cb5dd4ddf87dbb17aec98cd6f3b1145651cb82fef174e477e8372798ee2158f",
+"min":[
+-0.9999032616615295,
+-0.9999176859855652,
+-0.9999428391456604
+],
+"max":[
+0.9999032616615295,
+0.9999966025352478,
+0.9999553561210632
+]
+}
+],
+"racing-helmet/buns":[
+{
+"accessor":3650,
+"file":"fit-racing-helmet-buns-0-position.bin",
+"sha256":"8956ce388db8219c7f71388b047ad50f7f6a142fc413128f2be6ddac56339686",
+"sourceSha256":"875799bd6593a3b0db2741d08af39cbcb314e1cc8364230b5250a1dcd4fd103e",
+"min":[
+-0.13797688484191895,
+0.723305881023407,
+-0.1470838487148285
+],
+"max":[
+0.1377745419740677,
+0.9859601855278015,
+0.1567067950963974
+]
+},
+{
+"accessor":3651,
+"file":"fit-racing-helmet-buns-0-normal.bin",
+"sha256":"35e423bbd2d55bb53aed0941bbba804310276ecbf3408d2d534de255796465ae",
+"sourceSha256":"8cb5dd4ddf87dbb17aec98cd6f3b1145651cb82fef174e477e8372798ee2158f",
+"min":[
+-0.9998378157615662,
+-0.999581515789032,
+-0.9998743534088135
+],
+"max":[
+0.9998378157615662,
+0.9998376965522766,
+0.9999065399169922
+]
+}
+],
+"rose-racing-helmet/buns":[
+{
+"accessor":3650,
+"file":"fit-racing-helmet-buns-0-position.bin",
+"sha256":"8956ce388db8219c7f71388b047ad50f7f6a142fc413128f2be6ddac56339686",
+"sourceSha256":"875799bd6593a3b0db2741d08af39cbcb314e1cc8364230b5250a1dcd4fd103e",
+"min":[
+-0.13797688484191895,
+0.723305881023407,
+-0.1470838487148285
+],
+"max":[
+0.1377745419740677,
+0.9859601855278015,
+0.1567067950963974
+]
+},
+{
+"accessor":3651,
+"file":"fit-racing-helmet-buns-0-normal.bin",
+"sha256":"35e423bbd2d55bb53aed0941bbba804310276ecbf3408d2d534de255796465ae",
+"sourceSha256":"8cb5dd4ddf87dbb17aec98cd6f3b1145651cb82fef174e477e8372798ee2158f",
+"min":[
+-0.9998378157615662,
+-0.999581515789032,
+-0.9998743534088135
+],
+"max":[
+0.9998378157615662,
+0.9998376965522766,
+0.9999065399169922
+]
+}
+],
+"golf-cap/waves":[
+{
+"accessor":3656,
+"file":"fit-golf-cap-waves-0-position.bin",
+"sha256":"3b3618c7c6fad1a325c03e395e0c808d3251230bb0c667f9527acff01041207f",
+"sourceSha256":"097b7bb1ac1ae05923f3399e5e1c5868cc63a1f24c6c88d3210f3af1cb13ef4e",
+"min":[
+-0.17624685168266296,
+0.5609622001647949,
+-0.21415376663208008
+],
+"max":[
+0.1919800043106079,
+0.9638057947158813,
+0.16392555832862854
+]
+},
+{
+"accessor":3657,
+"file":"fit-golf-cap-waves-0-normal.bin",
+"sha256":"3b50645ecb89537ecd96baa718b33a83acf80f8d64905bca1f17e0e6a9975c2e",
+"sourceSha256":"f00b0e9c262d78ec2f85b9c36bd5daa689fdd0c027d1fb62f84d52bd1f24e317",
+"min":[
+-0.9998180866241455,
+-0.9998038411140442,
+-0.9997223615646362
+],
+"max":[
+0.999861478805542,
+0.9991318583488464,
+0.9998130202293396
+]
+}
+],
+"golf-visor/waves":[
+{
+"accessor":3656,
+"file":"fit-golf-visor-waves-0-position.bin",
+"sha256":"21048a6bdeebb22f82d7cac0a961ccd54e6451225123fb108b8b481c80e7eac4",
+"sourceSha256":"097b7bb1ac1ae05923f3399e5e1c5868cc63a1f24c6c88d3210f3af1cb13ef4e",
+"min":[
+-0.17624685168266296,
+0.5609622001647949,
+-0.21415376663208008
+],
+"max":[
+0.1919800043106079,
+0.9802521467208862,
+0.1474122554063797
+]
+},
+{
+"accessor":3657,
+"file":"fit-golf-visor-waves-0-normal.bin",
+"sha256":"33ba2f1cc7e9b385b728fd8290c73eb6338fa0d55fef46dd9501fb6e8e0b97c4",
+"sourceSha256":"f00b0e9c262d78ec2f85b9c36bd5daa689fdd0c027d1fb62f84d52bd1f24e317",
+"min":[
+-0.9999169707298279,
+-0.9997193813323975,
+-0.999876856803894
+],
+"max":[
+0.9999517202377319,
+0.9987583756446838,
+0.9999515414237976
+]
+}
+],
+"workshop/waves":[
+{
+"accessor":3656,
+"file":"fit-workshop-waves-0-position.bin",
+"sha256":"35d6c2dc3efdf403102e7a8490fe5bd79792c7be81629bac535ef956120c8e48",
+"sourceSha256":"097b7bb1ac1ae05923f3399e5e1c5868cc63a1f24c6c88d3210f3af1cb13ef4e",
+"min":[
+-0.17624685168266296,
+0.5609622001647949,
+-0.21415376663208008
+],
+"max":[
+0.1919800043106079,
+0.9556000828742981,
+0.15556600689888
+]
+},
+{
+"accessor":3657,
+"file":"fit-workshop-waves-0-normal.bin",
+"sha256":"d113da2baa584e0e36627bdf84d4ad35465d432982ed6b34fc2421db47e34eb9",
+"sourceSha256":"f00b0e9c262d78ec2f85b9c36bd5daa689fdd0c027d1fb62f84d52bd1f24e317",
+"min":[
+-0.9998742341995239,
+-0.9998686909675598,
+-0.9997223615646362
+],
+"max":[
+0.999861478805542,
+0.999681830406189,
+0.9998124241828918
+]
+}
+],
+"racing-helmet/waves":[
+{
+"accessor":3656,
+"file":"fit-racing-helmet-waves-0-position.bin",
+"sha256":"9b82cdfb25b8b97d585745e8fc443e763511ccb495107cfd534873344829f9f5",
+"sourceSha256":"097b7bb1ac1ae05923f3399e5e1c5868cc63a1f24c6c88d3210f3af1cb13ef4e",
+"min":[
+-0.1394016146659851,
+0.7180696129798889,
+-0.14432528614997864
+],
+"max":[
+0.1407725214958191,
+0.9767348170280457,
+0.152676522731781
+]
+},
+{
+"accessor":3657,
+"file":"fit-racing-helmet-waves-0-normal.bin",
+"sha256":"b8ad561434826c3a06918623c9fbcd7f26c2c36d901051c8616b92e58984799e",
+"sourceSha256":"f00b0e9c262d78ec2f85b9c36bd5daa689fdd0c027d1fb62f84d52bd1f24e317",
+"min":[
+-0.999735414981842,
+-0.9997193813323975,
+-0.9997141361236572
+],
+"max":[
+0.999997079372406,
+0.9996668100357056,
+0.9998870491981506
+]
+}
+],
+"rose-racing-helmet/waves":[
+{
+"accessor":3656,
+"file":"fit-racing-helmet-waves-0-position.bin",
+"sha256":"9b82cdfb25b8b97d585745e8fc443e763511ccb495107cfd534873344829f9f5",
+"sourceSha256":"097b7bb1ac1ae05923f3399e5e1c5868cc63a1f24c6c88d3210f3af1cb13ef4e",
+"min":[
+-0.1394016146659851,
+0.7180696129798889,
+-0.14432528614997864
+],
+"max":[
+0.1407725214958191,
+0.9767348170280457,
+0.152676522731781
+]
+},
+{
+"accessor":3657,
+"file":"fit-racing-helmet-waves-0-normal.bin",
+"sha256":"b8ad561434826c3a06918623c9fbcd7f26c2c36d901051c8616b92e58984799e",
+"sourceSha256":"f00b0e9c262d78ec2f85b9c36bd5daa689fdd0c027d1fb62f84d52bd1f24e317",
+"min":[
+-0.999735414981842,
+-0.9997193813323975,
+-0.9997141361236572
+],
+"max":[
+0.999997079372406,
+0.9996668100357056,
+0.9998870491981506
+]
+}
+],
+"golf-cap/braid":[
+{
+"accessor":3662,
+"file":"fit-golf-cap-braid-0-position.bin",
+"sha256":"8b9d19e21f7e2cb96de828f2fb7c007bd05811f10e8b29700550ca000d25179b",
+"sourceSha256":"9db5f6583d6d01b1ea72d0682780919649c0a5390dd7b764c392d03ae0ba7df0",
+"min":[
+-0.1535588502883911,
+0.4849467873573303,
+-0.21650102734565735
+],
+"max":[
+0.1535588502883911,
+0.9928727746009827,
+0.1769857555627823
+]
+},
+{
+"accessor":3663,
+"file":"fit-golf-cap-braid-0-normal.bin",
+"sha256":"d6166bf4183c8fb9c8b27bf5b307841343462b3218fc0293314863f756116ad8",
+"sourceSha256":"a64ccbd35ea7afdb98831eaef46f4c6d38f222a3831a6091eddb138dd381b973",
+"min":[
+-0.999981701374054,
+-0.9999414086341858,
+-0.9999781250953674
+],
+"max":[
+0.999981701374054,
+0.9999831914901733,
+0.9999531507492065
+]
+}
+],
+"golf-visor/braid":[
+{
+"accessor":3662,
+"file":"fit-golf-visor-braid-0-position.bin",
+"sha256":"182fe36ca79c38c23abe2e5a390cb233af0e0790662072507df5232d2fe8f943",
+"sourceSha256":"9db5f6583d6d01b1ea72d0682780919649c0a5390dd7b764c392d03ae0ba7df0",
+"min":[
+-0.1476672887802124,
+0.4849467873573303,
+-0.21650102734565735
+],
+"max":[
+0.14827866852283478,
+1.0150233507156372,
+0.15828512609004974
+]
+},
+{
+"accessor":3663,
+"file":"fit-golf-visor-braid-0-normal.bin",
+"sha256":"a5c13e708f7a616f3ef50f8d2f46a00f4d0a26ae9c542cd55af6230d96d49649",
+"sourceSha256":"a64ccbd35ea7afdb98831eaef46f4c6d38f222a3831a6091eddb138dd381b973",
+"min":[
+-0.9999973177909851,
+-0.9999414086341858,
+-0.9999907612800598
+],
+"max":[
+0.9999946355819702,
+0.9999759197235107,
+0.9999956488609314
+]
+}
+],
+"workshop/braid":[
+{
+"accessor":3662,
+"file":"fit-workshop-braid-0-position.bin",
+"sha256":"58c560c895ca89df60a043cfe72c48bf315eab512f54f37de25a9de3f459de6e",
+"sourceSha256":"9db5f6583d6d01b1ea72d0682780919649c0a5390dd7b764c392d03ae0ba7df0",
+"min":[
+-0.15682490170001984,
+0.4849467873573303,
+-0.21650102734565735
+],
+"max":[
+0.1535588502883911,
+0.9703297019004822,
+0.18282242119312286
+]
+},
+{
+"accessor":3663,
+"file":"fit-workshop-braid-0-normal.bin",
+"sha256":"59b643a2238a86bedc4eee79127249c63aa079925d6f0cc34313ae383bde9fee",
+"sourceSha256":"a64ccbd35ea7afdb98831eaef46f4c6d38f222a3831a6091eddb138dd381b973",
+"min":[
+-0.9998664259910583,
+-0.9999414086341858,
+-0.9999428391456604
+],
+"max":[
+0.999869704246521,
+0.9999966025352478,
+0.9999553561210632
+]
+}
+],
+"racing-helmet/braid":[
+{
+"accessor":3662,
+"file":"fit-racing-helmet-braid-0-position.bin",
+"sha256":"09f451dd6c4d9fbd0eb93b5c6580bb64f9ecb070e088fad4860264f90328b616",
+"sourceSha256":"9db5f6583d6d01b1ea72d0682780919649c0a5390dd7b764c392d03ae0ba7df0",
+"min":[
+-0.1377745419740677,
+0.7126356959342957,
+-0.14948146045207977
+],
+"max":[
+0.13797688484191895,
+0.9859601855278015,
+0.1567067950963974
+]
+},
+{
+"accessor":3663,
+"file":"fit-racing-helmet-braid-0-normal.bin",
+"sha256":"0a2623cc39f8506bf44d06bfebfc5a23911f52839e7cc0fee08dde3779ed8ae4",
+"sourceSha256":"a64ccbd35ea7afdb98831eaef46f4c6d38f222a3831a6091eddb138dd381b973",
+"min":[
+-0.9997807741165161,
+-0.999581515789032,
+-0.9998743534088135
+],
+"max":[
+0.9997730851173401,
+0.9998376965522766,
+0.9999158978462219
+]
+}
+],
+"rose-racing-helmet/braid":[
+{
+"accessor":3662,
+"file":"fit-racing-helmet-braid-0-position.bin",
+"sha256":"09f451dd6c4d9fbd0eb93b5c6580bb64f9ecb070e088fad4860264f90328b616",
+"sourceSha256":"9db5f6583d6d01b1ea72d0682780919649c0a5390dd7b764c392d03ae0ba7df0",
+"min":[
+-0.1377745419740677,
+0.7126356959342957,
+-0.14948146045207977
+],
+"max":[
+0.13797688484191895,
+0.9859601855278015,
+0.1567067950963974
+]
+},
+{
+"accessor":3663,
+"file":"fit-racing-helmet-braid-0-normal.bin",
+"sha256":"0a2623cc39f8506bf44d06bfebfc5a23911f52839e7cc0fee08dde3779ed8ae4",
+"sourceSha256":"a64ccbd35ea7afdb98831eaef46f4c6d38f222a3831a6091eddb138dd381b973",
+"min":[
+-0.9997807741165161,
+-0.999581515789032,
+-0.9998743534088135
+],
+"max":[
+0.9997730851173401,
+0.9998376965522766,
+0.9999158978462219
+]
+}
+]
+},
+"wardrobeDefaults":{
+"top":"tank",
+"bottom":"base-shorts",
+"socks":"none",
+"shoes":"sandals",
+"headwear":"none"
+},
+"resolvedGeometry":"selected-meshes-v1",
+"starterSets":[
+"starter-sundress",
+"starter-denim"
+],
+"outfitSets":{
+"starter-sundress":[
+"sundress"
+],
+"starter-denim":[
+"everyday-tee",
+"denim-breeches",
+"canvas-shoes"
+],
+"racing-classic":[
+"racing-suit",
+"racing-helmet",
+"racing-boots",
+"racing-gloves"
+],
+"racing-rose":[
+"rose-racing-suit",
+"rose-racing-helmet",
+"rose-racing-boots",
+"rose-racing-gloves"
+],
+"reef-suit":[
+"reef-suit"
+],
+"aloha-shorts":[
+"aloha-shorts"
+],
+"sunset-shorts":[
+"sunset-shorts"
+],
+"reef-set":[
+"reef-top",
+"reef-shorts"
+]
+},
+"starterAvailability":"included-with-every-character",
+"faceSurface":{
+"version":2,
+"sourceSha256":"cbd88a5d387c5f74ed0d0657f23dc989aceb993c71da8cc0d4a15b30e7942354",
+"referenceId":"painted-face-2026-10-29",
+"headScale":0.92,
+"headPivot":[
+0,
+0.716,
+0
+],
+"method":"restore-source-and-project-eye-layers",
+"eyePlacement":"bounded-orbit-2"
+},
+"faceContrast":{
+"version":1,
+"skinReference":"#f7d8bf",
+"curve":"sqrt-linear-luminance-ratio",
+"minimumFactor":0.12,
+"materials":[
+"Warm brown eyebrow",
+"Soft warm eyelid",
+"Mouth Contour"
+]
+}
 }

@@ -253,6 +253,7 @@ func tick(delta:float) -> void:
  var duration:=TRACK_SECONDS if is_track else SCAN_SECONDS
  if key!=locked:locked=key;progress=0
  if held and key!="" and not known(key):
+  if progress==0:home.walker.react("concentrate")
   progress+=delta
   if progress>=duration:
    record(key);progress=0;held=false

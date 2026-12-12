@@ -101,7 +101,7 @@ def avatar_recipe(value):
     eyes = ('round', 'almond') + tuple(f'{style}-{variant}'
         for style in ('rogue', 'innocent', 'sly', 'calm', 'sleepy', 'determined')
         for variant in ('base', 'feminine'))
-    valid = valid and a['hair'] in ('swept', 'ponytail', 'crop', 'bob') and a['eyes'] in eyes
+    valid = valid and a['hair'] in ('swept', 'ponytail', 'crop', 'bob', 'buns', 'waves', 'braid') and a['eyes'] in eyes
     valid = valid and all(isinstance(a[k], str) and re.fullmatch('#[a-fA-F0-9]{6}', a[k]) for k in colors)
     if not valid:
         raise AuthError('invalid_avatar_recipe', 422)

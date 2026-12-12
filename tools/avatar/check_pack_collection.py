@@ -89,7 +89,33 @@ def check(pack, output):
             assert all(g['accessors'][a]['count']==count for t in prim.get('targets',[]) for a in t.values())
             assert model.acc(prim['indices']).max()<count
     assert len(g['skins'][0]['joints'])==54 and len(g['animations'])==8
-    assert len(m['eyeNodes'])==14 and len(g['extras']['trainerFace']['expressions'])==14
+    assert len(m['eyeNodes'])==14 and len(g['extras']['trainerFace']['expressions'])==(20 if m['revision']>=20 else 14)
+    if m['revision'] >= 20:
+        assert set(m['hairNodes']) >= {'swept','ponytail','crop','bob','buns','waves','braid'}
+        face = g['extras']['trainerFace']
+        assert set(face['reactions']) >= {'discover','concentrate','succeed','recover','welcome','doubt'}
+        for event in face['reactions'].values():
+            assert event['expression'] in face['expressions'] and event['hold'] > 0
+        for hair, node in m['hairNodes'].items():
+            mesh = g['meshes'][g['nodes'][node]['mesh']]
+            assert mesh['extras']['targetNames'] == ['HairSide', 'HairBack'] and mesh['weights'] == [0, 0]
+            for hat in ('golf-cap','golf-visor','racing-helmet','rose-racing-helmet','workshop'):
+                assert m['headwearFits'][hat+'/'+hair], (hat, hair)
+            for prim in mesh['primitives']:
+                assert len(prim['targets']) == 2
+                for axis, target in zip((0, 2), prim['targets']):
+                    delta = model.acc(target['POSITION'])
+                    assert np.isfinite(delta).all() and np.isfinite(model.acc(target['NORMAL'])).all()
+                    assert np.max(np.abs(delta)) <= .086
+                    if prim['material'] == 7:
+                        assert not delta.any(), hair
+                    else:
+                        assert delta[:,axis].max() > 0 and (delta == 0).all(axis=1).any(), hair
+            for patch in m['headwearFits']['golf-visor/'+hair]:
+                if 'position' not in patch['file']: continue
+                x, y, z = np.fromfile(pack/patch['file'], dtype='<f4').reshape(-1, 3).T
+                fringe = (y > .858) & (y < .91) & (z > .06)
+                assert (np.hypot(x[fringe]/.138, z[fringe]/.157) < 1.).all(), hair
     if m['revision'] >= 19:
         assert (pack/'manifest.json').stat().st_size <= 65536
         for hair, node in m['hairNodes'].items():

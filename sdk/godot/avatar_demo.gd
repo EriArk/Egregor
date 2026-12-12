@@ -11,7 +11,7 @@ var actions := HBoxContainer.new()
 var emotions := OptionButton.new()
 var mouths := OptionButton.new()
 var strength := HSlider.new()
-var reactions := HBoxContainer.new()
+var reactions := HFlowContainer.new()
 var camera := Camera3D.new()
 
 func _ready() -> void:
@@ -52,10 +52,6 @@ func _ready() -> void:
 			if index==0: visual.clear_mouth_override()
 			else: visual.set_mouth(mouths.get_item_text(index),strength.value))
 	panel.add_child(reactions)
-	for reaction in ["celebrate","disappointed","startled","hurt"]:
-		var button := Button.new(); button.text=reaction; reactions.add_child(button)
-		button.pressed.connect(func():
-			if is_instance_valid(visual): visual.react(reaction,strength.value))
 	var closeup := CheckButton.new(); closeup.text="Face close-up"; panel.add_child(closeup)
 	closeup.toggled.connect(func(enabled):
 		camera.position=Vector3(0,0.80,0.90) if enabled else Vector3(0,0.55,2.5))
@@ -95,6 +91,13 @@ func _appearance(descriptor: Dictionary) -> void:
 	_clear("")
 	visual=replacement;add_child(visual)
 	fallback.hide();actions.show()
+	for button in reactions.get_children():
+		reactions.remove_child(button)
+		button.queue_free()
+	for reaction in visual.facial_rig.get("reactions",{}):
+		var button := Button.new(); button.text=reaction; reactions.add_child(button)
+		button.pressed.connect(func():
+			if is_instance_valid(visual): visual.react(reaction,strength.value))
 	emotions.clear();mouths.clear();mouths.add_item("Expression mouth")
 	for name in visual.facial_rig.get("expressions",{}):
 		emotions.add_item(name)
