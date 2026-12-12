@@ -996,10 +996,10 @@ func _process(delta:float) -> void:
   target=room.to_global(room.survey_desk if station=="survey_desk" else (room.desk_point(station,room.to_local(walker.global_position)) if station=="departures" else room.ROUTE_DESK))
  elif station=="hare_tracks" and hare.near_track!=null:target=hare.near_track.global_position
  elif station.begins_with("hare_"):target=hare.target()
- elif station=="mine":target=mine.global_position+Vector3.UP*0.6
+ elif station=="mine":target=null if mine.depleted(mine.mining_day) else mine.global_position+Vector3.UP*0.6
  elif station=="microscope":target=flight.lab.to_global(flight.lab.SCOPE)
  elif station=="biologist":target=flight.lab.keeper.global_position+Vector3.UP*1.28
- elif station=="garden":target=garden.global_position+Vector3.UP*0.55
+ elif station=="garden":target=null if garden.harvested() else garden.global_position+Vector3.UP*0.55
  elif station=="island_depot":target=flight.to_global(flight.island_depots[visit_berth()])
  elif station=="fish":target=flight.to_global(flight.fishing_spots[visit_berth()])
  elif station=="tank":target=studio.aquarium.to_global(Vector3(0,1.05,0.42))
@@ -1436,6 +1436,7 @@ func _physics_process(delta:float) -> void:
   walker.stationary=false;riding=false;ride_platform=null
 
 func _outside(value:bool) -> void:
+ walker.stop_maneuvers()
  foot.reset();foot.clear_marker()
  kit.stow()
  if flight.sector_nodes.size()>0:
@@ -1513,7 +1514,9 @@ func _interact() -> void:
    notify(flight.Regions.CONTACTS[staff.contact].name+" · "+flight.avionics.world.transmission(staff.contact)+(" · Contact marked." if tracked else " · Power sensors to track."))
   "route_desk":
    var room=flight.station_rooms[visit_berth()]
-   if flight.avionics.navigate_to(room.ROUTES[visit_berth()]):notify(flight.avionics.reply)
+   if flight.avionics.navigate_to(room.ROUTES[visit_berth()]):
+    walker.gesture_at(room.to_global(room.ROUTE_DESK))
+    notify(flight.avionics.reply)
   "microscope":survey.inspect()
   "biologist":survey.open()
   "hare_tracks","hare_observe","hare_catch":hare.interact()
@@ -1557,8 +1560,9 @@ func _interact() -> void:
     var next:=shelf_choices.find_custom(func(row):return row.id==store.shelf_id)+1
     var choice:Dictionary=shelf_choices[next] if next<shelf_choices.size() else {}
     if not store.select_specimen(rows,choice.get("id","")):notify(store.error)
-    elif choice.is_empty():notify("Shelf cleared")
-    else:notify(str(choice.sku).capitalize()+" on display")
+    else:
+     walker.gesture_at(studio.to_global(Studio.SHELF_POS))
+     notify("Shelf cleared" if choice.is_empty() else str(choice.sku).capitalize()+" on display")
   "lift":
    _ride(studio.lift,Art.LOWER_Y if lift_destination_is_below() else 0.0)
   "dock_lift":

@@ -10,6 +10,7 @@ extends Node
 @export var acceleration := 24.0
 @export var braking := 32.0
 @export var run_threshold := 2.4
+@export var gait_on_surface := false
 @export var gravity := 20.0
 @export var jump_speed := 6.0
 @export var standing_height := 1.8
@@ -17,6 +18,10 @@ extends Node
 @export var radius := 0.27
 @export var slide_speed := 7.5
 @export var slide_duration := 0.65
+## Optional physical slide for worlds with hills. Zero retains the fixed slide.
+@export var slide_gravity := 0.0
+@export var slide_steer := 0.0
+var _slide_velocity := 0.0
 @export var bullet_speed := 9.0
 @export var bullet_lift := 7.2
 @export var jet_acceleration := 15.0
@@ -32,10 +37,13 @@ var crouched := false
 ## Horizontal motion relative to the supporting platform, after collision resolution.
 var ground_velocity := Vector3.ZERO
 var actual_speed := 0.0
+## Travel along the floor tangent for cadence. Ignore vertical floor snapping.
+var surface_speed := 0.0
 var gait := "idle"
 var coyote := 0.0
 var jump_buffer := 0.0
 var landed := false
+var landing_speed := 0.0
 
 ## Map a radial stick once: dead zone then linear travel, never magnitude squared.
 static func stick_direction(value: Vector2, dead_zone := 0.18, outer_dead_zone := 0.20) -> Vector2:
@@ -66,7 +74,7 @@ func reset() -> void:
 	started_mobility = &""
 	_mobility = &""
 	_remaining = 0.0
-	ground_velocity=Vector3.ZERO;landed=false
+	ground_velocity=Vector3.ZERO;surface_speed=0.0;landed=false;landing_speed=0.0
 	body.velocity=Vector3.ZERO;actual_speed=0.0;gait="idle";coyote=0.0;jump_buffer=0.0
 
 func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch := false, jump_pressed := false, enabled := true, wants_walk := false, mobility: StringName = &"") -> void:
@@ -89,7 +97,8 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 		started_mobility = mobility
 		_mobility = mobility
 		_remaining = 0.46 if mobility==&"roll" else slide_duration
-		_heading = Vector3(body.velocity.x, 0, body.velocity.z).normalized()
+		_heading = ground_velocity.normalized()
+		_slide_velocity = maxf(slide_speed,surface_speed)
 	elif mobility == &"jetpack" and (not crouched or can_stand()):
 		_mobility = &"jetpack"
 	elif _mobility == &"jetpack" or _remaining <= 0.0 or (_mobility == &"slide" and not on_floor):
@@ -117,12 +126,13 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 	elif on_floor:body.velocity.y=-0.1
 	else:body.velocity.y-=gravity*delta
 	_move_and_measure(on_floor)
-	if actual_speed<0.08:gait="idle"
+	var pace:=surface_speed if gait_on_surface else actual_speed
+	if pace<0.08:gait="idle"
 	elif crouched:gait="crouch"
 	# Do not slow a running clip almost to a stop for partial stick travel or
 	# acceleration. Choose the gait from actual travel; speed stays continuous.
-	elif actual_speed<=run_threshold+(-.12 if was_running else .12):gait="walk"
-	elif wants_sprint and actual_speed>run_speed+0.2:gait="sprint"
+	elif pace<=run_threshold+(-.12 if was_running else .12):gait="walk"
+	elif wants_sprint and pace>run_speed+0.2:gait="sprint"
 	else:gait="run"
 
 ## Slide and bullet_jump are edge requests. Jetpack is held while thrust is available.
@@ -134,7 +144,19 @@ func _step_mobility(delta: float, direction: Vector3, was_on_floor: bool) -> voi
 			body.velocity.y=-0.1
 		&"slide":
 			var progress := clampf(_remaining / maxf(slide_duration, 0.001), 0.0, 1.0)
-			horizontal = _heading * lerpf(walk_speed, slide_speed, progress)
+			if slide_steer>0.0 and direction.length_squared()>.04:
+				var angle := _heading.signed_angle_to(direction.normalized(),Vector3.UP)
+				var limit := slide_steer*delta*direction.length()
+				_heading=_heading.rotated(Vector3.UP,clampf(angle,-limit,limit))
+			if slide_gravity>0.0:
+				var slope := body.get_floor_normal()
+				var grade := Vector3.DOWN.slide(slope).dot(_heading)
+				var drag := (slide_speed-walk_speed)/maxf(slide_duration,.001)
+				horizontal=_heading*_slide_velocity
+				_slide_velocity=clampf(_slide_velocity+(slide_gravity*grade-drag)*delta,0.0,slide_speed*1.25)
+				if _slide_velocity<walk_speed*.5:_remaining=0.0
+			else:
+				horizontal = _heading * lerpf(walk_speed, slide_speed, progress)
 			body.velocity.y = -0.1
 		&"bullet_jump":
 			horizontal = _heading * bullet_speed
@@ -153,8 +175,17 @@ func _step_mobility(delta: float, direction: Vector3, was_on_floor: bool) -> voi
 		_remaining = 0.0
 
 func _move_and_measure(was_on_floor: bool) -> void:
+	var approach:=body.velocity
 	body.move_and_slide()
 	var real := body.get_real_velocity() - body.get_platform_velocity()
 	ground_velocity = Vector3(real.x, 0.0, real.z)
 	actual_speed = ground_velocity.length()
+	surface_speed = actual_speed
+	if body.is_on_floor() and actual_speed>.001:
+		var normal := body.get_floor_normal()
+		var rise := -normal.dot(ground_velocity)/maxf(.5,normal.y)
+		surface_speed = Vector2(actual_speed,rise).length()
 	landed = not was_on_floor and body.is_on_floor()
+	landing_speed=0.0
+	if landed:
+		landing_speed=maxf(0.0,-(approach-body.get_platform_velocity()).dot(body.get_floor_normal()))

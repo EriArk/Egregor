@@ -59,10 +59,17 @@ func run() -> void:
   check(garden.picked.size()==1,"One head cannot fill both slots")
   select_flower(garden.ripe[1]);press(JOY_BUTTON_B)
   check(not garden.active and w.visible and home.store.botany[Garden.PLANTS[i]].days.size()==1,"Save completed sample and restore camera")
+  if w.motion:
+   await frames(22)
+   check(home.prompts.station!="garden","Hide exhausted gathering prompt")
+   check(w.motion.current=="PickUp_Table" and is_instance_valid(w.sample_model) and w.sample_model.visible,"Show flower in hand")
+   await shot("flower-hand-"+str(site))
+   await frames(36)
+   check(w.sample_model==null,"Clear temporary flower after pickup")
   press(JOY_BUTTON_X);check(not garden.active,"Cleared bed cannot be harvested twice")
  home._load_profile("other");check(home.store.botany.is_empty(),"Profile separation")
  home._load_profile("gardener");check(home.store.botany.size()==3,"All samples survive reload")
- w.position=home.studio.REFINERY_POS+Vector3(0.30,0.1,0.89);press(JOY_BUTTON_B)
+ w.position=home.studio.REFINERY_POS+Vector3(0.30,0.1,0.89);press(JOY_BUTTON_X)
  var fab=home.fabricator
  press(JOY_BUTTON_RIGHT_SHOULDER)
  check(fab.processor and fab.page==1 and fab.print_button.disabled,"Offline fabricator displays samples and keeps them")

@@ -23,6 +23,12 @@ var alignment := Quaternion.IDENTITY
 var height_ratio := 1.0
 var current := ""
 var one_shot:=""
+var _gesture:=false
+var _air_time:=0.0
+var _fall_speed:=0.0
+var _landing:=0.0
+var _recovery:=0.0
+var _launch:=0.0
 var run_clearance_limit:=INF
 ## Optional short-stride profile for compact avatars. Keep original clips for other games.
 var compact_stride := false
@@ -114,6 +120,8 @@ func pose_at_rest(clip: String = "Idle") -> void:
 	_stride_axis=Vector2.DOWN
 	_swing=1.0
 	one_shot=""
+	_gesture=false
+	reset_air()
 	grounded=true
 	current=clip
 	player.speed_scale=1.0
@@ -124,18 +132,78 @@ func pose_at_rest(clip: String = "Idle") -> void:
 func action(clip:String) -> void:
 	if ready_to_animate and player.has_animation(clip):
 		_swing=1.0;_stride_axis=Vector2.DOWN
+		_gesture=false
 		one_shot=clip;player.play(clip,.07);player.speed_scale=1;current=clip
 
+## Gestures are visual feedback only. Movement always takes precedence.
+func gesture(pickup:bool=false) -> void:
+	var clip:="PickUp_Table" if pickup else "Interact"
+	if not ready_to_animate or not player.has_animation(clip):return
+	action(clip)
+	_gesture=true
+	player.speed_scale=player.get_animation(clip).length/(.85 if pickup else .54)
+	player.seek(0.0,false)
+
+func gesturing() -> bool:
+	return _gesture
+
+func cancel_gesture() -> void:
+	if _gesture:
+		one_shot=""
+		_gesture=false
+
+func reset_air() -> void:
+	_air_time=0
+	_fall_speed=0
+	_launch=0
+	_landing=0
+
+# Sample actual air time rather than assuming a fixed arc. A fall from a ledge
+# skips takeoff. Short breaks in contact on a crest don't play a landing.
+func _air_clip(delta:float,vertical:float,speed:float,enabled:bool,gait:String) -> String:
+	if not enabled or is_nan(vertical):
+		reset_air()
+		return ""
+	var special:=gait in ["roll","slide","jetpack","bullet_jump"]
+	if not grounded:
+		_landing=0
+		if _air_time==0 and vertical>1.0 and not special:
+			_launch=clampf(vertical*.045,.12,.24)
+		_air_time+=delta
+		_fall_speed=maxf(_fall_speed,-vertical)
+		if special:_launch=0
+		if _air_time<_launch and vertical>0:return "Jump_Start"
+	elif _air_time>0:
+		# On touchdown the caller can provide the signed approach to the slope.
+		if vertical<0:_fall_speed=-vertical
+		if _air_time>.11 and _fall_speed>1.85 and (not special or gait=="bullet_jump"):
+			_recovery=lerpf(.16,.30,clampf((_fall_speed-2.0)/7.0,0,1))
+			_landing=_recovery
+		_air_time=0
+		_fall_speed=0
+		_launch=0
+	elif special:
+		_landing=0
+	if _landing>0:
+		_landing=maxf(0.0,_landing-delta)
+		if speed>.2 and _recovery-_landing>.09:_landing=0
+		if _landing>0:return "Jump_Land"
+	return ""
+
 ## Actual speed after collision. Local travel is (local X, local Z), +Z forward.
-func advance(delta: float, speed: float, enabled: bool, crouched := false, on_ground := true, gait := "", local_travel := Vector2.DOWN) -> void:
+func advance(delta: float, speed: float, enabled: bool, crouched := false, on_ground := true, gait := "", local_travel := Vector2.DOWN, vertical_speed := NAN) -> void:
 	if not ready_to_animate or not is_instance_valid(target):return
 	grounded=on_ground
+	var air_clip:=_air_clip(delta,vertical_speed,speed,enabled,gait)
+	if _gesture and (speed>.16 or crouched or not enabled or not on_ground):cancel_gesture()
 	if one_shot!="":
 		if enabled and on_ground and gait not in ["roll","slide","bullet_jump","jetpack"] and player.is_playing():
 			player.advance(delta);apply_pose(delta);return
 		one_shot=""
+		_gesture=false
 	var clip := "Idle"
-	if enabled and gait in ["slide","jetpack","bullet_jump"]:clip="mobility/"+gait
+	if air_clip!="":clip=air_clip
+	elif enabled and gait in ["slide","jetpack","bullet_jump"]:clip="mobility/"+gait
 	elif gait=="roll" and enabled:clip="Roll"
 	elif not on_ground:clip="Jump"
 	elif crouched:clip="Crouch_Fwd" if speed>0.08 and enabled else "Crouch_Idle"
@@ -145,7 +213,10 @@ func advance(delta: float, speed: float, enabled: bool, crouched := false, on_gr
 		var cycle:=0.0
 		var inherit_phase:=stride_speed.has(current) and stride_speed.has(clip) and player.current_animation_length>0
 		if inherit_phase:cycle=fposmod(player.current_animation_position/player.current_animation_length,1.0)
-		player.play(clip,0.0 if current.is_empty() else 0.12);current=clip
+		var blend:=.12
+		if clip in ["Jump_Start","Jump_Land"]:blend=.055
+		elif current in ["Jump_Land","Jump_Start","mobility/slide"]:blend=.08
+		player.play(clip,0.0 if current.is_empty() else blend);current=clip
 		if inherit_phase:player.seek(cycle*player.get_animation(clip).length,false)
 	# The stride is measured on this retargeted skeleton. Uniform scene scaling
 	# changes stride length, not the shared rig or the user's saved appearance.
@@ -171,6 +242,8 @@ func advance(delta: float, speed: float, enabled: bool, crouched := false, on_gr
 		_stride_axis=Vector2.DOWN
 		_swing=1.0
 	if clip=="Roll":player.speed_scale=player.get_animation(clip).length/.46
+	if clip=="Jump_Start":player.speed_scale=player.get_animation(clip).length/_launch
+	if clip=="Jump_Land":player.speed_scale=player.get_animation(clip).length/_recovery
 	player.advance(delta)
 	apply_pose(delta)
 

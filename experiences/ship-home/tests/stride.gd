@@ -4,6 +4,7 @@ extends SceneTree
 const Walker=preload("res://scripts/walker.gd")
 const Kit=preload("res://scripts/field_kit.gd")
 var w:=Walker.new()
+var floor_body:=StaticBody3D.new()
 var errors:Array[String]=[]
 func check(ok:bool,why:String) -> void:
  if not ok and why not in errors:errors.append(why);push_error(why)
@@ -36,17 +37,20 @@ func sample(action:String,strength:float,clip:String,direction:Vector3,locked:=f
  check(hi-lo>.12,label+" foot sweep")
  Input.action_release(action)
 func _initialize() -> void:run.call_deferred()
-func run() -> void:
+func prepare() -> bool:
  for a in ["walk_left","walk_right","walk_forward","walk_back","look_left","look_right","look_up","look_down","walk_key_left","walk_key_right","walk_key_forward","walk_key_back","suit_jump","suit_ward","suit_jet","suit_crouch"]:
   if not InputMap.has_action(a):InputMap.add_action(a)
  root.add_child(w)
  var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if not FileAccess.file_exists(descriptor) or not w.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor))):
-  push_error("Provide SHIP_TEST_DESCRIPTOR with a rigged avatar");quit(1);return
- var floor_body:=StaticBody3D.new();root.add_child(floor_body);floor_body.position=Vector3(90,-.1,90)
+  push_error("Provide SHIP_TEST_DESCRIPTOR with a rigged avatar");quit(1);return false
+ root.add_child(floor_body);floor_body.position=Vector3(90,-.1,90)
  var shape:=CollisionShape3D.new();var box:=BoxShape3D.new();box.size=Vector3(80,.2,80)
  shape.shape=box;floor_body.add_child(shape)
  w.position=Vector3(90,.01,90);w.yaw=0;w.require_neutral=false
+ return true
+func run() -> void:
+ if not prepare():return
  await frames(10)
  await sample("walk_forward",.45,"Walk",Vector3.FORWARD)
  await sample("walk_forward",.56,"Jog_Fwd",Vector3.FORWARD)

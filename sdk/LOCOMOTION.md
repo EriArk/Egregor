@@ -73,6 +73,32 @@ to true for the Ship Home gait. This adjusts leg swing and cadence together
 without resizing the skeleton. Use `motion.pose_at_rest("Sitting_Idle")` when
 attaching to a seat and `motion.pose_at_rest()` before resuming walking.
 
+## Floor contact, jumps and gestures
+
+For uneven terrain copy `avatar_footing.gd` and `limb_ik.gd` together. Create a
+footing helper and call `footing.setup(motion.target, body)` after each successful
+bind. Set `motor.gait_on_surface = true` to use slope speed for gait thresholds.
+Positive `slide_gravity` (m/s²) and `slide_steer` (radians/s) enable grade response
+and steering respectively. The defaults keep the original slide.
+
+After the motor step, use the following sequence in the physics callback.
+
+```gdscript
+var vertical := -motor.landing_speed if motor.landed else body.velocity.y
+motion.advance(delta, motor.surface_speed, enabled, motor.crouched,
+               body.is_on_floor(), motor.gait, local_travel, vertical)
+footing.apply(body, delta, motion.current, motor.radius)
+```
+
+The optional vertical input enables takeoff, airborne and impact phases. The
+footing pass uses two short floor traces and a two-link solve. It expects an
+upright character with a uniform visual scale. Skip it for mounted and seated
+poses. Reset `motion.reset_air()` and `footing.reset()` on teleports.
+
+Call `motion.gesture()` for an interaction or `motion.gesture(true)` for a pickup.
+These gestures yield to movement. A game can cancel them with
+`motion.cancel_gesture()`. Keep item ownership independent of pose playback.
+
 ## Bazaar tuning and verification
 
 Bazaar uses a 1.8× visual anchor and a 1.8 m standing capsule. Walking is 1.5 m/s,

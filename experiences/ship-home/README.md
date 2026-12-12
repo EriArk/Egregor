@@ -298,6 +298,10 @@ Ship Home enables compact strides on deck, in port and outdoors. Partial stick
 travel has a gentle midrange boost after calibration. With the scanner equipped,
 the torso follows the view and the legs follow actual movement. Use the same
 interact button to sit and get up. The seat compensates for cushion depth.
+On slopes, cadence follows surface travel. Steer a slide with the movement stick.
+Jump starts and landings respond to the actual flight. A successful harvest shows
+a local sample in the hand briefly. The next move cancels the gesture immediately
+without changing the inventory transaction. Depleted patches lose their action prompt.
 Cadence follows actual travel after collisions. The ship owns its compact-deck
 controller, pilot camera and seated inverse kinematics; it no longer poses a private walk.
 The animator is replaced along with the avatar and stops while seated. Fixed room meshes are batched by shared material; movable furniture stays separate.
@@ -311,6 +315,7 @@ existing [separate licensing](../../assets/avatar/README.md).
 
 ```sh
 SHIP_TEST_DESCRIPTOR=/path/to/test-avatar.json /path/to/godot --headless --fixed-fps 60 --path experiences/ship-home --script res://tests/stride.gd
+SHIP_TEST_DESCRIPTOR=/path/to/test-avatar.json /path/to/godot --headless --fixed-fps 60 --path experiences/ship-home --script res://tests/terrain.gd
 /path/to/godot --headless --path experiences/ship-home --script res://tests/checks.gd
 SHIP_CAPTURE_DIR=/tmp/ship-tour /path/to/godot --path experiences/ship-home --script res://tests/tour.gd
 ```

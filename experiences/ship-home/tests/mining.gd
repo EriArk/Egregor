@@ -62,10 +62,17 @@ func run() -> void:
   await shot("seam" if index==0 else "magnetite")
   for i in 3:await hit()
   check(not mine.active and home.store.ore.has(Mine.ORES[index]),"Three pulses yield "+Mine.ORES[index])
+  if w.motion:
+   await frames(22)
+   check(home.prompts.station!="mine","Hide exhausted gathering prompt")
+   check(w.motion.current=="PickUp_Table" and is_instance_valid(w.sample_model) and w.sample_model.visible,"Show ore in hand")
+   await shot("ore-hand-"+str(site))
+   await frames(36)
+   check(w.sample_model==null,"Clear temporary ore after pickup")
   press(JOY_BUTTON_X);check(not mine.active,"Vein cannot pay twice")
  home._load_profile("other");check(home.store.ore.is_empty(),"Profile isolation")
  home._load_profile("miner");check(home.store.ore.size()==2,"Both ores survive reload")
- w.position=home.studio.REFINERY_POS+Vector3(0.30,0.1,0.89);press(JOY_BUTTON_B)
+ w.position=home.studio.REFINERY_POS+Vector3(0.30,0.1,0.89);press(JOY_BUTTON_X)
  var fab=home.fabricator
  check(fab.refining() and fab.note.text.contains("Awaiting inventory sync") and fab.print_button.disabled,"Offline cargo in Cartridges")
  if home.store.ore.size()==2:
@@ -87,7 +94,7 @@ func run() -> void:
   receive.call({"player_id":player,"item_id":"0f2c8e1f-4445-4bff-a865-d46fd481ee51"})
   data.stock.append({"kind":"ore","sku":"magnetite","units":1})
   receive.call(data);receive.call({"items":[],"next":null})
-  press(JOY_BUTTON_B);receive.call(data);receive.call({"items":[],"next":null})
+  press(JOY_BUTTON_X);check(fab.visible and fab.refining(),"Return to the refinery");receive.call(data);receive.call({"items":[],"next":null})
   check(home.store.ore.bauxite.days.is_empty() and fab.print_button.text=="Start refining","Confirmed movement to inventory")
   press(JOY_BUTTON_B);press(JOY_BUTTON_B);check(client.last_action=="refine","Start refining")
   receive.call({"job_id":job});data.stock=[]

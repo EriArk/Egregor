@@ -194,7 +194,11 @@ func control(event:InputEvent) -> void:
  if cut==CUTS.size()-1:
   var problem:String=home.keep_sample(ORES[index],mining_day)
   if problem!="":hint(problem);return
-  close();home.notify(ORES[index].capitalize()+" ore recovered");return
+  close()
+  var sample:=Node3D.new()
+  rock(sample,Vector3.UP*.018,Vector3(.105,.12,.11),Color("944e38") if ORES[index]=="bauxite" else Color("3f5061"))
+  home.walker.gesture_at(global_position,sample)
+  home.notify(ORES[index].capitalize()+" ore recovered");return
  deposits[cut].hide();cut+=1;aim();hint("Fracture opened · follow the next ring")
 
 func close() -> void:

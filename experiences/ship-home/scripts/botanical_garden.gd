@@ -190,6 +190,14 @@ func control(event:InputEvent) -> void:
    if picked.size()==1:
     var error:String=home.keep_sample(PLANTS[plant],day)
     if error!="":message=error;refresh();return
-    close();home.notify(NAMES[plant]+" sample gathered");return
+    close()
+    var sample:=Node3D.new()
+    var head:=Node3D.new();sample.add_child(head)
+    head.position.y=.15;head.scale=Vector3.ONE*.46;head.rotation.x=-.58
+    flower_head(head,plant,true,oval)
+    home.art.beam(sample,Vector3.DOWN*.06,head.position,.006,Color("447d53"))
+    home.walker.gesture_at(global_position,sample)
+    if is_instance_valid(sample):home.art.batch_static(sample)
+    home.notify(NAMES[plant]+" sample gathered");return
    picked.append(selected);blossoms[selected].hide();message="Find the other open flower"
  refresh()

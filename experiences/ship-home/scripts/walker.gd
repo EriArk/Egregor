@@ -2,7 +2,11 @@
 class_name ShipWalker
 extends CharacterBody3D
 var equipment=preload("res://addons/avatar/character_equipment.gd").new()
-var field_controls:=false
+var shadow:=preload("res://scripts/ground_shadow.gd").new()
+var field_controls:=false:
+ set(value):
+  field_controls=value
+  if not value:shadow.hide()
 var field_aiming:=false
 var field_sprinting:=false
 var gear_open:=false
@@ -12,6 +16,9 @@ var pad_crouch_time:=-1.0
 var pad_crouch_moving:=false
 var pad_roll:=false
 var air_time:=0.0
+var footing:=preload("res://addons/avatar/avatar_footing.gd").new()
+var gesture_target:=Vector3.ZERO
+var sample_model:Node3D
 var guest_hand:Node3D
 var pivot:Node3D
 var arm:SpringArm3D
@@ -76,10 +83,11 @@ const PILOT_ORIGIN=Vector3(0,0.02,-3.40)+ShipInterior.SEAT_RAIL
 const PILOT_EYE=Vector3(0,1.14,0.0)
 
 func _ready() -> void:
- add_child(equipment)
+ add_child(equipment);add_child(shadow)
  collision_layer=4;collision_mask=3;floor_snap_length=0.3
  # The hull, lift and furnishings were built for the ship avatar's capsule.
  motor.standing_height=1.3;motor.crouch_height=0.85;motor.radius=0.25
+ motor.gait_on_surface=true;motor.slide_gravity=10.0;motor.slide_steer=1.2
  motor.run_speed=3.45;motor.sprint_speed=4.8;motor.run_threshold=1.62
  motor.bullet_speed=6.4;motor.bullet_lift=5.4;motor.jump_speed=4.4;motor.slide_speed=4.8
  add_child(motor);motor.bind(self)
@@ -106,6 +114,7 @@ func _exit_tree() -> void:
 func anonymous() -> void:
  preview_generation+=1;discard_previous_avatar();visual_key="";avatar_owner=""
  worn_items.clear();guest_arms.clear();guest_forearms.clear()
+ clear_gesture()
  if is_instance_valid(motion):motion.free()
  motion=null;skeleton=null
  if is_instance_valid(visual):visual.queue_free()
@@ -159,6 +168,7 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  for slot in ["top","bottom","socks","shoes","gloves","headwear"]:
   worn_items.append(str(appearance.get(slot,"")))
  var facing=visual.rotation.y if is_instance_valid(visual) else PI
+ clear_gesture()
  if is_instance_valid(motion):motion.free()
  motion=null
  if is_instance_valid(visual):
@@ -177,7 +187,8 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  motion.run_clearance_limit=.028/maxf(.1,visual.scale.y)
  if not motion.bind(presenter):
   motion.free();motion=null;push_warning("Shared avatar locomotion is unavailable for this rig.")
- if skeleton!=null:pose.bind(skeleton)
+ if skeleton!=null:
+  pose.bind(skeleton);footing.setup(skeleton,self)
  if seated:_seat_pose()
  return true
 
@@ -341,7 +352,41 @@ func mouse_look(motion_px:Vector2) -> void:
  yaw-=motion_px.x*.003*sensitivity
  pitch=look_pitch(pitch-motion_px.y*.0025*sensitivity*look_y_sign)
 
+# Feedback follows a successful world action. No input lock, timer callback
+# or dependency between the animation and the inventory transaction.
+func gesture_at(at:Vector3,sample:Node3D=null) -> void:
+ clear_gesture()
+ if not is_instance_valid(motion) or not can_explore() or equipment.definition!=null or not is_on_floor():
+  if sample!=null:sample.free()
+  return
+ gesture_target=at
+ motion.gesture(sample!=null)
+ if sample!=null:
+  sample_model=sample
+  sample.hide();add_child(sample)
+
+func clear_gesture() -> void:
+ if is_instance_valid(sample_model):
+  sample_model.hide();sample_model.queue_free()
+ sample_model=null
+ if is_instance_valid(motion):motion.cancel_gesture()
+
+func _hold_sample() -> void:
+ if not is_instance_valid(sample_model):return
+ if motion.one_shot!="PickUp_Table":
+  clear_gesture();return
+ var phase:float=motion.player.current_animation_position/motion.player.current_animation_length
+ sample_model.visible=phase>=.30 and phase<.93
+ if sample_model.visible:
+  var palm:Vector3=pose.point(pose.bones["hand.L"])
+  if pose.bones.has("middle.01.L"):palm=palm.lerp(pose.point(pose.bones["middle.01.L"]),.7)
+  sample_model.global_position=skeleton.to_global(palm)
+  sample_model.rotation.y=visual.rotation.y
+
 func stop_maneuvers() -> void:
+ clear_gesture()
+ footing.reset();air_time=0
+ if is_instance_valid(motion):motion.reset_air()
  motor.reset()
  wait_for_release=true
 
@@ -380,7 +425,7 @@ func _physics_process(delta:float) -> void:
  if resting_in_bed:
   vitals.restore(&"health",12*delta);vitals.restore(&"mana",8*delta)
  if stationary:
-  velocity=Vector3.ZERO;is_moving=false;return
+  shadow.hide();clear_gesture();velocity=Vector3.ZERO;is_moving=false;return
  var direction=Vector3.ZERO
  if require_neutral:
   require_neutral=false
@@ -452,13 +497,20 @@ func _physics_process(delta:float) -> void:
  var maneuver:=motor.gait in ["roll","slide","bullet_jump","jetpack"]
  var locked:bool=facing_tool and not maneuver
  var local_travel:=Vector2.DOWN
- if is_instance_valid(visual) and (locked or is_moving):
+ var gesturing:bool=is_instance_valid(motion) and motion.gesturing()
+ if gesturing and (is_moving or not exploring or equipment.definition!=null or maneuver or not is_on_floor()):
+  clear_gesture();gesturing=false
+ if is_instance_valid(visual) and (locked or is_moving or gesturing):
   var facing:Vector3=-camera.global_basis.z if locked else motor.ground_velocity
+  if gesturing:facing=gesture_target-global_position
   visual.rotation.y=lerp_angle(visual.rotation.y,atan2(facing.x,facing.z),1.0-exp(-delta*14.0))
   if locked and is_moving:
    var relative:Vector3=motor.ground_velocity.rotated(Vector3.UP,-visual.rotation.y)
    local_travel=Vector2(relative.x,relative.z)
- _locomotion(delta,motor.actual_speed,local_travel)
+ _locomotion(delta,motor.surface_speed,local_travel)
+ _hold_sample()
+ if field_controls and visual.visible:shadow.follow(self,motor.radius)
+ else:shadow.hide()
  if locked:
   var forward:Vector3=-camera.global_basis.z
   if is_instance_valid(skeleton):
@@ -476,4 +528,6 @@ func _locomotion(delta:float,travel:float,local_travel:=Vector2.DOWN) -> void:
  if is_instance_valid(motion):
   air_time=0.0 if is_on_floor() else air_time+delta
   var grounded:=is_on_floor() or (air_time<.085 and velocity.y<=0.0 and velocity.y> -2.0)
-  motion.advance(delta,travel,walking,motor.crouched,grounded,motor.gait,local_travel)
+  var vertical:float=-motor.landing_speed if motor.landed else velocity.y
+  motion.advance(delta,travel,walking,motor.crouched,grounded,motor.gait,local_travel,vertical)
+  footing.apply(self,delta,motion.current,motor.radius)
