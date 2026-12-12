@@ -11,6 +11,11 @@ var animation_player: AnimationPlayer
 var facial_rig: Dictionary = {}
 var _face_bindings: Dictionary = {}
 var _face_values: Dictionary = {}
+# Keep the requested expression separate from transient eyelid and glyph poses.
+var _face_pose: Dictionary = {}
+var _blink_time := 0.0
+const EYE_GLYPHS := ["eyes_hearts", "eyes_shocked", "eyes_squeezed"]
+const BLINK_SECONDS := 0.19
 var _face_from: Dictionary = {}
 var _face_to: Dictionary = {}
 var _face_elapsed := 0.0
@@ -261,7 +266,7 @@ func _base_face() -> Dictionary:
 	return values
 
 func _blend_face(values: Dictionary, fade: float) -> void:
-	_face_from = _face_values.duplicate()
+	_face_from = _face_pose.duplicate()
 	_face_to = values
 	_face_elapsed = 0; _face_duration = clampf(fade, 0, 2) if is_finite(fade) else 0
 	_apply_face(1.0 if _face_duration == 0 else 0.0)
@@ -283,13 +288,42 @@ func _advance_attention(delta: float) -> void:
 	if is_instance_valid(_head):
 		_head.offset = Quaternion.from_euler(Vector3(deg_to_rad(-10 * _turn.y), deg_to_rad(18 * _turn.x), 0))
 
+## One short lid pass, independent of the expression and mouth fade.
+func blink() -> void:
+	if not _face_bindings.has("eyes_closed") or _blink_time > 0: return
+	_blink_time = BLINK_SECONDS
+	set_process(true)
+
 func _apply_face(t: float) -> void:
 	var dirty := {}
-	# The four gaze controls follow the expression controls in the pack.
 	for control in _face_bindings:
-		var weight := lerpf(float(_face_from.get(control, 0)), float(_face_to.get(control, 0)), t)
+		_face_pose[control] = lerpf(float(_face_from.get(control, 0)), float(_face_to.get(control, 0)), t)
+	# Symbolic eyes replace the entire eye drawing. Never cross-fade two
+	# coplanar drawings or shrink the iris down to a dot between them.
+	var glyph := ""
+	var peak := 0.0
+	for key in EYE_GLYPHS:
+		if _face_pose.get(key, 0.0) > peak:
+			peak = _face_pose[key]
+			glyph = key
+	var symbolic := peak >= 0.5
+	var lid := float(_face_pose.get("eyes_closed", 0.0))
+	if symbolic:
+		lid = 0.0
+	else:
+		var elapsed := BLINK_SECONDS - _blink_time
+		var blink_weight := smoothstep(0, 0.065, elapsed) * (1.0 - smoothstep(0.105, BLINK_SECONDS, elapsed))
+		lid = maxf(lid, maxf(blink_weight, smoothstep(0.0, 0.5, peak)))
+	for control in _face_bindings:
+		var weight: float = _face_pose[control]
+		if control in EYE_GLYPHS:
+			weight = 1.0 if symbolic and control == glyph else 0.0
+		elif control == "eyes_closed":
+			weight = lid
+		elif control.begins_with("eyes_"):
+			weight *= 0.0 if symbolic else 1.0 - lid
 		if control.begins_with("gaze_"):
-			var visible_iris := 1.0 - maxf(maxf(_face_values.eyes_closed, _face_values.eyes_squeezed), maxf(_face_values.eyes_hearts, _face_values.eyes_shocked))
+			var visible_iris := 0.0 if symbolic else 1.0 - lid
 			match control:
 				"gaze_left": weight = maxf(0, -_gaze.x)
 				"gaze_right": weight = maxf(0, _gaze.x)
@@ -309,11 +343,12 @@ func _process(delta: float) -> void:
 		_reaction_remaining -= delta
 		if _reaction_remaining <= 0:
 			_blend_face(_base_face(), 0.2)
+	_blink_time = maxf(0.0, _blink_time - delta)
 	_advance_attention(delta)
 	_face_elapsed += delta
 	var t := clampf(_face_elapsed / _face_duration, 0, 1) if _face_duration > 0 else 1.0
 	_apply_face(t*t*(3-2*t))
-	if t == 1 and _reaction_remaining <= 0 and _turn == _attention and _gaze == _attention: set_process(false)
+	if t == 1 and _blink_time <= 0 and _reaction_remaining <= 0 and _turn == _attention and _gaze == _attention: set_process(false)
 
 static func _prepare_vertex_colors(scene: Node3D) -> bool:
 	# glTF COLOR_0 is linear. Compatibility multiplies vertex colors in sRGB
@@ -359,6 +394,7 @@ func clear_identity() -> void:
 	_attention = Vector2.ZERO; _turn = Vector2.ZERO; _gaze = Vector2.ZERO
 	set_process(false)
 	facial_rig.clear(); _face_bindings.clear(); _face_values.clear()
+	_face_pose.clear(); _blink_time = 0.0
 	_face_from.clear(); _face_to.clear(); _mouth_override.clear(); _reaction_remaining = 0
 	_cpu_faces.clear(); _cpu_correctives.clear()
 	if RenderingServer.frame_pre_draw.is_connected(_update_cpu_correctives):RenderingServer.frame_pre_draw.disconnect(_update_cpu_correctives)

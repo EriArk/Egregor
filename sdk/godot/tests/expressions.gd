@@ -77,6 +77,23 @@ func run() -> void:
 		check(avatar._face_values.gaze_right==0, "symbolic eyes suppress gaze")
 		avatar.set_expression("neutral",1,0)
 		check(avatar._face_values.gaze_right==1, "iris resumes active target")
+		avatar.blink()
+		avatar._process(.08)
+		check(avatar._face_values.eyes_closed==1 and avatar._face_values.gaze_right==0, "blink covers pupil")
+		avatar.set_expression("happy",1,0)
+		avatar._process(.13)
+		check(avatar._face_values.gaze_right==1 and avatar._face_values.mouth_smile==1, "blink preserves expression and gaze")
+		for next in ["love", "shocked", "squeezed", "neutral"]:
+			avatar.set_expression(next,1,.2)
+			for step in 12:
+				avatar._process(.02)
+				var active := 0
+				for key in ["eyes_hearts","eyes_shocked","eyes_squeezed"]:
+					var weight: float = avatar._face_values[key]
+					check(weight == 0 or weight == 1, "no partial eye glyphs")
+					if weight == 1: active += 1
+				check(active <= 1, "no overlapping eye glyphs")
+				if active: check(avatar._face_values.gaze_right==0, "glyph hides pupil")
 		for reaction in avatar.facial_rig.reactions:
 			check(avatar.react(reaction), "reaction "+reaction)
 			avatar._process(.15)

@@ -161,8 +161,11 @@ bool applyAvatarWearables(QJsonObject& g,QByteArray& binary,const QJsonObject& m
         auto node=nodes[index.toInt()].toObject();node.remove("mesh");node.remove("skin");nodes[index.toInt()]=node;
     }
     g["nodes"]=nodes;
-    if(a["headwear"]!="none"&&!hidesHair && !catalogue[a["headwear"].toString()].toObject()["workshop"].toBool()){
-        const auto patches=m["headwearFits"].toObject()[a["headwear"].toString()+"/"+a["hair"].toString()].toArray();
+    const bool workshopHat=catalogue[a["headwear"].toString()].toObject()["workshop"].toBool();
+    // Earlier packs have no Workshop fit. All six current hats share a crown.
+    if(a["headwear"]!="none"&&!hidesHair && (!workshopHat || m["revision"].toInt()>=19)){
+        const QString fit=workshopHat?QStringLiteral("workshop"):a["headwear"].toString();
+        const auto patches=m["headwearFits"].toObject()[fit+"/"+a["hair"].toString()].toArray();
         if(patches.isEmpty())return false;
         auto accessors=g["accessors"].toArray();const auto views=g["bufferViews"].toArray();
         for(const auto& value:patches){

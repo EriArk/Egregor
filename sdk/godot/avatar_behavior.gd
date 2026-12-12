@@ -8,6 +8,9 @@ var shoulder_motion:=true
 var correctives:=preload("avatar_correctives.gd").new()
 var _legs:Array[Vector3i]=[]
 var _clock:=0.0
+# Cosmetic randomness must not advance a game's seeded simulation.
+var _blink_rng:=RandomNumberGenerator.new()
+var _next_blink:=0.0
 var _idle:=0.0
 var _yaw:=0.0
 var _step:=0.0
@@ -22,6 +25,7 @@ var _interest:=0.0
 func setup(presenter:Node3D,skeleton:Skeleton3D) -> void:
  reset()
  avatar=presenter
+ _next_blink=_blink_rng.randf_range(1.8,4.6)
  bind(skeleton)
  correctives.bind(presenter,skeleton)
  _legs.clear()
@@ -128,6 +132,10 @@ func advance(delta:float,motion:Node) -> void:
  var arc:=wrapf(avatar.rotation.y-_yaw,-PI,PI)
  _yaw=avatar.rotation.y
  _clock+=delta
+ _next_blink-=delta
+ if _next_blink<=0:
+  avatar.blink()
+  _next_blink=_blink_rng.randf_range(2.7,5.8)
  var idle:bool=motion.current=="Idle" and motion.one_shot=="" and motion.grounded
  _idle=move_toward(_idle,1.0 if idle else 0.0,delta*4)
  _greeting=maxf(0,_greeting-delta)

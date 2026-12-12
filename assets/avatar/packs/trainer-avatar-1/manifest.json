@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "pack": "trainer-avatar-1",
-  "revision": 18,
+  "revision": 19,
   "template": "template.glb",
   "bodyImage": 1,
   "almondPatches": [
@@ -61,7 +61,7 @@
   },
   "atlasVersion": 2,
   "files": {
-    "template.glb": "13aef28579209c0cee3814cd010c81b76f16121056cd9f8e83fe0a23a46b44ee",
+    "template.glb": "7bfe06dddd734695e37d91f6741c7588d68c4f500c377b06ab2201950ede37f9",
     "face-round.png": "ab8d363c7a0fafe920f38d6636f9e7163dc5b8f27e0990f9a2e9e6fc673abc5e",
     "face-almond.png": "374ff3067e9a7b9622fb80bdcdb39f0b172ab1384b2186dac477f784ff6b0d99",
     "mask-round.png": "c10d8575189afcf21654acddcb97d01b28658e295398bd10cca43c260a71cd00",
@@ -157,7 +157,17 @@
     "wear-polar.top.glb": "b761077e2962cc7b337742d1b9ee1a6370eb086862da3782c4d9786cbe54ee76",
     "wear-polar.bottom.glb": "39d32d7311ae8f2c375851ce74470650081433fea6c30c3bd909b888daa958da",
     "wear-polar.boots.glb": "bb5f5360e5c0a31fe2bce766ca8189a6fc99752ae430211124debc52599a9049",
-    "wear-polar.hat.glb": "ae5042e1bc9ec6f0da4520b8365bbc7cfeaff181a5d3435a1cf6dfbff9220e2b"
+    "wear-polar.hat.glb": "ae5042e1bc9ec6f0da4520b8365bbc7cfeaff181a5d3435a1cf6dfbff9220e2b",
+    "fit-workshop-swept-0-position.bin": "172da0a68a60ef70aced52eaa283883c6ea083c728cbedb234014f4f5c3e8ecd",
+    "fit-workshop-swept-0-normal.bin": "e83f8a3a1c41f2203f496797651974ff0fd6caab1627c485dd4f416879b2692b",
+    "fit-workshop-ponytail-0-position.bin": "76887eb5d1fd4384412b47e1e323e39085e1f3979ed40fb1a3194868ce52d200",
+    "fit-workshop-ponytail-0-normal.bin": "04973031b0d8167dbdd63255838dbeeaf7fb455a8ac99ad74fde91434e0810a4",
+    "fit-workshop-crop-0-position.bin": "170538fce7a7304e26db9a80fd01b3c4e6d79d7f0015c722386c443429848bca",
+    "fit-workshop-crop-0-normal.bin": "f153c54eb416808502d2996c2c84add27a28187a78516b3fd18b1f0e6ec43db6",
+    "fit-workshop-bob-0-position.bin": "19c7d0489ad2fe7a382556a31728b5a78e9f0a6fc865e808b1076b414d3a4a8c",
+    "fit-workshop-bob-0-normal.bin": "b12a96336364cb32b172c968e537f83a1972f44c63a887e6e9553aa7b769f15d",
+    "fit-workshop-bob-1-position.bin": "e10c0bc92907909e7b6c2e5f26d127072c539532b0cc48b1c43bc01cfaf72648",
+    "fit-workshop-bob-1-normal.bin": "a2a320959a5c13732f14b578718406884735c66ce7187d136f499c66857ac3a1"
   },
   "clothing": {
     "deformation": "torso-skin",
@@ -1645,6 +1655,174 @@
           0.9884164929389954,
           0.944632887840271,
           0.9660546779632568
+        ]
+      }
+    ],
+    "workshop/swept": [
+      {
+        "accessor": 102,
+        "file": "fit-workshop-swept-0-position.bin",
+        "sha256": "172da0a68a60ef70aced52eaa283883c6ea083c728cbedb234014f4f5c3e8ecd",
+        "sourceSha256": "f8f2928c9cd058c0b84d3906cd8817292bc3bf8655b29d23cd4ab038b44c5ca8",
+        "min": [
+          -0.16016703844070435,
+          0.7345969676971436,
+          -0.19599880278110504
+        ],
+        "max": [
+          0.16016703844070435,
+          0.970406174659729,
+          0.17129561305046082
+        ]
+      },
+      {
+        "accessor": 103,
+        "file": "fit-workshop-swept-0-normal.bin",
+        "sha256": "e83f8a3a1c41f2203f496797651974ff0fd6caab1627c485dd4f416879b2692b",
+        "sourceSha256": "ad28f62a091dcceff41463e7393060e917818c7752f8d6d4795b06e51f96a7fd",
+        "min": [
+          -0.9999859929084778,
+          -0.9999122619628906,
+          -0.9999573826789856
+        ],
+        "max": [
+          0.9999949336051941,
+          0.9999264478683472,
+          0.99998539686203
+        ]
+      }
+    ],
+    "workshop/ponytail": [
+      {
+        "accessor": 108,
+        "file": "fit-workshop-ponytail-0-position.bin",
+        "sha256": "76887eb5d1fd4384412b47e1e323e39085e1f3979ed40fb1a3194868ce52d200",
+        "sourceSha256": "8292a346b4fdc6dc7c4ba9907c9f541c92c631f97ee9200030d6377a6c041312",
+        "min": [
+          -0.1576637476682663,
+          0.5646515488624573,
+          -0.3676067292690277
+        ],
+        "max": [
+          0.1576637476682663,
+          0.9703297019004822,
+          0.18282242119312286
+        ]
+      },
+      {
+        "accessor": 109,
+        "file": "fit-workshop-ponytail-0-normal.bin",
+        "sha256": "04973031b0d8167dbdd63255838dbeeaf7fb455a8ac99ad74fde91434e0810a4",
+        "sourceSha256": "3d290e2ba76f80828a59e3edabbf934f51b13ae821ed1730b527f6fac26cdef8",
+        "min": [
+          -0.9998070597648621,
+          -0.999941885471344,
+          -0.9999939203262329
+        ],
+        "max": [
+          0.9999960064888,
+          0.9999966025352478,
+          0.9999553561210632
+        ]
+      }
+    ],
+    "workshop/crop": [
+      {
+        "accessor": 114,
+        "file": "fit-workshop-crop-0-position.bin",
+        "sha256": "170538fce7a7304e26db9a80fd01b3c4e6d79d7f0015c722386c443429848bca",
+        "sourceSha256": "697035ac2f84243885340a9595e8c3a02952c29ba315f3d22f9f802c87415b6a",
+        "min": [
+          -0.16576367616653442,
+          0.7041166424751282,
+          -0.18103329837322235
+        ],
+        "max": [
+          0.168290376663208,
+          0.9636048674583435,
+          0.18611182272434235
+        ]
+      },
+      {
+        "accessor": 115,
+        "file": "fit-workshop-crop-0-normal.bin",
+        "sha256": "f153c54eb416808502d2996c2c84add27a28187a78516b3fd18b1f0e6ec43db6",
+        "sourceSha256": "121af8d7e422c13b6736a0c5cb464aab6281f9c8ebb6e384022ee66e401f5654",
+        "min": [
+          -0.9999859929084778,
+          -0.9999544620513916,
+          -0.9998831152915955
+        ],
+        "max": [
+          0.9999949336051941,
+          0.9999172687530518,
+          0.9999153017997742
+        ]
+      }
+    ],
+    "workshop/bob": [
+      {
+        "accessor": 120,
+        "file": "fit-workshop-bob-0-position.bin",
+        "sha256": "19c7d0489ad2fe7a382556a31728b5a78e9f0a6fc865e808b1076b414d3a4a8c",
+        "sourceSha256": "39f06b4e04eb8fb1029701e3f6830142cc6ad163f5276e45b089ec3305be59bb",
+        "min": [
+          -0.14657674729824066,
+          0.7048211693763733,
+          -0.15507309138774872
+        ],
+        "max": [
+          0.14013653993606567,
+          0.9556000828742981,
+          0.15556600689888
+        ]
+      },
+      {
+        "accessor": 121,
+        "file": "fit-workshop-bob-0-normal.bin",
+        "sha256": "b12a96336364cb32b172c968e537f83a1972f44c63a887e6e9553aa7b769f15d",
+        "sourceSha256": "050798d8dd77d9ca57425a494ebb744e064c226f5d89396fbd6fb1779683b136",
+        "min": [
+          -0.9998742341995239,
+          -0.9998686909675598,
+          -0.9997141361236572
+        ],
+        "max": [
+          0.999861478805542,
+          0.999681830406189,
+          0.9998124241828918
+        ]
+      },
+      {
+        "accessor": 126,
+        "file": "fit-workshop-bob-1-position.bin",
+        "sha256": "e10c0bc92907909e7b6c2e5f26d127072c539532b0cc48b1c43bc01cfaf72648",
+        "sourceSha256": "e2b8f59f6143277614644e05053d4d083e11c50279f4f50bf5f8651715135f8f",
+        "min": [
+          0.09176316857337952,
+          0.8686479926109314,
+          0.0546380914747715
+        ],
+        "max": [
+          0.12772341072559357,
+          0.9121413826942444,
+          0.11599883437156677
+        ]
+      },
+      {
+        "accessor": 127,
+        "file": "fit-workshop-bob-1-normal.bin",
+        "sha256": "a2a320959a5c13732f14b578718406884735c66ce7187d136f499c66857ac3a1",
+        "sourceSha256": "a5dea59731b79561f5b9f03e925541f34fd4e5ead4e807ba202703f2101454a6",
+        "min": [
+          -0.9872950315475464,
+          -0.9447585344314575,
+          -0.9973047375679016
+        ],
+        "max": [
+          0.9967354536056519,
+          0.9305629134178162,
+          0.958706796169281
         ]
       }
     ]

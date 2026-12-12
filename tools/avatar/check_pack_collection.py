@@ -90,6 +90,19 @@ def check(pack, output):
             assert model.acc(prim['indices']).max()<count
     assert len(g['skins'][0]['joints'])==54 and len(g['animations'])==8
     assert len(m['eyeNodes'])==14 and len(g['extras']['trainerFace']['expressions'])==14
+    if m['revision'] >= 19:
+        assert (pack/'manifest.json').stat().st_size <= 65536
+        for hair, node in m['hairNodes'].items():
+            primitives = g['meshes'][g['nodes'][node]['mesh']]['primitives']
+            shade = model.acc(primitives[0]['attributes']['COLOR_0'])
+            assert np.isfinite(shade).all() and .4 < shade.min() < shade.max() <= 1, hair
+            patches = m['headwearFits']['workshop/'+hair]
+            expected = {p['attributes'][k] for p in primitives for k in ('POSITION', 'NORMAL')}
+            assert {entry['accessor'] for entry in patches} == expected
+            for entry in patches:
+                values = np.fromfile(pack/entry['file'], dtype='<f4')
+                assert values.size == model.acc(entry['accessor']).size and np.isfinite(values).all()
+                assert m['files'][entry['file']] == entry['sha256']
     assert m['starterSets']==['starter-sundress','starter-denim'] and len(m['outfitSets'])==(8 if m['revision'] >= 18 else 4)
     # Revision 16 also ships three Workshop sets outside the base catalogue.
     workshop = {name for name, item in m['wearables'].items() if item.get('workshop')}

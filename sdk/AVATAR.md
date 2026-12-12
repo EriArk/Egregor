@@ -12,10 +12,10 @@
 New integration? Start with the [step-by-step guide and runnable Godot demo](AVATAR_QUICKSTART.md).
 This page is the protocol/reference companion.
 
-The current source pack is **revision 10**: the owner-approved original face, 14 eye
-styles and 22 separate garments, including golf, two starter looks and two
-racing looks. All four hairstyles retain reversible cap/visor fits; racing
-helmets hide hair until removed. See [collection integration](../docs/AVATAR_COLLECTION_DELIVERY_20261028.md),
+The current source pack is **revision 19**. It provides 14 eye styles, four
+hairstyles, 14 expressions and 58 garments. The resolver fits hair under golf
+caps, visors, both racing helmets and all six Workshop hats. Removing a hat
+restores the original hair mesh. See [collection integration](../docs/AVATAR_COLLECTION_DELIVERY_20261028.md),
 [wardrobe integration](../docs/AVATAR_WARDROBE_20261028.md) and
 [facial API](AVATAR_EXPRESSIONS.md). Historical revision descriptions below
 remain evidence of earlier deliveries.
@@ -57,6 +57,27 @@ row and three signed int16 offsets per edit. The offline fit solves for
 deformation in the raised pose, maps the displacement back to bind space
 and transfers it to compatible garments. The number of runtime channels
 does not increase. Workshop meshes without morphs still follow the skeleton.
+
+### Portrait revision 19
+
+The new smile, painted iris sampling and baked shading between locks belong to
+the shared pack. The head, eye placement, pupil travel and skeleton are unchanged.
+Workshop hats share one reversible fit per hairstyle. The ponytail drops below
+the brim as a group of complete locks. The [facial API](AVATAR_EXPRESSIONS.md)
+describes blink timing and the switch between ordinary and symbolic eyes.
+[Before and after on Linux](../docs/evidence/2026-12-13-portraits-19/README.md)
+
+To reproduce, start with two directories containing the same revision 18 pack
+from commit `29e82df1`. Keep the first as the unmodified source. NumPy, SciPy
+and Pillow are required.
+
+```sh
+python3 tools/avatar/finish_portraits.py "$source18" "$pack"
+python3 tools/avatar/check_face_reference.py "$pack"
+python3 tools/avatar/check_eye_layers.py "$pack"
+python3 tools/avatar/check_expressions.py "$pack"
+python3 tools/avatar/check_pack_collection.py "$pack" "$report"
+```
 
 ### Wardrobe revision 18
 

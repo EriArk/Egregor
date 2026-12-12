@@ -14,6 +14,7 @@
 #include <QQuaternion>
 #include <QColor>
 #include <QSet>
+#include <QRandomGenerator>
 #include <QtEndian>
 #include <algorithm>
 #include <cmath>
@@ -87,7 +88,42 @@ struct AvatarScene::Data {
     struct Clip {QVector<Track> tracks;float duration=0;};
     QVector<Node> nodes,animated,transition,presented;float transitionTime=0;
     QVector<Skin> skins;QVector<Part> parts;QMap<QString,Clip> clips;
-    QJsonObject expressions;QSet<QString> controls;QMap<QString,float> face;
+    QJsonObject expressions;QSet<QString> controls;QMap<QString,float> face,expressionPose;
+    double nextBlink = 1.8 + QRandomGenerator::global()->generateDouble()*2.8;
+    float blink = 0;
+    bool advanceBlink(double dt) {
+        if(!controls.contains("eyes_closed"))return false;
+        nextBlink-=dt;
+        if(nextBlink>0)return false;
+        if(nextBlink<=-.19){
+            nextBlink=2.7+QRandomGenerator::global()->generateDouble()*3.1;
+            blink=0;
+        }else{
+            const auto t=std::clamp(std::min(-nextBlink/.065,(.19+nextBlink)/.085),0.,1.);
+            blink=float(t*t*(3-2*t));
+        }
+        return true;
+    }
+    // Match avatar_presenter.gd. Blend lids and brows, but never draw a
+    // half-sized glyph on top of the pupil. Keep smoothing in expressionPose.
+    void composeFace(){
+        face=expressionPose;
+        if(!controls.contains("eyes_closed"))return;
+        static const QStringList glyphs{"eyes_hearts","eyes_squeezed","eyes_shocked"};
+        float peak=0;
+        QString selected;
+        for(const auto& key:glyphs){
+            if(face.value(key)>peak){peak=face.value(key);selected=key;}
+        }
+        const bool symbolic=peak>=.5f;
+        const float t=std::min(peak*2,1.f);
+        const float lid=symbolic?0.f:std::max({blink,face.value("eyes_closed"),t*t*(3-2*t)});
+        for(auto it=face.begin();it!=face.end();++it){
+            if(glyphs.contains(it.key()))it.value()=symbolic&&it.key()==selected?1.f:0.f;
+            else if(it.key().startsWith("eyes_"))it.value()*=symbolic?0.f:1.f-lid;
+        }
+        face["eyes_closed"]=lid;
+    }
     QPointF gaze,headTurn;
     QMap<QString,QVector3D> pose;int vertices=0;
     QVariantList materials;
@@ -110,7 +146,9 @@ QVariantList AvatarScene::rigs() const {
 int AvatarScene::vertexCount() const{return d_?d_->vertices:0;}
 bool AvatarScene::supportsExpression(const QString& name) const{return d_&&d_->expressions.contains(name);}
 bool AvatarScene::supportsClip(const QString& name) const{return d_&&d_->clips.contains(name);}
-void AvatarScene::setRunning(bool value){if(running_==value)return;running_=value;clock_.restart();if(value&&ready())timer_.start();else timer_.stop();emit changed();}
+void AvatarScene::setRunning(bool value){if(running_==value)return;running_=value;clock_.restart();if(value&&ready())timer_.start();else timer_.stop();
+    if(!value&&d_&&d_->blink>0){d_->blink=0;d_->nextBlink=3.;dirty_=true;frame();}
+    emit changed();}
 void AvatarScene::setExpression(const QString& value){if(expression_==value||(d_&&!supportsExpression(value)))return;expression_=value;dirty_=true;emit changed();if(!running_)frame();}
 void AvatarScene::setClip(const QString& value){
     if(clip_==value||(d_&&!value.isEmpty()&&!supportsClip(value)))return;
@@ -242,8 +280,9 @@ void AvatarScene::frame(){
     const float smoothing=running_?float(1-std::exp(-dt/0.12)):1.f;
     auto expression=d_->expressions[expression_].toObject();
     for(auto i=face_.begin();i!=face_.end();++i)if(d_->controls.contains(i.key()))expression[i.key()]=std::clamp(i.value().toDouble(),0.,1.);
-    QSet<QString> faceKeys;for(auto i=d_->face.begin();i!=d_->face.end();++i)faceKeys.insert(i.key());for(auto i=expression.begin();i!=expression.end();++i)faceKeys.insert(i.key());
-    for(const auto& key:faceKeys){if(key.startsWith("gaze_"))continue;const float target=expression[key].toDouble();float& v=d_->face[key];if(v!=target){v+=(target-v)*smoothing;if(std::abs(target-v)<.001)v=target;updateNeeded=true;}}
+    QSet<QString> faceKeys;for(auto i=d_->expressionPose.begin();i!=d_->expressionPose.end();++i)faceKeys.insert(i.key());for(auto i=expression.begin();i!=expression.end();++i)faceKeys.insert(i.key());
+    for(const auto& key:faceKeys){if(key.startsWith("gaze_"))continue;const float target=expression[key].toDouble();float& v=d_->expressionPose[key];if(v!=target){v+=(target-v)*smoothing;if(std::abs(target-v)<.001)v=target;updateNeeded=true;}}
+    if(running_&&d_->advanceBlink(dt))updateNeeded=true;
     QSet<QString> poseKeys;for(auto i=d_->pose.begin();i!=d_->pose.end();++i)poseKeys.insert(i.key());for(auto i=pose_.begin();i!=pose_.end();++i)poseKeys.insert(i.key());
     for(const auto& key:poseKeys){const auto target=pose_.value(key).value<QVector3D>();auto& v=d_->pose[key];if(v!=target){v+=(target-v)*smoothing;if((target-v).lengthSquared()<.0001)v=target;updateNeeded=true;}}
     const auto follow=[&](QPointF& current,double seconds){
@@ -258,6 +297,8 @@ void AvatarScene::frame(){
         if(d_->gaze==attention_&&d_->headTurn==attention_)timer_.stop();
         else if(!timer_.isActive())timer_.start();
     }
+    if(!updateNeeded)return;
+    d_->composeFace();
     if(d_->controls.contains("gaze_right")){
         const auto visible=1.f-std::max({d_->face.value("eyes_closed"),d_->face.value("eyes_hearts"),
                                         d_->face.value("eyes_shocked"),d_->face.value("eyes_squeezed")});
@@ -266,7 +307,6 @@ void AvatarScene::frame(){
         d_->face["gaze_down"]=std::max(0.,-d_->gaze.y())*visible;
         d_->face["gaze_up"]=std::max(0.,d_->gaze.y())*visible;
     }
-    if(!updateNeeded)return;
     auto nodes=d_->nodes;const float seconds=clipSeconds_;
     const auto found=d_->clips.constFind(clip_);if(found!=d_->clips.cend()){
         const auto& clip=found.value();const float t=clipPosition_>=0?clip.duration*clipPosition_:clip.duration>0?std::fmod(seconds,clip.duration):0;
