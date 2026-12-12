@@ -165,7 +165,7 @@ def fit(asset, mesh_id, poses, skin_table, table, donors, body=False):
             rotation = transform[:, :, :3]
             surface = pos.copy()
             for shape, slot in zip(names, targets):
-                factor = sample["morph"][shape]
+                factor = sample["morph"].get(shape,0.0)
                 if factor:
                     surface += factor * asset.acc(slot["POSITION"])[first]
             live = np.einsum("nij,nj->ni", rotation, surface) + transform[:, :, 3]
@@ -269,6 +269,11 @@ def main():
         "racing-suit",
         "rose-racing-suit",
         "sundress",
+        "sundress-top",
+        "racing-jacket",
+        "rose-racing-jacket",
+        "reef-top",
+        "reef-suit",
     ]:
         fit(GLB(args.pack / ("wear-" + item + ".glb")), 0, poses, skin, table, donors)
     output = b"AXL1" + b"".join(key + value for key, value in table.items())

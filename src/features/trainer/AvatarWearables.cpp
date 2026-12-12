@@ -42,7 +42,8 @@ bool applyAvatarWearables(QJsonObject& g,QByteArray& binary,const QJsonObject& m
         if(top["covers"].toArray().contains(QString(slot)))continue;
         garments.append({slot,a[slot].toString()});
     }
-    for(const auto& companion:top["companions"].toArray()) {
+    if(a.contains("gloves"))garments.append({"gloves",a["gloves"].toString()});
+    else for(const auto& companion:top["companions"].toArray()) {
         const auto id=companion.toString();garments.append({catalogue[id].toObject()["slot"].toString(),id});
     }
     for(const auto& garment:garments) {

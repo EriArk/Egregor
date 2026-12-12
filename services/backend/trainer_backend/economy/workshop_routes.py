@@ -31,13 +31,13 @@ class CollectReady(Operation):
 
 class Print(Operation):
     hours: int | None = Field(default=None, ge=1, le=24)
-    style: Literal['traveller', 'mage', 'merchant']
+    style: Literal['traveller', 'mage', 'merchant', 'captain', 'botanist', 'polar']
     part: Literal['top', 'bottom', 'boots', 'hat']
 
 
 class SetPrint(Operation):
     player_id: Id
-    style: Literal['traveller', 'mage', 'merchant']
+    style: Literal['traveller', 'mage', 'merchant', 'captain', 'botanist', 'polar']
     part: Literal['set']
     hours: int = Field(ge=1, le=24)
     costs: dict[Literal['Cotton', 'Aluminium', 'Plastic', 'Steel', 'Reedhare hide'], int]

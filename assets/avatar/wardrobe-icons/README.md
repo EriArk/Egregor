@@ -1,9 +1,9 @@
 # Wardrobe catalogue renders
 
-The transparent PNGs show the shared avatar and its wardrobe. The revision-17
+The transparent PNGs show the shared avatar and its wardrobe. The revision-18
 wearables come from the shipped meshes via `tools/avatar/render_clothing.gd`.
 The Workshop rows start with the full outfit, then top, bottom, boots and hat.
-[Rebuild instructions](../../../sdk/AVATAR.md#wardrobe-revision-17).
+[Rebuild instructions](../../../sdk/AVATAR.md#wardrobe-revision-18).
 They inherit the asset/licensing boundaries of their source models
 in `assets/avatar/README.md` and `LICENSING.md`.
 

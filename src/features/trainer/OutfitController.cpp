@@ -20,10 +20,24 @@
 #include <cstring>
 namespace trainer {
 namespace {
-const QStringList fields{"headwear","top","bottom","socks","shoes","top"};
-const QStringList labels{"Headwear","Tops","Bottoms","Socks","Shoes","Outfits"};
+const QStringList fields{"headwear","top","bottom","socks","shoes","top","gloves"};
+const QStringList labels{"Headwear","Tops","Bottoms","Socks","Shoes","Outfits","Gloves"};
 QString title(const QString& id) {
     static const QMap<QString,QString> names{{"tank","Sports tank"},{"base-shorts","Basic shorts"},{"none","None"},{"sandals","Sandals"},
+        {"racing-jacket","Track jacket"},
+        {"racing-trousers","Track trousers"},
+        {"rose-racing-jacket","Rose jacket"},
+        {"rose-racing-trousers","Rose trousers"},
+        {"sundress-top","Summer top"},
+        {"sundress-skirt","Summer skirt"},
+        {"reef-top","Reef swim top"},
+        {"reef-shorts","Reef swim shorts"},
+        {"reef-suit","Reef one-piece"},
+        {"sunset-shorts","Sunset palms"},
+        {"aloha-shorts","Aloha hibiscus"},
+        {"reef-set","Reef two-piece"},
+        {"racing-gloves","Track gloves"},
+        {"rose-racing-gloves","Rose gloves"},
         {"polo-short-sleeve","Polo"},{"polo-sleeveless","Sleeveless polo"},{"golf-shorts","Golf shorts"},{"pleated-skirt","Pleated skirt"},
         {"ankle-socks","Ankle socks"},{"crew-socks","Long socks"},{"golf-shoes-classic","Classic shoes"},{"golf-shoes-sport","Sport shoes"},
         {"golf-cap","Cap"},{"golf-visor","Visor"},{"swept","Side swept"},{"ponytail","Ponytail"},{"crop","Short crop"},{"bob","Bob"},
@@ -32,10 +46,21 @@ QString title(const QString& id) {
         {"racing-boots","Racing boots"},{"rose-racing-boots","Rose racing boots"}};
     static const QMap<QString,QString> ship{{"traveller.top","Trail cloak"},{"traveller.bottom","Trail trousers"},{"traveller.boots","Ranger boots"},{"traveller.hat","Feather cap"},
         {"mage.top","Starweave coat"},{"mage.bottom","Indigo leggings"},{"mage.boots","Rune boots"},{"mage.hat","Astral hat"},
+        {"captain.top","Bridge coat"},{"captain.bottom","Dress trousers"},{"captain.boots","Deck boots"},{"captain.hat","Captain cap"},
+        {"botanist.top","Field cape"},{"botanist.bottom","Field trousers"},{"botanist.boots","Garden boots"},{"botanist.hat","Bloom hat"},
+        {"polar.top","Polar parka"},{"polar.bottom","Snow trousers"},{"polar.boots","Snow boots"},{"polar.hat","Pom beanie"},
         {"merchant.top","Apron & vest"},{"merchant.bottom","Market breeches"},{"merchant.boots","Guild shoes"},{"merchant.hat","Market beret"}};
     if(ship.contains(id))return ship[id];
     if(names.contains(id))return names[id];
     auto text=id;text.replace("-feminine"," - lashes");text.replace("-base","");if(!text.isEmpty())text[0]=text[0].toUpper();return text;
+}
+bool reefSet(const QJsonObject& a) {
+    return a["top"]=="reef-top" && a["bottom"]=="reef-shorts";
+}
+QString wornPiece(const QJsonObject& a,const QString& field) {
+    if(field=="gloves")return AvatarAssets::gloves(a);
+    if(field=="bottom" && AvatarAssets::onePiece(a["top"].toString()))return {};
+    return a[field].toString();
 }
 // Only update a worn look when it still contains one of the removed instances.
 QJsonObject afterRemoval(const QVariantMap& row,QJsonObject appearance) {
@@ -171,7 +196,14 @@ void OutfitController::readGarments(QString player,QString after,QJsonArray rows
             for(auto slot=equipment.begin();slot!=equipment.end();++slot){
                 const auto id=slot.value().toObject()["id"];
                 const auto match=std::find_if(rows.constBegin(),rows.constEnd(),[&](QJsonValue piece){return piece.toObject()["id"]==id;});
-                if(match!=rows.constEnd())look=AvatarAssets::withGarment(look,(*match).toObject());
+                if(match!=rows.constEnd()){
+                    // A background dye refresh must not uncover a stored bottom.
+                    auto updated=look["equipment"].toObject();
+                    auto binding=updated[slot.key()].toObject();
+                    binding["colors"]=(*match).toObject()["colors"].toObject();
+                    updated[slot.key()]=binding;
+                    look["equipment"]=updated;
+                }
             }
             if(look!=appearance_ && AvatarAssets::valid(look))commit(look);
         }
@@ -182,23 +214,26 @@ QJsonArray OutfitController::ownedGarments() const {
     return account_.inventoryConnected() && garmentOwner_==account_.snapshot()["player_id"].toString()?garments_:QJsonArray{};
 }
 QVariantList OutfitController::items() const {
-    QVariantList result;for(const auto& id:AvatarAssets::choices(fields[category_])) {
+    QVariantList result;
+    const auto field=fields[category_];
+    const auto worn=wornPiece(appearance_,field);
+    if(category_==5)result.append(QVariantMap{{"id","reef-set"},{"name",title("reef-set")},
+        {"equipped",reefSet(appearance_)},{"thumbnail","qrc:/wardrobe/reef-set.png"}});
+    for(const auto& id:AvatarAssets::choices(field)) {
         if(id=="none")continue;
         if(fields[category_]=="top"&&(AvatarAssets::onePiece(id)!=(category_==5)))continue;
-        const bool covered=category_==2&&AvatarAssets::onePiece(appearance_["top"].toString());
-        result.append(QVariantMap{{"id",id},{"name",title(id)},{"equipped",!covered&&appearance_[fields[category_]]==id},{"thumbnail",QString("qrc:/wardrobe/%1.png").arg(id)}});
+        result.append(QVariantMap{{"id",id},{"name",title(id)},{"equipped",worn==id},{"thumbnail",QString("qrc:/wardrobe/%1.png").arg(id)}});
     }
-    const auto field=fields[category_];
     if(category_!=5)for(const auto item:ownedGarments()){
         const auto piece=item.toObject();const auto sku=piece["sku"].toString();
         if(AvatarAssets::workshopSlot(sku)!=field)continue;
         result.append(QVariantMap{{"id",piece["id"].toString()},{"name",title(sku)},{"garment",piece.toVariantMap()},
-            {"equipped",appearance_["equipment"].toObject()[field].toObject()["id"]==piece["id"]},
+            {"equipped",worn==sku && appearance_["equipment"].toObject()[field].toObject()["id"]==piece["id"]},
             {"thumbnail",QString("qrc:/wardrobe/%1.png").arg(sku)}});
     }
     return result;
 }
-QString OutfitController::colourKey() const {return QStringList{"headwearColor","shirtColor","shortsColor","socksColor","shoesColor","shirtColor"}[category_];}
+QString OutfitController::colourKey() const {return QStringList{"headwearColor","shirtColor","shortsColor","socksColor","shoesColor","shirtColor",""}[category_];}
 QStringList OutfitController::dyeChannels() const {
     const auto field=fields[category_];
     if(!appearance_["equipment"].toObject().contains(field))return {};
@@ -272,9 +307,11 @@ QVariantMap OutfitController::view() const {
     QVariantList categories;for(int i=0;i<fields.size();++i)categories.append(QVariantMap{{"id",i==5?"outfit":fields[i]},{"name",labels[i]}});
     const auto row=selected(),chosen=items().value(item_).toMap();const auto key=fields[category_];
     const bool full=AvatarAssets::onePiece(appearance_["top"].toString());
-    const bool visible=!(category_==2&&full)&&!(category_==1&&full)&&!(category_==5&&!full);
-    const bool canRemove=visible&&(category_<5||category_==5)&&appearance_[key]!=AvatarAssets::defaults()[key];
-    const bool hasColour=visible&&appearance_[key]!="none";
+    const bool pair=category_==5&&reefSet(appearance_);
+    const bool visible=category_==5 ? full||pair : !(full && (category_==1 || category_==2));
+    const auto worn=pair ? QString("reef-set") : wornPiece(appearance_,key);
+    const bool canRemove=visible&&worn!=AvatarAssets::defaults()[key].toString("none");
+    const bool hasColour=visible&&!pair&&!colourKey().isEmpty()&&worn!="none";
     const auto channels=dyeChannels();const auto channel=channels.isEmpty()?QString():channels[dyeChannel_%channels.size()];
     const auto finish=appearance_["equipment"].toObject()[key].toObject()["colors"].toObject()[channel].toString("original");
     const auto tint=channels.isEmpty()?appearance_[colourKey()].toString():palette_["colors"].toObject()[finish].toObject()["hex"].toString("#eee8df");
@@ -286,7 +323,7 @@ QVariantMap OutfitController::view() const {
     return {{"rows",rows()},{"selected",row},{"index",index_},{"focus",focus_},{"command",command_},
         {"categories",categories},{"category",category_},{"items",items()},{"item",item_},{"chosen",chosen},
         {"colours",hasColour?colours():QStringList()},{"colour",tint},{"channel",channel},{"dyes",unlockedDyes()},{"painting",painting_},
-        {"colourIndex",colour_},{"equippedName",visible?title(appearance_[key].toString()):QString("None")},{"canRemove",canRemove},
+        {"colourIndex",colour_},{"equippedName",visible?title(worn):QString("None")},{"canRemove",canRemove},
         {"appearance",appearance_.toVariantMap()},{"preview",previewUrl_},{"previewBusy",job_.isRunning()},
         {"previewError",previewError_},{"busy",false},{"review",account_.outfits()["review"]},
         {"conflict",row["conflict"].toBool()},{"status",!status_.isEmpty()?status_:syncStatus},
@@ -319,13 +356,16 @@ QJsonArray OutfitController::shipLooks() const {
 }
 QJsonArray OutfitController::shipParts(const QJsonObject& recipe,const QString& field) const {
     QJsonArray parts;
-    if(!QStringList{"headwear","top","bottom","socks","shoes"}.contains(field))return parts;
+    if(!QStringList{"headwear","top","bottom","socks","shoes","gloves"}.contains(field))return parts;
     const auto appearance=recipe["appearance"].toObject();
     if(recipe.size()!=3||recipe["schema"]!=1||recipe["packRevision"].toString().size()!=64||!AvatarAssets::valid(appearance))return parts;
-    for(const auto& item:AvatarAssets::choices(field)){
+    auto choices=AvatarAssets::choices(field);
+    if(field=="top")choices.append("reef-set");
+    for(const auto& item:choices){
         auto variant=recipe;
         // Selecting the current garment must preserve its existing dye.
-        if(appearance[field]!=item)variant["appearance"]=AvatarAssets::equipped(appearance,field,item);
+        if(wornPiece(appearance,field)!=item && !(item=="reef-set" && reefSet(appearance)))
+            variant["appearance"]=AvatarAssets::equipped(appearance,field,item);
         parts.append(QJsonObject{{"id",item},{"name",title(item)},{"recipe",variant}});
     }
     for(const auto item:ownedGarments()){
@@ -439,7 +479,9 @@ void OutfitController::equip(){
         if(commit(AvatarAssets::withGarment(a,QJsonObject::fromVariantMap(chosen["garment"].toMap()))))emit admired();
         return;
     }
-    const auto value=chosen["equipped"].toBool()&&(category_<5||category_==5)?AvatarAssets::defaults()[key].toString():chosen["id"].toString();
+    const bool remove=chosen["equipped"].toBool();
+    if(remove && chosen["id"]=="reef-set")a=AvatarAssets::equipped(a,"bottom","base-shorts");
+    const auto value=remove?AvatarAssets::defaults()[key].toString("none"):chosen["id"].toString();
     a=AvatarAssets::equipped(a,key,value);if(a==appearance_)return;
     if(commit(a))emit admired();
 }

@@ -18,6 +18,11 @@ RECIPE={'schema':1,'packRevision':'a'*64,'appearance':{
 
 
 @pytest.mark.parametrize('top,bottom,shoes,hat',[
+    ('reef-suit','base-shorts','sandals','none'),
+    ('reef-top','reef-shorts','sandals','none'),
+    ('aloha-shorts','base-shorts','sandals','none'),
+    ('sunset-shorts','golf-shorts','sandals','none'),
+    ('rose-racing-jacket','sundress-skirt','sandals','none'),
     ('sundress','base-shorts','sandals','none'),
     ('everyday-tee','denim-breeches','canvas-shoes','none'),
     ('everyday-tee','denim-breeches-womens','canvas-shoes','none'),
@@ -28,10 +33,17 @@ def test_starter_and_racing_recipe_preserves_complete_look(account,top,bottom,sh
     value=copy.deepcopy(RECIPE)
     value['appearance'].update(schema=3,top=top,bottom=bottom,shoes=shoes,headwear=hat,
                               socks='none',socksColor='#f4f0df',shoesColor='#3d6d7e',headwearColor='#f4f0df')
+    if top.endswith('-jacket'):
+        value['appearance']['gloves']='rose-racing-gloves'
     user=login(account);token=user['access_token']
     assert avatar_recipe(value)==value
     assert account.profile(token,avatar=value)['avatar']==value
     assert account.profile(token)['avatar']==value
+    if top in ('aloha-shorts', 'sunset-shorts'):
+        invalid = copy.deepcopy(value)
+        invalid['appearance'].update(top='tank', bottom=top)
+        with pytest.raises(AuthError, match='invalid_avatar_recipe'):
+            avatar_recipe(invalid)
 
 
 def test_names_are_normalized_bounded_and_never_identity_keys():

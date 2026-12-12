@@ -9,7 +9,7 @@ const DESK:=Vector3(0,0.72,0.65)
 const SITES:=[Vector3(-1.8,0,7.4),Vector3(1.55,0,2.45),Vector3(-4.7,0,-1.5)]
 const HUES:=[Color("#56bbb7"),Color("#de9760"),Color("#eed06e")]
 var markers:Array[Node3D]=[]
-var people:=Node3D.new()
+var people:Node3D
 var crew:=""
 
 static func field_case(art,parent,at:Vector3) -> Node3D:
@@ -24,7 +24,7 @@ static func field_case(art,parent,at:Vector3) -> Node3D:
 
 func build(home) -> void:
  var art=home.art
- add_child(people)
+ people=Node3D.new();add_child(people)
  var shade:=Color("#387f77")
  for side:float in [-1,1]:
   var roof=art.box(self,Vector3(side*0.88,1.89,0),Vector3(1.83,0.07,2.95),shade)

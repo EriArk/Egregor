@@ -724,8 +724,10 @@ def data_model():
 define('AvatarAppearanceV2', {
     **DEFS['AvatarAppearanceV1']['properties'], 'schema': {'const': 2},
     'top': {'enum': ['tank', 'polo-short-sleeve', 'polo-sleeveless', 'everyday-tee',
-                     'sundress', 'racing-suit', 'rose-racing-suit']},
-    'bottom': {'enum': ['base-shorts', 'golf-shorts', 'pleated-skirt', 'denim-breeches', 'denim-breeches-womens']},
+                     'sundress', 'racing-suit', 'rose-racing-suit',
+                        'racing-jacket', 'rose-racing-jacket', 'sundress-top', 'reef-top', 'reef-suit', 'aloha-shorts', 'sunset-shorts']},
+    'bottom': {'enum': ['base-shorts', 'golf-shorts', 'pleated-skirt', 'denim-breeches', 'denim-breeches-womens',
+                           'racing-trousers', 'rose-racing-trousers', 'sundress-skirt', 'reef-shorts']},
     'socks': {'enum': ['none', 'ankle-socks', 'crew-socks']},
     'shoes': {'enum': ['sandals', 'golf-shoes-classic', 'golf-shoes-sport',
                        'canvas-shoes', 'racing-boots', 'rose-racing-boots']},
@@ -735,7 +737,8 @@ define('AvatarAppearanceV3', {
     **DEFS['AvatarAppearanceV2']['properties'], 'schema': {'const': 3},
     **{name: string(7, 7, pattern=r'^#[0-9a-fA-F]{6}$')
        for name in ('socksColor', 'shoesColor', 'headwearColor')},
-})
+    'gloves': enum('none', 'racing-gloves', 'rose-racing-gloves'),
+}, optional=('gloves',))
 DEFS['AvatarPeerRecipeV1']['properties']['appearance'] = {
     'oneOf': [ref(f'AvatarAppearanceV{version}') for version in (1, 2, 3)]}
 

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import numpy as np
 from build_pack import GLB
+from garment_motion import CHANNELS, DRAPED
 from check_garment_fit import depth_profile
 
 
@@ -20,6 +21,9 @@ def check_tailoring(pack, manifest):
         assert len(bones) == 54, key
         mesh, = model['meshes']
         targets = 0 if entry.get('workshop') else 46
+        if manifest['revision'] >= 18 and key in DRAPED:
+            assert mesh['extras']['targetNames'][targets:] == CHANNELS, key
+            targets += len(CHANNELS)
         assert len(mesh.get('extras', {}).get('targetNames', [])) == targets, key
         for part in mesh['primitives']:
             a = part['attributes']
@@ -86,13 +90,21 @@ def check(pack, output):
             assert model.acc(prim['indices']).max()<count
     assert len(g['skins'][0]['joints'])==54 and len(g['animations'])==8
     assert len(m['eyeNodes'])==14 and len(g['extras']['trainerFace']['expressions'])==14
-    assert m['starterSets']==['starter-sundress','starter-denim'] and len(m['outfitSets'])==4
+    assert m['starterSets']==['starter-sundress','starter-denim'] and len(m['outfitSets'])==(8 if m['revision'] >= 18 else 4)
     # Revision 16 also ships three Workshop sets outside the base catalogue.
     workshop = {name for name, item in m['wearables'].items() if item.get('workshop')}
-    assert len(m['wearables']) - len(workshop) == (23 if m['revision'] >= 16 else 22)
+    assert len(m['wearables']) - len(workshop) == (34 if m['revision'] >= 18 else 23 if m['revision'] >= 16 else 22)
     if workshop:
         slots = {'top': 'top', 'bottom': 'bottom', 'boots': 'shoes', 'hat': 'headwear'}
-        for outfit in ('traveller', 'mage', 'merchant'):
+        styles = ['traveller', 'mage', 'merchant']
+        if m['revision'] >= 18:
+            styles.extend(['captain', 'botanist', 'polar'])
+            assert m['outfitSets']['reef-set'] == ['reef-top', 'reef-shorts']
+            for suit in ('reef-suit','aloha-shorts','sunset-shorts'):
+                assert m['outfitSets'][suit]==[suit]
+                assert m['wearables'][suit]['slot']=='top' and m['wearables'][suit]['covers']==['bottom']
+        assert len(workshop) == len(styles) * 4
+        for outfit in styles:
             for part, slot in slots.items():
                 key = outfit + '.' + part
                 assert key in workshop and m['wearables'][key]['slot'] == slot, key

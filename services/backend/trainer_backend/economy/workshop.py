@@ -14,9 +14,18 @@ RECIPES = {
              ('Rune boots', {'Plastic': 3, 'Aluminium': 1}), ('Astral hat', {'Cotton': 3, 'Plastic': 1})],
     'merchant': [('Apron & vest', {'Cotton': 5, 'Steel': 1}), ('Market breeches', {'Cotton': 4}),
                  ('Guild shoes', {'Reedhare hide': 1, 'Steel': 1}), ('Market beret', {'Cotton': 2})],
+    'captain': [('Bridge coat', {'Cotton': 6, 'Steel': 2}), ('Dress trousers', {'Cotton': 4}),
+                ('Deck boots', {'Plastic': 3, 'Steel': 1}), ('Captain cap', {'Cotton': 2, 'Aluminium': 1})],
+    'botanist': [('Field cape', {'Cotton': 5, 'Plastic': 1}), ('Field trousers', {'Cotton': 3}),
+                 ('Garden boots', {'Plastic': 3}), ('Bloom hat', {'Cotton': 3})],
+    'polar': [('Polar parka', {'Cotton': 8, 'Plastic': 2}), ('Snow trousers', {'Cotton': 5}),
+              ('Snow boots', {'Plastic': 4, 'Aluminium': 1}), ('Pom beanie', {'Cotton': 3})],
 }
 # Hours per part in PARTS order, frozen into the job at start.
-PRINT_HOURS = {'traveller': (6, 2, 4, 2), 'mage': (24, 4, 8, 6), 'merchant': (8, 2, 4, 1)}
+PRINT_HOURS = {
+    'traveller': (6, 2, 4, 2), 'mage': (24, 4, 8, 6), 'merchant': (8, 2, 4, 1),
+    'captain': (10, 3, 5, 2), 'botanist': (6, 2, 3, 2), 'polar': (12, 4, 6, 2),
+}
 COLORS = {
     'sea-glass': ('Sea glass', '#479b91', 'satin'),
     'rose-gold': ('Rose gold', '#c78d75', 'metallic'),
@@ -36,6 +45,9 @@ CHANNELS = ('primary', 'secondary', 'trim', 'accent')
 # Prices are in Sparks. Offers always issue inventory items, including upgrade kits.
 SUPPLIES = {
     'case-plan': ('blueprint', 'empty', 30), 'traveller-plan': ('blueprint', 'traveller', 100),
+    'captain-plan': ('blueprint', 'captain', 100),
+    'botanist-plan': ('blueprint', 'botanist', 100),
+    'polar-plan': ('blueprint', 'polar', 100),
     'merchant-plan': ('blueprint', 'merchant', 100),
 }
 BAZAAR_GOODS = {

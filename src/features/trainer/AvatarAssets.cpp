@@ -30,8 +30,9 @@ QJsonObject AvatarAssets::defaults() {
 }
 QStringList AvatarAssets::keys(){return {"hair","eyes","top","bottom","socks","shoes","headwear","hairColor","eyeColor","skinColor","shirtColor","shortsColor","socksColor","shoesColor","headwearColor"};}
 QStringList AvatarAssets::choices(const QString& key) {
-    if(key=="top")return {"tank","polo-short-sleeve","polo-sleeveless","everyday-tee","sundress","racing-suit","rose-racing-suit"};
-    if(key=="bottom")return {"base-shorts","golf-shorts","pleated-skirt","denim-breeches","denim-breeches-womens"};
+    if(key=="top")return {"tank","polo-short-sleeve","polo-sleeveless","everyday-tee","sundress","racing-suit","rose-racing-suit","racing-jacket","rose-racing-jacket","sundress-top","reef-top","reef-suit","aloha-shorts","sunset-shorts"};
+    if(key=="bottom")return {"base-shorts","golf-shorts","pleated-skirt","denim-breeches","denim-breeches-womens","racing-trousers","rose-racing-trousers","sundress-skirt","reef-shorts"};
+    if(key=="gloves")return {"none","racing-gloves","rose-racing-gloves"};
     if(key=="socks")return {"none","ankle-socks","crew-socks"};
     if(key=="shoes")return {"sandals","golf-shoes-classic","golf-shoes-sport","canvas-shoes","racing-boots","rose-racing-boots"};
     if(key=="headwear")return {"none","golf-cap","golf-visor","racing-helmet","rose-racing-helmet"};
@@ -51,7 +52,7 @@ QStringList AvatarAssets::choices(const QString& key) {
 }
 QString AvatarAssets::workshopSlot(const QString& sku) {
     const auto pieces=sku.split('.');
-    if(pieces.size()!=2 || !QStringList{"traveller","mage","merchant"}.contains(pieces[0]))return {};
+    if(pieces.size()!=2 || !QStringList{"traveller","mage","merchant","captain","botanist","polar"}.contains(pieces[0]))return {};
     static const QMap<QString,QString> slotsByPart{{"top","top"},{"bottom","bottom"},{"hat","headwear"},{"boots","shoes"}};
     return slotsByPart.value(pieces[1]);
 }
@@ -61,20 +62,39 @@ QJsonObject AvatarAssets::withClothes(const QJsonObject& saved,const QJsonObject
     for(const auto key:{"hair","eyes","hairColor","eyeColor","skinColor"})result[key]=person[key];
     return result;
 }
+QString AvatarAssets::gloves(const QJsonObject& a) {
+    if(a.contains("gloves"))return a["gloves"].toString();
+    if(a["top"]=="racing-suit")return "racing-gloves";
+    if(a["top"]=="rose-racing-suit")return "rose-racing-gloves";
+    return "none";
+}
+static void splitSuit(QJsonObject& a) {
+    const auto top=a["top"].toString();
+    if(!AvatarAssets::onePiece(top))return;
+    if(top=="sundress")a["top"]="sundress-top";
+    else if(top=="reef-suit")a["top"]="reef-top";
+    else if(top=="aloha-shorts"||top=="sunset-shorts")a["top"]="tank";
+    else {
+        a["gloves"]=AvatarAssets::gloves(a);
+        a["top"]=QString(top).replace("-suit","-jacket");
+    }
+}
 QJsonObject AvatarAssets::withGarment(const QJsonObject& input,const QJsonObject& item) {
     auto a=normalized(input);
     const auto sku=item["sku"].toString(), slot=workshopSlot(sku);
     if(a.isEmpty() || slot.isEmpty())return {};
     auto equipment=a["equipment"].toObject();
     equipment[slot]=QJsonObject{{"id",item["id"]},{"colors",item["colors"].toObject()}};
-    if(slot=="bottom" && onePiece(a["top"].toString()))a["top"]="tank";
+    if(slot=="bottom")splitSuit(a);
     a["schema"]=4;a[slot]=sku;a["equipment"]=equipment;
     return valid(a)?a:QJsonObject{};
 }
 bool AvatarAssets::onePiece(const QString& id) {
-    return id=="sundress"||id=="racing-suit"||id=="rose-racing-suit";
+    return id=="aloha-shorts"||id=="sunset-shorts"||id=="reef-suit"||id=="sundress"||id=="racing-suit"||id=="rose-racing-suit";
 }
 QJsonObject AvatarAssets::equipped(const QJsonObject& input,const QString& key,const QString& value) {
+    if(key=="top" && value=="reef-set")
+        return equipped(equipped(input,"top","reef-top"),"bottom","reef-shorts");
     auto a=normalized(input);if(a.isEmpty()||!choices(key).contains(value))return {};
     auto equipment=a["equipment"].toObject();
     equipment.remove(key);
@@ -82,7 +102,7 @@ QJsonObject AvatarAssets::equipped(const QJsonObject& input,const QString& key,c
     else a["equipment"]=equipment;
     a[key]=value;
     // A full garment covers the stored bottom; selecting a bottom replaces it.
-    if(key=="bottom"&&onePiece(a["top"].toString()))a["top"]="tank";
+    if(key=="bottom")splitSuit(a);
     const QMap<QString,QString> roles{{"top","shirtColor"},{"bottom","shortsColor"},{"shoes","shoesColor"},{"headwear","headwearColor"}};
     const auto role=roles.value(key);
     if(!role.isEmpty()) {
@@ -113,7 +133,9 @@ bool AvatarAssets::valid(const QJsonObject& a) {
                    !QStringList{"sea-glass","rose-gold","aurora","oxide","saffron","moonstone"}.contains(c.value().toString()))return false;
         }
     }
-    if((!legacy && a["schema"]!=2 && !current) || a["pack"]!="trainer-avatar-1" || a.size()!=(legacy?9:inventory?18:current?17:14))return false;
+    const bool glovesOverride=a.contains("gloves");
+    if(glovesOverride && (!current || !choices("gloves").contains(a["gloves"].toString())))return false;
+    if((!legacy && a["schema"]!=2 && !current) || a["pack"]!="trainer-avatar-1" || a.size()-int(glovesOverride)!=(legacy?9:inventory?18:current?17:14))return false;
     static const QRegularExpression color("^#[0-9a-fA-F]{6}$");
     for(const auto& key:keys()) {
         if(!current && QStringList{"socksColor","shoesColor","headwearColor"}.contains(key))continue;

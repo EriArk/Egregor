@@ -85,6 +85,7 @@ class Group:
 
 func bind(presenter:Node3D,rig:Skeleton3D) -> void:
  _rig=rig;_groups.clear();_remaining=0.0
+ _fabric.clear();_legs.clear();reset_fabric()
  var player:AnimationPlayer=presenter.animation_player
  if not is_instance_valid(player):return
  var targets:Dictionary={}
@@ -103,6 +104,7 @@ func bind(presenter:Node3D,rig:Skeleton3D) -> void:
   meshes.append([mesh,proxy,names])
   if proxy:targets[str(player.get_node(player.root_node).get_path_to(proxy))]=names
  if meshes.is_empty():return
+ _bind_fabric(presenter,meshes)
  var library:Dictionary={}
  for id in CLIPS:
   if not player.has_animation(id):continue
@@ -143,10 +145,79 @@ func bind(presenter:Node3D,rig:Skeleton3D) -> void:
 
 ## After the last solver. Use delta=0 for a one-off seated pose.
 func apply(delta:=0.0) -> void:
- if _groups.is_empty() or not is_instance_valid(_rig):return
+ if not is_instance_valid(_rig):return
+ if not _fabric.is_empty():_animate_fabric(delta)
+ if _groups.is_empty():return
  if _cpu:
   _remaining-=delta
   if delta>0 and _remaining>.00001:return
   _remaining=.05
  for group:Group in _groups:
   group.apply(_rig.get_bone_pose_rotation(group.joint)*Vector3.UP,_cpu)
+
+## Independent garment channels, evaluated once after locomotion and IK.
+## The artist's vertex masks live in the pack, never on the avatar body.
+const FABRIC:=["ClothLeft","ClothRight","ClothBack","ClothFront","ClothKneeL","ClothKneeR"]
+var _fabric:Array[Channel]=[]
+var _pivot:Node3D
+var _last_frame:=Transform3D.IDENTITY
+var _sampled:=false
+var _offset:=Vector2.ZERO
+var _velocity:=Vector2.ZERO
+var _knees:=Vector2.ZERO
+var _legs:Array[Vector2i]=[]
+
+func reset_fabric() -> void:
+ _sampled=false
+ _offset=Vector2.ZERO
+ _velocity=Vector2.ZERO
+ _knees=Vector2.ZERO
+
+func _bind_fabric(presenter:Node3D,meshes:Array) -> void:
+ _pivot=presenter
+ for row in meshes:
+  if not row[2].has(FABRIC[0]):continue
+  var channel:=Channel.new()
+  channel.instance=row[0];channel.proxy=row[1]
+  for name in FABRIC:channel.indices.append(row[2].find(name))
+  if not channel.indices.has(-1):_fabric.append(channel)
+ if _fabric.is_empty():return
+ for side in [".L",".R"]:
+  _legs.append(Vector2i(_rig.find_bone("thigh"+side),_rig.find_bone("shin"+side)))
+
+func _animate_fabric(dt:float) -> void:
+ var frame:=_pivot.global_transform
+ var travel:=frame.origin-_last_frame.origin
+ var basis:=frame.basis.orthonormalized()
+ var snap:=not _sampled or dt<=0.0 or dt>.15 or travel.length_squared()>.64
+ if snap:reset_fabric()
+ else:
+  var local:=basis.inverse()*travel/dt
+  var yaw:=_last_frame.basis.z.signed_angle_to(basis.z,Vector3.UP)/dt
+  var drag:=Vector2(-local.x*.29-clampf(yaw*.09,-.45,.45),-local.z*.29).limit_length()
+  # Bounded spring steps keep the same response on a handheld at 30 Hz.
+  var steps:=ceili(dt*120.0)
+  var h:=dt/steps
+  for i in steps:
+   _velocity+=((drag-_offset)*125.0-_velocity*17.0)*h
+   _offset+=_velocity*h
+ _last_frame=frame
+ _sampled=true
+ for i in _legs.size():
+  var leg:=_legs[i]
+  if leg.x<0 or leg.y<0:continue
+  var knee:=_rig.get_bone_global_pose(leg.y).origin-_rig.get_bone_global_pose(leg.x).origin
+  var lift:=smoothstep(.045,.19,knee.z)
+  _knees[i]=lift if snap else lerpf(_knees[i],lift,1.0-exp(-23.0*dt))
+ var values:=[-_offset.x,_offset.x,-_offset.y,_offset.y,_knees.x,_knees.y]
+ for channel in _fabric:
+  for j in values.size():
+   var index:=channel.indices[j]
+   var value:=clampf(values[j],0.0,1.0)
+   if value<.002:value=0
+   if channel.proxy!=null:
+    value=snappedf(value,.05)
+    if is_equal_approx(channel.proxy.values[index],value):continue
+    channel.proxy.values[index]=value
+    channel.proxy.dirty=true
+   else:channel.instance.set_blend_shape_value(index,value)

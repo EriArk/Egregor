@@ -48,15 +48,28 @@ func run() -> void:
 			return
 		var part := MeshInstance3D.new()
 		part.mesh = parts[0].mesh.get_mesh()
+		# Match the tint used when equipping a new garment, including both
+		# panels of a one-piece swimsuit.
+		var entry:Dictionary=manifest.wearables[key]
+		if entry.has("defaultColor") and entry.has("tintMaterial"):
+			for i in part.mesh.get_surface_count():
+				var fabric:=part.mesh.surface_get_material(i) as BaseMaterial3D
+				if fabric and fabric.resource_name==entry.tintMaterial:
+					fabric.albedo_color=Color(entry.defaultColor)
 		stage.add_child(part)
 		part.visible = false
 		meshes[key] = part
 		if not await render([part], args[1].path_join(key + ".png"), 256, manifest.wearables[key].slot == "shoes"):
 			quit(1)
 			return
-	var sheet := Image.create(1600,960,false,Image.FORMAT_RGBA8)
+	var swim := await capture([meshes["reef-top"],meshes["reef-shorts"]],256,false)
+	if swim.save_png(args[1].path_join("reef-set.png")) != OK:
+		quit(1)
+		return
+	var styles := ["traveller", "mage", "merchant", "captain", "botanist", "polar"]
+	var sheet := Image.create(1600,320*styles.size(),false,Image.FORMAT_RGBA8)
 	var row := 0
-	for style in ["traveller", "mage", "merchant"]:
+	for style in styles:
 		var parts := []
 		for slot in ["top","bottom","boots","hat"]:
 			parts.append(meshes[style+"."+slot])
@@ -67,7 +80,7 @@ func run() -> void:
 	if sheet.save_png(args[1].path_join("garments.png")) != OK:
 		quit(1)
 		return
-	print("Rendered ", meshes.size(), " wearable icons and three complete outfits")
+	print("Rendered ", meshes.size(), " wearable icons and ",styles.size()," workshop outfits")
 	quit()
 
 func render(parts: Array, path: String, side: int, shoes: bool) -> bool:

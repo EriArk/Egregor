@@ -12,6 +12,9 @@ const SET_PART = 4
 const REQUIREMENTS = {
  "traveller":[{"Cotton":6,"Aluminium":1},{"Cotton":4},{"Plastic":3,"Steel":1},{"Cotton":2,"Aluminium":1}],
  "mage":[{"Cotton":7,"Aluminium":2},{"Cotton":4},{"Plastic":3,"Aluminium":1},{"Cotton":3,"Plastic":1}],
+ "captain":[{"Cotton":6,"Steel":2},{"Cotton":4},{"Plastic":3,"Steel":1},{"Cotton":2,"Aluminium":1}],
+ "botanist":[{"Cotton":5,"Plastic":1},{"Cotton":3},{"Plastic":3},{"Cotton":3}],
+ "polar":[{"Cotton":8,"Plastic":2},{"Cotton":5},{"Plastic":4,"Aluminium":1},{"Cotton":3}],
  "merchant":[{"Cotton":5,"Steel":1},{"Cotton":4},{"Reedhare hide":1,"Steel":1},{"Cotton":2}]
 }
 const CANVAS = Vector2(1280,720)
@@ -120,7 +123,7 @@ func _ready() -> void:
  block(Rect2(44,98,1192,1),LINE)
  var first_recipe_node:=sheet.get_child_count()
  group_label=label(sheet,"",Rect2(44,115,330,41),26,IVORY,true)
- for i in 4:
+ for i in Garment.STYLES.size()+1:
   var card:=button("",Rect2(44,169+i*105,342,93),select_entry.bind(i))
   list.append(card)
   var thumb:=Plate.new();place(card,thumb,Rect2(7,5,83,82));thumbs.append(thumb)
@@ -134,7 +137,7 @@ func _ready() -> void:
  columns=label(sheet,"",Rect2(868,273,175,31),18,MUTED)
  quantity_heading=label(sheet,"",Rect2(1052,273,169,31),18,MUTED)
  quantity_heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
- for i in 4:
+ for i in maxi(MATERIALS.size(),Garment.STYLES.size()):
   var icon:=Plate.new();place(sheet,icon,Rect2(866,314+i*48,50,36));ingredients.append(icon)
   rows.append(label(sheet,"",Rect2(928,313+i*48,177,40),22))
   sources.append(label(rows[i],"",Rect2(0,25,295,22),17,MUTED))
@@ -355,7 +358,9 @@ func select_affordable_part() -> void:
 
 func refresh() -> void:
  if not is_node_ready() or not visible:return
+ var line_height:=48 if processor or page!=1 else mini(48,floori(234.0/rows.size()))
  for i in sources.size():
+  rows[i].position.y=313+i*line_height;amounts[i].position.y=rows[i].position.y
   sources[i].hide();rows[i].vertical_alignment=VERTICAL_ALIGNMENT_CENTER
  for i in tabs.size():Style.tab(tabs[i],i,i==page)
  shortcut_button.hide();collect_all_button.hide();note.size.x=900
@@ -410,10 +415,12 @@ func refresh() -> void:
    if has_set_recipe():available_parts.append(SET_PART)
   if part not in available_parts:part=available_parts.front();print_quote.clear()
  group_label.text=material_filter+" recipes" if filtered else ("Blueprints" if browsing_sets else "Cartridge types")
+ var count:=available_plans.size() if browsing_sets else MATERIALS.size()
+ var pitch:=minf(105.0,floorf(420.0/maxi(1,count)))
  for i in list.size():
-  list[i].visible=not browsing_sets or i in available_plans
+  list[i].visible=(i in available_plans) if browsing_sets else i<MATERIALS.size()
   if not list[i].visible:continue
-  list[i].position.y=169+105*(available_plans.find(i) if browsing_sets else i)
+  layout_card(i,available_plans.find(i) if browsing_sets else i,pitch)
   if browsing_sets and i==Garment.STYLES.size():
    names[i].text="Empty cartridge";list[i].tooltip_text="Reusable cartridge shell blueprint"
    subtitles[i].text=("Owned" if workshop.units("blueprint","empty")>0 else "Blueprint needed") if connected else "1 recipe"
@@ -510,6 +517,19 @@ func refresh() -> void:
 
  show_quote()
 
+func layout_card(i:int,index:int,pitch:float) -> void:
+ list[i].position.y=169+pitch*index
+ list[i].size.y=pitch-6
+ var compact:=pitch<90.0
+ var side:=minf(82.0,pitch-14)
+ thumbs[i].position=Vector2(8,4);thumbs[i].size=Vector2.ONE*side
+ names[i].add_theme_font_size_override("font_size",21 if compact else 27)
+ names[i].position=Vector2(side+22,1 if compact else 9)
+ names[i].size.y=28 if compact else 46
+ subtitles[i].add_theme_font_size_override("font_size",16 if compact else 20)
+ subtitles[i].position=Vector2(side+22,27 if compact else 50)
+ subtitles[i].size.y=23 if compact else 32
+
 func refresh_refinery() -> void:
  if not is_instance_valid(ship):return
  var metal:=refining()
@@ -522,6 +542,7 @@ func refresh_refinery() -> void:
  for i in list.size():
   list[i].visible=i<catalogue.size()
   if not list[i].visible:continue
+  layout_card(i,i,105)
   var sku:String=catalogue[i]
   var count:int=ship.store.field_cargo(sku).get(sku,{}).get("days",[]).size()
   names[i].text=sku.capitalize()

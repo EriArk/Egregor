@@ -5,6 +5,10 @@ from pathlib import Path
 from PIL import Image
 
 from workshop_binding import bind
+from garment_motion import bake_motion
+from expedition_outfits import STYLES as EXPEDITIONS
+
+STYLES = ("traveller", "mage", "merchant", *EXPEDITIONS)
 from build_pack import Builder, GLB
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +41,7 @@ def build_piece(source, node, identity, template):
     model['nodes'].append({'name': identity, 'skin': 0, 'mesh': 0})
     file = PACK / ('wear-' + identity + '.glb')
     writer.save(file)
+    bake_motion(file, identity)
     return {'slot': SLOTS[node['name']], 'file': file.name, 'sha256': hashlib.sha256(file.read_bytes()).hexdigest(),
             'workshop': True}
 
@@ -45,10 +50,10 @@ def wardrobe_icons():
     icons = ROOT / 'assets/avatar/wardrobe-icons'
     ship = ROOT / 'experiences/ship-home'
     with Image.open(ship / 'assets/fabricator/garments.png') as art:
-        cell = art.height // 3
+        cell = art.height // len(STYLES)
         # The first tile is the full outfit, followed by the four single pieces.
-        assert art.size == (5 * cell, 3 * cell)
-        for y, style in enumerate(('traveller', 'mage', 'merchant')):
+        assert art.size == (5 * cell, len(STYLES) * cell)
+        for y, style in enumerate(STYLES):
             for x, slot in enumerate(('top', 'bottom', 'boots', 'hat'), start=1):
                 bounds = (x*cell, y*cell, (x+1)*cell, (y+1)*cell)
                 art.crop(bounds).resize((128,128), Image.Resampling.LANCZOS).save(icons / f'{style}.{slot}.png')
@@ -68,7 +73,7 @@ def main():
     template = GLB(PACK / 'template.glb')
     manifest_file = PACK / 'manifest.json'
     manifest = json.loads(manifest_file.read_text())
-    for style in ('traveller', 'mage', 'merchant'):
+    for style in STYLES:
         src = GLB(ROOT / 'experiences/ship-home/assets/outfits' / (style + '.glb'))
         for node in src.g['nodes']:
             sku = style + '.' + node['name'].lower()

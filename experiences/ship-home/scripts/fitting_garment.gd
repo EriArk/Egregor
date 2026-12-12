@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 ## Each authored mesh is one fitting slot in the SDK standing pose.
-const STYLES := ["traveller","mage","merchant"]
+const STYLES := ["traveller","mage","merchant","captain","botanist","polar"]
 const SLOTS := ["Top","Bottom","Boots","Hat"]
 const MODELS := {
 	"traveller":preload("res://assets/outfits/traveller.glb"),
 	"mage":preload("res://assets/outfits/mage.glb"),
+	"captain":preload("res://assets/outfits/captain.glb"),
+	"botanist":preload("res://assets/outfits/botanist.glb"),
+	"polar":preload("res://assets/outfits/polar.glb"),
 	"merchant":preload("res://assets/outfits/merchant.glb")
 }
 const NAMES := {
 	"traveller":["Trail cloak","Trail trousers","Ranger boots","Feather cap"],
 	"mage":["Starweave coat","Indigo leggings","Rune boots","Astral hat"],
+	"captain":["Bridge coat","Dress trousers","Deck boots","Captain cap"],
+	"botanist":["Field cape","Field trousers","Garden boots","Bloom hat"],
+	"polar":["Polar parka","Snow trousers","Snow boots","Pom beanie"],
 	"merchant":["Apron & vest","Market breeches","Guild shoes","Market beret"]
 }
 var head_attachment: BoneAttachment3D

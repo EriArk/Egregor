@@ -24,12 +24,12 @@ func run() -> void:
   camera.fov=68;camera.position=Vector3(-1.74,1.63,4.42);camera.look_at(Vector3(-2.88,1.01,1.46));camera.make_current();w.hide()
   for i in 45:await process_frame
   await shot("stations");camera.free();w.show();w.camera.make_current()
- w.position=home.studio.REFINERY_POS+Vector3(0.30,0.10,0.89);press(JOY_BUTTON_B)
+ w.position=home.studio.REFINERY_POS+Vector3(0.30,0.10,0.89);press(JOY_BUTTON_X)
  check(fab.processor and fab.tabs[0].text=="Ore" and fab.tabs[1].text=="Plants","Refinery has its own screen")
  await shot("refinery");press(JOY_BUTTON_A)
  w.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69)
  check(home._station()=="computer","Computer has its own interaction")
- press(JOY_BUTTON_B)
+ press(JOY_BUTTON_X)
  check(pc.visible and pc.title.text=="Flight status" and pc.description.text.contains("Hull"),"Read flight instruments offline")
  await shot("ship")
  home.store.record_harvest(home.rows,"bauxite",home.garden.today())
@@ -40,12 +40,12 @@ func run() -> void:
  press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_B)
  check(pc.page==2 and not pc.action.visible,"Missing kit cannot be ordered from upgrades")
  press(JOY_BUTTON_RIGHT_SHOULDER)
- check(pc.page==3 and pc.items.size()==3 and pc.action.disabled,"Offline market only contains blueprints")
+ check(pc.page==3 and pc.items.size()==pc.OFFERS.size() and pc.action.disabled,"Offline market only contains blueprints")
  var player:="73987842-2263-4ccc-a980-41f4b6ecfaaa"
  var data={"supplies":{"cruise-kit":{"title":"Cruise economiser","price":250}},"sparks":500,"installed":[],"stock":[],"player_id":player,"revision":"0","prints":{}}
  client.supported=true;client.supplies_supported=true;client.profile_id="captain";client.inventory=data
  for i in pc.OFFERS.size():
-  data.supplies[pc.OFFERS[i]]={"title":pc.TITLES[i],"price":[30,100,100,12,45,35,250,300][i]}
+  data.supplies[pc.OFFERS[i]]={"title":pc.TITLES[i],"price":30 if i==0 else 100}
  pc.refresh();press(JOY_BUTTON_B)
  check(not pc.confirmation.is_empty() and not client.busy,"Review quote before charging")
  press(JOY_BUTTON_A);check(pc.visible and pc.confirmation.is_empty(),"Cancel quote without leaving PC")
@@ -90,8 +90,13 @@ func run() -> void:
  a.cruise=false;home.flight.mode=home.flight.Mode.FLYING;a.installed=["capacitor"];a.engine=27;a.boost_drive()
  check(a.engine==0 and a.boost>0,"Capacitor drives boost using 27 energy")
  home.flight.reset(0);client.disconnect_host()
- w.position=Vector3(-2.55,0.1,2.45);press(JOY_BUTTON_B)
+ w.position=home.STATION_TARGETS["workbench"];press(JOY_BUTTON_X)
  check(not fab.processor and fab.station_title.text=="Fabricator","Printer opens independently")
+ check(fab.available_plans.size()==7,"Six clothing plans and the cartridge shell")
+ for i in fab.available_plans:
+  var card:Control=fab.list[i]
+  check(card.visible and card.position.y+card.size.y<=590,"Every blueprint fits the sheet")
+  if i>0:check(card.position.y>=fab.list[i-1].position.y+fab.list[i-1].size.y,"Separate controller targets")
  press(JOY_BUTTON_DPAD_UP)
  check(fab.case_recipe() and fab.heading.text=="Empty cartridge","Utility blueprint in fabricator")
  data={"revision":"4","player_id":player,"case_hours":1,"stock":[],"prints":{}}
@@ -121,7 +126,7 @@ func run() -> void:
  for material in data.sets.traveller.costs:
   data.stock.append({"kind":"material","sku":material,"units":data.sets.traveller.costs[material] if material!="Steel" else 0})
  client.timed_prints=true
- w.position=Vector3(-2.55,0.1,2.45);press(JOY_BUTTON_B)
+ w.position=home.STATION_TARGETS["workbench"];press(JOY_BUTTON_X)
  receive.call(data);receive.call({"items":[],"next":null})
  press(JOY_BUTTON_DPAD_LEFT)
  check(fab.print_button.disabled and fab.note.text.contains("1 Steel"),"Full-set quote shows the specific missing cartridge")
@@ -154,21 +159,21 @@ func run() -> void:
  for slot in ["top","bottom","boots","hat"]:garments.append({"id":"owned-"+slot,"sku":"traveller."+slot,"colors":{}})
  data.queue.ready={};data.queue.through={};data.revision="6"
  receive.call({"player_id":player,"item_id":player});receive.call(data);receive.call({"items":garments,"next":null})
- press(JOY_BUTTON_A);w.position=ShipInterior.BOOTH+Vector3(-0.65,0.08,-0.65);press(JOY_BUTTON_B)
+ press(JOY_BUTTON_A);w.position=ShipInterior.BOOTH+Vector3(-0.65,0.08,-0.65);press(JOY_BUTTON_X)
  receive.call(data);receive.call({"items":garments,"next":null})
  check(home.fitting.active and home.fitting.owned_slots(1).size()==4,"All four collected pieces reach the home wardrobe")
  home.fitting.finish()
  client.profile_id="captain"
  data.dye_block=[];data.colors={"aurora":{"name":"Aurora violet","finish":"iridescent","hex":"#7966c2"}}
  data.queue.ready={"pigment.aurora":ready_job};data.queue.through={"refinery":player};data.extraction_hours=1
- w.position=home.studio.REFINERY_POS+Vector3(0.30,0.10,0.89);press(JOY_BUTTON_B)
+ w.position=home.studio.REFINERY_POS+Vector3(0.30,0.10,0.89);press(JOY_BUTTON_X)
  receive.call(data);receive.call({"items":garments,"next":null});press(JOY_BUTTON_LEFT_SHOULDER)
  check(fab.queue.selected=="pigment.aurora" and not fab.shortcut_button.visible,"An uncollected pigment is not available for preview")
  press(JOY_BUTTON_X);receive.call({"player_id":player,"item_id":player})
  data.queue.ready={};data.queue.through={};data.stock.append({"kind":"pigment","sku":"aurora","units":1})
  receive.call(data);receive.call({"items":garments,"next":null})
  check(fab.queue.keys.is_empty() and fab.shortcut_button.visible and fab.shortcut_button.text=="Try Aurora violet","Bulk collection retains its selected swatch after the queue empties")
- press(JOY_BUTTON_A);w.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69);press(JOY_BUTTON_B)
+ press(JOY_BUTTON_A);w.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69);press(JOY_BUTTON_X)
  receive.call(data);receive.call({"items":garments,"next":null});pc.select_page(1)
  pc.select(pc.items.find_custom(func(row):return row.id=="Steel"))
  check(pc.action.visible and pc.action.text=="Steel recipes","Cargo links metal cartridges to matching recipes")
@@ -184,4 +189,7 @@ func run() -> void:
   for frame in 75:await physics_frame
   await RenderingServer.frame_post_draw
   check(root.get_texture().get_image().save_png(preview_path)==OK,"Capture the selected cartridge preview")
+ home.queue_free()
+ await process_frame
+ await process_frame
  print("SHIP COMPUTER: ","PASSED" if failures.is_empty() else failures);quit(0 if failures.is_empty() else 1)

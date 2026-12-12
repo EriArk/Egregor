@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends PanelContainer
-const FIELDS=["top","bottom","shoes","headwear","socks"]
-const LABELS=["Top","Bottom","Shoes","Headwear","Socks"]
+# Outfits share the top recipe channel. Only the catalogue view is split.
+const FIELDS=["top","bottom","shoes","headwear","socks","gloves","top"]
+const FULL=["sundress","racing-suit","rose-racing-suit","reef-suit","aloha-shorts","sunset-shorts"]
+const LABELS=["Top","Bottom","Shoes","Headwear","Socks","Gloves","Outfits"]
 var fitting
 var client
 var look:Dictionary
@@ -14,7 +16,7 @@ var displayed:=""
 var title:=Label.new()
 var status:=Label.new()
 var slot_button:=Button.new()
-const ICONS=["ankle-socks", "base-shorts", "canvas-shoes", "crew-socks", "denim-breeches", "denim-breeches-womens", "everyday-tee", "golf-cap", "golf-shoes-classic", "golf-shoes-sport", "golf-shorts", "golf-visor", "mage.boots", "mage.bottom", "mage.hat", "mage.top", "merchant.boots", "merchant.bottom", "merchant.hat", "merchant.top", "pleated-skirt", "polo-short-sleeve", "polo-sleeveless", "racing-boots", "racing-helmet", "racing-suit", "rose-racing-boots", "rose-racing-helmet", "rose-racing-suit", "sandals", "sundress", "tank", "traveller.boots", "traveller.bottom", "traveller.hat", "traveller.top"]
+const ICONS=["aloha-shorts", "ankle-socks", "base-shorts", "botanist.boots", "botanist.bottom", "botanist.hat", "botanist.top", "canvas-shoes", "captain.boots", "captain.bottom", "captain.hat", "captain.top", "crew-socks", "denim-breeches", "denim-breeches-womens", "everyday-tee", "golf-cap", "golf-shoes-classic", "golf-shoes-sport", "golf-shorts", "golf-visor", "mage.boots", "mage.bottom", "mage.hat", "mage.top", "merchant.boots", "merchant.bottom", "merchant.hat", "merchant.top", "pleated-skirt", "polar.boots", "polar.bottom", "polar.hat", "polar.top", "polo-short-sleeve", "polo-sleeveless", "racing-boots", "racing-gloves", "racing-helmet", "racing-jacket", "racing-suit", "racing-trousers", "reef-set", "reef-shorts", "reef-suit", "reef-top", "rose-racing-boots", "rose-racing-gloves", "rose-racing-helmet", "rose-racing-jacket", "rose-racing-suit", "rose-racing-trousers", "sandals", "sundress", "sundress-skirt", "sundress-top", "sunset-shorts", "tank", "traveller.boots", "traveller.bottom", "traveller.hat", "traveller.top"]
 const PIECES=preload("res://assets/wardrobe-pieces.webp")
 var tiles:=GridContainer.new()
 var tile_buttons:Array[Button]=[]
@@ -61,6 +63,9 @@ func load_field() -> void:
 func receive(id:int,items:Array,error:String) -> void:
  if not visible or ticket!=id:return
  options=items;item=0
+ if FIELDS[field]=="top":
+  var sets:=field==FIELDS.size()-1
+  options=items.filter(func(entry):return (entry.id in FULL or entry.id=="reef-set")==sets)
  if options.is_empty():
   fitting.loading_piece=false
   status.text="No pieces available" if error.is_empty() else error.replace("_"," ").capitalize()
@@ -71,6 +76,10 @@ func receive(id:int,items:Array,error:String) -> void:
 
 func equipped_piece() -> String:
  var appearance:Dictionary=look.recipe.appearance
+ if FIELDS[field]=="bottom" and appearance.get("top") in FULL:return ""
+ if field==FIELDS.size()-1 and appearance.get("top")=="reef-top" and appearance.get("bottom")=="reef-shorts":return "reef-set"
+ if FIELDS[field]=="gloves" and not appearance.has("gloves"):
+  return appearance.top.replace("-suit","-gloves") if appearance.get("top") in ["racing-suit","rose-racing-suit"] else "none"
  return appearance.get("equipment",{}).get(FIELDS[field],{}).get("id",appearance.get(FIELDS[field],""))
 
 func preview() -> void:
@@ -116,6 +125,7 @@ func refresh() -> void:
   if not button.visible:continue
   var option:Dictionary=options[index]
   var sku:String=option.recipe.get("appearance",{}).get(FIELDS[field],option.id)
+  if option.id=="reef-set":sku=option.id
   var icon_index:=ICONS.find(sku)
   if button.get_meta("sku","")!=sku:
    button.set_meta("sku",sku);button.icon=null
@@ -126,7 +136,7 @@ func refresh() -> void:
   button.modulate=Color("#ffe39d") if index==item and cursor==1 else Color.WHITE
 
  apply.text="Save and wear"
- apply.disabled=saving or client.wearing or client.looks_loading or wanted=="" or displayed!=wanted or options.is_empty() or options[item].id==equipped_piece()
+ apply.disabled=saving or client.wearing or client.looks_loading or wanted=="" or displayed!=wanted or options.is_empty() or options[item].id==equipped_piece() or options[item].recipe==look.recipe
  slot_button.modulate=Color("#ffe39d") if cursor==0 else Color.WHITE
  apply.modulate=Color("#ffe39d") if cursor==2 else Color.WHITE
 

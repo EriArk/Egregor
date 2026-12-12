@@ -19,7 +19,7 @@ func render() -> void:
  var key:=DirectionalLight3D.new();key.rotation_degrees=Vector3(-30,28,0)
  key.light_energy=1.05;view.add_child(key)
  var camera:=Camera3D.new();camera.projection=Camera3D.PROJECTION_ORTHOGONAL;view.add_child(camera)
- var atlas:=Image.create(CELL*5,CELL*3,false,Image.FORMAT_RGBA8)
+ var atlas:=Image.create(CELL*5,CELL*Garment.STYLES.size(),false,Image.FORMAT_RGBA8)
  for row in Garment.STYLES.size():
   var model:Node3D=Garment.MODELS[Garment.STYLES[row]].instantiate();view.add_child(model)
   for col in 5:

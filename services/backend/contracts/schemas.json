@@ -3722,7 +3722,14 @@
             "everyday-tee",
             "sundress",
             "racing-suit",
-            "rose-racing-suit"
+            "rose-racing-suit",
+            "racing-jacket",
+            "rose-racing-jacket",
+            "sundress-top",
+            "reef-top",
+            "reef-suit",
+            "aloha-shorts",
+            "sunset-shorts"
           ]
         },
         "bottom": {
@@ -3731,7 +3738,11 @@
             "golf-shorts",
             "pleated-skirt",
             "denim-breeches",
-            "denim-breeches-womens"
+            "denim-breeches-womens",
+            "racing-trousers",
+            "rose-racing-trousers",
+            "sundress-skirt",
+            "reef-shorts"
           ]
         },
         "socks": {
@@ -3832,7 +3843,14 @@
             "everyday-tee",
             "sundress",
             "racing-suit",
-            "rose-racing-suit"
+            "rose-racing-suit",
+            "racing-jacket",
+            "rose-racing-jacket",
+            "sundress-top",
+            "reef-top",
+            "reef-suit",
+            "aloha-shorts",
+            "sunset-shorts"
           ]
         },
         "bottom": {
@@ -3841,7 +3859,11 @@
             "golf-shorts",
             "pleated-skirt",
             "denim-breeches",
-            "denim-breeches-womens"
+            "denim-breeches-womens",
+            "racing-trousers",
+            "rose-racing-trousers",
+            "sundress-skirt",
+            "reef-shorts"
           ]
         },
         "socks": {
@@ -3887,6 +3909,14 @@
           "minLength": 7,
           "maxLength": 7,
           "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "gloves": {
+          "type": "string",
+          "enum": [
+            "none",
+            "racing-gloves",
+            "rose-racing-gloves"
+          ]
         }
       },
       "additionalProperties": false,

@@ -11,10 +11,13 @@ func _initialize() -> void:run.call_deferred()
 func run() -> void:
  var home=load("res://main.tscn").instantiate();root.add_child(home)
  var client=home.avatar_client
- client.disconnect_host()
+ client.unavailable.disconnect(home._identity_lost);client.disconnect_host()
+ home.store.directory="user://workshop-test-"+str(Time.get_ticks_usec())
+ home._load_profile("captain");client.profile_id="captain"
  var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if not descriptor.is_empty():
   home.fitting.live_descriptor=JSON.parse_string(FileAccess.get_file_as_string(descriptor))
+  home.fitting.live_descriptor.profile=client.profile_id
   check(home.walker.install_avatar(home.fitting.live_descriptor),"SDK character loads")
  home._pause(false);home.message_time=0
  var colors={"sea-glass":{"name":"Sea glass","finish":"satin","hex":"#479b91"},"rose-gold":{"name":"Rose gold","finish":"metallic","hex":"#c78d75"},"aurora":{"name":"Aurora violet","finish":"iridescent","hex":"#7966c2"}}
@@ -33,11 +36,12 @@ func run() -> void:
  data["prints"]={}
  var receive=func(payload):
   client._packet({"id":str(client.serial),"result":payload.duplicate(true)})
- home.walker.position=Vector3(-2.55,0.1,2.45);press(JOY_BUTTON_B)
+ home.walker.position=home.STATION_TARGETS["workbench"];press(JOY_BUTTON_X)
  receive.call(data);receive.call({"items":[item],"next":null})
  check(fab.amounts[0].text=="6 / 6" and not fab.print_button.disabled,"Actual stock enables print")
  press(JOY_BUTTON_B)
  check(["interact",fab.print_button.text] in fab.action_hints(),"Selected printable part offers the print command")
+ check(fab.print_button.text=="Confirm" and not client.busy,"Quote before spending materials")
  press(JOY_BUTTON_B)
  check(client.last_action=="print" and client.busy,"Controller prints once")
  for lot in data.stock:
@@ -49,7 +53,7 @@ func run() -> void:
  if not print_capture.is_empty() and DisplayServer.get_name()!="headless":
   await process_frame;await RenderingServer.frame_post_draw
   check(root.get_texture().get_image().save_png(print_capture)==OK,"Write running print capture")
- press(JOY_BUTTON_A);press(JOY_BUTTON_B)
+ press(JOY_BUTTON_A);press(JOY_BUTTON_X)
  data.prints["traveller.top"].remaining_seconds=0
  receive.call(data);receive.call({"items":[],"next":null})
  check(fab.print_button.text=="Collect part","Completed print survives reopening")
@@ -62,7 +66,7 @@ func run() -> void:
  var other={"id":"9888f450-a372-48c8-ac42-ac1134f8e57f","sku":item.sku,"colors":{"trim":"aurora"}}
  var recipe={"appearance":{"top":item.sku,"equipment":{"top":{"id":item.id,"colors":item.colors}}}}
  client.saved_looks=[{"id":"current","name":"Everyday","worn":true,"recipe":recipe}]
- press(JOY_BUTTON_B);press(JOY_BUTTON_X)
+ press(JOY_BUTTON_X);press(JOY_BUTTON_X)
  receive.call(data);receive.call({"items":[other],"next":other.id})
  check(client.busy and home.dye.garment().is_empty(),"Seek equipped copy beyond first page")
  receive.call({"items":[item],"next":null})
@@ -132,11 +136,11 @@ func run() -> void:
  check(booth.requested==0,"Back restores the outfit card that opened colours")
  # The shell resolves saved recipes asynchronously. Browsing never sends a wear request.
  client.set_process(false);client.active=true
- client.looks_supported=true;client.profile_id="fixture";client.recipe_supported=true
+ client.looks_supported=true;client.profile_id=home.profile;client.recipe_supported=true
  client.saved_looks=[{"id":"current","name":"Everyday","worn":true,"recipe":{}},{"id":"outfit.slot.1","name":"Evening flight","worn":false,"recipe":{"schema":1,"appearance":{"top":"tank","bottom":"base-shorts"}}}]
  client.looks_changed.emit()
  press(JOY_BUTTON_DPAD_DOWN)
- check(booth.requested==4 and not client.wearing,"D-pad selects the saved look for preview")
+ check(booth.requested==booth.LOOKS.size() and not client.wearing,"D-pad selects the saved look for preview")
  for i in 65:await physics_frame
  check(booth.closure==1.0,"Curtain covers the pending saved outfit")
  check(home.cards.action.disabled,"A saved look waits for its resolved preview")
@@ -153,8 +157,9 @@ func run() -> void:
    check(root.get_texture().get_image().save_png(shot)==OK,"Write look cards capture")
   press(JOY_BUTTON_Y)
   check(home.parts.visible and client.pending[str(client.serial)].method=="ship.parts","X opens pieces of this saved outfit")
-  var shirt_options=[{"id":"tank","name":"Sports tank","recipe":{"schema":1}},{"id":"everyday-tee","name":"Everyday T-shirt","recipe":{"schema":1}}]
-  receive.call({"items":shirt_options});await create_timer(0.16).timeout;receive.call({"avatar":booth.live_descriptor})
+  var shirt_options=[{"id":"tank","name":"Sports tank","recipe":{"schema":1}},{"id":"everyday-tee","name":"Everyday T-shirt","recipe":{"schema":1}},{"id":"aloha-shorts","name":"Aloha","recipe":{"schema":1}}]
+  receive.call({"items":shirt_options});await create_timer(0.16).timeout
+  check(home.parts.options.size()==2,"Beach sets are separate from shirts");receive.call({"avatar":booth.live_descriptor})
   press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_DPAD_RIGHT);await create_timer(0.16).timeout
   receive.call({"avatar":booth.live_descriptor})
   for i in 40:await physics_frame
@@ -190,4 +195,7 @@ func run() -> void:
  for style in Garment.STYLES:
   for slot in Garment.SLOTS:
    check(not Garment.channels(style,slot).is_empty(),"Selectable surfaces in "+style+" "+slot)
+ home.queue_free()
+ await process_frame
+ await process_frame
  print("WORKSHOP ","PASS" if failures.is_empty() else failures);quit(0 if failures.is_empty() else 1)

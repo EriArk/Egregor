@@ -2,7 +2,7 @@
 extends Node3D
 signal changed
 const Garment = preload("res://scripts/fitting_garment.gd")
-const LOOKS = ["Profile outfit", "Traveller", "Mage", "Merchant"]
+const LOOKS = ["Profile outfit", "Traveller", "Mage", "Merchant", "Captain", "Botanist", "Polar"]
 signal selection_changed
 var live_descriptor:Dictionary={}
 var preview_installed:=false

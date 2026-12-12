@@ -58,6 +58,33 @@ deformation in the raised pose, maps the displacement back to bind space
 and transfers it to compatible garments. The number of runtime channels
 does not increase. Workshop meshes without morphs still follow the skeleton.
 
+### Wardrobe revision 18
+
+The pack contains 34 base pieces and 24 Workshop pieces. The profile and the ship use the same body and catalogue for every character. Existing looks retain their original IDs. The two racing suits and sundress now have independent upper and lower pieces. Selecting a bottom while a suit is active keeps the corresponding jacket or dress top. An optional `gloves` field on schema 3 and 4 looks overrides the racing companion. Omitting it retains the original automatic behaviour. Explicit `none` removes both gloves.
+
+All four beach looks are offered under Outfits. The `reef-set` shortcut resolves to `reef-top` and `reef-shorts` in the saved recipe. The one-piece `reef-suit` and both Hawaiian styles `aloha-shorts` and `sunset-shorts` use the complete outfit slot (`top` with `covers: ["bottom"]`). This removes the default shirt mesh while retaining the previous bottom for when the set comes off. Neither Hawaiian mesh contains a top.
+
+Captain, Botanist and Polar each use the existing four Workshop slots. A blueprint covers all four parts. Each printed item has its own inventory ID and colours. Publish the updated profile validators and Workshop catalogue alongside clients that know the new SKUs. Peer recipes still require a matching pack digest.
+
+Nine loose garments append six masked blend shapes for drag and knee movement. Existing skeleton and facial channels are unchanged. Bind the behaviour once. Call `behavior.correctives.apply(delta)` after pose and IK each frame. Zero delta snaps the garment to the pose for a static preview. Rebinding, resetting, teleporting or a gap over 150 ms clears momentum. Compatibility rendering uses quantised proxy weights. The layer is a damped spring and two knee responses, without a collision solver. Run `tests/garment_motion.gd` with a resolved skirt or coat descriptor and optionally `--cpu`.
+
+To rebuild from the unmodified revision 17 source, run from the repository root with NumPy, SciPy and Pillow installed. Run the skin and shoulder fits below before rebuilding the native resolver if the cut changes.
+
+```sh
+work=$(mktemp -d)
+pack=assets/avatar/packs/trainer-avatar-1
+git archive 5c1d98f1 "$pack" | tar -x -C "$work"
+python3 tools/avatar/build_collection18.py "$work/$pack"
+mkdir "$work/icons"
+"$GODOT" --path experiences/ship-home -s "$PWD/tools/avatar/render_clothing.gd" -- "$PWD/$pack" "$work/icons"
+python3 tools/avatar/build_collection18.py --icons "$work/icons"
+python3 tools/avatar/check_face_reference.py "$pack"
+python3 tools/avatar/check_eye_layers.py "$pack"
+python3 tools/avatar/check_pack_collection.py "$pack" "$work/report.json"
+```
+
+[Beach outfits, new Workshop sets and movement](../docs/evidence/2026-12-13-wardrobe-18/README.md)
+
 ### Wardrobe revision 17
 
 The same 35 identifiers, slots, companion gloves, saved looks and Workshop

@@ -35,6 +35,7 @@ func _end_turn() -> void:
  _twist.fill(0.0)
 
 func reset() -> void:
+ correctives.reset_fabric()
  _end_turn()
  _greeting=0;_flinch=0;_interest=0;_idle=0
  if is_instance_valid(avatar):

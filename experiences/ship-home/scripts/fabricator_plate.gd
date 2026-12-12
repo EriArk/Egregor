@@ -48,7 +48,7 @@ func _draw() -> void:
   draw_cartridge()
   draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
  else:
-  var cell:=ATLAS.get_height()/3
+  var cell:=ATLAS.get_width()/5
   draw_texture_rect_region(ATLAS,Rect2((size-Vector2.ONE*side)/2,Vector2.ONE*side),Rect2(column*cell,row*cell,cell,cell))
 
 func draw_cartridge() -> void:
