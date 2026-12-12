@@ -32,3 +32,12 @@ func reach(a:int,b:int,c:int,world:Vector3,pole_world:Vector3) -> void:
   bend=axis.cross(Vector3.UP if absf(axis.y)<.9 else Vector3.RIGHT).normalized()
  aim(a,b,origin+axis*along+bend*sqrt(maxf(0,upper*upper-along*along)))
  aim(b,c,origin+axis*span)
+
+func close_fingers(side:String,base_angle:=.52,curl:=.92) -> void:
+ var sign_side:=1.0 if side=="L" else -1.0
+ for finger in ["index","middle","ring","pinky"]:
+  for j in range(1,4):
+   var id:int=bones.get("%s.%02d.%s"%[finger,j,side],-1)
+   if id<0:continue
+   var rest:=rig.get_bone_rest(id).basis.get_rotation_quaternion()
+   rig.set_bone_pose_rotation(id,rest*Quaternion(Vector3.BACK,sign_side*(base_angle if j==1 else curl)))

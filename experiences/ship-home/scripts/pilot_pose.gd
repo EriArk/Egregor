@@ -9,11 +9,7 @@ func grip(side:String,sign_side:float,handle:Marker3D) -> void:
  var wrist:=palm-forward*length*0.76
  reach(bones["upper_arm."+side],bones["forearm."+side],hand,wrist,Vector3(sign_side,-1,0.9))
  aim(hand,middle,point(hand)+rig.global_basis.inverse()*forward)
- for finger in ["index","middle","ring","pinky"]:
-  for j in range(1,4):
-   var id:int=bones["%s.%02d.%s"%[finger,j,side]]
-   var rest:=rig.get_bone_rest(id).basis.get_rotation_quaternion()
-   rig.set_bone_pose_rotation(id,rest*Quaternion(Vector3.BACK,-sign_side*(0.52 if j==1 else 0.92)))
+ close_fingers(side)
  var cap:int=bones.get("shoulder_blend."+side,-1)
  if cap>=0:
   var upper:int=bones["upper_arm."+side]

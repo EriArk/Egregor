@@ -17,6 +17,7 @@ var pad_crouch_moving:=false
 var pad_roll:=false
 var air_time:=0.0
 var footing:=preload("res://addons/avatar/avatar_footing.gd").new()
+var behavior:=preload("res://addons/avatar/avatar_behavior.gd").new()
 var gesture_target:=Vector3.ZERO
 var sample_model:Node3D
 var guest_hand:Node3D
@@ -115,7 +116,10 @@ func anonymous() -> void:
  preview_generation+=1;discard_previous_avatar();visual_key="";avatar_owner=""
  worn_items.clear();guest_arms.clear();guest_forearms.clear()
  clear_gesture()
+ behavior.reset()
+ equipment.animate_switches=false;equipment.unequip();equipment.finish_switch()
  if is_instance_valid(motion):motion.free()
+ behavior=preload("res://addons/avatar/avatar_behavior.gd").new()
  motion=null;skeleton=null
  if is_instance_valid(visual):visual.queue_free()
  visual=Node3D.new();visual.rotation.y=PI;add_child(visual)
@@ -169,6 +173,8 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
   worn_items.append(str(appearance.get(slot,"")))
  var facing=visual.rotation.y if is_instance_valid(visual) else PI
  clear_gesture()
+ behavior.reset()
+ equipment.animate_switches=false;equipment.unequip();equipment.finish_switch()
  if is_instance_valid(motion):motion.free()
  motion=null
  if is_instance_valid(visual):
@@ -183,26 +189,22 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  guest_hand=null
  skeleton=rigs[0] if not rigs.is_empty() else null
  motion=load("res://addons/avatar/avatar_locomotion.gd").new();add_child(motion)
- motion.compact_stride=true
+ motion.compact_stride=true;motion.balance_joints=true
  motion.run_clearance_limit=.028/maxf(.1,visual.scale.y)
  if not motion.bind(presenter):
   motion.free();motion=null;push_warning("Shared avatar locomotion is unavailable for this rig.")
  if skeleton!=null:
   pose.bind(skeleton);footing.setup(skeleton,self)
+  behavior.setup(visual,skeleton);equipment.animate_switches=motion!=null
  if seated:_seat_pose()
  return true
 
 func attend(world_target: Variant) -> void:
- if not is_instance_valid(visual) or not visual.has_method("set_attention"):return
- var aim:=Vector2.ZERO
- if world_target is Vector3:
-  var ray:Vector3=visual.to_local(world_target)-Vector3.UP*visual.eye_height
-  # Let a station behind the shoulders go instead of snapping between sides.
-  var horizontal:=Vector2(ray.x,ray.z).length()
-  if horizontal>0.001 and ray.z>0:
-   aim=Vector2(atan2(ray.x,ray.z)/0.85,atan2(ray.y,horizontal)/0.6)
-   aim=aim.limit_length(1.0)*smoothstep(0.0,0.3,ray.z/horizontal)
- visual.set_attention(aim)
+ behavior.attend(world_target)
+
+func acknowledge(eyes:Vector3) -> void:
+ if can_explore() and equipment.definition==null and is_on_floor():
+  behavior.greet(eyes)
 
 func sit() -> void:
  if seated:return
@@ -258,6 +260,7 @@ func rest_at(anchor:Node3D) -> void:
     if limb is MeshInstance3D and is_equal_approx(limb.position.y,0.25):
      limb.rotation.x=-PI/2;limb.position.y=0.46;limb.position.z=0.20
  var approach:Vector3=anchor.to_global(anchor.get_meta("approach"))-anchor.global_position
+ if is_instance_valid(skeleton):behavior.correctives.apply()
  pivot.global_position=anchor.global_position+Vector3.UP*0.30
  pivot.rotation=Vector3(-0.18,atan2(approach.x,approach.z),0)
  reset_physics_interpolation()
@@ -310,7 +313,8 @@ func _seat_pose() -> void:
 func steer(axes:Vector2,power:float) -> void:
  if not seated or helm==null or (last_axes==axes and is_equal_approx(last_power,power)):return
  last_axes=axes;last_power=power;helm.deflect(axes,power)
- if is_instance_valid(skeleton):pose.apply(helm)
+ if is_instance_valid(skeleton):
+  pose.apply(helm);behavior.correctives.apply()
  else:
   for i in guest_arms.size():
    var left:=i==1;var side:=1 if left else -1
@@ -371,20 +375,9 @@ func clear_gesture() -> void:
  sample_model=null
  if is_instance_valid(motion):motion.cancel_gesture()
 
-func _hold_sample() -> void:
- if not is_instance_valid(sample_model):return
- if motion.one_shot!="PickUp_Table":
-  clear_gesture();return
- var phase:float=motion.player.current_animation_position/motion.player.current_animation_length
- sample_model.visible=phase>=.30 and phase<.93
- if sample_model.visible:
-  var palm:Vector3=pose.point(pose.bones["hand.L"])
-  if pose.bones.has("middle.01.L"):palm=palm.lerp(pose.point(pose.bones["middle.01.L"]),.7)
-  sample_model.global_position=skeleton.to_global(palm)
-  sample_model.rotation.y=visual.rotation.y
-
 func stop_maneuvers() -> void:
  clear_gesture()
+ behavior.reset();equipment.finish_switch()
  footing.reset();air_time=0
  if is_instance_valid(motion):motion.reset_air()
  motor.reset()
@@ -408,7 +401,9 @@ func load_suit(data:Dictionary) -> void:
 
 func damage(amount:float) -> void:
  shield_delay=6.0
+ var before:float=vitals.health+vitals.shield
  vitals.take_damage(amount)
+ if vitals.health+vitals.shield<before and can_explore():behavior.hurt()
 
 func recharge_shield() -> void:
  if vitals.shield>=vitals.max_shield:
@@ -500,29 +495,39 @@ func _physics_process(delta:float) -> void:
  var gesturing:bool=is_instance_valid(motion) and motion.gesturing()
  if gesturing and (is_moving or not exploring or equipment.definition!=null or maneuver or not is_on_floor()):
   clear_gesture();gesturing=false
- if is_instance_valid(visual) and (locked or is_moving or gesturing):
+ if is_moving or not exploring or equipment.definition!=null or maneuver or not is_on_floor() or gesturing:
+  behavior.interrupt()
+ if is_instance_valid(visual) and (locked or is_moving or gesturing or behavior.greeting()):
   var facing:Vector3=-camera.global_basis.z if locked else motor.ground_velocity
   if gesturing:facing=gesture_target-global_position
-  visual.rotation.y=lerp_angle(visual.rotation.y,atan2(facing.x,facing.z),1.0-exp(-delta*14.0))
+  if is_instance_valid(skeleton):behavior.face(delta,facing,not is_moving)
+  else:visual.rotation.y=lerp_angle(visual.rotation.y,atan2(facing.x,facing.z),1.0-exp(-delta*14.0))
   if locked and is_moving:
    var relative:Vector3=motor.ground_velocity.rotated(Vector3.UP,-visual.rotation.y)
    local_travel=Vector2(relative.x,relative.z)
  _locomotion(delta,motor.surface_speed,local_travel)
- _hold_sample()
+ if gesturing and motion.gesturing():behavior.interact(motion,gesture_target,sample_model)
+ elif is_instance_valid(sample_model):clear_gesture()
  if field_controls and visual.visible:shadow.follow(self,motor.radius)
  else:shadow.hide()
- if locked:
-  var forward:Vector3=-camera.global_basis.z
-  if is_instance_valid(skeleton):
-   var bones:Dictionary=pose.bones
-   if bones.has("upper_arm.R") and bones.has("forearm.R") and bones.has("hand.R"):
-    var side:Vector3=camera.global_basis.x
-    var grip:=global_position+Vector3.UP*0.9+side*0.19+forward*0.32
-    pose.reach(bones["upper_arm.R"],bones["forearm.R"],bones["hand.R"],grip,side-Vector3.UP)
-  elif is_instance_valid(guest_hand):
-   guest_arms[0].rotation.x=-1.14
+ if is_instance_valid(skeleton):
+  if not exploring or maneuver:
+   equipment.finish_switch()
+   if equipment.definition!=null:equipment.orient_model(Basis.IDENTITY,0)
+  else:
+   var belt:float=equipment.advance_switch(delta)
+   var held=equipment.presented_item
+   var side:="L" if held!=null and held.socket=="hand.L" else "R"
+   if held!=null and held.action==&"scan":
+    var aligned:=behavior.carry_device(side,camera.global_basis,belt)
+    equipment.orient_model(aligned,1.0-belt,behavior.palm_offset(side))
+   elif held!=null and held.action==&"attack":
+    var grip:=global_position+Vector3.UP*.9+camera.global_basis.x*.19-camera.global_basis.z*.32
+    behavior.carry(side,grip,belt)
+   elif belt>0:behavior.carry(side,null,belt)
+  behavior.correctives.apply(delta)
  elif is_instance_valid(guest_hand):
-  guest_arms[0].rotation.x=0.0
+  guest_arms[0].rotation.x=-1.14 if locked else 0.0
 
 func _locomotion(delta:float,travel:float,local_travel:=Vector2.DOWN) -> void:
  if is_instance_valid(motion):
@@ -530,4 +535,6 @@ func _locomotion(delta:float,travel:float,local_travel:=Vector2.DOWN) -> void:
   var grounded:=is_on_floor() or (air_time<.085 and velocity.y<=0.0 and velocity.y> -2.0)
   var vertical:float=-motor.landing_speed if motor.landed else velocity.y
   motion.advance(delta,travel,walking,motor.crouched,grounded,motor.gait,local_travel,vertical)
+  if can_explore():behavior.advance(delta,motion)
+  else:behavior.reset()
   footing.apply(self,delta,motion.current,motor.radius)

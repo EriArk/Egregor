@@ -99,6 +99,56 @@ Call `motion.gesture()` for an interaction or `motion.gesture(true)` for a picku
 These gestures yield to movement. A game can cancel them with
 `motion.cancel_gesture()`. Keep item ownership independent of pose playback.
 
+## Optional body language and joint correction
+
+Copy `avatar_behavior.gd`, `avatar_correctives.gd` and `limb_ik.gd` next to the
+presenter and locomotion scripts. After binding an OctoFox rig, initialize once.
+
+```gdscript
+var behavior = preload("avatar_behavior.gd").new()
+motion.balance_joints = true
+behavior.setup(presenter, motion.target)
+equipment.animate_switches = true
+```
+
+Use one instance per avatar. The optional joint pass shares trunk bending between
+spine and chest, counters shin roll at the ankle and limits wrist and forearm
+twisting. The original skin, bone lengths, capsule and control bindings stay intact.
+
+```gdscript
+# Before motion.advance(), if the game has a facing direction or a conversation
+behavior.face(delta, world_direction, standing_still)
+motion.advance(delta, speed, enabled, crouched, on_floor, gait, local_travel, vertical)
+behavior.advance(delta, motion)
+footing.apply(body, delta, motion.current, motor.radius)
+if motion.gesturing():
+    behavior.interact(motion, world_point, optional_sample)
+var belt = equipment.advance_switch(delta)
+var item = equipment.presented_item
+if item and item.action == &"scan":
+    var basis = behavior.carry_device("R", camera.global_basis, belt)
+    equipment.orient_model(basis, 1.0 - belt, behavior.palm_offset("R"))
+elif belt > 0:
+    behavior.carry("R", null, belt)
+behavior.correctives.apply(delta)
+```
+
+Call `attend(point_or_null)` for attention, `greet(eye_position)` for deliberate
+conversation and `interrupt()` on movement or a competing action. The game decides
+when to call `discover()` or `hurt()`. Reset on teleport or seat changes, finish
+any visual switch and call `correctives.apply()` after posing a seated rig.
+Logical selection changes immediately. `use_item()` finishes an interrupted draw.
+Games without this opt-in retain instantaneous item replacement.
+
+The corrective pass samples the avatar's own pose and morph tracks once at bind.
+It matches local arm, elbow and thigh directions after IK and sends the same
+weights to matching body and garment targets. Unknown shapes are ignored.
+The compatibility path reuses the presenter's per-instance CPU weights, quantized
+in 0.05 steps and refreshed at most 20 times per second during continuous movement.
+Native AnimationPlayer clips drive their own tracks, so skip this pass when playing
+them directly. The SDK tests `behavior.gd` and `retarget_body.gd` accept the same
+`--descriptor` argument as the locomotion test.
+
 ## Bazaar tuning and verification
 
 Bazaar uses a 1.8× visual anchor and a 1.8 m standing capsule. Walking is 1.5 m/s,

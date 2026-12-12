@@ -231,8 +231,12 @@ func react(name: String, strength := 1.0, hold := -1.0, fade := 0.12) -> bool:
 	var reaction: Dictionary = facial_rig.get("reactions", {}).get(name, {})
 	if reaction.is_empty() or not is_finite(strength) or not is_finite(hold) or not is_finite(fade): return false
 	var expression: String = reaction.get("expression", "")
-	if not supports_expression(expression): return false
 	var seconds := float(reaction.get("hold", 1.0)) if hold < 0 else hold
+	return react_expression(expression, strength, seconds, fade)
+
+## Temporary expression over the player's chosen resting face.
+func react_expression(expression: String, strength := 1.0, seconds := 0.8, fade := 0.12) -> bool:
+	if not supports_expression(expression) or not is_finite(strength) or not is_finite(seconds) or not is_finite(fade): return false
 	_reaction_remaining = clampf(seconds, 0.01, 10.0) + clampf(fade, 0, 2)
 	_blend_face(_expression_face(expression, clampf(strength, 0, 1)), fade)
 	return true

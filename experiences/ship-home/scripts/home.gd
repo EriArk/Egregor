@@ -1500,15 +1500,20 @@ func _interact() -> void:
    leisure=ferry.seat;walker.rest_at(leisure)
   "ferry_guest":
    var guest:=ferry.nearby_person()
-   if guest:notify("%s · %s"%[guest.get_meta("name"),guest.get_meta("speech")])
+   if guest:
+    walker.acknowledge(guest.global_position+Vector3.UP)
+    notify("%s · %s"%[guest.get_meta("name"),guest.get_meta("speech")])
   "passenger":
    var id:String=passengers.nearby(walker.position)
-   if id!="":passengers.chat(passengers.guests[id])
+   if id!="":
+    walker.acknowledge(passengers.guests[id].node.global_position+Vector3.UP)
+    passengers.chat(passengers.guests[id])
   "rest":
    leisure=_rest_place()
    if leisure:walker.rest_at(leisure)
   "port_crew":
    var room=flight.station_rooms[visit_berth()]
+   walker.acknowledge(room.resident.global_position+Vector3.UP*1.26)
    var staff:Dictionary=room.STAFF[room.port]
    var tracked:bool=flight.avionics.navigate_to(staff.contact)
    notify(flight.Regions.CONTACTS[staff.contact].name+" · "+flight.avionics.world.transmission(staff.contact)+(" · Contact marked." if tracked else " · Power sensors to track."))

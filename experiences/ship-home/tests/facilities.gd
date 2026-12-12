@@ -11,7 +11,7 @@ func use_shelf() -> void:
  walker.position=home.studio.SHELF_POS+Vector3(0,-1.03,-0.84)
  check(home._station()=="cabin","Reach the specimen shelf")
  var event:=InputEventJoypadButton.new()
- event.button_index=JOY_BUTTON_B;event.pressed=true;root.push_input(event,true)
+ event.button_index=JOY_BUTTON_X;event.pressed=true;root.push_input(event,true)
  event.pressed=false;root.push_input(event,true)
 
 func _initialize() -> void:run.call_deferred()

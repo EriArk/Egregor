@@ -8,6 +8,13 @@ signal used(instance_id: String, action: StringName)
 var instance_id := ""
 var definition: Item
 var _attachment: Node3D
+## Opt in only when the game advances the hand pose every physics frame.
+var animate_switches := false
+var _outgoing: Node3D
+var presented_item: Item
+var _switch_time := 0.0
+const LOWER := 0.15
+const RAISE := 0.21
 
 ## Resolve the item from the current inventory before calling this method.
 ## Pass a null skeleton for a simulation without graphics.
@@ -30,30 +37,78 @@ func equip(id: String, item: Item, rig: Skeleton3D = null, fallback_socket: Node
 			fallback_socket.add_child(attachment)
 		attachment.add_child(visual)
 		visual.transform = item.grip
-	_remove_attachment()
-	_attachment = attachment
 	instance_id = id
 	definition = item
+	_switch_visual(attachment)
 	equipped_changed.emit(id)
 	return true
 
 func unequip() -> void:
 	if definition == null: return
-	_remove_attachment()
 	instance_id = ""
 	definition = null
+	_switch_visual(null)
 	equipped_changed.emit("")
 
 func use_item() -> bool:
 	if definition == null: return false
+	finish_switch()
 	used.emit(instance_id, definition.action)
 	return true
 
-func _remove_attachment() -> void:
-	if is_instance_valid(_attachment):
-		_attachment.get_parent().remove_child(_attachment)
-		_attachment.queue_free()
-	_attachment = null
+func _discard(node: Node3D) -> void:
+	if not is_instance_valid(node): return
+	node.hide()
+	if node.get_parent(): node.get_parent().remove_child(node)
+	node.queue_free()
+
+func _switch_visual(next: Node3D) -> void:
+	var previous := _attachment
+	_attachment = next
+	if not animate_switches or (not is_instance_valid(previous) and not is_instance_valid(next)):
+		_discard(previous)
+		finish_switch()
+		return
+	# Repeated input while lowering replaces only the pending item.
+	if _switch_time > RAISE:
+		_discard(previous)
+	else:
+		_outgoing = previous
+		_switch_time = RAISE + LOWER * (1.0 - _switch_time / RAISE)
+	if next: next.hide()
+
+## Returns the hand's blend toward the belt. Logical selection is already live.
+func advance_switch(delta: float) -> float:
+	if _switch_time <= 0.0: return 0.0
+	_switch_time = maxf(0.0, _switch_time - delta)
+	if _switch_time > RAISE: return 1.0 - smoothstep(RAISE, RAISE + LOWER, _switch_time)
+	if _outgoing != null:
+		_discard(_outgoing)
+		_outgoing = null
+	presented_item = definition
+	if is_instance_valid(_attachment): _attachment.show()
+	return smoothstep(0.0, RAISE, _switch_time)
+
+## Aim a tool with local -Z forward without twisting the wrist or moving its grip.
+func orient_model(world_basis: Basis, weight := 1.0, palm := Vector3.ZERO) -> void:
+	var socket := _outgoing if _switch_time > RAISE else _attachment
+	if not is_instance_valid(socket) or presented_item == null: return
+	var visual: Node3D = socket.get_child(0)
+	var parent := socket.global_basis
+	if socket is BoneAttachment3D:
+		var rig: Skeleton3D = socket.get_parent()
+		parent = rig.global_basis * rig.get_bone_global_pose(rig.find_bone(presented_item.socket)).basis
+	var local := parent.orthonormalized().inverse() * world_basis.orthonormalized()
+	visual.position = palm + presented_item.grip.origin
+	visual.basis = Basis.IDENTITY.slerp(local, clampf(weight, 0.0, 1.0)) * presented_item.grip.basis
+
+func finish_switch() -> void:
+	_switch_time = 0.0
+	_discard(_outgoing)
+	_outgoing = null
+	presented_item = definition
+	if is_instance_valid(_attachment): _attachment.show()
 
 func _exit_tree() -> void:
 	unequip()
+	finish_switch()

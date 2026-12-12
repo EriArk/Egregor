@@ -294,6 +294,13 @@ KDialog or Zenity is available.
 
 Idle, walking and running use the shared [Godot SDK locomotion](../../sdk/LOCOMOTION.md)
 module and its attributed CC0 animation pack.
+Ship Home opts into the SDK's joint balancing and avatar behavior. Talking to
+passengers or port staff turns the avatar without rotating the camera. Walking
+interrupts the greeting. The SDK also handles reaching for the specimen shelf,
+holding field samples and drawing a scanner. Tool input remains live throughout
+the visual switch. The same corrective weights run after the pilot pose and
+seated poses. Run `tests/crew_motion.gd` with `SHIP_TEST_DESCRIPTOR` for the
+conversation, item, camera and identity handoff checks.
 Ship Home enables compact strides on deck, in port and outdoors. Partial stick
 travel has a gentle midrange boost after calibration. With the scanner equipped,
 the torso follows the view and the legs follow actual movement. Use the same

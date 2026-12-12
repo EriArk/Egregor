@@ -71,6 +71,7 @@ func stow() -> void:
  slot=0;last_device=1;bound_visual=null
  if home!=null:home.walker.camera.h_offset=0.0
  if home!=null and home.walker.equipment.definition in [Scanner,Pulse,Rod]:home.walker.equipment.unequip()
+ if home!=null:home.walker.equipment.finish_switch()
  hide()
 
 func cycle(direction:int) -> void:
@@ -231,6 +232,7 @@ func record(key:String,region:int=-1) -> void:
   if index>=0:e.samples=previous_samples
   home.notify(stock.error);return
  if track!=null:track.identified=true
+ home.walker.behavior.discover()
  if index>=0:home.notify("Sample recorded · "+str(entry[1])+(" · Return to the field desk" if e.samples==e.need else ""))
  else:home.notify("Field atlas   ·   "+str(entry[1]))
 

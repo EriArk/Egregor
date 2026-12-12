@@ -32,6 +32,10 @@ var _launch:=0.0
 var run_clearance_limit:=INF
 ## Optional short-stride profile for compact avatars. Keep original clips for other games.
 var compact_stride := false
+## Spread baked torso bends and limit roll around the shin's own axis.
+var balance_joints := false
+var _back:=Vector3i()
+var _arms:Array[Vector2i]=[]
 var _stride_axis := Vector2.DOWN
 var _swing := 1.0
 var _leg_bones := {}
@@ -79,9 +83,11 @@ func bind(presenter: Node3D) -> bool:
 	alignment=Quaternion(Vector3.UP,atan2(b.x,b.z)-atan2(a.x,a.z))
 	height_ratio=absf(target.get_bone_global_rest(target.find_bone("pelvis")).origin.y/source.get_bone_global_rest(source.find_bone("pelvis")).origin.y)
 	for side in ["L","R"]:
+		_arms.append(Vector2i(target.find_bone("forearm."+side),target.find_bone("hand."+side)))
 		var leg := Vector3i(target.find_bone("thigh."+side),target.find_bone("shin."+side),target.find_bone("foot."+side))
 		_legs.append(leg)
 		for joint in [leg.x,leg.y,leg.z,target.find_bone("toes."+side)]:_leg_bones[joint]=true
+	_back=Vector3i(target.find_bone("pelvis"),target.find_bone("spine"),target.find_bone("chest"))
 	for root in target.get_parentless_bones():visit(root)
 	for bone in order:
 		_reference_local[bone]=target.get_bone_rest(bone).basis.get_rotation_quaternion()
@@ -294,6 +300,38 @@ func _direct_step(rotations: Dictionary) -> void:
 		foot=foot.slerp(rest[leg.z],flatten)
 		target.set_bone_pose_rotation(leg.z,((pivot*shin).inverse()*foot).normalized())
 
+func _balance_joints(rotations: Dictionary) -> void:
+	# Donor spine_01 follows the pelvis almost rigidly. Share the change in
+	# heading along our shorter spine, keeping the final chest basis intact.
+	var hips: Quaternion=rotations[_back.x]*rest[_back.x].inverse()
+	var chest: Quaternion=rotations[_back.z]*rest[_back.z].inverse()
+	var back: Quaternion=hips.slerp(chest,.43)*rest[_back.y]
+	target.set_bone_pose_rotation(_back.y,(rotations[_back.x].inverse()*back).normalized())
+	target.set_bone_pose_rotation(_back.z,(back.inverse()*rotations[_back.z]).normalized())
+	for leg in _legs:
+		# Counter-rotate at the ankle to retain the authored sole direction.
+		var shin:=target.get_bone_pose_rotation(leg.y)
+		var change: Quaternion=_reference_local[leg.y].inverse()*shin
+		var spin:=wrapf(2*atan2(change.y,change.w),-PI,PI)
+		var excess:=spin-clampf(spin,-.26,.26)
+		if absf(excess)<.0001:continue
+		var undo:=Quaternion(Vector3.UP,excess)
+		target.set_bone_pose_rotation(leg.y,(shin*undo.inverse()).normalized())
+		target.set_bone_pose_rotation(leg.z,(undo*target.get_bone_pose_rotation(leg.z)).normalized())
+	# The short rig lacks the donor's twist chain. Limit roll around the
+	# forearm without changing its flexion or moving the wrist joint.
+	for arm in _arms:
+		var forearm:=target.get_bone_pose_rotation(arm.x)
+		var change:Quaternion=_reference_local[arm.x].inverse()*forearm
+		var spin:=wrapf(2*atan2(change.y,change.w),-PI,PI)
+		var excess:=spin-clampf(spin,-1.31,1.31)
+		if absf(excess)>.0001:
+			target.set_bone_pose_rotation(arm.x,(forearm*Quaternion(Vector3.UP,-excess)).normalized())
+		var hand:=target.get_bone_pose_rotation(arm.y)
+		var neutral:Quaternion=_reference_local[arm.y]
+		var angle:=hand.angle_to(neutral)
+		if angle>1.36:target.set_bone_pose_rotation(arm.y,neutral.slerp(hand,1.36/angle))
+
 func apply_pose(delta: float) -> void:
 	source.force_update_all_bone_transforms()
 	var globals: Dictionary = {}
@@ -311,6 +349,7 @@ func apply_pose(delta: float) -> void:
 		local=local.normalized() # AnimationPlayer already blends; a second lag causes skating.
 		target.set_bone_pose_rotation(bone,local);globals[bone]=parent_rotation*local
 	if not _stride_axis.is_equal_approx(Vector2.DOWN):_direct_step(globals)
+	if balance_joints:_balance_joints(globals)
 	# SDK shoulder cap is a sibling helper, not another upper-arm joint.
 	# Native SDK clips give it half the upper arm's LOCAL rest-relative rotation.
 	for side in ["L","R"]:
