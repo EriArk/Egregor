@@ -31,6 +31,7 @@ func run() -> void:
  root.add_child(motion);root.add_child(kit)
  if not motion.bind(avatar):push_error("Bind SDK skeleton");quit(1);return
  rig=motion.target;behavior.setup(avatar,rig)
+ check_shoulders()
  full_span=point("foot.L").distance_to(point("shin.L"))
  var center:=0.0;var breath:=0.0;var slip:=0.0
  for i in 300:
@@ -109,3 +110,40 @@ func run() -> void:
  check(kit._outgoing==null and kit._attachment==null and kit.presented_item==null,"no stale attachments")
  print("AVATAR BEHAVIOR: ", "PASS" if errors.is_empty() else "FAIL")
  quit(0 if errors.is_empty() else 1)
+
+func check_shoulders() -> void:
+ for side in ["L","R"]:
+  rig.reset_bone_poses()
+  var sign_side:=1. if side=="L" else -1.
+  var upper:int=behavior.bones["upper_arm."+side]
+  var lower:int=behavior.bones["forearm."+side]
+  var clav:=rig.get_bone_parent(upper)
+  var cap:int=behavior.bones["shoulder_blend."+side]
+  var origin:=point("upper_arm."+side)
+  var collar:=point("clavicle."+side)
+  var span:=origin.distance_to(collar)
+  var previous:=origin
+  for step in 81:
+   rig.reset_bone_poses()
+   var angle:=lerpf(.26,2.52,step/80.)
+   var axis:=Vector3(sign_side*sin(angle),-cos(angle),0)
+   behavior.aim(upper,lower,origin+axis)
+   behavior.guide_shoulder(side)
+   behavior.shoulder_cap(side)
+   var socket:=point("upper_arm."+side)
+   check(socket.distance_to(previous)<.005,"continuous shoulder arc")
+   previous=socket
+   check(absf(socket.distance_to(collar)-span)<.0001,"constant clavicle length")
+   check(rig.get_bone_global_pose(cap).origin.distance_to(socket)<.0001,"cap follows socket")
+   check(rig.get_bone_global_pose(upper).basis.y.dot(axis)>.9999,"preserve upper-arm direction")
+  check(previous.y>origin.y+.025,"girdle rises during overhead motion")
+  rig.reset_bone_poses()
+  var goal:=rig.to_global(origin+Vector3(0,-.05,.20))
+  behavior.carry(side,goal,0)
+  var reached:=point("upper_arm."+side)
+  check(reached.z>origin.z+.008,"shoulder travels forward during reach")
+  var first:=rig.get_bone_pose_rotation(clav)
+  for i in 12:behavior.carry(side,goal,0)
+  check(first.is_equal_approx(rig.get_bone_pose_rotation(clav)),"stationary grip does not accumulate rotation")
+  check(rig.to_global(point("hand."+side)).distance_to(goal)<.001,"wrist on target after socket motion")
+ rig.reset_bone_poses()

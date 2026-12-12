@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "AvatarShoulders.h"
 #include <QByteArrayView>
 #include <QCryptographicHash>
 #include <QFile>
@@ -21,7 +22,8 @@ inline const QByteArray& table() {
 }
 
 inline const QByteArray& revision() {
-    static const auto digest = QCryptographicHash::hash(table(), QCryptographicHash::Sha256);
+    static const auto digest = QCryptographicHash::hash(table(), QCryptographicHash::Sha256)
+                             + QCryptographicHash::hash(AvatarShoulders::table(), QCryptographicHash::Sha256);
     return digest;
 }
 
@@ -95,7 +97,7 @@ inline bool update(QByteArray& binary, const Patch& patch) {
 }
 } // namespace detail
 
-inline bool apply(const QJsonObject& gltf, QByteArray& binary) {
+inline bool apply(QJsonObject& gltf, QByteArray& binary) {
     const auto& bytes = table();
     if (!bytes.startsWith("SKN1")) return false;
     const auto accessors = gltf["accessors"].toArray(), views = gltf["bufferViews"].toArray();
@@ -121,6 +123,6 @@ inline bool apply(const QJsonObject& gltf, QByteArray& binary) {
     }
     for (const auto& patch : patches)
         if (!detail::update(binary, patch)) return false;
-    return true;
+    return AvatarShoulders::apply(gltf, binary);
 }
 } // namespace trainer::AvatarSkin

@@ -7,14 +7,9 @@ func grip(side:String,sign_side:float,handle:Marker3D) -> void:
  var hand:int=bones["hand."+side];var middle:int=bones["middle.01."+side]
  var length:=rig.to_global(point(hand)).distance_to(rig.to_global(point(middle)))
  var wrist:=palm-forward*length*0.76
- reach(bones["upper_arm."+side],bones["forearm."+side],hand,wrist,Vector3(sign_side,-1,0.9))
+ reach_arm(side,wrist,Vector3(sign_side,-1,0.9))
  aim(hand,middle,point(hand)+rig.global_basis.inverse()*forward)
  close_fingers(side)
- var cap:int=bones.get("shoulder_blend."+side,-1)
- if cap>=0:
-  var upper:int=bones["upper_arm."+side]
-  var rotation:=rig.get_bone_rest(upper).basis.get_rotation_quaternion().inverse()*rig.get_bone_pose_rotation(upper)
-  rig.set_bone_pose_rotation(cap,rig.get_bone_rest(cap).basis.get_rotation_quaternion()*Quaternion.IDENTITY.slerp(rotation,0.5))
 
 func apply(helm:ShipInterior) -> void:
  rig.reset_bone_poses()

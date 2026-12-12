@@ -37,8 +37,8 @@ shapes. This is a cache change only. Saved appearances, profile recipes, the
 pack and client protocol remain compatible. An old cached descriptor keeps its
 old model until the host resolves the recipe again.
 
-A native target compiling `AvatarAssets.cpp` directly needs the Qt resource
-`:/avatar-sdk/humanoid-v1.bin`. The root CMake project and the standalone
+A native target compiling `AvatarAssets.cpp` directly needs both Qt resources
+`:/avatar-sdk/humanoid-v1.bin` and `:/avatar-sdk/shoulders-v1.bin`. The root CMake project and the standalone
 companion preview register it. Consumers of resolved descriptors need no extra
 assets. There is no solver in the render loop.
 
@@ -46,8 +46,17 @@ Each SKN1 entry contains SHA-256 of the original tightly packed POSITION,
 JOINTS_0 and WEIGHTS_0 bytes, a little-endian row count, and the replacements.
 One row is a uint32 vertex index, four uint8 joint indices and four UNORM16
 weights summing to 65535. Unrecognised streams pass through. All hashes are
-matched before updating shared buffer views. The table digest participates in
+matched before updating shared buffer views. Both table digests participate in
 the cache key.
+
+The AXL1 table adjusts existing RaiseMid, RaiseHigh and Reach vectors on
+each side. Entries match the exact sparse index bytes or the tag DENSE,
+followed by the original vector bytes, using SHA-256. Each entry stores
+its quantisation scale and row count as little-endian uint32, then a uint16
+row and three signed int16 offsets per edit. The offline fit solves for
+deformation in the raised pose, maps the displacement back to bind space
+and transfers it to compatible garments. The number of runtime channels
+does not increase. Workshop meshes without morphs still follow the skeleton.
 
 ### Reproduce the fit
 
@@ -67,7 +76,15 @@ build/trainer_avatar_resolve "$PWD/assets/avatar/packs/trainer-avatar-1" \
     "$work/default.json" "$work/poses.json" --check-sandals
 OPENBLAS_NUM_THREADS=2 python3 tools/avatar/fit_joint_weights.py \
     --poses "$work/poses.json" --check
+OPENBLAS_NUM_THREADS=2 python3 tools/avatar/fit_shoulders.py --poses "$work/poses.json" --check
+"$GODOT" --headless --path sdk/godot -s res://tests/skin_poses.gd -- \
+    "$work/default.json" "$work/live.json" --live
 ```
+
+The first snapshot holds shoulder behavior at its original calibration for
+both offline fits. Use the live snapshot for movement comparisons. Regenerate
+the joint table first when changing the base weights, then fit shoulders.
+[Shoulder comparisons](../docs/evidence/2026-12-12-avatar-shoulders/README.md).
 
 Omit `--check` to write a new table after validation. Rebuild the host and
 resolve fresh descriptors before visual review. For authoring against a new

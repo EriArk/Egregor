@@ -86,6 +86,8 @@ func run() -> void:
 		return
 	var behavior := Behavior.new()
 	behavior.setup(p, rig)
+	# Keep the original offline skin fit reproducible across behavior revisions.
+	behavior.shoulder_motion = "--live" in args
 	var body: MeshInstance3D
 	for mesh in p.find_children("*", "MeshInstance3D", true, false):
 		if mesh.get_blend_shape_count() == 46 and mesh.name == "Trainer_Body":

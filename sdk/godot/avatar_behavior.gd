@@ -4,6 +4,7 @@ extends "limb_ik.gd"
 ## then advance this layer, solve the floor and finally place the hands.
 ## No input, scene queries, timers, inventory or character-body movement.
 var avatar:Node3D
+var shoulder_motion:=true
 var correctives:=preload("avatar_correctives.gd").new()
 var _legs:Array[Vector3i]=[]
 var _clock:=0.0
@@ -135,6 +136,10 @@ func advance(delta:float,motion:Node) -> void:
   _balance(delta,arc if absf(arc)<.8 else 0.0)
  else:
   _end_turn()
+ if shoulder_motion:
+  for side in ["L","R"]:
+   guide_shoulder(side)
+   shoulder_cap(side)
  if greeting():attend(_partner)
  if motion.one_shot!="" or not motion.grounded:return
  # On a short torso the imported crouch can put the chin into a handheld
@@ -155,24 +160,8 @@ func advance(delta:float,motion:Node) -> void:
 
 ## Solve one hand against a world target, preserving the animated wrist at rest.
 func _hand(side:String,goal:Vector3,weight:float) -> void:
- if weight<=0:return
- var upper:int=bones["upper_arm."+side]
- var lower:int=bones["forearm."+side]
- var hand:int=bones["hand."+side]
- var upper_pose:=rig.get_bone_pose_rotation(upper)
- var lower_pose:=rig.get_bone_pose_rotation(lower)
  var pole:=rig.global_basis*Vector3(1 if side=="L" else -1,-1,0)
- reach(upper,lower,hand,goal,pole)
- # Blend rotations rather than lerping the target. Otherwise the elbow snaps
- # onto the pole even at the first tiny nonzero weight of a reach.
- if weight<1:
-  rig.set_bone_pose_rotation(upper,upper_pose.slerp(rig.get_bone_pose_rotation(upper),weight))
-  rig.set_bone_pose_rotation(lower,lower_pose.slerp(rig.get_bone_pose_rotation(lower),weight))
- var helper:int=bones.get("shoulder_blend."+side,-1)
- if helper>=0:
-  var rest:=rig.get_bone_rest(upper).basis.get_rotation_quaternion()
-  var swing:=rest.inverse()*rig.get_bone_pose_rotation(upper)
-  rig.set_bone_pose_rotation(helper,rig.get_bone_rest(helper).basis.get_rotation_quaternion()*Quaternion.IDENTITY.slerp(swing,.5))
+ reach_arm(side,goal,pole,weight)
 
 func carry(side:String,grip:Variant,belt_weight:float) -> void:
  if not is_instance_valid(rig) or side not in ["L","R"]:return

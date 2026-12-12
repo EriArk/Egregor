@@ -140,6 +140,15 @@ any visual switch and call `correctives.apply()` after posing a seated rig.
 Logical selection changes immediately. `use_item()` finishes an interrupted draw.
 Games without this opt-in retain instantaneous item replacement.
 
+The behavior layer follows arm elevation and forward reach in chest space.
+It rotates the existing clavicle to move the shoulder socket, preserves the
+upper-arm direction, then updates the cap helper. Run this once after sampling
+a fresh motion pose. For a hand constrained to a control, call
+`reach_arm(side, world_target, world_pole, weight)` from the shared limb solver.
+It sets the socket before the elbow and blends the entire chain into contact.
+The general two-link `reach` remains available for legs. Native animation clips
+already carry clavicle rotation and need no second shoulder pass.
+
 The corrective pass samples the avatar's own pose and morph tracks once at bind.
 It matches local arm, elbow and thigh directions after IK and sends the same
 weights to matching body and garment targets. Unknown shapes are ignored.

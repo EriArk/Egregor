@@ -44,7 +44,18 @@ def check(pack, output):
     assert len(g['skins'][0]['joints'])==54 and len(g['animations'])==8
     assert len(m['eyeNodes'])==14 and len(g['extras']['trainerFace']['expressions'])==14
     assert m['starterSets']==['starter-sundress','starter-denim'] and len(m['outfitSets'])==4
-    assert len(m['wearables'])==(23 if m['revision']>=16 else 22)
+    # Revision 16 also ships three Workshop sets outside the base catalogue.
+    workshop = {name for name, item in m['wearables'].items() if item.get('workshop')}
+    assert len(m['wearables']) - len(workshop) == (23 if m['revision'] >= 16 else 22)
+    if workshop:
+        slots = {'top': 'top', 'bottom': 'bottom', 'boots': 'shoes', 'hat': 'headwear'}
+        for outfit in ('traveller', 'mage', 'merchant'):
+            for part, slot in slots.items():
+                key = outfit + '.' + part
+                assert key in workshop and m['wearables'][key]['slot'] == slot, key
+        for key in workshop:
+            item = m['wearables'][key]
+            assert m['files'][item['file']] == item['sha256'], key
     if m['revision']>=16:
         hems=[]
         heights=np.linspace(.221,.283,9)
