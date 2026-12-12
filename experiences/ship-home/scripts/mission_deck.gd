@@ -55,6 +55,7 @@ func build_saloon(room:Node3D,builder:ShipInterior) -> void:
    if place==row:
     var approach_x:float=-1.24 if row==0 else 1.24
     var anchor:=art.rest_anchor(seat,"bench",Vector3(0,SEAT_TOP,0),Vector3(approach_x-x,0,0.27))
+    anchor.set_meta("seat_edge",CUSHION_DEPTH*.5)
     anchor.set_meta("guest_index",seats.size()-1)
   for side in [-1,1]:
    art.box(bench,Vector3(side*0.89,0.46,-0.04),Vector3(0.095,0.19,0.48),Art.WALNUT)

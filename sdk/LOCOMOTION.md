@@ -55,6 +55,24 @@ on the ground during the ordinary running cycle.
 The world still owns gameplay: these are optional helpers, not mandatory avatar
 protocol behavior. They do not replace a game's existing character controller.
 
+## Independent facing and stride
+
+`motor.ground_velocity` is the horizontal velocity after sliding and removing
+platform motion. Its length is `actual_speed`. For a camera-facing tool, turn
+the visual once, then pass the local horizontal direction as the optional final
+argument to `advance`. In the SDK rig +Z is forward.
+
+```gdscript
+var travel := motor.ground_velocity.rotated(Vector3.UP, -visual.rotation.y)
+motion.advance(delta, motor.actual_speed, enabled, motor.crouched,
+               grounded, motor.gait, Vector2(travel.x, travel.z))
+```
+
+Omitting the direction preserves forward playback. Set `motion.compact_stride`
+to true for the Ship Home gait. This adjusts leg swing and cadence together
+without resizing the skeleton. Use `motion.pose_at_rest("Sitting_Idle")` when
+attaching to a seat and `motion.pose_at_rest()` before resuming walking.
+
 ## Bazaar tuning and verification
 
 Bazaar uses a 1.8× visual anchor and a 1.8 m standing capsule. Walking is 1.5 m/s,

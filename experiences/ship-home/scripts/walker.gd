@@ -80,7 +80,7 @@ func _ready() -> void:
  collision_layer=4;collision_mask=3;floor_snap_length=0.3
  # The hull, lift and furnishings were built for the ship avatar's capsule.
  motor.standing_height=1.3;motor.crouch_height=0.85;motor.radius=0.25
- motor.run_speed=3.45;motor.sprint_speed=4.8;motor.run_threshold=1.95
+ motor.run_speed=3.45;motor.sprint_speed=4.8;motor.run_threshold=1.62
  motor.bullet_speed=6.4;motor.bullet_lift=5.4;motor.jump_speed=4.4;motor.slide_speed=4.8
  add_child(motor);motor.bind(self)
  vitals.configure(100,25,50,100,40)
@@ -173,6 +173,7 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  guest_hand=null
  skeleton=rigs[0] if not rigs.is_empty() else null
  motion=load("res://addons/avatar/avatar_locomotion.gd").new();add_child(motion)
+ motion.compact_stride=true
  motion.run_clearance_limit=.028/maxf(.1,visual.scale.y)
  if not motion.bind(presenter):
   motion.free();motion=null;push_warning("Shared avatar locomotion is unavailable for this rig.")
@@ -210,13 +211,14 @@ func stand(at:Vector3) -> void:
  if not is_instance_valid(skeleton):anonymous()
  if helm:helm.deflect(Vector2.ZERO,0)
  if is_instance_valid(skeleton):skeleton.reset_bone_poses()
- if is_instance_valid(motion):motion.current="";motion.advance(0.0,0.0,false)
+ if is_instance_valid(motion):motion.pose_at_rest()
  camera_occludes_avatar=false
  if is_instance_valid(visual):visual.show()
 
 func rest_at(anchor:Node3D) -> void:
  resting_in_bed=anchor.get_meta("rest")=="bed"
- stationary=true;velocity=Vector3.ZERO;attend(null)
+ stop_maneuvers();is_moving=false
+ stationary=true;attend(null)
  rest_visual=visual.transform;rest_pivot=pivot.transform
  var kind:String=anchor.get_meta("rest")
  var facing:Basis=anchor.global_basis.orthonormalized()
@@ -228,10 +230,17 @@ func rest_at(anchor:Node3D) -> void:
  visual.global_transform=Transform3D(facing.scaled_local(rest_visual.basis.get_scale()),anchor.global_position)
  if kind!="bed":
   if is_instance_valid(skeleton):
-   if is_instance_valid(motion) and motion.player.has_animation("Sitting_Idle_Loop"):
-    motion.player.play("Sitting_Idle_Loop",0);motion.player.advance(0);motion.apply_pose(0)
+   if is_instance_valid(motion):motion.pose_at_rest("Sitting_Idle")
    var hip:int=pose.bones["pelvis"]
    visual.global_position+=anchor.global_position+Vector3.UP*0.08-skeleton.to_global(pose.point(hip))
+   # Keep the shins beyond the cushion. Vehicles use their own fixed mount.
+   if anchor.has_meta("seat_edge") and is_instance_valid(motion):
+    var edge:float=anchor.get_meta("seat_edge")*anchor.global_basis.z.length()
+    var knee_depth:=INF
+    for side in ["L","R"]:
+     var knee:Vector3=skeleton.to_global(pose.point(pose.bones["shin."+side]))
+     knee_depth=minf(knee_depth,(knee-anchor.global_position).dot(facing.z))
+    visual.global_position+=facing.z*clampf(edge+.045-knee_depth,0,edge*.72)
   else:
    visual.global_position-=Vector3.UP*0.46
    for limb in visual.get_children():
@@ -246,7 +255,7 @@ func finish_rest() -> void:
  resting_in_bed=false;stationary=false;require_neutral=true;pivot.transform=rest_pivot;visual.transform=rest_visual
  if is_instance_valid(skeleton):
   skeleton.reset_bone_poses()
-  if motion:motion.current="";motion.advance(0,0,false)
+  if motion:motion.pose_at_rest()
  else:anonymous()
  reset_physics_interpolation()
 
@@ -384,6 +393,10 @@ func _physics_process(delta:float) -> void:
   var sensitivity:float=look_sensitivity*(0.55 if field_aiming else 1.0)
   yaw-=look.x*delta*2.2*sensitivity;pitch=look_pitch(pitch-look.y*delta*1.7*sensitivity*look_y_sign)
   var v=sticks.move_stick()
+  # Lift the middle of the walk range, retaining fine input and full speed.
+  var amount:float=v.length()
+  if amount>0.0 and amount<1.0:
+   v*=1.0+.8*amount*(1.0-amount)
   direction=Basis(Vector3.UP,yaw)*Vector3(v.x,0,v.y)
  if seated:
   yaw=clamp(yaw,-1.4,1.4);pitch=clamp(pitch,-1.10,0.45)
@@ -435,11 +448,19 @@ func _physics_process(delta:float) -> void:
   vitals.restore(&"mana",1.5*delta)
  if motor.landed and impact>10 and exploring:damage((impact-10)*8)
  is_moving=motor.actual_speed>0.1
- if is_moving and is_instance_valid(visual):visual.rotation.y=lerp_angle(visual.rotation.y,atan2(velocity.x,velocity.z),minf(delta*12,1.0))
- _locomotion(delta,motor.actual_speed)
- if equipment.definition!=null and equipment.definition.action in [&"scan",&"attack"] and exploring:
+ var facing_tool:bool=equipment.definition!=null and equipment.definition.action in [&"scan",&"attack"] and exploring
+ var maneuver:=motor.gait in ["roll","slide","bullet_jump","jetpack"]
+ var locked:bool=facing_tool and not maneuver
+ var local_travel:=Vector2.DOWN
+ if is_instance_valid(visual) and (locked or is_moving):
+  var facing:Vector3=-camera.global_basis.z if locked else motor.ground_velocity
+  visual.rotation.y=lerp_angle(visual.rotation.y,atan2(facing.x,facing.z),1.0-exp(-delta*14.0))
+  if locked and is_moving:
+   var relative:Vector3=motor.ground_velocity.rotated(Vector3.UP,-visual.rotation.y)
+   local_travel=Vector2(relative.x,relative.z)
+ _locomotion(delta,motor.actual_speed,local_travel)
+ if locked:
   var forward:Vector3=-camera.global_basis.z
-  visual.rotation.y=lerp_angle(visual.rotation.y,atan2(forward.x,forward.z),minf(1,delta*12))
   if is_instance_valid(skeleton):
    var bones:Dictionary=pose.bones
    if bones.has("upper_arm.R") and bones.has("forearm.R") and bones.has("hand.R"):
@@ -451,8 +472,8 @@ func _physics_process(delta:float) -> void:
  elif is_instance_valid(guest_hand):
   guest_arms[0].rotation.x=0.0
 
-func _locomotion(delta:float,travel:float) -> void:
+func _locomotion(delta:float,travel:float,local_travel:=Vector2.DOWN) -> void:
  if is_instance_valid(motion):
   air_time=0.0 if is_on_floor() else air_time+delta
   var grounded:=is_on_floor() or (air_time<.085 and velocity.y<=0.0 and velocity.y> -2.0)
-  motion.advance(delta,travel,walking,motor.crouched,grounded,motor.gait)
+  motion.advance(delta,travel,walking,motor.crouched,grounded,motor.gait,local_travel)

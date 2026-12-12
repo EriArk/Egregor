@@ -24,6 +24,14 @@ var height_ratio := 1.0
 var current := ""
 var one_shot:=""
 var run_clearance_limit:=INF
+## Optional short-stride profile for compact avatars. Keep original clips for other games.
+var compact_stride := false
+var _stride_axis := Vector2.DOWN
+var _swing := 1.0
+var _leg_bones := {}
+var _legs: Array[Vector3i] = []
+var _source_inverse := {}
+var _reference_local := {}
 var ready_to_animate := false
 
 func skeleton(node: Node) -> Skeleton3D:
@@ -64,11 +72,17 @@ func bind(presenter: Node3D) -> bool:
 	var a := sleft-sright;var b := tleft-tright
 	alignment=Quaternion(Vector3.UP,atan2(b.x,b.z)-atan2(a.x,a.z))
 	height_ratio=absf(target.get_bone_global_rest(target.find_bone("pelvis")).origin.y/source.get_bone_global_rest(source.find_bone("pelvis")).origin.y)
+	for side in ["L","R"]:
+		var leg := Vector3i(target.find_bone("thigh."+side),target.find_bone("shin."+side),target.find_bone("foot."+side))
+		_legs.append(leg)
+		for joint in [leg.x,leg.y,leg.z,target.find_bone("toes."+side)]:_leg_bones[joint]=true
 	for root in target.get_parentless_bones():visit(root)
 	for bone in order:
+		_reference_local[bone]=target.get_bone_rest(bone).basis.get_rotation_quaternion()
 		rest[bone]=target.get_bone_global_rest(bone).basis.get_rotation_quaternion()
 		reference[bone]=rest[bone]
 		if mapping.has(bone):
+			_source_inverse[bone]=source.get_bone_global_rest(mapping[bone]).basis.get_rotation_quaternion().inverse()
 			var name: String=target.get_bone_name(bone)
 			if name.begins_with("upper_arm.") or name.begins_with("forearm.") or name.begins_with("hand.") or name.get_slice(".",0) in ["thumb","index","middle","ring","pinky"]:
 				# SDK arms rest down; UAL is a T-pose. Match their reference
@@ -94,12 +108,26 @@ func visit(bone: int) -> void:
 	for child in target.get_bone_children(bone):visit(child)
 
 ## State comes from the game's motor/simulation, never global input or a profile.
-## speed is actual ground travel in metres/sec, after collision, not requested input.
+## Start a stationary pose without carrying a moving stride or one-shot into a seat.
+func pose_at_rest(clip: String = "Idle") -> void:
+	if not ready_to_animate or not is_instance_valid(target) or not player.has_animation(clip):return
+	_stride_axis=Vector2.DOWN
+	_swing=1.0
+	one_shot=""
+	grounded=true
+	current=clip
+	player.speed_scale=1.0
+	player.play(clip,0.0)
+	player.seek(0.0,true)
+	apply_pose(0.0)
+
 func action(clip:String) -> void:
 	if ready_to_animate and player.has_animation(clip):
+		_swing=1.0;_stride_axis=Vector2.DOWN
 		one_shot=clip;player.play(clip,.07);player.speed_scale=1;current=clip
 
-func advance(delta: float, speed: float, enabled: bool, crouched := false, on_ground := true, gait := "") -> void:
+## Actual speed after collision. Local travel is (local X, local Z), +Z forward.
+func advance(delta: float, speed: float, enabled: bool, crouched := false, on_ground := true, gait := "", local_travel := Vector2.DOWN) -> void:
 	if not ready_to_animate or not is_instance_valid(target):return
 	grounded=on_ground
 	if one_shot!="":
@@ -123,6 +151,25 @@ func advance(delta: float, speed: float, enabled: bool, crouched := false, on_gr
 	# changes stride length, not the shared rig or the user's saved appearance.
 	var scale_factor := target.global_basis.get_scale().y
 	player.speed_scale=speed/maxf(0.01,float(stride_speed[clip])*scale_factor) if stride_speed.has(clip) else 1.0
+	if stride_speed.has(clip):
+		# Keep the donor's support phase, shortening the reach as cadence rises.
+		# A constant step rate would slide the feet during acceleration.
+		var stride := 1.0
+		if compact_stride:
+			match clip:
+				"Walk": stride=1.14
+				"Jog_Fwd": stride=clampf(player.speed_scale*.80,.42,.70)
+				"Sprint": stride=clampf(player.speed_scale*.86,.64,.76)
+		var axis := local_travel.normalized() if not local_travel.is_zero_approx() else Vector2.DOWN
+		_stride_axis=_stride_axis.move_toward(axis,delta*12.0)
+		_swing=move_toward(_swing,stride,delta*4.0)
+		player.speed_scale/=_swing
+	elif clip in ["Idle","Crouch_Idle"]:
+		_stride_axis=_stride_axis.move_toward(Vector2.DOWN,delta*12.0)
+		_swing=move_toward(_swing,1.0,delta*6.0)
+	else:
+		_stride_axis=Vector2.DOWN
+		_swing=1.0
 	if clip=="Roll":player.speed_scale=player.get_animation(clip).length/.46
 	player.advance(delta)
 	apply_pose(delta)
@@ -151,21 +198,46 @@ func _calibrate_stride() -> void:
 		else:stride_speed[clip]=1.0
 	player.stop();target.reset_bone_poses()
 
+# Move the foot sweep into the local travel direction while the torso tracks a
+# separate heading. Rotate the thigh and counter-rotate the ankle, retaining
+# the donor knee bend. Keep each foot on its own side.
+func _direct_step(rotations: Dictionary) -> void:
+	for leg in _legs:
+		var thigh: Quaternion=rotations[leg.x]
+		var shin: Quaternion=rotations[leg.y]
+		var reach: Vector3=thigh*target.get_bone_rest(leg.y).origin+shin*target.get_bone_rest(leg.z).origin
+		var sign_side := 1.0 if leg==_legs[0] else -1.0
+		var step := reach
+		step.z=reach.z*_stride_axis.y
+		var lateral := reach.z*_stride_axis.x
+		var spread := absf(_stride_axis.x)*reach.length()*.24
+		step.x=sign_side*maxf(-.04*reach.length(),sign_side*(reach.x+lateral*.58)+spread)
+		var pivot := Quaternion(reach.normalized(),step.normalized())
+		var parent: Quaternion=rotations[target.get_bone_parent(leg.x)]
+		target.set_bone_pose_rotation(leg.x,(parent.inverse()*pivot*thigh).normalized())
+		# Forward toe-off would point the leading foot down when backing up.
+		var foot: Quaternion=rotations[leg.z]
+		var flatten := .64*maxf(0.0,-_stride_axis.y)+.26*absf(_stride_axis.x)
+		foot=foot.slerp(rest[leg.z],flatten)
+		target.set_bone_pose_rotation(leg.z,((pivot*shin).inverse()*foot).normalized())
+
 func apply_pose(delta: float) -> void:
 	source.force_update_all_bone_transforms()
 	var globals: Dictionary = {}
 	for bone in order:
 		var parent := target.get_bone_parent(bone)
 		var parent_rotation: Quaternion=globals.get(parent,Quaternion.IDENTITY)
-		var local := target.get_bone_rest(bone).basis.get_rotation_quaternion()
+		var local: Quaternion=_reference_local[bone]
 		if mapping.has(bone):
 			var from: int=mapping[bone]
-			var src_rest := source.get_bone_global_rest(from).basis.get_rotation_quaternion()
 			var src_pose := source.get_bone_global_pose(from).basis.get_rotation_quaternion()
-			var change := alignment*src_pose*src_rest.inverse()*alignment.inverse()
+			var change: Quaternion=alignment*src_pose*_source_inverse[bone]*alignment.inverse()
+			if _swing!=1.0 and _leg_bones.has(bone):
+				change=Quaternion.IDENTITY.slerp(change,_swing)
 			local=parent_rotation.inverse()*change*reference[bone]
 		local=local.normalized() # AnimationPlayer already blends; a second lag causes skating.
 		target.set_bone_pose_rotation(bone,local);globals[bone]=parent_rotation*local
+	if not _stride_axis.is_equal_approx(Vector2.DOWN):_direct_step(globals)
 	# SDK shoulder cap is a sibling helper, not another upper-arm joint.
 	# Native SDK clips give it half the upper arm's LOCAL rest-relative rotation.
 	for side in ["L","R"]:

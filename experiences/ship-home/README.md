@@ -21,7 +21,7 @@ From **Ore**, **Ready** or a metal cartridge in **Cargo**, choose **Aluminium re
 
 ### Island flowers and pigment cartridges
 
-Walk past the landing circle on Echo Orchard, Table Isle or Cinder Garden. Press **A / F** by the flower patch. Select a stem with left or right and pick the two open heads with visible pollen. Closed buds stay on the plant. Completing the pair saves a field sample to the current ship profile, including while offline. Each patch blooms again at midnight UTC.
+Walk past the landing circle on Echo Orchard, Table Isle or Cinder Garden. Press **Interact / F** by the flower patch. Select a stem with left or right and pick the two open heads with visible pollen. Closed buds stay on the plant. Completing the pair saves a field sample to the current ship profile, including while offline. Each patch blooms again at midnight UTC.
 
 | Island | Plant | Cartridge finish |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ The game trophy shelf registers a provider backed by the SDK trophy collection. 
 
 ### Shore fishing and the ship aquarium
 
-Land at Echo Orchard or Table Isle, leave by the lower lift and follow the fishing pier sign from the landing circle. Press **A / F** at the end of the pier to take out the SDK rod.
+Land at Echo Orchard or Table Isle, leave by the lower lift and follow the fishing pier sign from the landing circle. Press **Interact / F** at the end of the pier to take out the SDK rod.
 
 | Action | Handheld | Keyboard |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ In progress and Ready show the orders for the current machine across recipes. Ea
 
 When you walk within reach of a station, a small bubble shows its action and button. Inside the station the lower-right legend follows the selected item, available actions and last input device. The fabricator, for example, offers collection when the selected print is ready.
 
-Approach the fabricator and press **A / F** to open its catalogue. Up/down selects
+Approach the fabricator and press **Interact / F** to open its catalogue. Up/down selects
 a reusable set blueprint. Left/right selects a piece or **Full set**. The table shows the total cartridges
 needed for the selection. Confirming a set reserves all four recipes together. Each
 piece keeps its own timer, and the longest timer gives the full-set completion time.
@@ -113,7 +113,7 @@ on the [Warframe Foundry](https://support.warframe.com/hc/en-us/articles/3838582
 The garment plates are rendered from the ship's THREAD models.
 [Fabricator screenshots](../../docs/evidence/2026-11-20-ship-fabricator/README.md).
 
-At the circular fitting platform press **A / F**. Browse your current look, saved
+At the circular fitting platform press **Interact / F**. Browse your current look, saved
 outfits and the pieces you own from the Traveller, Mage and Merchant collections with the D-pad or **LB / RB**. The booth and profile wardrobe share garment ownership and finishes. Face, hair and body customization stay in the profile editor.
 Turn the character with the right stick. Browsing previews an outfit behind the
 pleated screens. **A** on a saved look equips it through the profile wardrobe.
@@ -131,13 +131,13 @@ Previewing, cancelling and restoring the original finish are free. **B**
 returns to the outfit you were browsing. The inventory and marketplace retain
 each item's own finish. [Fitting station screenshots](../../docs/evidence/2026-11-20-ship-workshop/README.md#примерочная).
 
-Stand on the illuminated floor lift and press **A / F** to descend through
+Stand on the illuminated floor lift and press **Interact / F** to descend through
 the shaft. The smaller circular service room has walking space around the lift.
-The same control takes the character back up. After landing, cross the service room to the amber platform marked **DOCK LIFT**. Press **A / F** to descend to Lantern Station or Echo Orchard. Walk back to that platform and press **A / F** on **Board ship** to return to the service deck. [Studio views](../../docs/evidence/2026-11-20-ship-studio/README.md).
+The same control takes the character back up. After landing, cross the service room to the amber platform marked **DOCK LIFT**. Press **Interact / F** to descend to Lantern Station or Echo Orchard. Walk back to that platform and press **Interact / F** on **Board ship** to return to the service deck. [Studio views](../../docs/evidence/2026-11-20-ship-studio/README.md).
 
 ### Flying the Egregore
 
-Walk up behind the seat and press **A / F** to board. Press it again to launch. The pilot sits forward and above the chair rails, with both feet on the pedals. The left hand follows the throttle and the right follows the stick. Use the mouse to look around from the seat. On Odin the face labels below are A east, B south, X north and Y west.
+Walk up behind the seat and press **Interact / F** to board. Once seated, use the launch prompt on the glass. The pilot sits forward and above the chair rails, with both feet on the pedals. The left hand follows the throttle and the right follows the stick. Use the mouse to look around from the seat. On Odin the face labels below are A east, B south, X north and Y west.
 
 | In flight | Gamepad | Keyboard |
 | --- | --- | --- |
@@ -163,7 +163,7 @@ Lantern Reach, Prism Shoal and Cinder Drift are concentrations of pseudo-matter 
 
 Within a cluster, islands are separated by kilometres of cruise. Echo Orchard to Table Isle is about 27 km, just under three minutes at full cruise before braking. Range and full-cruise ETA appear on the chart and the forward navigation readout. All ten islands have open pads. Visit Reedwater Delta for tideflowers, Meridian Rift for bauxite and Kiln Caldera for magnetite. Crown Isle, Twin Spurs, Glass Atoll and Ember Isle can also be visited on foot.
 
-Each region has two enclosed stations. At Wayfarer House, cross the airlock and the telescope hall to the plotting table. At Cinder Exchange, pass the freight racks to reach the assay bench. Press **A / F** at the desk to track Glass Atoll or Kiln Caldera in the cockpit. Both local runs take about 42 seconds at full cruise before braking.
+Each region has two enclosed stations. At Wayfarer House, cross the airlock and the telescope hall to the plotting table. At Cinder Exchange, pass the freight racks to reach the assay bench. Press **Interact / F** at the desk to track Glass Atoll or Kiln Caldera in the cockpit. Both local runs take about 42 seconds at full cruise before braking.
 
 Select a station, close to 850 m and press A for clearance. With the pad selected, approach within 80 m horizontally and from 2 m below to 120 m above the pad. Press A again to line up and descend. Islands use the same approach envelope and require no clearance. Press A during descent to cancel at your current position. For a manual final approach turn off **Landing assist** in Systems, stow weapons, exit cruise, align over the pad within 8 m, level off and slow to 2.5 m/s or less before pressing A. Hold B to leave the seat, including during docking. In open flight the unattended helm brakes to a hover. The ship console supplies fuel and repairs at all six stations. The latest safe berth, fuel, power allocation and enabled components belong to the active profile. A mid-flight exit restores the departure checkpoint.
 
@@ -173,7 +173,7 @@ Six pips are shared between SYS, ENG and WEP. On the right display, select a row
 
 ### Regional traffic
 
-Look for the delegate in Lantern Station, the scout in Wayfarer House or the freight factor in Cinder Exchange. Use **A / F** beside them to mark a local ship. Return to the helm, take off and close to 850 m. Open **Contacts** with **D-pad left**, select the vessel and hail it. **Track** copies its transmitted destination to your own navigation display. Freighters, pathfinders and envoys report the destination of their current leg, including the return journey.
+Look for the delegate in Lantern Station, the scout in Wayfarer House or the freight factor in Cinder Exchange. Use **Interact / F** beside them to mark a local ship. Return to the helm, take off and close to 850 m. Open **Contacts** with **D-pad left**, select the vessel and hail it. **Track** copies its transmitted destination to your own navigation display. Freighters, pathfinders and envoys report the destination of their current leg, including the return journey.
 
 Ash Jackal patrols the freight lane outside Cinder Exchange. In normal flight the pirate warns an approaching ship before engaging. The Prism Warden remains a separate patrol. A winged scope mark indicates field fauna. Near Prism Anchorage and Lantern Biostation, select the local ray and choose **Listen to call**. The calf answers at a higher pitch. The dock residents use the [Quaternius character set](licenses/Quaternius-Characters-CC0.txt) shared with Bazaar.
 
@@ -235,7 +235,7 @@ Native Home/minimize/return acceptance with the handheld compositor is still pen
 | Choose ship station on foot | Select | M / Stations button |
 | Walk / look | Left / right stick | WASD / mouse |
 | Run | L3 | Shift |
-| Decorate | X | Tab |
+| Decorate | Hold D-pad down, select Decorate and release | Tab |
 | Place | A | Enter / left click |
 | Choose furniture | LB / RB | `[` / `]` |
 | Rotate on the surface | D-pad left / right | Q / E |
@@ -243,7 +243,7 @@ Native Home/minimize/return acceptance with the handheld compositor is still pen
 | Change a frame or poster image | D-pad up | Up arrow |
 | Move a nearby piece | Y | Y |
 | Cancel / menu | B / Start | Esc / P |
-| Interact / sit | A (right) | F |
+| Interact on foot / sit / get up | Left face button (X on Xbox) | F |
 | Leave the pilot seat | B (bottom) | Esc |
 | Undo / remove while decorating | Select / R3 | Z / Delete |
 
@@ -294,6 +294,10 @@ KDialog or Zenity is available.
 
 Idle, walking and running use the shared [Godot SDK locomotion](../../sdk/LOCOMOTION.md)
 module and its attributed CC0 animation pack.
+Ship Home enables compact strides on deck, in port and outdoors. Partial stick
+travel has a gentle midrange boost after calibration. With the scanner equipped,
+the torso follows the view and the legs follow actual movement. Use the same
+interact button to sit and get up. The seat compensates for cushion depth.
 Cadence follows actual travel after collisions. The ship owns its compact-deck
 controller, pilot camera and seated inverse kinematics; it no longer poses a private walk.
 The animator is replaced along with the avatar and stops while seated. Fixed room meshes are batched by shared material; movable furniture stays separate.
@@ -306,6 +310,7 @@ existing [separate licensing](../../assets/avatar/README.md).
 ## Verification
 
 ```sh
+SHIP_TEST_DESCRIPTOR=/path/to/test-avatar.json /path/to/godot --headless --fixed-fps 60 --path experiences/ship-home --script res://tests/stride.gd
 /path/to/godot --headless --path experiences/ship-home --script res://tests/checks.gd
 SHIP_CAPTURE_DIR=/tmp/ship-tour /path/to/godot --path experiences/ship-home --script res://tests/tour.gd
 ```

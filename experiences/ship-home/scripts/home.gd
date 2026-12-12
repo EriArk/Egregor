@@ -910,7 +910,8 @@ func _unhandled_input(event:InputEvent) -> void:
   return
  if quick.visible:return
  if is_instance_valid(leisure):
-  if event.is_action_pressed("interact"):_end_leisure()
+  if event.is_action_pressed("interact") or event.is_action_pressed("field_interact"):
+   _end_leisure();get_viewport().set_input_as_handled()
   return
  if event.is_action_pressed("decorate"):_edit(not editing)
  elif editing and event.is_action_pressed("undo_place"):_undo()
@@ -944,7 +945,8 @@ func _process(delta:float) -> void:
   prompts.clear_world();prompts.actions([["field_use","Drive"],["field_aim","Reverse"],["field_interact",rover.prompt()]])
   status.text=rover.destination();status.show();dot.hide();return
  if is_instance_valid(leisure):
-  prompts.show_world("stand","Get up",walker.camera,walker.visual.global_position+Vector3.UP,walker.position+Vector3.UP)
+  var tip:=leisure.global_position+Vector3.UP*(.65 if walker.resting_in_bed else 1.06)
+  prompts.show_world("stand","Get up",walker.camera,tip,walker.position+Vector3.UP,"field_interact" if prompts.gamepad or outside else "interact")
   prompts.actions([]);status.hide();dot.hide();return
  if survey.visible:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return

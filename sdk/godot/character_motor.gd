@@ -29,6 +29,8 @@ var _heading := Vector3.ZERO
 var body: CharacterBody3D
 var collider: CollisionShape3D
 var crouched := false
+## Horizontal motion relative to the supporting platform, after collision resolution.
+var ground_velocity := Vector3.ZERO
 var actual_speed := 0.0
 var gait := "idle"
 var coyote := 0.0
@@ -64,6 +66,7 @@ func reset() -> void:
 	started_mobility = &""
 	_mobility = &""
 	_remaining = 0.0
+	ground_velocity=Vector3.ZERO;landed=false
 	body.velocity=Vector3.ZERO;actual_speed=0.0;gait="idle";coyote=0.0;jump_buffer=0.0
 
 func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch := false, jump_pressed := false, enabled := true, wants_walk := false, mobility: StringName = &"") -> void:
@@ -152,5 +155,6 @@ func _step_mobility(delta: float, direction: Vector3, was_on_floor: bool) -> voi
 func _move_and_measure(was_on_floor: bool) -> void:
 	body.move_and_slide()
 	var real := body.get_real_velocity() - body.get_platform_velocity()
-	actual_speed = Vector2(real.x, real.z).length()
+	ground_velocity = Vector3(real.x, 0.0, real.z)
+	actual_speed = ground_velocity.length()
 	landed = not was_on_floor and body.is_on_floor()

@@ -792,7 +792,7 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
  match id:
   "picture-frame","poster":size=wall_picture(root,id=="picture-frame",picture)
   "armchair":
-   if solid:rest_anchor(root,"armchair",Vector3(0,0.40,0),Vector3(0,0,-1.05))
+   if solid:rest_anchor(root,"armchair",Vector3(0,0.40,0),Vector3(0,0,-1.05)).set_meta("seat_edge",0.44)
    cylinder(root,Vector3(0,0.06,0),0.34,0.12,TRIM)
    cylinder(root,Vector3(0,0.19,0),0.12,0.26,BRASS)
    cylinder(root,Vector3(0,0.34,0),0.44,0.12,Color("bd906b"))

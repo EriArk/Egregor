@@ -52,15 +52,27 @@ func run() -> void:
    "galley":check(ship.galley.visible and ship._station()==id,"Open kitchen");ship.galley.close()
    "decorate":check(ship.editing,"Enter decoration");ship._edit(false)
   await physics_frame
+ var places:=0
  for place:Node3D in get_nodes_in_group("ship_rest"):
+  # The ferry has its own saloon in the same scene tree.
+  if not ship.cabin.is_ancestor_of(place):continue
+  places+=1
   ship.walker.position=place.to_global(place.get_meta("approach"))+Vector3.UP*0.08
   check(ship._station()=="rest","Reach "+str(place.get_meta("rest")))
   var approach:Vector3=ship.walker.position
-  pad(JOY_BUTTON_B);check(ship.leisure==place and not ship.walker.seated,"Rest on "+str(place.get_meta("rest")))
+  pad(JOY_BUTTON_X);check(ship.leisure==place and not ship.walker.seated,"Rest on "+str(place.get_meta("rest")))
+  if ship.walker.motion and place.has_meta("seat_edge"):
+   var rig:Skeleton3D=ship.walker.skeleton
+   var forward:Vector3=ship.walker.visual.global_basis.z.normalized()
+   for side in ["L","R"]:
+    var knee:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("shin."+side)).origin)
+    check((knee-place.global_position).dot(forward)>=place.get_meta("seat_edge"),"Knee clears the cushion")
   pad(JOY_BUTTON_BACK);check(not ship.quick.visible,"No travel from leisure pose")
-  pad(JOY_BUTTON_A);check(ship.leisure==null and ship.walker.position==approach,"Stand at original approach")
+  pad(JOY_BUTTON_X);check(ship.leisure==null and ship.walker.position==approach,"Stand at original approach")
+ check(places==4,"Bed, armchair and two aisle seats")
  var pilot=ship.walker
- pilot.position=Vector3(0,0.08,-2.4);pad(JOY_BUTTON_B)
+ pilot.position=Vector3(0,0.08,-2.4);pad(JOY_BUTTON_X)
+ check(pilot.seated,"Board at the helm with the on-foot action")
  var a=ship.flight.avionics
  ship.flight.mode=ship.flight.Mode.FLYING
  ship.flight.location=a.ORIGINS[a.sector]+Vector3(0,300,2500);ship.flight.local_air=0
