@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "pack": "trainer-avatar-1",
-  "revision": 16,
+  "revision": 17,
   "template": "template.glb",
   "bodyImage": 1,
   "almondPatches": [
@@ -70,16 +70,16 @@
     "almond-normal.bin": "6e77f7fa693fafbc1b6161ed4b7f8beb1d6ab8285e81fabd5ae69fd39d2cf577",
     "iris.png": "39046a7be4fca889957e4916bdc561f6c68794e188e980844183e184c9451557",
     "mask-iris.png": "446f045d0980ebe6a99e05753b19867d9638e59b12156fff1c6e4013aee0abd4",
-    "wear-polo-short-sleeve.glb": "eb1b3fedc0850386ef0f2dbb70bedc9842262f93a45e683589d8a95d0f817952",
-    "wear-polo-sleeveless.glb": "26e189e82d41f1ce0620588d29f3dc04077476b803c29da0f38e44ec40e2fa95",
-    "wear-golf-shorts.glb": "3668ce7e225ae90597d480753cdf5f15c0e1ce6e7976228dfbeb7bfa0f98e485",
-    "wear-pleated-skirt.glb": "33a74a3b97cdaa5113df0866b0dca291aff757de056c58f19cfc77e4fb8ca581",
-    "wear-ankle-socks.glb": "acbcafbef2f72503aaf46e2c657941b27f0dd9719ec9d51c99d07c304ec236a3",
-    "wear-crew-socks.glb": "f1d3b017fbfd08119a95c2a28b5b1645179f75c92364ed3874b34ead02cf9707",
-    "wear-golf-shoes-classic.glb": "aacdcda1505f969e5d34aa3658d23d3af0ebbb617df63ddc183001ae60806824",
-    "wear-golf-shoes-sport.glb": "3716f387d9a601ce167570a0dd10883186bbc57ac5807ab900160a9fcecf3e7f",
-    "wear-golf-cap.glb": "9e592b49dc6ccffe3bac1f63fe0f98dba00bce9f1ea5e5ba912c18075e27af71",
-    "wear-golf-visor.glb": "814f5d8e2fbd8f276673dd55bb2ba80422fc566d8bbcddd7881f1fa583afc110",
+    "wear-polo-short-sleeve.glb": "02db3ad562fa333a9627a621a3928cc2f81590f095ac65c924e9422ae1b0c3a1",
+    "wear-polo-sleeveless.glb": "6474ded109b41c56cf2c5d995f1e35c78f4be384e2f74451f0bb1ec19809ba0f",
+    "wear-golf-shorts.glb": "b1c10bd94f1df5e98535048f294dbeed4a20ceb7771360ef8ca5bf2d77a36b85",
+    "wear-pleated-skirt.glb": "b6b8f6ec73e797fadb30032e21e07d2c02b8a3b2ba6af6ad854637edbb1d5c7e",
+    "wear-ankle-socks.glb": "c946e0abcd9ed193b4b9747a5c819ba8143fa4da12c538d8b7e6184e7e29be53",
+    "wear-crew-socks.glb": "1dc4cd2173e220f4361fd845bd40591ec7133eeb72b4d06356ce8c7f21e1f6f4",
+    "wear-golf-shoes-classic.glb": "3e03ef7dd0b68d3724a6a35aaa12fb85498ded03ef26323577f7c6056d0ffe74",
+    "wear-golf-shoes-sport.glb": "75ec719a20a223bbc0cb71c19fd4e4df1c7fe15006135d3d1d99fa09d73bf655",
+    "wear-golf-cap.glb": "6da7b0337eee6632735c9683ee36f823b85d76ff0f71070221d306afed804fc7",
+    "wear-golf-visor.glb": "e34f77338039d5f5a704f307935228098d4be33d91cc44f69641f9f030bb37e5",
     "fit-golf-cap-swept-0-position.bin": "f81937330e254edbf894546c7a5f876bd2e2558c33dcebe9fab2897c50b2098e",
     "fit-golf-cap-swept-0-normal.bin": "6d21b5e8a543bef326cf13af6f860ed7728a53754c53435f151d7260248df60a",
     "fit-golf-cap-ponytail-0-position.bin": "a4ac00dbc7349f44ea59006d6052f1dbd139c17ec802d656be0fca386c02ca47",
@@ -100,18 +100,18 @@
     "fit-golf-visor-bob-0-normal.bin": "0c37c169407b697a6a7aea71652c71de8302dd1943d70c5a2a940ad0453cabe9",
     "fit-golf-visor-bob-1-position.bin": "3281006068055cd74b2ce43d687888bf18bf5b0cad5449caf7a730bbce76e0da",
     "fit-golf-visor-bob-1-normal.bin": "784c3c5b80ea6f8a958aae5af84e64d64ec43b179bcb90580783f641235f1424",
-    "wear-sundress.glb": "41244d988e0c1ed1dbfafa70ef7bb2abc7936ce944a4b6ede3298fe43455db7a",
-    "wear-everyday-tee.glb": "0986af92fd41e030d64827e3e9f706f380f9f1c85fd5bffc2ac785b09d6e2424",
-    "wear-denim-breeches.glb": "2237f45e9926ba14e7570399159c11453177ed6bbc93e315d3becfd33ed179bd",
-    "wear-canvas-shoes.glb": "2c0307cc5e37103b3b4864b0b99490308fc5f2014ce757a7a105271644e9f0d5",
-    "wear-racing-suit.glb": "216ceed57976dae37bd62110c95298cb6fba63954bf38f204cac122546a76523",
-    "wear-racing-helmet.glb": "5429bf1356bb17d2d172a181752b69c4f8bda3296aef90505ad064298ee98e80",
-    "wear-racing-boots.glb": "d263fceca1025983c6d9897e43cd4d19d3c70d681f4b645c6b23f76dfc99e188",
-    "wear-racing-gloves.glb": "f9901cb7672d1fd5833e800dc8a4dcb7d49cc63ab6d0722203d357713e8ff7b2",
-    "wear-rose-racing-suit.glb": "bc620baec8d6b798efd5e0579baf381c8234df2601fb9b8c670cf7562605aa26",
-    "wear-rose-racing-helmet.glb": "202e037bca73b78e312a1b00f8f61d663afc20530af4899c8ce85d1c21108c46",
-    "wear-rose-racing-boots.glb": "446a09989c70446f8634d1e41869c1d844be53752367305ec1d1851f5f38f557",
-    "wear-rose-racing-gloves.glb": "a4a1b522e2fd35685ee753699fdbb2ea9eeddca197e59edb50af9e3045215c16",
+    "wear-sundress.glb": "5259f52dfdf2ee63c5adb6121d2ca9cc2b77f2f2c5bf62760c3f580d550f06cb",
+    "wear-everyday-tee.glb": "f9307742ce342e0aa1aa41f9d0b9be1efffc937f6cf8b1539e86337860254093",
+    "wear-denim-breeches.glb": "666eb3fae46261881b0fd342bd3208f728843098f11f94d5936fcebb7f175e0c",
+    "wear-canvas-shoes.glb": "adac5875e0c487cdd3bbecc5d0188d3095ef8e425c887c75d9ee5fcbc76cd99f",
+    "wear-racing-suit.glb": "2ec48f0bf68103e7ad4dfd3b965c4b9011f47da2943a3f5fddb40e0f22eca954",
+    "wear-racing-helmet.glb": "31e11a7d573fd0710edff838acbd87f51a2a225640a6604eb440a6c694c57d65",
+    "wear-racing-boots.glb": "92b985fb6ca52f1f591709d5e1d7d8e99a00ad4e04b8436dca0d6b0890b958ca",
+    "wear-racing-gloves.glb": "160941761382352a2610b06bd79f19c030185293d8d1940be2550fb8891c734a",
+    "wear-rose-racing-suit.glb": "1fa95055c3e6c11cb0f22e14724cf9d138ef25aec6d33c42c0c8a11294911d7c",
+    "wear-rose-racing-helmet.glb": "eb0204381e896587e1c7e30ac8f53be7772fa3857372a9004b1f65c611ba2171",
+    "wear-rose-racing-boots.glb": "873b22842898ae46871a3c5f3f8c3dcc2d8cf903dc2ec86c76d9b60b1e65eaf7",
+    "wear-rose-racing-gloves.glb": "81ce00e0575d924c6c8dc9293607529f108ca1c0fcfeb6369bf2691235e560f6",
     "fit-racing-helmet-swept-0-position.bin": "cf7171f05135b39220e2171a028302a9e0aaf4ddb268e4e9d7408a363edb93c8",
     "fit-racing-helmet-swept-0-normal.bin": "5719e7f34357c61d9a9a9b7b904ffdb5f2e4477efcfb5cda09f6dc979450f1c2",
     "fit-racing-helmet-ponytail-0-position.bin": "6216783658d261abae008ead79257225eac902e9a6b6965369634e9464cca2cb",
@@ -122,19 +122,19 @@
     "fit-racing-helmet-bob-0-normal.bin": "ad4696a7de4315877bb24d0b078b7d7bf5f4049d16ed9b041e7277cd97aeaecd",
     "fit-racing-helmet-bob-1-position.bin": "c8bd04a94c00327ac869e2d4a3d46a1a05aaaaba4233a7c14c80ab41305cdafb",
     "fit-racing-helmet-bob-1-normal.bin": "770e189d41ceb46f2933e5e81305a39c48ac1a7b8980f66b02a2b5050d1108cf",
-    "wear-denim-breeches-womens.glb": "f955a110a750eaae078ed24c7e53db3e0084543ada26f66293ef6d4d78168172",
-    "wear-traveller.top.glb": "ec378984df39f69e922cf5d611a9dbd4a970ee4c9597bef39db5ed88c3939c99",
-    "wear-traveller.bottom.glb": "34dccae063446611dfdd93db378be489ceadcb5522c2bdbf70a5b6ff085596fb",
-    "wear-traveller.boots.glb": "dfe0d687e26c30fbcdad33df661e57873101a6c6e738ece222cb2565b02584ca",
-    "wear-traveller.hat.glb": "1d43e9e64107bf6cb51a011ab9450748d46a1964be9389b6931027220b4efa1d",
-    "wear-mage.top.glb": "903d92f002b0b091915903236af7ffb0e836afa9a670a5acb3a32891cfd6d199",
-    "wear-mage.bottom.glb": "7080ef8c4f2c33561ef0f4da0d12831ba75f94bef9a748301d8794e41833f978",
-    "wear-mage.boots.glb": "a1d70e548659bafdf119b7ae65ae200b40b82980cf943e66d0d3471fc9bbf5d7",
-    "wear-mage.hat.glb": "ff707565eced826238d668d197296a8ed940a5b3d1039d50220c9beb20a4de12",
-    "wear-merchant.top.glb": "e514e023c9aa224b9f095cdcf669a2e7688165a89d655969ad6541c0021e6661",
-    "wear-merchant.bottom.glb": "fedc599916341612f6d92909e8167f9856d892375cb1efa3c363c4c3f7a7e9f3",
-    "wear-merchant.boots.glb": "5e3b1124e251bf32ba355af6770421d893b60216e0b319ecad67b563b1b9d7c4",
-    "wear-merchant.hat.glb": "74bd36ed888f3a937dabb3922c19d895b67a4ffb827d261ab95c506f2a71e7e4"
+    "wear-denim-breeches-womens.glb": "4704bee70431ab081b77071c58d61015fbe7708540991027a935a70c4fe6400f",
+    "wear-traveller.top.glb": "99304491873f095e66f31c7a245d14171cfebccd06728a7559927d2a192f438b",
+    "wear-traveller.bottom.glb": "04b3c1535647a5f6d55d9d55d9794917802e89d8d7d7aec37d876e7d7133f57d",
+    "wear-traveller.boots.glb": "fd1c2536c7165d170eebda9c0eb6fff592b131df8dde688de0f02f2c6d84079e",
+    "wear-traveller.hat.glb": "490e80bd252e54866e748a8019d95f6867ce036b71902ef3b9baf77d5d79e0f6",
+    "wear-mage.top.glb": "c6cd848c9199ec1f84015670fc76ad255127e848d8d6a41b3482b17c0a72ae71",
+    "wear-mage.bottom.glb": "f7ca37ab4caa5580171d6e0e3bd39ca39bf30e98572740aaae4234df1bc92be6",
+    "wear-mage.boots.glb": "26224feaecc7bbae7ab528c54723f984ba18a6a5b179afee71ffa3d06eadbaaa",
+    "wear-mage.hat.glb": "07de1e85ee51669cc7642e26adcde70d5e3327decebc46227bfbf8e5980d4c65",
+    "wear-merchant.top.glb": "141264105a1f012fb422457d0547e1ab9c16a79f6dd0c885e39891b4abd57eae",
+    "wear-merchant.bottom.glb": "4960000fc6c66dd79d71e9ed89c29e8e4de23f7394f3109ae3db23382ead241c",
+    "wear-merchant.boots.glb": "0970cb9b07165cce06e1de7ab37869457a6f5d2228c3430dc56788bde67711ae",
+    "wear-merchant.hat.glb": "1b4462f1c734f7fa7846a736eaf106dad830f11408c2e4a7e69249ab88b12e73"
   },
   "clothing": {
     "deformation": "torso-skin",
@@ -536,7 +536,7 @@
     "polo-short-sleeve": {
       "slot": "top",
       "file": "wear-polo-short-sleeve.glb",
-      "sha256": "eb1b3fedc0850386ef0f2dbb70bedc9842262f93a45e683589d8a95d0f817952",
+      "sha256": "02db3ad562fa333a9627a621a3928cc2f81590f095ac65c924e9422ae1b0c3a1",
       "tintMaterial": "ivory",
       "tintRole": "shirtColor",
       "defaultColor": "#f4f0df"
@@ -544,7 +544,7 @@
     "polo-sleeveless": {
       "slot": "top",
       "file": "wear-polo-sleeveless.glb",
-      "sha256": "26e189e82d41f1ce0620588d29f3dc04077476b803c29da0f38e44ec40e2fa95",
+      "sha256": "6474ded109b41c56cf2c5d995f1e35c78f4be384e2f74451f0bb1ec19809ba0f",
       "tintMaterial": "forest",
       "tintRole": "shirtColor",
       "defaultColor": "#234f43"
@@ -552,7 +552,7 @@
     "golf-shorts": {
       "slot": "bottom",
       "file": "wear-golf-shorts.glb",
-      "sha256": "3668ce7e225ae90597d480753cdf5f15c0e1ce6e7976228dfbeb7bfa0f98e485",
+      "sha256": "b1c10bd94f1df5e98535048f294dbeed4a20ceb7771360ef8ca5bf2d77a36b85",
       "tintMaterial": "forest",
       "tintRole": "shortsColor",
       "defaultColor": "#234f43"
@@ -560,7 +560,7 @@
     "pleated-skirt": {
       "slot": "bottom",
       "file": "wear-pleated-skirt.glb",
-      "sha256": "33a74a3b97cdaa5113df0866b0dca291aff757de056c58f19cfc77e4fb8ca581",
+      "sha256": "b6b8f6ec73e797fadb30032e21e07d2c02b8a3b2ba6af6ad854637edbb1d5c7e",
       "tintMaterial": "ivory",
       "tintRole": "shortsColor",
       "defaultColor": "#f4f0df"
@@ -568,37 +568,37 @@
     "ankle-socks": {
       "slot": "socks",
       "file": "wear-ankle-socks.glb",
-      "sha256": "acbcafbef2f72503aaf46e2c657941b27f0dd9719ec9d51c99d07c304ec236a3"
+      "sha256": "c946e0abcd9ed193b4b9747a5c819ba8143fa4da12c538d8b7e6184e7e29be53"
     },
     "crew-socks": {
       "slot": "socks",
       "file": "wear-crew-socks.glb",
-      "sha256": "f1d3b017fbfd08119a95c2a28b5b1645179f75c92364ed3874b34ead02cf9707"
+      "sha256": "1dc4cd2173e220f4361fd845bd40591ec7133eeb72b4d06356ce8c7f21e1f6f4"
     },
     "golf-shoes-classic": {
       "slot": "shoes",
       "file": "wear-golf-shoes-classic.glb",
-      "sha256": "aacdcda1505f969e5d34aa3658d23d3af0ebbb617df63ddc183001ae60806824"
+      "sha256": "3e03ef7dd0b68d3724a6a35aaa12fb85498ded03ef26323577f7c6056d0ffe74"
     },
     "golf-shoes-sport": {
       "slot": "shoes",
       "file": "wear-golf-shoes-sport.glb",
-      "sha256": "3716f387d9a601ce167570a0dd10883186bbc57ac5807ab900160a9fcecf3e7f"
+      "sha256": "75ec719a20a223bbc0cb71c19fd4e4df1c7fe15006135d3d1d99fa09d73bf655"
     },
     "golf-cap": {
       "slot": "headwear",
       "file": "wear-golf-cap.glb",
-      "sha256": "9e592b49dc6ccffe3bac1f63fe0f98dba00bce9f1ea5e5ba912c18075e27af71"
+      "sha256": "6da7b0337eee6632735c9683ee36f823b85d76ff0f71070221d306afed804fc7"
     },
     "golf-visor": {
       "slot": "headwear",
       "file": "wear-golf-visor.glb",
-      "sha256": "814f5d8e2fbd8f276673dd55bb2ba80422fc566d8bbcddd7881f1fa583afc110"
+      "sha256": "e34f77338039d5f5a704f307935228098d4be33d91cc44f69641f9f030bb37e5"
     },
     "sundress": {
       "slot": "top",
       "file": "wear-sundress.glb",
-      "sha256": "41244d988e0c1ed1dbfafa70ef7bb2abc7936ce944a4b6ede3298fe43455db7a",
+      "sha256": "5259f52dfdf2ee63c5adb6121d2ca9cc2b77f2f2c5bf62760c3f580d550f06cb",
       "tintMaterial": "dress",
       "tintRole": "shirtColor",
       "defaultColor": "#eab2a1",
@@ -609,7 +609,7 @@
     "everyday-tee": {
       "slot": "top",
       "file": "wear-everyday-tee.glb",
-      "sha256": "0986af92fd41e030d64827e3e9f706f380f9f1c85fd5bffc2ac785b09d6e2424",
+      "sha256": "f9307742ce342e0aa1aa41f9d0b9be1efffc937f6cf8b1539e86337860254093",
       "tintMaterial": "ivory",
       "tintRole": "shirtColor",
       "defaultColor": "#f4f0df"
@@ -617,7 +617,7 @@
     "denim-breeches": {
       "slot": "bottom",
       "file": "wear-denim-breeches.glb",
-      "sha256": "2237f45e9926ba14e7570399159c11453177ed6bbc93e315d3becfd33ed179bd",
+      "sha256": "666eb3fae46261881b0fd342bd3208f728843098f11f94d5936fcebb7f175e0c",
       "tintMaterial": "denim",
       "tintRole": "shortsColor",
       "defaultColor": "#527899"
@@ -625,7 +625,7 @@
     "canvas-shoes": {
       "slot": "shoes",
       "file": "wear-canvas-shoes.glb",
-      "sha256": "2c0307cc5e37103b3b4864b0b99490308fc5f2014ce757a7a105271644e9f0d5",
+      "sha256": "adac5875e0c487cdd3bbecc5d0188d3095ef8e425c887c75d9ee5fcbc76cd99f",
       "tintMaterial": "ivory",
       "tintRole": "shoesColor",
       "defaultColor": "#f4f0df"
@@ -633,7 +633,7 @@
     "racing-suit": {
       "slot": "top",
       "file": "wear-racing-suit.glb",
-      "sha256": "216ceed57976dae37bd62110c95298cb6fba63954bf38f204cac122546a76523",
+      "sha256": "2ec48f0bf68103e7ad4dfd3b965c4b9011f47da2943a3f5fddb40e0f22eca954",
       "tintMaterial": "race",
       "tintRole": "shirtColor",
       "defaultColor": "#3d6d7e",
@@ -647,7 +647,7 @@
     "racing-helmet": {
       "slot": "headwear",
       "file": "wear-racing-helmet.glb",
-      "sha256": "5429bf1356bb17d2d172a181752b69c4f8bda3296aef90505ad064298ee98e80",
+      "sha256": "31e11a7d573fd0710edff838acbd87f51a2a225640a6604eb440a6c694c57d65",
       "tintMaterial": "race",
       "tintRole": "headwearColor",
       "defaultColor": "#3d6d7e"
@@ -655,7 +655,7 @@
     "racing-boots": {
       "slot": "shoes",
       "file": "wear-racing-boots.glb",
-      "sha256": "d263fceca1025983c6d9897e43cd4d19d3c70d681f4b645c6b23f76dfc99e188",
+      "sha256": "92b985fb6ca52f1f591709d5e1d7d8e99a00ad4e04b8436dca0d6b0890b958ca",
       "tintMaterial": "race",
       "tintRole": "shoesColor",
       "defaultColor": "#3d6d7e"
@@ -663,13 +663,13 @@
     "racing-gloves": {
       "slot": "gloves",
       "file": "wear-racing-gloves.glb",
-      "sha256": "f9901cb7672d1fd5833e800dc8a4dcb7d49cc63ab6d0722203d357713e8ff7b2",
+      "sha256": "160941761382352a2610b06bd79f19c030185293d8d1940be2550fb8891c734a",
       "defaultColor": "#293c4c"
     },
     "rose-racing-suit": {
       "slot": "top",
       "file": "wear-rose-racing-suit.glb",
-      "sha256": "bc620baec8d6b798efd5e0579baf381c8234df2601fb9b8c670cf7562605aa26",
+      "sha256": "1fa95055c3e6c11cb0f22e14724cf9d138ef25aec6d33c42c0c8a11294911d7c",
       "tintMaterial": "rose",
       "tintRole": "shirtColor",
       "defaultColor": "#d891ab",
@@ -683,7 +683,7 @@
     "rose-racing-helmet": {
       "slot": "headwear",
       "file": "wear-rose-racing-helmet.glb",
-      "sha256": "202e037bca73b78e312a1b00f8f61d663afc20530af4899c8ce85d1c21108c46",
+      "sha256": "eb0204381e896587e1c7e30ac8f53be7772fa3857372a9004b1f65c611ba2171",
       "tintMaterial": "ivory",
       "tintRole": "headwearColor",
       "defaultColor": "#f4f0df"
@@ -691,7 +691,7 @@
     "rose-racing-boots": {
       "slot": "shoes",
       "file": "wear-rose-racing-boots.glb",
-      "sha256": "446a09989c70446f8634d1e41869c1d844be53752367305ec1d1851f5f38f557",
+      "sha256": "873b22842898ae46871a3c5f3f8c3dcc2d8cf903dc2ec86c76d9b60b1e65eaf7",
       "tintMaterial": "rose",
       "tintRole": "shoesColor",
       "defaultColor": "#d891ab"
@@ -699,13 +699,13 @@
     "rose-racing-gloves": {
       "slot": "gloves",
       "file": "wear-rose-racing-gloves.glb",
-      "sha256": "a4a1b522e2fd35685ee753699fdbb2ea9eeddca197e59edb50af9e3045215c16",
+      "sha256": "81ce00e0575d924c6c8dc9293607529f108ca1c0fcfeb6369bf2691235e560f6",
       "defaultColor": "#70546f"
     },
     "denim-breeches-womens": {
       "slot": "bottom",
       "file": "wear-denim-breeches-womens.glb",
-      "sha256": "f955a110a750eaae078ed24c7e53db3e0084543ada26f66293ef6d4d78168172",
+      "sha256": "4704bee70431ab081b77071c58d61015fbe7708540991027a935a70c4fe6400f",
       "tintMaterial": "denim",
       "tintRole": "shortsColor",
       "defaultColor": "#527899"
@@ -713,73 +713,73 @@
     "traveller.top": {
       "slot": "top",
       "file": "wear-traveller.top.glb",
-      "sha256": "ec378984df39f69e922cf5d611a9dbd4a970ee4c9597bef39db5ed88c3939c99",
+      "sha256": "99304491873f095e66f31c7a245d14171cfebccd06728a7559927d2a192f438b",
       "workshop": true
     },
     "traveller.bottom": {
       "slot": "bottom",
       "file": "wear-traveller.bottom.glb",
-      "sha256": "34dccae063446611dfdd93db378be489ceadcb5522c2bdbf70a5b6ff085596fb",
+      "sha256": "04b3c1535647a5f6d55d9d55d9794917802e89d8d7d7aec37d876e7d7133f57d",
       "workshop": true
     },
     "traveller.boots": {
       "slot": "shoes",
       "file": "wear-traveller.boots.glb",
-      "sha256": "dfe0d687e26c30fbcdad33df661e57873101a6c6e738ece222cb2565b02584ca",
+      "sha256": "fd1c2536c7165d170eebda9c0eb6fff592b131df8dde688de0f02f2c6d84079e",
       "workshop": true
     },
     "traveller.hat": {
       "slot": "headwear",
       "file": "wear-traveller.hat.glb",
-      "sha256": "1d43e9e64107bf6cb51a011ab9450748d46a1964be9389b6931027220b4efa1d",
+      "sha256": "490e80bd252e54866e748a8019d95f6867ce036b71902ef3b9baf77d5d79e0f6",
       "workshop": true
     },
     "mage.top": {
       "slot": "top",
       "file": "wear-mage.top.glb",
-      "sha256": "903d92f002b0b091915903236af7ffb0e836afa9a670a5acb3a32891cfd6d199",
+      "sha256": "c6cd848c9199ec1f84015670fc76ad255127e848d8d6a41b3482b17c0a72ae71",
       "workshop": true
     },
     "mage.bottom": {
       "slot": "bottom",
       "file": "wear-mage.bottom.glb",
-      "sha256": "7080ef8c4f2c33561ef0f4da0d12831ba75f94bef9a748301d8794e41833f978",
+      "sha256": "f7ca37ab4caa5580171d6e0e3bd39ca39bf30e98572740aaae4234df1bc92be6",
       "workshop": true
     },
     "mage.boots": {
       "slot": "shoes",
       "file": "wear-mage.boots.glb",
-      "sha256": "a1d70e548659bafdf119b7ae65ae200b40b82980cf943e66d0d3471fc9bbf5d7",
+      "sha256": "26224feaecc7bbae7ab528c54723f984ba18a6a5b179afee71ffa3d06eadbaaa",
       "workshop": true
     },
     "mage.hat": {
       "slot": "headwear",
       "file": "wear-mage.hat.glb",
-      "sha256": "ff707565eced826238d668d197296a8ed940a5b3d1039d50220c9beb20a4de12",
+      "sha256": "07de1e85ee51669cc7642e26adcde70d5e3327decebc46227bfbf8e5980d4c65",
       "workshop": true
     },
     "merchant.top": {
       "slot": "top",
       "file": "wear-merchant.top.glb",
-      "sha256": "e514e023c9aa224b9f095cdcf669a2e7688165a89d655969ad6541c0021e6661",
+      "sha256": "141264105a1f012fb422457d0547e1ab9c16a79f6dd0c885e39891b4abd57eae",
       "workshop": true
     },
     "merchant.bottom": {
       "slot": "bottom",
       "file": "wear-merchant.bottom.glb",
-      "sha256": "fedc599916341612f6d92909e8167f9856d892375cb1efa3c363c4c3f7a7e9f3",
+      "sha256": "4960000fc6c66dd79d71e9ed89c29e8e4de23f7394f3109ae3db23382ead241c",
       "workshop": true
     },
     "merchant.boots": {
       "slot": "shoes",
       "file": "wear-merchant.boots.glb",
-      "sha256": "5e3b1124e251bf32ba355af6770421d893b60216e0b319ecad67b563b1b9d7c4",
+      "sha256": "0970cb9b07165cce06e1de7ab37869457a6f5d2228c3430dc56788bde67711ae",
       "workshop": true
     },
     "merchant.hat": {
       "slot": "headwear",
       "file": "wear-merchant.hat.glb",
-      "sha256": "74bd36ed888f3a937dabb3922c19d895b67a4ffb827d261ab95c506f2a71e7e4",
+      "sha256": "1b4462f1c734f7fa7846a736eaf106dad830f11408c2e4a7e69249ab88b12e73",
       "workshop": true
     }
   },

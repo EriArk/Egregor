@@ -1,8 +1,10 @@
 # Wardrobe catalogue renders
 
-The transparent PNGs show the shared avatar and its wardrobe. The revision-16
-wearable icons were rendered from the finished SDK meshes with Blender 4.3.2
-and `tools/avatar/render_wardrobe_icons.py -- --items ITEM ...`. They inherit the asset/licensing boundaries of their source models
+The transparent PNGs show the shared avatar and its wardrobe. The revision-17
+wearables come from the shipped meshes via `tools/avatar/render_clothing.gd`.
+The Workshop rows start with the full outfit, then top, bottom, boots and hat.
+[Rebuild instructions](../../../sdk/AVATAR.md#wardrobe-revision-17).
+They inherit the asset/licensing boundaries of their source models
 in `assets/avatar/README.md` and `LICENSING.md`.
 
 Clothes, footwear, headwear, hair and eye styles use separate framing and viewing

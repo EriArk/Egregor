@@ -136,6 +136,7 @@ def fit(asset, mesh_id, poses, skin_table, table, donors, body=False):
     mesh = asset.g["meshes"][mesh_id]
     names = mesh["extras"]["targetNames"]
     bones = [asset.g["nodes"][i]["name"] for i in asset.g["skins"][0]["joints"]]
+    cuff = None
     for (xyz, joints, weights), indices, targets in streams(asset, mesh):
         key = hashlib.sha256(xyz.tobytes() + joints.tobytes() + weights.tobytes()).digest()
         if key not in skin_table:
@@ -201,6 +202,32 @@ def fit(asset, mesh_id, poses, skin_table, table, donors, body=False):
                 gusset *= eligible
                 delta[:, 1] -= 0.006 * gusset
                 delta[:, 2] += 0.006 * gusset * np.clip(z / 0.018, -1, 1)
+                # A relaxed diagonal sleeve becomes a pair of sharp points under
+                # high abduction. Square the open ring to the posed upper arm.
+                # Reuse this field on piping and the folded return so the layers
+                # cannot choose different sleeve lengths.
+                if cuff is None:
+                    edge = np.vstack([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+                    edge, count = np.unique(np.sort(edge, axis=1), axis=0, return_counts=True)
+                    rim = np.unique(edge[count == 1])
+                    rim = rim[eligible[rim] & (abs(x[rim]) > 0.078) & (y[rim] < 0.59)]
+                    if len(rim) < 5:
+                        raise ValueError("Expected an open short sleeve on the primary surface")
+                    arm = matrices[bones.index("upper_arm.L"), :, :3] @ [0.25, -1.0, 0.0]
+                    axis = unit(np.array([arm]))[0]
+                    length = np.sum(
+                        (live + delta)[rim]
+                        * axis
+                        * np.column_stack((np.sign(x[rim]), np.ones((len(rim), 2)))),
+                        axis=1,
+                    )
+                    cuff = cKDTree(pos[rim]), np.median(length) - length, axis
+                edge_tree, shift, axis = cuff
+                distance, near = edge_tree.query(pos, 5)
+                influence = 1 / (distance**2 + 0.003**2)
+                move = (influence * shift[near]).sum(1) / influence.sum(1)
+                move *= eligible * np.exp(-((distance[:, 0] / 0.029) ** 2))
+                delta += move[:, None] * axis * np.column_stack((np.sign(x), np.ones((len(x), 2))))
             # Invert linear skinning locally, with regularisation for folded vertices.
             rt = rotation.transpose(0, 2, 1)
             bind = np.linalg.solve(rt @ rotation + 0.002 * np.eye(3), rt @ delta[:, :, None])[:, :, 0]

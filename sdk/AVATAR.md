@@ -58,6 +58,39 @@ deformation in the raised pose, maps the displacement back to bind space
 and transfers it to compatible garments. The number of runtime channels
 does not increase. Workshop meshes without morphs still follow the skeleton.
 
+### Wardrobe revision 17
+
+The same 35 identifiers, slots, companion gloves, saved looks and Workshop
+dye channels remain in use. The manifest digest changes. Peers exchanging
+recipes need matching packs. Existing local appearance choices can be resolved
+again without migrating inventory. Folded edges and fitted panels reuse the
+donor surface’s four joint weights and corrective channels. The Workshop bake
+groups connected pattern pieces before assigning sleeve, torso and leg weights.
+This keeps cuffs on forearms and belts on the pelvis without a runtime cloth solver.
+
+To reproduce the cut, extract the previous unmodified source assets into a
+temporary directory. The following commands regenerate tracked assets. Run
+the joint and shoulder bakes below without `--check` after changing geometry,
+then rebuild the native resolver. A graphics driver is required for icons.
+
+```sh
+source_dir=$(mktemp -d)
+pack=assets/avatar/packs/trainer-avatar-1
+ship=experiences/ship-home
+git archive 31f4b594 "$pack" "$ship/assets/outfits" | tar -x -C "$source_dir"
+python3 tools/avatar/tailor_wardrobe.py "$source_dir/$pack" "$source_dir/$ship/assets/outfits"
+mkdir "$source_dir/icons"
+"$GODOT" --path "$ship" -s "$PWD/tools/avatar/render_clothing.gd" -- "$PWD/$pack" "$source_dir/icons"
+mv "$source_dir/icons/garments.png" "$ship/assets/fabricator/"
+cp "$source_dir/icons/"*.png assets/avatar/wardrobe-icons/
+python3 tools/avatar/package_ship_garments.py
+python3 tools/avatar/check_face_reference.py "$pack"
+python3 tools/avatar/check_eye_layers.py "$pack"
+python3 tools/avatar/check_pack_collection.py "$pack" "$source_dir/check.json"
+```
+
+[Rendered looks and pose comparisons](../docs/evidence/2026-12-13-avatar-wardrobe/README.md).
+
 ### Reproduce the fit
 
 Run from the repository root with an already configured desktop build. Set

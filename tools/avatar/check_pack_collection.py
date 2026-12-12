@@ -8,6 +8,49 @@ from build_pack import GLB
 from check_garment_fit import depth_profile
 
 
+def check_tailoring(pack, manifest):
+    # Validate the wearable itself, including extra surfaces, independently of
+    # which combinations happen to be visible in the wardrobe demo.
+    count = 0
+    for key, entry in manifest['wearables'].items():
+        assert manifest['files'][entry['file']] == entry['sha256'], key
+        garment = GLB(pack / entry['file'])
+        model = garment.g
+        bones = [model['nodes'][i]['name'] for i in model['skins'][0]['joints']]
+        assert len(bones) == 54, key
+        mesh, = model['meshes']
+        targets = 0 if entry.get('workshop') else 46
+        assert len(mesh.get('extras', {}).get('targetNames', [])) == targets, key
+        for part in mesh['primitives']:
+            a = part['attributes']
+            v, n, j, w = [garment.acc(a[k]) for k in ('POSITION', 'NORMAL', 'JOINTS_0', 'WEIGHTS_0')]
+            assert len(v) == len(n) == len(j) == len(w) > 0, key
+            assert np.isfinite(v).all() and np.allclose(np.linalg.norm(n, axis=1), 1, atol=.01), key
+            assert j.max() < len(bones) and w.min() >= 0 and np.allclose(w.sum(1), 1, atol=.0003), key
+            indices = garment.acc(part['indices'])
+            assert len(indices) % 3 == 0 and indices.max() < len(v), key
+            assert len(part.get('targets', [])) == targets, key
+            for t in part.get('targets', []):
+                assert all(model['accessors'][idx]['count'] == len(v) for idx in t.values()), key
+            if entry.get('workshop'):
+                # Raising either hand must never lift a hem, purse or trouser leg.
+                slot = entry['slot']
+                allowed = {
+                    'top': {'pelvis', 'spine', 'chest', 'thigh', 'clavicle', 'shoulder_blend', 'upper_arm', 'forearm'},
+                    'bottom': {'pelvis', 'thigh', 'shin', 'foot', 'toes'},
+                    'shoes': {'thigh', 'shin', 'foot', 'toes'},
+                    'headwear': {'head'},
+                }[slot]
+                used = {bones[k].split('.')[0] for k in np.unique(j[w > 0])}
+                assert used <= allowed, (key, used - allowed)
+                if slot == 'top':
+                    ends = np.array([b.startswith(('upper_arm.', 'forearm.')) for b in bones])
+                    on_arm = (ends[j] & (w > 0)).any(1)
+                    assert not (on_arm & (v[:, 1] < .415)).any(), key
+            count += 1
+    return count
+
+
 def check(pack, output):
     m=json.loads((pack/'manifest.json').read_text());assert m['revision']>=9
     for name, digest in m['files'].items():
@@ -85,6 +128,8 @@ def check(pack, output):
                 files=len(m['files']),wearables=len(m['wearables']),eyeSets=14,
                 paletteAccessors=len(palette),hairFitSourcesPreserved=True,rigBones=54,clips=8,
                 manifestSha256=hashlib.sha256((pack/'manifest.json').read_bytes()).hexdigest())
+    if m['revision'] >= 17:
+        report['garmentSurfaces'] = check_tailoring(pack, m)
     if reference:report['approvedFace']=reference
     else:report['maxBridgePlaneErrorMetres']=max(errors)
     output.write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report))

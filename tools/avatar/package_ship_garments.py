@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from PIL import Image
 
-from build_golf_clothes import Author
+from workshop_binding import bind
 from build_pack import Builder, GLB
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -12,7 +12,7 @@ PACK = ROOT / 'assets/avatar/packs/trainer-avatar-1'
 SLOTS = {'Top': 'top', 'Bottom': 'bottom', 'Hat': 'headwear', 'Boots': 'shoes'}
 
 
-def build_piece(source, node, identity, author, template):
+def build_piece(source, node, identity, template):
     # Keep the SDK bind matrices byte-exact and the author’s normals and finishes.
     rig = template.g['skins'][0]
     joints = [{'name': template.g['nodes'][i]['name']} for i in rig['joints']]
@@ -25,7 +25,9 @@ def build_piece(source, node, identity, author, template):
     for primitive in source.g['meshes'][node['mesh']]['primitives']:
         attributes = primitive['attributes']
         positions = source.acc(attributes['POSITION'])
-        ids, weights, _, _ = author.binding(positions, 'head' if node['name'] == 'Hat' else 'body')
+        material = source.g['materials'][primitive['material']]['name']
+        faces = source.acc(primitive['indices']).reshape(-1, 3)
+        ids, weights = bind(node['name'], material, positions, faces, [j['name'] for j in joints])
         mapped = {name: writer.acc(source.acc(index), source.g['accessors'][index]['type'])
                   for name, index in attributes.items()}
         mapped.update(JOINTS_0=writer.acc(ids, 'VEC4'), WEIGHTS_0=writer.acc(weights, 'VEC4'))
@@ -44,8 +46,10 @@ def wardrobe_icons():
     ship = ROOT / 'experiences/ship-home'
     with Image.open(ship / 'assets/fabricator/garments.png') as art:
         cell = art.height // 3
+        # The first tile is the full outfit, followed by the four single pieces.
+        assert art.size == (5 * cell, 3 * cell)
         for y, style in enumerate(('traveller', 'mage', 'merchant')):
-            for x, slot in enumerate(('top', 'bottom', 'boots', 'hat')):
+            for x, slot in enumerate(('top', 'bottom', 'boots', 'hat'), start=1):
                 bounds = (x*cell, y*cell, (x+1)*cell, (y+1)*cell)
                 art.crop(bounds).resize((128,128), Image.Resampling.LANCZOS).save(icons / f'{style}.{slot}.png')
     # The tile index also covers starter clothing drawn by the avatar pack.
@@ -61,7 +65,6 @@ def wardrobe_icons():
 
 
 def main():
-    author = Author()
     template = GLB(PACK / 'template.glb')
     manifest_file = PACK / 'manifest.json'
     manifest = json.loads(manifest_file.read_text())
@@ -69,7 +72,7 @@ def main():
         src = GLB(ROOT / 'experiences/ship-home/assets/outfits' / (style + '.glb'))
         for node in src.g['nodes']:
             sku = style + '.' + node['name'].lower()
-            entry = build_piece(src, node, sku, author, template)
+            entry = build_piece(src, node, sku, template)
             manifest['wearables'][sku] = entry
             manifest['files'][entry['file']] = entry['sha256']
     manifest_file.write_text(json.dumps(manifest, indent=2) + '\n')
