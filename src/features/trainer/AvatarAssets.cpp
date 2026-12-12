@@ -1,6 +1,7 @@
 #include "AvatarAssets.h"
 #include "AvatarWearables.h"
 #include "../../../sdk/qt/AvatarResource.h"
+#include "../../../sdk/qt/AvatarSkin.h"
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QColor>
@@ -193,7 +194,7 @@ QJsonObject AvatarAssets::resolve(const QJsonObject& input,const QString& explic
     const auto manifestBytes=read(root+"/manifest.json",65536);
     auto m=QJsonDocument::fromJson(manifestBytes).object();
     if(m["schema"]!=1 || m["pack"]!=a["pack"])return fail("avatar_pack_unavailable");
-    auto revision=QString::fromLatin1(QCryptographicHash::hash(manifestBytes+"wardrobe-compact-preview-v6"+QJsonDocument(a).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
+    auto revision=QString::fromLatin1(QCryptographicHash::hash(manifestBytes+"wardrobe-compact-preview-v7"+AvatarSkin::revision()+QJsonDocument(a).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
     const auto cache=explicitCache.isEmpty()?QStandardPaths::writableLocation(QStandardPaths::CacheLocation)+"/avatars":explicitCache;
     if(!QDir().mkpath(cache))return fail("avatar_cache_unavailable");
     const auto path=QDir(cache).absoluteFilePath(revision+".tav"),preview=QDir(cache).absoluteFilePath(revision+"-preview.tav");
@@ -307,6 +308,8 @@ QJsonObject AvatarAssets::resolve(const QJsonObject& input,const QString& explic
         for(const auto& n:sc["nodes"].toArray()){bool keep=true;for(auto i=hairs.begin();i!=hairs.end();++i)if(n==i.value()&&i.key()!=a["hair"].toString())keep=false;if(keep)roots.append(n);}sc["nodes"]=roots;scenes[scene]=sc;g["scenes"]=scenes;
         if(!applyAvatarWearables(g,binary,m,a,root))return fail("invalid_avatar_wearable");
         if(!compactAvatar(g,binary))return fail("invalid_avatar_buffer");
+        if(m["rig"]=="trainer-humanoid-54-v1" && !AvatarSkin::apply(g,binary))
+            return fail("invalid_avatar_skin");
         {
             const auto model=glb(g,binary);
             if(model.size()>64*1024*1024)return fail("avatar_too_large");

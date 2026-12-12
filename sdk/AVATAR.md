@@ -29,6 +29,52 @@ TrainerOS owns appearance and the installed asset pack. A game distributes only
 its SDK adapter, never a copy of the character. The interface is engine-neutral:
 ordinary glTF 2.0 / GLB, metres, +Y up, +Z forward, floor at Y=0.
 
+## Skin v1
+
+The Qt host applies the shared skin to the compacted avatar before writing the
+game and profile resources. Both use the same 54 joints and 46 corrective
+shapes. This is a cache change only. Saved appearances, profile recipes, the
+pack and client protocol remain compatible. An old cached descriptor keeps its
+old model until the host resolves the recipe again.
+
+A native target compiling `AvatarAssets.cpp` directly needs the Qt resource
+`:/avatar-sdk/humanoid-v1.bin`. The root CMake project and the standalone
+companion preview register it. Consumers of resolved descriptors need no extra
+assets. There is no solver in the render loop.
+
+Each SKN1 entry contains SHA-256 of the original tightly packed POSITION,
+JOINTS_0 and WEIGHTS_0 bytes, a little-endian row count, and the replacements.
+One row is a uint32 vertex index, four uint8 joint indices and four UNORM16
+weights summing to 65535. Unrecognised streams pass through. All hashes are
+matched before updating shared buffer views. The table digest participates in
+the cache key.
+
+### Reproduce the fit
+
+Run from the repository root with an already configured desktop build. Set
+`GODOT` to the Godot executable. The recorded toolchain was Godot 4.7.2 on
+Linux x86-64, NumPy 2.5.5, SciPy 1.18.1 and Pillow 13.0.0. The numerical solver
+can produce different rounding on other platforms. The normal client build
+uses the committed result.
+
+```sh
+cmake --build build --target trainer_avatar_resolve
+work=$(mktemp -d)
+build/trainer_avatar_resolve "$PWD/assets/avatar/packs/trainer-avatar-1" \
+    "$work/cache" "$work/default.json"
+"$GODOT" --headless --path sdk/godot --import
+"$GODOT" --headless --path sdk/godot -s res://tests/skin_poses.gd -- \
+    "$work/default.json" "$work/poses.json" --check-sandals
+OPENBLAS_NUM_THREADS=2 python3 tools/avatar/fit_joint_weights.py \
+    --poses "$work/poses.json" --check
+```
+
+Omit `--check` to write a new table after validation. Rebuild the host and
+resolve fresh descriptors before visual review. For authoring against a new
+pack without a matching table yet, omit `--check-sandals` on the first capture.
+Review extended arms, running, deep crouches and the tightest garments.
+[Recorded comparisons](../docs/evidence/2026-12-12-avatar-skin/README.md).
+
 ## Minimal path
 
 After the ordinary Platform API handshake, check `capabilities["avatar.local"] == 1`.
