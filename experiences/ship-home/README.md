@@ -489,3 +489,11 @@ with the matching Godot 4.7 editor and Linux ARM64 export template. Configure th
 `-DOCTOFOX_SHIP_HOME_PACKAGE=/path/to/new/ship-home` before installing into the release staging tree.
 Home opens the pack from the active Software version. Rollback selects the previous package.
 An explicitly installed development preview can override the bundled copy. Both use the same player data.
+
+### World interaction cues
+
+Ship Home and Bazaar use the same [SDK interaction cue](../../sdk/godot/interaction_cue.gd).
+On foot, use the west face button (Xbox X, Switch Y, PlayStation square)
+or F to interact, and south to jump. The icon follows the last deliberate input.
+A tap is valid only while the same target and action remain under the prompt.
+Run `tests/prompts.gd` after changing bindings or world anchors.

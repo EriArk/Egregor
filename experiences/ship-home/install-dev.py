@@ -33,7 +33,7 @@ def main():
         shutil.copytree(source, stage, ignore=shutil.ignore_patterns('.godot', 'addons', '__pycache__', '*.tmp', 'tests'))
         sdk = source.parents[1] / 'sdk' / 'godot'
         (stage/'addons'/'avatar').mkdir(parents=True)
-        for name in ('avatar_client.gd', 'avatar_presenter.gd', 'avatar_locomotion.gd', 'limb_ik.gd', 'avatar_footing.gd', 'avatar_behavior.gd', 'avatar_correctives.gd', 'character_motor.gd', 'character_vitals.gd', 'character_equipment.gd', 'held_item.gd'):
+        for name in ('avatar_client.gd', 'avatar_presenter.gd', 'avatar_locomotion.gd', 'limb_ik.gd', 'avatar_footing.gd', 'avatar_behavior.gd', 'avatar_correctives.gd', 'interaction_cue.gd', 'character_motor.gd', 'character_vitals.gd', 'character_equipment.gd', 'held_item.gd'):
             shutil.copy2(sdk/name, stage/'addons'/'avatar'/name)
         shutil.copytree(sdk/'items', stage/'addons/avatar/items', ignore=shutil.ignore_patterns('*.import', '*.uid'))
         shutil.copytree(sdk/'animations', stage/'addons'/'avatar'/'animations', ignore=shutil.ignore_patterns('*.import', '*.uid'))

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Cue=preload("res://addons/avatar/interaction_cue.gd")
 ## Context for the character only. Stations, editors and the cockpit own their own pad.
 var ship
 var wheel:=false
@@ -104,12 +105,12 @@ func route(e:InputEvent) -> bool:
    else:
     w.pad_roll=w.pad_crouch_moving and w.pad_crouch_time>=0 and w.pad_crouch_time<.18
     w.pad_crouch_time=-1
-  JOY_BUTTON_A:pass # Jump is sampled by the physics step.
+  Cue.JUMP_BUTTON:pass # Jump is sampled by the physics step.
   JOY_BUTTON_B,JOY_BUTTON_RIGHT_STICK:
    if e.pressed:
     if key==JOY_BUTTON_RIGHT_STICK and ship.outside and ship.kit.slot==3:ship.kit.fire_pulse(true)
     else:strike(key==JOY_BUTTON_RIGHT_STICK)
-  JOY_BUTTON_X:
+  Cue.USE_BUTTON:
    if e.pressed:ship.kit.context_action()
   JOY_BUTTON_Y:
    if ship.outside:

@@ -45,6 +45,8 @@ func run() -> void:
  check(hud.station=="workbench" and hud.bubble.visible and hud.mark.text=="F","Nearby keyboard action")
  pad(JOY_BUTTON_LEFT_SHOULDER);await settle()
  check(hud.mark.text==hud.button_name(JOY_BUTTON_X) and hud.bubble.text=="Use fabricator","Controller badge follows live input")
+ check(hud.mark.rounded and not hud.mark.tapping,"World prompt uses a face button")
+ check(hud.bubble.get_global_rect().has_area() and not hud.secondary.visible,"Single ship action")
  await capture("interaction")
  pad(JOY_BUTTON_X);await settle()
  check(home.fabricator.visible and not hud.bubble.visible and hud.strip.visible,"Replace bubble with station actions")
