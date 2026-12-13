@@ -403,9 +403,25 @@ The initial preview was host-only; later handheld acceptance is recorded separat
 
 The second shelf beside the sleeping alcove displays game trophies. Use the interaction to cycle through earned awards and then clear the shelf. The ship restores your pinned trophy after your profile connects and verifies ownership. [SDK trophy contract](../../sdk/TROPHIES.md)
 
+### Crown Isle and Everbloom
+
+Land at **Lantern Reach → Crown Isle**. Leave the harbour to encounter
+silkmoths and wardens across five connected levels. Each five group defeats
+grow another closed flower. Twelve can be present at once. Excess milestones
+wait for an opening. **Select / M → Island map** marks one bloom or the pad
+on the visor. The Field atlas remains accessible from this map.
+
+Break a bud with the usual field actions. Pilots within 36 m each receive two
+types of reserve. Pink nectar restores health, violet pollen restores mana and
+blue resin restores shields. See Cargo for counts. On Crown the suit uses one
+reserve at or below 20% and restores up to 55% of capacity, with a 12 s cooldown.
+A bloom also offers one available plant or ore through the usual daily harvest
+journal. The journal and reserve bag persist per profile. The battlefield lasts
+for the current session. [Screenshots and checks](../../docs/evidence/2026-12-13-crown-isle/README.md).
+
 ### Echo rifts
 
-On an island, look for the violet diamond near the landing area. Approach the
+On other islands, look for the violet diamond near the landing area. Approach the
 floating seal and use **Open echo rift**. Two Wisps arrive first. A Warden
 and two Wisps follow. A red circle counts down to an impact. Move out of it,
 jump clear or roll through the pulse. Leave the area to stop the encounter.

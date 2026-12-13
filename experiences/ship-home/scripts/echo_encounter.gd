@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
-## Optional, local island encounter. All points are relative to Flight's moving frame.
+## Local rifts and the shared, always active Crown Isle. All points are relative to Flight's moving frame.
+const Bloom=preload("res://scripts/crown_bloom.gd")
+const Flora=preload("res://scripts/crown_flora.gd")
+var flora:=Flora.new()
+var tracked:=0
+var next_use:=0.
+var retry_loot:=0.
 const Combat=preload("res://addons/avatar/character_combat.gd")
 const FX=preload("res://scripts/echo_fx.gd")
 const Pools=preload("res://addons/avatar/character_vitals.gd")
@@ -8,6 +14,9 @@ const RADIUS:=21.0
 const WARNING_TIME:=1.45
 const BLAST:=1.95
 class Echo:
+ var id:=0
+ var bud:=false
+ var blast:=0
  var visual:Node3D
  var warning:MeshInstance3D
  var pools:=Pools.new()
@@ -61,6 +70,8 @@ func clear_wave() -> void:
 
 func leave() -> void:
  if not pilot:return
+ tracked=0
+ if on_crown():ship.region_session.garden.pending.clear()
  clear_wave();cancel_plunge()
  if is_instance_valid(gate):gate.queue_free()
  position=Vector3.ZERO;gate=null;spots.clear();site=-1;stage_pending=0;rest=0
@@ -74,7 +85,11 @@ func enter(berth:int) -> void:
  if berth<0:return
  var world=ship.flight.Regions
  if not world.ISLANDS.has(world.BERTH_CONTACT[berth]):return
- site=berth;stage_pending=2
+ site=berth
+ if on_crown():
+  position=ship.flight.BERTHS[site]+world.ISLAND_OFFSET
+  next_use=0.;retry_loot=0.
+ else:stage_pending=2
 
 func floor_at(point:Vector3) -> Vector3:
  var ray:=PhysicsRayQueryParameters3D.create(to_global(point+Vector3.UP*9),to_global(point-Vector3.UP*8),ship.flight.WALK_LAYER)
@@ -155,6 +170,9 @@ func step(dt:float) -> void:
  if not plunge.is_empty() and pilot.is_on_floor():
   var effect:=plunge.duplicate();cancel_plunge()
   area(effect,4.5,FX.GOLD)
+ if on_crown():
+  project_garden(dt)
+  return
  if not gate:return
  if not started:
   gate.visible=rest<=0
@@ -235,12 +253,16 @@ func focus_target(distance:float,angle:float) -> Echo:
   var to:=foe.visual.global_position-camera.global_position
   if pilot.global_position.distance_to(foe.visual.global_position)>distance:continue
   var dot:float=-camera.global_basis.z.dot(to.normalized())
-  if dot<cos(angle) or dot<=score or not clear_path(foe):continue
+  var cone:=maxf(angle,atan2(1.33,to.length())) if foe.bud else angle
+  if dot<cos(cone) or dot<=score or not clear_path(foe):continue
   if not ship.kit.obstruction(camera.global_position,foe.visual.global_position).is_empty():continue
   best=foe;score=dot
  return best
 
 func apply(foe:Echo,effect:Dictionary) -> void:
+ if on_crown():
+  ship.region_session.garden.intend(foe.id,effect)
+  return
  var lost:=foe.state.receive(effect)
  if lost<=0:return
  foe.hurt=.54;foe.amount=roundi(lost);hit_flash=.17
@@ -320,7 +342,126 @@ func melee(heavy:bool) -> void:
  fx.sweep(point,pilot.yaw,wide,effect.step==2)
  for foe in foes.duplicate():
   var delta:Vector3=foe.visual.global_position-point
-  if delta.length()<(3. if wide else 2.2) and (wide or forward.dot(delta.normalized())>.15) and clear_path(foe):apply(foe,effect)
+  if delta.length()<(3. if wide or foe.bud else 2.2) and (wide or forward.dot(delta.normalized())>.15) and clear_path(foe):apply(foe,effect)
  if ship.outside and ship.hare.is_visible_in_tree() and ship.hare.animal.visible:
   var offset:Vector3=ship.hare.animal.global_position-point
   if offset.length()<2 and forward.dot(offset)>0:ship.hare.spook()
+
+func on_crown() -> bool:return site==Bloom.SITE
+
+func appearance(id:int,e:Dictionary) -> Echo:
+ var foe:=Echo.new()
+ foe.id=id;foe.elder=e.kind==1;foe.bud=e.kind==2;foe.blast=e.blast
+ foe.pools.configure(Bloom.health(e.kind))
+ if foe.bud:
+  foe.visual=flora.flower(self,id,fx)
+ else:
+  foe.visual=fx.sigil(self,false,foe.elder)
+  flora.part(foe.visual,"moth")
+ preload("res://scripts/scan_target.gd").attach(foe.visual,"crown-bud" if foe.bud else "crown-moth")
+ foe.visual.position=e.p
+ foe.warning=fx.part(self,"ring",Vector3.ZERO,Vector3.ONE,FX.HOT)
+ foe.warning.hide();foes.append(foe)
+ if not foe.bud:fx.burst(foe.visual.global_position,FX.VIOLET,5)
+ return foe
+
+func project_garden(dt:float) -> void:
+ var garden:Bloom=ship.region_session.garden
+ var actor:String=ship.region_session.actor
+ if tracked>0 and not garden.entities.has(tracked):tracked=0
+ var seen:={}
+ var at:=to_local(pilot.global_position)
+ var removed:={}
+ for event in garden.opened:
+  var id:=int(event[0])
+  removed[id]=true
+  if not garden.claimed.has(id) and actor in event[2] and clock>=retry_loot:
+   if grant(id,garden.unpack(event[1]).y):garden.claimed[id]=true
+   else:retry_loot=clock+5.
+ for id in garden.claimed.keys():
+  if not removed.has(id):garden.claimed.erase(id)
+ for foe in foes.duplicate():
+  if garden.entities.has(foe.id) and at.distance_squared_to(foe.visual.position)<140.*140.:
+   seen[foe.id]=foe
+   continue
+  foes.erase(foe);foe.warning.queue_free()
+  if foe.bud and removed.has(foe.id):
+   flora.release(foe.visual,fx,foe.id)
+   fx.burst(foe.visual.global_position,Flora.GOLD,11)
+  else:
+   if not foe.bud and at.distance_squared_to(foe.visual.position)<32.*32.:
+    fx.ripple(foe.visual.global_position,.91,FX.VIOLET)
+    pilot.vitals.restore(&"mana",4)
+   foe.visual.queue_free()
+ for id in garden.entities:
+  var e:Dictionary=garden.entities[id]
+  if at.distance_squared_to(e.p)>135.*135.:continue
+  var foe:Echo=seen[id] if seen.has(id) else appearance(id,e)
+  foe.hurt=maxf(0,foe.hurt-dt)
+  if e.hp<foe.pools.health:
+   foe.hurt=.54;foe.amount=roundi(foe.pools.health-e.hp);hit_flash=.17
+   fx.burst(foe.visual.global_position,FX.GOLD,5);fx.cue("hit")
+  foe.pools.health=e.hp
+  foe.state.marked=e.mark;foe.state.frozen=e.frost
+  if foe.bud:
+   foe.visual.get_node("bud").rotation.y=.13*sin(clock+id)
+   continue
+  foe.visual.position=foe.visual.position.lerp(e.p,minf(dt*14.,1.))
+  _face(foe.visual)
+  if e.frost==0:
+   foe.visual.get_node("moth").scale.y=.79+.38*sin(clock*8.+id)
+  if e.blast>foe.blast:
+   foe.blast=e.blast
+   if garden.tick-e.blast<9:
+    foe.warning.position=e.aim
+    detonate(foe)
+    if pilot.vitals.health<=0 or not foes.has(foe):return
+  if e.warning>0 and foe.warning_left==0:fx.cue("warn")
+  foe.warning_left=e.warning
+  foe.warning.visible=e.warning>0
+  if e.warning>0:
+   foe.warning.position=e.aim
+   foe.warning.scale=Vector3(BLAST,.65+e.warning,BLAST)
+ if clock>=next_use:use_reserve()
+
+func grant(id:int,height:float) -> bool:
+ var store:ShipLayoutStore=ship.store
+ var prior:=store.bloom_pack.duplicate()
+ var main:=Bloom.primary(id)
+ var other:=(main+1)%3
+ var count:=2+int(height>35.)+int(height>68.)
+ store.bloom_pack[main]=mini(999999,store.bloom_pack[main]+count)
+ store.bloom_pack[other]=mini(999999,store.bloom_pack[other]+1)
+ var text:="%s +%d   ·   %s +1"%[Bloom.NAMES[main],count,Bloom.NAMES[other]]
+ # Deposit one still-available field sample via the regular per-day journal.
+ # The bag and sample share the same atomic layout write and retry policy.
+ var day:int=ship.garden.today()
+ var saved:=false
+ for i in Bloom.SAMPLES.size():
+  var sku:String=Bloom.SAMPLES[(id+i)%Bloom.SAMPLES.size()]
+  var entry:Dictionary=store.field_cargo(sku).get(sku,{})
+  if entry.get("last",-1)>=day or entry.get("days",[]).has(day):continue
+  saved=ship.keep_sample(sku,day)==""
+  if saved:text+="   ·   "+sku.capitalize()+" +1"
+  break
+ if not saved and not store.save(ship.rows):
+  store.bloom_pack=prior;ship.notify("Bloom pack · Could not save, retrying")
+  return false
+ next_use=clock+3.
+ ship.notify(text);fx.cue("clear")
+ return true
+
+func use_reserve() -> void:
+ next_use=clock+.5
+ var bag:Array=ship.store.bloom_pack
+ for i in 3:
+  var pool:StringName=Bloom.SAP[i]
+  var max_value:float=pilot.vitals.get("max_"+pool)
+  if bag[i]<=0 or max_value<=0 or pilot.vitals.get(pool)>max_value*.2:continue
+  if pilot.vitals.restore(pool,max_value*.55):
+   bag[i]-=1
+   if not ship.store.save(ship.rows):
+    ship.notify("Reserve used · Could not save")
+   next_use=clock+12.
+   fx.veil(pilot,Flora.SAP[i]);ship.notify("%s   ·   %s restored"%[Bloom.NAMES[i],str(pool).capitalize()])
+   return

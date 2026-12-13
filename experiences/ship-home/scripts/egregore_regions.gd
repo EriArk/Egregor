@@ -84,7 +84,7 @@ static func contact_position(id:int,clock:float) -> Vector3:
 # Shore orientation belongs to the place. Adding berths must not rotate an existing coast.
 const AUTHORED_ISLANDS={
  1:[94.0,0.0,"ridge"], 8:[94.0,1.7,"mesa"], 12:[94.0,3.4,"summit"],
- 9:[106.0,5.1,"spurs"], 10:[86.0,6.8,"spurs"], 13:[92.0,8.5,"spurs"], 14:[132.0,10.2,"spurs"],
+ 9:[390.0,5.1,"crown"], 10:[86.0,6.8,"spurs"], 13:[92.0,8.5,"spurs"], 14:[132.0,10.2,"spurs"],
  18:[136.0,11.9,"delta"], 19:[148.0,13.6,"rift"], 20:[143.0,15.3,"caldera"]
 }
 

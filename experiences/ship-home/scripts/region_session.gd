@@ -3,6 +3,10 @@ extends Node
 ## Shared public space only. The walkable cabin, saves and helm stay with the captain.
 const Session=preload("res://addons/avatar/world_session.gd")
 const Regions=preload("res://scripts/egregore_regions.gd")
+const Bloom=preload("res://scripts/crown_bloom.gd")
+var garden:=Bloom.new()
+var room:=""
+var actor:="solo"
 const Resident=preload("res://scripts/port_resident.gd")
 var link:=Session.new()
 var ship
@@ -41,6 +45,7 @@ func _process(dt:float) -> void:
   flight.traffic.session_managed=enabled
   _remove_all()
   flight.traffic.clear_pilots()
+ _garden_step(dt)
  if not enabled:return
  display=mode
  if mode!="Solo":
@@ -62,13 +67,39 @@ func _process(dt:float) -> void:
  if not in_space.is_empty() or not flight.traffic.live_ids.is_empty():
   flight.traffic.sync_pilots(in_space,link.members,link.last_seen)
 
+func reset_garden() -> void:
+ garden=Bloom.new();room=""
+ if ship.echoes.on_crown():ship.echoes.clear_wave()
+
+func _garden_step(dt:float) -> void:
+ var shared:=sector==0 and mode!="Solo" and link.admitted and not link.legacy and not link.releasing
+ var key:=link.instance if shared else "solo"
+ if key!=room:
+  if room!="":reset_garden()
+  room=key
+ actor=link.visit if shared else "solo"
+ if ship.computer.visible and ship.computer.page==ship.computer.PORT_MAP and ship.echoes.on_crown():
+  ship.computer.sync_blooms()
+ if shared and not link.is_host():
+  garden.acknowledge(actor)
+  return
+ if not ship.echoes.on_crown() and (not shared or link.poses.is_empty()):return
+ var participants:Dictionary=link.poses.duplicate() if shared else {}
+ participants[actor]=_pose()
+ garden.advance(dt,participants)
+ garden.acknowledge(actor)
+
 func _pose() -> Array:
  if ship.outside:
   var berth:int=ship.visit_berth()
   if berth<0:return [0]
   var p:Vector3=flight.to_local(ship.walker.global_position)-flight.BERTHS[berth]
   var yaw:float=ship.walker.visual.rotation.y if is_instance_valid(ship.walker.visual) else ship.walker.yaw
-  return [2,berth,p.x,p.y,p.z,yaw,int(ship.walker.velocity.length_squared()>.04)]
+  var pose:=[2,berth,p.x,p.y,p.z,yaw,int(ship.walker.velocity.length_squared()>.04)]
+  if berth==Bloom.SITE:
+   var reading:bool=ship.computer.visible and ship.computer.portable
+   pose.append([2] if reading else garden.input(ship.kit.available() and ship.walker.vitals.health>0))
+  return pose
  if flight.mode!=flight.Mode.FLYING or flight.remote_helm or flight.avionics.sector!=sector:return [0]
  var p:Vector3=flight.location-Regions.ORIGINS[sector]
  var q:Quaternion=flight.attitude.get_rotation_quaternion()
@@ -83,17 +114,21 @@ func _valid(value:Variant) -> bool:
    if not Session.numbers(value,11,41000):return false
    return absf(Quaternion(value[4],value[5],value[6],value[7]).length_squared()-1)<.02 and Vector3(value[8],value[9],value[10]).length()<500
   2,2.0:
-   if not Session.numbers(value,7,8192):return false
+   if value.size() not in [7,8] or not Session.numbers(value.slice(0,7),7,8192):return false
+   if value.size()==8 and (value[1]!=Bloom.SITE or not Bloom.valid_input(value[7])):return false
    var berth:=int(value[1])
    return berth==value[1] and berth>=0 and berth<Regions.BERTH_CONTACT.size() and Regions.CONTACTS[Regions.BERTH_CONTACT[berth]].sector==sector and absf(value[3])<300
  return false
 
 func _snapshot() -> Dictionary:
  # The installed region seed reconstructs orbits, fauna and civilian lanes.
- return {"orbit":flight.avionics.orbit_time}
+ var state:={"orbit":flight.avionics.orbit_time}
+ if sector==0 and garden.serial>0:state.crown=garden.snapshot()
+ return state
 
 func _restore(frame:Dictionary) -> bool:
  if not Session.numbers([frame.get("orbit")],1,1e12) or frame.orbit<0:return false
+ if frame.has("crown") and (sector!=0 or not garden.restore(frame.crown)):return false
  var delta:float=frame.orbit-flight.avionics.orbit_time
  if link.checkpoint==0 or absf(delta)>1.0:flight.avionics.orbit_time=frame.orbit
  else:flight.avionics.orbit_time+=delta*.25

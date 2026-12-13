@@ -286,7 +286,7 @@ func _inputs() -> void:
 
 func _load_profile(id:String) -> void:
  if profile!=id:
-  echoes.leave();kit.pulses=kit.CELL_CAPACITY;kit.recharge=0;kit.cooldown=0;foot.ability=0
+  echoes.leave();region_session.reset_garden();kit.pulses=kit.CELL_CAPACITY;kit.recharge=0;kit.cooldown=0;foot.ability=0
  if profile!=id and instruments.radio.is_inside_tree():instruments.radio.clear()
  studio.machines.update_in=0
  if rover.driving:
@@ -660,7 +660,7 @@ func _open_walk_menu() -> void:
  if not kit.available():return
  kit.cancel_use();walker.walking=false;walker.velocity=Vector3.ZERO;walker.attend(null)
  computer.portable=true
- if lantern_port():computer.open(computer.PORT_MAP,0)
+ if lantern_port() or echoes.on_crown():computer.open(computer.PORT_MAP,0)
  else:computer.open(computer.JOURNAL)
  get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
@@ -959,7 +959,7 @@ func _process(delta:float) -> void:
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
  station_key.visible=_on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
  if station_key.visible:
-  station_key.text="Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else ("Field atlas" if outside else "Stations")
+  station_key.text="Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Island map" if echoes.on_crown() else ("Field atlas" if outside else "Stations")
   if _on_deck() and flight.autopilot.active():
    station_key.text+="    ·    Auto   "+flight.autopilot.title(flight.avionics)+"   /   "+flight.autopilot.phase
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)
@@ -979,7 +979,7 @@ func _process(delta:float) -> void:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if rover.driving and not paused:
   prompts.clear_world();prompts.actions([["field_use","Drive"],["field_aim","Reverse"],["field_interact",rover.prompt()]])
-  status.text=rover.destination();status.show();dot.hide();return
+  status.position=Vector2(24,20);status.text=rover.destination();status.show();dot.hide();return
  if is_instance_valid(leisure):
   var tip:=leisure.global_position+Vector3.UP*(.65 if walker.resting_in_bed else 1.06)
   prompts.show_world("stand","Get up",walker.camera,tip,walker.position+Vector3.UP,"field_interact" if prompts.gamepad or outside else "interact")
@@ -1068,6 +1068,7 @@ func _process(delta:float) -> void:
   else:prompts.show_world(station,caption,walker.camera,target+Vector3.UP*0.44,walker.position+Vector3.UP*1.48,"field_interact" if prompts.gamepad or outside else "interact")
  else:prompts.clear_world()
  dot.visible=editing and not paused
+ status.position=Vector2(24,233) if echoes.on_crown() else Vector2(24,20)
  status.text=message if message_time>0 else ""
  if editing and not paused:
   if status.text.is_empty():

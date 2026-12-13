@@ -28,6 +28,7 @@ var field_scans:Dictionary={}
 var hare_note:=""
 var botany:Dictionary={}
 var ore:Dictionary={}
+var bloom_pack:=[0,0,0]
 var shelf_id:=""
 var inventory_specimens:Dictionary={}
 var trophy_key:=""
@@ -65,7 +66,7 @@ static func valid(rows: Variant) -> bool:
  return true
 
 func load_home(profile: String) -> Array:
- inventory_specimens={};shore_berth=-1;recall={}
+ inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
  shelf_id="";trophy_key="";suit={};last_meal=""
  owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};last_scan=""
  if not FileAccess.file_exists(path()):return defaults()
@@ -77,6 +78,9 @@ func load_home(profile: String) -> Array:
  var value=parser.data if parsed==OK else null
  if not value is Dictionary or value.get("schema")!=1 or value.get("owner")!=owner or not valid(value.get("items")):
   error="This layout could not be loaded. Your saved file has been kept.";writable=false;return []
+ var saved_pack:Variant=value.get("bloom_pack",[0,0,0])
+ if saved_pack is Array and saved_pack.size()==3 and saved_pack.all(func(n):return finite_number(n) and n>=0 and n<=999999 and n==int(n)):
+  for i in 3:bloom_pack[i]=int(saved_pack[i])
  if value.has("region_state"):
   var expanded:=Director.upgrade_save(value.region_state)
   if not Director.valid_save(expanded):
@@ -151,6 +155,7 @@ func save(rows: Array) -> bool:
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
  var payload:Dictionary={"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
+ if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
  if shore_berth>=0:payload.shore_berth=shore_berth
  if not recall.is_empty():payload.recall=recall
  if not region_state.is_empty():payload.region_state=region_state

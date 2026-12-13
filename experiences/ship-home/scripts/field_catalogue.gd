@@ -6,6 +6,8 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "crown-bud":["Flora","Everbloom","Five fallen moths feed a new bud. Break its shell near your crew. Nectar restores health, pollen restores mana and resin restores shields automatically when low on Crown Isle."],
+ "crown-moth":["Wildlife","Crown silkmoth","Swarming nectar feeders. Step out of the bright circle before their wings close. The harbour by the landing pad is sheltered."],
  "orchard-water":["Field signs","Lagoon water","The shore sampler records a fresh reading of suspended material from the lagoon."],
  "orchard-sand":["Minerals","Beach sand","The sediment tray separates dark grains from the pale beach sand."],
  "orchard-pollen":["Flora","Orchard pollen","The pollen trap records what the wind carried from the flowering orchard."],

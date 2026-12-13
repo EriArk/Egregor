@@ -40,7 +40,9 @@ func run() -> void:
   if not f.Regions.ISLANDS.has(f.Regions.BERTH_CONTACT[site]):continue
   f.reset(site);h._outside(true);w.global_position=f.to_global(f.BERTHS[site]+Vector3.UP*(f.GROUND_Y+.06))
   await frames(3)
-  check(r.gate!=null,"Gate on island %d"%site);count+=1
+  if site==r.Bloom.SITE:check(r.on_crown() and not r.gate,"Crown has a permanent encounter")
+  else:check(r.gate!=null,"Gate on island %d"%site)
+  count+=1
  check(count>0,"Island registry populated")
  print("ISLANDS ",count)
  f.reset(1);h._outside(true);await frames(3)

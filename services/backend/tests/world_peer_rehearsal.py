@@ -90,6 +90,14 @@ def test_region_clients(account, tmp_path):
     run_scene(account, tmp_path, project, 'world_region', ['IN_FLIGHT','ON_FOOT'])
 
 
+def test_crown_bloom(account, tmp_path):
+    project = Path(__file__).resolve().parents[3]/'experiences/ship-home'
+    run_scene(account, tmp_path, project, 'world_bloom', ['READY_CROWN', 'BUD ', 'OPENED '])
+    reports = [[line for line in (tmp_path/f'{i}.log').read_text().splitlines()
+                if line.startswith('OPENED ')] for i in range(2)]
+    assert len(reports[0]) == 1 and reports[0] == reports[1]
+
+
 @pytest.mark.parametrize("venue", ["festival", "mika-island"])
 def test_bazaar_clients(account, postgres, tmp_path, monkeypatch, venue):
     import psycopg

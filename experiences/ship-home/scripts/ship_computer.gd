@@ -222,7 +222,7 @@ func leave_page() -> void:
  elif page==SHARED_FREIGHT:
   if warehouse_walk_in:close()
   else:open_deck_station("warehouse" if freight_port()>=0 else "native-freight")
- elif page==JOURNAL and portable and ship.lantern_port():open(PORT_MAP,0)
+ elif page==JOURNAL and portable and (ship.lantern_port() or ship.echoes.on_crown()):open(PORT_MAP,0)
  elif page==JOURNAL and not portable:select_page(0)
  else:close()
 
@@ -322,13 +322,9 @@ func refresh() -> void:
   SHARED_FREIGHT:
    populate_shared_freight()
   PORT_MAP:
-   if not ship.lantern_port():close();return
-   var district=ship.flight.station_rooms[0].concourse
-   latest_label.text=a.CATALOG[0].name;atlas_count.text="Berth 01"
-   for stop:String in district.STOPS:
-    if stop=="berth" and ship.visit_berth()!=ship.flight.berth:continue
-    var info:String={"berth":"Return aboard using the lift.","departures":"Check the timetable and board passengers.","port_service":"Check production and reserve a supply run.","loading_bay":"Collect, dispatch or receive a shipment.","mess":"Prepare a meal with ingredients from your inventory.","pier":"Tickets and boarding for the Willow passenger shuttle."}[stop]
-    add_entry(district.STOPS[stop][1],"",info,stop)
+   if ship.echoes.on_crown():crown_entries()
+   elif ship.lantern_port():port_entries(a)
+   else:close();return
    add_entry("Field atlas","","Research notes and regional surveys.","journal")
    add_ship_recall()
   WAREHOUSE:
@@ -351,6 +347,11 @@ func refresh() -> void:
       var plant:int=ship.fabricator.Garden.PLANTS.find(sku)
       var source:String=ship.fabricator.Mine.SHORES[ore] if ore>=0 else (ship.fabricator.Garden.SHORES[plant] if plant>=0 else "")
       add_cargo(str(sku).capitalize(),"On ship   × %d"%units,"Gathered at "+source+". Saved aboard until inventory sync.","Samples",sku)
+   for i in 3:
+    var amount:int=ship.store.bloom_pack[i]
+    if amount>0:
+     var bloom=ship.region_session.garden
+     add_cargo(bloom.NAMES[i],"Reserve   × %d"%amount,"Automatically restores low %s on Crown Isle."%bloom.SAP[i],"Field harvest","crown-"+str(i))
    var pending_hunts:int=ship.store.hunts.get(ship.hare.SKU,{}).get("days",[]).size()
    if pending_hunts>0:
     add_cargo("Reedhare hide + steak","On ship   × %d"%pending_hunts,"Saved aboard until inventory sync.","Field harvest",ship.hare.SKU)
@@ -1031,6 +1032,11 @@ func draw_selection() -> void:
   return
  if page==PORT_MAP:
   reference_slide.hide();slide_caption.hide()
+  if ship.echoes.on_crown():
+   var pick:=int(row.get("bloom",0))
+   port_chart.focus_crown(ship,pick)
+   action.text="Open field atlas" if pick==0 else ("Clear marker" if ship.echoes.tracked==pick else "Track on visor")
+   action.disabled=false;action.show();return
   var room=ship.flight.station_rooms[0]
   var at:Vector3=room.to_local(ship.walker.global_position)
   port_chart.focus_stop(room.concourse,Vector2(at.x,at.z),row.id,ship.visit_berth()==ship.flight.berth)
@@ -1353,6 +1359,11 @@ func activate() -> void:
   return
  if page==PORT_MAP:
   if row.id=="journal":open(JOURNAL,0);return
+  if ship.echoes.on_crown():
+   var pick:=int(row.get("bloom",0))
+   if pick>0 and not ship.region_session.garden.entities.has(pick):refresh();return
+   ship.echoes.tracked=0 if ship.echoes.tracked==pick else pick
+   close();return
   var district=ship.flight.station_rooms[0].concourse
   district.track("" if district.destination==row.id else row.id);close();return
  if row.id=="flight-status" and page==0:
@@ -1467,3 +1478,42 @@ func _input(event:InputEvent) -> void:
 
 func step(delta:int) -> void:
  if not items.is_empty():select(clampi(index+delta,0,items.size()-1))
+
+func port_entries(a) -> void:
+ var district=ship.flight.station_rooms[0].concourse
+ latest_label.text=a.CATALOG[0].name;atlas_count.text="Berth 01"
+ for stop:String in district.STOPS:
+  if stop=="berth" and ship.visit_berth()!=ship.flight.berth:continue
+  var info:String={"berth":"Return aboard using the lift.","departures":"Check the timetable and board passengers.","port_service":"Check production and reserve a supply run.","loading_bay":"Collect, dispatch or receive a shipment.","mess":"Prepare a meal with ingredients from your inventory.","pier":"Tickets and boarding for the Willow passenger shuttle."}[stop]
+  add_entry(district.STOPS[stop][1],"",info,stop)
+
+func sync_blooms() -> void:
+ var g=ship.region_session.garden
+ if items.is_empty() or port_chart.crown.is_empty():return
+ latest_label.text="Everbloom  ·  %d / %d moths"%[g.kills%g.GOAL,g.GOAL]
+ if port_chart.crown.points.size()==g.buds+1:
+  var unchanged:=true
+  for id in port_chart.crown.points:
+   if id>0 and not g.entities.has(id):unchanged=false;break
+  if unchanged:return
+ var chosen:String=items[index].id
+ refresh()
+ for i in items.size():
+  if items[i].id==chosen:index=i;draw_selection();return
+
+func crown_entries() -> void:
+ var g=ship.region_session.garden
+ var p:Vector3=ship.echoes.to_local(ship.walker.global_position)
+ nameplate.text="Crown Isle"
+ latest_label.text="Everbloom  ·  %d / %d moths"%[g.kills%g.GOAL,g.GOAL]
+ atlas_count.text="%d closed"%g.buds
+ for id in g.entities:
+  var e:Dictionary=g.entities[id]
+  if e.kind!=2:continue
+  var rise:=roundi(e.p.y-g.TIP-p.y)
+  add_entry("%s bloom %02d"%[g.NAMES[g.primary(id)],id],"%d m   ·   %s"%[ceili(p.distance_to(e.p)),("%+d m"%rise if abs(rise)>3 else "Same level")],
+   "Break the shell. Crew within 36 m share the harvest. Each pilot keeps a full share.","bloom-"+str(id))
+  items.back().bloom=id
+ add_entry("Landing pad","%d m"%ceili(g.xz(p).distance_to(g.PAD)),
+  "Beyond the harbour, defeat five moths together to grow a bloom. Each new bud stays until broken.","crown-pad")
+ items.back().bloom=-1

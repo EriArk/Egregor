@@ -262,6 +262,7 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    solid(sector_center+Plan.point(lot.center)+Vector3.UP,Vector3(c*lot.width+s*lot.depth,3.2,s*lot.width+c*lot.depth))
  coast.plant_shore(crown,radius,seed_angle,form,func(p:Vector2):return Plan.occupied(layout,p,.65))
  var trees:=plant_groves(parent,center,radius,seed_angle,walkable,form,layout)
+ if form=="crown":preload("res://scripts/crown_flora.gd").new().forest(crown.get_parent(),coast,terrain)
  if walkable:coast.bake_canopy(crown,trees,radius,layout)
  air_zones.append(Vector4(sector_center.x,sector_center.y,sector_center.z,radius))
  island_depths.append(depth)
@@ -290,7 +291,7 @@ func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,wal
    var track:=coast.track_point(relative)
    if relative.distance_to(Vector2(track.x,track.z))<4.2:continue
    if relative.distance_to(Vector2(coast.MEADOW_PAD.x,coast.MEADOW_PAD.z))<10 or relative.distance_to(Vector2(coast.SURVEY_FLAT.x,coast.SURVEY_FLAT.z))<10:continue
-  var ground:=coast.relief(flat,radius,seed_angle,fraction,form)
+  var ground:=coast.shore_height(flat,radius,seed_angle,form) if form=="crown" else coast.relief(flat,radius,seed_angle,fraction,form)
   if ground<0.10 or ground>radius*0.22:continue
   var p:=center+Vector3(flat.x,ground-0.10,flat.y)
   var height:=rng.randf_range(3.1,6.8)

@@ -16,10 +16,10 @@ func configure(scene,layer:CanvasLayer) -> void:
  hide()
 
 func refresh() -> void:
- visible=home.kit.available() and (rift.gate!=null or rift.hurt_flash>0 or rift.moves.chain>0)
+ visible=home.kit.available() and (rift.on_crown() or rift.gate!=null or rift.hurt_flash>0 or rift.moves.chain>0)
  if not visible:
   idle=false;return
- var still:bool=not rift.started and rift.hurt_flash<=0 and rift.moves.chain==0 and rift.rest<=0 and not home.foot.visible and home.kit.slot not in [1,2]
+ var still:bool=not rift.on_crown() and not rift.started and rift.hurt_flash<=0 and rift.moves.chain==0 and rift.rest<=0 and not home.foot.visible and home.kit.slot not in [1,2]
  if still and idle and last_view==camera.global_transform:return
  idle=still;last_view=camera.global_transform
  queue_redraw()
@@ -57,6 +57,10 @@ func _draw() -> void:
    var direction:=Vector2.UP.rotated(i*PI/2+PI/4)
    draw_line(center+direction*17,center+direction*25,FX.GOLD,3,true)
  if rift.moves.chain>0:label(center+Vector2(-65,6),"×%d"%rift.moves.chain,FX.GOLD,23)
+ if rift.on_crown():
+  draw_crown()
+  threats(center)
+  return
  if not rift.gate:return
  if not rift.started:
   if rift.rest>0 or home.kit.slot in [1,2] or home.foot.visible:return
@@ -81,14 +85,22 @@ func _draw() -> void:
    if wait>0:spell+="  %.1f"%wait
    label(corner+Vector2(85,31),home.prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)+"  "+spell,FX.ICE,16)
   else:label(corner+Vector2(35,29),"B  Strike    3  Arc    4  Frost",FX.ICE,16)
+ threats(center)
+
+func threats(center:Vector2) -> void:
  var threat:=INF
  for foe in rift.foes:
+  if rift.on_crown():
+   var distance:float=foe.visual.global_position.distance_to(home.walker.global_position)
+   if distance>30. or (foe.bud and distance>10.):continue
+   if camera.is_position_behind(foe.visual.global_position):continue
   if foe.warning_left>0:
    var delta:Vector3=home.walker.global_position-foe.warning.global_position
    if Vector2(delta.x,delta.z).length()<rift.BLAST and delta.y<.66:
     threat=minf(threat,foe.warning_left)
   var tone:Color=FX.ICE if foe.state.frozen>0 else (FX.VIOLET if foe.state.marked>0 else FX.HOT)
-  var at:=point_to(foe.visual.global_position+Vector3.UP*(1.1 if foe.elder else .83),tone)
+  if foe.bud:tone=FX.GOLD
+  var at:=point_to(foe.visual.global_position+Vector3.UP*(2.5 if foe.bud else (1.1 if foe.elder else .83)),tone)
   if not at.is_finite():continue
   var strength:float=foe.pools.health/foe.pools.max_health
   draw_rect(Rect2(at-Vector2(42,3),Vector2(84,8)),EDGE)
@@ -97,6 +109,8 @@ func _draw() -> void:
   if foe.warning_left>0:
    draw_arc(at+Vector2(58,0),9,-PI*.5,TAU*(1.-foe.warning_left/rift.WARNING_TIME)-PI*.5,22,FX.GOLD,3,true)
   var text:="Frozen" if foe.state.frozen>0 else ("Resonant" if foe.state.marked>0 else ("Warden" if foe.elder else "Wisp"))
+  if foe.bud:text="Break bloom"
+  elif rift.on_crown() and text=="Wisp":text="Silkmoth"
   label(at-Vector2(0,9),text,Deck.INK,16)
   if foe.hurt>0:label(at+Vector2(50,-28-(.54-foe.hurt)*54),str(foe.amount),FX.GOLD,22)
  if is_finite(threat):
@@ -105,3 +119,77 @@ func _draw() -> void:
   label(at,"Evade",FX.HOT,20)
   draw_line(at+Vector2(-44,9),at+Vector2(44,9),EDGE,6,true)
   draw_line(at+Vector2(-43*time,9),at+Vector2(43*time,9),FX.HOT,3,true)
+
+func rosette(at:Vector2,radius:float,tone:=Color("ff94b2")) -> void:
+ draw_circle(at,radius+1.8,EDGE)
+ for i in 5:
+  var dir:=Vector2.UP.rotated(i*TAU/5.)
+  draw_circle(at+dir*radius*.55,radius*.42,tone)
+ draw_circle(at,radius*.37,FX.GOLD)
+
+func draw_crown() -> void:
+ var g=home.region_session.garden
+ var pos:Vector3=rift.to_local(home.walker.global_position)
+ var origin:=Vector2(84,86)
+ var flat:=Vector2(pos.x,pos.z)
+ var view:Vector3=-camera.global_basis.z
+ var facing:=Vector2(view.x,view.z).normalized()
+ var angle:=Vector2.UP.angle_to(facing)
+ var tint:=FX.GOLD
+ var nearest:=INF
+ var next:=Vector3.ZERO
+ draw_circle(origin,61,Color("071932cb"))
+ draw_arc(origin,61,0,TAU,72,Color("86e5e7ad"),1.5,true)
+ draw_arc(origin,33,0,TAU,44,Color("86e5e75a"),1.,true)
+ for i in 12:
+  var dir:=Vector2.UP.rotated(i*TAU/12.)
+  draw_line(origin+dir*54,origin+dir*59,FX.ICE if i%3==0 else Color("77a4bc"),1.4)
+ var pad:Vector2=(g.PAD-flat).limit_length(50.)
+ draw_polyline([origin+pad+Vector2(-6,4),origin+pad+Vector2(0,-6),origin+pad+Vector2(6,4),origin+pad],FX.ICE,2.,true)
+ for peer in home.region_session.visitors:
+  var local:Vector3=rift.to_local(home.region_session.visitors[peer].node.global_position)
+  var p:Vector2=g.xz(local)-flat
+  mark(origin+p.limit_length(50.),FX.ICE)
+ for key in g.entities:
+  var item:Dictionary=g.entities[key]
+  var offset:Vector2=g.xz(item.p)-flat
+  if item.kind==2:
+   var color:Color=g.COLORS[g.primary(key)]
+   rosette(origin+offset.limit_length(51.),6.,color)
+   if key==rift.tracked:draw_arc(origin+offset.limit_length(51.),9,0,TAU,16,FX.GOLD,2.)
+   if (rift.tracked==0 or key==rift.tracked) and pos.distance_to(item.p)<nearest:
+    next=item.p;nearest=pos.distance_to(item.p);tint=color
+  elif offset.length()<56:
+   var pt:=origin+offset
+   draw_circle(pt,5.,EDGE)
+   draw_circle(pt,3.5,FX.GOLD if item.kind==1 else FX.HOT)
+ draw_colored_polygon([origin+Vector2.UP.rotated(angle)*10,origin+Vector2(6,6).rotated(angle),origin,origin+Vector2(-6,6).rotated(angle)],Color.WHITE)
+ var title:=Vector2(222,46)
+ label(title,"Crown Isle",FX.ICE,19)
+ for i in g.GOAL:
+  var at:=title+Vector2((i-2)*22,19)
+  var filled:bool=i<g.kills%g.GOAL
+  draw_circle(at,7.,EDGE)
+  draw_circle(at,4.5,FX.GOLD if filled else Color("546e81"))
+ label(title+Vector2(0,47),"%d / %d  ·  next bud"%[g.kills%g.GOAL,g.GOAL],Deck.INK,15)
+ if g.buds>0:
+  rosette(title+Vector2(-43,68),8.)
+  label(title+Vector2(10,74),"%d  closed"%g.buds,FX.GOLD,16)
+ if g.safe(flat):label(origin+Vector2(66,82),"Safe harbour  ·  Head inland",FX.ICE,15)
+ elif g.buds==0 and g.kills==0:label(origin+Vector2(64,87),"Defeat moths to grow a bloom",Deck.INK,16)
+ if rift.tracked==-1:
+  next=Vector3(g.PAD.x,0,g.PAD.y);nearest=pos.distance_to(next)
+ if nearest>10. and nearest<INF:
+  var locate:=point_to(rift.to_global(next+Vector3.UP*2.9),FX.GOLD)
+  if locate.is_finite():
+   if rift.tracked==-1:mark(locate,FX.ICE)
+   else:rosette(locate,10.,tint)
+   var rise:float=next.y-pos.y-g.TIP
+   var level:="  ↑" if rise>4. else ("  ↓" if rise< -4. else "")
+   label(locate-Vector2(0,17),("Pad  %d m" if rift.tracked==-1 else "Bloom  %d m")%roundi(nearest)+level,FX.GOLD,16)
+ if home.store.bloom_pack.max()>0:
+  for i in 3:
+   var at:=Vector2(44+i*59,203)
+   var color:Color=rift.Flora.SAP[i]
+   mark(at-Vector2(9,5),color)
+   label(at+Vector2(12,0),str(home.store.bloom_pack[i]),color,16)

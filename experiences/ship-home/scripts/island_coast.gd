@@ -82,7 +82,21 @@ func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, for
  var p := (pos/radius).rotated(seed_angle)
  var h:float
  var edge_fade:=1.0-smoothstep(0.70,1.0,fraction)
- if form=="delta":
+ if form=="crown":
+  # Keep the landing and the approach corridor level. Scalloped shelves fan
+  # out from the harbour. Broad ramps between them are walkable in both directions.
+  var a:=pos.angle()
+  var run:=pos.length()+minf(1.,pos.length()/93.)*(13.*sin(4.*a)+8.*sin(3.*a))
+  # Cliff faces alternate with four radial ramps on every level.
+  var ramp:=smoothstep(.30,.93,absf(cos(a*2.)))
+  var width:=lerpf(4.,26.,ramp)
+  var rise:=18.*smoothstep(90.-width,90.+width,run)+23.*smoothstep(168.-width,168.+width,run)
+  rise+=21.*smoothstep(249.-width,249.+width,run)+17.*smoothstep(330.-width,330.+width,run)
+  h=rise*(1.-smoothstep(.83,1.,fraction))
+  # Broad ravine on the approach to the sheltered apron.
+  if pos.y>0.:h*=lerpf(1.,smoothstep(22.,145.,absf(pos.x+30.)),smoothstep(28.,97.,pos.y))
+  return h
+ elif form=="delta":
   # Two tidal channels fork around long alluvial bars and open into the sea.
   var fork:=0.10+0.27*smoothstep(-0.45,0.72,p.y)
   var channels:=absf(absf(p.x-0.11*sin(4.0*p.y))-fork)
@@ -152,7 +166,8 @@ func land_corner(sector:int,row:int,radius:float,angle:float,form:String) -> Vec
  var key:=Vector2i(posmod(sector,SEGMENTS),row)
  if corners.has(key):return corners[key]
  var a:=TAU*key.x/SEGMENTS
- var fraction:=float(row)/MEADOW
+ var rings:=60 if form=="crown" else MEADOW
+ var fraction:=float(row)/rings
  var p:=polar(a,radius*headland(a,angle)*fraction)
  var corner:=Vector3(p.x,relief(p,radius,angle,fraction,form),p.y)
  corners[key]=corner
@@ -164,19 +179,20 @@ func shore_height(p:Vector2,radius:float,angle:float,form:String) -> float:
   height_key=identity;height_form=form;corners.clear()
  var a:=fposmod((p/Vector2(1,.90)).angle(),TAU)
  var sector:=floori(a*SEGMENTS/TAU)
- var left:=land_corner(sector,MEADOW,radius,angle,form)
- var right:=land_corner(sector+1,MEADOW,radius,angle,form)
+ var rings:=60 if form=="crown" else MEADOW
+ var left:=land_corner(sector,rings,radius,angle,form)
+ var right:=land_corner(sector+1,rings,radius,angle,form)
  var l:=Vector2(left.x,left.z);var r:=Vector2(right.x,right.z)
  var det:=l.cross(r)
  var u:=p.cross(r)/det;var v:=l.cross(p)/det
  var fraction:=u+v
  if fraction>=.97:return -INF
- var row:=maxi(0,floori(fraction*MEADOW))
+ var row:=maxi(0,floori(fraction*rings))
  var p0:=land_corner(sector,row,radius,angle,form)
  var p1:=land_corner(sector,row+1,radius,angle,form)
  var p2:=land_corner(sector+1,row+1,radius,angle,form)
- var radial:=fraction*MEADOW-row
- if row>0 and v*MEADOW>radial*(row+1):
+ var radial:=fraction*rings-row
+ if row>0 and v*rings>radial*(row+1):
   p1=p2;p2=land_corner(sector+1,row,radius,angle,form)
  var x:=Vector2(p1.x-p0.x,p1.z-p0.z);var y:=Vector2(p2.x-p0.x,p2.z-p0.z)
  var delta:=p-Vector2(p0.x,p0.z)
@@ -194,7 +210,8 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
  var rows: Array[PackedVector3Array] = []
  var tints: Array[PackedColorArray] = []
  const SHELF := 19
- for row in range(MEADOW+SHELF+6):
+ var rings:=60 if form=="crown" else MEADOW
+ for row in range(rings+SHELF+6):
   var points := PackedVector3Array()
   var colors := PackedColorArray()
   for j in SEGMENTS:
@@ -204,20 +221,24 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
    var distance: float
    var height: float
    var tint: Color
-   if row<=MEADOW:
-    var fraction := float(row)/MEADOW
+   if row<=rings:
+    var fraction := float(row)/rings
     distance=shore*fraction
     height=relief(polar(a,distance),radius,seed_angle,fraction,form)
     tint=Color("7ca06d").lerp(Color("b9c688"),0.5+0.5*sin(a*6+fraction*9)*fraction)
-    if form=="caldera":tint=Color("976d55").lerp(Color("d1a077"),0.5+0.5*sin(height*0.55))
+    if form=="crown":
+     var upland:=smoothstep(9.,62.,height)
+     tint=Color("72b893").lerp(Color("97bfb6"),upland)
+     tint=tint.lerp(Color("d69aa0"),.37*smoothstep(.62,1.,sin(a*4.+fraction*9.)))
+    elif form=="caldera":tint=Color("976d55").lerp(Color("d1a077"),0.5+0.5*sin(height*0.55))
     elif form=="rift":tint=Color("7e9992").lerp(Color("b4a7bb"),smoothstep(2,32,height))
     var strata := 0.5+0.5*sin(height*0.33+a*2.0)
     var rock := Color("97878a").lerp(Color("c1ab92"),strata*0.29)
     tint=tint.lerp(rock,smoothstep(0.12,0.29,height/radius))
     tint=tint.lerp(Color("afa583"),smoothstep(-0.3,1.8,-height))
     tint=tint.lerp(Color("dfcd9e"),smoothstep(0.87,1.0,fraction))
-   elif row<=MEADOW+SHELF:
-    var fraction := pow(float(row-MEADOW)/SHELF,1.3)
+   elif row<=rings+SHELF:
+    var fraction := pow(float(row-rings)/SHELF,1.3)
     distance=lerpf(shore,edge,fraction)
     var estuary:=relief(polar(a,shore),radius,seed_angle,1.0,form)
     height=lerpf(estuary,seabed(polar(a,distance),radius,seed_angle),smoothstep(0.0,0.095,fraction))
@@ -225,7 +246,7 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
     tint=Color("d9c598").lerp(Color("ab9989"),smoothstep(0.02,0.13,fraction))
     tint=tint.lerp(Color("92a477"),smoothstep(0.04,0.13,height/radius))
    else:
-    var band := row-MEADOW-SHELF-1
+    var band := row-rings-SHELF-1
     var weathering := 1.0+0.055*sin(a*9+seed_angle)+0.037*cos(a*13+band)
     distance=edge*[0.986,0.91,0.74,0.43,0.0][band]
     height=SEA_Y-depth*[0.08,0.22,0.42,0.73,1.0][band]*weathering
@@ -243,7 +264,12 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
    for tri in [[0,1,2],[0,2,3]]:
     if (row==0 and tri[1]==2) or (row==rows.size()-2 and tri[1]==1):continue
     var normal: Vector3=(corners[tri[2]]-corners[tri[0]]).cross(corners[tri[1]]-corners[tri[0]]).normalized()
-    for index in tri:vertex(terrain,corners[index],Vector2.ZERO,colors[index],normal)
+    for index in tri:
+     var pigment:Color=colors[index]
+     if form=="crown" and normal.y<.83:
+      var basalt:=Color("45415d").lerp(Color("855d70"),.45+.29*sin(corners[index].y*.84))
+      pigment=pigment.lerp(basalt.srgb_to_linear(),1.-smoothstep(.62,.83,normal.y))
+     vertex(terrain,corners[index],Vector2.ZERO,pigment,normal)
   # A continuous water level also fills the channels and tarns cut into the land.
   vertex(lagoon,Vector3.UP*SEA_Y,Vector2(-1,0),Color.WHITE,Vector3.UP)
   for end in [j,k]:
@@ -348,6 +374,10 @@ func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form:
  for i in 76:
   var a := TAU*i/76.0+rng.randf_range(-0.08,0.08)
   patches.append(surface_point(a,radius*headland(a,seed_angle)*rng.randf_range(0.18,0.94),0))
+ if form=="crown":
+  for i in 174:
+   var p:=Vector2.RIGHT.rotated(i*2.39996)*(12.+fposmod(i*7.423,115.))
+   if p.distance_to(PAD_FROM_CENTER)>11.:patches.append(Vector3(p.x,0,p.y))
  for model in species:
   var plants: Array[Transform3D] = []
   var count := 5 if model=="grass_large" else 3
@@ -359,7 +389,10 @@ func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form:
     if is_zero_approx(seed_angle) and flat.distance_to(PAD_FROM_CENTER)<10:continue
     var planar := flat/Vector2(1,0.90)
     pos.y=relief(flat,radius,seed_angle,planar.length()/(radius*headland(planar.angle(),seed_angle)),form)
-    if pos.y<0.02:continue
+    if form=="crown":
+     pos.y=shore_height(flat,radius,seed_angle,form)
+     if not is_finite(pos.y) or flat.distance_to(PAD_FROM_CENTER)<11.:continue
+    elif pos.y<0.02:continue
     var size_m := rng.randf_range(0.9,2.6)
     if model=="plant_bushLarge":
      if cluster%3!=0:continue
