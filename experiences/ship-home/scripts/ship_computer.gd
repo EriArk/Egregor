@@ -264,7 +264,9 @@ func refresh() -> void:
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
    add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules))
    var world=a.world
-   add_entry("Regional dispatch",a.SECTORS[a.sector],world.bulletin(a.sector),"dispatch")
+   var bulletin:String=ship.flight.traffic.bulletin()
+   if bulletin!="":bulletin+="\n"
+   add_entry("Regional dispatch",a.SECTORS[a.sector],bulletin+world.bulletin(a.sector),"dispatch")
    if use_shared_freight() and freight_port()<0:add_entry("Shared freight","Carrier manifest","Regional freight and carrier fees.","native-freight")
    if shared_dispatch.port>0:
     add_entry("Shared regional traffic",a.SECTORS[a.sector],shared_dispatch.bulletin(a.sector),"shared-dispatch")
@@ -285,9 +287,9 @@ func refresh() -> void:
    add_survey_offers()
    add_freight_orders(world)
    add_delivery_log(world)
-   if ship.flight.autopilot.destination>=0:
-    add_entry("Autopilot",a.CATALOG[ship.flight.autopilot.destination].name,
-     ship.flight.autopilot.phase+" · The helm will hold above the arrival pad.","passage-status")
+   if ship.flight.autopilot.active():
+    add_entry("Autopilot",ship.flight.autopilot.title(a),
+     ship.flight.autopilot.phase+(" · Holding at the selected point on arrival." if ship.flight.autopilot.guiding else " · The helm will hold above the arrival pad."),"passage-status")
    add_expedition(world)
    deck_manifest(world)
   PASSAGE:
@@ -1049,7 +1051,7 @@ func draw_selection() -> void:
   action.text="Accept and plot course"
   if survey.active==id:
    if survey.ready():action.text="File chart" if freight_port()==survey.BRIEFS[id][0] else "Track survey office"
-   else:action.text="Track survey area"
+   else:action.text="Plot survey entry"
   action.disabled=false;action.show()
  if row.id=="black-cat" and ship.flight.avionics.world.cat_story in ["found","aboard","called"]:
   action.text="Track contact";action.disabled=false;action.show()
@@ -1140,14 +1142,16 @@ func survey_order(id:int) -> void:
  var issuer:int=survey.BRIEFS[id][0]
  var at_port:=freight_port()
  if survey.active==id and not (survey.ready() and at_port==issuer):
-  a.navigate_to(issuer if survey.ready() else id);notice.text=a.reply;return
+  if survey.ready():a.navigate_to(issuer)
+  else:survey.plot_entry(ship.flight)
+  notice.text=a.reply;return
  var old:Dictionary=survey.save()
  var submitting:bool=survey.active==id
  var changed:bool=survey.file(at_port) if submitting else survey.take(id,at_port)
  if not changed:refresh();notice.text="Commission unavailable";return
  if not ship.store.save(ship.rows):
   survey.restore(old);refresh();notice.text=ship.store.error;return
- if not submitting:a.navigate_to(id)
+ if not submitting:survey.plot_entry(ship.flight)
  refresh();notice.text="Chart filed in the field atlas." if submitting else "Survey accepted · "+a.CATALOG[id].name
 
 func refresh_freight() -> void:
@@ -1203,6 +1207,8 @@ func populate_shared_freight() -> void:
   var cta:String=["Reserve consignment","Load freight pallet","Deliver consignment"][stage]
   if stage>0 and at!=target:op="track";cta="Track receiving port" if stage==2 else "Track supplier"
   var route:String="%s → %s"%[ship.flight.avionics.CATALOG[src].name,ship.flight.avionics.CATALOG[dest].name]
+  var destination_report:Dictionary=ship.flight.traffic.port_status(dest)
+  if lot.good in destination_report.get("short",[]):route+="\nShortage · "+str(lot.good).capitalize()
   add_entry("%s × %d"%[str(lot.good).capitalize(),lot.units],["Available","Reserved at supplier","Aboard"][stage],
    "%s\nCarrier fee · %d cr\n%s"%[route,lot.fee,lot.id],lot.id)
   items.back().merge({"freight_op":op,"cta":cta,"target":target,"lot":lot.id,"fee":lot.fee,"attempt":int(lot.get("attempt",0))})

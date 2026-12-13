@@ -37,6 +37,9 @@ struct Anchor {
     point: [f64; 3],
 }
 static PORTS: OnceLock<HashMap<String, Anchor>> = OnceLock::new();
+pub(crate) fn port_point(port: &str) -> Option<[f64; 3]> {
+    Some(PORTS.get()?.get(port)?.point)
+}
 pub(crate) fn port_sector(port: &str) -> Option<&'static str> {
     Some(PORTS.get()?.get(port)?.sector.as_str())
 }

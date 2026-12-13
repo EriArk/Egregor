@@ -137,8 +137,16 @@ pub async fn manifest(
     }
     manifest["service"] = service;
     if let Some(berth) = berth {
-        manifest["flight"] =
-            crate::flight::picture(&s, &captain, crate::flight::helm(&headers), &berth).await?;
+        let job = &manifest["service"];
+        let priority_ship = job["ship"].as_str().filter(|_| job["status"] == "active");
+        manifest["flight"] = crate::flight::picture(
+            &s,
+            &captain,
+            crate::flight::helm(&headers),
+            &berth,
+            priority_ship,
+        )
+        .await?;
         manifest["berth"] = json!(berth)
     }
     Ok(Json(manifest))

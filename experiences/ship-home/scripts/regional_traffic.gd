@@ -10,6 +10,7 @@ const RANGE:=1600.0
 const TTL_MS:=9000
 var flight
 var tracks:Dictionary={}
+var ports:Dictionary={}
 var models:Dictionary={}
 var roles:Dictionary={}
 var native_fleet:=false
@@ -36,7 +37,7 @@ func bind(f) -> void:
  set_process(port>0)
 
 func clear() -> void:
- tracks.clear()
+ tracks.clear();ports.clear()
  for node in models.values():node.hide();node.queue_free()
  models.clear()
  native_fleet=false
@@ -68,6 +69,7 @@ func port_id(key:String) -> int:
 func apply(region:String,peers:Array,traffic:Dictionary) -> void:
  var index:=Regions.NAMES.find(region)
  if index<0:return
+ ports=traffic.get("ports",{})
  native_fleet=traffic.get("ships") is Array
  received=Time.get_ticks_msec()
  sector=region
@@ -114,7 +116,7 @@ func apply(region:String,peers:Array,traffic:Dictionary) -> void:
     duration=1.0
   var phase:="Inbound" if moving else ("Moored" if ship.get("docked",true) else "Holding")
   var status:String=phase+" · "+Regions.CONTACTS[dest].name
-  updated[id]={"service_signal":ship.get("service_signal"),"radio":ship.get("radio",false),"name":ship.name,"kind":"ship","role":roles.get(ship.name,"Freighter" if ship["class"]=="hauler" else "Courier"),
+  updated[id]={"assigned":ship.get("assigned",false),"service_signal":ship.get("service_signal"),"radio":ship.get("radio",false),"name":ship.name,"kind":"ship","role":roles.get(ship.name,"Freighter" if ship["class"]=="hauler" else "Courier"),
    "from":position,"end":end,"duration":duration,"rotation":null,"status":status,"port":dest}
  tracks=updated
  set_process(true)
@@ -129,11 +131,52 @@ func _process(_dt:float) -> void:
    if client.request("http://127.0.0.1:%d/api/traffic/%s"%[port,region.uri_encode()])==OK:pending_sector=region
  update_models()
 
+func port_status(id:int) -> Dictionary:
+ if sector!=Regions.NAMES[flight.avionics.sector] or Time.get_ticks_msec()-received>=TTL_MS:return {}
+ return ports.get("port-%d"%id,{})
+
+func port_summary(id:int) -> String:
+ var report:=port_status(id)
+ if report.is_empty():return ""
+ if report.waiting>0:return "Service queue · %d waiting"%report.waiting
+ if report.interrupted:return "Production disrupted"
+ if not report.short.is_empty():return "Low stock · "+str(report.short[0]).capitalize()
+ if report.capacity>0:return "Service bays · %d/%d busy"%[report.occupied,report.capacity]
+ return ""
+
+func bulletin() -> String:
+ var lines:=PackedStringArray()
+ for id:int in Regions.BERTH_CONTACT:
+  var report:=port_status(id)
+  if report.is_empty():continue
+  var state:=PackedStringArray()
+  if report.interrupted:state.append("production disrupted")
+  if not report.short.is_empty():state.append("short of "+", ".join(report.short).replace("_"," "))
+  if report.waiting>0:state.append("%d waiting"%report.waiting)
+  if not state.is_empty():lines.append(Regions.CONTACTS[id].name+" · "+" · ".join(state))
+  if lines.size()>=3:break
+ return "\n".join(lines)
+
+func priority(id:String) -> int:
+ var row:Dictionary=tracks.get(id,{})
+ if row.get("assigned",false):return 0
+ if row.get("service_signal") in ["evacuate","refuel","tanker"]:return 1
+ return 2
+
+func contact_position(id:String) -> Vector3:
+ if models.has(id):return models[id].position
+ var row:Dictionary=tracks[id]
+ return interpolate(row,maxf(0,(Time.get_ticks_msec()-received)*.001))
+
+static func interpolate(row:Dictionary,age:float) -> Vector3:
+ var weight:=clampf(age/float(row.duration),0,1) if row.duration>0 else 0.0
+ return Vector3(row.from).lerp(row.end,weight)
+
 func update_models() -> void:
  var visible_ids:Dictionary={}
  var now:=Time.get_ticks_msec()
  if now-received>=TTL_MS:
-  tracks.clear()
+  tracks.clear();ports.clear()
   if port==0:set_process(false)
  if sector==Regions.NAMES[flight.avionics.sector] and now-received<TTL_MS:
   var age:=maxf(0,(now-received)*0.001)
@@ -141,8 +184,7 @@ func update_models() -> void:
    var row:Dictionary=tracks[id]
    var from:Vector3=row.from
    var end:Vector3=row.end
-   var fraction:=clampf(age/float(row.duration),0,1) if row.duration>0 else 0.0
-   var position:=from.lerp(end,fraction)
+   var position:=interpolate(row,age)
    if position.distance_squared_to(flight.location)>RANGE*RANGE:continue
    visible_ids[id]=true
    if not models.has(id):

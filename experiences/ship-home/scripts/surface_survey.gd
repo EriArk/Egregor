@@ -68,6 +68,44 @@ func ground_height(coast,flat:Vector2) -> float:
  var fraction:float=polar.length()/(land[0]*coast.headland(polar.angle(),land[1]))
  return maxf(coast.SEA_Y,coast.relief(flat,land[0],land[1],fraction,land[2]))
 
+# Fly adjacent strips in alternating directions, skipping cells already recorded.
+func next_cell() -> int:
+ if active<0 or ready():return -1
+ for row in SIDE:
+  for column in SIDE:
+   var i:=row*SIDE+(column if row%2==0 else SIDE-1-column)
+   if not (mask&(1<<i)):return i
+ return -1
+
+func guiding_cell(flight) -> int:
+ if not flight.autopilot.survey_entry or flight.autopilot.active() or hint.is_empty():return -1
+ if active<0 or flight.avionics.sector!=R.CONTACTS[active].sector:return -1
+ return next_cell()
+
+func bearing(flight,i:int) -> Vector3:
+ var delta:Vector3=R.contact_position(active,0)+R.ISLAND_OFFSET-flight.location
+ var step:=cell_size(active)
+ # Steer laterally. Altitude is relative to terrain, shown separately as AGL.
+ return Vector3(delta.x+(i%SIDE-2)*step,0,delta.z+(floori(float(i)/SIDE)-2)*step)
+
+func entry_heading(sector:int,entry:Vector3) -> Vector3:
+ if active>=0 and R.CONTACTS[active].sector==sector and entry.x>R.CONTACTS[active].p.x+R.ISLAND_OFFSET.x:
+  return Vector3.LEFT
+ return Vector3.RIGHT
+
+func plot_entry(flight) -> bool:
+ var i:=next_cell()
+ if i<0:return false
+ var row:=floori(float(i)/SIDE)
+ var cell:=cell_size(active)
+ var flat:=Vector2((-2.65 if row%2==0 else 2.65)*cell,(row-2)*cell)
+ var center:Vector3=R.CONTACTS[active].p+R.ISLAND_OFFSET
+ var local:=center+Vector3(flat.x,ground_height(flight.coast,flat)+60.0,flat.y)
+ if not flight.autopilot.set_mark(flight,R.CONTACTS[active].sector,local,true):return false
+ if flight.avionics.sector==R.CONTACTS[active].sector:flight.avionics.select(active)
+ reset_pass()
+ return true
+
 func update_pass(flight,previous:Vector3,current:Vector3) -> bool:
  if active<0 or ready():return false
  if R.CONTACTS[active].sector!=flight.avionics.sector:
@@ -105,10 +143,12 @@ func update_pass(flight,previous:Vector3,current:Vector3) -> bool:
 func draw_grid(canvas:Control,box:Rect2,id:int,position:Vector3,heading:Vector3) -> void:
  var bits:int=mask if id==active else int(reports.get(str(id),0))
  var width:=box.size.x/SIDE
+ var goal:=next_cell() if id==active else -1
  canvas.draw_rect(box,Color("11262ce8"))
  for i in SIDE*SIDE:
   var top:=box.position+Vector2(i%SIDE,floori(float(i)/SIDE))*width
   canvas.draw_rect(Rect2(top+Vector2.ONE,Vector2.ONE*(width-2)),Color("79cbb7") if bits&(1<<i) else Color("375260"))
+  if i==goal:canvas.draw_rect(Rect2(top+Vector2.ONE,Vector2.ONE*(width-2)),Color("b5f8ff"),false,1.5)
  var offset:=position-R.contact_position(id,0)
  var local:=Vector2(offset.x-R.ISLAND_OFFSET.x,offset.z-R.ISLAND_OFFSET.z)/(cell_size(id)*SIDE)+Vector2.ONE*0.5
  if Rect2(Vector2.ZERO,Vector2.ONE).has_point(local):

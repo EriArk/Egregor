@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends MeshInstance3D
 ## Transparent flight symbology, projected onto a fixed patch of the bow glazing.
+const Symbols:=preload("res://scripts/bridge_symbols.gd")
 const PIXELS:=Vector2i(900,390)
 const GLASS:=Vector2(2.24,0.97067)
 const INK:=Color("a5ffe1")
@@ -14,6 +15,7 @@ var pilot
 var island_pad:=-1
 var instruction:=""
 var approach:=false
+var peripheral:=false
 var age:=0.0
 
 func configure(simulation,walker) -> void:
@@ -48,8 +50,9 @@ func update_projection(dt:float,active:bool) -> void:
   approach=false
   return
  var systems=flight.avionics
- island_pad=flight.nearby_island() if systems.charge==0 and systems.transit==0 else -1
- approach=island_pad>=0 or (systems.route<0 and systems.target==systems.Regions.BERTH_CONTACT[flight.destination] and systems.range_to(systems.target)<70)
+ var mark:bool=flight.autopilot.mark_sector==systems.sector
+ island_pad=flight.nearby_island() if not mark and systems.charge==0 and systems.transit==0 else -1
+ approach=island_pad>=0 or (not mark and systems.route<0 and systems.target==systems.Regions.BERTH_CONTACT[flight.destination] and flight.in_approach(flight.destination))
  age+=dt
  if just_enabled or age>=1.0/20.0:
   age=0
@@ -71,29 +74,48 @@ func text_at(at:Vector2,value:String,color:Color,size:int) -> void:
  drawing.draw_string_outline(font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,3,SHADOW)
  drawing.draw_string(font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
+func flight_symbol(systems) -> String:
+ if flight.remote_helm:return "manual"
+ if flight.mode==flight.Mode.BERTH or flight.mode==flight.Mode.DEPARTING:return "launch"
+ if flight.mode==flight.Mode.LANDING:return "pad"
+ if systems.transit>0 or systems.charge>0:return "jump"
+ if flight.autopilot.active():return "auto"
+ if systems.route>=0:return "course"
+ if systems.world.survey.guiding_cell(flight)>=0:return "scan"
+ if flight.autopilot.mark_sector==systems.sector:return "pin"
+ if approach:return "pad"
+ if systems.deployed:return "focus"
+ return "cruise"
+
 func paint() -> void:
  if not visible:return
  var systems=flight.avionics
- if not instruction.is_empty():
+ if not peripheral and not instruction.is_empty():
   var width:=ThemeDB.fallback_font.get_string_size(instruction,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x
-  var origin:=Vector2((PIXELS.x-width)*0.5,384)
-  drawing.draw_rect(Rect2(origin-Vector2(10,31),Vector2(width+20,38)),Color("#10262cbd"))
-  text_at(origin,instruction,TARGET,30)
+  var px:=mini(30,floori(30*(PIXELS.x-74)/maxf(1,width)))
+  width=ThemeDB.fallback_font.get_string_size(instruction,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+  var origin:=Vector2((PIXELS.x-width-39)*0.5,372)
+  drawing.draw_rect(Rect2(origin-Vector2(10,19),Vector2(width+59,38)),Color("#10262cbd"))
+  Symbols.draw(drawing,flight_symbol(systems),origin+Vector2(14,0),30,INK)
+  text_at(origin+Vector2(39,px*.36),instruction,TARGET,px)
  if flight.mode!=flight.Mode.FLYING or systems.transit>0:return
  var eye:=to_local(pilot.pilot_camera.global_position)
  var local_basis:Basis=flight.attitude.transposed()
  var nose:=glass_point(eye,Vector3.FORWARD)
  var forward:Vector3=-flight.attitude.z
- var heading:=fposmod(rad_to_deg(atan2(forward.x,-forward.z)),360.0)
- var top:=46.0
- text_at(Vector2(412,top-9),"%03d°"%posmod(roundi(heading),360),INK,28)
- stroke([Vector2(445,top),Vector2(450,top+6),Vector2(455,top)],INK)
- for step in range(-3,4):
-  var mark:=floori(heading/5)*5+step*5
-  var x:float=450+(mark-heading)*6
-  stroke([Vector2(x,top+12),Vector2(x,top+(24 if posmod(mark,10)==0 else 18))],INK,2)
-  if posmod(mark,10)==0 and absf(mark-heading)>=7.5:
-   text_at(Vector2(x-16,top+45),"%02d"%floori(posmod(mark,360)/10.0),INK,18)
+ if not peripheral:
+  var heading:=fposmod(rad_to_deg(atan2(forward.x,-forward.z)),360.0)
+  var top:=46.0
+  var sun:float=clampf(flight.local_air,0,1)
+  if sun>0:drawing.draw_rect(Rect2(401,7,98,37),Color(0.04,0.12,0.15,sun*.64))
+  text_at(Vector2(412,top-9),"%03d°"%posmod(roundi(heading),360),INK,28)
+  stroke([Vector2(445,top),Vector2(450,top+6),Vector2(455,top)],INK)
+  for step in range(-3,4):
+   var mark:=floori(heading/5)*5+step*5
+   var x:float=450+(mark-heading)*6
+   stroke([Vector2(x,top+12),Vector2(x,top+(24 if posmod(mark,10)==0 else 18))],INK,2)
+   if posmod(mark,10)==0 and absf(mark-heading)>=7.5:
+    text_at(Vector2(x-16,top+45),"%02d"%floori(posmod(mark,360)/10.0),INK,18)
  var up:=local_basis*Vector3.UP
  var pitch:=rad_to_deg(asin(clampf(-up.z,-1,1)))
  var bank:=atan2(up.x,up.y)
@@ -124,26 +146,57 @@ func paint() -> void:
   fire_sight(systems,eye,local_basis)
  else:
   navigation(systems,eye,local_basis)
+ # Reading a side panel keeps the ladder and bearing, without clipped forward text.
+ if peripheral:return
  var survey=systems.world.survey
  if survey.active>=0 and not survey.hint.is_empty() and not survey.ready():
+  var strip_width:float=ThemeDB.fallback_font.get_string_size(survey.hint,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+  drawing.draw_rect(Rect2(95,94,107,145),Color("0b202ab8"))
+  drawing.draw_rect(Rect2(95,239,maxf(107,strip_width+16),27),Color("0b202ab8"))
   survey.draw_grid(drawing,Rect2(103,122,84,84),survey.active,flight.location,forward)
   text_at(Vector2(103,115),"N   SURVEY",INK,16)
   text_at(Vector2(103,232),"%d / %d"%[survey.surveyed(survey.mask),survey.REQUIRED],INK,21)
-  text_at(Vector2(103,256),survey.hint,INK,17)
- if systems.reply_time>0:text_at(Vector2(104,306),systems.reply,INK,19)
+  text_at(Vector2(103,259),survey.hint,INK,18)
+ var redundant:bool=(flight.autopilot.active() and systems.reply.begins_with("Autopilot · ")) or (survey.guiding_cell(flight)>=0 and systems.reply.begins_with("Survey entry · "))
+ if systems.reply_time>0 and not redundant:
+  text_at(Vector2(104,306),systems.reply,INK,19)
  if systems.incoming>0 or systems.flare_time>0:
   var warning:String="INBOUND  %.1f s"%systems.incoming if systems.incoming>0 else "INTERCEPTED"
   text_at(Vector2(565,350),warning,Color("ff997e"),24)
  if approach and (not systems.deployed or island_pad>=0):
-  var height:float=flight.location.y-flight.BERTHS[island_pad if island_pad>=0 else flight.destination].y
-  var offset:Vector3=local_basis*(flight.BERTHS[island_pad if island_pad>=0 else flight.destination]-flight.location)
-  text_at(Vector2(105,354),"PAD ΔH  %+.1f m"%height,INK,24)
-  text_at(Vector2(595,354),"V/S  %+.1f m/s"%flight.velocity.y,INK,24)
-  text_at(Vector2(357,354),"PAD X  %+.1f m"%offset.x,INK,22)
+  var pad:Vector3=flight.landing_point(island_pad if island_pad>=0 else flight.destination)
+  var delta:Vector3=pad-flight.location
+  # Downward landing view is horizontal even while the pilot pitches.
+  var bow:=Vector2(forward.x,forward.z).normalized()
+  var flat:=Vector2(delta.x,delta.z)
+  var offset:=Vector2(flat.dot(Vector2(-bow.y,bow.x)),-flat.dot(bow))
+  # The inner circle corresponds to the ship's manual 8 m touchdown tolerance.
+  var centre:=Vector2(690,183)
+  var target:=centre+offset.limit_length(29)*1.65
+  var ready:bool=flight.clearance()==""
+  var pad_ink:=INK if ready else TARGET
+  drawing.draw_arc(centre,48,0,TAU,48,SHADOW,4,true)
+  drawing.draw_arc(centre,48,0,TAU,48,TARGET,1.8,true)
+  drawing.draw_arc(centre,13.2,0,TAU,32,pad_ink,2,true)
+  stroke([centre+Vector2(-7,5),centre+Vector2(0,-6),centre+Vector2(7,5)],INK,2)
+  stroke([target+Vector2(-6,0),target+Vector2(6,0)],pad_ink,2)
+  stroke([target+Vector2(0,-6),target+Vector2(0,6)],pad_ink,2)
+  text_at(Vector2(107,341),"PAD ΔH  %+.1f m"%-delta.y,INK,22)
+  text_at(Vector2(585,341),"V/S  %+.1f m/s"%flight.velocity.y,INK,22)
+  text_at(Vector2(356,341),"OFFSET  %.1f m"%flat.length(),pad_ink,22)
+ elif systems.route<0 and flight.autopilot.mark_sector==systems.sector and survey.guiding_cell(flight)<0 and not systems.deployed and systems.incoming<=0 and systems.flare_time<=0:
+  var delta:Vector3=systems.course_vector()
+  if delta.length()>2:
+   var closing:float=flight.velocity.dot(delta.normalized())
+   var cue:="CLOSING  %d m/s"%roundi(closing)
+   if closing < -1:cue="OPENING  %d m/s"%roundi(-closing)
+   elif closing>1 and delta.length()<=closing*closing/28+closing*.4:cue="BRAKE"
+   text_at(Vector2(582,341),cue,TARGET,21)
 
 func navigation(systems,eye:Vector3,local_basis:Basis) -> void:
- var ray:Vector3=local_basis*(systems.jump_axis() if systems.route>=0 else systems.position_of(systems.target)-flight.location)
- if island_pad>=0:ray=local_basis*(flight.BERTHS[island_pad]-flight.location)
+ var ray:Vector3=local_basis*systems.course_vector()
+ if island_pad>=0:ray=local_basis*(flight.landing_point(island_pad)-flight.location)
+ if systems.route<0 and systems.sector==flight.autopilot.mark_sector and ray.length()<2:return
  var aim:=glass_point(eye,ray)
  var target_on_glass:bool=ray.z<0 and FIELD.grow(-15).has_point(aim)
  if target_on_glass:

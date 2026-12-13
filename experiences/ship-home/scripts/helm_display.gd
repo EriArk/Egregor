@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 ## One set of selectable panel rows serves touch, keyboard and the pilot's pad.
+const Symbols:=preload("res://scripts/bridge_symbols.gd")
 signal operate
 signal page_changed
 const NAV_BLUE=Color("94d6ff")
@@ -141,7 +142,7 @@ func update_legend(modifier:bool) -> void:
  if not legend.visible:return
  var dock:=""
  if f.remote_helm:dock="Take helm"
- elif f.autopilot.destination>=0:dock="Manual helm"
+ elif f.autopilot.active():dock="Manual helm"
  elif f.mode==f.Mode.BERTH:dock="Launch"
  elif f.mode==f.Mode.LANDING:dock="Cancel landing"
  elif f.mode==f.Mode.FLYING:
@@ -236,49 +237,53 @@ func glyph(mesh:ImmediateMesh,point:Vector3,shape:Array,color:Color) -> void:
 func scan() -> void:
  var mesh:=radar_mesh;mesh.clear_surfaces();mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
  line3(mesh,Vector3(-0.007,0.062,0),Vector3(0.007,0.062,0),MINT)
+ var local_mark:bool=f.autopilot.mark_sector==a.sector and a.route<0
+ if local_mark:
+  scope_marker(f.location+a.course_vector(),Vector3.ZERO,"waypoint",NAV_BLUE,false,true)
  for id in a.contacts():
   var kind:String=a.CATALOG[id].kind
-  var ink:=RED if kind=="hostile" else (NAV_BLUE if id==a.target else MINT)
+  var focused:bool=id==a.target and (not local_mark or a.deployed or page=="Contact")
+  var ink:=RED if kind=="hostile" else (NAV_BLUE if focused else MINT)
   var heading:=Vector3.ZERO
   if a.Regions.moving(a.CATALOG[id]):
    heading=a.position_of(id,a.orbit_time+1)-a.position_of(id)
-  scope_marker(a.position_of(id),heading,kind,ink,id==a.target)
+  scope_marker(a.position_of(id),heading,kind,ink,focused)
  nearest_pilot=""
  var nearest:=INF
  if a.enabled[2]:
-  for id:String in f.traffic.models:
-   var model:Node3D=f.traffic.models[id]
+  for id:String in f.traffic.tracks:
+   var priority:int=f.traffic.priority(id)
+   var selected:bool=id==traffic_id
+   if priority>=2 and not selected and not f.traffic.models.has(id):continue
    var track:Dictionary=f.traffic.tracks[id]
-   var pos:=model.position
+   var pos:Vector3=f.traffic.contact_position(id)
    var heading:Vector3=track.end-track.from
    var is_pilot:bool=track.kind=="captain"
    var distance:float=pos.distance_to(f.location)
-   if scope_marker(pos,heading,track.kind,Color("64dbff") if is_pilot else MINT,id==traffic_id) and is_pilot and distance<nearest:
+   var ink:=Color("64dbff") if is_pilot else (NAV_BLUE if priority==0 else (Color("ffad95") if priority==1 else MINT))
+   if scope_marker(pos,heading,track.kind,ink,selected,priority<2) and is_pilot and distance<nearest:
     nearest=distance
     nearest_pilot="%s · %d m"%[track.name,roundi(distance)]
  if page in ["Transponder","Radio"] and (not radio.linked(traffic_id) or not a.enabled[2]):
   open("Contacts")
  scope_label.text=nearest_pilot
- if a.enabled[2] and f.traffic.models.has(traffic_id):
-  var range_m:float=f.traffic.models[traffic_id].position.distance_to(f.location)
-  scope_label.text="%s · %d m"%[f.traffic.tracks[traffic_id].name,roundi(range_m)]
- elif a.enabled[2] and f.traffic.tracks.has(traffic_id):
-  var track:Dictionary=f.traffic.tracks[traffic_id]
-  scope_marker(track.from,track.end-track.from,track.kind,NAV_BLUE,true)
-  scope_label.text="%s · %.1f km"%[track.name,track.from.distance_to(f.location)/1000.0]
+ if a.enabled[2] and f.traffic.tracks.has(traffic_id):
+  var range_m:float=f.traffic.contact_position(traffic_id).distance_to(f.location)
+  scope_label.text="%s · %s"%[f.traffic.tracks[traffic_id].name,a.Regions.range_text(range_m)]
  scope_label.visible=page=="Scope" and not scope_label.text.is_empty()
  mesh.surface_end()
 
-func scope_marker(position_world:Vector3,heading:Vector3,kind:String,ink:Color,selected:bool) -> bool:
+func scope_marker(position_world:Vector3,heading:Vector3,kind:String,ink:Color,selected:bool,long_range:bool=false) -> bool:
  var ray:Vector3=f.attitude.inverse()*(position_world-f.location)
  var distance:=ray.length()
- if distance<1 or (distance>f.traffic.RANGE and not (selected and kind=="ship")):return false
+ if distance<1 or (distance>f.traffic.RANGE and not long_range and not (selected and kind=="ship")):return false
  var planar:=Vector2(ray.x,ray.z).normalized()*clampf(log(1.0+distance/30.0)/4.0,0.08,1.0)*0.205
  var base:=Vector3(planar.x,0.056,planar.y)
  var top:=base+Vector3.UP*clampf(ray.y/maxf(12,distance)*0.12,-0.046,0.084)
  var mesh:=radar_mesh
  line3(mesh,base,top,ink)
  match kind:
+  "waypoint":glyph(mesh,top,[Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT],ink)
   "ship","responder","stranger":glyph(mesh,top,[Vector2(-1,-0.55),Vector2(1,-0.55),Vector2(1,0.55),Vector2(-1,0.55)],ink)
   "captain":glyph(mesh,top,[Vector2(0,-1.15),Vector2(1,0.9),Vector2(0,0.45),Vector2(-1,0.9)],ink)
   "fauna":glyph(mesh,top,[Vector2(-1,-0.6),Vector2(0,0.2),Vector2(1,-0.6),Vector2(0,1)],Color("bca2eb"))
@@ -319,6 +324,7 @@ func tick(dt:float,active:bool) -> void:
   mount.visible=extensions[i]>0.0
   gauges[i].visible=active
  var glass_live:bool=active and (page=="" or quick_focus())
+ canopy.peripheral=quick_focus()
  canopy.update_projection(dt,glass_live)
  ordnance.refresh(a,dt,effect_gain)
  if not active:
@@ -343,11 +349,11 @@ func tick(dt:float,active:bool) -> void:
   var blend:=1.0-exp(-15.0*dt)
   pilot.yaw=lerp_angle(pilot.yaw,atan2(-ray.x,-ray.z),blend)
   pilot.pitch=lerpf(pilot.pitch,asin(ray.y),blend)
-  pilot.pilot_camera.fov=lerpf(pilot.pilot_camera.fov,23.0 if page=="Scope" else (53.0 if quick_focus() else 32.0),blend)
+  pilot.pilot_camera.fov=lerpf(pilot.pilot_camera.fov,23.0 if page=="Scope" else (46.5 if quick_focus() else 32.0),blend)
  sweep+=dt
  if sweep>=0.10 or gauges[0].text.is_empty():
   sweep=0
-  var ray:Vector3=f.attitude.transposed()*(a.jump_axis() if a.route>=0 else a.position_of(a.target)-f.location)
+  var ray:Vector3=f.attitude.transposed()*a.course_vector()
   scan();update_keys(ray.z>=0);canopy.instruction=next_action();refresh()
 
 func shortcut(action:String) -> String:
@@ -369,12 +375,17 @@ func next_action() -> String:
  if f.mode==f.Mode.DEPARTING:return "Launching"
  if f.mode==f.Mode.LANDING:return operate+"  Cancel landing"
  if a.transit>0:return "In transit · "+a.SECTORS[a.route]
- if f.autopilot.destination>=0:return "Autopilot · "+f.autopilot.phase+" · "+a.CATALOG[f.autopilot.destination].name
+ if f.autopilot.active():return "Autopilot · "+f.autopilot.phase+" · "+f.autopilot.title(a)
  if a.charge>0:return "Charging %d%%    %s  Cancel"%[roundi(a.charge/3*100),shortcut("jump")]
  if a.reply_time>0 and a.reply.begins_with("Arrived"):return a.reply
  if a.route>=0:
   var reason:String=a.blocker("jump")
   return (shortcut("jump")+"  Jump" if reason=="" else reason)+" · "+a.SECTORS[a.route]
+ if f.autopilot.mark_sector==a.sector:
+  var cell:int=a.world.survey.guiding_cell(f)
+  if cell>=0:return "Strip %d / %d · Normal thrust"%[1+floori(float(cell)/a.world.survey.SIDE),a.world.survey.SIDE]
+  if a.course_vector().length()<2:return "Waypoint reached"
+  return f.autopilot.title(a)+" · "+a.Regions.range_text(a.course_vector().length())
  if a.target==a.Regions.BERTH_CONTACT[f.destination] and a.range_to(a.target)<=850:
   var order:String=f.clearance()
   if order=="Request docking clearance":
@@ -409,6 +420,17 @@ func update_keys(aft:bool) -> void:
   nav=a.SECTORS[a.route];systems="IN TRANSIT"
  elif a.charge>0:
   nav=a.SECTORS[a.route];systems="CHARGING %d%%"%roundi(a.charge/3*100)
+ elif f.autopilot.mark_sector==a.sector:
+  var metres:float=a.course_vector().length()
+  var cell:int=a.world.survey.guiding_cell(f)
+  var label:String="Next cell" if cell>=0 else f.autopilot.title(a)
+  nav=label+"\n"+a.Regions.range_text(metres)+("  AFT" if aft else "")
+  if metres>120 and a.cruise:nav+="   "+a.Regions.cruise_time(metres)
+  if metres<2 and cell<0:nav=f.autopilot.title(a)+"\nON STATION"
+ elif f.autopilot.destination>=0 and a.route<0:
+  var range_m:float=a.course_vector().length()
+  nav=f.autopilot.title(a)+"\n"+a.Regions.range_text(range_m)+("  AFT" if aft else "")
+  if a.cruise:nav+="   "+a.Regions.cruise_time(range_m)
  elif f.assisted and f.nearby_island()>=0:
   var site:int=f.nearby_island()
   nav="%s   %d m\n%s  LAND" % [f.NAMES[site],roundi(f.location.distance_to(f.BERTHS[site])),shortcut("land")]
@@ -497,7 +519,7 @@ func rendezvous_line(j:Dictionary) -> String:
   "meet":
    var id:="npc/"+str(j.ship)
    if not f.traffic.tracks.has(id):return "Waiting for vessel signal"
-   var point:Vector3=f.traffic.models[id].position if f.traffic.models.has(id) else f.traffic.tracks[id].from
+   var point:Vector3=f.traffic.contact_position(id)
    var metres:=roundi(point.distance_to(f.location))
    return "In transfer range · %d m"%metres if metres<=180 else "Close to 180 m · %.1f km to contact"%(metres/1000.0)
   "deliver":return "%s aboard · %s"%["Survivor" if j.kind=="evacuate" else "%d %s"%[units,j.good],radio_port(j.dest)]
@@ -513,16 +535,19 @@ func raw_rows() -> Array:
     entries.append(["Flight service",str(radio.feed.service.status).to_upper(),"service_log"])
    if a.enabled[2]:
     var ids:Array=f.traffic.tracks.keys()
-    ids.sort()
+    ids.sort_custom(func(left:String,right:String):
+     var rank:int=f.traffic.priority(left)-f.traffic.priority(right)
+     return rank<0 if rank!=0 else left<right)
     for id:String in ids:
      if not radio.linked(id):continue
-     var position:Vector3=f.traffic.models[id].position if f.traffic.models.has(id) else f.traffic.tracks[id].from
+     var position:Vector3=f.traffic.contact_position(id)
      var track:Dictionary=f.traffic.tracks[id]
      var signal_label:String={"refuel":"Low fuel","escort":"Freight run","evacuate":"Mayday","tanker":"Fuel request","transship":"Cargo transfer"}.get(track.get("service_signal"),track.role)
-     entries.append([track.name,"%s · %d m"%[signal_label,roundi(position.distance_to(f.location))],id])
+     if track.get("assigned",false):signal_label="On assignment"
+     entries.append([track.name,signal_label+" · "+a.Regions.range_text(position.distance_to(f.location)),id])
    for id in a.contacts():
     var distress:bool=a.Director.FLEET.has(id) and a.world.phase_of(id)=="distress"
-    entries.append([a.CATALOG[id].name,("SOS · " if distress else "")+"%d m"%roundi(a.range_to(id)),id])
+    entries.append([a.CATALOG[id].name,("SOS · " if distress else "")+a.Regions.range_text(a.range_to(id)),id])
    return entries
   "Transponder":
    var entries:Array=[["Show on scope","LOCATOR","show_traffic"]]
@@ -550,7 +575,7 @@ func raw_rows() -> Array:
    if j.has("id"):
     if j.status!="active":return []
     var actions:Array=[]
-    if a.enabled[2] and f.traffic.models.has("npc/"+str(j.ship)):actions.append(["Track vessel","LOCATOR","service_track"])
+    if a.enabled[2] and radio.linked("npc/"+str(j.ship)):actions.append(["Track vessel","LOCATOR","service_track"])
     actions.append(["Plot "+("destination" if j.kind=="escort" else "port"),"NAVIGATION","service_port"])
     actions.append(["Cancel service","DISPATCH","service_cancel"])
     return actions
@@ -575,7 +600,7 @@ func raw_rows() -> Array:
   "Ship":return [["Components","6 MODULES","modules"],["Hardpoints","DEPLOYED" if a.deployed else "STOWED","arms"],["Cruise drive","ENGAGED" if a.cruise else "STANDBY","cruise"],["Engine boost","%d%%"%roundi(a.engine),"boost"],["Station service","FUEL / REPAIR","service"],["Fire control",a.GROUP_NAMES[a.group].to_upper(),"fire_control"],["Landing assist","ON" if f.assisted else "MANUAL","assist"],["Drive checklist","NAV / SYS","drive"],[flight_order(),"HELM","operate"]]
   "Drive":
    var entries:Array=[]
-   entries.append(["Disengage autopilot" if f.autopilot.destination>=0 else "Fly on autopilot","PLANNED COURSE","autopilot"])
+   entries.append(["Disengage autopilot" if f.autopilot.active() else "Fly on autopilot","PLANNED COURSE","autopilot"])
    for cmd in ["cruise","jump","boost"]:
     var reasons:PackedStringArray=a.drive_blockers(cmd)
     var name:String={"cruise":"Exit cruise" if a.cruise else "Engage cruise","jump":"Cancel charge" if a.charge>0 else "Shift jump","boost":"Boost"}[cmd]
@@ -624,8 +649,8 @@ func activate(power_delta:int=1) -> void:
   _:
    match action:
     "autopilot":
-     if f.autopilot.destination>=0:f.autopilot.stop(f,"Manual helm")
-     elif f.autopilot.engage(f,a.arrival_target if a.route>=0 else a.target):open("")
+     if f.autopilot.active():f.autopilot.manual(f)
+     elif f.autopilot.resume(f):open("")
     "traffic_hail":
      if a.enabled[3] and radio.pending=="" and radio.linked(traffic_id):
       radio.hail(traffic_id);open("Radio")
@@ -651,7 +676,7 @@ func activate(power_delta:int=1) -> void:
      if site>=0 and a.navigate_to(site):open("")
     "show_traffic":open("Scope")
     "traffic_port":
-     if f.traffic.models.has(traffic_id) and a.navigate_to(int(f.traffic.tracks[traffic_id].port)):open("")
+     if radio.linked(traffic_id) and a.navigate_to(int(f.traffic.tracks[traffic_id].port)):open("")
     "operate":operate.emit()
     "drive":open("Drive")
     "jump":a.jump()
@@ -679,6 +704,7 @@ func activate(power_delta:int=1) -> void:
  refresh()
 
 func back() -> void:
+ if page=="Local" and chart.editing:chart.discard();return
  if page=="Flight service":open("Contacts" if service_from_log else "Radio");return
  if page=="Radio":open("Transponder");return
  open("Contacts" if page in ["Contact","Transponder"] else ("Ship" if page in ["Modules","Fire control","Drive"] else ("Chart" if page=="Local" else "")))
@@ -788,11 +814,38 @@ func face_hit(camera:Camera3D,pos:Vector2,face:Node3D,size:Vector2) -> Vector2:
 func label(c:Control,x:float,y:float,value:String,col:Color,px:int=23) -> void:
  c.draw_string(ThemeDB.fallback_font,Vector2(x,y),value,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
 
+const ROW_SYMBOLS:={
+ "service_log":"list","show_traffic":"radar","service_track":"radar","traffic_port":"course",
+ "service_port":"course","radio_pickup":"pin","fix":"course","service_cancel":"clear",
+ "traffic_hail":"radio","hail":"radio","answer_caller":"radio","service_offer":"list",
+ "service_accept":"assigned","radio_reserve":"cargo","collect":"cargo","deliver":"cargo",
+ "scan_contact":"scan","inspect_case":"scan","modules":"modules","service":"fuel",
+ "drive":"list","cruise":"cruise","jump":"jump","boost":"boost","assist":"pad",
+ "fire_control":"focus","lock":"focus","defend":"shield","board":"ship","rescue":"charge",
+ "arms":"extend","mount":"modules","cycle":"list","return":"back","decline":"clear"
+}
+
+func row_symbol(action:Variant) -> String:
+ if page=="Contacts":
+  if action is int:
+   if a.Director.FLEET.has(action) and a.world.phase_of(action)=="distress":return "sos"
+   return Symbols.contact(a.CATALOG[action].kind)
+  if action=="service_log":return "list"
+  match f.traffic.priority(action):
+   0:return "assigned"
+   1:return "sos"
+  return "ship"
+ if page=="Power":return ["shield","boost","focus"][action]
+ if page=="Modules":return ["boost","shield","radar","radio","jump","focus"][action]
+ if action=="autopilot":return "manual" if f.autopilot.active() else "auto"
+ if action=="operate":return canopy.flight_symbol(a)
+ return ROW_SYMBOLS.get(action,"")
+
 func paint(c:Control,side:int) -> void:
  if a==null or page in ["","Scope","Local","Chart"] or side_of(page)!=side:return
  c.draw_rect(Rect2(Vector2.ZERO,Vector2(PIXELS)),Color("0d2028"))
  var accent:=NAV_BLUE if side==0 else MINT
- var primary:=page in ["Contacts","Contact","Transponder","Radio","Flight service","Ship","Modules","Fire control"]
+ var primary:=page in ["Contacts","Contact","Transponder","Radio","Flight service","Ship","Modules","Fire control","Drive"]
  label(c,20,32,"CONTACTS" if side==0 else "SYSTEMS",accent if primary else MUTED,22)
  label(c,274,32,"CHART" if side==0 else "POWER",MUTED if primary else accent,22)
  var alert:=""
@@ -816,8 +869,9 @@ func paint(c:Control,side:int) -> void:
   top=88
  elif page in ["Ship","Drive"]:
   label(c,23,79,"HULL  %d%%     SHIELD  %d%%     FUEL  %d"%[roundi(a.hull),roundi(a.shield),floori(a.fuel)],MINT,20)
-  label(c,420,77,"‹ Prev",MUTED if cursor<6 else WHITE,18)
-  label(c,508,77,"Next ›",WHITE if cursor<rows().size()-1 else MUTED,18)
+  if rows().size()>6:
+   label(c,420,77,"‹ Prev",MUTED if cursor<6 else WHITE,18)
+   label(c,508,77,"Next ›",WHITE if cursor<rows().size()-1 else MUTED,18)
   top=88
  elif page=="Modules":
   var loads:=[4,3,1,1,3,2];var draw:=0
@@ -869,7 +923,7 @@ func paint(c:Control,side:int) -> void:
   var ship:Dictionary=f.traffic.tracks[traffic_id]
   label(c,20,90,ship.name,NAV_BLUE,30)
   label(c,20,130,ship.status,WHITE,24)
-  label(c,20,165,"%s · %d m"%[ship.role,roundi(ship.from.distance_to(f.location))],MINT,21)
+  label(c,20,165,"%s · %d m"%[ship.role,roundi(f.traffic.contact_position(traffic_id).distance_to(f.location))],MINT,21)
   top=190
  elif page=="Contact":
   label(c,18,94,a.CATALOG[a.target].name,NAV_BLUE,32)
@@ -884,13 +938,25 @@ func paint(c:Control,side:int) -> void:
  for i in range(first_button,mini(first_button+6,entries.size())):
   var r:=Rect2(14,top+(i-first_button)*height,571,height-2);buttons.append(r)
   if i==cursor:c.draw_rect(r,Color("2a474e"));c.draw_rect(Rect2(r.position,Vector2(4,r.size.y)),NAV_BLUE)
-  label(c,25,r.position.y+(36 if page=="Power" else 27),str(entries[i][0]),WHITE,23)
+  var icon:=row_symbol(entries[i][2])
+  var left:=25 if icon.is_empty() else 58
+  var baseline:float=r.position.y+(36 if page=="Power" else 27)
+  if not icon.is_empty():
+   var tint:=RED if icon=="sos" else (accent if i==cursor or icon=="assigned" else MUTED)
+   Symbols.draw(c,icon,Vector2(37,baseline-8),24,tint)
+  var title:=str(entries[i][0])
+  var available:float=(225 if page=="Power" else 322)-left
+  var width:=ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x
+  label(c,left,baseline,title,WHITE,mini(23,floori(23*available/maxf(1,width))))
   if page=="Power":
    label(c,245,r.position.y+36,"%d%%"%roundi([a.shield,a.engine,a.weapon][i]),MINT,21)
    label(c,342,r.position.y+38,"−",WHITE if a.pips[i]>0 else MUTED,30)
    for j in 4:c.draw_rect(Rect2(389+31*j,r.position.y+19,23,17),NAV_BLUE if j<a.pips[i] else Color("36494e"))
    label(c,536,r.position.y+38,"+",WHITE if a.pips[i]<4 else MUTED,30)
-  else:label(c,330,r.position.y+26,str(entries[i][1]),MINT,17)
+  else:
+   var detail:=str(entries[i][1])
+   var extent:=ThemeDB.fallback_font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+   label(c,330,r.position.y+26,detail,MINT,mini(17,floori(17*249/maxf(1,extent))))
  if a.incoming>0 or a.reply_time>0:
   c.draw_rect(Rect2(0,320,600,40),Color("243b40"))
   label(c,13,347,"MISSILE INBOUND  ·  %d s"%ceili(a.incoming) if a.incoming>0 else a.reply,RED if a.incoming>0 else NAV_BLUE,19)

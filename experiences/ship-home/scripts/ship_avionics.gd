@@ -145,6 +145,7 @@ func snapshot() -> Dictionary:
  return {"installed":installed.duplicate(),"fuel":fuel,"pips":pips.duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
 
 func docked(site:int) -> void:
+ reply="";reply_time=0
  sector=CATALOG[Regions.BERTH_CONTACT[site]].sector
  target=1-site if site<2 else (7 if site==2 else Regions.GATE_CONTACT[sector])
  permit=-1;route=-1;arrival_target=-1;lock_id=-1;deployed=false;cruise=false;boost=0;charge=0;transit=0
@@ -186,7 +187,8 @@ func select(id:int) -> void:
  if target!=id:received_from=-1;received_waypoint=-1
  if lock_id!=id:lock_id=-1;seeker=0
  target=id
- if CATALOG[id].has("site") and f.mode!=f.Mode.LANDING:f.destination=CATALOG[id].site
+ if CATALOG[id].has("site") and f.mode!=f.Mode.LANDING and f.autopilot.destination in [-1,id]:
+  f.destination=CATALOG[id].site
 
 func nose_contact() -> void:
  var score:=-2.0;var best:=-1
@@ -524,7 +526,16 @@ func boost_drive() -> void:
  if not permitted("boost"):return
  engine-=boost_cost();boost=1.8;say("Boost")
 
-func plot(waypoint:int=-1) -> void:
+func course_vector() -> Vector3:
+ if route>=0:return jump_axis()
+ if f.autopilot.mark_sector==sector:
+  var cell:int=world.survey.guiding_cell(f)
+  if cell>=0:return world.survey.bearing(f,cell)
+  return f.autopilot.endpoint(f)-f.location
+ if f.autopilot.destination>=0:return position_of(f.autopilot.destination)-f.location
+ return position_of(target)-f.location
+
+func plot(waypoint:int=-1,continuing:bool=false) -> void:
  if transit>0 or charge>0:
   say("Shift drive engaged");return
  if waypoint<0:waypoint=Regions.GATE_CONTACT[1 if sector==0 else 0]
@@ -532,11 +543,13 @@ func plot(waypoint:int=-1) -> void:
  if waypoint not in chart_contacts(region):return
  var legs:=Regions.passage(sector,region)
  if legs.is_empty():say("No shift corridor");return
+ if not continuing:f.autopilot.forget(f)
  route=legs[0];arrival_target=waypoint
  say("Course plotted · "+CATALOG[waypoint].name)
 
 func clear_course() -> void:
  if charge>0 or transit>0:say("Shift drive engaged");return
+ f.autopilot.forget(f)
  route=-1;arrival_target=-1
  say("Course cleared")
 
@@ -549,6 +562,7 @@ func navigate_to(id:int) -> bool:
  if id not in chart_contacts(region):return false
  if region!=sector:plot(id)
  else:
+  f.autopilot.forget(f)
   route=-1;arrival_target=-1;select(id)
   say("Tracking · "+CATALOG[id].name)
  return true
@@ -604,7 +618,7 @@ func advance(dt:float) -> void:
    var gate:int=Regions.GATE_CONTACT[sector]
    select(gate)
    if arrival_target>=0 and CATALOG[arrival_target].sector!=sector:
-    plot(arrival_target)
+    plot(arrival_target,true)
    else:
     if arrival_target in contacts():select(arrival_target)
     arrival_target=-1

@@ -41,8 +41,21 @@ pub struct RelationSnapshot {
     pub last_event_tick: u64,
 }
 
+/// A single coherent, regional view. Only public counts, never pilots or their ledgers.
+#[derive(Default, serde::Serialize)]
+pub struct PortReport {
+    capacity: u32,
+    occupied: usize,
+    waiting: usize,
+    short: std::collections::BTreeSet<String>,
+    interrupted: bool,
+}
+
+type PortReports = std::collections::HashMap<String, PortReport>;
+
 #[derive(Default)]
 pub struct SnapshotCache {
+    pub port_reports: std::sync::RwLock<PortReports>,
     pub station_pickups: std::sync::RwLock<std::collections::HashMap<String, crate::regional_freight::Allocation>>,
     pub ships: DashMap<String, ShipSnapshot>,
     pub markets: DashMap<String, MarketSnapshot>,
@@ -103,8 +116,10 @@ impl SnapshotCache {
         // stay fresh via the always-on helpers above.
         if tick % 4 == 0 {
             self.update_bodies(world, store);
-            self.update_markets(world, store);
-            self.update_facilities(world, store);
+            let mut ports = PortReports::new();
+            self.update_markets(world, &mut ports);
+            self.update_facilities(world, store, &mut ports);
+            *self.port_reports.write().unwrap() = ports;
             self.update_populations(world, store);
             self.update_contracts(store);
         }
@@ -261,15 +276,27 @@ impl SnapshotCache {
         self.positions.retain(|k, _| !k.starts_with("ship-") || live.contains(k));
     }
 
-    fn update_markets(&self, world: &mut World, _store: &mut AgentStore) {
+    fn update_markets(&self, world: &mut World, ports: &mut PortReports) {
         let mut q = world.query::<(&MarketIdentity, &MarketPricing, &MarketHistory)>();
         for (identity, pricing, history) in q.iter(&world) {
             let snap = MarketSnapshot::build(identity, pricing, history);
+            // Use the engine's hysteresis flags so brief supply fluctuations do not spam the bridge.
+            let report = ports.entry(identity.facility_location.clone()).or_default();
+            for (commodity, active) in &history.crisis_notified {
+                if *active {
+                    report.short.insert(commodity.as_str().to_owned());
+                }
+            }
             self.markets.insert(identity.id.clone(), snap);
         }
     }
 
-    fn update_facilities(&self, world: &mut World, _store: &mut AgentStore) {
+    fn update_facilities(
+        &self,
+        world: &mut World,
+        _store: &mut AgentStore,
+        ports: &mut PortReports,
+    ) {
         // Build body_id → universe_position map first so each facility can
         // inherit its body's position without a second world query.
         use sim_core::agents::celestial_body::{BodyIdentity, BodyOrbit};
@@ -363,6 +390,11 @@ impl SnapshotCache {
             // Also publish the facility's position in the flat cache so
             // Godot's positions broadcast includes it with kind "facility".
             self.positions.insert(identity.id.clone(), pos);
+            let report = ports.entry(snap.location_name.clone()).or_default();
+            report.capacity += snap.docking_capacity;
+            report.occupied += snap.docked_ships.len();
+            report.waiting += snap.dock_queue.len();
+            report.interrupted |= ops.starving_notified;
             self.facilities.insert(identity.id.clone(), snap);
             live.insert(identity.id.clone());
         }

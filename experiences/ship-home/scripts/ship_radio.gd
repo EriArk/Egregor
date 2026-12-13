@@ -8,7 +8,7 @@ const ENCOUNTERS:=["evacuate","transship","tanker"]
 func linked(id:String) -> bool:
  if not is_instance_valid(feed):return false
  var traffic=feed.ship.flight.traffic
- return traffic.models.has(id) or traffic.tracks.get(id,{}).get("service_signal") in ENCOUNTERS
+ return traffic.models.has(id) or traffic.priority(id)<2 or traffic.tracks.get(id,{}).get("service_signal") in ENCOUNTERS
 
 var feed
 var contact:=""

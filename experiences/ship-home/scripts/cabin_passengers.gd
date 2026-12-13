@@ -175,7 +175,7 @@ func chat(g:Dictionary) -> void:
   _:
    if g.label=="Lark engineer":line="My arm’s holding up. How far to the clinic?"
    elif g.label=="Lark crewmate":line="Glad we caught your signal, Captain."
-   elif home.flight.autopilot.destination>=0:line="Is that our stop on the chart, Captain?"
+   elif home.flight.autopilot.active():line="Is that our stop on the chart, Captain?"
    else:line="Good to see you, Captain."
  speak(g,line);talking_to=g.label;chat_time=5
  if g.state=="walking":g.anim.play("Idle",0.18)

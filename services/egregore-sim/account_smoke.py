@@ -147,6 +147,33 @@ def test_account_passage(postgres, account, monkeypatch, tmp_path):
     finally:
         universe.stop()
 
+def test_waypoint_passage(postgres, account, monkeypatch, tmp_path):
+    universe = Universe(monkeypatch, tmp_path)
+    try:
+        wait_for(universe.process, lambda: universe.request('health'))
+        desktop, handheld = login(account), login(account)
+        assert desktop['session_id'] != handheld['session_id']
+        with TestClient(create_app(Settings(postgres[1], 'test', oauth=CONFIG), provider=account.provider)) as api:
+            def snapshot(session):
+                auth = {'Authorization': 'Bearer ' + session['access_token']}
+                return api.get('/v1/me/dispatch', headers=auth).json()
+            run_ship(api, desktop, 'mark', tmp_path/'outbound')
+            outbound = snapshot(desktop)
+            assert outbound['flight']['frame']['waypoint']['engaged']
+            assert outbound['flight']['frame']['cruise_to'] is not None
+            run_ship(api, handheld, 'resume-mark', tmp_path/'resumed')
+            manual = snapshot(handheld)
+            assert manual['flight']['frame']['waypoint'] == dict(
+                sector='Lantern Reach', position=[8400, 160, -2400], engaged=False, kind='mark')
+            assert manual['flight']['frame']['cruise_to'] is None
+            assert manual['berth']['port'] == outbound['berth']['port'] == 0
+            assert manual['berth']['target'] == outbound['berth']['target']
+            assert manual['berth']['departed'] == outbound['berth']['departed']
+            assert snapshot(desktop)['flight']['control'] == 'remote'
+    finally:
+        universe.stop()
+
+
 def test_saved_flight_and_account_isolation(postgres, account, monkeypatch, tmp_path):
     universe = Universe(monkeypatch, tmp_path)
     try:
@@ -194,7 +221,20 @@ def test_saved_flight_and_account_isolation(postgres, account, monkeypatch, tmp_
             assert maneuver('plot', 1, 4).status_code == 409
             assert publish(replacement, 1, 4, sector='Prism Shoal').status_code == 200
             assert not picture(second)['contacts']
-            assert publish(replacement, 2, 4).status_code == 200
+            assert picture(replacement)['waypoints']
+            mark = dict(sector='Lantern Reach', position=[3000, 55, 0], kind='survey', engaged=True)
+            def waypoint(**changes):
+                return publish(replacement, 2, 4, pilot=False, waypoint={**mark, **changes})
+            assert waypoint(position=[39001, 0, 0]).status_code == 409
+            assert waypoint(position=[39000, 0, 0]).status_code == 409  # Wrong end of this leg.
+            assert waypoint(sector='Unknown').status_code == 409
+            assert waypoint(engaged=False).status_code == 409
+            assert waypoint(kind='berth').status_code == 422
+            assert publish(replacement, 2, 4, pilot=False, waypoint=mark,
+                           cruise_to=[3000, 9000, 0]).status_code == 409
+            assert waypoint().status_code == 200
+            peer = picture(second)['contacts'][0]
+            assert 'waypoint' not in peer and peer['cruise_to'] is None
             # Move only the disposable universe clock fixture past this leg's end and radar TTL.
             with sqlite3.connect(universe.env['DATABASE_PATH']) as fixture:
                 fixture.execute("UPDATE captain_flights SET sampled=sampled-60000, expires=0")
@@ -207,6 +247,10 @@ def test_saved_flight_and_account_isolation(postgres, account, monkeypatch, tmp_
             recovered = picture(replacement)['frame']
             assert recovered['position'] == frame['cruise_to'] and recovered['cruise_to'] is None
             assert recovered['velocity'] == [0, 0, 0]
+            assert recovered['waypoint'] == mark
+            assert publish(replacement, 3, 4, pilot=False, cruise_to=None,
+                           waypoint={**mark, 'engaged': False, 'sector': 'Prism Shoal'}).status_code == 200
+            assert not picture(replacement)['frame']['waypoint']['engaged']
             assert api.get(path, headers=second).json()['berth']['revision'] == 0
             response = api.post(path+'/berth', headers=second, json=dict(action='dock',site=2,revision=2,player_id=str(pilot['player_id'])))
             assert response.status_code == 422
@@ -322,6 +366,9 @@ def exercise_service(kind, postgres, account, monkeypatch, tmp_path):
             run_ship(api, session, kind, tmp_path / kind)
             saved = manifest()
             assert saved['service']['status'] == 'active' and saved['balance'] == 0
+            assigned = [ship['id'] for ship in saved['flight']['traffic']['ships'] if ship['assigned']]
+            assert assigned == [npc['id']]
+            assert not any(ship['assigned'] for ship in traffic())
             assert post('service', **cmd)['id'] == saved['service']['id']
             if kind == 'refuel':
                 with sqlite3.connect(universe.env['DATABASE_PATH']) as fixture:

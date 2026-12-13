@@ -57,6 +57,13 @@ class Maneuver(StrictBody):
 Point = Annotated[list[float], Field(min_length=3, max_length=3)]
 
 
+class Waypoint(StrictBody):
+    sector: str = Field(min_length=1, max_length=100)
+    position: Point
+    engaged: bool
+    kind: Literal['mark', 'survey']
+
+
 class FlightFrame(StrictBody):
     sector: str = Field(min_length=1, max_length=100)
     position: Point
@@ -66,6 +73,7 @@ class FlightFrame(StrictBody):
     cruise: bool = False
     pilot: bool
     cruise_to: Point | None
+    waypoint: Waypoint | None = None
 
 
 class FlightSample(StrictBody):
@@ -90,7 +98,7 @@ def forward(request, route, order=None):
         conn = http.client.HTTPConnection('127.0.0.1', int(os.environ['OCTOFOX_EGREGORE_PORT']), timeout=5)
         try:
             conn.request('GET' if order is None else 'POST', '/api/captain/' + route,
-                         body=json.dumps(order.model_dump()) if order is not None else None,
+                         body=json.dumps(order.model_dump(exclude_unset=isinstance(order, FlightSample))) if order is not None else None,
                          headers={'Authorization': 'Bearer ' + proof, 'X-OctoFox-Player': player, 'X-OctoFox-Helm': helm,
                                   'Content-Type': 'application/json'})
             response = conn.getresponse()

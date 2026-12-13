@@ -122,7 +122,7 @@ func _restore_position(position:Dictionary) -> void:
  var docked:bool=position.departed==null
  if site==int(position.port) and docked:return
  if not docked and site<0 and not berth.is_empty() and int(berth.port)==int(position.port):
-  if position.target!=null:flight.avionics.navigate_to(int(position.target))
+  if position.target!=null and flight.autopilot.mark_sector<0:flight.avionics.navigate_to(int(position.target))
   return
  # A transport passenger's shore location is independent of the ship.
  if ship.outside and ship.store.shore_berth<0:ship.store.shore_berth=ship.visit_berth()
@@ -130,7 +130,7 @@ func _restore_position(position:Dictionary) -> void:
  ship.store.berth=index
  if not docked:
   flight.mode=flight.Mode.FLYING;flight.location+=Vector3.UP*6;flight.lab.staff_visible(false);flight.sync_view()
-  if position.target!=null:flight.avionics.navigate_to(int(position.target))
+  if position.target!=null and flight.autopilot.mark_sector<0:flight.avionics.navigate_to(int(position.target))
  site=int(position.port) if docked else -1
  if ship.outside and ship.visit_berth()>=0:ship.restore_shore()
 
@@ -138,6 +138,9 @@ func course() -> int:
  var flight=ship.flight
  if not ship.store.recall.is_empty():return flight.Regions.BERTH_CONTACT[ship.visit_berth()]
  if site>=0:return site
+ # Free-space navigation has no dock transaction. Keep the last real berth target.
+ if flight.autopilot.mark_sector>=0 and berth.get("target")!=null:return int(berth.target)
+ if flight.autopilot.destination>=0:return flight.autopilot.destination
  if flight.avionics.arrival_target in flight.Regions.BERTH_CONTACT:return int(flight.avionics.arrival_target)
  return int(flight.Regions.BERTH_CONTACT[flight.destination])
 

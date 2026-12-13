@@ -768,7 +768,7 @@ func _close_fabricator() -> void:
 func _reset_helm_input() -> void:
  modifier=false;stand_timer=-1;trigger_thrust=false;stabilizing=false
  wait_neutral=not Input.get_vector("pilot_left","pilot_right","pilot_down","pilot_up",0.18).is_zero_approx() or not Input.get_vector("look_left","look_right","look_down","look_up",0.18).is_zero_approx() or Input.is_action_pressed("pilot_thrust") or Input.is_action_pressed("pilot_fire")
- if flight.autopilot.destination<0:flight.throttle=0
+ if not flight.autopilot.active():flight.throttle=0
 
 func _pilot_interact() -> void:
  if flight.remote_helm:
@@ -1233,7 +1233,7 @@ func _leave_pilot() -> bool:
   if walker.can_stand(at):
    walker.stand(at);instruments.clear()
    _reset_helm_input()
-   if flight.autopilot.destination<0:
+   if not flight.autopilot.active():
     flight.throttle=0;flight.avionics.cruise=false;flight.avionics.boost=0
    return true
  notify("There is no clear space to stand up.");return false
@@ -1355,7 +1355,7 @@ func _fly_manual(delta:float) -> Vector2:
   flight.throttle=0;trigger_thrust=false
  if fire>0.35 and flight.avionics.pulse_time<=0 and flight.avionics.missile_time<=0:flight.avionics.fire()
  if not axes.is_zero_approx() or roll!=0 or not translate.is_zero_approx() or thrust>0 or trim!=0:stabilizing=false
- if flight.autopilot.destination>=0 and (thrust>0 or fire>0.35):flight.autopilot.stop(flight,"Manual helm")
+ if flight.autopilot.active() and (thrust>0 or fire>0.35):flight.autopilot.manual(flight)
  if stabilizing:flight.level_ship(delta)
  var brake:=Input.is_action_pressed("pilot_brake") or Input.is_physical_key_pressed(KEY_TAB) or stabilizing
  flight.tick(delta,axes,roll,trim,translate.limit_length(),brake)
@@ -1389,10 +1389,10 @@ func _physics_process(delta:float) -> void:
   var mode_before=flight.mode
   var stick:=Vector2.ZERO
   if not walker.seated:
-   flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,flight.autopilot.destination<0)
+   flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,not flight.autopilot.active())
   elif instruments.y_down or instruments.page!="":
    stick=Vector2.ZERO
-   if flight.autopilot.destination<0:flight.throttle=0
+   if not flight.autopilot.active():flight.throttle=0
    flight.tick(delta,stick,0,0,Vector2.ZERO,false)
   elif flight.mode==flight.Mode.FLYING:stick=_fly_manual(delta)
   else:flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,false)

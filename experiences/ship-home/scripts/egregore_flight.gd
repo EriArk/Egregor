@@ -349,7 +349,7 @@ func landing_point(site:int) -> Vector3:
  return BERTHS[site]
 
 func reset(site:int) -> void:
- autopilot.stop(self,"")
+ autopilot.forget(self)
  avionics.world.survey.reset_pass()
  berth=clampi(site,0,BERTHS.size()-1);destination=1-berth if berth<2 else berth
  avionics.docked(berth)
@@ -370,6 +370,7 @@ func nearby_island() -> int:
 
 func clearance() -> String:
  if avionics.transit>0 or avionics.charge>0:return "Shift drive active"
+ if autopilot.mark_sector>=0:return "Select a pad in Atlas or clear the waypoint"
  if avionics.target!=Regions.BERTH_CONTACT[destination]:return "Select the landing site"
  var station:bool=Regions.CONTACTS[avionics.target].kind=="station"
  if station and avionics.permit!=avionics.target:return "Request docking clearance" if avionics.range_to(avionics.target)<=850 else "Approach within 850 m"
@@ -385,8 +386,8 @@ func clearance() -> String:
 
 func interact() -> void:
  if remote_helm:return
- if autopilot.destination>=0:
-  autopilot.stop(self,"Manual helm");return
+ if autopilot.active():
+  autopilot.manual(self);return
  if mode==Mode.BERTH:
   if berth==1 and avionics.world.expedition.get("rover",{}).get("cargo","hangar") not in ["hangar","camped"]:
    avionics.say("Recover the field buggy at your landing pad");return
@@ -432,13 +433,13 @@ func level_ship(dt:float) -> void:
 
 func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool) -> void:
  if remote_helm:return
- if autopilot.destination>=0 and (brake or not axes.is_zero_approx() or absf(roll)+absf(power)>0.01 or not strafe.is_zero_approx()):
-  autopilot.stop(self,"Manual helm")
+ if autopilot.active() and (brake or not axes.is_zero_approx() or absf(roll)+absf(power)>0.01 or not strafe.is_zero_approx()):
+  autopilot.manual(self)
  avionics.advance(dt)
  if mode==Mode.BERTH:return
  if avionics.transit>0 or avionics.charge>0:
   sync_view();return
- if autopilot.destination>=0 and mode==Mode.FLYING:
+ if autopilot.active() and mode==Mode.FLYING:
   autopilot.steer(self,dt);sync_view();return
  if mode!=Mode.FLYING:
   transition=minf(1,transition+dt/(landing_duration if mode==Mode.LANDING else 1.5))
@@ -481,7 +482,7 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
   if complete:
    var order=avionics.world.survey
    var office:int=order.BRIEFS[order.active][0]
-   if avionics.target==order.active and avionics.route<0:avionics.navigate_to(office)
+   if (autopilot.survey_entry or (autopilot.mark_sector<0 and avionics.target==order.active)) and avionics.route<0:avionics.navigate_to(office)
    avionics.say("Survey complete · Return to "+Regions.CONTACTS[office].name)
    if avionics.save_campaign.is_valid() and not avionics.save_campaign.call():avionics.say("Survey aboard · Save failed; retry from Home")
  sync_view()

@@ -40,6 +40,9 @@ func run() -> void:
  if not await wait_until(func():return feed.account_enabled() and feed.ready_manifest,30):
   reject("Account freight never connected");return
  home._pause(false)
+ if OS.get_environment("FREIGHT_LEG") in ["mark","resume-mark"]:
+  await waypoint_leg(OS.get_environment("FREIGHT_LEG")=="mark")
+  return
  if OS.get_environment("FREIGHT_LEG") in ["radio","escort","refuel","tanker","transship","evacuate"]:
   await radio_order()
   return
@@ -124,6 +127,30 @@ func run() -> void:
   if not await wait_until(func():return manifest(0),12) or feed.balance!=before+fee or home.studio.mission_deck.cases.visible:
    reject("Delivery failed");return
   print("PASS: second device flew to port-",dest,", docked and received ",fee," carrier credits.")
+ home.queue_free();await process_frame;quit()
+
+func waypoint_leg(start:bool) -> void:
+ var f=home.flight
+ var ap=f.autopilot
+ var goal:=Vector3(8400,160,-2400)
+ if not feed.transit.waypoints:reject("Server did not announce waypoint support");return
+ if start:
+  f.interact()
+  if not await wait_until(func():return f.mode==f.Mode.FLYING and feed.transit.control=="mine",20):
+   reject("Departure did not acquire helm");return
+  if not ap.set_mark(f,0,goal,false,true):reject("Cannot plot point");return
+  if not await wait_until(func():return f.avionics.cruise,80):reject("Never reached cruise");return
+ else:
+  if not await wait_until(func():return feed.transit.control=="mine" and f.mode==f.Mode.FLYING,20):
+   reject("New session did not acquire helm");return
+  if not ap.guiding or ap.mark!=goal or ap.phase!="Cruising":
+   reject("Private point did not survive handoff");return
+  f.interact()
+  if ap.active() or ap.mark!=goal:reject("Manual handoff lost point");return
+ var seq:int=feed.transit.sequence
+ if not await wait_until(func():return feed.transit.sequence>=seq+2,16):
+  reject("Waypoint frame never reached dispatch · %s, Δh %.2f m, sequence %d"%[ap.phase,f.location.y-ap.cruise_height,feed.transit.sequence]);return
+ print("PASS: waypoint published" if start else "PASS: waypoint resumed and manual helm published")
  home.queue_free();await process_frame;quit()
 
 func radio_order() -> void:

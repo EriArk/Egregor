@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 ## A dedicated helm camera renders the atlas. All marks are projected from its 3D space.
+const Symbols:=preload("res://scripts/bridge_symbols.gd")
 const R:=preload("res://scripts/egregore_regions.gd")
 const Field:=preload("res://scripts/atlas_field.gd")
 const BASE:=Vector2(1152,648)
@@ -29,6 +30,12 @@ var goal:=117.0
 var pivot:=Vector3.ZERO
 var down:Dictionary[int,Vector2]={}
 var dragged:=false
+# Edits belong to the chart until confirmed. Orbit and zoom never move a committed mark.
+var editing:=false
+var draft:=Vector3.ZERO
+var survey_fix:=false
+const LOWER:=Rect2(870,312,48,43)
+const RAISE:=Rect2(1058,312,48,43)
 var islands:Dictionary[int,MeshInstance3D]={}
 
 func setup(owner_helm) -> void:
@@ -67,17 +74,63 @@ func stow() -> void:
  scene.hide();hide();down.clear();dragged=false;pins.clear();region_pins.clear()
 
 func browse(a,sector:int) -> void:
- helm.cursor=0
+ helm.cursor=0;editing=false;survey_fix=false
  region=posmod(sector,R.NAMES.size())
  var ids:Array[int]=a.chart_contacts(region)
  var current:int=a.target if region==a.sector else a.arrival_target
  focus=current if current in ids else ids[0]
- if is_detail():goal=sector_distance()
+ if is_detail():
+  goal=sector_distance()
+  var ap=helm.f.autopilot
+  if ap.mark_sector==region:
+   editing=true;draft=ap.mark;survey_fix=ap.survey_entry
  pins.clear();queue_redraw()
 
 func step(a,by:int) -> void:
+ if editing:
+  change_height(by)
+  return
+ helm.cursor=0
  var ids:Array[int]=a.chart_contacts(region)
  focus=ids[posmod(ids.find(focus)+by,ids.size())];queue_redraw()
+
+func edit(pos:Vector3) -> void:
+ if not pos.is_finite():return
+ if not editing:helm.cursor=0
+ editing=true;survey_fix=false;draft=pos
+ queue_redraw()
+
+func change_height(by:int) -> void:
+ edit(draft+Vector3.UP*by*25)
+
+func discard() -> void:
+ editing=false;survey_fix=false;helm.cursor=0
+ queue_redraw()
+
+func move_mark(move:Vector2,dt:float) -> void:
+ # Project screen motion onto the sector's horizontal plane. Speed follows map scale.
+ var start:Vector3=draft if editing else reference()-R.ORIGINS[region]
+ var right:=Vector3(cos(yaw),0,-sin(yaw))
+ var forward:=Vector3(sin(yaw),0,cos(yaw))
+ var speed:=clampf(distance*.36/MAP_SCALE,32,18000)
+ var pos:Vector3=start+(right*move.x+forward*move.y*(-1 if elevation<0 else 1))*speed*dt
+ var cap:=sqrt(maxf(0,R.FLIGHT_RADIUS*R.FLIGHT_RADIUS-pos.y*pos.y))-.5
+ var flat:=Vector2(pos.x,pos.z).limit_length(maxf(0,cap))
+ edit(Vector3(flat.x,pos.y,flat.y))
+
+func pick_position(p:Vector2) -> void:
+ var height:float=draft.y if editing else reference().y-R.ORIGINS[region].y
+ var at:=p*ui_scale()+ui_offset()
+ var origin:=camera.project_ray_origin(at)
+ var direction:=camera.project_ray_normal(at)
+ var hit=Plane(Vector3.UP,R.CENTRES[region].y+height*MAP_SCALE).intersects_ray(origin,direction)
+ if hit==null or absf(direction.y)<.015:
+  helm.a.say("Tilt the atlas to place a waypoint");return
+ var local:Vector3=(hit-R.CENTRES[region])/MAP_SCALE
+ local.y=height
+ if local.length()>R.FLIGHT_RADIUS:
+  helm.a.say("Outside flight space");return
+ edit(local)
 
 func point(world:Vector3) -> Vector3:
  return R.CENTRES[region]+(world-R.ORIGINS[region])*MAP_SCALE
@@ -112,7 +165,8 @@ func update_view(dt:float) -> void:
  if not focus in a.chart_contacts(region):browse(a,region)
  var stick:Vector2=helm.pilot.sticks.look_stick()
  var keys:Vector2=helm.pilot.sticks.move_stick()
- rotate_by((stick+keys).limit_length()*dt*1.8)
+ if is_detail() and keys.length_squared()>.001 and dt>0:move_mark(keys,dt)
+ rotate_by((stick if is_detail() else (stick+keys).limit_length())*dt*1.8)
  var triggers:=Input.get_axis("pilot_fire","pilot_thrust")
  if Input.is_physical_key_pressed(KEY_X):triggers=-1
  elif Input.is_physical_key_pressed(KEY_Z):triggers=1
@@ -123,7 +177,11 @@ func update_view(dt:float) -> void:
  if is_detail():
   var extent:=sector_bounds()
   var near_focus:=1.0-smoothstep(.23,.88,goal/sector_distance())
-  dest=extent.get_center().lerp(marker(focus),near_focus)
+  var aim:=point(R.ORIGINS[region]+draft) if editing else marker(focus)
+  dest=extent.get_center().lerp(aim,near_focus)
+  if editing:
+   var offset:=aim-dest
+   dest=aim-offset.limit_length(distance*.26)
  pivot=pivot.lerp(dest,blend)
  var normal:=Vector3(sin(yaw)*cos(elevation),sin(elevation),cos(yaw)*cos(elevation))
  var right:=Vector3(cos(yaw),0,-sin(yaw))
@@ -150,10 +208,28 @@ func project(p:Vector3) -> Vector2:return to_ui(camera.unproject_position(p))
 func label(at:Vector2,value:String,color:Color,px:int) -> void:
  draw_string(ThemeDB.fallback_font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
 
+const ACTION_SYMBOLS:={
+ "Back":"back","Prev":"back","Next":"next","Explore cluster":"chart",
+ "Plot route":"course","Set course":"course","Track contact":"radar",
+ "Fly on autopilot":"auto","Disengage autopilot":"manual","Charge drive":"charge",
+ "Set waypoint":"pin","Clear waypoint":"clear","Clear course":"clear",
+ "Cancel charge":"clear","Back to contacts":"list"
+}
+
 func button(rect:Rect2,what:String,active:bool=false) -> void:
  draw_rect(rect,Color("263c47") if active else PANEL)
  draw_rect(rect,GOLD if active else BORDER,false,1.4)
- label(rect.position+Vector2(12,rect.size.y*.5+7),what,INK,20)
+ var centre:=rect.get_center()
+ var font:=ThemeDB.fallback_font
+ var symbol:String=ACTION_SYMBOLS.get(what,"")
+ if symbol.is_empty():
+  var w:=font.get_string_size(what,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x
+  label(centre+Vector2(-w*.5,8),what,INK,24)
+  return
+ Symbols.draw(self,symbol,Vector2(rect.position.x+22,centre.y),23,GOLD if active else SEA)
+ var width:=font.get_string_size(what,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
+ var px:=mini(19,floori(19*(rect.size.x-49)/maxf(1,width)))
+ label(Vector2(rect.position.x+42,centre.y+px*.36),what,INK,px)
 
 func line3(path:PackedVector3Array,ink:Color,width:float=1.3) -> void:
  var pts:=PackedVector2Array()
@@ -163,6 +239,21 @@ func line3(path:PackedVector3Array,ink:Color,width:float=1.3) -> void:
    pts.clear()
   else:pts.append(project(p))
  if pts.size()>1:draw_polyline(pts,ink,width,true)
+
+# Offset overlapping pictograms only. Flight coordinates and trajectories stay at their anchors.
+func pin_clear(p:Vector2,ship:Vector2) -> bool:
+ if not Rect2(14,85,816,484).has_point(p) or p.distance_squared_to(ship)<26*26:return false
+ for existing:Vector2 in pins.values():
+  if p.distance_squared_to(existing)<27*27:return false
+ return true
+
+func pin_location(anchor:Vector2,ship:Vector2) -> Vector2:
+ if pin_clear(anchor,ship):return anchor
+ for radius in [34,64]:
+  for i in 8:
+   var candidate:Vector2=anchor+Vector2.LEFT.rotated(i*PI/4)*radius
+   if pin_clear(candidate,ship):return candidate
+ return anchor
 
 func orbit_plot() -> void:
  var a=helm.a
@@ -176,6 +267,8 @@ func orbit_plot() -> void:
    var angle:=TAU*k/64
    circle.append(Vector3(pivot_xz.x,R.CENTRES[region].y,pivot_xz.z)+Vector3(cos(angle),0,sin(angle))*radius*j/3.0)
   line3(circle,Color("344457"))
+ var ship:=point(reference())
+ var player:=Vector2.INF if camera.is_position_behind(ship) else project(ship)
  pins.clear()
  for id in a.chart_contacts(region):
   var item:Dictionary=a.CATALOG[id]
@@ -187,27 +280,44 @@ func orbit_plot() -> void:
   if camera.is_position_behind(pos):continue
   var p:=project(pos)
   if not Rect2(0,72,850,512).has_point(p):continue
-  pins[id]=p
+  var icon_pos:=pin_location(p,player)
+  pins[id]=icon_pos
   line3([pos,Vector3(pos.x,R.CENTRES[region].y,pos.z)],DIM)
-  var color:=GOLD if id==focus else R.TINTS[region] as Color
-  match item.kind:
-   "island","hostile":draw_polyline(PackedVector2Array([p+Vector2(0,-6),p+Vector2(7,5),p+Vector2(-7,5),p+Vector2(0,-6)]),color,2,true)
-   "station":draw_polyline(PackedVector2Array([p+Vector2.UP*7,p+Vector2.RIGHT*7,p+Vector2.DOWN*7,p+Vector2.LEFT*7,p+Vector2.UP*7]),color,2,true)
-   "fauna":draw_arc(p,6,0,TAU,16,Color("bca2eb"),2,true)
-   "ship","responder":draw_rect(Rect2(p-Vector2(6,4),Vector2(12,8)),color,false,2)
-   _:draw_circle(p,4,color)
- var ship:=point(reference())
- if not camera.is_position_behind(ship):
-  var p:=project(ship)
+  var color:Color=GOLD if id==focus and not editing else R.TINTS[region]
+  if item.kind=="fauna":color=Color("bca2eb")
+  if item.kind=="hostile":color=Color("ff9e91")
+  if icon_pos!=p:draw_line(p,icon_pos,Color(color,.5),1.1,true)
+  var key:String=Symbols.contact(item.kind)
+  draw_circle(icon_pos,11,PANEL)
+  Symbols.draw(self,key,icon_pos,21,color)
+ if player.is_finite():
+  var p:=player
   draw_arc(p,7,0,TAU,20,SEA,2,true)
   if region==a.sector:
    var tip:=project(ship-helm.f.attitude.z*MAP_SCALE)
    draw_line(p,p+p.direction_to(tip)*13,SEA,2,true)
-  if pins.has(focus):draw_dashed_line(p,pins[focus],Color("c89f6f"),1.5,6,true)
- if pins.has(focus):
+  if not editing and pins.has(focus):draw_dashed_line(p,pins[focus],Color("c89f6f"),1.5,6,true)
+ if editing:
+  var fix:=point(R.ORIGINS[region]+draft)
+  var ground:=Vector3(fix.x,R.CENTRES[region].y,fix.z)
+  var ink:=SEA if helm.f.autopilot.problem(helm.f,region,draft)=="" else Color("ff9a92")
+  line3([ship,fix],ink,1.8)
+  line3([ground,fix],DIM,1.2)
+  if not camera.is_position_behind(fix):
+   var centre:=project(fix)
+   draw_arc(centre,11,0,TAU,32,ink,2,true)
+   for axis in [Vector2.RIGHT,Vector2.UP,Vector2.LEFT,Vector2.DOWN]:
+    draw_line(centre+axis*6,centre+axis*17,ink,1.7,true)
+   label(centre+Vector2(18,-13),"Survey entry" if survey_fix else "Waypoint",ink,17)
+ elif pins.has(focus):
   var p:Vector2=pins[focus]
-  draw_arc(p,13,0,TAU,30,GOLD,2,true)
-  label(p+Vector2(17,-12),a.CATALOG[focus].name,INK,18)
+  draw_arc(p,14,0,TAU,30,GOLD,2,true)
+  var name_text:String=a.CATALOG[focus].name
+  var wide:=ThemeDB.fallback_font.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+  var left:=clampf(p.x-wide*.5,10,830-wide)
+  var y:=p.y-22 if p.y>113 else p.y+36
+  draw_rect(Rect2(left-4,y-18,wide+8,23),PANEL)
+  label(Vector2(left,y),name_text,INK,18)
 
 func regional_plot() -> void:
  var a=helm.a
@@ -242,24 +352,46 @@ func reviewing_course() -> bool:
 func controls() -> Array[String]:
  var a=helm.a
  if is_detail():
+  if editing:
+   var point_actions:Array[String]=[]
+   var ap=helm.f.autopilot
+   var same:bool=region==ap.mark_sector and draft==ap.mark and survey_fix==ap.survey_entry
+   if not same:point_actions.append("Set waypoint")
+   if helm.f.mode==helm.f.Mode.FLYING:
+    point_actions.append("Disengage autopilot" if same and ap.active() else "Fly on autopilot")
+   if same:point_actions.append("Clear waypoint")
+   point_actions.append("Back to contacts")
+   return point_actions
   var actions:Array[String]=["Plot route" if region!=a.sector else ("Set course" if a.CATALOG[focus].has("site") else "Track contact")]
   if helm.f.mode==helm.f.Mode.FLYING and a.CATALOG[focus].has("site"):
-   actions.append("Disengage autopilot" if helm.f.autopilot.destination>=0 else "Fly on autopilot")
+   actions.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
   return actions
  var options:Array[String]=["Explore cluster"]
  if reviewing_course():options.append("Clear course")
  elif region!=a.sector:options.append("Plot route")
  if reviewing_course():options.append("Cancel charge" if a.charge>0 else "Charge drive")
- if helm.f.mode==helm.f.Mode.FLYING and (region!=a.sector or reviewing_course() or helm.f.autopilot.destination>=0):
-  options.append("Disengage autopilot" if helm.f.autopilot.destination>=0 else "Fly on autopilot")
+ if helm.f.mode==helm.f.Mode.FLYING and (region!=a.sector or reviewing_course() or helm.f.autopilot.active()):
+  options.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
  return options
 
 func act(index:int) -> void:
  var a=helm.a
  if is_detail():
+  if editing:
+   var options:=controls()
+   if index<0 or index>=options.size():return
+   match options[index]:
+    "Back to contacts":discard()
+    "Clear waypoint":
+     a.clear_course()
+     if helm.f.autopilot.mark_sector<0:discard()
+    "Disengage autopilot":helm.f.autopilot.manual(helm.f)
+    _:
+     if helm.f.autopilot.set_mark(helm.f,region,draft,survey_fix,options[index]=="Fly on autopilot"):helm.open("")
+   return
   if index==0:helm.commit_waypoint()
   elif index==1 and controls().size()>1:
-   if helm.f.autopilot.destination>=0:helm.f.autopilot.stop(helm.f,"Manual helm")
+   if helm.f.autopilot.active():helm.f.autopilot.manual(helm.f)
    elif helm.f.autopilot.engage(helm.f,focus):helm.open("")
   return
  var options:=controls()
@@ -269,10 +401,12 @@ func act(index:int) -> void:
   "Clear course":a.clear_course()
   "Charge drive","Cancel charge":a.jump()
   "Plot route":a.plot(R.GATE_CONTACT[region])
-  "Disengage autopilot":helm.f.autopilot.stop(helm.f,"Manual helm")
+  "Disengage autopilot":helm.f.autopilot.manual(helm.f)
   "Fly on autopilot":
    var goal:int=a.arrival_target if reviewing_course() else R.GATE_CONTACT[region]
-   if helm.f.autopilot.engage(helm.f,goal):helm.open("");return
+   if helm.f.autopilot.mark_sector==region or (reviewing_course() and helm.f.autopilot.mark_sector>=0):
+    if helm.f.autopilot.resume(helm.f):helm.open("");return
+   elif helm.f.autopilot.engage(helm.f,goal):helm.open("");return
  helm.cursor=clampi(helm.cursor,0,controls().size()-1)
 
 func row(i:int) -> Rect2:return Rect2(870,383+i*50,236,45)
@@ -283,16 +417,30 @@ func _draw() -> void:
  if is_detail():orbit_plot()
  else:regional_plot()
  draw_rect(Rect2(0,0,BASE.x,69),PANEL)
- label(Vector2(32,46),"Egregore atlas",INK,34)
- label(Vector2(290,44),R.NAMES[region] if is_detail() else "Regional field",SEA,20)
- button(Rect2(1004,14,114,41),"‹  Back")
- draw_rect(Rect2(846,91,283,469),PANEL)
+ Symbols.draw(self,"chart",Vector2(43,35),32,SEA)
+ label(Vector2(73,46),"Egregore atlas",INK,34)
+ label(Vector2(331,44),R.NAMES[region] if is_detail() else "Regional field",SEA,20)
+ button(Rect2(1004,14,114,41),"Back")
+ draw_rect(Rect2(846,91,283,493 if controls().size()>3 else 469),PANEL)
  draw_rect(Rect2(846,91,283,3),R.TINTS[region])
  label(Vector2(870,131),R.NAMES[region],INK,28)
  label(Vector2(870,164),"CURRENT CLUSTER" if region==helm.a.sector else "ENERGY CLUSTER",R.TINTS[region],16)
- button(PREV,"‹  Prev");button(NEXT,"Next  ›")
+ if is_detail() and editing:
+  label(Vector2(870,206),"SECTOR COORDINATES",DIM,15)
+  label(Vector2(870,230),"X %+.0f   Z %+.0f"%[draft.x,draft.z],INK,17)
+ else:button(PREV,"Prev");button(NEXT,"Next")
  var a=helm.a
- if is_detail():
+ if is_detail() and editing:
+  var issue:String=helm.f.autopilot.problem(helm.f,region,draft)
+  Symbols.draw(self,"scan" if survey_fix else "pin",Vector2(881,267),25,SEA)
+  label(Vector2(905,276),"Survey entry" if survey_fix else "Waypoint",INK,23)
+  var metres:=reference().distance_to(R.ORIGINS[region]+draft)
+  Symbols.draw(self,"clock",Vector2(880,294),19,SEA)
+  label(Vector2(898,300),R.range_text(metres)+"   ·   "+R.cruise_time(metres)+" cruise",SEA,16)
+  button(LOWER,"−");button(RAISE,"+")
+  label(Vector2(927,340),"Alt %+.0f m"%draft.y,INK,16)
+  if issue!="":label(Vector2(870,375),issue,Color("ffaaa2"),15)
+ elif is_detail():
   var item:Dictionary=a.CATALOG[focus]
   label(Vector2(870,280),item.name,INK,23)
   var kind:String=str(item.get("role",item.kind)).to_upper()
@@ -302,10 +450,14 @@ func _draw() -> void:
   label(Vector2(870,337),R.range_text(m)+"   ·   "+R.cruise_time(m)+" cruise",INK,19)
   var survey=a.world.survey
   if survey.active==focus or survey.reports.has(str(focus)):
-   survey.draw_grid(self,Rect2(870,443,92,92),focus,helm.f.location,-helm.f.attitude.z)
-   label(Vector2(976,468),"N ↑",INK,18)
-   label(Vector2(976,499),"Survey chart",SEA,18)
+   var y:=389+50*controls().size()
+   survey.draw_grid(self,Rect2(870,y,64,64),focus,helm.f.location,-helm.f.attitude.z)
+   label(Vector2(949,y+26),"N ↑",INK,16)
+   label(Vector2(949,y+52),"Survey chart",SEA,17)
   if region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
+  elif item.has("site"):
+   var status:String=helm.f.traffic.port_summary(focus)
+   if status!="":label(Vector2(870,362),status,DIM,16)
  else:
   var dest:=preview_destination()
   var path:=R.passage(a.sector,dest)
@@ -330,16 +482,28 @@ func _draw() -> void:
  draw_rect(Rect2(0,589,1152,59),PANEL)
  var pad:bool=helm.prompts!=null and helm.prompts.gamepad
  var hints:="RS  Orbit     LT / RT  Zoom     LB / RB  Cluster" if pad else "Drag  Orbit     Scroll  Zoom     [ / ]  Cluster"
- hints+="     ← →  Contact" if is_detail() else ""
+ if is_detail():
+  hints=("LS  Mark    RS  Orbit    LT / RT  Zoom" if pad else "Click  Mark    Drag  Orbit    Scroll  Zoom")
+  hints+=("    ← →  Height" if editing else "    ← →  Contact")
+  hints+=("    LB / RB  Region" if pad else "    [ / ]  Region")
  hints+="     ↑ ↓  Action" if controls().size()>1 else ""
- label(Vector2(32,626),hints+"     "+helm.shortcut("land")+"  Confirm",DIM,19)
+ var confirm:String="East" if pad and helm.prompts.family=="generic" else helm.shortcut("land")
+ hints+="     "+confirm+"  Confirm"
+ var font_width:=ThemeDB.fallback_font.get_string_size(hints,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
+ label(Vector2(32,626),hints,DIM,mini(19,floori(19*1080/maxf(1,font_width))))
  if a.reply_time>0 and a.reply!="":label(Vector2(162,547),a.reply,GOLD,17)
 
 func tap(p:Vector2) -> void:
- if Rect2(1004,14,114,41).has_point(p):helm.open("Chart" if is_detail() else "");return
+ if Rect2(1004,14,114,41).has_point(p):
+  if is_detail() and editing:discard()
+  else:helm.open("Chart" if is_detail() else "")
+  return
+ if is_detail() and editing:
+  if LOWER.has_point(p):change_height(-1);return
+  if RAISE.has_point(p):change_height(1);return
  if PLUS.has_point(p):zoom(-.48);return
  if MINUS.has_point(p):zoom(.48);return
- if PREV.has_point(p) or NEXT.has_point(p):
+ if not (is_detail() and editing) and (PREV.has_point(p) or NEXT.has_point(p)):
   var direction:=-1 if PREV.has_point(p) else 1
   if is_detail():step(helm.a,direction)
   else:browse(helm.a,region+direction)
@@ -353,8 +517,9 @@ func tap(p:Vector2) -> void:
   var gap:=p.distance_to(marks[i])
   if gap<best:best=gap;closest=i
  if closest>=0:
-  if is_detail():focus=closest
+  if is_detail():discard();focus=closest
   else:browse(helm.a,closest);helm.open("Local")
+ elif is_detail():pick_position(p)
 
 func pointer(e:InputEvent) -> bool:
  if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:

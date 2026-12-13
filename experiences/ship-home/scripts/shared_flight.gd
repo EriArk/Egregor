@@ -5,8 +5,10 @@ var control := ""
 var sequence := 0
 var following := false
 var next_sample := 0
+var waypoints:=false
 
 func clear(flight) -> void:
+ waypoints=false
  control = ""
  sequence = 0
  following = false
@@ -35,13 +37,19 @@ func sample(f, paused:bool) -> Dictionary:
   "pilot": pilot.destination >= 0,
   "cruise_to": null,
  }
+ # Keep pilot=false for a free fix. Older clients must never fly to an unrelated berth.
+ if pilot.mark_sector>=0:
+  if not waypoints:return frame
+  frame.waypoint={"sector":avionics.SECTORS[pilot.mark_sector],"position":coords(pilot.mark),
+   "engaged":pilot.guiding,"kind":"survey" if pilot.survey_entry else "mark"}
  if pilot.phase == "Cruising" and avionics.cruise and not paused:
-  var pad:Vector3 = f.landing_point(avionics.CATALOG[pilot.destination].site)
+  var pad:Vector3 = pilot.endpoint(f)
   frame.cruise_to = coords(Vector3(pad.x, pilot.cruise_height, pad.z) - origin)
  return frame
 
 func apply_manifest(ship, berth:Dictionary, data:Dictionary, restore:bool) -> void:
  var flight = ship.flight
+ waypoints=data.get("waypoints",false)==true
  var was_mine := control == "mine"
  control = str(data.control)
  sequence = int(data.sequence)
@@ -69,20 +77,32 @@ func restore_frame(flight, berth:Dictionary, frame:Dictionary) -> void:
   avionics.lock_id = -1
  avionics.sector = sector
  flight.mode = flight.Mode.FLYING
- flight.autopilot.stop(flight, "")
+ flight.autopilot.forget(flight)
+ avionics.route=-1;avionics.arrival_target=-1
  flight.location = avionics.ORIGINS[sector] + vector(frame.position)
  flight.velocity = vector(frame.velocity)
  flight.throttle = float(frame.get("throttle", 0))
  avionics.cruise = frame.get("cruise", false)
  var r:Array = frame.rotation
  flight.attitude = Basis(Quaternion(r[0], r[1], r[2], r[3]).normalized())
- if berth.target != null:
+ var ap=flight.autopilot
+ var fix=frame.get("waypoint")
+ if fix is Dictionary:
+  var dest:int=avionics.SECTORS.find(fix.sector)
+  if not flight.remote_helm:
+   var pos:=vector(fix.position)
+   var engage:bool=fix.engaged and not following
+   if not ap.set_mark(flight,dest,pos,fix.kind=="survey",engage) and engage:
+    var reason:String=avionics.reply
+    ap.set_mark(flight,dest,pos,fix.kind=="survey")
+    flight.velocity=Vector3.ZERO;flight.throttle=0;avionics.cruise=false
+    avionics.say(reason)
+ elif berth.target != null:
   var target := int(berth.target)
-  if frame.pilot and not following:
-   if flight.autopilot.engage(flight, target) and frame.cruise_to is Array:
-    flight.autopilot.phase = "Cruising"
-    flight.autopilot.last_sector = sector
-    flight.autopilot.cruise_height = float(frame.cruise_to[1]) + avionics.ORIGINS[sector].y
+  if frame.pilot and not following:ap.engage(flight,target)
   else:avionics.navigate_to(target)
+ if ap.active() and frame.cruise_to is Array:
+  ap.phase="Cruising";ap.last_sector=sector
+  ap.cruise_height=float(frame.cruise_to[1])+avionics.ORIGINS[sector].y
  avionics.update_traffic(0)
  flight.sync_view()

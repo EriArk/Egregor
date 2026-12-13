@@ -32,6 +32,22 @@ fn distance(a: Point, b: Point) -> f64 {
 }
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+struct Waypoint {
+    sector: String,
+    position: Point,
+    engaged: bool,
+    kind: WaypointKind,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum WaypointKind {
+    Mark,
+    Survey,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Frame {
     sector: String,
     position: Point,
@@ -43,6 +59,9 @@ pub struct Frame {
     cruise: bool,
     pilot: bool,
     cruise_to: Option<Point>,
+    // The captain's private destination outlives an individual horizontal cruise leg.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    waypoint: Option<Waypoint>,
 }
 impl Frame {
     fn valid(&self, state: &AppState) -> bool {
@@ -52,7 +71,22 @@ impl Frame {
             && valid_point(self.position)
             && distance(self.velocity, [0.; 3]) <= 165.
             && (self.rotation.iter().map(|x| x * x).sum::<f64>() - 1.).abs() < 0.01
-            && self.cruise_to.is_none_or(|p| self.pilot && valid_point(p))
+            && self.waypoint.as_ref().is_none_or(|mark| {
+                !self.pilot
+                    && state.registry.systems.contains_key(&mark.sector)
+                    && distance(mark.position, [0.; 3]) <= 39000.
+            })
+            && self.cruise_to.is_none_or(|p| {
+                valid_point(p)
+                    && (self.pilot
+                        || self.waypoint.as_ref().is_some_and(|mark| {
+                            mark.engaged
+                                && mark.sector == self.sector
+                                && (self.position[1] - p[1]).abs() < 2.
+                                && (mark.position[0] - p[0]).abs() < 0.1
+                                && (mark.position[2] - p[2]).abs() < 0.1
+                        }))
+            })
     }
     fn duration(&self) -> i64 {
         self.cruise_to.map_or(0, |p| {
@@ -128,6 +162,7 @@ pub async fn picture(
     captain: &str,
     writer: &str,
     berth: &Berth,
+    priority_ship: Option<&str>,
 ) -> Result<Value, Failure> {
     let mut tx = state.db_pool.begin().await.map_err(storage)?;
     let revision: i64 = sqlx::query_scalar("SELECT revision FROM captain_berths WHERE captain=?")
@@ -186,10 +221,30 @@ pub async fn picture(
             serde_json::from_str(&raw).map_err(|_| conflict("Unreadable traffic record"))?;
         f.advance(stamp, now);
         let tag = format!("{:x}", Sha256::digest(id.as_bytes()));
-        contacts.push(json!({"id":&tag[..16],"sector":f.sector,"position":f.position,"velocity":f.velocity,"rotation":f.rotation,"cruise_to":f.cruise_to}));
+        // A private cruise leg has the same horizontal coordinates as the captain's fix.
+        // Other pilots can extrapolate short-term movement from the public velocity.
+        let public_leg = if f.waypoint.is_some() {
+            None
+        } else {
+            f.cruise_to
+        };
+        contacts.push(json!({
+            "id": &tag[..16], "sector": f.sector, "position": f.position,
+            "velocity": f.velocity, "rotation": f.rotation, "cruise_to": public_leg,
+        }));
     }
-    let traffic = crate::traffic::picture(state, sector.as_deref().unwrap_or("")).await?;
+    let origin = frame
+        .as_ref()
+        .map(|f| f.position)
+        .or_else(|| crate::service::port_point(&format!("port-{}", berth.port)));
+    let traffic = crate::traffic::picture(
+        state,
+        sector.as_deref().unwrap_or(""),
+        origin,
+        priority_ship,
+    )
+    .await?;
     Ok(
-        json!({"control":control,"sequence":sequence,"frame":frame,"contacts":contacts,"traffic":traffic}),
+        json!({"waypoints":true,"control":control,"sequence":sequence,"frame":frame,"contacts":contacts,"traffic":traffic}),
     )
 }

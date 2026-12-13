@@ -47,6 +47,16 @@ def run(directory):
             api("sim/resume", {})
         else:
             raise AssertionError("Could not pause during approach")
+        ports = api(route)["ports"]
+        assert "port-0" in ports and "port-2" not in ports, ports
+        for name, report in ports.items():
+            if name.startswith("gate-"):
+                assert name.startswith("gate-0-"), name
+            else:
+                assert anchors[name]["sector"] == "Lantern Reach"
+            assert set(report) == {"capacity", "occupied", "waiting", "short", "interrupted"}
+            assert min(report[k] for k in ("capacity", "occupied", "waiting")) >= 0
+            assert isinstance(report["short"], list) and isinstance(report["interrupted"], bool)
         marker = directory/"approach"
         env.update(OCTOFOX_EGREGORE_PORT=str(port), TRAFFIC_SHIP=candidate["id"],
                    TRAFFIC_TO=candidate["to"], TRAFFIC_READY=str(marker), XDG_DATA_HOME=str(directory/"profile"))
