@@ -5,6 +5,7 @@ extends RefCounted
 const Habitat=preload("res://addons/avatar/fauna/habitat.gd")
 const Genome=preload("res://addons/avatar/fauna/genome.gd")
 const Target=preload("scan_target.gd")
+const Dig=preload("cluster_fields.gd")
 const Ark=preload("ruin_ark.gd")
 const LABELS={
  "fox":"duskbrush","crow":"goldwing","snake":"glass-ribbon",
@@ -146,14 +147,23 @@ func island(flight,dt:float,visitor:Vector3)->void:
  if center.distance_to(flight.to_local(visitor))>27.:return
  make(flight,center,points,key,climate.id,false)
 
-func tick(home,dt:float,ark:Ark)->void:
+func excavation(dig:Dig,visitor:Vector3,dt:float)->float:
+ var origin:Vector3=dig.nodes[dig.habitat].p
+ if dig.frame.to_local(visitor).distance_to(origin)>(38. if group else 29.):
+  if group:clear()
+  return 0.
+ if not group:make(dig.frame,origin,dig.food,dig.key+"/garden",dig.biome,false)
+ return dt*.045 if dig.enabled[dig.nodes[dig.habitat].glyph] else 0.
+
+func tick(home,dt:float,ark:Ark,dig:Dig=null)->void:
  var site:int=home.visit_berth()
  if site!=berth:leave();berth=site
  if site<0:return
  clock+=dt
  var visitor:Vector3=home.walker.global_position
  var bonus:=0.
- if ark:bonus=nursery(ark,visitor)
+ if dig:bonus=excavation(dig,visitor,dt)
+ elif ark:bonus=nursery(ark,visitor)
  else:island(home.flight,dt,visitor)
  if not group:return
  var point:=group.to_local(visitor)

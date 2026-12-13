@@ -213,6 +213,13 @@ func project(p:Vector3) -> Vector2:return to_ui(camera.unproject_position(p))
 func label(at:Vector2,value:String,color:Color,px:int) -> void:
  draw_string(ThemeDB.fallback_font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
 
+# Leave the same inset on either side of the contact card, including the
+# longest generated place names and the current survey objective.
+func contact_label(y:int,value:String,ink:Color,px:int)->void:
+ var font:=ThemeDB.fallback_font
+ while px>13 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>235.:px-=1
+ draw_string(font,Vector2(870,y),value,HORIZONTAL_ALIGNMENT_LEFT,235.,px,ink)
+
 const ACTION_SYMBOLS:={
  "Back":"back","Prev":"back","Next":"next","Explore cluster":"chart",
  "Plot route":"course","Set course":"course","Track contact":"radar",
@@ -275,6 +282,9 @@ func orbit_plot() -> void:
  var ship:=point(reference())
  var player:=Vector2.INF if camera.is_position_behind(ship) else project(ship)
  pins.clear()
+ if not editing and R.clusters.links.has(focus) and R.CONTACTS[focus].sector==region:
+  var group:Array=R.clusters.links[focus]
+  for id:int in group.slice(1):line3([marker(group[0]),marker(id)],Color(SEA,.47),1.5)
  for id in a.chart_contacts(region):
   var item:Dictionary=a.CATALOG[id]
   var pos:=marker(id)
@@ -447,15 +457,16 @@ func _draw() -> void:
   if issue!="":label(Vector2(870,375),issue,Color("ffaaa2"),15)
  elif is_detail():
   var item:Dictionary=a.CATALOG[focus]
-  label(Vector2(870,280),item.name,INK,23)
+  contact_label(280,item.name,INK,23)
   var kind:String=str(item.get("role",item.kind)).to_upper()
   if item.kind=="island":kind="ISLAND  /  "+("OPEN PAD" if item.has("site") else "FLYBY")
   if item.kind=="relic":kind="RELIC  /  %d DECKS  /  OPEN PAD"%item.decks
   if R.Relics.is_ark(item):kind="RUINS  /  %d TIERS  /  OPEN PAD"%item.decks
+  if item.has("cluster"):kind=str(R.CONTACTS[item.cluster[0]].name)+"  ·  Open pad"
   if helm.f.climates.has(focus):
    kind=helm.f.climates[focus].title(a.orbit_time)
    if item.get("site",-1)==12:kind="PvE  ·  "+kind
-  label(Vector2(870,305),kind,SEA,16)
+  contact_label(305,kind,SEA,16)
   var m:=reference().distance_to(a.position_of(focus))
   label(Vector2(870,337),R.range_text(m)+"   ·   "+R.cruise_time(m)+" cruise",INK,19)
   var survey=a.world.survey
@@ -465,7 +476,7 @@ func _draw() -> void:
    label(Vector2(949,y+26),"N ↑",INK,16)
    label(Vector2(949,y+52),"Survey chart",SEA,17)
   if region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
-  elif R.Relics.is_ark(item):label(Vector2(870,362),helm.f.trails[item.site].title,DIM,16)
+  elif R.Relics.is_ark(item) or item.has("cluster"):contact_label(362,helm.f.trails[item.site].title,DIM,16)
   elif item.kind=="relic":label(Vector2(870,362),"Circuit  %d / %d    ·    Open pad" % [helm.f.trails[item.site].power,helm.f.trails[item.site].circuit.size()],DIM,16)
   elif item.has("site"):
    var status:String=helm.f.traffic.port_summary(focus)

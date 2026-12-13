@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 const Fold=preload("res://scripts/fold_space.gd")
+const Dig=preload("res://scripts/cluster_fields.gd")
 const Ark=preload("res://scripts/ruin_ark.gd")
 const Machine=preload("res://scripts/relic_machine.gd")
 const City=preload("res://scripts/city_formation.gd")
@@ -27,6 +28,7 @@ func deck(rect:Rect2) -> void:
 
 func _draw() -> void:
  if trail is Fold:draw_vault();return
+ if trail is Dig:draw_trail();return
  if trail is Ark:draw_ark();return
  if trail is Machine:draw_machine();return
  if trail:draw_trail();return
@@ -162,7 +164,14 @@ func draw_trail() -> void:
   var tone:Color=Style.GOLD if i==trail_stop else Style.MUTED
   draw_circle(pt,15.,Style.SELECTED)
   draw_arc(pt,15.,0,TAU,32,tone,2.,true)
-  if node.kind in ["cave","west","east"]:
+  if node.kind.begins_with("layer"):
+   if trail.connected(i):draw_polyline(PackedVector2Array([pt+Vector2(-7,0),pt+Vector2(-2,5),pt+Vector2(7,-5)]),Style.GOLD,2.6,true)
+   elif trail.laws[node.glyph]==0:
+    draw_arc(pt,6,0,TAU,24,Style.INK,1.8,true)
+    draw_circle(pt,2.,Style.INK)
+   else:
+    for dx in [-4.,2.]:draw_polyline(PackedVector2Array([pt+Vector2(dx-2.,-5),pt+Vector2(dx+3.,0),pt+Vector2(dx-2.,5)]),Style.INK,2.1,true)
+  elif node.kind in ["cave","west","east"]:
    draw_arc(pt+Vector2(0,4),8.,PI,TAU,12,Style.INK,2.6,true)
    draw_line(pt+Vector2(-9,5),pt+Vector2(9,5),Style.INK,1.8,true)
   elif node.kind in ["spring","pool"]:

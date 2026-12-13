@@ -47,6 +47,8 @@ const Machine=preload("res://scripts/relic_machine.gd")
 var machines:Array[Machine]=[]
 const Ark=preload("res://scripts/ruin_ark.gd")
 var arks:Array[Ark]=[]
+const Dig=preload("res://scripts/cluster_fields.gd")
+var digs:Array[Dig]=[]
 var trails:Dictionary[int,Trail]={}
 const Fen=preload("res://scripts/fen_layout.gd")
 const Groves=preload("res://scripts/biome_groves.gd")
@@ -93,7 +95,17 @@ func build(interior:ShipInterior,staged:=false) -> void:
    var a:=TAU*j/20.0;var b:=TAU*(j+0.72)/20.0
    art.beam(site,surface+Vector3(cos(a)*7.7,0.23,sin(a)*7.7),surface+Vector3(cos(b)*7.7,0.23,sin(b)*7.7),0.085,Color("ffca71"),true)
   solid(site.position+Vector3(0,-6.3,0),Vector3(17,4,17))
-  if Regions.Relics.is_ark(spec):
+  if spec.get("style")=="excavation":
+   var dig:=Dig.new()
+   dig.generate(spec)
+   if not dig.navigable():
+    push_error("Unreachable strata: "+dig.key)
+    continue
+   digs.append(dig);trails[i]=dig
+   var strata:=preload("res://scripts/strata_mesh.gd").new()
+   chart_islands[id]=strata.make(dig,site,WALK_LAYER)
+   for box:AABB in dig.hulls:solid(BERTHS[i]+Vector3.UP*GROUND_Y+box.get_center(),box.size)
+  elif Regions.Relics.is_ark(spec):
    var ark:=Ark.new()
    ark.generate(spec)
    if not ark.navigable():

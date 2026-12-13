@@ -2,6 +2,7 @@
 extends Control
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 ## Island field kit. One SDK hand slot serves free exploration and pier fishing.
+const Dig=preload("cluster_fields.gd")
 const Scanner=preload("res://addons/avatar/items/field_scanner.tres")
 const Rod=preload("res://addons/avatar/items/fishing_rod.tres")
 const Pulse=preload("res://addons/avatar/items/pulse_sidearm.tres")
@@ -258,6 +259,14 @@ func record(key:String,region:int=-1) -> void:
   home.notify(stock.error);return
  if track!=null:track.identified=true
  home.walker.behavior.discover()
+ if identity.begins_with("dig-"):
+  var site=home.island_trail()
+  if site is Dig and identity in site.traces:
+   site.sync(stock.field_scans)
+   var at:Vector3=site.frame.to_local(home.walker.global_position)
+   site.direct(site.stops.crown if site.complete() else site.next_layer(),at)
+   home.notify("Fold online  ·  Cross to pier" if site.complete() else site.title)
+   return
  if index>=0:home.notify("Sample recorded · "+str(entry[1])+(" · Return to the field desk" if e.samples==e.need else ""))
  else:home.notify("Field atlas   ·   "+str(entry[1]))
 

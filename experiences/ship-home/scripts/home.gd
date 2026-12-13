@@ -11,6 +11,7 @@ var viewing_exterior:=false
 var lift_shutter:=ColorRect.new()
 const Fold=preload("res://scripts/fold_space.gd")
 var fold_space:Fold
+const Dig=preload("res://scripts/cluster_fields.gd")
 const Ark=preload("res://scripts/ruin_ark.gd")
 const Machine=preload("res://scripts/relic_machine.gd")
 const Walker=preload("res://scripts/walker.gd")
@@ -324,6 +325,8 @@ func _load_profile(id:String) -> void:
  fitting.selected_pieces.clear()
  trophies.reset()
  profile=id;rows=store.load_home(id);preferences.load_for(self);undo_rows=[];has_undo=false;moving_index=-1
+ for site in flight.digs:
+  site.leave();site.destination=-1;site.sync(store.field_scans)
  for ark in flight.arks:
   ark.plate.hide();ark.destination=-1;ark.sync(store.relics)
  for machine in flight.machines:
@@ -1065,7 +1068,7 @@ func _process(delta:float) -> void:
  elif station=="tank":target=studio.aquarium.to_global(Vector3(0,1.05,0.42))
  elif station=="lift":target=studio.lift.position+Vector3.UP*0.12
  elif station=="dock_lift":target=studio.exit_lift.position+Vector3.UP*0.18
- var watching:bool=outside and kit.visible and kit.slot==1 and kit.animal_focus!=null
+ var watching:bool=outside and kit.visible and kit.slot==1 and (kit.animal_focus!=null or (kit.held and island_trail() is Dig))
  var gaze=kit.animal_focus if watching else target
  walker.attend(null if paused or editing or fitting.active or riding or walker.seated else gaze)
  message_time=max(0.0,message_time-delta)
@@ -1348,7 +1351,7 @@ func _station() -> String:
  if nearby_pier()>=0:return "ferry_pier"
  if visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09 and absf(walker.position.y-studio.exit_lift.position.y)<0.3:return "dock_lift"
  if machine:
-  if not machine is Ark and machine.frame.to_local(walker.global_position).distance_to(Fold.APERTURE)<2.17:return "fold_in"
+  if machine in flight.machines and machine.frame.to_local(walker.global_position).distance_to(Fold.APERTURE)<2.17:return "fold_in"
   return machine.nearby(walker.global_position)
  if outside:
   if flight.mode==flight.Mode.BERTH and flight.station_rooms.has(visit_berth()):
@@ -1445,10 +1448,13 @@ func _physics_process(delta:float) -> void:
   if not outside or flight.mode!=flight.Mode.BERTH:fold_space.close(self,false)
   else:fold_space.tick(self,delta)
  for machine in flight.machines:machine.advance(delta)
+ walker.field_gravity=1.;walker.field_current=Vector3.ZERO
  if outside and flight.mode==flight.Mode.BERTH:
-  var ark:=island_trail() as Ark
+  var trail=island_trail()
+  var ark:=trail as Ark
+  if trail is Dig and not riding:trail.tick(self,delta)
   if ark:ark.habitat_tick(delta,walker.global_position)
-  wildlife.tick(self,delta,ark)
+  wildlife.tick(self,delta,ark,trail as Dig)
  if rover.driving:rover.step(delta)
  passengers.tick(delta,flight.mode==flight.Mode.FLYING)
  hare.tick(delta);kit.tick(delta);echoes.step(delta);echo_hud.refresh()
@@ -1530,6 +1536,9 @@ func _physics_process(delta:float) -> void:
   walker.stationary=false;riding=false;ride_platform=null
 
 func _outside(value:bool) -> void:
+ var dig:=island_trail() as Dig
+ if dig:dig.leave()
+ walker.field_gravity=1.;walker.field_current=Vector3.ZERO
  wildlife.leave()
  if fold_space:fold_space.close(self,false)
  walker.stop_maneuvers()

@@ -7,6 +7,8 @@ var field_controls:=false:
  set(value):
   field_controls=value
   if not value:shadow.hide()
+var field_gravity:=1.
+var field_current:=Vector3.ZERO
 var field_aiming:=false
 var field_sprinting:=false
 var gear_open:=false
@@ -491,8 +493,17 @@ func _physics_process(delta:float) -> void:
  if not active:field_sprinting=false
  var sprint:bool=(field_sprinting or Input.is_physical_key_pressed(KEY_SHIFT)) and not field_aiming
  if field_aiming:direction*=0.65
+ # Fields never push a stationary pilot or change stick dead zones.
+ var gravity:=motor.gravity
+ var jog:=motor.run_speed
+ var dash:=motor.sprint_speed
+ if active and field_controls:
+  motor.gravity*=field_gravity
+  var boost:=1.+.54*maxf(0.,field_current.dot(direction))
+  motor.run_speed*=boost;motor.sprint_speed*=boost
  motor.step(delta,direction,sprint,active and crouch and (not pad_crouch_moving or pad_crouch_time<0 or pad_crouch_time>=.18),active and jump and not crouch and not diving and request!=&"air_step",
      walking and (not require_neutral) and vitals.health>0,false,request,glide)
+ motor.gravity=gravity;motor.run_speed=jog;motor.sprint_speed=dash
  if motor.gliding:
   vitals.try_spend(&"energy",delta*6);energy_delay=1.5
  if motor.started_mobility==&"air_step":

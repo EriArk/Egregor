@@ -56,6 +56,7 @@ const ENTRIES={
 
 static func entry(key:String) -> Array:
  if ENTRIES.has(key):return ENTRIES[key]
+ if key.begins_with("dig-"):return preload("res://scripts/egregore_regions.gd").clusters.entries.get(key,[])
  if key.begins_with("instrument-"):
   for marker:Dictionary in preload("res://scripts/egregore_regions.gd").frontier.markers.values():
    if marker.key==key:return marker.entry

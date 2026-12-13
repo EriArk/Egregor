@@ -64,7 +64,7 @@ func _draw() -> void:
   threats(center)
   return
  var trail=home.island_trail()
- if trail and trail.destination>=0 and trail.next_step.is_finite():
+ if trail and trail.destination>=0 and trail.next_step.is_finite() and not (home.kit.slot==1 and home.kit.held):
   var at:=point_to(trail.frame.to_global(trail.next_step+Vector3.UP*.57),FX.GOLD)
   if at.is_finite():
    mark(at,FX.GOLD)

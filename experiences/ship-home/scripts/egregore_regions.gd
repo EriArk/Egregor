@@ -14,7 +14,6 @@ static var GATE_CONTACT:Array=[0,2,11]+frontier.gates
 const Relics=preload("res://scripts/relic_catalog.gd")
 static var relic_start:int=SOUNDING+frontier.contacts.size()
 static var PORT_CONTACT:Array=[0,1,2,8,11,12,15,16,17,18,19,20,9,10,13,14]+frontier.berths
-static var BERTH_CONTACT:Array=PORT_CONTACT+range(relic_start,relic_start+Relics.SITES.size())
 const ISLAND_OFFSET:=Vector3(30,-5.352,-48)
 const FLIGHT_RADIUS:=39000.0
 const CRUISE_SPEED:=155.0
@@ -52,7 +51,11 @@ const AUTHORED_CONTACTS:=[
  {"name":"Lark escape capsule","kind":"capsule","sector":0,"p":Vector3(-240,72,-980)},
  {"name":"Drifting freight case","kind":"salvage","sector":2,"p":Vector3(-320,65,-640)},
  {"name":"Unlit courier","kind":"stranger","role":"Envoy","sector":1,"p":Vector3(-125,85,270),"orbit":Vector2(24,38),"period":80.0}]
-static var CONTACTS:Array=AUTHORED_CONTACTS+frontier.contacts+Relics.contacts(SOUNDING_BERTH+frontier.berths.size())
+static var fixed_contacts:Array=AUTHORED_CONTACTS+frontier.contacts+Relics.contacts(SOUNDING_BERTH+frontier.berths.size())
+const Clusters=preload("regional_clusters.gd")
+static var clusters:=Clusters.build(fixed_contacts,PORT_CONTACT.size()+Relics.SITES.size())
+static var CONTACTS:Array=fixed_contacts+clusters.contacts
+static var BERTH_CONTACT:Array=PORT_CONTACT+range(relic_start,CONTACTS.size())
 const HAULER:=21
 const PATHFINDER:=22
 const ENVOY:=23
