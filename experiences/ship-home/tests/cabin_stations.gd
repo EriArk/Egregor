@@ -34,7 +34,7 @@ func run() -> void:
   pad(JOY_BUTTON_BACK)
   check(ship.quick.visible and not ship.walker.walking,"Open chooser for "+id)
   if id=="pilot":await capture("stations")
-  var tile:Button=ship.quick.tiles[ordered.find(id)]
+  var tile:Button=ship.quick.destinations[id]
   tile.grab_focus();pad(JOY_BUTTON_B)
   check(not ship.quick.visible,"Confirm closes chooser")
   match id:

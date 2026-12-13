@@ -360,9 +360,24 @@ func reset(site:int) -> void:
 
 func dock_basis(site:int) -> Basis:return Basis(Vector3.UP,PI if site==1 else 0.0)
 
-func in_approach(site:int) -> bool:
+# Radius, lower and upper height over the active pad, in metres.
+const ASSIST_WINDOW:=Vector3(80,-2,120)
+const MANUAL_WINDOW:=Vector3(8,-0.3,9)
+func in_approach(site:int,window:=ASSIST_WINDOW) -> bool:
  var offset:=location-landing_point(site)
- return offset.y>=-2 and offset.y<=120 and Vector2(offset.x,offset.z).length()<=80
+ return offset.y>=window.y and offset.y<=window.z and Vector2(offset.x,offset.z).length_squared()<=window.x*window.x
+
+func pad_step() -> String:
+ var window:=ASSIST_WINDOW if assisted else MANUAL_WINDOW
+ var offset:=location-landing_point(destination)
+ var distance:=Vector2(offset.x,offset.z).length()
+ if offset.y<window.y:return "Climb to pad level"
+ if distance>window.x:return "Pad offset %d m   ·   Close to %d m"%[ceili(distance),window.x]
+ if offset.y>window.z:return "Height %d m   ·   Descend to %d m"%[ceili(offset.y),window.z]
+ return ""
+
+func guiding_to_pad() -> bool:
+ return avionics.target==Regions.BERTH_CONTACT[destination] and avionics.range_to(avionics.target)<=avionics.HAIL_RANGE
 
 func nearby_island() -> int:
  if avionics.target==Regions.BERTH_CONTACT[destination] and Regions.CONTACTS[avionics.target].kind=="island" and in_approach(destination):return destination
@@ -373,15 +388,19 @@ func clearance() -> String:
  if autopilot.mark_sector>=0:return "Select a pad in Atlas or clear the waypoint"
  if avionics.target!=Regions.BERTH_CONTACT[destination]:return "Select the landing site"
  var station:bool=Regions.CONTACTS[avionics.target].kind=="station"
- if station and avionics.permit!=avionics.target:return "Request docking clearance" if avionics.range_to(avionics.target)<=850 else "Approach within 850 m"
+ if station and avionics.permit!=avionics.target:return "Request docking clearance" if guiding_to_pad() else "Approach within 850 m"
  if assisted:
   return "" if in_approach(destination) else "Approach the pad"
  if avionics.cruise:return "Disengage cruise"
  if avionics.deployed:return "Stow hardpoints"
- var offset:Vector3=location-landing_point(destination)
- if Vector2(offset.x,offset.z).length()>8 or offset.y>9 or offset.y< -0.3:return "Approach the pad"
+ if not in_approach(destination,MANUAL_WINDOW):return "Approach the pad"
  if velocity.length()>2.5:return "Slow below 2.5 m/s"
  if attitude.y.dot(Vector3.UP)<0.94:return "Level the ship"
+ return ""
+
+func launch_blocker() -> String:
+ if berth==1 and avionics.world.expedition.get("rover",{}).get("cargo","hangar") not in ["hangar","camped"]:
+  return "Recover the field buggy at your landing pad"
  return ""
 
 func interact() -> void:
@@ -389,8 +408,8 @@ func interact() -> void:
  if autopilot.active():
   autopilot.manual(self);return
  if mode==Mode.BERTH:
-  if berth==1 and avionics.world.expedition.get("rover",{}).get("cargo","hangar") not in ["hangar","camped"]:
-   avionics.say("Recover the field buggy at your landing pad");return
+  var reason:=launch_blocker()
+  if reason!="":avionics.say(reason);return
   mode=Mode.DEPARTING;lab.staff_visible(false)
  elif mode==Mode.LANDING:
   mode=Mode.FLYING;transition=0;avionics.say("Landing cancelled");return

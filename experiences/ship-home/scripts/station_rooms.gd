@@ -335,9 +335,16 @@ func desk_point(id:String,foot:Vector3) -> Vector3:
   if foot.distance_squared_to(counter)<foot.distance_squared_to(kiosk):return counter
  return kiosk
 
+func release_team(group:Node3D) -> void:
+ group.hide()
+ # Drop the per-passenger colour overrides while the mesh is still valid.
+ # Queued destruction can otherwise leave a stale material in the render queue.
+ for piece:MeshInstance3D in group.find_children("*","MeshInstance3D",true,false):
+  for i in piece.get_surface_override_material_count():piece.set_surface_override_material(i,null)
+ group.queue_free()
+
 func clear_teams() -> void:
- for group:Node3D in crew_groups.values():
-  group.hide();group.queue_free()
+ for group:Node3D in crew_groups.values():release_team(group)
  crew_groups.clear();crew_second=-1
 
 func sync_teams(world,force:=false) -> void:
@@ -388,7 +395,7 @@ func set_team(role:String,run:Dictionary) -> void:
  var group:Node3D=crew_groups.get(role)
  if group!=null:
   if group.get_meta("run")==run.get("id",""):return
-  group.hide();group.queue_free();crew_groups.erase(role)
+  release_team(group);crew_groups.erase(role)
  if run.is_empty():return
  group=Node3D.new();add_child(group);crew_groups[role]=group;group.set_meta("run",run.id)
  for i in int(run.seats):

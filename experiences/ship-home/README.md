@@ -11,6 +11,14 @@ Opposite the galley, a lounge chair and a curved-backed banquette share one mova
 table by the aquarium. The galley stool sits below the breakfast ledge. A clear
 central aisle connects the cockpit, lift and berth. The earlier warm interior shipped as preview `34aa5da8b7518ad3`.
 
+### Ship stations and approach
+
+While walking inside, press **Select / M** or tap **Stations**. The chooser remembers the last station visited during this profile session. The bottom row goes to the service deck. Highlight a station for its purpose or current status. Finished jobs light up on the Fabricator and Refinery tiles. While the autopilot steers, the Stations button shows its destination and phase.
+
+When docked, move up from the first row or down from the last to **Disembark**. Confirm to ride the lower boarding lift to the named stop. The usual walk to the lift still works. On the pier, stand on that lift and press the left face button or **F** to board. The interior lift takes you upstairs.
+
+From the pilot seat, the glass shows the next step for the selected landing pad. Follow the offset and height cues. A station requires radio clearance, an island only needs a clear approach. **Enter** or the right face button starts or cancels automatic landing. Hold the bottom face button until the bar fills to leave the seat, or press **Esc**. Back inside a panel returns one level. [Screens and checks](../../docs/evidence/2026-12-13-ship-ux/README.md).
+
 ### Engineering and workshop · 13 December 2026
 
 Open Ship stations and choose **Engineering** or **Fuel system**. You can also walk up to either aft drive, the centre switchboard or the starboard manifold on the lower deck. Upstairs, open **Ship computer → Ship → Ship systems → Open engineering**. On foot, the left face button interacts with the station. Inside, use up/down to select a bus, left/right to transfer one of six units, then down from Emitters to reach the breakers. Choose a breaker twice to isolate it while docked. Back cancels a pending shutdown. The active pilot owns control, and automatic flight locks changes. At the fuel manifold the right shoulder requests the same service as the helm at a station.
@@ -157,7 +165,7 @@ Walk up behind the seat and press **Interact / F** to board. Once seated, use th
 | Cruise / jump along plotted route | Select / L1 + Select | M / Shift + M |
 | Open Contacts / Systems / Atlas / Power | D-pad left / right / up / down | Hold Y + arrow |
 | Scope / pause | R3 / Start | V / P |
-| Launch, request pad, land, abort landing | A | F |
+| Launch, request pad, land, abort landing | A | Enter |
 | Level and stabilize / leave seat | Tap B / hold B for 0.6 s | Tab brakes / Esc stands |
 | Panel selection / back | D-pad and A / B | Arrows and F / Esc |
 
@@ -258,10 +266,10 @@ Native Home/minimize/return acceptance with the handheld compositor is still pen
 | Move a nearby piece | Y | Y |
 | Cancel / menu | B / Start | Esc / P |
 | Interact on foot / sit / get up | Left face button (X on Xbox) | F |
-| Leave the pilot seat | B (bottom) | Esc |
+| Leave the pilot seat | Hold B (bottom) | Esc |
 | Undo / remove while decorating | Select / R3 | Z / Delete |
 
-Select opens a nine-destination station chooser while walking aboard. Choosing a station moves the character to a clear spot on its deck and uses the same interaction as walking there. Start opens Continue, Game settings, Controls and Photo mode. Home handles save and exit. Local pause freezes the simulation and preserves workstation focus, cockpit instruments and the current camera.
+Select opens the twelve ship stations while walking aboard. Choosing a station moves the character to a clear spot on its deck and uses the same interaction as walking there. Start opens Continue, Game settings, Controls and Photo mode. Home handles save and exit. Local pause freezes the simulation and preserves workstation focus, cockpit instruments and the current camera.
 
 Ship preferences are stored per profile. The illustrated guide has Walking, Flight, Combat and Interfaces pages. Hold L1 to see the alternate bindings, or use the alternate-bindings button. Photo mode starts at the active camera. Move with the left stick or WASD, look with the right stick or pointer drag, and adjust height with the triggers or R/C. Use the zoom buttons or mouse wheel to change framing. A shutter press saves the full-resolution original to Pictures and a clean preview to the active Trainer’s Screens album. Use the Ship Home filter or star a photo to keep it. The camera reports which destinations confirmed the save.
 

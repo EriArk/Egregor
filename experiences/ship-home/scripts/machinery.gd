@@ -14,6 +14,8 @@ var panels:Dictionary={}
 var monitor:Node3D
 var fabrication:Array[Label3D]=[]
 var printing:=false
+var ready_jobs:=[0,0]
+var running_jobs:=[0,0]
 var update_in:=0.0
 var instruments_in:=0.0
 var fan:=AudioStreamPlayer.new()
@@ -289,6 +291,7 @@ func workshop_status(machine) -> void:
    var i:=int(machine.queue.is_refinery(key))
    if machine.seconds_left(stock.prints[key])==0:ready[i]+=1
    else:running[i]+=1
+ ready_jobs=ready;running_jobs=running
  printing=running[0]>0
  for i in 2:
   var readout:Label3D=fabrication[i]

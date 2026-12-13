@@ -14,6 +14,7 @@ var flight
 var pilot
 var island_pad:=-1
 var instruction:=""
+var stand_fraction:=0.0
 var approach:=false
 var peripheral:=false
 var age:=0.0
@@ -66,12 +67,13 @@ func glass_point(eye:Vector3,local_ray:Vector3) -> Vector2:
 
 func stroke(points:PackedVector2Array,color:Color,width:=2.4) -> void:
  var daylight:=clampf(flight.local_air,0,1)
- drawing.draw_polyline(points,SHADOW,width+lerpf(1.4,3.6,daylight),true)
+ drawing.draw_polyline(points,Color(SHADOW,lerpf(SHADOW.a,1.0,daylight)),width+lerpf(1.4,5.0,daylight),true)
  drawing.draw_polyline(points,color,width,true)
 
 func text_at(at:Vector2,value:String,color:Color,size:int) -> void:
  var font:=ThemeDB.fallback_font
- drawing.draw_string_outline(font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,3,SHADOW)
+ var daylight:bool=flight.local_air>0.1
+ drawing.draw_string_outline(font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,5 if daylight else 3,Color("081e27") if daylight else SHADOW)
  drawing.draw_string(font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
 func flight_symbol(systems) -> String:
@@ -83,21 +85,42 @@ func flight_symbol(systems) -> String:
  if systems.route>=0:return "course"
  if systems.world.survey.guiding_cell(flight)>=0:return "scan"
  if flight.autopilot.mark_sector==systems.sector:return "pin"
- if approach:return "pad"
+ if approach or flight.guiding_to_pad():return "pad"
  if systems.deployed:return "focus"
  return "cruise"
+
+func draw_order(at:Vector2,px:int) -> void:
+ # Only unknown layouts emit face arrows. Draw them as a button cluster,
+ # preserving measured advance and text alignment on the glass.
+ var start:=0
+ var point:=at
+ var font:=ThemeDB.fallback_font
+ for i in instruction.length():
+  if instruction[i] not in Symbols.FACE_DIRECTIONS:continue
+  var prefix:=instruction.substr(start,i-start)
+  if not prefix.is_empty():text_at(point,prefix,TARGET,px)
+  point.x+=font.get_string_size(prefix,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+  var advance:=font.get_string_size(instruction[i],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+  Symbols.face(drawing,instruction[i],point+Vector2(advance*0.5,-px*0.36),px*0.51,INK)
+  point.x+=advance;start=i+1
+ if start<instruction.length():text_at(point,instruction.substr(start),TARGET,px)
 
 func paint() -> void:
  if not visible:return
  var systems=flight.avionics
- if not peripheral and not instruction.is_empty():
+ if not peripheral and stand_fraction>=0.18:
+  drawing.draw_rect(Rect2(277,352,346,38),Color("#10262ced"))
+  Symbols.draw(drawing,"exit",Vector2(303,370),27,INK)
+  text_at(Vector2(329,379),"Hold to leave seat",INK,27)
+  drawing.draw_rect(Rect2(277,385,346*stand_fraction,5),INK)
+ elif not peripheral and not instruction.is_empty():
   var width:=ThemeDB.fallback_font.get_string_size(instruction,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x
   var px:=mini(30,floori(30*(PIXELS.x-74)/maxf(1,width)))
   width=ThemeDB.fallback_font.get_string_size(instruction,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
   var origin:=Vector2((PIXELS.x-width-39)*0.5,372)
-  drawing.draw_rect(Rect2(origin-Vector2(10,19),Vector2(width+59,38)),Color("#10262cbd"))
+  drawing.draw_rect(Rect2(origin-Vector2(10,19),Vector2(width+59,38)),Color("#091e29ee") if flight.local_air>0.1 else Color("#10262cbd"))
   Symbols.draw(drawing,flight_symbol(systems),origin+Vector2(14,0),30,INK)
-  text_at(origin+Vector2(39,px*.36),instruction,TARGET,px)
+  draw_order(origin+Vector2(39,px*.36),px)
  if flight.mode!=flight.Mode.FLYING or systems.transit>0:return
  var eye:=to_local(pilot.pilot_camera.global_position)
  var local_basis:Basis=flight.attitude.transposed()
@@ -107,7 +130,7 @@ func paint() -> void:
   var heading:=fposmod(rad_to_deg(atan2(forward.x,-forward.z)),360.0)
   var top:=46.0
   var sun:float=clampf(flight.local_air,0,1)
-  if sun>0:drawing.draw_rect(Rect2(401,7,98,37),Color(0.04,0.12,0.15,sun*.64))
+  if sun>0:drawing.draw_rect(Rect2(401,7,98,37),Color(0.04,0.12,0.15,sun*.97))
   text_at(Vector2(412,top-9),"%03d°"%posmod(roundi(heading),360),INK,28)
   stroke([Vector2(445,top),Vector2(450,top+6),Vector2(455,top)],INK)
   for step in range(-3,4):

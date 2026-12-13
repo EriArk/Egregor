@@ -143,7 +143,7 @@ func update_legend(modifier:bool) -> void:
  var dock:=""
  if f.remote_helm:dock="Take helm"
  elif f.autopilot.active():dock="Manual helm"
- elif f.mode==f.Mode.BERTH:dock="Launch"
+ elif f.mode==f.Mode.BERTH and f.launch_blocker()=="":dock="Launch"
  elif f.mode==f.Mode.LANDING:dock="Cancel landing"
  elif f.mode==f.Mode.FLYING:
   match f.clearance():
@@ -371,11 +371,14 @@ func shortcut(action:String) -> String:
 func next_action() -> String:
  var operate:=shortcut("land")
  if f.remote_helm:return operate+"  Take helm"
- if f.mode==f.Mode.BERTH:return operate+"  Launch"
+ if f.mode==f.Mode.BERTH:
+  var stand:String="Hold "+prompts.button_name(JOY_BUTTON_A)+" to stand" if prompts!=null and prompts.gamepad else "Esc  Stand"
+  var blocked:String=f.launch_blocker()
+  return stand+"    ·    "+(operate+"  Launch" if blocked=="" else blocked)
  if f.mode==f.Mode.DEPARTING:return "Launching"
  if f.mode==f.Mode.LANDING:return operate+"  Cancel landing"
  if a.transit>0:return "In transit · "+a.SECTORS[a.route]
- if f.autopilot.active():return "Autopilot · "+f.autopilot.phase+" · "+f.autopilot.title(a)
+ if f.autopilot.active():return "Auto · "+f.autopilot.phase+" · "+f.autopilot.title(a)+"    "+operate+"  Manual"
  if a.charge>0:return "Charging %d%%    %s  Cancel"%[roundi(a.charge/3*100),shortcut("jump")]
  if a.reply_time>0 and a.reply.begins_with("Arrived"):return a.reply
  if a.route>=0:
@@ -386,13 +389,17 @@ func next_action() -> String:
   if cell>=0:return "Strip %d / %d · Normal thrust"%[1+floori(float(cell)/a.world.survey.SIDE),a.world.survey.SIDE]
   if a.course_vector().length()<2:return "Waypoint reached"
   return f.autopilot.title(a)+" · "+a.Regions.range_text(a.course_vector().length())
- if a.target==a.Regions.BERTH_CONTACT[f.destination] and a.range_to(a.target)<=850:
+ if f.guiding_to_pad():
   var order:String=f.clearance()
   if order=="Request docking clearance":
    var radio:String=a.blocker("hail")
-   return operate+"  Request pad" if radio=="" else radio
-  if order=="":return operate+("  Land" if f.assisted else "  Touch down")
-  if f.in_approach(f.destination) or a.permit==a.target:return order
+   if radio=="":return operate+"  Request pad"
+   order=radio
+  if order=="":return operate+("  Auto-land" if f.assisted else "  Touch down")
+  if order=="Stow hardpoints":return shortcut("arms")+"  "+order
+  if a.cruise:return shortcut("cruise")+"  Exit cruise for landing"
+  if order=="Approach the pad":return f.pad_step()
+  return order
  if a.deployed and a.CATALOG[a.target].kind=="hostile":
   if a.lock_id!=a.target:
    var lock:String=a.blocker("lock")
@@ -436,7 +443,7 @@ func update_keys(aft:bool) -> void:
   nav="%s   %d m\n%s  LAND" % [f.NAMES[site],roundi(f.location.distance_to(f.BERTHS[site])),shortcut("land")]
  elif a.route>=0:
   nav=a.SECTORS[a.route]+"\nSHIFT VECTOR"
- elif a.target==a.Regions.BERTH_CONTACT[f.destination] and a.range_to(a.target)<=850:
+ elif f.guiding_to_pad():
   var instruction:String=f.clearance()
   nav=a.CATALOG[a.target].name+"\n"+a.Regions.range_text(a.range_to(a.target))
   nav+="   "+("LAND" if instruction=="" else landing_order(instruction))
@@ -490,7 +497,7 @@ func landing_order(instruction:String) -> String:
 
 func flight_order() -> String:
  match f.mode:
-  f.Mode.BERTH:return "Launch"
+  f.Mode.BERTH:return "Launch" if f.launch_blocker()=="" else f.launch_blocker()
   f.Mode.DEPARTING:return "Launching"
   f.Mode.LANDING:return "Cancel landing"
  var order:String=f.clearance()

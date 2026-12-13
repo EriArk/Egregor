@@ -18,6 +18,7 @@ static var ORIGINS:=Regions.ORIGINS
 const ENTRY_OFFSET:=Vector3(0,6,700)
 const JUMP_COST := 22.0
 const TANK := 100.0
+const HAIL_RANGE := 850.0
 const MODULES = ["Thrusters","Shields","Sensors","Comms","Shift drive","Emitter bank"]
 const MODULE_MW:=[4,3,1,1,3,2]
 const REACTOR_MW:=16
@@ -454,7 +455,7 @@ func equipment_blocker(action:String) -> String:
  match action:
   "hail":
    if not enabled[3]:return "Power comms"
-   if range_to(target)>850:return "Approach within 850 m"
+   if range_to(target)>HAIL_RANGE:return "Approach within 850 m"
    if CATALOG[target].kind=="station":
     if f.mode!=f.Mode.FLYING:return "Already alongside"
     if deployed:return "Stow hardpoints"
@@ -463,7 +464,7 @@ func equipment_blocker(action:String) -> String:
    if target!=expected or not contact_present(target):return "Contact unavailable"
    if action=="answer_caller":
     if not enabled[3]:return "Power comms"
-    return "Approach within 850 m" if range_to(target)>850 else ""
+    return "Approach within 850 m" if range_to(target)>HAIL_RANGE else ""
    if action=="inspect_case" and not enabled[2]:return "Power sensors"
    if f.mode!=f.Mode.FLYING or cruise or charge>0 or transit>0:return "Normal flight required"
    if range_to(target)>50:return "Approach within 50 m"
@@ -471,7 +472,7 @@ func equipment_blocker(action:String) -> String:
   "board","decline":
    if target!=Rescue.POD or world.rescue_story!="answered":return "Hail the capsule"
    if not enabled[3]:return "Power comms"
-   if action=="decline":return "Approach within 850 m" if range_to(target)>850 else ""
+   if action=="decline":return "Approach within 850 m" if range_to(target)>HAIL_RANGE else ""
    if world.Deck.SEATS-world.passengers()<world.Deck.LARK_CREW:return "Two free passenger seats required"
    if f.mode!=f.Mode.FLYING or cruise or transit>0 or charge>0:return "Normal flight required"
    if range_to(target)>50:return "Approach within 50 m"

@@ -656,7 +656,9 @@ func _open_walk_menu() -> void:
 func _open_quick() -> void:
  if not _on_deck():return
  walker.walking=false;walker.velocity=Vector3.ZERO;walker.attend(null)
- quick.open(store.writable)
+ studio.machines.workshop_status(fabricator)
+ studio.machines.update_in=0.5
+ quick.open(self)
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _close_quick() -> void:
@@ -672,16 +674,22 @@ func _visit(id:String) -> void:
  if id=="decorate":_edit(true);return
  if approach_station(id):_interact()
 
+func exit_ready() -> bool:
+ return not outside and not riding and flight.mode==flight.Mode.BERTH and visit_berth()==flight.berth and is_equal_approx(studio.exit_lift.position.y,Art.LOWER_Y)
+
 func approach_station(id:String) -> bool:
  var goal:Vector3
  match id:
   "tank":goal=studio.aquarium.to_global(Vector3(0,0,0.95))
+  "dock_lift":
+   if not exit_ready():return false
+   goal=studio.exit_lift.position
   "cargo":goal=studio.service.cargo.to_global(Vector3(0,0,1.08))
   "switchboard","fuel-loop":goal=studio.service.targets[id]+studio.machines.panels[id].basis.z*0.54
   "pilot":goal=Walker.PILOT_ORIGIN+Vector3.BACK
   "computer","workbench","refinery","wardrobe","trophies","galley":goal=STATION_TARGETS[id]
   _:return false
- var floor_y:float=Art.LOWER_Y if studio.service.targets.has(id) else 0.0
+ var floor_y:float=Art.LOWER_Y if id=="dock_lift" or studio.service.targets.has(id) else 0.0
  goal.y=floor_y+0.08
  # Start on the aisle-facing side. Check the capsule and actual deck underfoot
  # before committing, including furniture placed since the last visit.
@@ -693,7 +701,10 @@ func approach_station(id:String) -> bool:
    walker.position=at
    if _station()==id:
     if absf(original.y-floor_y)>1.0:studio.lift.position.y=floor_y
-    var facing:Vector3=studio.service.targets[id] if studio.service.targets.has(id) else (studio.aquarium.global_position if id=="tank" else STATION_TARGETS[id])
+    var facing:=at+Vector3.BACK
+    if studio.service.targets.has(id):facing=studio.service.targets[id]
+    elif id=="tank":facing=studio.aquarium.global_position
+    elif id!="dock_lift":facing=STATION_TARGETS[id]
     walker.yaw=atan2(at.x-facing.x,at.z-facing.z);walker.pitch=-0.18
     walker.visual.rotation.y=walker.yaw+PI
     walker.reset_physics_interpolation();return true
@@ -816,7 +827,7 @@ func _input(event:InputEvent) -> void:
   if event.is_action_pressed("cancel_ship") or event.is_action_pressed("quick_ship"):_close_quick()
   elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
    var tile:=get_viewport().gui_get_focus_owner()
-   if tile in quick.tiles and not tile.disabled:tile.pressed.emit()
+   if (tile in quick.tiles or tile==quick.exit_tile) and not tile.disabled and tile.is_visible_in_tree():tile.pressed.emit()
   elif event is InputEventJoypadButton and event.button_index==JOY_BUTTON_A:pass
   else:return
   get_viewport().set_input_as_handled();return
@@ -847,7 +858,9 @@ func _input(event:InputEvent) -> void:
  if not event is InputEventJoypadButton:return
  var key:int=event.button_index
  if key==JOY_BUTTON_A:
-  if event.pressed:stand_timer=0
+  if event.pressed and instruments.page!="":
+   stand_timer=-1;instruments.back()
+  elif event.pressed:stand_timer=0
   elif stand_timer>=0:
    stand_timer=-1
    if instruments.page!="":instruments.back()
@@ -934,7 +947,11 @@ func _process(delta:float) -> void:
  suit_hud.visible=not (paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync()
  station_key.visible=_on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
- if station_key.visible:station_key.text=prompts.glyph("quick_ship")+("  Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "  Port map" if lantern_port() else ("  Field atlas" if outside else "  Stations"))
+ if station_key.visible:
+  station_key.text=prompts.glyph("quick_ship")+("  Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "  Port map" if lantern_port() else ("  Field atlas" if outside else "  Stations"))
+  if _on_deck() and flight.autopilot.active():
+   station_key.text+="    ·    Auto   "+flight.autopilot.title(flight.avionics)+"   /   "+flight.autopilot.phase
+ instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)
  instruments.tick(delta,walker.seated and not paused)
  studio.machines.sound(delta,walker,not outside and not paused and not suspended_for_focus)
  if not paused:
@@ -942,6 +959,11 @@ func _process(delta:float) -> void:
   var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
   if int(flight.coast.clock*8)!=int((flight.coast.clock-delta)*8):sky.set_shader_parameter("field_time",flight.coast.clock)
   if not walker.seated and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)
+ if not paused and not viewing_exterior and not (galley.visible or computer.visible or fabricator.visible):
+  studio.machines.update_in-=delta
+  if studio.machines.update_in<=0.0:
+   studio.machines.update_in=0.5
+   studio.machines.workshop_status(fabricator)
  if quick.visible or galley.visible:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if rover.driving and not paused:
@@ -960,10 +982,6 @@ func _process(delta:float) -> void:
   prompts.clear_world();prompts.actions(fabricator.action_hints());status.hide();dot.hide();return
  if not paused:
   if not viewing_exterior:
-   studio.machines.update_in-=delta
-   if studio.machines.update_in<=0.0:
-    studio.machines.update_in=0.5
-    studio.machines.workshop_status(fabricator)
    studio.animate(delta)
    studio.machines.animate(delta,flight.avionics,exterior)
   fitting.update(delta)

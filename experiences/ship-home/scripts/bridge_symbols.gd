@@ -3,6 +3,7 @@ extends RefCounted
 ## Bridge line art on a 24-unit grid. No installed symbol font or texture atlas required.
 ## Paths are open unless the last point repeats the first point.
 const STROKES := {
+ "exit":[[12,3,4,3,4,21,12,21],[9,12,22,12],[16,6,22,12,16,18]],
  "plus":[[4,12,20,12],[12,4,12,20]],
  "minus":[[4,12,20,12]],
  "back":[[11,5,4,12,11,19],[4,12,21,12]],
@@ -49,6 +50,15 @@ const ARCS := {
  "focus":[[12,12,7.5,0,360]],
  "clock":[[12,12,9.5,0,360]],
 }
+
+# On unlabelled pads show the actual face cluster, never a D-pad direction.
+const FACE_DIRECTIONS:={"↓":Vector2.DOWN,"→":Vector2.RIGHT,"←":Vector2.LEFT,"↑":Vector2.UP}
+static func face(canvas:CanvasItem,symbol:String,centre:Vector2,radius:float,ink:Color) -> void:
+ for key:String in FACE_DIRECTIONS:
+  var selected:=key==symbol
+  var at:Vector2=centre+FACE_DIRECTIONS[key]*radius*0.63
+  if selected:canvas.draw_circle(at,radius*0.37,ink,true,-1,true)
+  else:canvas.draw_circle(at,radius*0.26,Color(ink,0.72),false,maxf(1.2,radius*0.11),true)
 
 static func contact(kind:String) -> String:
  match kind:

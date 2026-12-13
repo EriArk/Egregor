@@ -68,12 +68,13 @@ func save_settings() -> void:
   ship.store.systems=ship.flight.avionics.snapshot()
   if not ship.store.save(ship.rows):note="Changed for this session. "+ship.store.error
 
+func can_service() -> bool:
+ return station=="fuel-loop" and not armed and locked()=="" and ship.flight.avionics.blocker("service")==""
+
 func service() -> void:
- if station!="fuel-loop" or armed:return
+ if not can_service():return
  pick(1)
  var a=ship.flight.avionics
- note=locked()
- if note!="":return
  a.service();note=a.reply
  if a.blocker("service")=="":save_settings()
 
@@ -147,9 +148,11 @@ func _draw() -> void:
  text(Vector2(102,61),"Engineering",37)
  text(Vector2(365,57),ship.studio.machines.NAMES.get(station,"Ship computer"),23,DIM)
  if station=="fuel-loop":
-  box(SERVICE,INSET,LINE);mark("fuel",813,49,AQUA)
-  text(Vector2(842,57),"Station service",22)
- box(CLOSE,INSET,LINE);mark("back",1122,49,TEXT);text(Vector2(1151,57),"Back",22)
+  var available:=can_service()
+  box(SERVICE,INSET if available else BG,AQUA if available else LINE)
+  mark("fuel",813,49,AQUA if available else DIM)
+  text(Vector2(842,57),"Station service" if a.blocker("service")=="" else "Station required",22,TEXT if available else DIM)
+ box(CLOSE,INSET,LINE);mark("back",1122,49,TEXT);text(Vector2(1151,57),"Cancel" if armed else "Back",22)
  draw_line(Vector2(44,94),Vector2(1236,94),LINE,2)
  text(Vector2(44,133),"SHIP   /   "+("DOCKED" if f.mode==f.Mode.BERTH else "IN FLIGHT"),18,DIM)
  text(Vector2(644,133),"DISTRIBUTION",18,DIM)
@@ -189,7 +192,7 @@ func _draw() -> void:
  if hint=="":
   if note!="":hint=note
   elif station=="fuel-loop" and a.blocker("service")!="":hint="Dock at a station to refill the tank."
- if hint=="":hint="Move one unit between buses. The ship always shares six units." if selected<3 else ("Isolate this circuit" if a.enabled[selected-3] else "Reconnect this circuit")
+ if hint=="":hint="Left / right moves power. Down past Emitters selects the circuits." if selected<3 else ("Switch off "+a.MODULES[selected-3]+"   ·   Confirmation required" if a.enabled[selected-3] else "Reconnect "+a.MODULES[selected-3])
  text(Vector2(46,635),hint,21,HONEY if armed else DIM)
 
 func hints() -> Array:
@@ -197,6 +200,6 @@ func hints() -> Array:
  if selected>=3 or locked()=="":rows.append(["horizontal","Allocate" if selected<3 else "Circuit"])
  if locked()=="":
   rows.append(["interact","Confirm" if armed else ("Increase" if selected<3 else "Switch")])
-  if station=="fuel-loop" and not armed:rows.append(["next_item","Service"])
- rows.append(["cancel_ship","Back"])
+  if can_service():rows.append(["next_item","Service"])
+ rows.append(["cancel_ship","Cancel" if armed else "Back"])
  return rows
