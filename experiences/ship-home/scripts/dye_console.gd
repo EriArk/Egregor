@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends PanelContainer
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Garment=preload("res://scripts/fitting_garment.gd")
 var workshop
 var fitting
@@ -28,17 +29,15 @@ var outfit_ids:Array[String]=[]
 func _ready() -> void:
  set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
  offset_left=-393;offset_right=-24;offset_top=-244;offset_bottom=244
- var style:=StyleBoxFlat.new();style.bg_color=Color("#172f35");style.set_corner_radius_all(12)
- style.content_margin_left=18;style.content_margin_right=18;style.content_margin_top=14;style.content_margin_bottom=14
- add_theme_stylebox_override("panel",style)
+ Deck.panel(self)
  var column:=VBoxContainer.new();column.add_theme_constant_override("separation",7);add_child(column)
- var heading:=Label.new();heading.text="Colour studio";heading.add_theme_font_size_override("font_size",29);column.add_child(heading)
+ var heading:=Label.new();heading.text="Colour studio";heading.add_theme_font_size_override("font_size",29);column.add_child(heading);Deck.heading(heading,"paint",Deck.LILAC)
  for i in 5:
   if i==2:
    buttons.append(null)
    column.add_child(color_title);grid.columns=COLUMNS;column.add_child(grid)
   else:
-   var button:=Button.new();button.custom_minimum_size.y=42;button.focus_mode=Control.FOCUS_NONE;buttons.append(button)
+   var button:=Button.new();button.custom_minimum_size.y=42;button.focus_mode=Control.FOCUS_NONE;buttons.append(button);Deck.button(button,["wardrobe","paint","","assigned","back"][i])
    column.add_child(button);button.pressed.connect(choose.bind(i))
  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(note)
  hide()
@@ -175,7 +174,7 @@ func refresh() -> void:
  buttons[3].text="Restore original finish" if original else ("Apply · 1 loaded cartridge" if loaded else "Insert cartridge")
  buttons[3].disabled=workshop.busy or item.is_empty() or same or not workshop.inventory.has("dye_block") or (not original and not loaded and held<1)
  buttons[4].text="Close"
- for i in [0,1,3,4]:buttons[i].modulate=Color("#ffe39d") if i==cursor else Color.WHITE
+ for i in [0,1,3,4]:Deck.selection(buttons[i],i==cursor)
  if original:note.text="Factory finish · No cartridge needed"
  else:
   color_title.text+="  ·  "+str(spec.finish).capitalize()

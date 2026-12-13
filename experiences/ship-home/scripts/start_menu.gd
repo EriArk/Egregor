@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Style=preload("res://scripts/ship_prompts.gd")
-const INK=Color("#1a4546")
-const PAPER=Color("#faf4e5")
-const COLORS=[Color("#cfdfc6"),Color("#cce2e4"),Color("#dfd6ea"),Color("#efd8ba")]
+const INK=Deck.INK
+const COLORS=Deck.TONES
+const SYMBOLS={"Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
+ "Save and return to OctoFox":"exit","Back":"back","Stick travel":"controller","Flight display":"terminal",
+ "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
 var ship
 var page:=""
@@ -27,8 +30,9 @@ func _ready() -> void:
  process_mode=Node.PROCESS_MODE_ALWAYS
  set_anchors_and_offsets_preset(PRESET_FULL_RECT)
  add_child(board);board.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+ resized.connect(func():if visible:layout_card.call_deferred())
  board.color=Color("#102a334a");board.mouse_filter=Control.MOUSE_FILTER_IGNORE
- card.add_theme_stylebox_override("panel",Style.skin(PAPER,18,24,20))
+ Deck.panel(card,22,18)
  add_child(card);card.add_child(body);body.add_theme_constant_override("separation",9)
  guide.prompts=ship.prompts;guide.custom_minimum_size=Vector2(400,330)
  hide()
@@ -40,18 +44,15 @@ func _exit_tree() -> void:
 func button(title:String,callback:Callable,tint:Color) -> Button:
  var b:=Button.new();b.text=title;b.alignment=HORIZONTAL_ALIGNMENT_LEFT
  b.custom_minimum_size.y=49;b.add_theme_font_size_override("font_size",22)
- for state in ["normal","hover","pressed","focus"]:
-  var skin:=Style.skin(tint,8,16,5)
-  if state in ["focus","hover"]:skin.set_border_width_all(3);skin.border_color=Color("#cf921e")
-  b.add_theme_stylebox_override(state,skin)
- for color in ["font_color","font_hover_color","font_focus_color","font_pressed_color"]:b.add_theme_color_override(color,INK)
+ Deck.button(b,SYMBOLS.get(title,""),tint)
  body.add_child(b);items.append(b);b.pressed.connect(callback)
  b.focus_entered.connect(func():highlighted=items.find(b))
  return b
 
 func heading(title:String) -> void:
  var text:=Label.new();text.text=title;text.add_theme_color_override("font_color",INK)
- text.add_theme_font_size_override("font_size",31);body.add_child(text)
+ text.add_theme_font_size_override("font_size",30);body.add_child(text)
+ Deck.heading(text,SYMBOLS.get(title,"pause"),Deck.AQUA,28)
 
 func footer(value:String) -> void:
  if not hint.get_parent():body.add_child(hint)
@@ -97,7 +98,7 @@ func build(section:String) -> void:
    heading("Controls")
    context_button=button("",change_context.bind(1),COLORS[1])
    body.add_child(guide)
-   button("L1 · Alternate bindings",toggle_alternate,COLORS[2]);button("Back",back,COLORS[0])
+   button(ship.prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)+" · Alternate bindings",toggle_alternate,COLORS[2]);button("Back",back,COLORS[0])
    update_guide()
   "photo":
    heading("Photo mode")
@@ -111,7 +112,10 @@ func build(section:String) -> void:
 func layout_card() -> void:
  if not visible:return
  var extent:=card.get_combined_minimum_size()
- extent.x=maxf(extent.x,448.0 if page=="controls" else 382.0)
+ extent.x=maxf(extent.x,462.0 if page=="controls" else 392.0)
+ var factor:=minf(1.0,minf((size.y-34)/extent.y,(size.x-56)/extent.x))
+ card.pivot_offset=Vector2(0,extent.y*.5)
+ card.scale=Vector2.ONE*factor
  card.offset_right=card.offset_left+extent.x
  card.offset_top=-extent.y/2;card.offset_bottom=extent.y/2
 
@@ -138,7 +142,7 @@ func travel_slider(right:bool) -> void:
  nameplate.text="%s     %d%%"%[title,slider.value]
  slider.custom_minimum_size=Vector2(320,32)
  slider.add_theme_stylebox_override("slider",Style.skin(Color("779093"),3,0,3))
- slider.add_theme_stylebox_override("grabber_area",Style.skin(Color("315c62"),3,0,3))
+ slider.add_theme_stylebox_override("grabber_area",Style.skin(Deck.AQUA,3,0,3))
  body.add_child(slider);items.append(slider)
  slider.focus_entered.connect(func():highlighted=items.find(slider))
  slider.value_changed.connect(func(value:float):

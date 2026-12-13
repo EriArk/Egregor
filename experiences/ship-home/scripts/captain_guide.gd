@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 const FIELD=4
 const CONTEXTS=["Walking","Flight","Combat","Interfaces","Field equipment"]
 var context:=0
@@ -8,9 +9,9 @@ var prompts
 
 func _draw() -> void:
  # Face positions and labels follow the same SDL slots used by the helm.
- var ink:=Color("#144646")
- var soft:=Color("#cae0d3")
- var gold:=Color("#fac65d")
+ var ink:=Deck.INK
+ var soft:=Deck.SELECTED
+ var gold:=Deck.GOLD
  var outline:=PackedVector2Array([Vector2(103,61),Vector2(136,42),Vector2(200,52),Vector2(264,42),Vector2(297,61),Vector2(321,140),Vector2(307,157),Vector2(282,147),Vector2(252,124),Vector2(148,124),Vector2(118,147),Vector2(93,157),Vector2(79,140)])
  draw_colored_polygon(outline,soft)
  outline.append(outline[0]);draw_polyline(outline,ink,3,true)
@@ -21,8 +22,8 @@ func _draw() -> void:
  var marks=[Vector2(270,91),Vector2(285,76),Vector2(255,76),Vector2(270,61)]
  for i in 4:
   var p:Vector2=marks[i]
-  draw_circle(p,8,ink,true,-1,true)
-  draw_string(ThemeDB.fallback_font,p+Vector2(-8,4),prompts.button_name(i),HORIZONTAL_ALIGNMENT_CENTER,16,12,Color.WHITE)
+  draw_circle(p,9,gold,true,-1,true)
+  draw_string(ThemeDB.fallback_font,p+Vector2(-8,4),prompts.button_name(i),HORIZONTAL_ALIGNMENT_CENTER,16,12,Deck.BG)
  var rows:Array
  var east:String=prompts.button_name(JOY_BUTTON_B)
  var south:String=prompts.button_name(JOY_BUTTON_A)
@@ -42,4 +43,7 @@ func _draw() -> void:
   _:rows=["D-pad   Navigate",east+"   Select / use",south+"   Back","L1 / R1   Station tabs where available"]
  if alternate and context==3:rows=["No alternate layer in this context"]
  for i in rows.size():
-  draw_string(ThemeDB.fallback_font,Vector2(14,195+31*i),rows[i],HORIZONTAL_ALIGNMENT_LEFT,-1,21,ink)
+  var hint:String=rows[i].replace("L2",prompts.trigger(true)).replace("R2",prompts.trigger(false))
+  hint=hint.replace("L1",prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)).replace("R1",prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER))
+  var points:=mini(20,floori(20*(size.x-18)/maxf(1,ThemeDB.fallback_font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x)))
+  draw_string(ThemeDB.fallback_font,Vector2(9,195+31*i),hint,HORIZONTAL_ALIGNMENT_LEFT,-1,points,ink)

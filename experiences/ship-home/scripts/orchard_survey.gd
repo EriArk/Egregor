@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends PanelContainer
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Catch=preload("res://scripts/shore_catch.gd")
 const NOTES={"glassfin":"A short cast reaches the glassfin shoal in the reed shallows.","loach":"Copper loaches take the bait beyond the reed shelf. Cast farther from the pier."}
 var home
@@ -21,13 +22,13 @@ func configure(ship,layer:CanvasLayer) -> void:
  offset_left=-350;offset_right=350;offset_top=-236;offset_bottom=-28
  add_theme_stylebox_override("panel",home.computer.style(home.computer.PANEL,home.computer.LINE))
  var box:=VBoxContainer.new();box.add_theme_constant_override("separation",8);add_child(box)
- heading.text="Dr. Neri   ·   Field biology";home.computer.typeface(heading,27,home.computer.TEXT);box.add_child(heading)
+ heading.text="Dr. Neri   ·   Field biology";home.computer.typeface(heading,27,home.computer.TEXT);box.add_child(heading);Deck.heading(heading,"life",Deck.AQUA,26)
  body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;home.computer.typeface(body,22,home.computer.TEXT)
  body.size_flags_vertical=Control.SIZE_EXPAND_FILL;box.add_child(body)
  var actions:=HBoxContainer.new();box.add_child(actions)
  primary=home.computer.button("",activate)
  for button:Button in [primary,home.computer.button("Back",close)]:
-  actions.add_child(button);button.custom_minimum_size=Vector2(130,44);button.focus_mode=Control.FOCUS_NONE
+  actions.add_child(button);home.prompts.button_hint(button,"interact" if button==primary else "cancel_ship");button.custom_minimum_size=Vector2(130,44);button.focus_mode=Control.FOCUS_NONE
  primary.size_flags_horizontal=Control.SIZE_EXPAND_FILL;primary.add_theme_font_size_override("font_size",21)
  hide()
 

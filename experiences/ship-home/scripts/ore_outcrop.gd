@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 
 const Regions=preload("res://scripts/egregore_regions.gd")
 const SITES = {3:0, 5:1, 10:0, 11:1, 14:0}
@@ -68,7 +69,10 @@ func configure(ship:Node, layer:CanvasLayer) -> void:
  target.mesh=circle;target.rotation.x=PI/2
  target.material_override=home.art.material(Color("#ffe3a1"),true)
  view.near=0.04;view.fov=42
- help.add_theme_stylebox_override("normal",home.prompts.skin(Color("#12282ff2"),9,14,9))
+ var box:=Deck.frame(Deck.BG,Deck.LINE,14,10)
+ box.content_margin_left=54
+ help.add_theme_stylebox_override("normal",box)
+ Deck.mark(help,"ore",Deck.AQUA,27,14)
  help.add_theme_font_size_override("font_size",21)
  help.mouse_filter=Control.MOUSE_FILTER_IGNORE;layer.add_child(help)
  help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -163,9 +167,8 @@ func open() -> void:
  aim();hint("Pulse when the cutter crosses the ring")
 
 func hint(message:String) -> void:
- var controls:="A  Pulse     B  Leave" if home.prompts.gamepad else "F  Pulse     Esc  Leave"
- help.text="%s   ·   %d / %d\n%s\n%s"%[ORES[index].capitalize(),cut,CUTS.size(),message,controls]
- help.reset_size();help.position=Vector2(24,help.get_viewport_rect().size.y-help.size.y-22)
+ help.text="%s   ·   %d / %d\n%s"%[ORES[index].capitalize(),cut,CUTS.size(),message]
+ help.reset_size();help.position=Vector2(24,help.get_viewport_rect().size.y-help.size.y-65)
 
 func aim() -> void:
  var x:=lerpf(SEAM[0].x,SEAM[-1].x,pingpong(phase,1.0))

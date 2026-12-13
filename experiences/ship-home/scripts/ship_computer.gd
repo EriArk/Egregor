@@ -89,28 +89,28 @@ func typeface(node:Label,points:int,color_value:Color) -> void:
 
 func button(text_value:String,callback:Callable) -> Button:
  var b:=Button.new();b.text=text_value;b.focus_mode=Control.FOCUS_NONE;b.add_theme_font_size_override("font_size",22)
- b.add_theme_color_override("font_color",INK);b.add_theme_color_override("font_hover_color",INK)
- b.add_theme_color_override("font_pressed_color",INK);b.add_theme_color_override("font_disabled_color",MINT)
- b.add_theme_stylebox_override("hover",style(Style.SELECTED,GOLD));b.add_theme_stylebox_override("pressed",style(Style.SELECTED,GOLD))
- b.add_theme_stylebox_override("disabled",style(Style.PAPER,LINE));b.add_theme_stylebox_override("normal",style(PANEL,LINE));b.pressed.connect(callback);return b
+ Style.button(b)
+ b.pressed.connect(callback);return b
 
 func _ready() -> void:
  add_child(shared_dispatch)
  add_child(captain_freight);captain_freight.changed.connect(refresh_freight)
  color=Style.PAPER;set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(sheet);sheet.size=Vector2(1280,720);sheet.mouse_filter=Control.MOUSE_FILTER_IGNORE
- nameplate.text="Ship computer";typeface(nameplate,42,TEXT);place(nameplate,Rect2(42,18,420,60))
+ nameplate.text="Ship computer";typeface(nameplate,38,TEXT);place(nameplate,Rect2(42,18,636,60))
  typeface(account,22,INK);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;place(account,Rect2(710,26,370,42))
- close_button=button("Close",leave_page);place(close_button,Rect2(1112,23,125,46))
+ close_button=button("Close",leave_page);place(close_button,Rect2(1100,23,137,46));Style.button(close_button,"back")
  for i in TABS.size():
   var tab:=button(TABS[i],select_page.bind(i));tabs.append(tab);place(tab,Rect2(43+i*298,96,284,50))
+  var icon:String=["ship","cargo","boost","market"][i]
+  tab.set_meta("tab_symbol",icon);Style.button(tab,icon,Style.TONES[i],9)
  atlas_header.add_theme_stylebox_override("panel",style(Style.SELECTED,LINE))
  place(atlas_header,Rect2(43,96,1193,50))
  var summary:=HBoxContainer.new();atlas_header.add_child(summary)
  typeface(latest_label,23,TEXT)
  latest_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;summary.add_child(latest_label)
  typeface(atlas_count,22,MINT);summary.add_child(atlas_count)
- filter_button=button("",cycle_category.bind(1));place(filter_button,Rect2(42,164,483,45))
+ filter_button=button("",cycle_category.bind(1));place(filter_button,Rect2(42,164,483,45));Style.button(filter_button,"list")
  place(scroll,Rect2(42,173,483,438));scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  scroll.add_child(entries);entries.size_flags_horizontal=Control.SIZE_EXPAND_FILL;entries.add_theme_constant_override("v_separation",8);entries.add_theme_constant_override("h_separation",8)
  var panel:=Panel.new();panel.add_theme_stylebox_override("panel",style(PANEL,LINE));place(panel,Rect2(550,173,686,438))
@@ -129,16 +129,19 @@ func _ready() -> void:
  detail.add_child(gauges)
  for metric in ["Hull","Shields","Fuel"]:
   var line:=HBoxContainer.new();gauges.add_child(line)
-  var key:=Label.new();key.text=metric;key.custom_minimum_size.x=90;typeface(key,21,INK);line.add_child(key)
+  var key:=Label.new();key.text=metric;key.custom_minimum_size.x=133;typeface(key,21,INK);line.add_child(key)
+  var accent:Color=[Style.AQUA,Style.LILAC,Style.GOLD][bars.size()]
+  Style.heading(key,["ship","shield","fuel"][bars.size()],accent,22)
   var bar:=ProgressBar.new();bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
   bar.custom_minimum_size.y=14;bar.show_percentage=false;line.add_child(bar);bars.append(bar)
-  bar.add_theme_stylebox_override("background",style(Style.PAPER,LINE));bar.add_theme_stylebox_override("fill",style(Color("#609b89"),Color("#609b89")))
+  Style.meter(bar,accent)
   var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.custom_minimum_size.x=105;typeface(value,21,INK);line.add_child(value);bar_values.append(value)
  material_lines.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;typeface(material_lines,21,MINT);detail.add_child(material_lines)
- typeface(title,32,TEXT);typeface(figures,24,INK);typeface(description,21,MINT)
+ typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
  typeface(notice,20,MINT);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;place(notice,Rect2(44,615,800,61))
- collection_button=button("Call a local hauler",call_hauler);place(collection_button,Rect2(550,608,310,49));collection_button.hide()
- action=button("",activate);place(action,Rect2(879,608,357,49))
+ collection_button=button("Call a local hauler",call_hauler);place(collection_button,Rect2(550,608,310,49));collection_button.hide();Style.button(collection_button,"cargo",Style.GOLD)
+ action=button("",activate);place(action,Rect2(879,608,357,49));Style.button(action,"next",Style.AQUA)
+ action.add_theme_font_size_override("font_size",20)
  add_child(engineering);engineering.size=sheet.size;engineering.hide()
  engineering.back.connect(leave_engineering)
  resized.connect(fit);fit();hide()
@@ -262,6 +265,8 @@ func refresh() -> void:
  var map:=page==PORT_MAP
  var freight:=page==SHARED_FREIGHT
  nameplate.text="Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
+ var stamp:String={JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio"}.get(page,"terminal")
+ Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if freight or journal or (warehouse and not warehouse_walk_in) else "Close"
  account.visible=not journal and not warehouse and not map and not passage and not freight;atlas_header.visible=journal or warehouse or map or passage or freight
  for tab in tabs:tab.visible=not journal and not warehouse and not map and not passage and not freight
@@ -391,6 +396,8 @@ func refresh() -> void:
   var b:=button(row.name,select.bind(i));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   b.custom_minimum_size=Vector2(213 if entries.columns==2 else 0,70 if entries.columns==2 else 52)
   if entries.columns==2 and not str(row.id).is_empty():item_card(b,row)
+  elif entries.columns==1:
+   b.alignment=HORIZONTAL_ALIGNMENT_LEFT
   entries.add_child(b)
  draw_selection()
 

@@ -15,20 +15,20 @@ func chart(p:Vector2) -> Vector2:return Vector2(97,86)+Vector2(p.y,-p.x)*9.0
 func deck(rect:Rect2) -> void:
  var a:=chart(rect.position);var b:=chart(rect.end)
  var shape:=Rect2(a,b-a).abs()
- draw_rect(shape,Color("d7e7dd"));draw_rect(shape,Style.MUTED,false,1.4)
+ draw_rect(shape,Style.SELECTED);draw_rect(shape,Style.MUTED,false,1.4)
 
 func _draw() -> void:
  if not district:return
  var dock:=chart(Vector2.ZERO)
- draw_circle(dock,81,Color("d7e7dd"),true,-1,true)
+ draw_circle(dock,81,Style.SELECTED,true,-1,true)
  draw_arc(dock,81,0,TAU,64,Style.MUTED,1.4,true)
  deck(Rect2(-1.7,7,3.4,6));deck(Rect2(-4.1,13,8.2,13.4));deck(district.WING);deck(district.MESS)
  var font:=ThemeDB.fallback_font
  for edge:Array in district.EDGES:
-  draw_line(chart(district.POINTS[edge[0]]),chart(district.POINTS[edge[1]]),Color("a2bbb0"),1.4,true)
+  draw_line(chart(district.POINTS[edge[0]]),chart(district.POINTS[edge[1]]),Style.LINE,1.4,true)
  if district.STOPS.has(selected):
   var path:PackedVector2Array=district.route(foot,selected)
-  for i in range(1,path.size()):draw_line(chart(path[i-1]),chart(path[i]),Color("bd7921"),3,true)
+  for i in range(1,path.size()):draw_line(chart(path[i-1]),chart(path[i]),Style.GOLD,3,true)
  var labels:={"berth":Vector2(74,126),"departures":Vector2(64,217),"port_service":Vector2(391,153),"loading_bay":Vector2(391,64),"mess":Vector2(391,214),"pier":Vector2(170,18)}
  for key:String in district.STOPS:
   var stop:Vector2=chart(district.POINTS[district.STOPS[key][0]])

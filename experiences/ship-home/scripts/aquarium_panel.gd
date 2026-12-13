@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends PanelContainer
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 ## The glass remains in view while the player moves one identifiable specimen.
 const Catch = preload("res://scripts/shore_catch.gd")
 var fishing
@@ -23,6 +24,9 @@ func button(parent:Container, key:String, action:Callable) -> void:
  b.focus_mode=Control.FOCUS_NONE
  b.custom_minimum_size=Vector2(48,42)
  b.pressed.connect(action)
+ Deck.button(b)
+ if key in ["back","use","release"]:
+  ship.prompts.button_hint(b,{"back":"cancel_ship","use":"interact","release":"decorate"}[key])
  parent.add_child(b)
  buttons[key]=b
 
@@ -40,12 +44,12 @@ func configure(activity) -> void:
  mark.set_border_width_all(2);mark.border_color=Color("#20504d")
  marker.add_theme_stylebox_override("panel",mark);get_parent().add_child(marker);marker.hide()
  custom_minimum_size.x=345
- add_theme_stylebox_override("panel",ship.prompts.skin(Color("#173137f5"),12,15,10))
+ Deck.panel(self,15,12)
  set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
  var column:=VBoxContainer.new();add_child(column)
  var header:=row(column)
  capacity.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- capacity.modulate=Color("#a9d9ce");header.add_child(capacity)
+ Deck.heading(capacity,"fish",Deck.AQUA,25);header.add_child(capacity)
  button(header,"back",back)
  var carousel:=row(column)
  button(carousel,"prev",browse.bind(-1))
@@ -169,7 +173,7 @@ func refresh() -> void:
  var owned:bool=item.get("account",false)
  var uncertain:bool=not follow_move.is_empty() and item.get("id")!=follow_move
  capacity.text="Aquarium   %d / %d"%[ship.studio.fish.size(),Catch.TANK_LIMIT]
- show_button("back",ship.prompts.glyph("cancel_ship")+("  Cancel" if confirming else "  Close"))
+ show_button("back","Cancel" if confirming else "Close")
  show_button("prev","‹  "+ship.prompts.glyph("previous_item") if more and not confirming else "")
  show_button("next",ship.prompts.glyph("next_item")+"  ›" if more and not confirming else "")
  title.text="Release this fish?" if confirming else ("No fish here yet" if item.is_empty() else Catch.title(item))
@@ -182,8 +186,8 @@ func refresh() -> void:
  elif place!="":action="Add to aquarium"
  var full:bool=place in ["bag","inventory"] and ship.tank_full()
  var can_move:bool=not uncertain and not full and (not owned or (client.fish_ready and not waiting)) and (place!="sending" or (ship.can_export() and not waiting))
- show_button("use",ship.prompts.glyph("interact")+"  "+action if action!="" else "",can_move)
- show_button("release",ship.prompts.glyph("decorate")+"  Release…" if place=="bag" and not confirming else "")
+ show_button("use",action,can_move)
+ show_button("release","Release…" if place=="bag" and not confirming else "")
  show_button("retry",ship.prompts.glyph("interact" if item.is_empty() else "pick_item")+"  Retry inventory" if failed and not confirming else "")
  message.text=client.fish_move_note if not client.fish_move_note.is_empty() else fishing.outcome
  if failed:

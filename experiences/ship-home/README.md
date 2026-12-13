@@ -1,5 +1,12 @@
 # Ship Home — development preview
 
+**Station panels, 13 December 2026.** Ship Home and Bazaar share the SDK's
+`deck_ui.gd` frames, `panel_symbols.gd` vector art and `interaction_cue.gd` input
+badges. On foot, use the west face button or F at a station. The station
+shows its own commands. On the ship, east confirms and south backs out.
+Fishing, mining and botany use the live bindings. A controller layout change
+updates the legend without changing the pilot's controls.
+
 **Handheld entry, 15 November 2026:** Software 48 adds the upper saucer button
 on both Odin and Flip, retaining their current Bazaar shell. Enter directly from
 that icon; Apps remains an alternative. [Device checks](../../docs/evidence/2026-11-15-ship-header/README.md).

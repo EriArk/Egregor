@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Cooking mechanics and art adapted from Mise (see assets/mise).
 extends Control
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 signal dismissed
 
 enum Step { MENU, CRACK, SALT, STIR, POUR, FRY, CUT, PLATE, RESULT, BOIL }
@@ -21,10 +22,10 @@ var action:Dictionary:
  get:return recipe.steps[index]
 var portion:Dictionary:
  get:return workshop.inventory.get("galley",{}).get("portions",{}).get(recipe.id,{})
-const PAPER = Color("#f8edd8")
-const INK = Color("#253e3c")
-const GREEN = Color("#7eb898")
-const AMBER = Color("#e8ae5e")
+const PAPER = Deck.BG
+const INK = Deck.INK
+const GREEN = Deck.AQUA
+const AMBER = Deck.GOLD
 const CENTER = Vector2(313,266)
 const ATLAS = preload("res://assets/mise/utensils.png")
 const AUDIO = {
@@ -340,12 +341,12 @@ func instruction() -> String:
    return use+("   Collect daily provisions" if claimable() else "   Practice · today's ration claimed")
   Step.CRACK:return use+("   Open the shell" if opened else "   Tap inside the green band")
   Step.SALT:return use+"   Shake "+str(action.spice)+"     "+hint("pick_item")+"   Finish seasoning"
-  Step.STIR:return "Rotate the left stick in steady circles"
+  Step.STIR:return "Rotate the left stick in steady circles" if ship.prompts.gamepad else "Roll through the arrow keys in a circle"
   Step.POUR:return "Hold "+use+" to pour   ·   Release in the green band"
   Step.FRY:return "← →   Heat     "+use+("   Take off heat" if parts.size()+1>=int(action.sides) else "   Turn over")
   Step.BOIL:return use+("   Lift / finish in the green band" if opened else "   Drop into boiling water")
   Step.CUT:return "← →   Guide knife     "+use+"   Cut into %d even pieces"%int(action.cuts+1)
-  Step.PLATE:return "Left stick   Move     "+use+"   Place "+str(recipe.items[placed.size()][0]).replace("_"," ")
+  Step.PLATE:return ("Left stick   Move     " if ship.prompts.gamepad else "Arrows   Move     ")+use+"   Place "+str(recipe.items[placed.size()][0]).replace("_"," ")
   Step.RESULT:
    if served:return use+"   Done"
    if practice:return use+"   Finish practice"
@@ -355,21 +356,35 @@ func instruction() -> String:
    return use+"   Serve to inventory"
  return ""
 
+func hint_line(at:Vector2,words:String,px:int) -> void:
+ if not ship.prompts.gamepad:label_at(at,words,px);return
+ # Keep text and glyphs in the same logical coordinates as the cooking surface.
+ var pen:=at
+ var tokens:=words.split(" ",false)
+ for token in tokens:
+  if token in [hint("interact"),hint("cancel_ship"),hint("pick_item")]:
+   Deck.Icons.pad_button(self,token,pen+Vector2(13,-px*.33),Deck.GOLD,Deck.BG);pen.x+=34
+  else:
+   label_at(pen,token,px)
+   pen.x+=ThemeDB.fallback_font.get_string_size(token+" ",HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+
 func meter(value:float,low:float,high:float) -> void:
- draw_rect(Rect2(80,417,460,9),Color("#cdbfa9"))
- draw_rect(Rect2(80+460*low,417,460*(high-low),9),Color("#559578"))
+ draw_rect(Rect2(80,417,460,9),Deck.LINE)
+ draw_rect(Rect2(80+460*low,417,460*(high-low),9),Deck.AQUA)
  draw_circle(Vector2(80+460*clampf(value,0,1),421),8,INK,true,-1,true)
 
 func _draw() -> void:
- draw_rect(Rect2(Vector2.ZERO,size),INK)
+ draw_rect(Rect2(Vector2.ZERO,size),Color("08151e"))
  var fit:=minf(size.x/960,size.y/540)
  draw_set_transform((size-Vector2(960,540)*fit)/2,0,Vector2.ONE*fit)
  draw_rect(Rect2(22,22,916,496),PAPER)
- draw_rect(Rect2(611,22,327,439),Color("#eadac1"))
- label_at(Vector2(48,60),"FIELD RATIONS" if rations else "SHIP GALLEY",18)
+ draw_rect(Rect2(611,22,327,439),Deck.SURFACE)
+ Deck.Icons.draw(self,"bag" if rations else "tea",Vector2(59,54),25,Deck.AQUA)
+ label_at(Vector2(84,60),"FIELD RATIONS" if rations else "SHIP GALLEY",18,Deck.AQUA)
  var title:String=recipe.name if step in [Step.MENU,Step.RESULT] else action.label
  label_at(Vector2(48,106),title,27 if title.length()>25 else 33)
- label_at(Vector2(642,68),"Inventory" if rations else "Recipe",26)
+ Deck.Icons.draw(self,"list",Vector2(655,60),28,Deck.GOLD)
+ label_at(Vector2(686,68),"Inventory" if rations else "Recipe",26)
  if step==Step.MENU:
   label_at(Vector2(644,111),"Ready to eat" if rations else "‹    %d / %d    ›"%[selected+1,BOOK.data.recipes.size()],21)
   if rations:
@@ -402,7 +417,7 @@ func _draw() -> void:
   Step.MENU,Step.RESULT:
    tile(recipe.id,CENTER,1.22)
    if step==Step.RESULT:label_at(Vector2(64,416),"Technique   %d / 100"%roundi(average(score)*100),22)
-   else:label_at(Vector2(64,416),"← →   Browse dishes"+("" if field_only else "       "+hint("pick_item")+("   Cookbook" if rations else "   Food inventory")),19)
+   else:hint_line(Vector2(64,416),"← →   Browse dishes"+("" if field_only else "       "+hint("pick_item")+("   Cookbook" if rations else "   Food inventory")),19)
   Step.CRACK:
    sprite(0,CENTER+Vector2(0,48));sprite(2 if opened else 1,CENTER+Vector2(0,-53))
    label_at(Vector2(65,390),"Egg %d / %d"%[mini(int(action.count),parts.size()+(0 if opened else 1)),int(action.count)],20)
@@ -448,10 +463,10 @@ func _draw() -> void:
  elif step not in [Step.MENU,Step.RESULT] and practice:label_at(Vector2(640,382),"Practice",18)
  elif step in [Step.MENU,Step.RESULT] and not workshop.notice.is_empty():
   draw_multiline_string(ThemeDB.fallback_font,Vector2(640,375),workshop.notice,HORIZONTAL_ALIGNMENT_LEFT,273,16,-1,INK)
- draw_rect(Rect2(22,461,916,57),Color("#324c46"))
- label_at(Vector2(43,498),instruction(),21,PAPER)
- label_at(Vector2(815,498),hint("cancel_ship")+"   Back",17,PAPER)
+ draw_rect(Rect2(22,461,916,57),Deck.SELECTED)
+ hint_line(Vector2(43,498),instruction(),21)
+ hint_line(Vector2(815,498),hint("cancel_ship")+"   Back",17)
  if leaving:
   draw_rect(Rect2(22,22,916,496),Color(0.09,0.14,0.13,0.86))
-  label_at(Vector2(270,253),"Leave this dish unfinished?",30,PAPER)
-  label_at(Vector2(270,298),hint("interact")+"   Keep cooking       "+hint("cancel_ship")+"   Leave",21,PAPER)
+  label_at(Vector2(270,253),"Leave this dish unfinished?",30,INK)
+  hint_line(Vector2(270,298),hint("interact")+"   Keep cooking       "+hint("cancel_ship")+"   Leave",21)

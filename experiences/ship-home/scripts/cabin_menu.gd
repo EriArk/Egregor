@@ -113,19 +113,13 @@ func _ready() -> void:
  exit_tile.focus_neighbor_top=exit_tile.get_path_to(destinations.switchboard)
 
 func keycap(parent:Control) -> Label:
- var key:=label(parent,16,Style.INK)
- key.draw.connect(func():
-  if key.get_meta("face","")!="":Icons.face(key,key.get_meta("face"),key.size*0.5,12,Style.INK))
- return key
+ return label(parent,16,Style.INK)
 
 func update_key(key:Label,action:String) -> void:
  var glyph:String=ship.prompts.glyph(action)
  if key.get_meta("symbol","")==glyph:return
  key.set_meta("symbol",glyph)
  ship.prompts.badge(key,action)
- key.set_meta("face",glyph if glyph in Icons.FACE_DIRECTIONS else "")
- if glyph in Icons.FACE_DIRECTIONS:key.text=""
- key.queue_redraw()
 
 func point_at(event:InputEvent,tile:Button) -> void:
  if event is InputEventMouseMotion and not tile.disabled and tile.focus_mode!=FOCUS_NONE and event.relative.length_squared()>0:

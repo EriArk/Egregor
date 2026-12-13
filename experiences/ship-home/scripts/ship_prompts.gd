@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "res://addons/avatar/interaction_cue.gd"
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 var strip:=PanelContainer.new()
 var commands:=HBoxContainer.new()
 var last_actions:Array=[]
@@ -7,22 +8,27 @@ var strip_pad:=false
 
 func _ready() -> void:
  super()
- strip.mouse_filter=MOUSE_FILTER_IGNORE;strip.add_theme_stylebox_override("panel",skin(Color("#14292eec"),5,12,6))
+ process_mode=Node.PROCESS_MODE_ALWAYS
+ device_changed.connect(func():last_actions=[])
+ strip.mouse_filter=MOUSE_FILTER_IGNORE;strip.add_theme_stylebox_override("panel",Deck.frame(Color(Deck.BG,.96),Deck.LINE,12,6,10))
  add_child(strip);strip.hide()
  commands.mouse_filter=MOUSE_FILTER_IGNORE;commands.add_theme_constant_override("separation",18);strip.add_child(commands)
 
 func glyph(action:String) -> String:
  match action:
-  "field_aim":return ({"xbox":"LT","steam":"LT","nintendo":"ZL"}.get(family,"L2")) if gamepad else "RMB"
-  "field_use":return ({"xbox":"RT","steam":"RT","nintendo":"ZR"}.get(family,"R2")) if gamepad else "G / LMB"
+  "field_aim":return trigger(true) if gamepad else "RMB"
+  "field_use":return trigger(false) if gamepad else "G / LMB"
+  "fish_reel":return trigger(false) if gamepad else "Space"
+  "fish_hook":return trigger(true) if gamepad else "R"
+  "fish_angle":return "RS" if gamepad else "Q / E"
   "vertical":return "↕"
   "ui_up":return "↑"
   "horizontal":return "↔"
   "turn":return "RS"
-  "throttle":return "L2 R1" if gamepad else "[ ]"
-  "tab_pair":return ("LB RB" if family in ["xbox","steam"] else ("L R" if family=="nintendo" else "L1 R1")) if gamepad else "[ ]"
+  "throttle":return trigger(true)+" "+button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "[ ]"
+  "tab_pair":return button_name(JOY_BUTTON_LEFT_SHOULDER)+"  "+button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "[ ]"
   "decor_offset":return glyph("category_pair") if gamepad else "R / C"
-  "category_pair":return ("LT RT" if family in ["xbox","steam"] else ("ZL ZR" if family=="nintendo" else "L2 R2")) if gamepad else ", ."
+  "category_pair":return trigger(true)+"  "+trigger(false) if gamepad else ", ."
   "rotation":return "← →" if gamepad else "Q E"
  for event in InputMap.action_get_events(action):
   if gamepad and event is InputEventJoypadButton:
@@ -36,9 +42,32 @@ func badge(label:Label,action:String) -> void:
  label.text=symbol;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.custom_minimum_size=Vector2(26,26)
  label.add_theme_font_size_override("font_size",16);label.add_theme_color_override("font_color",INK)
- var round_button:=gamepad and symbol in ["A","B","X","Y"]
- label.add_theme_stylebox_override("normal",skin(GOLD,14 if round_button else 4,4,1))
+ var is_face:=gamepad and (symbol in ["A","B","X","Y","×","○","□","△"] or (symbol in Deck.Icons.FACE_DIRECTIONS and action!="ui_up"))
+ var icon:Badge=label.get_node_or_null("FaceIcon")
+ if is_face:
+  if not icon:
+   icon=Badge.new();icon.name="FaceIcon";icon.mouse_filter=MOUSE_FILTER_IGNORE
+   label.add_child(icon);icon.set_anchors_preset(PRESET_CENTER)
+   icon.offset_left=-13;icon.offset_right=13;icon.offset_top=-13;icon.offset_bottom=13
+  icon.show();icon.update_icon(symbol,true,false)
+  label.text="";label.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+ else:
+  if icon:icon.hide()
+  label.add_theme_stylebox_override("normal",skin(GOLD,5,6,1))
  label.reset_size()
+
+func button_hint(b:Button,action:String) -> void:
+ var key:=Label.new();b.add_child(key);key.mouse_filter=MOUSE_FILTER_IGNORE
+ for state in ["normal","hover","pressed","disabled","hover_pressed"]:
+  var shape:=b.get_theme_stylebox(state).duplicate()
+  shape.content_margin_left=47
+  b.add_theme_stylebox_override(state,shape)
+ var update:=func():
+  badge(key,action);key.visible=not touch
+  key.position=Vector2(23-key.size.x*.5,(b.size.y-key.size.y)*.5).round()
+ device_changed.connect(update)
+ b.resized.connect(update)
+ update.call()
 
 func show_world(id:String,caption:String,camera:Camera3D,at:Vector3,character:Vector3,action:="interact") -> void:
  present(id,caption,camera,at,character,glyph(action))

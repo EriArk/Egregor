@@ -14,7 +14,7 @@ func run() -> void:
  c.disconnect_host();c.supported=true
  home.walker.position=Vector3(-3.1,0.08,-0.32)
  check(home._station()=="galley","Physical approach selects the kitchen")
- press(JOY_BUTTON_B)
+ press(JOY_BUTTON_X)
  check(g.visible and not home.walker.walking,"Controller enters kitchen")
  var player:="158d67cc-53de-4261-a90f-2b7bff558937"
  var data={"player_id":player,"galley":{"can_claim":true},"revision":"0","stock":[]}
@@ -60,7 +60,7 @@ func run() -> void:
  data.stock=[];refresh.call()
  check(g.served and c.pending_order(player).is_empty(),"Server acknowledgement clears pending order")
  press(JOY_BUTTON_B);check(not g.visible and home.walker.walking,"Return to ship on controller")
- c.supported=false;press(JOY_BUTTON_B);press(JOY_BUTTON_B)
+ c.supported=false;press(JOY_BUTTON_X);press(JOY_BUTTON_B)
  check(g.practice and g.step==g.Step.CRACK,"Guest can practice")
  press(JOY_BUTTON_A);press(JOY_BUTTON_A);check(not g.visible,"Cancel practice without an inventory order")
  print("GALLEY ", "PASS" if failures.is_empty() else failures)

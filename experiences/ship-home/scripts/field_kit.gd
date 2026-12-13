@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 ## Island field kit. One SDK hand slot serves free exploration and pier fishing.
 const Scanner=preload("res://addons/avatar/items/field_scanner.tres")
 const Rod=preload("res://addons/avatar/items/fishing_rod.tres")
@@ -47,8 +48,7 @@ func configure(scene:Node,layer:CanvasLayer) -> void:
  bar.add_child(following);following.pressed.connect(cycle.bind(1))
  for button:Button in bar.get_children():
   button.focus_mode=FOCUS_NONE
-  button.add_theme_stylebox_override("normal",home.prompts.skin(Color("#142d32e6"),8,9,4))
-  button.add_theme_stylebox_override("pressed",home.prompts.skin(Color("#426e62"),8,9,4))
+  Deck.button(button,"",Deck.AQUA,9)
   button.add_theme_font_size_override("font_size",18)
  add_child(readout);readout.mouse_filter=MOUSE_FILTER_IGNORE
  readout.set_anchors_and_offsets_preset(PRESET_CENTER)

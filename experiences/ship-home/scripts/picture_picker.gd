@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends FileDialog
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 
+var prompts
+var guide:=Label.new()
 var locations:=PackedStringArray()
 var active_location:=-1
 
@@ -25,8 +28,15 @@ func _ready() -> void:
   if path=="" or not DirAccess.dir_exists_absolute(path):continue
   locations.append(path)
   var button:=Button.new();shortcuts.add_child(button);button.text=label
+  Deck.button(button,"bag" if label=="Storage" else "camera" if label=="Pictures" else "user")
   button.pressed.connect(change_folder.bind(path))
- var guide:=Label.new();guide.text="L1  Parent folder     R1  Next location";shortcuts.add_child(guide)
+ shortcuts.add_child(guide);guide.add_theme_color_override("font_color",Deck.INK)
+ if prompts:prompts.device_changed.connect(update_guide)
+ update_guide()
+
+func update_guide() -> void:
+ guide.visible=prompts!=null and not prompts.touch
+ if guide.visible:guide.text="  %s  Parent folder     %s  Next location"%[prompts.glyph("previous_item"),prompts.glyph("next_item")]
 
 func change_folder(path:String) -> void:
  current_dir=path
@@ -43,6 +53,7 @@ func pad_navigation(event:InputEvent) -> void:
   set_input_as_handled();change_folder(locations[(active_location+1)%locations.size()])
 
 func open_picker() -> void:
+ update_guide()
  popup_centered_clamped(Vector2i(860,540),0.91)
  focus_files.call_deferred()
 
@@ -58,4 +69,6 @@ func focus_files() -> void:
 class PadNavigation extends Node:
  func _input(event:InputEvent) -> void:
   var dialog=get_window()
-  if dialog.visible:dialog.pad_navigation(event)
+  if dialog.visible:
+   if dialog.prompts:dialog.prompts._input(event)
+   dialog.pad_navigation(event)

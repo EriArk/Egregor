@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 ## A compact instrument for the character on foot. Ship instruments own the helm.
-const INK:=Color("#142d32ed")
-const TEXT:=Color("#f6efdd")
-const COLORS:=[Color("#ed9383"),Color("#8acadd"),Color("#edc574"),Color("#c4b1e5")]
+const TEXT=Deck.INK
+const COLORS:=[Deck.ROSE,Color("#8acadd"),Deck.GOLD,Deck.LILAC]
 const STANCES:={"bullet_jump":"Bullet jump","jetpack":"Jetpack","slide":"Slide","roll":"Roll","crouch":"Crouched","sprint":"Sprint"}
 const LABELS:=["HP","Shield","Energy","Mana"]
 var walker:ShipWalker
 var readings:=PackedInt32Array([-1,-1,-1,-1])
 var stance:=""
-var frame:=StyleBoxFlat.new()
+var frame:=Deck.frame(Color(Deck.BG,.93),Deck.LINE,0,0,11)
 
 func _ready() -> void:
  mouse_filter=MOUSE_FILTER_IGNORE
  set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
  offset_left=-260;offset_right=-16;offset_top=15;offset_bottom=130
- frame.bg_color=INK;frame.set_corner_radius_all(9)
- frame.border_color=Color("#597a79");frame.set_border_width_all(1)
  hide()
 
 func sync() -> void:
@@ -36,8 +34,9 @@ func _draw() -> void:
  var v:=walker.vitals
  var capacity:=[v.max_health,v.max_shield,v.max_energy,v.max_mana]
  draw_style_box(frame,Rect2(Vector2.ZERO,size))
- draw_string(font,Vector2(13,23),stance if stance!="" else "Suit",HORIZONTAL_ALIGNMENT_LEFT,-1,17,TEXT)
- draw_string(font,Vector2(size.x-100,23),"Armor %d"%v.armor,HORIZONTAL_ALIGNMENT_RIGHT,87,15,Color("#c3d7d0"))
+ Deck.Icons.draw(self,"shield",Vector2(22,18),19,Deck.AQUA)
+ draw_string(font,Vector2(38,23),stance if stance!="" else "Suit",HORIZONTAL_ALIGNMENT_LEFT,-1,17,TEXT)
+ draw_string(font,Vector2(size.x-100,23),"Armor %d"%v.armor,HORIZONTAL_ALIGNMENT_RIGHT,87,15,Deck.MUTED)
  for i in 4:
   var x:=13+(i%2)*114
   var y:=51+floori(i/2.0)*38

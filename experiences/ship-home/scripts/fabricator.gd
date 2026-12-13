@@ -100,11 +100,7 @@ func button(value:String, rect:Rect2, action:Callable) -> Button:
  node.focus_mode=Control.FOCUS_NONE
  if action.is_valid():node.pressed.connect(action)
  node.add_theme_font_size_override("font_size",22)
- node.add_theme_color_override("font_hover_color",IVORY);node.add_theme_color_override("font_pressed_color",IVORY)
- node.add_theme_color_override("font_color",IVORY)
- node.add_theme_stylebox_override("hover",style(SELECTED,GOLD))
- node.add_theme_stylebox_override("pressed",style(SELECTED,GOLD))
- node.add_theme_stylebox_override("normal",style(SURFACE,LINE))
+ Style.button(node)
  return node
 
 func highlight(node:Button,selected:bool,focus:bool) -> void:
@@ -116,10 +112,15 @@ func _ready() -> void:
  bold_font.base_font=ThemeDB.fallback_font;bold_font.variation_embolden=0.5
  add_child(sheet);sheet.size=CANVAS;sheet.mouse_filter=Control.MOUSE_FILTER_IGNORE
  resized.connect(fit_screen);fit_screen()
- station_title=label(sheet,"Fabricator",Rect2(45,21,354,66),46,IVORY,true)
+ station_title=label(sheet,"Fabricator",Rect2(45,21,354,66),41,IVORY,true)
  for i in 4:
   tabs.append(button(["Craft","Cartridges","In progress","Ready"][i],Rect2(414+i*171,32,162,48),select_page.bind(i)))
- button("Close",Rect2(1117,33,119,45),back)
+  var icon:String=["work","cargo","clock","assigned"][i]
+  tabs[i].set_meta("tab_symbol",icon)
+  tabs[i].add_theme_font_size_override("font_size",19)
+  Style.button(tabs[i],icon,Style.TONES[i],9)
+ var close:=button("Close",Rect2(1110,33,126,45),back)
+ Style.button(close,"back")
  block(Rect2(44,98,1192,1),LINE)
  var first_recipe_node:=sheet.get_child_count()
  group_label=label(sheet,"",Rect2(44,115,330,41),26,IVORY,true)
@@ -152,6 +153,9 @@ func _ready() -> void:
  print_button=button("Print part",Rect2(1022,617,211,42),print_selected)
  collect_all_button=button("Collect all",Rect2(808,617,200,42),queue.collect_all);collect_all_button.hide()
  shortcut_button=button("Colour studio",Rect2(533,617,262,42),use_shortcut);shortcut_button.hide()
+ Style.button(print_button,"work",Style.AQUA,8)
+ print_button.add_theme_font_size_override("font_size",19)
+ Style.button(collect_all_button,"bag",Style.GOLD,8)
  print_button.disabled=true
  print_button.add_theme_stylebox_override("disabled",style(BG,LINE))
  print_button.add_theme_color_override("font_disabled_color",MUTED)
@@ -166,6 +170,9 @@ func open(use_processor:=false,material:String="") -> void:
  print_quote.clear();queue_product="";processor=use_processor
  material_filter=material;refinery_return_page=-1
  station_title.text="Refinery" if processor else "Fabricator"
+ Style.heading(station_title,"ore" if processor else "work",Style.AQUA,36)
+ tabs[0].set_meta("tab_symbol","ore" if processor else "work")
+ tabs[1].set_meta("tab_symbol","life" if processor else "cargo")
  tabs[0].text="Ore" if processor else "Craft"
  tabs[1].text="Plants" if processor else "Cartridges"
  ore_index=0;page=0;blueprint=-1 if material!="" else 0;part=0;material_index=0;pigment_index=0;on_parts=false;stick=Vector2i.ZERO

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Catch=preload("res://scripts/shore_catch.gd")
 const Equipment=preload("res://addons/avatar/character_equipment.gd")
 const Rod=preload("res://addons/avatar/items/fishing_rod.tres")
@@ -59,11 +60,11 @@ func configure(scene:Node,overlay:CanvasLayer) -> void:
  overlay.add_child(aquarium);aquarium.configure(self)
  overlay.add_child(panel);panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
  panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
- panel.add_theme_stylebox_override("panel",home.prompts.skin(Color("142d33ec"),10,15,10))
+ Deck.panel(panel,15,10)
  var column:=VBoxContainer.new();panel.add_child(column)
- caption.add_theme_font_size_override("font_size",22);column.add_child(caption)
+ caption.add_theme_font_size_override("font_size",22);column.add_child(caption);Deck.heading(caption,"fish",Deck.AQUA,25)
  detail.add_theme_font_size_override("font_size",16);detail.modulate=Color("c2d5ce");column.add_child(detail)
- gauge.custom_minimum_size=Vector2(214,7);gauge.show_percentage=false;column.add_child(gauge)
+ gauge.custom_minimum_size=Vector2(214,7);gauge.show_percentage=false;column.add_child(gauge);Deck.meter(gauge)
  close()
 
 func cue(hz:int,pulse:float) -> void:
@@ -202,32 +203,38 @@ func stretch_line(tip:Vector3,end:Vector3) -> void:
  line.quaternion=Quaternion(Vector3.UP,(end-tip).normalized())
  line.scale.y=tip.distance_to(end)
 
+func hints() -> Array:
+ var rows:Array=[]
+ match phase:
+  Phase.AWAY,Phase.AQUARIUM:return []
+  Phase.READY,Phase.MISSED:rows=[["fish_reel","Hold to cast"]]
+  Phase.WINDUP:rows=[["fish_reel","Release to cast"]]
+  Phase.BITE,Phase.WAIT:rows=[["fish_hook","Set hook"]]
+  Phase.FIGHT:rows=[["fish_reel","Reel"],["fish_angle","Angle rod"]]
+  Phase.LANDED:rows=[["interact","Keep"],["pick_item","Release"]]
+ rows.append(["cancel_ship","Leave"])
+ return rows
+
 func refresh() -> void:
  if phase==Phase.AWAY:return
- var pad:bool=home.prompts.gamepad
- var reel:="RT" if pad else "Space"
- var hook:="LT" if pad else "R"
- var accept:="A" if pad else "F"
- var alt:="Y"
- var back:="B" if pad else "Esc"
  var text:=""
  gauge.visible=phase in [Phase.WINDUP,Phase.FIGHT]
  match phase:
   Phase.READY,Phase.MISSED:
    caption.text=outcome if outcome!="" else str(Catch.WATERS[home.visit_berth()])
-   text="Hold %s to cast · %s Leave"%[reel,back]
+   text=""
   Phase.WINDUP:
    caption.text="Cast distance · %d m"%roundi(lerpf(4,17,minf(timer/1.1,1)))
-   gauge.value=minf(timer/1.1,1)*100;text="Release "+reel+" to cast"
+   gauge.value=minf(timer/1.1,1)*100
   Phase.CAST:caption.text="Casting";text=""
   Phase.WAIT:caption.text="Watch the float";text="Set the hook when it dips"
-  Phase.BITE:caption.text="Bite!";text=hook+"  Set hook"
+  Phase.BITE:caption.text="Bite!"
   Phase.FIGHT:
    caption.text="%0.1f m   ·   %s"%[fight.distance,("Ease off!" if fight.tension>0.83 else ("Pulling right" if fight.direction>0 else "Pulling left"))]
    gauge.value=clampf(fight.tension,0,1)*100
-   text=reel+"  Reel   ·   "+("RS" if pad else "Q / E")+"  Angle rod"
+   text=""
   Phase.LANDED:
-   caption.text=Catch.title(specimen);text=(outcome+"   " if outcome!="" else "")+accept+"  Keep   ·   "+alt+"  Release"
+   caption.text=Catch.title(specimen);text=outcome
   Phase.AQUARIUM:aquarium.refresh();return
- detail.text=text
- panel.reset_size();panel.position=Vector2(24,panel.get_viewport_rect().size.y-panel.size.y-22)
+ detail.text=text;detail.visible=not text.is_empty()
+ panel.reset_size();panel.position=Vector2(24,panel.get_viewport_rect().size.y-panel.size.y-66)

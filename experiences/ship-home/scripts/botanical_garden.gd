@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 
 const PLANTS = ["sunbell","tideflower","starbloom"]
 const NAMES = ["Sunbell","Tideflower","Starbloom"]
@@ -53,7 +54,10 @@ func configure(scene:Node,layer:CanvasLayer) -> void:
  var cursor:=TorusMesh.new();cursor.inner_radius=0.19;cursor.outer_radius=0.205;cursor.rings=36;cursor.ring_segments=6
  ring.mesh=cursor;ring.material_override=home.art.material(Color("#fff0b0"),true);ring.hide()
  view.near=0.045;view.fov=50
- help.add_theme_stylebox_override("normal",home.prompts.skin(Color("#142d33ef"),9,14,9))
+ var box:=Deck.frame(Deck.BG,Deck.LINE,14,10)
+ box.content_margin_left=54
+ help.add_theme_stylebox_override("normal",box)
+ Deck.mark(help,"life",Deck.AQUA,27,14)
  help.add_theme_font_size_override("font_size",21)
  help.mouse_filter=Control.MOUSE_FILTER_IGNORE;layer.add_child(help);help.hide()
  get_viewport().size_changed.connect(position_help)
@@ -151,7 +155,7 @@ func tick() -> void:
 func position_help() -> void:
  if active:
   help.reset_size()
-  help.position=Vector2(25,help.get_viewport_rect().size.y-help.size.y-23)
+  help.position=Vector2(25,help.get_viewport_rect().size.y-help.size.y-65)
 
 func open() -> void:
  if plant<0:return
@@ -173,8 +177,7 @@ func close() -> void:
 func refresh() -> void:
  ring.position=blossoms[selected].position+Vector3(0,-0.035,0.01)
  ring.rotation.x=0.70
- var controls:="← →  Select     A  Pick     B  Leave" if home.prompts.gamepad else "← →  Select     F  Pick     Esc  Leave"
- help.text="%s   ·   %d / 2\n%s\n%s"%[NAMES[plant],picked.size(),message,controls]
+ help.text="%s   ·   %d / 2\n%s"%[NAMES[plant],picked.size(),message]
  position_help()
 
 func control(event:InputEvent) -> void:

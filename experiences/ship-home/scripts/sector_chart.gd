@@ -486,6 +486,8 @@ func _draw() -> void:
   hints=("LS  Mark    RS  Orbit    LT / RT  Zoom" if pad else "Click  Mark    Drag  Orbit    Scroll  Zoom")
   hints+=("    ← →  Height" if editing else "    ← →  Contact")
   hints+=("    LB / RB  Region" if pad else "    [ / ]  Region")
+ if pad:
+  hints=hints.replace("LT / RT",helm.prompts.glyph("category_pair")).replace("LB / RB",helm.prompts.glyph("tab_pair"))
  hints+="     ↑ ↓  Action" if controls().size()>1 else ""
  var confirm:String="East" if pad and helm.prompts.family=="generic" else helm.shortcut("land")
  hints+="     "+confirm+"  Confirm"

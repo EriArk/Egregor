@@ -76,7 +76,8 @@ func run() -> void:
   var toward:Vector3=home.studio.aquarium.global_position-w.position
   w.yaw=atan2(-toward.x,-toward.z);w.pitch=-0.08
   await frames(4);check(home._station()=="tank","Aquarium station reaches front glass")
-  press(JOY_BUTTON_B)
+  press(JOY_BUTTON_X)
+  check(game.phase==game.Phase.AQUARIUM,"West opens the tank, east moves a specimen")
   var first:String=home.store.fish[0].id
   press(JOY_BUTTON_B);press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_B)
   check(home.studio.fish.size()==2 and home.store.fish[0].id==first,"Same two specimens swim in the aquarium")

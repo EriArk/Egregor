@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Cue=preload("res://addons/avatar/interaction_cue.gd")
 ## Context for the character only. Stations, editors and the cockpit own their own pad.
 var ship
 var wheel:=false
+const ICONS={"Hands":"user","Scanner":"scan","Rod":"fish","Pulse":"charge","Decorate":"modules","Rations":"tea"}
 var choices:Array[String]=[]
 var selection:=-1
 var ability:=0
@@ -150,13 +152,22 @@ func _draw() -> void:
  var font:=ThemeDB.fallback_font
  var center:=size*.5
  if wheel:
-  draw_circle(center,139,Color("10262bed"),true,-1,true)
+  draw_circle(center,153,Color(Deck.BG,.96),true,-1,true)
+  draw_arc(center,152,0,TAU,80,Deck.LINE,2,true)
   for i in choices.size():
-   var p:=center+Vector2.UP.rotated(TAU*i/choices.size())*89
-   draw_string(font,p+Vector2(-54,6),choices[i],HORIZONTAL_ALIGNMENT_CENTER,108,19,Color("ffcf77") if i==selection else Color("d4e8de"))
-  draw_string(font,center+Vector2(-60,6),"Gear",HORIZONTAL_ALIGNMENT_CENTER,120,20)
+   var angle:=TAU*i/choices.size()
+   var offset:=Vector2.UP.rotated(angle)
+   var p:=center+offset*95
+   if i==selection:
+    draw_circle(p,44,Deck.SELECTED,true,-1,true)
+    draw_arc(center,149,angle-PI*.5-.24,angle-PI*.5+.24,16,Deck.GOLD,4,true)
+   Deck.Icons.draw(self,ICONS.get(choices[i],"bag"),p-Vector2(0,11),27,Deck.GOLD if i==selection else Deck.AQUA)
+   draw_string(font,p+Vector2(-50,24),choices[i],HORIZONTAL_ALIGNMENT_CENTER,100,17,Deck.GOLD if i==selection else Deck.INK)
+  Deck.Icons.draw(self,"bag",center,25,Deck.MUTED)
  elif ability_held:
   var keys=ship.prompts
-  var line:String=keys.button_name(JOY_BUTTON_A)+"  Shield pulse       "+keys.button_name(JOY_BUTTON_X)+"  Hold jetpack"
-  draw_rect(Rect2(center.x-194,size.y-95,388,37),Color("10262bed"))
-  draw_string(font,Vector2(center.x-194,size.y-69),line,HORIZONTAL_ALIGNMENT_CENTER,388,18,Color("d4e8de"))
+  draw_rect(Rect2(center.x-194,size.y-95,388,37),Color(Deck.BG,.96))
+  for i in 2:
+   var at:=Vector2(center.x-164+i*188,size.y-76)
+   Deck.Icons.pad_button(self,keys.button_name(JOY_BUTTON_A if i==0 else JOY_BUTTON_X),at,Deck.GOLD,Deck.BG)
+   draw_string(font,at+Vector2(22,6),"Shield pulse" if i==0 else "Hold jetpack",HORIZONTAL_ALIGNMENT_LEFT,150,18,Deck.INK)

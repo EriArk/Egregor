@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends PanelContainer
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 # Outfits share the top recipe channel. Only the catalogue view is split.
 const FIELDS=["top","bottom","shoes","headwear","socks","gloves","top"]
 const FULL=["sundress","racing-suit","rose-racing-suit","reef-suit","aloha-shorts","sunset-shorts"]
@@ -29,11 +30,11 @@ func _ready() -> void:
  debounce.one_shot=true;debounce.wait_time=0.12;add_child(debounce);debounce.timeout.connect(request_preview)
  set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
  offset_left=-448;offset_right=-24;offset_top=-243;offset_bottom=243
- var skin:=StyleBoxFlat.new();skin.bg_color=Color("#172f35");skin.set_corner_radius_all(10)
- for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:skin.set_content_margin(side,18)
- add_theme_stylebox_override("panel",skin)
+ Deck.panel(self,18,18)
  var column:=VBoxContainer.new();add_child(column);column.add_theme_constant_override("separation",12)
- title.add_theme_font_size_override("font_size",26);title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;column.add_child(title)
+ title.add_theme_font_size_override("font_size",26);title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;column.add_child(title);Deck.heading(title,"wardrobe")
+ Deck.button(slot_button,"modules",Deck.LILAC);Deck.button(apply,"assigned")
+ status.add_theme_color_override("font_color",Deck.MUTED)
  for button in [slot_button,apply]:
   button.focus_mode=Control.FOCUS_NONE;button.custom_minimum_size.y=48;column.add_child(button)
  column.add_child(tiles);column.move_child(tiles,2);tiles.columns=3
@@ -43,11 +44,11 @@ func _ready() -> void:
   button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;button.custom_minimum_size=Vector2(118,77)
   button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   button.add_theme_font_size_override("font_size",13);button.pressed.connect(choose_tile.bind(n))
-  tiles.add_child(button);tile_buttons.append(button)
+  Deck.button(button,"",Deck.AQUA,5);tiles.add_child(button);tile_buttons.append(button)
  slot_button.pressed.connect(step.bind(0,1));apply.pressed.connect(save)
  status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(status)
  var back:=Button.new();back.text="Back";back.focus_mode=Control.FOCUS_NONE
- back.custom_minimum_size.y=40;back.pressed.connect(close);column.add_child(back)
+ back.custom_minimum_size.y=40;back.pressed.connect(close);Deck.button(back,"back");column.add_child(back)
  hide()
 
 func open(row:Dictionary) -> void:
@@ -133,12 +134,12 @@ func refresh() -> void:
     var region:=AtlasTexture.new();region.atlas=PIECES
     region.region=Rect2((icon_index%6)*96,floori(icon_index/6.0)*96,96,96);button.icon=region
   button.text=str(option.name);button.tooltip_text=button.text
-  button.modulate=Color("#ffe39d") if index==item and cursor==1 else Color.WHITE
+  Deck.selection(button,index==item and cursor==1)
 
  apply.text="Save and wear"
  apply.disabled=saving or client.wearing or client.looks_loading or wanted=="" or displayed!=wanted or options.is_empty() or options[item].id==equipped_piece() or options[item].recipe==look.recipe
- slot_button.modulate=Color("#ffe39d") if cursor==0 else Color.WHITE
- apply.modulate=Color("#ffe39d") if cursor==2 else Color.WHITE
+ Deck.selection(slot_button,cursor==0)
+ Deck.selection(apply,cursor==2)
 
 func choose_tile(n:int) -> void:
  if saving:return

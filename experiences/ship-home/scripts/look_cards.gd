@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends PanelContainer
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Plate=preload("res://scripts/fabricator_plate.gd")
 var fitting
 var column:=VBoxContainer.new()
@@ -15,11 +16,11 @@ signal appearance_requested
 func _ready() -> void:
  set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
  offset_left=25;offset_right=342;offset_top=-254;offset_bottom=254
- var panel:=StyleBoxFlat.new();panel.bg_color=Color("#152f34f5");panel.set_corner_radius_all(10)
- for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:panel.set_content_margin(side,16)
- add_theme_stylebox_override("panel",panel);add_child(column)
+ Deck.panel(self,16,16);add_child(column)
  column.add_theme_constant_override("separation",10)
- var heading:=Label.new();heading.text="Wardrobe";heading.add_theme_font_size_override("font_size",26);column.add_child(heading)
+ var heading:=Label.new();heading.text="Wardrobe";heading.add_theme_font_size_override("font_size",26);column.add_child(heading);Deck.heading(heading,"wardrobe")
+ Deck.button(action,"assigned");Deck.button(parts,"modules",Deck.LILAC)
+ note.add_theme_color_override("font_color",Deck.MUTED)
  scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(scroll)
  cards.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(cards)
@@ -45,7 +46,7 @@ func refresh() -> void:
   entries=rows
   for b in cards.get_children():cards.remove_child(b);b.queue_free()
   for i in entries.size():
-   var b:=Button.new();b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size.y=49
+   var b:=Button.new();b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size.y=49;Deck.button(b)
    b.alignment=HORIZONTAL_ALIGNMENT_LEFT;b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
    b.text="    "+str(entries[i][0])
    var key:int=entries[i][2]
@@ -57,10 +58,7 @@ func refresh() -> void:
  var index:=selected_card()
  for i in entries.size():
   var b:Button=cards.get_child(i)
-  var skin:=StyleBoxFlat.new()
-  skin.bg_color=Color("#36534f") if i==index else Color("#213e42")
-  if i==index:skin.set_border_width(SIDE_LEFT,4);skin.border_color=Color("#efd08f")
-  skin.set_corner_radius_all(4);b.add_theme_stylebox_override("normal",skin)
+  Deck.selection(b,i==index)
  scroll.ensure_control_visible(cards.get_child(index))
  var selected:Dictionary=fitting.selected_look(fitting.requested)
  note.text=str(entries[index][1])

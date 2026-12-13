@@ -26,6 +26,7 @@ var footprint:=Vector2.ZERO
 
 # Draw the four shapes even on exports whose system font has no controller glyphs.
 class Badge extends Control:
+ const Symbols=preload("panel_symbols.gd")
  var text:=""
  var rounded:=false
  var tapping:=false
@@ -34,26 +35,18 @@ class Badge extends Control:
   text=symbol;rounded=pad;tapping=finger;queue_redraw()
 
  func _draw() -> void:
-  if rounded or tapping:draw_circle(Vector2(13,13),13,GOLD,true,-1,true)
+  if tapping:
+   draw_circle(Vector2(13,13),13,GOLD,true,-1,true)
+   draw_arc(Vector2(13,10),6,0,TAU,24,INK,1.6,true)
+   draw_line(Vector2(13,10),Vector2(13,21),INK,3.5,true)
+  elif rounded:Symbols.pad_button(self,text,Vector2(13,13),GOLD,INK)
   else:
    var cap:=StyleBoxFlat.new();cap.bg_color=GOLD;cap.set_corner_radius_all(4)
    draw_style_box(cap,Rect2(0,0,26,26))
-  if tapping:
-   draw_arc(Vector2(13,10),6,0,TAU,24,INK,1.6,true)
-   draw_line(Vector2(13,10),Vector2(13,21),INK,3.5,true)
-   return
-  match text:
-   "○":draw_arc(Vector2(13,13),7,0,TAU,32,INK,2.3,true)
-   "□":draw_rect(Rect2(7,7,12,12),INK,false,2.3,true)
-   "△":draw_polyline(PackedVector2Array([Vector2(13,5),Vector2(21,19),Vector2(5,19),Vector2(13,5)]),INK,2.2,true)
-   "×":
-    draw_line(Vector2(7,7),Vector2(19,19),INK,2.5,true)
-    draw_line(Vector2(19,7),Vector2(7,19),INK,2.5,true)
-   _:
-    var font:=get_theme_default_font()
-    var points:=13 if text.length()>1 else 17
-    var baseline:=13+(font.get_ascent(points)-font.get_descent(points))*.5
-    draw_string(font,Vector2(0,roundf(baseline)),text,HORIZONTAL_ALIGNMENT_CENTER,26,points,INK)
+   var font:=get_theme_default_font()
+   var points:=13 if text.length()>1 else 17
+   var baseline:=13+(font.get_ascent(points)-font.get_descent(points))*.5
+   draw_string(font,Vector2(0,roundf(baseline)),text,HORIZONTAL_ALIGNMENT_CENTER,26,points,INK)
 
 var mark:=Badge.new()
 var alt_mark:=Badge.new()
@@ -102,11 +95,17 @@ func _input(event:InputEvent) -> void:
  gamepad=pad;touch=finger
  device_changed.emit()
 
+func trigger(left:bool) -> String:
+ if family in ["xbox","steam"]:return "LT" if left else "RT"
+ if family=="nintendo":return "ZL" if left else "ZR"
+ return "L2" if left else "R2"
+
 func button_name(index:int) -> String:
  var faces:Array={"playstation":["×","○","□","△"],"nintendo":["B","A","Y","X"],"generic":["↓","→","←","↑"]}.get(family,["A","B","X","Y"])
  if index>=0 and index<4:return faces[index]
  if index==JOY_BUTTON_DPAD_LEFT:return "◀"
  if index==JOY_BUTTON_DPAD_RIGHT:return "▶"
+ if index==JOY_BUTTON_LEFT_STICK:return "L3"
  if index==JOY_BUTTON_RIGHT_STICK:return "R3"
  if index==JOY_BUTTON_BACK:return {"playstation":"Share","xbox":"View","steam":"View"}.get(family,"Select")
  if index==JOY_BUTTON_LEFT_SHOULDER:return {"xbox":"LB","steam":"LB","nintendo":"L"}.get(family,"L1")
@@ -162,6 +161,7 @@ func present(id:String,caption:String,camera:Camera3D,at:Vector3,character:Vecto
  station=id
  mark.update_icon(symbol,gamepad,touch)
  if alt_caption!="":alt_mark.update_icon(alt_symbol,gamepad,touch)
+ if size.x<=20 or size.y<=20:clear_world();return
  var safe:=Rect2(Vector2.ZERO,size).grow(-10)
  var factor:=minf(1.0,maxf(1.0,safe.size.x)/footprint.x)
  var span:=footprint*factor

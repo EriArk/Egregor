@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Studio=preload("res://scripts/studio.gd")
 const Art=preload("res://scripts/interior.gd")
 const Exterior=preload("res://scripts/ship_exterior.gd")
@@ -137,7 +138,7 @@ func _ready() -> void:
  exterior.local_ship=true;add_child(exterior)
  add_child(flight);flight.lab.studio=studio;await flight.build(art,staged_start)
  furnishings=Node3D.new();cabin.add_child(furnishings)
- add_child(picture_picker);picture_picker.file_selected.connect(_image_selected)
+ picture_picker.prompts=prompts;add_child(picture_picker);picture_picker.file_selected.connect(_image_selected)
  picture_picker.visibility_changed.connect(_picker_visibility)
  walker=Walker.new();walker.helm=art;walker.position=Vector3(0,0.1,-0.55);add_child(walker)
  for i in lines.size():
@@ -419,8 +420,8 @@ func _ui() -> void:
  status=Label.new();status.hide();status.position=Vector2(24,20);status.add_theme_constant_override("outline_size",4);status.add_theme_color_override("font_outline_color",Color("#13292c"));status.add_theme_font_size_override("font_size",18);overlay.add_child(status)
  dot.hide();dot.text="·";dot.add_theme_font_size_override("font_size",28);dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER);overlay.add_child(dot)
  save_problem.hide();save_problem.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- save_problem.add_theme_color_override("font_color",Color("#9e3829"))
- discard_exit.text="Leave without saving";discard_exit.pressed.connect(_finish_exit)
+ save_problem.add_theme_color_override("font_color",Deck.ROSE)
+ Deck.button(discard_exit,"exit",Deck.ROSE);discard_exit.text="Leave without saving";discard_exit.pressed.connect(_finish_exit)
  layer.add_child(cards);layer.add_child(dye);layer.add_child(parts)
  layer.add_child(computer);computer.dismissed.connect(_close_fabricator)
  galley.glyph=prompts.glyph;layer.add_child(galley);galley.dismissed.connect(_close_fabricator)
@@ -432,7 +433,7 @@ func _ui() -> void:
  layer.add_child(prompts)
  foot.ship=self;layer.add_child(foot)
  layer.add_child(station_key);station_key.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT);station_key.offset_left=14;station_key.offset_top=-50;station_key.offset_bottom=-12;station_key.focus_mode=Control.FOCUS_NONE
- station_key.add_theme_stylebox_override("normal",prompts.skin(Color("#193035dd"),8,12,5))
+ Deck.button(station_key)
  station_key.pressed.connect(_open_walk_menu)
  layer.add_child(quick);quick.chosen.connect(_visit);quick.dismissed.connect(_close_quick)
  survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);hare.configure(self);kit.configure(self,layer);fabricator.ship=self
@@ -989,9 +990,10 @@ func _process(delta:float) -> void:
  if not paused:
   mine.tick(delta)
  if garden.active or mine.active:
-  prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
+  var activity_hints:Array=[["interact","Pulse"],["cancel_ship","Leave"]] if mine.active else [["horizontal","Select"],["interact","Pick"],["cancel_ship","Leave"]]
+  prompts.clear_world();prompts.actions([] if paused else activity_hints);status.hide();dot.hide();return
  if fishing.phase!=fishing.Phase.AWAY:
-  fishing.tick(delta);prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
+  fishing.tick(delta);prompts.clear_world();prompts.actions([] if paused else fishing.hints());status.hide();dot.hide();return
  if walker.seated and not paused:
   walker.attend(null);message_time=maxf(0.0,message_time-delta)
   prompts.clear_world();prompts.actions([]);instruments.update_legend(modifier);dot.hide();status.hide()
