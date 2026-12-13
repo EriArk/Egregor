@@ -48,7 +48,7 @@ func site_for(location:String) -> int:
  var key := location.trim_prefix("port-")
  if not key.is_valid_int():return -1
  var site := key.to_int()
- return site if site in Regions.BERTH_CONTACT else -1
+ return site if site in Regions.PORT_CONTACT else -1
 
 func bulletin(sector:int) -> String:
  if not message.is_empty():

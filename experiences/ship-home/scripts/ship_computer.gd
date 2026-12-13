@@ -1277,7 +1277,10 @@ func populate_shared_freight() -> void:
  if items.is_empty():add_entry("No open consignments","Pallet available","Dock at a supplier or receiving port to see funded freight orders." if at<0 else "Dispatch has no funded lots with available stock at this port.","freight-status")
 
 func freight_port() -> int:
- return ship.flight.Regions.BERTH_CONTACT[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else -1
+ var f=ship.flight
+ if f.mode!=f.Mode.BERTH:return -1
+ var id:int=f.Regions.BERTH_CONTACT[f.berth]
+ return id if id in f.Regions.PORT_CONTACT else -1
 
 func call_hauler() -> void:
  if page!=WAREHOUSE or not collection_button.visible:return

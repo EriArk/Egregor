@@ -61,7 +61,7 @@ func accept_manifest(peers:Array,traffic:Dictionary) -> void:
 func port_id(key:String) -> int:
  if key.begins_with("port-"):
   var tag:=key.trim_prefix("port-")
-  if tag.is_valid_int() and tag.to_int() in Regions.BERTH_CONTACT:return tag.to_int()
+  if tag.is_valid_int() and tag.to_int() in Regions.PORT_CONTACT:return tag.to_int()
  elif key.begins_with("gate-"):
   var parts:=key.split("-")
   if parts.size()==3 and parts[1].is_valid_int() and parts[1].to_int()>=0 and parts[1].to_int()<Regions.GATE_CONTACT.size():
@@ -149,7 +149,7 @@ func port_summary(id:int) -> String:
 
 func bulletin() -> String:
  var lines:=PackedStringArray()
- for id:int in Regions.BERTH_CONTACT:
+ for id:int in Regions.PORT_CONTACT:
   var report:=port_status(id)
   if report.is_empty():continue
   var state:=PackedStringArray()

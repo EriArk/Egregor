@@ -59,6 +59,10 @@ func show_page(fresh:bool) -> void:
    model.mesh=helm.f.chart_islands[id][0];model.layers=Field.LAYER
    model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
    scene.add_child(model);islands[id]=model
+   if R.CONTACTS[id].kind=="relic":
+    for hoop in helm.f.trails[R.CONTACTS[id].site].rotors:
+     scene.instance(model,hoop.mesh,null,hoop.position)
+     model.get_child(-1).basis=hoop.basis
    for surface in helm.f.chart_islands[id].slice(1):
     scene.instance(model,surface,null,Vector3.ZERO)
  scene.show();show();camera.make_current()
@@ -195,7 +199,8 @@ func update_view(dt:float) -> void:
   model.visible=is_detail() and R.CONTACTS[id].sector==region and id in a.chart_contacts(region)
   if model.visible:
    model.position=marker(id)
-   if R.CONTACTS[id].has("site"):model.position+=R.ISLAND_OFFSET*MAP_SCALE
+   if R.CONTACTS[id].kind=="relic":model.position+=Vector3.UP*helm.f.GROUND_Y*MAP_SCALE
+   elif R.CONTACTS[id].has("site"):model.position+=R.ISLAND_OFFSET*MAP_SCALE
    var extent_m:=model.mesh.get_aabb().size.x
    model.scale=Vector3.ONE*maxf(MAP_SCALE,minf(distance,.9)*.042/extent_m)
  queue_redraw()
@@ -445,6 +450,7 @@ func _draw() -> void:
   label(Vector2(870,280),item.name,INK,23)
   var kind:String=str(item.get("role",item.kind)).to_upper()
   if item.kind=="island":kind="ISLAND  /  "+("OPEN PAD" if item.has("site") else "FLYBY")
+  if item.kind=="relic":kind="RELIC  /  %d DECKS  /  OPEN PAD"%item.decks
   if helm.f.climates.has(focus):
    kind=helm.f.climates[focus].title(a.orbit_time)
    if item.get("site",-1)==12:kind="PvE  ·  "+kind
@@ -458,6 +464,7 @@ func _draw() -> void:
    label(Vector2(949,y+26),"N ↑",INK,16)
    label(Vector2(949,y+52),"Survey chart",SEA,17)
   if region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
+  elif item.kind=="relic":label(Vector2(870,362),"Circuit  %d / %d    ·    Open pad" % [helm.f.trails[item.site].power,helm.f.trails[item.site].circuit.size()],DIM,16)
   elif item.has("site"):
    var status:String=helm.f.traffic.port_summary(focus)
    if status!="":label(Vector2(870,362),status,DIM,16)

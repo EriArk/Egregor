@@ -20,7 +20,7 @@ func _initialize() -> void:
   return
  var lines := {}
  var anchors := {}
- for id:int in Regions.BERTH_CONTACT:
+ for id:int in Regions.PORT_CONTACT:
   var c:Dictionary=Regions.CONTACTS[id]
   var p:Vector3=c.p+Director.MOORING
   anchors["port-%d"%id]={"sector":Regions.NAMES[c.sector],"point":[p.x,p.y,p.z]}
@@ -55,7 +55,7 @@ func region(sector:int, faction:String) -> Dictionary:
  var world := {"system":{"id":Regions.NAMES[sector],"name":Regions.NAMES[sector],"universe_offset":[centre.x,centre.z]},
   "bodies":[],"facilities":[],"markets":[],"populations":[],"ships":[],"travel_routes":[]}
  var sites:Array[int] = []
- for site:int in Regions.BERTH_CONTACT:
+ for site:int in Regions.PORT_CONTACT:
   var contact:Dictionary = Regions.CONTACTS[site]
   if contact.sector != sector:continue
   var port := "port-%d" % site

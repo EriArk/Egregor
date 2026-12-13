@@ -12,7 +12,7 @@ var screen:=SubViewport.new()
 var drawing:=Control.new()
 var flight
 var pilot
-var island_pad:=-1
+var open_pad:=-1
 var instruction:=""
 var stand_fraction:=0.0
 var approach:=false
@@ -52,8 +52,8 @@ func update_projection(dt:float,active:bool) -> void:
   return
  var systems=flight.avionics
  var mark:bool=flight.autopilot.mark_sector==systems.sector
- island_pad=flight.nearby_island() if not mark and systems.charge==0 and systems.transit==0 else -1
- approach=island_pad>=0 or (not mark and systems.route<0 and systems.target==systems.Regions.BERTH_CONTACT[flight.destination] and flight.in_approach(flight.destination))
+ open_pad=flight.nearby_open_pad() if not mark and systems.charge==0 and systems.transit==0 else -1
+ approach=open_pad>=0 or (not mark and systems.route<0 and systems.target==systems.Regions.BERTH_CONTACT[flight.destination] and flight.in_approach(flight.destination))
  age+=dt
  if just_enabled or age>=1.0/20.0:
   age=0
@@ -165,7 +165,7 @@ func paint() -> void:
    drawing.draw_arc(path,9,0,TAU,24,INK,2.4,true)
    for direction in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP]:
     stroke([path+direction*9,path+direction*18],INK,2)
- if systems.deployed and island_pad<0:
+ if systems.deployed and open_pad<0:
   fire_sight(systems,eye,local_basis)
  else:
   navigation(systems,eye,local_basis)
@@ -186,8 +186,8 @@ func paint() -> void:
  if systems.incoming>0 or systems.flare_time>0:
   var warning:String="INBOUND  %.1f s"%systems.incoming if systems.incoming>0 else "INTERCEPTED"
   text_at(Vector2(565,350),warning,Color("ff997e"),24)
- if approach and (not systems.deployed or island_pad>=0):
-  var pad:Vector3=flight.landing_point(island_pad if island_pad>=0 else flight.destination)
+ if approach and (not systems.deployed or open_pad>=0):
+  var pad:Vector3=flight.landing_point(open_pad if open_pad>=0 else flight.destination)
   var delta:Vector3=pad-flight.location
   # Downward landing view is horizontal even while the pilot pitches.
   var bow:=Vector2(forward.x,forward.z).normalized()
@@ -218,7 +218,7 @@ func paint() -> void:
 
 func navigation(systems,eye:Vector3,local_basis:Basis) -> void:
  var ray:Vector3=local_basis*systems.course_vector()
- if island_pad>=0:ray=local_basis*(flight.landing_point(island_pad)-flight.location)
+ if open_pad>=0:ray=local_basis*(flight.landing_point(open_pad)-flight.location)
  if systems.route<0 and systems.sector==flight.autopilot.mark_sector and ray.length()<2:return
  var aim:=glass_point(eye,ray)
  var target_on_glass:bool=ray.z<0 and FIELD.grow(-15).has_point(aim)

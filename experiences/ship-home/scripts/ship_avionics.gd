@@ -255,7 +255,7 @@ func hail() -> void:
    if receiver.stream==null:receiver.stream=ray_song()
    receiver.pitch_scale=1.0 if target==Regions.VEIL_RAY else 1.35
    receiver.play();say(CATALOG[target].name+" · Paired harmonic call")
-  "island":say("Open landing site · Approach at your discretion" if CATALOG[target].has("site") else "Survey contact · No landing pad")
+  "island","relic":say("Open landing site · Approach at your discretion" if CATALOG[target].has("site") else "Survey contact · No landing pad")
   _:say("Beacon · Sector coordinates confirmed")
 
 func contact_present(id:int) -> bool:

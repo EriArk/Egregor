@@ -3,7 +3,9 @@ class_name ShipLayoutStore
 extends RefCounted
 signal saving
 signal saved
-static var BERTH_KEYS:Array=["station","orchard","prism","table","cinder-port","cinder-garden","lantern-biolab","wayfarer-house","cinder-exchange","reedwater-delta","meridian-rift","kiln-caldera","crown-isle","twin-spurs","ember-isle","glass-atoll"]+preload("res://scripts/egregore_regions.gd").frontier.keys_list
+const Relics=preload("res://scripts/relic_catalog.gd")
+var relics:Dictionary={}
+static var BERTH_KEYS:Array=["station","orchard","prism","table","cinder-port","cinder-garden","lantern-biolab","wayfarer-house","cinder-exchange","reedwater-delta","meridian-rift","kiln-caldera","crown-isle","twin-spurs","ember-isle","glass-atoll"]+preload("res://scripts/egregore_regions.gd").frontier.keys_list+Relics.keys()
 const MAX_ITEMS=48
 # Different deck coordinates: preserve all earlier preview layouts in homes/.
 var directory="user://homes/studio-v1"
@@ -68,7 +70,7 @@ static func valid(rows: Variant) -> bool:
 func load_home(profile: String) -> Array:
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
  shelf_id="";trophy_key="";suit={};last_meal=""
- owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};last_scan=""
+ owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};relics={};last_scan=""
  if not FileAccess.file_exists(path()):return defaults()
  var f=FileAccess.open(path(),FileAccess.READ)
  if f==null or f.get_length()>MAX_HOME_BYTES:
@@ -111,6 +113,10 @@ func load_home(profile: String) -> Array:
   error="Could not read the scanner log.";writable=false;return value.items
  var latest:Variant=value.get("last_scan","")
  if latest is String and (scans.has(latest) or latest=="reedhare"):last_scan=latest
+ var machines:Variant=value.get("relics",{})
+ if not Relics.valid(machines):
+  error="Could not read the relic circuits.";writable=false;return value.items
+ relics=machines
  field_scans=scans
  hunts=saved_hunts;hare_note=value.get("hare_note","")
  ore=saved_ore
@@ -154,7 +160,7 @@ func save(rows: Array) -> bool:
  if not valid(rows):error="Could not save this furniture arrangement.";return false
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
- var payload:Dictionary={"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
+ var payload:Dictionary={"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
  if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
  if shore_berth>=0:payload.shore_berth=shore_berth
  if not recall.is_empty():payload.recall=recall

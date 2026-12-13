@@ -87,7 +87,7 @@ func available(f,sector:int,fly:bool) -> bool:
 func engage(f,id:int) -> bool:
  var a=f.avionics
  if id<0 or id>=a.CATALOG.size() or not a.CATALOG[id].has("site"):
-  a.say("Select a station or island in the atlas");return false
+  a.say("Select a landing site in the atlas");return false
  if not available(f,a.CATALOG[id].sector,true) or not a.navigate_to(id):return false
  destination=id
  start(f)
@@ -112,6 +112,9 @@ func steer(f,dt:float) -> void:
   cruise_height=a.ORIGINS[a.sector].y+350.0
   for site in a.Regions.BERTH_CONTACT:
    if a.CATALOG[site].sector==a.sector:
+    if a.CATALOG[site].kind=="relic":
+     cruise_height=maxf(cruise_height,f.obstacle_bounds[a.CATALOG[site].site].end.y+65)
+     continue
     var radius:float=a.Regions.ISLANDS.get(site,[0])[0]
     cruise_height=maxf(cruise_height,a.position_of(site).y+f.shell_radius(radius)*f.coast.CLOUD_HEIGHT+65)
   cruise_height=maxf(cruise_height,f.location.y)

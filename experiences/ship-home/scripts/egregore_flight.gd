@@ -43,6 +43,8 @@ const Roots=preload("res://scripts/root_formation.gd")
 const City=preload("res://scripts/city_formation.gd")
 const Hollow=preload("res://scripts/hollow_formation.gd")
 const Trail=preload("res://scripts/island_trail.gd")
+const Machine=preload("res://scripts/relic_machine.gd")
+var machines:Array[Machine]=[]
 var trails:Dictionary[int,Trail]={}
 const Fen=preload("res://scripts/fen_layout.gd")
 const Groves=preload("res://scripts/biome_groves.gd")
@@ -79,10 +81,9 @@ func build(interior:ShipInterior,staged:=false) -> void:
   building_berth=i;obstacles_by_berth.append([]);obstacle_bounds.append(AABB(BERTHS[i],Vector3.ZERO))
   var region:int=Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector
   var site:=Node3D.new();sector_nodes[region].add_child(site);site.position=BERTHS[i]+Vector3.UP*(GROUND_Y+3.9)
-  var mooring:Vector3=BERTHS[i]+avionics.Director.MOORING
-  var cradle:=mooring-site.position+Vector3.DOWN*2.5
-  service_berth(site,cradle)
-  solid(site.position+cradle,Vector3(11,0.75,13))
+  var id:int=Regions.BERTH_CONTACT[i]
+  var spec:Dictionary=Regions.CONTACTS[id]
+  if spec.kind!="relic":add_cradle(site,i)
   var surface:=Vector3.DOWN*4.1
   var deck=art.cylinder(site,surface,9.0,0.4,Color("535e68"))
   walk_surface(deck)
@@ -90,7 +91,14 @@ func build(interior:ShipInterior,staged:=false) -> void:
    var a:=TAU*j/20.0;var b:=TAU*(j+0.72)/20.0
    art.beam(site,surface+Vector3(cos(a)*7.7,0.23,sin(a)*7.7),surface+Vector3(cos(b)*7.7,0.23,sin(b)*7.7),0.085,Color("ffca71"),true)
   solid(site.position+Vector3(0,-6.3,0),Vector3(17,4,17))
-  if Regions.CONTACTS[Regions.BERTH_CONTACT[i]].kind=="station":
+  if spec.kind=="relic":
+   var machine:=Machine.new()
+   machine.generate(spec)
+   machines.append(machine);trails[i]=machine
+   var builder:=preload("res://scripts/relic_mesh.gd").new()
+   chart_islands[id]=builder.construct(machine,site,WALK_LAYER)
+   for box:AABB in machine.hulls:solid(BERTHS[i]+Vector3.UP*GROUND_Y+box.get_center(),box.size)
+  elif spec.kind=="station":
    var pad_number:=Label3D.new();pad_number.text="01";pad_number.font_size=72;pad_number.pixel_size=0.016
    pad_number.modulate=Color("f1d49d");pad_number.outline_size=0;pad_number.rotation.x=-PI/2
    pad_number.position=surface+Vector3(0,0.22,-6.3);site.add_child(pad_number)
@@ -145,6 +153,12 @@ func build(interior:ShipInterior,staged:=false) -> void:
    if Regions.CONTACTS[Regions.BERTH_CONTACT[site]].sector==region:sites.append(BERTHS[site])
   preload("res://scripts/field_drift.gd").build(group,sites,region,Regions.TINTS[region])
  reset(0)
+
+func add_cradle(site:Node3D,i:int) -> void:
+ var mooring:Vector3=BERTHS[i]+avionics.Director.MOORING
+ var cradle:=mooring-site.position+Vector3.DOWN*2.5
+ service_berth(site,cradle)
+ solid(site.position+cradle,Vector3(11,0.75,13))
 
 func build_receiver_array(site:Node3D) -> void:
  # The antennas flank the pressure hall. Nothing crosses the landing approach.
@@ -520,8 +534,16 @@ func pad_step() -> String:
 func guiding_to_pad() -> bool:
  return avionics.target==Regions.BERTH_CONTACT[destination] and avionics.range_to(avionics.target)<=avionics.HAIL_RANGE
 
-func nearby_island() -> int:
- if avionics.target==Regions.BERTH_CONTACT[destination] and Regions.CONTACTS[avionics.target].kind=="island" and in_approach(destination):return destination
+func relic_course() -> int:
+ if autopilot.mark_sector>=0:return -1
+ var id:int=Regions.BERTH_CONTACT[berth if mode==Mode.BERTH else destination]
+ if mode!=Mode.BERTH:
+  if autopilot.destination>=0:id=autopilot.destination
+  elif avionics.arrival_target in Regions.BERTH_CONTACT:id=avionics.arrival_target
+ return id if Regions.CONTACTS[id].kind=="relic" else -1
+
+func nearby_open_pad() -> int:
+ if avionics.target==Regions.BERTH_CONTACT[destination] and Regions.CONTACTS[avionics.target].kind in ["island","relic"] and in_approach(destination):return destination
  return -1
 
 func clearance() -> String:

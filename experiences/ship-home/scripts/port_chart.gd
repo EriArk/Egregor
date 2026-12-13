@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Machine=preload("res://scripts/relic_machine.gd")
 const City=preload("res://scripts/city_formation.gd")
 const Bloom=preload("res://scripts/crown_bloom.gd")
 const Style=preload("res://scripts/terminal_style.gd")
@@ -23,6 +24,7 @@ func deck(rect:Rect2) -> void:
  draw_rect(shape,Style.SELECTED);draw_rect(shape,Style.MUTED,false,1.4)
 
 func _draw() -> void:
+ if trail is Machine:draw_machine();return
  if trail:draw_trail();return
  if not crown.is_empty():draw_crown();return
  if not district:return
@@ -199,3 +201,47 @@ func draw_trail() -> void:
  pilot=pilot.clamp(Vector2.ONE*8.,size-Vector2.ONE*8.)
  draw_circle(pilot,6.,Style.SURFACE,true,-1,true)
  draw_circle(pilot,4.,Color("1ec3c0"),true,-1,true)
+
+# Unroll the helix into rows. Consecutive lift stops line up vertically.
+func draw_machine() -> void:
+ var dots:=PackedVector2Array()
+ var font:=ThemeDB.fallback_font
+ var row:float=size.y/trail.decks
+ var active:=Color("6af1cc")
+ var pilot:=Vector2.ZERO
+ var nearest:=INF
+ for i in trail.nodes.size():
+  var n:Dictionary=trail.nodes[i]
+  var level:int=n.deck
+  var col:int=i%4 if level%2==0 else 3-i%4
+  var p:=Vector2(51.+(size.x-94.)*col/3.,size.y-row*(level+.5)-6.)
+  dots.append(p)
+  if i%4==0:
+   draw_string(font,Vector2(0,p.y+5.),str(level+1).pad_zeros(2),HORIZONTAL_ALIGNMENT_LEFT,32,14,Style.MUTED)
+   if level>0:draw_dashed_line(p,dots[i-1],active if trail.unlocked(level-1) else Style.MUTED,2.,5.)
+  else:draw_line(dots[i-1],p,Style.LINE,5.,true)
+  if i>0:
+   var a:Vector3=trail.nodes[i-1].p
+   var closest:=Geometry3D.get_closest_point_to_segment(trail_here,a,n.p)
+   if trail_here.distance_squared_to(closest)<nearest:
+    nearest=trail_here.distance_squared_to(closest)
+    pilot=dots[i-1].lerp(p,a.distance_to(closest)/a.distance_to(n.p))
+ for i in dots.size():
+  var pt:=dots[i]
+  var n:Dictionary=trail.nodes[i]
+  var on:bool=trail.connected(i) or (trail.lifts.has(i) and trail.unlocked(mini(i,trail.lifts[i])/4)) or (n.kind in ["gate","crown"] and trail.complete())
+  var dye:Color=active if on else Style.MUTED
+  draw_circle(pt,12.,Style.SELECTED)
+  if i==trail_stop:draw_arc(pt,15.,0.,TAU,28,Style.GOLD,2.,true)
+  if n.glyph==0:
+   var line:=PackedVector2Array()
+   for axis in [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:line.append(pt+axis*9.)
+   draw_polyline(line,dye,2.,true)
+  elif trail.lifts.has(i):
+   var d:=Vector2.UP if trail.lifts[i]>i else Vector2.DOWN
+   draw_line(pt-d*7.,pt+d*7.,dye,2.,true)
+   draw_polyline(PackedVector2Array([pt-Vector2(6,0),pt+d*7.,pt+Vector2(6,0)]),dye,2.,true)
+  else:draw_arc(pt,8.,0.,TAU,26,dye,2.,true)
+  var label:String=n.name if n.glyph<0 else ("Halo" if n.glyph else "Diamond") if i>2 else "Ignition"
+  draw_string(font,pt+Vector2(-39.,26.),label,HORIZONTAL_ALIGNMENT_CENTER,78,13,Style.GOLD if trail_stop==i else Style.INK)
+ draw_circle(pilot,6.,Style.PAPER);draw_circle(pilot,3.7,Color("087980"))

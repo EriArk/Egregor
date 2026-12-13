@@ -72,3 +72,26 @@ func run() -> void:
 
 func finish() -> void:
  print("REGIONAL GEOGRAPHY: ","PASSED" if issues.is_empty() else issues);quit(0 if issues.is_empty() else 1)
+
+# The straight low-level route from Wayfarer House crosses the city on
+# Glass Atoll. Fly the plotted high corridor over its skyline in both directions.
+func fly(site:int) -> void:
+ var f=home.flight
+ if site!=15 and f.berth!=15:
+  super.fly(site);return
+ var id:int=f.Regions.BERTH_CONTACT[site]
+ check(f.avionics.navigate_to(id),"Plot route across the district")
+ f.interact()
+ for i in 17:f.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
+ check(f.autopilot.engage(f,id),"Engage overflight")
+ for step in 2400:
+  if not f.autopilot.active():break
+  f.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
+ if f.Regions.CONTACTS[id].kind=="station":
+  check(f.clearance()=="Request docking clearance","Ask before landing");f.avionics.hail()
+ check(f.in_approach(site) and f.clearance()=="","Reach unobstructed final")
+ f.interact()
+ for i in 120:
+  if f.mode==f.Mode.BERTH:break
+  f.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
+ check(f.mode==f.Mode.BERTH and f.berth==site,"Land beyond skyline")

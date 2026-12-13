@@ -40,7 +40,9 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
  if not ticket.is_empty() or not host.pending.is_empty():return
  var now:=Time.get_ticks_msec()
  if now<next_poll:
-  if has_flight and not read_required and transit.control=="mine" and ship.flight.mode==ship.flight.Mode.FLYING and now>=transit.next_sample:
+  var f=ship.flight
+  var in_field:bool=f.mode==f.Mode.FLYING or (f.mode==f.Mode.BERTH and f.relic_course()>=0)
+  if has_flight and not read_required and transit.control=="mine" and in_field and now>=transit.next_sample:
    # Direct world links already carry movement. Keep the tighter service cadence
    # for convoy formation and pickup checks against the dispatcher's six-second window.
    transit.next_sample=now+(3500 if transit.private_samples and service.is_empty() else 1500)
@@ -141,7 +143,9 @@ func course() -> int:
  if not ship.store.recall.is_empty():return flight.Regions.BERTH_CONTACT[ship.visit_berth()]
  if site>=0:return site
  # Free-space navigation has no dock transaction. Keep the last real berth target.
- if flight.autopilot.mark_sector>=0 and berth.get("target")!=null:return int(berth.target)
+ if flight.relic_course()>=0 or flight.autopilot.mark_sector>=0:
+  if berth.get("target")!=null:return int(berth.target)
+  return int(berth.get("port",0))
  if flight.autopilot.destination>=0:return flight.autopilot.destination
  if flight.avionics.arrival_target in flight.Regions.BERTH_CONTACT:return int(flight.avionics.arrival_target)
  return int(flight.Regions.BERTH_CONTACT[flight.destination])

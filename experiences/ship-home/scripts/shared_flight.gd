@@ -41,7 +41,16 @@ func sample(f, paused:bool) -> Dictionary:
  }
  if private_samples:frame.session_only=true
  # Keep pilot=false for a free fix. Older clients must never fly to an unrelated berth.
- if pilot.mark_sector>=0:
+ var relic:int=f.relic_course()
+ if relic>=0:
+  # The dispatch registry owns commercial ports only. Checkpoint a relic
+  # using the same approach fix that the local pilot flies to.
+  frame.pilot=false
+  if not waypoints:return frame
+  var entry:Dictionary=avionics.CATALOG[relic]
+  frame.waypoint={"sector":avionics.SECTORS[entry.sector],"position":coords(entry.p+Vector3.UP*70.),
+   "engaged":pilot.destination==relic,"kind":"mark"}
+ elif pilot.mark_sector>=0:
   if not waypoints:return frame
   frame.waypoint={"sector":avionics.SECTORS[pilot.mark_sector],"position":coords(pilot.mark),
    "engaged":pilot.guiding,"kind":"survey" if pilot.survey_entry else "mark"}
@@ -69,6 +78,7 @@ func apply_manifest(ship, berth:Dictionary, data:Dictionary, restore:bool) -> vo
  var acquired := control == "mine" and not was_mine
  if data.frame is Dictionary and (restore or following or acquired or control == "remote"):
   restore_frame(flight, berth, data.frame)
+  if flight.mode==flight.Mode.BERTH:ship.store.berth=flight.berth
 
 func restore_frame(flight, berth:Dictionary, frame:Dictionary) -> void:
  var avionics = flight.avionics
@@ -93,8 +103,20 @@ func restore_frame(flight, berth:Dictionary, frame:Dictionary) -> void:
  var fix=frame.get("waypoint")
  if fix is Dictionary:
   var dest:int=avionics.SECTORS.find(fix.sector)
-  if not flight.remote_helm:
-   var pos:=vector(fix.position)
+  var pos:=vector(fix.position)
+  var relic:=-1
+  if fix.kind=="mark":
+   for id in range(flight.Regions.relic_start,flight.Regions.CONTACTS.size()):
+    var item:Dictionary=avionics.CATALOG[id]
+    if item.kind=="relic" and item.sector==dest and pos.distance_to(item.p+Vector3.UP*70.)<.01:
+     relic=id;break
+  if relic>=0:
+   var pad:int=avionics.CATALOG[relic].site
+   if not fix.engaged and flight.velocity.is_zero_approx() and flight.location.distance_to(flight.BERTHS[pad])<.01:
+    flight.reset(pad);return
+   if fix.engaged and not following:ap.engage(flight,relic)
+   else:avionics.navigate_to(relic)
+  elif not flight.remote_helm:
    var engage:bool=fix.engaged and not following
    if not ap.set_mark(flight,dest,pos,fix.kind=="survey",engage) and engage:
     var reason:String=avionics.reply

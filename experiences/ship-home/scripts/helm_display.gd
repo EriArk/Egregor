@@ -288,6 +288,9 @@ func scope_marker(position_world:Vector3,heading:Vector3,kind:String,ink:Color,s
   "captain":glyph(mesh,top,[Vector2(0,-1.15),Vector2(1,0.9),Vector2(0,0.45),Vector2(-1,0.9)],ink)
   "fauna":glyph(mesh,top,[Vector2(-1,-0.6),Vector2(0,0.2),Vector2(1,-0.6),Vector2(0,1)],Color("bca2eb"))
   "hostile":glyph(mesh,top,[Vector2(0,-1),Vector2(1,0.7),Vector2(-1,0.7)],ink)
+  "relic":
+   glyph(mesh,top,[Vector2(-.85,-.5),Vector2(0,-1.15),Vector2(.85,-.5),Vector2(.85,.5),Vector2(0,1.15),Vector2(-.85,.5)],ink)
+   glyph(mesh,top,[Vector2.UP*.42,Vector2.RIGHT*.42,Vector2.DOWN*.42,Vector2.LEFT*.42],WHITE)
   "station":glyph(mesh,top,[Vector2(-1,0),Vector2(0,-1),Vector2(1,0),Vector2(0,1)],ink)
   "island":glyph(mesh,top,[Vector2(-1,0.6),Vector2(-0.4,-0.7),Vector2(0.4,-0.3),Vector2(1,0.6)],ink)
   _:glyph(mesh,top,[Vector2(-0.32,0),Vector2(0,-0.32),Vector2(0.32,0),Vector2(0,0.32)],ink)
@@ -438,8 +441,8 @@ func update_keys(aft:bool) -> void:
   var range_m:float=a.course_vector().length()
   nav=f.autopilot.title(a)+"\n"+a.Regions.range_text(range_m)+("  AFT" if aft else "")
   if a.cruise:nav+="   "+a.Regions.cruise_time(range_m)
- elif f.assisted and f.nearby_island()>=0:
-  var site:int=f.nearby_island()
+ elif f.assisted and f.nearby_open_pad()>=0:
+  var site:int=f.nearby_open_pad()
   nav="%s   %d m\n%s  LAND" % [f.NAMES[site],roundi(f.location.distance_to(f.BERTHS[site])),shortcut("land")]
  elif a.route>=0:
   nav=a.SECTORS[a.route]+"\nSHIFT VECTOR"

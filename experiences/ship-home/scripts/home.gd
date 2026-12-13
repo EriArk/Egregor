@@ -9,6 +9,7 @@ var cabin:=Node3D.new()
 var exterior:=ExteriorScene.instantiate() as Exterior
 var viewing_exterior:=false
 var lift_shutter:=ColorRect.new()
+const Machine=preload("res://scripts/relic_machine.gd")
 const Walker=preload("res://scripts/walker.gd")
 const Store=preload("res://scripts/layout_store.gd")
 const AvatarClient=preload("res://scripts/workshop_client.gd")
@@ -319,6 +320,9 @@ func _load_profile(id:String) -> void:
  fitting.selected_pieces.clear()
  trophies.reset()
  profile=id;rows=store.load_home(id);preferences.load_for(self);undo_rows=[];has_undo=false;moving_index=-1
+ for machine in flight.machines:
+  machine.plate.hide()
+  machine.sync(store.relics)
  walker.load_suit(store.suit);store.suit=walker.suit_state()
  if instruments.is_inside_tree():instruments.clear()
  flight.avionics.fresh(store.systems,store.region_state)
@@ -963,7 +967,7 @@ func _process(delta:float) -> void:
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
  station_key.visible=_on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
  if station_key.visible:
-  station_key.text="Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Island map" if echoes.on_crown() or island_trail() else ("Field atlas" if outside else "Stations")
+  station_key.text="Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Deck map" if island_trail() is Machine else "Island map" if echoes.on_crown() or island_trail() else ("Field atlas" if outside else "Stations")
   if _on_deck() and flight.autopilot.active():
    station_key.text+="    ·    Auto   "+flight.autopilot.title(flight.avionics)+"   /   "+flight.autopilot.phase
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)
@@ -1014,7 +1018,10 @@ func _process(delta:float) -> void:
   return
  var station = _station()
  var target=STATION_TARGETS.get(station)
- if station=="rift":target=echoes.gate.global_position
+ if station.begins_with("machine/"):
+  var machine:=island_trail() as Machine
+  target=machine.frame.to_global(machine.nodes[machine.point(station)].p+Vector3.UP*1.35)
+ elif station=="rift":target=echoes.gate.global_position
  elif station=="field_buggy":target=rover.to_global(Vector3.UP)
  elif station=="field_desk":target=field_camp.to_global(field_camp.DESK)
  elif station=="field_office":target=flight.lab.to_global(flight.lab.FIELD_OFFICE)
@@ -1054,6 +1061,9 @@ func _process(delta:float) -> void:
  var exploring:bool=not (paused or editing or fitting.active or riding or walker.seated)
  if exploring and target!=null:
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
+  if station.begins_with("machine/"):
+   var machine:=island_trail() as Machine
+   caption=machine.caption(machine.point(station))
   if station=="island_depot" and visit_berth()!=flight.berth:caption="Call your ship for freight"
   if station=="rest" and _rest_place().get_meta("rest")=="bed":caption="Lie down"
   if station=="passenger":caption="Talk to "+str(passengers.guests[passengers.nearby(walker.position)].label)
@@ -1306,6 +1316,8 @@ func receive_arrivals() -> String:
  return store.error
 
 func _station() -> String:
+ var machine:=island_trail() as Machine
+ if machine and riding:return ""
  if outside and echoes.close_to_gate():return "rift"
  var p=Vector2(walker.position.x,walker.position.z)
  if ferry.Line.travelling(flight.avionics.world.passage):
@@ -1319,6 +1331,7 @@ func _station() -> String:
  if rover.visible and rover.global_position.distance_to(walker.global_position)<2.4:return "field_buggy"
  if nearby_pier()>=0:return "ferry_pier"
  if visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09 and absf(walker.position.y-studio.exit_lift.position.y)<0.3:return "dock_lift"
+ if machine:return machine.nearby(walker.global_position)
  if outside:
   if flight.mode==flight.Mode.BERTH and flight.station_rooms.has(visit_berth()):
    var room=flight.station_rooms[visit_berth()]
@@ -1410,6 +1423,7 @@ func _fly_manual(delta:float) -> Vector2:
 
 func _physics_process(delta:float) -> void:
  if paused:return
+ for machine in flight.machines:machine.advance(delta)
  if rover.driving:rover.step(delta)
  passengers.tick(delta,flight.mode==flight.Mode.FLYING)
  hare.tick(delta);kit.tick(delta);echoes.step(delta);echo_hud.refresh()
@@ -1480,13 +1494,14 @@ func _physics_process(delta:float) -> void:
   var opacity:=1.0-smoothstep(0.05,0.29,absf(descent-0.5))
   lift_shutter.modulate.a=opacity;lift_shutter.visible=opacity>0
  else:ride_platform.position.y=height
- walker.position=ride_platform.position+Vector3.UP*0.045
+ walker.global_position=ride_platform.global_position+Vector3.UP*0.045
  if ride_time>=1:
   if ride_platform==studio.exit_lift:
    _outside(is_equal_approx(lift_end,flight.GROUND_Y))
    if not outside and store.shore_berth>=0:
     store.shore_berth=-1
     if not store.save(rows):notify(store.error)
+  elif island_trail() is Machine:ride_platform.hide()
   walker.stationary=false;riding=false;ride_platform=null
 
 func _outside(value:bool) -> void:
@@ -1548,6 +1563,9 @@ func _interact() -> void:
   return
  prompts.clear_world()
  var station:=_station()
+ if station.begins_with("machine/"):
+  var machine:=island_trail() as Machine
+  kit.stow();machine.activate(self,machine.point(station));return
  if station=="rift":echoes.open();return
  if outside and station!="" and not station.begins_with("hare_") and station!="fish":kit.stow()
  match station:
