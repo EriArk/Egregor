@@ -14,6 +14,7 @@ const SCAN_SECONDS=1.65
 const TRACK_SECONDS=0.55
 const Catalogue=preload("res://scripts/field_catalogue.gd")
 const Target=preload("res://scripts/scan_target.gd")
+const WildAnimal=preload("res://addons/avatar/fauna/animal.gd")
 const RANGE=6.0
 var home
 var slot:=0
@@ -24,6 +25,8 @@ var slots:Array[Button]=[]
 var previous:=Button.new()
 var following:=Button.new()
 var readout:=Label.new()
+var observation:=""
+var animal_focus:Variant
 var locked:=""
 var progress:=0.0
 var held:=false
@@ -190,6 +193,7 @@ func aim(key:String,at:Vector3,owner:Node3D) -> String:
  return key
 
 func scan_target() -> String:
+ observation="";animal_focus=null
  var best:=""
  var closest:=INF
  var camera:Camera3D=home.walker.camera
@@ -200,6 +204,9 @@ func scan_target() -> String:
   var offset:=camera.unproject_position(at).distance_squared_to(size/2)
   if offset<=closest and aim(marker.key,at,marker.surface if marker.surface!=null else marker)!="":
    closest=offset;best=marker.key
+   var animal:=marker.get_parent() as WildAnimal
+   observation=animal.behavior if animal else ""
+   animal_focus=at if animal else null
  var hare=home.hare
  if not hare.is_visible_in_tree() or not hare.trail.visible:return best
  for mark in hare.tracks.values():
@@ -207,7 +214,7 @@ func scan_target() -> String:
   if home.walker.global_position.distance_squared_to(at)>RANGE*RANGE or camera.is_position_behind(at):continue
   var offset:=camera.unproject_position(at).distance_squared_to(size/2)
   if offset<=closest and aim(mark.key,at,hare)!="":
-   closest=offset;best=mark.key
+   closest=offset;best=mark.key;animal_focus=null;observation=""
  return best
 
 func known(key:String) -> bool:
@@ -284,7 +291,7 @@ func tick(delta:float) -> void:
     if known(key):readout.text=home.hare.track_reading(home.hare.tracks[key],home.walker.camera)
     elif held:readout.text="Reading tracks   %d%%"%roundi(100*progress/duration)
     else:readout.text="Tracks   ·   Hold "+use
-   elif known(key):readout.text=str(Catalogue.entry(key)[1])+" · Recorded"
+   elif known(key):readout.text=str(Catalogue.entry(key)[1])+" · "+("Recorded" if observation.is_empty() else observation)
    elif held:readout.text="Scanning   %d%%"%roundi(100*progress/duration)
    else:readout.text="Unidentified   ·   Hold "+use
   2:readout.text=use+"   Fish" if home._station()=="fish" else ""

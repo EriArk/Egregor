@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Node3D
+## A habitat is a convex walkable patch supplied by the caller. It deliberately
+## owns no colliders, inputs, avatar bones, save data or inventory grants.
+const Animal=preload("animal.gd")
+const FoodWeb=preload("food_web.gd")
+const Genome=preload("genome.gd")
+var food:=FoodWeb.new()
+var animals:Array[Animal]=[]
+var sites:Array[Vector3]=[]
+var elapsed:=0.
+
+func populate(key:String,species:Array,diet:String,energy:float,locations:Array[Vector3],limit:int,renewal:float)->void:
+ assert(animals.is_empty() and locations.size()>=3)
+ sites=locations.duplicate()
+ for p in sites:food.add_food(p,diet,renewal)
+ food.seed_population(key,species,{diet:energy},mini(limit,sites.size()-1))
+ var scenes:={}
+ for i in food.consumers.size():
+  var c:=food.consumers[i]
+  var kind:String=c.genes.rig
+  assert(kind in Animal.BODIES)
+  if not scenes.has(kind):
+   var base:String=get_script().resource_path.get_base_dir()
+   scenes[kind]=load(base.path_join("models/"+kind+".scn"))
+  var animal:=Animal.new()
+  animals.append(animal)
+  add_child(animal)
+  animal.configure(c.genes,scenes[kind])
+  animal.position=sites[i]
+  animal.rotation.y=Genome.unit(c.genes.identity,"heading")*TAU
+  c.last=i;c.retreat=i
+
+func farthest(visitor:Vector3)->int:
+ var best:=0
+ for j in range(1,sites.size()):
+  if sites[j].distance_squared_to(visitor)>sites[best].distance_squared_to(visitor):best=j
+ return best
+
+func step(dt:float,visitor:Vector3,rushing:bool,bonus:=0.)->void:
+ if dt<=0.:return
+ elapsed+=dt
+ food.grow(dt,bonus)
+ for i in animals.size():
+  var c:=food.consumers[i]
+  var actor:=animals[i]
+  var dist:=actor.position.distance_to(visitor)
+  var alarm:float=actor.genes.flight_distance*(1.9 if rushing else .57)
+  var at:=actor.position
+  var goal:=at
+  var speed:=actor.pace
+  c.wait=maxf(0.,c.wait-dt)
+  if dist<alarm:
+   food.release(i)
+   c.retreat=farthest(visitor)
+   c.wait=1.6;c.state="Fleeing"
+  if c.state=="Fleeing" and c.wait>0.:
+   goal=sites[c.retreat];speed*=2.1
+  elif c.wait<=0.:
+   var slot:=food.choose(i,at)
+   if slot<0:
+    c.state="Resting";c.wait=.55
+   else:
+    c.state="Foraging"
+    if not food.feed(i,at):goal=sites[slot]
+  actor.behavior=c.state
+  var direction:=goal-at
+  if direction.length_squared()>.0001:
+   var yaw:=atan2(direction.x,direction.z)
+   actor.rotation.y=rotate_toward(actor.rotation.y,yaw,dt*5.8)
+   var alignment:=maxf(0.,cos(angle_difference(yaw,actor.rotation.y)))
+   actor.position=at.move_toward(goal,speed*dt*alignment)
+  actor.animate(dt,at.distance_to(actor.position))

@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Only the nearest foraging ground needs animated bodies. Ship Home supplies
+## climate, terrain and scan markers. The SDK owns appearance and behaviour.
+const Habitat=preload("res://addons/avatar/fauna/habitat.gd")
+const Genome=preload("res://addons/avatar/fauna/genome.gd")
+const Target=preload("scan_target.gd")
+const Ark=preload("ruin_ark.gd")
+const LABELS={
+ "fox":"duskbrush","crow":"goldwing","snake":"glass-ribbon",
+ "spider":"dew-weaver","fish":"veilfin"}
+const RANGES={
+ "orchard":["fox","crow"],"autumn":["crow","fox"],
+ "reed":["snake","crow"],"prism":["spider","snake"],
+ "steppe":["crow","snake"],"ember":["spider","crow"],
+ "canopy":["fox","crow"],"reef":["fish","spider"]}
+const COLORS={
+ "fox":["e45739","ffda75"],"crow":["4b5092","ffe089"],
+ "spider":["854976","83fff5"],"snake":["267972","ddff84"],"fish":["399bd6","ffa7de"]}
+var group:Habitat
+var berth:=-1
+var tier:=-1
+var visits:=0
+var wait:=0.
+var grid_id:=""
+var unavailable_sites:={}
+var stocks:={}
+var clock:=0.
+var pods:Array[MeshInstance3D]=[]
+
+func clear()->void:
+ if is_instance_valid(group):
+  if stocks.size()>=48:stocks.erase(stocks.keys()[0])
+  stocks[grid_id]=group.food.sample(clock,visits)
+  group.free()
+ group=null;pods.clear();tier=-1;wait=0.;visits=0;grid_id=""
+
+func leave()->void:
+ clear();berth=-1;unavailable_sites.clear();stocks.clear();clock=0.
+
+static func species(biome:String,diet:String)->Array:
+ var result:=[]
+ for kind:String in RANGES[biome]:
+  var hue:=Color(COLORS[kind][0])
+  if biome in ["ember","autumn"]:hue=hue.lerp(Color("fd8439"),.29)
+  if biome in ["reef","prism"]:hue=hue.lerp(Color("22c5bd"),.29)
+  result.append({"key":LABELS[kind],"rig":kind,"diet":diet,"cap":2,
+   "pigment":hue,"light":Color(COLORS[kind][1]),"shy":1.85 if kind=="fox" else 1.44,
+   "fitness":1.3 if result.is_empty() else 1.,"basal":.76,"motion":.32})
+ return result
+
+func make(parent:Node3D,origin:Vector3,points:Array[Vector3],key:String,biome:String,powered:bool)->void:
+ group=Habitat.new()
+ parent.add_child(group)
+ group.position=origin
+ grid_id=key
+ var diet:="nectar" if powered else "seeds"
+ var budget:=2.25+Genome.unit(key,"yield")*1.26
+ group.populate(key,species(biome,diet),diet,budget,points,3,0. if powered else .062)
+ if stocks.has(key):
+  var prior:Dictionary=stocks[key]
+  group.food.resume(prior,clock,maxi(0,visits-prior.visits)*.044)
+  stocks.erase(key)
+ for actor in group.animals:
+  Target.attach(actor,actor.genes.key,Vector3.UP*actor.eye_level)
+ var crop:=preload("forage_mesh.gd").plant(Color(COLORS[RANGES[biome][0]][1]),biome=="reef")
+ for p in points:
+  var pod:=MeshInstance3D.new()
+  pod.mesh=crop;pod.position=p
+  pod.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  group.add_child(pod);pods.append(pod)
+
+func nursery(ark:Ark,visitor:Vector3)->float:
+ var nearby:=-1
+ var local:=ark.frame.to_local(visitor)
+ for i in ark.decks:
+  var row:Dictionary=ark.biology.habitats[i]
+  if not ark.live(i) or row.visits==0:continue
+  var floor_at:Vector3=ark.nodes[ark.tier[i].nest].p
+  if absf(local.y-floor_at.y)<9. and local.distance_to(floor_at)<(42. if tier==i else 33.):
+   nearby=i;break
+ if tier!=nearby:clear()
+ if nearby<0:return 0.
+ var row:Dictionary=ark.biology.habitats[nearby]
+ if not group:
+  tier=nearby;visits=row.visits
+  var origin:Vector3=ark.nodes[ark.tier[tier].nest].p
+  var points:Array[Vector3]=[]
+  for x in [-4.,-2.4,0.,2.4,4.]:
+   points.append(row.side*x-row.out*(1.75+.75*cos(x*1.4)))
+  make(ark.frame,origin,points,ark.key+"/tier/"+str(tier),"reef" if ark.reef else "canopy",true)
+ var charge:=maxi(0,row.visits-visits)*.044
+ visits=row.visits
+ return charge
+
+# Use the actual ground collision, including the imported landing cut and
+# terrain mesh. Keep the habitat clear of buildings, water and steep steps.
+func ground(flight,point:Vector3)->Vector3:
+ var top:Vector3=flight.to_global(point+Vector3.UP*38.)
+ var ray:=PhysicsRayQueryParameters3D.create(top,flight.to_global(point-Vector3.UP*8.),flight.WALK_LAYER)
+ var hit:Dictionary=flight.get_world_3d().direct_space_state.intersect_ray(ray)
+ if hit.is_empty() or not hit.collider.is_in_group(&"island_ground"):return Vector3.INF
+ var p:Vector3=flight.to_local(hit.position)
+ if p.y<flight.GROUND_Y-.57 or hit.normal.y<.965:return Vector3.INF
+ return p
+
+func island(flight,dt:float,visitor:Vector3)->void:
+ if group:
+  if group.global_position.distance_squared_to(visitor)<32.*32.:return
+  clear()
+ wait-=dt
+ if wait>0.:return
+ wait=.55
+ var id:int=flight.Regions.BERTH_CONTACT[berth]
+ if not flight.climates.has(id):return
+ var climate=flight.climates[id]
+ if not RANGES.has(climate.id):return
+ var dock:Vector3=flight.BERTHS[berth]+Vector3.UP*flight.GROUND_Y
+ var local:Vector3=flight.to_local(visitor)-dock
+ var tile:=Vector2i(roundi(local.x/30.),roundi(local.z/30.))
+ var key:String=climate.key+"/land/%d/%d"%[tile.x,tile.y]
+ if unavailable_sites.has(key):return
+ var anchor:=dock+Vector3(30.*tile.x,0.,30.*tile.y)
+ var plan:Dictionary=flight.settlement_catalog.get(climate.key,{})
+ var center:=Vector3.INF
+ var points:Array[Vector3]=[]
+ var angle:=TAU*Genome.unit(key,"meadow")
+ # The landing pad and road network own the ground first. Probe a few
+ # alternatives near the pad to find a connected patch with room for a visitor.
+ var tries:=5 if tile==Vector2i.ZERO else 2
+ for attempt in tries:
+  var axis:=Vector3.LEFT.rotated(Vector3.UP,-.73+1.16*attempt)
+  var candidate:=anchor+axis*(13.4 if tile==Vector2i.ZERO else 5.)
+  var flat:Vector2=Vector2(candidate.x-dock.x,candidate.z-dock.z)+flight.coast.PAD_FROM_CENTER
+  if flight.Plan.occupied(plan,flat,4.):continue
+  center=ground(flight,candidate)
+  if not center.is_finite():continue
+  points.clear()
+  for j in 7:
+   var ray:=Vector3.RIGHT.rotated(Vector3.UP,angle+j*TAU/7.)
+   var p:=ground(flight,center+ray*2.85)
+   if not p.is_finite() or absf(p.y-center.y)>.105:break
+   points.append(p-center)
+  if points.size()==7:break
+ if not center.is_finite() or points.size()!=7:unavailable_sites[key]=true;return
+ if center.distance_to(flight.to_local(visitor))>27.:return
+ make(flight,center,points,key,climate.id,false)
+
+func tick(home,dt:float,ark:Ark)->void:
+ var site:int=home.visit_berth()
+ if site!=berth:leave();berth=site
+ if site<0:return
+ clock+=dt
+ var visitor:Vector3=home.walker.global_position
+ var bonus:=0.
+ if ark:bonus=nursery(ark,visitor)
+ else:island(home.flight,dt,visitor)
+ if not group:return
+ var point:=group.to_local(visitor)
+ group.step(dt,point,home.walker.velocity.length_squared()>5.,bonus)
+ for i in pods.size():
+  var stock:float=group.food.patches[i].stock
+  pods[i].scale=Vector3.ONE*(.43+.57*stock)

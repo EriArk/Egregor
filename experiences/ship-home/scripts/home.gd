@@ -33,6 +33,7 @@ var mine=preload("res://scripts/ore_outcrop.gd").new()
 var echoes=preload("res://scripts/echo_encounter.gd").new()
 var echo_hud=preload("res://scripts/echo_hud.gd").new()
 var kit=preload("res://scripts/field_kit.gd").new()
+var wildlife=preload("res://scripts/field_fauna.gd").new()
 var hare=preload("res://scripts/orchard_hare.gd").new()
 var garden=preload("res://scripts/botanical_garden.gd").new()
 var fish_retry:=Timer.new()
@@ -1064,10 +1065,12 @@ func _process(delta:float) -> void:
  elif station=="tank":target=studio.aquarium.to_global(Vector3(0,1.05,0.42))
  elif station=="lift":target=studio.lift.position+Vector3.UP*0.12
  elif station=="dock_lift":target=studio.exit_lift.position+Vector3.UP*0.18
- walker.attend(null if paused or editing or fitting.active or riding or walker.seated else target)
+ var watching:bool=outside and kit.visible and kit.slot==1 and kit.animal_focus!=null
+ var gaze=kit.animal_focus if watching else target
+ walker.attend(null if paused or editing or fitting.active or riding or walker.seated else gaze)
  message_time=max(0.0,message_time-delta)
  var exploring:bool=not (paused or editing or fitting.active or riding or walker.seated)
- if exploring and target!=null:
+ if exploring and target!=null and not watching:
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
   if station=="fold_in":caption="Enter gravity vault"
   elif station.begins_with("axis/"):caption=fold_space.caption(station.get_slice("/",1).to_int())
@@ -1445,6 +1448,7 @@ func _physics_process(delta:float) -> void:
  if outside and flight.mode==flight.Mode.BERTH:
   var ark:=island_trail() as Ark
   if ark:ark.habitat_tick(delta,walker.global_position)
+  wildlife.tick(self,delta,ark)
  if rover.driving:rover.step(delta)
  passengers.tick(delta,flight.mode==flight.Mode.FLYING)
  hare.tick(delta);kit.tick(delta);echoes.step(delta);echo_hud.refresh()
@@ -1526,6 +1530,7 @@ func _physics_process(delta:float) -> void:
   walker.stationary=false;riding=false;ride_platform=null
 
 func _outside(value:bool) -> void:
+ wildlife.leave()
  if fold_space:fold_space.close(self,false)
  walker.stop_maneuvers()
  foot.reset();foot.clear_marker()
