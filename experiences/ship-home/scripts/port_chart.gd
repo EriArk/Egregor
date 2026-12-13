@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const City=preload("res://scripts/city_formation.gd")
 const Bloom=preload("res://scripts/crown_bloom.gd")
 const Style=preload("res://scripts/terminal_style.gd")
 var trail
@@ -130,12 +131,21 @@ func draw_trail() -> void:
   for p in water:rim.append(project.call(p))
   draw_colored_polygon(rim,Color("24526a"))
   rim.append(rim[0]);draw_polyline(rim,Color("498699"),1.5,true)
+ var city:=trail is City
+ if city:
+  for gap in trail.gap_lines:
+   var a:Vector2=project.call(gap[0]);var b:Vector2=project.call(gap[1])
+   draw_dashed_line(a,b,Color("d07c69"),2.,4.)
+  for id in trail.lots.values():
+   var center:Vector2=project.call(trail.nodes[id].p)
+   var extent:=Vector2(8.,8.)*zoom
+   draw_rect(Rect2(center-extent,extent*2.),Style.SELECTED)
  var path:PackedVector2Array
  for span in trail.spans:
   path=PackedVector2Array()
   for p in span.points:path.append(project.call(p))
   draw_polyline(path,Style.LINE,8.,true)
-  draw_polyline(path,Style.MUTED,2.,true)
+  draw_polyline(path,Color("6dc5d2") if span.kind in ["stair","flyover"] else Style.MUTED,2.,true)
  path=PackedVector2Array()
  for p in trail.route(trail_here,trail_stop):path.append(project.call(p))
  if path.size()>1:draw_polyline(path,Style.GOLD,4.,true)
@@ -157,6 +167,18 @@ func draw_trail() -> void:
     draw_line(pt+Vector2(x,6),pt+Vector2(x,absf(x)-8.),Style.INK,3.,true)
   elif node.kind=="cross":
    for y in [-4.,4.]:draw_line(pt+Vector2(-8,y),pt+Vector2(8,y),Style.INK,2.,true)
+  elif node.kind=="archive":
+   for dx:float in [-5.,0.,5.]:draw_line(pt+Vector2(dx,-6.),pt+Vector2(dx,6.),Style.INK,3.,true)
+  elif node.kind=="echo":
+   draw_circle(pt,3.,Style.INK)
+   draw_arc(pt,8.,-2.,2.,24,Style.INK,2.,true)
+  elif node.kind=="gallery":
+   draw_arc(pt,6.,PI,TAU,16,Style.INK,2.,true)
+   draw_line(pt+Vector2(-8,4),pt+Vector2(8,4),Style.INK,2.,true)
+   draw_circle(pt+Vector2(0,7),1.6,Style.INK)
+  elif node.kind in ["court","skywalk"]:
+   draw_line(pt+Vector2(-8,-4),pt+Vector2(8,-4),Style.INK,2.,true)
+   draw_arc(pt+Vector2(0,6),7.,PI,TAU,16,Style.INK,2.,true)
   elif node.kind=="pad":
    draw_arc(pt,7.,0,TAU,24,Style.INK,2.,true)
   else:
@@ -165,8 +187,10 @@ func draw_trail() -> void:
    if node.kind!="fork":draw_circle(pt-Vector2(0,5),5.,Style.INK)
   var below:bool=node.kind in ["pad","cave","heart","garden"]
   if trail.cut.has_area():below=node.kind in ["pad","west","east","cross"]
+  if city:below=node.kind in ["archive","pad","skywalk"]
   var label_at:=pt+Vector2(-72,33 if below else -21)
-  if trail.cut.has_area():
+  if city and node.kind in ["court","skywalk"]:label_at=pt+Vector2(-138.,6.)
+  if city or trail.cut.has_area():
    var label_width:=ThemeDB.fallback_font.get_string_size(node.name,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
    draw_rect(Rect2(label_at+Vector2(68.-label_width*.5,-16),Vector2(label_width+8.,21.)),Style.SURFACE)
   draw_string_outline(ThemeDB.fallback_font,label_at,node.name,HORIZONTAL_ALIGNMENT_CENTER,144,16,4,Style.SURFACE)

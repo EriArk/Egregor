@@ -40,6 +40,7 @@ var island_depots:Dictionary[int,Vector3]={}
 var fishing_spots:Dictionary[int,Vector3]={}
 var chart_islands:Dictionary[int,Array]={}
 const Roots=preload("res://scripts/root_formation.gd")
+const City=preload("res://scripts/city_formation.gd")
 const Hollow=preload("res://scripts/hollow_formation.gd")
 const Trail=preload("res://scripts/island_trail.gd")
 var trails:Dictionary[int,Trail]={}
@@ -302,6 +303,15 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  if hollow:
   trails[Regions.CONTACTS[contact].site]=hollow
   preload("res://scripts/hollow_cavern.gd").new().build(crown.get_parent(),hollow,WALK_LAYER)
+ elif walkable and City.enabled(key,form,frontier):
+  var city:=City.new()
+  city.build(key,coast,terrain)
+  if city.valid():
+   trails[Regions.CONTACTS[contact].site]=city
+   var register:=func(p:Vector3,extent:Vector3):solid(sector_center+p,extent)
+   var model:=preload("res://scripts/city_shard.gd").new().build(crown.get_parent(),city,climate,register,WALK_LAYER)
+   chart_islands[contact].append(model)
+  else:push_error("No connected street layout for "+key)
  elif walkable and Roots.enabled(key,form,frontier):
   var chain:=Roots.new()
   chain.build(key,coast,terrain)

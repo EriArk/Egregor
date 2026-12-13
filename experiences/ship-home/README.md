@@ -403,6 +403,21 @@ The initial preview was host-only; later handheld acceptance is recorded separat
 
 The second shelf beside the sleeping alcove displays game trophies. Use the interaction to cycle through earned awards and then clear the shelf. The ship restores your pinned trophy after your profile connects and verifies ownership. [SDK trophy contract](../../sdk/TROPHIES.md)
 
+### City fragments
+
+Visit Glass Atoll in Prism Shoal, Ember Isle in Cinder Drift or Copper Steps
+in Stillwater Fold. On the ground, open the island map with Select or M,
+choose **Skywalk → Guide me there** and follow the viaduct to the broken
+avenue. Walk around the gap, enter a hall, take the ramp upstairs and cross
+the suspended gallery. The archive tablets, chime and three imprints can be
+recorded with the scanner. Choose **Landing pad** for the return walk.
+
+`scripts/city_formation.gd` connects compatible street sockets and interior
+landings before `scripts/city_shard.gd` builds the mesh and collisions. Broken
+spans remain visible as stubs and dashed lines on the chart. Set
+`SHIP_CITY_RECIPES=1` for the additional set of 96 generated street plans
+when running `tests/city_shard.gd`. See the [route gallery](../../docs/evidence/2026-12-13-city-shards/README.md).
+
 ### Hollow islands
 
 Land on Meridian Rift (Prism Shoal), Kiln Caldera (Cinder Drift) or Split Choir

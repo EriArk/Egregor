@@ -6,6 +6,11 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "echo-script":["Field signs","Archive tablets","Rows of missing strokes recur on opposite walls. These tablets once indexed a street by the sound of each crossing."],
+ "echo-chime":["Technology","Suspended chime","Five chimes hang on the upper landing. There is no striker. Each pipe resonates when the broken dial turns through the field."],
+ "echo-tide":["Field signs","Glass tide","A moving trace of a harbour at low tide. In the reflection, a second street climbs past the edge of the suspended city."],
+ "echo-noon":["Field signs","Lost noon","The last imprint in the kiln district records two shadows moving in opposite directions beneath the meridian."],
+ "echo-bells":["Field signs","Copper chorus","Each copper fleck carries the last note of a vanished crossing. The pattern preserves the connections between the older streets."],
  "spring-eye":["Places","Spring eye","Under the floating sea a second water table collects in the rock. The bright ring marks the warm upwelling at the edge."],
  "lantern-cap":["Flora","Lantern cap","The glowing gills of this colony feed on mineral seepage. Pale young caps hug the rock near the damp shore."],
  "choir-stone":["Minerals","Choir stone","A fan of hollow mineral tubes at the far end of the chamber. Its tone rises as water fills the lower pipes."],
