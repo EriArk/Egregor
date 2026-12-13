@@ -155,8 +155,8 @@ func exercise() -> void:
 func scan_samples(targets:Dictionary) -> void:
  for identity:String in targets:
   var mark:Node3D
-  for child in formation.frame.get_children():
-   if child is Marker3D and child.key==identity:mark=child
+  for child in formation.frame.find_children("*","Marker3D",true,false):
+   if child.get("key")==identity:mark=child
   check(mark!=null,"Scanner anchor "+identity)
   if not mark:continue
   place(targets[identity]);await frames(6);h.kit.select_slot(1);await frames(6)

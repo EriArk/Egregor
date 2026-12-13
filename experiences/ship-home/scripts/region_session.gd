@@ -96,7 +96,9 @@ func _pose() -> Array:
   var p:Vector3=flight.to_local(ship.walker.global_position)-flight.BERTHS[berth]
   var yaw:float=ship.walker.visual.rotation.y if is_instance_valid(ship.walker.visual) else ship.walker.yaw
   var pose:=[2,berth,p.x,p.y,p.z,yaw,int(ship.walker.velocity.length_squared()>.04)]
-  if berth==Bloom.SITE:
+  if ship.fold_space:
+   pose.append([ship.fold_space.rolling.rotation.z])
+  elif berth==Bloom.SITE:
    var reading:bool=ship.computer.visible and ship.computer.portable
    pose.append([2] if reading else garden.input(ship.kit.available() and ship.walker.vitals.health>0))
   return pose
@@ -115,9 +117,13 @@ func _valid(value:Variant) -> bool:
    return absf(Quaternion(value[4],value[5],value[6],value[7]).length_squared()-1)<.02 and Vector3(value[8],value[9],value[10]).length()<500
   2,2.0:
    if value.size() not in [7,8] or not Session.numbers(value.slice(0,7),7,8192):return false
-   if value.size()==8 and (value[1]!=Bloom.SITE or not Bloom.valid_input(value[7])):return false
    var berth:=int(value[1])
-   return berth==value[1] and berth>=0 and berth<Regions.BERTH_CONTACT.size() and Regions.CONTACTS[Regions.BERTH_CONTACT[berth]].sector==sector and absf(value[3])<300
+   if berth!=value[1] or berth<0 or berth>=Regions.BERTH_CONTACT.size() or absf(value[3])>=300:return false
+   var contact:Dictionary=Regions.CONTACTS[Regions.BERTH_CONTACT[berth]]
+   if contact.sector!=sector:return false
+   if value.size()==7:return true
+   if berth==Bloom.SITE:return Bloom.valid_input(value[7])
+   return contact.kind=="relic" and Session.numbers(value[7],1,TAU)
  return false
 
 func _snapshot() -> Dictionary:
@@ -136,6 +142,13 @@ func _restore(frame:Dictionary) -> bool:
 
 func _visitor(peer:String,sample:Array,dt:float) -> void:
  var p:Vector3=flight.BERTHS[int(sample[1])]+Vector3(sample[2],sample[3],sample[4])
+ var inside:bool=sample.size()==8 and sample[1]!=Bloom.SITE
+ if inside!=(ship.fold_space!=null):
+  _remove(peer);return
+ var pose:=Transform3D.IDENTITY
+ if inside:
+  pose=ship.fold_space.visitor_transform(flight,sample[7][0])
+  p=pose*p
  if p.distance_squared_to(flight.to_local(ship.walker.global_position))>90*90:
   _remove(peer)
   return
@@ -150,7 +163,8 @@ func _visitor(peer:String,sample:Array,dt:float) -> void:
   visitors[peer]={"node":actor,"anim":actor.find_child("AnimationPlayer",true,false)}
  var node:Node3D=visitors[peer].node
  node.position=p if node.position.distance_to(p)>4 else node.position.lerp(p,minf(1,dt*12))
- node.rotation.y=lerp_angle(node.rotation.y,sample[5],minf(1,dt*12))
+ var facing:Basis=pose.basis*Basis(Vector3.UP,sample[5])
+ node.basis=node.basis.slerp(facing,minf(1.,dt*12.)).orthonormalized()
  var player:AnimationPlayer=visitors[peer].anim
  var clip:="Walk" if sample[6]==1 else "Idle"
  if player.current_animation!=clip and player.has_animation(clip):player.play(clip,.15)

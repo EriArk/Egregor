@@ -9,6 +9,8 @@ var cabin:=Node3D.new()
 var exterior:=ExteriorScene.instantiate() as Exterior
 var viewing_exterior:=false
 var lift_shutter:=ColorRect.new()
+const Fold=preload("res://scripts/fold_space.gd")
+var fold_space:Fold
 const Machine=preload("res://scripts/relic_machine.gd")
 const Walker=preload("res://scripts/walker.gd")
 const Store=preload("res://scripts/layout_store.gd")
@@ -659,6 +661,7 @@ func lantern_port() -> bool:
 
 func island_trail():
  if not outside or flight.mode!=flight.Mode.BERTH:return null
+ if fold_space:return fold_space
  return flight.trails.get(visit_berth())
 
 func _open_walk_menu() -> void:
@@ -967,7 +970,7 @@ func _process(delta:float) -> void:
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
  station_key.visible=_on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
  if station_key.visible:
-  station_key.text="Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Deck map" if island_trail() is Machine else "Island map" if echoes.on_crown() or island_trail() else ("Field atlas" if outside else "Stations")
+  station_key.text="Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Axis map" if fold_space else "Deck map" if island_trail() is Machine else "Island map" if echoes.on_crown() or island_trail() else ("Field atlas" if outside else "Stations")
   if _on_deck() and flight.autopilot.active():
    station_key.text+="    ·    Auto   "+flight.autopilot.title(flight.avionics)+"   /   "+flight.autopilot.phase
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)
@@ -1018,7 +1021,9 @@ func _process(delta:float) -> void:
   return
  var station = _station()
  var target=STATION_TARGETS.get(station)
- if station.begins_with("machine/"):
+ if station=="fold_in":target=island_trail().frame.to_global(Fold.APERTURE+Vector3(1.12,1.1,0))
+ elif station.begins_with("axis/"):target=fold_space.frame.to_global(fold_space.nodes[station.get_slice("/",1).to_int()].p+Vector3.UP*1.32)
+ elif station.begins_with("machine/"):
   var machine:=island_trail() as Machine
   target=machine.frame.to_global(machine.nodes[machine.point(station)].p+Vector3.UP*1.35)
  elif station=="rift":target=echoes.gate.global_position
@@ -1061,7 +1066,9 @@ func _process(delta:float) -> void:
  var exploring:bool=not (paused or editing or fitting.active or riding or walker.seated)
  if exploring and target!=null:
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
-  if station.begins_with("machine/"):
+  if station=="fold_in":caption="Enter gravity vault"
+  elif station.begins_with("axis/"):caption=fold_space.caption(station.get_slice("/",1).to_int())
+  elif station.begins_with("machine/"):
    var machine:=island_trail() as Machine
    caption=machine.caption(machine.point(station))
   if station=="island_depot" and visit_berth()!=flight.berth:caption="Call your ship for freight"
@@ -1316,6 +1323,9 @@ func receive_arrivals() -> String:
  return store.error
 
 func _station() -> String:
+ if fold_space:
+  var point:=fold_space.at(walker.global_position)
+  return "axis/"+str(point) if point>=0 else ""
  var machine:=island_trail() as Machine
  if machine and riding:return ""
  if outside and echoes.close_to_gate():return "rift"
@@ -1331,7 +1341,9 @@ func _station() -> String:
  if rover.visible and rover.global_position.distance_to(walker.global_position)<2.4:return "field_buggy"
  if nearby_pier()>=0:return "ferry_pier"
  if visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09 and absf(walker.position.y-studio.exit_lift.position.y)<0.3:return "dock_lift"
- if machine:return machine.nearby(walker.global_position)
+ if machine:
+  if machine.frame.to_local(walker.global_position).distance_to(Fold.APERTURE)<2.17:return "fold_in"
+  return machine.nearby(walker.global_position)
  if outside:
   if flight.mode==flight.Mode.BERTH and flight.station_rooms.has(visit_berth()):
    var room=flight.station_rooms[visit_berth()]
@@ -1423,6 +1435,9 @@ func _fly_manual(delta:float) -> Vector2:
 
 func _physics_process(delta:float) -> void:
  if paused:return
+ if fold_space:
+  if not outside or flight.mode!=flight.Mode.BERTH:fold_space.close(self,false)
+  else:fold_space.tick(self,delta)
  for machine in flight.machines:machine.advance(delta)
  if rover.driving:rover.step(delta)
  passengers.tick(delta,flight.mode==flight.Mode.FLYING)
@@ -1505,6 +1520,7 @@ func _physics_process(delta:float) -> void:
   walker.stationary=false;riding=false;ride_platform=null
 
 func _outside(value:bool) -> void:
+ if fold_space:fold_space.close(self,false)
  walker.stop_maneuvers()
  foot.reset();foot.clear_marker()
  if not value and foot.ability>1:foot.ability=0
@@ -1543,6 +1559,7 @@ func _outside(value:bool) -> void:
  walker.reset_physics_interpolation()
 
 func _rescue_character() -> void:
+ if fold_space:fold_space.close(self,false)
  walker.stop_maneuvers()
  if outside and visit_berth()!=flight.berth:
   if visit_berth()<0:ferry.carry_aboard()
@@ -1563,6 +1580,12 @@ func _interact() -> void:
   return
  prompts.clear_world()
  var station:=_station()
+ if station=="fold_in":
+  var source:=island_trail() as Machine
+  fold_space=Fold.new()
+  fold_space.open(self,source);return
+ if station.begins_with("axis/"):
+  fold_space.use(self,station.get_slice("/",1).to_int());return
  if station.begins_with("machine/"):
   var machine:=island_trail() as Machine
   kit.stow();machine.activate(self,machine.point(station));return

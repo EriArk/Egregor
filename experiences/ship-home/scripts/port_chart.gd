@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Fold=preload("res://scripts/fold_space.gd")
 const Machine=preload("res://scripts/relic_machine.gd")
 const City=preload("res://scripts/city_formation.gd")
 const Bloom=preload("res://scripts/crown_bloom.gd")
@@ -24,6 +25,7 @@ func deck(rect:Rect2) -> void:
  draw_rect(shape,Style.SELECTED);draw_rect(shape,Style.MUTED,false,1.4)
 
 func _draw() -> void:
+ if trail is Fold:draw_vault();return
  if trail is Machine:draw_machine();return
  if trail:draw_trail();return
  if not crown.is_empty():draw_crown();return
@@ -245,3 +247,35 @@ func draw_machine() -> void:
   var label:String=n.name if n.glyph<0 else ("Halo" if n.glyph else "Diamond") if i>2 else "Ignition"
   draw_string(font,pt+Vector2(-39.,26.),label,HORIZONTAL_ALIGNMENT_CENTER,78,13,Style.GOLD if trail_stop==i else Style.INK)
  draw_circle(pilot,6.,Style.PAPER);draw_circle(pilot,3.7,Color("087980"))
+
+func draw_vault() -> void:
+ var font:=ThemeDB.fallback_font
+ var width:float=(size.x-64.)/trail.legs.size()
+ var center:=Vector2(32.,size.y*.49)
+ var active:=Color("65f7d0")
+ for i in trail.legs.size():
+  var leg:Dictionary=trail.legs[i]
+  var a:Vector2=center+Vector2.RIGHT*i*width
+  var p:=a+Vector2.RIGHT*width*.5
+  var ink:Color=active if leg.face==trail.face else Style.MUTED
+  draw_line(a,a+Vector2.RIGHT*width,ink,2.,true)
+  draw_circle(p,21.,Style.SURFACE)
+  draw_arc(p,19.,0.,TAU,32,ink,1.6,true)
+  var down:=Vector2.DOWN.rotated(leg.face*Fold.QUARTER)
+  var side:=down.orthogonal()
+  draw_line(p-down*10.,p+down*8.,ink,2.,true)
+  draw_polyline(PackedVector2Array([p+side*6.,p+down*8.,p-side*6.]),ink,2.,true)
+  draw_line(p+down*12.-side*7.,p+down*12.+side*7.,ink,2.,true)
+  draw_string(font,p+Vector2(-width*.5,-32.),Fold.TYPES[leg.kit],HORIZONTAL_ALIGNMENT_CENTER,width,15,Style.INK)
+  draw_string(font,p+Vector2(-width*.5,41.),str(int(leg.length))+" m",HORIZONTAL_ALIGNMENT_CENTER,width,14,ink)
+  var t:float=(trail.nodes[i].p.z-trail_here.z)/leg.length
+  if t>=0 and t<=1:
+   var mark:=a+Vector2(width*t,-63.)
+   draw_circle(mark,6.,Style.INK);draw_line(mark,mark+Vector2.DOWN*12.,Style.INK,2.)
+ for i in trail.nodes.size():
+  var p:Vector2=center+Vector2.RIGHT*width*i
+  var tone:Color=Style.GOLD if trail_stop==i else Style.INK
+  draw_circle(p,11.,Style.SELECTED)
+  draw_arc(p,11.,0.,TAU,24,tone,1.6,true)
+  draw_string(font,p+Vector2(-11.,5.),str(i+1),HORIZONTAL_ALIGNMENT_CENTER,22.,14,tone)
+  if trail_stop==i:draw_string(font,p+Vector2(-56.,74.),trail.nodes[i].name,HORIZONTAL_ALIGNMENT_CENTER,112.,15,tone)

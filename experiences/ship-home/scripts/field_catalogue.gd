@@ -10,6 +10,8 @@ const ENTRIES={
  "echo-chime":["Technology","Suspended chime","Five chimes hang on the upper landing. There is no striker. Each pipe resonates when the broken dial turns through the field."],
  "echo-tide":["Field signs","Glass tide","A moving trace of a harbour at low tide. In the reflection, a second street climbs past the edge of the suspended city."],
  "echo-noon":["Field signs","Lost noon","The last imprint in the kiln district records two shadows moving in opposite directions beneath the meridian."],
+ "fold-meridian-engine":["Field signs","Meridian axis","A ring the width of a doorway holds a sequence of bridges. The lattice fixes a different down direction for each crossing."],
+ "fold-inverted-archive":["Field signs","Inverted memory","The archive stores directions as well as records. A floor is a wall in the next chamber, and the ceiling carries a lighter field."],
  "meridian-engine":["Field signs","Meridian Engine","An escapement without a clock. Each suspended orbit takes its impulse from the deck beneath it. The last closes the distance back to the dock."],
  "inverted-archive":["Field signs","Inverted Archive","The vault hangs from the void. Its tablets remember pairs of signs in the order they first received light. Reconnect them to fold the last hall into the first."],
  "echo-bells":["Field signs","Copper chorus","Each copper fleck carries the last note of a vanished crossing. The pattern preserves the connections between the older streets."],

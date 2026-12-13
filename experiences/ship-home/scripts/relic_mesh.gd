@@ -245,6 +245,12 @@ func glyph(p:Vector3,side:Vector3,id:int,c:Color) -> void:
  vein(p-U*.14,p+U*.14,.08,c)
 
 func hardware() -> void:
+ var door:=preload("res://scripts/fold_space.gd").APERTURE+Vector3(1.42,2.06,0)
+ for j in 4:
+  arc(door+X*j*.17,Z,U,2.18-.18*j,.7*j,5.32+.7*j,.11,glow if j%2 else gold,1.35)
+ for j in 3:
+  var at:=door-X*(1.03+j*.54)-U*1.98
+  for side in [-1.,1.]:vein(at-Z*.43*side,at+X*.35,.08,accent)
  for span in m.spans:
   var a:Vector3=span.points[0];var b:Vector3=span.points[-1]
   if span.kind=="bridge":
