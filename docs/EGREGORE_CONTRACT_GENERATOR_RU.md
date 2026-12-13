@@ -247,6 +247,8 @@ Sounding House заказывает покрытие района Raincatch Basi
 
 ## 13. Референсы и источники
 
+[Аудит исходников и связей с Ship Home](EGREGORE_DONOR_AUDIT_RU.md) показывает, какие заказы генерируются в симуляции, какие доступны капитану и где проверяется их исполнение.
+
 - [The Space Project sim_core](https://github.com/Kalcode/spaceprojectsim/tree/main/crates/sim_core/src) — primary donor, MIT; источники и рекомендации в [World Director](EGREGORE_WORLD_ECONOMY_RU.md).
 - [Pioneer Taxi](https://github.com/pioneerspacesim/pioneer/blob/bc437a1baede993e97f50ef15b62a5ae87958f0a/data/modules/Taxi/Taxi.lua) — достижимый маршрут, публикация и отдельный срок выполнения.
 - [Pioneer Scout](https://github.com/pioneerspacesim/pioneer/tree/bc437a1baede993e97f50ef15b62a5ae87958f0a/data/modules/Scout) — обследование местности.
