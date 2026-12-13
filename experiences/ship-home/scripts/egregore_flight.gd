@@ -267,7 +267,9 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  island_depths.append(depth)
  cloud_densities.append(-1.0)
  cloud_banks.append(coast.cloud_boundary(parent,center,shell_radius(radius),seed_angle))
- if walkable:walk_surface(crown)
+ if walkable:
+  walk_surface(crown)
+  crown.get_child(crown.get_child_count()-1).add_to_group(&"island_ground")
  if walkable and contact==1:
   var pad:=BERTHS[1]+coast.MEADOW_PAD+Vector3.UP*GROUND_Y-parent.position
   for j in 16:

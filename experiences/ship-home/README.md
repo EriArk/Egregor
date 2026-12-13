@@ -61,7 +61,7 @@ At the ship's **Refinery**, switch to **Plants** with the shoulder buttons. Harv
 
 ### Field specimens aboard
 
-On foot outside the ship, use D-pad left/right (Q/E) to switch between empty hands, the field scanner, the fishing rod and the pulse sidearm. The north face button swaps between the sidearm and the last device. Hold the left trigger (right mouse button) for shoulder aim. Use the right trigger (G or left mouse button) for the selected item. On foot the south button jumps, east crouches or slides, west interacts and the right shoulder powers the jetpack. Click the left stick to sprint. Keep a nearby animal, flowering plant or ore deposit in the scanner reticle until the ring fills. Its entry stays in the current profile’s Field atlas. The rod opens casting at a pier. A pulse can spook nearby wildlife.
+On foot outside the ship, hold D-pad down, point the left stick and release to select an item. Q/E cycle the same items. Tap the north face button or Z to cycle Pulse, Prism and the last device. Hold north to empty your hands. Hold the left trigger (right mouse button) for shoulder aim. Use the right trigger (G or left mouse button) for the selected item. Keep a nearby animal, flowering plant or ore deposit in the scanner reticle until the ring fills. Its entry stays in the current profile’s Field atlas. The rod opens casting at a pier. A pulse can spook nearby wildlife.
 
 Approach the shelf beside the sleeping alcove and use the interaction shown on the controller. Each press displays the next kind of flower or ore held locally or in inventory. The last choice clears the shelf. The shelf follows the selected harvest into inventory. Selling or processing that exact sample clears its display when inventory refreshes. Another sample of the same kind stays in cargo for later selection.
 
@@ -399,6 +399,20 @@ The initial preview was host-only; later handheld acceptance is recorded separat
 
 The second shelf beside the sleeping alcove displays game trophies. Use the interaction to cycle through earned awards and then clear the shelf. The ship restores your pinned trophy after your profile connects and verifies ownership. [SDK trophy contract](../../sdk/TROPHIES.md)
 
+### Echo rifts
+
+On an island, look for the violet diamond near the landing area. Approach the
+floating seal and use **Open echo rift**. Two Wisps arrive first. A Warden
+and two Wisps follow. A red circle counts down to an impact. Move out of it,
+jump clear or roll through the pulse. Leave the area to stop the encounter.
+Clearing the second wave restores your suit and lets the seal reform after 14 s.
+
+Prism marks an echo for four seconds. Arc jumps to nearby echoes. Arc, a heavy
+strike, a charged Pulse or a landing slam consumes a mark for double damage.
+Frost interrupts warnings and freezes nearby enemies for 3.2 s. A defeated echo
+restores four mana. These are local encounters. They give no account rewards.
+The suit's saved resource pools still belong to the current pilot.
+
 ### On-foot suit
 
 The suit uses the SDK character motor, vitals and avatar clips in the cabin, on islands and at stations. The on-foot display shows HP, shield, energy, mana and armor. Start → Controls → Walking shows the bindings for the active controller family.
@@ -406,11 +420,18 @@ The suit uses the SDK character motor, vitals and avatar clips in the cabin, on 
 | Action | Gamepad | Keyboard |
 | --- | --- | --- |
 | Move / sprint | Left stick / L3 | WASD / Shift |
-| Jump | Right shoulder | Space |
-| Crouch / slide from a run | Hold left shoulder / press while moving | Ctrl |
-| Bullet jump | Hold left shoulder and press right shoulder | Ctrl + Space |
-| Jetpack | Hold west face button | J |
-| Restore shield with mana | D-pad up | V |
+| Jump / second jump outdoors | South face button | Space |
+| Roll / crouch or slide | Tap / hold left shoulder | Ctrl to crouch or slide |
+| Bullet jump | Left shoulder + south | Ctrl + Space |
+| Glide while descending | Aim with Pulse, Prism or the scanner | Right mouse button |
+| Jetpack | Right shoulder + hold west | J |
+| Restore shield with mana | Right shoulder + south | V |
+| Strike / three-hit series / airborne slam | East | B |
+| Heavy strike / charged Pulse | R3 | H |
+| Switch / aim / use | North / left trigger / right trigger | Z / RMB / LMB |
+| Interact / recharge Pulse | West | F / R |
+| Arc / Frost | Right shoulder + north / east | 3 / 4 |
+| Select power / use selected | D-pad left or right / right shoulder | Direct keys above |
 
 A bullet jump costs 18 energy, jet thrust uses 16 per second and a shield pulse costs 10 mana for up to 25 shield. Hard landings and falling off an island damage shields first, then armored HP. Energy, shields and mana recharge on foot. The bunk restores HP and mana. Defeat returns the character to safety. Suit pools are stored with the local pilot's ship save.
 
@@ -418,7 +439,7 @@ A bullet jump costs 18 energy, jet thrust uses 16 per second and a shield pulse 
 
 Use Select to go straight to the kitchen. Browse eight recipes with the D-pad, choose one and follow its stick and button prompts. The daily provision pack supplies the selected recipe once per account per UTC day. Offline practice uses the same techniques. Serving a meal with ingredients puts a portion in the shared inventory.
 
-While exploring on foot, press D-pad Down (keyboard I) to open field rations. The inventory shows the portion count, its effect and the suit’s current levels. Eating consumes one portion and restores the listed pools up to their caps. A full suit keeps the portion. Reopening after a lost reply resumes the original operation for the same pilot.
+While exploring on foot, hold D-pad Down, select Rations and release (keyboard I). The inventory shows the portion count, its effect and the suit’s current levels. Eating consumes one portion and restores the listed pools up to their caps. A full suit keeps the portion. Reopening after a lost reply resumes the original operation for the same pilot.
 
 ## Regional traffic and captain’s log
 

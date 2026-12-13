@@ -5,7 +5,7 @@ const Cue=preload("res://addons/avatar/interaction_cue.gd")
 ## Context for the character only. Stations, editors and the cockpit own their own pad.
 var ship
 var wheel:=false
-const ICONS={"Hands":"user","Scanner":"scan","Rod":"fish","Pulse":"charge","Decorate":"modules","Rations":"tea"}
+const ICONS={"Hands":"user","Scanner":"scan","Rod":"fish","Pulse":"charge","Prism":"modules","Decorate":"modules","Rations":"tea"}
 var choices:Array[String]=[]
 var selection:=-1
 var ability:=0
@@ -14,8 +14,9 @@ var ability_used:=false
 var swap_time:=-1.0
 var mark_time:=-1.0
 var marker:Label3D
-var last_hit:=-1000
-const POWERS:=["Shield pulse","Jetpack"]
+var power_time:=0.
+const POWERS:=["Shield pulse","Jetpack","Arc","Frost"]
+const BUTTONS:=[JOY_BUTTON_A,JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B]
 
 func _ready() -> void:
  set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -50,22 +51,19 @@ func mark() -> void:
  marker.global_position=hit.get("position",end)+Vector3.UP*.16
 
 func power(index:int) -> void:
+ if index>=2 and not ship.kit.available():return
  ability=index
+ ship.walker.pad_jet=index==1
  if index==0:ship.walker.recharge_shield()
- else:ship.walker.pad_jet=true
+ if index>=2:ship.echoes.magic(index)
  queue_redraw()
 
 func strike(heavy:bool) -> void:
- var now:=Time.get_ticks_msec()
- if now<last_hit:return
- last_hit=now+(600 if heavy else 330)
- var w:ShipWalker=ship.walker
- if w.motion:w.motion.action("Punch_Cross" if heavy else "Punch_Jab")
- if ship.outside and ship.hare.is_visible_in_tree() and ship.hare.animal.visible:
-  var delta:Vector3=ship.hare.animal.global_position-w.global_position
-  if delta.length()<2 and delta.dot(-w.camera.global_basis.z)>0:ship.hare.spook()
+ if heavy and ship.kit.available() and ship.kit.slot==3:ship.kit.fire_pulse(true)
+ else:ship.echoes.melee(heavy)
 
 func open_gear() -> void:
+ swap_time=-1;mark_time=-1;ship.walker.pad_crouch_time=-1
  choices.assign(ship.kit.NAMES if ship.outside else ["Decorate"])
  choices.append("Rations");wheel=true;selection=-1;ship.walker.gear_open=true;ship.walker.pad_overlay=true
  show();queue_redraw()
@@ -79,6 +77,12 @@ func finish_gear() -> void:
 
 func route(e:InputEvent) -> bool:
  if not available():return false
+ if e is InputEventKey and e.pressed and not e.echo and not wheel and not ability_held:
+  var code:int=e.physical_keycode if e.physical_keycode else e.keycode
+  if code in [KEY_B,KEY_H]:strike(code==KEY_H);return true
+  if ship.kit.available():
+   if code in [KEY_3,KEY_4]:power(2 if code==KEY_3 else 3);return true
+   if code==KEY_R and ship.kit.slot==3:ship.kit.reload_pulse();return true
  if not e is InputEventJoypadButton:return false
  var key:int=e.button_index
  var w:ShipWalker=ship.walker
@@ -87,16 +91,17 @@ func route(e:InputEvent) -> bool:
   return key!=JOY_BUTTON_START
  if key==JOY_BUTTON_RIGHT_SHOULDER:
   if e.pressed:
-   ability_held=true;ability_used=false;w.pad_overlay=true;show();queue_redraw()
+   swap_time=-1;mark_time=-1;w.pad_crouch_time=-1;w.pad_roll=false
+   ability_held=true;power_time=0;ability_used=false;w.pad_overlay=true;show();queue_redraw()
   elif ability_held:
    if not ability_used:
-    if ability==0:power(0)
+    if ability!=1:power(ability)
    ability_held=false;w.pad_overlay=false;w.pad_jet=false;hide()
   return true
  if ability_held:
-  if key in [JOY_BUTTON_A,JOY_BUTTON_X]:
+  if key in BUTTONS:
    ability_used=true
-   if e.pressed:power(0 if key==JOY_BUTTON_A else 1)
+   if e.pressed:power(BUTTONS.find(key))
    elif key==JOY_BUTTON_X:w.pad_jet=false
   return key!=JOY_BUTTON_START
  match key:
@@ -110,18 +115,17 @@ func route(e:InputEvent) -> bool:
   Cue.JUMP_BUTTON:pass # Jump is sampled by the physics step.
   JOY_BUTTON_B,JOY_BUTTON_RIGHT_STICK:
    if e.pressed:
-    if key==JOY_BUTTON_RIGHT_STICK and ship.outside and ship.kit.slot==3:ship.kit.fire_pulse(true)
-    else:strike(key==JOY_BUTTON_RIGHT_STICK)
+    strike(key==JOY_BUTTON_RIGHT_STICK)
   Cue.USE_BUTTON:
    if e.pressed:ship.kit.context_action()
   JOY_BUTTON_Y:
    if ship.outside:
     if e.pressed:swap_time=0
     elif swap_time>=0:
-     ship.kit.select_slot(ship.kit.last_device if ship.kit.slot==3 else 3);swap_time=-1
+     ship.kit.swap();swap_time=-1
   JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
    if e.pressed:
-    ability=posmod(ability+(-1 if key==JOY_BUTTON_DPAD_LEFT else 1),POWERS.size());ship.notify(POWERS[ability])
+    ability=posmod(ability+(-1 if key==JOY_BUTTON_DPAD_LEFT else 1),POWERS.size() if ship.outside else 2);ship.notify(POWERS[ability])
   JOY_BUTTON_DPAD_UP:
    if e.pressed:mark_time=0
    elif mark_time>=0:mark();mark_time=-1
@@ -146,7 +150,10 @@ func _physics_process(dt:float) -> void:
   if axis.length()>.4:
    var next:=posmod(roundi((axis.angle()+PI/2)*choices.size()/TAU),choices.size())
    if next!=selection:selection=next;queue_redraw()
- elif ability_held and ability==1 and not ability_used:ship.walker.pad_jet=true
+ elif ability_held:
+  power_time+=dt
+  if ability==1 and not ability_used and power_time>=.22:ship.walker.pad_jet=true
+  queue_redraw()
 
 func _draw() -> void:
  var font:=ThemeDB.fallback_font
@@ -165,9 +172,18 @@ func _draw() -> void:
    draw_string(font,p+Vector2(-50,24),choices[i],HORIZONTAL_ALIGNMENT_CENTER,100,17,Deck.GOLD if i==selection else Deck.INK)
   Deck.Icons.draw(self,"bag",center,25,Deck.MUTED)
  elif ability_held:
-  var keys=ship.prompts
-  draw_rect(Rect2(center.x-194,size.y-95,388,37),Color(Deck.BG,.96))
-  for i in 2:
-   var at:=Vector2(center.x-164+i*188,size.y-76)
-   Deck.Icons.pad_button(self,keys.button_name(JOY_BUTTON_A if i==0 else JOY_BUTTON_X),at,Deck.GOLD,Deck.BG)
-   draw_string(font,at+Vector2(22,6),"Shield pulse" if i==0 else "Hold jetpack",HORIZONTAL_ALIGNMENT_LEFT,150,18,Deck.INK)
+  var total:=4 if ship.kit.available() else 2
+  for i in total:
+   var at:=Vector2(center.x+(i-(total-1)*.5)*171,size.y-97)
+   var active:=ability==i
+   var wait:float=ship.echoes.moves.cooldowns.get(&"arc" if i==2 else &"frost",0.) if i>=2 else 0.
+   var tone:=Deck.GOLD if active else Deck.INK
+   if wait>0:tone=Deck.MUTED
+   var shape:=Deck.frame(Color("0c2039ee"),tone,9,4,2,0)
+   shape.skew=Vector2(-.13,0);shape.border_width_bottom=2
+   draw_style_box(shape,Rect2(at-Vector2(82,28),Vector2(164,56)))
+   Deck.Icons.pad_button(self,ship.prompts.button_name(BUTTONS[i]),at-Vector2(60,0),tone,Deck.BG)
+   var details:=["10 mana","Hold · energy","12 mana","18 mana"]
+   Deck.Icons.draw(self,["shield","boost","charge","modules"][i],at+Vector2(63,8),18,Deck.AQUA)
+   draw_string(font,at+Vector2(-39,0),POWERS[i],HORIZONTAL_ALIGNMENT_LEFT,119,17,tone)
+   draw_string(font,at+Vector2(-39,18),"%.1f s"%wait if wait>0 else details[i],HORIZONTAL_ALIGNMENT_LEFT,119,14,Deck.AQUA)

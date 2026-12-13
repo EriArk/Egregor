@@ -26,6 +26,8 @@ var fabricator=preload("res://scripts/fabricator.gd").new()
 var fitting=preload("res://scripts/fitting_station.gd").new()
 var survey=preload("res://scripts/orchard_survey.gd").new()
 var mine=preload("res://scripts/ore_outcrop.gd").new()
+var echoes=preload("res://scripts/echo_encounter.gd").new()
+var echo_hud=preload("res://scripts/echo_hud.gd").new()
 var kit=preload("res://scripts/field_kit.gd").new()
 var hare=preload("res://scripts/orchard_hare.gd").new()
 var garden=preload("res://scripts/botanical_garden.gd").new()
@@ -281,6 +283,8 @@ func _inputs() -> void:
   var key:=InputEventKey.new();key.physical_keycode=KEY_SPACE if reeling else KEY_R;InputMap.action_add_event(action,key)
 
 func _load_profile(id:String) -> void:
+ if profile!=id:
+  echoes.leave();kit.pulses=kit.CELL_CAPACITY;kit.recharge=0;kit.cooldown=0;foot.ability=0
  if profile!=id and instruments.radio.is_inside_tree():instruments.radio.clear()
  studio.machines.update_in=0
  if rover.driving:
@@ -431,6 +435,7 @@ func _ui() -> void:
  instruments.operate.connect(_pilot_interact)
  suit_hud.walker=walker;layer.add_child(suit_hud)
  layer.add_child(prompts)
+ echoes.setup(self);echo_hud.configure(self,layer)
  foot.ship=self;layer.add_child(foot)
  layer.add_child(station_key);station_key.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT);station_key.offset_left=14;station_key.offset_top=-50;station_key.offset_bottom=-12;station_key.focus_mode=Control.FOCUS_NONE
  station_key.flat=true;station_key.add_theme_font_size_override("font_size",17)
@@ -1003,7 +1008,8 @@ func _process(delta:float) -> void:
   return
  var station = _station()
  var target=STATION_TARGETS.get(station)
- if station=="field_buggy":target=rover.to_global(Vector3.UP)
+ if station=="rift":target=echoes.gate.global_position
+ elif station=="field_buggy":target=rover.to_global(Vector3.UP)
  elif station=="field_desk":target=field_camp.to_global(field_camp.DESK)
  elif station=="field_office":target=flight.lab.to_global(flight.lab.FIELD_OFFICE)
  elif station=="ferry_pier":target=lines[nearby_pier()].gate_world(passage_site())
@@ -1276,7 +1282,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Freight dispatch","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Freight dispatch","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -1293,6 +1299,7 @@ func receive_arrivals() -> String:
  return store.error
 
 func _station() -> String:
+ if outside and echoes.close_to_gate():return "rift"
  var p=Vector2(walker.position.x,walker.position.z)
  if ferry.Line.travelling(flight.avionics.world.passage):
   var local:=ferry.to_local(walker.global_position)
@@ -1397,7 +1404,7 @@ func _physics_process(delta:float) -> void:
  if paused:return
  if rover.driving:rover.step(delta)
  passengers.tick(delta,flight.mode==flight.Mode.FLYING)
- hare.tick(delta);kit.tick(delta)
+ hare.tick(delta);kit.tick(delta);echoes.step(delta);echo_hud.refresh()
  if editing and not picture_picker.visible:_aim(delta)
  if stand_timer>=0 and walker.seated:
   stand_timer+=delta
@@ -1470,6 +1477,7 @@ func _physics_process(delta:float) -> void:
 func _outside(value:bool) -> void:
  walker.stop_maneuvers()
  foot.reset();foot.clear_marker()
+ if not value and foot.ability>1:foot.ability=0
  kit.stow()
  if flight.sector_nodes.size()>0:
   var sector:int=flight.avionics.sector
@@ -1478,7 +1486,9 @@ func _outside(value:bool) -> void:
    flight.sector_nodes[i].visible=i==sector
    flight.sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sector else Node.PROCESS_MODE_DISABLED
  if not value and flight.station_rooms.has(0):flight.station_rooms[0].concourse.track("")
- outside=value;field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
+ outside=value
+ if echoes.pilot:echoes.enter(visit_berth() if value else -1)
+ field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
  for berth in flight.station_rooms:
   if berth!=visit_berth():
    var prior=flight.station_rooms[berth]
@@ -1521,6 +1531,7 @@ func _interact() -> void:
   return
  prompts.clear_world()
  var station:=_station()
+ if station=="rift":echoes.open();return
  if outside and station!="" and not station.begins_with("hare_") and station!="fish":kit.stow()
  match station:
   "ferry_gangway":

@@ -44,6 +44,10 @@ var coyote := 0.0
 var jump_buffer := 0.0
 var landed := false
 var landing_speed := 0.0
+## Optional aerial movement is selected by the game via step(). A floor contact
+## renews the extra jump. Glide softens descent without cancelling fall velocity.
+var air_step_used:=false
+var gliding:=false
 
 ## Map a radial stick once: dead zone then linear travel, never magnitude squared.
 static func stick_direction(value: Vector2, dead_zone := 0.18, outer_dead_zone := 0.20) -> Vector2:
@@ -71,22 +75,29 @@ func can_stand() -> bool:
 	return body.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 
 func reset() -> void:
+	air_step_used=false;gliding=false
 	started_mobility = &""
 	_mobility = &""
 	_remaining = 0.0
 	ground_velocity=Vector3.ZERO;surface_speed=0.0;landed=false;landing_speed=0.0
 	body.velocity=Vector3.ZERO;actual_speed=0.0;gait="idle";coyote=0.0;jump_buffer=0.0
 
-func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch := false, jump_pressed := false, enabled := true, wants_walk := false, mobility: StringName = &"") -> void:
+func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch := false, jump_pressed := false, enabled := true, wants_walk := false, mobility: StringName = &"", aim_glide := false) -> void:
 	started_mobility = &""
 	if not is_instance_valid(body) or delta<=0:return
 	var on_floor := body.is_on_floor()
 	landed=false
+	if on_floor:air_step_used=false
+	gliding=false
 	direction.y=0;direction=direction.limit_length()
 	if not enabled:
 		direction=Vector3.ZERO;jump_pressed=false;wants_sprint=false
 		jump_buffer=0.0
 		_mobility = &""
+	elif mobility==&"air_step" and not on_floor and not air_step_used and (not crouched or can_stand()):
+		air_step_used=true;started_mobility=&"air_step"
+		_mobility=&"";jump_buffer=0;coyote=0;jump_pressed=false
+		body.velocity.y=jump_speed
 	elif mobility == &"bullet_jump" and on_floor and not direction.is_zero_approx() and (not crouched or can_stand()):
 		started_mobility = &"bullet_jump"
 		_mobility = &"bullet_jump"
@@ -124,6 +135,9 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 	if jump_buffer>0 and coyote>0 and not crouched:
 		body.velocity.y=jump_speed;coyote=0;jump_buffer=0
 	elif on_floor:body.velocity.y=-0.1
+	elif enabled and aim_glide and body.velocity.y<=0:
+		gliding=true
+		body.velocity.y=move_toward(body.velocity.y,-1.45,delta*gravity*(1.8 if body.velocity.y < -1.45 else .25))
 	else:body.velocity.y-=gravity*delta
 	_move_and_measure(on_floor)
 	var pace:=surface_speed if gait_on_surface else actual_speed

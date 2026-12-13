@@ -28,7 +28,37 @@ func _physics_process(delta: float) -> bool:
 func frames(count: int) -> void:
 	for i in count: await physics_frame
 
+func combat_contract() -> void:
+	var combat=preload("../character_combat.gd")
+	var pools:=Vitals.new()
+	pools.configure(150,0,0,10,12)
+	var user=combat.new(pools)
+	var target=combat.new(Vitals.new())
+	check(user.begin(&"unknown").is_empty(),"Reject unknown move")
+	check(target.receive(user.begin(&"prism"))==14 and pools.energy==5,"Prism consumes energy")
+	check(user.begin(&"arc").is_empty() and pools.mana==12,"Recovery does not charge")
+	user.step(.32)
+	check(target.receive(user.begin(&"arc"))==70 and target.marked==0 and pools.mana==0,"Mark discharges once")
+	user.step(.55);pools.refill()
+	check(user.begin(&"arc").is_empty() and pools.mana==12,"Spell cooldown independent of mana")
+	check(user.begin(&"frost").is_empty() and pools.mana==12,"Insufficient mana")
+	for i in 3:
+		var effect=user.begin(&"crescent")
+		check(effect.step==i+1 and effect.power==(38.5 if i==2 else 22.),"Crescent combo")
+		user.step(.48)
+	user.step(1.2)
+	check(user.chain==0,"Combo window closes")
+	target.evade=.35
+	check(target.receive({"power":9.})==0,"Dodge window")
+	target.step(.4)
+	check(target.receive({"power":9.})==9.,"Dodge expires")
+	target.receive({"move":&"frost","power":1.})
+	check(target.begin(&"pulse").is_empty(),"Frozen actor cannot cast")
+	target.step(3.3)
+	check(not target.begin(&"pulse").is_empty(),"Frozen actor thaws")
+
 func run() -> void:
+	combat_contract()
 	var stats := Vitals.new()
 	stats.defeated.connect(func(): defeats += 1)
 	check(stats.configure(100, 100, 20, 5, 10), "Configure")

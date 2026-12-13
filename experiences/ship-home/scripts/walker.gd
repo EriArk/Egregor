@@ -46,6 +46,10 @@ var vitals:=Vitals.new()
 signal suit_notice(message:String)
 var energy_delay:=0.0
 var shield_delay:=0.0
+signal shield_pulse
+signal suit_impact
+var melee_time:=0.0
+var diving:=false
 var wait_for_release:=false
 var resting_in_bed:=false
 var walking:=true:
@@ -379,6 +383,7 @@ func clear_gesture() -> void:
  if is_instance_valid(motion):motion.cancel_gesture()
 
 func stop_maneuvers() -> void:
+ diving=false;melee_time=0
  clear_gesture()
  behavior.reset();equipment.finish_switch()
  footing.reset();air_time=0
@@ -406,14 +411,15 @@ func damage(amount:float) -> void:
  shield_delay=6.0
  var before:float=vitals.health+vitals.shield
  vitals.take_damage(amount)
- if vitals.health+vitals.shield<before and can_explore():behavior.hurt()
+ if vitals.health+vitals.shield<before and can_explore():
+  behavior.hurt();suit_impact.emit()
 
 func recharge_shield() -> void:
  if vitals.shield>=vitals.max_shield:
   suit_notice.emit("Shield full");return
  if not vitals.try_spend(&"mana",WARD_COST):
   suit_notice.emit("Shield pulse needs 10 mana");return
- vitals.restore(&"shield",25)
+ vitals.restore(&"shield",25);shield_pulse.emit()
  suit_notice.emit("Shield pulse")
 
 func _notification(what:int) -> void:
@@ -463,8 +469,12 @@ func _physics_process(delta:float) -> void:
   wait_for_release=false
  var active:=exploring and not wait_for_release and vitals.health>0
  var request:StringName=&""
+ melee_time=maxf(0,melee_time-delta)
  if active:
-  if jump and crouch:
+  if field_controls and jump and not is_on_floor() and motor.coyote<=0 and not motor.air_step_used and not diving:
+   if vitals.energy>=10:request=&"air_step"
+   else:suit_notice.emit("Air step needs 10 energy")
+  elif jump and crouch:
    if vitals.energy>=LEAP_COST:
     request=&"bullet_jump"
     if direction.is_zero_approx():direction=Vector3(sin(visual.rotation.y),0,cos(visual.rotation.y))
@@ -473,13 +483,21 @@ func _physics_process(delta:float) -> void:
   elif begin_slide or (pad_crouch_time<0 and Input.is_action_just_pressed(crouch_action)):request=&"slide"
   elif jet and vitals.energy>=THRUST_RATE*delta:request=&"jetpack"
   if Input.is_action_just_pressed("suit_ward"):recharge_shield()
+ if diving and active:
+  velocity.y=minf(velocity.y,-9);request=&""
  var impact:float=-velocity.y
+ var glide:=active and field_controls and not diving and field_aiming and vitals.energy>=delta*6
  pad_roll=false
  if not active:field_sprinting=false
  var sprint:bool=(field_sprinting or Input.is_physical_key_pressed(KEY_SHIFT)) and not field_aiming
  if field_aiming:direction*=0.65
- motor.step(delta,direction,sprint,active and crouch and (not pad_crouch_moving or pad_crouch_time<0 or pad_crouch_time>=.18),active and jump and not crouch,
-     walking and (not require_neutral) and vitals.health>0,false,request)
+ motor.step(delta,direction,sprint,active and crouch and (not pad_crouch_moving or pad_crouch_time<0 or pad_crouch_time>=.18),active and jump and not crouch and not diving and request!=&"air_step",
+     walking and (not require_neutral) and vitals.health>0,false,request,glide)
+ if motor.gliding:
+  vitals.try_spend(&"energy",delta*6);energy_delay=1.5
+ if motor.started_mobility==&"air_step":
+  vitals.try_spend(&"energy",10);energy_delay=1.5
+  if is_instance_valid(motion):motion.reset_air()
  if motor.started_mobility==&"bullet_jump":
   vitals.try_spend(&"energy",LEAP_COST);energy_delay=1.5
  elif request==&"jetpack" and motor.gait=="jetpack":
@@ -489,11 +507,11 @@ func _physics_process(delta:float) -> void:
   if energy_delay==0 and not jet:vitals.restore(&"energy",10*delta)
   if shield_delay==0:vitals.restore(&"shield",5*delta)
   vitals.restore(&"mana",1.5*delta)
- if motor.landed and impact>10 and exploring:damage((impact-10)*8)
+ if motor.landed and impact>10 and exploring and not diving:damage((impact-10)*8)
  is_moving=motor.actual_speed>0.1
  var facing_tool:bool=equipment.definition!=null and equipment.definition.action in [&"scan",&"attack"] and exploring
  var maneuver:=motor.gait in ["roll","slide","bullet_jump","jetpack"]
- var locked:bool=facing_tool and not maneuver
+ var locked:bool=(facing_tool or melee_time>0) and not maneuver
  var local_travel:=Vector2.DOWN
  var gesturing:bool=is_instance_valid(motion) and motion.gesturing()
  if gesturing and (is_moving or not exploring or equipment.definition!=null or maneuver or not is_on_floor()):
@@ -524,7 +542,7 @@ func _physics_process(delta:float) -> void:
    if held!=null and held.action==&"scan":
     var aligned:=behavior.carry_device(side,camera.global_basis,belt)
     equipment.orient_model(aligned,1.0-belt,behavior.palm_offset(side))
-   elif held!=null and held.action==&"attack":
+   elif held!=null and held.action==&"attack" and melee_time<=0:
     var grip:=global_position+Vector3.UP*.9+camera.global_basis.x*.19-camera.global_basis.z*.32
     behavior.carry(side,grip,belt)
    elif belt>0:behavior.carry(side,null,belt)

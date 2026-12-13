@@ -5,10 +5,11 @@ const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Scanner=preload("res://addons/avatar/items/field_scanner.tres")
 const Rod=preload("res://addons/avatar/items/fishing_rod.tres")
 const Pulse=preload("res://addons/avatar/items/pulse_sidearm.tres")
-const ITEMS=[null,Scanner,Rod,Pulse]
-const NAMES=["Hands","Scanner","Rod","Pulse"]
-const ICONS=[preload("res://assets/field-kit/hands.svg"),preload("res://assets/field-kit/scanner.svg"),preload("res://assets/field-kit/rod.svg"),preload("res://assets/field-kit/pulse.svg")]
-const IDS=["","ship-field-scanner","ship-field-rod","ship-field-pulse"]
+const Prism=preload("res://addons/avatar/items/prism.tres")
+const ITEMS=[null,Scanner,Rod,Pulse,Prism]
+const NAMES=["Hands","Scanner","Rod","Pulse","Prism"]
+const ICONS=[preload("res://assets/field-kit/hands.svg"),preload("res://assets/field-kit/scanner.svg"),preload("res://assets/field-kit/rod.svg"),preload("res://assets/field-kit/pulse.svg"),preload("res://assets/field-kit/prism.svg")]
+const IDS=["","ship-field-scanner","ship-field-rod","ship-field-pulse","ship-field-prism"]
 const SCAN_SECONDS=1.65
 const TRACK_SECONDS=0.55
 const Catalogue=preload("res://scripts/field_catalogue.gd")
@@ -73,16 +74,19 @@ func available() -> bool:
 
 func cancel_use() -> void:
  held=false;locked="";progress=0
- if home!=null and slot in [1,3]:
+ if home!=null and slot in [1,3,4]:
   home.walker.field_aiming=false;home.walker.camera.fov=68
 
 func stow() -> void:
  cancel_use()
  slot=0;last_device=1;bound_visual=null
  if home!=null:home.walker.camera.h_offset=0.0
- if home!=null and home.walker.equipment.definition in [Scanner,Pulse,Rod]:home.walker.equipment.unequip()
+ if home!=null and home.walker.equipment.definition in [Scanner,Pulse,Rod,Prism]:home.walker.equipment.unequip()
  if home!=null:home.walker.equipment.finish_switch()
  hide()
+
+func swap() -> void:
+ select_slot(4 if slot==3 else (last_device if slot==4 else 3))
 
 func cycle(direction:int) -> void:
  select_slot(posmod(slot+direction,ITEMS.size()))
@@ -95,7 +99,7 @@ func select_slot(index:int) -> void:
  if item==null:walker.equipment.unequip()
  elif not walker.equipment.equip(IDS[index],item,walker.skeleton,walker.guest_hand):
   home.notify("Tool unavailable on this avatar");return
- walker.camera.h_offset=0.62 if index in [1,3] else 0.0
+ walker.camera.h_offset=0.62 if index in [1,3,4] else 0.0
  if index in [1,2]:last_device=index
  slot=index;bound_visual=walker.visual
  for i in slots.size():slots[i].set_pressed_no_signal(i==slot)
@@ -105,18 +109,22 @@ func input_event(event:InputEvent) -> bool:
   trigger_latched=false;held=false
  if event.is_action_released("field_aim"):home.walker.field_aiming=false
  if not available():return false
+ if home.foot.wheel or home.foot.ability_held:return event.is_action("field_aim") or event.is_action("field_use")
  if event is InputEventMouseButton and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and get_viewport().gui_get_hovered_control()!=null:return false
- if event.is_action("field_aim") and slot in [1,3]:
+ if event.is_action("field_aim") and slot in [1,3,4]:
   home.walker.field_aiming=event.get_action_strength("field_aim")>0.35
   return true
  if event.is_action_pressed("field_interact"):
   context_action();return true
  if event.is_action_pressed("field_swap"):
-  select_slot(last_device if slot==3 else 3);return true
+  swap();return true
  if event.is_action_pressed("field_jump") or event.is_action_pressed("field_crouch"):
   return true
  if event.is_action_pressed("field_prev"):cycle(-1);return true
  if event.is_action_pressed("field_next"):cycle(1);return true
+ if event.is_action_pressed("field_use") and slot==0:
+  if not trigger_latched:trigger_latched=true;home.echoes.melee(false)
+  return true
  if event.is_action_pressed("field_use") and slot!=0:
   if not trigger_latched:
    trigger_latched=true;home.walker.equipment.use_item()
@@ -135,7 +143,10 @@ func _used(_id:String,action:StringName) -> void:
    if home._station()=="fish":home.fishing.open_shore()
    else:home.notify("Use the rod at a fishing pier")
   &"attack":
-   if cooldown<=0:fire_pulse()
+   if slot==4:
+    var camera:Camera3D=home.walker.camera
+    home.echoes.ranged(&"prism",camera.global_position-camera.global_basis.z*18.)
+   elif cooldown<=0:fire_pulse()
 
 func reload_pulse() -> void:
  if slot!=3 or pulses==CELL_CAPACITY or recharge>0:return
@@ -143,22 +154,19 @@ func reload_pulse() -> void:
  if home.walker.motion:home.walker.motion.action("Pistol_Reload")
 
 func fire_pulse(charged:=false) -> void:
- if cooldown>0 or recharge>0:return
+ if slot!=3 or not available() or cooldown>0 or recharge>0:return
  var cost:=3 if charged else 1
  if pulses<cost:
   reload_pulse();return
- pulses-=cost
- cooldown=.65 if charged else .34
  var cam:Camera3D=home.walker.camera
  var centre:=size/2
  var origin:=cam.project_ray_origin(centre)
  var endpoint:=origin+cam.project_ray_normal(centre)*(26 if charged else 18)
  var hit:=obstruction(origin,endpoint)
  if not hit.is_empty():endpoint=hit.position
- var burst:=Node3D.new();home.add_child(burst)
- var muzzle:Vector3=home.walker.global_position+Vector3.UP*0.95+cam.global_basis.x*0.25
- home.art.beam(burst,muzzle,endpoint,.045 if charged else .018,Color("#9be9ee") if charged else Color("#ffc573"),true)
- var tween:=burst.create_tween();tween.tween_interval(0.085);tween.tween_callback(burst.queue_free)
+ if not home.echoes.ranged(&"surge" if charged else &"pulse",endpoint):return
+ pulses-=cost
+ cooldown=.65 if charged else .34
  if home.hare.is_visible_in_tree() and home.hare.animal.visible and home.walker.global_position.distance_to(home.hare.animal.global_position)<7:
   home.hare.spook()
 
@@ -253,7 +261,7 @@ func tick(delta:float) -> void:
  cooldown=maxf(0,cooldown-delta)
  visible=available()
  if not visible:
-  cancel_use();return
+  trigger_latched=false;cancel_use();return
  if not is_instance_valid(bound_visual) or bound_visual!=home.walker.visual or ITEMS[slot]!=home.walker.equipment.definition:select_slot(slot)
  previous.visible=not home.prompts.gamepad;following.visible=previous.visible
  previous.text="Q";following.text="E"
@@ -280,11 +288,10 @@ func tick(delta:float) -> void:
    elif held:readout.text="Scanning   %d%%"%roundi(100*progress/duration)
    else:readout.text="Unidentified   ·   Hold "+use
   2:readout.text=use+"   Fish" if home._station()=="fish" else ""
-  3:
-   var reload_key:String=home.prompts.button_name(JOY_BUTTON_X) if home.prompts.gamepad else home.prompts.glyph("field_interact")
-   readout.text="Recharging…" if recharge>0 else "%d/%d    %s Fire    %s Reload"%[pulses,CELL_CAPACITY,use,reload_key]
+  3:readout.text="Recharging…" if recharge>0 else "%d / %d"%[pulses,CELL_CAPACITY]
+  4:readout.text="Low energy" if home.walker.vitals.energy<5 else ""
   _:readout.text=""
- var next_reticle:=slot in [1,3]
+ var next_reticle:=slot in [1,3,4]
  var percent:=roundi(100*progress/duration)
  if next_reticle!=reticle or percent!=display_progress:
   reticle=next_reticle;display_progress=percent;queue_redraw()

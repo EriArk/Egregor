@@ -14,6 +14,19 @@ func physical_button(key:int,down:bool) -> void:
  Input.parse_input_event(event);Input.flush_buffered_events()
 func trigger(value:float,axis:=JOY_AXIS_TRIGGER_RIGHT) -> void:
  var e:=InputEventJoypadMotion.new();e.axis=axis;e.axis_value=value;root.push_input(e,true)
+func pick_slot(home,index:int) -> void:
+ # Hold the wheel, push the left stick towards an entry, then release.
+ physical_button(JOY_BUTTON_DPAD_DOWN,true)
+ var offset=Vector2.UP.rotated(index*TAU/home.foot.choices.size())
+ for pair in [["left",-offset.x],["right",offset.x],["forward",-offset.y],["back",offset.y]]:
+  if pair[1]<=0:continue
+  for name in ["walk_","walk_key_"]:Input.action_press(name+pair[0],pair[1])
+ await frames(3)
+ physical_button(JOY_BUTTON_DPAD_DOWN,false)
+ for suffix in ["left","right","forward","back"]:
+  for name in ["walk_","walk_key_"]:Input.action_release(name+suffix)
+ check(home.kit.slot==index,"Gear wheel selects slot %d"%index)
+
 func face(w:ShipWalker,point:Vector3) -> void:
  var axis:=w.pivot.global_position.direction_to(point).cross(Vector3.UP).normalized()
  var direction:=w.pivot.global_position.direction_to(point-axis*w.camera.h_offset)
@@ -35,9 +48,9 @@ func run() -> void:
  physical_button(JOY_BUTTON_A,true);await frames(3);physical_button(JOY_BUTTON_A,false)
  check(walker.position.y>start_height+0.08 and not home.paused,"South jumps in the field")
  await frames(45)
- physical_button(JOY_BUTTON_B,true);await frames(4)
- check(walker.motor.crouched and home.kit.slot==0,"East crouches without interacting")
- physical_button(JOY_BUTTON_B,false);await frames(6)
+ physical_button(JOY_BUTTON_LEFT_SHOULDER,true);await frames(4)
+ check(walker.motor.crouched and home.kit.slot==0,"Left bumper crouches without interacting")
+ physical_button(JOY_BUTTON_LEFT_SHOULDER,false);await frames(6)
  var first=hare.tracks.values()[0]
  var destination:Vector3=first.global_position
  var direction:Vector3=destination-walker.global_position
@@ -103,11 +116,13 @@ func run() -> void:
  trigger(1);await frames(112);trigger(0)
  check(home.store.hare_note=="seen" and home.store.hunts.is_empty(),"Completed scan enters journal")
  trigger(0,JOY_AXIS_TRIGGER_LEFT);press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Pulse,"North button draws sidearm")
+ press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Prism,"North cycles to Prism")
  press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Scanner,"North button returns to scanner")
- press(JOY_BUTTON_DPAD_RIGHT);check(walker.equipment.definition==home.kit.Rod,"Rod replaces scanner")
- press(JOY_BUTTON_DPAD_RIGHT);check(walker.equipment.definition==home.kit.Pulse,"Weapon replaces rod")
+ press(JOY_BUTTON_DPAD_RIGHT);check(home.foot.ability==1 and home.kit.slot==1,"Power selection preserves scanner")
+ await pick_slot(home,2);check(walker.equipment.definition==home.kit.Rod,"Rod replaces scanner")
+ await pick_slot(home,3);check(walker.equipment.definition==home.kit.Pulse,"Weapon replaces rod")
  trigger(1);await frames(3);trigger(0);check(hare.state==hare.State.FLEE,"Pulse startles nearby wildlife")
- press(JOY_BUTTON_DPAD_RIGHT);check(walker.equipment.definition==null,"Stow weapon")
+ physical_button(JOY_BUTTON_Y,true);await frames(28);physical_button(JOY_BUTTON_Y,false);check(walker.equipment.definition==null,"Stow weapon")
  for i in 350:
   if hare.state==hare.State.SHELTER:break
   await physics_frame
@@ -137,14 +152,14 @@ func run() -> void:
   var sample=home.garden if site==1 else home.mine
   var target:Vector3=sample.global_position+Vector3.UP*0.6
   walker.global_position=target+Vector3(0,0.25,-3.5);await frames(40)
-  press(JOY_BUTTON_DPAD_RIGHT);face(walker,target);await frames(8)
+  await pick_slot(home,1);face(walker,target);await frames(8)
   trigger(1);await frames(115);trigger(0)
   check(home.store.field_scans.has("sunbell" if site==1 else "bauxite"),"Scan field resource at site "+str(site))
  home.flight.reset(6);home._outside(true)
  var lab=home.flight.lab
  var fish:Node3D=lab.swimmers.back()
  walker.global_position=lab.to_global(Vector3(2.55,0.10,15.1))
- await frames(30);press(JOY_BUTTON_DPAD_RIGHT)
+ await frames(30);await pick_slot(home,1)
  # Track the animal nearest the viewing side as it swims past.
  for i in 800:
   if fish.position.x<4.55:break
@@ -162,7 +177,7 @@ func run() -> void:
   var at:Vector3=marker.global_position
   var offset:=Vector3(0,0.3,-3.2) if discovery[0]==6 else Vector3(-1.1,0.3,-3.4)
   walker.global_position=at+offset;await frames(46)
-  press(JOY_BUTTON_DPAD_RIGHT);face(walker,at);await frames(8)
+  await pick_slot(home,1);face(walker,at);await frames(8)
   trigger(1);await frames(115);trigger(0)
   check(home.store.field_scans.has(discovery[1]),"Field scan: "+str(discovery[1]))
  home.store.load_home("tracker")

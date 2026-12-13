@@ -36,6 +36,8 @@ func _reset() -> void:
 func sync(delta:=0.0,show_resources:=true) -> void:
  var v:=walker.vitals
  var next:String=STANCES.get(walker.motor.gait,"")
+ if walker.motor.gliding:next="Glide"
+ if walker.diving:next="Comet"
  if next=="" and walker.resting_in_bed:next="Resting"
  var dirty:=stance!=next or resources!=show_resources or armor!=roundi(v.armor) or impact>0
  stance=next;resources=show_resources;armor=roundi(v.armor)
