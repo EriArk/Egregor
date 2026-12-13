@@ -39,6 +39,13 @@ var settlement_catalog:=Settlement.catalog()
 var island_depots:Dictionary[int,Vector3]={}
 var fishing_spots:Dictionary[int,Vector3]={}
 var chart_islands:Dictionary[int,Array]={}
+const Fen=preload("res://scripts/fen_layout.gd")
+const Groves=preload("res://scripts/biome_groves.gd")
+const Biome=preload("res://scripts/island_biome.gd")
+var climates:Dictionary[int,Biome]={}
+var air_contact:=-1
+var last_height:=0.
+var light_tick:=-1
 var island_ids:Array[int]=[]
 var island_depths: Array[float] = []
 var cloud_cover := -1.0
@@ -254,16 +261,34 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  chart_islands[contact]=[crown.mesh,crown.get_node("../Water").mesh,crown.get_node("../Waterfalls").mesh]
  var key:String=ShipLayoutStore.BERTH_KEYS[Regions.CONTACTS[contact].site]
  var layout:Dictionary=settlement_catalog.get(key,{}) if walkable else {}
+ var climate:=Biome.new(key,form)
+ climates[contact]=climate
  if not layout.is_empty():
   var anchor:=Settlement.new().build(crown.get_parent(),layout,art,WALK_LAYER)
   if anchor.is_finite():island_depots[building_berth]=sector_center+anchor
   for lot:Dictionary in layout.plots:
    var c:=absf(cos(lot.yaw));var s:=absf(sin(lot.yaw))
    solid(sector_center+Plan.point(lot.center)+Vector3.UP,Vector3(c*lot.width+s*lot.depth,3.2,s*lot.width+c*lot.depth))
- coast.plant_shore(crown,radius,seed_angle,form,func(p:Vector2):return Plan.occupied(layout,p,.65))
- var trees:=plant_groves(parent,center,radius,seed_angle,walkable,form,layout)
- if form=="crown":preload("res://scripts/crown_flora.gd").new().forest(crown.get_parent(),coast,terrain)
+ var trees:Array[Transform3D]
+ var leaves:ShaderMaterial
+ if form=="crown":
+  var forest:=Groves.new()
+  trees=forest.thicket(crown.get_parent(),coast,terrain,WALK_LAYER)
+  leaves=forest.material
+ else:
+  if climate.recipe.trees in ["orchard","willow"]:
+   coast.plant_shore(crown,radius,seed_angle,form,func(p:Vector2):return Plan.occupied(layout,p,.65))
+  trees=plant_groves(parent,center,radius,seed_angle,walkable,form,layout)
+  if climate.recipe.trees=="orchard":
+   leaves=coast.plant_batch(parent,"tree_detailed",trees)
+   if leaves:leaves.set_shader_parameter("canopy",Color(climate.recipe.leaf))
+  else:
+   var outcrop:=Groves.new()
+   outcrop.outcrops(parent,trees,climate.recipe.trees)
+   outcrop.scatter(crown.get_parent(),coast,terrain,climate,layout)
+   leaves=outcrop.material
  if walkable:coast.bake_canopy(crown,trees,radius,layout)
+ climate.bind(crown.mesh,leaves)
  air_zones.append(Vector4(sector_center.x,sector_center.y,sector_center.z,radius))
  island_depths.append(depth)
  cloud_densities.append(-1.0)
@@ -291,8 +316,8 @@ func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,wal
    var track:=coast.track_point(relative)
    if relative.distance_to(Vector2(track.x,track.z))<4.2:continue
    if relative.distance_to(Vector2(coast.MEADOW_PAD.x,coast.MEADOW_PAD.z))<10 or relative.distance_to(Vector2(coast.SURVEY_FLAT.x,coast.SURVEY_FLAT.z))<10:continue
-  var ground:=coast.shore_height(flat,radius,seed_angle,form) if form=="crown" else coast.relief(flat,radius,seed_angle,fraction,form)
-  if ground<0.10 or ground>radius*0.22:continue
+  var ground:=coast.shore_height(flat,radius,seed_angle,form)
+  if not is_finite(ground) or ground<0.10 or ground>radius*0.22:continue
   var p:=center+Vector3(flat.x,ground-0.10,flat.y)
   var height:=rng.randf_range(3.1,6.8)
   trees.append(Transform3D(Basis(Vector3.UP,a).scaled(Vector3.ONE*height),p))
@@ -305,7 +330,6 @@ func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,wal
    var shape:=CollisionShape3D.new();var cylinder:=CylinderShape3D.new()
    cylinder.radius=height*0.047;cylinder.height=height*0.56
    shape.shape=cylinder;trunk.add_child(shape);parent.add_child(trunk)
- coast.plant_batch(parent,"tree_detailed",trees)
  return trees
 
 func shell_radius(radius:float) -> float:
@@ -313,6 +337,8 @@ func shell_radius(radius:float) -> float:
 
 func update_air(observer:=location) -> void:
  var nearest := 1.4
+ var contact:=-1
+ var local:=Vector3.ZERO
  for i in air_zones.size():
   var zone:=air_zones[i]
   var offset := observer-Vector3(zone.x,zone.y,zone.z)
@@ -322,7 +348,9 @@ func update_air(observer:=location) -> void:
   var radius:=shell_radius(zone.w)
   if offset.length_squared()>1.96*radius*radius and cloud_densities[i]==.17:continue
   var distance:=offset.length()/radius
-  nearest=minf(nearest,distance)
+  if distance<nearest:
+   nearest=distance;contact=island_ids[i]
+   local=observer-Vector3(zone.x,zone.y,zone.z)
   var visible_density:=.17 if distance>=1.4 else smoothstep(0.74,0.93,distance)*lerpf(1.0,0.17,smoothstep(1.04,1.40,distance))
   if not is_equal_approx(cloud_densities[i],visible_density):
    cloud_densities[i]=visible_density
@@ -334,28 +362,73 @@ func update_air(observer:=location) -> void:
  # then clear the mist with daylight already established over the ocean.
  var air := 1.0-smoothstep(0.89,0.966,nearest)
  var cover := smoothstep(0.76,0.925,nearest)*(1.0-smoothstep(0.967,1.075,nearest))
- if is_equal_approx(air,local_air) and is_equal_approx(cover,cloud_cover):return
+ if air<=.001 and cover<=.001:contact=-1
+ var tick:=floori(avionics.orbit_time*2.) if contact>=0 else -1
+ # Use clearance over the local shelf, not sea level. A high terrace is
+ # still under the canopy, while a ship above the trees can see the coastline.
+ var clearance:=0.
+ if contact>=0 and local.y>8.:
+  var landform:Array=Regions.ISLANDS[contact]
+  var flat:=Vector2(local.x,local.z)
+  var planar:=flat/Vector2(1,.90)
+  var fraction:float=planar.length()/(landform[0]*coast.headland(planar.angle(),landform[1]))
+  clearance=local.y-(coast.relief(flat,landform[0],landform[1],fraction,landform[2]) if fraction<1. else 0.)
+ if light_tick==tick and air_contact==contact and is_equal_approx(air,local_air) and is_equal_approx(cover,cloud_cover) and absf(clearance-last_height)<.5:return
+ last_height=clearance
+ if air_contact>=0 and contact!=air_contact:
+  var old:=climates[air_contact]
+  old.shade(old.lighting(avionics.orbit_time),0.)
+ air_contact=contact;light_tick=tick
  local_air=air;cloud_cover=cover
  var env:=art.sky_environment
- var sky_material := env.sky.sky_material as ShaderMaterial
+ var sky_material:=env.sky.sky_material as ShaderMaterial
  sky_material.set_shader_parameter("local_air",air)
- var stars := art.field_stars.multimesh.mesh.material as ShaderMaterial
+ var stars:=art.field_stars.multimesh.mesh.material as ShaderMaterial
  var visibility:float=(1.0-air)*(1.0-cover)
  stars.set_shader_parameter("visibility",visibility)
  art.field_stars.visible=visibility>0.001
- var daylight:=maxf(air,cover*.63)
- env.ambient_light_energy=lerpf(.4,.53,daylight)
- env.ambient_light_color=Color("eee5d6").lerp(Color("ccdef3"),daylight)
- art.sun.light_color=Color("c1d4e8").lerp(Color("ffe0ac"),daylight)
- art.sun.light_energy=lerpf(.22,.83,daylight)
- env.fog_enabled=cover>0.001
+ var mix_air:=maxf(air,cover*.63)
+ var mist:=0.
+ var reach:=165.
+ var haze:=Color("c0cfd0")
+ var fill:=.4
+ var ambient:=Color("eee5d6")
+ var sun:=Color("c1d4e8")
+ var energy:=.22
+ var tint:=Vector3.ONE
+ if contact>=0:
+  var climate:=climates[contact]
+  var s:=climate.lighting(avionics.orbit_time)
+  climate.shade(s,mix_air)
+  var above:=smoothstep(6.,50.,clearance)
+  mist=s.mist*air*lerpf(1.,.48,above)
+  reach=lerpf(s.reach,maxf(460.,Regions.ISLANDS[contact][0]*2.4),above)
+  haze=s.haze
+  fill=s.fill;ambient=s.ambient;sun=s.sun;energy=s.power
+  tint=tint.lerp(s.light,mix_air)
+  sky_material.set_shader_parameter("day_factor",s.day)
+  sky_material.set_shader_parameter("twilight",s.edge)
+  sky_material.set_shader_parameter("vault_light",s.ray)
+  sky_material.set_shader_parameter("mist_tint",haze)
+  sky_material.set_shader_parameter("hollow",s.haunted)
+  coast.water.set_shader_parameter("shallows",Color("78d9c7").lerp(Color(climate.recipe.water),mix_air))
+  coast.water.set_shader_parameter("channel",Color("1a829c").lerp(Color(climate.recipe.water).darkened(.38),mix_air))
+ else:
+  coast.water.set_shader_parameter("shallows",Color("78d9c7"))
+  coast.water.set_shader_parameter("channel",Color("1a829c"))
+ for material in [coast.water,coast.falls]:material.set_shader_parameter("light_filter",tint)
+ env.ambient_light_energy=lerpf(.4,fill,mix_air)
+ env.ambient_light_color=Color("eee5d6").lerp(ambient,mix_air)
+ art.sun.light_color=Color("c1d4e8").lerp(sun,mix_air)
+ art.sun.light_energy=lerpf(.22,energy,mix_air)
+ env.fog_enabled=maxf(cover,mist)>.001
  env.fog_mode=Environment.FOG_MODE_DEPTH
- env.fog_depth_begin=9.0
- env.fog_depth_end=lerpf(165.0,48.0,cover)
- env.fog_light_color=Color("c0cfd0")
- env.fog_light_energy=0.75
- env.fog_density=cover*0.92
- env.fog_sky_affect=cover
+ env.fog_depth_begin=lerpf(9.,3.,mist)
+ env.fog_depth_end=lerpf(reach,48.,cover)
+ env.fog_light_color=haze
+ env.fog_light_energy=.72
+ env.fog_density=maxf(cover*.92,mist)
+ env.fog_sky_affect=maxf(cover,mist*.17)
 
 func hits_island(pos:Vector3) -> bool:
  for i in air_zones.size():
@@ -375,6 +448,9 @@ func hits_island(pos:Vector3) -> bool:
   var fraction:=planar.length()/(zone.w*coast.headland(a,seed_angle))
   var surface:=coast.relief(flat,zone.w,seed_angle,fraction,form) if fraction<1.0 else maxf(coast.SEA_Y,coast.seabed(flat,zone.w,seed_angle))
   if local.y<surface+3.1:return true
+  if form=="crown" and local.y<surface+23.:
+   var trunk:=Fen.obstruction(flat,2.75)
+   if trunk.is_finite() and local.y<trunk.y+14.:return true
  return false
 
 func landing_point(site:int) -> Vector3:

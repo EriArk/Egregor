@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## A closed corolla, spreading sepals and the high ribs growing on the shelves.
+## A closed corolla, spreading sepals and airborne creatures.
 ## All leaves in a whorl share one mesh. No individual petal scripts or lights.
 const Bloom=preload("res://scripts/crown_bloom.gd")
 const GOLD:=Color("ffdd82")
@@ -69,53 +69,6 @@ func geometry(kind:String) -> Mesh:
       points.append(root+Vector3(-side*.14*k*v,.34*k*v,.22*absf(k)*v))
       tones.append(Color("151f4b").lerp(Color("ff5384") if col!=2 else GOLD,t*t))
      strip(points,tones)
- elif kind=="fan":
-  for branch in 3:
-   previous=[]
-   var a:=branch*TAU/3.
-   var top:=Vector3(2.4*sin(a),6.5+branch*1.43,2.4*cos(a))
-   for j in 9:
-    var t:=j/8.
-    var points:=[]
-    var colors:=[]
-    for k in 9:
-     var dir:=Vector3(sin(k*TAU/8.),0,cos(k*TAU/8.))
-     points.append(top*Vector3(t*t,t,t*t)+dir*(.18+.58*pow(1.-t,3.))+Vector3.DOWN*(1.-t))
-     colors.append(Color("24223f").lerp(Color("cc6672"),t*t))
-    strip(points,colors)
-   for layer in 3:
-    previous=[]
-    for j in 7:
-     var t:=j/6.
-     var points:=[]
-     var colors:=[]
-     for k in 25:
-      var theta:=k*TAU/24.
-      var radius:=(3.1-.48*layer)*t*(.88+.12*sin(6.*theta+.52*layer))
-      var height:=.36*layer+.77*t*t+.17*cos(6.*theta)*t
-      points.append(top+Vector3(sin(theta)*radius,height,cos(theta)*radius))
-      var edge:Color=[Color("f17272"),Color("ffad6e"),GOLD][layer]
-      colors.append(Color("482053").lerp(edge,t*t))
-     strip(points,colors)
- else:
-  # Tall, hooked blades with luminous inner seams. Hollow below the crown.
-  for spine in 3:
-   previous=[]
-   for row in 23:
-    var t:=row/22.
-    var a:=spine*TAU/3.+t*.83
-    var points:=[]
-    var colors:=[]
-    for col in 9:
-     var u:=TAU*col/8.
-     var width:=(1.-.91*t)*(.55+.14*cos(t*TAU*3))
-     var bend:=.45+3.9*t*t+width*cos(u)
-     var y:=-.55+(11.4+spine)*sin(t*1.99)+width*sin(u)
-     points.append(Vector3(sin(a)*bend,y,cos(a)*bend))
-     var tint:=Color("212547").lerp(Color("398b98"),sin(t*PI))
-     if col==4 or row>=21:tint=MINT.lerp(GOLD,t)
-     colors.append(tint)
-    strip(points,colors)
  var mat:=StandardMaterial3D.new()
  mat.vertex_color_use_as_albedo=true;mat.cull_mode=BaseMaterial3D.CULL_DISABLED
  mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -154,25 +107,3 @@ func release(node:Node3D,fx,id:int) -> void:
   t.tween_property(gem,"position",Vector3.UP*2.,.58).set_delay(.86)
  t.tween_property(node,"scale",Vector3.ONE*.01,.5).set_delay(1.26)
  t.chain().tween_callback(node.queue_free)
-
-func forest(parent:Node3D,coast,terrain:Array) -> void:
- for kind in ["spire","fan"]:
-  var frames:Array[Transform3D]=[]
-  for i in 96:
-   var a:=i*2.399963
-   var size_m:=.5+fposmod(i*.6673,1.33)
-   var p:=Vector2.RIGHT.rotated(a)*(51.+fposmod(33.27*i,317.))
-   if kind=="fan":
-    p=Vector2.RIGHT.rotated(a+.53)*(56.+fposmod(17.18*i,180.))
-    size_m*=1.25
-   if absf(p.x+30)<21. and p.y>0:continue
-   var y:float=coast.shore_height(p,terrain[0],terrain[1],terrain[2])
-   if not is_finite(y):continue
-   frames.append(Transform3D(Basis(Vector3.UP,a).scaled(Vector3.ONE*size_m),Vector3(p.x,y-.15,p.y)))
-  var group:=MultiMeshInstance3D.new()
-  var batch:=MultiMesh.new()
-  batch.transform_format=MultiMesh.TRANSFORM_3D;batch.mesh=geometry(kind)
-  batch.instance_count=frames.size()
-  for i in frames.size():batch.set_instance_transform(i,frames[i])
-  group.multimesh=batch;group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  parent.add_child(group)

@@ -374,10 +374,6 @@ func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form:
  for i in 76:
   var a := TAU*i/76.0+rng.randf_range(-0.08,0.08)
   patches.append(surface_point(a,radius*headland(a,seed_angle)*rng.randf_range(0.18,0.94),0))
- if form=="crown":
-  for i in 174:
-   var p:=Vector2.RIGHT.rotated(i*2.39996)*(12.+fposmod(i*7.423,115.))
-   if p.distance_to(PAD_FROM_CENTER)>11.:patches.append(Vector3(p.x,0,p.y))
  for model in species:
   var plants: Array[Transform3D] = []
   var count := 5 if model=="grass_large" else 3
@@ -386,13 +382,9 @@ func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form:
     var pos := patches[cluster]+Vector3(rng.randf_range(-0.85,0.85),0,rng.randf_range(-0.85,0.85))
     var flat := Vector2(pos.x,pos.z)
     if reserved.is_valid() and reserved.call(flat):continue
-    if is_zero_approx(seed_angle) and flat.distance_to(PAD_FROM_CENTER)<10:continue
-    var planar := flat/Vector2(1,0.90)
-    pos.y=relief(flat,radius,seed_angle,planar.length()/(radius*headland(planar.angle(),seed_angle)),form)
-    if form=="crown":
-     pos.y=shore_height(flat,radius,seed_angle,form)
-     if not is_finite(pos.y) or flat.distance_to(PAD_FROM_CENTER)<11.:continue
-    elif pos.y<0.02:continue
+    if flat.distance_to(PAD_FROM_CENTER)<10:continue
+    pos.y=shore_height(flat,radius,seed_angle,form)
+    if not is_finite(pos.y) or pos.y<0.02:continue
     var size_m := rng.randf_range(0.9,2.6)
     if model=="plant_bushLarge":
      if cluster%3!=0:continue
@@ -401,8 +393,8 @@ func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form:
     plants.append(Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*size_m),pos-Vector3.UP*0.035))
   plant_batch(root,model,plants)
 
-func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) -> void:
- if transforms.is_empty():return
+func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) -> ShaderMaterial:
+ if transforms.is_empty():return null
  if not plant_meshes.has(model):
   var scene := load("res://assets/islands/"+model+".glb") as PackedScene
   var sample := scene.instantiate() as Node3D
@@ -425,7 +417,14 @@ func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) 
   sample.free()
  var instances := MultiMesh.new()
  instances.transform_format = MultiMesh.TRANSFORM_3D
+ var leaves:ShaderMaterial
  instances.mesh = plant_meshes[model]
+ if model=="tree_detailed":
+  var tree:=instances.mesh.duplicate() as ArrayMesh
+  var leaf:=tree.get_surface_count()-1
+  leaves=tree.surface_get_material(leaf).duplicate()
+  tree.surface_set_material(leaf,leaves)
+  instances.mesh=tree
  instances.instance_count = transforms.size()
  for i in transforms.size():instances.set_instance_transform(i,transforms[i])
  var grove := MultiMeshInstance3D.new()
@@ -436,6 +435,7 @@ func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) 
   grove.visibility_range_end_margin=16.0
  grove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(grove)
+ return leaves
 
 func add_crown(mesh:ArrayMesh) -> void:
  var leaves:=ShaderMaterial.new()

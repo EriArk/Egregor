@@ -445,7 +445,9 @@ func _draw() -> void:
   label(Vector2(870,280),item.name,INK,23)
   var kind:String=str(item.get("role",item.kind)).to_upper()
   if item.kind=="island":kind="ISLAND  /  "+("OPEN PAD" if item.has("site") else "FLYBY")
-  if item.get("site",-1)==12:kind="CO-OP  /  EVERBLOOM"
+  if helm.f.climates.has(focus):
+   kind=helm.f.climates[focus].title(a.orbit_time)
+   if item.get("site",-1)==12:kind="PvE  ·  "+kind
   label(Vector2(870,305),kind,SEA,16)
   var m:=reference().distance_to(a.position_of(focus))
   label(Vector2(870,337),R.range_text(m)+"   ·   "+R.cruise_time(m)+" cruise",INK,19)

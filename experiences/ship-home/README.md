@@ -403,6 +403,20 @@ The initial preview was host-only; later handheld acceptance is recorded separat
 
 The second shelf beside the sleeping alcove displays game trophies. Use the interaction to cycle through earned awards and then clear the shelf. The ship restores your pinned trophy after your profile connects and verifies ownership. [SDK trophy contract](../../sdk/TROPHIES.md)
 
+### Island light and vegetation
+
+Select an island in the Egregore Atlas to see its biome and local time.
+The 13 current islands have seven habitats. Their days last 30–48 real
+minutes of active simulation. The local hour follows the shared flight
+clock, including while walking or waiting for a ferry. At altitude the
+mist thins so the landing approach stays visible.
+
+Habitat revision 1 resolves the berth key and landform separately from
+terrain and settlement placement. Both the host and the renderer use
+the same Crown trunk positions. Trees, reeds and lights use instanced
+meshes, with a simpler skyline above the canopy. See the
+[island gallery and checks](../../docs/evidence/2026-12-13-island-biomes/README.md).
+
 ### Crown Isle and Everbloom
 
 Land at **Lantern Reach → Crown Isle**. Leave the harbour to encounter

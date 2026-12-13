@@ -6,6 +6,7 @@ const R=preload("res://scripts/egregore_regions.gd")
 const Coast=preload("res://scripts/island_coast.gd")
 const Combat=preload("res://addons/avatar/character_combat.gd")
 const Session=preload("res://addons/avatar/world_session.gd")
+const Fen=preload("res://scripts/fen_layout.gd")
 const SITE:=12
 const GOAL:=5
 const CAP:=12
@@ -50,10 +51,11 @@ static func safe(p:Vector2) -> bool:
  return p.distance_to(PAD)<14. or Rect2(-25,16,26,32).has_point(p)
 
 func spot(near:Vector3,flower:bool) -> Vector3:
+ Fen.generate(coast,terrain)
  for i in 60:
   var radius:=9.+i%5*2.5+floorf(i/5.)*(4. if flower else .6)
   var flat:=xz(near)+Vector2.RIGHT.rotated((serial*3+i)*2.39996)*radius
-  if safe(flat):continue
+  if safe(flat) or Fen.obstruction(flat,3.4 if flower else 1.1).is_finite():continue
   var pos:=floor_point(flat)
   if not pos.is_finite():continue
   if absf(pos.y-near.y)>radius*.62+3.:continue
@@ -219,6 +221,12 @@ func simulate() -> void:
   var dir:=xz(e.p).direction_to(xz(focus))
   var speed:=clampf(gap-(2.5 if e.kind else 1.7),-1.,2.55)
   var next:=xz(e.p)+(dir*speed+dir.orthogonal()*sin(tick*.073+id)*.86)*STEP
+  var obstacle:=Fen.obstruction(next,.68)
+  if obstacle.is_finite():
+   var out:=xz(obstacle).direction_to(xz(e.p))
+   var tangent:=out.orthogonal()
+   if tangent.dot(dir)<0:tangent=-tangent
+   next=xz(e.p)+(out*.43+tangent*1.87)*STEP
   var ground:=floor_point(next)
   if not ground.is_finite() or safe(next) or absf(ground.y+1.1-e.p.y)>.57:
    if tick%40==0:entities.erase(id)

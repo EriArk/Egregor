@@ -1330,13 +1330,14 @@ func _station() -> String:
    if local.z>=17.15 and local.distance_to(flight.lab.FIELD_OFFICE)<1.75:return "field_office"
    if local.z>13.5 and local.distance_to(flight.lab.BIOLOGIST)<2.25:return "biologist"
    if local.distance_to(flight.lab.SCOPE)<2.04:return "microscope"
+  # A passing animal or a print beside the boardwalk must not mask the pier.
+  if flight.mode==flight.Mode.BERTH and flight.fishing_spots.has(visit_berth()):
+   if walker.global_position.distance_to(flight.to_global(flight.fishing_spots[visit_berth()]))<2.6:return "fish"
   var hare_action:String=hare.prompt()
   if hare_action!="":return hare_action
   if flight.mode==flight.Mode.BERTH and mine.visible and walker.global_position.distance_to(mine.global_position)<2.35:return "mine"
   if flight.mode==flight.Mode.BERTH and garden.visible and walker.global_position.distance_to(garden.global_position)<2.3:return "garden"
   if flight.mode==flight.Mode.BERTH and flight.island_depots.has(visit_berth()) and walker.global_position.distance_to(flight.to_global(flight.island_depots[visit_berth()]))<1.72:return "island_depot"
-  if flight.mode==flight.Mode.BERTH and flight.fishing_spots.has(visit_berth()):
-   if walker.global_position.distance_to(flight.to_global(flight.fishing_spots[visit_berth()]))<2.6:return "fish"
   return ""
  if p.distance_to(Art.LIFT)<0.89 and abs(walker.position.y-studio.lift.position.y)<0.4:return "lift"
  if absf(walker.position.y-Art.LOWER_Y)<0.45:
@@ -1416,7 +1417,9 @@ func _physics_process(delta:float) -> void:
  tick_recall()
  for boat in lines:boat.tick(true)
  var voyage:Dictionary=flight.avionics.world.passage
- if outside and (not voyage.is_empty() or store.shore_berth>=0) and Engine.get_physics_frames()%12==0:flight.update_air(flight.to_local(walker.global_position))
+ if Engine.get_physics_frames()%12==0:
+  if outside:flight.update_air(flight.to_local(walker.global_position))
+  elif flight.air_contact>=0:flight.update_air()
  if ferry.Line.travelling(voyage) and last_landing_attempt!=int(voyage.leg) and flight.avionics.world.now>=(int(voyage.leg)+1)*ferry.Line.LEG+ferry.Line.DWELL-1:
   last_landing_attempt=int(voyage.leg)
   var result:=passage_action("alight",voyage.leg,-1)

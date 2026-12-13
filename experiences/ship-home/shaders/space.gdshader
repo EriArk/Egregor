@@ -3,6 +3,11 @@ render_mode use_debanding;
 uniform sampler2D coast : source_color, filter_linear, repeat_disable;
 uniform sampler2D eddies : repeat_enable, filter_linear;
 uniform float local_air = 0.0;
+uniform vec3 vault_light = vec3(-.47,.77,-.42);
+uniform float day_factor=1.;
+uniform float twilight=0.;
+uniform bool hollow=false;
+uniform vec4 mist_tint : source_color=vec4(.65,.78,.86,1.);
 uniform vec3 source_bearing=vec3(0.7,0.0,-0.7);
 uniform vec4 cluster_tint : source_color=vec4(0.45,0.86,0.81,1.0);
 #include "res://shaders/field_fibres.gdshaderinc"
@@ -105,8 +110,31 @@ vec3 daylight(vec3 d) {
    vec3 cloud_light=mix(vec3(0.21,0.37,0.47),vec3(0.65,0.67,0.60),smoothstep(0.41,0.72,field));
    day=mix(day,cloud_light,bank*0.74);
   }
-  float sun=max(0.,dot(d,normalize(vec3(-.47,.77,-.42))));
-  return day+vec3(.28,.18,.07)*pow(sun,22.)+vec3(1.6,1.23,.8)*smoothstep(.99925,.99967,sun);
+  float sun=max(0.,dot(d,vault_light));
+  float low=1.-smoothstep(.0,.54,abs(d.y));
+  float luma=dot(day,vec3(.26,.6,.14));
+  vec3 night=mix(vec3(.009,.012,.049),vec3(.053,.079,.157),low)+luma*vec3(.027,.046,.09);
+  vec3 dome=mix(night,day,day_factor);
+  dome=mix(dome,vec3(.95,.32,.18)*(.20+luma)+vec3(.21,.095,.22),twilight*(.2+.65*low));
+  if(hollow){
+   // Moving cirrus, backlit by a single ring in the local canopy.
+   vec2 plane=d.xz/(.18+abs(d.y+.035));
+   float m=texture(eddies,plane*.22+field_time*vec2(.0016,.0007)).r;
+   float wisps=texture(eddies,plane*.54+vec2(.007,-.002)*field_time).r;
+   float veil=smoothstep(.24,.78,.68*m+.32*wisps);
+   dome=mix(vec3(.005,.008,.027),mist_tint.rgb*(.75+.54*day_factor),low*.72+.25*luma);
+   dome=mix(dome,vec3(.028,.017,.063),veil*(1.-low*.47));
+   dome=mix(dome,day*mist_tint.rgb*.54,smoothstep(.0,.26,-d.y));
+   float r=distance(d,vault_light);
+   float halo=exp(-26.*abs(r-.125));
+   dome+=vec3(.12,.53,.54)*(halo+pow(sun,16.)*.52)*(1.-.85*veil);
+   dome=mix(dome,vec3(.024,.018,.047),1.-smoothstep(.118,.124,r));
+   dome+=vec3(.41,1.12,1.06)*(1.-smoothstep(.0,.005,abs(r-.124)))*(1.-.6*veil);
+  }else{
+   dome+=mix(vec3(.045,.105,.26),vec3(.35,.19,.085),day_factor)*pow(sun,22.);
+   dome+=mix(vec3(.67,.84,1.2),vec3(1.6,1.23,.8),day_factor)*smoothstep(.9991,.99955,sun);
+  }
+  return mix(dome,mist_tint.rgb,low*low*.27);
 }
 void sky() {
  vec3 d=normalize(EYEDIR);
@@ -115,6 +143,7 @@ void sky() {
  if (AT_CUBEMAP_PASS) {
   vec3 void_light=vec3(.005,.008,.018)+.018*cluster_tint.rgb*max(0.,d.y);
   vec3 sky_light=mix(vec3(.08,.15,.14),vec3(.39,.61,.81),smoothstep(-.3,.58,d.y));
+  sky_light=mix(mist_tint.rgb*.38,sky_light,hollow?.08:day_factor);
   COLOR=mix(void_light,sky_light,local_air);
  }
  else if (local_air>=1.0) COLOR=daylight(d);

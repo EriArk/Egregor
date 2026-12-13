@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
+uniform vec3 light_filter=vec3(1.);
 render_mode unshaded, cull_disabled, shadows_disabled;
 uniform float flow_time;
 varying float arc;
@@ -13,6 +14,6 @@ void fragment() {
  float ragged=0.80+0.10*ripple+0.085*thread;
  float edge=smoothstep(0.0,0.09,min(x,1.0-x));
  float veil=(1.0-smoothstep(ragged-0.22,ragged,drop))*edge;
- ALBEDO=mix(vec3(0.035,0.29,0.38),vec3(0.68,0.89,0.81),clamp(0.20+0.24*stream+0.18*pulse+0.22*(1.0-smoothstep(0.0,0.1,drop)),0.0,1.0));
+ ALBEDO=light_filter*(mix(vec3(0.035,0.29,0.38),vec3(0.68,0.89,0.81),clamp(0.20+0.24*stream+0.18*pulse+0.22*(1.0-smoothstep(0.0,0.1,drop)),0.0,1.0)));
  ALPHA=veil*(0.64+0.18*stream+0.13*pulse);
 }

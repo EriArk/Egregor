@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Shore wash and distance-filtered glints adapted from Bazaar's sea shader.
 shader_type spatial;
+uniform vec3 light_filter=vec3(1.);
 render_mode unshaded, cull_disabled;
 uniform float flow_time;
 uniform vec4 shallows : source_color = vec4(0.47,0.85,0.78,1.0);
@@ -30,5 +31,5 @@ void fragment() {
  float comb=sin(p.y*0.55+sin(p.x*0.32)+flow_time*0.34);
  float whitecap=smoothstep(0.92,0.995,comb)*smoothstep(0.4,0.86,sin(p.x*0.83+p.y*0.22))*current;
  whitecap*=1.0-smoothstep(0.45,1.5,fwidth(p.x)+fwidth(p.y));
- ALBEDO=mix(water,crest.rgb,(UV.x<0.0?0.0:strand*0.53)+glint*0.31+lip*0.66+whitecap*0.18);
+ ALBEDO=light_filter*(mix(water,crest.rgb,(UV.x<0.0?0.0:strand*0.53)+glint*0.31+lip*0.66+whitecap*0.18));
 }

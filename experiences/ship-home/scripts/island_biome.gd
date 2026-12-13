@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## A surface recipe, independent of landform, settlements and encounter seeds.
+## Keys survive a reorder of the chart. Frontier sites use the same resolver.
+const Seed=preload("res://scripts/region_generator.gd")
+const REV:=1
+const PALETTES:={
+ "fen":{"name":"Hollow fen","trees":"willow","ground":"344a44","rock":"453952","water":"146664","haze":"568e91","leaf":"436763","mist":.91,"reach":84.},
+ "reed":{"name":"Reed marsh","trees":"willow","ground":"98ac69","rock":"918376","water":"438e83","haze":"9acbc4","leaf":"89ad55","mist":.54,"reach":146.},
+ "prism":{"name":"Glass reef","trees":"crystal","ground":"7497b8","rock":"525279","water":"368dd0","haze":"a8a8ee","leaf":"82fbfa","mist":.46,"reach":183.},
+ "ember":{"name":"Ash caldera","trees":"basalt","ground":"844838","rock":"3b3041","water":"456373","haze":"cc7965","leaf":"ff9150","mist":.58,"reach":155.},
+ "steppe":{"name":"Ochre mesas","trees":"spire","ground":"cf9955","rock":"a25137","water":"468999","haze":"edbb85","leaf":"ffd87e","mist":.31,"reach":251.},
+ "orchard":{"name":"Orchard","trees":"orchard","ground":"81ac65","rock":"a39180","water":"4ec3bf","haze":"b0d7ef","leaf":"a2ce66","mist":.21,"reach":240.},
+ "autumn":{"name":"Amber grove","trees":"orchard","ground":"c9a660","rock":"ad6b5b","water":"39989b","haze":"ffce92","leaf":"ef733d","mist":.34,"reach":187.}
+}
+const ANCHORS:={
+ "orchard":"orchard","crown-isle":"fen","cinder-garden":"autumn","twin-spurs":"autumn",
+ "kiln-caldera":"ember","ember-isle":"ember","glass-atoll":"prism","meridian-rift":"prism",
+ "table":"steppe","reedwater-delta":"reed"
+}
+const COMPATIBLE:={"crown":["fen"],"ridge":["orchard","autumn"],"delta":["reed"],
+ "spurs":["autumn","prism","orchard"],"summit":["ember","autumn"],"mesa":["steppe"],"rift":["prism"],"caldera":["ember"]}
+var recipe:Dictionary
+var id:String
+var key:String
+var phase:float
+var period:float
+var ground:ShaderMaterial
+var foliage:ShaderMaterial
+var tile_seed:int
+
+static func describe(place:String,form:String) -> Dictionary:
+ var stream:=place+"/habitat/v"+str(REV)
+ var choices:Array=COMPATIBLE.get(form,["orchard"])
+ var biome:String=ANCHORS.get(place,choices[floori(Seed.sample(stream+"/kind")*choices.size())])
+ return {"revision":REV,"key":place,"biome":biome,"seed":int(Seed.sample(stream+"/grove")*2147483647.),
+  "offset":snappedf(24.*Seed.sample(stream+"/meridian"),.01),"cycle":1800+roundi(Seed.sample(stream+"/cycle")*18.)*60}
+
+func _init(place:String,form:String) -> void:
+ var plan:=describe(place,form)
+ key=place;id=plan.biome;recipe=PALETTES[id]
+ tile_seed=plan.seed;phase=plan.offset;period=plan.cycle
+
+func hour(clock:float) -> float:return fposmod(phase+fposmod(clock,period)*24./period,24.)
+
+func title(clock:float) -> String:
+ var t:=floori(hour(clock)*60.+.000001)%1440
+ return "%s  ·  %02d:%02d"%[recipe.name,floori(t/60.),t%60]
+
+func bind(mesh:Mesh,leaves:ShaderMaterial) -> void:
+ ground=mesh.surface_get_material(0).duplicate()
+ mesh.surface_set_material(0,ground)
+ ground.set_shader_parameter("turf_tint",Color(recipe.ground))
+ ground.set_shader_parameter("stone_tint",Color(recipe.rock))
+ ground.set_shader_parameter("bog",id=="fen" or id=="reed")
+ ground.set_shader_parameter("scoria",id=="ember")
+ foliage=leaves
+
+func lighting(clock:float) -> Dictionary:
+ # A local echo in the sky, independent of the one Source in open space.
+ var a:float=(hour(clock)-6.)*TAU/24.
+ var height:=sin(a)
+ var day:=smoothstep(-.24,.27,height)
+ var edge:=(1.-smoothstep(.04,.51,absf(height)))
+ var haunted:=id=="fen"
+ var haze:=Color("263860").lerp(Color(recipe.haze),day)
+ var ambient:=Color("8494db").lerp(Color("ccdef3"),day).lerp(Color("fed2bd"),edge*.57)
+ var key_light:=Color("82acff").lerp(Color("ffe6bd"),day).lerp(Color("ff9866"),edge*.83)
+ var intensity:=Vector3(.19,.26,.48).lerp(Vector3.ONE,day).lerp(Vector3(1.02,.62,.46),edge*.67)
+ if haunted:
+  haze=Color("34536e").lerp(Color("69a29a"),day).lerp(Color("896989"),edge*.45)
+  ambient=Color("79aaca").lerp(Color("b5ddcf"),day)
+  key_light=Color("89f6f3").lerp(Color("d2ffd2"),day)
+  intensity=Vector3(.28,.42,.62).lerp(Vector3(.58,.78,.66),day)
+ return {"day":day,"edge":edge,"haze":haze,"ambient":ambient,"sun":key_light,
+  "ray":Vector3(-cos(a),absf(height)*.82+.08,-.45).normalized(),"light":intensity,
+  "power":lerpf(.24,.49 if haunted else .84,day),"fill":lerpf(.33,.46 if haunted else .54,day),
+  "mist":recipe.mist,"reach":recipe.reach,"haunted":haunted}
+
+func shade(s:Dictionary,amount:float) -> void:
+ var tone:=Vector3.ONE.lerp(s.light,amount)
+ if ground:
+  ground.set_shader_parameter("light_filter",tone)
+  ground.set_shader_parameter("key_direction",s.ray)
+ if foliage:foliage.set_shader_parameter("light_filter",tone)

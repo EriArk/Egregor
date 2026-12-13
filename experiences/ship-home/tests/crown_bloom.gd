@@ -134,7 +134,7 @@ func run() -> void:
   var view:=Camera3D.new()
   h.add_child(view)
   for layer in h.find_children("*","CanvasLayer",true,false):layer.hide()
-  view.global_position=r.to_global(center+Vector3(-12,10,18))
+  view.global_position=r.to_global(center+Vector3(1.5,4.1,12.))
   view.look_at(r.to_global(center));view.make_current()
   await frames(2);await shot("crown-grove")
   w.camera.make_current();view.queue_free()
@@ -165,6 +165,7 @@ func run() -> void:
   eye.far=3000;eye.global_position=r.to_global(Vector3(98,119,154))
   eye.look_at(r.to_global(Vector3(8,12,-65)));eye.make_current()
   await frames(3)
+  f.update_air(f.to_local(eye.global_position))
   await shot("crown-overlook")
  print("CROWN ", "PASS" if errors.is_empty() else str(errors))
  h.queue_free();await process_frame
