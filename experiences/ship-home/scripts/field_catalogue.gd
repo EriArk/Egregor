@@ -6,6 +6,9 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "dial-meridian-engine-0":["Technology","Meridian sun dial","The two stairs land on different faces of the engine. The gold hand always points back to the first axis."],
+ "dial-inverted-archive-0":["Technology","Archive sun dial","Every step in this dial has a matching step on the other side of the fold."],
+ "dial-inverted-archive-1":["Technology","Archive moon dial","The upper and lower terraces appear in the same reflection. Here, height runs in circles."],
  "echo-script":["Field signs","Archive tablets","Rows of missing strokes recur on opposite walls. These tablets once indexed a street by the sound of each crossing."],
  "echo-chime":["Technology","Suspended chime","Five chimes hang on the upper landing. There is no striker. Each pipe resonates when the broken dial turns through the field."],
  "echo-tide":["Field signs","Glass tide","A moving trace of a harbour at low tide. In the reflection, a second street climbs past the edge of the suspended city."],

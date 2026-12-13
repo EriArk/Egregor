@@ -147,7 +147,7 @@ func _visitor(peer:String,sample:Array,dt:float) -> void:
   _remove(peer);return
  var pose:=Transform3D.IDENTITY
  if inside:
-  pose=ship.fold_space.visitor_transform(flight,sample[7][0])
+  pose=ship.fold_space.visitor_transform(flight,sample[7][0],p)
   p=pose*p
  if p.distance_squared_to(flight.to_local(ship.walker.global_position))>90*90:
   _remove(peer)

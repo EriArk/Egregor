@@ -56,7 +56,7 @@ func explore(machine) -> void:
   check(false,"Enter vault");return
  formation=v
  var tag:="vault" if v.archive else "drum"
- print("FOLD ",v.key," ",v.legs.size()," chambers, ",-v.nodes[-1].p.z," m")
+ print("FOLD ",v.key," ",v.legs.size()," chambers, ",-v.nodes[v.legs.size()].p.z," m")
  await view(Vector3(0,2.,-4.),Vector3(0,6.,-21.),tag)
  await view(Vector3(-5.,13.,-3.),Vector3(0,9.,-35.),tag+"-wide")
  w.camera.make_current()
@@ -89,7 +89,7 @@ func explore(machine) -> void:
    await view(p+Vector3(-1.,2.2,-3.),p+Vector3(0,5.,-21.),tag+"-"+str(i))
    w.camera.make_current()
   await walk(v,i,false)
- await scan_samples({"fold-"+v.key:v.nodes[-1].p})
+ await scan_samples({"fold-"+v.key:v.nodes[v.legs.size()].p})
  for i in range(v.legs.size()-1,-1,-1):
   if i<v.legs.size()-1:await turn(v,i+1,v.legs[i].face)
   await walk(v,i,true)

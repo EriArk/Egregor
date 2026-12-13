@@ -65,3 +65,10 @@ func update_guide(p:Vector3) -> void:
 func track(stop:int,at:Vector3) -> void:
  destination=-1 if stop==destination else stop
  update_guide(at)
+
+func walk_distance(p:Vector3,path:PackedVector3Array) -> float:
+ var total:=0.
+ for point in path:
+  total+=p.distance_to(point)
+  p=point
+ return total

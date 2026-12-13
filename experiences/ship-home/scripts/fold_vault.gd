@@ -91,14 +91,14 @@ func build(shape:Fold,layer:int) -> void:
  tile=Color("604569" if shape.archive else "225069")
  glow=Color("fa96e0" if shape.archive else "82fff4")
  pen.begin(Mesh.PRIMITIVE_TRIANGLES)
- var depth:float=-shape.nodes[-1].p.z
+ var depth:float=-shape.nodes[shape.legs.size()].p.z
  for i in 20:
   var v:=Basis(Z,TAU*i/20.)
   var a:=v.x*(16.+4.*shape.sample("rib/"+str(i)))
   var b:=a.rotated(Z,.55)-Z*depth
   rod(a,b,1.43,.97,tile)
   rod(a*.94,b+v.x*(-1.),.1,.08,gold if i%3 else glow,false,.88)
- for i in shape.nodes.size():
+ for i in shape.legs.size()+1:
   var p:Vector3=shape.nodes[i].p
   joint(p,i)
   if i<shape.legs.size():bridge(p,shape.legs[i])

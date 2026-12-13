@@ -102,10 +102,10 @@ func place(p:Vector3) -> void:
  w.global_position=formation.frame.to_global(p+Vector3.UP*.07)
  w.velocity=Vector3.ZERO;w.reset_physics_interpolation()
 
-func traverse(span:Dictionary,reverse:bool) -> bool:
+func traverse(span:Dictionary,reverse:bool,reset_start:=true) -> bool:
  var line:PackedVector3Array=span.points.duplicate()
  if reverse:line.reverse()
- place(line[0])
+ if reset_start:place(line[0])
  for pt in line:
   var target:=formation.frame.to_global(pt)
   for step in 95:

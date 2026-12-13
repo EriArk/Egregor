@@ -1542,9 +1542,6 @@ func trail_entries(trail) -> void:
   if not trail.stops.has(kind):continue
   var i:int=trail.stops[kind]
   var stop:Dictionary=trail.nodes[i]
-  var length:=0.
-  var last:=at
-  for v:Vector3 in trail.route(at,i):
-   length+=last.distance_to(v);last=v
+  var length:float=trail.walk_distance(at,trail.route(at,i))
   add_entry(stop.name,"%d m on foot   ·   %+d m"%[ceili(length),roundi(stop.p.y-at.y)],trail.places[stop.kind],"trail-"+stop.kind)
   items.back().stop=i

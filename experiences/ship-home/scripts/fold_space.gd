@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends "island_trail.gd"
+extends "fold_paths.gd"
 ## The folded volume uses its own gravity frame. A quarter turn changes
 ## which *physical* wall carries the next bridge. SDK locomotion stays Y-up.
 const APERTURE:=Vector3(1.36,0,17)
@@ -8,9 +8,8 @@ const RADIUS:=10.
 const AXES:=["Floor","Starboard wall","Ceiling","Port wall"]
 const TYPES:=["Iris","Choir","Orrery"]
 const QUARTER:=PI*.5
-var legs:Array[Dictionary]=[]
+var using_fallback:=false
 var rolling:Node3D
-var face:=0
 var bearing:=0
 var saved_gravity:float
 var turning:=false
@@ -20,7 +19,8 @@ var archive:bool
 var origin:Node3D
 var sample_at:Vector3
 
-func generate(identity:String,inverted:bool) -> void:
+func generate(identity:String,inverted:bool) -> bool:
+ guide=Compass.new()
  key=identity
  archive=inverted
  seed_key="gravity/v1/"+identity
@@ -49,12 +49,28 @@ func generate(identity:String,inverted:bool) -> void:
   add_node("Still eye" if last else "Axis "+str(i+1),toward,2.2,kind)
   places[kind]=""
   point=toward
+ for n in (2 if archive else 1):branch(n)
  for i in legs.size():
   var path:=PackedVector3Array()
   for j in 9:path.append(nodes[i].p.lerp(nodes[i+1].p,j/8.))
   link(i,i+1,path,"fold")
+ wire()
+ if not all_routes_safe():
+  # Discard the complete augmentation before creating any physical geometry.
+  using_fallback=true
+  for i in range(legs.size()+1,nodes.size()):
+   stops.erase(nodes[i].kind);places.erase(nodes[i].kind)
+  nodes.resize(legs.size()+1)
+  var spine:=spans.slice(0,legs.size())
+  spans.clear();guide=Compass.new()
+  for i in nodes.size():guide.add_point(i,nodes[i].p)
+  for span in spine:link(span.a,span.b,span.points,"fold")
+  wings.clear();rooms.clear();gates.clear();shoulders.clear()
+  crossings.clear();pending.clear();veils.clear()
+  if not all_routes_safe():return false
  sample_at=point+Vector3(0,1.65,-3.)
  refresh()
+ return true
 
 func refresh() -> void:
  title="Gravity   ·   "+AXES[face]+"   /   "+str(roundi(gravity_scale()*100.))+"%"
@@ -67,7 +83,10 @@ func gravity_scale() -> float:
  return .52 if face==2 else (.74 if face!=0 else 1.)
 
 func open(h,machine) -> void:
- generate(machine.key,machine.archive)
+ if not generate(machine.key,machine.archive):
+  h.fold_space=null;h.notify("Chamber unstable  ·  Bridge remains open");return
+ for n in wings.size():
+  if h.kit.known(record_id(n)):reveal(n)
  saved_gravity=h.walker.motor.gravity
  machine.destination=-1
  origin=machine.frame
@@ -75,19 +94,33 @@ func open(h,machine) -> void:
  rolling=Node3D.new();frame.add_child(rolling);rolling.position.y=RADIUS
  var geometry=load("res://scripts/fold_vault.gd").new()
  geometry.build(self,h.flight.WALK_LAYER)
+ if not wings.is_empty():
+  var stairs=load("res://scripts/fold_stairs.gd").new()
+  stairs.build(self,h.flight.WALK_LAYER)
  h.kit.stow()
  place(h,0)
  h.notify("Gravity chamber  ·  Follow the illuminated bridge")
+
+func record_id(n:int) -> String:
+ return "dial-"+key+"-"+str(n)
 
 func place(h,id:int) -> void:
  bearing=id
  h.walker.stop_maneuvers()
  h.walker.velocity=Vector3.ZERO
  h.walker.global_position=frame.to_global(nodes[id].p+Vector3.UP*.07)
- h.walker.yaw=0. if id<legs.size() and face==legs[id].face else PI
+ if shoulders.has(id):h.walker.yaw=signf(nodes[id].p.x)*QUARTER
+ elif veils.has(id):h.walker.yaw=0.
+ elif rooms.has(id):
+  var run:Array=wings[rooms[id]].run
+  var step:=run.find(id)
+  var next:int=run[step+1 if step<run.size()-1 else step-1]
+  var aim:Vector3=nodes[next].p-nodes[id].p
+  h.walker.yaw=atan2(-aim.x,-aim.z)
+ else:h.walker.yaw=0. if id<legs.size() and face==legs[id].face else PI
  h.walker.pitch=-.11
  h.walker.reset_physics_interpolation()
- destination=-1;next_step=Vector3.INF
+ update_guide(nodes[id].p)
 
 func close(h,return_to_entry:bool) -> void:
  if turning:h.walker.stationary=false
@@ -103,7 +136,9 @@ func close(h,return_to_entry:bool) -> void:
 func at(pos:Vector3) -> int:
  if turning:return -1
  var local:=frame.to_local(pos)
- for i in nodes.size():
+ for i:int in gates:
+  if local.distance_squared_to(nodes[i].p)<nodes[i].r*nodes[i].r:return i
+ for i in legs.size()+1:
   if local.distance_squared_to(nodes[i].p)<4.84:return i
  return -1
 
@@ -112,6 +147,13 @@ func other(id:int) -> int:
 
 func caption(id:int) -> String:
  if id==0 or id==legs.size():return "Return to entrance bridge"
+ if shoulders.has(id):
+  var wing:=wings[rooms[gates[id]]]
+  return "Take "+SIGN[rooms[gates[id]]]+" stairs  ·  Axis "+str(wing.b if shoulders[id]==wing.a else wing.a)
+ if veils.has(id):return "Back to "+SIGN[rooms[id]]+" stairs"
+ if rooms.has(id):
+  if veils.has(gates[id]):return "Enter "+HALL[rooms[id]] if wings[rooms[id]].open else "Unseal the engraving"
+  return "Return to axis "+str(shoulders[gates[id]])
  return "Turn gravity  ·  "+AXES[other(id)]
 
 func use(h,id:int) -> void:
@@ -119,6 +161,15 @@ func use(h,id:int) -> void:
  h.kit.stow()
  if id==0 or id==legs.size():
   close(h,true);return
+ if gates.has(id):
+  var to:int=gates[id]
+  if veils.has(to):reveal(rooms[to])
+  face=arrival(to)
+  rolling.basis=Basis(Vector3.BACK,-QUARTER*face).orthonormalized()
+  h.walker.motor.gravity=saved_gravity*gravity_scale()
+  h.walker.require_neutral=true
+  place(h,to);refresh();h.notify(nodes[to].name+"  ·  "+caption(to))
+  return
  var target:=other(id)
  change=posmod(target-face+2,4)-2
  turning=true;elapsed=0.;bearing=id
@@ -135,21 +186,37 @@ func tick(h,dt:float) -> void:
   rolling.basis=Basis(Vector3.BACK,-QUARTER*face).orthonormalized()
   h.walker.stationary=false;h.walker.motor.gravity=saved_gravity*gravity_scale()
   h.walker.require_neutral=true
-  destination=bearing+1 if face==legs[bearing].face else bearing-1
-  h.walker.yaw=0. if destination>bearing else PI
+  var ahead:bool=face==legs[bearing].face
+  if destination<0:destination=bearing+1 if ahead else bearing-1
+  h.walker.yaw=0. if ahead else PI
   update_guide(nodes[bearing].p)
   refresh();h.notify(title)
   return
  var p:=frame.to_local(h.walker.global_position)
- if p.y< -2. or absf(p.x)>16. or p.y>24. or p.z>6. or p.z<nodes[-1].p.z-6.:
+ var lost:bool=p.y< -2. or absf(p.x)>16. or p.y>24. or p.z>6. or p.z<nodes[legs.size()].p.z-6.
+ if rooms.has(bearing):
+  var wing:=wings[rooms[bearing]]
+  var center:Vector3=nodes[bearing].p if veils.has(bearing) else wing.base
+  lost=p.y< -2. or p.y>39. or absf(p.x-center.x)>21. or absf(p.z-center.z)>21.
+  if not lost and not veils.has(bearing) and h.walker.is_on_floor():
+   for id:int in wing.run:
+    if p.distance_squared_to(nodes[id].p)<5.:bearing=id
+ if lost:
   place(h,bearing)
   h.notify("Recovered at "+nodes[bearing].name)
   return
  var node:=at(h.walker.global_position)
- if node>=0 and h.walker.is_on_floor():bearing=node
+ if node>=0 and h.walker.is_on_floor():
+  if not faces_at(node).has(face):
+   # Jet-assisted skips must not strand a visitor on an inactive wall.
+   place(h,bearing);return
+  bearing=node
 
 # Visitors keep their own gravity. Rotate around the common axis, not the pad.
-func visitor_transform(flight,remote_angle:float) -> Transform3D:
+func visitor_transform(flight,remote_angle:float,remote_position:=Vector3.INF) -> Transform3D:
+ if remote_position.is_finite():
+  var local:=frame.to_local(flight.to_global(remote_position))
+  if absf(local.x)>32.:return Transform3D.IDENTITY
  var pivot:Vector3=flight.to_local(rolling.global_position)
  var rotation:=rolling.basis*Basis(Vector3.BACK,-remote_angle)
  return Transform3D(rotation,pivot-rotation*pivot)

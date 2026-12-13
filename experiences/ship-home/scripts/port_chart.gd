@@ -253,6 +253,8 @@ func draw_vault() -> void:
  var width:float=(size.x-64.)/trail.legs.size()
  var center:=Vector2(32.,size.y*.49)
  var active:=Color("65f7d0")
+ for n in trail.wings.size():
+  draw_stair(n,center,width)
  for i in trail.legs.size():
   var leg:Dictionary=trail.legs[i]
   var a:Vector2=center+Vector2.RIGHT*i*width
@@ -269,13 +271,50 @@ func draw_vault() -> void:
   draw_string(font,p+Vector2(-width*.5,-32.),Fold.TYPES[leg.kit],HORIZONTAL_ALIGNMENT_CENTER,width,15,Style.INK)
   draw_string(font,p+Vector2(-width*.5,41.),str(int(leg.length))+" m",HORIZONTAL_ALIGNMENT_CENTER,width,14,ink)
   var t:float=(trail.nodes[i].p.z-trail_here.z)/leg.length
-  if t>=0 and t<=1:
+  if absf(trail_here.x)<20. and t>=0 and t<=1:
    var mark:=a+Vector2(width*t,-63.)
    draw_circle(mark,6.,Style.INK);draw_line(mark,mark+Vector2.DOWN*12.,Style.INK,2.)
- for i in trail.nodes.size():
+ for i in trail.legs.size()+1:
   var p:Vector2=center+Vector2.RIGHT*width*i
   var tone:Color=Style.GOLD if trail_stop==i else Style.INK
   draw_circle(p,11.,Style.SELECTED)
   draw_arc(p,11.,0.,TAU,24,tone,1.6,true)
-  draw_string(font,p+Vector2(-11.,5.),str(i+1),HORIZONTAL_ALIGNMENT_CENTER,22.,14,tone)
-  if trail_stop==i:draw_string(font,p+Vector2(-56.,74.),trail.nodes[i].name,HORIZONTAL_ALIGNMENT_CENTER,112.,15,tone)
+  var symbol:="↩" if i==0 or i==trail.legs.size() else str(i)
+  draw_string(font,p+Vector2(-11.,5.),symbol,HORIZONTAL_ALIGNMENT_CENTER,22.,14,tone)
+  if trail_stop==i:draw_string(font,p+Vector2(-56.,62.),trail.nodes[i].name,HORIZONTAL_ALIGNMENT_CENTER,112.,15,tone)
+
+func draw_stair(n:int,center:Vector2,width:float) -> void:
+ var wing:Dictionary=trail.wings[n]
+ var signum:float=-wing.sign
+ var left:Vector2=center+Vector2.RIGHT*wing.a*width
+ var right:Vector2=center+Vector2.RIGHT*wing.b*width
+ var rise:=Vector2.DOWN*signum*minf(112.,size.y*.5-32.)
+ var a:=left+rise;var b:=right+rise
+ var color:=Fold.EXIT_TINT if n==0 else Color("f8b0ff")
+ var mid:=a.lerp(b,.5)
+ var font:=ThemeDB.fallback_font
+ draw_polyline(PackedVector2Array([left,a,b,right]),color,1.6,true)
+ for end in [a,b]:
+  draw_circle(end,6.,Style.SURFACE)
+  draw_arc(end,6.,0.,TAU,20,color,2.,true)
+ var selected:bool=trail_stop==wing.seal or trail_stop==wing.hall
+ var ink:=Style.GOLD if selected else color
+ draw_rect(Rect2(mid-Vector2(57,12),Vector2(114,24)),Style.SURFACE)
+ var glyph:=mid+Vector2(-52.,6.)
+ var steps:=PackedVector2Array([glyph])
+ for i in 3:
+  glyph+=Vector2.RIGHT*5.;steps.append(glyph)
+  glyph+=Vector2.UP*4.;steps.append(glyph)
+ draw_polyline(steps,ink,2.,true)
+ draw_string(font,mid+Vector2(-32.,5.),Fold.SIGN[n]+" stairs",HORIZONTAL_ALIGNMENT_CENTER,86.,15,ink)
+ var here:bool=absf(trail_here.x-wing.base.x)<23.
+ var pin:=mid+Vector2(0.,signum*19.)
+ if wing.open:
+  var jewel:=mid+Vector2(0.,signum*20.)
+  var gem:=PackedVector2Array()
+  for j in 5:gem.append(jewel+Vector2.UP.rotated(j*PI*.5)*6.)
+  draw_polyline(gem,ink,2.,true)
+  if here and trail_here.z< -120.:pin=jewel
+  else:pin=mid-Vector2(0.,signum*20.)
+ if here:
+  draw_circle(pin,4.,Style.INK)

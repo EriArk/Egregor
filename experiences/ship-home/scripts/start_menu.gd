@@ -4,7 +4,7 @@ const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Style=preload("res://scripts/ship_prompts.gd")
 const INK=Deck.INK
 const COLORS=Deck.TONES
-const SYMBOLS={"Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
+const SYMBOLS={"Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
  "Save and return to OctoFox":"exit","Back":"back","Stick travel":"controller","Flight display":"terminal",
  "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
@@ -75,6 +75,7 @@ func build(section:String) -> void:
   "root":
    heading("Paused")
    for i in ENTRIES.size():button(ENTRIES[i],select_entry.bind(i),COLORS[i])
+   if ship.fold_space:button("Emergency return",emergency_return,COLORS[2])
    if OS.get_environment("OCTOFOX_DESKTOP_SESSION")=="1":button("Save and return to OctoFox",ship._quit,COLORS[0])
    if ship.save_problem.visible:
     body.add_child(ship.save_problem);body.add_child(ship.discard_exit);items.append(ship.discard_exit)
@@ -108,6 +109,14 @@ func build(section:String) -> void:
  layout_card()
  layout_card.call_deferred()
  if not items.is_empty():items[return_index if page=="root" else 0].grab_focus()
+
+func emergency_return() -> void:
+ ship._pause(false)
+ ship.computer.close()
+ if ship.fold_space:
+  ship.kit.stow()
+  ship.fold_space.close(ship,true)
+  ship.notify("Back on the entrance bridge")
 
 func layout_card() -> void:
  if not visible:return
