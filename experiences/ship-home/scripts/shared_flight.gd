@@ -6,9 +6,11 @@ var sequence := 0
 var following := false
 var next_sample := 0
 var waypoints:=false
+var private_samples:=false
 
 func clear(flight) -> void:
  waypoints=false
+ private_samples=false
  control = ""
  sequence = 0
  following = false
@@ -37,6 +39,7 @@ func sample(f, paused:bool) -> Dictionary:
   "pilot": pilot.destination >= 0,
   "cruise_to": null,
  }
+ if private_samples:frame.session_only=true
  # Keep pilot=false for a free fix. Older clients must never fly to an unrelated berth.
  if pilot.mark_sector>=0:
   if not waypoints:return frame
@@ -49,6 +52,7 @@ func sample(f, paused:bool) -> Dictionary:
 
 func apply_manifest(ship, berth:Dictionary, data:Dictionary, restore:bool) -> void:
  var flight = ship.flight
+ private_samples=data.get("session_only",false)==true and flight.traffic.session_managed
  waypoints=data.get("waypoints",false)==true
  var was_mine := control == "mine"
  control = str(data.control)

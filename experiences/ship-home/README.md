@@ -1,5 +1,9 @@
 # Ship Home — development preview
 
+**Shared regions.** Start → Game settings → World switches between Public,
+Friends and Solo. Up to four pilots can see each other in flight and meet on
+foot at the same berth. [Session details and deployment](../../sdk/WORLD_SESSIONS.md).
+
 **On foot, 13 December 2026.** The right side of the visor shows shield,
 health and armour above, mana and energy below. Each gauge uses the current
 suit capacity. A short trail marks damage. The lower gauges yield to activity

@@ -41,7 +41,9 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
  var now:=Time.get_ticks_msec()
  if now<next_poll:
   if has_flight and not read_required and transit.control=="mine" and ship.flight.mode==ship.flight.Mode.FLYING and now>=transit.next_sample:
-   transit.next_sample=now+1500
+   # Direct world links already carry movement. Keep the tighter service cadence
+   # for convoy formation and pickup checks against the dispatcher's six-second window.
+   transit.next_sample=now+(3500 if transit.private_samples and service.is_empty() else 1500)
    _send("flight",{"sequence":transit.sequence+1,"revision":int(berth.revision),"frame":transit.sample(ship.flight,ship.paused)})
   return
  if not read_required and not berth.is_empty():

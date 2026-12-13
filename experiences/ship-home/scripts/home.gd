@@ -89,6 +89,7 @@ var dot:=Label.new()
 var status:Label
 var prompts=preload("res://scripts/ship_prompts.gd").new()
 var instruments:=preload("res://scripts/helm_display.gd").new()
+var region_session=preload("res://scripts/region_session.gd").new()
 var preferences=preload("res://scripts/ship_preferences.gd").new()
 var game_hud:CanvasLayer
 var saved_mouse:=Input.MOUSE_MODE_CAPTURED
@@ -234,6 +235,7 @@ func _ready() -> void:
  # The account connection stays live while Home owns the controller.
  avatar_client.process_mode=Node.PROCESS_MODE_ALWAYS
  add_child(avatar_client);avatar_client.connect_host()
+ add_child(region_session);region_session.setup(self)
  cabin_ready=true
  process_mode=Node.PROCESS_MODE_INHERIT
  get_tree().auto_accept_quit=false
@@ -1777,6 +1779,7 @@ func fish_sent(owner:String,id:String,problem:String) -> void:
 func _finish_exit() -> void:
  if closing:return
  closing=true
+ await region_session.close()
  if DisplayServer.get_name()=="headless":
   get_tree().quit();return
  var shutdown=preload("res://scripts/ship_shutdown.gd").new()

@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Node
+## Shared public space only. The walkable cabin, saves and helm stay with the captain.
+const Session=preload("res://addons/avatar/world_session.gd")
+const Regions=preload("res://scripts/egregore_regions.gd")
+const Resident=preload("res://scripts/port_resident.gd")
+var link:=Session.new()
+var ship
+var flight
+var sector:=-1
+var visitors:={}
+var mode:="Public"
+var ready_for_world:=false
+var display:=""
+
+func setup(home) -> void:
+ ship=home
+ flight=home.flight
+ process_mode=Node.PROCESS_MODE_ALWAYS
+ link.app_id="art.abysstail.octofox.regions"
+ link.capture_pose=_pose
+ link.valid_pose=_valid
+ link.capture_world=_snapshot
+ link.restore_world=_restore
+ add_child(link)
+
+func _process(dt:float) -> void:
+ if not ship or ship.closing:return
+ var client=ship.avatar_client
+ var enabled:bool=client.world_capable and client.boarding_authorized and not ship.profile.is_empty() and client.profile_id==ship.profile and not client.dispatch_player.is_empty()
+ var next_sector:int=flight.avionics.sector
+ if enabled and ship.outside and ship.visit_berth()>=0:
+  next_sector=Regions.CONTACTS[Regions.BERTH_CONTACT[ship.visit_berth()]].sector
+ var requested:String=ship.preferences.values.get("World", "Public")
+ if not enabled or flight.remote_helm:requested="Solo"
+ if enabled!=ready_for_world or next_sector!=sector or mode!=requested or (enabled and requested!="Solo" and client.dispatch_player!=link.account):
+  ready_for_world=enabled
+  sector=next_sector
+  mode=requested
+  link.select_world("egregore."+str(sector),mode,client.endpoint_override,client.dispatch_player)
+  flight.traffic.session_managed=enabled
+  _remove_all()
+  flight.traffic.clear_pilots()
+ if not enabled:return
+ display=mode
+ if mode!="Solo":
+  display+=" · "+(str(link.poses.size()+1)+" here" if not link.poses.is_empty() else link.status)
+ if ship.paused and ship.menu.page=="settings" and ship.menu.setting_buttons.has("World"):
+  var button:Button=ship.menu.setting_buttons["World"]
+  if button.text!="World     "+display:button.text="World     "+display
+ var visible_ids:={}
+ var in_space:={}
+ for peer in link.poses:
+  var sample:Array=link.poses[peer]
+  if sample[0]==1 and flight.avionics.sector==sector:
+   in_space[peer]=sample
+  elif sample[0]==2 and ship.outside and int(sample[1])==ship.visit_berth():
+   visible_ids[peer]=true
+   _visitor(peer,sample,dt)
+ for peer in visitors.keys():
+  if not visible_ids.has(peer):_remove(peer)
+ if not in_space.is_empty() or not flight.traffic.live_ids.is_empty():
+  flight.traffic.sync_pilots(in_space,link.members,link.last_seen)
+
+func _pose() -> Array:
+ if ship.outside:
+  var berth:int=ship.visit_berth()
+  if berth<0:return [0]
+  var p:Vector3=flight.to_local(ship.walker.global_position)-flight.BERTHS[berth]
+  var yaw:float=ship.walker.visual.rotation.y if is_instance_valid(ship.walker.visual) else ship.walker.yaw
+  return [2,berth,p.x,p.y,p.z,yaw,int(ship.walker.velocity.length_squared()>.04)]
+ if flight.mode!=flight.Mode.FLYING or flight.remote_helm or flight.avionics.sector!=sector:return [0]
+ var p:Vector3=flight.location-Regions.ORIGINS[sector]
+ var q:Quaternion=flight.attitude.get_rotation_quaternion()
+ var v:Vector3=Vector3.ZERO if ship.paused else flight.velocity
+ return [1,p.x,p.y,p.z,q.x,q.y,q.z,q.w,v.x,v.y,v.z]
+
+func _valid(value:Variant) -> bool:
+ if not value is Array or value.is_empty():return false
+ match value[0]:
+  0,0.0:return Session.numbers(value,1,0)
+  1,1.0:
+   if not Session.numbers(value,11,41000):return false
+   return absf(Quaternion(value[4],value[5],value[6],value[7]).length_squared()-1)<.02 and Vector3(value[8],value[9],value[10]).length()<500
+  2,2.0:
+   if not Session.numbers(value,7,8192):return false
+   var berth:=int(value[1])
+   return berth==value[1] and berth>=0 and berth<Regions.BERTH_CONTACT.size() and Regions.CONTACTS[Regions.BERTH_CONTACT[berth]].sector==sector and absf(value[3])<300
+ return false
+
+func _snapshot() -> Dictionary:
+ # The installed region seed reconstructs orbits, fauna and civilian lanes.
+ return {"orbit":flight.avionics.orbit_time}
+
+func _restore(frame:Dictionary) -> bool:
+ if not Session.numbers([frame.get("orbit")],1,1e12) or frame.orbit<0:return false
+ var delta:float=frame.orbit-flight.avionics.orbit_time
+ if link.checkpoint==0 or absf(delta)>1.0:flight.avionics.orbit_time=frame.orbit
+ else:flight.avionics.orbit_time+=delta*.25
+ return true
+
+func _visitor(peer:String,sample:Array,dt:float) -> void:
+ var p:Vector3=flight.BERTHS[int(sample[1])]+Vector3(sample[2],sample[3],sample[4])
+ if p.distance_squared_to(flight.to_local(ship.walker.global_position))>90*90:
+  _remove(peer)
+  return
+ if not visitors.has(peer):
+  var actor:=Node3D.new()
+  flight.add_child(actor);actor.position=p
+  Resident.dress(actor,"Casual_Female" if peer.hash()%2 else "OldClassy_Male",Color("59c8c2"),1.43)
+  var title:=Label3D.new()
+  title.text=link.members[peer];title.position.y=1.65;title.pixel_size=.004
+  title.billboard=BaseMaterial3D.BILLBOARD_ENABLED;title.visibility_range_end=20
+  actor.add_child(title)
+  visitors[peer]={"node":actor,"anim":actor.find_child("AnimationPlayer",true,false)}
+ var node:Node3D=visitors[peer].node
+ node.position=p if node.position.distance_to(p)>4 else node.position.lerp(p,minf(1,dt*12))
+ node.rotation.y=lerp_angle(node.rotation.y,sample[5],minf(1,dt*12))
+ var player:AnimationPlayer=visitors[peer].anim
+ var clip:="Walk" if sample[6]==1 else "Idle"
+ if player.current_animation!=clip and player.has_animation(clip):player.play(clip,.15)
+
+func _remove(peer:String) -> void:
+ if visitors.has(peer):
+  visitors[peer].node.queue_free()
+  visitors.erase(peer)
+
+func _remove_all() -> void:
+ for peer in visitors.keys():_remove(peer)
+
+func close() -> void:
+ _remove_all()
+ await link.shutdown()

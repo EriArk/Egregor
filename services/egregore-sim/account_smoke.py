@@ -1,6 +1,7 @@
 """Two real Ship Home processes against disposable PostgreSQL, native ECS and separate OS sessions."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import math
 import os
 from pathlib import Path
 import secrets
@@ -212,7 +213,11 @@ def test_saved_flight_and_account_isolation(postgres, account, monkeypatch, tmp_
             assert set(peer) == {'id', 'sector', 'position', 'velocity', 'rotation', 'cruise_to'}
             time.sleep(0.12)
             assert picture(second)['contacts'][0]['position'][0] > peer['position'][0]
+            assert picture(headers)['session_only'] is True
+            assert publish(headers, 2, 3, session_only=True).status_code == 200
+            assert not picture(second)['contacts']
             replacement = {'Authorization': 'Bearer ' + new_helm['access_token']}
+            assert picture(replacement)['frame']['session_only'] is True
             assert picture(replacement)['control'] == 'remote'
             plotted = api.post(path+'/berth', headers=replacement,
                                json=dict(action='take_helm', site=0, revision=3)).json()['berth']
@@ -389,7 +394,13 @@ def exercise_service(kind, postgres, account, monkeypatch, tmp_path):
             revision = saved['berth']['revision']
             universe.request('sim/speed', b'{"world_speed":3,"ticks_per_second":20}')
             universe.request('sim/resume', b'{}')
-            end = time.monotonic() + 180
+            # Active escorts are capped at 120 m/s of wall time, independent of sim
+            # speed. A generated 26 km leg cannot finish inside a fixed 180 s.
+            budget = 180
+            if kind == 'escort':
+                metres = math.dist(anchors[npc['from']]['point'], anchors[npc['to']]['point'])
+                budget = max(budget, math.ceil(metres / 120 * 1.35) + 30)
+            end = time.monotonic() + budget
             read_at = 0
             job = saved["service"]
             while time.monotonic() < end:

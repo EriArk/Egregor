@@ -223,7 +223,7 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         if(network_&&network_->available()){caps["lobby.activity"]=1;caps["network.records"]=1;caps["network.group"]=1;caps["bazaar.cup"]=1;}
         if(peer.shipWorkshop && saveShipPhoto)caps["ship.photo"]=1;
         if(peer.shipWorkshop)caps["trophies.collection"]=1;
-        if(backend_){caps["trophies.game"]=1;caps["play.scorecards"]=1;caps["bazaar.read"]=1;caps["bazaar.checkout"]=1;caps["bazaar.festival"]=1;caps["bazaar.counter"]=1;}
+        if(backend_){caps["world.visit"]=1;caps["trophies.game"]=1;caps["play.scorecards"]=1;caps["bazaar.read"]=1;caps["bazaar.checkout"]=1;caps["bazaar.festival"]=1;caps["bazaar.counter"]=1;}
         if(selectHomeWidget)caps["ui.home.widget"]=1;
         ok({{"protocol", 1}, {"capabilities", caps}, {"context", snapshot()}});
         return;
@@ -290,7 +290,7 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         });
         return;
     }
-    if((method.startsWith("bazaar.")||method.startsWith("workshop."))&&backend_) {
+    if((method=="world.visit"||method.startsWith("bazaar.")||method.startsWith("workshop."))&&backend_) {
         const bool workshop=method.startsWith("workshop.");
         if(workshop&&!peer.shipWorkshop){fail("workshop_unavailable");return;}
         if(method=="bazaar.festival.attempt" && args["game"]=="golf_online"){fail("unsupported_method");return;}
@@ -305,7 +305,14 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
             if(status>=200&&status<300)send(target,{{"id",id},{"result",result}});
             else send(target,{{"id",id},{"error",QJsonObject{{"code",result["code"].toString("backend_unavailable")}}}});
         };
-        if(workshop)backend_->workshopRequest(method,args,std::move(reply));
+        if(method=="world.visit") {
+            // Only the shell supplies the friend list. No graph or token goes to a game.
+            auto visit=args;
+            visit.remove("friends");
+            if(args["visibility"]=="friends" && worldFriends)visit["friends"]=worldFriends();
+            backend_->bazaarRead(method,visit,std::move(reply));
+        }
+        else if(workshop)backend_->workshopRequest(method,args,std::move(reply));
         else if(method=="bazaar.checkout")backend_->marketCheckout(channel,args,std::move(reply));
         else backend_->bazaarRead(method,args,std::move(reply));
         return;

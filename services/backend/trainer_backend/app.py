@@ -29,6 +29,7 @@ from .economy.support_links import SupportLinks
 from .economy.patreon import PatreonProvider
 from .bazaar.service import Bazaars
 from .bazaar.routes import router as bazaar_router
+from .world_sessions import router as world_router
 from .play.service import Play
 from .play.routes import router as play_router
 
@@ -63,6 +64,7 @@ def create_app(settings=None, *, provider=None, reward_provider=None, support_pr
     app.include_router(progression_router)
     app.include_router(shop_router)
     app.include_router(bazaar_router)
+    app.include_router(world_router)
     app.include_router(prize_router)
     app.include_router(support_router)
 

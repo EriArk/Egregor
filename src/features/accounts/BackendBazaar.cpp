@@ -122,6 +122,8 @@ void BackendAccount::bazaarRead(const QString& method,QJsonObject args,Reply don
             if(!id(ticket) || args.keys()!=QStringList{"index","x","y"}){done(422,{{"code","invalid_attempt"}});return;}
             path+="/"+ticket.toString()+"/attempt";verb="POST";body=args;
         }else if(!args.isEmpty()){done(422,{{"code","invalid_game"}});return;}
+    }else if(method=="world.visit" && id(args["visit"]) && args["protocol"].toInt()==1 && args.size()<=10){
+        path="/v1/world-sessions/visit";verb="POST";body=args;
     }else if(method=="bazaar.visit" && id(args["visit"]) && args.size()<=3){
         path="/v1/bazaar-worlds/mika-island/visit";verb="POST";body=args;
     }else if(method=="bazaar.world" && (args.isEmpty() || (args.size()==1 && args["world"]=="mika-island"))){

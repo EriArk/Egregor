@@ -6,6 +6,7 @@ from pydantic import Field
 from ..accounts.routes import StrictBody, bearer, wire
 from ..accounts.provider import AuthError
 from . import festival
+from ..world_sessions import VisitOffer
 
 router = APIRouter()
 
@@ -248,10 +249,6 @@ def buy_island_stall(body: RentPlace, request: Request):
                                            first_island_stall=True)
     return wire({key:result[key] for key in ('player_id','receipt','purchased_place')})
 
-
-class VisitOffer(StrictBody):
-    guest: str = Field(pattern=r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
-    code: str = Field(pattern=r'^([0-9]{1,16}(-[a-z]{1,14}){8}|near:[0-9]{1,5}:[0-9a-f]{64}:[0-9a-f]{32})$',max_length=160)
 
 class IslandVisit(StrictBody):
     visit: str = Field(pattern=r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')

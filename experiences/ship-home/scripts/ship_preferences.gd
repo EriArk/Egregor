@@ -10,8 +10,9 @@ const OPTIONS={
  "Full flight hints":[false,true],
  "Field brightness":[65,100,130],
  "Nearby field fibres":[false,true],
- "Effect intensity":[35,65,100]}
-const DEFAULTS=[true,1.0,false,2.1,60,100,false,100,true,100]
+ "Effect intensity":[35,65,100],
+ "World":preload("res://addons/avatar/world_session.gd").MODES}
+const DEFAULTS=[true,1.0,false,2.1,60,100,false,100,true,100,"Public"]
 var values:Dictionary={}
 var path:=""
 
@@ -57,6 +58,7 @@ func apply(ship) -> void:
 func display(ship,key:String) -> String:
  var v=values[key]
  match key:
+  "World":return str(v)
   "Landing assist":return "On" if ship.flight.assisted else "Off"
   "Invert look Y","Nearby field fibres","Full flight hints":return "On" if v else "Off"
   "Look sensitivity":return "%d%%"%roundi(v*100)

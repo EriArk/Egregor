@@ -58,6 +58,9 @@ pub struct Frame {
     #[serde(default)]
     cruise: bool,
     pilot: bool,
+    // A private checkpoint still supports helm handover and service proximity.
+    #[serde(default)]
+    session_only: bool,
     cruise_to: Option<Point>,
     // The captain's private destination outlives an individual horizontal cruise leg.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -206,7 +209,8 @@ pub async fn picture(
     };
     let nearby: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT captain,frame,sampled FROM captain_flights WHERE sector=? AND captain<>?
-         AND expires>? ORDER BY sampled DESC LIMIT 64",
+         AND expires>? AND json_extract(frame,'$.session_only') IS NOT 1
+         ORDER BY sampled DESC LIMIT 64",
     )
     .bind(&sector)
     .bind(captain)
@@ -245,6 +249,6 @@ pub async fn picture(
     )
     .await?;
     Ok(
-        json!({"waypoints":true,"control":control,"sequence":sequence,"frame":frame,"contacts":contacts,"traffic":traffic}),
+        json!({"session_only":true,"waypoints":true,"control":control,"sequence":sequence,"frame":frame,"contacts":contacts,"traffic":traffic}),
     )
 }

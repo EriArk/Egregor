@@ -38,6 +38,7 @@ public:
     std::function<bool(const QString&)> takeShipLaunchKey;
     std::function<void(QString,QString,QByteArray,std::function<void(QString)>)> saveShipPhoto;
     std::function<bool(const QString& app)> permitsStartWidgets;
+    std::function<QJsonArray()> worldFriends;
     std::function<QJsonArray()> shipLooks;
     std::function<void(std::function<void()>)> refreshShipGarments;
     std::function<QJsonArray(const QJsonObject&,const QString&)> shipParts;

@@ -9,6 +9,8 @@ const Frame=preload("res://scripts/shared_flight.gd")
 const RANGE:=1600.0
 const TTL_MS:=9000
 var flight
+var session_managed:=false
+var live_ids:Dictionary={}
 var tracks:Dictionary={}
 var ports:Dictionary={}
 var models:Dictionary={}
@@ -37,7 +39,7 @@ func bind(f) -> void:
  set_process(port>0)
 
 func clear() -> void:
- tracks.clear();ports.clear()
+ tracks.clear();ports.clear();live_ids.clear()
  for node in models.values():node.hide();node.queue_free()
  models.clear()
  native_fleet=false
@@ -74,7 +76,7 @@ func apply(region:String,peers:Array,traffic:Dictionary) -> void:
  received=Time.get_ticks_msec()
  sector=region
  var updated:Dictionary={}
- for peer in peers:
+ for peer in ([] if session_managed else peers):
   if peer.sector!=region:continue
   var position:Vector3=Regions.ORIGINS[index]+Frame.vector(peer.position)
   var velocity:=Frame.vector(peer.velocity)
@@ -118,6 +120,7 @@ func apply(region:String,peers:Array,traffic:Dictionary) -> void:
   var status:String=phase+" · "+Regions.CONTACTS[dest].name
   updated[id]={"assigned":ship.get("assigned",false),"service_signal":ship.get("service_signal"),"radio":ship.get("radio",false),"name":ship.name,"kind":"ship","role":roles.get(ship.name,"Freighter" if ship["class"]=="hauler" else "Courier"),
    "from":position,"end":end,"duration":duration,"rotation":null,"status":status,"port":dest}
+ for id in live_ids:updated[id]=tracks[id]
  tracks=updated
  set_process(true)
  update_models()
@@ -172,19 +175,44 @@ static func interpolate(row:Dictionary,age:float) -> Vector3:
  var weight:=clampf(age/float(row.duration),0,1) if row.duration>0 else 0.0
  return Vector3(row.from).lerp(row.end,weight)
 
+func clear_pilots() -> void:
+ for id:String in tracks.keys():
+  if id.begins_with("pilot/"):tracks.erase(id)
+ live_ids.clear()
+ update_models()
+
+func sync_pilots(poses:Dictionary,roster:Dictionary,stamps:Dictionary) -> void:
+ for id:String in live_ids.keys():
+  if not poses.has(id.trim_prefix("pilot/")):
+   tracks.erase(id);live_ids.erase(id)
+ for peer:String in poses:
+  var id:="pilot/"+peer
+  var row:Array=poses[peer]
+  var p:Vector3=Regions.ORIGINS[flight.avionics.sector]+Vector3(row[1],row[2],row[3])
+  var v:=Vector3(row[8],row[9],row[10])
+  if live_ids.get(id)==stamps[peer]:continue
+  live_ids[id]=stamps[peer]
+  tracks[id]={"name":roster[peer],"role":"Captain","kind":"captain","from":p,"end":p+v*.25,
+   "rotation":Basis(Quaternion(row[4],row[5],row[6],row[7]).normalized()),"duration":.25,"status":"In flight","port":-1}
+ set_process(true)
+
 func update_models() -> void:
  var visible_ids:Dictionary={}
  var now:=Time.get_ticks_msec()
  if now-received>=TTL_MS:
-  tracks.clear();ports.clear()
-  if port==0:set_process(false)
- if sector==Regions.NAMES[flight.avionics.sector] and now-received<TTL_MS:
+  for id in tracks.keys():
+   if not live_ids.has(id):tracks.erase(id)
+  ports.clear()
+  if port==0 and live_ids.is_empty():set_process(false)
+ var current:bool=sector==Regions.NAMES[flight.avionics.sector] and now-received<TTL_MS
+ if current or not live_ids.is_empty():
   var age:=maxf(0,(now-received)*0.001)
   for id:String in tracks:
    var row:Dictionary=tracks[id]
    var from:Vector3=row.from
    var end:Vector3=row.end
-   var position:=interpolate(row,age)
+   if not current and not live_ids.has(id):continue
+   var position:=interpolate(row,(now-int(live_ids[id]))*.001 if live_ids.has(id) else age)
    if position.distance_squared_to(flight.location)>RANGE*RANGE:continue
    visible_ids[id]=true
    if not models.has(id):
@@ -194,7 +222,9 @@ func update_models() -> void:
     else:Hulls.vessel(hull,flight.art,row.role)
     models[id]=hull
    var hull:Node3D=models[id]
-   hull.position=position
+   if live_ids.has(id) and hull.position.distance_squared_to(position)<64:
+    hull.position=hull.position.lerp(position,minf(1,get_process_delta_time()*18))
+   else:hull.position=position
    if row.rotation is Basis:hull.basis=row.rotation
    elif not from.is_equal_approx(end):
     var direction:=from.direction_to(end)

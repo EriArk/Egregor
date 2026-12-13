@@ -1,11 +1,13 @@
 # Native activity + reliable records, protocol v1 preview
 
+For automatic regional groups in Ship Home and Bazaar, see [World sessions](WORLD_SESSIONS.md). This document covers match lobbies and their records transport.
+
 **25 October 2026, prepared source:** group records extend this contract to
 2–16 players through a host-star topology. This change is not an installed
 handheld build. Lobby UI is owned by a parallel task; see the
 [integration boundary](../docs/SDK_GROUP_LOBBY_HANDOFF.md).
 
-Multiplayer starts in the **existing GameHub Lobby**, for every SDK game:
+Organized matches start in the **existing GameHub Lobby**:
 choose an installed game, prepare, Ready, then the organizer presses Start.
 Only Start launches each local game through TrainerOS's existing protected
 launch lifecycle. The client attaches to that admitted session after startup.

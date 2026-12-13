@@ -72,6 +72,7 @@ class FlightFrame(StrictBody):
     throttle: float = Field(default=0, ge=-0.321, le=1)
     cruise: bool = False
     pilot: bool
+    session_only: bool = False
     cruise_to: Point | None
     waypoint: Waypoint | None = None
 
