@@ -3,7 +3,8 @@ extends "echo_rift.gd"
 const Roots=preload("res://scripts/root_formation.gd")
 var f
 var lens:Camera3D
-var formation:Roots
+const Trail=preload("res://scripts/island_trail.gd")
+var formation:Trail
 
 func view(eye:Vector3,aim:Vector3,label:String) -> void:
  if out=="" or DisplayServer.get_name()=="headless":return
@@ -23,7 +24,7 @@ func floor_hit(p:Vector3,up:=1.58,down:=2.) -> Dictionary:
 
 func verify(site:int) -> void:
  f.reset(site);h._outside(true)
- formation=f.groves[site]
+ formation=f.trails[site]
  var nodes:=formation.nodes
  var c:int=f.Regions.BERTH_CONTACT[site]
  var habitat=f.climates[c]
@@ -77,7 +78,7 @@ func verify(site:int) -> void:
   await view(exit_point+Vector3(23,4.4,16),exit_point+Vector3.UP*10.7,"heart")
  h._outside(false)
 
-func run() -> void:
+func prepare_islands() -> void:
  await process_frame
  h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
@@ -89,6 +90,9 @@ func run() -> void:
  if not descriptor.is_empty():w.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
  lens=Camera3D.new();lens.far=3000.;h.add_child(lens)
  h.set_physics_process(false)
+
+func run() -> void:
+ await prepare_islands()
  for site in [13,9,17]:await verify(site)
  print("ROOTS ", "PASS" if errors.is_empty() else str(errors))
  h.queue_free();await process_frame
@@ -111,6 +115,9 @@ func traverse(span:Dictionary,reverse:bool) -> bool:
    w.move_and_slide()
    if step==94 or absf(target.y-w.global_position.y)>2.4:
     print("BLOCK ",formation.key," at ",formation.frame.to_local(w.global_position)," to ",pt)
+    for k in w.get_slide_collision_count():
+     var hit:=w.get_slide_collision(k)
+     print("CONTACT ",hit.get_collider().get_path()," ",hit.get_normal()," ",formation.frame.to_local(hit.get_position()))
     return false
  return true
 
@@ -134,6 +141,18 @@ func exercise() -> void:
  formation.update_guide(at)
  check(formation.destination==-1,"Guide clears on arrival")
  var targets:={"root-geode":middle,"heart-tree":at+Vector3.RIGHT*2.3,"sky-well":formation.nodes[-1].p+Vector3.BACK*1.4}
+ await scan_samples(targets)
+ var span:Dictionary=formation.spans.filter(func(v):return v.b==formation.stops.cave)[0]
+ place(span.points[span.points.size()/2]);face(formation.frame.to_global(middle+Vector3.UP*1.85))
+ h.message_time=0
+ formation.track(formation.nodes.size()-2,formation.frame.to_local(w.global_position))
+ h.kit.tick(.02);h.echo_hud.refresh()
+ Input.action_press("walk_forward")
+ await frames(24)
+ Input.action_release("walk_forward")
+ await shot("walk")
+
+func scan_samples(targets:Dictionary) -> void:
  for identity:String in targets:
   var mark:Node3D
   for child in formation.frame.get_children():
@@ -161,12 +180,3 @@ func exercise() -> void:
    check(reload.field_scans.has(key) and reload.writable,"Saved scan restored "+identity)
   trigger(JOY_AXIS_TRIGGER_RIGHT,0.)
   h.kit.select_slot(0)
- var span:Dictionary=formation.spans.filter(func(v):return v.b==formation.stops.cave)[0]
- place(span.points[span.points.size()/2]);face(formation.frame.to_global(middle+Vector3.UP*1.85))
- h.message_time=0
- formation.track(formation.nodes.size()-2,formation.frame.to_local(w.global_position))
- h.kit.tick(.02);h.echo_hud.refresh()
- Input.action_press("walk_forward")
- await frames(24)
- Input.action_release("walk_forward")
- await shot("walk")

@@ -653,9 +653,9 @@ func step_onto_pier(which:=-1) -> void:
 func lantern_port() -> bool:
  return outside and flight.mode==flight.Mode.BERTH and visit_berth()==0 and flight.station_rooms.has(0)
 
-func root_trail():
+func island_trail():
  if not outside or flight.mode!=flight.Mode.BERTH:return null
- return flight.groves.get(visit_berth())
+ return flight.trails.get(visit_berth())
 
 func _open_walk_menu() -> void:
  if not outside:
@@ -664,7 +664,7 @@ func _open_walk_menu() -> void:
  if not kit.available():return
  kit.cancel_use();walker.walking=false;walker.velocity=Vector3.ZERO;walker.attend(null)
  computer.portable=true
- if lantern_port() or echoes.on_crown() or root_trail():computer.open(computer.PORT_MAP,0)
+ if lantern_port() or echoes.on_crown() or island_trail():computer.open(computer.PORT_MAP,0)
  else:computer.open(computer.JOURNAL)
  get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
@@ -963,7 +963,7 @@ func _process(delta:float) -> void:
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
  station_key.visible=_on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
  if station_key.visible:
-  station_key.text="Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Island map" if echoes.on_crown() or root_trail() else ("Field atlas" if outside else "Stations")
+  station_key.text="Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Island map" if echoes.on_crown() or island_trail() else ("Field atlas" if outside else "Stations")
   if _on_deck() and flight.autopilot.active():
    station_key.text+="    ·    Auto   "+flight.autopilot.title(flight.avionics)+"   /   "+flight.autopilot.phase
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)
@@ -1429,7 +1429,7 @@ func _physics_process(delta:float) -> void:
   var result:=passage_action("alight",voyage.leg,-1)
   if result!="":notify(result)
  if outside and Engine.get_physics_frames()%8==0:
-  var trail=root_trail()
+  var trail=island_trail()
   if trail and trail.destination>=0:trail.update_guide(trail.frame.to_local(walker.global_position))
  if outside and flight.station_rooms.has(visit_berth()):
   var rooms:Node3D=flight.station_rooms[visit_berth()]
@@ -1464,6 +1464,8 @@ func _physics_process(delta:float) -> void:
    if not receipt.is_empty():notify(receipt)
  var ground:float=flight.GROUND_Y if visit_berth()<0 else flight.to_global(flight.BERTHS[visit_berth()]+Vector3.UP*flight.GROUND_Y).y
  if outside and not riding and walker.position.y<ground-1.6:
+  var hollow=island_trail()
+  if hollow and hollow.below_shore(hollow.frame.to_local(walker.global_position)):return
   if visit_berth()!=flight.berth:
    _rescue_character();return
   walker.position=studio.exit_lift.position+Vector3.UP*0.06;walker.stop_maneuvers()
@@ -1499,7 +1501,7 @@ func _outside(value:bool) -> void:
    flight.sector_nodes[i].visible=i==sector
    flight.sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sector else Node.PROCESS_MODE_DISABLED
  if not value:
-  for trail in flight.groves.values():trail.destination=-1
+  for trail in flight.trails.values():trail.destination=-1
  if not value and flight.station_rooms.has(0):flight.station_rooms[0].concourse.track("")
  outside=value
  if echoes.pilot:echoes.enter(visit_berth() if value else -1)

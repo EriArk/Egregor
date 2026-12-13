@@ -118,15 +118,18 @@ func focus_trail(plan,at:Vector3,stop:int) -> void:
  queue_redraw()
 
 func chart_trail(p:Vector3) -> Vector2:
- # South-west up the valley. The projection preserves bends on both branches.
- var d:Vector3=p-trail.PAD
- return Vector2(d.z-d.x,-.78*(d.z+d.x)-d.y*.39)
+ return trail.project(p)
 
 func draw_trail() -> void:
  var bounds:=Rect2(Vector2.ZERO,Vector2.ZERO)
  for node in trail.nodes:bounds=bounds.expand(chart_trail(node.p))
  var zoom:=(size-Vector2(162,76))/bounds.size
  var project:=func(p:Vector3)->Vector2:return size*.5+(chart_trail(p)-bounds.get_center())*zoom
+ for water in trail.waters:
+  var rim:=PackedVector2Array()
+  for p in water:rim.append(project.call(p))
+  draw_colored_polygon(rim,Color("24526a"))
+  rim.append(rim[0]);draw_polyline(rim,Color("498699"),1.5,true)
  var path:PackedVector2Array
  for span in trail.spans:
   path=PackedVector2Array()
@@ -138,17 +141,22 @@ func draw_trail() -> void:
  if path.size()>1:draw_polyline(path,Style.GOLD,4.,true)
  for i in trail.nodes.size():
   var node:Dictionary=trail.nodes[i]
-  if node.kind=="entry":continue
+  if node.kind in ["entry","turn"]:continue
   var pt:Vector2=project.call(node.p)
   var tone:Color=Style.GOLD if i==trail_stop else Style.MUTED
   draw_circle(pt,15.,Style.SELECTED)
   draw_arc(pt,15.,0,TAU,32,tone,2.,true)
-  if node.kind=="cave":
+  if node.kind in ["cave","west","east"]:
    draw_arc(pt+Vector2(0,4),8.,PI,TAU,12,Style.INK,2.6,true)
    draw_line(pt+Vector2(-9,5),pt+Vector2(9,5),Style.INK,1.8,true)
-  elif node.kind=="spring":
+  elif node.kind in ["spring","pool"]:
    for height in [-3,3]:
     draw_polyline(PackedVector2Array([pt+Vector2(-9,height),pt+Vector2(-4,height-2),pt+Vector2(4,height+2),pt+Vector2(9,height)]),Style.INK,2.,true)
+  elif node.kind=="column":
+   for x in [-6.,0.,6.]:
+    draw_line(pt+Vector2(x,6),pt+Vector2(x,absf(x)-8.),Style.INK,3.,true)
+  elif node.kind=="cross":
+   for y in [-4.,4.]:draw_line(pt+Vector2(-8,y),pt+Vector2(8,y),Style.INK,2.,true)
   elif node.kind=="pad":
    draw_arc(pt,7.,0,TAU,24,Style.INK,2.,true)
   else:
@@ -156,7 +164,11 @@ func draw_trail() -> void:
    draw_polyline(PackedVector2Array([pt+Vector2(-7,-4),pt+Vector2(0,2),pt+Vector2(7,-4)]),Style.INK,2.,true)
    if node.kind!="fork":draw_circle(pt-Vector2(0,5),5.,Style.INK)
   var below:bool=node.kind in ["pad","cave","heart","garden"]
+  if trail.cut.has_area():below=node.kind in ["pad","west","east","cross"]
   var label_at:=pt+Vector2(-72,33 if below else -21)
+  if trail.cut.has_area():
+   var label_width:=ThemeDB.fallback_font.get_string_size(node.name,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+   draw_rect(Rect2(label_at+Vector2(68.-label_width*.5,-16),Vector2(label_width+8.,21.)),Style.SURFACE)
   draw_string_outline(ThemeDB.fallback_font,label_at,node.name,HORIZONTAL_ALIGNMENT_CENTER,144,16,4,Style.SURFACE)
   draw_string(ThemeDB.fallback_font,label_at,node.name,HORIZONTAL_ALIGNMENT_CENTER,144,16,Style.INK)
  var pilot:Vector2=project.call(trail_here)

@@ -403,6 +403,21 @@ The initial preview was host-only; later handheld acceptance is recorded separat
 
 The second shelf beside the sleeping alcove displays game trophies. Use the interaction to cycle through earned awards and then clear the shelf. The ship restores your pinned trophy after your profile connects and verifies ownership. [SDK trophy contract](../../sdk/TROPHIES.md)
 
+### Hollow islands
+
+Land on Meridian Rift (Prism Shoal), Kiln Caldera (Cinder Drift) or Split Choir
+(Stillwater Fold). Leave the ship, open the island map with Select or M, choose
+the lake and select **Guide me there**. Follow either gate down into the rock.
+Use the far end of the lake to cross over, or take the stone sill between the
+two pools on Split Choir. Mark **Landing pad** for the return journey.
+
+`scripts/island_trail.gd` and `scripts/formation_mesh.gd` provide shared routing
+and geometry for root bridges and caves. `scripts/hollow_formation.gd` samples
+the local cross sections for terrain cuts, walking routes, lake outlines and
+fall recovery. The surface guide routes through a gate even directly above a
+lake. `tests/hollow_island.gd` checks the portals, walkable graph, navigation
+and field records. See the [gallery](../../docs/evidence/2026-12-13-hollow-islands/README.md).
+
 ### Root archipelagos
 
 Land at Twin Spurs or Reedwater Delta in Lantern Reach, or Raincatch Basin in

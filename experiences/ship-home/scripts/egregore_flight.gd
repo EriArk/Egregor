@@ -40,7 +40,9 @@ var island_depots:Dictionary[int,Vector3]={}
 var fishing_spots:Dictionary[int,Vector3]={}
 var chart_islands:Dictionary[int,Array]={}
 const Roots=preload("res://scripts/root_formation.gd")
-var groves:Dictionary[int,Roots]={}
+const Hollow=preload("res://scripts/hollow_formation.gd")
+const Trail=preload("res://scripts/island_trail.gd")
+var trails:Dictionary[int,Trail]={}
 const Fen=preload("res://scripts/fen_layout.gd")
 const Groves=preload("res://scripts/biome_groves.gd")
 const Biome=preload("res://scripts/island_biome.gd")
@@ -259,9 +261,15 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  var seed_angle:float=terrain[1]
  var form:String=terrain[2]
  island_ids.append(contact)
- var crown := coast.build(parent,center,radius,depth,seed_angle,form)
- chart_islands[contact]=[crown.mesh,crown.get_node("../Water").mesh,crown.get_node("../Waterfalls").mesh]
  var key:String=ShipLayoutStore.BERTH_KEYS[Regions.CONTACTS[contact].site]
+ var frontier:bool=Regions.frontier.terrain.has(contact)
+ var hollow:Hollow
+ if walkable and Hollow.enabled(key,form,frontier):
+  hollow=Hollow.new()
+  hollow.build(key,form)
+ var cut:=hollow.cut if hollow else Rect2()
+ var crown := coast.build(parent,center,radius,depth,seed_angle,form,cut)
+ chart_islands[contact]=[crown.mesh,crown.get_node("../Water").mesh,crown.get_node("../Waterfalls").mesh]
  var layout:Dictionary=settlement_catalog.get(key,{}) if walkable else {}
  var climate:=Biome.new(key,form)
  climates[contact]=climate
@@ -280,21 +288,24 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  else:
   if climate.recipe.trees in ["orchard","willow"]:
    coast.plant_shore(crown,radius,seed_angle,form,func(p:Vector2):return Plan.occupied(layout,p,.65))
-  trees=plant_groves(parent,center,radius,seed_angle,walkable,form,layout)
+  trees=plant_groves(parent,center,radius,seed_angle,walkable,form,layout,cut)
   if climate.recipe.trees=="orchard":
    leaves=coast.plant_batch(parent,"tree_detailed",trees)
    if leaves:leaves.set_shader_parameter("canopy",Color(climate.recipe.leaf))
   else:
    var outcrop:=Groves.new()
    outcrop.outcrops(parent,trees,climate.recipe.trees)
-   outcrop.scatter(crown.get_parent(),coast,terrain,climate,layout)
+   outcrop.scatter(crown.get_parent(),coast,terrain,climate,layout,cut)
    leaves=outcrop.material
  if walkable:coast.bake_canopy(crown,trees,radius,layout)
  climate.bind(crown.mesh,leaves)
- if walkable and Roots.enabled(key,form,Regions.frontier.terrain.has(contact)):
+ if hollow:
+  trails[Regions.CONTACTS[contact].site]=hollow
+  preload("res://scripts/hollow_cavern.gd").new().build(crown.get_parent(),hollow,WALK_LAYER)
+ elif walkable and Roots.enabled(key,form,frontier):
   var chain:=Roots.new()
   chain.build(key,coast,terrain)
-  groves[Regions.CONTACTS[contact].site]=chain
+  trails[Regions.CONTACTS[contact].site]=chain
   var register:=func(p:Vector3,extent:Vector3):solid(sector_center+p,extent)
   var model:=preload("res://scripts/root_groves.gd").new().build(crown.get_parent(),chain,climate,register,WALK_LAYER)
   chart_islands[contact].append(model)
@@ -311,13 +322,14 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    var a:=j*TAU/16.0;var b:=a+0.22
    art.beam(parent,pad+Vector3(7*cos(a),0.07,7*sin(a)),pad+Vector3(7*cos(b),0.07,7*sin(b)),0.05,art.BRASS)
 
-func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary) -> Array[Transform3D]:
+func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary,cut:=Rect2()) -> Array[Transform3D]:
  var trees: Array[Transform3D] = []
  var rng:=RandomNumberGenerator.new();rng.seed=3412+roundi(seed_angle*100)
  for i in (96 if walkable else 44):
   var a:=float(i%10)*TAU/10+seed_angle+rng.randf_range(-0.23,0.23)
   var fraction:=rng.randf_range(0.37,0.80)
   var flat:=coast.polar(a,radius*coast.headland(a,seed_angle)*fraction)
+  if cut.has_area() and cut.grow(12.).has_point(flat):continue
   if Plan.occupied(layout,flat,1.5):continue
   if walkable and absf(flat.x-coast.PAD_FROM_CENTER.x)<13 and flat.y>coast.PAD_FROM_CENTER.y-14:continue
   if walkable and seed_angle==0.0 and form=="ridge":

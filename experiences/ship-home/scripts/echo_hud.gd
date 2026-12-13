@@ -16,7 +16,7 @@ func configure(scene,layer:CanvasLayer) -> void:
  hide()
 
 func refresh() -> void:
- var trail=home.root_trail()
+ var trail=home.island_trail()
  var guiding:bool=trail!=null and trail.destination>=0
  visible=home.kit.available() and (guiding or rift.on_crown() or rift.gate!=null or rift.hurt_flash>0 or rift.moves.chain>0)
  if not visible:
@@ -63,7 +63,7 @@ func _draw() -> void:
   draw_crown()
   threats(center)
   return
- var trail=home.root_trail()
+ var trail=home.island_trail()
  if trail and trail.destination>=0 and trail.next_step.is_finite():
   var at:=point_to(trail.frame.to_global(trail.next_step+Vector3.UP*.57),FX.GOLD)
   if at.is_finite():

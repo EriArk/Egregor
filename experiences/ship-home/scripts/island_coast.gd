@@ -199,7 +199,40 @@ func shore_height(p:Vector2,radius:float,angle:float,form:String) -> float:
  var bary:=Vector2(delta.cross(y),x.cross(delta))/x.cross(y)
  return p0.y+bary.x*(p1.y-p0.y)+bary.y*(p2.y-p0.y)
 
-func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_angle: float, form: String) -> MeshInstance3D:
+# Cut the same opening through the terrain and the suspended sea. Preserve
+# the original facets outside the intersected triangles (including the depot).
+func cut_lip(surface:SurfaceTool,tri:PackedVector3Array,cut:Rect2,tint:Color,sea:bool) -> void:
+ var rest:=tri
+ for edge in 4:
+  var axis:=1 if edge<2 else 0
+  var dim:=axis*2
+  var lo:=edge%2==0
+  var plane:=cut.position[axis] if lo else cut.end[axis]
+  var inside:=PackedVector3Array()
+  var outside:=PackedVector3Array()
+  var a:=rest[-1]
+  for b in rest:
+   var keep:bool=(b[dim]<plane)==lo
+   if keep!=((a[dim]<plane)==lo):
+    var seam:Vector3=a.lerp(b,(plane-a[dim])/(b[dim]-a[dim]))
+    seam[dim]=plane
+    inside.append(seam);outside.append(seam)
+   if keep:outside.append(b)
+   else:inside.append(b)
+   a=b
+  for k in range(2,outside.size()):
+   var face:=[outside[0],outside[k-1],outside[k]]
+   if not sea:
+    for idx in 3:
+     var p:Vector3=face[idx]
+     if cut.grow(.001).has_point(Vector2(p.x,p.z)):face[idx].y=0.
+   var normal:Vector3=(face[2]-face[0]).cross(face[1]-face[0]).normalized()
+   if normal.is_zero_approx():continue
+   for p in face:vertex(surface,p,Vector2(-1,0) if sea else Vector2.ZERO,tint,normal)
+  if inside.size()<3:return
+  rest=inside
+
+func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_angle: float, form: String,cut:=Rect2()) -> MeshInstance3D:
  var root := Node3D.new()
  root.name = "OpenIsland"
  parent.add_child(root, true)
@@ -252,6 +285,11 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
     height=SEA_Y-depth*[0.08,0.22,0.42,0.73,1.0][band]*weathering
     if band==4:height=SEA_Y-depth
     tint=Color(["baa188","847784","796b78","636778","465666"][band])
+   if cut.has_area() and row<=rings:
+    var ground_at:=polar(a,distance)
+    # Keep a level collar for the largest polar cells near the ramp lip.
+    var gap:=ground_at.distance_to(ground_at.clamp(cut.position,cut.end))
+    height*=smoothstep(4.,12.,gap) if ground_at.x<cut.end.x else smoothstep(0.,4.,gap)
    points.append(surface_point(a,distance,height))
    colors.append(tint.srgb_to_linear())
   rows.append(points)
@@ -261,8 +299,16 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
   for row in rows.size()-1:
    var corners := [rows[row][j],rows[row+1][j],rows[row+1][k],rows[row][k]]
    var colors := [tints[row][j],tints[row+1][j],tints[row+1][k],tints[row][k]]
+   var clips:=false
+   if cut.has_area() and row<rings:
+    var area:=Rect2(Vector2(corners[0].x,corners[0].z),Vector2.ZERO)
+    for p in corners:area=area.expand(Vector2(p.x,p.z))
+    clips=area.intersects(cut)
    for tri in [[0,1,2],[0,2,3]]:
     if (row==0 and tri[1]==2) or (row==rows.size()-2 and tri[1]==1):continue
+    if clips:
+     cut_lip(terrain,PackedVector3Array([corners[0],corners[tri[1]],corners[tri[2]]]),cut,colors[0],false)
+     continue
     var normal: Vector3=(corners[tri[2]]-corners[tri[0]]).cross(corners[tri[1]]-corners[tri[0]]).normalized()
     for index in tri:
      var pigment:Color=colors[index]
@@ -271,10 +317,13 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
       pigment=pigment.lerp(basalt.srgb_to_linear(),1.-smoothstep(.62,.83,normal.y))
      vertex(terrain,corners[index],Vector2.ZERO,pigment,normal)
   # A continuous water level also fills the channels and tarns cut into the land.
-  vertex(lagoon,Vector3.UP*SEA_Y,Vector2(-1,0),Color.WHITE,Vector3.UP)
+  var water_tri:=PackedVector3Array([Vector3.UP*SEA_Y])
   for end in [j,k]:
    var angle:float=TAU*end/SEGMENTS
-   vertex(lagoon,surface_point(angle,radius*headland(angle,seed_angle),SEA_Y),Vector2(-1,0),Color.WHITE,Vector3.UP)
+   water_tri.append(surface_point(angle,radius*headland(angle,seed_angle),SEA_Y))
+  if cut.has_area():cut_lip(lagoon,water_tri,cut,Color.WHITE,true)
+  else:
+   for p in water_tri:vertex(lagoon,p,Vector2(-1,0),Color.WHITE,Vector3.UP)
   # Four subdivision rings keep the surf band close to the shore at this scale.
   var bands := [0.0,0.035,0.12,0.84,1.0]
   for n in bands.size()-1:

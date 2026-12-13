@@ -1,35 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends RefCounted
+extends "island_trail.gd"
 ## Root archipelago v1. Local metres in the parent island frame. Shape,
 ## connectivity and named stops are shared by physics, chart and walking guide.
-const Seed=preload("res://scripts/region_generator.gd")
 const REV:=1
-const PAD:=Vector3(-30.,0.,48.)
 const PORTS:={"twin-spurs":1,"reedwater-delta":1,"raincatch-basin":1}
 const VAULT:="Echo grotto"
 const SUMMIT:="Heart tree"
-var key:String
-var seed_key:String
-var nodes:Array[Dictionary]=[]
-var spans:Array[Dictionary]=[]
-var stops:Dictionary[String,int]={}
-var guide:=AStar3D.new()
-var destination:=-1
-var next_step:=Vector3.INF
-var remaining:=0.
-var frame:Node3D
 
 static func enabled(place:String,form:String,frontier:bool) -> bool:
  return PORTS.get(place,0)==REV or (frontier and form=="delta")
-
-func sample(stream:String) -> float:return Seed.sample(seed_key+"/"+stream)
-
-func add_node(title:String,p:Vector3,radius:float,kind:String) -> int:
- var n:=nodes.size()
- stops[kind]=n
- nodes.append({"name":title,"p":p.snapped(Vector3.ONE*.01),"r":radius,"kind":kind})
- guide.add_point(n,nodes[n].p)
- return n
 
 func connect_nodes(i:int,j:int,kind:String) -> void:
  var start:Vector3=nodes[i].p
@@ -44,7 +23,6 @@ func connect_nodes(i:int,j:int,kind:String) -> void:
  var hi:float=run-nodes[j].r*(1.10 if end.y>start.y else .82)
  var steps:=ceili(run/1.65)
  var points:=PackedVector3Array()
- var last:=i
  for k in steps+1:
   var t:=float(k)/steps
   var w:=clampf((t*run-lo)/(hi-lo),0.,1.)
@@ -53,16 +31,14 @@ func connect_nodes(i:int,j:int,kind:String) -> void:
   var p:=start+d*t+across*(bend*sin(w*PI))
   p.y=lerpf(start.y,end.y,eased)
   points.append(p)
-  if k==0:continue
-  var idx:=j
-  if k<steps:
-   idx=guide.get_available_point_id()
-   guide.add_point(idx,p)
-  guide.connect_points(last,idx)
-  last=idx
- spans.append({"a":i,"b":j,"points":points,"kind":kind,"side":across})
+ link(i,j,points,kind,across)
 
 func build(place:String,coast,terrain:Array) -> void:
+ title="Root archipelago"
+ places={"heart":"Scan the luminous heart below the crown.","cave":"Scan the geode inside the through passage.",
+  "spring":"Follow the waterfall to the upper spring.","fork":"Choose the hollow passage or the open ridge.",
+  "garden":"A resting place above the delta.","perch":"Take the outer bough towards the waterfall.",
+  "grove":"A high detour above the spring.","pad":"Return to the harbour and boarding lift."}
  key=place;seed_key=place+"/root-archipelago/v"+str(REV)
  var apron:=add_node("Landing pad",PAD,0.,"pad")
  # Use the unbuilt side of the existing harbour. Keep the approach and depot clear.
@@ -108,23 +84,3 @@ func build(place:String,coast,terrain:Array) -> void:
  if stops.has("grove"):outer.append(stops.grove)
  outer.append(tree)
  for i in outer.size()-1:connect_nodes(outer[i],outer[i+1],"root")
-
-func route(p:Vector3,stop:int) -> PackedVector3Array:
- if stop<0 or stop>=nodes.size():return PackedVector3Array()
- return guide.get_point_path(guide.get_closest_point(p),stop)
-
-func update_guide(p:Vector3) -> void:
- var path:=route(p,destination)
- next_step=Vector3.INF;remaining=0.
- if path.is_empty():return
- var previous:=p
- for at in path:
-  remaining+=previous.distance_to(at)
-  if remaining>=7. and not next_step.is_finite():next_step=at
-  previous=at
- if not next_step.is_finite():next_step=path[-1]
- if p.distance_to(path[-1])<2.35:destination=-1;next_step=Vector3.INF
-
-func track(stop:int,at:Vector3) -> void:
- destination=-1 if stop==destination else stop
- update_guide(at)

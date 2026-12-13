@@ -6,6 +6,9 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "spring-eye":["Places","Spring eye","Under the floating sea a second water table collects in the rock. The bright ring marks the warm upwelling at the edge."],
+ "lantern-cap":["Flora","Lantern cap","The glowing gills of this colony feed on mineral seepage. Pale young caps hug the rock near the damp shore."],
+ "choir-stone":["Minerals","Choir stone","A fan of hollow mineral tubes at the far end of the chamber. Its tone rises as water fills the lower pipes."],
  "root-geode":["Minerals","Resonant geode","Pale crystals line the inner walls of a hollow shelf. Follow the low, luminous seam to the far opening."],
  "sky-well":["Places","Sky well","Water gathers at a root junction and feeds the reservoir below. This open trail bypasses the grotto."],
  "heart-tree":["Flora","Heart tree","The oldest tree grows on the highest shelf. Its braided roots carry water between floating outcrops."],
