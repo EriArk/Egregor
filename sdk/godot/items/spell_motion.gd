@@ -5,12 +5,14 @@ extends RefCounted
 enum Form { FLOW, LINK, RING }
 const Fields = preload("spell_elements.gd")
 const Element = Fields.Kind
-const FORMS := ["Flow", "Link", "Ring"]
+const FORMS := ["Flow", "Link", "AoE"]
 const ELEMENTS := Fields.BASE
 const STEP := .05
 const MAX_HOLD := 1.15
 const ARM := 10 # Half a second to break a link after contact.
 const MAX_HITS := 3
+const SEAL := 10 # warning before the entire disc goes live
+const AFTERGLOW := 13
 const REACH := 11.
 const BREAK_GAP := .95
 const LEASH := 2.5
@@ -46,15 +48,30 @@ func _init(shape: int, kind: int, held: int, origin: Vector3, offset: Vector3, l
 	end = origin + offset.limit_length(reach(form, charge))
 	target = lock if form == Form.LINK else 0
 	arrival = maxi(4, ceili(start.distance_to(end) / .86))
+	if form == Form.RING: arrival = SEAL
 
 func radius(at: float) -> float:
-	if form == Form.LINK: return 1.45
-	if form == Form.FLOW: return .76
-	return extent(form, charge) * clampf((at - arrival) / 15., 0., 1.)
+	if form == Form.RING: return extent(form, charge)
+	if form == Form.LINK: return .92
+	if element == Element.WIND:
+		return lerpf(.42, 1.2 + charge * .009, clampf(at / arrival, 0., 1.))
+	return .55 if element == Element.ARC else .76
 
 func duration() -> int:
-	if form == Form.FLOW: return arrival
-	return arrival + (roundi(extent(form, charge) / STEP) if form == Form.LINK else 15)
+	if form == Form.FLOW: return arrival + AFTERGLOW
+	return arrival + (roundi(extent(form, charge) / STEP) if form == Form.LINK else AFTERGLOW)
+
+func binds(id: int) -> bool:
+	return form == Form.LINK and not done and id in hits
+
+func maintains(caster: Vector3, clear: Callable) -> bool:
+	if form != Form.LINK or age < arrival: return true
+	return caster.distance_to(point) <= REACH + LEASH and clear.call(caster,point)
+
+func footprint() -> Vector2:
+	# Half-width and heading. A negative width encodes a directional furrow.
+	if form != Form.FLOW: return Vector2(radius(age), 0.)
+	return Vector2(-minf(.95,radius(age)),atan2(end.x-start.x,end.z-start.z))
 
 func effect() -> Dictionary:
 	return Fields.EFFECTS[element]
@@ -75,42 +92,74 @@ func displace(p: Vector3, floor_at: Callable, clear: Callable) -> Vector3:
 func advance(actors: Dictionary, clear: Callable) -> Array[int]:
 	landed = false
 	var contacts: Array[int] = []
-	if done or hits.size() >= MAX_HITS: return contacts
+	if done: return contacts
 	age += 1
 	var old := point
-	if age <= arrival:
-		point = start.lerp(end, float(age) / arrival)
-		if not clear.call(old, point):
+	if form == Form.RING:
+		# Place a stationary seal immediately. Its single pulse can be dodged
+		# during the inscription. A late arrival never gets an invisible hit.
+		point = end
+		if age == 1 and not clear.call(start,end):
 			done = true
 			return contacts
-	if age < arrival and form != Form.FLOW: return contacts
-	if form == Form.LINK:
-		if target:
-			var goal: Vector3 = actors.get(target, Vector3.INF)
-			if not goal.is_finite() or point.distance_to(goal) > BREAK_GAP or end.distance_to(goal) > LEASH or not clear.call(end, goal):
+		done = age >= duration()
+		if age != arrival: return contacts
+		landed = true
+	elif form == Form.LINK:
+		if age <= arrival:
+			point = start.lerp(end,float(age)/arrival)
+			if not clear.call(old,point):
 				done = true
 				return contacts
-			point = point.move_toward(goal, 3. * STEP)
-		if age - arrival < ARM: return contacts
-	# Derived from existing tick and hit history, including after host handoff.
-	landed = (form == Form.LINK and age == arrival+ARM) or (form == Form.RING and age == arrival)
-	done = age >= duration()
+		if age < arrival: return contacts
+		if target:
+			var goal: Vector3 = actors.get(target,Vector3.INF)
+			if not goal.is_finite() or point.distance_to(goal) > BREAK_GAP or end.distance_to(goal) > LEASH or not clear.call(end,goal):
+				done = true
+				return contacts
+			point = point.move_toward(goal,3.*STEP)
+		done = age >= duration()
+		if age < arrival+ARM: return contacts
+		landed = age == arrival+ARM
+		if not hits.is_empty():
+			if not target:
+				var caught: Vector3 = actors.get(hits[0],Vector3.INF)
+				var gap := caught-point
+				if not caught.is_finite() or absf(gap.y)>1.65 or Vector2(gap.x,gap.z).length()>radius(age) or not clear.call(point,caught):
+					done = true
+			return contacts
+	else:
+		done = age >= duration()
+		if age <= arrival:
+			point = start.lerp(end,float(age)/arrival)
+			if not clear.call(old,point):
+				done = true
+				return contacts
+		elif element in [Element.FIRE,Element.WIND]:
+			return contacts
+	if hits.size() >= MAX_HITS: return contacts
 	for id in actors:
 		if id in hits: continue
 		var pos: Vector3 = actors[id]
 		var from := point
-		if form == Form.FLOW and old != point:
-			from = Geometry3D.get_closest_point_to_segment(pos, old, point)
-		var distance := pos.distance_to(from)
-		if form == Form.RING:
-			if distance > radius(age) + .33 or distance < radius(age - 1) - .33: continue
-		elif distance > radius(age): continue
-		if not clear.call(from, pos): continue
+		match form:
+			Form.FLOW:
+				# Bolts and gusts have a moving front. Frost, growth and
+				# lightning leave a short live channel along the entire ray.
+				var tail := old if element in [Element.FIRE,Element.WIND] else start
+				if tail != point: from = Geometry3D.get_closest_point_to_segment(pos,tail,point)
+				if pos.distance_to(from) > radius(age): continue
+			Form.LINK:
+				if target and id != target: continue
+				var offset := pos-point
+				if absf(offset.y) > 1.65 or Vector2(offset.x,offset.z).length() > radius(age): continue
+			Form.RING:
+				var offset := pos-point
+				if absf(offset.y) > 2.2 or Vector2(offset.x,offset.z).length() > radius(age): continue
+		if not clear.call(from,pos): continue
 		hits.append(id)
 		contacts.append(id)
-		if hits.size() == MAX_HITS:
-			done = true
-			break
-	if form == Form.FLOW and hits.size() == contacts.size() and (done or not contacts.is_empty()):
-		landed = true
+		if form == Form.LINK or hits.size() == MAX_HITS: break
+	if form == Form.FLOW and hits.size() == contacts.size() and age <= arrival:
+		landed = age == arrival or not contacts.is_empty()
 	return contacts

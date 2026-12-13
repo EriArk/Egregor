@@ -3,6 +3,7 @@ extends RefCounted
 ## A single surface per patch. Build only on a new landing, never per packet.
 const Fields=preload("res://addons/avatar/items/spell_elements.gd")
 const E=Fields.Kind
+const Art=preload("res://addons/avatar/items/tide_fx/casting.gd")
 const GLOW=preload("spell_garden.gdshader")
 var visible:={}
 var material:=ShaderMaterial.new()
@@ -22,9 +23,13 @@ func draw(scene,fields:Fields,clock:float) -> void:
   if p.distance_squared_to(player)>40.*40.:continue
   var key:=Vector4i(roundi(p.x*100),roundi(p.y*100),roundi(p.z*100),bed.kind)
   var node:MeshInstance3D=visible.get(key)
+  var shape:Vector2=bed.get("shape",Vector2.ZERO)
+  if node and node.get_meta("shape")!=shape:
+   node.queue_free();node=null
   if not node:
    node=MeshInstance3D.new()
-   node.mesh=_patch(scene,p,bed.kind)
+   node.set_meta("shape",shape)
+   node.mesh=_patch(scene,p,bed,node)
    node.material_override=material
    node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
    scene.add_child(node);node.position=p
@@ -38,6 +43,9 @@ func draw(scene,fields:Fields,clock:float) -> void:
   var growth:=clampf(minf((Fields.LIFE-bed.left+1)/9.,bed.left/16.),.01,1.)
   node.scale.y=growth*(1.+.025*sin(clock*4.+p.x))
   node.transparency=clampf(1.-bed.left/18.,0.,1.)
+  if node.get_child_count():
+   var fire:MeshInstance3D=node.get_child(0)
+   fire.material_override.set_shader_parameter("fade",1.-node.transparency)
   live[key]=node
  for key in visible:
   if not live.has(key):visible[key].queue_free()
@@ -75,32 +83,19 @@ static func _ribbon(st:SurfaceTool,origin:Vector3,dir:Vector3,tone:Color,i:int,a
   _tri(st,next-width,next+width,last-width,tone,Color.WHITE,0.,i)
   last=next
 
-static func _flame(st:SurfaceTool,root:Vector3,dir:Vector3,tint:Color,h:float,i:int) -> void:
- # Curved tongues with a hot core. Adjacent strips use matching UVs so
- # the vertex sway never opens a crack along a flame.
- var hot:=Color("fff39c")
- for j in 3:
-  var axis:=dir.rotated(Vector3.UP,j*TAU/3.)
-  var side:=axis.cross(Vector3.UP)
-  for n in 6:
-   for end in [0,1,2,2,1,3]:
-    var t:float=(n+int(end>=2))/6.
-    var width:=.125*(1.-t)*(.55+.7*sin(t*PI))
-    var p:=root+Vector3.UP*t*h*(1.13-.19*j)+axis*(.04+.13*t)+side*sin(t*TAU)*.06
-    st.set_color(hot.lerp(tint,minf(t*2.,1.)).lerp(Color("f23a15"),sqrt(t)))
-    st.set_uv(Vector2(t,i+j))
-    st.add_vertex(p+side*width*(-1. if end%2 else 1.))
-
-func _patch(scene,p:Vector3,kind:int) -> ArrayMesh:
+func _patch(scene,p:Vector3,bed:Dictionary,parent:MeshInstance3D) -> ArrayMesh:
+ var feet:=PackedVector3Array()
+ var kind:int=bed.kind
  var st:=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
  var pair:=Fields.parts(kind)
  var tone:Color=Fields.COLORS[kind]
- var reach:=Fields.reach(kind)
- for i in 25:
+ var count:=clampi(roundi(Fields.axes(bed).length()*9.),10,42)
+ for i in count:
   var dir:=Vector3.FORWARD.rotated(Vector3.UP,i*2.39996)
   var side:=dir.cross(Vector3.UP)
-  var at:=p+dir*(sqrt(i/25.)*reach*.84)
+  var offset:=Fields.local_offset(bed,Vector2(dir.x,dir.z)*sqrt(float(i)/count)*.9)
+  var at:=p+Vector3(offset.x,0.,offset.y)
   var floor_pos:Vector3=scene.floor_at(at) if i else p-Vector3.UP*.09
   if not floor_pos.is_finite() or absf(floor_pos.y-p.y)>.78:continue
   var root:=floor_pos-p+Vector3.UP*.034
@@ -116,7 +111,7 @@ func _patch(scene,p:Vector3,kind:int) -> ArrayMesh:
   elif part==E.WIND or part==E.ARC:
    _ribbon(st,root,dir,tint,i,part==E.ARC)
   elif part==E.FIRE:
-   _flame(st,root,dir,tint,h,i)
+   feet.append(root-Vector3.UP*.05)
   else:
    var tip:=root+Vector3.UP*h*.78+dir*.13
    for k in 4:
@@ -124,4 +119,5 @@ func _patch(scene,p:Vector3,kind:int) -> ArrayMesh:
     _tri(st,root+a,root+a.rotated(Vector3.UP,TAU/4.),tip,Color("1555ce"),tint.lightened(.25),.06,i)
   var centre:=root+Vector3.UP*(h+.18)
   _tri(st,centre-side*.022,centre+side*.022,centre+Vector3.UP*.078,tone,Color.WHITE,1.2,i)
+ if not feet.is_empty():Art.flames(parent,feet,.44,1.28,.46 if kind==E.CINDERS else 0.)
  return st.commit()

@@ -59,11 +59,11 @@ func _anchor(at: Vector3, floor_at: Callable, clear: Callable) -> Vector3:
 
 func _nearest(p: Vector3, clear: Callable) -> int:
 	var nearest := -1
-	var best := TOUCH*TOUCH
+	var best := INF
 	for i in beds.size():
 		var old: Vector3 = beds[i].p
 		var d := p.distance_squared_to(old)
-		if absf(p.y-old.y) < .8 and d < best and (p.is_equal_approx(old) or clear.call(p,old)):
+		if absf(p.y-old.y) < .8 and d < best and contains(beds[i],p-old) and (p.is_equal_approx(old) or clear.call(p,old)):
 			nearest = i
 			best = d
 	return nearest
@@ -74,7 +74,7 @@ func preview(kind: int, at: Vector3, floor_at: Callable, clear: Callable) -> int
 	var nearest := _nearest(p,clear)
 	return blend(kind,beds[nearest].kind) if nearest >= 0 else kind
 
-func settle(kind: int, at: Vector3, floor_at: Callable, clear: Callable) -> int:
+func settle(kind: int, at: Vector3, floor_at: Callable, clear: Callable, shape := Vector2.ZERO) -> int:
 	var p := _anchor(at,floor_at,clear)
 	if not p.is_finite(): return kind
 	var nearest := _nearest(p,clear)
@@ -82,8 +82,24 @@ func settle(kind: int, at: Vector3, floor_at: Callable, clear: Callable) -> int:
 		kind = blend(kind,beds[nearest].kind)
 		beds.remove_at(nearest)
 	if beds.size() >= CAP: beds.pop_front()
-	beds.append({"p":p,"kind":kind,"left":LIFE})
+	beds.append({"p":p,"kind":kind,"left":LIFE,"shape":shape})
 	return kind
+
+static func axes(bed: Dictionary) -> Vector2:
+	var shape: Vector2 = bed.get("shape",Vector2.ZERO)
+	var size := reach(bed.kind)
+	if shape.x == 0.: return Vector2.ONE*size
+	if shape.x < 0.: return Vector2(-shape.x*size/TOUCH,size)
+	return Vector2.ONE*(maxf(shape.x,size) if bed.kind == Kind.POLLEN else shape.x)
+
+static func local_offset(bed: Dictionary, offset: Vector2) -> Vector2:
+	var shape: Vector2 = bed.get("shape",Vector2.ZERO)
+	return offset.rotated(-shape.y)*axes(bed)
+
+static func contains(bed: Dictionary, delta: Vector3) -> bool:
+	var shape: Vector2 = bed.get("shape",Vector2.ZERO)
+	var pos := Vector2(delta.x,delta.z).rotated(shape.y)/axes(bed)
+	return pos.length_squared() <= 1.
 
 ## Roots affect locomotion only. No stacked slows, extra damage or player traps.
 func stride(p: Vector3) -> float:
@@ -93,7 +109,7 @@ func stride(p: Vector3) -> float:
 		if not effect.has("slow"): continue
 		var delta: Vector3 = p-bed.p
 		if delta.y < -.1 or delta.y > 2.: continue
-		if Vector2(delta.x,delta.z).length_squared() <= reach(bed.kind)**2:
+		if contains(bed,delta):
 			speed = minf(speed,effect.slow)
 	return speed
 

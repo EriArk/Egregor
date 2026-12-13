@@ -220,10 +220,10 @@ func _step_spells() -> void:
  for id in entities:points[id]=entities[id].p
  for key in spells.keys():
   var cast:Spell=spells[key]
-  if not pilots.has(key):
+  if not pilots.has(key) or not cast.maintains(pilots[key]+Vector3.UP,_open_path):
    spells.erase(key);continue
   var contacts:=cast.advance(points,_open_path)
-  if cast.landed:cast.element=fields.settle(cast.element,cast.point,_at_floor,_open_path)
+  if cast.landed:cast.element=fields.settle(cast.element,cast.point,_at_floor,_open_path,cast.footprint())
   for id in contacts:
    var e:Dictionary=entities[id]
    var effect:=cast.resolve(e.frost)
@@ -292,6 +292,8 @@ func simulate() -> void:
   var dir:=xz(e.p).direction_to(xz(focus))
   var speed:=clampf(gap-(2.5 if e.kind else 1.7),-1.,2.55)
   var stride:=STEP*fields.stride(e.p)
+  for spell:Spell in spells.values():
+   if spell.binds(id):stride*=.45;break
   var next:=xz(e.p)+(dir*speed+dir.orthogonal()*sin(tick*.073+id)*.86)*stride
   var obstacle:=Fen.obstruction(next,.68)
   if obstacle.is_finite():
@@ -327,7 +329,9 @@ func snapshot() -> Dictionary:
  var frame:={"n":[serial,kills,harvested,tick,roundi(maxf(0.,delay)*100)],"e":rows,"a":actions.duplicate(true),"o":opened.duplicate(true)}
  if not fields.beds.is_empty():
   frame.beds=[]
-  for bed in fields.beds:frame.beds.append([bed.kind,bed.left]+pack(bed.p))
+  for bed in fields.beds:
+   var shape:Vector2=bed.get("shape",Vector2.ZERO)
+   frame.beds.append([bed.kind,bed.left]+pack(bed.p)+[roundi(shape.x*100),roundi(shape.y*100)])
  if not wand_ready.is_empty():frame.ready=wand_ready.duplicate()
  if not spells.is_empty():
   frame.w={}
@@ -366,19 +370,23 @@ func restore(state:Variant) -> bool:
  if not traces is Array or traces.size()>Spell.Fields.CAP:return false
  var fresh:=Spell.Fields.new()
  for row in traces:
-  if not integers(row,5) or row[0]<0 or row[0]>=Spell.Fields.NAMES.size() or row[1]<=0 or row[1]>Spell.Fields.LIFE:return false
-  if not Session.numbers(row.slice(2),3,58000):return false
-  var p:=unpack(row.slice(2))
+  if not (integers(row,5) or integers(row,7)) or row[0]<0 or row[0]>=Spell.Fields.NAMES.size() or row[1]<=0 or row[1]>Spell.Fields.LIFE:return false
+  if not Session.numbers(row.slice(2,5),3,58000):return false
+  var shape:=Vector2.ZERO
+  if row.size()==7:
+   if row[5]<-95 or row[5]>400 or absf(row[6])>315 or (row[5]!=0 and absf(row[5])<40):return false
+   shape=Vector2(row[5],row[6])*.01
+  var p:=unpack(row.slice(2,5))
   var ground:=_at_floor(p)
   if not ground.is_finite() or absf(p.y-ground.y-.09)>.1:return false
-  fresh.beds.append({"kind":int(row[0]),"left":int(row[1]),"p":p})
+  fresh.beds.append({"kind":int(row[0]),"left":int(row[1]),"p":p,"shape":shape})
  var restored:={}
  var active:Variant=state.get("w",{})
  if not active is Dictionary or active.size()>4:return false
  for key in active:
   var row:Variant=active[key]
   if not ready.has(key) or not row is Array:return false
-  if row.size()<15 or row.size()>=15+Spell.MAX_HITS or not integers(row,row.size()):return false
+  if row.size()<15 or row.size()>15+Spell.MAX_HITS or not integers(row,row.size()):return false
   if not valid_spell([0,CAST]+row.slice(0,4)+row.slice(9,12)):return false
   if not Session.numbers(row.slice(6,9),3,58000) or row[3]>state.n[0]:return false
   var cast:=Spell.new(row[0],row[1],row[2],unpack(row.slice(6,9)),unpack(row.slice(9,12)),row[3])
@@ -388,9 +396,12 @@ func restore(state:Variant) -> bool:
   if cast.age<0 or cast.age>=cast.duration():return false
   cast.point=unpack(row.slice(12,15))
   var expected:=cast.start.lerp(cast.end,minf(1.,float(cast.age)/cast.arrival))
+  if cast.form==Spell.Form.RING and cast.age>0:expected=cast.end
   if cast.point.distance_to(expected)>(Spell.LEASH+.03 if cast.target and cast.age>=cast.arrival else .03):return false
   for hit in row.slice(15):
    if hit<=0 or hit>state.n[0] or int(hit) in cast.hits:return false
+   if cast.form==Spell.Form.LINK and (cast.age<cast.arrival+Spell.ARM or not cast.hits.is_empty() or (cast.target!=0 and cast.target!=hit)):return false
+   if cast.form==Spell.Form.RING and cast.age<cast.arrival:return false
    cast.hits.append(int(hit))
   restored[key]=cast
  if state.o.size()>state.n[2]:return false

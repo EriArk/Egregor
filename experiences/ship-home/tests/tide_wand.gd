@@ -42,7 +42,7 @@ func test_shapes() -> void:
    var seen:=[]
    for i in cast.duration()+1:
     seen.append_array(cast.advance({1:AIM,2:AIM+Vector3.LEFT*.2,3:AIM+Vector3.RIGHT*.2,4:AIM},open_path))
-   check(seen==[1,2,3] and cast.done,"Bounded contacts in "+Spell.FORMS[form])
+   check(seen==([1] if form==Spell.Form.LINK else [1,2,3]) and cast.done,"Bounded contacts in "+Spell.FORMS[form])
    check(Spell.extent(form,100)>Spell.extent(form,0),"Hold changes geometry or time")
    check(cast.effect()==Spell.new(form,kind,0,START,AIM).effect(),"Power unchanged")
 
@@ -167,11 +167,14 @@ func run() -> void:
  for i in 3:tap(JOY_BUTTON_RIGHT_STICK)
  await frames(12)
  trigger(JOY_AXIS_TRIGGER_RIGHT,1.)
- tap(JOY_BUTTON_DPAD_RIGHT)
+ tap(JOY_BUTTON_RIGHT_STICK)
  check(h.kit.affinity()==Spell.Element.RIME and h.kit.form==Spell.Form.RING,"Mix without changing the form")
  tap(JOY_BUTTON_DPAD_LEFT)
- check(h.kit.affinity()==Spell.Element.GROWTH,"Return to pure Growth")
+ check(h.kit.affinity()==Spell.Element.RIME and h.kit.form==Spell.Form.LINK,"D-pad always changes form even during windup")
  tap(JOY_BUTTON_DPAD_RIGHT)
+ for i in 4:tap(JOY_BUTTON_RIGHT_STICK)
+ check(h.kit.affinity()==Spell.Element.GROWTH,"Return to pure Growth")
+ tap(JOY_BUTTON_RIGHT_STICK)
  await frames(55)
  await shot("rime-mix")
  var paid:=w.vitals.mana
@@ -198,7 +201,7 @@ func run() -> void:
  await shot("pollen")
  r.moves.reset()
  for i in 4:tap(JOY_BUTTON_RIGHT_STICK)
- trigger(JOY_AXIS_TRIGGER_RIGHT,1.);tap(JOY_BUTTON_DPAD_RIGHT)
+ trigger(JOY_AXIS_TRIGGER_RIGHT,1.);tap(JOY_BUTTON_RIGHT_STICK)
  await frames(22)
  trigger(JOY_AXIS_TRIGGER_RIGHT,0.)
  await frames(39)

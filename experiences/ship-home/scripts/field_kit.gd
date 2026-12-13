@@ -60,9 +60,10 @@ func tint_wand() -> void:
  if wand and wand.has_method("tint"):wand.tint(Spell.Fields.COLORS[affinity()])
 
 func tune(change:int) -> void:
- if charging:mix_offset=posmod(mix_offset+(-1 if change<0 else 1),Spell.ELEMENTS.size())
+ if charging and change==0:mix_offset=posmod(mix_offset+1,Spell.ELEMENTS.size())
  elif change==0:element=posmod(element+1,Spell.ELEMENTS.size())
  else:form=posmod(form+change,Spell.FORMS.size())
+ if form!=Spell.Form.RING:home.echoes.clear_guide()
  forecast=-1;aim_delay=0.
  tint_wand();queue_redraw()
 
@@ -74,6 +75,7 @@ func cancel_cast() -> void:
  if not charging:return
  var wand:Node3D=home.walker.equipment.equipped_model()
  if wand and wand.has_method("focus"):wand.focus(0.)
+ home.echoes.clear_guide()
  charging=false;windup=0.;forecast=-1;aim_delay=0.
  if mix_offset:
   mix_offset=0;tint_wand()
@@ -133,7 +135,7 @@ func cancel_use() -> void:
 func stow() -> void:
  cancel_use()
  slot=0;last_device=1;bound_visual=null
- if home!=null:home.walker.camera.h_offset=0.0
+ if home!=null:home.walker.camera.h_offset=0.0;home.walker.camera.v_offset=0.
  if home!=null and home.walker.equipment.definition in [Scanner,Pulse,Rod,Prism,Wand]:home.walker.equipment.unequip()
  if home!=null:home.walker.equipment.finish_switch()
  hide()
@@ -152,7 +154,8 @@ func select_slot(index:int) -> void:
  if item==null:walker.equipment.unequip()
  elif not walker.equipment.equip(IDS[index],item,walker.skeleton,walker.guest_hand):
   home.notify("Tool unavailable on this avatar");return
- walker.camera.h_offset=0.62 if index in [1,3,4,WAND] else 0.0
+ walker.camera.h_offset=1.12 if index==WAND else (.62 if index in [1,3,4] else 0.)
+ walker.camera.v_offset=.3 if index==WAND else 0.
  if index in [1,2,WAND]:last_device=index
  slot=index;bound_visual=walker.visual;queue_redraw()
  if index==WAND:tint_wand()
@@ -405,21 +408,23 @@ func _draw() -> void:
   var keys:=["↔",home.prompts.button_name(JOY_BUTTON_RIGHT_STICK),home.prompts.trigger(false)] if pad else ["R","H","LMB"]
   var style:=Deck.frame(Color("0a202ae9"),Color(ink,.46),10,3,1)
   style.skew=Vector2(-.15,0)
-  draw_style_box(style,Rect2(at-Vector2(186,19),Vector2(372,38)))
+  var width_bar:=438 if charging else 372
+  draw_style_box(style,Rect2(at-Vector2(width_bar*.5,19),Vector2(width_bar,38)))
   var font:=ThemeDB.fallback_font
   if charging:
-   # One slot for the pure spell, four for the other elements, cyclic in either direction.
-   Deck.Icons.pad_button(self,keys[0],at+Vector2(-163,0),ink,Deck.BG)
-   draw_string(font,at+Vector2(-143,6),"Mix",HORIZONTAL_ALIGNMENT_LEFT,40,16,Deck.INK)
+   Deck.Icons.pad_button(self,keys[0],at+Vector2(-196,0),ink,Deck.BG)
+   draw_string(font,at+Vector2(-177,6),Spell.FORMS[form],HORIZONTAL_ALIGNMENT_LEFT,51,16,Deck.INK)
+   Deck.Icons.pad_button(self,keys[1],at+Vector2(-110,0),ink,Deck.BG)
+   draw_string(font,at+Vector2(-91,6),"Mix",HORIZONTAL_ALIGNMENT_LEFT,40,16,Deck.INK)
    for i in Spell.ELEMENTS.size():
-    var pos:=at+Vector2(-91+i*34,0)
+    var pos:=at+Vector2(-43+i*32,0)
     if i==mix_offset:
      draw_circle(pos,14,Color(ink,.17))
      draw_arc(pos,14,0,TAU,32,ink,1.7,true)
     if i==0:draw_line(pos+Vector2(-6,0),pos+Vector2(6,0),Deck.INK,2,true)
     else:_sigil(pos,(element+i)%Spell.ELEMENTS.size())
-   Deck.Icons.pad_button(self,keys[2],at+Vector2(89,0),ink,Deck.BG)
-   draw_string(font,at+Vector2(109,6),wand_hint,HORIZONTAL_ALIGNMENT_LEFT,73,16,Deck.INK)
+   Deck.Icons.pad_button(self,keys[2],at+Vector2(123,0),ink,Deck.BG)
+   draw_string(font,at+Vector2(142,6),wand_hint,HORIZONTAL_ALIGNMENT_LEFT,73,16,Deck.INK)
   else:
    var labels:=[Spell.FORMS[form],Spell.ELEMENTS[element],wand_hint]
    for i in 3:
@@ -432,7 +437,7 @@ func _draw() -> void:
    var surface:=charging and forecast>=0 and forecast!=kind
    var shown:=forecast if surface else (kind if charging else reaction)
    var colors:=Spell.Fields.parts(shown)
-   var caption:String=(("Ground" if surface else Spell.FORMS[form])+"   ·   " if charging else "")+Spell.Fields.NAMES[shown]+"   ·   "+Spell.Fields.NOTES[shown]
+   var caption:String=("Ground   ·   " if surface else "")+Spell.Fields.NAMES[shown]+"   ·   "+Spell.Fields.NOTES[shown]
    var width:=ceilf(font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x)
    var icons:=34 if colors.y<0 else 76
    var half:=(width+icons+16)*.5

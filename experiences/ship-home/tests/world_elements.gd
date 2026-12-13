@@ -25,12 +25,16 @@ func _process(dt:float) -> bool:
   var active:bool=sync.link.is_host()==(stage=="pollen")
   var want:int={"growth":E.GROWTH,"pollen":E.POLLEN,"cinders":E.CINDERS}[stage]
   if field and field.kind==want and not ship.echoes.traces.visible.is_empty():
-   print("TRACE ",stage)
+   var width:float=field.shape.x
+   if (stage=="growth" and width>=0.) or (stage=="pollen" and not is_equal_approx(width,.92)) or (stage=="cinders" and not is_equal_approx(width,3.)):
+    quit(4);return true
+   print("TRACE ",stage," width ",width)
    stage={"growth":"pollen","pollen":"cinders","cinders":"done"}[stage]
    sent=false
   elif active and not sent and garden.pending.is_empty() and garden.tick>=garden.wand_ready.get(sync.actor,0):
    var kind:int={"growth":E.GROWTH,"pollen":E.WIND,"cinders":Spell.Fields.blend(E.FIRE,E.WIND)}[stage]
-   garden.request_spell(Spell.new(Spell.Form.RING,kind,50,Vector3.ZERO,Vector3.DOWN*.82))
+   var shape:int={"growth":Spell.Form.FLOW,"pollen":Spell.Form.LINK,"cinders":Spell.Form.RING}[stage]
+   garden.request_spell(Spell.new(shape,kind,50,Vector3.ZERO,Vector3.DOWN*.82))
    sent=true
  if stage=="done" and FileAccess.file_exists(OS.get_environment("WORLD_STOP")):
   stage="";finish.call_deferred()

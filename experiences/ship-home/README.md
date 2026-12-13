@@ -492,19 +492,22 @@ current form. Switching gear cancels the charge. Only a cast costs mana.
 
 | While holding the wand | Gamepad | Keyboard |
 | --- | --- | --- |
-| Change form | D-pad left / right | R |
+| Change form, including during a charge | D-pad left / right | R |
 | Cycle Frost, Arc, Fire, Wind, Growth | R3 | H |
-| While charging, choose a secondary or return to the dash | D-pad left / right or R3 | R or H |
+| While charging, choose a secondary or return to the dash | R3 | H |
 | Cast | Right trigger | Left click or G |
 
-* **Flow** travels straight for 8–16 m. Step sideways to avoid it.
-* **Link** flies to the original aim point. An empty point becomes a short-lived
-  field. A moving target has half a second after contact to dodge before it
-  activates. The thread breaks behind cover, if it falls more than 0.95 m
-  behind, or if its target moves over 2.5 m from the anchor. It cannot pick
-  the target back up. Holding extends the field from 1.6 to 2.7 seconds.
-* **Ring** sends a wave out from the impact point to 2–4 m. Crossing the
-  wave once is enough. Its centre stays clear after the front passes.
+* **Flow** travels 8–16 m along a line. Frost, Arc and Growth leave a
+  briefly active path. Fire has a moving front and Wind widens as it travels.
+  Step to the side to avoid it.
+* **Link** attaches to a single creature. Aim at empty ground to snare the
+  first creature to enter the armed circle. A moving target has half a second
+  after contact to dodge. Cover, a gap over 0.95 m or moving over 2.5 m from
+  the anchor breaks the thread. A broken link cannot reacquire a target.
+  Holding extends the field from 1.6 to 2.7 seconds.
+* **AoE** previews a seal on the terrain while charging. Half a second after
+  release the entire disc pulses once, including the centre. Holding increases
+  the radius from 2 to 4 m. Step outside the outline before it flashes.
 
 Frost briefly freezes an echo. Arc discharges a Prism mark. Fire can thaw a
 frozen target for five extra damage. Wind pushes creatures up to 2.4 m where
@@ -519,13 +522,15 @@ next charge starts with your original element. A dash means no added element.
 element. For example, cast Growth at your feet, then aim Wind at the flowers
 and hold until the HUD previews Ground · Pollen. This works across pilots on
 Crown. A trace lasts 10 seconds of simulation. The nearest visible trace
-within 1.85 m is replaced. A manual blend takes priority. Spent blends cannot
+containing the impact point is replaced. Flow leaves a furrow, Link a small
+circle and AoE the full disc. A manual blend takes priority. Spent blends cannot
 supply another element. A broken Link leaves no trace before it arms.
 
 Each cast costs 8 mana and has a 3.5 second cooldown, including blends.
 Up to three targets receive one direct hit each. Holding changes geometry
 or duration only. The room host resolves Crown contacts and traces. Other
 rifts are local. Use the same game revision on all peers for new affinities.
+[Compare the fifteen casts](../../docs/evidence/2026-12-13-wand-forms/README.md) ·
 [Ten recipes and screenshots](../../docs/evidence/2026-12-13-elements/README.md).
 
 ### Echo rifts
