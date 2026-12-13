@@ -62,6 +62,7 @@ func run() -> void:
  home.avatar_client.disconnect_host();home.store.directory="user://helm-"+str(Time.get_ticks_usec());home._load_profile("pilot")
  home.message_time=0
  var f=home.flight;var a=f.avionics;var hud=home.instruments
+ f.guidance.simple=false # Exercise manual power and pilot trim in Simulation.
  var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if not descriptor.is_empty():home.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
  # Let the window manager finish its startup focus transition before driving the bridge.
@@ -153,7 +154,12 @@ func run() -> void:
  check(a.target==8 and a.route==-1 and hud.page=="","Tracking a local island replaces the jump vector and stows the drawer")
  panel(JOY_BUTTON_DPAD_UP);chart_action("Explore cluster")
  press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_DPAD_RIGHT)
- check(hud.chart.focus==7 and a.chart_contacts(1)==[2,7,14,16,19] and a.target==8,"Remote chart lists charted sites without exposing live traffic")
+ # The new regional generators also contribute stationary berths.
+ var prism_berths:Array=a.Regions.BERTH_CONTACT.filter(func(id):return a.CATALOG[id].sector==1)
+ prism_berths.sort()
+ var charted:=prism_berths.duplicate()
+ charted.append(7);charted.sort()
+ check(hud.chart.focus==7 and a.chart_contacts(1)==charted and a.target==8,"Remote chart lists charted sites without exposing live traffic")
  await frames(33);await shot("arrival-chart")
  if not out.is_empty():
   press(JOY_BUTTON_LEFT_SHOULDER);check(hud.chart.region==0,"Browse back to home cluster")
@@ -191,7 +197,7 @@ func run() -> void:
  await shot("jump")
  await frames(102)
  check(a.sector==1 and a.route==-1 and absf(before-a.fuel-22)<0.001,"Arrive in Prism; exact single jump debit")
- check(a.target==7 and hud.gauges[0].text.contains("Prism relay"),"Jump hands guidance to the chosen beacon")
+ check(a.target==7 and hud.faces.place.contains("Prism relay"),"Jump hands guidance to the chosen beacon")
  await shot("arrival")
  panel(JOY_BUTTON_DPAD_RIGHT);choose(1)
  panel(JOY_BUTTON_DPAD_LEFT);choose(1);choose(0)
@@ -250,7 +256,7 @@ func run() -> void:
   await physics_frame
  Input.action_press("pilot_brake");await frames(110);Input.action_release("pilot_brake")
  check(f.clearance()=="","Reach assigned pad, level and slow")
- check(hud.gauges[0].text.contains("LAND") and hud.extensions==[0.0,0.0],"Landing guidance remains on the dash with drawers retracted")
+ check(hud.faces.landing and "land" in hud.next_action().to_lower() and hud.extensions==[0.0,0.0],"Landing guidance remains on the dash with drawers retracted")
  check(hud.canopy.visible and hud.canopy.approach,"Pad-relative indications appear on final approach")
  await shot("approach")
  press(JOY_BUTTON_B);await frames(110)
@@ -259,7 +265,7 @@ func run() -> void:
  check(a.group==a.Group.MISSILES and a.missiles==2,"Weapon group and rack count survive docking and reloading")
  home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)
  panel(JOY_BUTTON_DPAD_RIGHT);choose(4);check(a.fuel==100 and a.missiles==3,"Station refuels and replenishes the rack")
- panel(JOY_BUTTON_DPAD_RIGHT);choose(0);choose(2);check(not a.enabled[2] and a.contacts()==[2,14,16,19],"Sensor power changes contact list")
+ panel(JOY_BUTTON_DPAD_RIGHT);choose(0);choose(2);check(not a.enabled[2] and a.contacts()==prism_berths,"Sensor power changes contact list")
  await shot("modules")
  if not out.is_empty():
   await frames(24)
@@ -294,6 +300,6 @@ func run() -> void:
  hud.open("Power");hud.tick(.2,true)
  check(hud.canopy.visible and home.walker.pilot_camera.fov>45,"Quick panel retains the canopy")
  hud.open("");hud.tick(.5,true)
- check(home.walker.pilot_camera.fov>77 and hud.dials.size()==2,"Recover the forward view with both instrument scales")
+ check(home.walker.pilot_camera.fov>77 and hud.faces.lenses.size()==4,"Recover the forward view with both instrument scales")
  home._load_profile("other");check(f.berth==0 and a.fuel==100 and a.enabled[2] and a.pips==[2,2,2],"Profile isolation")
  print("AVIONICS CIRCUIT: ","PASSED" if errors.is_empty() else errors);quit(0 if errors.is_empty() else 1)

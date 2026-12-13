@@ -3,6 +3,7 @@ extends Control
 ## One set of selectable panel rows serves touch, keyboard and the pilot's pad.
 const Symbols:=preload("res://scripts/bridge_symbols.gd")
 signal operate
+signal setting_requested(key:String)
 signal page_changed
 const NAV_BLUE=Color("94d6ff")
 const WEP_INK=Color("c1b6ff")
@@ -30,12 +31,11 @@ var canvases:Array[Control]=[]
 var saved_look:=Vector2.ZERO
 var return_offset:=Vector2.ZERO
 var extensions: Array[float]=[0.0,0.0]
-var dials:Array[ShaderMaterial]=[]
-var dial_labels:Array[Label3D]=[]
+var faces:=preload("res://scripts/helm_faces.gd").new()
+var dial_glass:=MeshInstance3D.new()
 var effect_gain:=1.0
 var pilot_dim:=0.0
 var full_guide:=false
-var gauges:Array[Label3D]=[]
 var chart:=preload("res://scripts/sector_chart.gd").new()
 var canopy:=preload("res://scripts/canopy_display.gd").new()
 var radar_mesh:=ImmediateMesh.new()
@@ -73,7 +73,7 @@ func bind(flight,walker) -> void:
  scope_label.font_size=52;scope_label.pixel_size=0.00024
  scope_label.outline_size=5;scope_label.modulate=Color("9eefff")
  scope_label.hide()
- var dial_glass:=MeshInstance3D.new();var lens:=QuadMesh.new();lens.size=Vector2.ONE*0.51;dial_glass.mesh=lens
+ var lens:=QuadMesh.new();lens.size=Vector2.ONE*0.51;dial_glass.mesh=lens
  var phosphor:=ShaderMaterial.new();phosphor.shader=preload("res://shaders/scope_phosphor.gdshader");dial_glass.material_override=phosphor
  f.art.radar.add_child(dial_glass);dial_glass.rotation.x=-PI/2;dial_glass.position.y=0.046
  dial_glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -109,27 +109,8 @@ func bind(flight,walker) -> void:
   light.set_shader_parameter("tint",NAV_BLUE if side<0 else MINT);rim.material_override=light
   rim.position.z=0.001;rim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;mount.add_child(rim)
   surfaces.append(glass);viewports.append(screen);canvases.append(canvas)
-  var key:Node3D=f.art.helm_keys[index]
-  var title:=key_text(key,Vector3(-0.197,0.051,0.004),21,NAV_BLUE if side<0 else MINT)
-  title.text="NAV   ▴" if side<0 else "SYS   ▴"
-  var summary:=key_text(key,Vector3(-0.197,-0.019,0.005),28,WHITE)
-  summary.width=404;summary.autowrap_mode=TextServer.AUTOWRAP_OFF
-  gauges.append(summary)
-  if side>0:
-   var plan:=Sprite3D.new()
-   plan.texture=preload("res://assets/ship/hull-plan.png");plan.pixel_size=.00072
-   plan.modulate=MINT;plan.position=Vector3(.158,.058,.005)
-   plan.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;key.add_child(plan)
-  var dial:Node3D=f.art.helm_dials[index]
-  var screen_face:=MeshInstance3D.new()
-  var disc:=QuadMesh.new();disc.size=Vector2.ONE*.225
-  screen_face.position.z=.003;screen_face.mesh=disc;screen_face.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  var scale_ink:=ShaderMaterial.new();scale_ink.shader=preload("res://shaders/helm_dial.gdshader")
-  scale_ink.set_shader_parameter("tint",MINT if side<0 else WEP_INK)
-  screen_face.material_override=scale_ink;dial.add_child(screen_face);dials.append(scale_ink)
-  var dial_text:=key_text(dial,Vector3(0,0,.005),24,WHITE)
-  dial_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-  dial_labels.append(dial_text)
+ add_child(faces)
+ faces.bind(self)
  f.art.helm_root.add_child(canopy)
  canopy.configure(f,pilot)
  f.add_child(ordnance)
@@ -140,17 +121,8 @@ func bind(flight,walker) -> void:
 func update_legend(modifier:bool) -> void:
  legend.visible=page=="" and (full_guide or (modifier if prompts.gamepad else y_down))
  if not legend.visible:return
- var dock:=""
- if f.remote_helm:dock="Take helm"
- elif f.autopilot.active():dock="Manual helm"
- elif f.mode==f.Mode.BERTH and f.launch_blocker()=="":dock="Launch"
- elif f.mode==f.Mode.LANDING:dock="Cancel landing"
- elif f.mode==f.Mode.FLYING:
-  match f.clearance():
-   "":dock="Land"
-   "Request docking clearance":dock="Request dock"
-   _:dock="Approach info"
- var state:=[prompts.gamepad,prompts.family,modifier,y_down,dock,a.deployed,roundi(size.x)]
+ var dock:String=f.guidance.action(f)
+ var state:=[prompts.gamepad,prompts.family,modifier,y_down,dock,f.guidance.simple,a.deployed,roundi(size.x)]
  if state==legend_state:return
  legend_state=state
  var lines:=PackedStringArray()
@@ -163,10 +135,11 @@ func update_legend(modifier:bool) -> void:
   var target_key:String=prompts.button_name(JOY_BUTTON_X)
   var select:String=prompts.button_name(JOY_BUTTON_BACK)
   var thrust:String=prompts.glyph("field_aim")
+  var basic:bool=f.guidance.simple
   if modifier:
-   lines.append(layer+" held     RS ↔ Yaw    "+thrust+" Reverse    "+weapon+" Cycle weapon    "+target_key+" Lock / unlock    "+select+" Jump")
+   lines.append(layer+" held     RS ↔ "+("Roll" if basic else "Yaw")+"    "+thrust+" Reverse    "+weapon+" Cycle weapon    "+target_key+" Lock / unlock    "+select+" Jump")
   else:
-   lines.append("LS Strafe / lift    RS Roll / pitch    "+thrust+" Thrust    "+prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)+" Brake    L3 Boost    "+prompts.glyph("field_use")+" Fire    R3 Scope")
+   lines.append("LS Strafe / lift    RS "+("Yaw" if basic else "Roll")+" / pitch    "+thrust+" Thrust    "+prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)+" Brake    L3 Boost    "+prompts.glyph("field_use")+" Fire    R3 Scope")
    lines.append(approach+back_key+" Steady / hold to stand    "+weapon+(" Stow" if a.deployed else " Deploy")+"    "+target_key+" Target    "+select+" Cruise    D-pad Panels    Hold "+layer+" for combos")
  elif y_down:
   lines.append("Y held     ← Contacts    → Systems    ↑ Atlas    ↓ Power    G Mount    F Intercept")
@@ -180,14 +153,6 @@ func update_legend(modifier:bool) -> void:
   var width:=font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
   font_size=mini(font_size,floori(16*maxf(1,size.x-26)/maxf(1,width)))
  legend.add_theme_font_size_override("font_size",clampi(font_size,9,16))
-
-func key_text(key:Node3D,at:Vector3,size:int,ink:Color) -> Label3D:
- var line:=Label3D.new()
- line.position=at;line.font_size=size;line.pixel_size=0.0010
- line.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
- line.outline_size=0;line.modulate=ink;line.double_sided=false
- key.add_child(line)
- return line
 
 func side_of(section:String) -> int:
  return 1 if section in ["Ship","Power","Modules","Fire control","Drive"] else 0
@@ -311,8 +276,12 @@ func tick(dt:float,active:bool) -> void:
  var foot_fill:=lerpf(.68,.11,pilot_dim)
  if not is_equal_approx(f.art.helm_light.light_energy,cockpit_key):f.art.helm_light.light_energy=cockpit_key
  if not is_equal_approx(f.art.foot_light.light_energy,foot_fill):f.art.foot_light.light_energy=foot_fill
- for label in dial_labels:label.visible=pilot.seated
- visible=active;scanner.visible=active
+ var wake:=active and not visible
+ visible=active
+ faces.set_active(active,page=="",dt)
+ var scope:bool=active and (not faces.guiding or (not f.guidance.simple and not faces.landing))
+ scanner.visible=scope
+ dial_glass.visible=scope
  if not active:scope_label.hide()
  var selected:=-1 if not active or page in ["","Scope","Chart","Local"] else side_of(page)
  # Fully lower the previous drawer before exposing its opposite.
@@ -325,9 +294,9 @@ func tick(dt:float,active:bool) -> void:
    extensions[i]=extension
    mount.position.y=STOWED_Y+TRAVEL*smoothstep(0.0,1.0,extension)
   mount.visible=extensions[i]>0.0
-  gauges[i].visible=active
  var glass_live:bool=active and (page=="" or quick_focus())
  canopy.peripheral=quick_focus()
+ canopy.projected=faces.guiding
  canopy.update_projection(dt,glass_live)
  ordnance.refresh(a,dt,effect_gain)
  if not active:
@@ -354,10 +323,12 @@ func tick(dt:float,active:bool) -> void:
   pilot.pitch=lerpf(pilot.pitch,asin(ray.y),blend)
   pilot.pilot_camera.fov=lerpf(pilot.pilot_camera.fov,23.0 if page=="Scope" else (46.5 if quick_focus() else 32.0),blend)
  sweep+=dt
- if sweep>=0.10 or gauges[0].text.is_empty():
+ if sweep>=0.10 or wake:
   sweep=0
-  var ray:Vector3=f.attitude.transposed()*a.course_vector()
-  scan();update_keys(ray.z>=0);canopy.instruction=next_action();refresh()
+  if scanner.visible:scan()
+  faces.refresh()
+  canopy.instruction=next_action()
+  refresh()
 
 func shortcut(action:String) -> String:
  if prompts==null or not prompts.gamepad:
@@ -382,6 +353,9 @@ func next_action() -> String:
  if f.mode==f.Mode.LANDING:return operate+"  Cancel landing"
  if a.transit>0:return "In transit · "+a.SECTORS[a.route]
  if f.autopilot.active():return "Auto · "+f.autopilot.phase+" · "+f.autopilot.title(a)+"    "+operate+"  Manual"
+ if f.guidance.simple:
+  var intent:String=f.guidance.action(f)
+  if intent!="":return operate+"  "+intent
  if a.charge>0:return "Charging %d%%    %s  Cancel"%[roundi(a.charge/3*100),shortcut("jump")]
  if a.reply_time>0 and a.reply.begins_with("Arrived"):return a.reply
  if a.route>=0:
@@ -412,73 +386,6 @@ func next_action() -> String:
  if reason=="Stow hardpoints":return shortcut("arms")+"  Stow hardpoints for cruise"
  return reason if reason!="" else shortcut("cruise")+("  Exit cruise" if a.cruise else "  Engage cruise")
 
-func update_keys(aft:bool) -> void:
- var nav:String=a.CATALOG[a.target].name+"\n"+a.Regions.range_text(a.range_to(a.target))+("  AFT" if aft else "")
- if a.cruise and a.route<0:nav+="   "+a.Regions.cruise_time(a.range_to(a.target))
- var mode: String="CRUISE" if a.cruise else "LOCAL"
- var systems:="%d m/s   %s"%[roundi(f.velocity.length()),mode]
- var caution:=""
- if f.mode==f.Mode.BERTH:
-  systems="MOORED"
-  if a.route>=0:nav=a.SECTORS[a.route]+"\nSHIFT VECTOR"
- elif f.mode==f.Mode.LANDING:
-  nav=f.NAMES[f.destination];systems="LANDING"
- elif f.mode==f.Mode.DEPARTING:
-  systems="LIFTING OFF"
-  if a.route>=0:nav=a.SECTORS[a.route]+"\nSHIFT VECTOR"
- elif a.transit>0:
-  nav=a.SECTORS[a.route];systems="IN TRANSIT"
- elif a.charge>0:
-  nav=a.SECTORS[a.route];systems="CHARGING %d%%"%roundi(a.charge/3*100)
- elif f.autopilot.mark_sector==a.sector:
-  var metres:float=a.course_vector().length()
-  var cell:int=a.world.survey.guiding_cell(f)
-  var label:String="Next cell" if cell>=0 else f.autopilot.title(a)
-  nav=label+"\n"+a.Regions.range_text(metres)+("  AFT" if aft else "")
-  if metres>120 and a.cruise:nav+="   "+a.Regions.cruise_time(metres)
-  if metres<2 and cell<0:nav=f.autopilot.title(a)+"\nON STATION"
- elif f.autopilot.destination>=0 and a.route<0:
-  var range_m:float=a.course_vector().length()
-  nav=f.autopilot.title(a)+"\n"+a.Regions.range_text(range_m)+("  AFT" if aft else "")
-  if a.cruise:nav+="   "+a.Regions.cruise_time(range_m)
- elif f.assisted and f.nearby_open_pad()>=0:
-  var site:int=f.nearby_open_pad()
-  nav="%s   %d m\n%s  LAND" % [f.NAMES[site],roundi(f.location.distance_to(f.BERTHS[site])),shortcut("land")]
- elif a.route>=0:
-  nav=a.SECTORS[a.route]+"\nSHIFT VECTOR"
- elif f.guiding_to_pad():
-  var instruction:String=f.clearance()
-  nav=a.CATALOG[a.target].name+"\n"+a.Regions.range_text(a.range_to(a.target))
-  nav+="   "+("LAND" if instruction=="" else landing_order(instruction))
- elif a.lock_id>=0:
-  nav+="  LOCK"
- if f.mode==f.Mode.FLYING:
-  if a.hull<35:caution="HULL %d%%"%roundi(a.hull)
-  elif a.fuel<a.JUMP_COST:caution="LOW FUEL %d"%floori(a.fuel)
-  elif a.shield<25:caution="SHIELD %d%%"%roundi(a.shield)
- gauges[0].text=nav
- var longest:=1.0
- for row in nav.split("\n"):
-  longest=maxf(longest,ThemeDB.fallback_font.get_string_size(row,HORIZONTAL_ALIGNMENT_LEFT,-1,gauges[0].font_size).x)
- gauges[0].pixel_size=minf(.001,.406/longest)
- var drive:=systems if f.mode!=f.Mode.FLYING or a.charge>0 or a.transit>0 else ("BOOST" if a.boost>0 else mode)
- if drive.begins_with("CHARGING"):drive="CHG %d%%"%roundi(a.charge/3.0*100)
- dial_labels[0].text="ENG\n%d m/s\n%s"%[roundi(f.velocity.length()),drive]
- if f.mode==f.Mode.FLYING and a.transit<=0 and a.charge<=0 and absf(f.throttle)>.01:
-  dial_labels[0].text="ENG %s\n%d m/s\n%+d%% THR"%[drive.left(3),roundi(f.velocity.length()),roundi(f.throttle*100)]
- var rack:bool=a.group==a.Group.MISSILES
- var group_name:String=["PULSE","BEAM","SEEKER"][a.group]
- dial_labels[1].text="WEP\n%s\n%s"%[group_name,("STOWED" if not a.deployed else ("%d LEFT"%a.missiles if rack else "%d%%"%roundi(a.weapon)))]
- set_dial_level(0,a.charge/3.0 if a.charge>0 else a.engine/100.0)
- set_dial_level(1,(float(a.missiles)/a.RACK_SIZE if rack else a.weapon/100.0) if a.deployed else 0.0)
- gauges[1].text="SH %d   HULL %d   F %d\n%s"%[roundi(a.shield),roundi(a.hull),floori(a.fuel),
-    caution if caution!="" else "SYS %d   ENG %d   WEP %d"%a.pips]
- gauges[1].modulate=RED if caution!="" else MINT
-
-func set_dial_level(index:int,value:float) -> void:
- var previous:Variant=dials[index].get_shader_parameter("level")
- if previous==null or not is_equal_approx(previous,value):dials[index].set_shader_parameter("level",value)
-
 func service_details() -> Dictionary:
  var active:Dictionary=radio.feed.service
  if service_from_log:return active
@@ -489,22 +396,12 @@ func radio_port(key:String) -> String:
  var site:int=f.traffic.port_id(key)
  return a.CATALOG[site].name if site>=0 else key.capitalize()
 
-func landing_order(instruction:String) -> String:
- match instruction:
-  "Request docking clearance":return shortcut("land")+" · REQUEST PAD"
-  "Select the landing site":return "SELECT SITE"
-  "Approach the pad":return "ON APPROACH"
-  "Level the ship":return "LEVEL %d°"%roundi(rad_to_deg(f.attitude.y.angle_to(Vector3.UP)))
-  "Slow below 2.5 m/s":return "SLOW < 2.5 m/s"
-  _:return instruction.to_upper()
-
 func flight_order() -> String:
- match f.mode:
-  f.Mode.BERTH:return "Launch" if f.launch_blocker()=="" else f.launch_blocker()
-  f.Mode.DEPARTING:return "Launching"
-  f.Mode.LANDING:return "Cancel landing"
- var order:String=f.clearance()
- return "Land" if order=="" else order
+ var intent:String=f.guidance.action(f)
+ if intent!="":return intent
+ if f.mode==f.Mode.BERTH:return f.launch_blocker()
+ if f.mode==f.Mode.DEPARTING:return "Launching"
+ return f.clearance()
 
 func rendezvous_rows(j:Dictionary) -> Array:
  if not j.has("id"):return [["Accept rendezvous","DISPATCH","service_accept"]]
@@ -607,7 +504,7 @@ func raw_rows() -> Array:
    if id==a.received_from and a.received_waypoint>=0:
     return [["Hail again","COMMS","hail"],["Track "+a.CATALOG[a.received_waypoint].name,"COURSE","fix"]]
    return [["Request pad 01" if kind=="station" else "Hail contact","CLEARED" if a.permit==id else "COMMS","hail"]]
-  "Ship":return [["Components","6 MODULES","modules"],["Hardpoints","DEPLOYED" if a.deployed else "STOWED","arms"],["Cruise drive","ENGAGED" if a.cruise else "STANDBY","cruise"],["Engine boost","%d%%"%roundi(a.engine),"boost"],["Station service","FUEL / REPAIR","service"],["Fire control",a.GROUP_NAMES[a.group].to_upper(),"fire_control"],["Landing assist","ON" if f.assisted else "MANUAL","assist"],["Drive checklist","NAV / SYS","drive"],[flight_order(),"HELM","operate"]]
+  "Ship":return [["Components","6 MODULES","modules"],["Hardpoints","DEPLOYED" if a.deployed else "STOWED","arms"],["Cruise drive","ENGAGED" if a.cruise else "STANDBY","cruise"],["Engine boost","%d%%"%roundi(a.engine),"boost"],["Station service","FUEL / REPAIR","service"],["Fire control",a.GROUP_NAMES[a.group].to_upper(),"fire_control"],["Flight mode","ASSISTED" if f.guidance.simple else "SIMULATION","mode"],["Landing assist","ON" if f.assisted else "MANUAL","assist"],["Drive checklist","NAV / SYS","drive"],[flight_order(),"HELM","operate"]]
   "Drive":
    var entries:Array=[]
    entries.append(["Disengage autopilot" if f.autopilot.active() else "Fly on autopilot","PLANNED COURSE","autopilot"])
@@ -630,6 +527,7 @@ func raw_rows() -> Array:
   "Power":
    var list:Array=[]
    for i in 3:list.append([["Systems & shields","Engines & boost","Weapons"][i],str(a.pips[i])+" / 4",i])
+   if f.guidance.simple:list.append(["Auto power","ON" if a.auto_power() else "OFF","balance"])
    return list
  return []
 
@@ -654,7 +552,12 @@ func activate(power_delta:int=1) -> void:
     traffic_id=action;open("Transponder")
    else:
     traffic_id="";a.select(action);open("Contact")
-  "Power":a.distribute(action,power_delta)
+  "Power":
+   if action is String and action=="balance":
+    if a.auto_power():
+     a.manual_allocation.clear();a.power_override=true
+    else:a.reset_allocation();a.balance_power()
+   else:a.distribute(action,power_delta)
   "Modules":a.module_switch(action)
   _:
    match action:
@@ -704,7 +607,8 @@ func activate(power_delta:int=1) -> void:
     "rescue":a.start_assistance()
     "scan_contact":a.scan_contact()
     "fix":a.track_transmission();open("")
-    "assist":f.assisted=not f.assisted
+    "assist":setting_requested.emit("Landing assist")
+    "mode":setting_requested.emit("Flight mode")
     "fire_control":open("Fire control")
     "cycle":a.cycle_group();cursor=0
     "mount":a.cycle_mount()
@@ -776,6 +680,8 @@ func _input(e:InputEvent) -> void:
  else:return
  var camera:Camera3D=pilot.pilot_camera
  if page=="":
+  if faces.can_press(pos):
+   operate.emit();get_viewport().set_input_as_handled();return
   for i in 2:
    var dial_hit:=face_hit(camera,pos,f.art.helm_dials[i],Vector2.ONE*.225)
    if dial_hit.x>=0 and dial_hit.distance_to(Vector2.ONE*.5)<=.5:
@@ -845,6 +751,7 @@ func row_symbol(action:Variant) -> String:
    0:return "assigned"
    1:return "sos"
   return "ship"
+ if action in ["mode","balance"]:return "auto"
  if page=="Power":return ["shield","boost","focus"][action]
  if page=="Modules":return ["boost","shield","radar","radio","jump","focus"][action]
  if action=="autopilot":return "manual" if f.autopilot.active() else "auto"
@@ -938,7 +845,7 @@ func paint(c:Control,side:int) -> void:
   top=121
  elif page=="Power":
   label(c,25,85,"BUS",MUTED,19);label(c,244,85,"CHARGE",MUTED,19)
-  label(c,375,85,"6 POWER UNITS",MINT,19);top=101;height=69
+  label(c,375,85,"6 POWER UNITS",MINT,19);top=101;height=54 if f.guidance.simple else 69
  var entries:=rows()
  cursor=clampi(cursor,0,maxi(0,entries.size()-1))
  first_button=maxi(0,cursor-5)
@@ -955,7 +862,7 @@ func paint(c:Control,side:int) -> void:
   var available:float=(225 if page=="Power" else 322)-left
   var width:=ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x
   label(c,left,baseline,title,WHITE,mini(23,floori(23*available/maxf(1,width))))
-  if page=="Power":
+  if page=="Power" and i<3:
    label(c,245,r.position.y+36,"%d%%"%roundi([a.shield,a.engine,a.weapon][i]),MINT,21)
    label(c,342,r.position.y+38,"−",WHITE if a.pips[i]>0 else MUTED,30)
    for j in 4:c.draw_rect(Rect2(389+31*j,r.position.y+19,23,17),NAV_BLUE if j<a.pips[i] else Color("36494e"))

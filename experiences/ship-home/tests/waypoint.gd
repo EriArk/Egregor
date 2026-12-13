@@ -36,7 +36,16 @@ func run() -> void:
  check(h.page=="Local","Local atlas opens from the helm")
  for i in 60:await physics_frame
  var world:=Vector3(5100,350,-6100)
+ # A generated berth can occupy yesterday's empty patch. Choose open glass.
  var projected:Vector2=chart.project(chart.point(world))
+ for i in 72:
+  var free:=Rect2(90,100,720,443).has_point(projected)
+  for pin:Vector2 in chart.pins.values():
+   if pin.distance_to(projected)<32:free=false
+  if free:break
+  if i in [23,47]:world=Vector3(world.x*1.75,world.y,world.z*1.75)
+  world=world.rotated(Vector3.UP,TAU/24)
+  projected=chart.project(chart.point(world))
  chart.tap(projected)
  check(chart.editing and chart.draft.distance_to(world)<2,"Ray projection round trip")
  var before:Vector3=chart.draft
@@ -57,10 +66,12 @@ func run() -> void:
  press(JOY_BUTTON_B)
  check(h.page=="" and ap.guiding and ap.mark==goal,"Confirm autopilot from atlas")
  if not ap.guiding:quit(1);return
- for i in 140:
+ # Cruise height includes the tallest generated structures, so wait for cruise.
+ for i in 1200:
   f.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
   if a.cruise:break
  check(a.cruise,"Climb then enter cruise")
+ if not a.cruise:quit(1);return
  if not OS.get_environment("WAYPOINT_SHOTS").is_empty():
   for i in 22:await physics_frame
   await capture("waypoint-cruise")

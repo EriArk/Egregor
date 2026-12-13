@@ -123,6 +123,8 @@ func steer(f,dt:float) -> void:
    cruise_height=maxf(cruise_height,endpoint(f).y)
    # Short local adjustments don't require a climb to orbital cruise altitude.
    if f.location.distance_to(endpoint(f))<180.0:phase="Approaching"
+  elif not guiding and f.guidance.simple and a.sector==sector and f.location.distance_to(endpoint(f))<180.0:
+   phase="Approaching"
  var goal:=endpoint(f)
  var waypoint:=Vector3(f.location.x,cruise_height,f.location.z)
  if phase=="Climbing" and absf(f.location.y-cruise_height)<1:

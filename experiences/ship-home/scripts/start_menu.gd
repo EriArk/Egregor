@@ -165,6 +165,8 @@ func setting_label(key:String) -> void:
 func adjust(key:String,step:int) -> void:
  if ship.preferences.change(ship,key,step)!=OK:footer("Could not save this setting")
  setting_label(key)
+ if key=="Flight mode":
+  footer("Automatic roll and approach speed · RS steers" if ship.flight.guidance.simple else "Manual approach · RS rolls · Hold L1 to steer")
 
 func change_context(step:int) -> void:
  guide.context=posmod(guide.context+step,guide.CONTEXTS.size());update_guide()
@@ -173,6 +175,7 @@ func toggle_alternate() -> void:
  modifier_preview=not modifier_preview;update_guide()
 
 func update_guide() -> void:
+ guide.simple=ship.flight.guidance.simple
  guide.alternate=modifier_preview or modifier_held
  context_button.text="‹   "+guide.CONTEXTS[guide.context]+"   ›"
  guide.queue_redraw()

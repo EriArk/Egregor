@@ -25,6 +25,7 @@ func run() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.disconnect_host();home.store.directory="user://flight-"+str(Time.get_ticks_usec());home._load_profile("test")
  var w=home.walker;var f=home.flight
+ f.guidance.simple=false # The manual flight suite uses HOSAS.
  var desc:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if not desc.is_empty():check(w.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(desc))),"Bind SDK pilot")
  home._pause(false);w.position=Vector3(0,0.08,0)

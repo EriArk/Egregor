@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 const OPTIONS={
+ "Flight mode":["Assisted","Simulation"],
  "Landing assist":[false,true],
  "Look sensitivity":[0.65,1.0,1.35,1.7],
  "Invert look Y":[false,true],
@@ -12,7 +13,7 @@ const OPTIONS={
  "Nearby field fibres":[false,true],
  "Effect intensity":[35,65,100],
  "World":preload("res://addons/avatar/world_session.gd").MODES}
-const DEFAULTS=[true,1.0,false,2.1,60,100,false,100,true,100,"Public"]
+const DEFAULTS=["Assisted",true,1.0,false,2.1,60,100,false,100,true,100,"Public"]
 var values:Dictionary={}
 var path:=""
 
@@ -48,6 +49,11 @@ func apply(ship) -> void:
  var sky:ShaderMaterial=ship.art.sky_environment.sky.sky_material
  sky.set_shader_parameter("field_intensity",values["Field brightness"]/100.0)
  sky.set_shader_parameter("transit_intensity",ship.instruments.effect_gain)
+ var simple:bool=values["Flight mode"]=="Assisted"
+ if simple!=ship.flight.guidance.simple:
+  ship.flight.guidance.simple=simple
+  ship.flight.avionics.reset_allocation()
+  ship._reset_helm_input()
  ship.flight.assisted=values["Landing assist"]
  ship.walker.look_sensitivity=values["Look sensitivity"]
  ship.walker.look_y_sign=-1.0 if values["Invert look Y"] else 1.0
@@ -58,7 +64,7 @@ func apply(ship) -> void:
 func display(ship,key:String) -> String:
  var v=values[key]
  match key:
-  "World":return str(v)
+  "World","Flight mode":return str(v)
   "Landing assist":return "On" if ship.flight.assisted else "Off"
   "Invert look Y","Nearby field fibres","Full flight hints":return "On" if v else "Off"
   "Look sensitivity":return "%d%%"%roundi(v*100)

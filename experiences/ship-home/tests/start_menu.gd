@@ -29,6 +29,12 @@ func run() -> void:
  check(ship.flight.location==position and ship.flight.throttle==0.42,"Pause freezes simulation while retaining throttle")
  tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B)
  check(menu.page=="settings","Settings via D-pad")
+ check(menu.items[0].text.contains("Assisted"),"Default mode is the first setting")
+ tap(JOY_BUTTON_DPAD_RIGHT)
+ check(not ship.flight.guidance.simple,"Select Simulation from the paused cockpit")
+ tap(JOY_BUTTON_DPAD_LEFT)
+ check(ship.flight.guidance.simple,"Return to Assisted")
+ tap(JOY_BUTTON_DPAD_DOWN)
  var sens:float=ship.walker.look_sensitivity
  tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_DPAD_RIGHT)
  check(sens!=ship.walker.look_sensitivity,"Setting updates live")

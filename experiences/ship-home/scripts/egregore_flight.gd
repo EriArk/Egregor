@@ -8,6 +8,7 @@ const ISLAND_CENTER:=Regions.ISLAND_OFFSET
 const Regions:=preload("res://scripts/egregore_regions.gd")
 var BERTHS:Array[Vector3]=[]
 var NAMES:Array[String]=[]
+var guidance:=preload("res://scripts/flight_assist.gd").new()
 var autopilot:=preload("res://scripts/passage_pilot.gd").new()
 var remote_helm:=false
 var traffic:=preload("res://scripts/regional_traffic.gd").new()
@@ -670,13 +671,16 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
   var rates:=Vector3(stick.y*0.82,-stick.x*0.85,-roll*1.4)
   turn_rate=turn_rate.move_toward(rates,dt*3.5)
   attitude=(attitude*Basis(Quaternion.from_euler(turn_rate*dt))).orthonormalized()
+  if guidance.simple and is_zero_approx(roll):guidance.level_roll(self,dt)
   var speed:=22.0
   if avionics.cruise:speed=Regions.CRUISE_SPEED
   elif avionics.boost>0:speed=52.0
   if brake:avionics.cruise=false;avionics.boost=0
   var drive:=1.0 if avionics.boost>0 else throttle
   var command:=Vector3(strafe.x*8,strafe.y*8,-drive*speed) if avionics.enabled[0] else Vector3.ZERO
-  velocity=velocity.move_toward(Vector3.ZERO if brake else attitude*command,dt*(maxf(15,velocity.length()*1.5) if brake else (55 if avionics.cruise else 8)))
+  command=attitude*command
+  if guidance.simple and not brake:command=guidance.approach(self,command,dt)
+  velocity=velocity.move_toward(Vector3.ZERO if brake else command,dt*(maxf(15,velocity.length()*1.5) if brake else (55 if avionics.cruise else 8)))
   var next:=location+velocity*dt
   if next.distance_to(avionics.ORIGINS[avionics.sector])>Regions.FLIGHT_RADIUS and next.distance_squared_to(avionics.ORIGINS[avionics.sector])>location.distance_squared_to(avionics.ORIGINS[avionics.sector]):
    next=location;throttle=0;velocity=Vector3.ZERO;avionics.say("Sector boundary · Use the shift drive")

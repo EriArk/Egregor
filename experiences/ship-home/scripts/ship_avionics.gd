@@ -72,6 +72,12 @@ var charge:=0.0
 var transit:=0.0
 var fuel:=TANK
 var pips: Array[int]=[2,2,2]
+const CRITICAL_POWER=[4,1,1]
+const DEPLOYED_POWER=[2,1,3]
+const DRIVE_POWER=[2,4,0]
+const LOCAL_POWER=[3,2,1]
+var manual_allocation:Array[int]=[]
+var power_override:=false
 var enabled: Array[bool]=[true,true,true,true,true,true]
 var shield:=100.0
 var hull:=100.0
@@ -138,6 +144,7 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  assisting=-1;transfer_time=0;line_target=-2
  installed=saved.get("installed",[]).duplicate() if saved.get("installed") is Array else []
  fuel=clampf(float(saved.get("fuel",TANK)),0,TANK)
+ manual_allocation.clear();power_override=false
  pips.assign(saved.get("pips",[2,2,2]));enabled.assign(saved.get("modules",[true,true,true,true,true,true]))
  group=clampi(int(saved.get("fireGroup",Group.PULSE)),Group.PULSE,Group.MISSILES)
  gimballed=bool(saved.get("gimballed",true));missiles=clampi(int(saved.get("missiles",RACK_SIZE)),0,RACK_SIZE)
@@ -145,9 +152,10 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  reply="";reply_time=0
 
 func snapshot() -> Dictionary:
- return {"installed":installed.duplicate(),"fuel":fuel,"pips":pips.duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
+ return {"installed":installed.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
 
 func docked(site:int) -> void:
+ reset_allocation()
  reply="";reply_time=0
  sector=CATALOG[Regions.BERTH_CONTACT[site]].sector
  target=1-site if site<2 else (7 if site==2 else Regions.GATE_CONTACT[sector])
@@ -214,6 +222,24 @@ func reactor_draw() -> int:
   if enabled[i]:draw+=MODULE_MW[i]
  return draw
 
+# Temporary changes never replace a saved simulator or engineering-console preset.
+func reset_allocation() -> void:
+ if not manual_allocation.is_empty():pips.assign(manual_allocation)
+ manual_allocation.clear()
+ power_override=false
+
+func auto_power() -> bool:
+ return f.guidance.simple and not power_override
+
+func balance_power() -> void:
+ if not auto_power() or f.mode!=f.Mode.FLYING or f.remote_helm:return
+ if manual_allocation.is_empty():manual_allocation.assign(pips)
+ var plan:=LOCAL_POWER
+ if incoming>0 or (enabled[1] and shield<45):plan=CRITICAL_POWER
+ elif deployed:plan=DEPLOYED_POWER
+ elif cruise or boost>0 or charge>0 or f.autopilot.active():plan=DRIVE_POWER
+ if pips!=plan:pips.assign(plan)
+
 func distribute(bus:int,delta:int=1) -> void:
  if bus<0 or bus>=pips.size() or absi(delta)!=1:return
  if delta>0 and pips[bus]>=4:say("Maximum allocation");return
@@ -221,6 +247,8 @@ func distribute(bus:int,delta:int=1) -> void:
  var partner:=(bus+1)%3
  var other:=(bus+2)%3
  if (pips[other]-pips[partner])*delta>0:partner=other
+ if auto_power():
+  manual_allocation.clear();power_override=true
  pips[bus]+=delta
  pips[partner]-=delta
  var source:int=partner if delta>0 else bus
@@ -592,6 +620,7 @@ func impact(speed:float) -> void:
  impact_received.emit(f.velocity.normalized(),absorbed<hit)
 
 func advance(dt:float) -> void:
+ balance_power()
  update_traffic(dt)
  reply_time=maxf(reply_time-dt,0)
  if pulse_time>0:

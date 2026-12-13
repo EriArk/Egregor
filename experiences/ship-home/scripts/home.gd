@@ -448,6 +448,9 @@ func _ui() -> void:
  layer.add_child(instruments);instruments.prompts=prompts;instruments.bind(flight,walker)
  instruments.page_changed.connect(_reset_helm_input)
  instruments.operate.connect(_pilot_interact)
+ instruments.setting_requested.connect(func(key:String):
+  if preferences.change(self,key,1)!=OK:flight.avionics.say("Could not save "+key)
+  else:flight.avionics.say(key+" · "+preferences.display(self,key)))
  suit_hud.walker=walker;layer.add_child(suit_hud)
  layer.add_child(prompts)
  echoes.setup(self);echo_hud.configure(self,layer)
@@ -822,7 +825,8 @@ func _pilot_interact() -> void:
  if flight.mode==flight.Mode.BERTH:
   store.systems=flight.avionics.snapshot()
   if not store.save(rows):notify(store.error)
- flight.interact()
+ stabilizing=false
+ flight.guidance.operate(flight)
 
 func _free_look() -> bool:
  if not cabin_ready or paused or suspended_for_focus or transit_locked:return false
@@ -1423,8 +1427,9 @@ func _fly_manual(delta:float) -> Vector2:
  if wait_neutral:
   wait_neutral=not (translate.is_zero_approx() and rotate.is_zero_approx() and thrust==0 and fire==0)
   translate=Vector2.ZERO;rotate=Vector2.ZERO;thrust=0;fire=0
- var yaw:=rotate.x if modifier else 0.0
- var roll:=0.0 if modifier else rotate.x
+ var steer:bool=flight.guidance.simple!=modifier
+ var yaw:=rotate.x if steer else 0.0
+ var roll:=0.0 if steer else rotate.x
  var axes:=Vector2(yaw+Input.get_axis("pilot_yaw_left","pilot_yaw_right"),rotate.y+Input.get_axis("pilot_pitch_down","pilot_pitch_up"))
  roll+=Input.get_axis("roll_left","roll_right")
  translate+=Vector2(Input.get_axis("fly_left","fly_right"),Input.get_axis("fly_down","fly_up"))

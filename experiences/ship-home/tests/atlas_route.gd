@@ -58,7 +58,7 @@ func run() -> void:
  await capture("orchard-atlas")
  press(JOY_BUTTON_B);await frames(8)
  check(helm.page=="" and home.walker.pilot_camera.current and home.walker.walking,"Confirm returns camera and control to the pilot")
- check(nav.target==1 and flight.destination==1 and helm.gauges[0].text.contains("Echo Orchard"),"Selected island is on the bridge before launch")
+ check(nav.target==1 and flight.destination==1 and helm.faces.place.contains("Echo Orchard"),"Selected island is on the bridge before launch")
  press(JOY_BUTTON_B);await frames(102)
  check(flight.mode==flight.Mode.FLYING,"Launch without reopening a panel")
  press(JOY_BUTTON_DPAD_UP);press(JOY_BUTTON_B);press(JOY_BUTTON_DPAD_RIGHT)

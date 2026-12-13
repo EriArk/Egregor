@@ -171,11 +171,17 @@ The same control takes the character back up. After landing, cross the service r
 
 Walk up behind the seat and press **Interact / F** to board. Once seated, use the launch prompt on the glass. The pilot sits forward and above the chair rails, with both feet on the pedals. The left hand follows the throttle and the right follows the stick. Use the mouse to look around from the seat. On Odin the face labels below are A east, B south, X north and Y west.
 
+**Start → Game settings → Flight mode** or **D-pad right → Flight mode** changes the handling and cockpit together. Each local profile starts in **Assisted** and remembers its last choice on this device. **Landing assist** remains a separate preference.
+
+* **Assisted** uses RS to steer. Let go of roll to level the wings while keeping your pitch. Approach speed eases down along the selected course, with automatic cruise exit near the pad. Follow the chevrons and use the highlighted action with the east button, Enter or touch. For a distant site or waypoint it engages the existing passage pilot. When a plotted jump is ready, the action starts charging. Press again to cancel. Take over from the passage pilot with the same button, a stick or the brake.
+* **Simulation** keeps independent six-axis control. RS controls pitch and roll. Hold L1 for yaw. Manage cruise, approach speed and power manually. Read the heading tape, pitch ladder, scanner and power banks. The pad view shows the horizontal offset and descent rate. Optional autopilot remains available from the Atlas and Drive panel.
+
 | In flight | Gamepad | Keyboard |
 | --- | --- | --- |
 | Strafe / lift | LS horizontal / vertical | Z/X and R/C |
-| Pitch / roll | RS vertical / horizontal | W/S and Q/E |
-| Yaw | Hold L1 and move RS horizontally | A/D |
+| Pitch | RS vertical | W/S |
+| Yaw | RS horizontal in Assisted, L1 + RS horizontal in Simulation | A/D |
+| Roll | L1 + RS horizontal in Assisted, RS horizontal in Simulation | Q/E |
 | Forward / reverse thrust | L2 / L1 + L2 | ] / [ throttle trim |
 | Brake / boost | R1 / L3 | Tab / Systems panel |
 | Fire / deploy hardpoints / change weapon | R2 / X / L1 + X | F while armed / Systems / G |
@@ -187,7 +193,7 @@ Walk up behind the seat and press **Interact / F** to board. Once seated, use th
 | Level and stabilize / leave seat | Tap B / hold B for 0.6 s | Tab brakes / Esc stands |
 | Panel selection / back | D-pad and A / B | Arrows and F / Esc |
 
-The bridge instruments are mounted inside the cockpit. The left and right screens slide out of side cassettes on request. Tap NAV for contacts or SYS for power routing. The SYSTEMS tab remains on the same right-hand drawer. Use the D-pad shortcuts from the forward view. B steps back through a panel, and STOW closes it by touch. The brow carries speed, drive mode, selected destination and distance. During final approach it shows the outstanding landing condition. Fuel, shields, hull and power allocation are available in the systems drawer. The scope marks stations with diamonds, signals with dots, ships with rectangles and armed contacts with triangles. Stems show relative height and moving contacts carry a heading stroke. A selected vessel’s orbital track is also visible through the canopy.
+The bridge instruments are mounted inside the cockpit. The left and right screens slide out of side cassettes on request. Tap the left display for contacts or the right display for power routing. The SYSTEMS tab remains on the same right-hand drawer. Use the D-pad shortcuts from the forward view. B steps back through a panel, and STOW closes it by touch. The brow carries speed, drive mode, selected destination and distance. During final approach it shows the outstanding landing condition. Fuel, shields, hull and power allocation are available in the systems drawer. The scope marks stations with diamonds, signals with dots, ships with rectangles and armed contacts with triangles. Stems show relative height and moving contacts carry a heading stroke. A selected vessel’s orbital track is also visible through the canopy.
 
 Open the full-screen **Egregore atlas** with **D-pad up**, or tap **CHART** on the navigation terminal. Orbit with the right stick and zoom with the triggers. On a touch screen, drag to rotate, pinch or use +/− to zoom. On a desktop, drag and use the scroll wheel. LB/RB select a cluster. Confirm opens **Explore cluster**, the first action in the highlighted region. To plot a regional jump, first highlight its destination cluster. Left/right selects a contact and A tracks it locally or plots an intercluster route. Confirming a local waypoint returns to the cockpit with the destination on the navigation gauge, including while moored. Back returns to the wider field and another Back closes the atlas without changing the destination.
 
@@ -207,7 +213,7 @@ Select a station, close to 850 m and press A for clearance. With the pad selecte
 
 The bow glass carries a heading tape, banked pitch ladder and target bearing in flight. A circle with wings shows the actual velocity vector when it lies in the forward field. Near a selected landing site the glass shows vertical speed and signed height relative to the pad. Opening a quick panel keeps the pitch ladder and course bearing in peripheral view. The forward text clears until the panel is stowed. The chart and Contacts use shared pictograms for stations, islands, ships and signals. A leader line connects an offset icon to its actual position.
 
-Six pips are shared between SYS, ENG and WEP. On the right display, select a row and press left or right to release or draw one unit. A adds one unit, and the minus and plus controls accept touch. Each bus accepts up to four units. More SYS improves shield recovery and resistance. ENG recharges boost, and WEP recharges the gun capacitor. On the right console you can switch off individual systems or extend the two hull emitters. In communications range a courier answers a hail. [Bridge instruments and flight captures](../../docs/evidence/2026-11-21-captains-bridge/README.md).
+In Assisted, auto power prioritizes shield recovery under threat, then active equipment or the drive. Adjusting a bus takes manual control until docking or until you enable **Auto power** again. Temporary allocations never overwrite your manual preset. Six pips are shared between SYS, ENG and WEP. On the right display, select a row and press left or right to release or draw one unit. A adds one unit, and the minus and plus controls accept touch. Each bus accepts up to four units. More SYS improves shield recovery and resistance. ENG recharges boost, and WEP recharges the gun capacitor. On the right console you can switch off individual systems or extend the two hull emitters. In communications range a courier answers a hail. [Bridge instruments and flight captures](../../docs/evidence/2026-11-21-captains-bridge/README.md).
 
 ### Regional traffic
 

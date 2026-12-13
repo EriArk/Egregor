@@ -17,6 +17,11 @@ var instruction:=""
 var stand_fraction:=0.0
 var approach:=false
 var peripheral:=false
+var projected:=false:
+ set(value):
+  if projected==value:return
+  projected=value
+  material_override.albedo_color=Color(1,1,1,0 if projected else 1)
 var age:=0.0
 
 func configure(simulation,walker) -> void:
@@ -46,6 +51,8 @@ func configure(simulation,walker) -> void:
 func update_projection(dt:float,active:bool) -> void:
  var just_enabled:=active and not visible
  visible=active
+ # The forward director owns the normal view. Retain glass projection for
+ # free look, combat, survey work and the peripheral view behind the drawers.
  if not active:
   screen.render_target_update_mode=SubViewport.UPDATE_DISABLED
   approach=false
@@ -54,6 +61,8 @@ func update_projection(dt:float,active:bool) -> void:
  var mark:bool=flight.autopilot.mark_sector==systems.sector
  open_pad=flight.nearby_open_pad() if not mark and systems.charge==0 and systems.transit==0 else -1
  approach=open_pad>=0 or (not mark and systems.route<0 and systems.target==systems.Regions.BERTH_CONTACT[flight.destination] and flight.in_approach(flight.destination))
+ if projected:
+  age=1.0;screen.render_target_update_mode=SubViewport.UPDATE_DISABLED;return
  age+=dt
  if just_enabled or age>=1.0/20.0:
   age=0
