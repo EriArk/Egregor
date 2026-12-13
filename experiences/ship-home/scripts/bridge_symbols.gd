@@ -3,6 +3,8 @@ extends RefCounted
 ## Bridge line art on a 24-unit grid. No installed symbol font or texture atlas required.
 ## Paths are open unless the last point repeats the first point.
 const STROKES := {
+ "plus":[[4,12,20,12],[12,4,12,20]],
+ "minus":[[4,12,20,12]],
  "back":[[11,5,4,12,11,19],[4,12,21,12]],
  "next":[[13,5,20,12,13,19],[3,12,20,12]],
  "pin":[[5,10,6,14,12,22,18,14,19,10]],

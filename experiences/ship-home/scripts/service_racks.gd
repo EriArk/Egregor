@@ -14,7 +14,7 @@ var targets:Dictionary={}
 func build_fixed(room:Node3D,builder:ShipInterior,radius:float) -> void:
  art=builder
  for rack in [cargo,sockets]:
-  var angle:=deg_to_rad(247.5 if rack==cargo else 67.5)
+  var angle:=deg_to_rad(262.0 if rack==cargo else 70.0)
   room.add_child(rack);rack.position=Vector3(sin(angle),0,cos(angle))*(radius-0.34);rack.rotation.y=angle+PI
   rack.scale=Vector3.ONE*0.82
   art.box(rack,Vector3(0,1.00,0.07),Vector3(1.68,1.70,0.26),Art.NIGHT,true)

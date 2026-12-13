@@ -16,8 +16,8 @@ func run() -> void:
  var desc:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if not desc.is_empty():
   check(home.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(desc))),"SDK avatar loads")
- home.walker.position=Vector3(-2.55,0.1,2.45)
- press(JOY_BUTTON_B)
+ home.walker.position=home.studio.PRINTER_POS+Vector3(0.15,0.1,0.92)
+ press(JOY_BUTTON_X)
  var fab=home.fabricator
  check(home.studio.scan>0 and fab.visible and root.disable_3d and not home.walker.walking,"Station opens blueprint console")
  check(fab.heading.text=="Trail cloak" and fab.amounts[0].text=="— / 6","Inspect part without inventing a balance")
@@ -48,7 +48,7 @@ func run() -> void:
   root.push_input(click,true)
  check(fab.part==2,"Pointer selects a single piece")
  press(JOY_BUTTON_A);check(not fab.visible and not root.disable_3d and home.walker.walking and not home.paused,"Back restores ship input")
- press(JOY_BUTTON_B);press(JOY_BUTTON_START)
+ press(JOY_BUTTON_X);press(JOY_BUTTON_START)
  check(home.paused and fab.visible and not fab.is_visible_in_tree(),"Pause preserves the fabricator behind the menu")
  home._pause(false)
  check(fab.is_visible_in_tree() and root.disable_3d,"Resume returns to the fabricator")
@@ -56,7 +56,7 @@ func run() -> void:
  home.walker.position=ShipInterior.BOOTH+Vector3(-0.65,0.08,-0.65)
  var approach:Vector3=home.walker.position
  var original_meshes=home.walker.visual.find_children("*","MeshInstance3D",true,false).filter(func(m):return m.visible)
- press(JOY_BUTTON_B);check(home.fitting.active and home.fitting.camera.current,"Enter fitting camera")
+ press(JOY_BUTTON_X);check(home.fitting.active and home.fitting.camera.current,"Enter fitting camera")
  check(home.cards.entries.size()==1,"Empty wardrobe only offers the current outfit")
  for name_value in ["traveller","mage","merchant"]:
   home.avatar_client.garments.append({"id":name_value,"sku":name_value+".top","colors":{}})
@@ -75,7 +75,7 @@ func run() -> void:
  check(home.walker.position.distance_to(approach)<0.14,"Return to booth entrance")
  for part in original_meshes:check(part.visible,"Original clothing restored")
  # Rapid selection and an appearance change must not strand the curtain or the camera.
- press(JOY_BUTTON_B);press(JOY_BUTTON_RIGHT_SHOULDER)
+ press(JOY_BUTTON_X);press(JOY_BUTTON_RIGHT_SHOULDER)
  for i in 29:await physics_frame
  press(JOY_BUTTON_RIGHT_SHOULDER)
  for i in 110:await physics_frame
@@ -85,7 +85,7 @@ func run() -> void:
  var center:=ShipInterior.LIFT
  home.walker.position=Vector3(center.x,0.08,center.y)
  for i in 5:await physics_frame
- press(JOY_BUTTON_B)
+ press(JOY_BUTTON_X)
  for i in 24:await physics_frame
  var midway:float=home.walker.position.y
  press(JOY_BUTTON_START)
@@ -104,7 +104,7 @@ func run() -> void:
  for i in 35:await physics_frame
  Input.action_release("walk_back")
  check(home._station()=="lift","Return to lower lift on foot")
- press(JOY_BUTTON_B)
+ press(JOY_BUTTON_X)
  for i in 125:await physics_frame
  check(absf(home.walker.position.y)<0.1 and not home.riding and not home.walker.stationary,"Return to studio")
  print("STUDIO ", "PASS" if failures.is_empty() else failures)

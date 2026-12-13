@@ -43,6 +43,7 @@ var index:=0
 var confirmation:Dictionary={}
 var stick:=0
 var sheet:=Control.new()
+var engineering=preload("res://scripts/engineering_console.gd").new()
 var nameplate:=Label.new()
 var close_button:Button
 var atlas_header:=PanelContainer.new()
@@ -138,11 +139,14 @@ func _ready() -> void:
  typeface(notice,20,MINT);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;place(notice,Rect2(44,615,800,61))
  collection_button=button("Call a local hauler",call_hauler);place(collection_button,Rect2(550,608,310,49));collection_button.hide()
  action=button("",activate);place(action,Rect2(879,608,357,49))
+ add_child(engineering);engineering.size=sheet.size;engineering.hide()
+ engineering.back.connect(leave_engineering)
  resized.connect(fit);fit();hide()
 
 func fit() -> void:
  var scale_factor:=minf(size.x/1280,size.y/720)
  sheet.scale=Vector2.ONE*scale_factor;sheet.position=(size-sheet.size*scale_factor)/2
+ engineering.position=sheet.position;engineering.scale=sheet.scale
 
 func open(start_page:=-1,start_index:=-1) -> void:
  if memory_owner!=ship.profile:
@@ -152,6 +156,16 @@ func open(start_page:=-1,start_index:=-1) -> void:
  scroll.scroll_vertical=0;stick=0;last_axis=0;trigger_down=[false,false];confirmation.clear()
  workshop.notice="";show();refresh()
  if not portable:workshop.refresh_workshop()
+
+func open_engineering(id:String) -> void:
+ if id!="computer":open(0)
+ sheet.hide();color=engineering.BG;engineering.start(ship,id)
+
+func leave_engineering() -> void:
+ var physical:bool=engineering.station!="computer"
+ engineering.hide();color=Style.PAPER;sheet.show()
+ if physical:close()
+ else:refresh()
 
 func open_deck_station(id:String) -> void:
  if id=="freight-pallet" and use_shared_freight():open_shared_freight();return
@@ -192,6 +206,7 @@ func deck_manifest(world) -> void:
 
 func close() -> void:
  if visible:
+  engineering.hide();color=Style.PAPER;sheet.show()
   memory[page]=index;confirmation.clear();return_to_computer=false
   if page==WAREHOUSE:page=0;index=int(memory.get(0,0))
   if portable:portable=false;page=0
@@ -262,7 +277,7 @@ func refresh() -> void:
    add_entry("Field atlas","Field journal   ·   %d records"%entry_count,"Explore your discoveries, research notes and survey requests.","field-atlas")
    var modules:Array[String]=[]
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
-   add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules))
+   add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules),"engineering")
    var world=a.world
    var bulletin:String=ship.flight.traffic.bulletin()
    if bulletin!="":bulletin+="\n"
@@ -578,7 +593,7 @@ var departure_minute:=-1
 var departure_second:=-1
 
 func update_dispatch() -> void:
- if items.is_empty():return
+ if engineering.visible or items.is_empty():return
  var world=ship.flight.avionics.world
  if page==SHARED_FREIGHT:
   captain_freight.poll(ship.profile,shared_dispatch.port,freight_port());return
@@ -984,6 +999,8 @@ func draw_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if row.id=="engineering":
+  reference_slide.hide();slide_caption.hide();action.show();action.text="Open engineering";action.disabled=false;return
  if page==SHARED_FREIGHT:
   reference_slide.hide();slide_caption.hide()
   notice.text=captain_freight.status
@@ -1288,6 +1305,7 @@ func freight_action(row:Dictionary) -> void:
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
+ if row.id=="engineering":open_engineering("computer");return
  if row.id in ["industry-board","native-freight"] or (row.id=="freight-pallet" and use_shared_freight()):
   open_shared_freight(false,row.id=="industry-board")
   return
@@ -1399,6 +1417,7 @@ func open_plan(plan:String) -> void:
  ship.fabricator.select_entry(ship.fabricator.Garment.STYLES.size() if plan=="empty" else ship.fabricator.Garment.STYLES.find(plan))
 
 func action_hints() -> Array:
+ if engineering.visible:return engineering.hints()
  var hints:Array=[]
  if page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE,SHARED_FREIGHT]:hints.append(["tab_pair","Pages"])
  if items.size()>1:hints.append(["vertical","Select"])
@@ -1409,6 +1428,8 @@ func action_hints() -> Array:
 
 func _input(event:InputEvent) -> void:
  if not is_visible_in_tree() or event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag or event.is_action_pressed("pause_ship"):return
+ if engineering.visible:
+  engineering.handle(event);get_viewport().set_input_as_handled();return
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):
   if not confirmation.is_empty():confirmation.clear();draw_selection()
   else:leave_page()

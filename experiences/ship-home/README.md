@@ -11,6 +11,12 @@ Opposite the galley, a lounge chair and a curved-backed banquette share one mova
 table by the aquarium. The galley stool sits below the breakfast ledge. A clear
 central aisle connects the cockpit, lift and berth. The earlier warm interior shipped as preview `34aa5da8b7518ad3`.
 
+### Engineering and workshop · 13 December 2026
+
+Open Ship stations and choose **Engineering** or **Fuel system**. You can also walk up to either aft drive, the centre switchboard or the starboard manifold on the lower deck. Upstairs, open **Ship computer → Ship → Ship systems → Open engineering**. On foot, the left face button interacts with the station. Inside, use up/down to select a bus, left/right to transfer one of six units, then down from Emitters to reach the breakers. Choose a breaker twice to isolate it while docked. Back cancels a pending shutdown. The active pilot owns control, and automatic flight locks changes. At the fuel manifold the right shoulder requests the same service as the helm at a station.
+
+The two impellers reflect the common drive and coast down when isolated. The bridge and both decks share module states and allocations. The two workstations read existing orders, including casing jobs at the fabricator and pigment jobs at the refinery. [Engineering checks and views](../../docs/evidence/2026-12-13-engine-room/README.md).
+
 ### Mining and metal cartridges
 
 Land at **Table Isle** for bauxite or **Cinder Garden** for magnetite. Walk from the landing circle to the exposed vein and press **A** on the controller or **F** on the keyboard. Follow the cutter along the seam and pulse as it crosses each of the three rings. A miss leaves the current fracture available. Leaving the outcrop restores an unfinished cut. Each vein yields one sample per UTC day. Offline ore travels with the current ship profile.

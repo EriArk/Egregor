@@ -19,6 +19,8 @@ const ENTRY_OFFSET:=Vector3(0,6,700)
 const JUMP_COST := 22.0
 const TANK := 100.0
 const MODULES = ["Thrusters","Shields","Sensors","Comms","Shift drive","Emitter bank"]
+const MODULE_MW:=[4,3,1,1,3,2]
+const REACTOR_MW:=16
 const BUSES = ["SYS","ENG","WEP"]
 static var CATALOG:Array=Regions.CONTACTS
 enum Group { PULSE, LASER, MISSILES }
@@ -204,6 +206,12 @@ func jump_axis() -> Vector3:
  # The established Lantern–Prism corridor leaves through the bow and returns aft.
  if mini(sector,route)==0:return Vector3.FORWARD if sector==0 else Vector3.BACK
  return (Regions.CENTRES[route]-Regions.CENTRES[sector]).normalized() if route>=0 else Vector3.FORWARD
+
+func reactor_draw() -> int:
+ var draw:=0
+ for i in MODULE_MW.size():
+  if enabled[i]:draw+=MODULE_MW[i]
+ return draw
 
 func distribute(bus:int,delta:int=1) -> void:
  if bus<0 or bus>=pips.size() or absi(delta)!=1:return

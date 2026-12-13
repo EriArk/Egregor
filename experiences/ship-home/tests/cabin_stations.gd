@@ -29,7 +29,7 @@ func run() -> void:
  if not descriptor.is_empty():
   check(ship.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor))),"Install SDK rig")
  for i in 5:await physics_frame
- var ordered=["pilot","wardrobe","computer","workbench","refinery","tank","cargo","trophies","galley","decorate"]
+ var ordered=["pilot","wardrobe","computer","workbench","refinery","tank","cargo","trophies","galley","decorate","switchboard","fuel-loop"]
  for id in ordered:
   pad(JOY_BUTTON_BACK)
   check(ship.quick.visible and not ship.walker.walking,"Open chooser for "+id)
@@ -42,6 +42,9 @@ func run() -> void:
     check(ship.walker.seated,"Reach helm");ship._leave_pilot()
    "wardrobe":
     check(ship.fitting.active,"Enter wardrobe");ship.fitting.finish()
+   "switchboard","fuel-loop":
+    check(ship.computer.engineering.visible and ship.computer.engineering.station==id and ship._station()==id,"Inspect "+id)
+    pad(JOY_BUTTON_A)
    "computer","cargo":
     check(ship.computer.visible and ship._station()==id,"Open "+id);ship.computer.close()
    "workbench","refinery":

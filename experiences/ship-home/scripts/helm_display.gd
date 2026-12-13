@@ -874,10 +874,7 @@ func paint(c:Control,side:int) -> void:
    label(c,508,77,"Next ›",WHITE if cursor<rows().size()-1 else MUTED,18)
   top=88
  elif page=="Modules":
-  var loads:=[4,3,1,1,3,2];var draw:=0
-  for i in loads.size():
-   if a.enabled[i]:draw+=loads[i]
-  label(c,18,75,"REACTOR   %d / 16 MW"%draw,NAV_BLUE,20);top=84
+  label(c,18,75,"REACTOR   %d / %d MW"%[a.reactor_draw(),a.REACTOR_MW],NAV_BLUE,20);top=84
  elif page=="Flight service":
   var j:=service_details()
   if j.is_empty():return

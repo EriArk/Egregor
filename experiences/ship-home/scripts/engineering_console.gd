@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Control
+## Local instrument on the ship computer and four physical maintenance stations.
+## Everything shown here is read from the current flight, including idle state.
+const Symbols=preload("res://scripts/bridge_symbols.gd")
+const BG=Color("0e202b")
+const INSET=Color("142e3a")
+const LINE=Color("31525b")
+const TEXT=Color("f4eedd")
+const DIM=Color("9fbdbf")
+const AQUA=Color("7ce2ce")
+const HONEY=Color("f4cc87")
+const ROSE=Color("ff9386")
+const BUS=["Systems","Engines","Emitters"]
+const ICON=["shield","boost","charge","boost","shield","radar","radio","jump","charge"]
+const COLOR=[AQUA,HONEY,Color("b6bdf5")]
+const SERVICE=Rect2(780,24,282,51)
+const CLOSE=Rect2(1092,24,144,51)
+const STEP_WIDTH:=70
+signal back
+var ship
+var station:=""
+var selected:=0
+var armed:=false
+var note:=""
+var axis:=Vector2i.ZERO
+var tick:=0.0
+
+func start(home,id:String) -> void:
+ ship=home;station=id
+ armed=false;note="";axis=Vector2i.ZERO
+ selected=1 if id.ends_with("-drive") or id=="fuel-loop" else 0
+ show();queue_redraw()
+
+func _process(delta:float) -> void:
+ if not is_visible_in_tree():return
+ tick+=delta
+ if tick>=0.12:tick=0;queue_redraw()
+
+func locked() -> String:
+ var f=ship.flight
+ if f.remote_helm:return "Helm in use on another device."
+ if f.autopilot.active():return "Autopilot is steering. Resume manual control at the helm first."
+ if f.mode!=f.Mode.BERTH and selected>=3:return "Circuit switches are locked until the ship is docked."
+ if ship.outside:return "Board the ship to change its systems."
+ return ""
+
+func pick(value:int) -> void:
+ selected=clampi(value,0,8);note="";armed=false;queue_redraw()
+
+func change(amount:=1) -> void:
+ var a=ship.flight.avionics
+ note=locked();queue_redraw()
+ if note!="":armed=false;return
+ if selected<3:
+  a.distribute(selected,amount);note=a.reply
+ else:
+  var i:=selected-3
+  if a.enabled[i] and not armed:
+   armed=true;note="Confirm shutdown of %s. Back cancels."%a.MODULES[i];return
+  armed=false
+  a.module_switch(i)
+  note=a.MODULES[i]+(" is online." if a.enabled[i] else " is offline.")
+ save_settings()
+
+func save_settings() -> void:
+ if ship.flight.mode==ship.flight.Mode.BERTH:
+  ship.store.systems=ship.flight.avionics.snapshot()
+  if not ship.store.save(ship.rows):note="Changed for this session. "+ship.store.error
+
+func service() -> void:
+ if station!="fuel-loop" or armed:return
+ pick(1)
+ var a=ship.flight.avionics
+ note=locked()
+ if note!="":return
+ a.service();note=a.reply
+ if a.blocker("service")=="":save_settings()
+
+func cancel() -> void:
+ if armed:pick(selected)
+ else:back.emit()
+
+func move_selection(x:int,y:int) -> void:
+ if y!=0:
+  if selected>=3:
+   if y<0:pick(2)
+  else:pick(selected+y)
+ elif selected<3:change(x)
+ else:pick(3+posmod(selected-3+x,6))
+
+func handle(event:InputEvent) -> void:
+ if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):cancel()
+ elif event.is_action_pressed("next_item"):service()
+ elif event is InputEventJoypadMotion:
+  if event.axis not in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:return
+  var value:=int(signf(event.axis_value)) if absf(event.axis_value)>0.58 else 0
+  if value!=0 and axis[event.axis]==0:move_selection(value if event.axis==0 else 0,value if event.axis==1 else 0)
+  if value!=0 or absf(event.axis_value)<0.32:axis[event.axis]=value
+ elif event.is_action_pressed("ui_down",true):move_selection(0,1)
+ elif event.is_action_pressed("ui_up",true):move_selection(0,-1)
+ elif event.is_action_pressed("ui_left",true):move_selection(-1,0)
+ elif event.is_action_pressed("ui_right",true):move_selection(1,0)
+ elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):change()
+
+func bounds(i:int) -> Rect2:
+ if i<3:return Rect2(644,156+i*84,592,72)
+ return Rect2(44+(i-3)*201,485,187,102)
+
+func _gui_input(event:InputEvent) -> void:
+ if not (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT):return
+ var p:Vector2=event.position
+ accept_event()
+ if CLOSE.has_point(p):cancel();return
+ if SERVICE.has_point(p):service();return
+ for i in 9:
+  if not bounds(i).has_point(p):continue
+  if i!=selected:pick(i)
+  if i>=3:change()
+  elif p.x<bounds(i).position.x+STEP_WIDTH:change(-1)
+  elif p.x>bounds(i).end.x-STEP_WIDTH:change()
+  return
+
+func box(rect:Rect2,fill:Color,edge:Color,r:=12) -> void:
+ var style:=StyleBoxFlat.new();style.bg_color=fill;style.border_color=edge
+ style.set_corner_radius_all(r);style.set_border_width_all(2);style.anti_aliasing=true
+ draw_style_box(style,rect)
+
+func text(at:Vector2,value:String,points:int,ink:=TEXT) -> void:
+ draw_string(ThemeDB.fallback_font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,points,ink)
+
+func mark(key:String,x:float,y:float,ink:Color,r:=28.0) -> void:
+ Symbols.draw(self,key,Vector2(x,y),r,ink)
+
+func gauge(x:int,y:int,key:String,title:String,val:float,ink:Color) -> void:
+ mark(key,x+12,y,ink)
+ text(Vector2(x+36,y+7),title,19,DIM)
+ text(Vector2(x+169,y+7),"%d%%"%roundi(val),20,TEXT)
+ draw_rect(Rect2(x,y+22,225,6),LINE)
+ draw_rect(Rect2(x,y+22,225*clampf(val/100.0,0,1),6),ink)
+
+func _draw() -> void:
+ if ship==null:return
+ var f=ship.flight;var a=f.avionics
+ draw_rect(Rect2(0,0,1280,720),BG)
+ mark("modules",64,49,AQUA,37)
+ text(Vector2(102,61),"Engineering",37)
+ text(Vector2(365,57),ship.studio.machines.NAMES.get(station,"Ship computer"),23,DIM)
+ if station=="fuel-loop":
+  box(SERVICE,INSET,LINE);mark("fuel",813,49,AQUA)
+  text(Vector2(842,57),"Station service",22)
+ box(CLOSE,INSET,LINE);mark("back",1122,49,TEXT);text(Vector2(1151,57),"Back",22)
+ draw_line(Vector2(44,94),Vector2(1236,94),LINE,2)
+ text(Vector2(44,133),"SHIP   /   "+("DOCKED" if f.mode==f.Mode.BERTH else "IN FLIGHT"),18,DIM)
+ text(Vector2(644,133),"DISTRIBUTION",18,DIM)
+ text(Vector2(1100,133),"%d / %d MW"%[a.reactor_draw(),a.REACTOR_MW],21,AQUA)
+ box(Rect2(44,156,572,240),INSET,LINE)
+ gauge(78,199,"fuel","Fuel",a.fuel,AQUA if a.fuel>=20 else ROSE)
+ gauge(350,199,"shield","Shield",a.shield,AQUA)
+ gauge(78,272,"ship","Hull",a.hull,HONEY)
+ gauge(350,272,"boost","Capacitor",a.engine,HONEY)
+ var drive:float=clampf(ship.exterior.drive_power,0,1) if a.enabled[0] else 0
+ for i in 2:
+  var x:=100+272*i
+  var accent:=AQUA if a.enabled[0] else ROSE
+  draw_circle(Vector2(x,352),23,accent,false,2,true)
+  for j in 8:
+   var ray:=Vector2.RIGHT.rotated(j*PI/4+0.28)
+   draw_line(Vector2(x,352)+ray*6,Vector2(x,352)+ray.rotated(0.38)*17,accent,3,true)
+  text(Vector2(x+39,348),"Port" if i==0 else "Starboard",19,DIM)
+  text(Vector2(x+39,374),("Thrust  %d%%"%roundi(drive*100) if drive>0 else "Standby") if a.enabled[0] else "Offline",20,accent)
+ for i in 3:
+  var y:=192+i*84
+  var ink:Color=COLOR[i]
+  box(bounds(i),Color("22424b") if i==selected else INSET,ink if i==selected else LINE)
+  mark("minus",677,y,ink);mark("plus",1203,y,ink)
+  mark(ICON[i],747,y,ink,30);text(Vector2(778,y+8),BUS[i],24)
+  for k in 4:box(Rect2(955+k*45,y-10,36,20),ink if k<a.pips[i] else BG,ink if k<a.pips[i] else LINE,5)
+ text(Vector2(44,461),"CIRCUIT BREAKERS",18,DIM)
+ text(Vector2(1030,461),"%d / 6   ONLINE"%a.enabled.count(true),18,DIM)
+ for i in 6:
+  var pos:=bounds(i+3).position
+  var ink:=AQUA if a.enabled[i] else ROSE
+  box(bounds(i+3),Color("22424b") if i+3==selected else INSET,HONEY if selected==i+3 else LINE)
+  mark(ICON[i+3],pos.x+32,517,ink,31)
+  text(pos+Vector2(63,39),str(a.MODULE_MW[i])+" MW" if a.enabled[i] else "OFF",20,ink)
+  text(pos+Vector2(17,83),a.MODULES[i],21)
+ var hint:=locked()
+ if hint=="":
+  if note!="":hint=note
+  elif station=="fuel-loop" and a.blocker("service")!="":hint="Dock at a station to refill the tank."
+ if hint=="":hint="Move one unit between buses. The ship always shares six units." if selected<3 else ("Isolate this circuit" if a.enabled[selected-3] else "Reconnect this circuit")
+ text(Vector2(46,635),hint,21,HONEY if armed else DIM)
+
+func hints() -> Array:
+ var rows:Array=[["vertical","Select"]]
+ if selected>=3 or locked()=="":rows.append(["horizontal","Allocate" if selected<3 else "Circuit"])
+ if locked()=="":
+  rows.append(["interact","Confirm" if armed else ("Increase" if selected<3 else "Switch")])
+  if station=="fuel-loop" and not armed:rows.append(["next_item","Service"])
+ rows.append(["cancel_ship","Back"])
+ return rows

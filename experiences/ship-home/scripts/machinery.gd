@@ -1,0 +1,328 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## The pressure deck and cabin share a cable trunk. The shafts, lamps and gauges
+## are added AFTER hull batching. No second power simulation runs here.
+const Art=preload("res://scripts/interior.gd")
+const BLACK=Color("14272f")
+const STEEL=Color("637580")
+const TEAL=Color("86e4cf")
+const GOLD=Color("efb868")
+const RED=Color("b54d37")
+const NAMES={"port-drive":"Port drive","starboard-drive":"Starboard drive","switchboard":"Power distribution","fuel-loop":"Fuel manifold"}
+var art:ShipInterior
+var panels:Dictionary={}
+var monitor:Node3D
+var fabrication:Array[Label3D]=[]
+var printing:=false
+var update_in:=0.0
+var instruments_in:=0.0
+var fan:=AudioStreamPlayer.new()
+var printer_display:Node3D
+var refinery_display:Node3D
+var rotors:Array[Node3D]=[]
+var lamps:Array[MeshInstance3D]=[]
+var feeds:Array[MeshInstance3D]=[]
+var fields:Array[MeshInstance3D]=[]
+var meter:MeshInstance3D
+var rpm:=0.0
+var drive_lamp:StandardMaterial3D
+var emitter_hubs:Array[Node3D]=[]
+var switches:Array[Node3D]=[]
+var rotor_mesh:ArrayMesh
+
+func mount(parent:Node3D,at:Vector3,yaw:=0.0) -> Node3D:
+ var node:=Node3D.new();parent.add_child(node);node.position=at;node.rotation.y=yaw
+ return node
+
+func wall(room:Node3D,targets:Dictionary,key:String,degrees:float,radius:float,depth:float) -> Node3D:
+ var angle:=deg_to_rad(degrees)
+ var node:=mount(room,Vector3(sin(angle),0,cos(angle))*radius,PI+angle)
+ panels[key]=node
+ targets[key]=node.to_global(Vector3(0,1.02,depth))
+ return node
+
+func pipe(parent:Node3D,points:Array[Vector3],radius:float,color:Color) -> void:
+ art.tube(parent,points,radius,color)
+ for i in [0,points.size()-1]:
+  var end:Vector3=points[i]
+  var normal:Vector3=(points[1 if i==0 else i-1]-end).normalized()
+  art.beam(parent,end,end+normal*radius*1.65,radius*1.34,Art.BRASS)
+
+func plate(parent:Node3D,pos:Vector3,width:float,title:String) -> void:
+ art.faceplate(parent,pos,Vector2(width,0.165),0.035,BLACK)
+ art.label(parent,title,pos+Vector3.BACK*0.009,0,19,Art.PAPER)
+ for side in [-1,1]:
+  art.box(parent,pos+Vector3(side*(width*0.5-0.045),0,0.012),Vector3(0.014,0.082,0.009),GOLD,false,true)
+
+func lower(studio,room:Node3D,targets:Dictionary) -> void:
+ art=studio.art
+ for side in [-1,1]:
+  var key:="port-drive" if side<0 else "starboard-drive"
+  drive(studio,wall(room,targets,key,side*16.5,5.92,0.71),side)
+  # Feed and return follow the ceiling back to the stern. The lift shaft
+  # occupies the port shoulder, so its two runs go outside the aperture.
+  for j in 2:
+   var x:float=side*(2.81+0.145*j)
+   pipe(room,[Vector3(side*(1.82+j*0.16),1.80,5.52),Vector3(side*(1.82+j*0.16),2.18,5.52),Vector3(x,2.32,4.96),Vector3(x,2.32,-3.76),Vector3(x,2.08,-4.48)],0.048,Art.COPPER if j==0 else STEEL)
+  for z in [-3.3,-1.2,0.9,3.0,4.7]:
+   art.box(room,Vector3(2.88*side,2.38,z),Vector3(0.41,0.18,0.063),Art.NIGHT)
+  for j in 2:
+   var y:float=0.36+0.14*j
+   pipe(room,[Vector3(side*0.51,y,5.70),Vector3(side*0.88,y,5.70),Vector3(side*1.14,y,5.55),Vector3(side*1.29,y,5.68)],0.05,STEEL if j else Art.COPPER)
+ board(wall(room,targets,"switchboard",0.0,6.09,0.51))
+ fuel(wall(room,targets,"fuel-loop",50.0,6.03,0.55))
+ # Mount the service strip overhead rather than crossing either floor opening.
+ for x in [-1,1]:
+  art.box(room,Vector3(x*1.1,2.39,4.62),Vector3(1.66,0.15,0.27),BLACK)
+  art.box(room,Vector3(x*1.1,2.305,4.62),Vector3(1.49,0.02,0.15),Art.LAMP,false,true)
+  for j in 4:
+   art.box(room,Vector3(x*(0.68+0.36*j),0.012,4.26),Vector3(0.13,0.015,0.32),Art.BRASS).rotation.y=x*0.48
+ art.fixture_light(room,Vector3(0,2.25,4.56),Vector3(0,1,5.7),Art.LAMP,1.25,3.8,72)
+
+func drive(studio,bay:Node3D,side:int) -> void:
+ art.box(bay,Vector3(0,1.10,0),Vector3(1.86,2.20,0.65),Art.NIGHT,true)
+ art.faceplate(bay,Vector3(0,1.16,0.335),Vector2(1.83,1.97),0.22,Art.ENAMEL)
+ art.bezel(bay,Vector3(0,1.16,0.347),Vector2(1.83,1.97),0.22,0.045,STEEL)
+ plate(bay,Vector3(0,1.99,0.373),1.35,"01   /   PORT DRIVE" if side<0 else "02   /   STBD DRIVE")
+ var collar:=mount(bay,Vector3(0,1.17,0.35));collar.rotation.x=PI/2
+ art.cylinder(collar,Vector3.ZERO,0.68,0.20,STEEL,0.63)
+ art.cylinder(collar,Vector3.UP*0.12,0.60,0.14,BLACK)
+ studio.ring(collar,Vector3.UP*0.194,0.54,0.036,Art.COPPER)
+ studio.ring(collar,Vector3.UP*0.231,0.46,0.013,STEEL)
+ art.cylinder(collar,Vector3.UP*0.253,0.181,0.16,Art.ENAMEL,0.135)
+ art.cylinder(collar,Vector3.UP*0.343,0.095,0.025,Art.BRASS)
+ for j in 12:
+  var spoke:=Vector3(cos(TAU*j/12),0,sin(TAU*j/12))
+  art.cylinder(collar,spoke*0.575+Vector3.UP*0.20,0.024,0.034,Art.BRASS)
+  if j%3==0:
+   art.beam(collar,spoke*0.12+Vector3.UP*0.32,spoke*0.56+Vector3.UP*0.255,0.031,STEEL)
+ for s in [-1,1]:
+  var x:float=s*0.768
+  pipe(bay,[Vector3(x,0.12,0.19),Vector3(x,0.28,0.50),Vector3(x,1.77,0.50),Vector3(x,1.90,0.43),Vector3(x,1.94,0.29)],0.047,Art.COPPER)
+  for y in [0.42,0.78,1.53,1.80]:
+   art.cylinder(bay,Vector3(x,y,0.50),0.065,0.075,Art.TRIM)
+  art.box(bay,Vector3(s*0.32,0.19,0.415),Vector3(0.56,0.34,0.28),BLACK,true)
+  for k in 4:
+   art.box(bay,Vector3(s*0.32,0.13+0.051*k,0.566),Vector3(0.45,0.017,0.045),STEEL)
+ # One broad collider covers the shroud and the protective cross.
+ art.box(bay,Vector3(0,1.17,0.37),Vector3(0.84,0.84,0.18),BLACK,true)
+
+func board(bay:Node3D) -> void:
+ art.box(bay,Vector3(0,1.08,0.05),Vector3(1.11,2.16,0.46),Art.TRIM,true)
+ art.faceplate(bay,Vector3(0,1.20,0.287),Vector2(1.05,1.69),0.09,Art.PAPER)
+ plate(bay,Vector3(0,1.91,0.301),0.91,"MAIN BUS")
+ art.faceplate(bay,Vector3(0,1.56,0.31),Vector2(0.86,0.38),0.045,BLACK)
+ for i in 3:
+  art.label(bay,["SYS","ENG","WEP"][i],Vector3(-0.26,1.665-i*0.104,0.327),0,14,Art.PAPER)
+ for i in 6:
+  var x:float=(i%3-1)*0.277
+  var y:=1.12 if i<3 else 0.74
+  art.box(bay,Vector3(x,y,0.316),Vector3(0.235,0.35,0.075),Art.NIGHT)
+  switches.append(mount(bay,Vector3(x,y,0.39)))
+  art.label(bay,["DRV","SHD","SNS","COM","FSD","EMT"][i],Vector3(x,y-0.117,0.36),0,13,Art.PAPER)
+  pipe(bay,[Vector3(0.062*(i-2.5),0.09,0.12),Vector3(0.062*(i-2.5),0.19,0.39),Vector3(0.09*(i-2.5),0.39,0.39),Vector3(0.09*(i-2.5),0.46,0.29)],0.019,Art.COPPER if i%2 else BLACK)
+
+func fuel(bay:Node3D) -> void:
+ art.box(bay,Vector3(0,1.0,0),Vector3(1.4,2,0.43),Art.ENAMEL,true)
+ for s in [-1,1]:
+  var x:float=s*0.35
+  art.cylinder(bay,Vector3(x,1,0.235),0.218,1.02,Art.PAPER)
+  for t in [-1,1]:
+   art.cylinder(bay,Vector3(x,1+0.59*t,0.235),0.218 if t==1 else 0.095,0.16,STEEL,0.095 if t==1 else 0.218)
+   art.cylinder(bay,Vector3(x,1+0.39*t,0.235),0.229,0.072,Art.BRASS)
+   art.cylinder(bay,Vector3(x,1+0.74*t,0.235),0.063,0.14,Art.COPPER)
+ art.box(bay,Vector3(0,1,0.28),Vector3(0.185,1.20,0.14),BLACK)
+ for i in 11:
+  art.box(bay,Vector3(0.057,0.50+i*0.10,0.362),Vector3(0.044 if i%5==0 else 0.022,0.012,0.009),Art.PAPER)
+ plate(bay,Vector3(0,1.88,0.34),1.18,"FUEL   /   RETURN")
+ pipe(bay,[Vector3(-0.35,1.75,0.23),Vector3(-0.35,2.14,0.23),Vector3(-0.35,2.32,0)],0.046,Art.COPPER)
+ pipe(bay,[Vector3(0.35,1.75,0.23),Vector3(0.35,2.14,0.23),Vector3(0.35,2.32,0)],0.046,STEEL)
+
+func cabin(studio,terminal:Node3D,refinery:Node3D) -> void:
+ # Shielded paired conduits meet the overhead spar, then split over the berths.
+ # They follow the dome curvature rather than cutting through the windows.
+ art=studio.art
+ for side in [-1,1]:
+  for j in 2:
+   var run:Array[Vector3]=[]
+   for i in 20:
+    var z:float=-3.42+0.435*i
+    var x:float=side*(1.13+0.126*j+0.22*sin(PI*i/19))
+    var y:=2.85-0.68*Vector2(x/5.71,(z-0.6)/5.86).length_squared()
+    run.append(Vector3(x,y,z))
+    if j==0 and i%3==1:
+     art.box(studio,Vector3(x+side*0.06,y+0.10,z),Vector3(0.31,0.29,0.07),Art.NIGHT)
+     art.box(studio,Vector3(x+side*0.06,y-0.051,z),Vector3(0.20,0.014,0.04),Art.BRASS)
+   run.append(run.back()+Vector3(0,0.20,0.08))
+   pipe(studio,run,0.044,Art.COPPER if j else Art.TRIM)
+   var rail:float=side*(1.05+0.092*j)
+   pipe(studio,[Vector3(rail,-0.014,-2.88),Vector3(rail,0.16,-3.06),Vector3(rail,0.25,-3.62),Vector3(rail,0.54,-3.81)],0.034,STEEL if j else Art.COPPER)
+  # Low, recessed avionics drawers keep the forward view clear.
+  var rack:=mount(studio,Vector3(side*1.23,0,-3.46),-side*0.28)
+  art.box(rack,Vector3(0,0.32,0),Vector3(0.69,0.64,0.66),Art.ENAMEL,true)
+  for j in 3:
+   var y:=0.153+j*0.164
+   art.faceplate(rack,Vector3(0,y,0.338),Vector2(0.60,0.14),0.022,BLACK)
+   for k in 6:
+    art.box(rack,Vector3(-0.205+0.039*k,y,0.354),Vector3(0.014,0.08,0.016),STEEL)
+   art.box(rack,Vector3(0.173,y,0.36),Vector3(0.14,0.025,0.013),TEAL if j else GOLD,false,true)
+ # A common backplane and two flexible supply hoses connect both work surfaces.
+ var printer:Node3D=studio.printer
+ for unit:Node3D in [printer,refinery,terminal]:
+  var printer_side:=unit==printer
+  var w:=0.85 if printer_side else 0.56
+  var z:=0.401 if printer_side else (0.345 if unit==refinery else 0.30)
+  art.box(unit,Vector3(0,0.066,0),Vector3(w+0.07,0.13,z*2.02),BLACK)
+  for i in 5:
+   art.box(unit,Vector3((i-2)*w/6,0.068,z+0.006),Vector3(w*0.119,0.023,0.015),STEEL)
+  for s in [-1,1]:
+   pipe(unit,[Vector3(s*w*0.46,0,-z*0.70),Vector3(s*w*0.55,0.13,-z-0.029),Vector3(s*w*0.55,0.57,-z-0.029),Vector3(s*w*0.40,0.63,-z*0.75)],0.028,Art.COPPER if s==1 else BLACK)
+ for j in 2:
+  var a:=refinery.transform*Vector3(0.37,0.40+j*0.105,-0.16)
+  var b:=printer.transform*Vector3(-0.50,0.48+j*0.13,-0.19)
+  pipe(studio,[a,a+Vector3(0.13,0,-0.10),a.lerp(b,0.5)+Vector3(0,-0.07,-0.10),b+Vector3(-0.12,0,-0.04),b],0.036,Art.COPPER if j else BLACK)
+ # The bench is bolted through the cabin sole. Its riser encloses power,
+ # a pneumatic feed and the two job lights linked to the workshop inventory.
+ var base:=mount(studio,Vector3(-3.10,0,1.22),0.19)
+ for i in 2:
+  var d:float=0.12*i
+  art.box(base,Vector3(0,0.012+d*0.16,0),Vector3(3.76-d,0.022,1.38-d),Art.BRASS if i==0 else Art.TRIM)
+ for x in [-1.68,-0.65,0.55,1.68]:
+  for z in [-0.54,0.54]:art.cylinder(base,Vector3(x,0.055,z),0.042,0.018,Art.BRASS)
+ var mast:=mount(studio,Vector3(-3.13,0,1.0),0.18)
+ art.box(mast,Vector3(0,1.23,0),Vector3(0.33,2.46,0.21),Art.ENAMEL,true)
+ for side in [-1,1]:
+  art.cylinder(mast,Vector3(side*0.235,1.25,0),0.039,2.49,Art.COPPER)
+  for y in [0.77,1.4,2.06,2.35]:
+   art.box(mast,Vector3(side*0.19,y,0),Vector3(0.21,0.071,0.129),Art.NIGHT)
+ art.box(mast,Vector3(0,2.52,0),Vector3(0.59,0.20,0.35),Art.TRIM)
+ art.box(mast,Vector3(0,2.67,0),Vector3(0.42,0.26,0.24),STEEL)
+ for j in 2:
+  var z:=0.89+0.11*j
+  pipe(studio,[Vector3(-3.0,2.53,z),Vector3(-2.74,2.66,z),Vector3(-2.46,2.71,z),Vector3(-1.35,2.81,z)],0.037,Art.COPPER if j==0 else Art.TRIM)
+ art.box(mast,Vector3(0,1.94,0.25),Vector3(0.11,0.12,0.59),Art.NIGHT)
+ art.box(mast,Vector3(0,1.94,0.52),Vector3(1.57,0.125,0.23),Art.ENAMEL)
+ art.box(mast,Vector3(0,1.866,0.52),Vector3(1.36,0.019,0.16),Art.LAMP,false,true)
+ art.fixture_light(mast,Vector3(0,1.84,0.52),Vector3(0,0.78,0.45),Art.LAMP,0.77,1.8,65)
+ for i in 3:
+  art.box(mast,Vector3(0,1.56+0.067*i,0.119),Vector3(0.205,0.026,0.01),TEAL if i==1 else Art.BRASS,false,i==1)
+ printer_display=mount(printer,Vector3(0,1.66,-0.25))
+ refinery_display=mount(refinery,Vector3(0,0.58,0.354))
+ art.faceplate(printer_display,Vector3.ZERO,Vector2(1.03,0.17),0.031,BLACK)
+ art.faceplate(refinery_display,Vector3.ZERO,Vector2(0.65,0.125),0.026,BLACK)
+ # Twin filter cartridges and return into the aquarium lid.
+ var tank:Node3D=studio.aquarium
+ for s in [-1,1]:
+  var x:float=s*1.08
+  art.cylinder(tank,Vector3(x,1.95,-0.10),0.126,0.22,Art.ENAMEL)
+  art.cylinder(tank,Vector3(x,2.058,-0.10),0.13,0.035,Art.BRASS)
+  pipe(tank,[Vector3(x,2.06,-0.10),Vector3(x,2.145,-0.10),Vector3(x*0.88,2.20,-0.10),Vector3(s*0.32,2.20,-0.10),Vector3(s*0.22,2.09,-0.10),Vector3(s*0.22,1.834,-0.10)],0.034,STEEL)
+ art.box(tank,Vector3(0,1.94,-0.06),Vector3(0.69,0.18,0.34),Art.TRIM)
+ for i in 9:
+  art.box(tank,Vector3((i-4)*0.06,1.94,0.12),Vector3(0.036,0.073,0.017),TEAL if i<3 else BLACK,false,i<3)
+
+func impeller() -> ArrayMesh:
+ var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for j in 13:
+  var rotation:=TAU*j/13
+  var inner:=Vector3(0.125,0,0)
+  var outer:=Vector3(0.47,0,0)
+  var blade:=[inner,outer.rotated(Vector3.BACK,0.23),outer.rotated(Vector3.BACK,0.54)+Vector3.BACK*0.029,inner.rotated(Vector3.BACK,0.46)]
+  for k in [0,2,1,0,3,2]:
+   surface.add_vertex(blade[k].rotated(Vector3.BACK,rotation))
+ surface.generate_normals()
+ return surface.commit()
+
+func circulating_pump() -> AudioStreamWAV:
+ # Integer cycles over one second give a seamless, quiet motor bed. Produce the
+ # mono sample once and change rate/gain in the mixer, never in a script loop.
+ var clip:=AudioStreamWAV.new()
+ clip.mix_rate=12000;clip.format=AudioStreamWAV.FORMAT_16_BITS
+ var bytes:=PackedByteArray();bytes.resize(clip.mix_rate*2)
+ for j in clip.mix_rate:
+  var t:=TAU*j/clip.mix_rate
+  var fan_tone:=sin(t*72)+0.48*sin(t*144+0.11*sin(t*3))+0.12*sin(t*288)
+  bytes.encode_s16(j*2,roundi(12500*fan_tone*(0.94+0.06*sin(t*5))))
+ clip.data=bytes;clip.loop_end=clip.mix_rate;clip.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ return clip
+
+func moving() -> void:
+ panels.switchboard.add_child(fan);fan.volume_db=-60
+ if AudioServer.get_driver_name()!="Dummy":
+  fan.stream=circulating_pump();fan.play()
+  fan.tree_exiting.connect(func():fan.stop();fan.stream=null)
+ for hub in emitter_hubs:
+  var beacon=art.cylinder(hub,Vector3.UP*0.041,0.158,0.007,TEAL)
+  beacon.material_override=art.material(TEAL,true)
+  fields.append(beacon)
+ for mount_point in [printer_display,refinery_display]:
+  var job:=Label3D.new();mount_point.add_child(job)
+  job.position.z=0.014;job.font_size=26;job.outline_size=0
+  job.pixel_size=0.004 if mount_point==printer_display else 0.003
+  job.double_sided=false;fabrication.append(job)
+ for i in 3:
+  feeds.append(art.box(monitor,Vector3(0,0.025-0.078*i,0.094),Vector3(0.47,0.028,0.008),TEAL if i==0 else (GOLD if i==1 else Art.PAPER),false,true))
+ rotor_mesh=impeller()
+ drive_lamp=art.material(TEAL,true).duplicate()
+ for key in ["port-drive","starboard-drive"]:
+  var base:Node3D=panels[key]
+  var rotor:=MeshInstance3D.new();base.add_child(rotor);rotor.position=Vector3(0,1.17,0.556)
+  rotor.mesh=rotor_mesh;rotor.material_override=art.material(STEEL);rotors.append(rotor)
+  var lamp=art.box(base,Vector3(0,0.405,0.392),Vector3(0.83,0.05,0.04),TEAL)
+  lamp.material_override=drive_lamp
+ var panel:Node3D=panels.switchboard
+ for i in 6:
+  art.box(switches[i],Vector3.ZERO,Vector3(0.11,0.12,0.08),RED if i==0 else STEEL)
+  lamps.append(art.box(panel,Vector3((i%3-1)*0.277,1.24 if i<3 else 0.86,0.368),Vector3(0.12,0.028,0.014),TEAL,false,true))
+ for i in 3:
+  feeds.append(art.box(panel,Vector3(0,1.665-i*0.104,0.33),Vector3(0.47,0.05,0.014),TEAL if i==0 else (GOLD if i==1 else Art.PAPER),false,true))
+ meter=art.box(panels["fuel-loop"],Vector3(-0.018,1,0.36),Vector3(0.08,1,0.024),TEAL,false,true)
+
+func workshop_status(machine) -> void:
+ var stock:Dictionary=machine.workshop.inventory
+ var running:=[0,0];var ready:=[0,0]
+ if stock.has("queue"):
+  for key:String in stock.queue.get("ready",{}):ready[int(machine.queue.is_refinery(key))]+=1
+  for key:String in stock.queue.get("running",{}):running[int(machine.queue.is_refinery(key))]+=1
+ else:
+  for key:String in stock.get("prints",{}):
+   var i:=int(machine.queue.is_refinery(key))
+   if machine.seconds_left(stock.prints[key])==0:ready[i]+=1
+   else:running[i]+=1
+ printing=running[0]>0
+ for i in 2:
+  var readout:Label3D=fabrication[i]
+  readout.modulate=GOLD if ready[i] else (TEAL if running[i] else Art.PAPER)
+  readout.text=("%d READY"%ready[i]) if ready[i] else (("REFINING" if i else "PRINTING") if running[i] else ("REFINERY" if i else "FABRICATOR"))
+
+func sound(delta:float,walker:Node3D,aboard:bool) -> void:
+ if fan.stream==null:return
+ var distance:=walker.global_position.distance_to(panels.switchboard.global_position)
+ var near:=1.0-smoothstep(1.0,5.4,distance) if walker.position.y< -1.7 else 0.0
+ var demand:=clampf(rpm/273.0,0,1)
+ var target:=(-50.0+17*near+13*demand) if aboard and rpm>0 else -70.0
+ fan.pitch_scale=0.88+0.69*demand
+ fan.volume_db=move_toward(fan.volume_db,target,delta*48.0)
+
+func animate(delta:float,a,exterior) -> void:
+ var power:float=clampf(exterior.drive_power,0,1) if a.enabled[0] else 0.0
+ rpm=move_toward(rpm,28.0+245.0*power if a.enabled[0] else 0.0,delta*120.0)
+ for i in rotors.size():rotors[i].rotate_z((1 if i==0 else -1)*rpm*TAU*delta/60.0)
+ # Mechanical motion remains continuous. Refresh shared indicators at 10 Hz.
+ instruments_in-=delta
+ if instruments_in>0:return
+ instruments_in=0.1
+ drive_lamp.albedo_color=TEAL if a.enabled[0] else RED
+ drive_lamp.emission=drive_lamp.albedo_color
+ drive_lamp.emission_energy_multiplier=0.55+power*1.9
+ for i in lamps.size():
+  lamps[i].material_override=art.material(TEAL if a.enabled[i] else RED,true)
+  switches[i].rotation.x=0.42 if a.enabled[i] else -0.42
+ for i in feeds.size():
+  feeds[i].visible=a.pips[i%3]>0
+  feeds[i].scale.x=maxf(0.01,a.pips[i%3]*0.25)
+  feeds[i].position.x=(-0.147 if i<3 else -0.10)+0.235*feeds[i].scale.x
+ var fraction:float=clampf(a.fuel/a.TANK,0,1)
+ meter.visible=fraction>0.0;meter.scale.y=maxf(fraction,0.001);meter.position.y=0.50+fraction*0.5
+ meter.material_override=art.material(GOLD if fraction<0.2 else TEAL,true)
+ for lamp in fields:lamp.visible=exterior.hover_amount>0.01

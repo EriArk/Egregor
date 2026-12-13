@@ -5,9 +5,13 @@ const Art = preload("res://scripts/interior.gd")
 const INK = Color("283d47")
 const MINT = Color("86e4cf")
 const CERAMIC = Color("e8d4ba")
-const PRINTER_POS=Vector3(-2.85,0,1.48)
-const REFINERY_POS=Vector3(-1.64,0,0.89)
-const COMPUTER_POS=Vector3(-4.11,0,1.55)
+# Port workshop, with the computer at the aisle end facing the crew.
+const PRINTER_POS=Vector3(-3.12,0,1.45)
+const REFINERY_POS=Vector3(-4.24,0,1.17)
+const COMPUTER_POS=Vector3(-1.76,0,0.68)
+var machines=preload("res://scripts/machinery.gd").new()
+var refinery:Node3D
+var terminal:Node3D
 var mission_deck=preload("res://scripts/mission_deck.gd").new()
 var service=preload("res://scripts/service_racks.gd").new()
 var art: ShipInterior
@@ -59,7 +63,7 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  art=builder
  berth()
  if staged:await get_tree().process_frame
- printer=module(PRINTER_POS,0.45)
+ printer=module(PRINTER_POS,0.18)
  printer.scale=Vector3.ONE*0.79
  art.box(printer,Vector3(0,0.43,0),Vector3(1.13,0.85,0.76),INK,true)
  art.box(printer,Vector3(0,0.86,0),Vector3(1.36,0.10,0.89),CERAMIC)
@@ -105,6 +109,8 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  for i in DYE_SLOTS.size():
   var socket:=dye_socket_position(i)
   art.faceplate(booth,socket,Vector2(0.087,0.10),0.018,INK)
+ machines.cabin(self,terminal,refinery)
+ if staged:await get_tree().process_frame
  mission_deck.build_saloon(self,art)
  lower_deck()
 
@@ -120,7 +126,7 @@ func sync_dye_block(inventory:Dictionary) -> void:
    insert.material_override=art.material(Color.from_string(spec.get("hex",""),MINT),true)
 
 func build_refinery() -> void:
- var unit:=module(REFINERY_POS,0.45)
+ var unit:=module(REFINERY_POS,0.78);refinery=unit
  art.box(unit,Vector3(0,0.34,0),Vector3(0.83,0.68,0.64),Art.ENAMEL,true)
  art.box(unit,Vector3(0,0.68,0),Vector3(0.89,0.08,0.70),Art.WALNUT)
  # A flared feed hopper narrows into the brass throat above the fill chamber.
@@ -140,7 +146,7 @@ func build_refinery() -> void:
  art.box(unit,Vector3(0,0.49,0.34),Vector3(0.37,0.024,0.014),AMBER,false,true)
 
 func build_computer() -> void:
- var pc:=module(COMPUTER_POS,0.70)
+ var pc:=module(COMPUTER_POS,0.20);terminal=pc
  pc.scale=Vector3.ONE*0.87
  art.box(pc,Vector3(0,0.37,0),Vector3(0.65,0.74,0.58),Art.ENAMEL,true)
  art.box(pc,Vector3(0,0.76,0.04),Vector3(0.92,0.085,0.65),Art.WALNUT)
@@ -149,9 +155,17 @@ func build_computer() -> void:
  art.box(screen,Vector3.ZERO,Vector3(0.92,0.55,0.132),CERAMIC)
  art.faceplate(screen,Vector3(0,0,0.072),Vector2(0.83,0.46),0.04,INK)
  art.bezel(screen,Vector3(0,0,0.078),Vector2(0.84,0.47),0.04,0.012,Art.COPPER)
- art.label(screen,"SHIP SYSTEMS",Vector3(0,0.07,0.083),0,16,MINT)
- for i in 4:
-  art.box(screen,Vector3(-0.095+i*0.063,-0.09,0.081),Vector3(0.047,0.019+0.014*i,0.008),MINT,false,true)
+ machines.monitor=screen
+ art.label(screen,"SHIP SYSTEMS",Vector3(0,0.13,0.083),0,16,MINT)
+ for i in 3:
+  art.label(screen,["SYS","ENG","WEP"][i],Vector3(-0.265,0.025-i*0.078,0.084),0,13,Art.PAPER)
+  art.box(screen,Vector3(0.088,0.025-i*0.078,0.086),Vector3(0.47,0.028,0.008),Art.TRIM)
+ for i in 6:
+  art.box(screen,Vector3(-0.20+0.08*i,0.098,-0.071),Vector3(0.044,0.109,0.021),Art.TRIM)
+ art.bezel(pc,Vector3(0,0.438,0.30),Vector2(0.51,0.43),0.06,0.021,Art.COPPER)
+ for i in 3:
+  art.faceplate(pc,Vector3(0,0.31+0.12*i,0.31),Vector2(0.43,0.085),0.021,INK)
+  art.box(pc,Vector3(0.12,0.31+0.12*i,0.32),Vector3(0.07,0.018,0.006),MINT,false,true)
  art.box(pc,Vector3(0,0.82,0.16),Vector3(0.59,0.042,0.19),INK)
  for row in 3:
   for col in 10:
@@ -341,9 +355,10 @@ func lower_deck() -> void:
 
  service.build_fixed(room,art,radius)
  mission_deck.build(room,art,service.targets)
+ machines.lower(self,room,service.targets)
  # Four recessed inspection covers correspond to the four gravity emitters.
  for i in 4:
-  var angle:float=PI/8+i*PI/2
+  var angle:=deg_to_rad([34,109,251,326][i])
   var radial:=Vector3(sin(angle),0,cos(angle))
   var bay:=Node3D.new();room.add_child(bay);bay.position=radial*(radius-0.14);bay.rotation.y=angle+PI
   art.faceplate(bay,Vector3(0,1.13,0),Vector2(1.35,1.43),0.22,Art.NIGHT)
@@ -352,7 +367,8 @@ func lower_deck() -> void:
   var port:=Node3D.new();port.position=Vector3(-0.16,1.23,0.054);port.rotation.x=PI/2;bay.add_child(port)
   art.cylinder(port,Vector3.ZERO,0.30,0.042,Art.NIGHT)
   ring(port,Vector3.UP*0.028,0.256,0.016,Art.BRASS)
-  ring(port,Vector3.UP*0.030,0.173,0.009,MINT,true)
+  machines.emitter_hubs.append(port)
+  ring(port,Vector3.UP*0.030,0.173,0.009,Art.ENAMEL)
   oval(port,Vector3.UP*0.032,Vector3(0.22,0.06,0.22),Color("418482"))
   for k in 5:
    art.faceplate(bay,Vector3(0.40,1.47-k*0.093,0.028),Vector2(0.18,0.037),0.015,Art.BRASS if k==0 else Color("556e70"))
@@ -382,6 +398,7 @@ func set_exit_height(height:float) -> void:
  suspension.scale.y=maxf(0.005,Art.LOWER_Y-height)
 
 func build_moving(dock:Node3D) -> void:
+ machines.moving()
  service.build_payloads()
  mission_deck.build_moving()
  var species_ids:=["glassfin","loach"]
@@ -521,7 +538,9 @@ func animate(delta: float) -> void:
   var phase:float=time*(0.38+0.025*i)+i*1.07
   fish[i].position=Vector3(sin(phase)*(0.73+0.06*(i%4)),1.09+0.09*(i%4)+0.034*sin(phase*2+i),0.05+0.092*cos(phase))
   fish[i].rotation.y=atan2(0.092*sin(phase),(0.73+0.06*(i%4))*cos(phase))
- toolhead.get_node("ScanBeam").visible=scan>0
+ toolhead.get_node("ScanBeam").visible=scan>0 or machines.printing
  if scan>0:
   scan=maxf(0,scan-delta)
   toolhead.position.x=0.38*sin((2.4-scan)*TAU/2.4)
+ elif machines.printing:toolhead.position.x=0.26*sin(time*2.1)
+ else:toolhead.position.x=move_toward(toolhead.position.x,0.0,delta*0.6)

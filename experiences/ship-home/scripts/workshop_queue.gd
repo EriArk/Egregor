@@ -42,12 +42,14 @@ func orders(ready:bool) -> Dictionary:
  if inventory.has("queue"):return inventory.queue["ready" if ready else "running"]
  return inventory.get("prints",{})
 
+static func is_refinery(key:String) -> bool:
+ return key.begins_with("pigment.") or (key.begins_with("material.") and key!="material.Empty")
+
 func update_jobs(ready:bool,processor:bool) -> void:
  var jobs:=orders(ready)
  var matches:Array[String]=[]
  for key:String in jobs:
-  var refined:=key.begins_with("pigment.") or (key.begins_with("material.") and key!="material.Empty")
-  if processor!=refined:continue
+  if processor!=is_refinery(key):continue
   if machine.workshop.inventory.has("queue") or ready==(machine.seconds_left(jobs[key])==0):matches.append(key)
  # Refresh at the next server deadline even when watching the Ready tab.
  if machine.workshop.inventory.has("queue") and not machine.workshop.busy:

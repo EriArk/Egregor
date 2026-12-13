@@ -25,7 +25,7 @@ func run() -> void:
   home.walker.position=Vector3(approach.x,0.12 if station=="guest-seats" else home.Art.LOWER_Y+0.12,approach.z)
   for frame in 12:await physics_frame
   check(home.walker.is_on_floor() and home._station()==station,"Walkable approach to "+station)
-  press(JOY_BUTTON_B)
+  press(JOY_BUTTON_X)
   var id:String="hangar" if station in deck.BAY_LABELS else station
   check(home.computer.visible and home.computer.items[home.computer.index].id==id,"Open "+station+" from controller")
   press(JOY_BUTTON_A)
@@ -36,7 +36,7 @@ func run() -> void:
  home.walker.position=deck.saloon.to_global(Vector3(-1.24,0.08,-0.75))
  for frame in 12:await physics_frame
  check(home._station()=="rest","Free bench reachable from aisle")
- press(JOY_BUTTON_B)
+ press(JOY_BUTTON_X)
  check(home.leisure!=null and home.walker.stationary,"Sit at table")
  home._end_leisure()
  var occupied_key:=""
