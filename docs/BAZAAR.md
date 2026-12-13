@@ -1,5 +1,13 @@
 # Bazaar — Online, экономика и границы интеграции
 
+## 13 декабря 2026 — Festival Park
+
+В официальном парке действуют билеты, аренда и торговля за Искры. Вход через **Online → Bazaar → Festival Park**. В THREAD можно примерить шесть комплектов и собрать свой образ. Кнопка под комплектами покупает все четыре вещи за 50 Искр. При смешивании стилей покупайте отдельные вещи кнопкой справа от каждой. В Moss & Tea восемь готовых блюд. В Curios продаются расходники, модули и фоны профиля.
+
+В офисе Vale выберите прилавок и продавца. Начальная цена аренды на семь дней составляет 150 Искр, ещё 100 стоит продавец. Продления по умолчанию нет. Подтверждение и повторная проверка цены проходят через OctoFox OS. Два демонстрационных личных мира остаются отдельными от парка.
+
+[Кадры с Odin и границы проверки](evidence/2026-12-13-bazaar/README.md)
+
 ## 21 November 2026 — Paid festival games
 
 Each Toy Gallery or Wanage round costs 10 Sparks. Five shots at the gallery
@@ -39,7 +47,7 @@ The test seeded both berries directly into Mika’s profile inventory.
 
 Odin 2 and Flip 2 run game 0.0.16 with a separate native checkout host. The field
 menu offers **Enter test market** while the private fixture is available.
-Production payments remain closed. [SDK contract](../sdk/BAZAAR.md) ·
+Official Festival Park checkout opened on 13 December. [SDK contract](../sdk/BAZAAR.md) ·
 [Fixture and Backend](../services/backend/bazaar-trading.md).
 
 
@@ -91,7 +99,7 @@ Private Software **46** is installed on both devices; reserve 47+ next.
 Corrected the Apps-only delivery: **Online → Bazaar → Official Bazaar** now opens
 island 0.0.7 and returns to the same card. Private Software 43 is installed on both
 Flip/Odin, preserving their newer shell features and rollback. The internal preview
-shortcut is hidden from the Apps grid. Payments and online realms remain closed.
+shortcut is hidden from the Apps grid. Personal world purchases and online realms remain closed.
 [Source, tests and device evidence](evidence/2026-11-14-bazaar-entry/README.md).
 
 

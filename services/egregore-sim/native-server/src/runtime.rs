@@ -46,6 +46,31 @@ use std::io::Write;
 use tokio::sync::{broadcast, mpsc};
 use tracing::info;
 
+// Upstream pivots every historical quote before keeping only the newest
+// MARKET_TREND_KEEP ticks per market. A long-running park has millions of
+// older quotes. Give the spawner an indexed, connection-local window over
+// the persistent table. The writer and the history API never see this view.
+async fn hydration_pool(path: &str) -> Result<sqlx::SqlitePool> {
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(path)
+        .read_only(true);
+    Ok(sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .after_connect(|conn, _| Box::pin(async move {
+            sqlx::query(&format!(
+                "CREATE TEMP VIEW market_trend_samples AS
+                 SELECT q.market_id, q.tick, q.commodity, q.price, q.supply
+                 FROM main.markets m CROSS JOIN main.market_trend_samples q
+                 WHERE q.market_id=m.id AND q.tick IN (
+                     SELECT DISTINCT t.tick FROM main.market_trend_samples t
+                     WHERE t.market_id=m.id ORDER BY t.tick DESC LIMIT {}
+                 )", sim_core::agents::market::MARKET_TREND_KEEP
+            )).execute(conn).await?;
+            Ok(())
+        }))
+        .connect_with(options).await?)
+}
+
 /// Boot the headless server (DB → AgentStore → tick loop + axum +
 /// persistence worker → wait for shutdown signal).
 ///
@@ -135,7 +160,9 @@ pub async fn run() -> Result<()> {
     // tick loop takes both by value so the loop body can pass them
     // through to per-phase helpers.
     let mut world = bevy_ecs::world::World::new();
-    let mut store = sim_db::spawner::load_agents(&mut world, &pool, &registry, &config).await?;
+    let reader = hydration_pool(&db_path).await?;
+    let mut store = sim_db::spawner::load_agents(&mut world, &reader, &registry, &config).await?;
+    reader.close().await;
     crate::service::restore_crew(&pool, &mut world, &store).await?;
     // Pump the contract board on a fresh seed so the first client to
     // connect isn't looking at an empty ledger. No-op when the board

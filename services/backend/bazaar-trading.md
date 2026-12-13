@@ -1,8 +1,18 @@
-# Bazaar rentals, sellers and trading — 14 November 2026
+# Festival Park trading and rentals
 
-Read services are deployed on the existing server; this is not a live economy release.
-`bazaar.policy.PAYMENTS_AVAILABLE` remains false. Exact receipt recovery and owner
-withdrawal remain available when spending is closed. No live accounts were charged.
+## Official opening on 13 December 2026
+
+Set `OCTOFOX_FESTIVAL_MARKET=1` for the API to accept host-reviewed
+festival tickets, merchant orders, scene decoration and trading at registered
+official counters. Unset it to stop new purchases. Receipt resolution, withdrawal
+and already paid attempts remain available. Personal world licences and permanent
+island construction stay outside this switch. Leave `PAYMENTS_AVAILABLE`
+false outside isolated fixtures.
+
+After registering a park, the operator can call
+`trainer_backend.bazaar.registry.set_initial_rent(database_url, 150)` once.
+It sets only unpriced revision-one counters with no rental history, under a row
+lock, with audit and change events. Later owner changes are preserved.
 
 ## Accepted rules
 
@@ -16,12 +26,15 @@ withdrawal remain available when spending is closed. No live accounts were charg
   paid seller mid-rental is not offered; a retry cannot buy a second seller.
 - Players sell already-custodied items from their profile inventory. Item identity,
   game, adapter, kind and opaque payload stay generic. No Pokemon-specific fields.
-- Traveller, Mage and Merchant are proposed new avatar costumes, **50 Sparks each
-  during alpha**. Their prices/revisions are in existing `shop_offers`. Offers stay
-  unavailable, with an additional purchase guard, until actual wearable delivery and
-  equip exist. Existing free garments and outfit-save slots are separate products.
-- Blueprints, crafting and a personal home like an Orbiter are accepted future
-  directions. No recipes, production, home ownership or costs are implemented here.
+- THREAD offers six four-piece sets for 50 Sparks each. A purchase is a
+  single server command and wallet debit, producing four wardrobe items.
+  Individual tops and bottoms cost 45 Sparks, boots and hats 35. A complete
+  owned set cannot be purchased twice. Partial sets show how many pieces are
+  already owned and the quote is for a complete new set. Each item stays
+  independently dyeable and tradable. Legacy entitlement offers remain closed.
+- Moss serves the eight ship recipes at five Sparks per ingredient unit.
+  A portion is a normal food item. Using it in the ship inventory applies
+  the recipe effects once. Curios sells supplies, upgrades and profile scenes.
 
 ## Ownership and persistence
 
@@ -63,7 +76,7 @@ All routes authenticate the Backend account; request bodies are strict.
 | `POST /v1/me/bazaar-listings/{id}/withdraw` | Exact listing `revision` |
 | `POST /v1/bazaar-listings/{id}/buy` | `operation_id`, `revision`, `expected_price` |
 | `GET /v1/me/bazaar-trades/{operation_id}` | Private immutable hire/purchase receipt |
-| `GET /v1/bazaar-costumes` | Three unavailable alpha costume offers with server prices |
+| `GET /v1/bazaar-costumes` | Six wardrobe sets with prices and ownership |
 
 Listing pages contain at most 24 rows and an optional UUID `next` cursor. Existing
 weekly rent/price APIs remain in [bazaar.md](bazaar.md). New goods issuance or
@@ -88,7 +101,7 @@ safely distinguish the owner's two venue types. Do not drop paid/history tables.
 
 **Registered on the live server, 14 November.** The Lobby Directory application
 owner was verified through Fluxer and matched to the existing Backend identity.
-Twelve places are mapped; their weekly prices remain unset. The deployment
+Twelve places were mapped. Their first weekly quotes were added on 13 December. The deployment
 maintenance wrapper is `python /ops/manage.py register-bazaar /ops/official-owner.json`
 on the normal maintenance UID, with a read-only single-file manifest bind.
 Exact replay was verified. [Deployment evidence](../../docs/evidence/2026-11-14-bazaar-live-reads/README.md).
@@ -100,14 +113,12 @@ The game has the office, seller previews, goods and tailor surfaces, and applies
 server-assigned NPCs and projects active listings onto counter signs. Payment controls require host checkout support and an open server policy.
 A self-declared SDK application ID cannot authorize spending.
 
-Still needed for a usable paid journey: in-world withdrawal of unsold items, world admission/launch/return, protected
-save-to-inventory custody, real costume assets + ownership/equip, and a reviewed
-production registration/deployment. These are unfinished parts of the requested
-scope, not tests passed or implemented by the preview menus.
+Personal realm admission and transfers directly from external game saves
+remain separate work. [Live park checks](../../docs/evidence/2026-12-13-bazaar/README.md).
 
 [Verification: 201 Backend tests and native SDK/account/Bazaar suites](../../docs/evidence/2026-11-14-bazaar-services/README.md).
 
-### Staffed checkout in the test market
+### Staffed checkout
 
 `POST /v1/bazaars/{bazaar_id}/places/{place_id}/staffed-rental` accepts the rent
 operation body plus species and seller_price. Both receipts share the operation ID

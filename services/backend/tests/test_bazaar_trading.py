@@ -237,14 +237,14 @@ def test_official_owner_can_set_rent_without_consuming_personal_license(account,
     with pytest.raises(ValueError,match='identity_mismatch'):register(postgres[0],manifest)
 
 
-def test_costumes_have_server_alpha_prices_but_cannot_charge_without_assets(account,postgres):
+def test_costumes_use_inventory_checkout_only(account,postgres):
     shop,s,owner,tenant,bid,pid=setup(account,postgres);token=tenant['access_token']
     with TestClient(create_app(Settings(postgres[1],'test',oauth=CONFIG),provider=Provider())) as client:
         response=client.get('/v1/bazaar-costumes',headers={'Authorization':'Bearer '+token})
         assert response.status_code==200
-        data=response.json();assert not data['payments_available']
-        assert len(data['items'])==3 and all(v['price']==50 for v in data['items'])
-    # Even an accidental operator availability flip cannot sell undeliverable clothes.
+        data=response.json();assert data['payments_available']
+        assert len(data['items'])==6 and all(v['price']==50 and len(v['contents'])==4 for v in data['items'])
+    # No duplicate entitlement route through the old generic scene shop.
     with psycopg.connect(postgres[0]) as conn:conn.execute("UPDATE trainer_backend.shop_offers SET available=true WHERE purpose='avatar_costume'")
     for key in ('traveller','mage','merchant'):
         with pytest.raises(AuthError,match='costume_assets_unavailable'):shop.purchase(token,uuid4(),'costume.'+key,1,50)

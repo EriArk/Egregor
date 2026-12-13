@@ -19,7 +19,7 @@ def latest(conn, player, game):
 
 def view(player, game, row):
     return {'player_id': player, 'game': game, 'price': PRICES[game], 'limit': LIMIT[game],
-            'payments_available': policy.PAYMENTS_AVAILABLE, 'round': None if not row else
+            'payments_available': policy.festival_open(), 'round': None if not row else
             {k: row[k] for k in ('id', 'operation_id', 'price', 'attempts', 'complete', 'prize')}}
 
 
@@ -44,7 +44,7 @@ def enter(service, token, game, operation, expected):
             if prior['game'] != game or prior['price'] != expected:
                 raise AuthError('ticket_conflict', 409)
             return view(player, game, prior)
-        if not policy.PAYMENTS_AVAILABLE:
+        if not policy.festival_open():
             raise AuthError('market_closed', 409)
         if expected != PRICES[game]:
             raise AuthError('offer_changed', 409)

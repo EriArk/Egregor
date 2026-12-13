@@ -263,18 +263,18 @@ def official_store(request: Request):
                LEFT JOIN trainer_backend.owned_items i ON i.offer_id=s.id AND i.player_id=%s
                WHERE s.available AND s.purpose='profile_scene' ORDER BY s.id LIMIT 100''', (player,)).fetchall()
         return wire({'player_id': player, 'revision': revision(conn, player),
-                     'payments_available': policy.PAYMENTS_AVAILABLE,
-                     'items': [{'id': key, 'title': workshop.item_title(kind, sku), 'price': price,
-                                'kind': kind, 'sku': sku} for key, (kind, sku, price) in workshop.BAZAAR_GOODS.items()]
+                     'payments_available': policy.festival_open(),
+                     'items': workshop.shop_stock(conn, player)
                               + [dict(row,kind='scene') for row in scenes]})
 
 
 @router.post('/v1/bazaar-worlds/festival/store')
 def buy_official(request: Request, body: SuppliesOrder):
-    from ..bazaar import trading
+    from ..bazaar import policy
 
     def order(conn, player):
-        trading.enabled()
+        if not policy.festival_open():
+            raise AuthError('bazaar_under_development', 409)
         return workshop.purchase(conn, player, body.offer, body.price, bazaar=True)
 
     # Receipt recovery precedes fresh-order validation and the trade gate.

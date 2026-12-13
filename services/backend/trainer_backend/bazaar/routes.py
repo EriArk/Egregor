@@ -133,7 +133,7 @@ def seller_catalogue(request: Request):
     with s.db.transaction() as conn:
         actor=s.progression.account(conn,bearer(request))
         return wire({'player_id':actor.player_id,'items':[{'id':v,'price':trading.SELLER_PRICE,'revision':1} for v in trading.SPECIES],
-                     'payments_available':trading.policy.PAYMENTS_AVAILABLE,'duration':'current_rental'})
+                     'payments_available':trading.policy.festival_open(),'duration':'current_rental'})
 
 
 @router.post('/v1/me/bazaar-rentals/{rental_id}/seller')
@@ -191,8 +191,11 @@ def costume_catalogue(request: Request):
     s=service(request)
     with s.db.transaction() as conn:
         actor=s.progression.account(conn,bearer(request))
-        rows=conn.execute("SELECT id,title,description,price,revision FROM trainer_backend.shop_offers WHERE purpose='avatar_costume' ORDER BY id LIMIT 24").fetchall()
-        return wire({'player_id':actor.player_id,'items':rows,'payments_available':False,'reason':'costume_assets_unavailable'})
+        from ..economy import workshop
+        sets = [dict(row, title=row['sku'].split('.')[0].title()) for row in workshop.shop_stock(conn, actor.player_id)
+                if 'contents' in row]
+        return wire({'player_id': actor.player_id, 'items': sets,
+                     'payments_available': trading.policy.festival_open()})
 
 
 class StaffedRental(HireSeller):

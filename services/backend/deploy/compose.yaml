@@ -8,6 +8,7 @@ x-app: &app
       PYTHON_IMAGE: ${PYTHON_IMAGE:?set pinned Python image}
   environment:
     TRAINEROS_BACKEND_ENV: server
+    OCTOFOX_FESTIVAL_MARKET: "${OCTOFOX_FESTIVAL_MARKET:-0}"
     TRAINEROS_BACKEND_HOST: 0.0.0.0
     TRAINEROS_BACKEND_DATABASE_URL_FILE: /run/secrets/runtime-dsn
   secrets: [runtime-dsn]

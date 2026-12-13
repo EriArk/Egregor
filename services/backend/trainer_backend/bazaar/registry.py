@@ -36,3 +36,28 @@ def register(database_url, manifest):
             conn.execute("INSERT INTO trainer_backend.bazaar_world_places VALUES('festival',%s,%s)",(slot,place))
         conn.execute("INSERT INTO trainer_backend.audit_events(id,actor_id,action,resource_id) VALUES(%s,%s,'bazaar.official_registered',%s)",(uuid4(),owner,bid))
         return bid
+
+
+def set_initial_rent(database_url, weekly_price):
+    """Operator only. Bind first quotes without changing any edited or rented place."""
+    from types import SimpleNamespace
+    from .rentals import changed
+    if type(weekly_price) is not int or not 1 <= weekly_price <= 2147483647:
+        raise ValueError('invalid_weekly_price')
+    with psycopg.connect(database_url, row_factory=dict_row, options='-c lock_timeout=5000') as conn:
+        rows = conn.execute("""
+            SELECT p.id, b.owner_id FROM trainer_backend.bazaar_worlds w
+            JOIN trainer_backend.bazaars b ON b.id=w.bazaar_id AND b.kind='official'
+            JOIN trainer_backend.bazaar_world_places wp ON wp.world_key=w.world_key
+            JOIN trainer_backend.bazaar_places p ON p.id=wp.place_id AND p.bazaar_id=b.id
+            WHERE w.world_key='festival' AND wp.slot BETWEEN 1 AND 12
+              AND p.revision=1 AND p.weekly_price IS NULL
+              AND NOT EXISTS (SELECT 1 FROM trainer_backend.bazaar_rentals r WHERE r.place_id=p.id)
+            ORDER BY wp.slot FOR UPDATE OF p
+        """).fetchall()
+        for row in rows:
+            place = conn.execute("""UPDATE trainer_backend.bazaar_places
+                SET weekly_price=%s,revision=revision+1 WHERE id=%s RETURNING *""",
+                (weekly_price, row['id'])).fetchone()
+            changed(conn, SimpleNamespace(player_id=row['owner_id']), place, 'bazaar.official_initial_price')
+        return len(rows)

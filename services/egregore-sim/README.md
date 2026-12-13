@@ -2,6 +2,20 @@
 
 A headless native universe for OctoFox. The server tick loop and its dependencies use the Space Project ECS agents, economy, contract board, database and protocol from [revision 967b9b6](https://github.com/Kalcode/spaceprojectsim/tree/967b9b6fe75710b8a6cd32f99af5cc3743bbbd9d). The shared runtime runs once per universe. Ship Home reads regional traffic and submits freight commands to that same tick loop.
 
+## Market history on restart
+
+The upstream loader collects all rows before trimming each market to 200 ticks.
+The runtime opens a separate read-only connection for initial agent loading.
+An indexed temporary view limits each market to its most recent distinct ticks
+and keeps all goods for each tick. Closing the reader removes the view. The live
+writer and historical queries keep their original database and all previous rows.
+
+The container needs a writable temporary directory for SQLite sorts.
+Keep the root filesystem read-only and mount the 32 MiB tmpfs from
+[the service configuration](../backend/deploy/compose.egregore.yaml).
+The process shares the API network namespace. Recreate the simulation with
+the API when the API container changes, keeping the existing world volume.
+
 ## Run on a development PC
 
 With the Ship Home Godot project prepared as described in its [README](../../experiences/ship-home/README.md), a current stable Rust toolchain and a C compiler, start the service in one terminal. Set `GODOT_BIN` if Godot is outside PATH.

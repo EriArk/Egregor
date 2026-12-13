@@ -8,7 +8,8 @@ inside `BackendAccount`. The SDK app ID is self-declared, not publisher authorit
 |---|---|
 | `bazaar.world` | Empty for Festival Park or `{"world":"mika-island"}` for the bound beach island |
 | `bazaar.sellers` | `{}` |
-| `bazaar.costumes` | `{}`; unavailable offers, no wearable delivery yet |
+| `bazaar.costumes` | `{}`; six sets, contents and owned piece counts |
+| `bazaar.store` | {} for the official catalogue, inventory revision and payment state |
 | `bazaar.listings` | `place_id` UUID, optional `after` UUID |
 | `bazaar.own_listings` | optional `after` UUID |
 
@@ -38,6 +39,7 @@ an unconfirmed review.
 | rent | slot, price, revision, species, seller_price | Shows the weekly price, keeper fee and total. One transaction creates both. |
 | list | slot, price | Owner picks one stored item from their paged profile inventory and can change the proposed price before confirming. |
 | buy | slot, listing_id, revision, price | Reviews the current item and price. The backend transfers the existing item. |
+| store | offer, price | Revalidates the current quote. A complete outfit delivers four wearable, tradable profile items. |
 | festival | game, price | Reviews the current ticket and creates one paid round for the active profile. |
 | inventory | — | Opens the private profile inventory. The requesting game gets only a viewed acknowledgement. |
 | resolve | — | Reviews and resends the exact approved operation from the durable journal. |
@@ -45,7 +47,7 @@ an unconfirmed review.
 Slots are integers 1–12, prices are positive integers, revisions are decimal strings.
 The world response includes the current account's `checkout_pending` flag. Each
 occupied place can carry a public `tenant_name` and up to three `showcase` entries
-with title, game, icon and price. Older hosts may omit the game name. The production Backend's payment policy stays closed.
+with title, game, icon and price. Older hosts may omit the game name. Check the returned payment state for each venue. Player-world licences have their own gate.
 
 ## Festival tickets
 

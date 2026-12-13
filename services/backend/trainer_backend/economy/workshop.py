@@ -52,7 +52,6 @@ SUPPLIES = {
 }
 BAZAAR_GOODS = {
     'case': ('material', 'Empty', 12),
-    'trousers': ('garment', 'traveller.bottom', 45), 'cap': ('garment', 'merchant.hat', 35),
     'cruise-kit': ('upgrade', 'economiser', 250), 'boost-kit': ('upgrade', 'capacitor', 300),
 }
 UPGRADES = {'economiser': 'Cruise economiser', 'capacitor': 'Boost capacitor'}
@@ -71,7 +70,23 @@ MEALS = {
 }
 
 
+# The original tailor prices and offer IDs stay valid for earlier hosts.
+# A set is one quote which delivers four normal, independently tradable pieces.
+SET_PRICE = 50
+PIECE_PRICES = dict(top=45, bottom=45, boots=35, hat=35)
+for style in RECIPES:
+    BAZAAR_GOODS['costume.' + style] = ('set', style, SET_PRICE)
+    for part in PARTS:
+        sku = f'{style}.{part}'
+        key = {'traveller.bottom': 'trousers', 'merchant.hat': 'cap'}.get(sku, sku)
+        BAZAAR_GOODS[key] = ('garment', sku, PIECE_PRICES[part])
+for recipe, (_, ingredients, _) in MEALS.items():
+    BAZAAR_GOODS['meal.' + recipe] = ('food', recipe, 5 * sum(ingredients.values()))
+
+
 def item_title(kind, sku):
+    if kind == 'set':
+        return sku.title() + ' outfit (4 pieces)'
     if kind == 'ingredient':
         return {'egg': 'Eggs', 'salt': 'Sea salt', 'miso': 'Miso paste'}.get(sku, sku.capitalize())
     if kind == 'food':
@@ -253,11 +268,33 @@ def eat(conn, player, sku, item):
     return write(conn, player, 'food', {**portion['payload'], 'units': 0}, item)
 
 
+def shop_stock(conn, player):
+    stock = conn.execute("SELECT payload->>'sku' AS sku " + STOCK + " AND kind='garment'", (player,))
+    owned = {row['sku'] for row in stock}
+    items = []
+    for key, (kind, sku, price) in BAZAAR_GOODS.items():
+        row = dict(id=key, title=item_title(kind, sku), price=price, kind=kind, sku=sku)
+        if kind == 'set':
+            contents = [sku + '.' + part for part in PARTS]
+            row.update(kind='garment', sku=sku + '.set', contents=contents,
+                       owned=owned.issuperset(contents), pieces_owned=len(owned.intersection(contents)))
+        elif kind == 'garment':
+            row['owned'] = sku in owned
+        elif kind == 'food':
+            row['effects'] = MEALS[sku][2]
+        items.append(row)
+    return items
+
+
 def purchase(conn, player, offer, price, *, bazaar=False):
     catalogue = BAZAAR_GOODS if bazaar else SUPPLIES
     if offer not in catalogue or catalogue[offer][2] != price:
         raise AuthError('offer_changed', 409)
     kind, sku, _ = catalogue[offer]
+    if kind == 'garment' and stored(conn, player, kind, sku):
+        raise AuthError('already_owned', 409)
+    if kind == 'set' and all(stored(conn, player, 'garment', sku + '.' + part) for part in PARTS):
+        raise AuthError('already_owned', 409)
     if kind == 'blueprint' and stored(conn, player, kind, sku):
         raise AuthError('blueprint_already_owned', 409)
     paid = conn.execute("""UPDATE trainer_backend.progression_accounts SET balance=balance-%s,revision=revision+1
@@ -269,7 +306,16 @@ def purchase(conn, player, offer, price, *, bazaar=False):
         data['units'] = 1
     if kind == 'garment':
         data['colors'] = {}
-    item = write(conn, player, kind, data)
+    if kind == 'food':
+        data['effects'] = MEALS[sku][2]
+    if kind == 'set':
+        # The first garment anchors the existing receipt and ledger FK. All
+        # four inserts, debit and receipt commit in the same transaction.
+        items = [write(conn, player, 'garment', {**data, 'sku': sku + '.' + part, 'colors': {}})
+                 for part in PARTS]
+        item = items[0]
+    else:
+        item = write(conn, player, kind, data)
     conn.execute("""INSERT INTO trainer_backend.reward_ledger
         (id,player_id,source,event_id,title,xp,sparks,base_sparks,policy,earned_at,supply_item)
         VALUES(%s,%s,'shop.purchase',%s,%s,0,%s,0,'ship-supplies-v1',statement_timestamp(),%s)""",

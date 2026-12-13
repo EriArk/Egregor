@@ -15,8 +15,8 @@ SPECIES = ('Casual_Female','Casual_Male','Chef_Female','Kimono_Female','OldClass
 SELLER_PRICE = 100
 
 
-def enabled():
-    if not policy.PAYMENTS_AVAILABLE:
+def enabled(conn, bazaar_id):
+    if not policy.venue_open(conn, bazaar_id):
         raise AuthError('bazaar_under_development',409)
 
 
@@ -84,9 +84,8 @@ def hire_locked(conn, actor, rental_id, operation, species, revision, expected_p
     identity={'kind':'seller','rental_id':rental_id,'species':species,'offer_revision':revision,'price':expected_price}
     old=prior(conn,actor,operation,identity)
     if old:return {'player_id':actor.player_id,'receipt':old}
-    enabled()
+    enabled(conn, lease(conn, actor, rental_id)['bazaar_id'])
     if revision!=1 or expected_price!=SELLER_PRICE:raise AuthError('offer_changed',409)
-    lease(conn,actor,rental_id)
     if conn.execute('SELECT 1 FROM trainer_backend.bazaar_sellers WHERE rental_id=%s',(rental_id,)).fetchone():
         raise AuthError('seller_already_hired',409)
     if payer['balance']<expected_price:raise AuthError('insufficient_sparks',409)
@@ -106,7 +105,7 @@ def create_listing(service, token, rental_id, item_id, operation, price):
         if old:
             if (old['rental_id'],old['item_id'],old['initial_price'])!=(rental_id,item_id,price):raise AuthError('listing_identity_conflict',409)
             return {'player_id':actor.player_id,'listing':{**old,'price':old['initial_price']}}
-        enabled();lease(conn,actor,rental_id)
+        enabled(conn, lease(conn, actor, rental_id)['bazaar_id'])
         if not conn.execute('SELECT 1 FROM trainer_backend.bazaar_sellers WHERE rental_id=%s',(rental_id,)).fetchone():
             raise AuthError('seller_required',409)
         item=conn.execute('SELECT id,player_id,state,kind FROM trainer_backend.loot_items WHERE id=%s FOR UPDATE',(item_id,)).fetchone()
@@ -130,8 +129,7 @@ def reprice(service, token, listing_id, revision, price):
         rental=conn.execute('SELECT rental_id FROM trainer_backend.bazaar_listings WHERE id=%s AND seller_id=%s',
                             (listing_id,actor.player_id)).fetchone()
         if not rental:raise AuthError('listing_not_found',404)
-        enabled()
-        lease(conn,actor,rental['rental_id'])
+        enabled(conn, lease(conn, actor, rental['rental_id'])['bazaar_id'])
         row=conn.execute('SELECT * FROM trainer_backend.bazaar_listings WHERE id=%s FOR UPDATE',(listing_id,)).fetchone()
         if row['state']!='listed':raise AuthError('listing_changed',409)
         if row['price']!=price:
@@ -177,7 +175,7 @@ def listings(service, token, place_id=None, after=None, listing_id=None):
             value['presentation']=Presentation.model_validate(row['presentation']).model_dump(exclude_none=True)
             items.append(value)
         return {'player_id':actor.player_id,'items':items,'next':str(rows[23]['id']) if len(rows)>24 else None,
-                'payments_available':policy.PAYMENTS_AVAILABLE}
+                'payments_available':policy.venue_open(conn, place['bazaar_id']) if place_id else policy.festival_open()}
 
 
 def buy(service, token, listing_id, operation, revision, expected_price):
@@ -189,10 +187,10 @@ def buy(service, token, listing_id, operation, revision, expected_price):
         identity={'kind':'loot','listing_id':listing_id,'offer_revision':revision,'price':expected_price}
         old=prior(conn,actor,operation,identity)
         if old:return {'player_id':actor.player_id,'receipt':old}
-        enabled()
         if actor.player_id==listing['seller_id']:raise AuthError('own_listing',409)
         rental=conn.execute('''SELECT r.*,p.bazaar_id FROM trainer_backend.bazaar_rentals r
             JOIN trainer_backend.bazaar_places p ON p.id=r.place_id WHERE r.id=%s''',(listing['rental_id'],)).fetchone()
+        enabled(conn, rental['bazaar_id'])
         access(conn,actor,rental['bazaar_id'])
         # A blocked seller's goods cannot still be sold by a stale storefront.
         if conn.execute('SELECT 1 FROM trainer_backend.bazaar_blocks WHERE bazaar_id=%s AND player_id=%s',
@@ -264,4 +262,4 @@ def world(service, token, key):
         if key=='mika-island' and owner==actor.player_id and not rows and policy.PAYMENTS_AVAILABLE:
             offer=conn.execute("SELECT id,price,revision FROM trainer_backend.shop_offers WHERE id='bazaar.stall' AND available").fetchone()
         return {'player_id':actor.player_id,'bazaar_id':bound['bazaar_id'],'owner_id':owner,'places':rows,'stall_offer':offer,'world':key,'won':won,
-                'payments_available':policy.PAYMENTS_AVAILABLE,'seller_price':SELLER_PRICE,'seller_revision':1}
+                'payments_available':policy.venue_open(conn, bound['bazaar_id']),'seller_price':SELLER_PRICE,'seller_revision':1}

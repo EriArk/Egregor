@@ -70,7 +70,8 @@ class Shop:
                 if (prior['offer_id'], prior['offer_revision'], prior['price'], prior['details']) != (offer_id, revision, price, purchase_details):
                     raise AuthError('purchase_identity_conflict', 409)
             else:
-                if (decorator or offer_id in ('bazaar.personal','bazaar.stall')) and not bazaar_policy.PAYMENTS_AVAILABLE:
+                if (decorator and not bazaar_policy.festival_open()) or (
+                        offer_id in ('bazaar.personal','bazaar.stall') and not bazaar_policy.PAYMENTS_AVAILABLE):
                     raise AuthError('bazaar_under_development',409)
                 # Old receipts remain recoverable, but new purchases only unlock the right.
                 if purchase_details:
