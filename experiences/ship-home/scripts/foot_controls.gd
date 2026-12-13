@@ -5,7 +5,7 @@ const Cue=preload("res://addons/avatar/interaction_cue.gd")
 ## Context for the character only. Stations, editors and the cockpit own their own pad.
 var ship
 var wheel:=false
-const ICONS={"Hands":"user","Scanner":"scan","Rod":"fish","Pulse":"charge","Prism":"modules","Decorate":"modules","Rations":"tea"}
+const ICONS={"Wand":"wand","Hands":"user","Scanner":"scan","Rod":"fish","Pulse":"charge","Prism":"modules","Decorate":"modules","Rations":"tea"}
 var choices:Array[String]=[]
 var selection:=-1
 var ability:=0
@@ -59,10 +59,12 @@ func power(index:int) -> void:
  queue_redraw()
 
 func strike(heavy:bool) -> void:
- if heavy and ship.kit.available() and ship.kit.slot==3:ship.kit.fire_pulse(true)
+ if heavy and ship.kit.available() and ship.kit.slot==ship.kit.WAND:ship.kit.tune(0)
+ elif heavy and ship.kit.available() and ship.kit.slot==3:ship.kit.fire_pulse(true)
  else:ship.echoes.melee(heavy)
 
 func open_gear() -> void:
+ ship.kit.cancel_cast()
  swap_time=-1;mark_time=-1;ship.walker.pad_crouch_time=-1
  choices.assign(ship.kit.NAMES if ship.outside else ["Decorate"])
  choices.append("Rations");wheel=true;selection=-1;ship.walker.gear_open=true;ship.walker.pad_overlay=true
@@ -82,6 +84,7 @@ func route(e:InputEvent) -> bool:
   if code in [KEY_B,KEY_H]:strike(code==KEY_H);return true
   if ship.kit.available():
    if code in [KEY_3,KEY_4]:power(2 if code==KEY_3 else 3);return true
+   if code==KEY_R and ship.kit.slot==ship.kit.WAND:ship.kit.tune(1);return true
    if code==KEY_R and ship.kit.slot==3:ship.kit.reload_pulse();return true
  if not e is InputEventJoypadButton:return false
  var key:int=e.button_index
@@ -92,6 +95,7 @@ func route(e:InputEvent) -> bool:
  if key==JOY_BUTTON_RIGHT_SHOULDER:
   if e.pressed:
    swap_time=-1;mark_time=-1;w.pad_crouch_time=-1;w.pad_roll=false
+   ship.kit.cancel_cast()
    ability_held=true;power_time=0;ability_used=false;w.pad_overlay=true;show();queue_redraw()
   elif ability_held:
    if not ability_used:
@@ -125,6 +129,9 @@ func route(e:InputEvent) -> bool:
      ship.kit.swap();swap_time=-1
   JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
    if e.pressed:
+    if ship.kit.available() and ship.kit.slot==ship.kit.WAND:
+     ship.kit.tune(-1 if key==JOY_BUTTON_DPAD_LEFT else 1)
+     return true
     ability=posmod(ability+(-1 if key==JOY_BUTTON_DPAD_LEFT else 1),POWERS.size() if ship.outside else 2);ship.notify(POWERS[ability])
   JOY_BUTTON_DPAD_UP:
    if e.pressed:mark_time=0

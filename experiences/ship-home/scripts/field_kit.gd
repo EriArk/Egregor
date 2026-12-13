@@ -7,10 +7,13 @@ const Scanner=preload("res://addons/avatar/items/field_scanner.tres")
 const Rod=preload("res://addons/avatar/items/fishing_rod.tres")
 const Pulse=preload("res://addons/avatar/items/pulse_sidearm.tres")
 const Prism=preload("res://addons/avatar/items/prism.tres")
-const ITEMS=[null,Scanner,Rod,Pulse,Prism]
-const NAMES=["Hands","Scanner","Rod","Pulse","Prism"]
-const ICONS=[preload("res://assets/field-kit/hands.svg"),preload("res://assets/field-kit/scanner.svg"),preload("res://assets/field-kit/rod.svg"),preload("res://assets/field-kit/pulse.svg"),preload("res://assets/field-kit/prism.svg")]
-const IDS=["","ship-field-scanner","ship-field-rod","ship-field-pulse","ship-field-prism"]
+const Wand=preload("res://addons/avatar/items/tide_wand.tres")
+const Spell=preload("res://addons/avatar/items/spell_motion.gd")
+const WAND:=5
+const ITEMS=[null,Scanner,Rod,Pulse,Prism,Wand]
+const NAMES=["Hands","Scanner","Rod","Pulse","Prism","Wand"]
+const ICONS=[preload("res://assets/field-kit/hands.svg"),preload("res://assets/field-kit/scanner.svg"),preload("res://assets/field-kit/rod.svg"),preload("res://assets/field-kit/pulse.svg"),preload("res://assets/field-kit/prism.svg"),preload("res://assets/field-kit/wand.svg")]
+const IDS=["","ship-field-scanner","ship-field-rod","ship-field-pulse","ship-field-prism","ship-field-wand"]
 const SCAN_SECONDS=1.65
 const TRACK_SECONDS=0.55
 const Catalogue=preload("res://scripts/field_catalogue.gd")
@@ -38,9 +41,33 @@ var cooldown:=0.0
 var reticle:=false
 var display_progress:=-1
 var trigger_latched:=false
+var form:int=Spell.Form.FLOW
+var element:int=Spell.Element.FROST
+var wand_hint:=""
+var charging:=false
+var windup:=0.
+
+func tune(change:int) -> void:
+ if charging:return
+ if change==0:element=posmod(element+1,Spell.ELEMENTS.size())
+ else:form=posmod(form+change,Spell.FORMS.size())
+ queue_redraw()
+
+func cancel_cast() -> void:
+ if charging:
+  var wand:Node3D=home.walker.equipment.equipped_model()
+  if wand and wand.has_method("focus"):wand.focus(0.)
+ charging=false;windup=0.
+
+func release_cast() -> void:
+ var charge:=roundi(windup*100/Spell.MAX_HOLD)
+ cancel_cast()
+ if slot!=WAND or not available() or home.foot.wheel or home.foot.ability_held:return
+ home.echoes.cast_wand(form,element,charge)
+
 
 func configure(scene:Node,layer:CanvasLayer) -> void:
- home=scene;layer.add_child(self);set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+ home=scene;home.prompts.device_changed.connect(queue_redraw);layer.add_child(self);set_anchors_and_offsets_preset(PRESET_FULL_RECT)
  mouse_filter=MOUSE_FILTER_IGNORE;bar.mouse_filter=MOUSE_FILTER_IGNORE
  add_child(bar);bar.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
  bar.grow_horizontal=GROW_DIRECTION_BOTH;bar.grow_vertical=GROW_DIRECTION_BEGIN;bar.offset_bottom=-12
@@ -77,15 +104,16 @@ func available() -> bool:
  return home!=null and home.outside and home.visit_berth()>=0 and home.flight.mode==home.flight.Mode.BERTH and home.walker.can_explore() and not (home.paused or home.riding or home.transit_locked or home.editing or home.galley.visible or home.survey.visible or home.mine.active or home.garden.active or home.fishing.phase!=home.fishing.Phase.AWAY)
 
 func cancel_use() -> void:
+ cancel_cast()
  held=false;locked="";progress=0
- if home!=null and slot in [1,3,4]:
+ if home!=null and slot in [1,3,4,WAND]:
   home.walker.field_aiming=false;home.walker.camera.fov=68
 
 func stow() -> void:
  cancel_use()
  slot=0;last_device=1;bound_visual=null
  if home!=null:home.walker.camera.h_offset=0.0
- if home!=null and home.walker.equipment.definition in [Scanner,Pulse,Rod,Prism]:home.walker.equipment.unequip()
+ if home!=null and home.walker.equipment.definition in [Scanner,Pulse,Rod,Prism,Wand]:home.walker.equipment.unequip()
  if home!=null:home.walker.equipment.finish_switch()
  hide()
 
@@ -103,19 +131,23 @@ func select_slot(index:int) -> void:
  if item==null:walker.equipment.unequip()
  elif not walker.equipment.equip(IDS[index],item,walker.skeleton,walker.guest_hand):
   home.notify("Tool unavailable on this avatar");return
- walker.camera.h_offset=0.62 if index in [1,3,4] else 0.0
- if index in [1,2]:last_device=index
- slot=index;bound_visual=walker.visual
+ walker.camera.h_offset=0.62 if index in [1,3,4,WAND] else 0.0
+ if index in [1,2,WAND]:last_device=index
+ slot=index;bound_visual=walker.visual;queue_redraw()
  for i in slots.size():slots[i].set_pressed_no_signal(i==slot)
 
 func input_event(event:InputEvent) -> bool:
+ # Avoid repeated casts from analogue jitter around the trigger dead zone.
+ if slot==WAND and event is InputEventJoypadMotion and event.axis==JOY_AXIS_TRIGGER_RIGHT:
+  if event.axis_value>.12 and (trigger_latched or event.axis_value<.4):return true
  if event.is_action_released("field_use"):
   trigger_latched=false;held=false
+  if charging:release_cast();return true
  if event.is_action_released("field_aim"):home.walker.field_aiming=false
  if not available():return false
  if home.foot.wheel or home.foot.ability_held:return event.is_action("field_aim") or event.is_action("field_use")
  if event is InputEventMouseButton and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and get_viewport().gui_get_hovered_control()!=null:return false
- if event.is_action("field_aim") and slot in [1,3,4]:
+ if event.is_action("field_aim") and slot in [1,3,4,WAND]:
   home.walker.field_aiming=event.get_action_strength("field_aim")>0.35
   return true
  if event.is_action_pressed("field_interact"):
@@ -142,6 +174,10 @@ func context_action() -> void:
 func _used(_id:String,action:StringName) -> void:
  if not available():return
  match action:
+  &"channel":
+   var problem:String=home.echoes.moves.blocked(&"channel")
+   if not problem.is_empty():home.notify(problem);return
+   charging=true;windup=0.
   &"scan":held=true
   &"cast":
    if home._station()=="fish":home.fishing.open_shore()
@@ -306,9 +342,22 @@ func tick(delta:float) -> void:
   2:readout.text=use+"   Fish" if home._station()=="fish" else ""
   3:readout.text="Recharging…" if recharge>0 else "%d / %d"%[pulses,CELL_CAPACITY]
   4:readout.text="Low energy" if home.walker.vitals.energy<5 else ""
+  WAND:
+   if charging:windup=minf(Spell.MAX_HOLD,windup+delta)
+   readout.text=""
+   var hint:=""
+   if charging:
+    var extent:=Spell.extent(form,roundi(windup*100/Spell.MAX_HOLD))
+    hint="%.1f %s"%[extent,"s" if form==Spell.Form.LINK else "m"]
+    var wand:Node3D=home.walker.equipment.equipped_model()
+    if wand and wand.has_method("focus"):wand.focus(windup/Spell.MAX_HOLD)
+   else:
+    var left:float=home.echoes.moves.cooldowns.get(&"channel",0.)
+    hint="%.1f s"%left if left>0 else ("Hold" if home.walker.vitals.mana>=8 else "8 mana")
+   if wand_hint!=hint:wand_hint=hint;queue_redraw()
   _:readout.text=""
- var next_reticle:=slot in [1,3,4]
- var percent:=roundi(100*progress/duration)
+ var next_reticle:=slot in [1,3,4,WAND]
+ var percent:=roundi(100*windup/Spell.MAX_HOLD) if charging else roundi(100*progress/duration)
  if next_reticle!=reticle or percent!=display_progress:
   reticle=next_reticle;display_progress=percent;queue_redraw()
 
@@ -316,5 +365,24 @@ func _draw() -> void:
  if not reticle:return
  var c:=size/2
  draw_arc(c,12,0,TAU,36,Color("#12282edd"),4,true)
- draw_arc(c,12,0,TAU,36,Color("#d4e4d7"),1.4,true)
+ if slot==WAND:
+  var ink:=Color("7af4ff") if element==Spell.Element.FROST else Color("cfa2ff")
+  var at:=Vector2(c.x,size.y-74)
+  var pad:bool=home.prompts.gamepad
+  var keys:=["↔",home.prompts.button_name(JOY_BUTTON_RIGHT_STICK),home.prompts.trigger(false)] if pad else ["R","H","LMB"]
+  var labels:=[Spell.FORMS[form],Spell.ELEMENTS[element],wand_hint]
+  var style:=Deck.frame(Color("0a202ade"),Color(ink,.42),10,3,1)
+  style.skew=Vector2(-.15,0)
+  draw_style_box(style,Rect2(at-Vector2(151,18),Vector2(302,36)))
+  for i in 3:
+   var key_at:=at+Vector2(-128+i*99,0)
+   Deck.Icons.pad_button(self,keys[i],key_at,ink,Deck.BG)
+   draw_string(ThemeDB.fallback_font,key_at+Vector2(19,6),labels[i],HORIZONTAL_ALIGNMENT_LEFT,65,16,Deck.INK)
+  draw_arc(c,12,0,TAU,36,ink,1.6,true)
+  match form:
+   Spell.Form.FLOW:draw_polyline(PackedVector2Array([c+Vector2(-5,3),c+Vector2(0,-4),c+Vector2(5,3)]),ink,2,true)
+   Spell.Form.LINK:
+    for dir in [-1,1]:draw_arc(c+Vector2(3*dir,0),4,0,TAU,16,ink,1.6,true)
+   Spell.Form.RING:draw_arc(c,6,0,TAU,24,ink,1.6,true)
+ else:draw_arc(c,12,0,TAU,36,Color("#d4e4d7"),1.4,true)
  if display_progress>0:draw_arc(c,16,-PI/2,-PI/2+TAU*display_progress/100,48,Color("#75edce"),3,true)

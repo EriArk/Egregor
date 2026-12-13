@@ -102,6 +102,11 @@ func orient_model(world_basis: Basis, weight := 1.0, palm := Vector3.ZERO) -> vo
 	visual.position = palm + presented_item.grip.origin
 	visual.basis = Basis.IDENTITY.slerp(local, clampf(weight, 0.0, 1.0)) * presented_item.grip.basis
 
+## The currently equipped model. Never expose the outgoing hand during a switch.
+func equipped_model() -> Node3D:
+	if not is_instance_valid(_attachment) or not _attachment.get_child_count(): return null
+	return _attachment.get_child(0) as Node3D
+
 func finish_switch() -> void:
 	_switch_time = 0.0
 	_discard(_outgoing)

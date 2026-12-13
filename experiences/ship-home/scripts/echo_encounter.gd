@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 ## Local rifts and the shared, always active Crown Isle. All points are relative to Flight's moving frame.
+const Spell=preload("res://addons/avatar/items/spell_motion.gd")
+const SpellView=preload("spell_view.gd")
+var local_spell:Spell
+var spell_time:=0.
+var spell_views:={}
+var next_echo:=0
 const Bloom=preload("res://scripts/crown_bloom.gd")
 const Flora=preload("res://scripts/crown_flora.gd")
 var flora:=Flora.new()
@@ -63,6 +69,9 @@ func cancel_plunge() -> void:
  plunge.clear();pilot.diving=false
 
 func clear_wave() -> void:
+ local_spell=null;spell_time=0.
+ for view in spell_views.values():view.queue_free()
+ spell_views.clear()
  for foe in foes:
   foe.visual.queue_free();foe.warning.queue_free()
  foes.clear();started=false;wave=0;intermission=0
@@ -129,7 +138,7 @@ func close_to_gate() -> bool:
 func open() -> void:
  if not close_to_gate():return
  started=true;gate.hide()
- if ship.kit.slot not in [3,4]:ship.kit.select_slot(3)
+ if ship.kit.slot not in [3,4,ship.kit.WAND]:ship.kit.select_slot(3)
  ship.notify("Echo rift   ·   Evade the red circles")
  spawn()
 
@@ -137,6 +146,7 @@ func spawn() -> void:
  wave+=1
  for i in (2 if wave==1 else 3):
   var foe:=Echo.new()
+  next_echo+=1;foe.id=next_echo
   foe.elder=wave==2 and i==0
   foe.pools.configure(105 if foe.elder else 48,10 if foe.elder else 0,32 if foe.elder else 0)
   foe.visual=fx.sigil(self,false,foe.elder)
@@ -172,7 +182,9 @@ func step(dt:float) -> void:
   area(effect,4.5,FX.GOLD)
  if on_crown():
   project_garden(dt)
+  display_spells(ship.region_session.garden.spells,dt)
   return
+ if local_spell:advance_spell(dt)
  if not gate:return
  if not started:
   gate.visible=rest<=0
@@ -304,6 +316,70 @@ func area(effect:Dictionary,radius:float,tone:Color) -> void:
  fx.ripple(pilot.global_position+Vector3.UP*.58,radius*.83,tone,.46)
  for foe in foes.duplicate():
   if pilot.global_position.distance_to(foe.visual.global_position)<radius and clear_path(foe):apply(foe,effect)
+
+func cast_wand(form:int,element:int,charge:int) -> void:
+ if not ship.kit.available() or pilot.vitals.health<=0:return
+ if site<0:ship.notify("Use the wand on an island");return
+ if on_crown() and ship.region_session.garden.pending.size()>=3:
+  ship.notify("Waiting for the island");return
+ var start:=pilot.global_position+Vector3.UP
+ var reach:=Spell.reach(form,charge)
+ var camera:=pilot.camera
+ var target:=focus_target(reach,.12 if ship.prompts.gamepad else .08)
+ var point:=camera.global_position-camera.global_basis.z*(reach+camera.global_position.distance_to(start))
+ if target:
+  point=target.visual.global_position
+ else:
+  var hit:Dictionary=ship.kit.obstruction(camera.global_position,point)
+  if not hit.is_empty():point=hit.position+hit.normal*.15
+ var wall:Dictionary=ship.kit.obstruction(start,point)
+ if not wall.is_empty():
+  point=wall.position+wall.normal*.15;target=null
+ if start.distance_to(point)<.25:return
+ var offset:=point-start
+ if form==Spell.Form.FLOW:offset=offset.normalized()*reach
+ if action(&"channel").is_empty():return
+ var spell:=Spell.new(form,element,charge,to_local(start),global_basis.inverse()*offset,target.id if target else 0)
+ if on_crown():ship.region_session.garden.request_spell(spell)
+ else:local_spell=spell;spell_time=0.
+ var wand:=pilot.equipment.equipped_model()
+ if wand and wand.has_method("resonate"):
+  wand.resonate()
+  fx.thread(wand.to_global(wand.CORE),start.lerp(to_global(spell.end),.12),FX.ICE if element==Spell.Element.FROST else FX.VIOLET)
+ fx.cue("frost" if element==Spell.Element.FROST else "arc")
+
+func spell_path(a:Vector3,b:Vector3) -> bool:
+ return a.is_equal_approx(b) or ship.kit.obstruction(to_global(a),to_global(b)).is_empty()
+
+func advance_spell(dt:float) -> void:
+ spell_time+=minf(dt,.25)
+ while local_spell and spell_time>=Spell.STEP:
+  spell_time-=Spell.STEP
+  var positions:={}
+  for foe in foes:
+   if foe.state.evade<=0:positions[foe.id]=foe.visual.position
+  var contacts:=local_spell.advance(positions,spell_path)
+  for foe in foes.duplicate():
+   if foe.id not in contacts:continue
+   apply(foe,local_spell.effect())
+   if foe.state.frozen>0:
+    foe.warning.hide();foe.warning_left=0;foe.delay=1.
+  if local_spell.done:local_spell=null
+ display_spells({"self":local_spell} if local_spell else {},dt)
+
+func display_spells(active:Dictionary,dt:float) -> void:
+ for key in spell_views.keys():
+  var old:SpellView=spell_views[key]
+  if active.has(key) and active[key].age>=old.previous and active[key].start==old.seed:continue
+  fx.burst(old.global_position,FX.ICE if old.affinity==Spell.Element.FROST else FX.VIOLET,5)
+  old.queue_free();spell_views.erase(key)
+ for key in active:
+  var cast:Spell=active[key]
+  if not spell_views.has(key):
+   var view:=SpellView.new()
+   add_child(view);view.setup(fx,cast)
+   spell_views[key]=view
+  spell_views[key].update(cast,dt)
 
 func magic(index:int) -> void:
  if not ship.kit.available():return

@@ -5,6 +5,7 @@ extends RefCounted
 ## Resolve a cast only after validation, then apply its effect to each target once.
 const Pools=preload("character_vitals.gd")
 const MOVES={
+ &"channel":  {"power":0., "delay":.34, "mana":8., "recast":3.5},
  &"pulse":    {"power":18., "delay":.34},
  &"surge":    {"power":46., "delay":.65},
  &"prism":    {"power":14., "delay":.28, "energy":5.},
@@ -71,7 +72,7 @@ func receive(effect:Dictionary) -> float:
  var damage:float=effect.get("power",0.)
  if damage<=0 or not is_finite(damage):return 0
  if move==&"prism":marked=4.0
- elif move==&"frost":frozen=3.2
+ elif move==&"frost":frozen=maxf(frozen,effect.get("freeze",3.2))
  elif marked>0 and move in [&"arc",&"breaker",&"surge",&"fall"]:
   marked=0;damage*=2
  var before:=vitals.health+vitals.shield

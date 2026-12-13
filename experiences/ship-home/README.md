@@ -483,6 +483,33 @@ A bloom also offers one available plant or ore through the usual daily harvest
 journal. The journal and reserve bag persist per profile. The battlefield lasts
 for the current session. [Screenshots and checks](../../docs/evidence/2026-12-13-crown-isle/README.md).
 
+### Tide wand
+
+On an island, hold D-pad down and select **Wand** with the stick, or use Q/E.
+Aim with the left trigger or right mouse button. Tap the right trigger or
+left mouse button to cast. Hold up to 1.15 seconds and release to extend the
+current form. Switching gear cancels the charge. Only a cast costs mana.
+
+| While holding the wand | Gamepad | Keyboard |
+| --- | --- | --- |
+| Change form | D-pad left / right | R |
+| Switch Frost / Arc | R3 | H |
+| Cast | Right trigger | Left click or G |
+
+* **Flow** travels straight for 8–16 m. Step sideways to avoid it.
+* **Link** flies to the original aim point. An empty point becomes a short-lived
+  field. A moving target has half a second after contact to dodge before it
+  activates. The thread breaks behind cover, if it falls more than 0.95 m
+  behind, or if its target moves over 2.5 m from the anchor. It cannot pick
+  the target back up. Holding extends the field from 1.6 to 2.7 seconds.
+* **Ring** sends a wave out from the impact point to 2–4 m. Crossing the
+  wave once is enough. Its centre stays clear after the front passes.
+
+Frost briefly freezes an echo. Arc can consume a Prism mark. Each cast costs
+8 mana and has a 3.5 second cooldown. Up to three targets receive one effect
+each. Holding never raises damage. Terrain, buildings and other pilots are
+unaffected. The room host resolves Crown contacts. The other rifts are local.
+
 ### Echo rifts
 
 On other islands, look for the violet diamond near the landing area. Approach the

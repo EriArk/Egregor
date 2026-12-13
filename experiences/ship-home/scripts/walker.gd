@@ -520,7 +520,7 @@ func _physics_process(delta:float) -> void:
   vitals.restore(&"mana",1.5*delta)
  if motor.landed and impact>10 and exploring and not diving:damage((impact-10)*8)
  is_moving=motor.actual_speed>0.1
- var facing_tool:bool=equipment.definition!=null and equipment.definition.action in [&"scan",&"attack"] and exploring
+ var facing_tool:bool=equipment.definition!=null and equipment.definition.action in [&"scan",&"attack",&"channel"] and exploring
  var maneuver:=motor.gait in ["roll","slide","bullet_jump","jetpack"]
  var locked:bool=(facing_tool or melee_time>0) and not maneuver
  var local_travel:=Vector2.DOWN
@@ -550,8 +550,10 @@ func _physics_process(delta:float) -> void:
    var belt:float=equipment.advance_switch(delta)
    var held=equipment.presented_item
    var side:="L" if held!=null and held.socket=="hand.L" else "R"
-   if held!=null and held.action==&"scan":
+   if held!=null and held.action in [&"scan",&"channel"]:
     var aligned:=behavior.carry_device(side,camera.global_basis,belt)
+    if held.action==&"channel":
+     aligned=aligned*Basis(Vector3.BACK,-.28)*Basis(Vector3.RIGHT,-.72 if field_aiming else -.4)
     equipment.orient_model(aligned,1.0-belt,behavior.palm_offset(side))
    elif held!=null and held.action==&"attack" and melee_time<=0:
     var grip:=global_position+Vector3.UP*.9+camera.global_basis.x*.19-camera.global_basis.z*.32

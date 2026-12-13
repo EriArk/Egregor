@@ -129,7 +129,7 @@ func _valid(value:Variant) -> bool:
 func _snapshot() -> Dictionary:
  # The installed region seed reconstructs orbits, fauna and civilian lanes.
  var state:={"orbit":flight.avionics.orbit_time}
- if sector==0 and garden.serial>0:state.crown=garden.snapshot()
+ if sector==0 and (garden.serial>0 or not garden.actions.is_empty()):state.crown=garden.snapshot()
  return state
 
 func _restore(frame:Dictionary) -> bool:

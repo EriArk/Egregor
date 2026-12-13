@@ -54,6 +54,8 @@ func verify_clock() -> void:
   for k in 24:cmd.append(123456+k)
   poses[key]=[2,12,1.0,0.,0.,1.,1,[1,cmd]]
   other.actions[key]=[121,150,0,0,0,0]
+  other.spells[key]=Garden.Spell.new(1,1,100,Vector3(212.31,46,138),Vector3(-4,4,4),1)
+  other.wand_ready[key]=other.tick+70
  for j in other.MAX_FOES:other.spawn(pos,false)
  other.opened=[]
  for j in other.CAP:other.opened.append([j+1,[15322,111,1050],poses.keys(),800])

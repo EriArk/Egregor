@@ -4,6 +4,10 @@ extends RefCounted
 ## Positions are relative to the island centre. Nothing here grants account currency.
 const R=preload("res://scripts/egregore_regions.gd")
 const Coast=preload("res://scripts/island_coast.gd")
+const Spell=preload("res://addons/avatar/items/spell_motion.gd")
+const CAST:=8
+var spells:={}
+var wand_ready:={}
 const Combat=preload("res://addons/avatar/character_combat.gd")
 const Session=preload("res://addons/avatar/world_session.gd")
 const Fen=preload("res://scripts/fen_layout.gd")
@@ -97,13 +101,23 @@ func intend(id:int,effect:Dictionary) -> void:
  if effect.intent.size()<2+MAX_FOES+CAP and not effect.intent.slice(2).has(id):
   effect.intent.append(id)
 
+# A wand sends direction, shape and charge, including casts onto empty ground.
+# Never take a list of contacts from a peer. Resolve the path in the host clock.
+func request_spell(cast:Spell) -> void:
+ sequence+=1
+ pending.append([sequence,CAST,cast.form,cast.element,cast.charge,cast.target]+pack(cast.end-cast.start))
+
+static func valid_spell(cmd:Array) -> bool:
+ return cmd.size()==9 and cmd[2]>=0 and cmd[2]<Spell.FORMS.size() and cmd[3]>=0 and cmd[3]<Spell.ELEMENTS.size() and cmd[4]>=0 and cmd[4]<=100 and cmd[5]>=0 and (cmd[5]==0 or cmd[2]==Spell.Form.LINK) and unpack(cmd.slice(6)).length()<=Spell.reach(int(cmd[2]),int(cmd[4]))+.02
+
 static func valid_input(data:Variant) -> bool:
  if not data is Array or data.is_empty() or data.size()>2 or data[0] not in [0,1,2,0.0,1.0,2.0]:return false
  var prev:=0
  for cmd in data.slice(1):
   if not cmd is Array or cmd.size()<3 or cmd.size()>2+CAP+MAX_FOES:return false
-  if not integers(cmd,cmd.size()) or cmd[0]<=prev or cmd[1]<0 or cmd[1]>=MOVES.size():return false
+  if not integers(cmd,cmd.size()) or cmd[0]<=prev or cmd[1]<0 or cmd[1]>CAST:return false
   if data[0]!=1 or (cmd[1]<3 and cmd.size()!=3):return false
+  if cmd[1]==CAST:return valid_spell(cmd)
   for target in cmd.slice(2):
    if target<=0:return false
   prev=int(cmd[0])
@@ -128,6 +142,13 @@ func commands(key:String,origin:Vector3,data:Array) -> void:
   if a[1]>tick:return
   a[0]=int(cmd[0])
   var index:=int(cmd[1])
+  if index==CAST:
+   if not valid_spell(cmd) or cmd[5]>serial or tick<wand_ready.get(key,0):continue
+   wand_ready[key]=tick+ceili(Combat.MOVES.channel.recast/STEP)
+   a[1]=tick+ceili(Combat.MOVES.channel.delay/STEP)
+   a[4]=0
+   spells[key]=Spell.new(cmd[2],cmd[3],cmd[4],origin+Vector3.UP,unpack(cmd.slice(6)),cmd[5])
+   continue
   var move:StringName=MOVES[index]
   var spec:Dictionary=Combat.MOVES[move]
   if index>=6:
@@ -147,27 +168,57 @@ func commands(key:String,origin:Vector3,data:Array) -> void:
    elif e.p.distance_to(origin+Vector3.UP*.8)>RANGE[index]+.65:continue
    if not first.is_finite():first=e.p
    targets[id]=true
-   var damage:float=spec.power*(1.75 if a[4]==3 else 1.)
-   if move==&"prism":e.mark=4.
-   elif move==&"frost" and e.kind!=2:
-    e.frost=3.2;e.warning=0.;e.delay=1.
-   elif e.mark>0 and move in [&"arc",&"breaker",&"surge",&"fall"]:
-    damage*=2.;e.mark=0.
-   e.hp-=damage
-   if e.hp<=0:
-    entities.erase(id)
-    if e.kind==2:
-     buds-=1;harvested+=1
-     var winners:=[]
-     for peer in nearby:
-      if e.p.distance_to(nearby[peer])<=36.:winners.append(peer)
-     opened.append([id,pack(e.p),winners,tick])
-     if opened.size()>CAP:opened.pop_front()
-    else:kills+=1
+   _hit(id,move,spec.power*(1.75 if a[4]==3 else 1.))
    if index<=2:break
   # New growth cannot be broken by the same area hit that seeded it.
   while buds<CAP and (buds+harvested+1)*GOAL<=kills:
    if not spawn(origin,true):break
+
+func _hit(id:int,move:StringName,damage:float,freeze:=3.2) -> void:
+ var e:Dictionary=entities[id]
+ if move==&"prism":e.mark=4.
+ elif move==&"frost" and e.kind!=2:
+  e.frost=maxf(e.frost,freeze);e.warning=0.;e.delay=1.
+ elif e.mark>0 and move in [&"arc",&"breaker",&"surge",&"fall"]:
+  damage*=2.;e.mark=0.
+ e.hp-=damage
+ if e.hp<=0:
+  entities.erase(id)
+  if e.kind==2:
+   buds-=1;harvested+=1
+   var winners:=[]
+   for peer in nearby:
+    if e.p.distance_to(nearby[peer])<=36.:winners.append(peer)
+   opened.append([id,pack(e.p),winners,tick])
+   if opened.size()>CAP:opened.pop_front()
+  else:kills+=1
+
+func _open_path(a:Vector3,b:Vector3) -> bool:
+ var steps:=maxi(1,ceili(a.distance_to(b)/.35))
+ for i in steps:
+  var point:=a.lerp(b,float(i+1)/steps)
+  var flat:=xz(point)
+  var floor_y:=floor_point(flat).y
+  if is_finite(floor_y) and point.y<floor_y-.06:return false
+  var tree:=Fen.obstruction(flat,.04)
+  if tree.is_finite() and point.y>=tree.y and point.y<tree.y+4.:return false
+ return true
+
+func _step_spells() -> void:
+ if spells.is_empty():return
+ Fen.generate(coast,terrain)
+ var points:={}
+ for id in entities:points[id]=entities[id].p
+ for key in spells.keys():
+  var cast:Spell=spells[key]
+  if not pilots.has(key):
+   spells.erase(key);continue
+  var effect:=cast.effect()
+  for id in cast.advance(points,_open_path):
+   if not entities.has(id):continue
+   _hit(id,effect.move,effect.power,effect.get("freeze",0.))
+   if not entities.has(id):points.erase(id)
+  if cast.done:spells.erase(key)
 
 func advance(dt:float,poses:Dictionary) -> void:
  pilots.clear();nearby.clear()
@@ -179,13 +230,14 @@ func advance(dt:float,poses:Dictionary) -> void:
   if not ground.is_finite() or absf(p.y-ground.y)>=22:continue
   nearby[key]=p
   if pose[7][0]==1:pilots[key]=p
- if pilots.is_empty():return
+ if pilots.is_empty():spells.clear();return
  elapsed+=minf(.25,dt)
  while elapsed>=STEP:
   elapsed-=STEP;tick+=1
   for key in actions.keys():
-   if not poses.has(key):actions.erase(key)
+   if not poses.has(key):actions.erase(key);wand_ready.erase(key)
   for key in pilots:commands(key,pilots[key],poses[key][7])
+  _step_spells()
   simulate()
 
 func simulate() -> void:
@@ -252,7 +304,14 @@ func snapshot() -> Dictionary:
   var e:Dictionary=entities[id]
   rows.append([id,e.kind,roundi(e.hp*2),roundi(e.frost*100),roundi(e.mark*100),
    roundi(e.delay*100),roundi(e.warning*100),e.blast]+pack(e.p)+pack(e.aim))
- return {"n":[serial,kills,harvested,tick,roundi(maxf(0.,delay)*100)],"e":rows,"a":actions.duplicate(true),"o":opened.duplicate(true)}
+ var frame:={"n":[serial,kills,harvested,tick,roundi(maxf(0.,delay)*100)],"e":rows,"a":actions.duplicate(true),"o":opened.duplicate(true)}
+ if not wand_ready.is_empty():frame.ready=wand_ready.duplicate()
+ if not spells.is_empty():
+  frame.w={}
+  for key in spells:
+   var cast:Spell=spells[key]
+   frame.w[key]=[cast.form,cast.element,cast.charge,cast.target,cast.age,cast.arrival]+pack(cast.start)+pack(cast.end-cast.start)+pack(cast.point)+cast.hits
+ return frame
 
 func restore(state:Variant) -> bool:
  if not state is Dictionary or not integers(state.get("n"),5):return false
@@ -276,6 +335,31 @@ func restore(state:Variant) -> bool:
  if flowers>CAP or next.size()-flowers>MAX_FOES or (flowers+state.n[2])*GOAL>state.n[1]:return false
  for key in state.a:
   if not key is String or key.length()>40 or not integers(state.a[key],6):return false
+ var ready:Variant=state.get("ready",{})
+ if not ready is Dictionary or ready.size()>4:return false
+ for key in ready:
+  if not state.a.has(key) or not integers([ready[key]],1) or ready[key]<0 or ready[key]>state.n[3]+ceili(Combat.MOVES.channel.recast/STEP):return false
+ var restored:={}
+ var active:Variant=state.get("w",{})
+ if not active is Dictionary or active.size()>4:return false
+ for key in active:
+  var row:Variant=active[key]
+  if not ready.has(key) or not row is Array:return false
+  if row.size()<15 or row.size()>=15+Spell.MAX_HITS or not integers(row,row.size()):return false
+  if not valid_spell([0,CAST]+row.slice(0,4)+row.slice(9,12)):return false
+  if not Session.numbers(row.slice(6,9),3,58000) or row[3]>state.n[0]:return false
+  var cast:=Spell.new(row[0],row[1],row[2],unpack(row.slice(6,9)),unpack(row.slice(9,12)),row[3])
+  if absf(cast.arrival-row[5])>1 or row[5]<4:return false
+  cast.arrival=int(row[5])
+  cast.age=int(row[4])
+  if cast.age<0 or cast.age>=cast.duration():return false
+  cast.point=unpack(row.slice(12,15))
+  var expected:=cast.start.lerp(cast.end,minf(1.,float(cast.age)/cast.arrival))
+  if cast.point.distance_to(expected)>(Spell.LEASH+.03 if cast.target and cast.age>=cast.arrival else .03):return false
+  for hit in row.slice(15):
+   if hit<=0 or hit>state.n[0] or int(hit) in cast.hits:return false
+   cast.hits.append(int(hit))
+  restored[key]=cast
  if state.o.size()>state.n[2]:return false
  var consumed:={}
  for event in state.o:
@@ -287,6 +371,7 @@ func restore(state:Variant) -> bool:
   consumed[id]=true
   for key in event[2]:
    if not key is String or key.length()>40:return false
+ spells=restored;wand_ready=ready
  entities=next;buds=flowers;serial=int(state.n[0]);kills=int(state.n[1]);harvested=int(state.n[2])
  tick=int(state.n[3]);delay=state.n[4]*.01;actions=state.a;opened=state.o
  return true
