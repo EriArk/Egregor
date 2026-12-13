@@ -24,8 +24,9 @@ func follow(body:CharacterBody3D,radius:float) -> void:
  var normal:=Vector3.UP
  var at:=body.global_position
  var height:=0.0
- if body.is_on_floor():
-  normal=body.get_floor_normal()
+ # A teleport or floor snap can leave a stale on-floor flag with no normal.
+ if body.is_on_floor() and body.get_floor_normal().y>.001:
+  normal=body.get_floor_normal().normalized()
   at.y-=radius*(1.0/maxf(normal.y,.65)-1.0)
  else:
   if probe.exclude.is_empty():probe.exclude=[body.get_rid()]

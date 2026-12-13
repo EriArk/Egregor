@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
+uniform sampler2D eddies : repeat_enable, filter_linear_mipmap;
 uniform float presence = 0.0;
 varying float seed;
 varying float near_fade;
@@ -14,18 +15,16 @@ void vertex() {
  center.xy+=VERTEX.xy*vec2(width,height);
  POSITION=PROJECTION_MATRIX*center;
 }
-float hash(vec2 p){ return fract(sin(dot(p,vec2(17.53,63.71)))*4375.13); }
-float soft_noise(vec2 p){
- vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
- return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
-}
 void fragment(){
- vec2 p = UV*2.0-1.0;
- vec2 offset=vec2(seed*41.0,seed*17.0);
- float billows=soft_noise(p*3.4+offset)*0.62+soft_noise(p*8.1+offset)*0.27+soft_noise(p*18.0+offset)*0.11;
- float density=1.0-length(p*vec2(1.02,1.10))+(billows-0.55)*0.91;
- float contour=smoothstep(0.06,0.57,density);
- float light=clamp(0.50-0.43*p.y+0.43*(billows-0.4),0.0,1.0);
- ALBEDO=mix(vec3(0.24,0.38,0.50),vec3(0.90,0.84,0.72),light);
- ALPHA=contour*near_fade*presence*0.77;
+ vec2 p=UV*2.-1.;
+ vec2 uv=p*vec2(.29,.19)+vec2(seed*3.1,seed*7.9);
+ float banks=texture(eddies,uv).r;
+ float wisp=texture(eddies,uv*2.7+vec2(.5,seed)).r;
+ float shape=1.-dot(p,p)+(banks-.54)*1.18+(wisp-.5)*.36;
+ float edge=smoothstep(.12,.72,shape);
+ float silver=smoothstep(.12,.42,shape)*(1.-smoothstep(.42,.91,shape));
+ float light=clamp(.52-.57*p.y+.65*(banks-.45),0.,1.);
+ ALBEDO=mix(vec3(.06,.12,.33),vec3(.74,.85,.97),light)
+        + silver*mix(vec3(.12,.22,.26),vec3(.42,.26,.12),light);
+ ALPHA=edge*near_fade*presence*mix(.49,.86,smoothstep(.24,.88,presence))*(1.-smoothstep(.73,.995,max(abs(p.x),abs(p.y))));
 }

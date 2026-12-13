@@ -27,6 +27,7 @@ func _init() -> void:
  falls.shader = preload("res://shaders/island_falls.gdshader")
  spray.shader = preload("res://shaders/island_spray.gdshader")
  land.shader=preload("res://shaders/island_terrain.gdshader")
+ land.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
 
 func animate(delta: float) -> void:
  clock += delta
@@ -331,7 +332,7 @@ func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) 
   var scene := load("res://assets/islands/"+model+".glb") as PackedScene
   var sample := scene.instantiate() as Node3D
   var source := sample.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
-  var mesh := source.mesh.duplicate() as Mesh
+  var mesh := source.mesh.duplicate() as ArrayMesh
   for i in mesh.get_surface_count():
    # The Nature Kit GLBs export leaves and petals as fully metallic.
    var material := mesh.surface_get_material(i).duplicate() as StandardMaterial3D
@@ -340,6 +341,11 @@ func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) 
    material.roughness = 0.96
    material.albedo_color = BOTANICAL_COLORS.get(original,material.albedo_color)
    mesh.surface_set_material(i,material)
+  if model=="tree_detailed":
+   # Replace only the boxy treetop. The existing branches and physical trunk stay.
+   for i in range(mesh.get_surface_count()-1,-1,-1):
+    if source.mesh.surface_get_material(i).resource_name in ["leafsGreen","_defaultMat"]:mesh.surface_remove(i)
+   add_crown(mesh)
   plant_meshes[model] = mesh
   sample.free()
  var instances := MultiMesh.new()
@@ -349,12 +355,32 @@ func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) 
  for i in transforms.size():instances.set_instance_transform(i,transforms[i])
  var grove := MultiMeshInstance3D.new()
  grove.multimesh = instances
+ if model!="tree_detailed":
+  # Individual blades, flowers and shrubs are subpixel at orbital distances.
+  grove.visibility_range_end=260.0
+  grove.visibility_range_end_margin=16.0
  grove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(grove)
 
+func add_crown(mesh:ArrayMesh) -> void:
+ var leaves:=ShaderMaterial.new()
+ leaves.shader=preload("res://shaders/orchard.gdshader")
+ leaves.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
+ var surface:=begin(leaves)
+ var ball:=SphereMesh.new()
+ ball.radial_segments=8;ball.rings=4
+ ball.radius=.5;ball.height=1.
+ for j in 6:
+  var a:=j*TAU/5.
+  var center:=Vector3(.21*cos(a),.74+.083*sin(a*2.),.18*sin(a))
+  if j==5:center=Vector3(0,1.015,0)
+  var size:=.64 if j==5 else .47
+  surface.append_from(ball,0,Transform3D(Basis(Vector3.UP,a).scaled(Vector3(size,size*.9,size)),center))
+ surface.commit(mesh)
+
 # The cloud banks occupy a real ellipsoid in sector space. Parallax and the
 # overlapping near/far wisps are visible from a moving cockpit on any heading.
-func cloud_boundary(parent: Node3D, center: Vector3, shell: float, seed_angle: float) -> ShaderMaterial:
+func cloud_boundary(parent: Node3D, center: Vector3, shell: float, seed_angle: float) -> MultiMeshInstance3D:
  var banks := MultiMesh.new()
  banks.transform_format=MultiMesh.TRANSFORM_3D
  banks.use_custom_data=true
@@ -362,9 +388,10 @@ func cloud_boundary(parent: Node3D, center: Vector3, shell: float, seed_angle: f
  quad.size=Vector2.ONE
  var material := ShaderMaterial.new()
  material.shader=preload("res://shaders/entry_cloud.gdshader")
+ material.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
  quad.material=material
  banks.mesh=quad
- banks.instance_count=240
+ banks.instance_count=144
  var rng := RandomNumberGenerator.new()
  rng.seed=20261121+roundi(seed_angle*100)
  for i in banks.instance_count:
@@ -385,4 +412,4 @@ func cloud_boundary(parent: Node3D, center: Vector3, shell: float, seed_angle: f
  bank.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  bank.position=center
  parent.add_child(bank,true)
- return material
+ return bank

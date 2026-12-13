@@ -18,6 +18,8 @@ vec3 field_current(vec3 ray,vec3 source,vec3 tint,float seed,float time) {
  float x=dot(ray,tangent), z=dot(ray,source);
  float y=ray.y-source.y*z;
  float ridge=y+.20*x+.104*sin(3.0*x+seed)*sin(2.2*z+seed);
+ // Screen-wide exponentials are wasted outside the narrow current.
+ if(abs(ridge)>.29)return vec3(0.);
  float gate=smoothstep(-.95,.72,cos(3.6*x-2.8*z+.7*seed));
  float phase=4.3*x-3.8*z+seed+.06*time;
  float split=.054+.039*sin(phase);
@@ -36,5 +38,5 @@ vec3 field_current(vec3 ray,vec3 source,vec3 tint,float seed,float time) {
   hairs+=exp(-abs(offset)*360.0)*(.50+.50*cos(6.1*z+2.7*x+n*1.6));
  }
  ink=mix(ink,vec3(.32,.095,.42),.22+.20*sin(seed+6.0*x));
- return ink*(.18+.82*gate)*(.105*hairs+.52*core+.21*fibre+.16*fork+.038*exp(-off*18.0));
+ return ink*(.24+.76*gate)*(.165*hairs+.68*core+.25*fibre+.22*fork+.067*exp(-off*18.0))*(1.-smoothstep(.19,.29,abs(ridge)));
 }

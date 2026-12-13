@@ -31,7 +31,7 @@ var obstacle_bounds:Array[AABB]=[]
 var building_berth:=0
 var coast := preload("res://scripts/island_coast.gd").new()
 var air_zones: Array[Vector4] = []
-var cloud_materials: Array[ShaderMaterial] = []
+var cloud_banks:Array[MultiMeshInstance3D]=[]
 var cloud_densities: Array[float] = []
 const Settlement:=preload("res://scripts/island_settlement.gd")
 const Plan:=preload("res://scripts/island_plan.gd")
@@ -69,10 +69,8 @@ func build(interior:ShipInterior,staged:=false) -> void:
   var site:=Node3D.new();sector_nodes[region].add_child(site);site.position=BERTHS[i]+Vector3.UP*(GROUND_Y+3.9)
   var mooring:Vector3=BERTHS[i]+avionics.Director.MOORING
   var cradle:=mooring-site.position+Vector3.DOWN*2.5
-  art.box(site,cradle,Vector3(11,0.75,13),Color("56686b"))
+  service_berth(site,cradle)
   solid(site.position+cradle,Vector3(11,0.75,13))
-  for side in [-1,1]:
-   art.beam(site,cradle+Vector3(side*5.2,0.5,-5.9),cradle+Vector3(side*5.2,0.5,5.9),0.12,Color("d5b67a"),true)
   var surface:=Vector3.DOWN*4.1
   var deck=art.cylinder(site,surface,9.0,0.4,Color("535e68"))
   walk_surface(deck)
@@ -222,6 +220,25 @@ func hits_structure(start:Vector3,end:Vector3) -> bool:
    if box.has_point(end) or box.intersects_segment(start,end)!=null:return true
  return false
 
+# The autonomous freight cradle is usually seen from underneath on final.
+# Keep its navigation footprint and landing plane identical at every port.
+func service_berth(site:Node3D,at:Vector3) -> void:
+ var steel:=Color("56686b")
+ var strip:=Color("94efe5")
+ art.box(site,at,Vector3(11,.75,13),steel)
+ for side in [-1,1]:
+  art.beam(site,at+Vector3(side*5.2,.5,-5.9),at+Vector3(side*5.2,.5,5.9),.12,Color("d5b67a"),true)
+  art.box(site,at+Vector3(side*4.6,-.48,0),Vector3(1.65,.57,12.9),art.NIGHT)
+  for end in [-1,1]:
+   var hub:=at+Vector3(side*4.25,-.82,end*4.85)
+   art.cylinder(site,hub,1.03,.56,steel,1.24)
+   art.cylinder(site,hub+Vector3.DOWN*.32,.89,.09,strip).material_override=art.material(strip,true)
+   art.cylinder(site,hub+Vector3.DOWN*.39,.56,.12,art.NIGHT)
+   art.box(site,at+Vector3(side*3.4,-.02,end*6.5),Vector3(2.6,.19,.05),strip,false,true)
+ art.cylinder(site,at+Vector3.DOWN*.6,2.53,.46,art.NIGHT,3.3)
+ art.cylinder(site,at+Vector3.DOWN*.90,2.3,.14,strip).material_override=art.material(strip,true)
+ art.cylinder(site,at+Vector3.DOWN*1.02,1.84,.14,steel)
+
 func walk_surface(mesh:MeshInstance3D) -> void:
  mesh.create_trimesh_collision()
  var body:=mesh.get_child(mesh.get_child_count()-1) as StaticBody3D
@@ -248,7 +265,7 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  air_zones.append(Vector4(sector_center.x,sector_center.y,sector_center.z,radius))
  island_depths.append(depth)
  cloud_densities.append(-1.0)
- cloud_materials.append(coast.cloud_boundary(parent,center,shell_radius(radius),seed_angle))
+ cloud_banks.append(coast.cloud_boundary(parent,center,shell_radius(radius),seed_angle))
  if walkable:walk_surface(crown)
  if walkable and contact==1:
   var pad:=BERTHS[1]+coast.MEADOW_PAD+Vector3.UP*GROUND_Y-parent.position
@@ -297,10 +314,13 @@ func update_air(observer:=location) -> void:
   offset.y/=coast.CLOUD_HEIGHT
   var distance:=offset.length()/shell_radius(zone.w)
   nearest=minf(nearest,distance)
-  var visible_density:=smoothstep(0.74,0.93,distance)*lerpf(1.0,0.23,smoothstep(1.04,1.40,distance))
+  var visible_density:=smoothstep(0.74,0.93,distance)*lerpf(1.0,0.17,smoothstep(1.04,1.40,distance))
   if not is_equal_approx(cloud_densities[i],visible_density):
    cloud_densities[i]=visible_density
-   cloud_materials[i].set_shader_parameter("presence",visible_density)
+   # Transparent quads still cost a full screen pass when alpha is zero.
+   var bank:=cloud_banks[i]
+   bank.visible=visible_density>0.001
+   if bank.visible:bank.multimesh.mesh.material.set_shader_parameter("presence",visible_density)
  # From either side: cross the physical banks, change sky in the thickest part,
  # then clear the mist with daylight already established over the ocean.
  var air := 1.0-smoothstep(0.89,0.966,nearest)
@@ -310,9 +330,10 @@ func update_air(observer:=location) -> void:
  var env:=art.sky_environment
  var sky_material := env.sky.sky_material as ShaderMaterial
  sky_material.set_shader_parameter("local_air",air)
- var stars := art.field_stars.multimesh.mesh.material as StandardMaterial3D
- stars.albedo_color=Color(1,1,1,(1.0-air)*(1.0-cover))
- art.field_stars.visible=stars.albedo_color.a>0.001
+ var stars := art.field_stars.multimesh.mesh.material as ShaderMaterial
+ var visibility:float=(1.0-air)*(1.0-cover)
+ stars.set_shader_parameter("visibility",visibility)
+ art.field_stars.visible=visibility>0.001
  env.ambient_light_energy=lerpf(0.40,0.88,maxf(air,cover*0.63))
  env.fog_enabled=cover>0.001
  env.fog_mode=Environment.FOG_MODE_DEPTH

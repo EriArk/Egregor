@@ -1,6 +1,7 @@
 shader_type sky;
 render_mode use_debanding;
 uniform sampler2D coast : source_color, filter_linear, repeat_disable;
+uniform sampler2D eddies : repeat_enable, filter_linear;
 uniform float local_air = 0.0;
 uniform vec3 source_bearing=vec3(0.7,0.0,-0.7);
 uniform vec4 cluster_tint : source_color=vec4(0.45,0.86,0.81,1.0);
@@ -12,37 +13,51 @@ uniform float transit_intensity=1.0;
 uniform vec3 shift_axis=vec3(0,0,-1);
 uniform vec2 drive_phase=vec2(0.0);
 uniform float field_time=0.0;
-float hash(vec3 p) { p=fract(p*vec3(123.34,456.21,78.91)); p+=dot(p,p+45.32); return fract(p.x*p.y*p.z); }
-float cloud_noise(vec2 p) {
- vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
- return mix(mix(hash(vec3(i,5.0)),hash(vec3(i+vec2(1,0),5.0)),f.x),
-            mix(hash(vec3(i+vec2(0,1),5.0)),hash(vec3(i+vec2(1),5.0)),f.x),f.y);
-}
 vec3 space_color(vec3 d) {
  vec3 source=normalize(source_bearing);
  vec3 tangent=normalize(vec3(-source.z,0.0,source.x));
  vec3 up=cross(source,tangent);
  float x=dot(d,tangent), y=dot(d,up), z=dot(d,source);
  // Catalogue centres lie on the atlas disk and always have a nonzero XZ radius.
- vec2 ellipse=vec2(x+.35*y,4.1*(y-.22*x));
- float belt=abs(length(ellipse)-.083);
- float core=length(d-source);
- vec3 beacon=smoothstep(.88,.99,z)*(vec3(1.25,.58,.13)*exp(-belt*195.0)
-          +vec3(.55,.19,.032)*exp(-belt*51.0)+vec3(1.6,.87,.43)*exp(-core*75.0));
- // Fine lobes converge toward the ring and dissipate away from the Source.
- float arch=abs(x)-(.009+.32*abs(y)+.023*sin(8.0*y));
- float tip=smoothstep(.012,.07,abs(y))*exp(-abs(y)*6.8)*smoothstep(.74,.98,z);
- beacon+=tip*mix(vec3(.21,.16,.52),vec3(.88,.34,.09),exp(-abs(y)*4.0))*(
-   .45*exp(-abs(arch)*185.0)+.20*exp(-abs(arch-.022*sin(13.0*y))*290.0)+.05*exp(-abs(arch)*27.0));
+ vec3 beacon=vec3(0.);
+ if(z>.74){
+  // An inclined accretion ribbon. Leave the centre dark and shade the far rim.
+  vec2 ellipse=vec2(x+.35*y,4.1*(y-.22*x));
+  float belt=abs(length(ellipse)-.099);
+  float core=length(d-source);
+  float rim=exp(-abs(core-.035)*340.);
+  float emission=.6+.65*texture(eddies,ellipse*7.+vec2(field_time*.008,0.)).r;
+  beacon=smoothstep(.88,.99,z)*(
+     vec3(1.8,.78,.25)*exp(-belt*154.)*emission +
+     vec3(.69,.23,.066)*exp(-belt*33.) +
+     vec3(1.28,.91,.52)*rim + vec3(.25,.073,.16)*exp(-core*11.));
+  beacon*=mix(smoothstep(.028,.035,core),1.,smoothstep(-.002,.004,y-.22*x));
+  float altitude=abs(y);
+  float jet=altitude+.13*altitude*altitude;
+  float arch=abs(x)-(.009+.32*jet+.023*sin(8.*y));
+  float tip=smoothstep(.012,.07,altitude)*exp(-altitude*6.8)*smoothstep(.74,.98,z);
+  beacon+=tip*mix(vec3(.24,.18,.69),vec3(1.,.4,.13),exp(-altitude*4.))*(
+    .95*exp(-abs(arch)*159.)+.42*exp(-abs(arch-.022*sin(13.*y))*270.)+.18*exp(-abs(arch)*27.));
+ }
  // Finite sector shell around its canonical origin, beyond the playable radius.
  float projected=dot(sector_eye,d);
  vec3 shell=sector_eye+d*(sqrt(max(0.0,1.0-dot(sector_eye,sector_eye)+projected*projected))-projected);
  float wave=shell.y+.24*dot(shell,tangent)+.14*sin(3.5*shell.x+2.1*shell.z+field_seed);
- float density=smoothstep(-.3,.85,sin(3.0*shell.z+field_seed));
- float wisps=exp(-abs(wave-.13)*52.0)+.42*exp(-abs(wave-.147-.008*sin(shell.x*18.0))*115.0);
- vec3 space=vec3(.0012,.0021,.0041)+field_intensity*(
-         field_current(d,source,cluster_tint.rgb,field_seed,field_time)+beacon+
-         cluster_tint.rgb*density*wisps*.095);
+ // Project Cartesian directions rather than longitude, including at the poles.
+ // A finite veil translates with the pilot. The distant filaments stay fixed.
+ float drift=field_time*.001;
+ vec2 uv=vec2(dot(shell,tangent),shell.y);
+ vec2 bend=vec2(dot(shell,source),shell.y+.21*shell.x);
+ float knot=texture(eddies,uv*.49+vec2(field_seed,drift)).r;
+ float lint=texture(eddies,bend*.61+vec2(drift,.12*knot)).r;
+ float cloud=knot*.48+lint*.52;
+ float band=abs(wave-.13+(cloud-.48)*.32);
+ float fog=exp(-band*10.)*smoothstep(.38,.69,cloud);
+ vec3 dye=mix(vec3(.19,.052,.34),cluster_tint.rgb,smoothstep(.32,.76,lint));
+ vec3 dust=fog*dye*(.033+.058*smoothstep(.58,.78,cloud));
+ dust+=vec3(.011,.009,.041)*(cloud*cloud*cloud);
+ vec3 space=vec3(.0011,.0018,.0048)+field_intensity*(
+         field_current(d,source,cluster_tint.rgb,field_seed,field_time)+beacon+dust);
  // Sparse batched stars in the actual flight scene supply the stellar layer.
  float jump_glow=sin(PI*drive_phase.y);
  if(drive_phase.x>0.0){
@@ -53,8 +68,15 @@ vec3 space_color(vec3 d) {
   vec2 radial=vec2(dot(d,right),dot(d,cross(right,shift_axis)));
   float radius=length(radial);
   float phase=atan(radial.y,radial.x+.000001);
-  float spokes=pow(.5+.5*cos(36.0*phase+2.0*sin(5.0*phase)),6.0)*smoothstep(.015,.18,radius);
-  space+=transit_intensity*jump_glow*(.15+.85*spokes)*(.67+.33*cos(25.0*radius+drive_phase.y*14.0))*vec3(.45,.23,.66);
+  float u=radius-drive_phase.y*2.1;
+  float turn=phase+.29*radius+.11*sin(3.*phase+u);
+  float spokes=pow(.5+.5*cos(41.*turn+2.*sin(5.*phase)),12.)*smoothstep(.025,.27,radius);
+  float trail=texture(eddies,vec2(sin(phase)*1.3,u*.28)).r;
+  float wake=smoothstep(.27,.81,trail)*smoothstep(.03,.4,radius);
+  float ring=exp(-abs(radius-.12-.82*drive_phase.y)*25.);
+  vec3 plasma=mix(vec3(.38,.12,.82),vec3(.05,.66,.87),trail);
+  space+=transit_intensity*jump_glow*(plasma*(.052+spokes*.76+.3*ring)*(.25+wake*.76)
+         +vec3(.21,.39,.67)*wake*.11+vec3(.18,.39,.71)*exp(-radius*17.));
  }
  return space;
 }
@@ -69,12 +91,13 @@ vec3 daylight(vec3 d) {
   // Below the islands, broken sunlit banks give the falling water a distant cloud deck.
   if (d.y < -0.025) {
    vec2 p=d.xz/max(-d.y,0.035)*1.75+vec2(3.2,-1.4);
-   float field=0.58*cloud_noise(p)+0.28*cloud_noise(p*2.7)+0.14*cloud_noise(p*6.4);
+   float field=texture(eddies,p*.16).r;
    float bank=smoothstep(0.40,0.64,field)*smoothstep(0.025,0.19,-d.y);
    vec3 cloud_light=mix(vec3(0.21,0.37,0.47),vec3(0.65,0.67,0.60),smoothstep(0.41,0.72,field));
    day=mix(day,cloud_light,bank*0.74);
   }
-  return day;
+  float sun=max(0.,dot(d,normalize(vec3(-.47,.77,-.42))));
+  return day+vec3(.28,.18,.07)*pow(sun,22.)+vec3(1.6,1.23,.8)*smoothstep(.99925,.99967,sun);
 }
 void sky() {
  vec3 d=normalize(EYEDIR);

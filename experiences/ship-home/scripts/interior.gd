@@ -722,16 +722,26 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  sky.radiance_size=Sky.RADIANCE_SIZE_64
  var sky_mat=ShaderMaterial.new();sky_mat.shader=load("res://shaders/space.gdshader");sky.sky_material=sky_mat
  sky_mat.set_shader_parameter("coast",preload("res://assets/islands/archipelago.jpg"))
- var stars=MultiMeshInstance3D.new();var star_mesh=SphereMesh.new();star_mesh.radius=0.18;star_mesh.height=0.36;star_mesh.radial_segments=6;star_mesh.rings=3
- var star_mat=StandardMaterial3D.new();star_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;star_mat.vertex_color_use_as_albedo=true
- star_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
- star_mesh.material=star_mat;var field=MultiMesh.new();field.transform_format=MultiMesh.TRANSFORM_3D;field.use_colors=true;field.mesh=star_mesh;field.instance_count=850
- var rng=RandomNumberGenerator.new();rng.seed=14112026
+ sky_mat.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
+ var stars:=MultiMeshInstance3D.new()
+ stars.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ var star_mesh:=QuadMesh.new()
+ var star_mat:=ShaderMaterial.new();star_mat.render_priority=-8
+ star_mat.shader=preload("res://shaders/starlight.gdshader")
+ star_mesh.material=star_mat
+ var field:=MultiMesh.new()
+ field.transform_format=MultiMesh.TRANSFORM_3D
+ field.use_colors=true;field.use_custom_data=true
+ field.mesh=star_mesh;field.instance_count=2300
+ var rng:=RandomNumberGenerator.new();rng.seed=14112026
  for i in field.instance_count:
-  var y=rng.randf_range(-0.75,0.85);var angle=rng.randf_range(0,TAU);var radial=sqrt(1-y*y)
-  var point=Vector3(cos(angle)*radial,y,sin(angle)*radial)*1900
-  field.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*(7.3*rng.randf_range(0.6,2.4))),point))
-  field.set_instance_color(i,Color("d4dfff") if i%3 else Color("ffe6c5"))
+  var y:=rng.randf_range(-1,1);var angle:=rng.randf_range(0,TAU);var radial:=sqrt(1-y*y)
+  var point:=Vector3(cos(angle)*radial,y,sin(angle)*radial)*1900
+  var intensity:=rng.randf()
+  var diameter:=lerpf(16.,58.,pow(intensity,5.))
+  field.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*diameter),point))
+  field.set_instance_color(i,Color("b2d8ff") if i%3 else Color("ffe6c5"))
+  field.set_instance_custom_data(i,Color(intensity,0,0))
  stars.multimesh=field;space.add_child(stars);field_stars=stars;sky_environment=env.environment
  env.environment.sky=sky;env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  env.environment.ambient_light_color=Color("eee5d6");env.environment.ambient_light_energy=0.40
