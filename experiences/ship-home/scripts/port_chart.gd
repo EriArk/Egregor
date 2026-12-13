@@ -2,13 +2,16 @@
 extends Control
 const Bloom=preload("res://scripts/crown_bloom.gd")
 const Style=preload("res://scripts/terminal_style.gd")
+var trail
+var trail_stop:=-1
+var trail_here:Vector3
 var district
 var foot:=Vector2.ZERO
 var selected:=""
 var ship_parked:=true
 
 func focus_stop(port,position_on_deck:Vector2,stop:String,parked:=true) -> void:
- crown.clear();district=port;foot=position_on_deck;selected=stop;ship_parked=parked;queue_redraw()
+ trail=null;crown.clear();district=port;foot=position_on_deck;selected=stop;ship_parked=parked;queue_redraw()
 
 # The axial dock is at the left. Starboard points up on this deck plan.
 func chart(p:Vector2) -> Vector2:return Vector2(97,86)+Vector2(p.y,-p.x)*9.0
@@ -19,6 +22,7 @@ func deck(rect:Rect2) -> void:
  draw_rect(shape,Style.SELECTED);draw_rect(shape,Style.MUTED,false,1.4)
 
 func _draw() -> void:
+ if trail:draw_trail();return
  if not crown.is_empty():draw_crown();return
  if not district:return
  var dock:=chart(Vector2.ZERO)
@@ -49,6 +53,7 @@ var crown:={}
 var coast_line:=PackedVector2Array()
 
 func focus_crown(ship,pick:int) -> void:
+ trail=null
  var g=ship.region_session.garden
  foot=g.xz(ship.echoes.to_local(ship.walker.global_position))
  var points:={-1:g.PAD}
@@ -106,3 +111,55 @@ func draw_crown() -> void:
     draw_circle(point,r*.34,Color("ffc564"))
    if id==crown.pick:draw_arc(point,r+4.,0,TAU,32,Style.INK,2.,true)
   draw_circle(player,6.,Style.PAPER);draw_circle(player,4.,Color("087980"))
+
+func focus_trail(plan,at:Vector3,stop:int) -> void:
+ district=null;crown.clear()
+ trail=plan;trail_stop=stop;trail_here=at
+ queue_redraw()
+
+func chart_trail(p:Vector3) -> Vector2:
+ # South-west up the valley. The projection preserves bends on both branches.
+ var d:Vector3=p-trail.PAD
+ return Vector2(d.z-d.x,-.78*(d.z+d.x)-d.y*.39)
+
+func draw_trail() -> void:
+ var bounds:=Rect2(Vector2.ZERO,Vector2.ZERO)
+ for node in trail.nodes:bounds=bounds.expand(chart_trail(node.p))
+ var zoom:=(size-Vector2(162,76))/bounds.size
+ var project:=func(p:Vector3)->Vector2:return size*.5+(chart_trail(p)-bounds.get_center())*zoom
+ var path:PackedVector2Array
+ for span in trail.spans:
+  path=PackedVector2Array()
+  for p in span.points:path.append(project.call(p))
+  draw_polyline(path,Style.LINE,8.,true)
+  draw_polyline(path,Style.MUTED,2.,true)
+ path=PackedVector2Array()
+ for p in trail.route(trail_here,trail_stop):path.append(project.call(p))
+ if path.size()>1:draw_polyline(path,Style.GOLD,4.,true)
+ for i in trail.nodes.size():
+  var node:Dictionary=trail.nodes[i]
+  if node.kind=="entry":continue
+  var pt:Vector2=project.call(node.p)
+  var tone:Color=Style.GOLD if i==trail_stop else Style.MUTED
+  draw_circle(pt,15.,Style.SELECTED)
+  draw_arc(pt,15.,0,TAU,32,tone,2.,true)
+  if node.kind=="cave":
+   draw_arc(pt+Vector2(0,4),8.,PI,TAU,12,Style.INK,2.6,true)
+   draw_line(pt+Vector2(-9,5),pt+Vector2(9,5),Style.INK,1.8,true)
+  elif node.kind=="spring":
+   for height in [-3,3]:
+    draw_polyline(PackedVector2Array([pt+Vector2(-9,height),pt+Vector2(-4,height-2),pt+Vector2(4,height+2),pt+Vector2(9,height)]),Style.INK,2.,true)
+  elif node.kind=="pad":
+   draw_arc(pt,7.,0,TAU,24,Style.INK,2.,true)
+  else:
+   draw_line(pt+Vector2(0,8),pt-Vector2(0,4),Style.INK,2.,true)
+   draw_polyline(PackedVector2Array([pt+Vector2(-7,-4),pt+Vector2(0,2),pt+Vector2(7,-4)]),Style.INK,2.,true)
+   if node.kind!="fork":draw_circle(pt-Vector2(0,5),5.,Style.INK)
+  var below:bool=node.kind in ["pad","cave","heart","garden"]
+  var label_at:=pt+Vector2(-72,33 if below else -21)
+  draw_string_outline(ThemeDB.fallback_font,label_at,node.name,HORIZONTAL_ALIGNMENT_CENTER,144,16,4,Style.SURFACE)
+  draw_string(ThemeDB.fallback_font,label_at,node.name,HORIZONTAL_ALIGNMENT_CENTER,144,16,Style.INK)
+ var pilot:Vector2=project.call(trail_here)
+ pilot=pilot.clamp(Vector2.ONE*8.,size-Vector2.ONE*8.)
+ draw_circle(pilot,6.,Style.SURFACE,true,-1,true)
+ draw_circle(pilot,4.,Color("1ec3c0"),true,-1,true)

@@ -49,16 +49,18 @@ func alight() -> void:
  valid("Gangway")
 
 func walk_to(at:Vector3) -> void:
+ # Attached pads use a separate keyboard channel even when their axes are idle.
+ var prefix:="walk_" if Input.get_connected_joypads().is_empty() else "walk_key_"
  home.walker.yaw=0
  for i in 4:await physics_frame
  for i in 300:
   var gap:Vector3=at-home.walker.global_position
   if Vector2(gap.x,gap.z).length()<0.4:break
-  for axis in [["walk_right",gap.x],["walk_left",-gap.x],["walk_back",gap.z],["walk_forward",-gap.z]]:
+  for axis in [[prefix+"right",gap.x],[prefix+"left",-gap.x],[prefix+"back",gap.z],[prefix+"forward",-gap.z]]:
    if axis[1]>0.16:Input.action_press(axis[0],minf(1,axis[1]))
    else:Input.action_release(axis[0])
   await physics_frame
- for key in ["walk_right","walk_left","walk_back","walk_forward"]:Input.action_release(key)
+ for key in [prefix+"right",prefix+"left",prefix+"back",prefix+"forward"]:Input.action_release(key)
  check(home.walker.global_position.distance_to(at)<0.9,"Reachable ground at "+str(at)+" from "+str(home.walker.global_position))
 
 func private_landing(berth:int) -> void:

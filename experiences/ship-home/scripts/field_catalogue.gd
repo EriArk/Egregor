@@ -6,6 +6,9 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "root-geode":["Minerals","Resonant geode","Pale crystals line the inner walls of a hollow shelf. Follow the low, luminous seam to the far opening."],
+ "sky-well":["Places","Sky well","Water gathers at a root junction and feeds the reservoir below. This open trail bypasses the grotto."],
+ "heart-tree":["Flora","Heart tree","The oldest tree grows on the highest shelf. Its braided roots carry water between floating outcrops."],
  "crown-bud":["Flora","Everbloom","Five fallen moths feed a new bud. Break its shell near your crew. Nectar restores health, pollen restores mana and resin restores shields automatically when low on Crown Isle."],
  "crown-moth":["Wildlife","Crown silkmoth","Swarming nectar feeders. Step out of the bright circle before their wings close. The harbour by the landing pad is sheltered."],
  "orchard-water":["Field signs","Lagoon water","The shore sampler records a fresh reading of suspended material from the lagoon."],

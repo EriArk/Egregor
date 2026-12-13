@@ -222,7 +222,7 @@ func leave_page() -> void:
  elif page==SHARED_FREIGHT:
   if warehouse_walk_in:close()
   else:open_deck_station("warehouse" if freight_port()>=0 else "native-freight")
- elif page==JOURNAL and portable and (ship.lantern_port() or ship.echoes.on_crown()):open(PORT_MAP,0)
+ elif page==JOURNAL and portable and (ship.lantern_port() or ship.echoes.on_crown() or ship.root_trail()):open(PORT_MAP,0)
  elif page==JOURNAL and not portable:select_page(0)
  else:close()
 
@@ -323,6 +323,7 @@ func refresh() -> void:
    populate_shared_freight()
   PORT_MAP:
    if ship.echoes.on_crown():crown_entries()
+   elif ship.root_trail():root_entries(ship.root_trail())
    elif ship.lantern_port():port_entries(a)
    else:close();return
    add_entry("Field atlas","","Research notes and regional surveys.","journal")
@@ -1032,6 +1033,13 @@ func draw_selection() -> void:
   return
  if page==PORT_MAP:
   reference_slide.hide();slide_caption.hide()
+  if ship.root_trail():
+   var trail=ship.root_trail()
+   var stop:=int(row.get("stop",-1))
+   var here:Vector3=trail.frame.to_local(ship.walker.global_position)
+   port_chart.focus_trail(trail,here,stop)
+   action.text="Open field atlas" if stop<0 else ("Clear walking route" if trail.destination==stop else "Guide me there")
+   action.disabled=false;action.show();return
   if ship.echoes.on_crown():
    var pick:=int(row.get("bloom",0))
    port_chart.focus_crown(ship,pick)
@@ -1359,6 +1367,10 @@ func activate() -> void:
   return
  if page==PORT_MAP:
   if row.id=="journal":open(JOURNAL,0);return
+  if ship.root_trail():
+   var trail=ship.root_trail()
+   trail.track(row.stop,trail.frame.to_local(ship.walker.global_position))
+   close();return
   if ship.echoes.on_crown():
    var pick:=int(row.get("bloom",0))
    if pick>0 and not ship.region_session.garden.entities.has(pick):refresh();return
@@ -1517,3 +1529,21 @@ func crown_entries() -> void:
  add_entry("Landing pad","%d m"%ceili(g.xz(p).distance_to(g.PAD)),
   "Beyond the harbour, defeat five moths together to grow a bloom. Each new bud stays until broken.","crown-pad")
  items.back().bloom=-1
+
+func root_entries(trail) -> void:
+ nameplate.text=ship.flight.NAMES[ship.visit_berth()]
+ latest_label.text="Root archipelago"
+ var at:Vector3=trail.frame.to_local(ship.walker.global_position)
+ atlas_count.text="Elevation  %+d m"%roundi(at.y)
+ var notes:={"perch":"Take the outer bough towards the waterfall.","grove":"A high detour above the spring.","pad":"Return to the harbour and boarding lift.","garden":"A resting place above the delta.","fork":"Choose the hollow passage or the open ridge.",
+  "cave":"Scan the geode inside the through passage.","heart":"Scan the luminous heart below the crown.","spring":"Follow the waterfall to the upper spring."}
+ for kind in ["heart","cave","spring","fork","garden","perch","grove","pad"]:
+  if not trail.stops.has(kind):continue
+  var i:int=trail.stops[kind]
+  var stop:Dictionary=trail.nodes[i]
+  var length:=0.
+  var last:=at
+  for v:Vector3 in trail.route(at,i):
+   length+=last.distance_to(v);last=v
+  add_entry(stop.name,"%d m on foot   ·   %+d m"%[ceili(length),roundi(stop.p.y-at.y)],notes[stop.kind],"trail-"+stop.kind)
+  items.back().stop=i

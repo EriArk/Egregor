@@ -39,6 +39,8 @@ var settlement_catalog:=Settlement.catalog()
 var island_depots:Dictionary[int,Vector3]={}
 var fishing_spots:Dictionary[int,Vector3]={}
 var chart_islands:Dictionary[int,Array]={}
+const Roots=preload("res://scripts/root_formation.gd")
+var groves:Dictionary[int,Roots]={}
 const Fen=preload("res://scripts/fen_layout.gd")
 const Groves=preload("res://scripts/biome_groves.gd")
 const Biome=preload("res://scripts/island_biome.gd")
@@ -289,6 +291,13 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    leaves=outcrop.material
  if walkable:coast.bake_canopy(crown,trees,radius,layout)
  climate.bind(crown.mesh,leaves)
+ if walkable and Roots.enabled(key,form,Regions.frontier.terrain.has(contact)):
+  var chain:=Roots.new()
+  chain.build(key,coast,terrain)
+  groves[Regions.CONTACTS[contact].site]=chain
+  var register:=func(p:Vector3,extent:Vector3):solid(sector_center+p,extent)
+  var model:=preload("res://scripts/root_groves.gd").new().build(crown.get_parent(),chain,climate,register,WALK_LAYER)
+  chart_islands[contact].append(model)
  air_zones.append(Vector4(sector_center.x,sector_center.y,sector_center.z,radius))
  island_depths.append(depth)
  cloud_densities.append(-1.0)

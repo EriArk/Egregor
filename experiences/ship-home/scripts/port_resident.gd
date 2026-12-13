@@ -7,6 +7,10 @@ const BAZAAR_TO_DECK := ShipWalker.AVATAR_EYE_HEIGHT / (0.799 * 1.8)
 const STAFF_HEIGHT := 1.50 * BAZAAR_TO_DECK
 const PASSENGER_HEIGHT := STAFF_HEIGHT * (0.46 / 0.48)
 
+# A ferry roster may be replaced before the renderer has consumed the
+# previous frame. Share the small, fixed cast palette across those lifetimes.
+static var outfits:Dictionary[String,StandardMaterial3D]={}
+
 static func dress(keeper:Node3D,model:String,uniform:Color,height:float=STAFF_HEIGHT) -> void:
  var visual:=(load("res://assets/residents/"+model+".glb") as PackedScene).instantiate() as Node3D
  keeper.add_child(visual)
@@ -19,8 +23,13 @@ static func dress(keeper:Node3D,model:String,uniform:Color,height:float=STAFF_HE
   for surface in part.mesh.get_surface_count():
    var base=part.mesh.surface_get_material(surface)
    if base is StandardMaterial3D and palette.has(base.resource_name):
-    var material:StandardMaterial3D=base.duplicate();material.albedo_color=palette[base.resource_name]
-    material.roughness=0.83;part.set_surface_override_material(surface,material)
+    var color:Color=palette[base.resource_name]
+    var key:=model+"/"+str(base.resource_path)+"/"+str(base.resource_name)+"/"+color.to_html()
+    if not outfits.has(key):
+     var material:StandardMaterial3D=base.duplicate()
+     material.albedo_color=color;material.roughness=.83
+     outfits[key]=material
+    part.set_surface_override_material(surface,outfits[key])
  var factor:=height/maxf(bounds.size.y,0.01)
  visual.scale=Vector3.ONE*factor;visual.position.y=-bounds.position.y*factor
  var animator:AnimationPlayer=visual.find_child("AnimationPlayer",true,false)

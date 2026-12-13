@@ -403,6 +403,20 @@ The initial preview was host-only; later handheld acceptance is recorded separat
 
 The second shelf beside the sleeping alcove displays game trophies. Use the interaction to cycle through earned awards and then clear the shelf. The ship restores your pinned trophy after your profile connects and verifies ownership. [SDK trophy contract](../../sdk/TROPHIES.md)
 
+### Root archipelagos
+
+Land at Twin Spurs or Reedwater Delta in Lantern Reach, or Raincatch Basin in
+Stillwater Fold. Take the lift outside and open the island map with Select or M.
+Pick **Heart tree → Guide me there** for the route through Echo grotto. Pick
+**Sky well** for the outer bridges, then **Landing pad** to return. Scan the
+geode, spring and tree to record them in the field atlas.
+
+`scripts/root_formation.gd` derives a versioned graph from the harbour key
+and coastline. The walkable spans, flight obstacles, chart and on-foot guide
+share that graph. `tests/root_archipelago.gd` exercises both directions of
+every span with the character collider, plus navigation and scan persistence.
+See the [route gallery](../../docs/evidence/2026-12-13-root-archipelago/README.md).
+
 ### Island light and vegetation
 
 Select an island in the Egregore Atlas to see its biome and local time.

@@ -16,10 +16,12 @@ func configure(scene,layer:CanvasLayer) -> void:
  hide()
 
 func refresh() -> void:
- visible=home.kit.available() and (rift.on_crown() or rift.gate!=null or rift.hurt_flash>0 or rift.moves.chain>0)
+ var trail=home.root_trail()
+ var guiding:bool=trail!=null and trail.destination>=0
+ visible=home.kit.available() and (guiding or rift.on_crown() or rift.gate!=null or rift.hurt_flash>0 or rift.moves.chain>0)
  if not visible:
   idle=false;return
- var still:bool=not rift.on_crown() and not rift.started and rift.hurt_flash<=0 and rift.moves.chain==0 and rift.rest<=0 and not home.foot.visible and home.kit.slot not in [1,2]
+ var still:bool=not guiding and not rift.on_crown() and not rift.started and rift.hurt_flash<=0 and rift.moves.chain==0 and rift.rest<=0 and not home.foot.visible and home.kit.slot not in [1,2]
  if still and idle and last_view==camera.global_transform:return
  idle=still;last_view=camera.global_transform
  queue_redraw()
@@ -61,6 +63,12 @@ func _draw() -> void:
   draw_crown()
   threats(center)
   return
+ var trail=home.root_trail()
+ if trail and trail.destination>=0 and trail.next_step.is_finite():
+  var at:=point_to(trail.frame.to_global(trail.next_step+Vector3.UP*.57),FX.GOLD)
+  if at.is_finite():
+   mark(at,FX.GOLD)
+   label(at-Vector2(0,17),"%s  %d m"%[trail.nodes[trail.destination].name,ceili(trail.remaining)],FX.GOLD,16)
  if not rift.gate:return
  if not rift.started:
   if rift.rest>0 or home.kit.slot in [1,2] or home.foot.visible:return

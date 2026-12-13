@@ -25,6 +25,7 @@ var id:String
 var key:String
 var phase:float
 var period:float
+var boughs:ShaderMaterial
 var ground:ShaderMaterial
 var foliage:ShaderMaterial
 var tile_seed:int
@@ -82,4 +83,5 @@ func shade(s:Dictionary,amount:float) -> void:
  if ground:
   ground.set_shader_parameter("light_filter",tone)
   ground.set_shader_parameter("key_direction",s.ray)
+ if boughs:boughs.set_shader_parameter("light_filter",tone)
  if foliage:foliage.set_shader_parameter("light_filter",tone)
