@@ -13,11 +13,18 @@ func button(index:int,down:bool) -> void:
  event.button_index=index;event.pressed=down
  Input.parse_input_event(event);Input.flush_buffered_events()
 
+# Exercise both action maps. With a controller present, keyboard movement
+# is read from walk_key_* so an idle pad cannot release a held key.
+func walk_back(down:bool) -> void:
+ var event:=InputEventKey.new()
+ event.keycode=KEY_S;event.physical_keycode=KEY_S;event.pressed=down
+ Input.parse_input_event(event);Input.flush_buffered_events()
+
 func _initialize() -> void:run.call_deferred()
 func run() -> void:
  var ship=load("res://main.tscn").instantiate();root.add_child(ship)
  ship.avatar_client.disconnect_host()
- ship.store.directory="user://suit-test";ship._load_profile("pilot");ship._pause(false)
+ ship.store.directory="user://suit-test-"+str(Time.get_ticks_usec());ship._load_profile("pilot");ship._pause(false)
  var w=ship.walker
  var v=w.vitals
  var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
@@ -33,13 +40,13 @@ func run() -> void:
  button(JOY_BUTTON_A,true);await frames(3)
  check(w.position.y>0.08,"Ordinary jump with south face button")
  button(JOY_BUTTON_A,false);await frames(42)
- Input.action_press("walk_back");await frames(12)
+ walk_back(true);await frames(12)
  button(JOY_BUTTON_LEFT_SHOULDER,true);await frames(13)
  check(w.motor.gait=="slide" and w.motor.crouched,"Running crouch starts a slide")
  button(JOY_BUTTON_A,true);await frames(2)
  check(w.motor.gait=="bullet_jump" and is_equal_approx(v.energy,82),"Bullet jump accepted and billed once")
  if w.motion:check(w.motion.current=="mobility/bullet_jump","SDK bullet jump pose on active rig")
- button(JOY_BUTTON_A,false);button(JOY_BUTTON_LEFT_SHOULDER,false);Input.action_release("walk_back")
+ button(JOY_BUTTON_A,false);button(JOY_BUTTON_LEFT_SHOULDER,false);walk_back(false)
  button(JOY_BUTTON_RIGHT_SHOULDER,true);button(JOY_BUTTON_X,true);await frames(10)
  check(w.motor.gait=="jetpack" and v.energy<81 and ship.suit_hud.stance=="Jetpack","Held west button powers jets and HUD")
  button(JOY_BUTTON_X,false);button(JOY_BUTTON_RIGHT_SHOULDER,false);await frames(38)
