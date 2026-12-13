@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 const Fold=preload("res://scripts/fold_space.gd")
+const Ark=preload("res://scripts/ruin_ark.gd")
 const Machine=preload("res://scripts/relic_machine.gd")
 const City=preload("res://scripts/city_formation.gd")
 const Bloom=preload("res://scripts/crown_bloom.gd")
@@ -26,6 +27,7 @@ func deck(rect:Rect2) -> void:
 
 func _draw() -> void:
  if trail is Fold:draw_vault();return
+ if trail is Ark:draw_ark();return
  if trail is Machine:draw_machine();return
  if trail:draw_trail();return
  if not crown.is_empty():draw_crown();return
@@ -364,3 +366,49 @@ func draw_cell(idx:int) -> void:
   var d:Vector3=trail_here-cell.center
   var here:=mid+Vector2(-d.z,d.x)*s
   draw_circle(here,7.,Style.SURFACE);draw_circle(here,4.,Style.INK)
+
+func draw_ark() -> void:
+ var font:=ThemeDB.fallback_font
+ var mint:=Color("76efd1")
+ var step:float=(size.y-48.)/trail.decks
+ var dots:Dictionary={}
+ for i in trail.decks:
+  var lane:float=(size.x-204.)*(.5 if i%2==0 else -.5)
+  var mid:=Vector2(size.x*.5+40.,size.y-20.-step*(i+.5))
+  var level:Dictionary=trail.tier[i]
+  dots[level.entry]=mid-Vector2.RIGHT*lane
+  dots[level.exit]=mid+Vector2.RIGHT*lane
+  dots[level.pump]=mid-Vector2.DOWN*step*.31
+  dots[level.nest]=mid+Vector2.DOWN*step*.31
+  draw_string(font,Vector2(5.,mid.y+5.),"L"+str(i+1),HORIZONTAL_ALIGNMENT_LEFT,32.,15,Style.MUTED)
+ dots[0]=Vector2(28.,size.y-17.)
+ dots[1]=Vector2(71.,size.y-17.)
+ var best:=INF;var here:=Vector2.ZERO
+ for edge in trail.spans:
+  var a:Vector2=dots[edge.a];var b:Vector2=dots[edge.b]
+  draw_line(a,b,mint if edge.kind=="lift" else Style.LINE,2.4,true)
+  for j in range(1,edge.points.size()):
+   var point:Vector3=Geometry3D.get_closest_point_to_segment(trail_here,edge.points[j-1],edge.points[j])
+   var d:=trail_here.distance_squared_to(point)
+   if d>=best:continue
+   best=d
+   var fraction:float=point.distance_to(edge.points[j-1])/edge.points[j-1].distance_to(edge.points[j])
+   here=a.lerp(b,(j-1.+fraction)/(edge.points.size()-1))
+ for id:int in dots:
+  var n:Dictionary=trail.nodes[id]
+  var p:Vector2=dots[id]
+  var pen:Color=mint if trail.live(n.deck) else Style.MUTED
+  draw_circle(p,8.,Style.SURFACE)
+  if id==trail_stop:draw_circle(p,12.,Style.GOLD,false,1.7,true)
+  if n.glyph==0:
+   var diamond:=PackedVector2Array()
+   for j in 5:diamond.append(p+Vector2.UP.rotated(j*PI*.5)*8.)
+   draw_polyline(diamond,pen,2.,true)
+  elif n.glyph==1:
+   for j in 4:draw_circle(p+Vector2.UP.rotated(j*PI*.5)*4.,3.,pen)
+  elif trail.lifts.has(id):
+   var side:=1. if trail.lifts[id]>id else -1.
+   draw_polyline(PackedVector2Array([p+Vector2(-6.,side*3.),p+Vector2(0.,-side*4.),p+Vector2(6.,side*3.)]),mint,2.,true)
+  else:draw_circle(p,7.,Style.INK,false,1.5,true)
+ draw_circle(here,4.,Style.INK)
+ draw_string(font,Vector2(5.,16.),"◇  Drive       ✤  Habitat       ◯  Gate",HORIZONTAL_ALIGNMENT_LEFT,size.x,14,Style.INK)

@@ -11,6 +11,7 @@ var viewing_exterior:=false
 var lift_shutter:=ColorRect.new()
 const Fold=preload("res://scripts/fold_space.gd")
 var fold_space:Fold
+const Ark=preload("res://scripts/ruin_ark.gd")
 const Machine=preload("res://scripts/relic_machine.gd")
 const Walker=preload("res://scripts/walker.gd")
 const Store=preload("res://scripts/layout_store.gd")
@@ -322,6 +323,8 @@ func _load_profile(id:String) -> void:
  fitting.selected_pieces.clear()
  trophies.reset()
  profile=id;rows=store.load_home(id);preferences.load_for(self);undo_rows=[];has_undo=false;moving_index=-1
+ for ark in flight.arks:
+  ark.plate.hide();ark.destination=-1;ark.sync(store.relics)
  for machine in flight.machines:
   machine.plate.hide()
   machine.sync(store.relics)
@@ -1342,7 +1345,7 @@ func _station() -> String:
  if nearby_pier()>=0:return "ferry_pier"
  if visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09 and absf(walker.position.y-studio.exit_lift.position.y)<0.3:return "dock_lift"
  if machine:
-  if machine.frame.to_local(walker.global_position).distance_to(Fold.APERTURE)<2.17:return "fold_in"
+  if not machine is Ark and machine.frame.to_local(walker.global_position).distance_to(Fold.APERTURE)<2.17:return "fold_in"
   return machine.nearby(walker.global_position)
  if outside:
   if flight.mode==flight.Mode.BERTH and flight.station_rooms.has(visit_berth()):
@@ -1439,6 +1442,9 @@ func _physics_process(delta:float) -> void:
   if not outside or flight.mode!=flight.Mode.BERTH:fold_space.close(self,false)
   else:fold_space.tick(self,delta)
  for machine in flight.machines:machine.advance(delta)
+ if outside and flight.mode==flight.Mode.BERTH:
+  var ark:=island_trail() as Ark
+  if ark:ark.habitat_tick(delta,walker.global_position)
  if rover.driving:rover.step(delta)
  passengers.tick(delta,flight.mode==flight.Mode.FLYING)
  hare.tick(delta);kit.tick(delta);echoes.step(delta);echo_hud.refresh()

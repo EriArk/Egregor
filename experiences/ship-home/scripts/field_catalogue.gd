@@ -6,6 +6,12 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "vesper-ark":["Places","Vesper Conservatory","An empty orchard suspended in Cinder Drift. Its three garden levels face independent solar vanes."],
+ "vesper-ark-flora":["Flora","Sundrop","The flowers unfurl as light returns to the gallery. Nectar collects at the tips of their luminous petals."],
+ "vesper-ark-fauna":["Wildlife","Lantern moth","A pair of glowing feelers leads this pollinator from flower to flower. The moths gather at a lit perch."],
+ "brine-ark":["Places","Brine Cathedral","Four reef terraces surround the ribs of an abandoned tide engine in Stillwater Fold."],
+ "brine-ark-flora":["Flora","Bell coral","The branching cups open when the lock restores the current. Bright tips lure small sailfins."],
+ "brine-ark-fauna":["Wildlife","Sailfin","Ribbon tails trail behind broad fins. Sailfins feed around coral in the sheltered field of the cathedral."],
  "heart-meridian-engine-0":["Technology","Meridian heart","Inside the dial, a second clock measures the separation of the floating bridge segments. The fixed arc is its reference."],
  "heart-inverted-archive-0":["Technology","Archive solar heart","Two chambers nest in one mark on the dial. Their bridge plates drift into alignment in opposite directions."],
  "heart-inverted-archive-1":["Technology","Archive lunar heart","The last wheel keeps turning while the span is broken. Its rim carries a path back to the moon dial."],

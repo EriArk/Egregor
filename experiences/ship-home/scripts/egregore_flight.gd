@@ -45,6 +45,8 @@ const Hollow=preload("res://scripts/hollow_formation.gd")
 const Trail=preload("res://scripts/island_trail.gd")
 const Machine=preload("res://scripts/relic_machine.gd")
 var machines:Array[Machine]=[]
+const Ark=preload("res://scripts/ruin_ark.gd")
+var arks:Array[Ark]=[]
 var trails:Dictionary[int,Trail]={}
 const Fen=preload("res://scripts/fen_layout.gd")
 const Groves=preload("res://scripts/biome_groves.gd")
@@ -91,7 +93,17 @@ func build(interior:ShipInterior,staged:=false) -> void:
    var a:=TAU*j/20.0;var b:=TAU*(j+0.72)/20.0
    art.beam(site,surface+Vector3(cos(a)*7.7,0.23,sin(a)*7.7),surface+Vector3(cos(b)*7.7,0.23,sin(b)*7.7),0.085,Color("ffca71"),true)
   solid(site.position+Vector3(0,-6.3,0),Vector3(17,4,17))
-  if spec.kind=="relic":
+  if Regions.Relics.is_ark(spec):
+   var ark:=Ark.new()
+   ark.generate(spec)
+   if not ark.navigable():
+    push_error("Unreachable habitat: "+ark.key)
+    continue
+   arks.append(ark);trails[i]=ark
+   var ruins:=preload("res://scripts/ark_masonry.gd").new()
+   chart_islands[id]=ruins.make(ark,site,WALK_LAYER)
+   for box:AABB in ark.hulls:solid(BERTHS[i]+Vector3.UP*GROUND_Y+box.get_center(),box.size)
+  elif spec.kind=="relic":
    var machine:=Machine.new()
    machine.generate(spec)
    machines.append(machine);trails[i]=machine

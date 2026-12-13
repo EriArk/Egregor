@@ -451,6 +451,7 @@ func _draw() -> void:
   var kind:String=str(item.get("role",item.kind)).to_upper()
   if item.kind=="island":kind="ISLAND  /  "+("OPEN PAD" if item.has("site") else "FLYBY")
   if item.kind=="relic":kind="RELIC  /  %d DECKS  /  OPEN PAD"%item.decks
+  if R.Relics.is_ark(item):kind="RUINS  /  %d TIERS  /  OPEN PAD"%item.decks
   if helm.f.climates.has(focus):
    kind=helm.f.climates[focus].title(a.orbit_time)
    if item.get("site",-1)==12:kind="PvE  ·  "+kind
@@ -464,6 +465,7 @@ func _draw() -> void:
    label(Vector2(949,y+26),"N ↑",INK,16)
    label(Vector2(949,y+52),"Survey chart",SEA,17)
   if region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
+  elif R.Relics.is_ark(item):label(Vector2(870,362),helm.f.trails[item.site].title,DIM,16)
   elif item.kind=="relic":label(Vector2(870,362),"Circuit  %d / %d    ·    Open pad" % [helm.f.trails[item.site].power,helm.f.trails[item.site].circuit.size()],DIM,16)
   elif item.has("site"):
    var status:String=helm.f.traffic.port_summary(focus)
