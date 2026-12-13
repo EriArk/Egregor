@@ -12,14 +12,15 @@ void vertex() {
  float relative=length(center.xyz)/width;
  float front=mix(0.04,1.0,smoothstep(0.34,0.78,INSTANCE_CUSTOM.g));
  near_fade=mix(front,1.0,presence)*smoothstep(0.07,0.60,relative)*mix(1.0,0.45,smoothstep(1.4,4.0,relative));
- center.xy+=VERTEX.xy*vec2(width,height);
+ // Remove sub-visible quads before rasterization on distant island chains.
+ center.xy+=VERTEX.xy*vec2(width,height)*smoothstep(.0,.003,near_fade*presence);
  POSITION=PROJECTION_MATRIX*center;
 }
 void fragment(){
  vec2 p=UV*2.-1.;
  vec2 uv=p*vec2(.29,.19)+vec2(seed*3.1,seed*7.9);
  float banks=texture(eddies,uv).r;
- float wisp=texture(eddies,uv*2.7+vec2(.5,seed)).r;
+ float wisp=texture(eddies,uv*2.7+vec2(.5+.003*TIME,seed)).r;
  float shape=1.-dot(p,p)+(banks-.54)*1.18+(wisp-.5)*.36;
  float edge=smoothstep(.12,.72,shape);
  float silver=smoothstep(.12,.42,shape)*(1.-smoothstep(.42,.91,shape));

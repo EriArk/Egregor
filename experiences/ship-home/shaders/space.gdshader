@@ -20,22 +20,30 @@ vec3 space_color(vec3 d) {
  float x=dot(d,tangent), y=dot(d,up), z=dot(d,source);
  // Catalogue centres lie on the atlas disk and always have a nonzero XZ radius.
  vec3 beacon=vec3(0.);
- if(z>.74){
+ if(z>.81){
   // An inclined accretion ribbon. Leave the centre dark and shade the far rim.
-  vec2 ellipse=vec2(x+.35*y,4.1*(y-.22*x));
+  vec2 ellipse=vec2(x+.35*y,4.1*(y-.22*x))*.74;
   float belt=abs(length(ellipse)-.099);
-  float core=length(d-source);
+  float core=length(d-source)*.74;
   float rim=exp(-abs(core-.035)*340.);
-  float emission=.6+.65*texture(eddies,ellipse*7.+vec2(field_time*.008,0.)).r;
+  float ribbons=texture(eddies,ellipse*vec2(5.,12.)+vec2(field_time*.011,0.)).r;
+  float emission=.39+1.12*ribbons;
   beacon=smoothstep(.88,.99,z)*(
      vec3(1.8,.78,.25)*exp(-belt*154.)*emission +
      vec3(.69,.23,.066)*exp(-belt*33.) +
      vec3(1.28,.91,.52)*rim + vec3(.25,.073,.16)*exp(-core*11.));
-  beacon*=mix(smoothstep(.028,.035,core),1.,smoothstep(-.002,.004,y-.22*x));
+  float halo=exp(-abs(core-.052)*104.);
+  beacon+=vec3(.7,.34,.11)*halo*emission;
+  beacon+=vec3(.35,.095,.69)*exp(-abs(belt-.048-.011*ribbons)*137.)*ribbons;
+  beacon*=smoothstep(.028,.035,core);
   float altitude=abs(y);
   float jet=altitude+.13*altitude*altitude;
   float arch=abs(x)-(.009+.32*jet+.023*sin(8.*y));
-  float tip=smoothstep(.012,.07,altitude)*exp(-altitude*6.8)*smoothstep(.74,.98,z);
+  float tip=smoothstep(.032,.08,altitude)*exp(-altitude*5.3)*smoothstep(.81,.98,z);
+  // The outer current folds back to the disk. The central silhouette stays dark.
+  float loop=abs(length(vec2(abs(x)-.156,(altitude-.06)*.89))-.146-.008*ribbons);
+  vec3 plasma=mix(vec3(.09,.56,1.),vec3(.72,.10,.85),smoothstep(-.14,.15,x));
+  beacon+=plasma*tip*(.38*exp(-loop*260.)+.108*exp(-loop*66.))*(.47+ribbons);
   beacon+=tip*mix(vec3(.24,.18,.69),vec3(1.,.4,.13),exp(-altitude*4.))*(
     .95*exp(-abs(arch)*159.)+.42*exp(-abs(arch-.022*sin(13.*y))*270.)+.18*exp(-abs(arch)*27.));
  }
@@ -58,6 +66,7 @@ vec3 space_color(vec3 d) {
  dust+=vec3(.011,.009,.041)*(cloud*cloud*cloud);
  vec3 space=vec3(.0011,.0018,.0048)+field_intensity*(
          field_current(d,source,cluster_tint.rgb,field_seed,field_time)+beacon+dust);
+ if(z>.99 && field_intensity>0.)space*=smoothstep(.025,.032,length(d-source)*.74);
  // Sparse batched stars in the actual flight scene supply the stellar layer.
  float jump_glow=sin(PI*drive_phase.y);
  if(drive_phase.x>0.0){
@@ -101,7 +110,14 @@ vec3 daylight(vec3 d) {
 }
 void sky() {
  vec3 d=normalize(EYEDIR);
- if (local_air>=1.0) COLOR=daylight(d);
+ // Rough reflection probes only need sky irradiance. Skip filaments, stars,
+ // cloud detail and jump streaks in the six offscreen faces.
+ if (AT_CUBEMAP_PASS) {
+  vec3 void_light=vec3(.005,.008,.018)+.018*cluster_tint.rgb*max(0.,d.y);
+  vec3 sky_light=mix(vec3(.08,.15,.14),vec3(.39,.61,.81),smoothstep(-.3,.58,d.y));
+  COLOR=mix(void_light,sky_light,local_air);
+ }
+ else if (local_air>=1.0) COLOR=daylight(d);
  else if (local_air<=0.0) COLOR=space_color(d);
  else COLOR=mix(space_color(d),daylight(d),local_air);
 }

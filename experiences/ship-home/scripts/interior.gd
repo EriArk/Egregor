@@ -459,6 +459,7 @@ var foot_light:SpotLight3D
 var radar:Node3D
 var field_stars:MultiMeshInstance3D
 var sky_environment:Environment
+var sun:DirectionalLight3D
 
 # Keep one cockpit copy per finish so fixed geometry still batches. The salon
 # and station meshes continue to use the originals, including their emission.
@@ -746,7 +747,7 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  env.environment.sky=sky;env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  env.environment.ambient_light_color=Color("eee5d6");env.environment.ambient_light_energy=0.40
  env.environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC;space.add_child(env)
- var sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-25,-28,0);sun.light_color=Color("c1d4e8");sun.light_energy=0.22
+ sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-25,-28,0);sun.light_color=Color("c1d4e8");sun.light_energy=0.22
  sun.shadow_enabled=false;sun.directional_shadow_max_distance=38;space.add_child(sun)
  await saucer(parent,staged)
  if staged:await parent.get_tree().process_frame

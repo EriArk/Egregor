@@ -433,7 +433,10 @@ func _ui() -> void:
  layer.add_child(prompts)
  foot.ship=self;layer.add_child(foot)
  layer.add_child(station_key);station_key.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT);station_key.offset_left=14;station_key.offset_top=-50;station_key.offset_bottom=-12;station_key.focus_mode=Control.FOCUS_NONE
- Deck.button(station_key)
+ station_key.flat=true;station_key.add_theme_font_size_override("font_size",17)
+ station_key.add_theme_constant_override("outline_size",4)
+ station_key.add_theme_color_override("font_outline_color",Color("061623ee"))
+ prompts.button_hint(station_key,"quick_ship")
  station_key.pressed.connect(_open_walk_menu)
  layer.add_child(quick);quick.chosen.connect(_visit);quick.dismissed.connect(_close_quick)
  survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);hare.configure(self);kit.configure(self,layer);fabricator.ship=self
@@ -946,10 +949,10 @@ func _unhandled_input(event:InputEvent) -> void:
 func _process(delta:float) -> void:
  computer.captain_freight.observe()
  suit_hud.visible=not (paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
- if suit_hud.visible:suit_hud.sync()
+ if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
  station_key.visible=_on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
  if station_key.visible:
-  station_key.text=prompts.glyph("quick_ship")+("  Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "  Port map" if lantern_port() else ("  Field atlas" if outside else "  Stations"))
+  station_key.text="Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else ("Field atlas" if outside else "Stations")
   if _on_deck() and flight.autopilot.active():
    station_key.text+="    ·    Auto   "+flight.autopilot.title(flight.avionics)+"   /   "+flight.autopilot.phase
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)

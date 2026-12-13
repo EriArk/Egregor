@@ -31,8 +31,9 @@ func _init() -> void:
 
 func animate(delta: float) -> void:
  clock += delta
- for material in [water, falls, spray]:
-  material.set_shader_parameter("flow_time", clock)
+ water.set_shader_parameter("flow_time",clock)
+ falls.set_shader_parameter("flow_time",clock)
+ spray.set_shader_parameter("flow_time",clock)
 
 # Separate coastlines for the land and for the suspended body of water.
 func headland(a: float, seed_angle: float) -> float:
@@ -294,6 +295,47 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
  root.add_child(mist)
  return ground
 
+
+# Terrain is unlit in flight. Bake root contact and projected crowns into one
+# single-channel map in island space so the same shadows survive frame shifts.
+const SHADE_SIZE:=384
+var stamps:Dictionary={}
+
+func _shade(image:Image,at:Vector2,diameter:float,dense:bool) -> void:
+ var width:=maxi(4,roundi(diameter))
+ var key:=width if dense else -width
+ if not stamps.has(key):
+  var brush:=Image.create(width,width,false,Image.FORMAT_RGBA8)
+  for y in width:
+   for x in width:
+    var p:=(Vector2(x+.5,y+.5)/width-Vector2.ONE*.5)*2
+    var a:=1.0-smoothstep(.12 if dense else .43,1.0,p.length())
+    brush.set_pixel(x,y,Color(0,0,0,a*(.91 if dense else .7)))
+  stamps[key]=brush
+ image.blend_rect(stamps[key],Rect2i(0,0,width,width),Vector2i((at-Vector2.ONE*width*.5).round()))
+
+func bake_canopy(ground:MeshInstance3D,trees:Array[Transform3D],radius:float,layout:Dictionary) -> void:
+ if trees.is_empty() and layout.is_empty():return
+ var img:=Image.create(SHADE_SIZE,SHADE_SIZE,false,Image.FORMAT_RGBA8)
+ img.fill(Color.WHITE)
+ var scale:=SHADE_SIZE/(radius*2.65)
+ var center:=Vector2.ONE*SHADE_SIZE*.5
+ var origin:Vector3=ground.get_parent().position
+ for tree in trees:
+  var base:=tree.origin-origin
+  var at:=center+Vector2(base.x,base.z)*scale
+  var height:=tree.basis.y.length()*scale
+  _shade(img,at,.51*height,true)
+  _shade(img,at+Vector2(.21,.18)*height,.83*height,false)
+  _shade(img,at+Vector2(.45,.40)*height,1.2*height,false)
+ for plot:Dictionary in layout.get("plots",[]):
+  var at:=center+Vector2(plot.center[0],plot.center[2])*scale
+  _shade(img,at,1.45*scale*maxf(plot.width,plot.depth),true)
+ img.convert(Image.FORMAT_R8);img.generate_mipmaps()
+ var material:=land.duplicate() as ShaderMaterial
+ material.set_shader_parameter("occlusion",ImageTexture.create_from_image(img))
+ material.set_shader_parameter("shade_scale",scale/SHADE_SIZE)
+ ground.mesh.surface_set_material(0,material)
 
 # Cluster small plants in the meadow and leave the landing pad and its lifts clear.
 # Each species draws in one batch per island, including on the mobile renderer.

@@ -7,17 +7,9 @@ var probe:=PhysicsRayQueryParameters3D.new()
 func _init() -> void:
  hide()
  cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- var gradient:=Gradient.new()
- gradient.offsets=PackedFloat32Array([0,.38,1])
- gradient.colors=PackedColorArray([Color(0,0,0,.32),Color(0,0,0,.19),Color(0,0,0,0)])
- var texture:=GradientTexture2D.new()
- texture.width=64;texture.height=64;texture.gradient=gradient
- texture.fill=GradientTexture2D.FILL_RADIAL
- texture.fill_from=Vector2(.5,.5);texture.fill_to=Vector2(1,.5)
- var mat:=StandardMaterial3D.new()
- mat.albedo_texture=texture;mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
- mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
- var plane:=PlaneMesh.new();plane.size=Vector2(.86,.86);plane.material=mat
+ var mat:=ShaderMaterial.new()
+ mat.shader=preload("res://shaders/contact_shadow.gdshader")
+ var plane:=PlaneMesh.new();plane.size=Vector2(1.35,1.35);plane.material=mat
  mesh=plane
 
 func follow(body:CharacterBody3D,radius:float) -> void:
@@ -38,5 +30,5 @@ func follow(body:CharacterBody3D,radius:float) -> void:
   normal=floor_hit.normal;at=floor_hit.position
   height=clampf((body.global_position.y-at.y)/1.65,0,1)
  transparency=sqrt(height)
- global_transform=Transform3D(Basis(Quaternion(Vector3.UP,normal)),at+normal*.012)
+ global_transform=Transform3D(Basis(Quaternion(Vector3.UP,normal)),at+normal*.025)
  show()

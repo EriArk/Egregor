@@ -1,5 +1,12 @@
 # Ship Home — development preview
 
+**On foot, 13 December 2026.** The right side of the visor shows shield,
+health and armour above, mana and energy below. Each gauge uses the current
+suit capacity. A short trail marks damage. The lower gauges yield to activity
+overlays, while the centre of the screen stays clear for aiming and interactions.
+Select equipment from the bottom row or open Stations / Field Atlas from the
+left corner. The gauges redraw on changes and during the damage animation.
+
 **Station panels, 13 December 2026.** Ship Home and Bazaar share the SDK's
 `deck_ui.gd` frames, `panel_symbols.gd` vector art and `interaction_cue.gd` input
 badges. On foot, use the west face button or F at a station. The station

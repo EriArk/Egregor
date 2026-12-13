@@ -64,7 +64,11 @@ func button_hint(b:Button,action:String) -> void:
   b.add_theme_stylebox_override(state,shape)
  var update:=func():
   badge(key,action);key.visible=not touch
-  key.position=Vector2(23-key.size.x*.5,(b.size.y-key.size.y)*.5).round()
+  if action=="quick_ship":
+   var left:=6 if touch else ceili(key.size.x)+14
+   for state in ["normal","hover","pressed","disabled","hover_pressed"]:
+    b.get_theme_stylebox(state).content_margin_left=left
+  key.position=Vector2(5 if action=="quick_ship" else 23-key.size.x*.5,(b.size.y-key.size.y)*.5).round()
  device_changed.connect(update)
  b.resized.connect(update)
  update.call()

@@ -39,7 +39,7 @@ func configure(scene:Node,layer:CanvasLayer) -> void:
  mouse_filter=MOUSE_FILTER_IGNORE;bar.mouse_filter=MOUSE_FILTER_IGNORE
  add_child(bar);bar.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
  bar.grow_horizontal=GROW_DIRECTION_BOTH;bar.grow_vertical=GROW_DIRECTION_BEGIN;bar.offset_bottom=-12
- bar.add_theme_constant_override("separation",4)
+ bar.add_theme_constant_override("separation",5)
  bar.add_child(previous);previous.pressed.connect(cycle.bind(-1))
  for i in ITEMS.size():
   var button:=Button.new();button.text=NAMES[i];button.icon=ICONS[i];button.toggle_mode=true
@@ -48,8 +48,18 @@ func configure(scene:Node,layer:CanvasLayer) -> void:
  bar.add_child(following);following.pressed.connect(cycle.bind(1))
  for button:Button in bar.get_children():
   button.focus_mode=FOCUS_NONE
-  Deck.button(button,"",Deck.AQUA,9)
-  button.add_theme_font_size_override("font_size",18)
+  # Keep the full touch target, including for buttons whose icon is the only visible part.
+  for state in ["normal","pressed","hover","hover_pressed"]:
+   var chosen:bool=state!="normal"
+   var shape:=Deck.frame(Color("123640ce") if chosen else Color("0a202a85"),Deck.AQUA if chosen else Color("c8fffc80"),10,4,3,0)
+   shape.skew=Vector2(-.16,0)
+   shape.border_width_bottom=3 if chosen else 1
+   button.add_theme_stylebox_override(state,shape)
+  button.add_theme_font_size_override("font_size",17)
+  button.add_theme_constant_override("outline_size",3)
+  button.add_theme_color_override("font_outline_color",Color("061623ee"))
+  button.add_theme_color_override("font_pressed_color",Deck.AQUA)
+  button.add_theme_color_override("icon_pressed_color",Deck.AQUA)
  add_child(readout);readout.mouse_filter=MOUSE_FILTER_IGNORE
  readout.set_anchors_and_offsets_preset(PRESET_CENTER)
  readout.offset_left=-180;readout.offset_right=180;readout.offset_top=26;readout.offset_bottom=55

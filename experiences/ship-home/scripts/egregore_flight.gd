@@ -261,7 +261,8 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    var c:=absf(cos(lot.yaw));var s:=absf(sin(lot.yaw))
    solid(sector_center+Plan.point(lot.center)+Vector3.UP,Vector3(c*lot.width+s*lot.depth,3.2,s*lot.width+c*lot.depth))
  coast.plant_shore(crown,radius,seed_angle,form,func(p:Vector2):return Plan.occupied(layout,p,.65))
- plant_groves(parent,center,radius,seed_angle,walkable,form,layout)
+ var trees:=plant_groves(parent,center,radius,seed_angle,walkable,form,layout)
+ if walkable:coast.bake_canopy(crown,trees,radius,layout)
  air_zones.append(Vector4(sector_center.x,sector_center.y,sector_center.z,radius))
  island_depths.append(depth)
  cloud_densities.append(-1.0)
@@ -273,7 +274,7 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    var a:=j*TAU/16.0;var b:=a+0.22
    art.beam(parent,pad+Vector3(7*cos(a),0.07,7*sin(a)),pad+Vector3(7*cos(b),0.07,7*sin(b)),0.05,art.BRASS)
 
-func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary) -> void:
+func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary) -> Array[Transform3D]:
  var trees: Array[Transform3D] = []
  var rng:=RandomNumberGenerator.new();rng.seed=3412+roundi(seed_angle*100)
  for i in (96 if walkable else 44):
@@ -302,19 +303,24 @@ func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,wal
    cylinder.radius=height*0.047;cylinder.height=height*0.56
    shape.shape=cylinder;trunk.add_child(shape);parent.add_child(trunk)
  coast.plant_batch(parent,"tree_detailed",trees)
+ return trees
 
 func shell_radius(radius:float) -> float:
  return radius*coast.SEA_RADIUS*1.31
 
 func update_air(observer:=location) -> void:
- var nearest := INF
+ var nearest := 1.4
  for i in air_zones.size():
   var zone:=air_zones[i]
   var offset := observer-Vector3(zone.x,zone.y,zone.z)
   offset.y/=coast.CLOUD_HEIGHT
-  var distance:=offset.length()/shell_radius(zone.w)
+  # The envelope is constant outside 1.4 radii. Avoid updating every distant
+  # island while the pilot is moving inside one cluster.
+  var radius:=shell_radius(zone.w)
+  if offset.length_squared()>1.96*radius*radius and cloud_densities[i]==.17:continue
+  var distance:=offset.length()/radius
   nearest=minf(nearest,distance)
-  var visible_density:=smoothstep(0.74,0.93,distance)*lerpf(1.0,0.17,smoothstep(1.04,1.40,distance))
+  var visible_density:=.17 if distance>=1.4 else smoothstep(0.74,0.93,distance)*lerpf(1.0,0.17,smoothstep(1.04,1.40,distance))
   if not is_equal_approx(cloud_densities[i],visible_density):
    cloud_densities[i]=visible_density
    # Transparent quads still cost a full screen pass when alpha is zero.
@@ -334,7 +340,11 @@ func update_air(observer:=location) -> void:
  var visibility:float=(1.0-air)*(1.0-cover)
  stars.set_shader_parameter("visibility",visibility)
  art.field_stars.visible=visibility>0.001
- env.ambient_light_energy=lerpf(0.40,0.88,maxf(air,cover*0.63))
+ var daylight:=maxf(air,cover*.63)
+ env.ambient_light_energy=lerpf(.4,.53,daylight)
+ env.ambient_light_color=Color("eee5d6").lerp(Color("ccdef3"),daylight)
+ art.sun.light_color=Color("c1d4e8").lerp(Color("ffe0ac"),daylight)
+ art.sun.light_energy=lerpf(.22,.83,daylight)
  env.fog_enabled=cover>0.001
  env.fog_mode=Environment.FOG_MODE_DEPTH
  env.fog_depth_begin=9.0
