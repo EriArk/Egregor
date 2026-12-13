@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends "fold_paths.gd"
+extends "fold_chambers.gd"
 ## The folded volume uses its own gravity frame. A quarter turn changes
 ## which *physical* wall carries the next bridge. SDK locomotion stays Y-up.
 const APERTURE:=Vector3(1.36,0,17)
@@ -65,6 +65,7 @@ func generate(identity:String,inverted:bool) -> bool:
   spans.clear();guide=Compass.new()
   for i in nodes.size():guide.add_point(i,nodes[i].p)
   for span in spine:link(span.a,span.b,span.points,"fold")
+  clear_chambers()
   wings.clear();rooms.clear();gates.clear();shoulders.clear()
   crossings.clear();pending.clear();veils.clear()
   if not all_routes_safe():return false
@@ -74,6 +75,9 @@ func generate(identity:String,inverted:bool) -> bool:
 
 func refresh() -> void:
  title="Gravity   ·   "+AXES[face]+"   /   "+str(roundi(gravity_scale()*100.))+"%"
+ if active>=0:
+  var cell:=chambers[active]
+  title=nodes[cell.entry].name+"   ·   "+str(cell.level)+" / "+str(wings[cell.wing].cells.size())
  for i in legs.size():
   var node:=nodes[i+1]
   var label:String=TYPES[legs[i].kit]+"   ·   "+AXES[legs[i].face]
@@ -86,7 +90,10 @@ func open(h,machine) -> void:
  if not generate(machine.key,machine.archive):
   h.fold_space=null;h.notify("Chamber unstable  ·  Bridge remains open");return
  for n in wings.size():
-  if h.kit.known(record_id(n)):reveal(n)
+  if h.kit.known(heart_id(n)):
+   reveal(n)
+   for idx:int in wings[n].cells:chart_cell(idx)
+  elif h.kit.known(record_id(n)):reveal(n)
  saved_gravity=h.walker.motor.gravity
  machine.destination=-1
  origin=machine.frame
@@ -109,7 +116,11 @@ func place(h,id:int) -> void:
  h.walker.stop_maneuvers()
  h.walker.velocity=Vector3.ZERO
  h.walker.global_position=frame.to_global(nodes[id].p+Vector3.UP*.07)
- if shoulders.has(id):h.walker.yaw=signf(nodes[id].p.x)*QUARTER
+ if hatches.has(id):h.walker.yaw=PI
+ elif inner.has(id):
+  var cell:=chambers[inner[id]]
+  h.walker.yaw=PI if id in [cell.far,cell.goal] else 0.
+ elif shoulders.has(id):h.walker.yaw=signf(nodes[id].p.x)*QUARTER
  elif veils.has(id):h.walker.yaw=0.
  elif rooms.has(id):
   var run:Array=wings[rooms[id]].run
@@ -136,6 +147,8 @@ func close(h,return_to_entry:bool) -> void:
 func at(pos:Vector3) -> int:
  if turning:return -1
  var local:=frame.to_local(pos)
+ for i:int in drives:
+  if local.distance_squared_to(nodes[i].p)<nodes[i].r*nodes[i].r:return i
  for i:int in gates:
   if local.distance_squared_to(nodes[i].p)<nodes[i].r*nodes[i].r:return i
  for i in legs.size()+1:
@@ -147,6 +160,7 @@ func other(id:int) -> int:
 
 func caption(id:int) -> String:
  if id==0 or id==legs.size():return "Return to entrance bridge"
+ if inner.has(id) or hatches.has(id):return chamber_caption(id)
  if shoulders.has(id):
   var wing:=wings[rooms[gates[id]]]
   return "Take "+SIGN[rooms[gates[id]]]+" stairs  ·  Axis "+str(wing.b if shoulders[id]==wing.a else wing.a)
@@ -161,14 +175,19 @@ func use(h,id:int) -> void:
  h.kit.stow()
  if id==0 or id==legs.size():
   close(h,true);return
+ if drives.has(id):
+  drive(h,id);return
  if gates.has(id):
   var to:int=gates[id]
+  if inner.has(id) or inner.has(to):enter_cell(h,to)
   if veils.has(to):reveal(rooms[to])
   face=arrival(to)
   rolling.basis=Basis(Vector3.BACK,-QUARTER*face).orthonormalized()
   h.walker.motor.gravity=saved_gravity*gravity_scale()
   h.walker.require_neutral=true
-  place(h,to);refresh();h.notify(nodes[to].name+"  ·  "+caption(to))
+  place(h,to);refresh()
+  if active>=0:h.notify(title+"  ·  Follow the lit rim" if not chambers[active].joined else title+"  ·  Bridge ready")
+  else:h.notify(nodes[to].name+"  ·  "+caption(to))
   return
  var target:=other(id)
  change=posmod(target-face+2,4)-2
@@ -194,9 +213,14 @@ func tick(h,dt:float) -> void:
   return
  var p:=frame.to_local(h.walker.global_position)
  var lost:bool=p.y< -2. or absf(p.x)>16. or p.y>24. or p.z>6. or p.z<nodes[legs.size()].p.z-6.
- if rooms.has(bearing):
+ if active>=0:
+  tick_cell(h,dt)
+  var cell:=chambers[active]
+  var local:Vector3=p-cell.center
+  lost=local.y< -2. or local.y>30. or absf(local.x)>cell.radius+6. or absf(local.z)>cell.radius+11.
+ elif rooms.has(bearing):
   var wing:=wings[rooms[bearing]]
-  var center:Vector3=nodes[bearing].p if veils.has(bearing) else wing.base
+  var center:Vector3=nodes[bearing].p if veils.has(bearing) or hatches.has(bearing) else wing.base
   lost=p.y< -2. or p.y>39. or absf(p.x-center.x)>21. or absf(p.z-center.z)>21.
   if not lost and not veils.has(bearing) and h.walker.is_on_floor():
    for id:int in wing.run:

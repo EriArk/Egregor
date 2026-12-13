@@ -94,6 +94,7 @@ func stairs(wing:Dictionary) -> void:
 func observatory(wing:Dictionary,n:int) -> void:
  var p:Vector3=field.nodes[wing.hall].p
  var base:=p-Z*4.
+ for i in 2:arc(base+U*.115,X,Z,1.34+i*.22,0.,TAU,.075,glow,1.)
  block(base-U*.53,Vector3(14.,1.06,14.),tile,true)
  # The arrival marker lies flat so the chase camera can look through it.
  for j in 3:

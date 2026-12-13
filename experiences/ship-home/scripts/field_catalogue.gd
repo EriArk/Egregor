@@ -6,6 +6,9 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "heart-meridian-engine-0":["Technology","Meridian heart","Inside the dial, a second clock measures the separation of the floating bridge segments. The fixed arc is its reference."],
+ "heart-inverted-archive-0":["Technology","Archive solar heart","Two chambers nest in one mark on the dial. Their bridge plates drift into alignment in opposite directions."],
+ "heart-inverted-archive-1":["Technology","Archive lunar heart","The last wheel keeps turning while the span is broken. Its rim carries a path back to the moon dial."],
  "dial-meridian-engine-0":["Technology","Meridian sun dial","The two stairs land on different faces of the engine. The gold hand always points back to the first axis."],
  "dial-inverted-archive-0":["Technology","Archive sun dial","Every step in this dial has a matching step on the other side of the fold."],
  "dial-inverted-archive-1":["Technology","Archive moon dial","The upper and lower terraces appear in the same reflection. Here, height runs in circles."],

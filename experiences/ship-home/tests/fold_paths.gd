@@ -57,6 +57,9 @@ func path_span(v:Fold,a:int,b:int) -> void:
  check(idx>=0,"Connected "+str(a)+" to "+str(b))
  if idx>=0:await walk(v,idx,v.spans[idx].b==a)
 
+func hall_loop(_v:Fold,wing:Dictionary) -> Array[int]:
+ return [wing.hall]
+
 # A complete lap with NO positional reset between any two spans, no falls,
 # no emergency action, no scanner unlock and no alternative exit.
 func lap(v:Fold,wing:Dictionary) -> void:
@@ -65,7 +68,7 @@ func lap(v:Fold,wing:Dictionary) -> void:
  route.append(wing.ends[0])
  for id:int in wing.run:
   route.append(id)
-  if id==wing.seal:route.append(wing.hall);route.append(id)
+  if id==wing.seal:route.append_array(hall_loop(v,wing));route.append(id)
  route.append(wing.ends[1])
  for i in range(wing.b,-1,-1):route.append(i)
  for i in route.size()-1:

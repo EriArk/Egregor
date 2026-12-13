@@ -125,6 +125,7 @@ func safe_layout(flags:int) -> bool:
    var state:=Vector2i(i,axis)
    incoming[state]=[];forward[state]=[]
  for span in spans:
+  if locked(span.a,flags) or locked(span.b,flags):continue
   if span.kind=="stairs":
    var d:Vector3=span.points[-2]-span.points[1]
    if absf(d.y)>.45*Vector2(d.x,d.z).length():return false

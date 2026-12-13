@@ -249,6 +249,9 @@ func draw_machine() -> void:
  draw_circle(pilot,6.,Style.PAPER);draw_circle(pilot,3.7,Color("087980"))
 
 func draw_vault() -> void:
+ if trail.active>=0 or trail.inner.has(trail_stop):
+  draw_cell(trail.active if trail.active>=0 else trail.inner[trail_stop])
+  return
  var font:=ThemeDB.fallback_font
  var width:float=(size.x-64.)/trail.legs.size()
  var center:=Vector2(32.,size.y*.49)
@@ -318,3 +321,46 @@ func draw_stair(n:int,center:Vector2,width:float) -> void:
   else:pin=mid-Vector2(0.,signum*20.)
  if here:
   draw_circle(pin,4.,Style.INK)
+
+func draw_cell(idx:int) -> void:
+ var cell:Dictionary=trail.chambers[idx]
+ var font:=ThemeDB.fallback_font
+ var s:=minf((size.x-160.)/(2.*cell.radius+12.),(size.y-90.)/cell.radius)
+ var mid:=Vector2(size.x*.5,size.y*.5-cell.side*cell.radius*s*.44)
+ var rim:=PackedVector2Array()
+ var mint:=Fold.EXIT_TINT
+ var span:float=cell.radius*s
+ for p:Vector3 in cell.rim:
+  var d:Vector3=p-cell.center
+  rim.append(mid+Vector2(-d.z,d.x)*s)
+ draw_polyline(rim,Style.LINE,8.,true)
+ draw_polyline(rim,mint,2.,true)
+ var a:=rim[0];var b:=rim[-1]
+ var ends:=[a-Vector2.RIGHT*s*6.,b+Vector2.RIGHT*s*6.]
+ var state:="Bridge ready" if cell.joined else "Gap"
+ if trail.active==idx and trail.travel>0.:state="Moving"
+ var color:Color=Style.GOLD if cell.joined else Style.MUTED
+ for j in 12:
+  var y:=0. if cell.joined else (-4. if j%2 else 4.)
+  var u:=a.lerp(b,(j+.52)/12.)+Vector2.DOWN*y
+  draw_rect(Rect2(u-Vector2(span/14.,3.),Vector2(span/7.,6.)),color)
+ draw_string(font,mid+Vector2(-span,cell.side*span*.4+5.),state,HORIZONTAL_ALIGNMENT_CENTER,span*2.,16,color)
+ for j in 2:
+  var end:Vector2=ends[j]
+  var button:Vector2=b if j else a
+  draw_line(end,button,Style.INK,2.,true)
+  draw_circle(button,10.,Style.SURFACE)
+  draw_arc(button,9.,0.,TAU,24,Style.GOLD,2.,true)
+  for i in 4:
+   var spoke:=Vector2.RIGHT.rotated(i*PI*.5)
+   draw_line(button+spoke*3.,button+spoke*12.,Style.GOLD,2.,true)
+  var mark:Color=mint if not j else Style.GOLD
+  draw_circle(end,7.,mark)
+  if (j==0 and trail_stop==cell.entry) or (j==1 and trail_stop==cell.goal):
+   draw_arc(end,11.,0.,TAU,20,mark,1.6,true)
+  var caption:="Back" if not j else ("Heart" if cell.last else "Deeper")
+  draw_string(font,end+Vector2(-40.,-cell.side*22.+5.),caption,HORIZONTAL_ALIGNMENT_CENTER,80.,16,mark)
+ if trail.active==idx:
+  var d:Vector3=trail_here-cell.center
+  var here:=mid+Vector2(-d.z,d.x)*s
+  draw_circle(here,7.,Style.SURFACE);draw_circle(here,4.,Style.INK)
