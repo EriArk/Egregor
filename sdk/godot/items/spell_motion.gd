@@ -3,9 +3,10 @@ extends RefCounted
 ## Cast in one local space at 20 Hz. The caller owns resource checks, line of
 ## sight and consequences. Neither aim nor the list of victims is re-acquired.
 enum Form { FLOW, LINK, RING }
-enum Element { FROST, ARC }
+const Fields = preload("spell_elements.gd")
+const Element = Fields.Kind
 const FORMS := ["Flow", "Link", "Ring"]
-const ELEMENTS := ["Frost", "Arc"]
+const ELEMENTS := Fields.BASE
 const STEP := .05
 const MAX_HOLD := 1.15
 const ARM := 10 # Half a second to break a link after contact.
@@ -25,6 +26,7 @@ var age := 0
 var arrival: int
 var hits: Array[int] = []
 var done := false
+var landed := false
 
 static func reach(shape: int, held: int) -> float:
 	return 8. + .08 * held if shape == Form.FLOW else REACH
@@ -55,12 +57,23 @@ func duration() -> int:
 	return arrival + (roundi(extent(form, charge) / STEP) if form == Form.LINK else 15)
 
 func effect() -> Dictionary:
-	if element == Element.FROST: return {"move": &"frost", "power": 9., "freeze": 1.25}
-	return {"move": &"arc", "power": 17.}
+	return Fields.EFFECTS[element]
+
+func resolve(frozen: float) -> Dictionary:
+	var result := effect()
+	if frozen > 0 and result.has("thaw"):
+		result = result.duplicate()
+		result.power += 5.
+	return result
+
+func displace(p: Vector3, floor_at: Callable, clear: Callable) -> Vector3:
+	var direction := p-point if form == Form.RING else end-start
+	return Fields.drift(p,direction,effect().get("push",0.),floor_at,clear)
 
 ## actor positions are keyed by stable integer IDs. A dodging actor is absent.
 ## Once detached, an aimed link never turns into a trap or picks a new target.
 func advance(actors: Dictionary, clear: Callable) -> Array[int]:
+	landed = false
 	var contacts: Array[int] = []
 	if done or hits.size() >= MAX_HITS: return contacts
 	age += 1
@@ -79,6 +92,8 @@ func advance(actors: Dictionary, clear: Callable) -> Array[int]:
 				return contacts
 			point = point.move_toward(goal, 3. * STEP)
 		if age - arrival < ARM: return contacts
+	# Derived from existing tick and hit history, including after host handoff.
+	landed = (form == Form.LINK and age == arrival+ARM) or (form == Form.RING and age == arrival)
 	done = age >= duration()
 	for id in actors:
 		if id in hits: continue
@@ -96,4 +111,6 @@ func advance(actors: Dictionary, clear: Callable) -> Array[int]:
 		if hits.size() == MAX_HITS:
 			done = true
 			break
+	if form == Form.FLOW and hits.size() == contacts.size() and (done or not contacts.is_empty()):
+		landed = true
 	return contacts

@@ -20,6 +20,14 @@ func _ready() -> void:
 		stone = _gem()
 	_mount("Meridian", frame, Vector3.ZERO)
 	crystal = _mount("Tide", stone, CORE)
+	# The two meshes stay shared, but each caster owns the colour of their jewel.
+	crystal.material_override = stone.surface_get_material(0).duplicate()
+
+func tint(color: Color) -> void:
+	if not crystal: return
+	var mat := crystal.material_override as StandardMaterial3D
+	mat.emission = color * .58
+	mat.albedo_color = color.lightened(.25)
 
 func _mount(label: String, mesh: Mesh, at: Vector3) -> MeshInstance3D:
 	var part := MeshInstance3D.new()

@@ -7,6 +7,7 @@ const Coast=preload("res://scripts/island_coast.gd")
 const Spell=preload("res://addons/avatar/items/spell_motion.gd")
 const CAST:=8
 var spells:={}
+var fields:=Spell.Fields.new()
 var wand_ready:={}
 const Combat=preload("res://addons/avatar/character_combat.gd")
 const Session=preload("res://addons/avatar/world_session.gd")
@@ -108,7 +109,7 @@ func request_spell(cast:Spell) -> void:
  pending.append([sequence,CAST,cast.form,cast.element,cast.charge,cast.target]+pack(cast.end-cast.start))
 
 static func valid_spell(cmd:Array) -> bool:
- return cmd.size()==9 and cmd[2]>=0 and cmd[2]<Spell.FORMS.size() and cmd[3]>=0 and cmd[3]<Spell.ELEMENTS.size() and cmd[4]>=0 and cmd[4]<=100 and cmd[5]>=0 and (cmd[5]==0 or cmd[2]==Spell.Form.LINK) and unpack(cmd.slice(6)).length()<=Spell.reach(int(cmd[2]),int(cmd[4]))+.02
+ return cmd.size()==9 and cmd[2]>=0 and cmd[2]<Spell.FORMS.size() and cmd[3]>=0 and cmd[3]<Spell.Fields.NAMES.size() and cmd[4]>=0 and cmd[4]<=100 and cmd[5]>=0 and (cmd[5]==0 or cmd[2]==Spell.Form.LINK) and unpack(cmd.slice(6)).length()<=Spell.reach(int(cmd[2]),int(cmd[4]))+.02
 
 static func valid_input(data:Variant) -> bool:
  if not data is Array or data.is_empty() or data.size()>2 or data[0] not in [0,1,2,0.0,1.0,2.0]:return false
@@ -204,7 +205,15 @@ func _open_path(a:Vector3,b:Vector3) -> bool:
   if tree.is_finite() and point.y>=tree.y and point.y<tree.y+4.:return false
  return true
 
+func _at_floor(p:Vector3) -> Vector3:
+ return floor_point(xz(p))
+
+func _gust_floor(p:Vector3) -> Vector3:
+ if safe(xz(p)) or Fen.obstruction(xz(p),.68).is_finite():return Vector3.INF
+ return _at_floor(p)
+
 func _step_spells() -> void:
+ fields.step()
  if spells.is_empty():return
  Fen.generate(coast,terrain)
  var points:={}
@@ -213,11 +222,21 @@ func _step_spells() -> void:
   var cast:Spell=spells[key]
   if not pilots.has(key):
    spells.erase(key);continue
-  var effect:=cast.effect()
-  for id in cast.advance(points,_open_path):
-   if not entities.has(id):continue
+  var contacts:=cast.advance(points,_open_path)
+  if cast.landed:cast.element=fields.settle(cast.element,cast.point,_at_floor,_open_path)
+  for id in contacts:
+   var e:Dictionary=entities[id]
+   var effect:=cast.resolve(e.frost)
    _hit(id,effect.move,effect.power,effect.get("freeze",0.))
-   if not entities.has(id):points.erase(id)
+   if not entities.has(id):points.erase(id);continue
+   if e.kind==2:continue
+   if effect.has("thaw"):e.frost=0.
+   if effect.has("freeze"):e.frost=maxf(e.frost,effect.freeze)
+   if effect.has("freeze") or effect.has("interrupt"):
+    e.warning=0.;e.delay=effect.get("interrupt",1.)
+   if effect.has("push"):
+    e.p=cast.displace(e.p,_gust_floor,_open_path)
+    points[id]=e.p
   if cast.done:spells.erase(key)
 
 func advance(dt:float,poses:Dictionary) -> void:
@@ -230,7 +249,7 @@ func advance(dt:float,poses:Dictionary) -> void:
   if not ground.is_finite() or absf(p.y-ground.y)>=22:continue
   nearby[key]=p
   if pose[7][0]==1:pilots[key]=p
- if pilots.is_empty():spells.clear();return
+ if pilots.is_empty():spells.clear();fields.beds.clear();return
  elapsed+=minf(.25,dt)
  while elapsed>=STEP:
   elapsed-=STEP;tick+=1
@@ -272,13 +291,14 @@ func simulate() -> void:
   if gap>55:entities.erase(id);continue
   var dir:=xz(e.p).direction_to(xz(focus))
   var speed:=clampf(gap-(2.5 if e.kind else 1.7),-1.,2.55)
-  var next:=xz(e.p)+(dir*speed+dir.orthogonal()*sin(tick*.073+id)*.86)*STEP
+  var stride:=STEP*fields.stride(e.p)
+  var next:=xz(e.p)+(dir*speed+dir.orthogonal()*sin(tick*.073+id)*.86)*stride
   var obstacle:=Fen.obstruction(next,.68)
   if obstacle.is_finite():
    var out:=xz(obstacle).direction_to(xz(e.p))
    var tangent:=out.orthogonal()
    if tangent.dot(dir)<0:tangent=-tangent
-   next=xz(e.p)+(out*.43+tangent*1.87)*STEP
+   next=xz(e.p)+(out*.43+tangent*1.87)*stride
   var ground:=floor_point(next)
   if not ground.is_finite() or safe(next) or absf(ground.y+1.1-e.p.y)>.57:
    if tick%40==0:entities.erase(id)
@@ -305,6 +325,9 @@ func snapshot() -> Dictionary:
   rows.append([id,e.kind,roundi(e.hp*2),roundi(e.frost*100),roundi(e.mark*100),
    roundi(e.delay*100),roundi(e.warning*100),e.blast]+pack(e.p)+pack(e.aim))
  var frame:={"n":[serial,kills,harvested,tick,roundi(maxf(0.,delay)*100)],"e":rows,"a":actions.duplicate(true),"o":opened.duplicate(true)}
+ if not fields.beds.is_empty():
+  frame.beds=[]
+  for bed in fields.beds:frame.beds.append([bed.kind,bed.left]+pack(bed.p))
  if not wand_ready.is_empty():frame.ready=wand_ready.duplicate()
  if not spells.is_empty():
   frame.w={}
@@ -339,6 +362,16 @@ func restore(state:Variant) -> bool:
  if not ready is Dictionary or ready.size()>4:return false
  for key in ready:
   if not state.a.has(key) or not integers([ready[key]],1) or ready[key]<0 or ready[key]>state.n[3]+ceili(Combat.MOVES.channel.recast/STEP):return false
+ var traces:Variant=state.get("beds",[])
+ if not traces is Array or traces.size()>Spell.Fields.CAP:return false
+ var fresh:=Spell.Fields.new()
+ for row in traces:
+  if not integers(row,5) or row[0]<0 or row[0]>=Spell.Fields.NAMES.size() or row[1]<=0 or row[1]>Spell.Fields.LIFE:return false
+  if not Session.numbers(row.slice(2),3,58000):return false
+  var p:=unpack(row.slice(2))
+  var ground:=_at_floor(p)
+  if not ground.is_finite() or absf(p.y-ground.y-.09)>.1:return false
+  fresh.beds.append({"kind":int(row[0]),"left":int(row[1]),"p":p})
  var restored:={}
  var active:Variant=state.get("w",{})
  if not active is Dictionary or active.size()>4:return false
@@ -371,7 +404,7 @@ func restore(state:Variant) -> bool:
   consumed[id]=true
   for key in event[2]:
    if not key is String or key.length()>40:return false
- spells=restored;wand_ready=ready
+ fields=fresh;spells=restored;wand_ready=ready
  entities=next;buds=flowers;serial=int(state.n[0]);kills=int(state.n[1]);harvested=int(state.n[2])
  tick=int(state.n[3]);delay=state.n[4]*.01;actions=state.a;opened=state.o
  return true

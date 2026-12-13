@@ -90,6 +90,12 @@ def test_region_clients(account, tmp_path):
     run_scene(account, tmp_path, project, 'world_region', ['IN_FLIGHT','ON_FOOT'])
 
 
+def test_crown_elements(account, tmp_path):
+    project = Path(__file__).resolve().parents[3]/'experiences/ship-home'
+    run_scene(account, tmp_path, project, 'world_elements',
+              ['READY_CROWN', 'TRACE growth', 'TRACE pollen', 'TRACE cinders'])
+
+
 def test_crown_bloom(account, tmp_path):
     project = Path(__file__).resolve().parents[3]/'experiences/ship-home'
     run_scene(account, tmp_path, project, 'world_bloom', ['READY_CROWN', 'BUD ', 'OPENED '])

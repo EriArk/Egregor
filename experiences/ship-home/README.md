@@ -493,7 +493,8 @@ current form. Switching gear cancels the charge. Only a cast costs mana.
 | While holding the wand | Gamepad | Keyboard |
 | --- | --- | --- |
 | Change form | D-pad left / right | R |
-| Switch Frost / Arc | R3 | H |
+| Cycle Frost, Arc, Fire, Wind, Growth | R3 | H |
+| While charging, choose a secondary or return to the dash | D-pad left / right or R3 | R or H |
 | Cast | Right trigger | Left click or G |
 
 * **Flow** travels straight for 8–16 m. Step sideways to avoid it.
@@ -505,10 +506,27 @@ current form. Switching gear cancels the charge. Only a cast costs mana.
 * **Ring** sends a wave out from the impact point to 2–4 m. Crossing the
   wave once is enough. Its centre stays clear after the front passes.
 
-Frost briefly freezes an echo. Arc can consume a Prism mark. Each cast costs
-8 mana and has a 3.5 second cooldown. Up to three targets receive one effect
-each. Holding never raises damage. Terrain, buildings and other pilots are
-unaffected. The room host resolves Crown contacts. The other rifts are local.
+Frost briefly freezes an echo. Arc discharges a Prism mark. Fire can thaw a
+frozen target for five extra damage. Wind pushes creatures up to 2.4 m where
+the terrain allows. Growth sprouts flowers that slow creatures walking through
+them. Vines never block a pilot, and wind cannot move a sealed loot bloom.
+
+**Mix in the wand.** Hold the trigger and pick a second element. The HUD
+shows both symbols, the result and its effect. Release to cast once. The
+next charge starts with your original element. A dash means no added element.
+
+**Mix on the ground.** Aim one pure spell at a fresh trace of another
+element. For example, cast Growth at your feet, then aim Wind at the flowers
+and hold until the HUD previews Ground · Pollen. This works across pilots on
+Crown. A trace lasts 10 seconds of simulation. The nearest visible trace
+within 1.85 m is replaced. A manual blend takes priority. Spent blends cannot
+supply another element. A broken Link leaves no trace before it arms.
+
+Each cast costs 8 mana and has a 3.5 second cooldown, including blends.
+Up to three targets receive one direct hit each. Holding changes geometry
+or duration only. The room host resolves Crown contacts and traces. Other
+rifts are local. Use the same game revision on all peers for new affinities.
+[Ten recipes and screenshots](../../docs/evidence/2026-12-13-elements/README.md).
 
 ### Echo rifts
 

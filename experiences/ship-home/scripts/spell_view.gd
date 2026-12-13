@@ -14,11 +14,14 @@ var motes:Array[MeshInstance3D]=[]
 
 func setup(fx,spell:Spell) -> void:
  seed=spell.start;affinity=spell.element
- var color:Color=fx.ICE if affinity==Spell.Element.FROST else fx.VIOLET
+ var color:Color=Spell.Fields.COLORS[affinity]
  orb=fx.part(self,"orb",Vector3.ZERO,Vector3.ONE*.18,Color("edffff"))
  halo=fx.part(self,"ring",Vector3.ZERO,Vector3.ONE,color)
  filament=fx.part(self,"orb",Vector3.ZERO,Vector3.ONE,color)
- for i in 6:motes.append(fx.part(self,"gem",Vector3.ZERO,Vector3.ONE,color))
+ var pair:=Spell.Fields.parts(affinity)
+ for i in 6:
+  var part:int=pair.y if pair.y>=0 and i%2 else pair.x
+  motes.append(fx.part(self,"gem",Vector3.ZERO,Vector3.ONE,Spell.Fields.COLORS[part]))
 
 func update(spell:Spell,dt:float) -> void:
  elapsed+=dt

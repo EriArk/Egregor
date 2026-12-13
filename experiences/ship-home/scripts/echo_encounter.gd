@@ -6,6 +6,8 @@ const SpellView=preload("spell_view.gd")
 var local_spell:Spell
 var spell_time:=0.
 var spell_views:={}
+var fields:=Spell.Fields.new()
+var traces:=preload("spell_garden_view.gd").new()
 var next_echo:=0
 const Bloom=preload("res://scripts/crown_bloom.gd")
 const Flora=preload("res://scripts/crown_flora.gd")
@@ -32,6 +34,7 @@ class Echo:
  var warning_left:=0.
  var phase:=0.
  var anchor:=Vector3.ZERO
+ var gust_end:=Vector3.INF
  var hurt:=0.
  var amount:=0
 
@@ -70,6 +73,7 @@ func cancel_plunge() -> void:
 
 func clear_wave() -> void:
  local_spell=null;spell_time=0.
+ fields.beds.clear();traces.clear()
  for view in spell_views.values():view.queue_free()
  spell_views.clear()
  for foe in foes:
@@ -183,8 +187,9 @@ func step(dt:float) -> void:
  if on_crown():
   project_garden(dt)
   display_spells(ship.region_session.garden.spells,dt)
+  traces.draw(self,ship.region_session.garden.fields,clock)
   return
- if local_spell:advance_spell(dt)
+ if local_spell or not fields.beds.is_empty():advance_spell(dt)
  if not gate:return
  if not started:
   gate.visible=rest<=0
@@ -205,6 +210,11 @@ func step(dt:float) -> void:
   return
  for foe in foes:
   foe.state.step(dt);foe.hurt=maxf(0.,foe.hurt-dt)
+  if foe.gust_end.is_finite():
+   var shift_to:=foe.visual.position.move_toward(foe.gust_end,dt*12.)
+   foe.visual.position=shift_to
+   if shift_to.is_equal_approx(foe.gust_end):foe.gust_end=Vector3.INF
+   else:continue
   if foe.state.frozen>0:continue
   foe.phase+=dt
   _face(foe.visual)
@@ -220,7 +230,7 @@ func step(dt:float) -> void:
   var dir:=pos.direction_to(goal);dir.y=0
   var gap:=pos.distance_to(goal)
   var shift:=dir*clampf(gap-(2.4 if foe.elder else 1.6),-.7,1.85)+dir.cross(Vector3.UP)*sin(foe.phase*1.3)*.72
-  var candidate:=pos+shift*dt
+  var candidate:=pos+shift*dt*fields.stride(pos)
   var ground:=floor_at(candidate)
   if not ground.is_finite():
    ground=pos-Vector3.UP*1.03;candidate=pos
@@ -317,17 +327,21 @@ func area(effect:Dictionary,radius:float,tone:Color) -> void:
  for foe in foes.duplicate():
   if pilot.global_position.distance_to(foe.visual.global_position)<radius and clear_path(foe):apply(foe,effect)
 
-func cast_wand(form:int,element:int,charge:int) -> void:
- if not ship.kit.available() or pilot.vitals.health<=0:return
- if site<0:ship.notify("Use the wand on an island");return
- if on_crown() and ship.region_session.garden.pending.size()>=3:
-  ship.notify("Waiting for the island");return
+func preview_wand(form:int,element:int,charge:int) -> int:
+ var ground:Spell.Fields=ship.region_session.garden.fields if on_crown() else fields
+ if ground.beds.is_empty() or element>=Spell.ELEMENTS.size():return element
+ var spell:=aim_wand(form,element,charge,true)
+ if not spell:return element
+ return ground.preview(element,spell.end,floor_at,spell_path)
+
+func aim_wand(form:int,element:int,charge:int,preview:=false) -> Spell:
  var start:=pilot.global_position+Vector3.UP
  var reach:=Spell.reach(form,charge)
  var camera:=pilot.camera
  var target:=focus_target(reach,.12 if ship.prompts.gamepad else .08)
  var point:=camera.global_position-camera.global_basis.z*(reach+camera.global_position.distance_to(start))
  if target:
+  if preview:return null # A moving target can still evade.
   point=target.visual.global_position
  else:
   var hit:Dictionary=ship.kit.obstruction(camera.global_position,point)
@@ -335,17 +349,25 @@ func cast_wand(form:int,element:int,charge:int) -> void:
  var wall:Dictionary=ship.kit.obstruction(start,point)
  if not wall.is_empty():
   point=wall.position+wall.normal*.15;target=null
- if start.distance_to(point)<.25:return
+ if start.distance_to(point)<.25:return null
  var offset:=point-start
- if form==Spell.Form.FLOW:offset=offset.normalized()*reach
- if action(&"channel").is_empty():return
- var spell:=Spell.new(form,element,charge,to_local(start),global_basis.inverse()*offset,target.id if target else 0)
+ if form==Spell.Form.FLOW and target:offset=offset.normalized()*reach
+ return Spell.new(form,element,charge,to_local(start),global_basis.inverse()*offset,target.id if target else 0)
+
+func cast_wand(form:int,element:int,charge:int) -> void:
+ if not ship.kit.available() or pilot.vitals.health<=0:return
+ if site<0:ship.notify("Use the wand on an island");return
+ if on_crown() and ship.region_session.garden.pending.size()>=3:
+  ship.notify("Waiting for the island");return
+ var spell:=aim_wand(form,element,charge)
+ if not spell or action(&"channel").is_empty():return
+ var start:=to_global(spell.start)
  if on_crown():ship.region_session.garden.request_spell(spell)
  else:local_spell=spell;spell_time=0.
  var wand:=pilot.equipment.equipped_model()
  if wand and wand.has_method("resonate"):
   wand.resonate()
-  fx.thread(wand.to_global(wand.CORE),start.lerp(to_global(spell.end),.12),FX.ICE if element==Spell.Element.FROST else FX.VIOLET)
+  fx.thread(wand.to_global(wand.CORE),start.lerp(to_global(spell.end),.12),Spell.Fields.COLORS[element])
  fx.cue("frost" if element==Spell.Element.FROST else "arc")
 
 func spell_path(a:Vector3,b:Vector3) -> bool:
@@ -353,25 +375,36 @@ func spell_path(a:Vector3,b:Vector3) -> bool:
 
 func advance_spell(dt:float) -> void:
  spell_time+=minf(dt,.25)
- while local_spell and spell_time>=Spell.STEP:
+ while spell_time>=Spell.STEP:
   spell_time-=Spell.STEP
+  fields.step()
+  if not local_spell:continue
   var positions:={}
   for foe in foes:
    if foe.state.evade<=0:positions[foe.id]=foe.visual.position
   var contacts:=local_spell.advance(positions,spell_path)
+  if local_spell.landed:
+   local_spell.element=fields.settle(local_spell.element,local_spell.point,floor_at,spell_path)
   for foe in foes.duplicate():
    if foe.id not in contacts:continue
-   apply(foe,local_spell.effect())
-   if foe.state.frozen>0:
-    foe.warning.hide();foe.warning_left=0;foe.delay=1.
+   var effect:=local_spell.resolve(foe.state.frozen)
+   apply(foe,effect)
+   if foe.pools.health<=0:continue
+   if effect.has("thaw"):foe.state.frozen=0.
+   if effect.has("freeze"):foe.state.frozen=maxf(foe.state.frozen,effect.freeze)
+   if effect.has("freeze") or effect.has("interrupt"):
+    foe.warning.hide();foe.warning_left=0;foe.delay=effect.get("interrupt",1.)
+   if effect.has("push"):
+    foe.gust_end=local_spell.displace(foe.visual.position,floor_at,spell_path)
   if local_spell.done:local_spell=null
  display_spells({"self":local_spell} if local_spell else {},dt)
+ traces.draw(self,fields,clock)
 
 func display_spells(active:Dictionary,dt:float) -> void:
  for key in spell_views.keys():
   var old:SpellView=spell_views[key]
-  if active.has(key) and active[key].age>=old.previous and active[key].start==old.seed:continue
-  fx.burst(old.global_position,FX.ICE if old.affinity==Spell.Element.FROST else FX.VIOLET,5)
+  if active.has(key) and active[key].age>=old.previous and active[key].start==old.seed and active[key].element==old.affinity:continue
+  fx.burst(old.global_position,Spell.Fields.COLORS[old.affinity],5)
   old.queue_free();spell_views.erase(key)
  for key in active:
   var cast:Spell=active[key]

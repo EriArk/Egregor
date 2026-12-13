@@ -59,6 +59,8 @@ func verify_clock() -> void:
  for j in other.MAX_FOES:other.spawn(pos,false)
  other.opened=[]
  for j in other.CAP:other.opened.append([j+1,[15322,111,1050],poses.keys(),800])
+ for j in Garden.Spell.Fields.CAP:
+  other.fields.beds.append({"kind":14,"left":198,"p":other.floor_point(Vector2(214+j*3,138))+Vector3.UP*.09})
  var bytes:=JSON.stringify({"poses":poses,"state":{"crown":other.snapshot()}}).to_utf8_buffer().size()
  check(bytes<7900,"Shared frame budget")
  print("CROWN saturated frame ",bytes)

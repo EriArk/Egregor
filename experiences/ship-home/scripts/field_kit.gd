@@ -44,26 +44,47 @@ var trigger_latched:=false
 var form:int=Spell.Form.FLOW
 var element:int=Spell.Element.FROST
 var wand_hint:=""
+var mix_offset:=0
+var forecast:=-1
+var aim_delay:=0.
+var reaction:=-1
+var reaction_left:=0.
 var charging:=false
 var windup:=0.
 
+func affinity() -> int:
+ return Spell.Fields.blend(element,(element+mix_offset)%Spell.ELEMENTS.size())
+
+func tint_wand() -> void:
+ var wand:Node3D=home.walker.equipment.equipped_model()
+ if wand and wand.has_method("tint"):wand.tint(Spell.Fields.COLORS[affinity()])
+
 func tune(change:int) -> void:
- if charging:return
- if change==0:element=posmod(element+1,Spell.ELEMENTS.size())
+ if charging:mix_offset=posmod(mix_offset+(-1 if change<0 else 1),Spell.ELEMENTS.size())
+ elif change==0:element=posmod(element+1,Spell.ELEMENTS.size())
  else:form=posmod(form+change,Spell.FORMS.size())
- queue_redraw()
+ forecast=-1;aim_delay=0.
+ tint_wand();queue_redraw()
+
+func show_reaction(kind:int) -> void:
+ if slot!=WAND:return
+ reaction=kind;reaction_left=1.6;queue_redraw()
 
 func cancel_cast() -> void:
- if charging:
-  var wand:Node3D=home.walker.equipment.equipped_model()
-  if wand and wand.has_method("focus"):wand.focus(0.)
- charging=false;windup=0.
+ if not charging:return
+ var wand:Node3D=home.walker.equipment.equipped_model()
+ if wand and wand.has_method("focus"):wand.focus(0.)
+ charging=false;windup=0.;forecast=-1;aim_delay=0.
+ if mix_offset:
+  mix_offset=0;tint_wand()
+ queue_redraw()
 
 func release_cast() -> void:
  var charge:=roundi(windup*100/Spell.MAX_HOLD)
+ var kind:=affinity()
  cancel_cast()
  if slot!=WAND or not available() or home.foot.wheel or home.foot.ability_held:return
- home.echoes.cast_wand(form,element,charge)
+ home.echoes.cast_wand(form,kind,charge)
 
 
 func configure(scene:Node,layer:CanvasLayer) -> void:
@@ -134,6 +155,8 @@ func select_slot(index:int) -> void:
  walker.camera.h_offset=0.62 if index in [1,3,4,WAND] else 0.0
  if index in [1,2,WAND]:last_device=index
  slot=index;bound_visual=walker.visual;queue_redraw()
+ if index==WAND:tint_wand()
+ reaction_left=0.
  for i in slots.size():slots[i].set_pressed_no_signal(i==slot)
 
 func input_event(event:InputEvent) -> bool:
@@ -177,7 +200,7 @@ func _used(_id:String,action:StringName) -> void:
   &"channel":
    var problem:String=home.echoes.moves.blocked(&"channel")
    if not problem.is_empty():home.notify(problem);return
-   charging=true;windup=0.
+   charging=true;windup=0.;reaction_left=0.;queue_redraw()
   &"scan":held=true
   &"cast":
    if home._station()=="fish":home.fishing.open_shore()
@@ -344,10 +367,19 @@ func tick(delta:float) -> void:
   4:readout.text="Low energy" if home.walker.vitals.energy<5 else ""
   WAND:
    if charging:windup=minf(Spell.MAX_HOLD,windup+delta)
+   if reaction_left>0:
+    reaction_left=maxf(0.,reaction_left-delta)
+    if reaction_left==0.:queue_redraw()
    readout.text=""
    var hint:=""
    if charging:
-    var extent:=Spell.extent(form,roundi(windup*100/Spell.MAX_HOLD))
+    var charge:=roundi(windup*100/Spell.MAX_HOLD)
+    aim_delay-=delta
+    if aim_delay<=0.:
+     aim_delay=.1
+     var incoming:int=home.echoes.preview_wand(form,affinity(),charge)
+     if forecast!=incoming:forecast=incoming;queue_redraw()
+    var extent:=Spell.extent(form,charge)
     hint="%.1f %s"%[extent,"s" if form==Spell.Form.LINK else "m"]
     var wand:Node3D=home.walker.equipment.equipped_model()
     if wand and wand.has_method("focus"):wand.focus(windup/Spell.MAX_HOLD)
@@ -366,18 +398,51 @@ func _draw() -> void:
  var c:=size/2
  draw_arc(c,12,0,TAU,36,Color("#12282edd"),4,true)
  if slot==WAND:
-  var ink:=Color("7af4ff") if element==Spell.Element.FROST else Color("cfa2ff")
-  var at:=Vector2(c.x,size.y-74)
+  var kind:=affinity()
+  var ink:Color=Spell.Fields.COLORS[kind]
+  var at:=Vector2(c.x,size.y-76)
   var pad:bool=home.prompts.gamepad
   var keys:=["↔",home.prompts.button_name(JOY_BUTTON_RIGHT_STICK),home.prompts.trigger(false)] if pad else ["R","H","LMB"]
-  var labels:=[Spell.FORMS[form],Spell.ELEMENTS[element],wand_hint]
-  var style:=Deck.frame(Color("0a202ade"),Color(ink,.42),10,3,1)
+  var style:=Deck.frame(Color("0a202ae9"),Color(ink,.46),10,3,1)
   style.skew=Vector2(-.15,0)
-  draw_style_box(style,Rect2(at-Vector2(151,18),Vector2(302,36)))
-  for i in 3:
-   var key_at:=at+Vector2(-128+i*99,0)
-   Deck.Icons.pad_button(self,keys[i],key_at,ink,Deck.BG)
-   draw_string(ThemeDB.fallback_font,key_at+Vector2(19,6),labels[i],HORIZONTAL_ALIGNMENT_LEFT,65,16,Deck.INK)
+  draw_style_box(style,Rect2(at-Vector2(186,19),Vector2(372,38)))
+  var font:=ThemeDB.fallback_font
+  if charging:
+   # One slot for the pure spell, four for the other elements, cyclic in either direction.
+   Deck.Icons.pad_button(self,keys[0],at+Vector2(-163,0),ink,Deck.BG)
+   draw_string(font,at+Vector2(-143,6),"Mix",HORIZONTAL_ALIGNMENT_LEFT,40,16,Deck.INK)
+   for i in Spell.ELEMENTS.size():
+    var pos:=at+Vector2(-91+i*34,0)
+    if i==mix_offset:
+     draw_circle(pos,14,Color(ink,.17))
+     draw_arc(pos,14,0,TAU,32,ink,1.7,true)
+    if i==0:draw_line(pos+Vector2(-6,0),pos+Vector2(6,0),Deck.INK,2,true)
+    else:_sigil(pos,(element+i)%Spell.ELEMENTS.size())
+   Deck.Icons.pad_button(self,keys[2],at+Vector2(89,0),ink,Deck.BG)
+   draw_string(font,at+Vector2(109,6),wand_hint,HORIZONTAL_ALIGNMENT_LEFT,73,16,Deck.INK)
+  else:
+   var labels:=[Spell.FORMS[form],Spell.ELEMENTS[element],wand_hint]
+   for i in 3:
+    var key_at:=at+Vector2([-163,-57,89][i],0)
+    Deck.Icons.pad_button(self,keys[i],key_at,ink,Deck.BG)
+    if i==1:_sigil(key_at+Vector2(30,0),element)
+    draw_string(font,key_at+Vector2(46 if i==1 else 20,6),labels[i],HORIZONTAL_ALIGNMENT_LEFT,85,16,Deck.INK)
+  if charging or reaction_left>0.:
+   var detail:=at+Vector2(0,-40)
+   var surface:=charging and forecast>=0 and forecast!=kind
+   var shown:=forecast if surface else (kind if charging else reaction)
+   var colors:=Spell.Fields.parts(shown)
+   var caption:String=(("Ground" if surface else Spell.FORMS[form])+"   ·   " if charging else "")+Spell.Fields.NAMES[shown]+"   ·   "+Spell.Fields.NOTES[shown]
+   var width:=ceilf(font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x)
+   var icons:=34 if colors.y<0 else 76
+   var half:=(width+icons+16)*.5
+   draw_style_box(style,Rect2(detail-Vector2(half,16),Vector2(half*2,32)))
+   var begin:=detail+Vector2(19-half,0)
+   _sigil(begin,colors.x)
+   if colors.y>=0:
+    draw_string(font,begin+Vector2(14,6),"+",HORIZONTAL_ALIGNMENT_LEFT,17,16,Deck.INK)
+    _sigil(begin+Vector2(41,0),colors.y)
+   draw_string(font,detail+Vector2(icons-half,6),caption,HORIZONTAL_ALIGNMENT_LEFT,width+2,16,Spell.Fields.COLORS[shown])
   draw_arc(c,12,0,TAU,36,ink,1.6,true)
   match form:
    Spell.Form.FLOW:draw_polyline(PackedVector2Array([c+Vector2(-5,3),c+Vector2(0,-4),c+Vector2(5,3)]),ink,2,true)
@@ -386,3 +451,26 @@ func _draw() -> void:
    Spell.Form.RING:draw_arc(c,6,0,TAU,24,ink,1.6,true)
  else:draw_arc(c,12,0,TAU,36,Color("#d4e4d7"),1.4,true)
  if display_progress>0:draw_arc(c,16,-PI/2,-PI/2+TAU*display_progress/100,48,Color("#75edce"),3,true)
+
+func _sigil(p:Vector2,kind:int) -> void:
+ var ink:Color=Spell.Fields.COLORS[kind]
+ match kind:
+  Spell.Element.FROST:
+   for i in 6:
+    var axis:=Vector2.UP.rotated(i*TAU/6)
+    draw_line(p,p+axis*10,ink,1.7,true)
+    draw_line(p+axis*5,p+axis*7+axis.orthogonal()*2,ink,1.5,true)
+  Spell.Element.ARC:
+   draw_colored_polygon(PackedVector2Array([p+Vector2(5,-10),p+Vector2(-7,1),p+Vector2(-1,1),p+Vector2(-4,10),p+Vector2(7,-2),p+Vector2(2,-2)]),ink)
+  Spell.Element.FIRE:
+   draw_colored_polygon(PackedVector2Array([p+Vector2(-7,3),p+Vector2(-5,-4),p+Vector2(-2,-1),p+Vector2(1,-10),p+Vector2(7,1),p+Vector2(6,6),p+Vector2(0,10),p+Vector2(-5,7)]),ink)
+   draw_circle(p+Vector2(0,4),3,Deck.BG)
+  Spell.Element.WIND:
+   for i in 2:
+    var q:=p+Vector2(1+4*i,-4+i*8)
+    draw_arc(q,3,-PI,PI/2,16,ink,1.8,true)
+    draw_line(q+Vector2(0,3),q+Vector2(-10,3),ink,1.8,true)
+  Spell.Element.GROWTH:
+   draw_colored_polygon(PackedVector2Array([p+Vector2(-6,5),p+Vector2(-6,-2),p+Vector2(-2,-6),p+Vector2(8,-9),p+Vector2(6,1),p+Vector2(2,5)]),ink)
+   draw_line(p+Vector2(-8,9),p+Vector2(-3,3),ink,2,true)
+   draw_line(p+Vector2(-5,5),p+Vector2(4,-5),Deck.BG,1.6,true)
