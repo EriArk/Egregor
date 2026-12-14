@@ -1,6 +1,6 @@
 #include "PlatformHost.h"
 #include "AvatarLegacy.h"
-#include "SdkNetwork.h"
+#include "SdkNetworkPort.h"
 #include "features/accounts/BackendAccount.h"
 #include "features/trainer/AvatarAssets.h"
 #include <QFutureWatcher>
@@ -52,10 +52,10 @@ void PlatformHost::setAvatar(const QJsonObject& descriptor,bool available) {
             send(socket,{{"event","avatar.changed"},{"avatar",value.contains("error")?QJsonObject():value},{"error",value["error"]}});
         }
 }
-void PlatformHost::setNetwork(SdkNetwork* service) {
+void PlatformHost::setNetwork(SdkNetworkPort* service) {
     if(network_)disconnect(network_,nullptr,this,nullptr);
     network_=service;
-    if(service)connect(service,&SdkNetwork::event,this,[this](const QString& app,const QJsonObject& packet){
+    if(service)connect(service,&SdkNetworkPort::event,this,[this](const QString& app,const QJsonObject& packet){
         for(auto* socket:peers_.keys())if(peers_.value(socket).authenticated&&peers_.value(socket).app==app)send(socket,packet);
     });
 }

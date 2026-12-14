@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends "dock.gd"
+const Director=preload("res://scripts/region_director.gd")
+const Calls=Director.Calls
+
+func run() -> void:
+ var families:={}
+ for region in R.NAMES.size():
+  for cycle in 4:
+   var event:=Calls.broadcast(region,cycle,Director.FLEET)
+   check(not event.is_empty(),"No transmitter in region "+str(region))
+   if event.is_empty():continue
+   families[event.plan.family]=true
+   check(event==Calls.broadcast(region,cycle,Director.FLEET),"Reproducible incident")
+   for point in [event.source,event.plan.target,event.plan.port]:
+    check(R.CONTACTS[point].sector==region,"Local transmission and destination")
+ check(families.size()==4,"Every type of call")
+ h=load("res://main.tscn").instantiate();root.add_child(h)
+ h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
+ h.store.directory="user://relay-qa-"+str(Time.get_ticks_usec());h._load_profile("pilot");h._pause(false)
+ w=h.walker;r=h.echoes;f=h.flight;a=f.avionics;e=h.eva
+ await frames(4)
+ var pc=h.computer
+ var event:=Calls.broadcast(0,0,Director.FLEET)
+ var job:Dictionary=event.plan
+ position_ship(job.target,Vector3.UP*85)
+ var world=a.world
+ var book=world.orbital
+ world.advance(13,0)
+ a.enabled[2]=false
+ check(world.calls.receive(a)=="","Sensors required")
+ a.enabled[2]=true
+ f.location+=Vector3.UP*60000
+ world.advance(1,0)
+ check(world.calls.receive(a)=="","No remote interception")
+ f.location=a.position_of(job.target)+Vector3.UP*85
+ a.reply_time=0;a.update_traffic(1)
+ check(world.calls.inbox(world).size()==1,"Passive interception")
+ check(world.calls.receive(a)=="","No repeat alarm")
+ var state:Dictionary=JSON.parse_string(JSON.stringify(world.snapshot()))
+ check(Director.valid_save(state),"Interception survives JSON")
+ var wrong:=state.duplicate(true);wrong.heard["0"]=57
+ check(not Director.valid_save(wrong),"No future transmission")
+ world.restore(state)
+ pc.open(0);pc.select_page(pc.SIGNALS)
+ check(find_row(pc,"orbit-job")>=0,"Visible in Signals")
+ await frames(4);await shot("signal")
+ var before:int=world.ports[str(job.port)].credits
+ h.store.writable=false;pc.activate();h.store.writable=true
+ check(pc.page==pc.SIGNALS and pc.action.visible,"Failed remote booking keeps retry available")
+ check(book.job.is_empty() and world.calls.inbox(world).size()==1 and world.ports[str(job.port)].credits==before,"Failed save restores call and money")
+ pc.activate()
+ check(pc.page==pc.LOGBOOK and book.job.get("id")==job.id and a.target==job.target,"Remote reservation and plot")
+ await frames(3);await shot("accepted")
+ check(not world.calls.accept(world,job.id) and world.ports[str(job.port)].credits==before-job.fee,"Escrow once")
+ pc.close()
+ world.advance(Calls.WINDOW,0)
+ check(book.job.get("id")==job.id,"Accepted jobs outlast a signal")
+ check(Director.valid_save(world.snapshot()),"Balanced escrow")
+ for i in job.steps.size():check(book.prove(world,job.id,job.target,i),"Field proof")
+ check(book.land(world,job.port)!="" and book.land(world,job.port)=="","Paid once")
+ check(Director.valid_save(world.snapshot()) and world.captain_credits==job.fee,"Valid payout")
+ world.restore(state)
+ world.advance(Calls.WINDOW-world.now,0)
+ check(world.calls.inbox(world).is_empty() and not world.calls.accept(world,job.id),"Unanswered calls expire")
+ check(world.news.any(func(n):return Calls.CALLS[job.family][1] in n.text),"Reported outcome")
+ world.advance(Calls.PERIOD-world.now,0)
+ f.location=a.position_of(3)+Vector3.UP*30
+ a.select(3);a.hail()
+ check(world.calls.inbox(world).size()==1,"Passing freighter relays a call")
+ if errors.is_empty():print("PASS: regional calls, interception, expiry, log, ship relay, escrow and payment")
+ h.queue_free();await frames(5);quit(0 if errors.is_empty() else 1)

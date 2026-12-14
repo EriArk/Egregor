@@ -80,6 +80,9 @@ func run() -> void:
  ship.flight.mode=ship.flight.Mode.FLYING
  ship.flight.location=a.ORIGINS[a.sector]+Vector3(0,300,2500);ship.flight.local_air=0
  a.clear_course();a.reply_time=0
+ ship.flight.guidance.simple=true
+ check(ship.instruments.next_action().ends_with("Autopilot"),"Assisted glass offers autopilot")
+ ship.flight.guidance.simple=false
  check(ship.instruments.next_action().ends_with("Engage cruise"),"Glass offers cruise before first press")
  await capture("cruise-ready")
  a.plot();a.reply_time=0

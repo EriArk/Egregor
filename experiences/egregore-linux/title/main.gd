@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Control
+const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Flight=preload("res://assets/transit/flight.gd")
+const Editor=preload("pilot.gd")
+var status_file:=OS.get_environment("EGREGORE_TITLE")
+var view:Dictionary={}
+var flight:=Flight.new()
+var canvas:=Control.new()
+var menu:=VBoxContainer.new()
+var editor:=Editor.new()
+var nick:=LineEdit.new()
+var detail:Label
+var heading:Label
+var footer:Label
+var mode:=""
+var previous:=""
+var leaving:=false
+var clock:=0.0
+
+func _ready() -> void:
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ add_child(flight);flight.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+ flight.set_process(false)
+ var camera:Camera3D=flight.space.get_camera_3d()
+ camera.position=Vector3(8.0,7.3,20)
+ camera.look_at(Vector3(-6.8,1.8,2))
+ flight.sky_material.set_shader_parameter("source_bearing",Vector3(-.44,.015,-.88))
+ flight.local_ship.rotation_degrees=Vector3(0,34,-7)
+ var shade:=TextureRect.new()
+ var tex:=GradientTexture2D.new();tex.gradient=Gradient.new()
+ tex.gradient.colors=PackedColorArray([Color("070d1dfb"),Color("071526cf"),Color("07152600")])
+ tex.gradient.offsets=PackedFloat32Array([0,.27,.66])
+ shade.texture=tex;shade.mouse_filter=MOUSE_FILTER_IGNORE
+ add_child(shade);shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+ add_child(canvas);canvas.size=Vector2(1280,720)
+ resized.connect(_layout);_layout()
+ _label("O C T O F O X     /     F L I G H T    D I V I S I O N",82,78,14,Deck.AQUA)
+ var word:=_label("EGREGORE",76,122,76,Deck.INK)
+ var font:=FontVariation.new();font.base_font=ThemeDB.fallback_font;font.spacing_glyph=5
+ word.add_theme_font_override("font",font)
+ _label("✦",81,238,21,Deck.GOLD)
+ heading=_label("PILOT ACCESS",118,240,17,Deck.GOLD)
+ detail=_label("",82,284,18,Deck.INK);detail.size=Vector2(410,82)
+ detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ canvas.add_child(menu);menu.position=Vector2(82,373);menu.size.x=368;menu.add_theme_constant_override("separation",10)
+ footer=_label("",82,654,14,Deck.MUTED)
+ nick.max_length=24;nick.placeholder_text="Pilot name";nick.custom_minimum_size.y=48
+ nick.add_theme_stylebox_override("normal",Deck.frame(Deck.BG,Deck.LINE))
+ nick.text_submitted.connect(func(_value):_name())
+ add_child(editor);editor.hide();editor.command.connect(_send)
+ _menu("loading")
+ _read()
+
+func _layout() -> void:
+ var fit:=minf(size.x/1280,size.y/720)
+ canvas.scale=Vector2.ONE*fit;canvas.position=(size-canvas.size*fit)*.5
+ if is_instance_valid(editor):
+  editor.position=canvas.position;editor.scale=canvas.scale
+
+func _label(text:String,x:int,y:int,px:int,color:Color) -> Label:
+ var label:=Label.new();label.text=text;label.position=Vector2(x,y)
+ label.add_theme_font_size_override("font_size",px);label.add_theme_color_override("font_color",color)
+ canvas.add_child(label);return label
+
+func _action(text:String,symbol:String,handler:Callable,primary:=false) -> void:
+ var b:=Button.new();b.text=text;b.custom_minimum_size.y=53 if primary else 44
+ b.add_theme_font_size_override("font_size",19 if primary else 17)
+ b.alignment=HORIZONTAL_ALIGNMENT_LEFT;menu.add_child(b)
+ for state in ["normal","hover","pressed","focus"]:
+  var fill:=Color("123142b0") if not primary else Deck.AQUA
+  if state=="hover":fill=fill.lightened(.14)
+  b.add_theme_stylebox_override(state,Deck.frame(Color.TRANSPARENT if state=="focus" else fill,Deck.GOLD if state=="focus" else Color(Deck.AQUA,.2),58,6,13,2))
+  b.add_theme_color_override("font_"+state+"_color",Deck.BG if primary else Deck.INK)
+ b.add_theme_color_override("font_color",Deck.BG if primary else Deck.INK)
+ Deck.mark(b,symbol,Deck.BG if primary else Deck.AQUA,24,18)
+ b.pressed.connect(handler)
+
+func _send(action:String) -> void:
+ print("egregore/"+action)
+
+func _name() -> void:
+ var value:=nick.text.strip_edges()
+ if value.is_empty():detail.text="Choose a pilot name to continue.";return
+ var file:=FileAccess.open(status_file.get_base_dir()+"/name",FileAccess.WRITE)
+ if not file:detail.text="Could not save your name. Check available storage.";return
+ file.store_string(value);file.close();_send("name")
+
+func _menu(next:String) -> void:
+ if next==mode:return
+ mode=next
+ for b in menu.get_children():
+  menu.remove_child(b)
+  if b!=nick:b.queue_free()
+ menu.size=Vector2(368,0)
+ heading.text="PILOT ACCESS"
+ match mode:
+  "welcome":
+   _action("Sign in with Fluxer","user",_send.bind("login"),true)
+  "waiting":_action("Cancel sign-in","back",_send.bind("cancel"),true)
+  "name":
+   heading.text="CREATE YOUR PILOT"
+   menu.add_child(nick);_action("Continue","assigned",_name,true)
+   _action("Sign out","back",_send.bind("logout"))
+  "profile","new":
+   heading.text="WELCOME, "+str(view.name).to_upper().left(24)
+   if mode=="profile":_action("Board ship","ship",_send.bind("play"),true)
+   _action("Create character" if mode=="new" else "Appearance","user",_send.bind("edit"),mode=="new")
+   _action("Sign out","back",_send.bind("logout"))
+  "confirm":
+   _action("Keep playing","ship",_menu.bind(previous),true)
+   _action("Quit game","back",get_tree().quit)
+ if mode!="confirm":_action("Quit game","back",get_tree().quit)
+ if mode!="loading":menu.get_child(0).grab_focus()
+
+func _read() -> void:
+ if leaving:return
+ if not FileAccess.file_exists(status_file):
+  detail.text="The game service stopped. Restart Egregore to reconnect.";_menu("error");return
+ var data=JSON.parse_string(FileAccess.get_file_as_string(status_file))
+ if not data is Dictionary or data==view:return
+ view=data
+ if data.get("play",false):
+  leaving=true
+  if get_tree().change_scene_to_file("res://transit.tscn")!=OK:
+   detail.text="Flight data missing. Reinstall the game.";_menu("error")
+  return
+ var editing:bool=data.get("editing",false) and data.get("ready",false)
+ canvas.visible=not editing;editor.visible=editing
+ if editing:
+  mode="editor";editor.present(data);return
+ editor.clear()
+ var next:="loading"
+ detail.text=str(data.detail)
+ match data.state:
+  "signed_out","error","reconnecting":
+   next="welcome";nick.clear()
+   if data.state=="signed_out":detail.text="Use Fluxer to open your OctoFox profile. New pilots can create a character after sign-in."
+  "waiting","opening":
+   next="waiting";detail.text="Complete sign-in in your browser, then return here."
+  "connected":
+   if data.busy:detail.text="Synchronizing your pilot…"
+   elif data.ready:
+    if data.needsName:
+     next="name"
+     if not data.detail.begins_with("Choose a single-line") and not data.detail.begins_with("Could not") and not data.detail.begins_with("Your profile changed"):detail.text="Choose a display name for your OctoFox profile. You can use up to 24 characters."
+    elif data.needsAvatar:
+     next="new";detail.text="Choose your appearance and first outfit. You can change your look later."
+    elif data.canPlay:
+     next="profile";detail.text="Your OctoFox profile is ready."
+   if next=="loading" and mode=="name":return
+ if mode=="confirm":previous=next
+ else:_menu(next)
+
+func _process(delta:float) -> void:
+ clock+=delta
+ if clock>=.18:
+  clock=0;_read()
+  footer.text="D-pad    Navigate       A    Select       B    Back" if not Input.get_connected_joypads().is_empty() else "↑ ↓    Navigate        Enter    Select        F11    Fullscreen"
+ if not editor.visible:
+  var t:=Time.get_ticks_msec()*.001
+  flight.sky_material.set_shader_parameter("field_time",t)
+  flight.local_ship.position.y=sin(t*.7)*.23
+  flight.local_ship.rotation.y=.55+sin(t*.24)*.42
+
+func _input(event:InputEvent) -> void:
+ if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_F11:
+  get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+  get_viewport().set_input_as_handled()
+ elif event.is_action_pressed("ui_cancel") and not editor.visible:
+  if mode=="waiting":_send("cancel")
+  elif mode=="confirm":_menu(previous)
+  else:previous=mode;_menu("confirm")
+  get_viewport().set_input_as_handled()
+
+func _exit_tree() -> void:
+ if not nick.is_inside_tree() and not nick.get_parent():nick.free()

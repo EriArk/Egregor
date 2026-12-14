@@ -30,7 +30,7 @@ static func result(job:Dictionary) -> String:
   "recorder":return "Flight log delivered to station archives."
  return "%s   × %d   ·   Received by assay office"%[job.steps[0].label,job.steps.size()]
 
-static func add_work(pc,job:Dictionary,active:bool) -> void:
+static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void:
  var w=pc.ship.flight.avionics.world
  var ledger=w.orbital
  var target:Dictionary=R.CONTACTS[job.target]
@@ -52,7 +52,15 @@ static func add_work(pc,job:Dictionary,active:bool) -> void:
  var blocked:=""
  if job.seats and not finished and w.passengers()+job.seats>w.Deck.SEATS:blocked="Free %d seats first"%job.seats
  if not pc.ship.flight.avionics.enabled[2] and not finished:blocked="Power up sensors first"
- pc.add_entry(job.title,"%s   ·   %d cr"%[phase,job.fee],body,"orbit-job")
+ var title:String=job.title
+ if not packet.is_empty():
+  title=w.Calls.CALLS[job.family][0]
+  body=R.CONTACTS[packet.source].name+"  /  "+body
+  phase=R.NAMES[packet.region]
+  if not ledger.job.is_empty():blocked="Finish active EVA job first"
+  elif not ledger.offers(w,job.port).any(func(offer):return offer.id==job.id):blocked="Funding unavailable"
+ pc.add_entry(title,"%s   ·   %d cr"%[phase,job.fee],body,"orbit-job")
+ if not packet.is_empty():pc.items.back().expires=packet.until
  pc.items.back().merge({"symbol":job.symbol,"id_check":job.id,"plan":job,"active":active,"cta":cta,"blocked":blocked})
 
 static func select(pc,row:Dictionary) -> void:
@@ -77,6 +85,7 @@ static func update_terms(pc,row:Dictionary) -> void:
  var kit:="EVA + repair tool" if job.family=="power" else "EVA suit"
  var match_route:bool=a.target==job.target or (row.active and a.target==a.world.orbital.destination())
  var shift:int=Orders.SHIFT-posmod(a.world.now,Orders.SHIFT)
+ if row.has("expires"):shift=maxi(0,row.expires-a.world.now)
  var timing:String="No deadline" if row.active else "Offer %d:%02d"%[shift/60,shift%60]
  var effort:="%d objectives"%job.steps.size() if job.steps.size()>1 else "1 objective"
  var route:String="Return to "+R.CONTACTS[job.port].name
@@ -96,7 +105,7 @@ static func activate(pc,row:Dictionary) -> void:
    pc.confirmation={"release":row.id_check};pc.draw_selection();return
   changed=book.release(w,row.id_check);status="Reservation released"
  elif not row.active:
-  changed=book.accept(w,pc.freight_port(),row.id_check)
+  changed=w.calls.accept(w,row.id_check) if row.has("expires") else book.accept(w,pc.freight_port(),row.id_check)
  elif book.job.get("id")==row.id_check:
   if book.ready() and pc.freight_port()==book.job.port:
    status=pc.ship.receive_arrivals()
@@ -104,11 +113,14 @@ static func activate(pc,row:Dictionary) -> void:
    status="Course plotted" if a.navigate_to(book.destination()) else "Helm unavailable"
  if changed:
   if not pc.ship.store.save(pc.ship.rows):
-   w.restore(before);pc.ship.store.region_state=before;status="Could not save assignment"
+   w.restore(before);pc.ship.store.region_state=before;changed=false;status="Could not save assignment"
   elif not book.job.is_empty():
    status="Accepted   ·   Course plotted" if a.navigate_to(book.destination()) else "Accepted   ·   Plot course when the helm is available"
  elif status=="":status="Dispatch changed   ·   Check current offers"
- pc.confirmation.clear();pc.index=0;pc.refresh();pc.notice.text=status
+ pc.confirmation.clear();pc.index=0
+ if changed and row.has("expires"):pc.select_page(pc.LOGBOOK)
+ else:pc.refresh()
+ pc.notice.text=status
 
 static func draw(c:Control,job:Dictionary,done:int) -> void:
  var row:Dictionary=R.CONTACTS[job.target]

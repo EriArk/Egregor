@@ -13,7 +13,7 @@ class QTcpSocket;
 class QTemporaryDir;
 namespace trainer {
 class ControlsDashboard;
-class SdkNetwork;
+class SdkNetworkPort;
 class BackendAccount;
 struct LegacyAvatarCache;
 
@@ -29,7 +29,7 @@ public:
     void stop();
     void setContext(const QJsonObject& context);
     void notifyLifecycle(const QString& event);
-    void setNetwork(SdkNetwork*);
+    void setNetwork(SdkNetworkPort*);
     void setBackend(BackendAccount*);
     void setAvatar(const QJsonObject& descriptor, bool available);
     QJsonObject context() const { return context_; }
@@ -71,7 +71,7 @@ private:
     QJsonObject context_;
     QJsonObject avatar_;
     bool avatarAvailable_ = false;
-    QPointer<SdkNetwork> network_;
+    QPointer<SdkNetworkPort> network_;
     QPointer<BackendAccount> backend_;
     quint64 revision_ = 0;
     int avatarJobs_ = 0;

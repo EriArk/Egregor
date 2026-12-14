@@ -196,6 +196,7 @@ func _ready() -> void:
  facilities.register("game-trophies","trophy","trophy-case",trophies.owned)
  parts.client=avatar_client;parts.fitting=fitting
  cards.pieces_requested.connect(parts.open)
+ parts.colours_requested.connect(_open_colours)
  avatar_client.recipe_resolved.connect(parts.resolved)
  avatar_client.recipe_failed.connect(parts.failed)
  avatar_client.parts_received.connect(parts.receive)
@@ -1800,7 +1801,9 @@ func _interact() -> void:
    status.hide();prompts.actions(fabricator.action_hints())
    get_viewport().disable_3d=true
    Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-  "wardrobe":fitting.enter()
+  "wardrobe":
+   fitting.enter()
+   cards.show_current()
   "trophies":trophies.read(true)
   "cabin":
    if Time.get_ticks_msec()-avatar_client.stock_received_ms>5000:avatar_client.refresh_workshop()

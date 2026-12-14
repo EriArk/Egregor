@@ -54,6 +54,7 @@ public:
     Q_INVOKABLE void editNickname();
     void saveNickname(const QString& name);
     void publishSelectedAvatar(const QJsonObject& recipe);
+    bool avatarPending() const { return avatarIntent_ && (avatarBusy_ || avatarRetry_.isActive() || needsAvatar_ || publicAvatar_!=publishedAvatar_); }
     QJsonObject snapshot() const;
     QVariantMap profileIdentity(const QVariantMap& social, const QString& localName) const;
     QString loginState() const { return state_; }

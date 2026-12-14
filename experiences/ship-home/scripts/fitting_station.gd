@@ -116,10 +116,10 @@ func resolve_selected() -> void:
 func install_preview(descriptor:Dictionary,selected:Callable) -> bool:
  var owner:=str(live_descriptor.get("profile",""))
  if owner.is_empty() or workshop.profile_id!=owner:return false
- while active and not returning and selected.call() and closure<1.0:
+ while not editing_parts and active and not returning and selected.call() and closure<1.0:
   await get_tree().process_frame
  if not active or returning or not selected.call():return false
- # Present the closed curtain before installing even a cached model on the main thread.
+ # Full looks use the curtain. Individual pieces keep the old model until the swap.
  if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
  if not selected.call() or workshop.profile_id!=owner:return false
  var installed:=await walker.preview_avatar(descriptor,owner,selected)
@@ -205,7 +205,7 @@ func update(delta: float) -> void:
  var saved:=selected_look(current)
  var waiting:=loading_piece if editing_parts else not returning and not saved.is_empty() and render_key!=recipe_key(saved) and preview_error.is_empty()
  if editing_parts or (current==requested and waiting):
-  closure=move_toward(closure,1.0 if waiting else 0.0,delta*2.7)
+  closure=move_toward(closure,1.0 if waiting and not editing_parts else 0.0,delta*2.7)
  elif current!=requested:
   # Keep a fully closed frame before changing the visible meshes.
   if closure<1:
@@ -220,7 +220,7 @@ func update(delta: float) -> void:
 
 func finish() -> void:
  if not active:return
- loading_piece=false;editing_parts=false
+ loading_piece=false;editing_parts=false;camera.h_offset=0
  clear_garment();restore_avatar();selected_id="";active=false;returning=false;current=0;requested=0;hold=0;closure=0
  studio.drape.set_shader_parameter("closure",0.0)
  walker.position=previous;walker.visual.rotation.y=facing

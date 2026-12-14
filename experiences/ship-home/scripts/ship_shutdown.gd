@@ -6,7 +6,7 @@ func begin(world:Node) -> void:
  layer=200;process_mode=Node.PROCESS_MODE_ALWAYS
  var curtain:=ColorRect.new();curtain.color=Color("#101626")
  add_child(curtain);curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- var status:=Label.new();status.text="Returning to OctoFox OS…";curtain.add_child(status)
+ var status:=Label.new();status.text="Closing Egregore…" if OS.has_environment("EGREGORE_TITLE") else "Returning to OctoFox OS…";curtain.add_child(status)
  status.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
  world.process_mode=Node.PROCESS_MODE_DISABLED;world.queue_free()
  tree.paused=false

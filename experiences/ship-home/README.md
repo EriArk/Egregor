@@ -1,5 +1,19 @@
 # Ship Home — development preview
 
+**Separate Linux game.** See [Egregore](../egregore-linux/README.md) for
+fullscreen launch, Fluxer sign-in and the pilot editor. Both clients use
+this ship project and the same avatar SDK. The fitting station opens the
+current outfit in a category grid. Use **My looks** for presets. Editing
+facial features belongs to the profile or the separate game's title screen.
+
+**Radio calls.** Fly with sensors online within 2,600 m of an active source
+or hail a relaying ship. **Computer → Signals** shows intercepted requests
+for the current transmission window. Each sector has a five-minute cycle
+with four minutes on air, measured in simulation time. Distress beacons,
+engineering requests, recorders and mineral traces use the same jobs and
+payment receipts as their issuers. Accept to plot a course. The accepted
+assignment stays in the captain's journal. Local boards remain at ports.
+
 **Shared regions.** Start → Game settings → World switches between Public,
 Friends and Solo. Up to four pilots can see each other in flight and meet on
 foot at the same berth. [Session details and deployment](../../sdk/WORLD_SESSIONS.md).

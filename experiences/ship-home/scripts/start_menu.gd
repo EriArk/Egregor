@@ -5,7 +5,7 @@ const Style=preload("res://scripts/ship_prompts.gd")
 const INK=Deck.INK
 const COLORS=Deck.TONES
 const SYMBOLS={"Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
- "Save and return to OctoFox":"exit","Back":"back","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
+ "Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
  "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
 var ship
@@ -76,7 +76,8 @@ func build(section:String) -> void:
    heading("Paused")
    for i in ENTRIES.size():button(ENTRIES[i],select_entry.bind(i),COLORS[i])
    if ship.fold_space:button("Emergency return",emergency_return,COLORS[2])
-   if OS.get_environment("OCTOFOX_DESKTOP_SESSION")=="1":button("Save and return to OctoFox",ship._quit,COLORS[0])
+   if OS.has_environment("EGREGORE_TITLE"):button("Save and quit",ship._quit,COLORS[0])
+   elif OS.get_environment("OCTOFOX_DESKTOP_SESSION")=="1":button("Save and return to OctoFox",ship._quit,COLORS[0])
    if ship.save_problem.visible:
     body.add_child(ship.save_problem);body.add_child(ship.discard_exit);items.append(ship.discard_exit)
   "settings","optics","audio":

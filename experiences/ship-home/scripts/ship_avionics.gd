@@ -303,7 +303,8 @@ func hail() -> void:
   "responder":say(world.transmission(target))
   "ship":
    received_from=target;received_waypoint=world.destination(target)
-   say(world.transmission(target)+" · Fix sent")
+   var signal_text:String=world.calls.receive(self,target)
+   say(world.transmission(target)+" · "+("Fix sent" if signal_text=="" else signal_text))
   "hostile":
    if disabled_time>0:say("Transponder only · Drive offline")
    else:say("Ash Jackal · Leave the convoy lane." if target==Regions.JACKAL else "Warden · Restricted patrol. Keep your distance.")
@@ -704,6 +705,9 @@ func advance(dt:float) -> void:
 func update_traffic(dt:float) -> void:
  mount_region()
  world.advance(dt,sector)
+ if reply_time<=0 and assisting<0:
+  var signal_text:String=world.calls.receive(self)
+  if signal_text!="":say(signal_text)
  orbit_time+=dt
  if assisting>=0:
   if target!=assisting or blocker("rescue")!="":

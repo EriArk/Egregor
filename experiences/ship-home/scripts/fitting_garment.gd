@@ -50,6 +50,13 @@ func build(look: Dictionary, skeleton: Skeleton3D) -> void:
 		model.free()
 
 func release() -> void:
+	# Drop the per-piece tint while the mesh and its shader are still alive.
+	for slot in SLOTS:
+		var piece:=get_node_or_null(NodePath(slot)) as MeshInstance3D
+		if not piece and is_instance_valid(head_attachment):piece=head_attachment.get_node_or_null(NodePath(slot))
+		if not piece:continue
+		for i in piece.get_surface_override_material_count():
+			if piece.get_surface_override_material(i):piece.set_surface_override_material(i,null)
 	if is_instance_valid(head_attachment):
 		head_attachment.hide()
 		head_attachment.queue_free()
@@ -91,7 +98,8 @@ func tint(slot:String, choices:Dictionary, palette:Dictionary) -> void:
 		var key:String=choices.get(surface_channel(slot,original.resource_name),"")
 		var color:Dictionary=palette.get(key,{})
 		if color.is_empty():
-			piece.set_surface_override_material(i,null);continue
+			if piece.get_surface_override_material(i):piece.set_surface_override_material(i,null)
+			continue
 		var finish:String=color.finish
 		var shade:=lerpf(0.72,1.0,original.albedo_color.v)
 		var pigment:=Color.from_string(color.hex,Color.WHITE).darkened(1.0-shade)

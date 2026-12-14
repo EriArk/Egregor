@@ -118,10 +118,12 @@ func logbook() -> void:
 func signals() -> void:
  var a=pc.ship.flight.avionics
  var w=a.world
+ for packet in w.calls.inbox(w):
+  Board.add_work(pc,packet.plan,false,packet)
  if a.received_from>=0 and a.received_waypoint>=0 and w.FLEET.has(a.received_from):
   var sos:bool=w.phase_of(a.received_from)=="distress"
   pc.add_entry(a.CATALOG[a.received_from].name,("Distress call" if sos else "Flight plan received"),w.transmission(a.received_from),"transmission")
   pc.items.back().merge({"symbol":"sos" if sos else "radio","contact":a.received_from if sos else a.received_waypoint,"cta":"Track ship" if sos else "Track destination"})
  if w.rescue_story=="answered":pc.add_entry("Distress call · The Lark",w.Rescue.LABEL[w.rescue_story],w.Rescue.JOURNAL[w.rescue_story],"lark")
  if w.cat_story in ["found","called"]:pc.add_entry("Unknown transmission",w.Cat.LABEL[w.cat_story],w.Cat.JOURNAL[w.cat_story],"black-cat")
- if pc.items.is_empty():pc.add_entry("Listening for signals","No intercepted calls","Hail a distress beacon or inspect a signal in Contacts. New calls appear here.","quiet")
+ if pc.items.is_empty():pc.add_entry("Listening for signals","No intercepted calls","Fly with sensors powered or hail a passing ship. Nearby transmissions appear here.","quiet")

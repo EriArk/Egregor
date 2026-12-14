@@ -388,7 +388,8 @@ func refresh() -> void:
    add_entry("Field atlas","Field journal   ·   %d records"%entry_count,"Explore your discoveries, research notes and survey requests.","field-atlas")
    add_entry("Captain’s log","Assignments and history","Track accepted work, passengers and completed deliveries.","logbook")
    items.back().symbol="list"
-   add_entry("Signals","Intercepted transmissions","Distress calls and discoveries from your travels.","signals")
+   var caught:int=a.world.calls.heard.size()
+   add_entry("Signals","%d new transmissions"%caught if caught else "Intercepted transmissions","Distress calls and discoveries from your travels.","signals")
    items.back().symbol="radio"
    var modules:Array[String]=[]
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
@@ -753,6 +754,13 @@ func update_dispatch() -> void:
   return
  if engineering.visible or items.is_empty():return
  var world=ship.flight.avionics.world
+ if page==SIGNALS:
+  if world.now==ticket_second:return
+  ticket_second=world.now
+  if items.any(func(entry):return entry.get("expires",world.now+1)<=world.now) or items.filter(func(entry):return entry.has("expires")).size()!=world.calls.inbox(world).size():
+   refresh()
+  elif items[index].has("expires") and notice.text==get_meta("offer_note",""):DriftBoard.update_terms(self,items[index])
+  return
  if page==BOARD:
   if items[index].has("plan") and not items[index].active and world.now!=ticket_second and notice.text==get_meta("offer_note",""):
    ticket_second=world.now

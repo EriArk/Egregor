@@ -16,7 +16,14 @@ var wanted:=""
 var displayed:=""
 var title:=Label.new()
 var status:=Label.new()
-var slot_button:=Button.new()
+var categories:Array[Button]=[]
+var page_label:=Label.new()
+var previous:=Button.new()
+var more:=Button.new()
+var colours:=Button.new()
+signal colours_requested
+const EXAMPLES=["everyday-tee","denim-breeches","canvas-shoes","golf-cap","crew-socks","racing-gloves","racing-suit"]
+const PAGE:=9
 const ICONS=["aloha-shorts", "ankle-socks", "base-shorts", "botanist.boots", "botanist.bottom", "botanist.hat", "botanist.top", "canvas-shoes", "captain.boots", "captain.bottom", "captain.hat", "captain.top", "crew-socks", "denim-breeches", "denim-breeches-womens", "everyday-tee", "golf-cap", "golf-shoes-classic", "golf-shoes-sport", "golf-shorts", "golf-visor", "mage.boots", "mage.bottom", "mage.hat", "mage.top", "merchant.boots", "merchant.bottom", "merchant.hat", "merchant.top", "pleated-skirt", "polar.boots", "polar.bottom", "polar.hat", "polar.top", "polo-short-sleeve", "polo-sleeveless", "racing-boots", "racing-gloves", "racing-helmet", "racing-jacket", "racing-suit", "racing-trousers", "reef-set", "reef-shorts", "reef-suit", "reef-top", "rose-racing-boots", "rose-racing-gloves", "rose-racing-helmet", "rose-racing-jacket", "rose-racing-suit", "rose-racing-trousers", "sandals", "sundress", "sundress-skirt", "sundress-top", "sunset-shorts", "tank", "traveller.boots", "traveller.bottom", "traveller.hat", "traveller.top"]
 const PIECES=preload("res://assets/wardrobe-pieces.webp")
 var tiles:=GridContainer.new()
@@ -29,31 +36,70 @@ var saving:=false
 func _ready() -> void:
  debounce.one_shot=true;debounce.wait_time=0.12;add_child(debounce);debounce.timeout.connect(request_preview)
  set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
- offset_left=-448;offset_right=-24;offset_top=-243;offset_bottom=243
- Deck.panel(self,18,18)
- var column:=VBoxContainer.new();add_child(column);column.add_theme_constant_override("separation",12)
- title.add_theme_font_size_override("font_size",26);title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;column.add_child(title);Deck.heading(title,"wardrobe")
- Deck.button(slot_button,"modules",Deck.LILAC);Deck.button(apply,"assigned")
- status.add_theme_color_override("font_color",Deck.MUTED)
- for button in [slot_button,apply]:
-  button.focus_mode=Control.FOCUS_NONE;button.custom_minimum_size.y=48;column.add_child(button)
- column.add_child(tiles);column.move_child(tiles,2);tiles.columns=3
- for n in 6:
+ offset_left=-696;offset_right=-26;offset_top=-292;offset_bottom=268
+ Deck.panel(self,17,16)
+ var column:=VBoxContainer.new();add_child(column);column.add_theme_constant_override("separation",10)
+ var header:=HBoxContainer.new();column.add_child(header)
+ title.add_theme_font_size_override("font_size",24);title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(title);Deck.heading(title,"wardrobe")
+ for b in [previous,more]:
+  b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size=Vector2(44,36);header.add_child(b)
+  Deck.button(b,"back" if b==previous else "next",Deck.AQUA,9)
+  b.pressed.connect(page.bind(-1 if b==previous else 1))
+ header.add_child(page_label);header.move_child(page_label,2)
+ var body:=HBoxContainer.new();body.add_theme_constant_override("separation",12)
+ column.add_child(body);body.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ var rail:=VBoxContainer.new();body.add_child(rail)
+ for i in FIELDS.size():
+  var b:=Button.new();b.text=LABELS[i];b.focus_mode=Control.FOCUS_NONE
+  b.custom_minimum_size=Vector2(158,48);b.size_flags_vertical=Control.SIZE_EXPAND_FILL
+  b.icon=icon_for(EXAMPLES[i]);b.expand_icon=true;b.add_theme_constant_override("icon_max_width",35)
+  b.pressed.connect(category.bind(i));rail.add_child(b);categories.append(b);Deck.button(b)
+ tiles.columns=3;tiles.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ tiles.add_theme_constant_override("h_separation",7);tiles.add_theme_constant_override("v_separation",7);body.add_child(tiles)
+ for n in PAGE:
   var button:=Button.new()
   button.focus_mode=Control.FOCUS_NONE;button.expand_icon=true;button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
-  button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;button.custom_minimum_size=Vector2(118,77)
+  button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;button.custom_minimum_size=Vector2(144,116)
   button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-  button.add_theme_font_size_override("font_size",13);button.pressed.connect(choose_tile.bind(n))
+  button.add_theme_font_size_override("font_size",14);button.pressed.connect(choose_tile.bind(n))
   Deck.button(button,"",Deck.AQUA,5);tiles.add_child(button);tile_buttons.append(button)
- slot_button.pressed.connect(step.bind(0,1));apply.pressed.connect(save)
- status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(status)
- var back:=Button.new();back.text="Back";back.focus_mode=Control.FOCUS_NONE
- back.custom_minimum_size.y=40;back.pressed.connect(close);Deck.button(back,"back");column.add_child(back)
+ status.add_theme_color_override("font_color",Deck.MUTED)
+ status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;column.add_child(status)
+ var footer:=HBoxContainer.new();column.add_child(footer)
+ var back:=Button.new();back.text="My looks";back.pressed.connect(close);Deck.button(back,"back")
+ colours.text="Dyes";colours.pressed.connect(open_colours);Deck.button(colours,"paint",Deck.LILAC)
+ Deck.button(apply,"assigned")
+ for b in [back,colours,apply]:
+  b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size.y=46;b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;footer.add_child(b)
+ apply.pressed.connect(save)
  hide()
+
+func icon_for(sku:String) -> Texture2D:
+ var index:=ICONS.find(sku)
+ if index<0:return null
+ var region:=AtlasTexture.new();region.atlas=PIECES
+ region.region=Rect2((index%6)*96,floori(index/6.)*96,96,96)
+ return region
+
+func category(index:int) -> void:
+ if saving:return
+ cursor=1
+ if field!=index:field=index;load_field()
+ else:refresh()
+
+func page(direction:int) -> void:
+ if saving or options.size()<=PAGE:return
+ cursor=1;item=clampi(item-item%PAGE+PAGE*direction,0,options.size()-1);preview()
+
+func open_colours() -> void:
+ if saving or client.garments.is_empty():return
+ close();colours_requested.emit()
 
 func open(row:Dictionary) -> void:
  if row.is_empty() or fitting.returning:return
- look=row;field=0;cursor=0;saving=false;title.text=row.name;show()
+ look=row;field=0;cursor=1;saving=false;title.text=row.name;show()
+ fitting.camera.h_offset=.73
  fitting.editing_parts=true;load_field()
 
 func load_field() -> void:
@@ -73,7 +119,9 @@ func receive(id:int,items:Array,error:String) -> void:
   refresh();return
  for i in options.size():
   if options[i].id==equipped_piece():item=i;break
- preview()
+ if look.get("worn",false) and options[item].id==equipped_piece() and not fitting.preview_installed:
+  fitting.loading_piece=false;status.text="Equipped";refresh()
+ else:preview()
 
 func equipped_piece() -> String:
  var appearance:Dictionary=look.recipe.appearance
@@ -118,45 +166,50 @@ func step(row:int,direction:int) -> void:
  else:refresh()
 
 func refresh() -> void:
- slot_button.text="‹   "+LABELS[field]+"   ›"
+ var pages:=maxi(1,ceili(options.size()/float(PAGE)))
+ var current:=floori(item/float(PAGE))
+ page_label.text="  %d / %d  "%[current+1,pages] if pages>1 else "%d items"%options.size()
+ previous.visible=pages>1;more.visible=pages>1
+ previous.disabled=saving or current==0;more.disabled=saving or current+1>=pages
+ colours.visible=not client.garments.is_empty()
+ for i in categories.size():Deck.selection(categories[i],i==field,Deck.GOLD if cursor==0 else Deck.AQUA)
  for n in tile_buttons.size():
   var button:=tile_buttons[n]
-  var index:=item-item%6+n
-  button.visible=index<options.size()
-  if not button.visible:continue
+  var index:=item-item%PAGE+n
+  # Keep the grid stable for categories with fewer than three items.
+  button.disabled=index>=options.size()
+  button.modulate.a=0.0 if button.disabled else 1.0
+  if button.disabled:button.tooltip_text="";continue
   var option:Dictionary=options[index]
   var sku:String=option.recipe.get("appearance",{}).get(FIELDS[field],option.id)
   if option.id=="reef-set":sku=option.id
-  var icon_index:=ICONS.find(sku)
   if button.get_meta("sku","")!=sku:
-   button.set_meta("sku",sku);button.icon=null
-   if icon_index>=0:
-    var region:=AtlasTexture.new();region.atlas=PIECES
-    region.region=Rect2((icon_index%6)*96,floori(icon_index/6.0)*96,96,96);button.icon=region
+   button.set_meta("sku",sku);button.icon=icon_for(sku)
   button.text=str(option.name);button.tooltip_text=button.text
   Deck.selection(button,index==item and cursor==1)
 
- apply.text="Save and wear"
+ apply.text="Equipped" if not options.is_empty() and options[item].id==equipped_piece() else "Save and wear"
  apply.disabled=saving or client.wearing or client.looks_loading or wanted=="" or displayed!=wanted or options.is_empty() or options[item].id==equipped_piece() or options[item].recipe==look.recipe
- Deck.selection(slot_button,cursor==0)
+
  Deck.selection(apply,cursor==2)
 
 func choose_tile(n:int) -> void:
- if saving:return
- cursor=1;item=item-item%6+n;preview()
+ if saving or item-item%PAGE+n>=options.size():return
+ cursor=1;item=item-item%PAGE+n;preview()
 
 func vertical(direction:int) -> void:
+ if saving:return
  if cursor==1 and item+direction*3>=0 and item+direction*3<options.size():
   item+=direction*3;preview()
- else:
-  cursor=posmod(cursor+direction,3);refresh()
+ elif cursor==0:category(posmod(field+direction,FIELDS.size()));cursor=0;refresh()
+ elif cursor==1 and direction<0:cursor=0;refresh()
+ else:cursor=1 if cursor==2 else 2;refresh()
 
 func action_hints() -> Array:
- var actions:Array=[["vertical","Navigate"]]
- if cursor==0 and not saving:actions.append(["horizontal","Slot"])
- elif cursor==1 and not saving and options.size()>1:actions.append(["horizontal","Piece"])
- elif cursor==2 and not apply.disabled:actions.append(["interact",apply.text])
- actions.append(["cancel_ship","Back"])
+ var actions:Array=[["tab_pair","Category"],["vertical","Browse"]]
+ if not apply.disabled:actions.append(["interact",apply.text])
+ if colours.visible:actions.append(["pick_item","Dyes"])
+ actions.append(["cancel_ship","My looks"])
  return actions
 
 func save() -> void:
@@ -166,24 +219,37 @@ func save() -> void:
 
 func sync() -> void:
  if not visible or not saving or client.wearing:return
- if client.look_notice=="Outfit equipped":close()
+ if client.look_notice=="Outfit equipped":
+  if client.looks_loading:return
+  for row in client.saved_looks:
+   if row.worn:
+    saving=false;look=row;title.text=row.name;cursor=1;load_field();return
+  close()
  else:saving=false;status.text=client.look_notice;refresh()
 
 func close() -> void:
  if not visible:return
- hide();ticket+=1;wanted="";fitting.editing_parts=false
+ hide();ticket+=1;wanted="";fitting.editing_parts=false;fitting.camera.h_offset=0;debounce.stop()
  fitting.loading_piece=false;fitting.current=-1
  fitting.selection_changed.emit()
 
 func _input(event:InputEvent) -> void:
- if not is_visible_in_tree() or event is InputEventMouse:return
+ if not is_visible_in_tree():return
+ if event is InputEventMouseMotion:
+  if event.button_mask&MOUSE_BUTTON_MASK_LEFT and event.position.x<global_position.x:
+   fitting.walker.visual.rotation.y+=event.relative.x*.011
+  return
+ if event is InputEventMouse:return
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):close()
+ elif event.is_action_pressed("previous_item"):category(posmod(field-1,FIELDS.size()))
+ elif event.is_action_pressed("next_item"):category(posmod(field+1,FIELDS.size()))
+ elif event.is_action_pressed("pick_item"):open_colours()
  elif event.is_action_pressed("ui_up",true):vertical(-1)
  elif event.is_action_pressed("ui_down",true):vertical(1)
- elif event.is_action_pressed("ui_right",true):step(cursor,1)
+ elif event.is_action_pressed("ui_right",true):step(1,1)
  elif event.is_action_pressed("ui_left",true):step(cursor,-1)
  elif event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):
-  if cursor==2:save()
-  else:step(cursor,1)
+  if cursor==0:cursor=1;refresh()
+  else:save()
  else:return
  get_viewport().set_input_as_handled()

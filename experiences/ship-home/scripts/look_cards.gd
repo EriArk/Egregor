@@ -12,6 +12,11 @@ signal pieces_requested(row:Dictionary)
 var note:=Label.new()
 var entries:Array=[]
 signal appearance_requested
+var open_current:=false
+
+func show_current() -> void:
+ open_current=fitting.workshop.looks_supported
+ refresh()
 
 func _ready() -> void:
  set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
@@ -32,7 +37,7 @@ func _ready() -> void:
 
 func refresh() -> void:
  if not is_instance_valid(fitting):return
- if not fitting.active:hide();return
+ if not fitting.active:open_current=false;hide();return
  var rows:Array=[["Profile outfit","Equipped",0]]
  if is_instance_valid(fitting.workshop):
   for row in fitting.workshop.saved_looks:
@@ -70,12 +75,18 @@ func refresh() -> void:
  action.text="Wear outfit" if not selected.is_empty() else ("Change a piece" if can_edit else "Garment colours")
  action.disabled=(not can_edit and (fitting.requested==0 or fitting.owned_slots(fitting.requested).is_empty())) or can_edit and (fitting.current!=fitting.requested or fitting.workshop.wearing or fitting.workshop.looks_loading or (not selected.is_empty() and fitting.resolved_key!=selected.id))
 
+ if open_current and not fitting.workshop.looks_loading:
+  open_current=false
+  if fitting.requested==0 and not fitting.editing_parts and not fitting.returning and can_edit:
+   pieces_requested.emit(editable())
+
 func selected_card() -> int:
  for i in entries.size():
   if entries[i][2]==fitting.requested:return i
  return 0
 
 func move(direction:int) -> void:
+ open_current=false
  if not entries.is_empty():
   fitting.select(entries[posmod(selected_card()+direction,entries.size())][2])
 
@@ -90,6 +101,7 @@ func open_parts() -> void:
  if parts.visible and not parts.disabled:pieces_requested.emit(editable())
 
 func activate() -> void:
+ open_current=false
  if fitting.returning or action.disabled:return
  var row:Dictionary=fitting.selected_look(fitting.requested)
  if row.is_empty() and not editable().is_empty():pieces_requested.emit(editable())

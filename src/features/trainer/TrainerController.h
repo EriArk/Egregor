@@ -58,6 +58,7 @@ public:
     QString avatarError() const { return avatarError_; }
     QVariantList avatarRows() const;
     QJsonObject avatarDescriptor() const { return liveAvatar_; }
+    QJsonObject previewDescriptor() const { return avatarEditing_ ? previewAvatar_ : liveAvatar_; }
     QJsonObject appearance() const;
     bool applyAppearance(const QJsonObject& appearance, std::function<void(bool)> done = {});
     Q_INVOKABLE void beginAvatarEdit();
