@@ -31,6 +31,8 @@ func run() -> void:
  var deck=home.studio.service;var w=home.walker;var f=home.flight;var a=f.avionics
  var plant=home.studio.machines;var pc=home.computer;var console=pc.engineering
  await tick()
+ await shot("cradles",true,Vector3(-1.68,-1.10,1.71),Vector3(-1.48,-1.64,-2.50))
+ await shot("generators",true,Vector3(-1.7,-1.16,1.34),Vector3(-4.97,-1.64,3.45))
  await shot("engines",true,Vector3(-0.63,-1.23,1.83),Vector3(0,-1.57,5.67))
  await shot("port",true,Vector3(2,-1.20,2.72),Vector3(-1.6,-1.56,5.91))
  await shot("workshop",true,Vector3(-2.20,1.56,3.98),Vector3(-3.04,1.02,1.23))

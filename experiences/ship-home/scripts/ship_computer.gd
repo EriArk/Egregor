@@ -200,12 +200,24 @@ func deck_manifest(world) -> void:
   add_entry("Freight pallet","Secured aboard" if aboard else "Reserved for pickup",
    "%s  × %d\nFrom %s\nTo %s\nCarrier pay on delivery: %d cr"%[world.GOODS[job.good].capitalize(),job.units,world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name,job.fee],"freight-pallet")
   items.back().merge({"key":key,"lot":world.Board.freight_id(job),"operation":operation})
- var cart:Dictionary=world.expedition.get("rover",{})
- if not cart.is_empty() and world.expedition.phase in ["field","packed"]:
-  var docked:bool=ship.rover.at_bay()
-  expedition_row("Vehicle hangar","Surface buggy · "+str(cart.cargo).capitalize(),"Echo Orchard survey. Load the instruments in the lower buggy bay, then drive to the orange survey flag.","hangar","dispatch","Visit lower buggy bay" if not docked else ("Deploy buggy" if ship.rover.berthed() else "Return to buggy"),docked)
-  return
- add_entry("Vehicle hangar","2 occupied   ·   1 spare","Surface buggy   ·   Secured\nMini-fighter   ·   Secured\nSecond fighter cradle   ·   Vacant","hangar")
+ var at:String=ship._station()
+ var plant=ship.flight.avionics.plant
+ var status:="Hull %d%%   ·   Cell %d%%"%[roundi(plant.fighter),roundi(plant.cell)]
+ var fighter_id:="hangar" if at=="fighter-bay" else "scout"
+ var rover_id:="hangar" if at!="fighter-bay" else "buggy"
+ var here:bool=at=="buggy-bay"
+ var available:bool=ship.rover.at_bay()
+ var excursion:bool=ship.rover.surveying()
+ var detail:="Drive on any island with a clear lane. Park to explore on foot, or recover to board."
+ if excursion:detail="Deliver the instruments to the orange flag, then bring the field team back."
+ if not ship.rover.island():detail="Land on an island before rolling out."
+ if at=="reserve-bay":
+  add_entry("Reserve cradle","Vacant","Spare recovery berth. Vehicles dock in the two adjacent bays.","hangar")
+  rover_id="buggy"
+ expedition_row("Surface buggy","Survey" if excursion else "Free drive",detail,rover_id,"dispatch" if here else "buggy-bay",("Deploy buggy" if available else "Island required") if here else "Visit buggy bay",available if here else not ship.outside)
+ var reason:String=ship.fighter.blocker()
+ var local:=at=="fighter-bay"
+ expedition_row("Kite  /  Mini-fighter",status,reason if reason!="" else "Scout within 12 km, scan wildlife and send contacts to the helm. Automatic recovery on low charge.",fighter_id,"fighter" if local else "fighter-bay","Launch fighter" if local else "Visit fighter cradle",reason=="" if local else not ship.outside)
 
 func close() -> void:
  if visible:

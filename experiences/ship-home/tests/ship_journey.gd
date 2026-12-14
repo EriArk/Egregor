@@ -81,6 +81,10 @@ func run() -> void:
  f.location=pad+Vector3(0,65,260);f.attitude=Basis.IDENTITY
  f.velocity=Vector3.ZERO;f.sync_view()
  await frames(12)
+ # Assisted offers to fly the approach. Simulation gives piloting cues
+ # for the same pad. Landing assist is independent of that preference.
+ check(f.guidance.simple and hud.next_action().contains("Autopilot") and hud.canopy.flight_symbol(a)=="pad","Assisted island approach")
+ f.guidance.simple=false
  check(hud.next_action().contains("80 m") and hud.canopy.flight_symbol(a)=="pad","Island approach guides to the pad")
  await shot("approach-ux")
  f.location=pad+Vector3(0,150,45)
@@ -102,6 +106,8 @@ func run() -> void:
  check(hud.next_action().contains("Request pad"),"Station permission first")
  press(JOY_BUTTON_B)
  check(a.permit==a.target and hud.next_action().contains("80 m"),"After clearance, close on station")
+ f.guidance.simple=true
+ check(hud.next_action().contains("Autopilot"),"Assisted approach after clearance")
  home._leave_pilot();f.reset(1)
  a.world.expedition={"phase":"field","rover":{"cargo":"field"}}
  check(f.launch_blocker()!="" and not hud.next_action().contains("Launch"),"Retrieve buggy before offering launch")

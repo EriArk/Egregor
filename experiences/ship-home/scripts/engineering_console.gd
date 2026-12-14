@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
-## Local instrument on the ship computer and four physical maintenance stations.
+## Local instrument on the ship computer and the physical maintenance stations.
 ## Everything shown here is read from the current flight, including idle state.
 const Symbols=preload("res://scripts/bridge_symbols.gd")
 const BG=Color("0e202b")
@@ -25,15 +25,26 @@ var armed:=false
 var note:=""
 var axis:=Vector2i.ZERO
 var tick:=0.0
+var repairing:=0.
 
 func start(home,id:String) -> void:
- ship=home;station=id
+ ship=home;station=id;repairing=0.
  armed=false;note="";axis=Vector2i.ZERO
  selected=1 if id.ends_with("-drive") or id=="fuel-loop" else 0
  show();queue_redraw()
 
 func _process(delta:float) -> void:
  if not is_visible_in_tree():return
+ if repairing>0. and not ship.paused:
+  if not can_patch():repairing=0.
+  else:
+   repairing-=delta
+   if repairing<=0.:
+    var plant=ship.flight.avionics.plant
+    var before:float=plant.health[station]
+    plant.health[station]=plant.FIELD_LIMIT
+    note="Bypass online at 75% · Dock for full service."
+    if not ship.store.save(ship.rows):plant.health[station]=before;note=ship.store.error
  tick+=delta
  if tick>=0.12:tick=0;queue_redraw()
 
@@ -71,7 +82,14 @@ func save_settings() -> void:
 func can_service() -> bool:
  return station=="fuel-loop" and not armed and locked()=="" and ship.flight.avionics.blocker("service")==""
 
+func can_patch() -> bool:
+ var plant=ship.flight.avionics.plant
+ return not armed and not ship.outside and not ship.flight.remote_helm and not ship.flight.autopilot.active() and plant.health.get(station,100.)<plant.FIELD_LIMIT and ship._station()==station
+
 func service() -> void:
+ if can_patch():
+  if repairing<=0.:repairing=2.
+  return
  if not can_service():return
  pick(1)
  var a=ship.flight.avionics
@@ -152,11 +170,16 @@ func _draw() -> void:
   box(SERVICE,INSET if available else BG,AQUA if available else LINE)
   mark("fuel",813,49,AQUA if available else DIM)
   text(Vector2(842,57),"Station service" if a.blocker("service")=="" else "Station required",22,TEXT if available else DIM)
+ elif a.plant.health.has(station):
+  var live:=can_patch()
+  box(SERVICE,INSET, AQUA if live else LINE)
+  var title:="Bypass  %d%%"%roundi(100.-50.*repairing) if repairing>0. else ("Patch to 75%" if live else "Integrity")
+  text(Vector2(796,57),"%s   ·   %d%%"%[title,roundi(a.plant.health[station])],20,AQUA if live else TEXT)
  box(CLOSE,INSET,LINE);mark("back",1122,49,TEXT);text(Vector2(1151,57),"Cancel" if armed else "Back",22)
  draw_line(Vector2(44,94),Vector2(1236,94),LINE,2)
  text(Vector2(44,133),"SHIP   /   "+("DOCKED" if f.mode==f.Mode.BERTH else "IN FLIGHT"),18,DIM)
  text(Vector2(644,133),"DISTRIBUTION",18,DIM)
- text(Vector2(1100,133),"%d / %d MW"%[a.reactor_draw(),a.REACTOR_MW],21,AQUA)
+ text(Vector2(1100,133),"%d / %d MW"%[a.reactor_draw(),roundi(a.REACTOR_MW*a.plant.factor(a.plant.BUS))],21,ROSE if a.supply()<1 else AQUA)
  box(Rect2(44,156,572,240),INSET,LINE)
  gauge(78,199,"fuel","Fuel",a.fuel,AQUA if a.fuel>=20 else ROSE)
  gauge(350,199,"shield","Shield",a.shield,AQUA)
@@ -170,8 +193,8 @@ func _draw() -> void:
   for j in 8:
    var ray:=Vector2.RIGHT.rotated(j*PI/4+0.28)
    draw_line(Vector2(x,352)+ray*6,Vector2(x,352)+ray.rotated(0.38)*17,accent,3,true)
-  text(Vector2(x+39,348),"Port" if i==0 else "Starboard",19,DIM)
-  text(Vector2(x+39,374),("Thrust  %d%%"%roundi(drive*100) if drive>0 else "Standby") if a.enabled[0] else "Offline",20,accent)
+  text(Vector2(x+39,348),"%s   %d%%"%["Port" if i==0 else "Starboard",roundi(a.plant.health[a.plant.PARTS[i]])],19,DIM)
+  text(Vector2(x+39,374),("Thrust  %d%%"%roundi(drive*100*a.plant.factor(a.plant.PARTS[i])*a.supply()) if drive>0 else "Standby") if a.enabled[0] else "Offline",20,accent)
  for i in 3:
   var y:=192+i*84
   var ink:Color=COLOR[i]
@@ -192,6 +215,9 @@ func _draw() -> void:
  if hint=="":
   if note!="":hint=note
   elif station=="fuel-loop" and a.blocker("service")!="":hint="Dock at a station to refill the tank."
+ if hint=="" and a.plant.weakest()!="":
+  var key:String=a.plant.weakest()
+  hint="%s at %d%%   ·   %s"%[a.plant.TITLES[a.plant.PARTS.find(key)],roundi(a.plant.health[key]),"Visit the unit below deck to bypass the fault." if a.plant.health[key]<75 else "Full repair at a station via the fuel manifold."]
  if hint=="":hint="Left / right moves power. Down past Emitters selects the circuits." if selected<3 else ("Switch off "+a.MODULES[selected-3]+"   ·   Confirmation required" if a.enabled[selected-3] else "Reconnect "+a.MODULES[selected-3])
  text(Vector2(46,635),hint,21,HONEY if armed else DIM)
 
@@ -201,5 +227,6 @@ func hints() -> Array:
  if locked()=="":
   rows.append(["interact","Confirm" if armed else ("Increase" if selected<3 else "Switch")])
   if can_service():rows.append(["next_item","Service"])
+ if can_patch():rows.append(["next_item","Patch"])
  rows.append(["cancel_ship","Cancel" if armed else "Back"])
  return rows

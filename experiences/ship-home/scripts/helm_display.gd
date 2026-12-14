@@ -2,6 +2,7 @@
 extends Control
 ## One set of selectable panel rows serves touch, keyboard and the pilot's pad.
 const Symbols:=preload("res://scripts/bridge_symbols.gd")
+signal fighter_requested
 signal operate
 signal setting_requested(key:String)
 signal page_changed
@@ -504,7 +505,7 @@ func raw_rows() -> Array:
    if id==a.received_from and a.received_waypoint>=0:
     return [["Hail again","COMMS","hail"],["Track "+a.CATALOG[a.received_waypoint].name,"COURSE","fix"]]
    return [["Request pad 01" if kind=="station" else "Hail contact","CLEARED" if a.permit==id else "COMMS","hail"]]
-  "Ship":return [["Components","6 MODULES","modules"],["Hardpoints","DEPLOYED" if a.deployed else "STOWED","arms"],["Cruise drive","ENGAGED" if a.cruise else "STANDBY","cruise"],["Engine boost","%d%%"%roundi(a.engine),"boost"],["Station service","FUEL / REPAIR","service"],["Fire control",a.GROUP_NAMES[a.group].to_upper(),"fire_control"],["Flight mode","ASSISTED" if f.guidance.simple else "SIMULATION","mode"],["Landing assist","ON" if f.assisted else "MANUAL","assist"],["Drive checklist","NAV / SYS","drive"],[flight_order(),"HELM","operate"]]
+  "Ship":return [["Components","6 MODULES","modules"],["Launch Kite","CELL %d%%"%roundi(a.plant.cell),"fighter"],["Hardpoints","DEPLOYED" if a.deployed else "STOWED","arms"],["Cruise drive","ENGAGED" if a.cruise else "STANDBY","cruise"],["Engine boost","%d%%"%roundi(a.engine),"boost"],["Station service","FUEL / REPAIR","service"],["Fire control",a.GROUP_NAMES[a.group].to_upper(),"fire_control"],["Flight mode","ASSISTED" if f.guidance.simple else "SIMULATION","mode"],["Landing assist","ON" if f.assisted else "MANUAL","assist"],["Drive checklist","NAV / SYS","drive"],[flight_order(),"HELM","operate"]]
   "Drive":
    var entries:Array=[]
    entries.append(["Disengage autopilot" if f.autopilot.active() else "Fly on autopilot","PLANNED COURSE","autopilot"])
@@ -597,6 +598,7 @@ func activate(power_delta:int=1) -> void:
     "arms":a.hardpoints()
     "cruise":a.toggle_cruise()
     "boost":a.boost_drive()
+    "fighter":fighter_requested.emit()
     "service":a.service()
     "hail":a.hail()
     "inspect_case","take_cat","leave_cat","answer_caller","return_cat":
@@ -735,7 +737,7 @@ const ROW_SYMBOLS:={
  "service_port":"course","radio_pickup":"pin","fix":"course","service_cancel":"clear",
  "traffic_hail":"radio","hail":"radio","answer_caller":"radio","service_offer":"list",
  "service_accept":"assigned","radio_reserve":"cargo","collect":"cargo","deliver":"cargo",
- "scan_contact":"scan","inspect_case":"scan","modules":"modules","service":"fuel",
+ "scan_contact":"scan","inspect_case":"scan","modules":"modules","fighter":"ship","service":"fuel",
  "drive":"list","cruise":"cruise","jump":"jump","boost":"boost","assist":"pad",
  "fire_control":"focus","lock":"focus","defend":"shield","board":"ship","rescue":"charge",
  "arms":"extend","mount":"modules","cycle":"list","return":"back","decline":"clear"

@@ -8,7 +8,9 @@ const STEEL=Color("637580")
 const TEAL=Color("86e4cf")
 const GOLD=Color("efb868")
 const RED=Color("b54d37")
-const NAMES={"port-drive":"Port drive","starboard-drive":"Starboard drive","switchboard":"Power distribution","fuel-loop":"Fuel manifold"}
+const NAMES={"port-drive":"Port drive","starboard-drive":"Starboard drive","switchboard":"Power distribution","fuel-loop":"Fuel manifold","shield-core":"Shield generator","shift-core":"Shift core"}
+var readouts:Dictionary={}
+var coils:Dictionary={}
 var art:ShipInterior
 var panels:Dictionary={}
 var monitor:Node3D
@@ -72,6 +74,32 @@ func lower(studio,room:Node3D,targets:Dictionary) -> void:
   for j in 2:
    var y:float=0.36+0.14*j
    pipe(room,[Vector3(side*0.51,y,5.70),Vector3(side*0.88,y,5.70),Vector3(side*1.14,y,5.55),Vector3(side*1.29,y,5.68)],0.05,STEEL if j else Art.COPPER)
+ for i in 2:
+  var id:="shield-core" if i==0 else "shift-core"
+  var bay:=wall(room,targets,id,-47.0-18*i,6.02,0.65)
+  var tint:=TEAL if i==0 else Color("b7afff")
+  art.box(bay,Vector3(0,1.06,-.05),Vector3(1.36,2.12,.29),BLACK,true)
+  for side in [-1,1]:
+   pipe(bay,[Vector3(side*.34,.26,.30),Vector3(side*.56,.38,.30),Vector3(side*.56,1.74,.30),Vector3(side*.32,1.89,.30)],.047,Art.COPPER)
+  for y in [.32,1.84]:
+   art.cylinder(bay,Vector3(0,y,.36),.50,.33,STEEL,.44)
+   art.cylinder(bay,Vector3(0,y,.36),.51,.044,Art.BRASS)
+  art.cylinder(bay,Vector3(0,1.08,.36),.15,1.28,BLACK)
+  for j in 8:
+   var disc=art.cylinder(bay,Vector3(0,.59+.14*j,.36),.31 if i else .22+.18*sin(PI*j/7),.061,Art.TRIM)
+   if i:disc.rotation.z=.20
+   art.cylinder(bay,Vector3(0,.65+.14*j,.36),.17,.038,tint).material_override=art.material(tint,true)
+  art.box(bay,Vector3(0,.14,.35),Vector3(1.25,.28,.94),Art.TRIM,true)
+  art.box(bay,Vector3(0,.25,.81),Vector3(1.19,.17,.10),BLACK)
+  plate(bay,Vector3(0,.32,.89),1.16,NAMES[id].to_upper())
+  for side in [-1,1]:
+   var x:float=side*.27
+   pipe(bay,[Vector3(x,1.89,.36),Vector3(x,2.19,.36),Vector3(x,2.31,.61),Vector3(x,2.37,1.16)],.048,STEEL if side<0 else Art.COPPER)
+   for y in [.50,1.72]:art.cylinder(bay,Vector3(side*.56,y,.30),.067,.09,STEEL)
+   for j in 3:art.box(bay,Vector3(side*(.35+.075*j),.12,.824),Vector3(.032,.095,.009),tint,false,true)
+  art.box(bay,Vector3(0,1.86,.85),Vector3(.65,.19,.09),BLACK)
+  art.box(bay,Vector3(0,2.39,1.20),Vector3(.91,.22,.26),Art.TRIM)
+  art.box(bay,Vector3(0,2.268,1.20),Vector3(.64,.024,.067),tint,false,true)
  board(wall(room,targets,"switchboard",0.0,6.09,0.51))
  fuel(wall(room,targets,"fuel-loop",50.0,6.03,0.55))
  return_air=mount(room,Vector3(1.1,2.27,4.62))
@@ -252,6 +280,20 @@ func circulating_pump() -> AudioStreamWAV:
  return clip
 
 func moving() -> void:
+ for key in panels:
+  var panel:Node3D=panels[key]
+  var label:=Label3D.new();panel.add_child(label)
+  var core:bool=key.ends_with("-core")
+  label.position=Vector3(0,1.86,.905) if core else Vector3(0,2.14,.52)
+  label.font_size=24;label.pixel_size=.004
+  if not core:
+   art.box(panel,label.position-Vector3.BACK*.033,Vector3(.55,.144,.06),BLACK)
+  readouts[key]=label
+  if key.ends_with("-core"):
+   var rotor:=mount(panel,Vector3(0,1.08,.36));coils[key]=rotor
+   for side in [-1,1]:
+    art.box(rotor,Vector3(.432*side,0,0),Vector3(.045,1.15,.07),Art.BRASS)
+    art.box(rotor,Vector3(.432*side,.20,0),Vector3(.052,.18,.081),TEAL,false,true)
  for hub in emitter_hubs:
   var beacon=art.cylinder(hub,Vector3.UP*0.041,0.158,0.007,TEAL)
   beacon.material_override=art.material(TEAL,true)
@@ -300,10 +342,21 @@ func workshop_status(machine) -> void:
 func animate(delta:float,a,exterior) -> void:
  var power:float=clampf(exterior.drive_power,0,1) if a.enabled[0] else 0.0
  rpm=move_toward(rpm,28.0+245.0*power if a.enabled[0] else 0.0,delta*120.0)
- for i in rotors.size():rotors[i].rotate_z((1 if i==0 else -1)*rpm*TAU*delta/60.0)
+ for i in rotors.size():rotors[i].rotate_z((1 if i==0 else -1)*rpm*TAU*delta/60.0*a.plant.factor(a.plant.PARTS[i])*a.supply())
+ for id in coils:
+  var index:=1 if id=="shield-core" else 4
+  if a.enabled[index]:coils[id].rotate_y(delta*a.supply()*a.plant.factor(id)*(.52+float(a.charge)*.45 if index==4 else 1.1))
  # Mechanical motion remains continuous. Refresh shared indicators at 10 Hz.
  instruments_in-=delta
  if instruments_in>0:return
+ for key in readouts:
+  var label:Label3D=readouts[key]
+  var ratio:float=a.plant.health.get(key,a.fuel)
+  label.modulate=TEAL if ratio>=99.5 else GOLD if ratio>=60 else Color("ff856b")
+  var index:int={"shield-core":1,"shift-core":4,"port-drive":0,"starboard-drive":0}.get(key,-1)
+  var off:bool=index>=0 and not a.enabled[index]
+  label.text="OFF" if off else "%d%%"%roundi(ratio)
+  if off:label.modulate=RED
  instruments_in=0.1
  drive_lamp.albedo_color=TEAL if a.enabled[0] else RED
  drive_lamp.emission=drive_lamp.albedo_color

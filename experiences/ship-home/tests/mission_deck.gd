@@ -43,6 +43,8 @@ func run() -> void:
  for key:String in world.jobs:
   if world.load_freight(key,world.jobs[key].source):occupied_key=key;break
  check(occupied_key!="" and home.store.save(home.rows) and deck.cases.visible,"Pallet reflects actual freight")
+ for core in ["shift-core","shield-core"]:
+  check(home.approach_station(core) and home._station()==core,"Clear service aisle with loaded freight: "+core)
  check(world.embark_party("transfer","Station crew",3),"Board party")
  check(not world.embark_party("transfer","Station crew",1) and not world.embark_party("overflow","Overbooked",2),"Forbid duplicated or excess seats")
  home.store.save(home.rows);home._load_profile("captain");home._pause(false)

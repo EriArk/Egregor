@@ -157,7 +157,7 @@ func steer(f,dt:float) -> void:
  a.cruise=cruise
  var limit:float=a.Regions.CRUISE_SPEED if cruise else 22.0
  var speed:=minf(limit,sqrt(2.0*14.0*offset.length()))
- f.velocity=f.velocity.move_toward(offset.normalized()*speed, (55 if cruise else 16)*dt)
+ f.velocity=f.velocity.move_toward(offset.normalized()*speed*f.avionics.drive_output(), (55 if cruise else 16)*dt)
  var step:Vector3=(f.velocity*dt).limit_length(offset.length())
  var next:Vector3=f.location+step
  if next.distance_to(a.ORIGINS[a.sector])>a.Regions.FLIGHT_RADIUS and next.distance_to(a.ORIGINS[a.sector])>f.location.distance_to(a.ORIGINS[a.sector]):

@@ -133,8 +133,10 @@ func _damage(a,dt:float) -> void:
  if rattle_in<=0.:rattle_in=.65
  rattle_in-=dt
  if rattle_in>0.:return
- # A damped loose fitting, not a repeating alarm. Only a hit reaching the
- # hull sets a direction. Disabled modules and drained reserves aren't damage.
+ # Keep a damaged fitting audible at its real location after reloading.
+ var key:String=a.plant.weakest()
+ var panels:Dictionary=home.studio.machines.panels
+ if panels.has(key):breach=(panels[key].global_position-mixer.spatial.ears.global_position).normalized()
  sequence=(sequence+1)%5
  var variation:float=[.84,1.17,.96,1.24,.89][sequence]
  rattle_in=lerpf(23.,4.,loss)*variation

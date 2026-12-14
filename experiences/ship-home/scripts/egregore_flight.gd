@@ -587,12 +587,15 @@ func clearance() -> String:
  return ""
 
 func launch_blocker() -> String:
+ if avionics.plant.deployed:return "Recover the fighter first"
+ if not avionics.enabled[0]:return "Power thrusters in Engineering"
  if berth==1 and avionics.world.expedition.get("rover",{}).get("cargo","hangar") not in ["hangar","camped"]:
   return "Recover the field buggy at your landing pad"
  return ""
 
 func interact() -> void:
  if remote_helm:return
+ if avionics.plant.deployed:avionics.say("Recover the fighter first");return
  if autopilot.active():
   autopilot.manual(self);return
  if mode==Mode.BERTH:
@@ -668,7 +671,7 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
  else:
   stick=stick.move_toward(axes.limit_length(),dt*5)
   throttle=0 if brake else clampf(throttle+power*dt*0.8,-0.32,1)
-  var rates:=Vector3(stick.y*0.82,-stick.x*0.85,-roll*1.4)
+  var rates:=Vector3(stick.y*0.82,-stick.x*0.85,-roll*1.4)*lerpf(.55,1.,avionics.drive_output())
   turn_rate=turn_rate.move_toward(rates,dt*3.5)
   attitude=(attitude*Basis(Quaternion.from_euler(turn_rate*dt))).orthonormalized()
   if guidance.simple and is_zero_approx(roll):guidance.level_roll(self,dt)
@@ -678,7 +681,7 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
   if brake:avionics.cruise=false;avionics.boost=0
   var drive:=1.0 if avionics.boost>0 else throttle
   var command:=Vector3(strafe.x*8,strafe.y*8,-drive*speed) if avionics.enabled[0] else Vector3.ZERO
-  command=attitude*command
+  command=attitude*command*avionics.drive_output()
   if guidance.simple and not brake:command=guidance.approach(self,command,dt)
   velocity=velocity.move_toward(Vector3.ZERO if brake else command,dt*(maxf(15,velocity.length()*1.5) if brake else (55 if avionics.cruise else 8)))
   var next:=location+velocity*dt

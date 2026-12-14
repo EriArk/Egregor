@@ -79,6 +79,7 @@ const LOCAL_POWER=[3,2,1]
 var manual_allocation:Array[int]=[]
 var power_override:=false
 var enabled: Array[bool]=[true,true,true,true,true,true]
+var plant:=preload("ship_plant.gd").new()
 var shield:=100.0
 var hull:=100.0
 var engine:=100.0
@@ -148,11 +149,14 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  pips.assign(saved.get("pips",[2,2,2]));enabled.assign(saved.get("modules",[true,true,true,true,true,true]))
  group=clampi(int(saved.get("fireGroup",Group.PULSE)),Group.PULSE,Group.MISSILES)
  gimballed=bool(saved.get("gimballed",true));missiles=clampi(int(saved.get("missiles",RACK_SIZE)),0,RACK_SIZE)
- shield=100;hull=100;engine=100;weapon=100;shield_by_region.fill(100.0);recovery_by_region.fill(0.0);orbit_time=world.now+world.fraction
+ plant.restore(saved.plant if saved.get("plant") is Dictionary else {})
+ hull=maxf(1.,plant.percent(saved,"hull"))
+ shield=minf(plant.percent(saved,"shield"),shield_capacity()) if enabled[1] else 0.
+ engine=100;weapon=100;shield_by_region.fill(100.0);recovery_by_region.fill(0.0);orbit_time=world.now+world.fraction
  reply="";reply_time=0
 
 func snapshot() -> Dictionary:
- return {"installed":installed.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
+ return {"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
 
 func docked(site:int) -> void:
  reset_allocation()
@@ -215,6 +219,23 @@ func jump_axis() -> Vector3:
  # The established Lantern–Prism corridor leaves through the bow and returns aft.
  if mini(sector,route)==0:return Vector3.FORWARD if sector==0 else Vector3.BACK
  return (Regions.CENTRES[route]-Regions.CENTRES[sector]).normalized() if route>=0 else Vector3.FORWARD
+
+func supply() -> float:return plant.supply(reactor_draw(),REACTOR_MW)
+func drive_output() -> float:
+ return supply()*(plant.factor(plant.PORT)+plant.factor(plant.STARBOARD))*.5 if enabled[0] else 0.
+func shield_capacity() -> float:return 100.*plant.factor(plant.SHIELD)
+
+func absorb_hit(amount:float,direction:Vector3) -> void:
+ if amount<=0.:return
+ var absorbed:=minf(shield,amount) if enabled[1] else 0.
+ shield=maxf(0.,shield-absorbed)
+ var damage:=amount-absorbed
+ hull=maxf(0.,hull-damage)
+ if damage>0.:
+  var part:=plant.strike(f.attitude.transposed()*direction,damage)
+  shield=minf(shield,shield_capacity())
+  say("%s  %d%%  ·  Lower deck"%[plant.TITLES[plant.PARTS.find(part)],roundi(plant.health[part])])
+ impact_received.emit(direction,damage>0.)
 
 func reactor_draw() -> int:
  var draw:=0
@@ -447,9 +468,8 @@ func advance_ordnance(dt:float) -> void:
  if incoming>0:
   incoming=maxf(0,incoming-dt)
   if incoming==0:
-   var absorbed:=minf(shield,20)
-   shield-=absorbed;hull=maxf(0,hull-(20-absorbed));say("Missile impact")
-   impact_received.emit((incoming_from-f.location).normalized(),absorbed<20)
+   say("Missile impact")
+   absorb_hit(20.,(incoming_from-f.location).normalized())
  if retaliation>0:
   retaliation=maxf(0,retaliation-dt)
   if retaliation==0 and disabled_time<=0 and hostile_id>=0 and f.mode==f.Mode.FLYING and range_to(hostile_id)<500 and not cruise and charge==0:
@@ -542,6 +562,7 @@ func equipment_blocker(action:String) -> String:
  return ""
 
 func blocker(action:String) -> String:
+ if plant.deployed and action in ["jump","cruise","service","boost"]:return "Recover the fighter first"
  if action in ["cruise","jump","boost"]:
   var reasons:=drive_blockers(action)
   return reasons[0] if not reasons.is_empty() else ""
@@ -611,13 +632,15 @@ func jump() -> void:
 
 func service() -> void:
  if not permitted("service"):return
- fuel=TANK;missiles=RACK_SIZE;hull=100;shield=100 if enabled[1] else 0;say("Service complete · tank full")
+ restore_plant();say("Service complete · tank full")
+
+func restore_plant() -> void:
+ plant.restore({});fuel=TANK;missiles=RACK_SIZE;hull=100;shield=100 if enabled[1] else 0
 
 func impact(speed:float) -> void:
  if speed<5:return
- var hit:=clampf(speed*0.32,2,38)/lerpf(0.74,1.26,pips[0]/4.0);var absorbed:=minf(shield,hit)
- shield-=absorbed;hull=maxf(0,hull-hit+absorbed);say("Hull contact")
- impact_received.emit(f.velocity.normalized(),absorbed<hit)
+ var hit:=clampf(speed*0.32,2,38)/lerpf(0.74,1.26,pips[0]/4.0)
+ say("Hull contact");absorb_hit(hit,f.velocity.normalized())
 
 func advance(dt:float) -> void:
  balance_power()
@@ -628,8 +651,9 @@ func advance(dt:float) -> void:
   if pulse_time==0 and shot_group==Group.PULSE and hostile_id>=0 and disabled_time<=0 and burst_to.distance_to(position_of(hostile_id))<4:
    hit_hostile(25)
  boost=maxf(boost-dt,0)
- engine=minf(100,engine+dt*pips[1]*2.8);weapon=minf(100,weapon+dt*pips[2]*3.0)
- if enabled[1]:shield=minf(100,shield+dt*pips[0]*0.9)
+ var powered:=dt*supply()
+ engine=minf(100,engine+powered*pips[1]*2.8);weapon=minf(100,weapon+powered*pips[2]*3.0)
+ if enabled[1]:shield=minf(shield_capacity(),shield+powered*pips[0]*.9*plant.factor(plant.SHIELD))
  for region in recovery_by_region.size():
   if recovery_by_region[region]>0:
    recovery_by_region[region]=maxf(0,recovery_by_region[region]-dt)
@@ -641,11 +665,11 @@ func advance(dt:float) -> void:
   elif distance<400 and not pirate_warning:
    pirate_warning=true;retaliation=5;say("Ash Jackal · Turn away from the convoy.")
  if hostile_id==WARDEN and disabled_time<=0 and f.mode==f.Mode.FLYING and range_to(WARDEN)<90:
-  var hit:=dt*5.0/lerpf(0.74,1.26,pips[0]/4.0);var absorbed:=minf(hit,shield);shield-=absorbed;hull=maxf(0,hull-hit+absorbed)
-  if hit>0:impact_received.emit((position_of(WARDEN)-f.location).normalized(),absorbed<hit)
+  var hit:=dt*5.0/lerpf(0.74,1.26,pips[0]/4.0)
+  if hit>0:absorb_hit(hit,(position_of(WARDEN)-f.location).normalized())
  advance_ordnance(dt)
  if hull<=0:
-  f.reset(f.berth);service();hull=100;say("Recovery tow · last berth");return
+  f.reset(f.berth);restore_plant();say("Recovery tow · last berth");return
  if cruise:
   fuel=maxf(0,fuel-dt*(0.025+0.065*absf(f.throttle))*(0.8 if "economiser" in installed else 1.0))
   if fuel<1:cruise=false;say("Cruise reserve reached")
@@ -664,7 +688,7 @@ func advance(dt:float) -> void:
    f.velocity=Vector3.ZERO;f.throttle=0;f.turn_rate=Vector3.ZERO;update_traffic(0);say("Arrived · "+SECTORS[sector])
  elif charge>0:
   if (-f.attitude.z).dot(jump_axis())<0.95:charge=0;say("Alignment lost");return
-  charge+=dt
+  charge+=powered*plant.factor(plant.SHIFT)
   if charge>=3:
    charge=0;transit=2;fuel-=JUMP_COST;clear_ordnance()
 

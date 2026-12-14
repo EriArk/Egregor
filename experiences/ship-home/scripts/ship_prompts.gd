@@ -16,6 +16,8 @@ func _ready() -> void:
 
 func glyph(action:String) -> String:
  match action:
+  "kite_power":return trigger(true) if gamepad else "[ ]"
+  "kite_brake":return button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "Tab"
   "field_aim":return trigger(true) if gamepad else "RMB"
   "field_use":return trigger(false) if gamepad else "G / LMB"
   "fish_reel":return trigger(false) if gamepad else "Space"

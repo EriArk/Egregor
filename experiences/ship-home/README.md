@@ -638,7 +638,18 @@ The world recipe in region_generator.gd gives each island a stable seed, berth k
 
 The upper deck has a railway-style window lounge on the starboard side. Two upholstered benches face across a walnut table. Approach the aisle end of the table to inspect the passenger manifest, or sit on a free aisle seat. The manifest shows the parties aboard, including the two Lark survivors until they disembark at Lantern Biostation. Take the studio lift down for freight, drive modules, hangar stands and the dock lift. The freight pallet holds the active consignment. The sample shelves and drive-module sockets are on opposite bulkheads. Inspect the pallet or a hangar stand with the interaction button to open the corresponding ship-computer entry.
 
-The hangar has a secured surface buggy, a compact fighter and one empty fighter cradle. Vehicle deployment and piloting are future work.
+### Engineering and independent vehicles
+
+**Lower deck.** The two drives, reactor, shield generator and shift core have separate condition readouts. Hits that penetrate the shield can damage these units. Drive damage limits thrust, a damaged bus limits supply, shield damage limits charge capacity and regeneration, and a damaged shift core increases charge time. The 25% emergency output floor applies to damaged units. Switching off a circuit cuts it out. At a damaged unit, choose **Patch to 75%** with the right bumper and keep the console open for two seconds. For a full repair dock at a station and choose **Station service** at the fuel manifold or in the Ship panel.
+
+**Surface buggy.** Land on an island and use **Surface buggy → Deploy buggy** at the lower hangar. The ship computer also has a shortcut to each vehicle. Drive and reverse with the triggers, steer with the left stick. Use the interaction button to park or stow at the marked bay. In free drive the top face button recovers the buggy and driver. Free trips end on boarding. During a survey at Echo Orchard the persistent buggy carries real instruments and samples instead. Follow the flag, then return to the pad to load the team.
+
+**Kite.** From the cockpit open **Ship → Launch Kite** (D-pad right), or visit the fighter cradle. Fly locally from a berth or in normal space, including while the carrier is moving. Leave autopilot and cruise first. Keep communications powered. The pilot controls the fighter remotely, with no extra crew required. The second cradle remains empty.
+
+- Use the same sticks and left bumper as the helm. Left trigger gives thrust, right bumper brakes, L3 boosts and right trigger pulses. On a keyboard use brackets for thrust, Tab to brake, Shift to boost and G or left click to pulse.
+- The upper face button or **T** marks a contact for the helm. Within 300 m it also scans catalogued fauna. **Select / M** alternates between carrier hold and follow in space. Watch the amber carrier bearing and range.
+- Press the interaction button to recall, or press again to finish recovery immediately. The fighter returns on reaching 12 km, link loss, critical hull or low charge. It cannot jump to other regions independently. The cradle restores charge and can restore a disabled craft to 25% hull. Full repair requires station service.
+
 
 
 ### Scheduled passenger runs

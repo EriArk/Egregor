@@ -110,6 +110,7 @@ var recall_retry_at:=-1
 const Ferry=preload("res://scripts/passenger_ferry.gd")
 const Camp=preload("res://scripts/field_camp.gd")
 var field_camp:=Camp.new()
+var fighter:=preload("res://scripts/support_fighter.gd").new()
 var rover:=preload("res://scripts/surface_buggy.gd").new()
 var field_case:Node3D
 var lines:Array[Ferry]=[Ferry.new(),Ferry.new()]
@@ -154,13 +155,18 @@ func _ready() -> void:
  for i in lines.size():
   flight.sector_nodes[0].add_child(lines[i]);lines[i].build(self,i)
  flight.sector_nodes[0].add_child(field_camp);field_camp.hide()
- flight.sector_nodes[0].add_child(rover);rover.setup(self)
+ flight.add_child(fighter);fighter.setup(self)
+ flight.add_child(rover);rover.setup(self)
  field_camp.position=flight.fishing_spots[1]+Vector3(2.4,0,-8)
  field_case=Camp.field_case(art,studio.mission_deck.freight_mount,Vector3(0.54,0.16,0.52));field_case.hide()
  walker.suit_notice.connect(notify)
  walker.vitals.defeated.connect(_rescue_character)
  store.saving.connect(func():
   rover.remember();store.suit=walker.suit_state()
+  if not flight.remote_helm:
+   var a=flight.avionics
+   if store.systems.is_empty():store.systems=a.snapshot()
+   store.systems.merge({"plant":a.plant.snapshot(),"hull":a.hull,"shield":a.shield},true)
   store.region_state=flight.avionics.world.snapshot())
  flight.avionics.save_campaign=func():return store.save(rows)
  flight.avionics.contact_scanned.connect(func(key:String,region:int):
@@ -270,11 +276,11 @@ func _set_ship_view(at_dock:bool) -> void:
 func _inputs() -> void:
  for action in ["pilot_pitch_up","pilot_pitch_down","pilot_yaw_left","pilot_yaw_right","pilot_brake","roll_left","roll_right","throttle_down","throttle_up","pilot_thrust","pilot_fire","walk_left","walk_right","walk_forward","walk_back","look_left","look_right","look_up","look_down","fly_up","fly_down","fly_left","fly_right","walk_run","decorate","confirm_place","cancel_ship","next_item","previous_item","rotate_left","rotate_right","pick_item","undo_place","interact","pause_ship","quick_ship","remove_piece"]:
   if not InputMap.has_action(action):InputMap.add_action(action,0.18)
- var keys={"walk_key_left":KEY_A,"walk_key_right":KEY_D,"walk_key_forward":KEY_W,"walk_key_back":KEY_S,"field_interact":prompts.USE_KEY,"field_swap":KEY_Z,"field_jump":KEY_SPACE,"field_crouch":KEY_CTRL,"field_jet":KEY_J,"field_prev":KEY_Q,"field_next":KEY_E,"field_use":KEY_G,"field_rations":KEY_I,"suit_jump":KEY_SPACE,"suit_crouch":KEY_CTRL,"suit_jet":KEY_J,"suit_ward":KEY_V,"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":prompts.USE_KEY,"pause_ship":KEY_P}
+ var keys={"kite_mark":KEY_T,"walk_key_left":KEY_A,"walk_key_right":KEY_D,"walk_key_forward":KEY_W,"walk_key_back":KEY_S,"field_interact":prompts.USE_KEY,"field_swap":KEY_Z,"field_jump":KEY_SPACE,"field_crouch":KEY_CTRL,"field_jet":KEY_J,"field_prev":KEY_Q,"field_next":KEY_E,"field_use":KEY_G,"field_rations":KEY_I,"suit_jump":KEY_SPACE,"suit_crouch":KEY_CTRL,"suit_jet":KEY_J,"suit_ward":KEY_V,"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":prompts.USE_KEY,"pause_ship":KEY_P}
  for action in keys:
   if not InputMap.has_action(action):InputMap.add_action(action)
   var key=InputEventKey.new();key.physical_keycode=keys[action];InputMap.action_add_event(action,key)
- var pads={"field_interact":prompts.USE_BUTTON,"field_swap":JOY_BUTTON_Y,"field_jump":prompts.JUMP_BUTTON,"suit_jump":JOY_BUTTON_A,"undo_place":JOY_BUTTON_BACK,"remove_piece":JOY_BUTTON_RIGHT_STICK,"quick_ship":JOY_BUTTON_BACK,"pilot_brake":JOY_BUTTON_RIGHT_SHOULDER,"decorate":JOY_BUTTON_Y,"confirm_place":JOY_BUTTON_B,"cancel_ship":JOY_BUTTON_A,"next_item":JOY_BUTTON_RIGHT_SHOULDER,"previous_item":JOY_BUTTON_LEFT_SHOULDER,"rotate_left":JOY_BUTTON_DPAD_LEFT,"rotate_right":JOY_BUTTON_DPAD_RIGHT,"pick_item":JOY_BUTTON_X,"interact":JOY_BUTTON_B,"pause_ship":JOY_BUTTON_START,"walk_run":JOY_BUTTON_LEFT_STICK}
+ var pads={"kite_mark":JOY_BUTTON_Y,"field_interact":prompts.USE_BUTTON,"field_swap":JOY_BUTTON_Y,"field_jump":prompts.JUMP_BUTTON,"suit_jump":JOY_BUTTON_A,"undo_place":JOY_BUTTON_BACK,"remove_piece":JOY_BUTTON_RIGHT_STICK,"quick_ship":JOY_BUTTON_BACK,"pilot_brake":JOY_BUTTON_RIGHT_SHOULDER,"decorate":JOY_BUTTON_Y,"confirm_place":JOY_BUTTON_B,"cancel_ship":JOY_BUTTON_A,"next_item":JOY_BUTTON_RIGHT_SHOULDER,"previous_item":JOY_BUTTON_LEFT_SHOULDER,"rotate_left":JOY_BUTTON_DPAD_LEFT,"rotate_right":JOY_BUTTON_DPAD_RIGHT,"pick_item":JOY_BUTTON_X,"interact":JOY_BUTTON_B,"pause_ship":JOY_BUTTON_START,"walk_run":JOY_BUTTON_LEFT_STICK}
  for action in pads:
   var button=InputEventJoypadButton.new();button.device=-1;button.button_index=pads[action];InputMap.action_add_event(action,button)
  var axes={"field_aim":[JOY_AXIS_TRIGGER_LEFT,1],"field_use":[JOY_AXIS_TRIGGER_RIGHT,1],"pilot_left":[JOY_AXIS_LEFT_X,-1],"pilot_right":[JOY_AXIS_LEFT_X,1],"pilot_up":[JOY_AXIS_LEFT_Y,-1],"pilot_down":[JOY_AXIS_LEFT_Y,1],"pilot_thrust":[JOY_AXIS_TRIGGER_LEFT,1],"pilot_fire":[JOY_AXIS_TRIGGER_RIGHT,1],"walk_left":[JOY_AXIS_LEFT_X,-1],"walk_right":[JOY_AXIS_LEFT_X,1],"walk_forward":[JOY_AXIS_LEFT_Y,-1],"walk_back":[JOY_AXIS_LEFT_Y,1],"look_left":[JOY_AXIS_RIGHT_X,-1],"look_right":[JOY_AXIS_RIGHT_X,1],"look_up":[JOY_AXIS_RIGHT_Y,-1],"look_down":[JOY_AXIS_RIGHT_Y,1]}
@@ -293,6 +299,7 @@ func _inputs() -> void:
   var key:=InputEventKey.new();key.physical_keycode=KEY_SPACE if reeling else KEY_R;InputMap.action_add_event(action,key)
 
 func _load_profile(id:String) -> void:
+ if fighter.active:fighter.finish()
  if profile!=id:
   echoes.leave();region_session.reset_garden();kit.pulses=kit.CELL_CAPACITY;kit.recharge=0;kit.cooldown=0;foot.ability=0
  if profile!=id and instruments.radio.is_inside_tree():instruments.radio.clear()
@@ -449,11 +456,16 @@ func _ui() -> void:
  layer.add_child(fabricator);fabricator.dismissed.connect(_close_fabricator)
  layer.add_child(instruments);instruments.prompts=prompts;instruments.bind(flight,walker)
  instruments.page_changed.connect(_reset_helm_input)
+ instruments.fighter_requested.connect(func():
+  var why:String=fighter.deploy()
+  if why!="":flight.avionics.say(why))
  instruments.operate.connect(_pilot_interact)
  instruments.setting_requested.connect(func(key:String):
   if preferences.change(self,key,1)!=OK:flight.avionics.say("Could not save "+key)
   else:flight.avionics.say(key+" · "+preferences.display(self,key)))
  suit_hud.walker=walker;layer.add_child(suit_hud)
+ var vehicle_hud:=preload("vehicle_hud.gd").new()
+ layer.add_child(vehicle_hud);vehicle_hud.setup(self)
  layer.add_child(prompts)
  echoes.setup(self);echo_hud.configure(self,layer)
  foot.ship=self;layer.add_child(foot)
@@ -617,6 +629,12 @@ func expedition_action(op:String,number:=-1) -> String:
  var site:=passage_site()
  if not store.recall.is_empty():return "Wait for your ship to land."
  if op=="dispatch":return rover.dispatch()
+ if op=="fighter":return fighter.deploy()
+ if op in ["buggy-bay","fighter-bay"] and not outside:
+  computer.close()
+  if approach_station(op):_interact()
+  else:notify("Clear the aisle by the hangar first.")
+  return ""
  var before:Dictionary=w.snapshot()
  var shore:int=store.shore_berth
  var changed:=false
@@ -718,8 +736,9 @@ func approach_station(id:String) -> bool:
   "dock_lift":
    if not exit_ready():return false
    goal=studio.exit_lift.position
+  "buggy-bay","fighter-bay":goal=studio.service.targets[id]+Vector3.BACK*.48
   "cargo":goal=studio.service.cargo.to_global(Vector3(0,0,1.08))
-  "switchboard","fuel-loop":goal=studio.service.targets[id]+studio.machines.panels[id].basis.z*0.54
+  "shield-core","shift-core","port-drive","starboard-drive","switchboard","fuel-loop":goal=studio.service.targets[id]+studio.machines.panels[id].basis.z*0.54
   "pilot":goal=Walker.PILOT_ORIGIN+Vector3.BACK
   "computer","workbench","refinery","wardrobe","trophies","galley":goal=STATION_TARGETS[id]
   _:return false
@@ -843,13 +862,18 @@ func _capture_gameplay() -> void:
 
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused or suspended_for_focus:return
+ if fighter.active:
+  if not event.is_action("pause_ship"):
+   fighter.input(event);get_viewport().set_input_as_handled()
+  return
  if (event is InputEventMouseMotion or event is InputEventMouseButton) and event.device!=InputEvent.DEVICE_ID_EMULATION and _free_look():
   if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and event is InputEventMouseMotion:
    walker.mouse_look(event.screen_relative);get_viewport().set_input_as_handled();return
   if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
    _capture_gameplay();get_viewport().set_input_as_handled();return
  if rover.driving:
-  if event.is_action_pressed("field_interact"):rover.interact();get_viewport().set_input_as_handled()
+  if event.is_action_pressed("field_swap") and rover.touring():rover.recover();get_viewport().set_input_as_handled()
+  elif event.is_action_pressed("field_interact"):rover.interact();get_viewport().set_input_as_handled()
   elif not event.is_action("pause_ship") and not event.is_action("cancel_ship"):get_viewport().set_input_as_handled()
   return
  if picture_picker.visible:
@@ -979,7 +1003,7 @@ func _unhandled_input(event:InputEvent) -> void:
 
 func _process(delta:float) -> void:
  computer.captain_freight.observe()
- suit_hud.visible=not (paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
+ suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
  station_key.visible=_on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
  if station_key.visible:
@@ -987,12 +1011,12 @@ func _process(delta:float) -> void:
   if _on_deck() and flight.autopilot.active():
    station_key.text+="    ·    Auto   "+flight.autopilot.title(flight.avionics)+"   /   "+flight.autopilot.phase
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)
- instruments.tick(delta,walker.seated and not paused)
+ instruments.tick(delta,walker.seated and not paused and not fighter.active)
  if not paused:
   flight.coast.animate(delta)
   var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
   if int(flight.coast.clock*8)!=int((flight.coast.clock-delta)*8):sky.set_shader_parameter("field_time",flight.coast.clock)
-  if not walker.seated and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)
+  if not walker.seated and not fighter.active and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)
  # Keep the physical readouts and sound in sync while a workshop panel is open.
  if not paused and not viewing_exterior and not outside:
   studio.machines.update_in-=delta
@@ -1001,9 +1025,13 @@ func _process(delta:float) -> void:
    studio.machines.workshop_status(fabricator)
  if quick.visible or galley.visible:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
+ if fighter.active and not paused:
+  station_key.hide();dot.hide();fighter.present();return
  if rover.driving and not paused:
-  prompts.clear_world();prompts.actions([["field_use","Drive"],["field_aim","Reverse"],["field_interact",rover.prompt()]])
-  status.position=Vector2(24,20);status.text=rover.destination();status.show();dot.hide();return
+  var controls:=[["field_use","Drive"],["field_aim","Reverse"],["field_interact",rover.prompt()]]
+  if rover.touring() and rover.distance(rover.garage())>5.:controls.append(["field_swap","Recover"])
+  prompts.clear_world();prompts.actions(controls)
+  status.hide();dot.hide();return
  if is_instance_valid(leisure):
   var tip:=leisure.global_position+Vector3.UP*(.65 if walker.resting_in_bed else 1.06)
   prompts.show_world("stand","Get up",walker.camera,tip,walker.position+Vector3.UP,"field_interact" if prompts.gamepad or outside else "interact")
@@ -1321,7 +1349,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Freight dispatch","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Freight dispatch","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -1462,6 +1490,7 @@ func _physics_process(delta:float) -> void:
   if trail is Dig and not riding:trail.tick(self,delta)
   if ark:ark.habitat_tick(delta,walker.global_position)
   wildlife.tick(self,delta,ark,trail as Dig)
+ fighter.step(delta)
  if rover.driving:rover.step(delta)
  passengers.tick(delta,flight.mode==flight.Mode.FLYING)
  hare.tick(delta);kit.tick(delta);echoes.step(delta);echo_hud.refresh()
@@ -1474,7 +1503,8 @@ func _physics_process(delta:float) -> void:
  for boat in lines:boat.tick(true)
  var voyage:Dictionary=flight.avionics.world.passage
  if Engine.get_physics_frames()%12==0:
-  if outside:flight.update_air(flight.to_local(walker.global_position))
+  if fighter.active:flight.update_air(fighter.position)
+  elif outside:flight.update_air(flight.to_local(walker.global_position))
   elif flight.air_contact>=0:flight.update_air()
  if ferry.Line.travelling(voyage) and last_landing_attempt!=int(voyage.leg) and flight.avionics.world.now>=(int(voyage.leg)+1)*ferry.Line.LEG+ferry.Line.DWELL-1:
   last_landing_attempt=int(voyage.leg)
@@ -1489,7 +1519,12 @@ func _physics_process(delta:float) -> void:
   if rooms.concourse:rooms.concourse.guide_walk(rooms.to_local(walker.global_position))
   rooms.staff_round(flight.avionics.world.now+flight.avionics.world.fraction)
   rooms.cycle_lock(delta,rooms.to_local(walker.global_position))
- if walker.seated or flight.mode!=flight.Mode.BERTH:
+ if fighter.active and flight.mode==flight.Mode.FLYING:
+  fighter.carrier_tick(delta)
+  exterior.set_propulsion(0.,flight.throttle*flight.avionics.drive_output(),.6)
+ elif fighter.active:
+  flight.avionics.advance(delta)
+ elif walker.seated or flight.mode!=flight.Mode.BERTH:
   var mode_before=flight.mode
   var stick:=Vector2.ZERO
   if not walker.seated:
@@ -1506,7 +1541,7 @@ func _physics_process(delta:float) -> void:
    flight.Mode.LANDING:exterior.set_propulsion(flight.transition,(1.0-flight.transition)*0.30)
    flight.Mode.BERTH:exterior.set_propulsion(1.0,0.0)
    flight.Mode.FLYING:
-    var thrust:float=flight.throttle if flight.avionics.enabled[0] else 0.0
+    var thrust:float=flight.throttle*flight.avionics.drive_output()
     var plume_scale:=1.0 if flight.avionics.boost>0 else (0.88 if flight.avionics.cruise else 0.60)
     exterior.set_propulsion(0.0,thrust,plume_scale)
   if walker.seated:walker.steer(stick,flight.throttle)
@@ -1661,7 +1696,7 @@ func _interact() -> void:
   "pilot":
    if editing:_edit(false)
    _reset_helm_input();walker.sit()
-  "port-drive","starboard-drive","switchboard","fuel-loop","island_depot","loading_bay","port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
+  "port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
    if station=="island_depot" and visit_berth()!=flight.berth:
     ferry_menu("recall");return

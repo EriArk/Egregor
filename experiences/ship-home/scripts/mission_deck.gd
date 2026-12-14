@@ -14,6 +14,8 @@ var occupied:Array[MeshInstance3D]=[]
 var buggy_mount:Node3D
 var rescue_seat:Node3D
 var parked_buggy:Node3D
+var fighter_mount:Node3D
+var parked_fighter:Node3D
 var freight_mount:Node3D
 var cases:Node3D
 
@@ -76,7 +78,7 @@ func build_saloon(room:Node3D,builder:ShipInterior) -> void:
 
 func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
  art=builder
- freight_mount=mount(room,Vector3(-4.1,0,0.8),PI/2)
+ freight_mount=mount(room,Vector3(-4.1,0,0.53),PI/2)
  art.box(freight_mount,Vector3(0,0.07,0),Vector3(2.0,0.14,1.45),Art.TRIM,true)
  for x in [-0.86,0.86]:
   art.box(freight_mount,Vector3(x,0.15,0),Vector3(0.07,0.04,1.36),Art.BRASS)
@@ -98,14 +100,23 @@ func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
   for side in [-1,1]:
    art.box(base,Vector3(side*1.27,1.09,-1.51),Vector3(0.045,1.86,0.05),Art.SEA_GLASS,false,true)
   if i==0:buggy_mount=base
-  if i==1:fighter(base)
+  if i==1:fighter_mount=base
+  for side in [-1,1]:
+   art.beam(base,Vector3(side*1.07,.24,-1.44),Vector3(side*1.07,.24,1.24),.037,Art.COPPER)
+   for j in 4:
+    art.box(base,Vector3(side*1.07,.286,j*.64-.98),Vector3(.06,.023,.25),Art.LAMP,false,true)
+   art.tube(base,[Vector3(side*1.12,2.,-1.52),Vector3(side*1.01,1.30,-1.40),Vector3(side*.77,.69,-1.23)],.038,Art.BRASS)
  # Guidelights also delineate the centre cross-aisle in third person.
  for side in [-1,1]:
   for section in 4:
    art.box(room,Vector3((section-1.5)*1.34,0.012,side*0.45-0.36),Vector3(0.94,0.018,0.035),Art.SEA_GLASS,false,true)
 
-func buggy(base:Node3D,solid:=false) -> void:
+func buggy(base:Node3D,solid:=false,wheels:Array=[]) -> void:
  art.box(base,Vector3(0,0.75,0),Vector3(1.20,0.46,1.99),Art.ENAMEL,solid)
+ art.box(base,Vector3(0,.64,-1.035),Vector3(1.37,.12,.13),Art.TRIM)
+ for j in 5:
+  art.box(base,Vector3((j-2)*.12,.83,-1.01),Vector3(.072,.14,.04),Art.NIGHT)
+ art.tube(base,[Vector3(-.57,.67,-1.10),Vector3(-.40,.50,-1.12),Vector3(.40,.50,-1.12),Vector3(.57,.67,-1.10)],.039,Art.BRASS)
  art.box(base,Vector3(0,0.99,0.70),Vector3(1.32,0.16,0.65),Art.COPPER)
  art.box(base,Vector3(0,1.12,-0.31),Vector3(0.76,0.47,0.16),Art.WEAVE)
  art.box(base,Vector3(0,0.99,-0.06),Vector3(0.68,0.09,0.42),Art.WEAVE)
@@ -113,15 +124,19 @@ func buggy(base:Node3D,solid:=false) -> void:
  art.tube(base,[Vector3(-0.19,1.30,0.30),Vector3(-0.16,1.20,0.29),Vector3(0.16,1.20,0.29),Vector3(0.19,1.30,0.30)],0.026,Art.NIGHT)
  for side in [-1,1]:
   art.box(base,Vector3(side*0.65,0.56,0),Vector3(0.28,0.08,0.77),Art.TRIM)
-  art.box(base,Vector3(side*0.48,0.89,-1.01),Vector3(0.19,0.075,0.04),Color("#d2543e"))
+  art.box(base,Vector3(side*0.48,0.89,-1.01),Vector3(0.19,0.075,0.04),Color("#ff7964"),false,true)
+  art.tube(base,[Vector3(side*.63,.84,1.12),Vector3(side*.69,.57,1.07),Vector3(side*.69,.5,.24)],.039,Art.NIGHT)
+  art.box(base,Vector3(side*.59,.69,.05),Vector3(.09,.051,.61),Art.SEA_GLASS,false,true)
   for axle in [-0.78,0.73]:
-   var wheel=art.cylinder(base,Vector3(side*0.75,0.57,axle),0.39,0.26,Art.NIGHT)
+   var pivot:=mount(base,Vector3(side*.75,.57,axle),0)
+   wheels.append(pivot)
+   var wheel=art.cylinder(pivot,Vector3.ZERO,0.39,0.26,Art.NIGHT)
    wheel.rotation.z=PI/2
-   var hub=art.cylinder(base,Vector3(side*0.89,0.57,axle),0.19,0.035,Art.BRASS)
+   var hub=art.cylinder(pivot,Vector3(side*.14,0,0),0.19,0.035,Art.BRASS)
    hub.rotation.z=PI/2
    for i in 12:
     var angle:=i*TAU/12.0
-    var tread=art.box(base,Vector3(side*0.75,0.57+0.385*cos(angle),axle+0.385*sin(angle)),Vector3(0.275,0.025,0.075),Art.TRIM)
+    var tread=art.box(pivot,Vector3(0,0.385*cos(angle),0.385*sin(angle)),Vector3(0.275,0.025,0.075),Art.TRIM)
     tread.rotation.x=angle
   art.tube(base,[Vector3(side*0.56,0.85,-0.8),Vector3(side*0.56,1.58,-0.50),Vector3(side*0.56,1.58,0.18),Vector3(side*0.56,0.85,0.61)],0.045,Art.BRASS)
   art.box(base,Vector3(side*0.47,0.94,1.045),Vector3(0.25,0.09,0.035),Art.LAMP,false,true)
@@ -143,7 +158,7 @@ func aerofoil(base:Node3D,outline:Array[Vector3],thickness:float,color:Color) ->
  var panel:=MeshInstance3D.new();panel.mesh=surface.commit()
  panel.material_override=art.material(color);base.add_child(panel)
 
-func fighter(base:Node3D) -> void:
+func fighter(base:Node3D,solid:=true) -> void:
  aerofoil(base,[Vector3(0,0.77,1.42),Vector3(0.36,0.85,0.29),Vector3(0.40,0.86,-0.93),
   Vector3(0,0.82,-1.25),Vector3(-0.40,0.86,-0.93),Vector3(-0.36,0.85,0.29)],0.21,Art.PAPER)
  for side in [-1,1]:
@@ -153,6 +168,13 @@ func fighter(base:Node3D) -> void:
   engine.rotation.x=PI/2
   var exhaust=art.cylinder(base,Vector3(side*0.47,0.76,-1.20),0.178,0.10,Art.COPPER)
   exhaust.rotation.x=PI/2
+  for k in 3:
+   var band=art.cylinder(base,Vector3(side*.47,.76,-1.09+k*.13),.20,.034,Art.BRASS)
+   band.rotation.x=PI/2
+  art.beam(base,Vector3(side*.47,.76,-1.248),Vector3(side*.47,.76,-1.27),.121,Art.SEA_GLASS)
+  art.tube(base,[Vector3(side*.27,.835,.51),Vector3(side*1.28,.726,-.47),Vector3(side*1.21,.727,-.80)],.025,Art.BRASS)
+  art.box(base,Vector3(side*1.24,.76,-.58),Vector3(.048,.035,.25),Art.SEA_GLASS,false,true)
+  art.beam(base,Vector3(side*.24,.932,.35),Vector3(side*.025,.835,1.30),.024,Art.COPPER)
   var fin=art.box(base,Vector3(side*0.42,1.04,-0.89),Vector3(0.065,0.51,0.42),Art.ENAMEL)
   fin.rotation=Vector3(-0.49,0,-side*0.38)
  var glass:=SphereMesh.new();glass.radial_segments=20;glass.rings=10
@@ -161,7 +183,9 @@ func fighter(base:Node3D) -> void:
  canopy.material_override=art.material(Color("315565"))
  art.tube(base,[Vector3(-0.25,0.88,-0.22),Vector3(-0.19,1.04,-0.22),
   Vector3(0,1.10,-0.22),Vector3(0.19,1.04,-0.22),Vector3(0.25,0.88,-0.22)],0.023,Art.COPPER)
- art.box(base,Vector3(0,0.56,0),Vector3(0.64,0.88,1.45),Art.NIGHT,true)
+ art.box(base,Vector3(0,.69,0),Vector3(.62,.27,1.48),Art.NIGHT,solid)
+ if solid:
+  for side in [-1,1]:art.box(base,Vector3(side*.31,.36,-.17),Vector3(.12,.45,1.13),Art.TRIM)
 
 func build_moving() -> void:
  rescue_seat=mount(saloon,Vector3(0.42,0,1.68),0)
@@ -169,6 +193,7 @@ func build_moving() -> void:
  art.box(rescue_seat,Vector3(0,0.68,-0.27),Vector3(0.68,0.56,0.09),Art.ENAMEL)
  for x in [-0.26,0.26]:art.beam(rescue_seat,Vector3(x,0.12,-0.25),Vector3(x,0.34,0.2),0.025,Art.BRASS)
  rescue_seat.hide()
+ parked_fighter=mount(fighter_mount,Vector3.ZERO,0);fighter(parked_fighter);art.batch_static(parked_fighter)
  parked_buggy=mount(buggy_mount,Vector3.ZERO,0);buggy(parked_buggy,true);art.batch_static(parked_buggy)
  for seat in seats:
   occupied.append(art.box(seat,Vector3(0,1.08,-0.21),Vector3(0.18,0.025,0.018),Art.LAMP,false,true))
