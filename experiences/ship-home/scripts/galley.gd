@@ -78,7 +78,7 @@ func _ready() -> void:
  process_mode=Node.PROCESS_MODE_PAUSABLE
  mouse_filter=Control.MOUSE_FILTER_IGNORE
  for voice in [fx,bed]:
-  add_child(voice);voice.volume_db=-5
+  voice.bus=&"Effects";add_child(voice);voice.volume_db=-5
  for key in AUDIO:
   if key in ["stir","pour","fry","boil"] or key.begins_with("loop-"):AUDIO[key].loop=true
  hide();set_process(false)

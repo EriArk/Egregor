@@ -62,7 +62,7 @@ var stage_pending:=0
 
 func setup(scene) -> void:
  ship=scene;pilot=ship.walker;moves=Combat.new(pilot.vitals)
- ship.flight.add_child(self);ship.add_child(fx)
+ ship.flight.add_child(self);ship.add_child(fx);fx.sound=ship.sound
  pilot.shield_pulse.connect(func():fx.veil(pilot,FX.ICE))
  pilot.suit_impact.connect(func():hurt_flash=.27;fx.veil(pilot,FX.HOT))
  pilot.vitals.defeated.connect(_defeated)
@@ -92,9 +92,7 @@ func leave() -> void:
  if is_instance_valid(gate):gate.queue_free()
  position=Vector3.ZERO;gate=null;spots.clear();site=-1;stage_pending=0;rest=0
  moves.reset();hit_flash=0;hurt_flash=0;recovering=false
- for child in fx.get_children():
-  if child is AudioStreamPlayer:child.stop()
-  else:child.queue_free()
+ for child in fx.get_children():child.queue_free()
 
 func enter(berth:int) -> void:
  leave()
@@ -392,7 +390,6 @@ func cast_wand(form:int,element:int,charge:int) -> void:
  if wand and wand.has_method("resonate"):
   wand.resonate()
   wand.tint(Spell.Fields.COLORS[element])
- fx.cue("frost" if element==Spell.Element.FROST else "arc")
 
 func spell_path(a:Vector3,b:Vector3) -> bool:
  return a.is_equal_approx(b) or ship.kit.obstruction(to_global(a),to_global(b)).is_empty()
@@ -429,16 +426,25 @@ func advance_spell(dt:float) -> void:
 func display_spells(active:Dictionary,dt:float) -> void:
  for key in spell_views.keys():
   var old:SpellView=spell_views[key]
-  if active.has(key) and active[key].age>=old.previous and active[key].start==old.seed and active[key].element==old.affinity:continue
+  if active.has(key) and active[key].age>=old.previous and active[key].start==old.seed:continue
   old.queue_free();spell_views.erase(key)
  for key in active:
   var cast:Spell=active[key]
+  var prev:int=spell_views[key].previous if spell_views.has(key) else -1
+  # A reaction changes the material on the landing tick, but not the cast clock.
+  if prev>=0 and spell_views[key].affinity!=cast.element:
+   spell_views[key].queue_free();spell_views.erase(key)
   if not spell_views.has(key):
    var view:=SpellView.new()
    add_child(view);view.setup(cast)
    spell_views[key]=view
   var origin:=cast.start
-  if key=="self" or key==ship.region_session.actor:
+  var local:bool=key=="self" or key==ship.region_session.actor
+  # Only sound a fresh cast. Late room joins and state handoff must not replay it.
+  if prev<0 and cast.age<=3:ship.sound.cast(cast,local,to_global(origin),false)
+  var arm:int=cast.arrival+(Spell.ARM if cast.form==Spell.Form.LINK else 0)
+  if prev>=0 and prev<arm and cast.age>=arm:ship.sound.cast(cast,local,to_global(cast.point),true)
+  if local:
    var wand:=pilot.equipment.equipped_model()
    if wand and wand.has_method("resonate") and (cast.form==Spell.Form.LINK or cast.start.distance_to(to_local(wand.global_position))<1.9):
     origin=to_local(wand.to_global(wand.CORE))

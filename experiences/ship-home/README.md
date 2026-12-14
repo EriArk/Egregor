@@ -29,6 +29,23 @@ Opposite the galley, a lounge chair and a curved-backed banquette share one mova
 table by the aquarium. The galley stool sits below the breakfast ledge. A clear
 central aisle connects the cockpit, lift and berth. The earlier warm interior shipped as preview `34aa5da8b7518ad3`.
 
+### Music and sound
+
+Open **Start → Game settings → Audio**. Left and right adjust the selected
+channel. Music, ambience and effects sit under the master volume. A zero
+setting mutes only the selected channel and each pilot has separate settings.
+The panel shows the current title. Open Home or switch windows to suspend playback.
+
+The score changes as you leave the cabin, fly in open space, cruise, approach
+a landing site or face a threat. A warning introduces tension. Actual combat
+takes priority for at least eight seconds after the last exchange. Interrupted
+tracks resume from a local bookmark during the session. Long trips have quiet
+intervals between pieces. The engines follow thrust and sound more distant
+away from the pilot seat. Islands use their climate and local time of day.
+
+[Track credits and sound sources](assets/audio/SOURCES.md) ·
+[Game recording and checks](../../docs/evidence/2026-12-14-ship-audio/README.md)
+
 ### Ship stations and approach
 
 While walking inside, press **Select / M** or tap **Stations**. The chooser remembers the last station visited during this profile session. The bottom row goes to the service deck. Highlight a station for its purpose or current status. Finished jobs light up on the Fabricator and Refinery tiles. While the autopilot steers, the Stations button shows its destination and phase.

@@ -96,6 +96,7 @@ var status:Label
 var prompts=preload("res://scripts/ship_prompts.gd").new()
 var instruments:=preload("res://scripts/helm_display.gd").new()
 var region_session=preload("res://scripts/region_session.gd").new()
+var sound:=preload("res://scripts/ship_sound.gd").new()
 var preferences=preload("res://scripts/ship_preferences.gd").new()
 var game_hud:CanvasLayer
 var saved_mouse:=Input.MOUSE_MODE_CAPTURED
@@ -177,6 +178,7 @@ func _ready() -> void:
  flight.autopilot.finished.connect(func(report:String):
   if not walker.seated:notify(report))
  store.saved.connect(_sync_service_deck)
+ add_child(sound);sound.setup(self)
  _load_profile("");_ui()
  avatar_client=AvatarClient.new();avatar_client.app_id="art.abysstail.octofox.ship-home"
  avatar_client.boarding_required=staged_start
@@ -1886,7 +1888,7 @@ func _notification(what:int) -> void:
   foot.reset();kit.cancel_use()
   restore_pointer_capture=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
   if restore_pointer_capture:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-  suspended_for_focus=true
+  suspended_for_focus=true; sound.suspend(true)
   if walker.seated:stand_timer=-1;modifier=false;wait_neutral=true
   walker.require_neutral=true
   get_tree().paused=true

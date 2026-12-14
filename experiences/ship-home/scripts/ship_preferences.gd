@@ -7,13 +7,16 @@ const OPTIONS={
  "Invert look Y":[false,true],
  "Camera distance":[1.7,2.1,2.6,3.0],
  "Frame limit":[30,45,60],
- "Game volume":[0,25,50,75,100],
+ "Game volume":[0,10,25,40,50,60,75,90,100],
  "Full flight hints":[false,true],
  "Field brightness":[65,100,130],
  "Nearby field fibres":[false,true],
  "Effect intensity":[35,65,100],
- "World":preload("res://addons/avatar/world_session.gd").MODES}
-const DEFAULTS=["Assisted",true,1.0,false,2.1,60,100,false,100,true,100,"Public"]
+ "World":preload("res://addons/avatar/world_session.gd").MODES,
+ "Music":[0,10,25,40,50,60,75,90,100],
+ "Ambience":[0,10,25,40,50,60,75,90,100],
+ "Effects":[0,10,25,40,50,60,75,90,100]}
+const DEFAULTS=["Assisted",true,1.0,false,2.1,60,100,false,100,true,100,"Public",75,90,90]
 var values:Dictionary={}
 var path:=""
 
@@ -59,7 +62,7 @@ func apply(ship) -> void:
  ship.walker.look_y_sign=-1.0 if values["Invert look Y"] else 1.0
  ship.walker.update_camera_distance(values["Camera distance"])
  if not ship.suspended_for_focus:Engine.max_fps=values["Frame limit"]
- AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.0001,values["Game volume"]/100.0)))
+ ship.sound.configure(values)
 
 func display(ship,key:String) -> String:
  var v=values[key]

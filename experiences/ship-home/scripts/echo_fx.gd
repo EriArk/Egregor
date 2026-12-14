@@ -8,37 +8,10 @@ const VIOLET:=Color("cfa2ff")
 const CORE:=Color("1c2043")
 var materials:Dictionary={}
 var meshes:Dictionary={}
-var chimes:Dictionary={}
-var players:Array[AudioStreamPlayer]=[]
-var voice:=0
-
-func _ready() -> void:
- if AudioServer.get_driver_name()=="Dummy":return
- for i in 4:
-  var speaker:=AudioStreamPlayer.new()
-  speaker.volume_db=-13
-  add_child(speaker);players.append(speaker)
- for row in [["mark",540.,880.,.14],["arc",920.,175.,.24],["frost",430.,1260.,.42],
-             ["warn",278.,465.,.28],["hit",182.,68.,.12],["clear",418.,830.,.55]]:
-  chimes[row[0]]=chime(row[1],row[2],row[3])
-
-func chime(start:float,finish:float,duration:float) -> AudioStreamWAV:
- var sound:=AudioStreamWAV.new()
- sound.mix_rate=16000;sound.format=AudioStreamWAV.FORMAT_16_BITS
- var count:=roundi(duration*sound.mix_rate)
- var data:=PackedByteArray();data.resize(count*2)
- for i in count:
-  var t:=i/float(count)
-  var phase:=TAU*duration*t*lerpf(start,finish,t*.5)
-  var envelope:=minf(1.,t*21.)*(1.-t)*(1.-t)
-  data.encode_s16(2*i,roundi(envelope*15500.*(sin(phase)+.36*sin(phase*1.5))))
- sound.data=data
- return sound
+var sound
 
 func cue(key:String) -> void:
- if players.is_empty():return
- players[voice].stream=chimes[key];players[voice].play()
- voice=(voice+1)%players.size()
+ if sound:sound.cue(key)
 
 func part(parent:Node3D,shape:String,pos:Vector3,dimensions:Vector3,tone:Color) -> MeshInstance3D:
  if not meshes.has(shape):

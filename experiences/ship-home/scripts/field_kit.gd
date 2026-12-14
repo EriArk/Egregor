@@ -60,6 +60,7 @@ func tint_wand() -> void:
  if wand and wand.has_method("tint"):wand.tint(Spell.Fields.COLORS[affinity()])
 
 func tune(change:int) -> void:
+ home.sound.cue("toggle",-12.,1. if change else 1.24)
  if charging and change==0:mix_offset=posmod(mix_offset+1,Spell.ELEMENTS.size())
  elif change==0:element=posmod(element+1,Spell.ELEMENTS.size())
  else:form=posmod(form+change,Spell.FORMS.size())
@@ -73,6 +74,7 @@ func show_reaction(kind:int) -> void:
 
 func cancel_cast() -> void:
  if not charging:return
+ home.sound.charge.stop()
  var wand:Node3D=home.walker.equipment.equipped_model()
  if wand and wand.has_method("focus"):wand.focus(0.)
  home.echoes.clear_guide()
@@ -320,6 +322,7 @@ func record(key:String,region:int=-1) -> void:
   if index>=0:e.samples=previous_samples
   home.notify(stock.error);return
  if track!=null:track.identified=true
+ home.sound.cue("ping")
  home.walker.behavior.discover()
  if identity.begins_with("dig-"):
   var site=home.island_trail()

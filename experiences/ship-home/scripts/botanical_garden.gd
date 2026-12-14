@@ -201,6 +201,8 @@ func control(event:InputEvent) -> void:
     home.art.beam(sample,Vector3.DOWN*.06,head.position,.006,Color("447d53"))
     home.walker.gesture_at(global_position,sample)
     if is_instance_valid(sample):home.art.batch_static(sample)
+    home.sound.cue("growth")
     home.notify(NAMES[plant]+" sample gathered");return
+   home.sound.cue("swish",-11.)
    picked.append(selected);blossoms[selected].hide();message="Find the other open flower"
  refresh()

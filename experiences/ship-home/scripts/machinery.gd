@@ -249,7 +249,7 @@ func circulating_pump() -> AudioStreamWAV:
  return clip
 
 func moving() -> void:
- panels.switchboard.add_child(fan);fan.volume_db=-60
+ fan.bus=&"Ambience";panels.switchboard.add_child(fan);fan.volume_db=-60
  if AudioServer.get_driver_name()!="Dummy":
   fan.stream=circulating_pump();fan.play()
   fan.tree_exiting.connect(func():fan.stop();fan.stream=null)

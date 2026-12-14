@@ -30,22 +30,13 @@ var direction:=Vector3.FORWARD
 var launch:=Vector3.ZERO
 var water_y:=0.0
 var hand_index:=-1
-var speaker:=AudioStreamPlayer.new()
-var sounds:Dictionary={}
 var camera_pitch:=0.0
 var camera_yaw:=0.0
 
 func configure(scene:Node,overlay:CanvasLayer) -> void:
  home=scene;walker=home.walker
  view.fov=58;view.near=0.045;view.far=2400;add_child(view)
- equipment=walker.equipment;add_child(pole);add_child(line);add_child(float_root);add_child(speaker)
- for frequency in [330,660,880]:
-  var sound:=AudioStreamWAV.new()
-  sound.format=AudioStreamWAV.FORMAT_16_BITS;sound.mix_rate=16000
-  var pcm:=PackedByteArray();pcm.resize(2240)
-  for i in 1120:
-   pcm.encode_s16(i*2,roundi(3500*sin(TAU*frequency*i/16000.0)*sin(PI*i/1120.0)))
-  sound.data=pcm;sounds[frequency]=sound
+ equipment=walker.equipment;add_child(pole);add_child(line);add_child(float_root)
  var art:ShipInterior=home.art
  art.beam(pole,Vector3.DOWN*0.10,Vector3.UP*0.33,0.032,Color("bc8a59"))
  art.beam(pole,Vector3.UP*0.33,Vector3.UP*1.10,0.017,Color("1e5d60"))
@@ -67,9 +58,8 @@ func configure(scene:Node,overlay:CanvasLayer) -> void:
  gauge.custom_minimum_size=Vector2(214,7);gauge.show_percentage=false;column.add_child(gauge);Deck.meter(gauge)
  close()
 
-func cue(hz:int,pulse:float) -> void:
- if DisplayServer.get_name()!="headless":
-  speaker.stream=sounds[hz];speaker.play()
+func cue(key:String,pulse:float) -> void:
+ home.sound.cue(key)
  var pads:=Input.get_connected_joypads()
  if not pads.is_empty():Input.start_joy_vibration(pads[0],pulse,pulse*0.55,0.16)
 
@@ -102,7 +92,6 @@ func set_view(eye:Vector3,target:Vector3,aboard:bool) -> void:
  view.global_position=eye;view.look_at(target);view.make_current()
 
 func close() -> void:
- speaker.stop();speaker.stream=null
  if phase!=Phase.AWAY:
   walker.show();walker.camera.make_current();walker.stationary=false
   if phase!=Phase.AQUARIUM:
@@ -126,9 +115,9 @@ func control(event:InputEvent) -> void:
  elif phase==Phase.WINDUP and event.is_action_released("fish_reel") and equipment.use_item():
   reach=lerpf(4.0,17.0,clampf(timer/1.1,0,1))
   specimen=Catch.specimen(home.visit_berth(),reach);phase=Phase.CAST;timer=0
-  launch=pole.to_global(Vector3.UP*1.64);line.show();float_root.show();cue(330,0.15);refresh()
+  launch=pole.to_global(Vector3.UP*1.64);line.show();float_root.show();cue("swish",0.15);refresh()
  elif phase==Phase.BITE and event.is_action_pressed("fish_hook"):
-  fight.start(specimen,reach);phase=Phase.FIGHT;cue(660,0.5);refresh()
+  fight.start(specimen,reach);phase=Phase.FIGHT;cue("reel",0.5);refresh()
  elif phase==Phase.WAIT and event.is_action_pressed("fish_hook"):
   miss("Too early · the float was still on the surface")
  elif phase==Phase.LANDED:
@@ -142,7 +131,7 @@ func control(event:InputEvent) -> void:
 
 func miss(reason:String) -> void:
  walker.react("doubt")
- phase=Phase.MISSED;outcome=reason;line.hide();float_root.hide();specimen={};cue(330,0.2);refresh()
+ phase=Phase.MISSED;outcome=reason;line.hide();float_root.hide();specimen={};cue("splash",0.2);refresh()
 
 func tick(dt:float) -> void:
  if phase==Phase.AWAY:return
@@ -178,9 +167,9 @@ func tick(dt:float) -> void:
   if phase==Phase.CAST:
    var u:=minf(timer/0.66,1)
    dest=launch.lerp(dest,u)+Vector3.UP*(2.8*sin(PI*u))
-   if u>=1:phase=Phase.WAIT;timer=randf_range(1.6,4.2);cue(330,0.1)
+   if u>=1:phase=Phase.WAIT;timer=randf_range(1.6,4.2);cue("splash",0.1)
   elif phase==Phase.WAIT:
-   if timer<=0:phase=Phase.BITE;timer=0;cue(880,0.65)
+   if timer<=0:phase=Phase.BITE;timer=0;cue("bite",0.65)
   elif phase==Phase.BITE:
    dest.y-=0.16+0.09*sin(elapsed*15)
    if timer>1.45:miss("The fish let go");return
@@ -191,7 +180,7 @@ func tick(dt:float) -> void:
     caught_model=home.studio.make_fish(self,specimen)
     var grip:=pole.global_position
     set_view(grip+side*1.45-direction*0.75+Vector3.UP*0.56,grip+direction*0.65+Vector3.UP*0.62,false)
-    tick(0);cue(880,0.35);return
+    tick(0);cue("clear",0.35);return
    if result!="":miss(result);return
   float_root.position=dest
   var tip:=pole.to_global(Vector3.UP*1.64)

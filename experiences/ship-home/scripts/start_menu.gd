@@ -5,7 +5,7 @@ const Style=preload("res://scripts/ship_prompts.gd")
 const INK=Deck.INK
 const COLORS=Deck.TONES
 const SYMBOLS={"Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
- "Save and return to OctoFox":"exit","Back":"back","Stick travel":"controller","Flight display":"terminal",
+ "Save and return to OctoFox":"exit","Back":"back","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
  "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
 var ship
@@ -79,15 +79,19 @@ func build(section:String) -> void:
    if OS.get_environment("OCTOFOX_DESKTOP_SESSION")=="1":button("Save and return to OctoFox",ship._quit,COLORS[0])
    if ship.save_problem.visible:
     body.add_child(ship.save_problem);body.add_child(ship.discard_exit);items.append(ship.discard_exit)
-  "settings","optics":
+  "settings","optics","audio":
    var optics:=["Frame limit","Full flight hints","Field brightness","Nearby field fibres","Effect intensity"]
-   heading("Flight display" if page=="optics" else "Game settings")
+   heading({"settings":"Game settings","optics":"Flight display","audio":"Audio"}[page])
    for key:String in ship.preferences.OPTIONS:
-    if optics.has(key)!=(page=="optics"):continue
+    var group:="optics" if key in optics else ("audio" if key in ship.sound.VOLUMES else "settings")
+    if group!=page:continue
     setting_buttons[key]=button("",adjust.bind(key,1),COLORS[1]);setting_label(key)
    if page=="settings":
     button("Stick travel",build.bind("travel"),COLORS[1])
     button("Flight display",build.bind("optics"),COLORS[1])
+    button("Audio",build.bind("audio"),COLORS[1])
+   if page=="audio":
+    footer(track_caption())
    button("Back",back,COLORS[0])
   "travel":
    heading("Stick travel")
@@ -121,7 +125,7 @@ func emergency_return() -> void:
 func layout_card() -> void:
  if not visible:return
  var extent:=card.get_combined_minimum_size()
- extent.x=maxf(extent.x,462.0 if page=="controls" else 392.0)
+ extent.x=maxf(extent.x,462.0 if page in ["controls","audio"] else 392.0)
  var factor:=minf(1.0,minf((size.y-34)/extent.y,(size.x-56)/extent.x))
  card.pivot_offset=Vector2(0,extent.y*.5)
  card.scale=Vector2.ONE*factor
@@ -160,11 +164,22 @@ func travel_slider(right:bool) -> void:
   nameplate.text="%s     %d%%"%[title,slider.value])
 
 func setting_label(key:String) -> void:
- setting_buttons[key].text=key+"     "+ship.preferences.display(ship,key)
+ var button:Button=setting_buttons[key]
+ button.text=key+"     "+ship.preferences.display(ship,key)
+ if page!="audio":return
+ var bar:=button.get_node_or_null("Volume") as ProgressBar
+ if not bar:
+  bar=ProgressBar.new();bar.name="Volume";bar.show_percentage=false
+  bar.mouse_filter=Control.MOUSE_FILTER_IGNORE;button.add_child(bar)
+  bar.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+  bar.offset_left=-128;bar.offset_right=-15;bar.offset_top=-4;bar.offset_bottom=4
+  Deck.meter(bar)
+ bar.value=ship.preferences.values[key]
 
 func adjust(key:String,step:int) -> void:
  if ship.preferences.change(ship,key,step)!=OK:footer("Could not save this setting")
  setting_label(key)
+ if page=="audio" and key in ["Effects","Game volume"]:ship.sound.cue("ping",-9.)
  if key=="Flight mode":
   footer("Automatic roll and approach speed · RS steers" if ship.flight.guidance.simple else "Manual approach · RS rolls · Hold L1 to steer")
 
@@ -184,8 +199,8 @@ func back() -> void:
  if photo.rendering:return
  if page=="root":ship._pause(false);return
  if page=="photo":photo.leave(ship)
- if page in ["travel","optics"]:
-  var slot:=1 if page=="optics" else 0
+ if page in ["travel","optics","audio"]:
+  var slot:=["travel","optics","audio"].find(page)
   build("settings");items[setting_buttons.size()+slot].grab_focus();return
  build("root")
 
@@ -203,7 +218,15 @@ func shoot() -> void:
 func zoom(step:int) -> void:
  if is_instance_valid(photo.camera):photo.camera.fov=clampf(photo.camera.fov+step,30,95)
 
+func track_caption() -> String:
+ if ship.preferences.values.Music==0 or ship.preferences.values["Game volume"]==0:return "Music off"
+ var track:String=ship.sound.score.title()
+ return "Now playing   ·   "+track if not track.is_empty() else "Between tracks"
+
 func _physics_process(delta:float) -> void:
+ if visible and page=="audio":
+  var text:=track_caption()
+  if hint.text!=text:footer(text)
  if visible and page=="travel":
   var left:=0.0;var right:=0.0
   for device in Input.get_connected_joypads():
@@ -225,7 +248,7 @@ func _input(e:InputEvent) -> void:
  elif page=="travel" and items[highlighted] is HSlider and (e.is_action_pressed("ui_left",true) or e.is_action_pressed("ui_right",true)):
   var slider:=items[highlighted] as HSlider
   slider.value+=slider.step*(-1 if e.is_action_pressed("ui_left",true) else 1)
- elif page in ["settings","optics"] and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right")):
+ elif page in ["settings","optics","audio"] and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right")):
   if highlighted<setting_buttons.size():adjust(setting_buttons.keys()[highlighted],-1 if e.is_action_pressed("ui_left") else 1)
  elif page=="photo" and (e.is_action_pressed("pick_item") or (hud_hidden and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT)):toggle_hud()
  elif page=="photo" and e is InputEventScreenDrag:photo.pan+=e.relative*0.09

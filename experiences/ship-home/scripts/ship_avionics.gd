@@ -103,7 +103,7 @@ func _init() -> void:
 
 func configure(flight) -> void:
  f=flight
- f.add_child(receiver);receiver.volume_db=-14
+ receiver.bus=&"Effects";f.add_child(receiver);receiver.volume_db=-14
  f.add_child(path_line)
  var ink:=StandardMaterial3D.new();ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ink.albedo_color=Color("78b6b3")
  path_line.material_override=ink

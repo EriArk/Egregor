@@ -201,7 +201,9 @@ func control(event:InputEvent) -> void:
   var sample:=Node3D.new()
   rock(sample,Vector3.UP*.018,Vector3(.105,.12,.11),Color("944e38") if ORES[index]=="bauxite" else Color("3f5061"))
   home.walker.gesture_at(global_position,sample)
+  home.sound.cue("clear")
   home.notify(ORES[index].capitalize()+" ore recovered");return
+ home.sound.cue("hit",-8.,1.+.12*cut)
  deposits[cut].hide();cut+=1;aim();hint("Fracture opened · follow the next ring")
 
 func close() -> void:
