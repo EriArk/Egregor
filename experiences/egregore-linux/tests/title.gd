@@ -38,10 +38,27 @@ func run() -> void:
  present()
  await process_frame
  if not check(scene.menu.get_child(0).text=="Sign in with Fluxer","sign in"):return
+ await key(KEY_F1)
+ if not check(scene.settings.guide.visible and scene.settings.editing,"open reference"):return
+ await key(KEY_ESCAPE)
+ if not check(not scene.settings.visible and scene.settings_button.has_focus(),"return to title"):return
+ state.state="reconnecting"
+ present()
+ if not check(scene.menu.get_child(0).text=="Retry connection","reconnect"):return
+ state.state="error"
+ present()
+ if not check(scene.mode=="login_error" and scene.detail.text!="","visible error"):return
+ state.state="opening"
+ present()
+ if not check(scene.menu.get_child_count()==2,"browser still opening"):return
  state.state="waiting"
  present()
  if not check(scene.menu.get_child(0).text=="Cancel sign-in","cancel"):return
+ if not check(scene.menu.get_child(1).text=="Open browser again","reopen browser"):return
  state.state="connected"
+ present()
+ scene._process(26.)
+ if not check(scene.mode=="error" and scene.menu.get_child(0).text=="Restart game","stalled sync"):return
  state.ready=true
  present()
  if not check(scene.mode=="name" and scene.nick.has_focus(),"nickname"):return
@@ -66,7 +83,7 @@ func run() -> void:
  await key(KEY_DOWN)
  if not check(scene.menu.get_child(1).has_focus(),"select quit"):return
  DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
- print("PASS: pilot gates, returning profile, keyboard confirmation")
+ print("PASS: controls, retry, browser, interrupted sync, pilot gates, returning profile, keyboard confirmation")
  await key(KEY_ENTER)
  await process_frame
  check(false,"quit failed")

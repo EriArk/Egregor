@@ -21,7 +21,7 @@ with open('Makefile.win','w') as fp:
     print('LDFLAGS=-mwindows -mcrtdll=ucrt -s -Lucrt64/lib',file=fp)
     print('all: egregore.exe egregore-launcher.exe',file=fp)
     print('egregore.exe: buildwin/icon.o '+' '.join('buildwin/'+f.stem+'.o' for f in files),file=fp)
-    print('\t$(CXX) $(LDFLAGS) -o $@ $^ -lQt6Gui -lQt6Network -lQt6Concurrent -lQt6Qml -lqt6keychain -lcrypto -lQt6Core',file=fp)
+    print('\t$(CXX) $(LDFLAGS) -o $@ $^ -lQt6Widgets -lQt6Gui -lQt6Network -lQt6Concurrent -lQt6Qml -lqt6keychain -lcrypto -lQt6Core',file=fp)
     for f in files:
         print('buildwin/'+f.stem+'.o: '+str(f)+'\n\t$(CXX) $(CPPFLAGS) -MMD -c $< -o $@',file=fp)
     print('egregore-launcher.exe: buildwin/icon.o',src/'updates/launcher.cpp',src/'updates/build.txt',file=fp)

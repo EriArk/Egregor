@@ -19,6 +19,7 @@ var mode:=""
 var previous:=""
 var leaving:=false
 var clock:=0.0
+var quiet_time:=0.0
 
 func _ready() -> void:
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -119,6 +120,7 @@ func _ask_signout() -> void:
 func _menu(next:String) -> void:
  if next==mode:return
  mode=next
+ if mode=="loading":quiet_time=0.
  for b in menu.get_children():
   menu.remove_child(b)
   if b!=nick:b.queue_free()
@@ -127,7 +129,19 @@ func _menu(next:String) -> void:
  match mode:
   "welcome":
    _action("Sign in with Fluxer","user",_send.bind("login"),true)
-  "waiting":_action("Cancel sign-in","back",_send.bind("cancel"),true)
+  "retry":
+   heading.text="CONNECTION INTERRUPTED"
+   _action("Retry connection","refresh",_send.bind("login"),true)
+  "login_error":
+   heading.text="SIGN-IN FAILED"
+   _action("Try sign-in again","refresh",_send.bind("login"),true)
+  "error":
+   heading.text="PILOT UNAVAILABLE"
+   _action("Restart game","refresh",func():get_tree().quit(72),true)
+  "opening","waiting":
+   heading.text="WAITING FOR FLUXER"
+   _action("Cancel sign-in","back",_send.bind("cancel"),true)
+   if mode=="waiting":_action("Open browser again","next",_send.bind("browser"))
   "name":
    heading.text="CREATE YOUR PILOT"
    menu.add_child(nick);_action("Continue","assigned",_name,true)
@@ -144,10 +158,10 @@ func _menu(next:String) -> void:
   "confirm":
    _action("Keep playing","ship",_menu.bind(previous),true)
    _action("Quit game","back",get_tree().quit)
- if mode in ["welcome","new","profile"]:
+ if mode in ["welcome","new","profile","retry","login_error","error"]:
   _action("Settings","tune",_settings)
   settings_button=menu.get_child(-1)
-  if mode!="welcome":menu.move_child(settings_button,menu.get_child_count()-2)
+  if mode in ["new","profile"]:menu.move_child(settings_button,menu.get_child_count()-2)
  if mode not in ["confirm","signout"]:_action("Quit game","back",get_tree().quit)
  if mode!="loading" and not settings.visible:menu.get_child(0).grab_focus()
 
@@ -156,7 +170,8 @@ func _read() -> void:
  if not FileAccess.file_exists(status_file):
   detail.text="The game service stopped. Restart Egregore to reconnect.";_menu("error");return
  var data=JSON.parse_string(FileAccess.get_file_as_string(status_file))
- if not data is Dictionary or data==view:return
+ if not data is Dictionary or not data.has("state") or data==view:return
+ if data.get("state")!=view.get("state") or data.get("ready")!=view.get("ready"):quiet_time=0.
  view=data
  if data.get("play",false):
   leaving=true
@@ -173,13 +188,17 @@ func _read() -> void:
  var next:="loading"
  detail.text=str(data.detail)
  match data.state:
-  "signed_out","error","reconnecting":
+  "error","reconnecting":
+   next="retry" if data.state=="reconnecting" else "login_error"
+   if detail.text.strip_edges()=="":detail.text="Check your network connection and try again."
+  "signed_out":
    next="welcome";nick.clear()
    if data.state=="signed_out":detail.text="Use Fluxer to open your OctoFox profile. New pilots can create a character after sign-in."
   "waiting","opening":
-   next="waiting";detail.text="Complete sign-in in your browser, then return here."
+   next=data.state;detail.text="Opening Fluxer in your browser…" if data.state=="opening" else "Complete sign-in in your browser, then return here."
   "connected":
-   if data.busy:detail.text="Synchronizing your pilot…"
+   if data.get("brokenAvatar",false):next="error"
+   elif data.busy:detail.text="Synchronizing your pilot…"
    elif data.ready:
     if data.needsName:
      next="name"
@@ -193,10 +212,15 @@ func _read() -> void:
  else:_menu(next)
 
 func _process(delta:float) -> void:
+ quiet_time+=delta
+ if mode=="loading" and quiet_time>25:
+  detail.text="Sync is taking longer than expected. Check your connection or restart the game."
+  _menu("error")
  clock+=delta
  if clock>=.18:
   clock=0;_read()
-  footer.text="D-pad    Navigate       A    Select       B    Back" if not Input.get_connected_joypads().is_empty() else "↑ ↓    Navigate        Enter    Select        F11    Fullscreen"
+  var guide_hint:="F1    Controls        " if mode in ["welcome","new","profile","login_error","retry","error"] else ""
+  footer.text="D-pad    Navigate       A    Select       B    Back" if not Input.get_connected_joypads().is_empty() else "↑ ↓    Navigate        Enter    Select        "+guide_hint+"F11    Fullscreen"
  if not editor.visible:
   var t:=Time.get_ticks_msec()*.001
   flight.sky_material.set_shader_parameter("field_time",t)
@@ -204,8 +228,10 @@ func _process(delta:float) -> void:
   flight.local_ship.rotation.y=.55+sin(t*.24)*.42
 
 func _input(event:InputEvent) -> void:
+ if event is InputEventKey and event.keycode==KEY_F1 and event.pressed and not event.echo and not settings.visible and not editor.visible and mode in ["welcome","profile","new","retry","login_error","error"]:
+  _settings();settings.controls(false,false);get_viewport().set_input_as_handled();return
  if event.is_action_pressed("ui_cancel") and not editor.visible and not settings.visible:
-  if mode=="waiting":_send("cancel")
+  if mode in ["opening","waiting"]:_send("cancel")
   elif mode in ["confirm","signout"]:_menu(previous)
   else:previous=mode;_menu("confirm")
   get_viewport().set_input_as_handled()

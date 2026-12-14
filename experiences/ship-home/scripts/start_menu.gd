@@ -139,17 +139,18 @@ func select_entry(i:int) -> void:
  return_index=i
  match i:
   0:ship._pause(false)
-  1:
+  1,2:
    if get_node_or_null("/root/GameDisplay") and ResourceLoader.exists("res://title/settings.gd"):
     if not is_instance_valid(desktop_settings):
      desktop_settings=load("res://title/settings.gd").new()
      add_child(desktop_settings)
      desktop_settings.closed.connect(build.bind("root"))
     page="desktop";card.hide();desktop_settings.open_aboard(ship)
-   else:build("settings")
-  2:
-   guide.context=1 if ship.walker.seated else (3 if ship.computer.visible or ship.fabricator.visible or ship.quick.visible else (guide.FIELD if ship.outside else 0))
-   modifier_held=false;modifier_preview=false;build("controls")
+    if i==2:desktop_settings.controls(ship.walker.seated,ship.prompts.gamepad)
+   elif i==1:build("settings")
+   else:
+    guide.context=1 if ship.walker.seated else (3 if ship.computer.visible or ship.fabricator.visible or ship.quick.visible else (guide.FIELD if ship.outside else 0))
+    modifier_held=false;modifier_preview=false;build("controls")
   3:
    photo.enter(ship)
    if is_instance_valid(photo.camera):build("photo")

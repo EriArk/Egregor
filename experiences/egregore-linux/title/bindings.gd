@@ -67,7 +67,7 @@ func allowed(group:int,code:int) -> bool:
 
 func caption(group:int,index:int) -> String:
  var code:int=slots[group][index]
- if group>=2:return {0:"A  /  ×",1:"B  /  ○",2:"X  /  □",3:"Y  /  △",7:"L3",8:"R3"}.get(code,"")
+ if group>=2:return {0:"A / Cross",1:"B / Circle",2:"X / Square",3:"Y / Triangle",7:"L3",8:"R3"}.get(code,"")
  if code<0:return {1:"LMB",2:"RMB",3:"Middle",8:"Mouse 4",9:"Mouse 5"}[MOUSE-code]
  return OS.get_keycode_string(code)
 

@@ -21,7 +21,7 @@ add_executable(egregore main.cpp
     ${src}/features/accounts/BackendBazaar.cpp ${src}/features/accounts/BackendPrizes.cpp
     ${src}/features/accounts/MarketCheckout.cpp)
 target_include_directories(egregore PRIVATE ${src})
-target_link_libraries(egregore PRIVATE Qt6::Gui Qt6::Qml Qt6::Network Qt6::Concurrent Qt6Keychain::Qt6Keychain OpenSSL::Crypto)
+target_link_libraries(egregore PRIVATE Qt6::Widgets Qt6::Gui Qt6::Qml Qt6::Network Qt6::Concurrent Qt6Keychain::Qt6Keychain OpenSSL::Crypto)
 qt_add_resources(egregore skin PREFIX "/avatar-sdk" BASE ${repo}/sdk/qt FILES
     ${repo}/sdk/qt/humanoid-v1.bin ${repo}/sdk/qt/shoulders-v1.bin)
 add_executable(egregore_avatar_pack ${repo}/tools/AvatarPack.cpp)

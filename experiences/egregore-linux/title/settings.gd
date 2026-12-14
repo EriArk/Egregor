@@ -12,11 +12,13 @@ const FIELDS:=[
  ["Game volume","Music","Ambience","Effects"],
  ["Look sensitivity","Invert look Y","Camera distance","Left stick","Right stick","Bindings"],
  ["Flight mode","Landing assist","Full flight hints","Field brightness","Nearby field fibres","World"],
- ["Graphics preset","Shadows","Lighting","Scenery distance"]]
+ ["Graphics preset","Shadows","Lighting","Scenery distance","Adaptive resolution","Performance meter"]]
 const STICKS:=["Left stick","Right stick"]
 const SAMPLES:={"Music":"music/sector","Ambience":"ambience/hull","Effects":"effects/ping","Game volume":"effects/toggle"}
 const HELP:={
  "Bindings":"Change keys, mouse buttons and controller buttons for walking and flight.",
+ "Adaptive resolution":"In play, lower 3D resolution when frames slow down. Recovers up to your chosen render scale.",
+ "Performance meter":"Show frame rate, average frame time and current 3D resolution during play.",
  "Graphics preset":"Sets render scale, anti-aliasing, shadows, lighting and scenery distance together.",
  "Lighting":"Adjusts reflections on metal and glass. Basic keeps the lights diffuse.",
  "Shadows":"Cabin keeps local shadows. Full also casts directional shadows outside.",
@@ -65,11 +67,15 @@ var page:=0
 var flip:Array[Button]=[]
 var arrows:Array[Button]=[]
 var mapping
+var guide:=preload("control_guide.gd").new()
+var guide_only:=false
+var perf_clock:=0.
 
 func _ready() -> void:
  size=Vector2(1280,720)
  display=get_node("/root/GameDisplay")
  mapping=display.bindings
+ add_child(guide)
  display.changed.connect(_apply)
  display.save_failed.connect(_failed)
  add_child(speaker)
@@ -119,6 +125,7 @@ func _make_row(i:int) -> void:
  line.add_theme_font_size_override("font_size",18)
  line.focus_entered.connect(_focus.bind(i));lines.append(line)
  var label:=Label.new();label.position=Vector2(378,0);label.size=Vector2(156,49)
+ label.draw.connect(_face.bind(label,i))
  label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  label.mouse_filter=MOUSE_FILTER_IGNORE;label.add_theme_color_override("font_color",Deck.AQUA)
  label.add_theme_font_size_override("font_size",17);line.add_child(label);captions.append(label)
@@ -161,7 +168,8 @@ func _apply() -> void:
 
 func _resolution() -> void:
  var pixels:=get_window().size
- device.text="%d × %d   ·   %d fps limit"%[pixels.x,pixels.y,prefs.values.get("Frame limit",60)]
+ var renderer:="OpenGL  ·  " if display.compatibility else ""
+ device.text=renderer+"%d × %d   ·   %d fps"%[pixels.x,pixels.y,Engine.get_frames_per_second()]
 
 func open_aboard(cabin) -> void:
  ship=cabin
@@ -179,17 +187,31 @@ func _fit() -> void:
  position=(bounds-size*scale)*.5
 
 func open() -> void:
+ # Start may close the parent while this panel is still listening.
+ editing=false;listening=-1;guide_only=false;problem=""
+ _leave_mapping()
  show();_page(tab)
+
+func controls(flying:bool,pad:bool) -> void:
+ _page(2)
+ _step(5,1)
+ guide_only=true
+ _section(int(flying)+2*int(pad))
+
+func _leave_mapping() -> void:
+ guide.hide()
+ for b in flip:b.hide()
+ for b in arrows:b.show()
+ for i in tabs.size():
+  tabs[i].show();tabs[i].text=TABS[i];tabs[i].position.x=77+i*117;tabs[i].size.x=113
+  Deck.button(tabs[i],SYMBOLS[i]);tabs[i].set_meta("deck_active",-1)
 
 func _close() -> void:
  if editing:
   editing=false;listening=-1
-  for b in flip:b.hide()
-  for b in arrows:b.show()
-  for i in tabs.size():
-   tabs[i].show();tabs[i].text=TABS[i];tabs[i].position.x=77+i*117;tabs[i].size.x=113
-   Deck.button(tabs[i],SYMBOLS[i]);tabs[i].set_meta("deck_active",-1)
-  _page(2);lines[5].grab_focus();return
+  _leave_mapping()
+  if not guide_only:
+   _page(2);lines[5].grab_focus();return
  speaker.stop();hide();closed.emit()
 
 func _page(index:int) -> void:
@@ -204,7 +226,11 @@ func _page(index:int) -> void:
  _refresh();lines[0].grab_focus()
 
 func _process(_dt:float) -> void:
- if not is_visible_in_tree() or tab!=2 or editing:return
+ if not is_visible_in_tree():return
+ perf_clock+=_dt
+ if perf_clock>.5:
+  perf_clock=0;_resolution()
+ if tab!=2 or editing:return
  var pads:=Input.get_connected_joypads()
  if pads.is_empty():
   gauge.hide();help.position.y=515;gauge.text=""
@@ -219,6 +245,7 @@ func _process(_dt:float) -> void:
 
 func _focus(index:int) -> void:
  selection=index
+ if editing:guide.present(mapping,section,page*6+selection,prefs.values.get("Flight mode","Assisted")=="Assisted")
  for i in lines.size():Deck.selection(lines[i],i==index)
  _explain()
 
@@ -234,6 +261,8 @@ func _explain() -> void:
  elif key=="Flight mode":
   help.text="Right stick steers. The ship handles roll and approach speed." if prefs.values[key]=="Assisted" else "Right stick rolls. Hold L1 to steer. Manage approach speed manually."
  else:help.text=HELP.get(key,"")
+ if display.compatibility and key in ["Graphics preset","Display mode","Render scale","Anti-aliasing","Shadows","Lighting","Scenery distance","Vertical sync"]:
+  help.text="Compatibility mode uses temporary video settings. Your normal settings are unchanged."
 
 func _value(key:String):
  if key=="Bindings":return "Edit"
@@ -310,7 +339,7 @@ func _reset_page() -> void:
   elif key in Preferences.OPTIONS:
    next[key]=Preferences.DEFAULTS[Preferences.OPTIONS.keys().find(key)]
    if profile=="":pending[key]=next[key]
- if tab==4:display.choose("High")
+ if tab==4:display.choose("High",true)
  if tab==0:
   var graphics=display.values.duplicate()
   for key in FIELDS[0]:
@@ -325,6 +354,10 @@ func _failed() -> void:
 
 func _input(event:InputEvent) -> void:
  if not is_visible_in_tree() or (is_instance_valid(ship) and ship.suspended_for_focus):return
+ if editing and listening<0 and event.is_pressed():
+  if section>=2 and event is InputEventJoypadButton:guide.flash(event.button_index)
+  elif section<2 and event is InputEventKey:guide.flash(event.physical_keycode)
+  elif section<2 and event is InputEventMouseButton:guide.flash(mapping.MOUSE-event.button_index)
  if editing and listening>=0:
   if event is InputEventMouseMotion or event is InputEventJoypadMotion:return
   get_viewport().set_input_as_handled()
@@ -370,5 +403,11 @@ func _rows() -> void:
   var index:=page*6+i
   lines[i].show();meters[i].hide()
   lines[i].text=mapping.MAP[section][index][0]
-  captions[i].text="Press…" if listening==index else mapping.caption(section,index)
+  captions[i].text="Press…" if listening==index else ("" if section>=2 and mapping.slots[section][index]<4 else mapping.caption(section,index))
+  captions[i].queue_redraw()
  _focus(selection)
+
+func _face(label:Label,i:int) -> void:
+ if not editing or section<2 or listening==i:return
+ var code:int=mapping.slots[section][i]
+ if code<4:guide.faces(label,label.size*.5,code,Deck.AQUA)

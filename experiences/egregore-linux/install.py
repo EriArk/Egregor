@@ -24,4 +24,9 @@ Exec="{command}"
 Icon=art.abysstail.Egregore
 Terminal=false
 Categories=Game;AdventureGame;
+Actions=Compatibility;
+
+[Desktop Action Compatibility]
+Name=Start in compatibility mode
+Exec="{command}" --compatibility
 ''')

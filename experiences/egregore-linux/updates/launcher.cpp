@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLockFile>
+#include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProcess>
@@ -86,24 +87,35 @@ public:
         bar.setFixedHeight(6);bar.setTextVisible(false);bar.setRange(0,0);
         col->addWidget(&bar);
         col->addSpacing(9);
-        col->addWidget(&play,0,Qt::AlignRight);
+        auto buttons=new QHBoxLayout();
+        auto safe=new QPushButton("Compatibility mode");
+        safe->setStyleSheet("QPushButton{color:#a9e9e4;background:#193744} QPushButton:hover{background:#245366}");
+        safe->setToolTip("Start this session in a smaller window with OpenGL and low detail");
+        buttons->addWidget(safe);buttons->addStretch();buttons->addWidget(&play);
+        col->addLayout(buttons);
+        connect(safe,&QPushButton::clicked,this,[this]{start(true);});
         connect(&play,&QPushButton::clicked,this,[this]{start();});
         deadline.setSingleShot(true);
         connect(&deadline,&QTimer::timeout,this,[this]{fallback("Network timeout");});
         package=storage+"/"+asset;
         QFile::remove(package);
-        fetch(feed);
+        if (QCoreApplication::arguments().contains("--compatibility")) {
+            status.setText("Starting in compatibility mode…");
+            QTimer::singleShot(0,this,[this]{start(true);});
+        } else fetch(feed);
     }
 private:
-    void start() {
+    void start(bool compatibility=false) {
         if (done) return;
         done=true;
         deadline.stop();
         if (reply) reply->abort();
-        if (QProcess::startDetached(root+"/"+host,{},root)) QApplication::quit();
+        QStringList args;
+        if (compatibility) args << "--compatibility";
+        if (QProcess::startDetached(root+"/"+host,args,root)) QApplication::quit();
         else {
             status.setText("Game files missing. Reinstall Egregore.");
-            play.hide();
+            for(auto button:findChildren<QPushButton*>())button->hide();
         }
     }
     void fallback(const QString &reason) {
@@ -170,7 +182,7 @@ private:
     }
     void install() {
         status.setText("Updating Egregore…");
-        play.hide();
+        for(auto button:findChildren<QPushButton*>())button->hide();
 #ifdef Q_OS_WIN
         if (!QProcess::startDetached(package,{"/S","/UPDATE"},QFileInfo(package).absolutePath())) {
             fallback("Could not run installer");return;
@@ -212,11 +224,17 @@ int main(int argc,char**argv) {
     QApplication app(argc,argv);
     app.setApplicationName("Egregore");
     const auto data=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-    if(!QDir().mkpath(data))return 1;
+    if(!QDir().mkpath(data)){
+        QMessageBox::critical(nullptr,"Egregore","Cannot create game storage. Check your account permissions.");
+        return 1;
+    }
     QLockFile lock(data+"/launcher.lock");
     if(!lock.tryLock())return 1;
     QLockFile game(data+"/session.lock");
-    if(!game.tryLock())return 1;
+    if(!game.tryLock()){
+        QMessageBox::information(nullptr,"Egregore","Egregore is already running or its storage is busy. Check the existing game window.");
+        return 1;
+    }
     game.unlock();
     Launcher ui(data);
     ui.show();

@@ -37,12 +37,31 @@ The launcher keeps its own login and local data. The default data directories
 are `~/.local/share/Egregore` and `~/.local/share/egregore-game` under Linux.
 Signing in does not import another installation's local saves.
 
+## Recovery and sign-in
+
+If the default renderer cannot start, try **Compatibility mode** in the
+launcher, **Egregore (Compatibility)** in Windows Start, or the compatibility
+action on the Linux desktop entry. You can also use `./Egregore --compatibility`.
+This starts the installed game directly with OpenGL 3, a 1152 × 648 window
+and the Low preset. Video changes in this mode last only for this session.
+The regular shortcut uses the saved video configuration on the next launch.
+A runtime failure offers another attempt. A missing installation file or
+unavailable local service shows an error instead of silently closing.
+
+If the browser was closed during sign-in, **Open browser again** reuses the
+current attempt. **Retry connection** refreshes a disconnected session.
+If pilot sync takes over 25 seconds, you can restart the game or leave it
+open to finish syncing.
+
 ## Settings
 
 Open **Settings** on the title screen or **Pause → Game settings** in the
 ship. Changes take effect immediately. Use Q/E or the shoulder buttons for
 tabs, Left/Right or the arrows beside a value for adjustments and Esc or
-the back button to return. **Reset tab** only changes the active category.
+the back button to return. From the title, F1 opens the live keyboard map.
+From pause, **Controls** opens the diagram for your current context. Choose
+a row to change it. Pressing a mapped button outside capture previews it.
+The diagram and quick reference follow changes to the bindings. **Reset tab** only changes the active category.
 
 - **Graphics** sets fullscreen, 3D resolution, MSAA, vertical sync, the frame
   cap and effect intensity. At 100% the title renders at the window's pixel
@@ -61,6 +80,12 @@ the back button to return. **Reset tab** only changes the active category.
 - **Detail** has four graphics presets, shadows, lighting and scenery range.
   Custom settings survive restarting. Resetting this tab restores High,
   including 100% resolution and 4× MSAA.
+- **Adaptive resolution** is opt-in with a 30, 45 or 60 fps target. During
+  play, two slow seconds reduce 3D scale by five percentage points. Six
+  stable seconds restore a step. The range is 60% to your render scale.
+  Your frame limit bounds the target. UI stays at native resolution.
+  **Performance meter** shows fps, average frame time and active scale.
+  Both options are off by default.
 
 ### Mouse and keyboard defaults
 

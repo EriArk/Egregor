@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// No shell, desktop session or shared login required. The only window is Godot.
+// The desktop bridge owns the account, SDK and runtime recovery dialogs.
 #include "features/accounts/BackendAccount.h"
 #include "features/device/ControlsDashboard.h"
 #include "features/trainer/AvatarAssets.h"
 #include "features/trainer/OutfitController.h"
 #include "features/trainer/TrainerController.h"
 #include "platform/sdk/PlatformHost.h"
-#include <QGuiApplication>
+#include <QApplication>
+#include <QDesktopServices>
+#include <QUrl>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QFileInfo>
 #include <QDir>
 #include <QCryptographicHash>
 #include <QJsonDocument>
@@ -34,17 +39,32 @@ public:
 }
 
 int main(int argc,char** argv) {
-    QGuiApplication app(argc,argv);
+    QApplication app(argc,argv);
     app.setApplicationName("Egregore");
     app.setDesktopFileName("art.abysstail.Egregore");
     app.setQuitOnLastWindowClosed(false);
     const auto root=app.applicationDirPath();
+    const bool compatibility=app.arguments().contains("--compatibility");
+    const auto failure=[](const QString& text) {
+        QMessageBox::critical(nullptr,"Egregore",text);
+        return 1;
+    };
+#ifdef Q_OS_WIN
+    const auto engine=root+"/godot.exe";
+#else
+    const auto engine=root+"/godot";
+#endif
+    if(!QFileInfo(engine).isExecutable() || !QFileInfo::exists(root+"/game/project.godot")
+       || !QFileInfo::exists(root+"/game/title/main.tscn"))
+        return failure("Some game files are missing. Reinstall Egregore to restore them. Your pilot and saves are stored separately.");
     qputenv("TRAINEROS_AVATAR_PACK",QFile::encodeName(root+"/avatar"));
     const auto data=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QTemporaryDir session;
     QLockFile lock(data+"/session.lock");
     if(!session.isValid() || !QDir().mkpath(data) || !lock.tryLock()) {
-        qCritical("Cannot open Egregore. Check for another running instance.");return 1;
+        return failure(lock.error()==QLockFile::LockFailedError
+            ? "Egregore is already running. Switch to its window to continue."
+            : "Could not open local storage. Check available space and write access to your profile folder.");
     }
     Pilot repo;
     TrainerController pilot(repo);
@@ -68,7 +88,8 @@ int main(int argc,char** argv) {
     };
     const auto endpoint=session.filePath("sdk.json");
     QString error;
-    if(!host.start(endpoint,&error)){qCritical().noquote()<<error;return 1;}
+    if(!host.start(endpoint,&error))
+        return failure("The local game service could not start. Close other sessions and try again.");
     const auto owner=[&]{return account.snapshot()["player_id"].toString();};
     account.restoreProfile=[&](QJsonObject profile,auto done){
         const auto id=owner();
@@ -109,6 +130,13 @@ int main(int argc,char** argv) {
         return ready() && !pilot.editing() && !pilot.avatarBusy() && !account.avatarPending()
             && !info["busy"].toBool() && !info["needsName"].toBool() && !info["needsAvatar"].toBool();
     };
+    QUrl authorization;
+    account.setBrowserOpener([&](QUrl url) {
+        // BackendAccount has already validated the HTTPS endpoint. Only the
+        // in-memory URL from the current sign-in attempt may be reopened.
+        authorization=url;
+        return QDesktopServices::openUrl(url);
+    });
     const auto sync=[&]{
         const auto id=owner();
         host.setContext({{"profile",id},{"account",account.snapshot()}});
@@ -119,6 +147,7 @@ int main(int argc,char** argv) {
         }
         if(consumed)return;
         const auto state=account.loginState();
+        if(state!="waiting")authorization.clear();
         const auto profile=account.onlineProfile();
         QJsonObject view{{"state",state},{"ready",ready()},{"detail",account.detail()},
             {"name",account.inventoryConnected()?account.onlineProfile()["name"].toString():QString()},
@@ -134,8 +163,10 @@ int main(int argc,char** argv) {
             view["rows"]=QJsonArray::fromVariantList(pilot.avatarRows().mid(0,AvatarAssets::keys().size()));
             if(!pilot.error().isEmpty())view["detail"]=pilot.error();
         }
-        if(state=="connected" && (!pilot.avatarAvailable() || !pilot.avatarError().isEmpty()))
-            view["detail"]="Avatar data unavailable. Reinstall the game.";
+        if(state=="connected" && !pilot.avatarBusy() && (!pilot.avatarAvailable() || !pilot.avatarError().isEmpty())) {
+            view["brokenAvatar"]=true;
+            view["detail"]="Avatar data unavailable. Restart to try again. If the problem persists, reinstall the game.";
+        }
         QSaveFile file(statusFile);
         auto bytes=QJsonDocument(view).toJson(QJsonDocument::Compact);
         if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit())
@@ -172,6 +203,8 @@ int main(int argc,char** argv) {
                     }
                 }
             }
+            if(line=="egregore/browser" && state=="waiting" && !authorization.isEmpty())
+                QDesktopServices::openUrl(authorization);
             if(line=="egregore/login" && (state=="signed_out" || state=="error" || state=="reconnecting"))account.activate();
             if(line=="egregore/cancel" && (state=="waiting" || state=="opening"))account.cancel();
             if(line=="egregore/logout" && state=="connected" && !account.avatarPending()){
@@ -180,7 +213,28 @@ int main(int argc,char** argv) {
             }
         }
     });
-    QObject::connect(&game,&QProcess::finished,&app,[&](int code,QProcess::ExitStatus status){app.exit(status==QProcess::CrashExit?1:code);});
+    QObject::connect(&game,&QProcess::finished,&app,[&](int code,QProcess::ExitStatus status){
+        if(status==QProcess::NormalExit && code==0){app.exit(0);return;}
+        if(status==QProcess::NormalExit && code==72 && !consumed){
+            lock.unlock();
+            if(!QProcess::startDetached(app.applicationFilePath(),app.arguments().mid(1),root))
+                failure("Cannot restart the game. Open the Egregore shortcut to try again.");
+            app.exit(0);return;
+        }
+        QMessageBox box(QMessageBox::Warning,"Egregore","The game stopped unexpectedly.",QMessageBox::Close);
+        box.setInformativeText(compatibility
+            ? "Compatibility mode could not continue. Check your graphics driver and game installation."
+            : "Try compatibility mode. It uses OpenGL, a smaller window and lower graphics for this session only.");
+        box.setDetailedText(QString("Runtime exit %1 · %2").arg(code).arg(compatibility?"OpenGL":"Default renderer"));
+        auto retry=box.addButton(compatibility?"Try again":"Start in compatibility mode",QMessageBox::AcceptRole);
+        box.exec();
+        if(box.clickedButton()==retry){
+            lock.unlock();
+            if(!QProcess::startDetached(app.applicationFilePath(),{"--compatibility"},root))
+                failure("Cannot restart the game. Open the Egregore shortcut to try again.");
+        }
+        app.exit(1);
+    });
     account.configure("egregore-linux-v1");
     sync();
     auto env=QProcessEnvironment::systemEnvironment();
@@ -190,12 +244,12 @@ int main(int argc,char** argv) {
     for(const auto& name:{"LD_LIBRARY_PATH","QT_PLUGIN_PATH","QT_QPA_PLATFORM_PLUGIN_PATH","TRAINEROS_AVATAR_PACK"})env.remove(name);
     game.setProcessEnvironment(env);
     game.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-#ifdef Q_OS_WIN
-    const auto engine=root+"/godot.exe";
-#else
-    const auto engine=root+"/godot";
-#endif
-    game.start(engine,{"--path",root+"/game","--fullscreen"});
-    if(!game.waitForStarted()){qCritical("Cannot start the game runtime.");return 1;}
+    QStringList args{"--path",root+"/game"};
+    if (compatibility)
+        args << "--windowed" << "--resolution" << "1152x648" << "--rendering-method" << "gl_compatibility"
+             << "--rendering-driver" << "opengl3" << "--" << "--compatibility";
+    else args << "--fullscreen";
+    game.start(engine,args);
+    if(!game.waitForStarted())return failure("Cannot start the game runtime. Check file permissions or reinstall Egregore.");
     return app.exec();
 }
