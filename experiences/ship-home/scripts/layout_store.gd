@@ -29,6 +29,7 @@ var last_scan:=""
 var field_scans:Dictionary={}
 var hare_note:=""
 var botany:Dictionary={}
+var drift:=preload("drift_hold.gd").new()
 var ore:Dictionary={}
 var bloom_pack:=[0,0,0]
 var shelf_id:=""
@@ -68,6 +69,7 @@ static func valid(rows: Variant) -> bool:
  return true
 
 func load_home(profile: String) -> Array:
+ drift.reset()
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
  shelf_id="";trophy_key="";suit={};last_meal=""
  owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};relics={};last_scan=""
@@ -102,6 +104,8 @@ func load_home(profile: String) -> Array:
  var saved_botany:Variant=value.get("botany",{})
  if not preload("res://scripts/botanical_garden.gd").valid_samples(saved_botany):
   error="Could not read the botanical samples. Your save has been kept.";writable=false;return value.items
+ if not drift.restore(value.get("drift",{})):
+  error="Could not read orbital cargo. Your save has been kept.";writable=false;return value.items
  var saved_ore:Variant=value.get("ore",{})
  if not preload("res://scripts/botanical_garden.gd").valid_samples(saved_ore,preload("res://scripts/ore_outcrop.gd").ORES):
   error="Could not read the ore cargo. Your save has been kept.";writable=false;return value.items
@@ -161,6 +165,7 @@ func save(rows: Array) -> bool:
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
  var payload:Dictionary={"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
+ if not drift.stock.is_empty() or not drift.deadlines.is_empty():payload.drift=drift.snapshot(region_state.get("now",0))
  if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
  if shore_berth>=0:payload.shore_berth=shore_berth
  if not recall.is_empty():payload.recall=recall

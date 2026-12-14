@@ -377,8 +377,9 @@ func controls() -> Array[String]:
    if same:point_actions.append("Clear waypoint")
    point_actions.append("Back to contacts")
    return point_actions
-  var actions:Array[String]=["Plot route" if region!=a.sector else ("Set course" if a.CATALOG[focus].has("site") else "Track contact")]
-  if helm.f.mode==helm.f.Mode.FLYING and a.CATALOG[focus].has("site"):
+  var flyable:bool=a.CATALOG[focus].has("site") or a.CATALOG[focus].has("drift")
+  var actions:Array[String]=["Plot route" if region!=a.sector else ("Set course" if flyable else "Track contact")]
+  if helm.f.mode==helm.f.Mode.FLYING and flyable:
    actions.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
   return actions
  var options:Array[String]=["Explore cluster"]
@@ -459,6 +460,8 @@ func _draw() -> void:
   var item:Dictionary=a.CATALOG[focus]
   contact_label(280,item.name,INK,23)
   var kind:String=str(item.get("role",item.kind)).to_upper()
+  if item.kind=="belt":kind="BELT   /   %d ASTEROIDS"%item.plan.rocks.size()
+  if item.kind=="wreck":kind="WRECK   /   %d DECKS   /   %d ROOMS"%[item.plan.decks,item.plan.rooms.size()]
   if item.kind=="island":kind="ISLAND  /  "+("OPEN PAD" if item.has("site") else "FLYBY")
   if item.kind=="relic":kind="RELIC  /  %d DECKS  /  OPEN PAD"%item.decks
   if R.Relics.is_ark(item):kind="RUINS  /  %d TIERS  /  OPEN PAD"%item.decks
@@ -476,6 +479,7 @@ func _draw() -> void:
    label(Vector2(949,y+26),"N ↑",INK,16)
    label(Vector2(949,y+52),"Survey chart",SEA,17)
   if region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
+  elif item.has("drift"):contact_label(362,"Spacewalk   ·   "+("Ice / Bauxite" if item.kind=="belt" else "Spares / Magnetite"),DIM,16)
   elif R.Relics.is_ark(item) or item.has("cluster"):contact_label(362,helm.f.trails[item.site].title,DIM,16)
   elif item.kind=="relic":label(Vector2(870,362),"Circuit  %d / %d    ·    Open pad" % [helm.f.trails[item.site].power,helm.f.trails[item.site].circuit.size()],DIM,16)
   elif item.has("site"):

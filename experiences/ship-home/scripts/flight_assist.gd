@@ -23,6 +23,8 @@ func action(f) -> String:
  if pilot.mark_sector==a.sector:
   if a.world.survey.guiding_cell(f)>=0 or a.course_vector().length()<2:return ""
   return "Autopilot" if simple else ""
+ if a.CATALOG[a.target].has("drift"):
+  return "Autopilot" if simple and not a.deployed and a.range_to(a.target)>4. else ""
  if not a.CATALOG[a.target].has("site"):return ""
  if f.guiding_to_pad():
   match f.clearance():
@@ -51,6 +53,7 @@ func approach(f,command:Vector3,dt:float) -> Vector3:
  if a.route>=0 or a.deployed or a.boost>0:return command
  var mark:bool=f.autopilot.mark_sector==a.sector
  if mark and a.world.survey.guiding_cell(f)>=0:return command
+ mark=mark or a.CATALOG[a.target].has("drift")
  if not mark and a.target!=a.Regions.BERTH_CONTACT[f.destination]:return command
  var ray:Vector3=a.course_vector() if mark else f.landing_point(f.destination)-f.location
  var distance:=ray.length()

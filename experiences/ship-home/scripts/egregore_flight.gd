@@ -4,6 +4,7 @@ extends Node3D
 enum Mode { BERTH, DEPARTING, FLYING, LANDING }
 const GROUND_Y:=-5.35
 const WALK_LAYER:=8
+const DriftSpace=preload("drift_space.gd")
 const ISLAND_CENTER:=Regions.ISLAND_OFFSET
 const Regions:=preload("res://scripts/egregore_regions.gd")
 var BERTHS:Array[Vector3]=[]
@@ -264,7 +265,11 @@ func solid(center:Vector3,size_m:Vector3) -> void:
  obstacles_by_berth[building_berth].append(box)
  obstacle_bounds[building_berth]=obstacle_bounds[building_berth].merge(box)
 
-func hits_structure(start:Vector3,end:Vector3) -> bool:
+func hits_structure(start:Vector3,end:Vector3,carrier:=true) -> bool:
+ if carrier:
+  for row in Regions.fields:
+   var offset:Vector3=Regions.ORIGINS[row.sector]
+   if DriftSpace.obstructed(row,start-offset,end-offset):return true
  for i in obstacle_bounds.size():
   if not obstacle_bounds[i].has_point(start) and obstacle_bounds[i].intersects_segment(start,end)==null:continue
   for box:AABB in obstacles_by_berth[i]:

@@ -249,6 +249,8 @@ func scope_marker(position_world:Vector3,heading:Vector3,kind:String,ink:Color,s
  var mesh:=radar_mesh
  line3(mesh,base,top,ink)
  match kind:
+  "belt":glyph(mesh,top,[Vector2(-1,0),Vector2(-.45,-1),Vector2(.74,-.66),Vector2(.9,.5),Vector2(-.53,.81)],ink)
+  "wreck":glyph(mesh,top,[Vector2(-1,-.8),Vector2(1,-.8),Vector2(.46,.8),Vector2(-.46,.8)],ink)
   "waypoint":glyph(mesh,top,[Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT],ink)
   "ship","responder","stranger":glyph(mesh,top,[Vector2(-1,-0.55),Vector2(1,-0.55),Vector2(1,0.55),Vector2(-1,0.55)],ink)
   "captain":glyph(mesh,top,[Vector2(0,-1.15),Vector2(1,0.9),Vector2(0,0.45),Vector2(-1,0.9)],ink)
@@ -367,6 +369,9 @@ func next_action() -> String:
   if cell>=0:return "Strip %d / %d · Normal thrust"%[1+floori(float(cell)/a.world.survey.SIDE),a.world.survey.SIDE]
   if a.course_vector().length()<2:return "Waypoint reached"
   return f.autopilot.title(a)+" · "+a.Regions.range_text(a.course_vector().length())
+ if a.CATALOG[a.target].has("drift"):
+  if a.range_to(a.target)<10.:return "Brake to a stop" if f.velocity.length()>1. else "Stand   ·   Stations → Spacewalk"
+  return "EVA rendezvous   ·   "+a.Regions.range_text(a.range_to(a.target))
  if f.guiding_to_pad():
   var order:String=f.clearance()
   if order=="Request docking clearance":

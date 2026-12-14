@@ -671,13 +671,33 @@ to the airlock restores your current appearance without editing your wardrobe.
 | Reel back along the flight path | Select | M |
 
 The tether is 128 m. Aim at a damaged unit within 2.5 m and keep the tool
-active for two seconds to restore it to 100%. Ice blue diamonds mark samples.
-A derelict or a disabled vessel sheds magnetite. Asteroids and loose freight
-yield bauxite. The last disabled contact per sector leaves a temporary wreck
-at its position even after it recovers. This uses the existing daily harvest
-per mineral, shared with island mining. The sample goes through the same
-inventory sync queue. Damage and samples persist. A spacewalk is local and
-is never resumed outside the ship on loading.
+active for two seconds to restore it to 100%. A spacewalk is local. Loading a
+save restores the pilot inside the ship and retains damage, cargo and timers.
+
+### Asteroid belts and derelict ships
+
+In the flight atlas, select a **Belt** or **Hulk** and choose **Fly on autopilot**.
+The ship holds clear of the formation. Stand up and choose **Stations → Spacewalk**.
+The local chart lists the materials and the number of rocks or decks and rooms.
+Each region has two belts and two wrecks generated from a stable region key.
+
+* In a belt, follow the blue diamonds and collect ice or bauxite by hand.
+* At a wreck, follow the amber marker through the ring. Look for the labelled
+  shafts between decks. Side rooms contain magnetite and spare parts.
+  The amber exit guide points one passage at a time back to the airlock.
+* Use **Ship computer → Cargo → Space salvage** to spend one unit. Ice restores
+  up to 8 fuel and spares restore up to 25 percentage points to Kite in its cradle.
+  Send ore to the refinery inventory through the existing sample queue.
+
+Each deposit refills independently in saved simulation time. Ice takes five
+minutes, bauxite seven, magnetite nine and parts twelve. Taking cargo from
+these sites does not spend the daily sample allowance. Sending ore shares the
+island allowance of one sample per mineral per day. Surplus stays aboard.
+
+Loose asteroids, freight and disabled vessels outside these sites still send
+the first eligible daily sample directly, then put extra ore in the hold.
+The last disabled contact per sector leaves a temporary wreck at its last
+position even after it recovers.
 
 ### Scheduled passenger runs
 

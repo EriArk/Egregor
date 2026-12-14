@@ -320,8 +320,11 @@ func refresh() -> void:
    add_freight_orders(world)
    add_delivery_log(world)
    if ship.flight.autopilot.active():
-    add_entry("Autopilot",ship.flight.autopilot.title(a),
-     ship.flight.autopilot.phase+(" · Holding at the selected point on arrival." if ship.flight.autopilot.guiding else " · The helm will hold above the arrival pad."),"passage-status")
+    var pilot=ship.flight.autopilot
+    var hold_at:="The helm will hold above the arrival pad."
+    if pilot.guiding:hold_at="Holding at the selected point on arrival."
+    elif a.CATALOG[pilot.destination].has("drift"):hold_at="On arrival, stand and choose Spacewalk."
+    add_entry("Autopilot",pilot.title(a),pilot.phase+" · "+hold_at,"passage-status")
    add_expedition(world)
    deck_manifest(world)
   PASSAGE:
@@ -352,6 +355,12 @@ func refresh() -> void:
 
   1:
    cargo_filters.assign(["All"])
+   var hold=ship.store.drift
+   for sku in hold.GOODS:
+    if hold.stock.get(sku,0)<1:continue
+    var data:Array=hold.GOODS[sku]
+    add_cargo(data[0],"In hold   × %d"%hold.stock[sku],data[3],"Space salvage","drift-"+sku)
+    items.back().salvage=sku
    for group:Dictionary in [ship.store.botany,ship.store.ore]:
     for sku in group:
      var units:int=group[sku].days.size()
@@ -1134,7 +1143,13 @@ func draw_selection() -> void:
   action.text="Open journal";action.disabled=false;action.show()
  if page in [2,3] and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
  if page==1:
-  if workshop.inventory.is_empty():notice.text="Profile inventory is offline."
+  if row.has("salvage"):
+   var hold=ship.store.drift
+   var blocked:String=hold.blocker(ship,row.salvage)
+   action.show();action.disabled=blocked!=""
+   action.text=blocked if blocked!="" else hold.GOODS[row.salvage][2]
+   notice.text="One account sample per mineral per day. Extra ore stays aboard." if row.salvage in ["bauxite","magnetite"] else "Uses one unit from the hold."
+  elif workshop.inventory.is_empty():notice.text="Profile inventory is offline."
   if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
    action.show();action.text="Open in Refinery";action.disabled=false
   elif row.id==ship.hare.HIDE or (row.get("group")=="Cartridges" and ship.fabricator.holds_metal(row.id)):
@@ -1341,6 +1356,11 @@ func freight_action(row:Dictionary) -> void:
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
+ if row.has("salvage"):
+  var error:String=ship.store.drift.use(ship,row.salvage)
+  refresh()
+  notice.text=error if error!="" else ({"ice":"Fuel replenished","spares":"Kite repaired"}).get(row.salvage,"Sample sent to inventory")
+  return
  if row.id=="engineering":open_engineering("computer");return
  if row.id in ["industry-board","native-freight"] or (row.id=="freight-pallet" and use_shared_freight()):
   open_shared_freight(false,row.id=="industry-board")

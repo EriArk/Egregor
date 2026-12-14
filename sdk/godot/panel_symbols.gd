@@ -107,7 +107,8 @@ static func contact(kind:String) -> String:
   "island","station":return kind
   "fauna":return "life"
   "hostile","capsule":return "sos"
-  "salvage":return "cargo"
+  "belt":return "ore"
+  "salvage","wreck":return "cargo"
   "signal":return "radio"
  return "ship"
 

@@ -21,6 +21,7 @@ func title(a) -> String:
 func endpoint(f) -> Vector3:
  var a=f.avionics
  if mark_sector>=0:return a.ORIGINS[mark_sector]+mark
+ if a.CATALOG[destination].has("drift"):return a.position_of(destination)
  return f.landing_point(a.CATALOG[destination].site)+Vector3.UP*70
 
 func forget(f) -> void:
@@ -70,6 +71,7 @@ func stop(f,report:String,brake:bool=true) -> void:
 
 func available(f,sector:int,fly:bool) -> bool:
  var a=f.avionics
+ if a.airlock_busy:a.say("Recover the spacewalker first");return false
  if f.mode==f.Mode.LANDING or a.transit>0 or a.charge>0 or f.remote_helm:
   a.say("Helm unavailable during manoeuvre");return false
  if not fly:return true
@@ -86,8 +88,8 @@ func available(f,sector:int,fly:bool) -> bool:
 
 func engage(f,id:int) -> bool:
  var a=f.avionics
- if id<0 or id>=a.CATALOG.size() or not a.CATALOG[id].has("site"):
-  a.say("Select a landing site in the atlas");return false
+ if id<0 or id>=a.CATALOG.size() or not (a.CATALOG[id].has("site") or a.CATALOG[id].has("drift")):
+  a.say("Select a port or spacewalk site in the atlas");return false
  if not available(f,a.CATALOG[id].sector,true) or not a.navigate_to(id):return false
  destination=id
  start(f)
@@ -117,6 +119,8 @@ func steer(f,dt:float) -> void:
      continue
     var radius:float=a.Regions.ISLANDS.get(site,[0])[0]
     cruise_height=maxf(cruise_height,a.position_of(site).y+f.shell_radius(radius)*f.coast.CLOUD_HEIGHT+65)
+  for row in a.Regions.fields:
+   if row.sector==a.sector:cruise_height=maxf(cruise_height,a.ORIGINS[a.sector].y+row.p.y+128.)
   cruise_height=maxf(cruise_height,f.location.y)
   phase="Climbing"
   if guiding and a.sector==sector:
@@ -124,7 +128,7 @@ func steer(f,dt:float) -> void:
    # Short local adjustments don't require a climb to orbital cruise altitude.
    if f.location.distance_to(endpoint(f))<180.0:phase="Approaching"
   elif not guiding and f.guidance.simple and a.sector==sector and f.location.distance_to(endpoint(f))<180.0:
-   phase="Approaching"
+   if not f.hits_structure(f.location,endpoint(f)):phase="Approaching"
  var goal:=endpoint(f)
  var waypoint:=Vector3(f.location.x,cruise_height,f.location.z)
  if phase=="Climbing" and absf(f.location.y-cruise_height)<1:
@@ -150,6 +154,9 @@ func steer(f,dt:float) -> void:
     if survey_entry:f.attitude=Basis.looking_at(a.world.survey.entry_heading(sector,mark))
     stop(f,"Survey entry · Take manual control" if survey_entry else "Waypoint reached · Holding position");return
    a.select(destination)
+   if a.CATALOG[destination].has("drift"):
+    f.attitude=Basis.IDENTITY
+    stop(f,"Holding position · Stand and choose Spacewalk");return
    stop(f,"At "+a.CATALOG[destination].name+" · holding above the pad");return
  var offset:Vector3=waypoint-f.location
  if offset.length_squared()<0.000001:return

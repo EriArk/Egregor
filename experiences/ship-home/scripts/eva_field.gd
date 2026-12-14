@@ -7,7 +7,52 @@ const RANGE:=110.
 const ROCK:="bauxite"
 const WRECK:="magnetite"
 var sites:Array[Dictionary]=[]
+const G=preload("drift_generator.gd")
 var home
+var zone:Dictionary={}
+var centre:=Vector3.ZERO
+var model
+var room:=""
+var exit_point:=Vector3.INF
+var last_clock:=-1
+var next_ready:=0
+
+func available(site:Dictionary) -> bool:
+ return home.store.drift.wait_for(site,home.flight.avionics.world.now)==0
+
+func update(at:Vector3) -> void:
+ var f=home.flight
+ var now:int=f.avionics.world.now
+ if last_clock!=now:
+  last_clock=now;next_ready=0
+  for site in sites:
+   var wait:int=home.store.drift.wait_for(site,now)
+   if wait>0 and (next_ready==0 or wait<next_ready):next_ready=wait
+   if model and model.lamps.has(site.key):model.lamps[site.key].visible=wait==0
+ if zone.is_empty() or zone.kind!="wreck":return
+ var local:Vector3=f.to_local(at)-centre
+ var cell:=Vector3i(((local-G.ENTRY)/G.STEP).round())
+ if not zone.plan.rooms.has(cell):
+  room="";exit_point=f.to_global(centre+G.ENTRY+Vector3.BACK*6.)
+  return
+ room="Deck %d   /   %s"%[cell.y+1,zone.plan.rooms[cell]]
+ var parent:Vector3i=zone.plan.route[cell]
+ var next:=G.ENTRY+Vector3(parent)*G.STEP
+ if cell==Vector3i.ZERO:next+=Vector3.BACK*8.
+ exit_point=f.to_global(centre+next)
+
+func attach_zone(f,a) -> bool:
+ for id in range(f.Regions.settled.size(),a.CATALOG.size()):
+  var row:Dictionary=a.CATALOG[id]
+  if row.sector!=a.sector or a.range_to(id)>218.:continue
+  zone=row;centre=a.position_of(id);model=a.bodies.get(id)
+  if model:model.track(a.range_to(id))
+  for source in row.plan.nodes:
+   var site:Dictionary=source.duplicate()
+   site.at=f.to_global(centre+source.at)
+   if site.at.distance_to(home.eva.HATCH)-site.radius<home.eva.LIMIT:sites.append(site)
+  return true
+ return false
 
 func remaining(sku:String) -> bool:
  var sample:Dictionary=home.store.field_cargo(sku).get(sku,{})
@@ -32,10 +77,11 @@ func populate(ship) -> void:
  for id in a.contacts():
   if a.CATALOG[id].kind=="salvage" and clear_at(a.position_of(id)):
    # The story owns this mesh. Sampling its loose cargo does not complete the contract.
-   sites.append({"at":f.to_global(a.position_of(id)),"title":"Freight case","sku":ROCK,"radius":2.8})
+   sites.append({"at":f.to_global(a.position_of(id)),"title":"Freight case","sku":ROCK,"radius":2.8,"key":"case-"+str(id),"ambient":true})
  var sun:=DirectionalLight3D.new();add_child(sun)
  sun.light_cull_mask=1 << 16;sun.light_energy=1.22
  sun.light_color=Color("ffd6b2");sun.rotation=Vector3(-.76,.48,.1)
+ if attach_zone(f,a):return
  var cell:=Vector3i((f.location/CELL).floor())
  var rng:=RandomNumberGenerator.new()
  for sku in [ROCK,WRECK]:
@@ -59,7 +105,7 @@ func place(pos:Vector3,sku:String,title:String,seed_id:int) -> void:
  var rng:=RandomNumberGenerator.new();rng.seed=seed_id
  node.rotation=Vector3(rng.randf(),rng.randf()*TAU,rng.randf())
  var radius:=2.16 if sku==ROCK else 2.42
- sites.append({"at":node.position,"title":title,"sku":sku,"radius":radius})
+ sites.append({"at":node.position,"title":title,"sku":sku,"radius":radius,"key":"loose-%d-%s-%s"%[home.flight.avionics.sector,sku,str(pos.round())],"ambient":true})
  var art=home.art
  if sku==ROCK:
   # Flat facets share displaced vertices so the asteroid has no open seams.

@@ -26,14 +26,17 @@ func locker() -> void:
 func beacon(site:Dictionary,used:Array[Vector2]) -> void:
  var pos:Vector3=site.at
  var distance:float=pos.distance_to(e.at)
- if site==e.task or distance<.3:return
+ if site==e.task or distance<.3 or used.size()>=7:return
+ if site.has("sku") and distance>10. and e.camera.is_position_behind(pos):return
  if not e.task.is_empty() and distance>6. and not site.has("sku"):return
- var tint:=ICE if site.has("sku") else (SUN if site.has("id") else JADE)
+ if site.has("sku") and e.field.exit_point.is_finite() and e.field.room=="":return
+ var tint:=SUN if site.get("gate",false) else ICE if site.has("sku") else (SUN if site.has("id") else JADE)
  var direction:Vector3=e.camera.to_local(pos)
  var vec:=Vector2(direction.x,-direction.y)
  if vec.length()<.001:vec=Vector2.DOWN
  var xy:Vector2=e.camera.unproject_position(pos) if direction.z<-.05 else size*.5+vec.normalized()*size.x
  var p:=xy.clamp(Vector2(66,108),size-Vector2(66,128))
+ if site.has("sku") and (absf(p.x-size.x*.399)<size.x*.119 and absf(p.y-size.y*.52)<size.y*.28):return
  if xy!=p:
   var arrow:=(xy-p).normalized()
   draw_line(p+arrow*21,p+arrow*29,tint,3,true)
@@ -41,7 +44,10 @@ func beacon(site:Dictionary,used:Array[Vector2]) -> void:
   if prior.distance_to(p)<60:return
  used.append(p)
  draw_circle(p,18,GLASS);rim(p,18,tint,1.6)
- Icons.draw(self,"ore" if site.has("sku") else ("work" if site.has("id") else "ship"),p,21,tint)
+ var symbol:="ore" if site.has("sku") else ("work" if site.has("id") else "ship")
+ if site.has("gate"):symbol="exit"
+ elif site.get("sku")=="spares":symbol="cargo"
+ Icons.draw(self,symbol,p,21,tint)
  var title:="%d m"%ceili(distance)
  draw_rect(Rect2(p+Vector2(-30,22),Vector2(60,21)),GLASS)
  label(p+Vector2(-30,38),title,15,tint,HORIZONTAL_ALIGNMENT_CENTER,60)
@@ -55,7 +61,11 @@ func _draw() -> void:
   locker();return
  if e.phase==e.Phase.SPACE:
   var used:Array[Vector2]=[]
-  for site in e.targets:beacon(site,used)
+  if e.field.exit_point.is_finite():
+   beacon({"at":e.field.exit_point,"gate":true},used)
+  for site in e.targets:
+   if not e.field.room.is_empty() and not site.has("sku"):continue
+   beacon(site,used)
   rim(size*.5,5,JADE,1.5)
  draw_set_transform(Vector2.ZERO,0,Vector2.ONE*unit)
  if e.phase!=e.Phase.WORK:
@@ -64,6 +74,16 @@ func _draw() -> void:
   label(Vector2(86,51),"EVA    %d m/s     ·     %d / %d m"%[roundi(e.speed.length()),roundi(e.at.distance_to(e.HATCH)),int(e.LIMIT)],18)
   rail(dim.x-260,21,232,JADE)
   label(Vector2(dim.x-238,51),"Hull   %d%%    /    %s"%[roundi(home.flight.avionics.hull),e.Suit.STYLES[e.style]],19,JADE)
+ if e.phase==e.Phase.SPACE and not e.field.zone.is_empty():
+  var zone=e.field.zone
+  var title:String=zone.name+"   /   "+(e.field.room if e.field.room!="" else ("Entry" if zone.kind=="wreck" else "Ice  ·  Bauxite"))
+  rail(dim.x*.5-214,21,428,SUN)
+  label(Vector2(dim.x*.5-202,51),title,18,SUN,HORIZONTAL_ALIGNMENT_CENTER,404)
+  if e.field.next_ready>0:
+   var wait:int=e.field.next_ready
+   var at:=Vector2(dim.x-246,99)
+   draw_rect(Rect2(at-Vector2(8,21),Vector2(201,29)),GLASS)
+   label(at,"Next cache   %d:%02d"%[floori(wait/60.),wait%60],17,ICE)
  var caption:=""
  var color:=JADE
  if e.phase==e.Phase.REEL:caption="Returning to airlock"

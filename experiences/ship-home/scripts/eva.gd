@@ -9,7 +9,7 @@ const HATCH:=Vector3(.56,-3.85,1.14)
 var ports:={"hull":Vector3(0,-2.63,2.18),"shield-core":Vector3(0,-.67,-6.36),
  "switchboard":Vector3(0,1.54,-1.54),"shift-core":Vector3(0,-.65,6.76)}
 const LIMIT:=128.
-const MASK:=16|8
+const MASK:=16|8|32
 const REACH:=2.5
 enum Phase { OFF, LOCKER, SPACE, REEL, WORK }
 var phase:=Phase.OFF
@@ -71,7 +71,7 @@ func blocker() -> String:
  if home.fighter.active or a.plant.deployed:return "Recover the fighter"
  if f.autopilot.active() or a.cruise or a.charge>0 or a.transit>0:return "Exit cruise and autopilot first"
  if f.velocity.length()>1.:return "Brake to a stop first"
- if f.hits_island(f.to_local(HATCH)) or f.hits_structure(f.location,f.to_local(HATCH)):return "Move clear of the surface"
+ if f.hits_island(f.to_local(HATCH)) or f.hits_structure(f.location,f.to_local(HATCH),false):return "Move clear of the surface"
  return ""
 
 func begin(mode:Phase) -> void:
@@ -204,11 +204,17 @@ func options() -> Array:
   marks[id].visible=health(id)<100.
   if marks[id].visible:list.append(repair_site(id,ports[id]))
  for site in field.sites:
-  if field.remaining(site.sku):list.append(site)
+  if not field.available(site):continue
+  if field.room!="":
+   var offset:Vector3=site.at-at
+   if offset.length_squared()>196.:continue
+   if not ray(at,site.at-offset.normalized()*(site.radius+.28)).is_empty():continue
+  list.append(site)
  return list
 
 func refresh() -> void:
  var score:=-INF;var next:Dictionary={}
+ field.update(at)
  targets=options()
  for entry in targets:
   var offset:Vector3=entry.at-at
@@ -218,8 +224,9 @@ func refresh() -> void:
   if entry.has("sku") and alignment<.18:continue
   if entry.has("id") and alignment<.22:continue
   if entry.has("id") or entry.has("sku"):
-   var hit:=ray(at,entry.at)
-   if not hit.is_empty() and hit.position.distance_to(entry.at)>.4:continue
+   var end:Vector3=entry.at-offset.normalized()*(entry.radius+.28) if entry.has("sku") else entry.at
+   var hit:=ray(at,end)
+   if not hit.is_empty() and hit.position.distance_to(end)>.25:continue
   var priority:=alignment-.15*d+(1.8 if entry.has("id") or entry.has("sku") else 0.)
   if priority>score:score=priority;next=entry
  if task.get("id","")!=next.get("id",""):
@@ -237,12 +244,14 @@ func interact() -> void:
   return
  if not task.has("sku"):finish();return
  var sku:String=task.sku
- var error:String=home.keep_sample(sku,home.garden.today())
+ var before:int=home.store.drift.stock.get(sku,0)
+ var error:String=home.store.drift.collect(home,task)
  message_time=2.4
  if error!="":message=error;return
  speed=Vector3.ZERO;reaching=.62
  source=task.at+(at-task.at).normalized()*task.radius;pickup.show()
- message="+1  "+sku.capitalize()+"   ·   Inventory"
+ field.last_clock=-1
+ message="+1  "+str(home.store.drift.GOODS[sku][0])+("   ·   Cargo" if home.store.drift.stock.get(sku,0)>before else "   ·   Inventory")
  refresh()
 
 func mend(dt:float) -> void:
@@ -317,10 +326,11 @@ func steer(dt:float) -> void:
  var f=home.flight
  if next.distance_to(HATCH)>LIMIT:
   message="Tether limit";message_time=1.;speed=Vector3.ZERO;return
- if f.hits_island(f.to_local(next)) or f.hits_structure(f.to_local(at),f.to_local(next)) or not ray(at,next).is_empty():
+ if f.hits_island(f.to_local(next)) or f.hits_structure(f.to_local(at),f.to_local(next),false) or not ray(at,next).is_empty():
   speed=Vector3.ZERO;return
  at=next
- if path.back().distance_to(at)>.54:path.append(at)
+ # Save the turn before a shortcut across a door frame could become possible.
+ if path.back().distance_to(at)>.37:path.append(at)
  if path.size()>1200:recall()
 
 func update_view() -> void:

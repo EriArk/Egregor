@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Personal ship stores. Timers run on the saved regional simulation clock.
+## Account samples still use their genuine harvest date and the standard outbox.
+const GOODS:={"ice":["Volatile ice",300,"Refuel +8","Condense one block into eight units of ship fuel."],
+ "spares":["Drive spares",720,"Repair Kite +25%","Restore up to 25% integrity to the fighter in its cradle."],
+ "bauxite":["Bauxite",420,"Send sample","Transfer one ore sample to the refinery inventory."],
+ "magnetite":["Magnetite",540,"Send sample","Transfer one ore sample to the refinery inventory."]}
+var stock:={}
+var deadlines:={}
+
+func reset() -> void:
+ stock={};deadlines={}
+
+func restore(v:Variant) -> bool:
+ reset()
+ if not v is Dictionary:return false
+ var counts:Variant=v.get("stock",{});var due:Variant=v.get("due",{})
+ if not counts is Dictionary or not due is Dictionary or due.size()>4096:return false
+ for table in [counts,due]:
+  for key in table:
+   var n:Variant=table[key]
+   if not key is String or key.length()>128 or not (n is int or n is float) or not is_finite(n) or int(n)!=n or n<0 or n>2147483647:return false
+   table[key]=int(n)
+ for sku in counts:
+  if not GOODS.has(sku):return false
+ stock=counts;deadlines=due
+ return true
+
+func snapshot(now:int) -> Dictionary:
+ for key in deadlines.keys():
+  if deadlines[key]<=now:deadlines.erase(key)
+ return {"stock":stock,"due":deadlines}
+
+func wait_for(site:Dictionary,now:int) -> int:
+ return maxi(0,deadlines.get(site.key,0)-now)
+
+func collect(ship,site:Dictionary) -> String:
+ var now:int=ship.flight.avionics.world.now
+ if wait_for(site,now)>0:return "Already collected"
+ var sku:String=site.sku
+ var before:int=stock.get(sku,0)
+ var daily:bool=site.get("ambient",false) and ship.store.ore.get(sku,{}).get("last",-1)!=ship.garden.today()
+ deadlines[site.key]=now+GOODS[sku][1]
+ var error:=""
+ if daily:
+  error=ship.keep_sample(sku,ship.garden.today())
+ else:
+  stock[sku]=before+1
+  if not ship.store.save(ship.rows):error="Could not save cargo"
+ if error!="":
+  deadlines.erase(site.key)
+  if before>0:stock[sku]=before
+  else:stock.erase(sku)
+ return error
+
+func blocker(ship,sku:String) -> String:
+ var a=ship.flight.avionics
+ if stock.get(sku,0)<1:return "Out of stock"
+ match sku:
+  "ice":
+   if a.fuel>=a.TANK:return "Tank full"
+  "spares":
+   if a.plant.deployed:return "Recall Kite first"
+   if a.plant.fighter>=100.:return "Kite at full integrity"
+  _:
+   if ship.store.ore.get(sku,{}).get("last",-1)==ship.garden.today():return "Daily sample sent"
+ return ""
+
+func use(ship,sku:String) -> String:
+ var why:=blocker(ship,sku)
+ if why!="":return why
+ var a=ship.flight.avionics
+ var saved:Dictionary=ship.store.systems.duplicate(true)
+ var fuel:float=a.fuel;var fighter:float=a.plant.fighter
+ stock[sku]-=1
+ var error:=""
+ if sku in ["bauxite","magnetite"]:
+  error=ship.keep_sample(sku,ship.garden.today())
+ else:
+  if sku=="ice":a.fuel=minf(a.TANK,fuel+8.)
+  else:a.plant.fighter=minf(100.,fighter+25.)
+  ship.store.systems=a.snapshot()
+  if not ship.store.save(ship.rows):error="Could not save cargo"
+ if error!="":
+  stock[sku]+=1;a.fuel=fuel;a.plant.fighter=fighter;ship.store.systems=saved
+ return error

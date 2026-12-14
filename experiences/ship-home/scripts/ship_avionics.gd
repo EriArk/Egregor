@@ -121,6 +121,10 @@ func mount_region() -> void:
  for i in range(3,CATALOG.size()):
   var item:Dictionary=CATALOG[i]
   if item.has("site") or item.sector!=sector:continue
+  if item.has("drift"):
+   var region_model=preload("drift_space.gd").new()
+   region_model.art=f.art;region_model.plan=item.plan;region_model.position=position_of(i)
+   f.add_child(region_model);bodies[i]=region_model;continue
   var node:=Node3D.new();node.name=item.name.replace(" ","");f.add_child(node);bodies[i]=node
   if item.kind in ["ship","hostile","responder","stranger"]:
    if i==WARDEN:
@@ -712,6 +716,8 @@ func update_traffic(dt:float) -> void:
  for id:int in bodies:
   var node:Node3D=bodies[id];node.visible=contact_present(id)
   if not node.visible:continue
+  if CATALOG[id].has("drift"):
+   node.track(node.position.distance_to(f.location));continue
   if traffic_plumes.has(id):traffic_plumes[id].set_power(0.0 if (id==hostile_id and disabled_time>0) or ((Director.FLEET.has(id) or id in Director.RESPONDERS) and not world.underway(id)) else 0.62)
   var pos:=position_of(id)
   if node.position!=pos:node.position=pos
