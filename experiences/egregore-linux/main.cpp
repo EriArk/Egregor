@@ -8,6 +8,7 @@
 #include "platform/sdk/PlatformHost.h"
 #include <QGuiApplication>
 #include <QDir>
+#include <QCryptographicHash>
 #include <QJsonDocument>
 #include <QLockFile>
 #include <QProcess>
@@ -125,6 +126,9 @@ int main(int argc,char** argv) {
             {"needsName",profile["needsName"].toBool()},{"needsAvatar",profile["needsAvatar"].toBool()},
             {"busy",profile["busy"].toBool() || account.avatarPending()},
             {"editing",pilot.avatarEditing()},{"rendering",pilot.avatarBusy()}};
+        if (ready()) {
+            view["settingsKey"]=QString::fromLatin1(QCryptographicHash::hash(id.toUtf8(),QCryptographicHash::Sha256).toHex());
+        }
         if(ready() && pilot.avatarEditing()){
             view["preview"]=pilot.previewDescriptor();
             view["rows"]=QJsonArray::fromVariantList(pilot.avatarRows().mid(0,AvatarAssets::keys().size()));

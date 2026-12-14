@@ -1,5 +1,11 @@
 # Ship Home — development preview
 
+**Desktop preferences.** Standalone Egregore opens the same settings
+from its title and **Pause → Game settings**. The integrated client keeps
+its compact pause menu and handheld rendering defaults. Both clients
+read the existing local pilot preference format. See the
+[verification notes](../../docs/evidence/2026-12-14-egregore-settings/README.md).
+
 **Separate Linux game.** See [Egregore](../egregore-linux/README.md) for
 fullscreen launch, Fluxer sign-in and the pilot editor. Both clients use
 this ship project and the same avatar SDK. The fitting station opens the

@@ -7,10 +7,13 @@ var a
 var demo:=OS.get_environment("SHIP_AUDIO_REEL")=="1"
 
 func wait_score(expected:String) -> void:
- for i in 320:
+ # Fixed-fps headless runs advance hundreds of frames while the loader is
+ # still decoding the first Ogg on another thread. Bound that wait in real time.
+ var deadline:=Time.get_ticks_msec()+6000
+ while Time.get_ticks_msec()<deadline:
   if mix.score.program==expected and mix.score.current>=0 and mix.score.pending.is_empty():break
   await process_frame
- check(mix.score.program==expected and mix.score.title()!="","Score "+expected+" got "+mix.score.program)
+ check(mix.score.program==expected and mix.score.pending.is_empty() and mix.score.title()!="","Score "+expected+" got "+mix.score.program+" · pending "+mix.score.pending)
  print("SCORE ",expected," · ",mix.score.title())
 
 func hold(seconds:float) -> void:

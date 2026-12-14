@@ -67,9 +67,12 @@ func _voice(bus:StringName) -> AudioStreamPlayer:
 
 func configure(settings:Dictionary) -> void:
  values=settings
+ set_levels(settings)
+
+static func set_levels(settings:Dictionary) -> void:
  for field:String in VOLUMES:
   var bus:=AudioServer.get_bus_index(VOLUMES[field])
-  var gain:float=values[field]/100.
+  var gain:float=settings[field]/100.
   AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(.0001,gain)))
   AudioServer.set_bus_mute(bus,gain<=0.)
 

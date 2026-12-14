@@ -21,28 +21,45 @@ var values:Dictionary={}
 var path:=""
 
 func load_for(ship) -> void:
- path="user://preferences-"+ship.store.owner.sha256_text()+".cfg"
+ read(ship.store.owner.sha256_text())
+ apply(ship)
+
+# Only a hash of the SDK profile id is needed on the launch screen.
+func read(owner_hash:String) -> void:
+ path="user://preferences-"+owner_hash+".cfg"
+ values.clear()
  var config:=ConfigFile.new()
  if FileAccess.file_exists(path):config.load(path)
  for key in OPTIONS:
   var fallback=DEFAULTS[OPTIONS.keys().find(key)]
   var value=config.get_value("ship",key,fallback)
-  values[key]=value if value in OPTIONS[key] else fallback
- apply(ship)
+  values[key]=value if value in choices(key) else fallback
 
 func change(ship,key:String,step:int) -> Error:
- var options:Array=OPTIONS[key]
+ var options:Array=choices(key)
  var current=ship.flight.assisted if key=="Landing assist" else values[key]
  var next:=values.duplicate()
  next[key]=options[posmod(options.find(current)+step,options.size())]
  # The cockpit also offers landing assist; preserve that choice on other edits.
  if key!="Landing assist":next["Landing assist"]=ship.flight.assisted
+ var error:=save(next)
+ if error==OK:apply(ship)
+ return error
+
+static func choices(key:String) -> Array:
+ if key=="Frame limit" and ProjectSettings.get_setting("application/egregore/desktop",false):
+  return [30,45,60,90,120,144,165,240]
+ return OPTIONS[key]
+
+func save(next:Dictionary) -> Error:
+ if path.is_empty():return ERR_UNCONFIGURED
+ for field in OPTIONS:
+  if not next.get(field) in choices(field):return ERR_INVALID_PARAMETER
  var config:=ConfigFile.new()
  for field in next:config.set_value("ship",field,next[field])
  var error:=config.save(path+".tmp")
  if error==OK:error=DirAccess.rename_absolute(path+".tmp",path)
- if error==OK:
-  values=next;apply(ship)
+ if error==OK:values=next
  return error
 
 func apply(ship) -> void:
@@ -65,11 +82,12 @@ func apply(ship) -> void:
  ship.sound.configure(values)
 
 func display(ship,key:String) -> String:
- var v=values[key]
+ return describe(key,ship.flight.assisted if key=="Landing assist" else values[key])
+
+static func describe(key:String,v:Variant) -> String:
  match key:
   "World","Flight mode":return str(v)
-  "Landing assist":return "On" if ship.flight.assisted else "Off"
-  "Invert look Y","Nearby field fibres","Full flight hints":return "On" if v else "Off"
+  "Landing assist","Invert look Y","Nearby field fibres","Full flight hints":return "On" if v else "Off"
   "Look sensitivity":return "%d%%"%roundi(v*100)
   "Camera distance":return "%.1f m"%v
   "Frame limit":return "%d fps"%v

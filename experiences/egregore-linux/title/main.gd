@@ -9,6 +9,8 @@ var flight:=Flight.new()
 var canvas:=Control.new()
 var menu:=VBoxContainer.new()
 var editor:=Editor.new()
+var settings:=preload("settings.gd").new()
+var settings_button:Button
 var nick:=LineEdit.new()
 var detail:Label
 var heading:Label
@@ -20,11 +22,14 @@ var clock:=0.0
 
 func _ready() -> void:
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
- add_child(flight);flight.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+ add_child(flight)
+ get_window().size_changed.connect(_fit_flight)
+ _fit_flight()
  flight.set_process(false)
  var camera:Camera3D=flight.space.get_camera_3d()
+ camera.fov=56
  camera.position=Vector3(8.0,7.3,20)
- camera.look_at(Vector3(-6.8,1.8,2))
+ camera.look_at(Vector3(-7.7,1.8,2))
  flight.sky_material.set_shader_parameter("source_bearing",Vector3(-.44,.015,-.88))
  flight.local_ship.rotation_degrees=Vector3(0,34,-7)
  var shade:=TextureRect.new()
@@ -49,14 +54,35 @@ func _ready() -> void:
  nick.add_theme_stylebox_override("normal",Deck.frame(Deck.BG,Deck.LINE))
  nick.text_submitted.connect(func(_value):_name())
  add_child(editor);editor.hide();editor.command.connect(_send)
+ settings.flight=flight
+ add_child(settings);settings.closed.connect(_resume)
+ settings.bind_profile("")
+ _layout()
  _menu("loading")
  _read()
 
+func _fit_flight() -> void:
+ # The canvas uses logical coordinates. Keep the 3D buffer in display pixels.
+ var pixels:=Vector2(get_window().size).max(Vector2.ONE)
+ flight.size=pixels
+ flight.scale=size/pixels
+
+func _resume() -> void:
+ canvas.show()
+ if is_instance_valid(settings_button):settings_button.grab_focus()
+ elif menu.get_child_count():menu.get_child(0).grab_focus()
+
+func _settings() -> void:
+ canvas.hide()
+ settings.open()
+
 func _layout() -> void:
+ _fit_flight()
  var fit:=minf(size.x/1280,size.y/720)
  canvas.scale=Vector2.ONE*fit;canvas.position=(size-canvas.size*fit)*.5
  if is_instance_valid(editor):
   editor.position=canvas.position;editor.scale=canvas.scale
+  settings.position=canvas.position;settings.scale=canvas.scale
 
 func _label(text:String,x:int,y:int,px:int,color:Color) -> Label:
  var label:=Label.new();label.text=text;label.position=Vector2(x,y)
@@ -86,6 +112,10 @@ func _name() -> void:
  if not file:detail.text="Could not save your name. Check available storage.";return
  file.store_string(value);file.close();_send("name")
 
+func _ask_signout() -> void:
+ previous=mode
+ _menu("signout")
+
 func _menu(next:String) -> void:
  if next==mode:return
  mode=next
@@ -101,17 +131,25 @@ func _menu(next:String) -> void:
   "name":
    heading.text="CREATE YOUR PILOT"
    menu.add_child(nick);_action("Continue","assigned",_name,true)
-   _action("Sign out","back",_send.bind("logout"))
+   _action("Sign out","back",_ask_signout)
   "profile","new":
    heading.text="WELCOME, "+str(view.name).to_upper().left(24)
    if mode=="profile":_action("Board ship","ship",_send.bind("play"),true)
    _action("Create character" if mode=="new" else "Appearance","user",_send.bind("edit"),mode=="new")
+   _action("Sign out","back",_ask_signout)
+  "signout":
+   heading.text="SIGN OUT ON THIS PC?"
+   _action("Stay signed in","user",_menu.bind(previous),true)
    _action("Sign out","back",_send.bind("logout"))
   "confirm":
    _action("Keep playing","ship",_menu.bind(previous),true)
    _action("Quit game","back",get_tree().quit)
- if mode!="confirm":_action("Quit game","back",get_tree().quit)
- if mode!="loading":menu.get_child(0).grab_focus()
+ if mode in ["welcome","new","profile"]:
+  _action("Settings","tune",_settings)
+  settings_button=menu.get_child(-1)
+  if mode!="welcome":menu.move_child(settings_button,menu.get_child_count()-2)
+ if mode not in ["confirm","signout"]:_action("Quit game","back",get_tree().quit)
+ if mode!="loading" and not settings.visible:menu.get_child(0).grab_focus()
 
 func _read() -> void:
  if leaving:return
@@ -126,7 +164,9 @@ func _read() -> void:
    detail.text="Flight data missing. Reinstall the game.";_menu("error")
   return
  var editing:bool=data.get("editing",false) and data.get("ready",false)
- canvas.visible=not editing;editor.visible=editing
+ if data.get("ready",false):settings.bind_profile(data.get("settingsKey",""))
+ elif data.state=="signed_out":settings.bind_profile("")
+ canvas.visible=not editing and not settings.visible;editor.visible=editing
  if editing:
   mode="editor";editor.present(data);return
  editor.clear()
@@ -164,12 +204,9 @@ func _process(delta:float) -> void:
   flight.local_ship.rotation.y=.55+sin(t*.24)*.42
 
 func _input(event:InputEvent) -> void:
- if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_F11:
-  get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
-  get_viewport().set_input_as_handled()
- elif event.is_action_pressed("ui_cancel") and not editor.visible:
+ if event.is_action_pressed("ui_cancel") and not editor.visible and not settings.visible:
   if mode=="waiting":_send("cancel")
-  elif mode=="confirm":_menu(previous)
+  elif mode in ["confirm","signout"]:_menu(previous)
   else:previous=mode;_menu("confirm")
   get_viewport().set_input_as_handled()
 

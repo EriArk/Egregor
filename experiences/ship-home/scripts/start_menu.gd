@@ -25,6 +25,7 @@ var modifier_held:=false
 var context_button:Button
 var hud_hidden:=false
 var setting_buttons:Dictionary={}
+var desktop_settings
 
 func _ready() -> void:
  process_mode=Node.PROCESS_MODE_ALWAYS
@@ -62,6 +63,7 @@ func footer(value:String) -> void:
 
 func build(section:String) -> void:
  page=section
+ if is_instance_valid(desktop_settings):desktop_settings.hide()
  for node in body.get_children():
   body.remove_child(node)
   if node not in [guide,hint,ship.save_problem,ship.discard_exit]:node.queue_free()
@@ -137,7 +139,14 @@ func select_entry(i:int) -> void:
  return_index=i
  match i:
   0:ship._pause(false)
-  1:build("settings")
+  1:
+   if get_node_or_null("/root/GameDisplay") and ResourceLoader.exists("res://title/settings.gd"):
+    if not is_instance_valid(desktop_settings):
+     desktop_settings=load("res://title/settings.gd").new()
+     add_child(desktop_settings)
+     desktop_settings.closed.connect(build.bind("root"))
+    page="desktop";card.hide();desktop_settings.open_aboard(ship)
+   else:build("settings")
   2:
    guide.context=1 if ship.walker.seated else (3 if ship.computer.visible or ship.fabricator.visible or ship.quick.visible else (guide.FIELD if ship.outside else 0))
    modifier_held=false;modifier_preview=false;build("controls")
@@ -239,7 +248,7 @@ func _input(e:InputEvent) -> void:
  if not ship.cabin_ready or ship.transit_locked or ship.suspended_for_focus:return
  if e.is_action_pressed("pause_ship"):
   if not photo.rendering:ship._pause(not ship.paused)
- elif not ship.paused:return
+ elif not ship.paused or page=="desktop":return
  elif photo.rendering:pass
  elif e.is_action_pressed("cancel_ship") or e.is_action_pressed("ui_cancel"):back()
  elif page=="controls" and e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_SHOULDER:

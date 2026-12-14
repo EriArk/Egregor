@@ -34,6 +34,8 @@ def package(args):
         if config.count(old)!=1:
             raise ValueError('Unexpected project setting '+old)
         config=config.replace(old,new)
+    config = config.replace('[application]', '[application]\negregore/desktop=true', 1)
+    config += '\n[autoload]\nGameDisplay="*res://title/display.gd"\n'
     (game/'project.godot').write_text(config)
     for name in ['LICENSE','LICENSING.md','THIRD_PARTY_NOTICES.md']:
         shutil.copy2(repo/name,out)

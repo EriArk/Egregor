@@ -32,9 +32,12 @@ void sky() {
  base+=sector_shift*step(0.94,towards)*(vec3(1.0,0.59,0.22)*exp(-abs(belt-0.082)*155.0)+vec3(1.0,0.75,0.41)*exp(-span*67.0));
 
  base+=vec3(0.95,0.31,0.055)*pow(towards,24.0)*(0.14+0.86*exp(-abs(band)*7.0));
+ // The angle wraps at +/- PI. Modulate the phase without fractional
+ // revolutions, so both the value and tangent match across the meridian.
+ float wobble=sin(longitude);
  for(int i=0;i<5;i++){
   float k=float(i);
-  float fold=band+(0.035+0.026*k)*sin(longitude*(2.0+0.21*k)+k*1.83+t*0.11)+0.027*k-0.048;
+  float fold=band+(0.035+0.026*k)*sin(2.0*longitude+0.21*k*wobble+k*1.83+t*0.11)+0.027*k-0.048;
   float light=0.62+0.38*sin(longitude*7.0+k-t);
   vec3 dye=mix(vec3(0.16,0.27,0.67),vec3(0.42,0.09,0.49),0.5+0.5*sin(longitude*2.0+k));
   dye=mix(dye,vec3(0.98,0.41,0.10),pow(towards,8.0));
