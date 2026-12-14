@@ -2,7 +2,9 @@
 extends Control
 ## The coach observes the real ship. It never flies, equips or spends for the pilot.
 const Deck=preload("res://addons/avatar/deck_ui.gd")
-const LESSONS={
+const WORK=preload("res://scripts/field_training.gd").LESSONS
+var practice:=preload("res://scripts/field_training.gd").new()
+const FLIGHT={
  "walk":["Moving around","user","Turn the camera, walk across the deck and jump.",3],
  "deck":["Finding your way","terminal","Visit the ship computer and take the pilot seat.",2],
  "power":["Cockpit instruments","charge","Read the scope and move a unit of power between systems.",3],
@@ -10,6 +12,7 @@ const LESSONS={
  "local":["Fly to a landing pad","pad","Set a local course, fly to an island or station and land.",4],
  "region":["Between regions","chart","Plot a route to a distant port, make the jumps and dock.",5],
  "scanner":["Field scanner","scan","Leave a docked ship, equip the scanner and take a reading.",4]}
+var LESSONS:Dictionary=FLIGHT.merged(WORK)
 var ship
 var pilot:=""
 var done:Array[String]=[]
@@ -36,6 +39,7 @@ func _ready() -> void:
  mouse_filter=MOUSE_FILTER_IGNORE
  size=Vector2(408,121);hide()
  display=get_node_or_null("/root/GameDisplay")
+ practice.setup(self)
  ship.flight.avionics.course_set.connect(_course)
  get_viewport().size_changed.connect(_position)
 
@@ -68,10 +72,14 @@ func dismiss_intro() -> void:
  if intro:_save()
  intro=false;timer=0.0;hide()
 
-func suggested() -> int:
- if lesson!="":return LESSONS.keys().find(lesson)
- for id in LESSONS:
-  if id not in done:return LESSONS.keys().find(id)
+func section(work:bool) -> Array:
+ return WORK.keys() if work else FLIGHT.keys()
+
+func suggested(work:=false) -> int:
+ var ids:=section(work)
+ if lesson in ids:return ids.find(lesson)
+ for id in ids:
+  if id not in done:return ids.find(id)
  return 0
 
 func stop() -> void:
@@ -83,6 +91,7 @@ func begin(id:String) -> void:
  dismiss_intro()
  if id==lesson:return
  stop();lesson=id;origin=ship.flight.avionics.sector
+ if id in WORK:practice.begin()
  _checkpoint()
 
 func _checkpoint() -> void:
@@ -119,9 +128,17 @@ func _stand() -> String:
  var key:int=ship.desktop_input.physical(3,JOY_BUTTON_A) if ship.desktop_input else JOY_BUTTON_A
  return "Hold "+ship.prompts.button_name(key)
 
+func _compact() -> bool:
+ return ship.computer.visible or ship.fabricator.visible or ship.dock.visible
+
 func _position() -> void:
  var screen:=get_viewport_rect().size
- size.y=101 if ship.quick.visible else 121
+ if _compact():
+  scale=Vector2.ONE*minf(1.0,minf(screen.x/1280.,screen.y/720.))
+  size=Vector2(1200,48)
+  position=Vector2((screen.x-size.x*scale.x)*.5,screen.y-54*scale.y)
+  return
+ size=Vector2(408,101 if ship.quick.visible else 121)
  scale=Vector2.ONE*minf(1.0,screen.x/900.0)
  position=Vector2(18,56 if display and display.meter.visible else 18)
  if ship.instruments.page in ["Chart","Local"]:position.y=screen.y*.135
@@ -130,12 +147,33 @@ func _position() -> void:
 func _hint(key:String,action:String,why:String) -> void:
  var heading:String="Pilot training"
  if lesson!="":heading=LESSONS[lesson][0]
- if ship.quick.visible:why="Select a station to move there and use it." if lesson!="scanner" else "The lift takes you down to the surface."
- var next:=[key,action,why,heading,step,ship.quick.visible,ship.instruments.page,pad,display!=null and display.meter.visible]
+ if ship.quick.visible:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
+ var next:=[key,action,why,heading,step,ship.quick.visible,_compact(),ship.instruments.page,pad,display!=null and display.meter.visible]
  if next==cue and visible:return
  cue=next;title=heading;badge=LESSONS[lesson][1] if lesson!="" else "assigned"
  tone=Deck.AQUA if lesson!="" else Deck.GOLD
  _position();show();queue_redraw()
+
+func _ribbon(font:Font) -> void:
+ # Replace the generic footer only while coaching inside a full-screen terminal.
+ Deck.Icons.draw(self,badge,Vector2(26,24),24,tone)
+ var x:=50.
+ var key:String=cue[0]
+ if not key.is_empty():
+  if pad and key in ["A","B","X","Y","×","△","○","□","←","→","↑","↓"]:
+   Deck.Icons.pad_button(self,key,Vector2(x+13,24),Deck.GOLD,Deck.BG);x+=38.
+  else:
+   var w:=font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+20.
+   draw_style_box(Deck.frame(Deck.GOLD,Deck.GOLD,0,0,6),Rect2(x,10,w,28))
+   draw_string(font,Vector2(x,30),key,HORIZONTAL_ALIGNMENT_CENTER,w,17,Deck.BG);x+=w+12.
+ var width:=minf(360.,font.get_string_size(cue[1],HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+8.)
+ draw_string(font,Vector2(x,31),cue[1],HORIZONTAL_ALIGNMENT_LEFT,width,19,Deck.INK)
+ x+=width+10
+ var back:=_back()+"  Back"
+ draw_string(font,Vector2(size.x-145,30),back,HORIZONTAL_ALIGNMENT_RIGHT,126,16,Deck.AQUA)
+ var available:=size.x-x-150
+ var px:=mini(17,floori(17.*available/maxf(1.,font.get_string_size(cue[2],HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)))
+ draw_string(font,Vector2(x,30),cue[2],HORIZONTAL_ALIGNMENT_LEFT,available,px,Deck.MUTED)
 
 func _draw() -> void:
  if cue.is_empty():return
@@ -143,6 +181,7 @@ func _draw() -> void:
  var panel:=Deck.frame(Color("0a1b27ef"),Color(tone,.45),0,0,12)
  panel.shadow_color=Color(0,0,0,.26);panel.shadow_size=4
  draw_style_box(panel,Rect2(Vector2.ZERO,size))
+ if _compact():_ribbon(font);return
  Deck.Icons.draw(self,badge,Vector2(24,21),20,tone)
  draw_string(font,Vector2(43,27),title.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,249,15,tone)
  if lesson!="":
@@ -177,11 +216,14 @@ func _process(dt:float) -> void:
  if display and display.request_training and pilot!="":
   display.request_training=false;ship._pause(true);ship.menu.open_training();return
  if timer>0:
-  if ship.quick.visible or ship.computer.visible or ship.dock.visible or ship.fitting.active or ship.instruments.page!="":
+  if ship.quick.visible or (_compact() and intro) or ship.dock.visible or ship.fitting.active or ship.instruments.page!="":
    hide()
    if intro:dismiss_intro()
    return
-  if not intro:show()
+  if not intro:
+   if _compact():ship.prompts.strip.hide()
+   if not visible or cue[6]!=_compact():
+    cue[6]=_compact();_position();show();queue_redraw()
   timer=maxf(0,timer-dt)
   if intro:_hint(_pause_key(),"Open Training from pause","Try a guided flight or learn to use your equipment at your own pace.")
   if timer==0:
@@ -189,10 +231,15 @@ func _process(dt:float) -> void:
    hide()
   return
  if lesson=="":return
+ if lesson in WORK and _compact():ship.prompts.strip.hide()
  elapsed+=dt
  if elapsed<.066:return
  var span:=elapsed;elapsed=0
- if ship.eva.active or ship.fighter.active or ship.rover.driving or ship.editing or ship.fitting.active or ship.galley.visible or ship.fabricator.visible or ship.riding or is_instance_valid(ship.leisure) or ship.survey.visible or ship.mine.active or ship.garden.active or ship.fishing.phase!=ship.fishing.Phase.AWAY:
+ if ship.eva.active or ship.fighter.active or ship.rover.driving or ship.editing or ship.fitting.active or ship.galley.visible or ship.riding or is_instance_valid(ship.leisure) or ship.survey.visible or ship.garden.active or ship.fishing.phase==ship.fishing.Phase.AQUARIUM:
+  hide();return
+ if lesson in WORK:
+  practice.update();return
+ if ship.fabricator.visible or ship.mine.active or ship.fishing.phase!=ship.fishing.Phase.AWAY:
   hide();return
  if ship.computer.visible:
   if lesson=="deck" and step==0 and not ship.outside and ship._station()=="computer":_next()
@@ -322,24 +369,31 @@ func _course(id:int) -> void:
  else:destination=-1
  step=1 if destination>=0 else 0
 
-func _plot() -> void:
+func _plot(required:=-1) -> void:
  var hud=ship.instruments
  var a=ship.flight.avionics
  var remote:=lesson=="region"
  var goal:="a station in another region" if remote else "a different station or island here"
+ if required>=0:
+  var target:Dictionary=a.CATALOG[required]
+  goal=str(target.name)+" in "+str(a.SECTORS[target.sector])
+  remote=target.sector!=a.sector
  if hud.page=="":
   _hint(_chart(),"Open the atlas","Plot a course to "+goal+".");return
+ var wrong_region:bool=hud.chart.region!=a.CATALOG[required].sector if required>=0 else ((remote and hud.chart.region==origin) or (not remote and hud.chart.region!=a.sector))
  if hud.page=="Chart":
-  if (remote and hud.chart.region==origin) or (not remote and hud.chart.region!=a.sector):
+  if wrong_region and required>=0:
+   _hint("←  →","Choose a region","Look for "+goal+".")
+  elif wrong_region:
    _hint("←  →","Choose a region","Choose a different cluster for a jump." if remote else "Select the current cluster for a local trip.")
   else:_option("Explore cluster","Open the detailed map to pick a landing site.")
   return
  if hud.page!="Local":_close_panel();return
  if hud.chart.editing:
   _hint(_back(),"Return to contacts","A custom point has no pad. Choose a station or island instead.");return
- if (remote and hud.chart.region==origin) or (not remote and hud.chart.region!=a.sector):
+ if wrong_region:
   _hint(_back(),"Return to regions","Look for "+goal+".");return
- if not _valid(hud.chart.focus):
+ if (hud.chart.focus!=required if required>=0 else not _valid(hud.chart.focus)):
   _hint("←  →","Choose a landing site","Cycle through contacts. Pick "+goal+".");return
  _option("Plot route" if hud.chart.region!=a.sector else "Set course","Target "+str(a.CATALOG[hud.chart.focus].name)+". The canopy marker will guide you.")
 
@@ -358,26 +412,29 @@ func _autopilot_panel() -> void:
   _option("Fly on autopilot","Autopilot will stop above the pad. You control the landing.")
  else:_close_panel()
 
-func _passage() -> void:
+func _passage(required:=-1) -> void:
  var f=ship.flight
  var a=f.avionics
+ if required>=0:destination=required
  if destination<0:_plot();return
  var entry:Dictionary=a.CATALOG[destination]
  if f.mode==f.Mode.BERTH and f.berth==entry.site:
+  if required>=0:return
   step=LESSONS[lesson][3]-1;_next();return
  if f.mode==f.Mode.LANDING:
-  if f.destination==entry.site:step=LESSONS[lesson][3]-1
+  if required<0 and f.destination==entry.site:step=LESSONS[lesson][3]-1
   _launch();return
  var distant:bool=a.sector!=entry.sector
  var hud=ship.instruments
  if (a.arrival_target if a.route>=0 else a.target)!=destination or f.autopilot.mark_sector>=0:
-  step=0;destination=-1;_plot();return
+  if required<0:step=0;destination=-1
+  _plot(required);return
  if hud.page!="":
   if f.mode==f.Mode.FLYING and not f.autopilot.active() and not distant and not f.in_approach(entry.site) and not f.guidance.simple:_autopilot_panel()
   else:_close_panel()
   return
  if _launch():return
- step=2 if distant or lesson=="local" else 3
+ if required<0:step=2 if distant or lesson=="local" else 3
  if a.transit>0 or a.charge>0:
   _hint("","Crossing regions","Hold course through the jump. The next leg is selected automatically.");return
  var port:String=entry.name
@@ -393,7 +450,7 @@ func _passage() -> void:
    if issue!="":_hint("","Check communications",issue);return
    _hint(_pilot(),"Request a landing pad","Within 850 m, ask "+port+" for clearance before landing.");return
   if rule=="":
-   step=LESSONS[lesson][3]-1
+   if required<0:step=LESSONS[lesson][3]-1
    _hint(_pilot(),"Land at "+port,"Pad authorised. Confirm the final descent." if entry.kind=="station" else "Islands have open pads. Confirm descent without requesting clearance.");return
   if f.in_approach(entry.site) and not f.assisted:
    var manual_key:=""

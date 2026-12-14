@@ -1,0 +1,257 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Read-only guidance. The normal game action owns the transaction and its receipt.
+const LESSONS={
+ "contract":["First contract","list","Find a freight offer at a port and book it for your ship.",3],
+ "cargo":["Deliver cargo","cargo","Collect a consignment, fly to its destination and hand it over.",4],
+ "fishing":["Fishing","fish","Cast from a pier, reel in a fish and keep your catch.",5],
+ "mining":["Mining","ore","Find a working seam and time three cuts to recover ore.",3],
+ "refine":["Process a sample","refresh","Start turning ore or a plant into a cartridge at the refinery.",3],
+ "print":["Fabricate an item","work","Choose a blueprint, review the cost and start a print.",3],
+ "collect":["Collect an order","bag","Pick up a finished order at the machine that made it.",3]}
+
+var coach
+var ship
+var lot:=""
+var request_after:=0
+
+func setup(owner) -> void:
+ coach=owner;ship=coach.ship
+ ship.fishing.kept.connect(_finish.bind("fishing"))
+ ship.mine.recovered.connect(_finish.bind("mining"))
+ ship.computer.captain_freight.confirmed.connect(_freight)
+
+func begin() -> void:
+ request_after=ship.avatar_client.serial
+ lot=""
+ if coach.lesson=="cargo":lot=_manifest().get("id","")
+
+func _finish(id:String) -> void:
+ if coach.lesson!=id or coach.pilot=="" or ship.profile!=coach.pilot:return
+ coach.step=LESSONS[id][3]-1
+ coach._next()
+
+func production(pilot:String,kind:String,request_id:int) -> void:
+ if pilot==coach.pilot and request_id>request_after:_finish(kind)
+
+func _freight(pilot:String,id:String,stage:int) -> void:
+ if pilot!=coach.pilot or pilot!=ship.profile or id=="":return
+ if stage in [1,2]:
+  if coach.lesson=="contract":_finish("contract")
+  elif coach.lesson=="cargo":lot=id
+ elif id==lot:
+  if stage==3:_finish("cargo")
+  lot=""
+
+func _hint(n:int,key:String,title:String,why:String) -> void:
+ coach.step=n
+ coach._hint(key,title,why)
+
+func _arrows() -> String:return "D-pad" if coach.pad else "Arrows"
+func _use() -> String:return ship.prompts.button_name(JOY_BUTTON_B) if coach.pad else coach._key(0,6,"F")
+
+func update() -> void:
+ var pc=ship.computer
+ var fab=ship.fabricator
+ var freight:bool=coach.lesson in ["contract","cargo"]
+ var craft:bool=coach.lesson in ["refine","print","collect"]
+ if (pc.visible and not freight) or (fab.visible and not craft) or (ship.dock.visible and not freight) or (ship.mine.active and coach.lesson!="mining") or (ship.fishing.phase!=ship.fishing.Phase.AWAY and coach.lesson!="fishing"):
+  _hint(0,coach._back(),"Return to the lesson","Close this activity to continue.");return
+ if freight:_contracts()
+ elif craft:_production(fab)
+ else:_field()
+
+func _manifest() -> Dictionary:
+ var pc=ship.computer
+ var world=ship.flight.avionics.world
+ var key:String=world.cargo_contract()
+ if key!="":
+  var job:Dictionary=world.jobs[key]
+  return {"id":world.Board.freight_id(job),"stage":2 if job.phase=="aboard" else 1,"source":job.source,"dest":job.dest}
+ var feed=pc.captain_freight
+ if pc.use_shared_freight() and feed.profile==ship.profile and not feed.active.is_empty():
+  var row:Dictionary=feed.active
+  return {"id":row.id,"stage":int(row.stage),"source":pc.shared_dispatch.site_for(row.source),"dest":pc.shared_dispatch.site_for(row.dest)}
+ return {}
+
+func _inside() -> bool:
+ if not ship.outside:return true
+ if ship.visit_berth()!=ship.flight.berth:
+  _hint(0,coach._stations(),"Recall your ship","Use port transport to bring your ship here first.")
+ else:_walk_to(ship.studio.exit_lift.global_position,"dock_lift","boarding lift",0)
+ return false
+
+func _travel(target:int) -> void:
+ if ship.computer.visible or ship.dock.visible:
+  coach._hint(coach._back(),"Return to the helm","Next stop · "+str(ship.flight.avionics.CATALOG[target].name))
+ elif _inside():
+  if ship.walker.seated:coach._passage(target)
+  else:coach._visit("pilot","Cockpit","Take the helm to set a course.")
+
+func _contracts() -> void:
+ var pc=ship.computer
+ var feed=pc.captain_freight
+ var manifest:=_manifest()
+ var cargo:bool=coach.lesson=="cargo"
+ var stage:=int(manifest.get("stage",0))
+ var port:int=pc.freight_port()
+ if pc.use_shared_freight() and feed.writing:
+  _hint(0,"…","Waiting for dispatch","Keep the board open until your manifest updates.");return
+ if stage>0:
+  lot=manifest.id
+  if not cargo:
+   if pc.visible or ship.dock.visible:_hint(0,coach._back(),"Contract already booked","Return to the helm, then choose Deliver cargo in Training.")
+   else:_hint(0,coach._pause_key(),"Contract already booked","Choose Deliver cargo in Training to finish this shipment.")
+   return
+  var target:int=manifest.dest if stage==2 else manifest.source
+  if target>=0 and target!=port:
+   coach.step=2 if stage==2 else 1
+   _travel(target);return
+ if port<0:
+  var a=ship.flight.avionics
+  var target:int=a.target
+  if target not in ship.flight.Regions.PORT_CONTACT:
+   target=0
+   for id in ship.flight.Regions.PORT_CONTACT:
+    if a.CATALOG[id].sector==a.sector:target=id;break
+  coach.step=0;_travel(target);return
+ if not _inside():return
+ if pc.use_shared_freight() and feed.service.get("status")=="active":
+  _hint(0,coach._back(),"Vessel pickup in progress","Finish the vessel pickup to free your cargo pallet.");return
+ var key:="stock" if stage else "jobs"
+ var place:="Freight exchange" if stage else "Mission board"
+ var why:="Unload here to receive payment." if stage==2 else ("Load the reserved pallet before launch." if stage else "Look for freight under Logistics.")
+ var n:=3 if stage==2 else (1 if stage or not cargo else 0)
+ if ship.dock.visible:
+  var dock=ship.dock
+  _hint(0,coach._accept() if dock.keys[dock.cursor]=="services" else _arrows(),"Open port services","Choose "+place+" at this port.");return
+ if not pc.visible:
+  coach.step=0
+  if not ship.walker.seated:coach._visit("pilot","Cockpit","Port services are available from the pilot seat.")
+  elif ship.instruments.page!="":coach._close_panel()
+  else:_hint(0,coach._stations() if coach.pad else coach._key(1,16,"M"),"Open port services","Choose "+place+" at this port.")
+  return
+ if pc.page==pc.SERVICES:
+  _hint(n,coach._accept() if pc.portal.keys[pc.portal.cursor]==key else _arrows(),"Open "+place,why);return
+ if pc.page not in [pc.BOARD,pc.WAREHOUSE,pc.SHARED_FREIGHT]:
+  _hint(n,coach._back(),"Return to port services","Choose "+place+" to continue.");return
+ if pc.page==pc.BOARD and pc.desk.selected not in [0,3]:
+  _hint(n,ship.prompts.glyph("tab_pair"),"Choose Logistics",why);return
+ if pc.page==pc.SHARED_FREIGHT and not feed.ready_manifest:
+  _hint(n,"…","Check dispatch","Wait for the live freight manifest.");return
+ var row:Dictionary=pc.items[pc.index] if pc.index>=0 and pc.index<pc.items.size() else {}
+ if row.get("id","") in ["native-freight","freight-pallet"] and pc.use_shared_freight():
+  _hint(n,coach._accept(),"Open freight board",why);return
+ var valid:=["deliver"] if stage==2 else (["load"] if stage==1 else ["reserve","load"])
+ # Respect the player's choice when several routes are offered.
+ var choice:Dictionary={}
+ for offer in pc.items:
+  if offer.has("station_pickup"):continue
+  if offer.get("freight_op",offer.get("operation","")) not in valid and offer.get("id","")!="native-freight":continue
+  if stage and offer.get("lot",lot)!=lot:continue
+  if row!=offer:
+   if choice.is_empty():choice=offer
+   continue
+  if pc.action.disabled:
+   _hint(n,"…","Review freight requirements","Check the terms and the status shown on the board.");return
+  _hint(n if cargo else 2,coach._accept(),pc.action.text,why if stage else "Check the route and fee first. This books a real load.");return
+ if not choice.is_empty():
+  _hint(n,"↑  ↓","Choose "+str(choice.name),why);return
+ _hint(n,coach._back(),"No suitable freight here","Check another port or return after the next dispatch.")
+
+func _field() -> void:
+ var f=ship.flight
+ var mine=ship.mine
+ var fishing:bool=coach.lesson=="fishing"
+ if fishing and ship.fishing.phase!=ship.fishing.Phase.AWAY:
+  _fish(ship.fishing);return
+ if not fishing and mine.active:
+  _hint(2,_use(),"Cut the seam  ·  %d / 3"%(mine.cut+1),"Press as the cursor crosses the ring. Missed it? Wait for the next pass.");return
+ var sites:Array=f.fishing_spots.keys() if fishing else mine.SITES.keys()
+ var site:=-1
+ var day:int=ship.garden.today()
+ for berth in sites:
+  if not fishing:
+   var sample:Dictionary=ship.store.ore.get(mine.ORES[mine.SITES[berth]],{})
+   if int(sample.get("last",-1))==day or sample.get("days",[]).any(func(d):return int(d)==day):continue
+  if f.mode==f.Mode.BERTH and berth==ship.visit_berth():
+   site=berth;break
+  var id:int=f.Regions.BERTH_CONTACT[berth]
+  if id==f.avionics.target or site<0:site=berth
+  var current:int=f.Regions.BERTH_CONTACT[site]
+  if current!=f.avionics.target and f.avionics.CATALOG[current].sector!=f.avionics.sector and f.avionics.CATALOG[id].sector==f.avionics.sector:site=berth
+ if site<0:
+  _hint(0,coach._pause_key(),"No fresh seams","Your samples are saved. Try the refinery or come back tomorrow.");return
+ coach.step=0
+ if f.mode!=f.Mode.BERTH or ship.visit_berth()!=site:
+  _travel(f.Regions.BERTH_CONTACT[site]);return
+ if ship.walker.seated:coach._stand_hint();return
+ if not ship.outside:
+  coach._visit("dock_lift","Disembark","Head down to the surface.");return
+ if fishing:_walk_to(f.to_global(f.fishing_spots[site]),"fish","pier",1)
+ else:_walk_to(mine.global_position,"mine","ore seam",1)
+
+func _walk_to(point:Vector3,id:String,name:String,n:int) -> void:
+ if ship._station()==id:
+  _hint(n,ship.prompts.action_symbol(),"Use the "+name,"Start fishing here." if id=="fish" else ("Board your ship." if id=="dock_lift" else "Start cutting the exposed vein."));return
+ var local:Vector3=ship.walker.camera.to_local(point)
+ var turn:="Turn around" if local.z>0 else ("Walk ahead" if absf(local.x)<-local.z*.22 else ("Turn left" if local.x<0 else "Turn right"))
+ _hint(n,"LS" if coach.pad else "WASD","Find the "+name,"%s  ·  %.0f m away. Approach until the use prompt appears."%[turn,ship.walker.global_position.distance_to(point)])
+
+func _fish(rod) -> void:
+ var reel:String=ship.prompts.glyph("fish_reel")
+ match rod.phase:
+  rod.Phase.READY,rod.Phase.MISSED:_hint(1,"Hold "+reel,"Wind up your cast","Hold longer to reach deeper water.")
+  rod.Phase.WINDUP:_hint(1,"Release "+reel,"Cast the line","Release at the distance you want.")
+  rod.Phase.CAST,rod.Phase.WAIT:_hint(2,"…","Watch the float","Wait for a bite. Striking too soon scares the fish.")
+  rod.Phase.BITE:_hint(2,ship.prompts.glyph("fish_hook"),"Set the hook now","Strike while the float is under water.")
+  rod.Phase.FIGHT:
+   if rod.fight.tension>.75:_hint(3,"Release "+reel,"Ease off","High tension snaps the line. Let the fish tire.")
+   else:_hint(3,reel,"Reel in short pulls","Angle the rod "+("left" if rod.fight.direction>0 else "right")+" with "+("RS" if coach.pad else "Q / E")+" to counter the pull.")
+  rod.Phase.LANDED:_hint(4,_use(),"Keep your catch","Save this fish to your inventory. Releasing it lets you try again.")
+
+func _production(fab) -> void:
+ var processor:bool=coach.lesson=="refine"
+ var collect:bool=coach.lesson=="collect"
+ var client=ship.avatar_client
+ if collect:
+  var machines:Array[bool]=[]
+  if not client.inventory.is_empty() and fab.workshop:
+   var orders:Dictionary=fab.queue.orders(true)
+   for key in orders:
+    if client.inventory.has("queue") or fab.seconds_left(orders[key])==0:machines.append(fab.queue.is_refinery(key))
+  if fab.visible and machines.is_empty():
+   if client.busy:_hint(1,"…","Checking orders","Wait for your workshop to sync.");return
+   _hint(1,coach._back(),"No orders ready","Check In progress for the timer. You can do other lessons while waiting.");return
+  if not machines.is_empty():processor=fab.processor if fab.visible and fab.processor in machines else machines[0]
+ var place:="Refinery" if processor else "Fabricator"
+ if not fab.visible:
+  coach.step=0
+  if not _inside():return
+  if ship.walker.seated:coach._stand_hint();return
+  coach._visit("refinery" if processor else "workbench",place,"Review your orders here.");return
+ if fab.processor!=processor:
+  _hint(0,coach._back(),"Switch to "+place,"Return to Stations and select "+place+".");return
+ if client.busy:
+  _hint(1,"…","Updating inventory","Wait for the workshop to confirm the change.");return
+ if client.inventory.is_empty():
+  _hint(1,coach._back(),"Connect your account","The workshop needs an online inventory. Reconnect and try again.");return
+ if collect:
+  if fab.page!=3:_hint(1,ship.prompts.glyph("tab_pair"),"Select Ready","Finished orders stay here until you collect them.")
+  else:_hint(2,_use(),"Collect a finished order","Choose a completed job to transfer the item into your inventory.")
+  return
+ if fab.page>=2:
+  _hint(1,ship.prompts.glyph("tab_pair"),"Choose a recipe","Switch to Ore or Plants." if processor else "Switch to Craft or Cartridges.");return
+ if not fab.print_quote.is_empty():
+  _hint(2,_use(),"Confirm if the cost suits you","This spends the listed materials. Collect the result later under Ready.");return
+ if fab.print_button.text.begins_with("Collect"):
+  _hint(1,"↑  ↓","Choose another recipe","This item is ready. Collect it before starting another batch.");return
+ if fab.print_button.disabled or not fab.print_button.visible:
+  if processor:
+   var group:="ore" if fab.refining() else "botanical"
+   if client.units(group,fab.sample_sku())==0:
+    _hint(1,"↑  ↓","Choose a stored sample","Check both tabs. Mine ore or gather a plant if your inventory is empty.");return
+  elif fab.page==0 and fab.available_plans.is_empty():
+   _hint(1,coach._back(),"Find a blueprint","Visit the ship computer for basic blueprints, then come back.");return
+  _hint(1,"↑  ↓","Choose an available recipe","Check for missing ingredients or a running job.");return
+ _hint(1,_use(),"Review "+fab.print_button.text,"Check the cost and time before you confirm. This uses your inventory.")

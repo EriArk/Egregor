@@ -68,6 +68,7 @@ func _send(method:String,args:Dictionary) -> void:
  writing=method not in ["manifest","flight"]
  if writing:ready_manifest=false
  args["expected_player_id"]=account_id
+ if method=="freight":track_order(args)
  ticket=host.send_dispatch(method,args)
 
 func submit(row:Dictionary,local_site:int) -> void:
@@ -111,7 +112,9 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
  else:
   if method=="berth" and data.get("berth") is Dictionary:berth=data.berth
   read_required=true;ready_manifest=false;next_poll=0
-  if method=="freight":status={0:"Reservation released.",1:"Consignment reserved.",2:"Pallet secured aboard.",3:"Delivered. Carrier fee credited."}.get(int(data.get("stage",-1)),"Dispatch updated.")
+  if method=="freight":
+   receipt(data)
+   status={0:"Reservation released.",1:"Consignment reserved.",2:"Pallet secured aboard.",3:"Delivered. Carrier fee credited."}.get(int(data.get("stage",-1)),"Dispatch updated.")
  if not queued.is_empty():
   var order:=queued
   queued={}

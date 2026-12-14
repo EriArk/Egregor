@@ -46,6 +46,7 @@ var shelf_supported:=false
 var inventory_profile:=""
 var apply_meal:Callable
 signal galley_served(player:String,operation:String)
+signal production_confirmed(pilot:String,kind:String,request_id:int)
 signal workshop_changed
 signal boarding_verified(owner:String)
 signal dispatch_reply(id:String,method:String,data:Dictionary,issue:String)
@@ -122,6 +123,9 @@ func _request(method: String, params: Dictionary={}) -> void:
   var key:=OS.get_environment("OCTOFOX_SHIP_LAUNCH")
   if not key.is_empty():params["ship_key"]=key
  super._request(method,params)
+ if method in ["workshop.print","workshop.collect"]:
+  var kind:="collect" if method=="workshop.collect" else ("refine" if params.has("ore") or params.has("plant") else "print")
+  pending[str(serial)].production={"pilot":profile_id,"player":inventory.get("player_id",""),"kind":kind}
  if method.begins_with("workshop."):pending[str(serial)].deadline=Time.get_ticks_msec()+25000
 
 func disconnect_host() -> void:
@@ -405,6 +409,7 @@ func _packet(packet:Dictionary) -> void:
   elif not packet.has("error"):
    packet={"id":packet.id,"error":{"code":"order_not_confirmed"}}
  var pilot:String=pending[str(packet.id)].get("pilot",profile_id)
+ var production:Dictionary=pending[str(packet.id)].get("production",{})
  var sample:Array=pending[str(packet.id)].get("sample",[])
  pending.erase(str(packet.id))
  var data:Dictionary=packet.get("result",{})
@@ -423,6 +428,9 @@ func _packet(packet:Dictionary) -> void:
    inventory.clear();stock.clear();garments.clear();next_page=""
   workshop_changed.emit()
   return
+ if not production.is_empty() and production.pilot==profile_id and production.player!="" and production.player==inventory.get("player_id") and data.get("player_id",production.player)==production.player:
+  var receipt=data.get("item_id" if production.kind=="collect" else "job_id")
+  if receipt is String and not receipt.is_empty():production_confirmed.emit(profile_id,production.kind,int(packet.id))
  if method=="workshop.get":
   dispatch_enabled=dispatch_capable and data.get("shared_dispatch",false)==true and data.get("player_id","")==dispatch_player
   inventory_profile=pilot

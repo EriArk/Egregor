@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+signal recovered
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 
 const Regions=preload("res://scripts/egregore_regions.gd")
@@ -197,6 +198,7 @@ func control(event:InputEvent) -> void:
  if cut==CUTS.size()-1:
   var problem:String=home.keep_sample(ORES[index],mining_day)
   if problem!="":hint(problem);return
+  recovered.emit()
   close()
   var sample:=Node3D.new()
   rock(sample,Vector3.UP*.018,Vector3(.105,.12,.11),Color("944e38") if ORES[index]=="bauxite" else Color("3f5061"))

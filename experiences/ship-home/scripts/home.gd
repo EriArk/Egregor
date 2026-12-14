@@ -224,6 +224,7 @@ func _ready() -> void:
  galley.ship=self;galley.workshop=avatar_client
  avatar_client.apply_meal=_apply_meal
  avatar_client.galley_served.connect(galley._confirmed)
+ avatar_client.production_confirmed.connect(training.practice.production)
  avatar_client.workshop_changed.connect(galley.sync_inventory)
  fabricator.workshop=avatar_client;dye.workshop=avatar_client;dye.fitting=fitting
  avatar_client.shelf_probe=store.shelf_probe

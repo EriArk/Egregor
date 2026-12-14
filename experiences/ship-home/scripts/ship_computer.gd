@@ -1498,6 +1498,8 @@ func freight_action(row:Dictionary) -> void:
  if not changed and row.operation!="collection":result="Dispatch changed. Check this consignment again."
  if changed and not ship.store.save(ship.rows):
   world.restore(before);changed=false;result=ship.store.error
+ if changed and row.operation in ["reserve","load","deliver","release"]:
+  captain_freight.confirmed.emit(ship.profile,row.lot,{"reserve":1,"load":2,"deliver":3,"release":0}[row.operation])
  if changed and row.operation in ["load","reserve"]:
   if a.navigate_to(job.dest if row.operation=="load" else job.source):result+=" Course plotted."
  refresh()

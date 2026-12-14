@@ -43,6 +43,7 @@ func run() -> void:
  for site in [3,5]:
   var index:int=Mine.SITES[site]
   home.flight.reset(site);home._outside(true)
+  home.training._process(.1);home.training.begin("mining");home.training._process(.1)
   var dest:Vector3=mine.global_position
   var route:=Vector3(dest.x,0,dest.z).normalized()
   w.yaw=atan2(-route.x,-route.z);w.position=Vector3.UP*(home.flight.GROUND_Y+0.04)+route*8.1
@@ -60,7 +61,10 @@ func run() -> void:
   check(not mine.active and w.camera.current and home.store.ore.is_empty()==(index==0),"Leaving a fracture restores exploration")
   press(JOY_BUTTON_X)
   await shot("seam" if index==0 else "magnetite")
+  home.training._process(.1)
+  check(home.training.lesson=="mining" and home.training.step==2,"Miss or cancellation is not a sample")
   for i in 3:await hit()
+  check(home.training.lesson=="" and "mining" in home.training.done,"Credit a stored sample")
   check(not mine.active and home.store.ore.has(Mine.ORES[index]),"Three pulses yield "+Mine.ORES[index])
   if w.motion:
    await frames(22)
@@ -96,8 +100,10 @@ func run() -> void:
   receive.call(data);receive.call({"items":[],"next":null})
   press(JOY_BUTTON_X);check(fab.visible and fab.refining(),"Return to the refinery");receive.call(data);receive.call({"items":[],"next":null})
   check(home.store.ore.bauxite.days.is_empty() and fab.print_button.text=="Start refining","Confirmed movement to inventory")
+  home.training._process(.1);home.training.begin("refine");home.training._process(.1)
   press(JOY_BUTTON_B);press(JOY_BUTTON_B);check(client.last_action=="refine","Start refining")
   receive.call({"job_id":job});data.stock=[]
+  check("refine" in home.training.done,"Refinery accepts a real sample")
   data.prints={"material.Aluminium":{"id":job,"remaining_seconds":7200,"quantity":1}}
   receive.call(data);receive.call({"items":[],"next":null})
   check(fab.part_label.text.contains("02:00:00"),"Two-hour job")

@@ -83,8 +83,13 @@ func run() -> void:
  await key(KEY_ESCAPE)
  await key(KEY_DOWN)
  if not check(scene.menu.get_child(1).has_focus(),"select quit"):return
- DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
- print("PASS: controls, retry, browser, interrupted sync, pilot gates, returning profile, keyboard confirmation")
+ scene.menu.get_child(1).pressed.connect(func():print("PASS: controls, retry, browser, interrupted sync, pilot gates, returning profile, keyboard confirmation"))
  await key(KEY_ENTER)
  await process_frame
  check(false,"quit failed")
+
+
+func _finalize() -> void:
+ # Keep the mock host alive until Enter reaches Quit. The title polls while
+ # the confirmation is open and a missing status file replaces that dialog.
+ if FileAccess.file_exists(path):DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

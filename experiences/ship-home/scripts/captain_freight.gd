@@ -2,6 +2,10 @@
 extends HTTPRequest
 ## Personal custody on the native development universe. Never persist a client-side award.
 signal changed
+signal confirmed(pilot:String,lot:String,stage:int)
+var submitted_lot:=""
+var expected_stage:=-1
+
 var profile := ""
 var key := ""
 var port := 0
@@ -17,6 +21,16 @@ var writing := false
 var ready_manifest := false
 var next_poll := 0
 var status := ""
+
+func track_order(order:Dictionary) -> void:
+ submitted_lot=order.get("lot","")
+ expected_stage={"reserve":1,"load":2,"deliver":3,"release":0}.get(order.get("action",""),-1)
+
+func receipt(data:Dictionary) -> void:
+ var stage:=int(data.get("stage",-1))
+ if not data.has("error") and stage==expected_stage and stage>=0 and submitted_lot!="" and data.get("lot",submitted_lot)==submitted_lot:
+  confirmed.emit(profile,submitted_lot,stage)
+ submitted_lot="";expected_stage=-1
 
 func service_cargo() -> bool:
  return service.get("kind")=="transship" and service.get("phase")=="deliver" or service.get("kind")=="tanker" and service.get("phase") in ["meet","return"]
@@ -56,6 +70,7 @@ func poll(identity:String,endpoint:int,berth:int) -> void:
 
 func start(write:bool,payload:Dictionary) -> void:
  writing=write
+ if write:track_order(payload)
  var url:="http://127.0.0.1:%d/api/captain/freight"%port
  if not write and site>=0:url+="?site=%d"%site
  var headers:=PackedStringArray(["Authorization: Bearer "+key,"Content-Type: application/json"])
@@ -77,6 +92,7 @@ func received(result:int,code:int,_headers:PackedStringArray,body:PackedByteArra
  if writing:
   writing=false;ready_manifest=false;next_poll=0
   if result==RESULT_SUCCESS and code==200 and data is Dictionary:
+   receipt(data)
    status={0:"Reservation released.",1:"Consignment reserved.",2:"Pallet secured aboard.",3:"Delivered. Carrier fee credited."}.get(int(data.get("stage",0)),"Dispatch updated.")
   elif data is Dictionary and data.has("error"):status=str(data.error)
   elif result==RESULT_SUCCESS and code>=400 and code<500:status="Dispatch rejected this command. Review the current quote."

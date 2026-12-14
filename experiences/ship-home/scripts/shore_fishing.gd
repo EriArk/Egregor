@@ -4,6 +4,7 @@ const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Catch=preload("res://scripts/shore_catch.gd")
 const Equipment=preload("res://addons/avatar/character_equipment.gd")
 const Rod=preload("res://addons/avatar/items/fishing_rod.tres")
+signal kept
 enum Phase {AWAY, READY, WINDUP, CAST, WAIT, BITE, FIGHT, LANDED, MISSED, AQUARIUM}
 var phase:=Phase.AWAY
 var fight:=Catch.new()
@@ -123,7 +124,7 @@ func control(event:InputEvent) -> void:
  elif phase==Phase.LANDED:
   if event.is_action_pressed("interact"):
    outcome=home.keep_fish(specimen)
-   if outcome=="":phase=Phase.READY;specimen={};outcome="Catch kept" if home.can_export() else ("Saved aboard · pending inventory sync" if not home.profile.is_empty() else "Catch saved aboard")
+   if outcome=="":kept.emit();phase=Phase.READY;specimen={};outcome="Catch kept" if home.can_export() else ("Saved aboard · pending inventory sync" if not home.profile.is_empty() else "Catch saved aboard")
   elif event.is_action_pressed("pick_item"):
    phase=Phase.READY;specimen={};outcome="Released into the water"
   if phase==Phase.READY:clear_catch();line.hide()

@@ -41,8 +41,11 @@ Signing in does not import another installation's local saves.
 
 After creating your pilot, choose **Training** on the title screen or
 **Pause → Training** aboard the ship. Use **P** on the keyboard or **Start**
-on a controller. The [seven lessons](../ship-home/README.md#pilot-training)
-use current controls and your live save. Flight consumes fuel as usual.
+on a controller. Switch tabs with the arrow keys or D-pad. The
+[14 lessons](../ship-home/README.md#pilot-training) use your current save.
+**Flight school** covers movement, equipment and navigation. **Work & field**
+covers freight, fishing, mining, refining, printing and collecting orders.
+Flying consumes fuel and confirming workshop jobs spends real materials.
 Choose **Board ship** to play without opening the lesson list.
 
 ## Recovery and sign-in

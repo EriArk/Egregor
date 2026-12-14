@@ -38,16 +38,19 @@ func run() -> void:
   client._packet({"id":str(client.serial),"result":payload.duplicate(true)})
  home.walker.position=home.STATION_TARGETS["workbench"];press(JOY_BUTTON_X)
  receive.call(data);receive.call({"items":[item],"next":null})
+ home.training._process(.1);home.training.begin("print");home.training._process(.1)
  check(fab.amounts[0].text=="6 / 6" and not fab.print_button.disabled,"Actual stock enables print")
  press(JOY_BUTTON_B)
  check(["interact",fab.print_button.text] in fab.action_hints(),"Selected printable part offers the print command")
  check(fab.print_button.text=="Confirm" and not client.busy,"Quote before spending materials")
  press(JOY_BUTTON_B)
+ check(home.training.lesson=="print","Submitting a job is not confirmation")
  check(client.last_action=="print" and client.busy,"Controller prints once")
  for lot in data.stock:
   if lot.kind=="material":lot.units=0
  data.prints={"traveller.top":{"id":item.id,"remaining_seconds":21600,"quantity":1}}
  receive.call({"job_id":item.id});receive.call(data);receive.call({"items":[],"next":null})
+ check("print" in home.training.done,"Confirmed print")
  check(fab.part_label.text.contains("06:00:00"),"Server duration appears for running print")
  var print_capture:=OS.get_environment("SHIP_PRINT_CAPTURE")
  if not print_capture.is_empty() and DisplayServer.get_name()!="headless":
@@ -56,12 +59,14 @@ func run() -> void:
  press(JOY_BUTTON_A);press(JOY_BUTTON_X)
  data.prints["traveller.top"].remaining_seconds=0
  receive.call(data);receive.call({"items":[],"next":null})
+ home.training.begin("collect");home.training._process(.1)
  check(fab.print_button.text=="Collect part","Completed print survives reopening")
  press(JOY_BUTTON_B)
  check(client.busy,"Collect starts on the focused part")
  check(client.last_action=="collect","Controller collects the finished part")
  data.prints={}
  receive.call({"item_id":item.id});receive.call(data);receive.call({"items":[item],"next":null})
+ check("collect" in home.training.done,"Confirmed collection")
  press(JOY_BUTTON_A);home.walker.position=ShipInterior.BOOTH+Vector3(-0.65,0.08,-0.65)
  var other={"id":"9888f450-a372-48c8-ac42-ac1134f8e57f","sku":item.sku,"colors":{"trim":"aurora"}}
  var recipe={"appearance":{"top":item.sku,"equipment":{"top":{"id":item.id,"colors":item.colors}}}}

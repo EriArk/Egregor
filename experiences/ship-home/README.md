@@ -7,6 +7,11 @@ invitation. Pick any lesson, return to it through pause or select **Stop
 training**. Completed lessons can be repeated. Completion is local to this
 pilot and device. A new session starts a fresh attempt.
 
+Use the left and right arrows or D-pad to switch between the two tabs.
+You can also select a tab with a mouse or touch.
+
+### Flight school
+
 - **Moving around** covers the camera, movement and jumping.
 - **Finding your way** visits the ship computer and cockpit via Stations or on foot.
 - **Cockpit instruments** uses the locator and the actual power distributor.
@@ -21,7 +26,29 @@ they are. To take manual control, brake or disengage autopilot at the helm.
 Station approaches require clearance within 850 m. Islands have open pads.
 A landing counts only when the ship reaches the chosen berth.
 
-[Training captures and checks](../../docs/evidence/2026-12-14-pilot-training/)
+[Flight school captures and checks](../../docs/evidence/2026-12-14-pilot-training/)
+
+### Work & field
+
+- **First contract** guides you from the cockpit to port services and the
+  mission board. Review the route and fee before you reserve a shipment.
+  A load accepted directly at its supplier also counts.
+- **Deliver cargo** follows your existing shipment. Pick it up at the
+  supplier and use Freight exchange at the receiving port. The lesson
+  finishes when the handover succeeds. If your pallet is empty, the guide
+  starts at the board.
+- **Fishing** walks through casting, waiting for a bite, setting the hook,
+  line tension and keeping the catch. Released fish do not count.
+- **Mining** points to an available seam. Time three cuts to save a sample.
+- **Process a sample** uses the refinery to turn ore or a plant into a
+  cartridge. **Fabricate an item** uses a blueprint at the fabricator.
+  Both require a connected inventory and spend materials after confirmation.
+  Once the job is accepted, you can leave and do something else.
+- **Collect an order** guides you to Ready on the machine with a finished
+  item. Collection counts when the inventory service confirms the transfer.
+
+Stopping a lesson leaves the contract, cargo or order in place.
+[Work & field captures and checks](../../docs/evidence/2026-12-15-field-training/)
 
 **Desktop preferences.** Standalone Egregore opens the same settings
 from its title and **Pause → Game settings**. The integrated client keeps

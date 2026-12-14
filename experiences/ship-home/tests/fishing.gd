@@ -32,6 +32,7 @@ func run() -> void:
  check(home.studio.fish.is_empty(),"Empty aquarium before first catch")
  for site in [1,3]:
   f.reset(site);home._outside(true);w.yaw=0
+  home.training._process(.1);home.training.begin("fishing");home.training._process(.1)
   var pier:Vector3=f.to_global(f.fishing_spots[site])
   w.position=Vector3(0,f.GROUND_Y+0.05,8*(1 if pier.z>0 else -1))
   var move:="walk_back" if pier.z>0 else "walk_forward"
@@ -66,7 +67,10 @@ func run() -> void:
   if game.phase!=game.Phase.LANDED:break
   check(game.specimen.species==("ribbon" if site==3 else "glassfin"),"Species varies by water and cast")
   if site==3:await shot("catch")
+  home.training._process(.1)
+  check(home.training.step==4 and home.training.lesson=="fishing","Wait for actual keep")
   press(JOY_BUTTON_B);check(home.store.fish.size()==(2 if site==3 else 1),"Keep once")
+  check(home.training.lesson=="" and "fishing" in home.training.done,"Catch saved for this lesson")
   press(JOY_BUTTON_A)
   check(not w.stationary and not game.pole.visible,"Stow rod and restore walking")
  home._load_profile("angler")
