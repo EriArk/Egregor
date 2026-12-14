@@ -1,5 +1,28 @@
 # Ship Home — development preview
 
+## Pilot training
+
+Open **Pause → Training** with Start or P. The first visit offers a short
+invitation. Pick any lesson, return to it through pause or select **Stop
+training**. Completed lessons can be repeated. Completion is local to this
+pilot and device. A new session starts a fresh attempt.
+
+- **Moving around** covers the camera, movement and jumping.
+- **Finding your way** visits the ship computer and cockpit via Stations or on foot.
+- **Cockpit instruments** uses the locator and the actual power distributor.
+- **First takeoff** covers launch, steering, thrust and braking.
+- **Fly to a landing pad** uses Set course inside the current cluster.
+- **Between regions** uses Plot route to reach a station in another cluster.
+- **Field scanner** covers disembarking, selecting equipment, focusing and scanning.
+
+Training runs in the current world. Fuel, equipment settings, discoveries and
+landings are real. Stopping the hints leaves the ship and its autopilot as
+they are. To take manual control, brake or disengage autopilot at the helm.
+Station approaches require clearance within 850 m. Islands have open pads.
+A landing counts only when the ship reaches the chosen berth.
+
+[Training captures and checks](../../docs/evidence/2026-12-14-pilot-training/)
+
 **Desktop preferences.** Standalone Egregore opens the same settings
 from its title and **Pause → Game settings**. The integrated client keeps
 its compact pause menu and handheld rendering defaults. Both clients

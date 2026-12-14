@@ -4,7 +4,7 @@ const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Style=preload("res://scripts/ship_prompts.gd")
 const INK=Deck.INK
 const COLORS=Deck.TONES
-const SYMBOLS={"Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
+const SYMBOLS={"Training":"assigned","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
  "Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
  "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
@@ -77,11 +77,26 @@ func build(section:String) -> void:
   "root":
    heading("Paused")
    for i in ENTRIES.size():button(ENTRIES[i],select_entry.bind(i),COLORS[i])
+   button("Training",open_training,COLORS[0])
    if ship.fold_space:button("Emergency return",emergency_return,COLORS[2])
    if OS.has_environment("EGREGORE_TITLE"):button("Save and quit",ship._quit,COLORS[0])
    elif OS.get_environment("OCTOFOX_DESKTOP_SESSION")=="1":button("Save and return to OctoFox",ship._quit,COLORS[0])
    if ship.save_problem.visible:
     body.add_child(ship.save_problem);body.add_child(ship.discard_exit);items.append(ship.discard_exit)
+  "training":
+   var coach=ship.training
+   heading("Training")
+   for id in coach.LESSONS:
+    var info:Array=coach.LESSONS[id]
+    var row:=button(info[0],begin_lesson.bind(id),COLORS[0])
+    Deck.button(row,info[1],Deck.AQUA if id in coach.done else Deck.GOLD)
+    if id==coach.lesson:row.text+="    ·    Resume"
+    elif id in coach.done:row.text+="    ·    Done"
+    row.focus_entered.connect(describe.bind(id))
+    row.mouse_entered.connect(describe.bind(id))
+   if coach.lesson!="":button("Stop training",stop_training,Deck.ROSE)
+   button("Back",back,COLORS[3])
+   footer("")
   "settings","optics","audio":
    var optics:=["Frame limit","Full flight hints","Field brightness","Nearby field fibres","Effect intensity"]
    heading({"settings":"Game settings","optics":"Flight display","audio":"Audio"}[page])
@@ -115,7 +130,28 @@ func build(section:String) -> void:
    footer("LS Move   RS Look   Triggers Height   ·   WASD / drag")
  layout_card()
  layout_card.call_deferred()
- if not items.is_empty():items[return_index if page=="root" else 0].grab_focus()
+ if not items.is_empty():
+  var focus_index:=return_index if page=="root" else 0
+  if page=="training":focus_index=ship.training.suggested()
+  items[clampi(focus_index,0,items.size()-1)].grab_focus()
+
+func open_training() -> void:
+ return_index=ENTRIES.size()
+ ship.training.dismiss_intro()
+ build("training")
+
+func describe(id:String) -> void:
+ if page=="training":
+  var coach=ship.training
+  footer("%d / %d complete    ·    Live practice\n%s"%[coach.done.size(),coach.LESSONS.size(),coach.LESSONS[id][2]])
+
+func begin_lesson(id:String) -> void:
+ ship.training.begin(id)
+ ship._pause(false)
+
+func stop_training() -> void:
+ ship.training.stop()
+ build("root")
 
 func emergency_return() -> void:
  ship._pause(false)
@@ -128,7 +164,7 @@ func emergency_return() -> void:
 func layout_card() -> void:
  if not visible:return
  var extent:=card.get_combined_minimum_size()
- extent.x=maxf(extent.x,462.0 if page in ["controls","audio"] else 392.0)
+ extent.x=maxf(extent.x,462.0 if page in ["controls","audio","training"] else 392.0)
  var factor:=minf(1.0,minf((size.y-34)/extent.y,(size.x-56)/extent.x))
  card.pivot_offset=Vector2(0,extent.y*.5)
  card.scale=Vector2.ONE*factor

@@ -1,0 +1,461 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Control
+## The coach observes the real ship. It never flies, equips or spends for the pilot.
+const Deck=preload("res://addons/avatar/deck_ui.gd")
+const LESSONS={
+ "walk":["Moving around","user","Turn the camera, walk across the deck and jump.",3],
+ "deck":["Finding your way","terminal","Visit the ship computer and take the pilot seat.",2],
+ "power":["Cockpit instruments","charge","Read the scope and move a unit of power between systems.",3],
+ "flight":["First takeoff","launch","Lift off, change heading, apply thrust and brake.",4],
+ "local":["Fly to a landing pad","pad","Set a local course, fly to an island or station and land.",4],
+ "region":["Between regions","chart","Plot a route to a distant port, make the jumps and dock.",5],
+ "scanner":["Field scanner","scan","Leave a docked ship, equip the scanner and take a reading.",4]}
+var ship
+var pilot:=""
+var done:Array[String]=[]
+var lesson:=""
+var step:=0
+var destination:=-1
+var origin:=-1
+var reference:=Vector3.ZERO
+var allocation:Array=[]
+var timer:=0.0
+var elapsed:=0.0
+var intro:=false
+var cue:Array=[]
+var title:=""
+var badge:=""
+var tone:=Deck.AQUA
+var seen_scan:=""
+var display
+var motion:=0.0
+var pad:bool:
+ get:return ship.prompts.gamepad
+
+func _ready() -> void:
+ mouse_filter=MOUSE_FILTER_IGNORE
+ size=Vector2(408,121);hide()
+ display=get_node_or_null("/root/GameDisplay")
+ ship.flight.avionics.course_set.connect(_course)
+ get_viewport().size_changed.connect(_position)
+
+func _switch_pilot() -> void:
+ stop()
+ pilot=ship.profile;done.clear()
+ if pilot=="":return
+ var file:=ConfigFile.new()
+ var path:=_file()
+ if file.load(path)==OK:
+  for id in LESSONS:
+   if file.get_value("lessons",id,false)==true:done.append(id)
+ else:
+  intro=true;timer=13.0
+
+func _file() -> String:
+ return ship.store.directory.path_join(pilot.sha256_text()+"-training.cfg")
+
+func _save() -> void:
+ if pilot=="" or pilot!=ship.profile:return
+ var file:=ConfigFile.new()
+ file.set_value("training","seen",true)
+ for id in done:file.set_value("lessons",id,true)
+ var path:=_file()
+ if DirAccess.make_dir_recursive_absolute(ship.store.directory)!=OK or file.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
+  ship.notify("Could not save training progress")
+
+func dismiss_intro() -> void:
+ if pilot!=ship.profile:_switch_pilot()
+ if intro:_save()
+ intro=false;timer=0.0;hide()
+
+func suggested() -> int:
+ if lesson!="":return LESSONS.keys().find(lesson)
+ for id in LESSONS:
+  if id not in done:return LESSONS.keys().find(id)
+ return 0
+
+func stop() -> void:
+ lesson="";step=0;destination=-1;origin=-1
+ cue=[];intro=false;timer=0.0;elapsed=0.0;motion=0.0;seen_scan="";hide()
+
+func begin(id:String) -> void:
+ if id not in LESSONS:return
+ dismiss_intro()
+ if id==lesson:return
+ stop();lesson=id;origin=ship.flight.avionics.sector
+ _checkpoint()
+
+func _checkpoint() -> void:
+ var w=ship.walker
+ reference=Vector3(w.yaw,w.pitch,0) if step==0 else w.position
+ if lesson=="flight":reference=-ship.flight.attitude.z
+ allocation=ship.flight.avionics.pips.duplicate()
+ motion=0.0;elapsed=0.0
+
+func _next() -> void:
+ step+=1
+ if step<LESSONS[lesson][3]:
+  _checkpoint();return
+ if lesson not in done:done.append(lesson)
+ var finished:String=LESSONS[lesson][0]
+ stop();_save();timer=6.0
+ _hint(_pause_key(),"Training complete","%s   ·   %d / %d complete. Open Training for another lesson."%[finished,done.size(),LESSONS.size()])
+
+func _pause_key() -> String:return "Start" if pad else "P"
+func _accept() -> String:return ship.prompts.button_name(JOY_BUTTON_B) if pad else "Enter"
+func _back() -> String:return ship.prompts.button_name(JOY_BUTTON_A) if pad else "Esc"
+func _key(group:int,index:int,fallback:String) -> String:
+ return ship.desktop_input.caption(group,index) if ship.desktop_input else fallback
+func _pilot() -> String:
+ if not pad:return _key(1,15,"Enter")
+ var key:int=ship.desktop_input.physical(3,JOY_BUTTON_B) if ship.desktop_input else JOY_BUTTON_B
+ return ship.prompts.button_name(key)
+func _stations() -> String:return ship.prompts.button_name(JOY_BUTTON_BACK) if pad else _key(0,16,"M")
+func _chart() -> String:
+ if pad:return "D-pad ↑"
+ return _key(1,26,"3") if ship.desktop_input else "Y + ↑"
+func _stand() -> String:
+ if not pad:return "Esc"
+ var key:int=ship.desktop_input.physical(3,JOY_BUTTON_A) if ship.desktop_input else JOY_BUTTON_A
+ return "Hold "+ship.prompts.button_name(key)
+
+func _position() -> void:
+ var screen:=get_viewport_rect().size
+ size.y=101 if ship.quick.visible else 121
+ scale=Vector2.ONE*minf(1.0,screen.x/900.0)
+ position=Vector2(18,56 if display and display.meter.visible else 18)
+ if ship.instruments.page in ["Chart","Local"]:position.y=screen.y*.135
+ elif ship.quick.visible:position=Vector2((screen.x-size.x*scale.x)/2,8)
+
+func _hint(key:String,action:String,why:String) -> void:
+ var heading:String="Pilot training"
+ if lesson!="":heading=LESSONS[lesson][0]
+ if ship.quick.visible:why="Select a station to move there and use it." if lesson!="scanner" else "The lift takes you down to the surface."
+ var next:=[key,action,why,heading,step,ship.quick.visible,ship.instruments.page,pad,display!=null and display.meter.visible]
+ if next==cue and visible:return
+ cue=next;title=heading;badge=LESSONS[lesson][1] if lesson!="" else "assigned"
+ tone=Deck.AQUA if lesson!="" else Deck.GOLD
+ _position();show();queue_redraw()
+
+func _draw() -> void:
+ if cue.is_empty():return
+ var font:=ThemeDB.fallback_font
+ var panel:=Deck.frame(Color("0a1b27ef"),Color(tone,.45),0,0,12)
+ panel.shadow_color=Color(0,0,0,.26);panel.shadow_size=4
+ draw_style_box(panel,Rect2(Vector2.ZERO,size))
+ Deck.Icons.draw(self,badge,Vector2(24,21),20,tone)
+ draw_string(font,Vector2(43,27),title.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,249,15,tone)
+ if lesson!="":
+  var count:int=LESSONS[lesson][3]
+  for i in count:
+   draw_rect(Rect2(size.x-17-(count-i)*17,19,13,4),Deck.AQUA if i<step else (Deck.GOLD if i==step else Deck.LINE))
+ var key:String=cue[0]
+ var margin:=15.0
+ if pad and key in ["A","B","X","Y","×","△","○","□","←","→","↑","↓"]:
+  Deck.Icons.pad_button(self,key,Vector2(30,51),Deck.GOLD,Deck.BG)
+  margin=56
+ elif pad and key in ["Hold ×","Hold △","Hold ○","Hold □"]:
+  draw_string(font,Vector2(15,57),"Hold",HORIZONTAL_ALIGNMENT_LEFT,45,17,Deck.GOLD)
+  Deck.Icons.pad_button(self,key.right(1),Vector2(77,51),Deck.GOLD,Deck.BG)
+  margin=101
+ elif key!="":
+  var key_width:=minf(158,font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+21)
+  var key_size:=mini(17,floori(17*(key_width-12)/maxf(1,font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)))
+  draw_style_box(Deck.frame(Deck.GOLD,Deck.GOLD,0,0,6),Rect2(15,37,key_width,28))
+  draw_string(font,Vector2(15,51+key_size*.36),key,HORIZONTAL_ALIGNMENT_CENTER,key_width,key_size,Deck.BG)
+  margin+=key_width+10
+ var width:=size.x-margin-12
+ var px:=mini(20,floori(20*width/maxf(1,font.get_string_size(cue[1],HORIZONTAL_ALIGNMENT_LEFT,-1,20).x)))
+ draw_string(font,Vector2(margin,51+px*.35),cue[1],HORIZONTAL_ALIGNMENT_LEFT,width,px,Deck.INK)
+ var note_px:=16
+ while note_px>12 and font.get_multiline_string_size(cue[2],HORIZONTAL_ALIGNMENT_LEFT,size.x-29,note_px).y>size.y-72:note_px-=1
+ draw_multiline_string(font,Vector2(15,82),cue[2],HORIZONTAL_ALIGNMENT_LEFT,size.x-29,note_px,2,Deck.MUTED)
+
+func _process(dt:float) -> void:
+ if not ship.cabin_ready or ship.paused or ship.transit_locked or ship.suspended_for_focus:return
+ if pilot!=ship.profile:_switch_pilot()
+ if display and display.request_training and pilot!="":
+  display.request_training=false;ship._pause(true);ship.menu.open_training();return
+ if timer>0:
+  if ship.quick.visible or ship.computer.visible or ship.dock.visible or ship.fitting.active or ship.instruments.page!="":
+   hide()
+   if intro:dismiss_intro()
+   return
+  if not intro:show()
+  timer=maxf(0,timer-dt)
+  if intro:_hint(_pause_key(),"Open Training from pause","Try a guided flight or learn to use your equipment at your own pace.")
+  if timer==0:
+   if intro:dismiss_intro()
+   hide()
+  return
+ if lesson=="":return
+ elapsed+=dt
+ if elapsed<.066:return
+ var span:=elapsed;elapsed=0
+ if ship.eva.active or ship.fighter.active or ship.rover.driving or ship.editing or ship.fitting.active or ship.galley.visible or ship.fabricator.visible or ship.riding or is_instance_valid(ship.leisure) or ship.survey.visible or ship.mine.active or ship.garden.active or ship.fishing.phase!=ship.fishing.Phase.AWAY:
+  hide();return
+ if ship.computer.visible:
+  if lesson=="deck" and step==0 and not ship.outside and ship._station()=="computer":_next()
+  hide();return
+ if ship.dock.visible:
+  _hint(_back(),"Return to the helm","Close port services to reach the flight controls.");return
+ var w=ship.walker
+ if lesson=="scanner":_scanner(span);return
+ if lesson=="walk":
+  if w.seated:_stand_hint()
+  elif ship.quick.visible:_hint(_back(),"Close Stations","Return to the deck to practise movement.")
+  else:_move(w)
+  return
+ if ship.outside:
+  _hint(ship.prompts.action_symbol(),"Board your ship","Return to the boarding lift to reach the cockpit.");return
+ if lesson=="deck" and step==0:
+  if w.seated:_stand_hint()
+  else:_visit("computer","Ship computer","Check cargo and ship upgrades without leaving the cabin.")
+  return
+ if not w.seated:
+  _visit("pilot","Cockpit","Take the pilot seat to reach the flight controls.");return
+ if ship.flight.remote_helm:
+  _hint(_pilot(),"Request the helm","Wait for control before continuing.");return
+ match lesson:
+  "deck":_next()
+  "power":_systems()
+  "flight":_fly(span)
+  "local","region":_passage()
+
+func _stand_hint() -> void:
+ if ship.instruments.page!="":_close_panel()
+ else:_hint(_stand(),"Leave the pilot seat","Stand up to move around the cabin.")
+
+func _close_panel() -> void:
+ _hint(_back(),"Close the panel","Return to the flight view to use the helm.")
+
+func _visit(id:String,place:String,why:String) -> void:
+ if ship.quick.visible:
+  if ship.quick.selected==id:_hint(_accept(),place if id=="dock_lift" else "Open "+place,why)
+  else:_hint("D-pad" if pad else "Arrows","Select "+place,why)
+ elif ship._station()==id:_hint(ship.prompts.action_symbol(),"Use "+place,why)
+ else:_hint(_stations(),"Open Stations","Choose "+place+" to go there directly. You can also walk up to it.")
+
+func _move(w) -> void:
+ match step:
+  0:
+   if absf(w.yaw-reference.x)+absf(w.pitch-reference.y)>.34:_next();return
+   _hint("RS" if pad else "Mouse","Look around","Turn towards an open stretch of deck. Forward follows the camera.")
+  1:
+   if w.is_moving:motion+=Vector2(w.position.x-reference.x,w.position.z-reference.z).length()
+   reference=w.position
+   if motion>=1.2:_next();return
+   var keys:="LS" if pad else "  ".join([_key(0,0,"W"),_key(0,2,"A"),_key(0,1,"S"),_key(0,3,"D")])
+   _hint(keys,"Move around","Walk a few steps. Turn the camera as you move to steer.")
+  2:
+   if w.velocity.y>1.2 and not w.is_on_floor():_next();return
+   var key:int=ship.desktop_input.physical(2,JOY_BUTTON_A) if ship.desktop_input else JOY_BUTTON_A
+   _hint(ship.prompts.button_name(key) if pad else _key(0,5,"Space"),"Jump","A short jump clears low obstacles without using the jetpack.")
+
+func _systems() -> void:
+ var page:String=ship.instruments.page
+ var a=ship.flight.avionics
+ if step==0:
+  if page=="Scope":_next();return
+  if page!="":_close_panel();return
+  var key:int=ship.desktop_input.physical(3,JOY_BUTTON_RIGHT_STICK) if ship.desktop_input else JOY_BUTTON_RIGHT_STICK
+  _hint(ship.prompts.button_name(key) if pad else _key(1,21,"V"),"Open the scope","The locator shows nearby contacts relative to your ship.");return
+ if page!="Power":
+  if page!="":_close_panel()
+  else:_hint("D-pad ↓" if pad else (_key(1,27,"4") if ship.desktop_input else "Y + ↓"),"Open Power","Read the split between shields, engines and equipment.")
+  if step==2:step=1
+  return
+ if step==1:_next();return
+ if a.pips!=allocation and not a.auto_power():_next();return
+ if ship.instruments.cursor>=3:_hint("D-pad ↑" if pad else "↑","Select a system","Choose one of the three energy rows.");return
+ _hint("←  →","Shift one power unit","Power is shared. Raising one system draws from another. Your choice stays in effect.")
+
+func _launch() -> bool:
+ var f=ship.flight
+ if f.mode==f.Mode.BERTH:
+  var blocker:String=f.launch_blocker()
+  if not blocker.is_empty():_hint("","Launch blocked",blocker+".")
+  else:_hint(_pilot(),"Launch","Lift clear of the pad before turning or using forward thrust.")
+  return true
+ if f.mode==f.Mode.DEPARTING:
+  _hint("","Lifting off","Let the ship finish clearing the pad.");return true
+ if f.mode==f.Mode.LANDING:
+  _hint("","Landing","Wait for touchdown. The pilot action cancels the approach.");return true
+ return false
+
+func _fly(dt:float) -> void:
+ var f=ship.flight
+ if ship.instruments.page!="":_close_panel();return
+ if _launch():return
+ if f.autopilot.active():
+  _hint(_pilot(),"Take manual control","Autopilot is flying. Take over to practise manoeuvres.");return
+ if step==0:_next();return
+ match step:
+  1:
+   if reference.angle_to(-f.attitude.z)>.13:_next();return
+   var steering:="Mouse" if ship.desktop_input else _key(1,2,"A")+" / "+_key(1,3,"D")
+   if pad:steering="RS" if f.guidance.simple else ship.prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)+" + RS"
+   _hint(steering,"Turn a little","Steer left or right towards open space. Keep the nose above the horizon.")
+  2:
+   if f.throttle>0.02 and f.velocity.dot(-f.attitude.z)>1.0:_next();return
+   _hint(ship.prompts.trigger(true) if pad else (_key(1,12,"Space") if ship.desktop_input else "]"),"Apply gentle thrust","Use a short burst. The ship will keep moving when you release thrust.")
+  3:
+   if Input.is_action_pressed("pilot_brake") or (not ship.desktop_input and Input.is_physical_key_pressed(KEY_TAB)):motion+=dt
+   if motion>0 and f.velocity.length()<1.0 and absf(f.throttle)<.01:_next();return
+   _hint(ship.prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER) if pad else _key(1,13,"Tab"),"Hold to brake","Slow below 1 m/s before you open the atlas. Braking also cuts thrust.")
+
+# Only an actual course selection counts. The default cockpit contact isn't a plotted trip.
+func _valid(id:int) -> bool:
+ var f=ship.flight
+ var a=f.avionics
+ if id<0 or id>=a.CATALOG.size():return false
+ var data:Dictionary=a.CATALOG[id]
+ if data.kind not in ["island","station"] or not data.has("site"):return false
+ if f.mode==f.Mode.BERTH and data.site==f.berth:return false
+ if lesson=="region":return data.sector!=origin and data.kind=="station"
+ return data.sector==a.sector
+
+func _course(id:int) -> void:
+ if lesson not in ["local","region"] or ship.profile!=pilot:return
+ if destination==id:return
+ if _valid(id):destination=id
+ else:destination=-1
+ step=1 if destination>=0 else 0
+
+func _plot() -> void:
+ var hud=ship.instruments
+ var a=ship.flight.avionics
+ var remote:=lesson=="region"
+ var goal:="a station in another region" if remote else "a different station or island here"
+ if hud.page=="":
+  _hint(_chart(),"Open the atlas","Plot a course to "+goal+".");return
+ if hud.page=="Chart":
+  if (remote and hud.chart.region==origin) or (not remote and hud.chart.region!=a.sector):
+   _hint("←  →","Choose a region","Choose a different cluster for a jump." if remote else "Select the current cluster for a local trip.")
+  else:_option("Explore cluster","Open the detailed map to pick a landing site.")
+  return
+ if hud.page!="Local":_close_panel();return
+ if hud.chart.editing:
+  _hint(_back(),"Return to contacts","A custom point has no pad. Choose a station or island instead.");return
+ if (remote and hud.chart.region==origin) or (not remote and hud.chart.region!=a.sector):
+  _hint(_back(),"Return to regions","Look for "+goal+".");return
+ if not _valid(hud.chart.focus):
+  _hint("←  →","Choose a landing site","Cycle through contacts. Pick "+goal+".");return
+ _option("Plot route" if hud.chart.region!=a.sector else "Set course","Target "+str(a.CATALOG[hud.chart.focus].name)+". The canopy marker will guide you.")
+
+func _option(label:String,why:String) -> void:
+ var hud=ship.instruments
+ var index:int=hud.chart.controls().find(label)
+ if index<0:_hint(_back(),"Back to the atlas","Select a landing site to continue.")
+ elif hud.cursor!=index:_hint("↑  ↓","Select "+label,why)
+ else:_hint(_accept(),label,why)
+
+func _autopilot_panel() -> void:
+ var hud=ship.instruments
+ var a=ship.flight.avionics
+ if hud.page=="Chart" and hud.chart.region==a.sector:_option("Explore cluster","Check the destination before starting autopilot.")
+ elif hud.page=="Local" and hud.chart.focus==destination and not hud.chart.editing:
+  _option("Fly on autopilot","Autopilot will stop above the pad. You control the landing.")
+ else:_close_panel()
+
+func _passage() -> void:
+ var f=ship.flight
+ var a=f.avionics
+ if destination<0:_plot();return
+ var entry:Dictionary=a.CATALOG[destination]
+ if f.mode==f.Mode.BERTH and f.berth==entry.site:
+  step=LESSONS[lesson][3]-1;_next();return
+ if f.mode==f.Mode.LANDING:
+  if f.destination==entry.site:step=LESSONS[lesson][3]-1
+  _launch();return
+ var distant:bool=a.sector!=entry.sector
+ var hud=ship.instruments
+ if (a.arrival_target if a.route>=0 else a.target)!=destination or f.autopilot.mark_sector>=0:
+  step=0;destination=-1;_plot();return
+ if hud.page!="":
+  if f.mode==f.Mode.FLYING and not f.autopilot.active() and not distant and not f.in_approach(entry.site) and not f.guidance.simple:_autopilot_panel()
+  else:_close_panel()
+  return
+ if _launch():return
+ step=2 if distant or lesson=="local" else 3
+ if a.transit>0 or a.charge>0:
+  _hint("","Crossing regions","Hold course through the jump. The next leg is selected automatically.");return
+ var port:String=entry.name
+ if f.autopilot.active():
+  _hint("",f.autopilot.phase+" · "+port,"Autopilot will stop above the pad. Steering or braking returns control to you.");return
+ if a.deployed:
+  var stow:int=ship.desktop_input.physical(3,JOY_BUTTON_Y) if ship.desktop_input else JOY_BUTTON_Y
+  _hint(ship.prompts.button_name(stow) if pad else _key(1,23,"T"),"Stow equipment","Retract hardpoints to enable the drive.");return
+ if not distant and f.guiding_to_pad():
+  var rule:String=f.clearance()
+  if rule=="Request docking clearance":
+   var issue:String=a.blocker("hail")
+   if issue!="":_hint("","Check communications",issue);return
+   _hint(_pilot(),"Request a landing pad","Within 850 m, ask "+port+" for clearance before landing.");return
+  if rule=="":
+   step=LESSONS[lesson][3]-1
+   _hint(_pilot(),"Land at "+port,"Pad authorised. Confirm the final descent." if entry.kind=="station" else "Islands have open pads. Confirm descent without requesting clearance.");return
+  if f.in_approach(entry.site) and not f.assisted:
+   var manual_key:=""
+   if rule=="Slow below 2.5 m/s":manual_key=ship.prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER) if pad else _key(1,13,"Tab")
+   elif rule=="Disengage cruise":manual_key=ship.prompts.button_name(JOY_BUTTON_BACK) if pad else _key(1,16,"M")
+   elif rule=="Approach the pad":manual_key="LS" if pad else _key(1,9,"C")
+   _hint(manual_key,rule,"Manual landing · "+f.pad_step() if f.pad_step()!="" else "Level the ship and slow down directly over the pad.");return
+ if not a.enabled[0] or not a.enabled[4] or a.fuel<1+a.Regions.passage(a.sector,entry.sector).size()*a.JUMP_COST:
+  _hint("","Check the drive","Check fuel, thrusters and shift drive in ship systems.");return
+ if distant:
+  if f.guidance.simple and f.guidance.action(f) in ["Autopilot","Jump"]:
+   _hint(_pilot(),f.guidance.action(f),"Follow the plotted corridor. The drive charges when the ship is aligned.")
+  else:
+   var rule:String=a.blocker("jump")
+   var chord:String=ship.prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)+" + "+ship.prompts.button_name(JOY_BUTTON_BACK) if pad else (_key(1,17,"J") if ship.desktop_input else "Shift + M")
+   _hint(chord if rule=="" else "","Charge the drive" if rule=="" else rule,"Point at the course diamond and stay aligned while the drive charges.")
+ elif f.guidance.simple:
+  _hint(_pilot(),"Engage autopilot","Fly to "+port+". Autopilot handles cruise and stops above the pad.")
+ else:
+  _hint(_chart(),"Open the atlas","Explore the current cluster and choose Fly on autopilot, or fly to the marker.")
+
+func _scanner(dt:float) -> void:
+ var kit=ship.kit
+ if not ship.outside:
+  if ship.walker.seated:_stand_hint();return
+  if ship.flight.mode!=ship.flight.Mode.BERTH:
+   _hint(_pause_key(),"Land before fieldwork","Use the landing lesson to reach an island or station. Then restart Field scanner.");return
+  _visit("dock_lift","Disembark","Use the boarding lift to reach the surface.");return
+ if not kit.available():hide();return
+ if step==0:_next();return
+ if kit.slot!=1:
+  step=1;motion=0
+  if ship.foot.wheel:_hint("RS","Choose Scanner","Point the stick at Scanner and release the D-pad.")
+  elif pad:_hint("Hold ↓","Open the gear wheel","Choose Scanner to study a sample without collecting it.")
+  else:_hint(_key(0,13,"E"),"Equip the scanner","Cycle through your tools until Scanner is selected.")
+  return
+ if step==1:_next();return
+ if step==2:
+  if ship.walker.field_aiming or kit.locked!="":_next();return
+  _hint(ship.prompts.trigger(true) if pad else _key(0,11,"RMB"),"Hold to focus","Look closely at a plant, creature or survey marker to identify it.");return
+ if kit.locked=="":
+  motion=0;seen_scan=""
+  _hint("RS" if pad else "Mouse","Centre a specimen",_nearest_sample());return
+ if kit.known(kit.locked):
+  if kit.held:motion+=dt
+  if motion>.35 or seen_scan==kit.locked:_next();return
+ else:seen_scan=kit.locked if kit.held else ""
+ _hint(ship.prompts.trigger(false) if pad else _key(0,10,"LMB"),"Hold to scan","Keep the object centred. A complete reading is saved in the field atlas.")
+
+
+func _nearest_sample() -> String:
+ var best:Node3D
+ var distance:=INF
+ var w=ship.walker
+ for marker in get_tree().get_nodes_in_group(ship.kit.Target.GROUP):
+  if not marker.is_visible_in_tree() or not ship.is_ancestor_of(marker):continue
+  var meters:float=w.global_position.distance_to(marker.global_position)
+  if meters>=distance or ship.kit.Catalogue.entry(marker.key).is_empty():continue
+  best=marker;distance=meters
+ if not best:return "Find a creature or survey marker on an island. Approach within 6 m."
+ var offset:Vector3=w.camera.to_local(best.global_position)
+ var direction:="Ahead"
+ if offset.z>0:direction="Behind"
+ elif absf(offset.x)>-offset.z*.25:direction="Right" if offset.x>0 else "Left"
+ return "%s  ·  %d m   —   %s"%[direction,ceili(distance),"Move within 6 m to identify a sample." if distance>ship.kit.RANGE else "Aim at the sample with a clear view."]

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node
 ## Device preferences survive pilot changes and the transition into Ship Home.
+var request_training:=false
 signal changed
 signal save_failed
 const FILE:="user://display.cfg"

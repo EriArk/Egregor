@@ -37,6 +37,14 @@ The launcher keeps its own login and local data. The default data directories
 are `~/.local/share/Egregore` and `~/.local/share/egregore-game` under Linux.
 Signing in does not import another installation's local saves.
 
+## Guided practice
+
+After creating your pilot, choose **Training** on the title screen or
+**Pause → Training** aboard the ship. Use **P** on the keyboard or **Start**
+on a controller. The [seven lessons](../ship-home/README.md#pilot-training)
+use current controls and your live save. Flight consumes fuel as usual.
+Choose **Board ship** to play without opening the lesson list.
+
 ## Recovery and sign-in
 
 If the default renderer cannot start, try **Compatibility mode** in the

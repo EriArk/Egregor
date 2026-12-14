@@ -96,6 +96,7 @@ const STAND_HOLD:=0.60
 var dot:=Label.new()
 var status:Label
 var desktop_input
+var training:=preload("res://scripts/pilot_training.gd").new()
 var prompts=preload("res://scripts/ship_prompts.gd").new()
 var instruments:=preload("res://scripts/helm_display.gd").new()
 var region_session=preload("res://scripts/region_session.gd").new()
@@ -503,6 +504,7 @@ func _ui() -> void:
 
  var pause_layer:=CanvasLayer.new();pause_layer.layer=110;add_child(pause_layer)
  menu.ship=self;pause_layer.add_child(menu)
+ training.ship=self;layer.add_child(training)
 
 func _on_deck() -> bool:
  return cabin_ready and walker.walking and not (paused or outside or editing or riding or walker.stationary or walker.seated or fitting.active or computer.visible or fabricator.visible or survey.visible or mine.active or garden.active or fishing.phase!=fishing.Phase.AWAY)

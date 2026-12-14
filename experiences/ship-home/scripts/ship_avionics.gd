@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Navigation, sensors and cockpit panels all read the same sector catalogue.
+signal course_set(contact:int)
 signal impact_received(direction:Vector3,hull_hit:bool)
 signal contact_scanned(key:String,region:int)
 const Director:=preload("res://scripts/region_director.gd")
@@ -633,6 +634,8 @@ func navigate_to(id:int) -> bool:
   f.autopilot.forget(f)
   route=-1;arrival_target=-1;select(id)
   say("Tracking · "+CATALOG[id].name)
+ if region!=sector and arrival_target!=id:return false
+ course_set.emit(id)
  return true
 
 func jump() -> void:

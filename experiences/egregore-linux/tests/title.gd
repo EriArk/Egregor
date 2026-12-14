@@ -75,6 +75,7 @@ func run() -> void:
  present()
  if not check(scene.menu.get_child(0).text=="Board ship" and scene.menu.get_child(1).text=="Appearance","returning pilot"):return
  await process_frame
+ if not check(scene.menu.get_child(2).text=="Training" and scene.menu.get_rect().end.y<scene.footer.position.y,"training fits before hints"):return
  await key(KEY_ESCAPE)
  if not check(scene.mode=="confirm","exit confirmation"):return
  await key(KEY_ESCAPE)

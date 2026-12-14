@@ -103,6 +103,10 @@ func _action(text:String,symbol:String,handler:Callable,primary:=false) -> void:
  Deck.mark(b,symbol,Deck.BG if primary else Deck.AQUA,24,18)
  b.pressed.connect(handler)
 
+func _board(training:bool) -> void:
+ get_node("/root/GameDisplay").request_training=training
+ _send("play")
+
 func _send(action:String) -> void:
  print("egregore/"+action)
 
@@ -125,6 +129,7 @@ func _menu(next:String) -> void:
   menu.remove_child(b)
   if b!=nick:b.queue_free()
  menu.size=Vector2(368,0)
+ menu.position.y=316 if mode=="profile" else 373
  heading.text="PILOT ACCESS"
  match mode:
   "welcome":
@@ -148,8 +153,9 @@ func _menu(next:String) -> void:
    _action("Sign out","back",_ask_signout)
   "profile","new":
    heading.text="WELCOME, "+str(view.name).to_upper().left(24)
-   if mode=="profile":_action("Board ship","ship",_send.bind("play"),true)
+   if mode=="profile":_action("Board ship","ship",_board.bind(false),true)
    _action("Create character" if mode=="new" else "Appearance","user",_send.bind("edit"),mode=="new")
+   if mode=="profile":_action("Training","assigned",_board.bind(true))
    _action("Sign out","back",_ask_signout)
   "signout":
    heading.text="SIGN OUT ON THIS PC?"

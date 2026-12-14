@@ -345,7 +345,8 @@ func tick(delta:float) -> void:
   trigger_latched=false;cancel_use();return
  if not is_instance_valid(bound_visual) or bound_visual!=home.walker.visual or ITEMS[slot]!=home.walker.equipment.definition:select_slot(slot)
  previous.visible=not home.prompts.gamepad;following.visible=previous.visible
- previous.text="Q";following.text="E"
+ previous.text=home.desktop_input.caption(0,12) if home.desktop_input else "Q"
+ following.text=home.desktop_input.caption(0,13) if home.desktop_input else "E"
  home.walker.camera.fov=lerpf(home.walker.camera.fov,49.0 if home.walker.field_aiming else 68.0,1-exp(-14.0*delta))
  var key:=scan_target() if slot==1 else ""
  var is_track:bool=home.hare.tracks.has(key)
