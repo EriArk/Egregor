@@ -27,7 +27,11 @@ func run() -> void:
   await frames(4);tap(JOY_BUTTON_X)
   check(h.computer.engineering.visible and h.computer.engineering.station==id,"Open "+id)
   if id==p.SHIELD:
-   tap(JOY_BUTTON_RIGHT_SHOULDER);await frames(130)
+   tap(JOY_BUTTON_RIGHT_SHOULDER);await frames(6)
+   check(h.eva.active and w.equipment.definition==h.eva.Mender,"Equip mender at the real generator")
+   trigger(JOY_AXIS_TRIGGER_RIGHT,1.);await frames(23);trigger(JOY_AXIS_TRIGGER_RIGHT,0.);await frames(3)
+   check(p.health[id]==23. and h.eva.progress==0.,"Interrupted repair is not committed")
+   trigger(JOY_AXIS_TRIGGER_RIGHT,1.);await frames(130);trigger(JOY_AXIS_TRIGGER_RIGHT,0.)
    check(p.health[id]==75.,"Local repair");await shot("engineering")
   h.computer.close();await frames(3)
  h.store.systems=a.snapshot()

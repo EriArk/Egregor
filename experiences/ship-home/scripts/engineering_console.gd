@@ -25,26 +25,15 @@ var armed:=false
 var note:=""
 var axis:=Vector2i.ZERO
 var tick:=0.0
-var repairing:=0.
 
 func start(home,id:String) -> void:
- ship=home;station=id;repairing=0.
+ ship=home;station=id
  armed=false;note="";axis=Vector2i.ZERO
  selected=1 if id.ends_with("-drive") or id=="fuel-loop" else 0
  show();queue_redraw()
 
 func _process(delta:float) -> void:
  if not is_visible_in_tree():return
- if repairing>0. and not ship.paused:
-  if not can_patch():repairing=0.
-  else:
-   repairing-=delta
-   if repairing<=0.:
-    var plant=ship.flight.avionics.plant
-    var before:float=plant.health[station]
-    plant.health[station]=plant.FIELD_LIMIT
-    note="Bypass online at 75% · Dock for full service."
-    if not ship.store.save(ship.rows):plant.health[station]=before;note=ship.store.error
  tick+=delta
  if tick>=0.12:tick=0;queue_redraw()
 
@@ -88,7 +77,7 @@ func can_patch() -> bool:
 
 func service() -> void:
  if can_patch():
-  if repairing<=0.:repairing=2.
+  ship.eva.work(station)
   return
  if not can_service():return
  pick(1)
@@ -173,7 +162,7 @@ func _draw() -> void:
  elif a.plant.health.has(station):
   var live:=can_patch()
   box(SERVICE,INSET, AQUA if live else LINE)
-  var title:="Bypass  %d%%"%roundi(100.-50.*repairing) if repairing>0. else ("Patch to 75%" if live else "Integrity")
+  var title:="Repair to 75%" if live else "Integrity"
   text(Vector2(796,57),"%s   ·   %d%%"%[title,roundi(a.plant.health[station])],20,AQUA if live else TEXT)
  box(CLOSE,INSET,LINE);mark("back",1122,49,TEXT);text(Vector2(1151,57),"Cancel" if armed else "Back",22)
  draw_line(Vector2(44,94),Vector2(1236,94),LINE,2)
@@ -217,7 +206,7 @@ func _draw() -> void:
   elif station=="fuel-loop" and a.blocker("service")!="":hint="Dock at a station to refill the tank."
  if hint=="" and a.plant.weakest()!="":
   var key:String=a.plant.weakest()
-  hint="%s at %d%%   ·   %s"%[a.plant.TITLES[a.plant.PARTS.find(key)],roundi(a.plant.health[key]),"Visit the unit below deck to bypass the fault." if a.plant.health[key]<75 else "Full repair at a station via the fuel manifold."]
+  hint="%s at %d%%   ·   %s"%[a.plant.TITLES[a.plant.PARTS.find(key)],roundi(a.plant.health[key]),"Visit the unit below deck to bypass the fault." if a.plant.health[key]<75 else "Full repair by spacewalk or at a station."]
  if hint=="":hint="Left / right moves power. Down past Emitters selects the circuits." if selected<3 else ("Switch off "+a.MODULES[selected-3]+"   ·   Confirmation required" if a.enabled[selected-3] else "Reconnect "+a.MODULES[selected-3])
  text(Vector2(46,635),hint,21,HONEY if armed else DIM)
 
@@ -227,6 +216,6 @@ func hints() -> Array:
  if locked()=="":
   rows.append(["interact","Confirm" if armed else ("Increase" if selected<3 else "Switch")])
   if can_service():rows.append(["next_item","Service"])
- if can_patch():rows.append(["next_item","Patch"])
+ if can_patch():rows.append(["next_item","Repair tool"])
  rows.append(["cancel_ship","Cancel" if armed else "Back"])
  return rows

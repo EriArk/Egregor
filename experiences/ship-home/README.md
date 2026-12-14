@@ -640,7 +640,7 @@ The upper deck has a railway-style window lounge on the starboard side. Two upho
 
 ### Engineering and independent vehicles
 
-**Lower deck.** The two drives, reactor, shield generator and shift core have separate condition readouts. Hits that penetrate the shield can damage these units. Drive damage limits thrust, a damaged bus limits supply, shield damage limits charge capacity and regeneration, and a damaged shift core increases charge time. The 25% emergency output floor applies to damaged units. Switching off a circuit cuts it out. At a damaged unit, choose **Patch to 75%** with the right bumper and keep the console open for two seconds. For a full repair dock at a station and choose **Station service** at the fuel manifold or in the Ship panel.
+**Lower deck.** The two drives, reactor, shield generator and shift core have separate condition readouts. Hits that penetrate the shield can damage these units. Drive damage limits thrust, a damaged bus limits supply, shield damage limits charge capacity and regeneration, and a damaged shift core increases charge time. The 25% emergency output floor applies to damaged units. Switching off a circuit cuts it out. At a damaged unit, choose **Repair to 75%** with the right bumper or E, then hold the right trigger or left mouse button for two seconds. Releasing the trigger interrupts the repair. For full service, make a spacewalk or dock at a station and choose **Station service** at the fuel manifold or in the Ship panel.
 
 **Surface buggy.** Land on an island and use **Surface buggy → Deploy buggy** at the lower hangar. The ship computer also has a shortcut to each vehicle. Drive and reverse with the triggers, steer with the left stick. Use the interaction button to park or stow at the marked bay. In free drive the top face button recovers the buggy and driver. Free trips end on boarding. During a survey at Echo Orchard the persistent buggy carries real instruments and samples instead. Follow the flag, then return to the pad to load the team.
 
@@ -651,6 +651,33 @@ The upper deck has a railway-style window lounge on the starboard side. Two upho
 - Press the interaction button to recall, or press again to finish recovery immediately. The fighter returns on reaching 12 km, link loss, critical hull or low charge. It cannot jump to other regions independently. The cradle restores charge and can restore a disabled craft to 25% hull. Full repair requires station service.
 
 
+
+### Spacewalks and salvage
+
+Leave the pad, disengage cruise and autopilot, recall Kite and brake. Stand up,
+then use **Stations → Spacewalk** or walk to the boarding lift below deck.
+The carrier holds position. Choose Dawn or Tide with the bumpers or arrow
+keys, then confirm the seal with the west face button or F. Both sets include
+helmet, flight pack and repair tool. They're shared ship equipment. Returning
+to the airlock restores your current appearance without editing your wardrobe.
+
+| Action | Controller | Keyboard and mouse |
+| --- | --- | --- |
+| Fly and look | Left and right sticks | WASD and mouse |
+| Rise or descend | South button or left trigger | Space or right mouse |
+| Boost | Hold left stick click | Hold Shift |
+| Collect by hand or board | West button | F |
+| Repair a marked fault | Hold right trigger | Hold left mouse or G |
+| Reel back along the flight path | Select | M |
+
+The tether is 128 m. Aim at a damaged unit within 2.5 m and keep the tool
+active for two seconds to restore it to 100%. Ice blue diamonds mark samples.
+A derelict or a disabled vessel sheds magnetite. Asteroids and loose freight
+yield bauxite. The last disabled contact per sector leaves a temporary wreck
+at its position even after it recovers. This uses the existing daily harvest
+per mineral, shared with island mining. The sample goes through the same
+inventory sync queue. Damage and samples persist. A spacewalk is local and
+is never resumed outside the ship on loading.
 
 ### Scheduled passenger runs
 

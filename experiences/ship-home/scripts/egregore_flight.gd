@@ -587,6 +587,7 @@ func clearance() -> String:
  return ""
 
 func launch_blocker() -> String:
+ if avionics.airlock_busy:return "Recover the spacewalker first"
  if avionics.plant.deployed:return "Recover the fighter first"
  if not avionics.enabled[0]:return "Power thrusters in Engineering"
  if berth==1 and avionics.world.expedition.get("rover",{}).get("cargo","hangar") not in ["hangar","camped"]:
@@ -595,6 +596,7 @@ func launch_blocker() -> String:
 
 func interact() -> void:
  if remote_helm:return
+ if avionics.airlock_busy:avionics.say("Recover the spacewalker first");return
  if avionics.plant.deployed:avionics.say("Recover the fighter first");return
  if autopilot.active():
   autopilot.manual(self);return

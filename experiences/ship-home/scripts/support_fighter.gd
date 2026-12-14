@@ -44,6 +44,7 @@ func build() -> void:
 
 func blocker() -> String:
  var f=home.flight;var a=f.avionics
+ if a.airlock_busy:return "Recover the spacewalker first"
  if active or a.plant.deployed:return "Fighter already deployed"
  if f.remote_helm or home.outside or not home.store.recall.is_empty():return "Return to your ship"
  if f.mode not in [f.Mode.BERTH,f.Mode.FLYING] or f.autopilot.active() or a.cruise or a.charge>0 or a.transit>0:return "Exit cruise or autopilot for local flight"

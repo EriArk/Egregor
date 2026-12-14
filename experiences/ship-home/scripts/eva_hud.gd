@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends "vehicle_hud.gd"
+## Use the vehicle glass, scale and glyphs without the cabin or flight HUD.
+var e
+func _process(_dt:float) -> void:
+ e=home.eva
+ visible=e.active and not home.paused
+ if visible:queue_redraw()
+
+func locker() -> void:
+ var frame:=StyleBoxFlat.new();frame.bg_color=Color("0c2131f4")
+ frame.set_corner_radius_all(24);frame.border_color=LINE;frame.set_border_width_all(2)
+ draw_style_box(frame,Rect2(42,128,394,358))
+ Icons.draw(self,"wardrobe",Vector2(90,179),32,JADE)
+ label(Vector2(122,186),"AIRLOCK    /    EVA",20,JADE)
+ label(Vector2(76,257),e.Suit.STYLES[e.style],46)
+ label(Vector2(317,251),"0%d   /   02"%(e.style+1),19,ICE)
+ for i in 2:
+  draw_line(Vector2(76+i*165,284),Vector2(229+i*165,284),JADE if i==e.style else LINE,4,true)
+ for i in 3:
+  var y:=327.+i*43
+  Icons.draw(self,["user","ship","work"][i],Vector2(89,y-6),24,JADE)
+  label(Vector2(117,y),["Pressure helmet","Twin flight pack","Repair tool"][i],20)
+ label(Vector2(76,458),e.message if e.message_time>0 else "Ship kit   ·   Outfit stays in locker",17,ALERT if e.message_time>0 else ICE)
+
+func beacon(site:Dictionary,used:Array[Vector2]) -> void:
+ var pos:Vector3=site.at
+ var distance:float=pos.distance_to(e.at)
+ if site==e.task or distance<.3:return
+ if not e.task.is_empty() and distance>6. and not site.has("sku"):return
+ var tint:=ICE if site.has("sku") else (SUN if site.has("id") else JADE)
+ var direction:Vector3=e.camera.to_local(pos)
+ var vec:=Vector2(direction.x,-direction.y)
+ if vec.length()<.001:vec=Vector2.DOWN
+ var xy:Vector2=e.camera.unproject_position(pos) if direction.z<-.05 else size*.5+vec.normalized()*size.x
+ var p:=xy.clamp(Vector2(66,108),size-Vector2(66,128))
+ if xy!=p:
+  var arrow:=(xy-p).normalized()
+  draw_line(p+arrow*21,p+arrow*29,tint,3,true)
+ for prior in used:
+  if prior.distance_to(p)<60:return
+ used.append(p)
+ draw_circle(p,18,GLASS);rim(p,18,tint,1.6)
+ Icons.draw(self,"ore" if site.has("sku") else ("work" if site.has("id") else "ship"),p,21,tint)
+ var title:="%d m"%ceili(distance)
+ draw_rect(Rect2(p+Vector2(-30,22),Vector2(60,21)),GLASS)
+ label(p+Vector2(-30,38),title,15,tint,HORIZONTAL_ALIGNMENT_CENTER,60)
+
+func _draw() -> void:
+ if not e or not e.active:return
+ var unit:=minf(size.x/1152.,size.y/648.)
+ var dim:=size/unit
+ if e.phase==e.Phase.LOCKER:
+  draw_set_transform(Vector2(0,(size.y-unit*648.)*.5),0,Vector2.ONE*unit)
+  locker();return
+ if e.phase==e.Phase.SPACE:
+  var used:Array[Vector2]=[]
+  for site in e.targets:beacon(site,used)
+  rim(size*.5,5,JADE,1.5)
+ draw_set_transform(Vector2.ZERO,0,Vector2.ONE*unit)
+ if e.phase!=e.Phase.WORK:
+  rail(24,21,315,ICE)
+  Icons.draw(self,"ship",Vector2(62,44),24,JADE)
+  label(Vector2(86,51),"EVA    %d m/s     ·     %d / %d m"%[roundi(e.speed.length()),roundi(e.at.distance_to(e.HATCH)),int(e.LIMIT)],18)
+  rail(dim.x-260,21,232,JADE)
+  label(Vector2(dim.x-238,51),"Hull   %d%%    /    %s"%[roundi(home.flight.avionics.hull),e.Suit.STYLES[e.style]],19,JADE)
+ var caption:=""
+ var color:=JADE
+ if e.phase==e.Phase.REEL:caption="Returning to airlock"
+ elif e.message_time>0:caption=e.message
+ elif e.task.has("id"):
+  color=SUN
+  caption="%s   %d%%    ›    %d%%"%[e.task.title,roundi(e.health(e.task.id)),75 if e.phase==e.Phase.WORK else 100]
+ elif e.task.has("sku"):caption=e.task.title+"    ·    "+e.task.sku.capitalize()
+ elif not e.task.is_empty():caption="Airlock    ·    Return aboard"
+ if caption!="":
+  var p:=Vector2(dim.x*.5-231,dim.y-148)
+  rail(p.x,p.y,462,color)
+  label(p+Vector2(12,30),caption,20,color,HORIZONTAL_ALIGNMENT_CENTER,438)
+  if e.progress>0.:draw_line(p+Vector2(14,44),p+Vector2(14+434*e.progress,44),JADE,6,true)

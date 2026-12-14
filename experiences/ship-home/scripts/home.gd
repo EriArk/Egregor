@@ -110,6 +110,7 @@ var recall_retry_at:=-1
 const Ferry=preload("res://scripts/passenger_ferry.gd")
 const Camp=preload("res://scripts/field_camp.gd")
 var field_camp:=Camp.new()
+var eva:=preload("res://scripts/eva.gd").new()
 var fighter:=preload("res://scripts/support_fighter.gd").new()
 var rover:=preload("res://scripts/surface_buggy.gd").new()
 var field_case:Node3D
@@ -186,6 +187,7 @@ func _ready() -> void:
  store.saved.connect(_sync_service_deck)
  add_child(sound);sound.setup(self)
  _load_profile("");_ui()
+ add_child(eva);eva.setup(self)
  avatar_client=AvatarClient.new();avatar_client.app_id="art.abysstail.octofox.ship-home"
  avatar_client.boarding_required=staged_start
  cabin.add_child(trophies);trophies.configure(self,avatar_client)
@@ -299,6 +301,7 @@ func _inputs() -> void:
   var key:=InputEventKey.new();key.physical_keycode=KEY_SPACE if reeling else KEY_R;InputMap.action_add_event(action,key)
 
 func _load_profile(id:String) -> void:
+ if eva.active:eva.finish()
  if fighter.active:fighter.finish()
  if profile!=id:
   echoes.leave();region_session.reset_garden();kit.pulses=kit.CELL_CAPACITY;kit.recharge=0;kit.cooldown=0;foot.ability=0
@@ -407,6 +410,7 @@ func _appearance(descriptor:Dictionary) -> void:
  if id==profile and fitting.live_descriptor.get("sha256","")!="" and fitting.live_descriptor.get("sha256")==descriptor.get("sha256") and not walker.avatar_owner.is_empty():
   fitting.live_descriptor=descriptor
   return
+ if eva.phase==eva.Phase.WORK:eva.finish()
  if rover.driving:rover.leave()
  if id!=profile:
   parts.close()
@@ -424,6 +428,7 @@ func _appearance(descriptor:Dictionary) -> void:
  if not arrival_identity_resolved:notify("Your character could not be loaded.")
 
 func _identity_lost(reason:String) -> void:
+ if eva.active:eva.finish()
  if staged_start and not transit_locked and not profile.is_empty():
   _quit()
   return
@@ -727,7 +732,7 @@ func _visit(id:String) -> void:
  if approach_station(id):_interact()
 
 func exit_ready() -> bool:
- return not outside and not riding and flight.mode==flight.Mode.BERTH and visit_berth()==flight.berth and is_equal_approx(studio.exit_lift.position.y,Art.LOWER_Y)
+ return not outside and not riding and (eva.in_space() or (flight.mode==flight.Mode.BERTH and visit_berth()==flight.berth)) and is_equal_approx(studio.exit_lift.position.y,Art.LOWER_Y)
 
 func approach_station(id:String) -> bool:
  var goal:Vector3
@@ -784,6 +789,7 @@ func _pause(value:bool) -> void:
  if paused==value:return
  paused=value
  if value:
+  eva.ready_tool=false;eva.neutral=true
   foot.reset();kit.cancel_use()
   saved_mouse=Input.mouse_mode;saved_focus=get_viewport().gui_get_focus_owner()
   stand_timer=-1;modifier=false;instruments.y_down=false
@@ -851,6 +857,7 @@ func _pilot_interact() -> void:
 
 func _free_look() -> bool:
  if not cabin_ready or paused or suspended_for_focus or transit_locked:return false
+ if eva.active:return eva.phase==eva.Phase.SPACE
  if fitting.active or picture_picker.visible or rover.driving or survey.visible:return false
  if garden.active or mine.active or fishing.phase!=fishing.Phase.AWAY:return false
  return walker.walking and not walker.stationary and instruments.page==""
@@ -862,6 +869,10 @@ func _capture_gameplay() -> void:
 
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused or suspended_for_focus:return
+ if eva.active:
+  if not event.is_action("pause_ship"):
+   eva.input(event);get_viewport().set_input_as_handled()
+  return
  if fighter.active:
   if not event.is_action("pause_ship"):
    fighter.input(event);get_viewport().set_input_as_handled()
@@ -1025,6 +1036,8 @@ func _process(delta:float) -> void:
    studio.machines.workshop_status(fabricator)
  if quick.visible or galley.visible:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
+ if eva.active and not paused:
+  station_key.hide();dot.hide();status.hide();eva.present();return
  if fighter.active and not paused:
   station_key.hide();dot.hide();fighter.present();return
  if rover.driving and not paused:
@@ -1126,7 +1139,7 @@ func _process(delta:float) -> void:
   elif station=="route_desk":
    var room=flight.station_rooms[visit_berth()]
    caption="Plot course to "+flight.Regions.CONTACTS[room.ROUTES[visit_berth()]].name
-  elif station=="dock_lift":caption="Board ship" if outside else "Exit to "+flight.NAMES[visit_berth()]
+  elif station=="dock_lift":caption="Spacewalk" if eva.in_space() else ("Board ship" if outside else "Exit to "+flight.NAMES[visit_berth()])
   elif station=="lift":caption="Go below" if lift_destination_is_below() else "Go upstairs"
   if station=="hare_observe" and kit.slot==1:prompts.clear_world()
   else:prompts.show_world(station,caption,walker.camera,target+Vector3.UP*0.44,walker.position+Vector3.UP*1.48,"field_interact" if prompts.gamepad or outside else "interact")
@@ -1383,7 +1396,7 @@ func _station() -> String:
  if field_camp.at_desk(self):return "field_desk"
  if rover.visible and rover.global_position.distance_to(walker.global_position)<2.4:return "field_buggy"
  if nearby_pier()>=0:return "ferry_pier"
- if visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09 and absf(walker.position.y-studio.exit_lift.position.y)<0.3:return "dock_lift"
+ if ((not outside and eva.in_space()) or (visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH)) and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09 and absf(walker.position.y-studio.exit_lift.position.y)<0.3:return "dock_lift"
  if machine:
   if machine in flight.machines and machine.frame.to_local(walker.global_position).distance_to(Fold.APERTURE)<2.17:return "fold_in"
   return machine.nearby(walker.global_position)
@@ -1479,6 +1492,10 @@ func _fly_manual(delta:float) -> Vector2:
 
 func _physics_process(delta:float) -> void:
  if paused:return
+ if eva.active:
+  if eva.phase!=eva.Phase.WORK:
+   flight.avionics.advance(delta);eva.step(delta);passengers.tick(delta,true);return
+  eva.step(delta)
  if fold_space:
   if not outside or flight.mode!=flight.Mode.BERTH:fold_space.close(self,false)
   else:fold_space.tick(self,delta)
@@ -1736,7 +1753,8 @@ func _interact() -> void:
   "lift":
    _ride(studio.lift,Art.LOWER_Y if lift_destination_is_below() else 0.0)
   "dock_lift":
-   _ride(studio.exit_lift,Art.LOWER_Y if outside else flight.GROUND_Y)
+   if eva.in_space():eva.open()
+   elif flight.mode==flight.Mode.BERTH:_ride(studio.exit_lift,Art.LOWER_Y if outside else flight.GROUND_Y)
 
 
 func fish_stock() -> Array:
@@ -1896,6 +1914,7 @@ func fish_sent(owner:String,id:String,problem:String) -> void:
 
 func _finish_exit() -> void:
  if closing:return
+ if eva.active:eva.finish()
  closing=true
  await region_session.close()
  if DisplayServer.get_name()=="headless":
@@ -1921,6 +1940,7 @@ func _notification(what:int) -> void:
   # Home and Quick Apps can cover any station or the helm. Freeze that exact
   # activity rather than opening the local Start menu and closing the station.
   foot.reset();kit.cancel_use()
+  eva.ready_tool=false;eva.neutral=true
   restore_pointer_capture=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
   if restore_pointer_capture:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   suspended_for_focus=true; sound.suspend(true)

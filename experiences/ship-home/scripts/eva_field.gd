@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Node3D
+## Derive a sparse field from sector coordinates, never from the number of
+## suit launches. Only instantiate the nearby, reachable pieces during EVA.
+const CELL:=58.
+const RANGE:=110.
+const ROCK:="bauxite"
+const WRECK:="magnetite"
+var sites:Array[Dictionary]=[]
+var home
+
+func remaining(sku:String) -> bool:
+ var sample:Dictionary=home.store.field_cargo(sku).get(sku,{})
+ return sample.get("last",-1)!=home.garden.today()
+
+func clear_at(pos:Vector3) -> bool:
+ var f=home.flight
+ var offset:Vector3=f.to_global(pos)
+ if offset.length()<12. or offset.length()>RANGE:return false
+ if f.hits_island(pos) or f.hits_structure(f.location,pos):return false
+ for site in sites:
+  if site.at.distance_to(offset)<8.:return false
+ return true
+
+func populate(ship) -> void:
+ home=ship
+ var f=home.flight;var a=f.avionics
+ # A disabled craft sheds a section at the actual point of impact. Its
+ # orbiting parent can recover before the pilot has left the airlock.
+ if a.debris.has(a.sector) and clear_at(a.debris[a.sector]):
+  place(a.debris[a.sector],WRECK,"Drive wreckage",112)
+ for id in a.contacts():
+  if a.CATALOG[id].kind=="salvage" and clear_at(a.position_of(id)):
+   # The story owns this mesh. Sampling its loose cargo does not complete the contract.
+   sites.append({"at":f.to_global(a.position_of(id)),"title":"Freight case","sku":ROCK,"radius":2.8})
+ var sun:=DirectionalLight3D.new();add_child(sun)
+ sun.light_cull_mask=1 << 16;sun.light_energy=1.22
+ sun.light_color=Color("ffd6b2");sun.rotation=Vector3(-.76,.48,.1)
+ var cell:=Vector3i((f.location/CELL).floor())
+ var rng:=RandomNumberGenerator.new()
+ for sku in [ROCK,WRECK]:
+  if sites.any(func(existing):return existing.sku==sku):continue
+  var best:=INF;var candidate:=Vector3.ZERO;var key:=0
+  for x in range(-1,2):
+   for y in range(-1,2):
+    for z in range(-1,2):
+     var c:=cell+Vector3i(x,y,z)
+     var seed_id:=hash([a.sector,c,sku])
+     rng.seed=seed_id
+     if sku==WRECK and rng.randf()<.8:continue
+     var pos:=(Vector3(c)+Vector3(rng.randf(),rng.randf(),rng.randf()))*CELL
+     var distance:float=f.location.distance_squared_to(pos)
+     if distance<best and clear_at(pos):
+      best=distance;candidate=pos;key=seed_id
+  if best<INF:place(candidate,sku,"Asteroid" if sku==ROCK else "Derelict",key)
+
+func place(pos:Vector3,sku:String,title:String,seed_id:int) -> void:
+ var node:=Node3D.new();add_child(node);node.position=home.flight.to_global(pos)
+ var rng:=RandomNumberGenerator.new();rng.seed=seed_id
+ node.rotation=Vector3(rng.randf(),rng.randf()*TAU,rng.randf())
+ var radius:=2.16 if sku==ROCK else 2.42
+ sites.append({"at":node.position,"title":title,"sku":sku,"radius":radius})
+ var art=home.art
+ if sku==ROCK:
+  # Flat facets share displaced vertices so the asteroid has no open seams.
+  var sphere:=SphereMesh.new();sphere.radial_segments=11;sphere.rings=7
+  var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);st.set_smooth_group(-1)
+  for vertex:Vector3 in sphere.get_faces():
+   var v:=vertex.normalized()
+   st.add_vertex(v*Vector3(1.97,1.56,1.85)*(1.+.12*sin(v.x*13+v.z*5)*cos(v.y*7)))
+  st.generate_normals()
+  var stone:=MeshInstance3D.new();stone.mesh=st.commit();node.add_child(stone)
+  stone.material_override=art.material(Color("655669"))
+  for i in 40:
+   var n:=Vector3(rng.randf_range(-1,1),rng.randf_range(-1,1),rng.randf_range(-1,1)).normalized()
+   var shard=art.cylinder(node,n*Vector3(1.87,1.47,1.78),.22,.76,art.COPPER,.04)
+   shard.quaternion=Quaternion(Vector3.UP,n)
+   if i%4==0:shard.material_override=art.material(Color("ffa56c"),true)
+ else:
+  node.look_at(Vector3.ZERO,Vector3.RIGHT if absf(node.position.normalized().y)>.97 else Vector3.UP)
+  node.rotate_y(.91);node.rotate_x(-.4)
+  # Severed nacelle, shattered spar and fragments of the other wing.
+  art.box(node,Vector3.ZERO,Vector3(1.24,.86,3.21),art.NIGHT)
+  art.box(node,Vector3(0,.41,-.27),Vector3(1.02,.24,2.64),art.ENAMEL)
+  for s in [-1,1]:
+   var span:=1.56 if s==1 else .54
+   art.box(node,Vector3(s*(.52+span*.5),0,.23),Vector3(span,.19,.92),art.COPPER).rotation.y=-s*.36
+  for i in 5:
+   art.cylinder(node,Vector3(.8,0,-.88+.46*i),.52,.36,art.NIGHT if i%2 else art.ENAMEL).rotation.x=PI/2
+  art.cylinder(node,Vector3(.8,0,1.18),.43,.28,art.NIGHT,.32).rotation.x=PI/2
+  art.box(node,Vector3(.8,0,1.34),Vector3(.51,.074,.04),art.SEA_GLASS,false,true)
+  for i in 4:
+   art.box(node,Vector3(.26,.19,-1.29+.098*i),Vector3(.91,.39,.066),art.SEA_GLASS if i==0 else art.NIGHT,false,i==0)
+  for i in 9:
+   art.box(node,Vector3(rng.randf_range(-2.6,-1.),rng.randf_range(-.8,.8),rng.randf_range(-1.,1.)),Vector3(.18,.1,.43),art.COPPER).rotation=Vector3(rng.randf(),rng.randf()*TAU,rng.randf())
+ art.batch_static(node)
+ for mesh in node.find_children("*","MeshInstance3D",true,false):mesh.layers=1 << 16

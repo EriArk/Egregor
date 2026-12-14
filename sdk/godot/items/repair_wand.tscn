@@ -1,0 +1,57 @@
+[gd_scene load_steps=8 format=3]
+
+[sub_resource type="StandardMaterial3D" id="metal"]
+albedo_color = Color(0.12, 0.20, 0.25, 1)
+metallic = 0.58
+
+[sub_resource type="StandardMaterial3D" id="arc"]
+albedo_color = Color(0.28, 1, 0.84, 1)
+emission_enabled = true
+emission = Color(0.13, 0.94, 0.72, 1)
+
+[sub_resource type="BoxMesh" id="body"]
+size = Vector3(0.10, 0.113, 0.199)
+
+[sub_resource type="BoxMesh" id="grip"]
+material = SubResource("metal")
+size = Vector3(0.067, 0.15, 0.079)
+
+[sub_resource type="CylinderMesh" id="coil"]
+material = SubResource("arc")
+top_radius = 0.032
+bottom_radius = 0.044
+height = 0.152
+
+[sub_resource type="BoxMesh" id="fork"]
+material = SubResource("metal")
+size = Vector3(0.019, 0.055, 0.158)
+
+[sub_resource type="BoxMesh" id="band"]
+material = SubResource("arc")
+size = Vector3(0.103, 0.032, 0.032)
+
+[node name="Mender" type="Node3D"]
+
+[node name="Handle" type="MeshInstance3D" parent="."]
+mesh = SubResource("grip")
+
+[node name="Shell" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.098, -0.036)
+mesh = SubResource("body")
+
+[node name="Emitter" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.098, -0.189)
+rotation = Vector3(1.570796, 0, 0)
+mesh = SubResource("coil")
+
+[node name="Fork" type="MeshInstance3D" parent="."]
+position = Vector3(0.049, 0.098, -0.187)
+mesh = SubResource("fork")
+
+[node name="Fork2" type="MeshInstance3D" parent="."]
+position = Vector3(-0.049, 0.098, -0.187)
+mesh = SubResource("fork")
+
+[node name="Seal" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.098, 0.033)
+mesh = SubResource("band")

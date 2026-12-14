@@ -140,6 +140,7 @@ func refresh() -> void:
  var f=ship.flight
  var a=f.avionics
  exit_tile.visible=ship.exit_ready()
+ exit_tile.text="    Spacewalk" if ship.eva.in_space() else "    Disembark"
  var plant=ship.studio.machines
  for id:String in job_labels:
   var count:int=plant.ready_jobs[int(id=="refinery")]
@@ -152,7 +153,8 @@ func refresh() -> void:
  else:location.text="In flight   ·   "+a.SECTORS[a.sector]
  if selected=="dock_lift":
   if not exit_tile.visible:destinations.pilot.grab_focus();return
-  description.text="Take the lower lift to "+f.NAMES[f.berth]+"."
+  description.text="Choose a pressure suit at the airlock." if ship.eva.in_space() else "Take the lower lift to "+f.NAMES[f.berth]+"."
+  if ship.eva.in_space() and ship.eva.blocker()!="":description.text=ship.eva.blocker()
  elif selected in destinations:
   var i:=tiles.find(destinations[selected])
   var info:String=DESTINATIONS[i][3]

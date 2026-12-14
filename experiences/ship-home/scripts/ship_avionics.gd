@@ -82,6 +82,8 @@ var enabled: Array[bool]=[true,true,true,true,true,true]
 var plant:=preload("ship_plant.gd").new()
 var shield:=100.0
 var hull:=100.0
+var airlock_busy:=false
+var debris:Dictionary={}
 var engine:=100.0
 var weapon:=100.0
 var npc_shield:float:
@@ -149,6 +151,7 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  pips.assign(saved.get("pips",[2,2,2]));enabled.assign(saved.get("modules",[true,true,true,true,true,true]))
  group=clampi(int(saved.get("fireGroup",Group.PULSE)),Group.PULSE,Group.MISSILES)
  gimballed=bool(saved.get("gimballed",true));missiles=clampi(int(saved.get("missiles",RACK_SIZE)),0,RACK_SIZE)
+ debris.clear()
  plant.restore(saved.plant if saved.get("plant") is Dictionary else {})
  hull=maxf(1.,plant.percent(saved,"hull"))
  shield=minf(plant.percent(saved,"shield"),shield_capacity()) if enabled[1] else 0.
@@ -416,6 +419,7 @@ func hit_hostile(amount:float) -> void:
  npc_shield=maxf(0,npc_shield-amount)
  if npc_shield<=0:
   if hostile_id==Regions.JACKAL:world.pirate_quiet_until=maxi(world.pirate_quiet_until,world.now+30)
+  if disabled_time<=0 and hostile_id>=0:debris[sector]=position_of(hostile_id)
   disabled_time=30;lock_id=-1;seeker=0;retaliation=0;say(CATALOG[hostile_id].name+" disabled")
  else:
   if retaliation<=0:retaliation=0.8
@@ -562,6 +566,7 @@ func equipment_blocker(action:String) -> String:
  return ""
 
 func blocker(action:String) -> String:
+ if airlock_busy and action in ["jump","cruise","service","boost"]:return "Recover the spacewalker first"
  if plant.deployed and action in ["jump","cruise","service","boost"]:return "Recover the fighter first"
  if action in ["cruise","jump","boost"]:
   var reasons:=drive_blockers(action)

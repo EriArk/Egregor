@@ -10,6 +10,11 @@ var last_left:=Vector2.ZERO
 var last_left_at:=-1000000
 var last_device:=-1
 
+func clear_history() -> void:
+ last_left=Vector2.ZERO
+ last_left_at=-1000000
+ last_device=-1
+
 func stable_left(raw:Vector2,device:int,previous_present:bool,now:int) -> Vector2:
  # An isolated neutral report on a held stick can last one physics tick.
  # Deceleration through intermediate values, turns and unplugging remain immediate.
