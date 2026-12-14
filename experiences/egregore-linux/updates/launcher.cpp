@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <QApplication>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLockFile>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QProcess>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <openssl/evp.h>
+#include <memory>
+
+namespace {
+constexpr int build = EGREGORE_BUILD;
+#ifdef Q_OS_WIN
+const QString platform="windows", asset="Egregore-Setup-x64.exe", host="egregore.exe";
+#else
+const QString platform="linux", asset="Egregore-Linux-x86_64.tar.gz", host="egregore";
+#endif
+const QString repo="EriArk/OctoFox-OS";
+const QString feed="https://raw.githubusercontent.com/"+repo+"/main/experiences/egregore-linux/updates/testing.json";
+const auto decode=[](const QJsonValue &v){
+    return QByteArray::fromBase64(v.toString().toLatin1(),QByteArray::AbortOnBase64DecodingErrors);
+};
+QJsonObject verified(const QByteArray &bytes) {
+    auto json=QJsonDocument::fromJson(bytes).object();
+    auto raw=decode(json["payload"]), signature=decode(json["signature"]);
+    if (signature.size()!=64 || raw.isEmpty()) return {};
+    // DER SubjectPublicKeyInfo for Ed25519 terminates in 32 raw public bytes.
+    auto key=QByteArray::fromBase64("MCowBQYDK2VwAyEAdkqXDMKgHX6LIXz+igfSdDevUgwdtcL1t3p70T8tehk=").right(32);
+    auto pub=EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519,nullptr,
+        reinterpret_cast<const unsigned char*>(key.constData()),key.size());
+    auto ctx=EVP_MD_CTX_new();
+    bool ok=pub && ctx && EVP_DigestVerifyInit(ctx,nullptr,nullptr,nullptr,pub)==1 &&
+        EVP_DigestVerify(ctx,reinterpret_cast<const unsigned char*>(signature.constData()),signature.size(),
+                            reinterpret_cast<const unsigned char*>(raw.constData()),raw.size())==1;
+    EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(pub);
+    auto m=QJsonDocument::fromJson(raw).object();
+    if (!ok || m["channel"]!="testing" || m["build"].toInt()<1) return {};
+    return m;
+}
+
+class Launcher final : public QWidget {
+    const QString root=QCoreApplication::applicationDirPath();
+    QNetworkAccessManager net;
+    QTimer deadline;
+    QLabel status;
+    QPushButton play{"Play now"};
+    QProgressBar bar;
+    QByteArray envelope,expected;
+    QCryptographicHash sha{QCryptographicHash::Sha256};
+    QSaveFile file;
+    QString package;
+    qint64 received=0,total=0;
+    bool done=false, fallbackPending=false;
+    QNetworkReply *reply=nullptr;
+public:
+    Launcher(const QString& storage) {
+        setWindowTitle("Egregore");
+        setFixedSize(510,232);
+        setStyleSheet("QWidget{background:#0a1c29;color:#f5f3e7;font-size:14px}"
+                      "QProgressBar{background:#213b49;border:0;border-radius:3px}"
+                      "QProgressBar::chunk{background:#6ce4cd;border-radius:3px}"
+                      "QPushButton{background:#83e3d1;color:#092434;border-radius:7px;font-weight:bold;padding:9px 19px}"
+                      "QPushButton:hover{background:#bdfff2}");
+        auto col=new QVBoxLayout(this);
+        col->setContentsMargins(32,24,32,23);
+        auto label=new QLabel("O C T O F O X     /     F L I G H T   D I V I S I O N             TEST  ·  "+QString::number(build));
+        label->setStyleSheet("color:#86dad1;font-size:11px");
+        col->addWidget(label);
+        auto title=new QLabel("E G R E G O R E");
+        title->setStyleSheet("font-size:29px;font-weight:bold");
+        col->addWidget(title);
+        status.setText("Checking for updates…");
+        col->addWidget(&status);
+        bar.setFixedHeight(6);bar.setTextVisible(false);bar.setRange(0,0);
+        col->addWidget(&bar);
+        col->addSpacing(9);
+        col->addWidget(&play,0,Qt::AlignRight);
+        connect(&play,&QPushButton::clicked,this,[this]{start();});
+        deadline.setSingleShot(true);
+        connect(&deadline,&QTimer::timeout,this,[this]{fallback("Network timeout");});
+        package=storage+"/"+asset;
+        QFile::remove(package);
+        fetch(feed);
+    }
+private:
+    void start() {
+        if (done) return;
+        done=true;
+        deadline.stop();
+        if (reply) reply->abort();
+        if (QProcess::startDetached(root+"/"+host,{},root)) QApplication::quit();
+        else {
+            status.setText("Game files missing. Reinstall Egregore.");
+            play.hide();
+        }
+    }
+    void fallback(const QString &reason) {
+        if (done || fallbackPending) return;
+        fallbackPending=true;
+        deadline.stop();
+        if (reply) reply->abort();
+        bar.setRange(0,100);bar.setValue(0);
+        status.setText(reason+"  ·  Starting installed version");
+        QTimer::singleShot(1400,this,[this]{start();});
+    }
+    void fetch(const QString &url) {
+        QNetworkRequest req{QUrl(url)};
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::NoLessSafeRedirectPolicy);
+        req.setMaximumRedirectsAllowed(5);
+        reply=net.get(req);
+        reply->setReadBufferSize(256*1024);
+        deadline.start(total ? 30000 : 5000);
+        connect(reply,&QNetworkReply::readyRead,this,[this]{
+            auto chunk=reply->readAll();
+            const auto statusCode=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (statusCode>=300 && statusCode<400) return;
+            if (!total) {
+                if (envelope.size()+chunk.size()>16384) {reply->abort();return;}
+                envelope+=chunk;
+            } else {
+                if (received+chunk.size()>total || file.write(chunk)!=chunk.size()) {reply->abort();return;}
+                sha.addData(chunk);received+=chunk.size();
+                bar.setValue(int(received*100/total));
+                status.setText(QString("Downloading  ·  %1 / %2 MB").arg(received/1000000).arg(total/1000000));
+                deadline.start(30000);
+            }
+        });
+        connect(reply,&QNetworkReply::finished,this,[this]{
+            auto r=reply;reply=nullptr;r->deleteLater();deadline.stop();
+            if (done || fallbackPending) return;
+            if (r->error()!=QNetworkReply::NoError || r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()!=200) {
+                fallback("Update service unavailable");return;
+            }
+            if (total) {
+                if (received!=total || sha.result().toHex()!=expected || !file.commit()) {
+                    fallback("Package verification failed");return;
+                }
+                install();return;
+            }
+            auto release=verified(envelope);
+            if (release.isEmpty()) {fallback("Invalid update signature");return;}
+            int next=release["build"].toInt();
+            bar.setRange(0,100);
+            if (next<=build) {
+                bar.setValue(100);status.setText("Up to date  ·  Starting game");
+                QTimer::singleShot(500,this,[this]{start();});return;
+            }
+            auto item=release[platform].toObject();
+            expected=item["sha256"].toString().toLatin1();total=item["size"].toInteger();
+            file.setFileName(package);
+            if (total<1 || total>2147483648LL || expected.size()!=64 || !file.open(QIODevice::WriteOnly)) {
+                fallback("Update unavailable");return;
+            }
+            status.setText("Preparing update "+QString::number(next));
+            play.setText("Skip update");
+            fetch("https://github.com/"+repo+"/releases/download/egregore-test-"+QString::number(next)+"/"+asset);
+        });
+    }
+    void install() {
+        status.setText("Updating Egregore…");
+        play.hide();
+#ifdef Q_OS_WIN
+        if (!QProcess::startDetached(package,{"/S","/UPDATE"},QFileInfo(package).absolutePath())) {
+            fallback("Could not run installer");return;
+        }
+        done=true;QApplication::quit();
+#else
+        // Extract on the same filesystem. No changes to the active tree before success.
+        if(!QFileInfo(root+"/.egregore-bundle").isFile() || !QFileInfo(root+"/game/project.godot").isFile()) {
+            fallback("Unmanaged install folder");return;
+        }
+        const auto parent=QFileInfo(root).absolutePath();
+        auto stage=std::make_shared<QTemporaryDir>(parent+"/.egregore-XXXXXX");
+        if (!stage->isValid()) {fallback("Install folder is read-only");return;}
+        auto process=new QProcess(this);
+        connect(process,&QProcess::errorOccurred,this,[this](auto error){
+            if(error==QProcess::FailedToStart) fallback("Could not extract update");
+        });
+        connect(process,&QProcess::finished,this,[this,stage](int code,QProcess::ExitStatus result){
+            const auto fresh=stage->filePath("Egregore"), old=stage->filePath("previous");
+            QDir dir;
+            if (code!=0 || result!=QProcess::NormalExit || !QFileInfo(fresh+"/egregore").isExecutable()
+                || !QFileInfo(fresh+"/Egregore").isExecutable() || !QFileInfo(fresh+"/egregore-launcher").isExecutable()
+                || !QFileInfo(fresh+"/.egregore-bundle").isFile() || !QFileInfo(fresh+"/godot").isExecutable() || !QFileInfo(fresh+"/game/project.godot").isFile()
+                || !dir.rename(root,old)) {fallback("Cannot install update");return;}
+            const bool moved=dir.rename(fresh,root);
+            if (!moved || !QProcess::startDetached(root+"/"+host,{},root)) {
+                if (moved) dir.rename(root,fresh);
+                if (!dir.rename(old,root)) {stage->setAutoRemove(false);status.setText("Restore previous game from "+old);return;}
+                fallback("Restored previous version");return;
+            }
+            QFile::remove(package);done=true;QApplication::quit();
+        });
+        process->start("/usr/bin/tar",{"-xzf",package,"-C",stage->path()});
+#endif
+    }
+};
+}
+int main(int argc,char**argv) {
+    QApplication app(argc,argv);
+    app.setApplicationName("Egregore");
+    const auto data=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if(!QDir().mkpath(data))return 1;
+    QLockFile lock(data+"/launcher.lock");
+    if(!lock.tryLock())return 1;
+    QLockFile game(data+"/session.lock");
+    if(!game.tryLock())return 1;
+    game.unlock();
+    Launcher ui(data);
+    ui.show();
+    return app.exec();
+}

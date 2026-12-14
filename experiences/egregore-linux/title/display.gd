@@ -8,16 +8,21 @@ const OPTIONS:={
  "Display mode":["Fullscreen","Windowed"],
  "Render scale":[60,75,85,100,125],
  "Anti-aliasing":["Off","2× MSAA","4× MSAA","8× MSAA"],
- "Vertical sync":[false,true]}
-const DEFAULTS:={"Display mode":"Fullscreen","Render scale":100,"Anti-aliasing":"4× MSAA","Vertical sync":true}
+ "Vertical sync":[false,true],
+ "Shadows":["Off","Cabin","Full"],
+ "Lighting":["Basic","Standard","Full"],
+ "Scenery distance":["Near","Normal","Far"]}
+const DEFAULTS:={"Display mode":"Fullscreen","Render scale":100,"Anti-aliasing":"4× MSAA","Vertical sync":true,"Shadows":"Cabin","Lighting":"Full","Scenery distance":"Far"}
+var bindings:=preload("bindings.gd").new()
 var values:=DEFAULTS.duplicate()
 
 func _ready() -> void:
  process_mode=Node.PROCESS_MODE_ALWAYS
+ get_tree().node_added.connect(_track)
  var config:=ConfigFile.new()
  if config.load(FILE)==OK:
   for key in OPTIONS:
-   var value=config.get_value("video",key)
+   var value=config.get_value("video",key,DEFAULTS[key])
    if value in OPTIONS[key]:values[key]=value
  apply()
 
@@ -34,6 +39,9 @@ func apply() -> void:
   DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if values["Vertical sync"] else DisplayServer.VSYNC_DISABLED)
  window.msaa_3d=OPTIONS["Anti-aliasing"].find(values["Anti-aliasing"]) as Viewport.MSAA
  window.scaling_3d_scale=values["Render scale"]*.01
+ window.mesh_lod_threshold={"Near":3.0,"Normal":1.5,"Far":1.0}[values["Scenery distance"]]
+ window.positional_shadow_atlas_size=0 if values.Shadows=="Off" else (4096 if values.Shadows=="Full" else 2048)
+ for node in get_tree().get_nodes_in_group(DETAILS):_detail(node)
  changed.emit()
 
 func save(next:Dictionary) -> bool:
@@ -54,3 +62,51 @@ func _input(event:InputEvent) -> void:
   next["Display mode"]="Windowed" if values["Display mode"]=="Fullscreen" else "Fullscreen"
   save(next)
   get_viewport().set_input_as_handled()
+
+const PROFILES:={
+ "Low":[75,"Off","Off","Basic","Near"],
+ "Medium":[85,"2× MSAA","Cabin","Standard","Normal"],
+ "High":[100,"4× MSAA","Cabin","Full","Far"],
+ "Ultra":[125,"8× MSAA","Full","Full","Far"]}
+const QUALITY:=["Render scale","Anti-aliasing","Shadows","Lighting","Scenery distance"]
+const DETAILS:="egregore_detail"
+
+func preset() -> String:
+ for name in PROFILES:
+  var match_all:=true
+  for i in QUALITY.size():
+   if values[QUALITY[i]]!=PROFILES[name][i]:match_all=false
+  if match_all:return name
+ return "Custom"
+
+func choose(name:String) -> void:
+ var next:=values.duplicate()
+ for i in QUALITY.size():next[QUALITY[i]]=PROFILES[name][i]
+ save(next)
+
+func _track(node:Node) -> void:
+ # Authors set light and culling properties just after add_child().
+ if node is Light3D or node is MultiMeshInstance3D or (node is MeshInstance3D and node.visibility_range_end>=60):
+  _remember.call_deferred(weakref(node))
+
+func _remember(ref:WeakRef) -> void:
+ var node=ref.get_ref()
+ if not is_instance_valid(node) or not node.is_inside_tree() or node.has_meta(DETAILS):return
+ if node is Light3D:
+  node.set_meta(DETAILS,[node.shadow_enabled,node.light_specular])
+ elif node.visibility_range_end>=60:
+  node.set_meta(DETAILS,[node.visibility_range_end,node.visibility_range_end_margin])
+ else:return
+ node.add_to_group(DETAILS)
+ _detail(node)
+
+func _detail(node:Node) -> void:
+ var original:Array=node.get_meta(DETAILS)
+ if node is Light3D:
+  node.shadow_enabled=values.Shadows!="Off" and (original[0] or (values.Shadows=="Full" and node is DirectionalLight3D))
+  node.light_specular=original[1]*{"Basic":0.0,"Standard":0.55,"Full":1.0}[values.Lighting]
+  if node is OmniLight3D:node.omni_shadow_mode=OmniLight3D.SHADOW_DUAL_PARABOLOID if values.Lighting=="Basic" else OmniLight3D.SHADOW_CUBE
+ else:
+  var factor:float={"Near":.5,"Normal":.75,"Far":1.0}[values["Scenery distance"]]
+  node.visibility_range_end=original[0]*factor
+  node.visibility_range_end_margin=original[1]*factor

@@ -47,6 +47,36 @@ func run() -> void:
  s._step(0,1)
  for i in 8:s._step(3,-1)
  check(s.sticks.left==60 and s.sticks.right==100,"Independent travel")
+ s._step(5,1)
+ check(s.editing and s.section==0,"Open bindings")
+ s._step(0,1)
+ var up:=InputEventKey.new()
+ up.physical_keycode=KEY_U;up.keycode=KEY_U;up.pressed=true
+ root.push_input(up,true)
+ up.pressed=false;root.push_input(up,true)
+ var mapping=s.mapping
+ check(mapping.caption(0,0)=="U" and mapping.caption(1,0)=="W","Independent physical flight keys")
+ s._turn(1);s._step(0,1)
+ var mouse:=InputEventMouseButton.new()
+ mouse.button_index=MOUSE_BUTTON_MIDDLE;mouse.pressed=true;root.push_input(mouse,true)
+ mouse.pressed=false;root.push_input(mouse,true)
+ check(mapping.caption(0,6)=="Middle","Mouse capture")
+ s._section(2);s._step(0,1);tap(JOY_BUTTON_X)
+ check(mapping.logical(2,JOY_BUTTON_X)==JOY_BUTTON_A and mapping.physical(2,JOY_BUTTON_X)==JOY_BUTTON_A,"Pad conflict swap")
+ var stored=load("res://title/bindings.gd").new()
+ check(stored.slots==mapping.slots and not mapping.bind(0,0,KEY_ESCAPE),"Reload keys and keep escape")
+ s._close();s._page(4)
+ var light:=DirectionalLight3D.new();root.add_child(light)
+ var tree:=MultiMeshInstance3D.new();root.add_child(tree);tree.visibility_range_end=200
+ await process_frame
+ s._step(0,1)
+ check(s.display.preset()=="Ultra" and light.shadow_enabled,"Directional shadows")
+ s.display.choose("Low")
+ check(not light.shadow_enabled and light.light_specular==0 and tree.visibility_range_end==100,"Lower scene cost")
+ s._reset_page()
+ check(s.display.preset()=="High" and tree.visibility_range_end==200,"Restore original scene distance")
+ light.queue_free();tree.queue_free()
+ s._page(2)
  var id:="options-test"
  s.bind_profile(id.sha256_text())
  tap(JOY_BUTTON_RIGHT_SHOULDER);tap(JOY_BUTTON_DPAD_RIGHT)
@@ -66,6 +96,20 @@ func run() -> void:
  await process_frame
  check(not ship.flight.guidance.simple and ship.walker.sticks.left==60 and ship.walker.look_sensitivity==1.35,"Imported on ship")
  check(ship.preferences.values.Music==60 and Engine.max_fps==90,"Ship audio and frame cap")
+ check(mouse.is_action("interact") and mouse.is_action("field_interact"),"Interaction on mouse")
+ check(up.is_action("walk_key_forward") and up.is_action("walk_forward"),"Movement aliases")
+ var pad:=InputEventJoypadButton.new();pad.button_index=JOY_BUTTON_X
+ check(pad.is_action("field_jump") and pad.is_action("suit_jump") and not pad.is_action("field_interact"),"Pad bound to jump")
+ up.pressed=true;Input.parse_input_event(up.duplicate());Input.flush_buffered_events()
+ var yaw:float=ship.walker.yaw
+ ship.walker.mouse_look(Vector2(12,8))
+ check(ship.walker.yaw!=yaw and ship.walker.sticks.move_stick().y<-.9,"Mouse look preserves movement")
+ up.pressed=false;Input.parse_input_event(up.duplicate());Input.flush_buffered_events()
+ check(ship.walker.sticks.move_stick().is_zero_approx(),"Keyboard release")
+ var screen:=InputEventKey.new();screen.keycode=KEY_F11;screen.pressed=true
+ check(not mapping.helm(ship,screen),"Fullscreen shortcut passes through helm")
+ mapping.mouse_delta=Vector2(20,10)
+ check(mapping.steer(.016,ship.walker).x>0 and mapping.steer(.016,ship.walker)==Vector2.ZERO,"Flight mouse movement consumed once")
  tap(JOY_BUTTON_START);tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B)
  await process_frame
  var panel=ship.menu.desktop_settings
@@ -84,5 +128,5 @@ func run() -> void:
  check(saved.values["Look sensitivity"]==1.0,"Save onboard for next launch")
  ship.queue_free()
  await process_frame
- if failures.is_empty():print("PASS: desktop video, mixer, controller, first login, in-flight settings and persistence")
+ if failures.is_empty():print("PASS: presets, key, mouse and pad rebinds, held movement, desktop video, mixer, controller, first login, in-flight settings and persistence")
  quit(0 if failures.is_empty() else 1)

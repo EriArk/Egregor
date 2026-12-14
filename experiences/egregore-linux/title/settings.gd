@@ -5,16 +5,22 @@ const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Preferences=preload("res://scripts/ship_preferences.gd")
 const Sound=preload("res://scripts/ship_sound.gd")
 const Sticks=preload("res://scripts/stick_travel.gd")
-const TABS:=["Graphics","Audio","Controls","Flight"]
-const SYMBOLS:=["terminal","radio","controller","ship"]
+const TABS:=["Graphics","Audio","Controls","Flight","Detail"]
+const SYMBOLS:=["terminal","radio","controller","ship","tune"]
 const FIELDS:=[
  ["Display mode","Render scale","Anti-aliasing","Vertical sync","Frame limit","Effect intensity"],
  ["Game volume","Music","Ambience","Effects"],
- ["Look sensitivity","Invert look Y","Camera distance","Left stick","Right stick"],
- ["Flight mode","Landing assist","Full flight hints","Field brightness","Nearby field fibres","World"]]
+ ["Look sensitivity","Invert look Y","Camera distance","Left stick","Right stick","Bindings"],
+ ["Flight mode","Landing assist","Full flight hints","Field brightness","Nearby field fibres","World"],
+ ["Graphics preset","Shadows","Lighting","Scenery distance"]]
 const STICKS:=["Left stick","Right stick"]
 const SAMPLES:={"Music":"music/sector","Ambience":"ambience/hull","Effects":"effects/ping","Game volume":"effects/toggle"}
 const HELP:={
+ "Bindings":"Change keys, mouse buttons and controller buttons for walking and flight.",
+ "Graphics preset":"Sets render scale, anti-aliasing, shadows, lighting and scenery distance together.",
+ "Lighting":"Adjusts reflections on metal and glass. Basic keeps the lights diffuse.",
+ "Shadows":"Cabin keeps local shadows. Full also casts directional shadows outside.",
+ "Scenery distance":"Controls distant vegetation, mesh detail and field particles. Navigation stays visible.",
  "Display mode":"F11 switches fullscreen at any time.",
  "Render scale":"Higher values sharpen the 3D scene. Text stays at native size.",
  "Anti-aliasing":"Smooths edges on hulls and scenery. Lower it for a faster frame rate.",
@@ -52,10 +58,18 @@ var sample:Button
 var gauge:=Label.new()
 var selection:=0
 var problem:=""
+var editing:=false
+var listening:=-1
+var section:=0
+var page:=0
+var flip:Array[Button]=[]
+var arrows:Array[Button]=[]
+var mapping
 
 func _ready() -> void:
  size=Vector2(1280,720)
  display=get_node("/root/GameDisplay")
+ mapping=display.bindings
  display.changed.connect(_apply)
  display.save_failed.connect(_failed)
  add_child(speaker)
@@ -70,16 +84,20 @@ func _ready() -> void:
  device.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  device.add_theme_color_override("font_color",Deck.MUTED);add_child(device)
  for i in TABS.size():
-  var b:=_button(TABS[i],SYMBOLS[i],Vector2(77+i*147,122),Vector2(140,43),_page.bind(i))
+  var b:=_button(TABS[i],SYMBOLS[i],Vector2(77+i*117,122),Vector2(113,43),_page.bind(i))
+  b.add_theme_font_size_override("font_size",16)
   tabs.append(b)
  for i in 6:_make_row(i)
  help.position=Vector2(82,515);help.size=Vector2(574,61)
  help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  help.add_theme_color_override("font_color",Deck.MUTED);add_child(help)
- gauge.position=Vector2(83,470)
+ gauge.position=Vector2(83,537)
  gauge.add_theme_color_override("font_color",Deck.AQUA);add_child(gauge)
  sample=_button("Preview","play",Vector2(82,418),Vector2(185,44),_preview)
  back=_button("Back","back",Vector2(77,583),Vector2(135,46),_close)
+ for n in [-1,1]:
+  var b:=_button("","back" if n<0 else "next",Vector2(261 if n<0 else 377,583),Vector2(88,46),_turn.bind(n))
+  flip.append(b);b.hide()
  reset=_button("Reset tab","refresh",Vector2(499,583),Vector2(157,46),_reset_page)
  hint.position=Vector2(76,679);hint.add_theme_color_override("font_color",Deck.INK)
  hint.add_theme_font_size_override("font_size",15);add_child(hint)
@@ -109,6 +127,7 @@ func _make_row(i:int) -> void:
   Deck.button(arrow,"",Deck.AQUA,3)
   Deck.mark(arrow,"back" if step<0 else "next",Deck.AQUA,21,10)
   arrow.size=Vector2(41,41)
+  arrows.append(arrow)
   arrow.reparent(line,false);arrow.focus_mode=FOCUS_NONE
  var bar:=ProgressBar.new();bar.show_percentage=false;bar.size=Vector2(162,7);bar.position=Vector2(155,21)
  bar.mouse_filter=MOUSE_FILTER_IGNORE;Deck.meter(bar);line.add_child(bar);meters.append(bar)
@@ -163,27 +182,39 @@ func open() -> void:
  show();_page(tab)
 
 func _close() -> void:
+ if editing:
+  editing=false;listening=-1
+  for b in flip:b.hide()
+  for b in arrows:b.show()
+  for i in tabs.size():
+   tabs[i].show();tabs[i].text=TABS[i];tabs[i].position.x=77+i*117;tabs[i].size.x=113
+   Deck.button(tabs[i],SYMBOLS[i]);tabs[i].set_meta("deck_active",-1)
+  _page(2);lines[5].grab_focus();return
  speaker.stop();hide();closed.emit()
 
 func _page(index:int) -> void:
+ if editing:_section(index);return
  tab=posmod(index,TABS.size());speaker.stop()
  for i in tabs.size():Deck.selection(tabs[i],tab==i,Deck.AQUA)
  sample.visible=tab==1
- gauge.visible=tab==2
+ gauge.visible=false;help.position.y=515
  for i in lines.size():lines[i].visible=i<FIELDS[tab].size()
  hint.text="L1 / R1    Tabs        D-pad    Adjust        B    Back" if not Input.get_connected_joypads().is_empty() else "Q / E    Tabs        ← →    Adjust        Esc    Back"
  selection=0
  _refresh();lines[0].grab_focus()
 
 func _process(_dt:float) -> void:
- if not is_visible_in_tree() or tab!=2:return
+ if not is_visible_in_tree() or tab!=2 or editing:return
  var pads:=Input.get_connected_joypads()
  if pads.is_empty():
-  gauge.text="Connect a controller to see stick travel."
+  gauge.hide();help.position.y=515;gauge.text=""
   return
  var raw:=Vector2.ZERO
  for pad in pads:
   raw=raw.max(Vector2(Sticks.physical(pad,false),Sticks.physical(pad,true)))
+ gauge.visible=selection in [3,4] and not editing
+ gauge.position.y=515
+ help.position.y=541 if gauge.visible else 515
  gauge.text="Physical travel     L  %d%%       R  %d%%"%[roundi(raw.x*100),roundi(raw.y*100)]
 
 func _focus(index:int) -> void:
@@ -192,6 +223,10 @@ func _focus(index:int) -> void:
  _explain()
 
 func _explain() -> void:
+ if editing:
+  help.text="Press a button now. Esc cancels." if listening>=0 else ("Choose a face button or stick click. Assignments swap automatically." if section>=2 else "Select an action, then press a key or mouse button. Conflicts swap. Esc, P and F11 stay fixed.")
+  if problem!="":help.text=problem
+  return
  var key:String=FIELDS[tab][selection]
  if problem!="":help.text=problem
  elif key in STICKS:help.text="Stick travel for full input. At 60%, moving the stick 60% gives full speed."
@@ -201,16 +236,19 @@ func _explain() -> void:
  else:help.text=HELP.get(key,"")
 
 func _value(key:String):
+ if key=="Bindings":return "Edit"
+ if key=="Graphics preset":return display.preset()
  if key in STICKS:return sticks.left if key==STICKS[0] else sticks.right
  if key in display.OPTIONS:return display.values[key]
  return prefs.values[key]
 
 func _refresh() -> void:
+ if editing:_rows();return
  for i in FIELDS[tab].size():
   var key:String=FIELDS[tab][i]
   var v=_value(key)
   lines[i].text=key
-  if key in ["Display mode","Anti-aliasing"]:captions[i].text=v
+  if v is String:captions[i].text=v
   elif key=="Vertical sync":captions[i].text="On" if v else "Off"
   else:captions[i].text=Preferences.describe(key,v)
   meters[i].visible=key in SAMPLES or key in STICKS
@@ -218,9 +256,24 @@ func _refresh() -> void:
  _focus(selection)
 
 func _step(i:int,delta:int) -> void:
+ if editing:
+  listening=page*6+i;problem="";_rows();lines[i].grab_focus();return
  var key:String=FIELDS[tab][i]
  lines[i].grab_focus()
  problem=""
+ if key=="Bindings":
+  editing=true
+  for b in arrows:b.hide()
+  for j in tabs.size():
+   tabs[j].visible=j<mapping.PAGES.size()
+   if tabs[j].visible:
+    tabs[j].text=mapping.PAGES[j];tabs[j].position.x=77+j*146;tabs[j].size.x=140
+    Deck.button(tabs[j],["next","ship","controller","controller"][j]);tabs[j].set_meta("deck_active",-1)
+  _section(0);return
+ if key=="Graphics preset":
+  var presets:Array=display.PROFILES.keys()
+  var old:=presets.find(display.preset())
+  display.choose(presets[posmod((old if old>=0 else 2)+delta,presets.size())]);return
  if key in STICKS:
   if sticks.set_travel(key==STICKS[1],_value(key)+delta*5)!=OK:_failed()
  else:
@@ -246,6 +299,9 @@ func _preview() -> void:
  limit.start(3.5)
 
 func _reset_page() -> void:
+ if editing:
+  if not mapping.save(section,mapping.defaults(section)):_failed()
+  _rows();return
  problem=""
  var next:=prefs.values.duplicate()
  for key in FIELDS[tab]:
@@ -254,7 +310,12 @@ func _reset_page() -> void:
   elif key in Preferences.OPTIONS:
    next[key]=Preferences.DEFAULTS[Preferences.OPTIONS.keys().find(key)]
    if profile=="":pending[key]=next[key]
- if tab==0:display.save(display.DEFAULTS.duplicate())
+ if tab==4:display.choose("High")
+ if tab==0:
+  var graphics=display.values.duplicate()
+  for key in FIELDS[0]:
+   if key in display.DEFAULTS:graphics[key]=display.DEFAULTS[key]
+  display.save(graphics)
  if prefs.save(next)!=OK:_failed()
  speaker.stop();_apply()
 
@@ -264,12 +325,50 @@ func _failed() -> void:
 
 func _input(event:InputEvent) -> void:
  if not is_visible_in_tree() or (is_instance_valid(ship) and ship.suspended_for_focus):return
+ if editing and listening>=0:
+  if event is InputEventMouseMotion or event is InputEventJoypadMotion:return
+  get_viewport().set_input_as_handled()
+  if not event.is_pressed() or event.is_echo():return
+  if event is InputEventKey and event.keycode==KEY_ESCAPE:
+   listening=-1;_rows();return
+  var code:=-1
+  if section>=2 and event is InputEventJoypadButton:code=event.button_index
+  elif section<2 and event is InputEventKey:code=event.physical_keycode if event.physical_keycode else event.keycode
+  elif section<2 and event is InputEventMouseButton:code=mapping.MOUSE-event.button_index
+  if not mapping.allowed(section,code):
+   problem="Use a face button or stick click." if section>=2 else "Reserved input. Try another key or mouse button."
+   _explain();return
+  problem=""
+  if not mapping.bind(section,listening,code):_failed()
+  listening=-1;_rows();return
  var key:int=event.keycode if event is InputEventKey and event.pressed and not event.echo else 0
  var pad:int=event.button_index if event is InputEventJoypadButton and event.pressed else -1
  if event.is_action_pressed("ui_cancel") or (is_instance_valid(ship) and event.is_action_pressed("cancel_ship")):_close()
- elif key==KEY_Q or pad==JOY_BUTTON_LEFT_SHOULDER:_page(tab-1)
- elif key==KEY_E or pad==JOY_BUTTON_RIGHT_SHOULDER:_page(tab+1)
+ elif key==KEY_Q or pad==JOY_BUTTON_LEFT_SHOULDER:_page((section if editing else tab)-1)
+ elif key==KEY_E or pad==JOY_BUTTON_RIGHT_SHOULDER:_page((section if editing else tab)+1)
+ elif editing and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):_turn(-1 if event.is_action_pressed("ui_left") else 1)
  elif lines.has(get_viewport().gui_get_focus_owner()) and (event.is_action_pressed("ui_left",true) or event.is_action_pressed("ui_right",true)):
   _step(selection,-1 if event.is_action_pressed("ui_left",true) else 1)
  else:return
  get_viewport().set_input_as_handled()
+
+func _section(index:int) -> void:
+ section=posmod(index,mapping.PAGES.size())
+ for i in tabs.size():Deck.selection(tabs[i],section==i,Deck.AQUA)
+ page=0;gauge.hide();help.position.y=515
+ _turn(0)
+
+func _turn(step:int) -> void:
+ var count:int=mapping.MAP[section].size()/6
+ page=posmod(page+step,count);selection=0;listening=-1;problem=""
+ for b in flip:b.visible=count>1
+ hint.text="L1 / R1   ·   Q / E      Tabs              ←  →      Page   %d / %d              Esc      Back"%[page+1,count]
+ _rows();lines[0].grab_focus()
+
+func _rows() -> void:
+ for i in 6:
+  var index:=page*6+i
+  lines[i].show();meters[i].hide()
+  lines[i].text=mapping.MAP[section][index][0]
+  captions[i].text="Press…" if listening==index else mapping.caption(section,index)
+ _focus(selection)

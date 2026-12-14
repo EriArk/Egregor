@@ -95,6 +95,7 @@ var stabilizing:=false
 const STAND_HOLD:=0.60
 var dot:=Label.new()
 var status:Label
+var desktop_input
 var prompts=preload("res://scripts/ship_prompts.gd").new()
 var instruments:=preload("res://scripts/helm_display.gd").new()
 var region_session=preload("res://scripts/region_session.gd").new()
@@ -133,6 +134,11 @@ func _ready() -> void:
  if staged_start:process_mode=Node.PROCESS_MODE_DISABLED
  Engine.max_fps=60
  _inputs()
+ var display=get_node_or_null("/root/GameDisplay")
+ if display:
+  desktop_input=display.bindings
+  desktop_input.apply()
+  prompts.bindings=desktop_input
  Input.joy_connection_changed.connect(func(_id:int, connected:bool):
   if not connected and is_instance_valid(walker):
    foot.reset()
@@ -804,6 +810,7 @@ func _pause(value:bool) -> void:
  if value:
   eva.ready_tool=false;eva.neutral=true
   foot.reset();kit.cancel_use()
+  if desktop_input:desktop_input.mouse_delta=Vector2.ZERO
   saved_mouse=Input.mouse_mode;saved_focus=get_viewport().gui_get_focus_owner()
   stand_timer=-1;modifier=false;instruments.y_down=false
   saved_3d_disabled=get_viewport().disable_3d;get_viewport().disable_3d=false
@@ -875,6 +882,7 @@ func _close_fabricator() -> void:
   if not paused:_show_dock()
 
 func _reset_helm_input() -> void:
+ if desktop_input:desktop_input.mouse_delta=Vector2.ZERO
  modifier=false;stand_timer=-1;trigger_thrust=false;stabilizing=false
  wait_neutral=not Input.get_vector("pilot_left","pilot_right","pilot_down","pilot_up",0.18).is_zero_approx() or not Input.get_vector("look_left","look_right","look_down","look_up",0.18).is_zero_approx() or Input.is_action_pressed("pilot_thrust") or Input.is_action_pressed("pilot_fire")
  if not flight.autopilot.active():flight.throttle=0
@@ -922,6 +930,8 @@ func _input(event:InputEvent) -> void:
   if not event.is_action("pause_ship"):
    fighter.input(event);get_viewport().set_input_as_handled()
   return
+ if desktop_input and walker.seated:
+  if desktop_input.helm(self,event):get_viewport().set_input_as_handled();return
  if (event is InputEventMouseMotion or event is InputEventMouseButton) and event.device!=InputEvent.DEVICE_ID_EMULATION and _free_look():
   if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and event is InputEventMouseMotion:
    walker.mouse_look(event.screen_relative);get_viewport().set_input_as_handled();return
@@ -974,6 +984,7 @@ func _input(event:InputEvent) -> void:
   return
  if not event is InputEventJoypadButton:return
  var key:int=event.button_index
+ if desktop_input and instruments.page=="":key=desktop_input.logical(3,key)
  if key==JOY_BUTTON_A:
   if event.pressed and instruments.page!="":
    stand_timer=-1;instruments.back()
@@ -1530,6 +1541,7 @@ func _fly_manual(delta:float) -> Vector2:
  var yaw:=rotate.x if steer else 0.0
  var roll:=0.0 if steer else rotate.x
  var axes:=Vector2(yaw+Input.get_axis("pilot_yaw_left","pilot_yaw_right"),rotate.y+Input.get_axis("pilot_pitch_down","pilot_pitch_up"))
+ if desktop_input:axes=(axes+desktop_input.steer(delta,walker)).clamp(Vector2(-1,-1),Vector2.ONE)
  roll+=Input.get_axis("roll_left","roll_right")
  translate+=Vector2(Input.get_axis("fly_left","fly_right"),Input.get_axis("fly_down","fly_up"))
  var trim:=Input.get_axis("throttle_down","throttle_up")
@@ -1542,7 +1554,7 @@ func _fly_manual(delta:float) -> Vector2:
  if not axes.is_zero_approx() or roll!=0 or not translate.is_zero_approx() or thrust>0 or trim!=0:stabilizing=false
  if flight.autopilot.active() and (thrust>0 or fire>0.35):flight.autopilot.manual(flight)
  if stabilizing:flight.level_ship(delta)
- var brake:=Input.is_action_pressed("pilot_brake") or Input.is_physical_key_pressed(KEY_TAB) or stabilizing
+ var brake:bool=Input.is_action_pressed("pilot_brake") or (not desktop_input and Input.is_physical_key_pressed(KEY_TAB)) or stabilizing
  flight.tick(delta,axes,roll,trim,translate.limit_length(),brake)
  return Vector2(rotate.x+Input.get_axis("roll_left","roll_right")+Input.get_axis("pilot_yaw_left","pilot_yaw_right"),axes.y).limit_length()
 

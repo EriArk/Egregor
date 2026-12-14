@@ -190,7 +190,12 @@ int main(int argc,char** argv) {
     for(const auto& name:{"LD_LIBRARY_PATH","QT_PLUGIN_PATH","QT_QPA_PLATFORM_PLUGIN_PATH","TRAINEROS_AVATAR_PACK"})env.remove(name);
     game.setProcessEnvironment(env);
     game.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-    game.start(root+"/godot",{"--path",root+"/game","--fullscreen"});
+#ifdef Q_OS_WIN
+    const auto engine=root+"/godot.exe";
+#else
+    const auto engine=root+"/godot";
+#endif
+    game.start(engine,{"--path",root+"/game","--fullscreen"});
     if(!game.waitForStarted()){qCritical("Cannot start the game runtime.");return 1;}
     return app.exec();
 }

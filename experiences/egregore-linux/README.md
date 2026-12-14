@@ -1,14 +1,26 @@
-# Egregore for Linux
+# Egregore for Windows and Linux
 
 This development build runs the game independently of the OctoFox OS desktop.
-Extract the whole directory to a permanent location, then run `./Egregore`.
+
+**Windows x64** — Run `Egregore-Setup-x64.exe` and open **Egregore** from
+Start or the desktop. This private test installer runs under your own account.
+Setup is not Authenticode signed. Windows may show an unknown publisher.
+Uninstall through Installed apps. Local settings and saves remain in
+`%APPDATA%\egregore-game` and `%LOCALAPPDATA%\Egregore`. Sign out first
+if you also want to disconnect the account.
+
+**Linux x86-64** — Extract the whole directory to a permanent location, then run `./Egregore`.
 Run `./install.py` there to add **Egregore** to your account's Games menu.
 The latter requires Python 3 and does not copy the game or change your session.
 
 The local x86-64 build targets PikaOS with compatible Qt 6 Core, Gui,
-Network, QML, OpenSSL (libcrypto.so.4), a graphics driver, a browser and
+Widgets, Network, QML, OpenSSL (libcrypto.so.4), a graphics driver, a browser and
 a working desktop keyring. The launcher starts the included Godot runtime
 in fullscreen by default. F11 switches display modes, including in flight.
+
+Both launchers check the separate Egregore test channel at startup. **Play now**
+or **Skip update** launches your installed game. A missing network connection
+does not block startup. The account services still need a connection.
 
 1. Select **Sign in with Fluxer** and authorize in your browser. Return to
    Egregore. Signing into the OS shell is not required.
@@ -39,10 +51,32 @@ the back button to return. **Reset tab** only changes the active category.
   plays a short sample through the selected channel.
 - **Controls** changes camera distance, sensitivity, vertical inversion and
   both stick ranges. A 60% range maps 60% physical travel to full input.
+  Open **Bindings** for separate walking and flight controls. Select a row,
+  then press a physical key, mouse button (including side buttons), face
+  button or stick click. A conflict swaps the assignments. The pad pages
+  use Xbox / PlayStation labels by position. Left and right switch pages.
+  The D-pad, triggers, shoulder modifiers and menu buttons stay fixed.
 - **Flight** selects assisted or simulation handling, approach assistance,
   hints, sky brightness, field fibres and region visibility.
+- **Detail** has four graphics presets, shadows, lighting and scenery range.
+  Custom settings survive restarting. Resetting this tab restores High,
+  including 100% resolution and 4× MSAA.
 
-Display settings and stick calibration stay on the machine. The other settings
+### Mouse and keyboard defaults
+
+Walk with WASD, turn with the mouse, interact with F and use tools with the
+left and right mouse buttons. Shift sprints, Space jumps, Ctrl slides and J
+activates the jetpack. Q/E cycle equipment. Use P to pause and F11 for window
+mode. Esc backs out of menus or lets you stand up at the helm.
+
+At the helm, move the mouse to steer or hold the right button to look around.
+Space applies thrust, Tab brakes, Shift boosts, A/D yaw, W/S pitch, Q/E roll,
+Z/X strafe and R/C move vertically. Enter handles takeoff, permission and
+landing. M opens services when docked or activates cruise. J jumps regions.
+1–4 open Contacts, Systems, Atlas and Power. V opens the scope. Y selects,
+L locks, T deploys or stows, G changes group and the left mouse button fires.
+
+Display settings, bindings and stick calibration stay on the machine. The other settings
 use the pilot's local preference file, shared with the pause menu. Changes
 before sign-in set first-use defaults. Normal quitting preserves the game
 session in secure storage. Use **Sign out** and confirm to end it.
@@ -50,7 +84,7 @@ session in secure storage. Use **Sign out** and confirm to end it.
 ## Build from the OctoFox-OS source tree
 
 Use CMake 3.24+, a C++20 compiler, Qt 6 development libraries including
-Concurrent and QML, Qt6Keychain, OpenSSL, Python 3 and Godot 4.7.2.
+Concurrent, Widgets and QML, Qt6Keychain, OpenSSL, Python 3 and Godot 4.7.2.
 
 ```sh
 cd experiences/egregore-linux
@@ -64,6 +98,8 @@ Use a fresh destination. If bundling QtKeychain, supply both
 Packaging syncs the avatar SDK, builds protected avatar resources and imports
 the game without copying an account or save. Keep this local build private.
 See LICENSING.md and the separate avatar terms before any redistribution.
+
+See [Windows packaging and signed updates](windows/README.md) for cross-building and publishing.
 
 ## Title test
 

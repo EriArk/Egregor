@@ -119,29 +119,40 @@ func bind(flight,walker) -> void:
  add_child(chart);chart.setup(self)
  hide()
 
+func _pilot_button(index:int) -> String:
+ return prompts.button_name(prompts.bindings.physical(3,index) if prompts.bindings else index)
+
 func update_legend(modifier:bool) -> void:
  legend.visible=page=="" and (full_guide or (modifier if prompts.gamepad else y_down))
  if not legend.visible:return
  var dock:String=f.guidance.action(f)
- var state:=[prompts.gamepad,prompts.family,modifier,y_down,dock,f.guidance.simple,a.deployed,roundi(size.x)]
+ var keys=prompts.bindings
+ var state:=[keys.revision if keys else 0,prompts.gamepad,prompts.family,modifier,y_down,dock,f.guidance.simple,a.deployed,roundi(size.x)]
  if state==legend_state:return
  legend_state=state
  var lines:=PackedStringArray()
- var dock_key:String=prompts.button_name(JOY_BUTTON_B) if prompts.gamepad else "Enter"
+ var dock_key:String=_pilot_button(JOY_BUTTON_B) if prompts.gamepad else (keys.caption(1,15) if keys else "Enter")
  var approach:String=dock_key+" "+dock+"    " if dock!="" else ""
  if prompts.gamepad:
-  var layer:String=prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)
-  var back_key:String=prompts.button_name(JOY_BUTTON_A)
-  var weapon:String=prompts.button_name(JOY_BUTTON_Y)
-  var target_key:String=prompts.button_name(JOY_BUTTON_X)
-  var select:String=prompts.button_name(JOY_BUTTON_BACK)
+  var layer:String=_pilot_button(JOY_BUTTON_LEFT_SHOULDER)
+  var back_key:String=_pilot_button(JOY_BUTTON_A)
+  var weapon:String=_pilot_button(JOY_BUTTON_Y)
+  var target_key:String=_pilot_button(JOY_BUTTON_X)
+  var select:String=_pilot_button(JOY_BUTTON_BACK)
   var thrust:String=prompts.glyph("field_aim")
   var basic:bool=f.guidance.simple
   if modifier:
    lines.append(layer+" held     RS ↔ "+("Roll" if basic else "Yaw")+"    "+thrust+" Reverse    "+weapon+" Cycle weapon    "+target_key+" Lock / unlock    "+select+" Jump")
   else:
-   lines.append("LS Strafe / lift    RS "+("Yaw" if basic else "Roll")+" / pitch    "+thrust+" Thrust    "+prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)+" Brake    L3 Boost    "+prompts.glyph("field_use")+" Fire    R3 Scope")
+   lines.append("LS Strafe / lift    RS "+("Yaw" if basic else "Roll")+" / pitch    "+thrust+" Thrust    "+_pilot_button(JOY_BUTTON_RIGHT_SHOULDER)+" Brake    L3 Boost    "+prompts.glyph("field_use")+" Fire    R3 Scope")
    lines.append(approach+back_key+" Steady / hold to stand    "+weapon+(" Stow" if a.deployed else " Deploy")+"    "+target_key+" Target    "+select+" Cruise    D-pad Panels    Hold "+layer+" for combos")
+ elif keys:
+  var k:=PackedStringArray()
+  for index in keys.MAP[1].size():k.append(keys.caption(1,index))
+  if y_down:lines.append(k[20]+" held    ← Contacts    → Systems    ↑ Atlas    ↓ Power    "+k[22]+" Mount    "+k[29]+" Intercept")
+  else:
+   lines.append("Mouse Steer    %s Look    %s Thrust    %s Brake    %s Boost    %s/%s Roll    %s/%s Lift    %s/%s Strafe"%[k[19],k[12],k[13],k[14],k[4],k[5],k[8],k[9],k[6],k[7]])
+   lines.append(approach+"Esc Stand    %s Target / panels    %s Atlas    %s Cruise    %s Jump    %s Deploy    %s Fire"%[k[20],k[26],k[16],k[17],k[23],k[18]])
  elif y_down:
   lines.append("Y held     ← Contacts    → Systems    ↑ Atlas    ↓ Power    G Mount    F Intercept")
  else:
@@ -149,8 +160,8 @@ func update_legend(modifier:bool) -> void:
   lines.append(approach+"Esc Stand    Y Target / hold for panels    V Scope    M Cruise    Shift+M Jump"+("    F Fire" if a.deployed else ""))
  if f.mode==f.Mode.BERTH and f.Regions.BERTH_CONTACT[f.berth] in f.Regions.PORT_CONTACT and not modifier and not y_down:
   lines.clear()
-  var services:String=prompts.button_name(JOY_BUTTON_BACK) if prompts.gamepad else "M"
-  var stand:String="Hold "+prompts.button_name(JOY_BUTTON_A) if prompts.gamepad else "Esc"
+  var services:String=_pilot_button(JOY_BUTTON_BACK) if prompts.gamepad else (keys.caption(1,16) if keys else "M")
+  var stand:String="Hold "+_pilot_button(JOY_BUTTON_A) if prompts.gamepad else "Esc"
   lines.append(approach+services+" Local services    "+stand+" Stand")
  legend.text="\n".join(lines)
  var font:=legend.get_theme_font("font")

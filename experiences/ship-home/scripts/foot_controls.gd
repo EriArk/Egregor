@@ -79,7 +79,16 @@ func finish_gear() -> void:
 
 func route(e:InputEvent) -> bool:
  if not available():return false
- if e is InputEventKey and e.pressed and not e.echo and not wheel and not ability_held:
+ if ship.desktop_input and not wheel and not ability_held:
+  if e.is_action_pressed("foot_strike") or e.is_action_pressed("foot_heavy"):
+   strike(e.is_action_pressed("foot_heavy"));return true
+  if ship.kit.available():
+   if e.is_action_pressed("foot_three") or e.is_action_pressed("foot_four"):
+    power(2 if e.is_action_pressed("foot_three") else 3);return true
+   if e.is_action_pressed("foot_reload"):
+    if ship.kit.slot==ship.kit.WAND:ship.kit.tune(1);return true
+    if ship.kit.slot==3:ship.kit.reload_pulse();return true
+ elif e is InputEventKey and e.pressed and not e.echo and not wheel and not ability_held:
   var code:int=e.physical_keycode if e.physical_keycode else e.keycode
   if code in [KEY_B,KEY_H]:strike(code==KEY_H);return true
   if ship.kit.available():
@@ -87,7 +96,7 @@ func route(e:InputEvent) -> bool:
    if code==KEY_R and ship.kit.slot==ship.kit.WAND:ship.kit.tune(1);return true
    if code==KEY_R and ship.kit.slot==3:ship.kit.reload_pulse();return true
  if not e is InputEventJoypadButton:return false
- var key:int=e.button_index
+ var key:int=ship.desktop_input.logical(2,e.button_index) if ship.desktop_input else e.button_index
  var w:ShipWalker=ship.walker
  if wheel:
   if key==JOY_BUTTON_DPAD_DOWN and not e.pressed:finish_gear()

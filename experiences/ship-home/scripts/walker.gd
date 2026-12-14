@@ -491,7 +491,7 @@ func _physics_process(delta:float) -> void:
  var glide:=active and field_controls and not diving and field_aiming and vitals.energy>=delta*6
  pad_roll=false
  if not active:field_sprinting=false
- var sprint:bool=(field_sprinting or Input.is_physical_key_pressed(KEY_SHIFT)) and not field_aiming
+ var sprint:bool=(field_sprinting or (Input.is_action_pressed("run_key") if InputMap.has_action("run_key") else Input.is_physical_key_pressed(KEY_SHIFT))) and not field_aiming
  if field_aiming:direction*=0.65
  # Fields never push a stationary pilot or change stick dead zones.
  var gravity:=motor.gravity

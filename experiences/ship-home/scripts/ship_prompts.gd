@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "res://addons/avatar/interaction_cue.gd"
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+var bindings
 var strip:=PanelContainer.new()
 var commands:=HBoxContainer.new()
 var last_actions:Array=[]
@@ -14,7 +15,15 @@ func _ready() -> void:
  add_child(strip);strip.hide()
  commands.mouse_filter=MOUSE_FILTER_IGNORE;commands.add_theme_constant_override("separation",18);strip.add_child(commands)
 
+func action_symbol() -> String:
+ if not bindings:return super()
+ return button_name(bindings.physical(2,USE_BUTTON)) if gamepad else bindings.caption(0,6)
+
 func glyph(action:String) -> String:
+ if bindings and not gamepad:
+  if action=="field_aim":return bindings.caption(0,11)
+  if action=="field_use":return bindings.caption(0,15)+" / "+bindings.caption(0,10)
+  if action in ["interact","field_interact"]:return action_symbol()
  match action:
   "kite_power":return trigger(true) if gamepad else "[ ]"
   "kite_brake":return button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "Tab"

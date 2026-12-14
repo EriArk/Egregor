@@ -18,9 +18,11 @@ from sync_sdk import sync_sdk
 def package(args):
     out = args.dest.resolve()
     out.mkdir(parents=True, exist_ok=False)
+    shutil.copy2(here/'updates/build.txt',out/'.egregore-bundle')
     game = out / 'game'
     game.mkdir()
     shutil.copy2(args.build / 'egregore', out)
+    shutil.copy2(args.build / 'egregore-launcher', out)
     shutil.copy2(args.engine, out / 'godot')
     for name in ('assets','data','scripts','shaders','licenses'):
         shutil.copytree(base / name, game / name, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
@@ -58,7 +60,7 @@ def package(args):
     shutil.copy2(here/'Egregore',out)
     shutil.copy2(here/'install.py',out)
     shutil.copy2(here/'README.md',out)
-    for program in ('egregore','godot'):
+    for program in ('egregore','egregore-launcher','godot'):
         env = dict(os.environ)
         if program == 'egregore':
             env['LD_LIBRARY_PATH'] = str(out/'lib')
