@@ -56,6 +56,17 @@ clamps as the sound of the port or island replaces the cabin hum. These changes
 use the existing Ambience and Effects controls.
 [Listen to the trip to the pier](../../docs/evidence/2026-12-14-ship-acoustics/README.md).
 
+Listen near the overhead supply or below deck at the return duct. Cooling
+follows electrical load, drive RPM and workshop jobs. The switchboard clicks
+on a change of power, and each cockpit display has its own short servo sound.
+Sustained turns load the hull once. Braking can load it again. A shield
+collapse crackles. A loose fitting on the side of a hull hit rattles less
+often at higher integrity and stops after station service.
+
+Ventilation, idle relays, hull strain and rattles follow **Ambience**.
+Commands, panel motors, impacts and shield loss follow **Effects**.
+[Listen to the onboard systems](../../docs/evidence/2026-12-14-ship-mechanics/README.md).
+
 [Track credits and sound sources](assets/audio/SOURCES.md) ·
 [Game recording and checks](../../docs/evidence/2026-12-14-ship-audio/README.md)
 

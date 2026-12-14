@@ -9,11 +9,12 @@ const FORMS:=["flow","link","seal"]
 const VOLUMES:={"Game volume":&"Master","Music":&"Music","Ambience":&"Ambience","Effects":&"Effects"}
 const AMBIENT_OUTSIDE:=["windscape","birds","marsh","tide","port"]
 const BEDS:=["hull","drive","port","birds","marsh","windscape","tide"]
-const CUES:=["warn","hit","clear","mark","ping","toggle","latch","lift","pressure","boost","jump","rise",
+const CUES:=["warn","hit","clear","mark","ping","toggle","latch","lift","pressure","relay","rail","flex","loose","collapse","boost","jump","rise",
  "swish","splash","bite","reel","deck0","deck1","deck2","grass0","grass1","grass2","bloom","charge"]
 var home
 var score:=Score.new()
 var spatial:=preload("ship_spatial.gd").new()
+var mechanics:=preload("ship_mechanics_audio.gd").new()
 var samples:={}
 var voices:Array[AudioStreamPlayer]=[]
 var distant:Array[AudioStreamPlayer3D]=[]
@@ -48,6 +49,7 @@ func setup(scene) -> void:
   player.volume_linear=0.
   beds[key]=player
  for key in CUES+STEMS+FORMS:samples[key]=load(ROOT+"effects/"+key+".ogg")
+ mechanics.setup(self,home)
  for i in 10:voices.append(_voice(&"Effects"))
  for i in 4:
   var remote:=AudioStreamPlayer3D.new()
@@ -75,13 +77,15 @@ func suspend(value:bool) -> void:
  # The Start menu only ducks the score. Home, window focus loss and loading
  # must also silence one-shots, menu previews and any half-played crossfade.
  silent=value
+ if value:mechanics.resync()
  # Pausing voices alone leaves a short reverb tail under Home.
  AudioServer.set_bus_mute(AudioServer.get_bus_index(&"Engineering"),value)
  for node in get_children():
   if node is AudioStreamPlayer or node is AudioStreamPlayer3D:node.stream_paused=value
  for deck in score.decks:deck.stream_paused=value
 
-func _impact(_direction:Vector3,_hull:bool) -> void:
+func _impact(direction:Vector3,hull:bool) -> void:
+ mechanics.impact(direction,hull)
  danger=8.
  if time-last_play.get("hit",-1.)>.42:cue("hit",-4.)
 
@@ -248,5 +252,6 @@ func _process(dt:float) -> void:
   if home.echoes.started or home.echoes.hurt_flash>0.:danger=7.
   if danger>0.:place="rift"
  _beds(dt,wanted,opening)
+ mechanics.tick(dt)
  var quiet:bool=(home.paused and home.menu.page!="audio") or duck>0. or a.receiver.playing or home.fishing.phase in [home.fishing.Phase.BITE,home.fishing.Phase.FIGHT]
  score.tick(place,dt,quiet,values.Music==0 or values["Game volume"]==0)

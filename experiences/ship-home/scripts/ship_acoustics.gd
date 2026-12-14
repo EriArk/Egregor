@@ -2,7 +2,7 @@
 extends RefCounted
 ## Fixed sends keep filtering local to the source. Music, radio and UI stay dry.
 const Art=preload("interior.gd")
-const BUSES:=[&"Tank",&"Carriage",&"Drum",&"PortPump",&"StarboardPump",&"Hull"]
+const BUSES:=[&"Tank",&"Carriage",&"Drum",&"PortPump",&"StarboardPump",&"Supply",&"ReturnAir",&"Hull"]
 const CLEAR:=18000.
 const SHAFT:=.34
 const WALL:=.77
@@ -19,7 +19,8 @@ var delay:=0.
 
 func setup(studio,fixtures:Array[AudioStreamPlayer3D]) -> void:
  sources=fixtures
- owners=[studio.aquarium,studio.printer,studio.refinery,studio.machines.panels["port-drive"],studio.machines.panels["starboard-drive"]]
+ var plant=studio.machines
+ owners=[studio.aquarium,studio.printer,studio.refinery,plant.panels["port-drive"],plant.panels["starboard-drive"],plant.supply,plant.return_air]
  query.collision_mask=1|2 # Interior shell and solid furnishings, not the walker or exterior terrain.
  for name in BUSES:
   var id:=AudioServer.get_bus_index(name)

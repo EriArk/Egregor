@@ -26,6 +26,8 @@ var feeds:Array[MeshInstance3D]=[]
 var fields:Array[MeshInstance3D]=[]
 var meter:MeshInstance3D
 var rpm:=0.0
+var supply:Node3D
+var return_air:Node3D
 var drive_lamp:StandardMaterial3D
 var emitter_hubs:Array[Node3D]=[]
 var switches:Array[Node3D]=[]
@@ -72,6 +74,7 @@ func lower(studio,room:Node3D,targets:Dictionary) -> void:
    pipe(room,[Vector3(side*0.51,y,5.70),Vector3(side*0.88,y,5.70),Vector3(side*1.14,y,5.55),Vector3(side*1.29,y,5.68)],0.05,STEEL if j else Art.COPPER)
  board(wall(room,targets,"switchboard",0.0,6.09,0.51))
  fuel(wall(room,targets,"fuel-loop",50.0,6.03,0.55))
+ return_air=mount(room,Vector3(1.1,2.27,4.62))
  # Mount the service strip overhead rather than crossing either floor opening.
  for x in [-1,1]:
   art.box(room,Vector3(x*1.1,2.39,4.62),Vector3(1.66,0.15,0.27),BLACK)
@@ -151,6 +154,7 @@ func cabin(studio,terminal:Node3D,refinery:Node3D) -> void:
     var x:float=side*(1.13+0.126*j+0.22*sin(PI*i/19))
     var y:=2.85-0.68*Vector2(x/5.71,(z-0.6)/5.86).length_squared()
     run.append(Vector3(x,y,z))
+    if side==-1 and i==7 and j==0:supply=mount(studio,Vector3(x,y-.08,z))
     if j==0 and i%3==1:
      art.box(studio,Vector3(x+side*0.06,y+0.10,z),Vector3(0.31,0.29,0.07),Art.NIGHT)
      art.box(studio,Vector3(x+side*0.06,y-0.051,z),Vector3(0.20,0.014,0.04),Art.BRASS)

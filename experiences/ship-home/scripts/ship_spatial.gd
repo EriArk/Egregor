@@ -19,6 +19,8 @@ var sector:=-1
 var next_scan:=0.
 var home
 var last_x:=0.
+var fan_speed:=0.
+var full_draw:=0.
 
 func emitter(parent:Node,clip:AudioStream) -> AudioStreamPlayer3D:
  var voice:=AudioStreamPlayer3D.new()
@@ -38,6 +40,7 @@ func loop_clip(key:String) -> AudioStreamOggVorbis:
 
 func setup(parent:Node,scene) -> void:
  home=scene
+ for mw in scene.flight.avionics.MODULE_MW:full_draw+=mw
  parent.add_child(ears)
  filter=emitter(parent,loop_clip("filter"))
  carriage=emitter(parent,loop_clip("servo"))
@@ -47,7 +50,8 @@ func setup(parent:Node,scene) -> void:
  var propulsion:=loop_clip("pass")
  for i in SLOTS:flybys.append(emitter(parent,propulsion))
  for voice in flybys:voice.bus=&"Hull"
- room.setup(scene.studio,[filter,carriage,drum,motors[0],motors[1]])
+ var air:=loop_clip("vent")
+ room.setup(scene.studio,[filter,carriage,drum,motors[0],motors[1],emitter(parent,air),emitter(parent,air)])
  distances.resize(SLOTS)
  closing_speeds.resize(SLOTS)
  nearby.resize(SLOTS)
@@ -94,6 +98,16 @@ func _cabin(dt:float,level:float,paused:bool) -> void:
  for i in motors.size():
   var gain:=level*(.064+.085*demand) if plant.rpm>0. else 0.
   _fixture(3+i,dt,plant.rotors[i].global_position,gain,.88+.69*demand+i*.011)
+
+ # Cooling reacts slowly to reactor, drive and workshop load. Air circulation
+ # continues at low speed with the propulsion system switched off.
+ var a=home.flight.avionics
+ var draw:=float(a.reactor_draw())/full_draw
+ var load:=.32*draw+.48*demand+(.1 if plant.printing else 0.)+(.1 if plant.running_jobs[1]>0 else 0.)
+ if not paused:fan_speed=move_toward(fan_speed,load,dt*(.24 if load>fan_speed else .12))
+ var flow:=level*(.074+.29*fan_speed*fan_speed)
+ _fixture(5,dt,plant.supply.global_position,flow,.82+.36*fan_speed)
+ _fixture(6,dt,plant.return_air.global_position,flow*1.14,.94+.38*fan_speed)
 
 func _consider(body:Node3D,selected:Array[Node3D],cost:Array[float]) -> void:
  if not body.is_visible_in_tree():return

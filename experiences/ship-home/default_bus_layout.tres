@@ -1,4 +1,4 @@
-[gd_resource type="AudioBusLayout" load_steps=9 format=3]
+[gd_resource type="AudioBusLayout" load_steps=11 format=3]
 
 [sub_resource type="AudioEffectLimiter" id="Ceiling"]
 resource_name = "Output ceiling"
@@ -46,6 +46,16 @@ resource_name = "Hull insulation"
 cutoff_hz = 18000.0
 resonance = 0.25
 
+[sub_resource type="AudioEffectLowPassFilter" id="Supply"]
+resource_name = "Supply insulation"
+cutoff_hz = 18000.0
+resonance = 0.25
+
+[sub_resource type="AudioEffectLowPassFilter" id="ReturnAir"]
+resource_name = "ReturnAir insulation"
+cutoff_hz = 18000.0
+resonance = 0.25
+
 [resource]
 bus/0/effect/0/effect = SubResource("Ceiling")
 bus/0/effect/0/enabled = true
@@ -83,3 +93,11 @@ bus/10/name = &"Hull"
 bus/10/send = &"Ambience"
 bus/10/effect/0/effect = SubResource("Hull")
 bus/10/effect/0/enabled = false
+bus/11/name = &"Supply"
+bus/11/send = &"Ambience"
+bus/11/effect/0/effect = SubResource("Supply")
+bus/11/effect/0/enabled = false
+bus/12/name = &"ReturnAir"
+bus/12/send = &"Ambience"
+bus/12/effect/0/effect = SubResource("ReturnAir")
+bus/12/effect/0/enabled = false

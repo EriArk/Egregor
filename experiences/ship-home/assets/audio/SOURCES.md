@@ -95,3 +95,17 @@ separate, synthesized waveform from `machinery.gd`.
 | [Fabricator carriage](ambience/servo.ogg) | `port`, `reel`, motor harmonics and filtered noise |
 | [Refinery drum](ambience/drum.ogg) | `drive`, `windscape`, `deck1` and a pulsing motor |
 | [Passing ship](ambience/pass.ogg) | `drive`, `windscape`, `port` and layered engine harmonics |
+
+## Onboard systems
+
+These local mono Vorbis mixes use the credited materials listed above with
+original filtered noise, frequency sweeps and damped metal resonances.
+
+| Sound | Ingredients |
+| --- | --- |
+| [Ventilation](ambience/vent.ogg) | `windscape`, `port`, filtered air and fan blade harmonics |
+| [Contactor](effects/relay.ogg) | `reel` and three short mechanical clicks |
+| [Console motor](effects/rail.ogg) | `reel`, motor sweep and stops |
+| [Hull flex](effects/flex.ogg) | `hit`, bending tones and rivet transients |
+| [Shield loss](effects/collapse.ogg) | `arc`, descending tone and short bursts of noise |
+| [Loose fitting](effects/loose.ogg) | `latch`, `reel` and damped metal ticks |
