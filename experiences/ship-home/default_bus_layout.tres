@@ -1,9 +1,50 @@
-[gd_resource type="AudioBusLayout" load_steps=2 format=3]
+[gd_resource type="AudioBusLayout" load_steps=9 format=3]
 
 [sub_resource type="AudioEffectLimiter" id="Ceiling"]
 resource_name = "Output ceiling"
 ceiling_db = -1.5
 threshold_db = -1.5
+
+[sub_resource type="AudioEffectReverb" id="Steel"]
+resource_name = "Machinery room"
+predelay_msec = 24.0
+predelay_feedback = 0.1
+room_size = 0.32
+damping = 0.61
+spread = 0.8
+hipass = 0.17
+dry = 0.97
+wet = 0.25
+
+[sub_resource type="AudioEffectLowPassFilter" id="Tank"]
+resource_name = "Tank insulation"
+cutoff_hz = 18000.0
+resonance = 0.25
+
+[sub_resource type="AudioEffectLowPassFilter" id="Carriage"]
+resource_name = "Carriage insulation"
+cutoff_hz = 18000.0
+resonance = 0.25
+
+[sub_resource type="AudioEffectLowPassFilter" id="Drum"]
+resource_name = "Drum insulation"
+cutoff_hz = 18000.0
+resonance = 0.25
+
+[sub_resource type="AudioEffectLowPassFilter" id="PortPump"]
+resource_name = "PortPump insulation"
+cutoff_hz = 18000.0
+resonance = 0.25
+
+[sub_resource type="AudioEffectLowPassFilter" id="StarboardPump"]
+resource_name = "StarboardPump insulation"
+cutoff_hz = 18000.0
+resonance = 0.25
+
+[sub_resource type="AudioEffectLowPassFilter" id="Hull"]
+resource_name = "Hull insulation"
+cutoff_hz = 18000.0
+resonance = 0.25
 
 [resource]
 bus/0/effect/0/effect = SubResource("Ceiling")
@@ -14,3 +55,31 @@ bus/2/name = &"Ambience"
 bus/2/send = &"Master"
 bus/3/name = &"Effects"
 bus/3/send = &"Master"
+bus/4/name = &"Engineering"
+bus/4/send = &"Effects"
+bus/4/effect/0/effect = SubResource("Steel")
+bus/4/effect/0/enabled = true
+bus/5/name = &"Tank"
+bus/5/send = &"Ambience"
+bus/5/effect/0/effect = SubResource("Tank")
+bus/5/effect/0/enabled = false
+bus/6/name = &"Carriage"
+bus/6/send = &"Ambience"
+bus/6/effect/0/effect = SubResource("Carriage")
+bus/6/effect/0/enabled = false
+bus/7/name = &"Drum"
+bus/7/send = &"Ambience"
+bus/7/effect/0/effect = SubResource("Drum")
+bus/7/effect/0/enabled = false
+bus/8/name = &"PortPump"
+bus/8/send = &"Ambience"
+bus/8/effect/0/effect = SubResource("PortPump")
+bus/8/effect/0/enabled = false
+bus/9/name = &"StarboardPump"
+bus/9/send = &"Ambience"
+bus/9/effect/0/effect = SubResource("StarboardPump")
+bus/9/effect/0/enabled = false
+bus/10/name = &"Hull"
+bus/10/send = &"Ambience"
+bus/10/effect/0/effect = SubResource("Hull")
+bus/10/effect/0/enabled = false

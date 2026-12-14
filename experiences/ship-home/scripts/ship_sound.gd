@@ -7,8 +7,9 @@ const ROOT:="res://assets/audio/"
 const STEMS:=["frost","arc","fire","wind","growth"]
 const FORMS:=["flow","link","seal"]
 const VOLUMES:={"Game volume":&"Master","Music":&"Music","Ambience":&"Ambience","Effects":&"Effects"}
+const AMBIENT_OUTSIDE:=["windscape","birds","marsh","tide","port"]
 const BEDS:=["hull","drive","port","birds","marsh","windscape","tide"]
-const CUES:=["warn","hit","clear","mark","ping","toggle","latch","lift","boost","jump","rise",
+const CUES:=["warn","hit","clear","mark","ping","toggle","latch","lift","pressure","boost","jump","rise",
  "swish","splash","bite","reel","deck0","deck1","deck2","grass0","grass1","grass2","bloom","charge"]
 var home
 var score:=Score.new()
@@ -74,6 +75,8 @@ func suspend(value:bool) -> void:
  # The Start menu only ducks the score. Home, window focus loss and loading
  # must also silence one-shots, menu previews and any half-played crossfade.
  silent=value
+ # Pausing voices alone leaves a short reverb tail under Home.
+ AudioServer.set_bus_mute(AudioServer.get_bus_index(&"Engineering"),value)
  for node in get_children():
   if node is AudioStreamPlayer or node is AudioStreamPlayer3D:node.stream_paused=value
  for deck in score.decks:deck.stream_paused=value
@@ -91,6 +94,9 @@ func cue(key:String,db:=-6.,pitch:=1.) -> void:
   if not v.playing:chosen=v;break
   if v.volume_db<chosen.volume_db:chosen=v
  if chosen.playing and chosen.volume_db>db:return
+ # Assign on every reuse. An alert must never inherit the room of a footstep.
+ var physical:=key in ["deck0","deck1","deck2","lift","pressure","swish"]
+ chosen.bus=&"Engineering" if physical and spatial.room.engineering(home) else &"Effects"
  chosen.stream=samples[key];chosen.volume_db=db;chosen.pitch_scale=pitch;chosen.play()
  if key in ["warn","bite","ping","clear"]:duck=.7
 
@@ -157,6 +163,9 @@ func flight_program(f) -> String:
 func _walk(dt:float,soft:bool) -> void:
  var w=home.walker
  if _edge("lift",home.riding):cue("lift",-10.)
+ # The clamp in pressure.ogg falls 0.45s after the hiss, at mid-travel.
+ var airlock:bool=home.riding and home.ride_platform==home.studio.exit_lift
+ if _edge("pressure",airlock and home.ride_time>=.24):cue("pressure",-5.)
  if _edge("chair",w.seated):cue("toggle",-11.)
  if _edge("jet",w.motor.gait=="jetpack"):cue("boost",-12.,1.35)
  if _edge("leap",w.motor.gait in ["roll","slide","bullet_jump"]):cue("swish",-9.)
@@ -169,18 +178,25 @@ func _walk(dt:float,soft:bool) -> void:
  step=0.;stride=(stride+1)%3
  cue(("grass" if soft else "deck")+str(stride),-15. if w.motor.crouched else -11.,.95+stride*.044)
 
-func _beds(dt:float,wanted:Dictionary) -> void:
+func _beds(dt:float,wanted:Dictionary,opening:float) -> void:
  var amount:=.45 if home.paused and home.menu.page!="audio" else 1.
  if values.Ambience==0 or values["Game volume"]==0:amount=0.
- spatial.tick(dt,amount)
+ spatial.tick(dt,amount,opening)
+ var crossing:bool=home.riding and home.ride_platform==home.studio.exit_lift
  for key in beds:
   var v:AudioStreamPlayer=beds[key]
   var goal:float=wanted.get(key,0.)*amount
+  if key in AMBIENT_OUTSIDE:goal*=opening
   if goal<=0. and not v.playing:continue
-  var power:=move_toward(v.volume_linear,goal,dt*(.41 if key=="drive" else .15))
+  var rate:=.65 if crossing else (.41 if key=="drive" else .15)
+  var power:=move_toward(v.volume_linear,goal,dt*rate)
   v.volume_linear=power
   if power<=.0001:v.stop()
   elif not v.playing:v.play()
+
+func _physics_process(dt:float) -> void:
+ if not enabled or silent or not home.cabin_ready:return
+ spatial.room.probe(home,spatial.ears.global_position,dt)
 
 func _process(dt:float) -> void:
  if not home.cabin_ready or not enabled:return
@@ -192,7 +208,8 @@ func _process(dt:float) -> void:
  var f=home.flight
  var a=f.avionics
  var aboard:bool=not home.outside
- var climate=f.climates.get(home.passage_site()) if not aboard else null
+ var opening:=spatial.room.aperture(home)
+ var climate=f.climates.get(home.passage_site()) if not aboard or opening>0. else null
  var soft:bool=climate!=null and not home.fold_space
  if not home.paused:
   danger=maxf(0.,danger-dt)
@@ -200,9 +217,10 @@ func _process(dt:float) -> void:
   _helm(a,f,aboard)
   _walk(dt,soft)
  var wanted:={}
+ if opening<1.:
+  wanted.hull=(.13 if home.walker.position.y< -1.7 else .08)*(1.-opening)
  if aboard:
   place=flight_program(f)
-  wanted.hull=.13 if home.walker.position.y< -1.7 else .08
   if f.mode!=f.Mode.BERTH:
    var force:=clampf(maxf(absf(f.throttle),f.velocity.length()/100.),0.,1.)
    if f.mode!=f.Mode.FLYING:force=.68
@@ -210,11 +228,11 @@ func _process(dt:float) -> void:
    var motor:AudioStreamPlayer=beds.drive
    motor.pitch_scale=move_toward(motor.pitch_scale,.75+.49*force+(.18 if a.cruise else 0.),dt*.65)
    wanted.drive=(.075+.13*force)*(1. if home.walker.seated else .62)*(.72 if a.cruise else 1.)
- elif soft:
+ if opening>0. and soft:
   var hour:float=climate.hour(a.orbit_time)
   var daylight:=smoothstep(5.,8.,hour)*(1.-smoothstep(17.,20.,hour))
   var grove:bool=climate.id in ["orchard","autumn","reed"]
-  place="grove" if grove else "wild"
+  if not aboard:place="grove" if grove else "wild"
   wanted.windscape=.075 if grove else .15
   if grove:wanted.birds=.14*daylight
   if climate.id in ["fen","reed"]:wanted.marsh=.16
@@ -222,13 +240,13 @@ func _process(dt:float) -> void:
   if f.fishing_spots.has(here):
    var dist:float=home.walker.global_position.distance_to(f.to_global(f.fishing_spots[here]))
    wanted.tide=.24*(1.-smoothstep(4.,25.,dist))
- else:
-  place="wild" if home.fold_space else "port"
+ elif opening>0.:
+  if not aboard:place="wild" if home.fold_space else "port"
   wanted.port=.14
  if not aboard:
   if home.fishing.phase not in [home.fishing.Phase.AWAY,home.fishing.Phase.AQUARIUM]:wanted.tide=.24
   if home.echoes.started or home.echoes.hurt_flash>0.:danger=7.
   if danger>0.:place="rift"
- _beds(dt,wanted)
+ _beds(dt,wanted,opening)
  var quiet:bool=(home.paused and home.menu.page!="audio") or duck>0. or a.receiver.playing or home.fishing.phase in [home.fishing.Phase.BITE,home.fishing.Phase.FIGHT]
  score.tick(place,dt,quiet,values.Music==0 or values["Game volume"]==0)

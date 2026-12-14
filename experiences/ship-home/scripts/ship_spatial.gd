@@ -5,6 +5,7 @@ const ROOT:="res://assets/audio/ambience/"
 const SLOTS:=3
 const RANGE:=175.
 const SCAN:=.12
+var room:=preload("ship_acoustics.gd").new()
 var ears:=AudioListener3D.new()
 var filter:AudioStreamPlayer3D
 var carriage:AudioStreamPlayer3D
@@ -45,6 +46,8 @@ func setup(parent:Node,scene) -> void:
  for i in 2:motors.append(emitter(parent,pump))
  var propulsion:=loop_clip("pass")
  for i in SLOTS:flybys.append(emitter(parent,propulsion))
+ for voice in flybys:voice.bus=&"Hull"
+ room.setup(scene.studio,[filter,carriage,drum,motors[0],motors[1]])
  distances.resize(SLOTS)
  closing_speeds.resize(SLOTS)
  nearby.resize(SLOTS)
@@ -68,29 +71,29 @@ func _fade(v:AudioStreamPlayer3D,dt:float,gain:float,pitch:float) -> void:
  v.volume_db=linear_to_db(volume)
  if not v.playing:v.play()
 
-func _fixture(v:AudioStreamPlayer3D,dt:float,source:Vector3,gain:float,pitch:float) -> void:
+func _fixture(index:int,dt:float,source:Vector3,gain:float,pitch:float) -> void:
+ var v:=room.sources[index]
  var d:=source.distance_to(ears.global_position)
  var volume:=gain*(1.-smoothstep(1.,5.7,d))/(1.+.21*d*d)
  v.global_position=source
- _fade(v,dt,volume,pitch)
+ _fade(v,dt,volume*db_to_linear(-13.*room.damping[index]),pitch)
 
 func _cabin(dt:float,level:float,paused:bool) -> void:
  var studio=home.studio
  var plant=studio.machines
- var lower:=smoothstep(.65,2.1,-home.walker.position.y)
- var upper:float=level*(1.-lower)*(.18 if home.walker.seated else 1.)
+ var upper:float=level*(.18 if home.walker.seated else 1.)
  var travel:float=studio.toolhead.position.x
  var speed:=clampf(absf(travel-last_x)/dt,0.,1.) if dt>0. and not paused else 0.
  last_x=travel
  var working:bool=(plant.printing or studio.scan>0.) and not paused
  var refining:bool=plant.running_jobs[1]>0 and not paused
- _fixture(filter,dt,studio.aquarium.to_global(Vector3(0,1.8,.04)),.36*upper,1.)
- _fixture(carriage,dt,studio.toolhead.to_global(Vector3(0,1.42,0)),upper*(.25+.4*speed) if working else 0.,.79+speed*.69)
- _fixture(drum,dt,studio.refinery.to_global(Vector3(0,.72,0)),.42*upper if refining else 0.,.95)
+ _fixture(0,dt,studio.aquarium.to_global(Vector3(0,1.8,.04)),.36*upper,1.)
+ _fixture(1,dt,studio.toolhead.to_global(Vector3(0,1.42,0)),upper*(.25+.4*speed) if working else 0.,.79+speed*.69)
+ _fixture(2,dt,studio.refinery.to_global(Vector3(0,.72,0)),.42*upper if refining else 0.,.95)
  var demand:=clampf(plant.rpm/273.,0.,1.)
  for i in motors.size():
-  var gain:=level*lower*(.064+.085*demand) if plant.rpm>0. else 0.
-  _fixture(motors[i],dt,plant.rotors[i].global_position,gain,.88+.69*demand+i*.011)
+  var gain:=level*(.064+.085*demand) if plant.rpm>0. else 0.
+  _fixture(3+i,dt,plant.rotors[i].global_position,gain,.88+.69*demand+i*.011)
 
 func _consider(body:Node3D,selected:Array[Node3D],cost:Array[float]) -> void:
  if not body.is_visible_in_tree():return
@@ -161,9 +164,10 @@ func _passes(f,dt:float,level:float,paused:bool) -> void:
   var gain:=level*proximity*(.56+.25*absf(rate)/145.)
   _fade(voice,dt,gain,1.+rate*.00165)
 
-func tick(dt:float,level:float) -> void:
+func tick(dt:float,level:float,opening:float) -> void:
  _listen()
- var on_deck:bool=not home.outside and not home.viewing_exterior
- _cabin(dt,level if on_deck else 0.,home.paused)
- var exterior:=1. if home.walker.seated or not on_deck else .37
+ var hull:=.17 if home.walker.seated else (.84 if room.engineering(home) else .61)
+ room.mix(dt,hull*(1.-opening))
+ _cabin(dt,level*(1.-opening),home.paused)
+ var exterior:=1. if home.walker.seated else lerpf(.37,1.,opening)
  _passes(home.flight,dt,exterior*level,home.paused)

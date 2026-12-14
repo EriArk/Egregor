@@ -71,6 +71,7 @@ Atmospheres include crossfades across the loop boundary.
 | [`marsh`](ambience/marsh.ogg) | `Forest_Ambience.mp3`, `wave_04_cc0-18363__jasinski__alkaibeach.flac` |
 | [`ping`](effects/ping.ogg) | `confirmation_001.ogg` |
 | [`port`](ambience/port.ogg) | `computerNoise_002.ogg`, `engineCircular_002.ogg` |
+| [`pressure`](effects/pressure.ogg) | `latch` and `swish` mixes, synthesized vent hiss and two damped resonances |
 | [`reel`](effects/reel.ogg) | `beltHandle2.ogg`, `metalClick.ogg` |
 | [`rise`](effects/rise.ogg) | `spaceEngineLarge_002.ogg` |
 | [`seal`](effects/seal.ogg) | `magical_4.ogg` |

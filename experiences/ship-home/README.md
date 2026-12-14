@@ -49,6 +49,13 @@ Below deck, the two pumps follow the drive load. From the pilot seat you can
 hear up to three nearby ships approach and recede. Headphones help on small
 screens. [Listen to the stereo walkthrough](../../docs/evidence/2026-12-14-spatial-audio/README.md).
 
+Solid partitions soften the high frequencies of nearby equipment. Lowering
+the cabin lift opens a path through the floor. Footsteps have a short metallic
+tail below deck. On the boarding lift, listen for the pressure release and the
+clamps as the sound of the port or island replaces the cabin hum. These changes
+use the existing Ambience and Effects controls.
+[Listen to the trip to the pier](../../docs/evidence/2026-12-14-ship-acoustics/README.md).
+
 [Track credits and sound sources](assets/audio/SOURCES.md) ·
 [Game recording and checks](../../docs/evidence/2026-12-14-ship-audio/README.md)
 
