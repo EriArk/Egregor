@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## A field projection of the accepted order. Only the director owns proofs.
+const G=preload("drift_generator.gd")
+const DARK=Color("182635")
+const STEEL=Color("526b7b")
+const SIGNAL=Color("ffe094")
+const LIVE=Color("66f0cc")
+var targets:Array[Dictionary]=[]
+var fixtures:Array[Node3D]=[]
+var step:={}
+var guide:=Vector3.INF
+var hint:=""
+var contact:=-1
+var lighting:Node3D
+var last_cell:=Vector3i.MAX
+var last_done:=-1
+
+func mount(field,id:int) -> void:
+ var f=field.home.flight
+ var book=f.avionics.world.orbital
+ var job:Dictionary=book.job
+ if field.zone.kind=="wreck" and book.powered(id,f.avionics.world.now):energize(field)
+ if job.get("target")!=id:return
+ contact=id
+ for i in job.steps.size():
+  var spec:Dictionary=job.steps[i]
+  var task:={"at":f.to_global(field.centre+spec.point),"radius":spec.radius,"title":spec.label,
+   "contract":job.id,"step":i,"symbol":job.symbol,"family":job.family}
+  if job.family=="power":task.id="relay-"+str(i)
+  targets.append(task)
+  var root:=Node3D.new();field.add_child(root);root.position=task.at;root.basis=f.global_basis
+  fixtures.append(root)
+  build(root,field.home.art,task,not book.pending(i))
+
+func energize(field) -> void:
+ if lighting:return
+ lighting=Node3D.new();field.add_child(lighting)
+ var f=field.home.flight
+ lighting.transform=Transform3D(f.global_basis,f.to_global(field.centre))
+ var art=field.home.art
+ var plan:Dictionary=field.zone.plan
+ for cell:Vector3i in plan.rooms:
+  var pos:=G.ENTRY+Vector3(cell)*G.STEP
+  var next:Vector3i=plan.route[cell]-cell if cell!=Vector3i.ZERO else Vector3i.BACK
+  if next.y!=0:
+   for side in [-1,1]:
+    for j in 3:
+     art.box(lighting,pos+Vector3(side*2.56,-2.72+j*.44,0),Vector3(.135,.15,3.46),LIVE,false,true)
+  else:
+   var forward:=Vector3(next)
+   var lateral:=forward.cross(Vector3.UP)
+   var panel:=pos+forward*4.72+Vector3.UP*2.37
+   var yaw:=atan2(-forward.x,-forward.z)
+   art.box(lighting,panel,Vector3(2.55,.59,.34),DARK).rotation.y=yaw
+   art.label(lighting,"EXIT",panel-forward*.18,yaw,83,LIVE)
+   for side in [-1,1]:
+    var end:Vector3=panel+lateral*side*.98-forward*.18
+    art.box(lighting,end,Vector3(.34,.064,.068),LIVE,false,true).rotation.y=yaw
+    for j in 3:
+     var strip:Vector3=pos+forward*4.77+lateral*side*2.39+Vector3.UP*(.63-j*.33)
+     art.box(lighting,strip,Vector3(.22,.126,.12),LIVE,false,true).rotation.y=yaw
+ art.batch_static(lighting)
+
+func build(root:Node3D,art,t:Dictionary,spent:bool) -> void:
+ for child in root.get_children():root.remove_child(child);child.queue_free()
+ var signal_color:=LIVE if spent else SIGNAL
+ if t.family=="assay":
+  if spent:return
+  var rng:=RandomNumberGenerator.new()
+  rng.seed=hash(t.contract+str(t.step))
+  for i in 34:
+   var n:=Vector3(rng.randf_range(-1.,1.),rng.randf_range(-1.,1.),rng.randf_range(-1.,1.)).normalized()
+   var r:float=t.radius
+   var shard=art.cylinder(root,n*(.82*r),r*.079,r*rng.randf_range(.29,.46),Color("9377bf"),.008)
+   shard.quaternion=Quaternion(Vector3.UP,n)
+   var tip=art.box(root,n*(r*.965),Vector3(.046,.14,.046)*r,Color("efabff"),false,true)
+   tip.quaternion=shard.quaternion
+  art.batch_static(root)
+  return
+ var pod:bool=t.family=="rescue"
+ var width:=1.05 if pod else 1.65
+ var height:=2.6 if pod else 1.12
+ art.box(root,Vector3.ZERO,Vector3(width+.22,height+.19,.61),STEEL)
+ art.box(root,Vector3(0,0,.3),Vector3(width,height,.18),DARK)
+ for side in [-1,1]:
+  art.box(root,Vector3(side*width*.47,0,.41),Vector3(.046,height*.88,.06),signal_color,false,true)
+  for i in 3:
+   art.box(root,Vector3((i-1)*.23,side*height*.475,.416),Vector3(.14,.042,.054),STEEL)
+ if pod:
+  art.box(root,Vector3(0,.5,.4),Vector3(.78,.87,.09),Color("427b86"))
+  art.box(root,Vector3(0,.63,.46),Vector3(.21,.24,.05),DARK)
+  art.box(root,Vector3(0,.32,.46),Vector3(.46,.24,.05),DARK)
+  for wh in [Vector2(.47,.12),Vector2(.12,.47)]:
+   art.box(root,Vector3(0,-.34,.45),Vector3(wh.x,wh.y,.08),LIVE,false,true)
+  for i in 5:art.box(root,Vector3(0,-.71-i*.082,.4),Vector3(.64,.049,.08),STEEL)
+ elif t.family=="power":
+  for i in [-1,0,1]:
+   var x:float=.4*i
+   art.cylinder(root,Vector3(x,0,.51),.125,.71,STEEL)
+   art.box(root,Vector3(x,0,.637),Vector3(.094,.48 if spent else .14,.031),signal_color,false,true)
+   if spent:art.box(root,Vector3(x,-.14,.637),Vector3(.094,.29,.032),LIVE,false,true)
+ else:
+  for i in 14:
+   art.box(root,Vector3((i-6.5)*.087,0,.418),Vector3(.048,.06+.5*absf(sin(i*1.32)),.044),signal_color,false,true)
+ art.label(root,"EVAC" if pod else t.title.to_upper(),Vector3(0,height*.5+.27,.34),0,46,signal_color)
+ art.batch_static(root)
+
+func update(field,at:Vector3,cell:Vector3i) -> void:
+ if contact<0:return
+ var f=field.home.flight
+ var book=f.avionics.world.orbital
+ if not book.job.has("target") or book.job.target!=contact:return
+ var belt:bool=field.zone.kind=="belt"
+ if not belt and last_cell==cell and last_done==book.done:return
+ last_cell=cell;last_done=book.done;step={};guide=Vector3.INF
+ if book.ready():
+  hint="Return aboard   ·   "+f.avionics.CATALOG[book.job.port].name
+  return
+ var nearest:=INF
+ var left:=0
+ for target in targets:
+  if not book.pending(target.step):continue
+  left+=1
+  var distance:=at.distance_squared_to(target.at)
+  if distance<nearest:nearest=distance;step=target
+ if step.is_empty():return
+ var spec:Dictionary=book.job.steps[step.step]
+ hint="%s    %d / %d"%[book.job.title,targets.size()-left,targets.size()]
+ guide=step.at
+ if belt:return
+ hint+="    ·    "+spec.room
+ var plan:Dictionary=field.zone.plan
+ # Every wing is reached through the central aisle. Walk up the goal's
+ # exit tree when possible, otherwise go back one cell to the common path.
+ if not plan.rooms.has(cell):guide=field.exit_point;return
+ if cell==spec.cell:return
+ var cursor:Vector3i=spec.cell
+ while cursor!=Vector3i.ZERO and plan.route[cursor]!=cell:cursor=plan.route[cursor]
+ if cursor==Vector3i.ZERO:cursor=plan.route[cell]
+ guide=f.to_global(field.centre+G.ENTRY+Vector3(cursor)*G.STEP)
+
+func complete(e,action:Dictionary) -> void:
+ var home=e.home
+ var a=home.flight.avionics
+ var w=a.world
+ var book=w.orbital
+ var i:int=action.step
+ if contact<0 or i<0 or i>=targets.size() or targets[i]!=action or e.task!=action:return
+ var offset:Vector3=action.at-e.at
+ if offset.length()-action.radius>e.REACH:return
+ var before:Dictionary=w.snapshot()
+ e.message_time=2.5
+ if not book.prove(w,action.contract,contact,i):
+  e.message="Check free passenger seats";return
+ if not home.store.save(home.rows):
+  w.restore(before);home.store.region_state=before;e.message="Could not save field work";return
+ e.message={"power":"System restored","rescue":"Crew safe aboard","recorder":"Flight log copied","assay":"Crystal secured"}[action.family]
+ if book.ready() and action.family=="power":
+  energize(e.field);e.message="Power restored   ·   Exit lights online"
+ if book.ready() and a.target==contact:a.navigate_to(book.destination())
+ e.speed=Vector3.ZERO
+ if action.family!="power":e.reaching=.62
+ build(fixtures[i],home.art,action,true)
+ e.refresh()

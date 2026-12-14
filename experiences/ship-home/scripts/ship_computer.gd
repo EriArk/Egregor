@@ -5,6 +5,8 @@ const Catalogue=preload("res://scripts/field_catalogue.gd")
 var shared_dispatch:=preload("res://scripts/shared_dispatch.gd").new()
 var captain_freight:=preload("res://scripts/account_freight.gd").new()
 const SHARED_FREIGHT:=8
+const ORBITAL:=9
+const DriftBoard=preload("drift_board.gd")
 var portable:=false
 var atlas_group:="All entries"
 var atlas_groups:Array[String]=[]
@@ -14,6 +16,7 @@ const WAREHOUSE:=5
 const PORT_MAP:=6
 const PASSAGE:=7
 var ticket_second:=-1
+var order_watch:=-1
 var port_chart:=preload("res://scripts/port_chart.gd").new()
 var warehouse_walk_in:=false
 var warehouse_second:=-1
@@ -228,7 +231,8 @@ func close() -> void:
   hide();dismissed.emit()
 
 func leave_page() -> void:
- if page==WAREHOUSE:
+ if page==ORBITAL:select_page(0)
+ elif page==WAREHOUSE:
   if warehouse_walk_in:close()
   else:open_deck_station("warehouse")
  elif page==SHARED_FREIGHT:
@@ -275,9 +279,9 @@ func refresh() -> void:
  var warehouse:=page==WAREHOUSE
  var passage:=page==PASSAGE
  var map:=page==PORT_MAP
- var freight:=page==SHARED_FREIGHT
- nameplate.text="Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
- var stamp:String={JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio"}.get(page,"terminal")
+ var freight:=page in [SHARED_FREIGHT,ORBITAL]
+ nameplate.text="Space contracts" if page==ORBITAL else "Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
+ var stamp:String={JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",ORBITAL:"radio"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if freight or journal or (warehouse and not warehouse_walk_in) else "Close"
  account.visible=not journal and not warehouse and not map and not passage and not freight;atlas_header.visible=journal or warehouse or map or passage or freight
@@ -292,6 +296,7 @@ func refresh() -> void:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
     "Hull, shields and fuel", "flight-status")
    add_entry("Field atlas","Field journal   ·   %d records"%entry_count,"Explore your discoveries, research notes and survey requests.","field-atlas")
+   DriftBoard.entry(self)
    var modules:Array[String]=[]
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
    add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules),"engineering")
@@ -334,6 +339,9 @@ func refresh() -> void:
     add_expedition(a.world)
    else:
     add_public_passage(a.world);add_expedition(a.world);add_ship_recall()
+  ORBITAL:
+   order_watch=int(a.world.now/a.world.Orders.SHIFT)
+   DriftBoard.populate(self)
   SHARED_FREIGHT:
    populate_shared_freight()
   PORT_MAP:
@@ -355,6 +363,12 @@ func refresh() -> void:
 
   1:
    cargo_filters.assign(["All"])
+   var book=a.world.orbital
+   if book.collected()>0 and book.job.family in ["assay","recorder"]:
+    var job:Dictionary=book.job
+    var consignment:String=job.steps[0].label if job.family=="assay" else "Flight log"
+    add_cargo(consignment,"Sealed   ·   %d / %d"%[book.collected(),job.steps.size()],
+     "Assignment cargo from %s. Delivered automatically at %s."%[a.CATALOG[job.target].name,a.CATALOG[job.port].name],"Contracts","orbit-case")
    var hold=ship.store.drift
    for sku in hold.GOODS:
     if hold.stock.get(sku,0)<1:continue
@@ -421,6 +435,7 @@ func refresh() -> void:
   if entries.columns==2 and not str(row.id).is_empty():item_card(b,row)
   elif entries.columns==1:
    b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+   if row.has("symbol"):Style.button(b,row.symbol)
   entries.add_child(b)
  draw_selection()
 
@@ -625,6 +640,9 @@ var departure_second:=-1
 func update_dispatch() -> void:
  if engineering.visible or items.is_empty():return
  var world=ship.flight.avionics.world
+ if page==ORBITAL:
+  if order_watch!=int(world.now/world.Orders.SHIFT):confirmation.clear();refresh()
+  return
  if page==SHARED_FREIGHT:
   captain_freight.poll(ship.profile,shared_dispatch.port,freight_port());return
  if items[index].id=="recall" and not ship.store.recall.is_empty():
@@ -1013,7 +1031,10 @@ func draw_selection() -> void:
  for i in tabs.size():
   Style.tab(tabs[i],i,i==page);tabs[i].size.y=58 if i==page else 50
  for i in entries.get_child_count():
-  var b:Button=entries.get_child(i);b.add_theme_stylebox_override("normal",style(Style.SELECTED if i==index else PANEL,GOLD if i==index else LINE))
+  var b:Button=entries.get_child(i)
+  var box:=style(Style.SELECTED if i==index else PANEL,GOLD if i==index else LINE)
+  if items[i].has("symbol"):box.content_margin_left=43
+  b.add_theme_stylebox_override("normal",box)
  reveal_selection.call_deferred()
  var row:Dictionary=items[index];title.text=row.name;figures.text=row.measure;description.text=row.body
  for child in previews.get_children():previews.remove_child(child);child.queue_free()
@@ -1029,6 +1050,7 @@ func draw_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if page==ORBITAL or row.id=="orbit-desk":DriftBoard.select(self,row);return
  if row.id=="engineering":
   reference_slide.hide();slide_caption.hide();action.show();action.text="Open engineering";action.disabled=false;return
  if page==SHARED_FREIGHT:
@@ -1356,6 +1378,7 @@ func freight_action(row:Dictionary) -> void:
 func activate() -> void:
  if not action.visible or action.disabled:return
  var row:Dictionary=items[index]
+ if page==ORBITAL or row.id=="orbit-desk":DriftBoard.activate(self,row);return
  if row.has("salvage"):
   var error:String=ship.store.drift.use(ship,row.salvage)
   refresh()
@@ -1484,7 +1507,7 @@ func open_plan(plan:String) -> void:
 func action_hints() -> Array:
  if engineering.visible:return engineering.hints()
  var hints:Array=[]
- if page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE,SHARED_FREIGHT]:hints.append(["tab_pair","Pages"])
+ if page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE,SHARED_FREIGHT,ORBITAL]:hints.append(["tab_pair","Pages"])
  if items.size()>1:hints.append(["vertical","Select"])
  if page in [1,3,JOURNAL] and not filter_button.disabled:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
@@ -1499,8 +1522,8 @@ func _input(event:InputEvent) -> void:
   if not confirmation.is_empty():confirmation.clear();draw_selection()
   else:leave_page()
  elif page==WAREHOUSE and event.is_action_pressed("previous_item"):call_hauler()
- elif page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE,SHARED_FREIGHT] and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
- elif page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE,SHARED_FREIGHT] and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
+ elif page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE,SHARED_FREIGHT,ORBITAL] and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
+ elif page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE,SHARED_FREIGHT,ORBITAL] and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
  elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
   var t:=int(event.axis==JOY_AXIS_TRIGGER_RIGHT)
   if event.axis_value>0.6 and not trigger_down[t]:trigger_down[t]=true;cycle_category(1 if t else -1)

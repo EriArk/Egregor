@@ -45,7 +45,8 @@ func beacon(site:Dictionary,used:Array[Vector2]) -> void:
  used.append(p)
  draw_circle(p,18,GLASS);rim(p,18,tint,1.6)
  var symbol:="ore" if site.has("sku") else ("work" if site.has("id") else "ship")
- if site.has("gate"):symbol="exit"
+ if site.has("objective"):symbol=site.objective;tint=SUN
+ elif site.has("gate"):symbol="exit"
  elif site.get("sku")=="spares":symbol="cargo"
  Icons.draw(self,symbol,p,21,tint)
  var title:="%d m"%ceili(distance)
@@ -61,9 +62,13 @@ func _draw() -> void:
   locker();return
  if e.phase==e.Phase.SPACE:
   var used:Array[Vector2]=[]
-  if e.field.exit_point.is_finite():
+  var route=e.field.detail
+  if route.guide.is_finite() and not e.task.has("contract"):
+   beacon({"at":route.guide,"objective":route.step.symbol,"gate":true},used)
+  if e.field.exit_point.is_finite() and route.guide!=e.field.exit_point:
    beacon({"at":e.field.exit_point,"gate":true},used)
   for site in e.targets:
+   if site.has("contract"):continue
    if not e.field.room.is_empty() and not site.has("sku"):continue
    beacon(site,used)
   rim(size*.5,5,JADE,1.5)
@@ -79,6 +84,10 @@ func _draw() -> void:
   var title:String=zone.name+"   /   "+(e.field.room if e.field.room!="" else ("Entry" if zone.kind=="wreck" else "Ice  ·  Bauxite"))
   rail(dim.x*.5-214,21,428,SUN)
   label(Vector2(dim.x*.5-202,51),title,18,SUN,HORIZONTAL_ALIGNMENT_CENTER,404)
+  if e.field.detail.hint!="":
+   var hint_at:=Vector2(dim.x*.5-209,73)
+   draw_rect(Rect2(hint_at,Vector2(418,31)),GLASS)
+   label(hint_at+Vector2(4,21),e.field.detail.hint,17,JADE,HORIZONTAL_ALIGNMENT_CENTER,410)
   if e.field.next_ready>0:
    var wait:int=e.field.next_ready
    var at:=Vector2(dim.x-246,99)
@@ -88,6 +97,9 @@ func _draw() -> void:
  var color:=JADE
  if e.phase==e.Phase.REEL:caption="Returning to airlock"
  elif e.message_time>0:caption=e.message
+ elif e.task.has("contract"):
+  color=SUN
+  caption=e.task.title+("   ·   %d%%"%roundi(e.progress*100) if e.task.family=="power" else "")
  elif e.task.has("id"):
   color=SUN
   caption="%s   %d%%    ›    %d%%"%[e.task.title,roundi(e.health(e.task.id)),75 if e.phase==e.Phase.WORK else 100]

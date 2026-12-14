@@ -305,6 +305,9 @@ func orbit_plot() -> void:
   var key:String=Symbols.contact(item.kind)
   draw_circle(icon_pos,11,PANEL)
   Symbols.draw(self,key,icon_pos,21,color)
+  if id==a.world.orbital.destination():
+   draw_arc(icon_pos,15,0,TAU,32,GOLD,1.6,true)
+   draw_circle(icon_pos+Vector2(11,-11),4,GOLD)
  if player.is_finite():
   var p:=player
   draw_arc(p,7,0,TAU,20,SEA,2,true)
@@ -479,6 +482,8 @@ func _draw() -> void:
    label(Vector2(949,y+26),"N ↑",INK,16)
    label(Vector2(949,y+52),"Survey chart",SEA,17)
   if region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
+  elif focus==a.world.orbital.destination():
+   contact_label(362,("Deliver" if a.world.orbital.ready() else "Spacewalk")+"   ·   "+a.world.orbital.job.title,GOLD,16)
   elif item.has("drift"):contact_label(362,"Spacewalk   ·   "+("Ice / Bauxite" if item.kind=="belt" else "Spares / Magnetite"),DIM,16)
   elif R.Relics.is_ark(item) or item.has("cluster"):contact_label(362,helm.f.trails[item.site].title,DIM,16)
   elif item.kind=="relic":label(Vector2(870,362),"Circuit  %d / %d    ·    Open pad" % [helm.f.trails[item.site].power,helm.f.trails[item.site].circuit.size()],DIM,16)

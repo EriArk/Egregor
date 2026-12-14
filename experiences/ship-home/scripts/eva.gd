@@ -203,6 +203,8 @@ func options() -> Array:
  for id in marks:
   marks[id].visible=health(id)<100.
   if marks[id].visible:list.append(repair_site(id,ports[id]))
+ for target in field.detail.targets:
+  if home.flight.avionics.world.orbital.pending(target.step) and at.distance_to(target.at)<=target.radius+REACH:list.append(target)
  for site in field.sites:
   if not field.available(site):continue
   if field.room!="":
@@ -221,13 +223,14 @@ func refresh() -> void:
   var d:float=offset.length()-entry.radius
   if d>REACH:continue
   var alignment:float=-camera.basis.z.dot(offset.normalized())
-  if entry.has("sku") and alignment<.18:continue
+  if (entry.has("sku") or entry.has("contract")) and alignment<.18:continue
   if entry.has("id") and alignment<.22:continue
-  if entry.has("id") or entry.has("sku"):
-   var end:Vector3=entry.at-offset.normalized()*(entry.radius+.28) if entry.has("sku") else entry.at
+  if entry.has("id") or entry.has("sku") or entry.has("contract"):
+   var end:Vector3=entry.at-offset.normalized()*(entry.radius+.28) if entry.radius>0. else entry.at
    var hit:=ray(at,end)
    if not hit.is_empty() and hit.position.distance_to(end)>.25:continue
   var priority:=alignment-.15*d+(1.8 if entry.has("id") or entry.has("sku") else 0.)
+  if entry.has("contract"):priority+=3.
   if priority>score:score=priority;next=entry
  if task.get("id","")!=next.get("id",""):
   progress=0.;beam.hide();ready_tool=false
@@ -242,6 +245,7 @@ func interact() -> void:
  if task.has("id"):
   if at.distance_to(HATCH)<1.4:finish()
   return
+ if task.has("contract"):field.detail.complete(self,task);return
  if not task.has("sku"):finish();return
  var sku:String=task.sku
  var before:int=home.store.drift.stock.get(sku,0)
@@ -280,6 +284,7 @@ func mend(dt:float) -> void:
  beam.scale=Vector3(1.9+sin(clock*47.)*.5,1.7,maxf(.01,origin.distance_to(task.at)))
  if progress<1.:return
  beam.hide();ready_tool=false;progress=0.
+ if task.has("contract"):field.detail.complete(self,task);return
  var id:String=task.id
  var old:=health(id)
  var saved:Dictionary=home.store.systems.duplicate(true)
@@ -402,5 +407,6 @@ func present() -> void:
    if task.has("id"):
     if at.distance_to(HATCH)<1.4:actions.push_front(["field_interact","Board"])
     actions.push_front(["field_use","Hold to repair"])
+   elif task.has("contract"):actions.push_front(["field_interact",{"rescue":"Evacuate","recorder":"Download","assay":"Extract"}[task.family]])
    elif not task.is_empty():actions.push_front(["field_interact","Collect" if task.has("sku") else "Board"])
    p.actions(actions)

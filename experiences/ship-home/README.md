@@ -699,6 +699,34 @@ the first eligible daily sample directly, then put extra ore in the hold.
 The last disabled contact per sector leaves a temporary wreck at its last
 position even after it recovers.
 
+### Space contracts
+
+Dock at a station and open **Ship computer → Ship → Space contracts**. Pick an
+assignment and choose **Accept and plot course**. The card shows the reward in
+local credits and a map of the actual ship or belt. Gold marks the objective.
+Launch and use autopilot to reach the holding point. Leave the chair and select
+**Stations → Spacewalk**. Follow the gold task symbol through the wreck.
+
+| Assignment | Field work |
+| --- | --- |
+| Missing crew | Approach the marked escape pod and press the west button or F. The survivors occupy real seats in the lounge. |
+| Flight recorder | Face the recorder and press the west button or F to copy the log. |
+| Restore power | Aim at each faulty module. Hold the right trigger or left mouse button for two uninterrupted seconds per module. Restoring the bus and relay powers exit signs for the return trip and 30 minutes after handover. |
+| Rare minerals | Use the west button or F at each marked crystal seam. Ordinary stocks and island samples do not count. |
+
+The flight log and fresh minerals appear as sealed consignments under
+**Cargo → Contracts**. Once all objectives are complete, reel in with Select
+or M. The return course is selected automatically if you kept the assignment
+target. You can also replot the route from the board. Dock at the issuing
+station to hand over the mission and receive payment. An intermediate landing
+retains your crew and progress.
+
+New offers rotate every 30 minutes of regional simulation time. You can take
+one assignment at a time and release it before the first completed objective.
+Accepted contracts survive a change of watch. Reservations, receipts and
+field progress belong to the local campaign. They do not spend Sparks or
+require the shared freight service.
+
 ### Scheduled passenger runs
 
 At a station, use **Departures** on the airlock wall or open the ship computer. Check the destination, party size and time allowance, then choose **Board and plot course**. The whole group needs free seats. The timetable changes every ten minutes of unpaused regional time. After takeoff, the flight atlas can engage autopilot. At the destination request clearance and land. The group leaves on touchdown, and regional dispatch records whether it arrived on time. An intermediate stop keeps everyone aboard.

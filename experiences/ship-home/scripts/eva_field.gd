@@ -14,6 +14,7 @@ var centre:=Vector3.ZERO
 var model
 var room:=""
 var exit_point:=Vector3.INF
+var detail:=preload("drift_detail.gd").new()
 var last_clock:=-1
 var next_ready:=0
 
@@ -29,17 +30,20 @@ func update(at:Vector3) -> void:
    var wait:int=home.store.drift.wait_for(site,now)
    if wait>0 and (next_ready==0 or wait<next_ready):next_ready=wait
    if model and model.lamps.has(site.key):model.lamps[site.key].visible=wait==0
- if zone.is_empty() or zone.kind!="wreck":return
+ if zone.is_empty():return
+ if zone.kind!="wreck":detail.update(self,at,Vector3i.ZERO);return
  var local:Vector3=f.to_local(at)-centre
  var cell:=Vector3i(((local-G.ENTRY)/G.STEP).round())
  if not zone.plan.rooms.has(cell):
   room="";exit_point=f.to_global(centre+G.ENTRY+Vector3.BACK*6.)
+  detail.update(self,at,cell)
   return
  room="Deck %d   /   %s"%[cell.y+1,zone.plan.rooms[cell]]
  var parent:Vector3i=zone.plan.route[cell]
  var next:=G.ENTRY+Vector3(parent)*G.STEP
  if cell==Vector3i.ZERO:next+=Vector3.BACK*8.
  exit_point=f.to_global(centre+next)
+ detail.update(self,at,cell)
 
 func attach_zone(f,a) -> bool:
  for id in range(f.Regions.settled.size(),a.CATALOG.size()):
@@ -47,6 +51,7 @@ func attach_zone(f,a) -> bool:
   if row.sector!=a.sector or a.range_to(id)>218.:continue
   zone=row;centre=a.position_of(id);model=a.bodies.get(id)
   if model:model.track(a.range_to(id))
+  detail.mount(self,id)
   for source in row.plan.nodes:
    var site:Dictionary=source.duplicate()
    site.at=f.to_global(centre+source.at)

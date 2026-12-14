@@ -103,6 +103,10 @@ func run() -> void:
  var old:Dictionary=legacy_world.snapshot();old.schema=8;old.erase("duty");old.erase("fare_offers")
  var upgraded:Dictionary=a.Director.upgrade_save(old)
  check(a.Director.valid_save(upgraded) and upgraded.duty.is_empty(),"Previous saves retain ticket history without invented workers")
+ # Production can exhaust Lantern’s second batch before the group returns.
+ # Supply two real batches after the public crossing has left.
+ w.advance(500-w.now,a.sector)
+ w.ports["0"].stock=[6,14,6]
  var return_run:Dictionary=s.departure(15,w.now)
  check(s.board(w,15,return_run.id),"Board return group")
  w.advance(w.guest_parties[return_run.id].ticket.due+1-w.now,a.sector)

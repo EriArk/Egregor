@@ -349,6 +349,9 @@ func _load_profile(id:String) -> void:
  flight.avionics.fresh(store.systems,store.region_state)
  _sync_service_deck()
  flight.reset(store.berth)
+ var dispatch=flight.avionics.world.orbital
+ if dispatch.destination()>=0 and dispatch.destination()!=flight.Regions.BERTH_CONTACT[store.berth]:
+  flight.avionics.navigate_to(dispatch.destination())
  if not id.is_empty():call_deferred("_restore_shared_pallet",id)
  restore_passage()
  if is_instance_valid(avatar_client):
@@ -1370,6 +1373,8 @@ func receive_arrivals() -> String:
  var site:int=a.Regions.BERTH_CONTACT[flight.berth]
  var before:Dictionary=a.world.snapshot()
  var receipt:String=a.world.Service.arrive(a.world,site)
+ var reward:String=a.world.orbital.land(a.world,site)
+ if reward!="":receipt+=("\n" if not receipt.is_empty() else "")+reward
  if a.world.Trip.land(a.world,site,"private"):
   receipt+="Field team ashore · "+(("Deploy the buggy from the lower hangar." if a.world.expedition.has("rover") else "Meet at the camp near Pier 03.") if site==1 else "File the case at the biostation.")
  if site==a.Rescue.INFIRMARY and a.world.rescue_story=="aboard":
