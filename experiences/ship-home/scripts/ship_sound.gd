@@ -12,6 +12,7 @@ const CUES:=["warn","hit","clear","mark","ping","toggle","latch","lift","boost",
  "swish","splash","bite","reel","deck0","deck1","deck2","grass0","grass1","grass2","bloom","charge"]
 var home
 var score:=Score.new()
+var spatial:=preload("ship_spatial.gd").new()
 var samples:={}
 var voices:Array[AudioStreamPlayer]=[]
 var distant:Array[AudioStreamPlayer3D]=[]
@@ -38,6 +39,7 @@ func setup(scene) -> void:
  home=scene
  process_mode=PROCESS_MODE_ALWAYS
  add_child(score)
+ spatial.setup(self,home)
  for key in BEDS:
   var player:=_voice(&"Ambience")
   player.stream=load(ROOT+"ambience/"+key+".ogg")
@@ -170,6 +172,7 @@ func _walk(dt:float,soft:bool) -> void:
 func _beds(dt:float,wanted:Dictionary) -> void:
  var amount:=.45 if home.paused and home.menu.page!="audio" else 1.
  if values.Ambience==0 or values["Game volume"]==0:amount=0.
+ spatial.tick(dt,amount)
  for key in beds:
   var v:AudioStreamPlayer=beds[key]
   var goal:float=wanted.get(key,0.)*amount

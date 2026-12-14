@@ -119,7 +119,7 @@ func apply(region:String,peers:Array,traffic:Dictionary) -> void:
   var phase:="Inbound" if moving else ("Moored" if ship.get("docked",true) else "Holding")
   var status:String=phase+" · "+Regions.CONTACTS[dest].name
   updated[id]={"assigned":ship.get("assigned",false),"service_signal":ship.get("service_signal"),"radio":ship.get("radio",false),"name":ship.name,"kind":"ship","role":roles.get(ship.name,"Freighter" if ship["class"]=="hauler" else "Courier"),
-   "from":position,"end":end,"duration":duration,"rotation":null,"status":status,"port":dest}
+   "from":position,"end":end,"duration":duration,"underway":moving,"rotation":null,"status":status,"port":dest}
  for id in live_ids:updated[id]=tracks[id]
  tracks=updated
  set_process(true)

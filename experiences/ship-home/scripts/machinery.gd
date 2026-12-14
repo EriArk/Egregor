@@ -18,7 +18,6 @@ var ready_jobs:=[0,0]
 var running_jobs:=[0,0]
 var update_in:=0.0
 var instruments_in:=0.0
-var fan:=AudioStreamPlayer.new()
 var printer_display:Node3D
 var refinery_display:Node3D
 var rotors:Array[Node3D]=[]
@@ -249,10 +248,6 @@ func circulating_pump() -> AudioStreamWAV:
  return clip
 
 func moving() -> void:
- fan.bus=&"Ambience";panels.switchboard.add_child(fan);fan.volume_db=-60
- if AudioServer.get_driver_name()!="Dummy":
-  fan.stream=circulating_pump();fan.play()
-  fan.tree_exiting.connect(func():fan.stop();fan.stream=null)
  for hub in emitter_hubs:
   var beacon=art.cylinder(hub,Vector3.UP*0.041,0.158,0.007,TEAL)
   beacon.material_override=art.material(TEAL,true)
@@ -297,15 +292,6 @@ func workshop_status(machine) -> void:
   var readout:Label3D=fabrication[i]
   readout.modulate=GOLD if ready[i] else (TEAL if running[i] else Art.PAPER)
   readout.text=("%d READY"%ready[i]) if ready[i] else (("REFINING" if i else "PRINTING") if running[i] else ("REFINERY" if i else "FABRICATOR"))
-
-func sound(delta:float,walker:Node3D,aboard:bool) -> void:
- if fan.stream==null:return
- var distance:=walker.global_position.distance_to(panels.switchboard.global_position)
- var near:=1.0-smoothstep(1.0,5.4,distance) if walker.position.y< -1.7 else 0.0
- var demand:=clampf(rpm/273.0,0,1)
- var target:=(-50.0+17*near+13*demand) if aboard and rpm>0 else -70.0
- fan.pitch_scale=0.88+0.69*demand
- fan.volume_db=move_toward(fan.volume_db,target,delta*48.0)
 
 func animate(delta:float,a,exterior) -> void:
  var power:float=clampf(exterior.drive_power,0,1) if a.enabled[0] else 0.0

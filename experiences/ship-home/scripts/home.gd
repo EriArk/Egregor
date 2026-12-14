@@ -988,13 +988,13 @@ func _process(delta:float) -> void:
    station_key.text+="    ·    Auto   "+flight.autopilot.title(flight.avionics)+"   /   "+flight.autopilot.phase
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)
  instruments.tick(delta,walker.seated and not paused)
- studio.machines.sound(delta,walker,not outside and not paused and not suspended_for_focus)
  if not paused:
   flight.coast.animate(delta)
   var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
   if int(flight.coast.clock*8)!=int((flight.coast.clock-delta)*8):sky.set_shader_parameter("field_time",flight.coast.clock)
   if not walker.seated and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)
- if not paused and not viewing_exterior and not (galley.visible or computer.visible or fabricator.visible):
+ # Keep the physical readouts and sound in sync while a workshop panel is open.
+ if not paused and not viewing_exterior and not outside:
   studio.machines.update_in-=delta
   if studio.machines.update_in<=0.0:
    studio.machines.update_in=0.5

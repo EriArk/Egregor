@@ -43,6 +43,12 @@ tracks resume from a local bookmark during the session. Long trips have quiet
 intervals between pieces. The engines follow thrust and sound more distant
 away from the pilot seat. Islands use their climate and local time of day.
 
+The Ambience channel also carries directional sound. Turn beside the aquarium
+or the workshop to locate the filter, the moving print head and the refinery.
+Below deck, the two pumps follow the drive load. From the pilot seat you can
+hear up to three nearby ships approach and recede. Headphones help on small
+screens. [Listen to the stereo walkthrough](../../docs/evidence/2026-12-14-spatial-audio/README.md).
+
 [Track credits and sound sources](assets/audio/SOURCES.md) ·
 [Game recording and checks](../../docs/evidence/2026-12-14-ship-audio/README.md)
 

@@ -1,0 +1,169 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## All emitters belong to the local mixer. Traffic hulls may be removed at any time.
+const ROOT:="res://assets/audio/ambience/"
+const SLOTS:=3
+const RANGE:=175.
+const SCAN:=.12
+var ears:=AudioListener3D.new()
+var filter:AudioStreamPlayer3D
+var carriage:AudioStreamPlayer3D
+var drum:AudioStreamPlayer3D
+var motors:Array[AudioStreamPlayer3D]=[]
+var flybys:Array[AudioStreamPlayer3D]=[]
+var nearby:Array[Node3D]=[]
+var distances:=PackedFloat32Array()
+var closing_speeds:=PackedFloat32Array()
+var sector:=-1
+var next_scan:=0.
+var home
+var last_x:=0.
+
+func emitter(parent:Node,clip:AudioStream) -> AudioStreamPlayer3D:
+ var voice:=AudioStreamPlayer3D.new()
+ voice.bus=&"Ambience"
+ # Apply one distance curve per type below. Godot handles the stereo image.
+ voice.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
+ voice.panning_strength=1.65
+ voice.volume_db=-80.
+ voice.stream=clip
+ parent.add_child(voice)
+ return voice
+
+func loop_clip(key:String) -> AudioStreamOggVorbis:
+ var clip:AudioStreamOggVorbis=load(ROOT+key+".ogg")
+ clip.loop=true
+ return clip
+
+func setup(parent:Node,scene) -> void:
+ home=scene
+ parent.add_child(ears)
+ filter=emitter(parent,loop_clip("filter"))
+ carriage=emitter(parent,loop_clip("servo"))
+ drum=emitter(parent,loop_clip("drum"))
+ var pump:AudioStreamWAV=scene.studio.machines.circulating_pump()
+ for i in 2:motors.append(emitter(parent,pump))
+ var propulsion:=loop_clip("pass")
+ for i in SLOTS:flybys.append(emitter(parent,propulsion))
+ distances.resize(SLOTS)
+ closing_speeds.resize(SLOTS)
+ nearby.resize(SLOTS)
+
+func _listen() -> void:
+ var camera:Camera3D=home.get_viewport().get_camera_3d()
+ if not camera:return
+ var pose:=camera.get_camera_transform()
+ # Third-person camera collision or zoom must not put the listener behind a wall.
+ if camera==home.walker.camera:pose.origin=home.walker.pivot.global_position
+ ears.global_transform=pose
+ if not ears.is_current():ears.make_current()
+
+func _fade(v:AudioStreamPlayer3D,dt:float,gain:float,pitch:float) -> void:
+ if gain<.001 and not v.playing:return
+ var volume:=move_toward(db_to_linear(v.volume_db),gain,dt*1.5)
+ if volume<.001:
+  v.stop();v.volume_db=-80.
+  return
+ v.pitch_scale=move_toward(v.pitch_scale,pitch,dt*2.7) if v.playing else pitch
+ v.volume_db=linear_to_db(volume)
+ if not v.playing:v.play()
+
+func _fixture(v:AudioStreamPlayer3D,dt:float,source:Vector3,gain:float,pitch:float) -> void:
+ var d:=source.distance_to(ears.global_position)
+ var volume:=gain*(1.-smoothstep(1.,5.7,d))/(1.+.21*d*d)
+ v.global_position=source
+ _fade(v,dt,volume,pitch)
+
+func _cabin(dt:float,level:float,paused:bool) -> void:
+ var studio=home.studio
+ var plant=studio.machines
+ var lower:=smoothstep(.65,2.1,-home.walker.position.y)
+ var upper:float=level*(1.-lower)*(.18 if home.walker.seated else 1.)
+ var travel:float=studio.toolhead.position.x
+ var speed:=clampf(absf(travel-last_x)/dt,0.,1.) if dt>0. and not paused else 0.
+ last_x=travel
+ var working:bool=(plant.printing or studio.scan>0.) and not paused
+ var refining:bool=plant.running_jobs[1]>0 and not paused
+ _fixture(filter,dt,studio.aquarium.to_global(Vector3(0,1.8,.04)),.36*upper,1.)
+ _fixture(carriage,dt,studio.toolhead.to_global(Vector3(0,1.42,0)),upper*(.25+.4*speed) if working else 0.,.79+speed*.69)
+ _fixture(drum,dt,studio.refinery.to_global(Vector3(0,.72,0)),.42*upper if refining else 0.,.95)
+ var demand:=clampf(plant.rpm/273.,0.,1.)
+ for i in motors.size():
+  var gain:=level*lower*(.064+.085*demand) if plant.rpm>0. else 0.
+  _fixture(motors[i],dt,plant.rotors[i].global_position,gain,.88+.69*demand+i*.011)
+
+func _consider(body:Node3D,selected:Array[Node3D],cost:Array[float]) -> void:
+ if not body.is_visible_in_tree():return
+ var d:=body.global_position.distance_squared_to(ears.global_position)
+ if d>=RANGE*RANGE:return
+ # Retain the same voice for near-ties, even when the order of packets changes.
+ if body in nearby:d*=.81
+ for i in SLOTS:
+  if i<cost.size() and d>=cost[i]:continue
+  selected.insert(i,body);cost.insert(i,d)
+  if cost.size()>SLOTS:cost.pop_back();selected.pop_back()
+  break
+
+func _choose(f) -> void:
+ var selected:Array[Node3D]=[]
+ var cost:Array[float]=[]
+ var nav=f.avionics
+ for id:int in nav.traffic_plumes:
+  if nav.traffic_plumes[id].power>0.:_consider(nav.bodies[id],selected,cost)
+ var traffic=f.traffic
+ var now:=Time.get_ticks_msec()
+ for id:String in traffic.models:
+  if not traffic.tracks.has(id):continue
+  var track:Dictionary=traffic.tracks[id]
+  if not track.get("underway",true) or track.duration<=0 or Vector3(track.from).is_equal_approx(track.end):continue
+  # A silent disconnected pilot should not keep revving on the last packet.
+  var age:int=now-traffic.live_ids.get(id,traffic.received)
+  if age>track.duration*1000.+750.:continue
+  _consider(traffic.models[id],selected,cost)
+ for i in SLOTS:
+  if not is_instance_valid(nearby[i]) or nearby[i] not in selected:nearby[i]=null
+ for body in selected:
+  if body in nearby:continue
+  # Let departing voices fade in place. Other slots may already be free.
+  for i in SLOTS:
+   if nearby[i]!=null or flybys[i].playing:continue
+   nearby[i]=body;distances[i]=-1.;closing_speeds[i]=0.
+   break
+
+func _passes(f,dt:float,level:float,paused:bool) -> void:
+ var reset:bool=sector!=f.avionics.sector or f.avionics.transit>0 or level==0.
+ sector=f.avionics.sector
+ if reset:
+  nearby.fill(null);next_scan=0.
+ elif not paused:
+  next_scan-=dt
+  if next_scan<=0.:_choose(f);next_scan=SCAN
+ var ears_at:=ears.global_position
+ for i in SLOTS:
+  var voice:=flybys[i]
+  if not is_instance_valid(nearby[i]) or not nearby[i].is_visible_in_tree():
+   _fade(voice,dt,0.,1.)
+   continue
+  var pos:=nearby[i].global_position
+  var d:=pos.distance_to(ears_at)
+  # Measure relative range, not world velocity: the entire scene rotates and
+  # translates under the cockpit. Do not turn a network correction into a chirp.
+  var delta:=distances[i]-d
+  if distances[i]<0. or dt<=0. or paused or absf(delta)>dt*310.+.65:
+   closing_speeds[i]=0.
+  else:
+   # A pose may be unchanged for several render frames between physics ticks.
+   closing_speeds[i]=lerpf(closing_speeds[i],delta/dt,1.-exp(-dt*10.))
+  var rate:=clampf(closing_speeds[i],-145.,145.)
+  distances[i]=d
+  voice.global_position=pos
+  var proximity:=(1.-smoothstep(50.,RANGE,d))/(1.+d/39.)
+  var gain:=level*proximity*(.56+.25*absf(rate)/145.)
+  _fade(voice,dt,gain,1.+rate*.00165)
+
+func tick(dt:float,level:float) -> void:
+ _listen()
+ var on_deck:bool=not home.outside and not home.viewing_exterior
+ _cabin(dt,level if on_deck else 0.,home.paused)
+ var exterior:=1. if home.walker.seated or not on_deck else .37
+ _passes(home.flight,dt,exterior*level,home.paused)

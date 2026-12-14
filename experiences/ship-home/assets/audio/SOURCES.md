@@ -81,3 +81,16 @@ Atmospheres include crossfades across the loop boundary.
 | [`warn`](effects/warn.ogg) | `question_002.ogg` |
 | [`wind`](effects/wind.ogg) | `cloth3.ogg`, `magical_6_0.ogg` |
 | [`windscape`](ambience/windscape.ogg) | `thrusterFire_001.ogg` |
+
+## Directional loops
+
+These mono loops use the credited mixes above and original synthesis.
+Godot positions each source at runtime. The two lower-deck pumps use a
+separate, synthesized waveform from `machinery.gd`.
+
+| Loop | Ingredients |
+| --- | --- |
+| [Aquarium filter](ambience/filter.ogg) | `tide`, pitched bubbles and a low motor |
+| [Fabricator carriage](ambience/servo.ogg) | `port`, `reel`, motor harmonics and filtered noise |
+| [Refinery drum](ambience/drum.ogg) | `drive`, `windscape`, `deck1` and a pulsing motor |
+| [Passing ship](ambience/pass.ogg) | `drive`, `windscape`, `port` and layered engine harmonics |
