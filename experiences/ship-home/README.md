@@ -616,9 +616,33 @@ Use Select to go straight to the kitchen. Browse eight recipes with the D-pad, c
 
 While exploring on foot, hold D-pad Down, select Rations and release (keyboard I). The inventory shows the portion count, its effect and the suit’s current levels. Eating consumes one portion and restores the listed pools up to their caps. A full suit keeps the portion. Reopening after a lost reply resumes the original operation for the same pilot.
 
+## Docking and local services
+
+Landing opens a compact panel in the cockpit. Choose **Station services** or
+**Local services**. Repair and refuel at a station, disembark via the lift or
+launch. Tap Back to keep the helm, hold the south face button to stand.
+After returning to the chair at a port, **Select / M** opens the panel again.
+The d-pad still controls flight instruments with the panel closed.
+
+The board lists work funded at this location. Use **L1 / R1** or **[ / ]**
+to switch offices, up/down to browse and the east button or Enter to confirm.
+Use **Passenger lounge** to take groups, **Freight exchange** for warehouse
+operations and **Research** for local field work. Production, outfitting,
+repair and staff contacts appear where the port supports them. The shipyard
+reports actual production and input needs. The exchange handles consignments.
+They do not sell hulls or arbitrary amounts of commodities.
+
+On foot, visit a counter or use **Local services** from the port map or field
+atlas. A visitor can inspect local jobs, call their ship or join the research
+party by public transport. Ship-dependent work requires that ship at the pad.
+The ship computer keeps **Captain’s log** for commitments and receipts and
+**Signals** for intercepted calls. Open its Field atlas to read discoveries.
+
+[Docking examples, 14 December 2026](../../docs/evidence/2026-12-14-dock/README.md)
+
 ## Regional traffic and captain’s log
 
-The ship computer shows local dispatches and freight available at the current berth. Load a consignment, track its destination and unload it there. Five working vessels share port stock and queue at the commercial moorings. Hailing a vessel gives its current destination. A ship with a damaged drive can request assistance. Its region's lifeboat responds, or the captain can close to 90 m and transfer power for five seconds using Contacts.
+The local terminal shows dispatches and freight available at the current berth. Load a consignment, track its destination and unload it there. Five working vessels share port stock and queue at the commercial moorings. Hailing a vessel gives its current destination. A ship with a damaged drive can request assistance. Its region's lifeboat responds, or the captain can close to 90 m and transfer power for five seconds using Contacts.
 
 Contacts also operates the life scanner and opens encounters. Investigate the Lark capsule in Lantern Reach or the drifting freight case in Cinder Drift. The ship computer keeps the objective, tracking action and outcome of each encounter. Touchdown at Lantern Biostation delivers passengers automatically. Save and exit resumes traffic, cargo and stories for this local profile. Time advances while the world is open and unpaused.
 
@@ -701,7 +725,7 @@ position even after it recovers.
 
 ### Space contracts
 
-Dock at a station and open **Ship computer → Ship → Space contracts**. Pick an
+Dock at a station and open **Station services → Mission board**. Pick an
 assignment and choose **Accept and plot course**. The card shows the reward in
 local credits and a map of the actual ship or belt. Gold marks the objective.
 Launch and use autopilot to reach the holding point. Leave the chair and select
@@ -717,7 +741,7 @@ Launch and use autopilot to reach the holding point. Leave the chair and select
 The flight log and fresh minerals appear as sealed consignments under
 **Cargo → Contracts**. Once all objectives are complete, reel in with Select
 or M. The return course is selected automatically if you kept the assignment
-target. You can also replot the route from the board. Dock at the issuing
+target. You can also replot the route from **Captain’s log**. Dock at the issuing
 station to hand over the mission and receive payment. An intermediate landing
 retains your crew and progress.
 
@@ -729,7 +753,7 @@ require the shared freight service.
 
 ### Scheduled passenger runs
 
-At a station, use **Departures** on the airlock wall or open the ship computer. Check the destination, party size and time allowance, then choose **Board and plot course**. The whole group needs free seats. The timetable changes every ten minutes of unpaused regional time. After takeoff, the flight atlas can engage autopilot. At the destination request clearance and land. The group leaves on touchdown, and regional dispatch records whether it arrived on time. An intermediate stop keeps everyone aboard.
+At a station, use **Departures** on the airlock wall or open **Station services → Passenger lounge**. Check the destination, party size and time allowance, then choose **Board and plot course**. The whole group needs free seats. The timetable changes every ten minutes of unpaused regional time. After takeoff, the flight atlas can engage autopilot. At the destination request clearance and land. The group leaves on touchdown, and regional dispatch records whether it arrived on time. An intermediate stop keeps everyone aboard.
 
 ### Passengers under way
 
@@ -747,11 +771,11 @@ The owner-approved direction is a complete, autonomous living-world system, not 
 
 ### Local freight reservations
 
-Dock at the requesting port and use **Reserve consignment** on its ship-computer freight entry. Track the pickup, or release the reservation before loading. At the origin, **Load freight** transfers the listed quantity (up to four units) to the physical pallet. The captain can also load an open consignment directly there. At the receiving berth, **Unload freight** completes the transfer. The **Delivery log** keeps the last 24 freight and passenger receipts for this captain. Taking freight does not occupy passenger seats.
+Dock at the requesting port and use **Reserve consignment** on the local mission board. Track the pickup, or release the reservation before loading. At the origin, **Load freight** transfers the listed quantity (up to four units) to the physical pallet. The captain can also load an open consignment directly there. At the receiving berth, **Unload freight** completes the transfer. The **Delivery log** keeps the last 24 freight and passenger receipts for this captain. Taking freight does not occupy passenger seats.
 
 ### Shipyard production
 
-At Lantern Station, Prism Anchorage or Cinder Anchorage, open **Ship computer → Shipyard production**. The report shows each input on hand, freight awaiting pickup or in transit, output reserved for export, and the time left in the current batch. The yard uses two provisions for the shift and two units of samples as feedstock to produce four regional components. Work starts on a 30-second shift boundary when both inputs and output space are available. The active batch completes 60 simulation seconds later, including in an unobserved region. Components enter the same warehouse from which carriers load consignments.
+At Lantern Station, Prism Anchorage or Cinder Anchorage, open **Station services → Shipyard**. The report shows each input on hand, freight awaiting pickup or in transit, output reserved for export, and the time left in the current batch. The yard uses two provisions for the shift and two units of samples as feedstock to produce four regional components. Work starts on a 30-second shift boundary when both inputs and output space are available. The active batch completes 60 simulation seconds later, including in an unobserved region. Components enter the same warehouse from which carriers load consignments.
 
 Each yard orders toward a five-batch input buffer while it has room or outbound demand. The commercial dock handles one incoming consignment at a time. Orders respect the outstanding shortage, the supplier’s unreserved stock and the pallet limit. Old cargo keeps its original four-unit quantity. Production uses the regional simulation clock and the captain’s saved world.
 

@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Control
+## The three offices route existing jobs. No extra ledger or reward currency.
+const S=preload("terminal_style.gd")
+const Rooms=preload("station_rooms.gd")
+const Board=preload("drift_board.gd")
+const DESKS=["All","Operations","Research","Logistics"]
+const CAST=[null,preload("res://assets/residents/Kimono_Female.png"),preload("res://assets/residents/Casual_Female.png"),preload("res://assets/residents/OldClassy_Male.png")]
+var pc
+var selected:=0
+var counts:=[0,0,0,0]
+var buttons:Array[Button]=[]
+
+func setup(computer) -> void:
+ pc=computer
+ for i in DESKS.size():
+  var b:=Button.new();add_child(b);b.focus_mode=Control.FOCUS_NONE
+  b.pressed.connect(filter.bind(i));buttons.append(b)
+  b.position=Vector2(0,0 if i==0 else 55+(i-1)*125)
+  b.size=Vector2(136,47 if i==0 else 117)
+  var label:=Label.new();label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  label.position=Vector2(0,8 if i==0 else 82);label.size=Vector2(136,28)
+  pc.typeface(label,17,S.INK);label.mouse_filter=MOUSE_FILTER_IGNORE;b.add_child(label)
+  if i>0:
+   var portrait:=TextureRect.new();portrait.texture=CAST[i];portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+   portrait.mouse_filter=MOUSE_FILTER_IGNORE;portrait.size=Vector2(76,76);portrait.position=Vector2(30,6)
+   b.add_child(portrait)
+
+func filter(group:int) -> void:
+ if counts[group]==0:return
+ selected=group;pc.index=0;pc.scroll.scroll_vertical=0;pc.confirmation.clear()
+ pc.refresh()
+
+func cycle(direction:int) -> void:
+ for i in range(1,5):
+  var group:=posmod(selected+i*direction,4)
+  if counts[group]>0:filter(group);return
+
+func has_contacts(computer,site:int) -> bool:
+ return Rooms.STAFF.has(computer.ship.flight.avionics.CATALOG[site].site)
+
+func contact(computer,site:int) -> void:
+ if not has_contacts(computer,site):return
+ var a=computer.ship.flight.avionics
+ var staff:Dictionary=Rooms.STAFF[a.CATALOG[site].site]
+ computer.add_entry(staff.name,a.CATALOG[staff.contact].name,staff.report+"\n"+a.world.transmission(staff.contact),"staff")
+ computer.items.back().merge({"contact":staff.contact,"symbol":"chat","cta":"Track contact"})
+
+func label_rows(start:int,group:int,icon:String) -> void:
+ for i in range(start,pc.items.size()):
+  var row:Dictionary=pc.items[i]
+  row.office=group
+  if not row.has("symbol"):row.symbol=icon
+
+func research(site:int) -> void:
+ var w=pc.ship.flight.avionics.world
+ var start:int=pc.items.size()
+ if not pc.visiting() and (w.survey.active<0 or w.survey.BRIEFS[w.survey.active][0]==site):pc.add_survey_offers()
+ if site==w.Trip.LAB:pc.add_expedition(w)
+ label_rows(start,2,"scan")
+
+func populate(site:int) -> void:
+ var w=pc.ship.flight.avionics.world
+ var book=w.orbital
+ pc.order_watch=int(w.now/w.Orders.SHIFT)
+ if book.job.is_empty():
+  for offer in book.offers(w,site):
+   Board.add_work(pc,offer,false)
+   pc.items.back().office=2 if offer.family in ["assay","recorder"] else 1
+ elif book.job.port==site and not pc.visiting():
+  Board.accepted(pc)
+  label_rows(0,2 if book.job.family in ["assay","recorder"] else 1,"radio")
+ research(site)
+ var start:int=pc.items.size()
+ if pc.use_shared_freight() and not pc.visiting():pc.add_entry("Carrier contracts","Regional freight","Check funded lots with the carrier network.","native-freight")
+ elif not pc.use_shared_freight() and (not pc.visiting() or w.cargo_contract()==""):pc.add_freight_orders(w)
+ if w.Service.station(site) and not pc.visiting():
+  pc.add_entry("Passenger lounge","Departures","Review groups waiting for a flight at this station.","lounge")
+ label_rows(start,3,"cargo")
+ var offered:Array=pc.items.duplicate()
+ counts.fill(0);counts[0]=offered.size()
+ for row in offered:counts[row.office]+=1
+ if counts[selected]==0:selected=0
+ if selected:pc.items.assign(offered.filter(func(row):return row.office==selected))
+ for i in buttons.size():
+  var b:=buttons[i];b.disabled=counts[i]==0
+  b.get_child(0).text=DESKS[i]+"  "+str(counts[i])
+  b.modulate.a=.44 if b.disabled else 1.
+  b.add_theme_stylebox_override("normal",S.frame(S.SELECTED if i==selected else S.SURFACE,S.AQUA if i==selected else S.LINE,0,0,10))
+  b.add_theme_stylebox_override("disabled",S.frame(S.SURFACE,S.LINE))
+  b.add_theme_stylebox_override("hover",S.frame(S.SELECTED,S.GOLD))
+ pc.atlas_count.text="%d local credits"%w.captain_credits
+ pc.latest_label.text=w.R.CONTACTS[site].name+"   /   "+("All offices" if not selected else DESKS[selected])
+ if selected:
+  var known:=false
+  for receipt in book.receipts.values():
+   var office:=2 if receipt.family in ["assay","recorder"] else 1
+   if office==selected and receipt.port==site:known=true
+  if selected==3:known=w.deliveries.any(func(r):return r.dest==site or r.source==site)
+  pc.latest_label.text+="   ·   "+("Returning pilot" if known else "First contract")
+
+func logbook() -> void:
+ var w=pc.ship.flight.avionics.world
+ Board.accepted(pc)
+ if w.survey.active>=0:pc.add_survey_offers()
+ if pc.ship.store.survey_started:
+  pc.add_entry("Echo Orchard · Survey notes","%d / %d species"%[pc.ship.store.observations.size(),pc.ship.survey.NOTES.size()],pc.ship.survey.brief(),"field-atlas")
+ if w.cargo_contract()!="":pc.add_freight_orders(w)
+ if pc.use_shared_freight():pc.add_entry("Carrier manifest","Reserved freight","View your active consignment.","native-freight")
+ pc.add_passenger_runs(w,{})
+ if not w.expedition.is_empty():pc.add_expedition(w)
+ if w.rescue_story!="silent":pc.add_entry("The Lark",w.Rescue.LABEL[w.rescue_story],w.Rescue.JOURNAL[w.rescue_story],"lark")
+ if w.cat_story!="silent":pc.add_entry("Black Cat",w.Cat.LABEL[w.cat_story],w.Cat.JOURNAL[w.cat_story],"black-cat")
+ Board.history(pc)
+ pc.add_delivery_log(w)
+ if pc.items.is_empty():pc.add_entry("No assignments","Log empty","Open local services after docking to find work.","log-empty")
+
+func signals() -> void:
+ var a=pc.ship.flight.avionics
+ var w=a.world
+ if a.received_from>=0 and a.received_waypoint>=0 and w.FLEET.has(a.received_from):
+  var sos:bool=w.phase_of(a.received_from)=="distress"
+  pc.add_entry(a.CATALOG[a.received_from].name,("Distress call" if sos else "Flight plan received"),w.transmission(a.received_from),"transmission")
+  pc.items.back().merge({"symbol":"sos" if sos else "radio","contact":a.received_from if sos else a.received_waypoint,"cta":"Track ship" if sos else "Track destination"})
+ if w.rescue_story=="answered":pc.add_entry("Distress call · The Lark",w.Rescue.LABEL[w.rescue_story],w.Rescue.JOURNAL[w.rescue_story],"lark")
+ if w.cat_story in ["found","called"]:pc.add_entry("Unknown transmission",w.Cat.LABEL[w.cat_story],w.Cat.JOURNAL[w.cat_story],"black-cat")
+ if pc.items.is_empty():pc.add_entry("Listening for signals","No intercepted calls","Hail a distress beacon or inspect a signal in Contacts. New calls appear here.","quiet")

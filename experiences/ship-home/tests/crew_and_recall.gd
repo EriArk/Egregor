@@ -61,6 +61,13 @@ func run() -> void:
  press(JOY_BUTTON_BACK)
  var choice:int=pc.items.find_custom(func(r):return r.id=="recall")
  check(choice>=0 and pc.page==pc.JOURNAL,"Call from field menu away from the ticket desk")
+ press(JOY_BUTTON_BACK)
+ check(pc.portal.visible and pc.portal.berth==15 and pc.portal.keys.has("recall"),"Visiting passenger sees the biostation")
+ check(not pc.portal.keys.has("repair") and not pc.portal.keys.has("gear") and not pc.portal.keys.has("riders"),"No remote service or boarding at another port")
+ press(JOY_BUTTON_B)
+ check(pc.page==pc.BOARD and pc.items.any(func(row):return row.id=="field-research"),"Local field work is open to visiting researchers")
+ press(JOY_BUTTON_A);press(JOY_BUTTON_A);press(JOY_BUTTON_BACK)
+ choice=pc.items.find_custom(func(r):return r.id=="recall")
  if choice<0:quit(1);return
  for i in choice:press(JOY_BUTTON_DPAD_DOWN)
  check(pc.action.text=="Call to this pad" and pc.description.text.contains("4 cr"),"Quote explains destination and unused fare")

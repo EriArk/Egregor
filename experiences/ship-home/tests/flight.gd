@@ -67,6 +67,9 @@ func run() -> void:
     var hip:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("pelvis")).origin)
     check(hip.distance_to(home.art.helm_root.to_global(Vector3(0,0.615,0.38)))<0.001,"Hips stay on the seat")
  for leg in 2:
+  if leg==1:
+   check(home.dock.visible,"Island services open after landing")
+   press(JOY_BUTTON_A)
   press(JOY_BUTTON_B);await stand()
   check(not w.seated and not home.paused,"Stand during powered departure")
   await frames(100)

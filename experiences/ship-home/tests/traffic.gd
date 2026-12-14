@@ -28,7 +28,7 @@ func flyby_shot(label:String,body:Node3D,eye:Vector3,aim:Vector3) -> void:
 func encounter(site:int,id:int,offset:Vector3) -> void:
  var f=home.flight;var a=f.avionics
  home._load_profile("observer");f.reset(site);home._pause(false)
- home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_B);press(JOY_BUTTON_B);await frames(110)
+ home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X);press(JOY_BUTTON_B);await frames(110)
  check(home.walker.seated and f.mode==f.Mode.FLYING,"Launch from "+f.NAMES[site])
  f.location=a.position_of(id)+offset;f.attitude=Basis.looking_at(-offset.normalized());f.sync_view()
  await frames(2)
@@ -48,13 +48,16 @@ func run() -> void:
   await exit_lifts();await walk_to(room.to_global(Vector3(0,0,14.38)))
   await walk_to(room.to_global(Vector3(-1.25,0,14.77)))
   check(home._station()=="port_crew","Reach "+room.STAFF[site].name)
-  press(JOY_BUTTON_X);check(a.target==id and home.message.contains("marked"),"Navigator receives local transponder")
+  press(JOY_BUTTON_X)
+  check(home.computer.page==home.computer.CONTACTS and home.computer.title.text==room.STAFF[site].name,"Meet the local contact")
+  press(JOY_BUTTON_B);check(a.target==id and home.computer.notice.text.contains("marked"),"Navigator receives local transponder")
+  press(JOY_BUTTON_A)
   if site==8:
    home.message_time=0;home.status.hide()
    await room_shot("factor-orin",room,Vector3(-0.47,1.65,13.48),room.STAFF_POST+Vector3.UP*0.96)
   await walk_to(room.to_global(Vector3(0,0,14.38)))
   await board();check(not room.resident.visible and a.target==id,"Leave station worker and preserve contact")
-  home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_B);press(JOY_BUTTON_B);await frames(110)
+  home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X);press(JOY_BUTTON_B);await frames(110)
   check(f.mode==f.Mode.FLYING and home.walker.seated,"Take the report to the helm")
   # Leave the approach vertically before steering after the moving transponder.
   for step in 170:f.tick(0.1,Vector2.ZERO,0,0,Vector2.DOWN,false)

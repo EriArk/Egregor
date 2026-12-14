@@ -48,11 +48,10 @@ func watches() -> void:
  check(world.orbital.job.id==offer.id,"Active assignment survives shift")
 
 func open_dispatch(pc) -> void:
- pc.open(0,0);await frames(3)
- var row:int=pc.items.find_custom(func(item):return item.id=="orbit-desk")
- check(row>=0,"Ship computer dispatch entry")
- pc.select(row);tap(JOY_BUTTON_B);await frames(4)
- check(pc.page==pc.ORBITAL,"Controller can reach board")
+ pc.open_terminal();await frames(3)
+ check(pc.portal.visible and pc.portal.keys.has("jobs"),"Docked terminal shows board")
+ tap(JOY_BUTTON_B);await frames(4)
+ check(pc.page==pc.BOARD,"Controller can reach board")
 
 func play(family:String) -> void:
  var pc=h.computer

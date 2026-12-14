@@ -4,40 +4,17 @@ const Orders=preload("drift_orders.gd")
 const Style=preload("terminal_style.gd")
 const R=Orders.R
 
-static func entry(pc) -> void:
+static func accepted(pc) -> void:
  var ledger=pc.ship.flight.avionics.world.orbital
- var title:="Space contracts"
- var detail:="Dock at a station to pick up work. Your ship needs a free passenger seat for each survivor."
- var subtitle:="Station dispatch"
  if not ledger.job.is_empty():
   var job:Dictionary=ledger.job
-  title+="   ·   "+job.title
-  subtitle="Return to "+R.CONTACTS[job.port].name if ledger.ready() else R.CONTACTS[job.target].name
-  detail="Payment reserved   ·   %d cr\n"%job.fee+("Dock to deliver and collect payment." if ledger.ready() else Orders.TYPES[job.family][2])
- elif Orders.station(pc.freight_port()):
-  subtitle=R.CONTACTS[pc.freight_port()].name
-  detail="Search wrecks, assist survivors or gather rare minerals. Take one assignment at a time. Accepted work stays on file until you finish."
- pc.add_entry(title,subtitle,detail,"orbit-desk")
- pc.items.back().cta="View contracts"
- pc.items.back().symbol="radio"
-
-static func populate(pc) -> void:
- var w=pc.ship.flight.avionics.world
- var ledger=w.orbital
- var port:int=pc.freight_port()
- pc.atlas_count.text="%d local credits"%w.captain_credits
- pc.latest_label.text=R.CONTACTS[port].name if Orders.station(port) else "Captain’s log"
- if ledger.job.is_empty():
-  for offer in ledger.offers(w,port):add_work(pc,offer,false)
-  if pc.items.is_empty():
-   pc.add_entry("No open assignments","Station dispatch","Check back next watch." if Orders.station(port) else "Dock at a station for new assignments.","orbit-empty")
- else:
-  var job:Dictionary=ledger.job
-  pc.latest_label.text="Dispatch   /   "+R.CONTACTS[job.port].name
   add_work(pc,job,true)
   if ledger.done==0:
    pc.add_entry("Release assignment","Before starting field work","Release the reservation and return the payment to the station.","orbit-release")
    pc.items.back().merge({"symbol":"back","id_check":job.id,"cta":"Release assignment"})
+
+static func history(pc) -> void:
+ var ledger=pc.ship.flight.avionics.world.orbital
  var rows:Array=ledger.receipts.values()
  rows.sort_custom(func(l,r):return l.at>r.at)
  for past in rows.slice(0,4):
@@ -88,18 +65,29 @@ static func select(pc,row:Dictionary) -> void:
  if not row.has("plan"):return
  var job:Dictionary=row.plan
  var ledger=pc.ship.flight.avionics.world.orbital
- pc.notice.text="Payment on docking at "+R.CONTACTS[job.port].name
+ update_terms(pc,row)
  var chart:=Control.new()
  chart.custom_minimum_size=Vector2(616,168);chart.mouse_filter=Control.MOUSE_FILTER_IGNORE
  chart.draw.connect(draw.bind(chart,job,ledger.done if row.active else 0))
  pc.previews.add_child(chart);pc.previews.show()
 
+static func update_terms(pc,row:Dictionary) -> void:
+ var a=pc.ship.flight.avionics
+ var job:Dictionary=row.plan
+ var kit:="EVA + repair tool" if job.family=="power" else "EVA suit"
+ var match_route:bool=a.target==job.target or (row.active and a.target==a.world.orbital.destination())
+ var shift:int=Orders.SHIFT-posmod(a.world.now,Orders.SHIFT)
+ var timing:String="No deadline" if row.active else "Offer %d:%02d"%[shift/60,shift%60]
+ var effort:="%d objectives"%job.steps.size() if job.steps.size()>1 else "1 objective"
+ var route:String="Return to "+R.CONTACTS[job.port].name
+ if match_route:route="On course"
+ pc.notice.text="%s   ·   %s   ·   %s   ·   %s"%[kit,effort,route,timing]
+ pc.set_meta("offer_note",pc.notice.text)
+
 static func activate(pc,row:Dictionary) -> void:
  var a=pc.ship.flight.avionics
  var w=a.world
  var book=w.orbital
- if row.id=="orbit-desk":
-  pc.memory[0]=pc.index;pc.open(pc.ORBITAL,0);return
  var before:Dictionary=w.snapshot()
  var changed:=false
  var status:=""

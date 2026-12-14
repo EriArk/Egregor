@@ -12,16 +12,18 @@ func run() -> void:
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://rescue-test-"+str(Time.get_ticks_usec());home._load_profile("captain");home._pause(false)
  var f=home.flight;var a=f.avionics;var panel=home.instruments;var pod:int=a.Rescue.POD
- # The controller entry at the local ship computer uses the real limited stock.
- home.walker.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69);press(JOY_BUTTON_B)
+ # Use the local terminal at the helm and the real limited stock.
+ home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)
+ press(JOY_BUTTON_BACK);press(JOY_BUTTON_B);press(JOY_BUTTON_B)
  var pc=home.computer
+ check(pc.page==pc.BOARD,"Station services reached from the dock")
  for i in pc.items.size():
   if pc.items[pc.index].id.begins_with("freight-"):break
   press(JOY_BUTTON_DPAD_DOWN)
- check(pc.visible and pc.action.text=="Load freight","Freight offered at the ship computer")
+ check(pc.visible and pc.action.text=="Load freight","Freight offered at the local board")
  press(JOY_BUTTON_B);var order:String=a.world.manifest()
  check(order!="","Load consignment with controller")
- press(JOY_BUTTON_A)
+ press(JOY_BUTTON_A);press(JOY_BUTTON_A);press(JOY_BUTTON_A);home._leave_pilot()
  home._load_profile("captain");home._pause(false)
  check(order!="" and a.world.manifest()==order,"Cargo manifest survives profile reload")
  home.walker.sit();f.mode=f.Mode.FLYING
@@ -45,7 +47,7 @@ func run() -> void:
   await physics_frame
  check(f.mode==f.Mode.BERTH and a.world.rescue_story=="delivered","Normal clearance and touchdown deliver the passengers")
  home._load_profile("captain");check(a.world.rescue_story=="delivered" and not a.story_action("land"),"Completion persists exactly once")
- home.computer.open(0)
+ home.computer.open(home.computer.LOGBOOK)
  var has_log:=false
  for row:Dictionary in home.computer.items:
   if row.id=="lark" and row.measure=="Crew ashore":has_log=true

@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends "drift.gd"
+
+func find_row(pc,id:String) -> int:
+ return pc.items.find_custom(func(row):return row.id==id)
+
+func pointer(at:Vector2) -> void:
+ for down in [true,false]:
+  var click:=InputEventMouseButton.new()
+  click.button_index=MOUSE_BUTTON_LEFT;click.position=at;click.pressed=down
+  root.push_input(click,true)
+
+func touch(at:Vector2) -> void:
+ for down in [true,false]:
+  var event:=InputEventScreenTouch.new();event.position=at;event.pressed=down
+  root.push_input(event,true)
+
+func run() -> void:
+ h=load("res://main.tscn").instantiate();root.add_child(h)
+ h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
+ h.store.directory="user://dock-qa-"+str(Time.get_ticks_usec());h._load_profile("pilot");h._pause(false)
+ w=h.walker;r=h.echoes;f=h.flight;a=f.avionics;e=h.eva
+ var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
+ if descriptor!="":h._appearance(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
+ await frames(6)
+ var pc=h.computer
+ var dock=h.dock
+ f.reset(0);w.sit()
+ f.interact();f.tick(2.,Vector2.ZERO,0,0,Vector2.ZERO,false);a.select(0)
+ f.interact();f.interact()
+ check(f.mode==f.Mode.LANDING,"Approach from free flight")
+ for i in 110:
+  if f.mode==f.Mode.BERTH:break
+  h._physics_process(.1)
+ await frames(46)
+ check(dock.visible and w.seated and not h.instruments.visible,"Landed in pilot seat")
+ if not dock.visible:quit(1);return
+ tap(JOY_BUTTON_DPAD_RIGHT);tap(JOY_BUTTON_DPAD_LEFT);await frames(2)
+ await shot("arrived")
+ tap(JOY_BUTTON_B);await frames(5)
+ check(pc.portal.visible and not dock.visible and pc.page==pc.SERVICES,"Dock opens local services")
+ check(pc.portal.keys.has("yard") and pc.portal.keys.has("riders"),"Working yard and passenger hub")
+ await shot("services")
+ tap(JOY_BUTTON_B);await frames(6)
+ check(pc.page==pc.BOARD and find_row(pc,"orbit-job")>=0,"Controller reaches mission board")
+ await shot("board")
+ tap(JOY_BUTTON_RIGHT_SHOULDER);await frames(2)
+ check(pc.desk.selected==1 and pc.items.all(func(row):return row.office==1),"Office filter")
+ var offer:Dictionary=pc.items[0].plan
+ tap(JOY_BUTTON_B);await frames(3)
+ check(a.world.orbital.job.get("id")==offer.id and a.target==offer.target,"Accept and plot")
+ tap(JOY_BUTTON_A);await frames(2)
+ check(pc.portal.visible,"Board returns to local terminal")
+ a.hull=65;a.fuel=14
+ var repair:int=pc.portal.keys.find("repair")
+ h.store.writable=false
+ pointer(pc.portal.get_global_transform()*pc.portal.boxes[repair].get_center())
+ check(a.hull==65 and a.fuel==14,"No repair on failed write")
+ h.store.writable=true
+ pointer(pc.portal.get_global_transform()*pc.portal.boxes[repair].get_center())
+ check(a.hull==100 and a.fuel==a.TANK,"Pointer service at equipped dock")
+ tap(JOY_BUTTON_A);await frames(2)
+ check(not pc.visible and dock.visible and w.seated,"Leave terminal in seat")
+ tap(JOY_BUTTON_A);await frames(3)
+ check(not dock.visible and h.instruments.visible and w.seated,"Back to instruments without launching")
+ tap(JOY_BUTTON_BACK);await frames(2)
+ check(dock.visible,"Select reopens local link")
+ key(JOY_BUTTON_A,true);await frames(60);key(JOY_BUTTON_A,false);await frames(2)
+ check(not w.seated and not dock.visible,"Hold to stand at berth")
+ pc.open(0,0)
+ check(find_row(pc,"orbit-job")<0 and find_row(pc,"passenger-board")<0 and find_row(pc,"warehouse")<0,"No offers on ship")
+ pc.select(find_row(pc,"logbook"));tap(JOY_BUTTON_B);await frames(3)
+ check(pc.page==pc.LOGBOOK and find_row(pc,"orbit-job")>=0,"Active work in journal")
+ await shot("logbook")
+ tap(JOY_BUTTON_A);pc.select(find_row(pc,"signals"));tap(JOY_BUTTON_B)
+ check(pc.page==pc.SIGNALS and find_row(pc,"quiet")>=0,"No invented calls")
+ a.world.rescue_story="answered";pc.refresh()
+ check(find_row(pc,"lark")>=0,"Live SOS in Signals")
+ pc.close()
+ for site in a.world.PORTS:
+  f.reset(a.CATALOG[site].site);pc.open_terminal()
+  check(pc.portal.visible and pc.portal.berth==site and pc.portal.keys.has("stock"),"Generator connects "+a.CATALOG[site].name)
+  check(pc.portal.keys.has("repair")==a.world.Service.station(site),"Infrastructure determines service")
+  var links:Array=pc.portal.keys.duplicate()
+  for desk in links:
+   if desk in ["repair","back"]:continue
+   pc.open_service(desk)
+   check(pc.visible and pc.page!=pc.SERVICES and not pc.items.is_empty(),"Live destination "+desk+" at "+a.CATALOG[site].name)
+   pc.leave_page()
+   check(pc.page==pc.SERVICES,"Back from "+desk)
+  pc.close()
+ f.reset(1);pc.open_terminal()
+ check(pc.portal.visible and not pc.portal.keys.has("repair") and not pc.portal.keys.has("yard"),"Island depot has no yard or service")
+ await frames(4);await shot("island")
+ touch(pc.portal.get_global_transform()*pc.portal.boxes[0].get_center())
+ check(pc.page==pc.BOARD,"Touch opens island board exactly once")
+ pc.close()
+ f.reset(6);w.sit();pc.open_terminal()
+ check(pc.portal.keys.has("science") and not pc.portal.keys.has("gear"),"Research post")
+ pc.open_service("science")
+ check(pc.page==pc.RESEARCH and find_row(pc,"sounding-18")>=0,"Research requests from the correct issuer")
+ check(find_row(pc,"field-pilot")>=0,"Can join a laboratory team from the helm")
+ await frames(4);await shot("research")
+ pc.close();h._leave_pilot()
+ f.reset(0);w.sit();h._show_dock()
+ tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B);await frames(3)
+ check(not w.seated and h.riding,"Disembark by boarding lift")
+ if errors.is_empty():print("PASS: ",a.world.PORTS.size()," ports, touch, dock, local services, offices, plot, journal, SOS, save rollback, island, lab and lift")
+ h.queue_free();await process_frame;quit(int(not errors.is_empty()))

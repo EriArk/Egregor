@@ -147,6 +147,11 @@ func update_legend(modifier:bool) -> void:
  else:
   lines.append("W/S Pitch    A/D Yaw    Q/E Roll    Z/X Strafe    R/C Lift    [ / ] Throttle    Tab Brake    Mouse Look")
   lines.append(approach+"Esc Stand    Y Target / hold for panels    V Scope    M Cruise    Shift+M Jump"+("    F Fire" if a.deployed else ""))
+ if f.mode==f.Mode.BERTH and f.Regions.BERTH_CONTACT[f.berth] in f.Regions.PORT_CONTACT and not modifier and not y_down:
+  lines.clear()
+  var services:String=prompts.button_name(JOY_BUTTON_BACK) if prompts.gamepad else "M"
+  var stand:String="Hold "+prompts.button_name(JOY_BUTTON_A) if prompts.gamepad else "Esc"
+  lines.append(approach+services+" Local services    "+stand+" Stand")
  legend.text="\n".join(lines)
  var font:=legend.get_theme_font("font")
  var font_size:=16
@@ -506,7 +511,11 @@ func raw_rows() -> Array:
     return [["Transfer survivors","PASSENGERS","board"],["Decline passage","COMMS","decline"],["Repeat transmission","COMMS","hail"]]
    if kind=="fauna":return [["Listen to call","RECEIVER","hail"],["Scan lifeform","FIELD ATLAS","scan_contact"]]
    if a.Director.FLEET.has(id) and a.world.phase_of(id)=="distress":
-    return [["Hail ship","SOS","hail"],["Transfer drive power","2 FUEL","rescue"]]
+    var response:=[["Hail ship","SOS","hail"]]
+    if id==a.received_from and a.received_waypoint>=0:
+     response.append(["Track "+a.CATALOG[a.received_waypoint].name,"COURSE","fix"])
+    response.append(["Transfer drive power","2 FUEL","rescue"])
+    return response
    if id==a.received_from and a.received_waypoint>=0:
     return [["Hail again","COMMS","hail"],["Track "+a.CATALOG[a.received_waypoint].name,"COURSE","fix"]]
    return [["Request pad 01" if kind=="station" else "Hail contact","CLEARED" if a.permit==id else "COMMS","hail"]]

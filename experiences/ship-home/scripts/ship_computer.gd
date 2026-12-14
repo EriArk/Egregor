@@ -5,7 +5,22 @@ const Catalogue=preload("res://scripts/field_catalogue.gd")
 var shared_dispatch:=preload("res://scripts/shared_dispatch.gd").new()
 var captain_freight:=preload("res://scripts/account_freight.gd").new()
 const SHARED_FREIGHT:=8
-const ORBITAL:=9
+const BOARD:=9
+const SERVICES:=10
+const LOGBOOK:=11
+const SIGNALS:=12
+const LOUNGE:=13
+const LOCAL:=14
+const RESEARCH:=15
+const CONTACTS:=16
+const TITLES_BY_PAGE={BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
+var portal:=preload("dock_panel.gd").new()
+var desk:=preload("mission_desk.gd").new()
+var terminal:=-1
+var desk_key:=""
+var manifest_only:=false
+var return_page:=-1
+var services_button:Button
 const DriftBoard=preload("drift_board.gd")
 var portable:=false
 var atlas_group:="All entries"
@@ -103,6 +118,8 @@ func _ready() -> void:
  nameplate.text="Ship computer";typeface(nameplate,38,TEXT);place(nameplate,Rect2(42,18,636,60))
  typeface(account,22,INK);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;place(account,Rect2(710,26,370,42))
  close_button=button("Close",leave_page);place(close_button,Rect2(1100,23,137,46));Style.button(close_button,"back")
+ services_button=button("Local services",open_terminal);Style.button(services_button,"station")
+ place(services_button,Rect2(857,23,224,46))
  for i in TABS.size():
   var tab:=button(TABS[i],select_page.bind(i));tabs.append(tab);place(tab,Rect2(43+i*298,96,284,50))
   var icon:String=["ship","cargo","boost","market"][i]
@@ -145,6 +162,8 @@ func _ready() -> void:
  collection_button=button("Call a local hauler",call_hauler);place(collection_button,Rect2(550,608,310,49));collection_button.hide();Style.button(collection_button,"cargo",Style.GOLD)
  action=button("",activate);place(action,Rect2(879,608,357,49));Style.button(action,"next",Style.AQUA)
  action.add_theme_font_size_override("font_size",20)
+ place(desk,Rect2(42,173,136,438));desk.setup(self)
+ add_child(portal);portal.chosen.connect(open_service)
  add_child(engineering);engineering.size=sheet.size;engineering.hide()
  engineering.back.connect(leave_engineering)
  resized.connect(fit);fit();hide()
@@ -152,7 +171,53 @@ func _ready() -> void:
 func fit() -> void:
  var scale_factor:=minf(size.x/1280,size.y/720)
  sheet.scale=Vector2.ONE*scale_factor;sheet.position=(size-sheet.size*scale_factor)/2
+ portal.position=sheet.position;portal.scale=sheet.scale
  engineering.position=sheet.position;engineering.scale=sheet.scale
+
+func service_hull() -> String:
+ var a=ship.flight.avionics
+ var reason:String=a.blocker("service")
+ if reason!="":return reason
+ var before:Dictionary=a.snapshot()
+ a.service()
+ ship.store.systems=a.snapshot()
+ if ship.store.save(ship.rows):return a.reply
+ a.plant.restore(before.plant);a.hull=before.hull;a.shield=before.shield;a.fuel=before.fuel;a.missiles=before.missiles
+ ship.store.systems=before;a.say("Service cancelled · Save failed")
+ return a.reply
+
+func local_port() -> int:
+ if not ship.outside:return freight_port()
+ var site:int=ship.passage_site()
+ return site if site in ship.flight.Regions.PORT_CONTACT else -1
+
+func visiting() -> bool:
+ return ship.outside and ship.visit_berth()!=ship.flight.berth
+
+func open_terminal() -> void:
+ if local_port()<0:return
+ terminal=local_port();desk_key="";return_page=-1
+ open(SERVICES,0)
+
+func open_service(key:String) -> void:
+ if terminal<0 or terminal!=local_port() or key not in portal.keys:close();return
+ if portal.visitor!=visiting():refresh();return
+ desk_key=key
+ match key:
+  "back":close()
+  "jobs":desk.selected=0;open(BOARD,0)
+  "stock":open_warehouse(false)
+  "riders":open_departures()
+  "transit":ship.ferry_menu()
+  "recall":ship.ferry_menu("recall")
+  "gear":open(2,0)
+  "science":open(RESEARCH,0)
+  "atlas":open(JOURNAL,0)
+  "people":open(CONTACTS,0)
+  "yard","production":
+   if use_shared_freight():open_shared_freight(false,true)
+   else:open_deck_station("yard-production" if key=="yard" else "port-service")
+  "news":open(LOCAL,0)
 
 func open(start_page:=-1,start_index:=-1) -> void:
  if memory_owner!=ship.profile:
@@ -161,7 +226,7 @@ func open(start_page:=-1,start_index:=-1) -> void:
  index=start_index if start_index>=0 else int(memory.get(page,0))
  scroll.scroll_vertical=0;stick=0;last_axis=0;trigger_down=[false,false];confirmation.clear()
  workshop.notice="";show();refresh()
- if not portable:workshop.refresh_workshop()
+ if not portable and page<4:workshop.refresh_workshop()
 
 func open_engineering(id:String) -> void:
  if id!="computer":open(0)
@@ -174,8 +239,14 @@ func leave_engineering() -> void:
  else:refresh()
 
 func open_deck_station(id:String) -> void:
- if id=="freight-pallet" and use_shared_freight():open_shared_freight();return
- open(0)
+ if id=="freight-pallet" and use_shared_freight():open_shared_freight(false,false,true);return
+ var target_page:=0
+ if id in ["yard-production","port-service","warehouse"] and freight_port()>=0:target_page=LOCAL
+ elif id.begins_with("freight-") and id!="freight-pallet":
+  if freight_port()>=0:target_page=BOARD;desk.selected=0
+  else:target_page=LOGBOOK
+ elif id.begins_with("passenger-run-") or id.begins_with("release-") or id.begins_with("receipt-") or id=="delivery-log":target_page=LOGBOOK
+ open(target_page)
  var section:="hangar" if id in ship.studio.mission_deck.BAY_LABELS else id
  var selected:=items.find_custom(func(row):return row.id==section)
  if selected>=0:index=selected;draw_selection()
@@ -226,17 +297,22 @@ func close() -> void:
  if visible:
   engineering.hide();color=Style.PAPER;sheet.show()
   memory[page]=index;confirmation.clear();return_to_computer=false
-  if page==WAREHOUSE:page=0;index=int(memory.get(0,0))
+  if page>=BOARD or terminal>=0 or page in [WAREHOUSE,SHARED_FREIGHT]:page=0;index=int(memory.get(0,0))
+  terminal=-1;return_page=-1;portal.hide();desk.hide();manifest_only=false
   if portable:portable=false;page=0
   hide();dismissed.emit()
 
 func leave_page() -> void:
- if page==ORBITAL:select_page(0)
+ if page==SERVICES:close()
+ elif return_page>=0:
+  var previous:=return_page;return_page=-1;select_page(previous)
+ elif terminal>=0:select_page(SERVICES)
+ elif page in [LOGBOOK,SIGNALS]:select_page(0)
  elif page==WAREHOUSE:
   if warehouse_walk_in:close()
   else:open_deck_station("warehouse")
  elif page==SHARED_FREIGHT:
-  if warehouse_walk_in:close()
+  if warehouse_walk_in or manifest_only:close()
   else:open_deck_station("warehouse" if freight_port()>=0 else "native-freight")
  elif page==JOURNAL and portable and (ship.lantern_port() or ship.echoes.on_crown() or ship.island_trail()):open(PORT_MAP,0)
  elif page==JOURNAL and not portable:select_page(0)
@@ -267,7 +343,14 @@ func online() -> bool:
 
 func refresh() -> void:
  if not visible or not is_node_ready():return
+ if terminal>=0 and (terminal!=local_port() or (not ship.outside and ship.flight.remote_helm)):
+  close();return
  items.clear()
+ sheet.visible=page!=SERVICES;portal.hide()
+ if page==SERVICES:
+  portal.present(self,true,desk_key);return
+ desk.visible=page==BOARD
+ scroll.position.x=193 if desk.visible else 42;scroll.size.x=332 if desk.visible else 483
  entries.columns=2 if page in [1,3] else 1
  var filtered:=page in [1,3,JOURNAL]
  filter_button.visible=filtered;filter_button.text="‹    "+FILTERS[category]+"    ›"
@@ -279,13 +362,20 @@ func refresh() -> void:
  var warehouse:=page==WAREHOUSE
  var passage:=page==PASSAGE
  var map:=page==PORT_MAP
- var freight:=page in [SHARED_FREIGHT,ORBITAL]
- nameplate.text="Space contracts" if page==ORBITAL else "Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
- var stamp:String={JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",ORBITAL:"radio"}.get(page,"terminal")
+ var freight:=page>=SHARED_FREIGHT
+ nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
+ var stamp:String={JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if freight or journal or (warehouse and not warehouse_walk_in) else "Close"
  account.visible=not journal and not warehouse and not map and not passage and not freight;atlas_header.visible=journal or warehouse or map or passage or freight
- for tab in tabs:tab.visible=not journal and not warehouse and not map and not passage and not freight
+ for tab in tabs:tab.visible=page<4 and terminal<0
+ services_button.visible=terminal<0 and ship.outside and local_port()>=0 and page in [PORT_MAP,CONTACTS,LOCAL,LOUNGE,RESEARCH,WAREHOUSE,SHARED_FREIGHT,BOARD,JOURNAL,PASSAGE]
+ if terminal>=0 and page==2:
+  nameplate.text="Outfitting";atlas_header.show();close_button.text="Back"
+ if page in TITLES_BY_PAGE or (terminal>=0 and page==2):
+  var port:=local_port()
+  latest_label.text=a.CATALOG[port].name if port>=0 else a.SECTORS[a.sector]
+  atlas_count.text="%d local credits"%a.world.captain_credits
  var entry_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")+ship.store.field_scans.size()
  for species in ship.store.observations:
   if ship.store.field_scans.has(species):entry_count-=1
@@ -296,7 +386,10 @@ func refresh() -> void:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
     "Hull, shields and fuel", "flight-status")
    add_entry("Field atlas","Field journal   ·   %d records"%entry_count,"Explore your discoveries, research notes and survey requests.","field-atlas")
-   DriftBoard.entry(self)
+   add_entry("Captain’s log","Assignments and history","Track accepted work, passengers and completed deliveries.","logbook")
+   items.back().symbol="list"
+   add_entry("Signals","Intercepted transmissions","Distress calls and discoveries from your travels.","signals")
+   items.back().symbol="radio"
    var modules:Array[String]=[]
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
    add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules),"engineering")
@@ -304,33 +397,23 @@ func refresh() -> void:
    var bulletin:String=ship.flight.traffic.bulletin()
    if bulletin!="":bulletin+="\n"
    add_entry("Regional dispatch",a.SECTORS[a.sector],bulletin+world.bulletin(a.sector),"dispatch")
-   if use_shared_freight() and freight_port()<0:add_entry("Shared freight","Carrier manifest","Regional freight and carrier fees.","native-freight")
    if shared_dispatch.port>0:
     add_entry("Shared regional traffic",a.SECTORS[a.sector],shared_dispatch.bulletin(a.sector),"shared-dispatch")
-   if world.rescue_story!="silent":
-    add_entry("Captain’s log · The Lark",world.Rescue.LABEL[world.rescue_story],world.Rescue.JOURNAL[world.rescue_story],"lark")
-   if world.cat_story!="silent":
-    add_entry("Captain’s log · Black Cat",world.Cat.LABEL[world.cat_story],world.Cat.JOURNAL[world.cat_story],"black-cat")
-   var site:=freight_port()
-   var run:Dictionary=world.Service.offer(world,site)
-   if site>=0:add_entry("Freight dispatch",a.CATALOG[site].name,"Warehouse stock, buyers, carriers and signed deliveries.","warehouse")
-   items.append(local_credit_report(world,site))
-   items.append(fuel_report(world,site))
-   if site>=0 and not world.port_service(site).is_empty():
-    if use_shared_freight():add_entry(world.port_service(site).title,"Station warehouse","Check production inputs and finished stock.","industry-board")
-    else:items.append(service_report(world,site))
-   add_passenger_runs(world,run)
-   if site in world.Line.PORTS:add_entry("Public departures","Lantern Transit","Travel by scheduled shuttle with your own ship parked here.","willow")
-   add_survey_offers()
-   add_freight_orders(world)
-   add_delivery_log(world)
+   items.append(local_credit_report(world,freight_port()))
+   items.append(fuel_report(world,freight_port()))
+   if world.survey.active<0:
+    for target:int in world.survey.BRIEFS:
+     var office:int=world.survey.BRIEFS[target][0]
+     if world.survey.reports.has(str(target)) or a.CATALOG[office].sector!=a.sector or office==freight_port():continue
+     add_entry("Survey office",a.CATALOG[office].name,"Track the local research station.","office")
+     items.back().merge({"symbol":"pin","contact":office,"cta":"Track survey office"})
+     break
    if ship.flight.autopilot.active():
     var pilot=ship.flight.autopilot
     var hold_at:="The helm will hold above the arrival pad."
     if pilot.guiding:hold_at="Holding at the selected point on arrival."
     elif a.CATALOG[pilot.destination].has("drift"):hold_at="On arrival, stand and choose Spacewalk."
     add_entry("Autopilot",pilot.title(a),pilot.phase+" · "+hold_at,"passage-status")
-   add_expedition(world)
    deck_manifest(world)
   PASSAGE:
    if field_only:
@@ -339,9 +422,32 @@ func refresh() -> void:
     add_expedition(a.world)
    else:
     add_public_passage(a.world);add_expedition(a.world);add_ship_recall()
-  ORBITAL:
-   order_watch=int(a.world.now/a.world.Orders.SHIFT)
-   DriftBoard.populate(self)
+  LOGBOOK:desk.logbook()
+  SIGNALS:desk.signals()
+  BOARD,LOUNGE,LOCAL,RESEARCH,CONTACTS:
+   var site:=local_port()
+   if site<0:close();return
+   var world=a.world
+   match page:
+    BOARD:desk.populate(site)
+    LOUNGE:
+     add_passenger_runs(world,world.Service.offer(world,site))
+     if site in world.Line.PORTS and ship.outside:add_entry("Public departures","Lantern Transit","Travel by scheduled shuttle with your own ship parked here.","willow")
+    CONTACTS:desk.contact(self,site)
+    RESEARCH:
+     desk.research(site)
+     add_entry("Field atlas","%d records"%entry_count,"Open your scans, samples and filed charts.","field-atlas")
+    LOCAL:
+     var sector:int=a.CATALOG[site].sector
+     add_entry("Regional dispatch",a.SECTORS[sector],world.bulletin(sector),"dispatch")
+     items.append(local_credit_report(world,site))
+     if not visiting():items.append(fuel_report(world,site))
+     if not world.port_service(site).is_empty():
+      if use_shared_freight() and not visiting():add_entry(world.port_service(site).title,"Station warehouse","Check production inputs and finished stock.","industry-board")
+      else:items.append(service_report(world,site))
+     if visiting():items.append(warehouse_rows(world,site)[0])
+     else:add_entry("Freight dispatch",a.CATALOG[site].name,"Warehouse stock, buyers, carriers and signed deliveries.","warehouse")
+   if items.is_empty():add_entry("No open requests","Check back next watch","The local offices have no funded assignments right now.","empty")
   SHARED_FREIGHT:
    populate_shared_freight()
   PORT_MAP:
@@ -431,6 +537,7 @@ func refresh() -> void:
  for i in items.size():
   var row:=items[i]
   var b:=button(row.name,select.bind(i));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  if page==BOARD:b.add_theme_font_size_override("font_size",19)
   b.custom_minimum_size=Vector2(213 if entries.columns==2 else 0,70 if entries.columns==2 else 52)
   if entries.columns==2 and not str(row.id).is_empty():item_card(b,row)
   elif entries.columns==1:
@@ -528,7 +635,8 @@ func use_shared_freight() -> bool:
  return (shared_dispatch.port>0 or captain_freight.account_enabled()) and ship.flight.avionics.world.cargo_contract()==""
 
 var focus_production:=false
-func open_shared_freight(walk_in:=false,production:=false) -> void:
+func open_shared_freight(walk_in:=false,production:=false,manifest:=false) -> void:
+ manifest_only=manifest
  focus_production=production
  warehouse_walk_in=walk_in
  captain_freight.next_poll=0
@@ -590,7 +698,7 @@ func warehouse_rows(world,site:int) -> Array[Dictionary]:
 
 func add_freight_orders(world) -> void:
  if use_shared_freight():return
- var port:=freight_port()
+ var port:=local_port() if page==BOARD else freight_port()
  var mine:String=world.cargo_contract()
  # List ready-to-load offers ahead of requests to collect freight elsewhere.
  for origin_page in [true,false]:
@@ -611,6 +719,7 @@ func add_freight_orders(world) -> void:
    var id:String=world.Board.freight_id(job)
    var cargo:String=world.GOODS[job.good]
    var terms:="Your pay: %d local credits · %d units"%[job.fee,job.units]
+   terms+=" · %.1f km"%[world.distance_between(job.source,job.dest)/1000.0]
    var service:Dictionary=world.port_service(job.dest)
    if not service.is_empty() and service.inputs.has(job.good):terms+="\nRequested by "+str(service.title)
    if job.goods_value>0:terms+="\nSupplier: %d cr (%d per unit)"%[job.goods_value,int(job.goods_value)/int(job.units)]
@@ -638,9 +747,16 @@ var departure_minute:=-1
 var departure_second:=-1
 
 func update_dispatch() -> void:
+ if terminal>=0 and (terminal!=local_port() or (not ship.outside and ship.flight.remote_helm)):close();return
+ if page==SERVICES:
+  if portal.visitor!=visiting():refresh()
+  return
  if engineering.visible or items.is_empty():return
  var world=ship.flight.avionics.world
- if page==ORBITAL:
+ if page==BOARD:
+  if items[index].has("plan") and not items[index].active and world.now!=ticket_second and notice.text==get_meta("offer_note",""):
+   ticket_second=world.now
+   DriftBoard.update_terms(self,items[index])
   if order_watch!=int(world.now/world.Orders.SHIFT):confirmation.clear();refresh()
   return
  if page==SHARED_FREIGHT:
@@ -666,7 +782,7 @@ func update_dispatch() -> void:
    var next:=items.find_custom(func(row):return row.id==selected)
    select(maxi(0,next))
   return
- if page!=0:return
+ if page not in [0,LOCAL,LOUNGE] or visiting():return
  if items[index].id=="shared-dispatch":
   shared_dispatch.poll()
   description.text=shared_dispatch.bulletin(ship.flight.avionics.sector)
@@ -699,7 +815,7 @@ func update_dispatch() -> void:
    figures.text=wait.measure;description.text=wait.body
 
 func service_action_button(row:Dictionary) -> void:
- action.visible=row.has("work_order");action.disabled=not action.visible
+ action.visible=row.has("work_order") and not visiting();action.disabled=not action.visible
  if action.visible:action.text="View supply order"
 
 func add_passenger_runs(world,run:Dictionary) -> void:
@@ -717,7 +833,7 @@ func add_passenger_runs(world,run:Dictionary) -> void:
    detail+="\n10 min relief shift · %s · %d batches ready now."%[recipe.title,batches]
   add_entry("Passengers to "+world.R.CONTACTS[run.dest].name,"%s · %d seats · %d cr"%[run.title,run.seats,run.fare],detail,"passenger-board")
   items.back().advert=run.id;items.back().seats=run.seats
- elif world.Service.station(port):
+ elif page==LOUNGE and world.Service.station(port):
   var wait:=departure_wait(world,port)
   add_entry("Passenger departures",wait.measure,wait.body,"passenger-wait")
  for id:String in world.guest_parties:
@@ -789,7 +905,7 @@ func expedition_row(title_text:String,measure:String,detail:String,id:String,op:
 func add_expedition(w) -> void:
  var e:Dictionary=w.expedition
  var site:int=ship.passage_site()
- var at_lab:bool=ship.outside and site==w.Trip.LAB
+ var at_lab:bool=site==w.Trip.LAB and (ship.outside or (page in [BOARD,RESEARCH] and terminal==site and ship.walker.seated))
  if e.is_empty() or e.phase=="done":
   if not at_lab:return
   if not e.is_empty():
@@ -916,7 +1032,7 @@ func add_departure(world,origin:int,dest:int,booked:bool) -> void:
  items.back().merge({"op":op,"cta":cta,"available":enabled,"leg":run.number,"site":ship.passage_site(),"dest":dest})
 
 func open_departures() -> void:
- open(0)
+ open(LOUNGE,0)
  for i in items.size():
   if items[i].id.begins_with("passenger-run-") and items[i].dest==freight_port():select(i);return
  for i in items.size():
@@ -926,21 +1042,17 @@ func add_survey_offers() -> void:
  var a=ship.flight.avionics
  var survey=a.world.survey
  var at_port:=freight_port()
- var office:=-1
  for id:int in survey.BRIEFS:
   var brief:Array=survey.BRIEFS[id]
   if survey.reports.has(str(id)):continue
-  if a.CATALOG[id].sector==a.sector:office=brief[0]
   if survey.active!=id and (survey.active>=0 or at_port!=brief[0]):continue
   var status:String=("%d / %d cells"%[survey.surveyed(survey.mask),survey.REQUIRED]) if survey.active==id else "Commission available"
   var detail:String="%s Fly parallel passes at 28–85 m above terrain with sensors powered. Return the chart to %s."%[brief[2],a.CATALOG[brief[0]].name]
   if survey.active==id and survey.ready():status="Ready to file"
   add_entry(brief[1]+" · "+a.CATALOG[id].name,status,detail,"sounding-"+str(id))
- if survey.active<0 and at_port!=office and office>=0:
-  add_entry("Survey office",a.CATALOG[office].name,"Dock here to collect local survey commissions.","office-"+str(office))
 
 func open_survey_desk() -> void:
- open(0)
+ open(RESEARCH,0)
  for i in items.size():
   if items[i].id.begins_with("sounding-"):select(i);return
  select_page(JOURNAL)
@@ -1050,7 +1162,15 @@ func draw_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
- if page==ORBITAL or row.id=="orbit-desk":DriftBoard.select(self,row);return
+ if page==BOARD and visiting() and not row.has("field_op"):
+  reference_slide.hide();slide_caption.hide()
+  if row.id=="orbit-job":DriftBoard.select(self,row)
+  action.visible=true;action.text="Call your ship to accept";action.disabled=true;return
+ if row.id in ["orbit-job","orbit-release","orbit-paid"]:DriftBoard.select(self,row);return
+ if row.id in ["logbook","signals","lounge","staff","transmission","office"]:
+  reference_slide.hide();slide_caption.hide();action.show();action.disabled=false
+  action.text={"logbook":"Open log","signals":"Open signals","lounge":"View departures"}.get(row.id,row.get("cta",""))
+  return
  if row.id=="engineering":
   reference_slide.hide();slide_caption.hide();action.show();action.text="Open engineering";action.disabled=false;return
  if page==SHARED_FREIGHT:
@@ -1124,8 +1244,6 @@ func draw_selection() -> void:
     notice.text="Docked at "+ship.flight.NAMES[site]
    else:action.text="Track "+ship.flight.NAMES[site];action.disabled=false;action.show()
   return
- if row.id.begins_with("office-"):
-  action.text="Track survey office";action.disabled=false;action.show()
  if row.id.begins_with("sounding-"):
   var survey=ship.flight.avionics.world.survey
   var id:=int(row.id.trim_prefix("sounding-"))
@@ -1267,7 +1385,7 @@ func populate_shared_freight() -> void:
  atlas_count.text="%d carrier credits"%feed.balance if feed.ready_manifest else "Connecting"
  if not feed.ready_manifest:
   add_entry("Carrier manifest","Awaiting dispatch",feed.status if feed.status!="" else "Contacting regional dispatch.","freight-status");return
- var rows:Array=[feed.active] if not feed.active.is_empty() else feed.offers
+ var rows:Array=[feed.active] if not feed.active.is_empty() else ([] if manifest_only else feed.offers)
  if feed.service.get("status")=="active" and feed.service.get("lot")!=null:rows=[feed.service]
  for lot:Dictionary in rows:
   if lot.get("lot")!=null and lot.get("kind")=="transship":
@@ -1302,6 +1420,9 @@ func populate_shared_freight() -> void:
   if stage==1 and at>=0:
    add_entry("Release reservation",route,"Return the uncollected pallet to the supplier.",lot.id+"-release")
    items.back().merge({"freight_op":"release","cta":"Release reservation","lot":lot.id,"fee":lot.fee,"attempt":int(lot.get("attempt",0))})
+ if manifest_only:
+  if items.is_empty():add_entry("No active consignment","Carrier manifest","Use local services at a port to reserve freight.","freight-status")
+  return
  if not feed.industry.is_empty():
   var line:Dictionary=feed.industry
   var details:=PackedStringArray()
@@ -1369,6 +1490,8 @@ func freight_action(row:Dictionary) -> void:
  if not changed and row.operation!="collection":result="Dispatch changed. Check this consignment again."
  if changed and not ship.store.save(ship.rows):
   world.restore(before);changed=false;result=ship.store.error
+ if changed and row.operation in ["load","reserve"]:
+  if a.navigate_to(job.dest if row.operation=="load" else job.source):result+=" Course plotted."
  refresh()
  var updated:=items.find_custom(func(item):return item.id==row.id)
  if updated>=0:select(updated)
@@ -1376,9 +1499,17 @@ func freight_action(row:Dictionary) -> void:
  notice.text=result
 
 func activate() -> void:
- if not action.visible or action.disabled:return
+ if not action.visible or action.disabled or items.is_empty():return
+ if terminal>=0 and terminal!=local_port():close();return
+ if page==BOARD and visiting() and not items[index].has("field_op"):return
  var row:Dictionary=items[index]
- if page==ORBITAL or row.id=="orbit-desk":DriftBoard.activate(self,row);return
+ if row.id in ["orbit-job","orbit-release"]:DriftBoard.activate(self,row);return
+ if row.id in ["logbook","signals"]:select_page(LOGBOOK if row.id=="logbook" else SIGNALS);return
+ if row.id=="lounge":return_page=page;memory[page]=index;open_departures();return
+ if row.id in ["staff","transmission","office"]:
+  var tracked:bool=ship.flight.avionics.navigate_to(row.contact)
+  notice.text="Contact marked." if tracked else "Contact unavailable · Check sensors and range."
+  return
  if row.has("salvage"):
   var error:String=ship.store.drift.use(ship,row.salvage)
   refresh()
@@ -1386,7 +1517,8 @@ func activate() -> void:
   return
  if row.id=="engineering":open_engineering("computer");return
  if row.id in ["industry-board","native-freight"] or (row.id=="freight-pallet" and use_shared_freight()):
-  open_shared_freight(false,row.id=="industry-board")
+  if page in [BOARD,LOGBOOK]:return_page=page;memory[page]=index
+  open_shared_freight(false,row.id=="industry-board",page in [0,LOGBOOK])
   return
  if page==SHARED_FREIGHT:
   if not row.has("freight_op"):return
@@ -1437,9 +1569,9 @@ func activate() -> void:
   var district=ship.flight.station_rooms[0].concourse
   district.track("" if district.destination==row.id else row.id);close();return
  if row.id=="flight-status" and page==0:
-  ship.flight.avionics.service();refresh();notice.text=ship.flight.avionics.reply
+  var result:=service_hull();refresh();notice.text=result
  elif row.id.begins_with("sounding-"):survey_order(int(row.id.trim_prefix("sounding-")))
- elif row.id.begins_with("chart-") or row.id.begins_with("office-"):
+ elif row.id.begins_with("chart-"):
   var a=ship.flight.avionics
   a.navigate_to(int(row.id.get_slice("-",1)));notice.text=a.reply
  elif row.id=="black-cat":
@@ -1467,7 +1599,9 @@ func activate() -> void:
  elif row.id=="dispatch":refresh()
  elif row.has("operation"):freight_action(row)
  elif row.id=="delivery-log":receipts_expanded=not receipts_expanded;refresh()
- elif row.id=="field-atlas":select_page(JOURNAL)
+ elif row.id=="field-atlas":
+  if page in [RESEARCH,LOGBOOK]:return_page=page;memory[page]=index
+  select_page(JOURNAL)
  elif page==JOURNAL:
   var site:int=ship.flight.lab.SITE if row.id=="hare-note" else (row.site if row.has("site") else ship.survey.next_site())
   ship.flight.avionics.navigate_to(ship.flight.Regions.BERTH_CONTACT[site]);notice.text=ship.flight.avionics.reply
@@ -1505,9 +1639,12 @@ func open_plan(plan:String) -> void:
  ship.fabricator.select_entry(ship.fabricator.Garment.STYLES.size() if plan=="empty" else ship.fabricator.Garment.STYLES.find(plan))
 
 func action_hints() -> Array:
+ if page==SERVICES:return portal.hints()
  if engineering.visible:return engineering.hints()
  var hints:Array=[]
- if page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE,SHARED_FREIGHT,ORBITAL]:hints.append(["tab_pair","Pages"])
+ if page<4 and terminal<0:hints.append(["tab_pair","Pages"])
+ if services_button.visible:hints.append(["quick_ship","Services"])
+ if page==BOARD:hints.append(["tab_pair","Offices"])
  if items.size()>1:hints.append(["vertical","Select"])
  if page in [1,3,JOURNAL] and not filter_button.disabled:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
@@ -1516,14 +1653,19 @@ func action_hints() -> Array:
 
 func _input(event:InputEvent) -> void:
  if not is_visible_in_tree() or event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag or event.is_action_pressed("pause_ship"):return
+ if page==SERVICES:
+  portal.handle(event);get_viewport().set_input_as_handled();return
  if engineering.visible:
   engineering.handle(event);get_viewport().set_input_as_handled();return
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):
   if not confirmation.is_empty():confirmation.clear();draw_selection()
   else:leave_page()
+ elif services_button.visible and event.is_action_pressed("quick_ship"):open_terminal()
+ elif page==BOARD and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
+  desk.cycle(1 if event.is_action_pressed("next_item") else -1)
  elif page==WAREHOUSE and event.is_action_pressed("previous_item"):call_hauler()
- elif page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE,SHARED_FREIGHT,ORBITAL] and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
- elif page not in [JOURNAL,WAREHOUSE,PORT_MAP,PASSAGE,SHARED_FREIGHT,ORBITAL] and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
+ elif page<4 and terminal<0 and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
+ elif page<4 and terminal<0 and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
  elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
   var t:=int(event.axis==JOY_AXIS_TRIGGER_RIGHT)
   if event.axis_value>0.6 and not trigger_down[t]:trigger_down[t]=true;cycle_category(1 if t else -1)
