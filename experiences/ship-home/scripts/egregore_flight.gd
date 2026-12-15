@@ -46,6 +46,8 @@ const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
 var fishery:=preload("res://scripts/reedwater_harbor.gd").new()
 var fishery_berth:=-1
+var research
+var research_berth:=-1
 var council
 var council_berth:=-1
 var atoll
@@ -359,6 +361,14 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    solid(sector_center+quay_pos+Vector3(4.78,1.48,1.65),Vector3(5.65,3.18,6.41))
    layout=layout.duplicate()
    layout["waterfront"]=[Rect2(-32.4,57.,4.8,quay_pos.z-50.),Rect2(-29.,quay_pos.z-1.9,10.7,7.3)]
+   if key=="table":
+    research_berth=building_berth
+    research=preload("res://scripts/table_research.gd").new()
+    layout.waterfront.append(research.Plan.AREA)
+    research.climate=climate
+    research.construct(crown.get_parent(),art,WALK_LAYER)
+    for hull:AABB in research.bounds:solid(sector_center+hull.get_center(),hull.size)
+    trails[building_berth]=research.trail
    if key=="meridian-rift":
     council_berth=building_berth
     council=preload("res://scripts/meridian_council.gd").new()

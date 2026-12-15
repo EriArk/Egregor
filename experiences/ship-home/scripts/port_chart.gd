@@ -171,6 +171,15 @@ func draw_trail() -> void:
     draw_circle(pt,2.,Style.INK)
    else:
     for dx in [-4.,2.]:draw_polyline(PackedVector2Array([pt+Vector2(dx-2.,-5),pt+Vector2(dx+3.,0),pt+Vector2(dx-2.,5)]),Style.INK,2.1,true)
+  elif node.kind=="scope":
+   draw_line(pt+Vector2(-7,3),pt+Vector2(7,-6),Style.INK,5.)
+   for x in [-5.,5.]:draw_line(pt,pt+Vector2(x,8),Style.INK,1.8)
+  elif node.kind=="samples":
+   draw_polyline(PackedVector2Array([pt+Vector2(-3,-8),pt+Vector2(-3,-3),pt+Vector2(-8,7),pt+Vector2(8,7),pt+Vector2(3,-3),pt+Vector2(3,-8)]),Style.INK,2.)
+   draw_line(pt+Vector2(-5,2),pt+Vector2(5,2),Style.INK,2.)
+  elif node.kind=="rays":
+   draw_colored_polygon(PackedVector2Array([pt+Vector2(-9,-2),pt+Vector2(0,-6),pt+Vector2(9,-2),pt+Vector2(0,4)]),Style.INK)
+   draw_line(pt,pt+Vector2(-2,9),Style.INK,2.)
   elif node.kind=="iris":
    draw_rect(Rect2(pt-Vector2(9,6),Vector2(18,12)),Style.INK,false,1.8)
    draw_dashed_line(pt+Vector2(3,-5),pt+Vector2(3,5),Style.INK,1.7,2.)
@@ -240,6 +249,8 @@ func draw_trail() -> void:
   if trail.cut.has_area():below=node.kind in ["pad","west","east","cross"]
   if city:below=node.kind in ["archive","pad","skywalk"]
   var label_at:=pt+Vector2(-72,33 if below else -21)
+  if node.kind=="botany":label_at=pt+Vector2(-125.,4.)
+  if node.kind=="rays":label_at=pt+Vector2(-72.,33.)
   if node.kind=="council":label_at=pt+Vector2(-72,34)
   if node.kind=="iris":label_at=pt+Vector2(-72,34 if not city else -21)
   if node.kind=="envoys":label_at=pt+Vector2(-72,34)

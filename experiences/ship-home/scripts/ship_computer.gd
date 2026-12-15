@@ -487,7 +487,9 @@ func refresh() -> void:
      desk.research(site)
      add_entry("Field atlas","%d records"%entry_count,"Open your scans, samples and filed charts.","field-atlas")
     LOCAL:
-     if desk_key.begins_with("delegation/") and terminal==site and ship.visit_berth()==ship.flight.council_berth:
+     if desk_key=="sky_index" and terminal==site and ship.visit_berth()==ship.flight.research_berth:
+      ship.flight.research.directory(self,world,site)
+     elif desk_key.begins_with("delegation/") and terminal==site and ship.visit_berth()==ship.flight.council_berth:
       ship.flight.council.directory(self,world,desk_key.get_slice("/",1).to_int())
      else:
       local_information(a,world,site)

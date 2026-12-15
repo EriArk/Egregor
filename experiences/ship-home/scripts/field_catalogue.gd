@@ -6,6 +6,10 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "table-lens":["Technology","Horizon telescope","The fork carries a twin brass drive. Its split roof turns with the lens as the crew plots a new heading."],
+ "table-bloom":["Flora","Lantern orchid","A ring of amber pollen sits inside each violet flower. The folded leaves hold a pool of condensed mist."],
+ "table-rays":["Wildlife","Ribbon ray nursery","The young turn by folding one wing and trailing their long tails. Adults gather off the basalt pier at Table Isle."],
+ "table-slides":["Places","Table field laboratory","The staff preserve field samples in sealed tubes. The laboratory and the waterfront ship from the same stock."],
  "meridian-hall":["Places","Meridian Council","The three regions share a hall above the prism caverns. The registrar at the centre posts local missions."],
  "meridian-records":["Places","Survey archives","The north gallery stores reports from the Confederation. Survey files leave on the same freight ledger as the quay."],
  "meridian-flags":["Places","Embassy walk","The number of rays identifies each region. Ask a delegate about the islands, their exports and the route home."],
