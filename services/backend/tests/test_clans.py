@@ -159,3 +159,32 @@ def test_shared_plaza_and_island_api(postgres, account):
         request(owner,'save',200,**dict(edit,revision='2',project='transit'))
         current=request(guest,'status')['clan']
         assert current['projects']==1 and current['industry']['shop']//300==287
+
+
+def test_loft_levels_and_older_editors(account):
+    token=login(account)['access_token']
+    first=update(account,token,Command(action='create',name='Coral Bay'))
+    base=dict(action='save',clan=str(first['clan']['id']),sites=[0]*4,facilities=True)
+    rows=[['table',0,0,0,1,1],['loft',0,0,0,3],['bench',0,0,1,2,0],['rug',0,0,1,2,1]]
+    saved=update(account,token,Command(**base,revision='1',objects=rows,interiors=True))['clan']
+    assert saved['interiors']==rows and not saved['layout'] and not saved['annex']
+    with pytest.raises(AuthError):
+        update(account,token,Command(**base,revision='2',objects=[]))
+    with pytest.raises(AuthError):
+        update(account,token,Command(**base,revision='2',objects=rows[:1],interiors=True))
+    final=update(account,token,Command(**base,revision='2',objects=[],interiors=True))
+    assert final['clan']['interiors']==[]
+
+
+@pytest.mark.parametrize('terrain,r',[('island',80),('station',64)])
+def test_interiors(terrain,r):
+    for turn in range(4):
+        house=['loft',r,0,turn,0]
+        stool=['bench',r,0,0,1,1]
+        validate_layout([house,stool],terrain,[0,1,0,0])
+        for piece in [stool,['lamp',r+4,0,0,1,0],['lab',r,0,0,1,1],
+                      ['rug',r,0,0,1,2],['bed',r,0,0,1,True]]:
+            with pytest.raises(AuthError):
+                validate_layout([house,stool,piece],terrain,[0,1,0,0])
+    with pytest.raises(AuthError):
+        validate_layout([['hall',0,0,1,0],['bench',0,0,1,0,1]],terrain)

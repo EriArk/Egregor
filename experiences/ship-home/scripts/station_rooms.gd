@@ -66,6 +66,66 @@ func bulkhead(z:float,width:float,opening:float,title:String) -> void:
  for side in [-1,1]:
   art.label(self,title,Vector3(0,HATCH_HEIGHT+0.22,z+side*0.18),PI if side<0 else 0.0,28,Art.PAPER)
 
+# Visible fittings share cabin materials, and are merged by batch_static.
+# Keep the walking surface and the two moving airlock doors independent.
+func deck_finish(accent:Color,ceiling:float) -> void:
+ for side:float in [-1,1]:
+  var rail:=side*1.09
+  block(Vector3(rail,.006,19.71),Vector3(.115,.01,12.96),Art.NIGHT)
+  block(Vector3(rail,.013,19.71),Vector3(.032,.006,12.96),accent.lightened(.28))
+  for seam in 9:
+   var z:=13.42+seam*1.51
+   block(Vector3(side*.505,.004,z),Vector3(1.006,.007,.018),FRAME)
+   block(Vector3(side*2.57,.004,z),Vector3(2.82,.007,.018),FRAME)
+   block(Vector3(rail,.016,z),Vector3(.07,.008,.165),Art.SEA_GLASS,false,true)
+  for passage in [[11.16,3.28,2.51,.98],[16.91,7.22,ceiling,2.79],[23.58,5.22,2.80,2.79]]:
+   var z:float=passage[0];var span:float=passage[1]
+   var y:float=passage[2]-.116;var x:float=side*passage[3]
+   block(Vector3(x,y,z),Vector3(.39,.14,span),Art.NIGHT)
+   block(Vector3(x+side*.105,y-.074,z),Vector3(.042,.016,span-.11),Art.SEA_GLASS,false,true)
+   block(Vector3(x-side*.091,y-.063,z),Vector3(.117,.068,span),Art.COPPER)
+   for offset:float in [-.42,0,.42]:
+    block(Vector3(x,y-.07,z+span*offset),Vector3(.46,.112,.107),FRAME)
+   for offset:float in [-.25,.25]:
+    block(Vector3(x*.52,y+.042,z+span*offset),Vector3(absf(x)*.79,.065,.076),FRAME)
+  # Chamfered access covers and ventilation cassettes are flush with the sill.
+  # Place their face towards the room, including the reverse side of dispatch.
+  for z in [13.24,20.49,20.95]:
+   var normal:float=-1. if z<20.72 and z>14 else 1.
+   var cx:=side*2.644
+   block(Vector3(cx,1.17,z),Vector3(2.11,1.657,.092),Art.NIGHT)
+   block(Vector3(cx,1.17,z+normal*.044),Vector3(2.014,1.575,.038),Art.PAPER)
+   block(Vector3(cx,1.72,z+normal*.064),Vector3(2.01,.157,.018),accent)
+   block(Vector3(cx,.727,z+normal*.064),Vector3(1.75,.499,.032),FRAME)
+   for j in 5:
+    block(Vector3(cx,.547+j*.088,z+normal*.078),Vector3(1.64,.024,.035),Art.NIGHT)
+   for edge:float in [-1,1]:
+    var x:=cx+edge*.92
+    block(Vector3(x,1.237,z+normal*.056),Vector3(.061,.35,.05),Art.BRASS)
+    var bevel:=block(Vector3(cx+edge*.935,1.883,z+normal*.066),Vector3(.26,.16,.047),Art.NIGHT)
+    bevel.rotation.z=-edge*PI*.25
+   block(Vector3(cx-side*.55,1.457,z+normal*.064),Vector3(.53,.119,.023),Art.NIGHT)
+   block(Vector3(cx-side*.667,1.457,z+normal*.079),Vector3(.194,.039,.015),GLOW,false,true)
+   block(Vector3(side*1.033,2.358,z),Vector3(.44,.133,.22),Art.NIGHT).rotation.z=side*.80
+   block(Vector3(side*.552,2.49,z),Vector3(.81,.058,.14),Art.COPPER)
+   var jamb:=Vector3(side*1.34,1.01,z)
+   block(jamb,Vector3(.21,2.02,.12),Art.NIGHT)
+   block(jamb,Vector3(.085,1.30,.134),accent)
+   for i in 3:
+    block(jamb+Vector3.UP*(.53-.144*i),Vector3(.096,.062,.15),Art.SEA_GLASS,false,true)
+   block(Vector3(side*2.72,.16,z),Vector3(2.55,.27,.09),FRAME)
+   block(Vector3(side*2.72,.296,z),Vector3(2.55,.032,.104),Art.BRASS)
+   for i in 6:
+    block(Vector3(side*(1.85+i*.154),2.19,z),Vector3(.085,.165,.073),accent).rotation.z=-side*.43
+  # Groove the sill beneath the panoramic windows; keep the concourse entrance open.
+  for z in [15.02,18.86,23.60]:
+   if port==0 and side<0 and z==18.86:continue
+   var span:=3.52 if z<21 else 5.33
+   block(Vector3(side*3.79,.317,z),Vector3(.09,.42,span),FRAME)
+   block(Vector3(side*3.705,.55,z),Vector3(.23,.081,span),Art.COPPER)
+   for j in 4:
+    block(Vector3(side*3.738,.312,z+span*(j-1.5)*.245),Vector3(.052,.286,span*.215),accent.darkened(.31))
+
 func build(flight,index:int) -> void:
  port=index;art=flight.art
  var accent:Color=PORTS[port][3]
@@ -103,6 +163,7 @@ func build(flight,index:int) -> void:
  # A service plenum above the occupied deck retains the outer pressure hull.
  # Freight racks need the full receiving-hall clearance.
  var hall_ceiling:=3.30 if port==8 else 2.64
+ deck_finish(accent,hall_ceiling)
  block(Vector3(0,2.51,11.16),Vector3(3.47,0.12,3.68),WALL,true)
  block(Vector3(0,hall_ceiling,16.9),Vector3(8.00,0.12,7.64),WALL,true)
  block(Vector3(0,2.80,23.57),Vector3(8.00,0.12,5.66),WALL,true)

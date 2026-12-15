@@ -1,5 +1,11 @@
 # Ship Home — development preview
 
+## Clan construction
+
+At the ship computer, travel to your Clan Bazaar. In Build, place a Two-storey lodge on a clear 12 × 10 plot. Use RT or H to switch between outside, ground floor and upper floor. The building opens to show the selected room. Leave the editor to walk upstairs or use the platform at the side of the room. Move or rotate a building to take its furnishings with it. Remove the furniture before demolishing the building.
+
+See the [environment art plan](ART_DIRECTION_RU.md) for the next areas to revisit.
+
 ## Island confederation
 
 At Bazaar Island, land on A. The dispatcher by the tower opens the Trade directory. B serves freight and C connects to the market pier when the Bazaar pack is installed. The local shuttle is visual traffic. Talking to the attendant opens the existing pier transfer. Visiting captains can read trade links and recall their own ship from the depot.

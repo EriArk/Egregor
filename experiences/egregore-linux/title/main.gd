@@ -6,6 +6,7 @@ const Editor=preload("pilot.gd")
 var status_file:=OS.get_environment("EGREGORE_TITLE")
 var view:Dictionary={}
 var flight:=Flight.new()
+var news:=preload("news.gd").new()
 var canvas:=Control.new()
 var menu:=VBoxContainer.new()
 var editor:=Editor.new()
@@ -30,27 +31,30 @@ func _ready() -> void:
  var camera:Camera3D=flight.space.get_camera_3d()
  camera.fov=56
  camera.position=Vector3(8.0,7.3,20)
- camera.look_at(Vector3(-7.7,1.8,2))
- flight.sky_material.set_shader_parameter("source_bearing",Vector3(-.44,.015,-.88))
- flight.local_ship.rotation_degrees=Vector3(0,34,-7)
+ camera.look_at(Vector3(-7.2,-3.5,2))
+ flight.sky_material.set_shader_parameter("source_bearing",Vector3(-.44,-.27,-.88))
+ flight.local_ship.rotation_degrees=Vector3(0,34,-11)
  var shade:=TextureRect.new()
  var tex:=GradientTexture2D.new();tex.gradient=Gradient.new()
- tex.gradient.colors=PackedColorArray([Color("070d1dfb"),Color("071526cf"),Color("07152600")])
+ tex.gradient.colors=PackedColorArray([Color("070d1dfb"),Color("071526d9"),Color("07152600")])
  tex.gradient.offsets=PackedFloat32Array([0,.27,.66])
  shade.texture=tex;shade.mouse_filter=MOUSE_FILTER_IGNORE
  add_child(shade);shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
  add_child(canvas);canvas.size=Vector2(1280,720)
  resized.connect(_layout);_layout()
- _label("O C T O F O X     /     F L I G H T    D I V I S I O N",82,78,14,Deck.AQUA)
- var word:=_label("EGREGORE",76,122,76,Deck.INK)
+ var insignia:=preload("orbit.gd").new()
+ insignia.mouse_filter=MOUSE_FILTER_IGNORE;canvas.add_child(insignia)
+ _label("O C T O F O X      /      F L I G H T   D I V I S I O N",145,69,14,Deck.AQUA)
+ var word:=_label("EGREGORE",76,105,78,Deck.INK)
  var font:=FontVariation.new();font.base_font=ThemeDB.fallback_font;font.spacing_glyph=5
  word.add_theme_font_override("font",font)
- _label("✦",81,238,21,Deck.GOLD)
- heading=_label("PILOT ACCESS",118,240,17,Deck.GOLD)
- detail=_label("",82,284,18,Deck.INK);detail.size=Vector2(410,82)
+ _label("✦",81,242,18,Deck.GOLD)
+ heading=_label("PILOT ACCESS",110,242,17,Deck.GOLD)
+ detail=_label("",82,273,17,Deck.INK);detail.size=Vector2(410,82)
  detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  canvas.add_child(menu);menu.position=Vector2(82,373);menu.size.x=368;menu.add_theme_constant_override("separation",10)
- footer=_label("",82,654,14,Deck.MUTED)
+ footer=_label("",82,666,14,Deck.MUTED)
+ canvas.add_child(news)
  nick.max_length=24;nick.placeholder_text="Pilot name";nick.custom_minimum_size.y=48
  nick.add_theme_stylebox_override("normal",Deck.frame(Deck.BG,Deck.LINE))
  nick.text_submitted.connect(func(_value):_name())
@@ -91,13 +95,19 @@ func _label(text:String,x:int,y:int,px:int,color:Color) -> Label:
  canvas.add_child(label);return label
 
 func _action(text:String,symbol:String,handler:Callable,primary:=false) -> void:
- var b:=Button.new();b.text=text;b.custom_minimum_size.y=53 if primary else 44
+ var b:=Button.new();b.text=text;b.custom_minimum_size.y=55 if primary else 43
  b.add_theme_font_size_override("font_size",19 if primary else 17)
  b.alignment=HORIZONTAL_ALIGNMENT_LEFT;menu.add_child(b)
  for state in ["normal","hover","pressed","focus"]:
-  var fill:=Color("123142b0") if not primary else Deck.AQUA
+  var fill:=Color("12314275") if not primary else Deck.AQUA
   if state=="hover":fill=fill.lightened(.14)
-  b.add_theme_stylebox_override(state,Deck.frame(Color.TRANSPARENT if state=="focus" else fill,Deck.GOLD if state=="focus" else Color(Deck.AQUA,.2),58,6,13,2))
+  var style:=Deck.frame(Color.TRANSPARENT if state=="focus" else fill,Deck.GOLD if state=="focus" else Color(Deck.AQUA,.21),58,6,8,2)
+  if not primary and state!="focus":
+   style.set_border_width_all(0);style.border_width_left=2
+   style.corner_radius_top_left=0;style.corner_radius_bottom_left=0
+  if state=="focus" and primary:
+   style.set_expand_margin_all(4);style.set_corner_radius_all(11)
+  b.add_theme_stylebox_override(state,style)
   b.add_theme_color_override("font_"+state+"_color",Deck.BG if primary else Deck.INK)
  b.add_theme_color_override("font_color",Deck.BG if primary else Deck.INK)
  Deck.mark(b,symbol,Deck.BG if primary else Deck.AQUA,24,18)
@@ -123,7 +133,9 @@ func _ask_signout() -> void:
 
 func _menu(next:String) -> void:
  if next==mode:return
+ if news.overlay.visible:news.toggle()
  mode=next
+ news.tile.visible=news.available and mode in ["welcome","profile","new","retry","login_error","error"]
  if mode=="loading":quiet_time=0.
  for b in menu.get_children():
   menu.remove_child(b)
@@ -189,6 +201,7 @@ func _read() -> void:
  elif data.state=="signed_out":settings.bind_profile("")
  canvas.visible=not editing and not settings.visible;editor.visible=editing
  if editing:
+  if news.overlay.visible:news.toggle()
   mode="editor";editor.present(data);return
  editor.clear()
  var next:="loading"
@@ -225,6 +238,7 @@ func _process(delta:float) -> void:
  clock+=delta
  if clock>=.18:
   clock=0;_read()
+  news.pad_hint()
   var guide_hint:="F1    Controls        " if mode in ["welcome","new","profile","login_error","retry","error"] else ""
   footer.text="D-pad    Navigate       A    Select       B    Back" if not Input.get_connected_joypads().is_empty() else "↑ ↓    Navigate        Enter    Select        "+guide_hint+"F11    Fullscreen"
  if not editor.visible:
@@ -233,7 +247,17 @@ func _process(delta:float) -> void:
   flight.local_ship.position.y=sin(t*.7)*.23
   flight.local_ship.rotation.y=.55+sin(t*.24)*.42
 
+func _toggle_news() -> void:
+ news.toggle()
+
 func _input(event:InputEvent) -> void:
+ if news.tile.is_visible_in_tree():
+  var shortcut:bool=(event is InputEventKey and event.keycode==KEY_F2 and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_Y and event.pressed)
+  if shortcut or (news.overlay.visible and event.is_action_pressed("ui_cancel")):
+   _toggle_news();get_viewport().set_input_as_handled();return
+  if news.overlay.visible:
+   if event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):get_viewport().set_input_as_handled()
+   return
  if event is InputEventKey and event.keycode==KEY_F1 and event.pressed and not event.echo and not settings.visible and not editor.visible and mode in ["welcome","profile","new","retry","login_error","error"]:
   _settings();settings.controls(false,false);get_viewport().set_input_as_handled();return
  if event.is_action_pressed("ui_cancel") and not editor.visible and not settings.visible:

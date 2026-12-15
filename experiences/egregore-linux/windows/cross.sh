@@ -25,7 +25,7 @@ with open('Makefile.win','w') as fp:
     for f in files:
         print('buildwin/'+f.stem+'.o: '+str(f)+'\n\t$(CXX) $(CPPFLAGS) -MMD -c $< -o $@',file=fp)
     print('egregore-launcher.exe: buildwin/icon.o',src/'updates/launcher.cpp',src/'updates/build.txt',file=fp)
-    print('\t$(CXX) $(CPPFLAGS) $(LDFLAGS) -DEGREGORE_BUILD='+str(int((src/'updates/build.txt').read_text()))+' -o $@ buildwin/icon.o '+str(src/'updates/launcher.cpp')+' -lQt6Widgets -lQt6Gui -lQt6Network -lcrypto -lQt6Core',file=fp)
+    print('\t$(CXX) $(CPPFLAGS) $(LDFLAGS) -DEGREGORE_BUILD=$$(cat '+str(src/'updates/build.txt')+') -o $@ buildwin/icon.o '+str(src/'updates/launcher.cpp')+' -lQt6Widgets -lQt6Gui -lQt6Network -lcrypto -lQt6Core',file=fp)
     print('-include buildwin/*.d',file=fp)
 PY
 make -f Makefile.win -j"${JOBS:-4}"

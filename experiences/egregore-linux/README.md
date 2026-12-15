@@ -2,6 +2,10 @@
 
 This development build runs the game independently of the OctoFox OS desktop.
 
+The launcher shows a screenshot and the changes as it downloads a new build.
+On the title screen, select the picture or press F2 or Y to read the installed
+version’s notes offline. Back returns to the last selected action.
+
 **Windows x64** — Run `Egregore-Setup-x64.exe` and open **Egregore** from
 Start or the desktop. This private test installer runs under your own account.
 Setup is not Authenticode signed. Windows may show an unknown publisher.

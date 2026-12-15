@@ -42,8 +42,16 @@ Use a dedicated installation directory since updates replace the bundle.
 Build 1 is the baseline. The signed index contains no public binaries.
 A higher build is offered only after a maintainer completes these steps.
 
-1. Increase `updates/build.txt` once for both targets and rebuild each
-   package. Keep release names exactly as in the signing script.
+1. Increase `updates/build.txt` once for both targets. Capture a new 16:9
+   gameplay screenshot of the feature in this build. Save it as
+   `updates/news/N.jpg` (960 × 540, at most 512 KiB). Write
+   `updates/news/N.json` with a short `title` (34 characters) and a `lines`
+   array of two or three plain-language changes (70 characters each).
+   See build 23. Mention what players can now do and where to find it.
+   Rebuild both packages. Keep release names exactly as in the signing script.
+   Check the card on the title screen with F2 or Y. Include both files in
+   the source commit and verify that the image is available from main
+   before publishing the signed index. Keep earlier images in place.
 2. Verify both builds, source revision, licenses and distribution scope.
    When authorized, attach the artifacts to the OctoFox-OS GitHub release
    tagged `egregore-test-N`, replacing N with the integer in the file.

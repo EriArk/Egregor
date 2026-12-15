@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## Local geometry for a baked port. Each colour/mesh pair costs one draw per visible island.
+## Port geometry is grouped by primitive and lighting. Colour travels with each instance.
 const Plan:=preload("res://scripts/island_plan.gd")
 const FILE:="res://data/island-settlements-v1.json"
 var batches:Dictionary={}
@@ -14,9 +14,9 @@ static func catalog() -> Dictionary:
  return {}
 
 func part(frame:Transform3D,offset:Vector3,size_m:Vector3,tint:String,roof:=false) -> void:
- var key:=tint+("/roof" if roof else "/box")
+ var key:=(tint if tint in ["ffda94","99e4dc"] else "solid")+("/roof" if roof else "/box")
  if not batches.has(key):batches[key]=[]
- batches[key].append(frame*Transform3D(Basis.IDENTITY.scaled(size_m),offset))
+ batches[key].append([frame*Transform3D(Basis.IDENTITY.scaled(size_m),offset),Color(tint)])
 
 func collision(frame:Transform3D,size_m:Vector3) -> void:
  var collider:=CollisionShape3D.new()
@@ -33,6 +33,78 @@ func footbridge(lane:Vector3,door:Vector3) -> void:
  part(frame,Vector3.ZERO,size_m,"af9471")
  collision(frame,size_m)
 
+# Decorative timbers follow each parcel's dimensions and yaw. The depot's
+# terminal, threshold and the path between houses remain free.
+func joinery(frame:Transform3D,w:float,d:float,h:float,kind:String) -> void:
+ var rim:=d*.5
+ var natural:=kind in ["quarters","growhouse","depot"]
+ var post:="695e51" if natural else "364950"
+ var band:="d6b67e" if natural else "e0d7b5"
+ var eave:=w*.5+.17
+ var pitch:=atan2(.64,eave)
+ var length:=Vector2(eave,.64).length()
+ for face:float in [-1,1]:
+  var gable:=frame.translated_local(Vector3(0,h+.064,(rim+.19)*face))
+  part(gable,Vector3.ZERO,Vector3(w,.088,.075),post)
+  part(gable,Vector3.UP*.224,Vector3(.082,.43,.057),post)
+  for side:float in [-1,1]:
+   var brace:=gable.translated_local(Vector3(side*.23,.183,0)).rotated_local(Vector3.BACK,-side*.69)
+   part(brace,Vector3.ZERO,Vector3(.59,.05,.052),band)
+ part(frame,Vector3(0,h+.63,0),Vector3(.16,.12,d+.54),post)
+ for sign_x:float in [-1,1]:
+  var slope:=frame.translated_local(Vector3(sign_x*eave*.5,h+.30,0)).rotated_local(Vector3.BACK,-sign_x*pitch)
+  for face:float in [-1,1]:
+   part(slope,Vector3(0,0,face*(rim+.19)),Vector3(length+.06,.10,.09),post)
+   part(slope,Vector3(0,.02,face*(rim+.242)),Vector3(length+.06,.025,.016),band)
+  if kind!="growhouse":
+   for strip in 4:
+    part(slope,Vector3(length*(strip*.25-.375),.032,0),Vector3(.03,.022,d+.38),post)
+  part(frame,Vector3(sign_x*eave,h-.02,0),Vector3(.11,.10,d+.5),post)
+  part(frame,Vector3(sign_x*w*.5,.19,0),Vector3(.085,.22,d+.09),post)
+  for z:float in [-rim+.09,rim-.09]:
+   part(frame,Vector3(sign_x*w*.5,h*.5,z),Vector3(.12,h,.12),post)
+   part(frame,Vector3(sign_x*w*.5,h-.13,z),Vector3(.16,.11,.17),band)
+  if kind!="growhouse":
+   for z in [-.26,.26]:
+    part(frame,Vector3(sign_x*(w*.5+.045),h*.61,d*z),Vector3(.10,.67,.075),post)
+   for level in [-.323,.323]:
+    part(frame,Vector3(sign_x*(w*.5+.045),h*.61+level,0),Vector3(.10,.064,d*.58),post)
+  part(frame,Vector3(-w*.22+.365*sign_x,.69,rim+.068),Vector3(.065,1.38,.075),band)
+  part(frame,Vector3(0,.20,sign_x*rim),Vector3(w,.14,.05),post)
+ # A stepped door sill hides the cut where the sloping path meets the lot.
+ part(frame,Vector3(-w*.22,.052,rim+.168),Vector3(1.04,.148,.339),post)
+ part(frame,Vector3(-w*.22,.136,rim+.168),Vector3(1.06,.025,.34),band)
+ for strip in 5:
+  part(frame,Vector3(-w*.22,.301+.065*strip,rim+.065),Vector3(.49,.018,.025),post)
+ if natural:
+  for i in 8:
+   var level:=.376+i*.161
+   for face:float in [-1,1]:
+    part(frame,Vector3(0,level,rim*face),Vector3(w,.009,.023),post)
+    part(frame,Vector3(w*.5*face,level,0),Vector3(.023,.009,d),post)
+ part(frame,Vector3(-w*.22,1.355,rim+.07),Vector3(.88,.082,.12),post)
+ part(frame,Vector3(-w*.22,.966,rim+.065),Vector3(.49,.38,.021),"6faca8")
+ part(frame,Vector3(-w*.22,.966,rim+.082),Vector3(.034,.4,.021),band)
+ var lantern:=Vector3(-w*.22+.54,1.14,rim+.132)
+ part(frame,lantern,Vector3(.115,.18,.113),"ffda94")
+ for cap in [-.11,.11]:part(frame,lantern+Vector3.UP*cap,Vector3(.167,.05,.16),post)
+ if kind!="depot":
+  var window:=Vector3(w*.21,h*.61,rim+.085)
+  part(frame,window,Vector3(.82,.55,.044),"395c64")
+  for pane in 3:
+   part(frame,window+Vector3((pane-1)*.263,.027,.024),Vector3(.226,.42,.017),"ffda94" if kind=="quarters" else "6faca8")
+  part(frame,window+Vector3(0,-.31,.006),Vector3(.98,.067,.21),post)
+  if kind in ["quarters","growhouse"]:
+   var trough:=window+Vector3(0,-.40,.09)
+   part(frame,trough,Vector3(.916,.171,.251),"986f4c")
+   for i in 8:
+    var sprout:=frame.translated_local(trough+Vector3((i-3.5)*.105,.133,.071))
+    part(sprout.rotated_local(Vector3.BACK,.45*sin(i*4.)),Vector3.ZERO,Vector3(.084,.15,.119),"719962" if i%2 else "4c7e5a")
+    if i%3!=0:part(sprout,Vector3.UP*.081,Vector3(.065,.075,.061),"d99265" if i%2 else "efc478")
+  var canopy:=frame.translated_local(Vector3(-w*.22,1.45,rim+.205)).rotated_local(Vector3.RIGHT,.22)
+  for i in 7:
+   part(canopy,Vector3((i-3)*.15,0,0),Vector3(.15,.056,.48),band if i%2==0 else post)
+
 func cottage(lot:Dictionary,lane:Vector3) -> void:
  var frame:=Transform3D(Basis(Vector3.UP,lot.yaw),Plan.point(lot.center))
  var w:=float(lot.width);var d:=float(lot.depth)
@@ -45,6 +117,7 @@ func cottage(lot:Dictionary,lane:Vector3) -> void:
  part(frame,Vector3.UP*(height+.29),Vector3(w+.34,.64,d+.35),roof,true)
  collision(frame.translated_local(Vector3.UP*(height-footing)*.5),Vector3(w,height+footing,d))
  collision(frame.translated_local(Vector3.UP*(height+.15)),Vector3(w,.30,d))
+ joinery(frame,w,d,height,lot.kind)
  var front:=d*.5
  var entry:=frame*Vector3(-w*.22,.11,front+.04)
  footbridge(lane+Vector3.UP*.15,entry)
@@ -59,11 +132,22 @@ func cottage(lot:Dictionary,lane:Vector3) -> void:
   "depot":
    depot=frame*Vector3(w*.21,.76,front+.30)
    part(frame,Vector3(w*.21,.75,front+.10),Vector3(.64,.82,.24),"364950")
-   part(frame,Vector3(w*.21,.81,front+.23),Vector3(.46,.31,.035),"99e4dc")
+   var screen:=Vector3(w*.21,.81,front+.23)
+   part(frame,screen,Vector3(.46,.31,.035),"203941")
+   for i in 4:
+    part(frame,screen+Vector3(-.144+i*.048,-.038+i*.018,.022),Vector3(.028,.067+i*.035,.011),"99e4dc")
+   for i in 3:
+    part(frame,screen+Vector3(.092,.06-i*.047,.022),Vector3(.139-i*.018,.018,.011),"99e4dc")
+   part(frame,screen+Vector3(0,-.235,.034),Vector3(.54,.069,.145),"695e51")
+   for i in 5:
+    part(frame,screen+Vector3((i-2)*.085,-.192,.056),Vector3(.06,.018,.045),"ffda94" if i==4 else "e0d7b5")
    part(frame,Vector3(0,1.55,front+.39),Vector3(w*.85,.10,.88),"ddaa65")
    for i in 2:
     var crate:=Vector3(w*.41,.23,front+.32+i*.44)
     part(frame,crate,Vector3(.46,.46,.41),"986f4c")
+    for edge in [-.16,.16]:
+     part(frame,crate+Vector3.RIGHT*edge,Vector3(.044,.512,.448),"695e51")
+    part(frame,crate+Vector3.BACK*.212,Vector3(.20,.12,.018),"e0d7b5")
     part(frame,crate+Vector3.UP*.22,Vector3(.48,.04,.43),"c79e70")
   "growhouse":
    for side:float in [-1,1]:
@@ -84,8 +168,6 @@ func cottage(lot:Dictionary,lane:Vector3) -> void:
    for side:float in [-1,1]:
     part(frame,Vector3(side*(w*.5+.16),1.35,0),Vector3(.36,.07,d*.66),"b27a59")
     part(frame,Vector3(side*(w*.5+.09),.69,0),Vector3(.20,.12,d*.62),"90734e")
-   part(frame,Vector3(w*.21,1.03,front+.04),Vector3(.80,.55,.09),"446c70")
-   part(frame,Vector3(w*.21,.74,front+.09),Vector3(.98,.07,.23),"b2815d")
 
 func boardwalk(vertices:Array) -> void:
  for i in range(1,vertices.size()):
@@ -128,6 +210,13 @@ func build(parent:Node3D,layout:Dictionary,art:ShipInterior,walk_layer:int,distr
  boardwalk(layout.road)
  for lot:Dictionary in layout.plots:
   cottage(lot,Plan.point(layout.road[int(lot.road_node)]))
+  # Only occupied porches cast light, without a shadow map or script per fixture.
+  if lot.kind in ["depot","quarters"]:
+   var light:=OmniLight3D.new()
+   light.position=Plan.point(lot.center)+Basis(Vector3.UP,lot.yaw)*Vector3(.54-lot.width*.22,1.17,lot.depth*.5+.48)
+   light.omni_range=2.48;light.light_color=Color("ffbc7b");light.light_energy=1.14
+   light.distance_fade_enabled=true;light.distance_fade_begin=10;light.distance_fade_length=7
+   parent.add_child(light)
   if lot.kind=="depot" and not district.is_empty():frontage(parent,lot,district)
  for key:String in batches:
   var instances:=MultiMesh.new()
@@ -135,11 +224,20 @@ func build(parent:Node3D,layout:Dictionary,art:ShipInterior,walk_layer:int,distr
   mesh.set("size",Vector3.ONE)
   instances.mesh=mesh
   instances.transform_format=MultiMesh.TRANSFORM_3D
+  instances.use_colors=key.begins_with("solid")
   instances.instance_count=batches[key].size()
-  for i in instances.instance_count:instances.set_instance_transform(i,batches[key][i])
+  for i in instances.instance_count:
+   instances.set_instance_transform(i,batches[key][i][0])
+   if instances.use_colors:instances.set_instance_color(i,batches[key][i][1])
   var visible_mesh:=MultiMeshInstance3D.new()
   visible_mesh.multimesh=instances
   var tint:=key.get_slice("/",0)
-  visible_mesh.material_override=art.material(Color(tint),tint in ["ffda94","99e4dc"])
+  if instances.use_colors:
+   var finish:=StandardMaterial3D.new()
+   finish.vertex_color_use_as_albedo=true;finish.roughness=.68
+   finish.albedo_texture=art.grain_texture(true);finish.uv1_triplanar=true
+   finish.uv1_world_triplanar=true;finish.uv1_scale=Vector3(.63,6,6)
+   visible_mesh.material_override=finish
+  else:visible_mesh.material_override=art.material(Color(tint),true)
   parent.add_child(visible_mesh)
  return depot

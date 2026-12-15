@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Stage a local Linux build without inheriting any OctoFox OS state."""
 import argparse
+import json
+from updates.news import read_news
 import os
 from pathlib import Path
 import shutil
@@ -17,6 +19,7 @@ from sync_sdk import sync_sdk
 from bundle_bazaar import stage_market
 
 def package(args):
+    news, art = read_news(here/'updates', int((here/'updates/build.txt').read_text()))
     out = args.dest.resolve()
     out.mkdir(parents=True, exist_ok=False)
     shutil.copy2(here/'updates/build.txt',out/'.egregore-bundle')
@@ -32,6 +35,8 @@ def package(args):
     sync_sdk(game/'addons/avatar')
     stage_market(game, args.engine.resolve())
     shutil.copytree(here/'title',game/'title')
+    (game/'title/news.json').write_text(json.dumps(news), encoding='utf-8')
+    (game/'title/news.jpg').write_bytes(art)
     config = (base/'project.godot').read_text()
     for old, new in [('OctoFox · Ship Home','Egregore'), ('octofox-ship-home','egregore-game'),
                      ('res://transit.tscn','res://title/main.tscn')]:

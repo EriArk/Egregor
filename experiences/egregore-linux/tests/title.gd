@@ -38,6 +38,12 @@ func run() -> void:
  present()
  await process_frame
  if not check(scene.menu.get_child(0).text=="Sign in with Fluxer","sign in"):return
+ await key(KEY_F2)
+ if not check(scene.news.overlay.visible and scene.news.close.has_focus(),"read installed release card"):return
+ await key(KEY_DOWN)
+ if not check(scene.news.close.has_focus(),"release card keeps focus"):return
+ await key(KEY_ESCAPE)
+ if not check(not scene.news.overlay.visible and scene.menu.get_child(0).has_focus(),"return to sign in"):return
  await key(KEY_F1)
  if not check(scene.settings.guide.visible and scene.settings.editing,"open reference"):return
  await key(KEY_ESCAPE)

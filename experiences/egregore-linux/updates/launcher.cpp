@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <QApplication>
+#include <QBuffer>
+#include <QImageReader>
+#include <QJsonArray>
+#include <QPixmap>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QJsonDocument>
@@ -65,23 +69,103 @@ class Launcher final : public QWidget {
     qint64 received=0,total=0;
     bool done=false, fallbackPending=false;
     QNetworkReply *reply=nullptr;
+    QLabel picture, edition, headline;
+    QLabel *rows[3];
+    void showPicture(const QJsonObject &news, const QByteArray &data) {
+        if (data.size()!=news["size"].toInt() ||
+            QCryptographicHash::hash(data,QCryptographicHash::Sha256).toHex()!=news["sha256"].toString().toLatin1()) return;
+        QBuffer buffer;
+        buffer.setData(data);
+        buffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&buffer,"jpeg");
+        const auto size=reader.size();
+        if (!size.isValid() || size.width()>2048 || size.height()>1152) return;
+        const auto image=reader.read();
+        if (!image.isNull()) picture.setPixmap(QPixmap::fromImage(image).scaled(
+            picture.size(),Qt::KeepAspectRatio,Qt::SmoothTransformation));
+    }
+    void showNews(const QJsonObject &news, int version, bool remote) {
+        const auto lines=news["lines"].toArray();
+        const auto title=news["title"].toString();
+        const int length=news["size"].toInt();
+        edition.setText(QString(remote?"NEW IN BUILD  %1":"BUILD  %1").arg(version));
+        picture.setText("✦     E G R E G O R E     ✦");
+        headline.setText(remote?"Updating Egregore":"Welcome aboard");
+        for (auto row:rows) row->hide();
+        if (news["build"].toInt()!=version || lines.size()<2 || lines.size()>3 ||
+            title.isEmpty() || title.size()>68 || length<=0 || length>512*1024) return;
+        headline.setText(title);
+        for (int i=0;i<lines.size();++i) {
+            rows[i]->setText(lines.at(i).toString().left(140));
+            rows[i]->show();
+        }
+        if (!remote) {
+            QFile image(root+"/game/title/news.jpg");
+            if (image.open(QIODevice::ReadOnly)) showPicture(news,image.read(length+1));
+            return;
+        }
+        // Artwork is optional. It has no access to the package stream or its timeout.
+        QNetworkRequest request{QUrl(feed.left(feed.lastIndexOf('/')+1)+"news/"+QString::number(version)+".jpg")};
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::SameOriginRedirectPolicy);
+        auto art=net.get(request);
+        art->setReadBufferSize(length+1);
+        QTimer::singleShot(6000,art,[art]{if (art->isRunning()) art->abort();});
+        connect(art,&QNetworkReply::readyRead,art,[art,length]{
+            if (art->bytesAvailable()>length) art->abort();
+        });
+        connect(art,&QNetworkReply::finished,this,[this,art,news,length]{
+            art->deleteLater();
+            if (!done && art->error()==QNetworkReply::NoError && art->bytesAvailable()==length)
+                showPicture(news,art->read(length));
+        });
+    }
 public:
     Launcher(const QString& storage) {
         setWindowTitle("Egregore");
-        setFixedSize(510,232);
-        setStyleSheet("QWidget{background:#0a1c29;color:#f5f3e7;font-size:14px}"
+        setMinimumSize(760,398);
+        setStyleSheet("QWidget{background:#091725;color:#faf6e9;font-size:14px}"
+                      "QLabel{background:transparent}"
                       "QProgressBar{background:#213b49;border:0;border-radius:3px}"
                       "QProgressBar::chunk{background:#6ce4cd;border-radius:3px}"
                       "QPushButton{background:#83e3d1;color:#092434;border-radius:7px;font-weight:bold;padding:9px 19px}"
                       "QPushButton:hover{background:#bdfff2}");
         auto col=new QVBoxLayout(this);
-        col->setContentsMargins(32,24,32,23);
-        auto label=new QLabel("O C T O F O X     /     F L I G H T   D I V I S I O N             TEST  ·  "+QString::number(build));
-        label->setStyleSheet("color:#86dad1;font-size:11px");
-        col->addWidget(label);
+        col->setContentsMargins(24,18,24,20);
+        col->setSpacing(10);
+        auto header=new QHBoxLayout;
         auto title=new QLabel("E G R E G O R E");
-        title->setStyleSheet("font-size:29px;font-weight:bold");
-        col->addWidget(title);
+        title->setStyleSheet("font-size:26px;font-weight:bold");
+        edition.setStyleSheet("color:#87e4d5;font-size:12px;font-weight:bold;letter-spacing:2px");
+        header->addWidget(title);header->addStretch();header->addWidget(&edition);
+        col->addLayout(header);
+        auto card=new QHBoxLayout;
+        card->setSpacing(20);
+        picture.setFixedSize(352,198);
+        picture.setAlignment(Qt::AlignCenter);
+        picture.setStyleSheet("background:#10283a;color:#86dad1");
+        card->addWidget(&picture);
+        auto text=new QVBoxLayout;
+        text->setSpacing(8);
+        text->addStretch();
+        headline.setStyleSheet("color:#ffd285;font-size:21px;font-weight:bold");
+        headline.setTextFormat(Qt::PlainText);
+        headline.setWordWrap(true);
+        text->addWidget(&headline);
+        for (auto &row:rows) {
+            row=new QLabel;
+            row->setStyleSheet("color:#d6e6eb;padding-left:10px;border-left:2px solid #317573");
+            row->setTextFormat(Qt::PlainText);
+            row->setWordWrap(true);
+            text->addWidget(row);
+        }
+        text->addStretch();
+        card->addLayout(text,1);
+        col->addLayout(card);
+        QFile local(root+"/game/title/news.json");
+        if (local.open(QIODevice::ReadOnly))
+            showNews(QJsonDocument::fromJson(local.read(8192)).object(), build, false);
+        else showNews({},build,false);
+        status.setStyleSheet("color:#a9d2df");
         status.setText("Checking for updates…");
         col->addWidget(&status);
         bar.setFixedHeight(6);bar.setTextVisible(false);bar.setRange(0,0);
@@ -169,6 +253,7 @@ private:
                 bar.setValue(100);status.setText("Up to date  ·  Starting game");
                 QTimer::singleShot(500,this,[this]{start();});return;
             }
+            showNews(release["news"].toObject(),next,true);
             auto item=release[platform].toObject();
             expected=item["sha256"].toString().toLatin1();total=item["size"].toInteger();
             file.setFileName(package);

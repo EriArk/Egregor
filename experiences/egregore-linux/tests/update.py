@@ -19,6 +19,10 @@ def run(*args):
 run('openssl','genpkey','-algorithm','Ed25519','-out',key)
 run('openssl','pkey','-in',key,'-pubout','-out',stage/'testing.pub')
 shutil.copy2(src/'sign.py',stage)
+shutil.copy2(src/'news.py',stage)
+(stage/'news').mkdir()
+for suffix in ['jpg','json']:
+    shutil.copy2(src/'news'/(str(int((src/'build.txt').read_text()))+'.'+suffix),stage/'news'/('1.'+suffix))
 (stage/'build.txt').write_text('1')
 url=f'http://127.0.0.1:{args.port}/'
 code=(src/'launcher.cpp').read_text()
@@ -29,6 +33,8 @@ assert 'https://' not in code and code.count(url)==2
 (stage/'test.cpp').write_text(code)
 web=stage/'public'
 web.mkdir()
+(web/'news').mkdir()
+shutil.copy2(stage/'news/1.jpg',web/'news/1.jpg')
 for path in (args.windows,args.linux):
     (web/path.name).symlink_to(path.resolve())
 run('python3',stage/'sign.py','--key',key,'--out',web/'testing.json','--linux',args.linux,'--windows',args.windows)

@@ -3,6 +3,7 @@
 """Sign a whole release index offline, after verifying each local artifact."""
 import argparse, base64, hashlib, json, subprocess, tempfile
 from pathlib import Path
+from news import read_news
 
 root = Path(__file__).resolve().parent
 p = argparse.ArgumentParser()
@@ -15,7 +16,7 @@ public=subprocess.check_output(['openssl','pkey','-in',args.key,'-pubout'])
 if public.strip()!=(root/'testing.pub').read_bytes().strip():
     p.error('Wrong update key')
 version=int((root/'build.txt').read_text())
-manifest={'channel':'testing','build':version}
+manifest={'channel':'testing','build':version, 'news':read_news(root,version)[0]}
 for platform,path,name in [('windows',args.windows,'Egregore-Setup-x64.exe'),('linux',args.linux,'Egregore-Linux-x86_64.tar.gz')]:
     if not path:
         if version!=1:p.error('Provide both release artifacts')
