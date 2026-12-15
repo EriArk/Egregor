@@ -88,6 +88,11 @@ func _ready() -> void:
  _layout()
  _menu("loading")
  _read()
+ if OS.has_environment("EGREGORE_MANAGED_LAUNCH"):
+  RenderingServer.frame_post_draw.connect(_first_frame,CONNECT_ONE_SHOT)
+
+func _first_frame() -> void:
+ print("egregore/first-frame")
 
 func _fit_flight() -> void:
  # The canvas uses logical coordinates. Keep the 3D buffer in display pixels.

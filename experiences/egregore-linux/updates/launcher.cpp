@@ -22,6 +22,9 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include "channel.h"
+#ifdef EGREGORE_ARMADA
+#include <unistd.h>
+#endif
 #include <memory>
 
 namespace {
@@ -167,13 +170,31 @@ private:
         // Keep the game under the same Gamescope app supervisor.
         auto child=new QProcess(this);
         child->setWorkingDirectory(path);
-        child->start(path+"/"+host,args);
-        if (!child->waitForStarted(4000)) return false;
-        QApplication::setQuitOnLastWindowClosed(false);
-        hide();
-        connect(child,&QProcess::finished,this,[](int code,QProcess::ExitStatus status){
-            QApplication::exit(status==QProcess::NormalExit ? code : 1);
+        auto env=QProcessEnvironment::systemEnvironment();
+        env.insert("EGREGORE_MANAGED_LAUNCH","1");
+        child->setProcessEnvironment(env);
+        child->setProcessChannelMode(QProcess::ForwardedErrorChannel);
+        // Apps interprets an interval without any mapped window as Minimize.
+        // Keep this one until Godot has actually drawn the title on the device.
+        connect(child,&QProcess::readyReadStandardOutput,this,[this,child]{
+            while(child->canReadLine())
+                if(child->readLine().trimmed()=="egregore/first-frame") hide();
         });
+        connect(child,&QProcess::finished,this,[this,child,path,args](int code,QProcess::ExitStatus result){
+            child->deleteLater();
+            if(result==QProcess::NormalExit && (code==72 || code==74)) {
+                show();
+                if(!launch(path,code==74 ? QStringList{"--compatibility"} : args))
+                    QApplication::exit(1);
+                return;
+            }
+            QApplication::exit(result==QProcess::NormalExit ? code : 1);
+        });
+        child->start(path+"/"+host,args);
+        if (!child->waitForStarted(4000)) {child->deleteLater();return false;}
+        QApplication::setQuitOnLastWindowClosed(false);
+        for(auto button:findChildren<QPushButton*>())button->hide();
+        status.setText("Opening Egregore…");
         return true;
 #else
         return QProcess::startDetached(path+"/"+host,args,path);
@@ -352,5 +373,16 @@ int main(int argc,char**argv) {
     game.unlock();
     Launcher ui(data);
     ui.show();
-    return app.exec();
+    const int result=app.exec();
+#ifdef EGREGORE_ARMADA
+    // Save & update must release the parent lock and keep the Apps process ID.
+    if(result==73) {
+        const auto path=QFile::encodeName(QCoreApplication::applicationDirPath()+"/egregore-launcher");
+        lock.unlock();
+        ::execl(path.constData(),path.constData(),static_cast<char*>(nullptr));
+        QMessageBox::warning(nullptr,"Egregore","Reopen Egregore from Apps to update.");
+        return 1;
+    }
+#endif
+    return result;
 }

@@ -9,6 +9,7 @@
 #include "updates/notice.h"
 #include "fluxer_pass.h"
 #include <QApplication>
+#include <cstdio>
 #include <QUrl>
 #include <QMessageBox>
 #include <QInputDialog>
@@ -229,9 +230,19 @@ int main(int argc,char** argv) {
     QObject::connect(&account,&BackendAccount::changed,&app,review);
     QObject::connect(&account,&BackendAccount::changed,&app,sync);
     QObject::connect(&pilot,&TrainerController::changed,&app,sync);
+#ifdef EGREGORE_ARMADA
+    const bool managed=qEnvironmentVariableIsSet("EGREGORE_MANAGED_LAUNCH");
+#endif
     QObject::connect(&game,&QProcess::readyReadStandardOutput,&app,[&]{
         while(game.canReadLine()){
             const auto line=game.readLine().trimmed();
+#ifdef EGREGORE_ARMADA
+            if(managed && line=="egregore/first-frame"){
+                std::puts("egregore/first-frame");
+                std::fflush(stdout);
+                continue;
+            }
+#endif
             if(consumed || !granted.isEmpty())continue;
             const auto state=account.loginState();
             if(line=="egregore/retry-avatar" && state=="connected") account.retrySelectedAvatar();
@@ -279,6 +290,9 @@ int main(int argc,char** argv) {
             // The game explicitly requested this after a successful save and
             // orderly SDK shutdown. The launcher always verifies a fresh feed.
             lock.unlock();
+#ifdef EGREGORE_ARMADA
+            if(managed){app.exit(73);return;}
+#endif
             const auto launcher=root+"/egregore-launcher"
 #ifdef Q_OS_WIN
                 ".exe"
@@ -290,6 +304,9 @@ int main(int argc,char** argv) {
         }
         if(status==QProcess::NormalExit && code==72 && !consumed){
             lock.unlock();
+#ifdef EGREGORE_ARMADA
+            if(managed){app.exit(72);return;}
+#endif
             if(!QProcess::startDetached(app.applicationFilePath(),app.arguments().mid(1),root))
                 failure("Cannot restart the game. Open the Egregore shortcut to try again.");
             app.exit(0);return;
@@ -303,6 +320,9 @@ int main(int argc,char** argv) {
         box.exec();
         if(box.clickedButton()==retry){
             lock.unlock();
+#ifdef EGREGORE_ARMADA
+            if(managed){app.exit(74);return;}
+#endif
             if(!QProcess::startDetached(app.applicationFilePath(),{"--compatibility"},root))
                 failure("Cannot restart the game. Open the Egregore shortcut to try again.");
         }
