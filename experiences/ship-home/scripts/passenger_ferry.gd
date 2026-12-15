@@ -24,7 +24,8 @@ const EXIT:=Vector3(-1.46,0.0,1.85)
 
 func gate(site:int) -> Vector3:
  var f=home.flight
- if site==1:return f.fishing_spots[1]+Vector3(-3.5,0,-3.4)
+ # Meet the top of the fishing deck. A vertical 11 cm lip blocks the walker.
+ if site==1:return f.fishing_spots[1]+Vector3(-3.5,.11,-3.4)
  var offset:=GATE
  if line_id==1:offset.x=-offset.x
  return f.BERTHS[f.Regions.CONTACTS[site].site]+Vector3.UP*f.GROUND_Y+offset

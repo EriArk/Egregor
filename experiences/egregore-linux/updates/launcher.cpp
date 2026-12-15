@@ -66,6 +66,7 @@ class Launcher final : public QWidget {
     QCryptographicHash sha{QCryptographicHash::Sha256};
     QSaveFile file;
     QString package;
+    int targetBuild=0;
     qint64 received=0,total=0;
     bool done=false, fallbackPending=false;
     QNetworkReply *reply=nullptr;
@@ -207,6 +208,7 @@ private:
         fallbackPending=true;
         deadline.stop();
         if (reply) reply->abort();
+        if (file.isOpen()) file.cancelWriting();
         bar.setRange(0,100);bar.setValue(0);
         status.setText(reason+"  ·  Starting installed version");
         QTimer::singleShot(1400,this,[this]{start();});
@@ -250,9 +252,11 @@ private:
             int next=release["build"].toInt();
             bar.setRange(0,100);
             if (next<=build) {
-                bar.setValue(100);status.setText("Up to date  ·  Starting game");
+                bar.setValue(100);
+                status.setText(next==build ? "Up to date  ·  Starting game" : "No newer release  ·  Starting installed build");
                 QTimer::singleShot(500,this,[this]{start();});return;
             }
+            targetBuild=next;
             showNews(release["news"].toObject(),next,true);
             auto item=release[platform].toObject();
             expected=item["sha256"].toString().toLatin1();total=item["size"].toInteger();
@@ -282,13 +286,25 @@ private:
         auto stage=std::make_shared<QTemporaryDir>(parent+"/.egregore-XXXXXX");
         if (!stage->isValid()) {fallback("Install folder is read-only");return;}
         auto process=new QProcess(this);
+        auto timeout=new QTimer(process);
+        timeout->setSingleShot(true);
+        connect(timeout,&QTimer::timeout,process,[process]{
+            if (process->state()!=QProcess::NotRunning) process->kill();
+        });
+        timeout->start(180000);
         connect(process,&QProcess::errorOccurred,this,[this](auto error){
             if(error==QProcess::FailedToStart) fallback("Could not extract update");
         });
         connect(process,&QProcess::finished,this,[this,stage](int code,QProcess::ExitStatus result){
             const auto fresh=stage->filePath("Egregore"), old=stage->filePath("previous");
             QDir dir;
-            if (code!=0 || result!=QProcess::NormalExit || !QFileInfo(fresh+"/egregore").isExecutable()
+            QFile marker(fresh+"/.egregore-bundle");
+            if (code!=0 || result!=QProcess::NormalExit || !marker.open(QIODevice::ReadOnly)
+                || marker.read(32).trimmed()!=QByteArray::number(targetBuild)
+                || !QFileInfo(fresh+"/game/title/main.tscn").isFile()
+                || !QFileInfo(fresh+"/game/title/main.gd").isFile()
+                || !QFileInfo(fresh+"/game/transit.tscn").isFile()
+                || !QFileInfo(fresh+"/egregore").isExecutable()
                 || !QFileInfo(fresh+"/Egregore").isExecutable() || !QFileInfo(fresh+"/egregore-launcher").isExecutable()
                 || !QFileInfo(fresh+"/.egregore-bundle").isFile() || !QFileInfo(fresh+"/godot").isExecutable() || !QFileInfo(fresh+"/game/project.godot").isFile()
                 || !dir.rename(root,old)) {fallback("Cannot install update");return;}

@@ -48,6 +48,8 @@ func build(place:String,coast,terrain:Array) -> void:
   if is_finite(coast.shore_height(Vector2(start.x,z),terrain[0],terrain[1],terrain[2])):shore=z
  var scale:=clampf(terrain[0]/125.,.86,1.18)
  var fork:=Vector3(start.x,0.,maxf(shore+22.*scale,113.))
+ # Leave the flat harbour corridor clear of the roots below the first shelf.
+ fork.x-=23.*scale
  fork.y=minf(24.,(fork.z-start.z-12.)*.31)
  var spacing:float=(53.+sample("width")*8.)*scale
  var height:float=spacing*(.212+.046*sample("rise"))

@@ -1244,7 +1244,8 @@ func _process(delta:float) -> void:
   target=flight.skyport.to_global(Vector3(signf(point.x)*6.,1.4,point.z))
  elif flight.harbor and flight.harbor.DESKS.has(station):target=flight.harbor.to_global(flight.harbor.DESKS[station]+Vector3.UP*.87)
  elif station=="skyport":target=flight.skyport.to_global(Vector3(0,1.5,-4))
- elif station=="island_depot":target=flight.to_global(flight.island_depots[visit_berth()])
+ elif station=="island_depot":
+  target=flight.to_global(flight.quay_desks[visit_berth()] if at_quay() else flight.island_depots[visit_berth()])
  elif station=="fish":target=flight.to_global(flight.fishing_spots[visit_berth()])
  elif station=="tank":target=studio.aquarium.to_global(Vector3(0,1.05,0.42))
  elif station=="lift":target=studio.lift.position+Vector3.UP*0.12
@@ -1520,6 +1521,10 @@ func receive_arrivals() -> String:
  a.world.restore(before)
  return store.error
 
+func at_quay() -> bool:
+ var berth:=visit_berth()
+ return flight.mode==flight.Mode.BERTH and flight.quay_desks.has(berth) and walker.global_position.distance_to(flight.to_global(flight.quay_desks[berth]))<1.72
+
 func _station() -> String:
  if fold_space:
   var point:=fold_space.at(walker.global_position)
@@ -1561,6 +1566,7 @@ func _station() -> String:
    var counter:String=flight.harbor.nearby(walker.global_position)
    if counter=="quay_shuttle" and not computer.bazaar_installed():counter=""
    if counter!="":return counter
+  if at_quay():return "island_depot"
   # A passing animal or a print beside the boardwalk must not mask the pier.
   if flight.mode==flight.Mode.BERTH and flight.fishing_spots.has(visit_berth()):
    if walker.global_position.distance_to(flight.to_global(flight.fishing_spots[visit_berth()]))<2.6:return "fish"

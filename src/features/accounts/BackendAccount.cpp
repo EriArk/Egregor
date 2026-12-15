@@ -571,6 +571,11 @@ void BackendAccount::setPublicAvatar(const QString& owner,const QJsonObject& rec
     publicAvatar_=recipe;
     syncPublicAvatar();
 }
+void BackendAccount::retrySelectedAvatar() {
+    if(state_!="connected" || !profileReady_ || !avatarRetryWaiting() || avatarBusy_)return;
+    avatarRetry_.stop();
+    syncPublicAvatar();
+}
 void BackendAccount::syncPublicAvatar() {
     // Missing/uninstalled assets are not a request to erase the online appearance.
     if(state_!="connected"||!profileReady_||!avatarIntent_||avatarBusy_||avatarRetry_.isActive()||publicAvatar_.isEmpty()||(publicAvatar_==publishedAvatar_&&!needsAvatar_))return;
@@ -578,8 +583,9 @@ void BackendAccount::syncPublicAvatar() {
     request("PUT","/v1/me/profile/avatar",{{"avatar",recipe}},[this,recipe](int status,QJsonObject profile){
         avatarBusy_=false;
         if(status==200){publishedAvatar_=recipe;needsAvatar_=false;profileRevision_=profile["revision"].toString();profileSnapshot_["avatar"]=recipe;saveCommerce();emit changed();syncPublicAvatar();}
-        else avatarRetry_.start(60000);
+        else {avatarRetry_.start(60000);emit changed();}
     },access_);
+    if(avatarBusy_)emit changed();
 }
 void BackendAccount::readTrophies(const QString& game,const QJsonObject& args,Reply done) {
     if(state_!="connected" || access_.isEmpty()) {done(401,{{"code","sign_in_required"}});return;}

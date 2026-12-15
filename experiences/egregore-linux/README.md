@@ -25,6 +25,8 @@ in fullscreen by default. F11 switches display modes, including in flight.
 Both launchers check the separate Egregore test channel at startup. **Play now**
 or **Skip update** launches your installed game. A missing network connection
 does not block startup. The account services still need a connection.
+A local build can be ahead of the signed channel. In that case the launcher
+keeps your installation. Only published packages are offered for download.
 
 1. Select **Sign in with Fluxer** and authorize in your browser. Return to
    Egregore. Signing into the OS shell is not required.
@@ -68,6 +70,8 @@ unavailable local service shows an error instead of silently closing.
 
 If the browser was closed during sign-in, **Open browser again** reuses the
 current attempt. **Retry connection** refreshes a disconnected session.
+If the server cannot save your appearance, choose **Retry save** or leave
+the game open for a minute. The same appearance will be submitted again.
 If pilot sync takes over 25 seconds, you can restart the game or leave it
 open to finish syncing.
 

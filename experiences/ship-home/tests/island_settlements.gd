@@ -15,6 +15,24 @@ func run() -> void:
  var flight=home.flight
  if flight.island_depots.size()!=flight.Regions.ISLANDS.size():
   fail("An inhabited island has no reachable dispatch point");return
+ if flight.quay_desks.size()!=flight.island_depots.size()-1:
+  fail("Each district needs a wharf except the existing Bazaar harbour");return
+ for berth:int in flight.quay_desks:
+  if not flight.island_depots.has(berth) or flight.Regions.BERTH_CONTACT[berth]==flight.Regions.BAZAAR_CONTACT:
+   fail("Unexpected wharf at "+str(berth));return
+  flight.reset(berth);home.outside=true
+  home.walker.global_position=flight.to_global(flight.quay_desks[berth]+Vector3(0,-.81,-.8))
+  if not home.at_quay() or home._station()!="island_depot":
+   fail("Missing wharf prompt at "+str(berth));return
+  home._interact()
+  if home.computer.page!=home.computer.SERVICES or not "stock" in home.computer.portal.keys:
+   fail("Cannot dispatch from wharf "+str(berth));return
+  home.computer.close()
+  await physics_frame
+  var foot:Vector3=flight.to_global(flight.quay_desks[berth]+Vector3(0,-.84,-.8))
+  var floor_hit:=root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(foot+Vector3.UP*.2,foot-Vector3.UP*.2,flight.WALK_LAYER))
+  if floor_hit.is_empty() or floor_hit.position.distance_to(foot)>.025:
+   fail("Missing walkable deck at "+str(berth));return
  for berth:int in flight.island_depots:
   flight.reset(berth);home.outside=true
   home.walker.global_position=flight.to_global(flight.island_depots[berth])
@@ -35,5 +53,5 @@ func run() -> void:
  home.computer.open_service("recall")
  if home.computer.page!=home.computer.PASSAGE or home.computer.items[home.computer.index].id!="recall":
   fail("Visiting captain did not get the ship recall action");return
- print("PASS: ",flight.island_depots.size()," depots, local ship dispatch and visiting passenger recall")
+ print("PASS: ",flight.island_depots.size()," depots, ",flight.quay_desks.size()," wharves, local ship dispatch and visiting passenger recall")
  home.queue_free();await process_frame;quit()

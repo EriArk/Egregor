@@ -35,7 +35,7 @@ func footbridge(lane:Vector3,door:Vector3) -> void:
 
 # Decorative timbers follow each parcel's dimensions and yaw. The depot's
 # terminal, threshold and the path between houses remain free.
-func joinery(frame:Transform3D,w:float,d:float,h:float,kind:String) -> void:
+func joinery(frame:Transform3D,w:float,d:float,h:float,kind:String,display:bool) -> void:
  var rim:=d*.5
  var natural:=kind in ["quarters","growhouse","depot"]
  var post:="695e51" if natural else "364950"
@@ -94,7 +94,7 @@ func joinery(frame:Transform3D,w:float,d:float,h:float,kind:String) -> void:
   for pane in 3:
    part(frame,window+Vector3((pane-1)*.263,.027,.024),Vector3(.226,.42,.017),"ffda94" if kind=="quarters" else "6faca8")
   part(frame,window+Vector3(0,-.31,.006),Vector3(.98,.067,.21),post)
-  if kind in ["quarters","growhouse"]:
+  if not display and kind in ["quarters","growhouse"]:
    var trough:=window+Vector3(0,-.40,.09)
    part(frame,trough,Vector3(.916,.171,.251),"986f4c")
    for i in 8:
@@ -105,7 +105,7 @@ func joinery(frame:Transform3D,w:float,d:float,h:float,kind:String) -> void:
   for i in 7:
    part(canopy,Vector3((i-3)*.15,0,0),Vector3(.15,.056,.48),band if i%2==0 else post)
 
-func cottage(lot:Dictionary,lane:Vector3) -> void:
+func cottage(lot:Dictionary,lane:Vector3,display:bool) -> void:
  var frame:=Transform3D(Basis(Vector3.UP,lot.yaw),Plan.point(lot.center))
  var w:=float(lot.width);var d:=float(lot.depth)
  var footing:=float(lot.footing)+0.35
@@ -117,7 +117,7 @@ func cottage(lot:Dictionary,lane:Vector3) -> void:
  part(frame,Vector3.UP*(height+.29),Vector3(w+.34,.64,d+.35),roof,true)
  collision(frame.translated_local(Vector3.UP*(height-footing)*.5),Vector3(w,height+footing,d))
  collision(frame.translated_local(Vector3.UP*(height+.15)),Vector3(w,.30,d))
- joinery(frame,w,d,height,lot.kind)
+ joinery(frame,w,d,height,lot.kind,display)
  var front:=d*.5
  var entry:=frame*Vector3(-w*.22,.11,front+.04)
  footbridge(lane+Vector3.UP*.15,entry)
@@ -203,13 +203,102 @@ func frontage(parent:Node3D,lot:Dictionary,district:Dictionary) -> void:
   for stripe in 2:
    part(frame,banner+Vector3(0,-.30+.1*stripe,.04),Vector3(.27,.04,.03),"ffda94")
 
+# Add one trade workshop per district. Use a roof installation and a shallow
+# display window so no work surface projects into the street or blocks a door.
+const WORKS:={"mine":"ORE MILL","council":"REGISTRY","fishery":"SMOKEHOUSE","range":"CREAMERY",
+ "research":"LABORATORY","nursery":"SEED BANK","homes":"BAKERY","lodge":"OUTFITTER"}
+func tube(frame:Transform3D,a:Vector3,b:Vector3,r:float,tint:String) -> void:
+ var v:=b-a
+ var axes:=Basis(Quaternion(Vector3.UP,v.normalized())).scaled_local(Vector3(r,v.length(),r))
+ round_part(frame*Transform3D(axes,(a+b)*.5),tint)
+
+func industry(parent:Node3D,lot:Dictionary,district:Dictionary) -> void:
+ var role:String=district.id
+ if not WORKS.has(role):return
+ var frame:=Transform3D(Basis(Vector3.UP,lot.yaw),Plan.point(lot.center))
+ var ridge:=frame.translated_local(Vector3(0,2.53,0))
+ var dye:String=district.color
+ const DARK:="35494c"
+ const COPPER:="ca8650"
+ const PAPER:="f9dcaa"
+ # Small outposts combine the workshop and local services under one roof.
+ if lot.kind!="depot":
+  var sign:=frame.translated_local(Vector3(0,1.71,lot.depth*.5+.21))
+  part(sign,Vector3.ZERO,Vector3(2.1,.31,.13),DARK)
+  for y in [-.155,.155]:part(sign,Vector3.UP*y,Vector3(2.13,.026,.155),COPPER)
+  var lettering:=Label3D.new()
+  lettering.text=WORKS[role];lettering.pixel_size=.003;lettering.font_size=51
+  lettering.modulate=Color(PAPER);lettering.double_sided=false;lettering.outline_size=0
+  lettering.transform=sign.translated_local(Vector3.BACK*.069)
+  lettering.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  lettering.visibility_range_end=36.
+  parent.add_child(lettering)
+  var sill:=frame.translated_local(Vector3(lot.width*.225,.67,lot.depth*.5+.41))
+  part(sill,Vector3.ZERO,Vector3(1.04,.08,.31),DARK)
+  for x in [-.425,.425]:
+   tube(sill,Vector3(x,-.3,-.37),Vector3(x,-.035,.08),.03,COPPER)
+  for i in 5:
+   var p:=Vector3((i-2)*.194,.045,.018)
+   match role:
+    "fishery":
+     tube(sill,p+Vector3.UP*.72,p+Vector3.UP*.53,.01,PAPER)
+     var fish:=sill.translated_local(p+Vector3.UP*.39)
+     round_part(fish.scaled_local(Vector3(.074,.158,.055)),"86bfc1" if i%2 else PAPER,true)
+     round_part(fish.translated_local(Vector3(0,.08,.045)).scaled_local(Vector3.ONE*.013),DARK,true)
+     part(sill,p+Vector3.UP*.228,Vector3(.14,.071,.04),PAPER,true)
+    "mine":
+     for tier in 3:part(sill,p+Vector3.UP*(.04+tier*.08),Vector3(.169,.08,.18),"99a9b5" if i%2 else COPPER)
+    "homes":
+     tube(sill,p+Vector3(0,.086,-.116),p+Vector3(0,.086,.116),.085,"e0a04a")
+     part(sill,p+Vector3.UP*.17,Vector3(.034,.018,.1),PAPER)
+    "lodge":
+     part(sill,p+Vector3.UP*.138,Vector3(.168,.27,.158),dye if i%2 else COPPER)
+     part(sill,p+Vector3.UP*.138,Vector3(.035,.28,.17),PAPER)
+    _:
+     var top:=p+Vector3.UP*(.19+.078*(i%2))
+     tube(sill,p,top,.078,dye if i%2 else PAPER)
+     tube(sill,top,top+Vector3.UP*.054,.058,DARK)
+  if role=="fishery":tube(sill,Vector3(-.51,.77,0),Vector3(.51,.77,0),.027,COPPER)
+ if role in ["council","research","lodge"]:
+  # Aerial with glazed signal drums and a two-arm wind indicator.
+  tube(ridge,Vector3.DOWN*.12,Vector3.UP*1.35,.046,DARK)
+  for i in 3:
+   var p:=Vector3.UP*(.15+i*.19)
+   tube(ridge,p,p+Vector3.UP*.148,.29-.045*i,COPPER if i!=1 else dye)
+  tube(ridge,Vector3(-.49,1.07,0),Vector3(.46,1.07,0),.026,DARK)
+  part(ridge,Vector3(.34,1.13,0),Vector3(.29,.26,.045),dye,true)
+  part(ridge,Vector3.UP*1.42,Vector3(.12,.16,.12),"99e4dc")
+ elif role in ["nursery","range"]:
+  # A pair of jacketed reservoirs, overhead manifold and downpipes.
+  for side:float in [-1,1]:
+   var p:=Vector3(0,0,side*.47)
+   tube(ridge,p,p+Vector3.UP*.64,.319,dye)
+   for y in [.02,.46,.62]:tube(ridge,p+Vector3.UP*y,p+Vector3.UP*(y+.043),.334,COPPER)
+   tube(ridge,p+Vector3.UP*.66,p+Vector3.UP*.92,.071,DARK)
+   tube(ridge,p+Vector3(.23,.31,0),p+Vector3(.59,.31,0),.049,COPPER)
+   tube(ridge,p+Vector3(.59,.31,0),p+Vector3(.59,-.38,0),.049,COPPER)
+  tube(ridge,Vector3(0,.89,-.47),Vector3(0,.89,.47),.069,DARK)
+ else:
+  for i in 2:
+   var base:=Vector3(-.28,0,(i-.5)*.81)
+   var height:=.64+i*.38
+   tube(ridge,base-Vector3.UP*.3,base+Vector3.UP*height,.18,DARK)
+   for h in [.12,height-.13,height]:tube(ridge,base+Vector3.UP*h,base+Vector3.UP*(h+.05),.206,COPPER)
+   tube(ridge,base+Vector3.UP*(height+.05),base+Vector3.UP*(height+.11),.135,dye)
+   tube(ridge,base+Vector3.UP*(height+.11),base+Vector3.UP*(height+.17),.259,DARK)
+
 func build(parent:Node3D,layout:Dictionary,art:ShipInterior,walk_layer:int,district:Dictionary={}) -> Vector3:
  body.collision_layer=walk_layer
  body.collision_mask=0
  parent.add_child(body)
  boardwalk(layout.road)
- for lot:Dictionary in layout.plots:
-  cottage(lot,Plan.point(layout.road[int(lot.road_node)]))
+ var plot:=-1
+ if not district.is_empty() and WORKS.has(district.id) and not layout.plots.is_empty():
+  plot=layout.plots.find_custom(func(lot):return lot.kind not in ["quarters","depot"])
+  industry(parent,layout.plots[maxi(plot,0)],district)
+ for i in layout.plots.size():
+  var lot:Dictionary=layout.plots[i]
+  cottage(lot,Plan.point(layout.road[int(lot.road_node)]),i==plot)
   # Only occupied porches cast light, without a shadow map or script per fixture.
   if lot.kind in ["depot","quarters"]:
    var light:=OmniLight3D.new()
@@ -218,10 +307,27 @@ func build(parent:Node3D,layout:Dictionary,art:ShipInterior,walk_layer:int,distr
    light.distance_fade_enabled=true;light.distance_fade_begin=10;light.distance_fade_length=7
    parent.add_child(light)
   if lot.kind=="depot" and not district.is_empty():frontage(parent,lot,district)
+ flush(parent,art)
+ return depot
+
+func round_part(frame:Transform3D,tint:String,oval:=false) -> void:
+ var key:="solid/oval" if oval else "solid/round"
+ if not batches.has(key):batches[key]=[]
+ batches[key].append([frame,Color(tint)])
+
+func flush(parent:Node3D,art:ShipInterior,distance:=0.) -> void:
  for key:String in batches:
   var instances:=MultiMesh.new()
   var mesh:PrimitiveMesh=PrismMesh.new() if key.ends_with("/roof") else BoxMesh.new()
-  mesh.set("size",Vector3.ONE)
+  if key.ends_with("/round"):
+   var tube:=CylinderMesh.new()
+   tube.height=1.;tube.top_radius=1.;tube.bottom_radius=1.;tube.radial_segments=12;tube.rings=0
+   mesh=tube
+  elif key.ends_with("/oval"):
+   var bulb:=SphereMesh.new()
+   bulb.radius=1.;bulb.height=2.;bulb.radial_segments=8;bulb.rings=5
+   mesh=bulb
+  else:mesh.set("size",Vector3.ONE)
   instances.mesh=mesh
   instances.transform_format=MultiMesh.TRANSFORM_3D
   instances.use_colors=key.begins_with("solid")
@@ -239,5 +345,5 @@ func build(parent:Node3D,layout:Dictionary,art:ShipInterior,walk_layer:int,distr
    finish.uv1_world_triplanar=true;finish.uv1_scale=Vector3(.63,6,6)
    visible_mesh.material_override=finish
   else:visible_mesh.material_override=art.material(Color(tint),true)
+  visible_mesh.visibility_range_end=distance
   parent.add_child(visible_mesh)
- return depot

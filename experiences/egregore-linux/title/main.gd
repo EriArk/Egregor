@@ -152,6 +152,9 @@ func _menu(next:String) -> void:
   "login_error":
    heading.text="SIGN-IN FAILED"
    _action("Try sign-in again","refresh",_send.bind("login"),true)
+  "retry_avatar":
+   heading.text="APPEARANCE NOT SAVED"
+   _action("Retry save","refresh",_send.bind("retry-avatar"),true)
   "error":
    heading.text="PILOT UNAVAILABLE"
    _action("Restart game","refresh",func():get_tree().quit(72),true)
@@ -189,7 +192,7 @@ func _read() -> void:
   detail.text="The game service stopped. Restart Egregore to reconnect.";_menu("error");return
  var data=JSON.parse_string(FileAccess.get_file_as_string(status_file))
  if not data is Dictionary or not data.has("state") or data==view:return
- if data.get("state")!=view.get("state") or data.get("ready")!=view.get("ready"):quiet_time=0.
+ if data.get("state")!=view.get("state") or data.get("ready")!=view.get("ready") or data.get("savingAvatar")!=view.get("savingAvatar"):quiet_time=0.
  view=data
  if data.get("play",false):
   leaving=true
@@ -207,17 +210,24 @@ func _read() -> void:
  var next:="loading"
  detail.text=str(data.detail)
  match data.state:
+  "disabled":
+   next="error"
+   if detail.text.strip_edges()=="":detail.text="Check that your account storage is available and restart."
   "error","reconnecting":
    next="retry" if data.state=="reconnecting" else "login_error"
    if detail.text.strip_edges()=="":detail.text="Check your network connection and try again."
   "signed_out":
    next="welcome";nick.clear()
-   if data.state=="signed_out":detail.text="Use Fluxer to open your OctoFox profile. New pilots can create a character after sign-in."
+   detail.text="Sign in with Fluxer to open your OctoFox profile. New here? Pick a name and create your pilot after sign-in."
   "waiting","opening":
    next=data.state;detail.text="Opening Fluxer in your browser…" if data.state=="opening" else "Complete sign-in in your browser, then return here."
   "connected":
    if data.get("brokenAvatar",false):next="error"
+   elif data.get("retryAvatar",false):
+    next="retry_avatar";detail.text="Your changes are waiting to upload. Retry now or stay here for an automatic retry."
+   elif data.get("savingAvatar",false):detail.text="Saving your appearance…"
    elif data.busy:detail.text="Synchronizing your pilot…"
+   elif not data.ready and detail.text.is_empty():detail.text="Loading your pilot…"
    elif data.ready:
     if data.needsName:
      next="name"
@@ -227,7 +237,10 @@ func _read() -> void:
     elif data.canPlay:
      next="profile";detail.text="Your OctoFox profile is ready."
    if next=="loading" and mode=="name":return
- if mode=="confirm":previous=next
+ if mode=="confirm":
+  previous=next
+ elif mode=="signout" and next in ["profile","name","new"]:
+  previous=next
  else:_menu(next)
 
 func _process(delta:float) -> void:

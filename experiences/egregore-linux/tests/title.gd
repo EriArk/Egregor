@@ -48,7 +48,10 @@ func run() -> void:
  if not check(scene.settings.guide.visible and scene.settings.editing,"open reference"):return
  await key(KEY_ESCAPE)
  if not check(not scene.settings.visible and scene.settings_button.has_focus(),"return to title"):return
- state.state="reconnecting"
+ state.state="disabled";state.detail="Secure storage unavailable"
+ present()
+ if not check(scene.mode=="error" and scene.menu.get_child(0).text=="Restart game","storage failure is actionable"):return
+ state.detail="";state.state="reconnecting"
  present()
  if not check(scene.menu.get_child(0).text=="Retry connection","reconnect"):return
  state.state="error"
@@ -76,10 +79,19 @@ func run() -> void:
  state.needsName=false
  present()
  if not check(scene.menu.get_child(0).text=="Create character","creation required"):return
+ state.retryAvatar=true;state.savingAvatar=true;state.busy=true
+ present()
+ if not check(scene.mode=="retry_avatar" and scene.menu.get_child(0).text=="Retry save","keep pending character"):return
+ state.retryAvatar=false;state.savingAvatar=false;state.busy=false
  state.needsAvatar=false
  state.canPlay=true
  present()
  if not check(scene.menu.get_child(0).text=="Board ship" and scene.menu.get_child(1).text=="Appearance","returning pilot"):return
+ await process_frame
+ scene._ask_signout()
+ state.detail="Profile synchronized";present()
+ if not check(scene.mode=="signout","background refresh keeps confirmation"):return
+ await key(KEY_ESCAPE)
  await process_frame
  if not check(scene.menu.get_child(2).text=="Training" and scene.menu.get_rect().end.y<scene.footer.position.y,"training fits before hints"):return
  await key(KEY_ESCAPE)

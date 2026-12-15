@@ -69,7 +69,9 @@ Ed25519 signature, and streams the matching package through a size limit
 and SHA-256 verification. It permits an offline start or a skipped download.
 Windows installs into the next slot via `/S /UPDATE` and launches the host.
 Linux extracts beside the existing installation and restores the previous
-folder on a failed switch or process start. This signature applies to launcher
+folder on a failed switch or process start. Before switching it checks the
+extracted build marker against the signed version and checks the title
+scene, script, transit scene and executables. This signature applies to launcher
 updates. The private baseline installer has no Windows publisher certificate.
 
 ## Local acceptance
@@ -82,3 +84,16 @@ installation. Serve only the generated `public` subdirectory on loopback.
 Keep the test launcher and private fixtures out of both packages. Verify
 boot, an upgrade while preserving bindings, refusal of a modified index
 and damaged package, and uninstall with local data intact.
+
+
+## First frame
+
+Ship Home and standalone Egregore share a neutral boot frame. To refresh
+it after changing the title scene, render the packaged game with an isolated
+data directory. Inspect the PNG before replacing the shared asset.
+
+```sh
+XDG_DATA_HOME="$(mktemp -d)" EGREGORE_BOOT_PNG="$PWD/boot.png" \
+  godot --windowed --resolution 1280x720 --path /path/to/Egregore/game \
+  --script "$PWD/tests/boot_frame.gd"
+```

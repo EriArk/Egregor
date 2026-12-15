@@ -42,6 +42,8 @@ const Harbor=preload("res://scripts/bazaar_harbor.gd")
 var harbor:Harbor
 var skyport:Node3D
 const SKYPORT_SCRIPT:="res://market/skyport.gd"
+const Quay:=preload("res://scripts/district_quay.gd")
+var quay_desks:Dictionary[int,Vector3]={}
 var island_depots:Dictionary[int,Vector3]={}
 var fishing_spots:Dictionary[int,Vector3]={}
 var chart_islands:Dictionary[int,Array]={}
@@ -233,13 +235,8 @@ func build_survey_marker(site:Node3D,id:int) -> void:
 
 func build_fishing_pier(site:Node3D, index:int) -> void:
  # Follow the flat path out from the lift (+Z). Find the real beach at its end.
- var z:=48.0
- var seed_angle:=0.0 if index==1 else 1.7
- while z<155:
-  var p:=Vector2(-30,z/0.90)
-  if p.length()>=94*coast.headland(p.angle(),seed_angle):break
-  z+=0.5
- var beach:=z-48
+ var terrain:Array=Regions.ISLANDS[Regions.BERTH_CONTACT[index]]
+ var beach:=Quay.coast_z(coast,terrain[0],terrain[1])
  var point:=Vector3(0,-3.90,beach+3.6)
  var deck:=art.box(site,Vector3(0,-3.87,beach),Vector3(2.35,0.16,10.4),Color("a98662"))
  walk_surface(deck)
@@ -248,6 +245,7 @@ func build_fishing_pier(site:Node3D, index:int) -> void:
  walk_surface(ramp)
  for side in [-1,1]:
   for offset in [-4,0,4]:
+   if offset==0 or (offset==4 and side==1):continue # Ferry and wharf crossings
    var pos:=Vector3(side*1.1,-4.37,beach+offset)
    art.cylinder(site,pos,0.09,1.85,Color("4a635d"))
    art.cylinder(site,pos+Vector3.UP*0.96,0.10,0.10,Color("c1e8ca"))
@@ -331,7 +329,18 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  var climate:=Biome.new(key,form)
  climates[contact]=climate
  if not layout.is_empty():
-  var anchor:=Settlement.new().build(crown.get_parent(),layout,art,WALK_LAYER,avionics.Director.districts[contact])
+  var district:Dictionary=avionics.Director.districts[contact]
+  var anchor:=Settlement.new().build(crown.get_parent(),layout,art,WALK_LAYER,district)
+  if contact!=Regions.BAZAAR_CONTACT:
+   var wharf:=Quay.new()
+   var legacy:=building_berth in [1,3]
+   var run:=0. if legacy else Quay.offshore(coast,radius,seed_angle,district.id)
+   var quay_pos:=Vector3(-30,.112,48.+Quay.coast_z(coast,radius,seed_angle)+run)
+   var desk:=wharf.build(crown.get_parent(),quay_pos,art,WALK_LAYER,district,legacy,run)
+   quay_desks[building_berth]=sector_center+desk
+   solid(sector_center+quay_pos+Vector3(4.78,1.48,1.65),Vector3(5.65,3.18,6.41))
+   layout=layout.duplicate()
+   layout["waterfront"]=[Rect2(-32.4,57.,4.8,quay_pos.z-50.),Rect2(-29.,quay_pos.z-1.9,10.7,7.3)]
   if anchor.is_finite():island_depots[building_berth]=sector_center+anchor
   for lot:Dictionary in layout.plots:
    var c:=absf(cos(lot.yaw));var s:=absf(sin(lot.yaw))

@@ -156,6 +156,7 @@ int main(int argc,char** argv) {
             {"play",canPlay() && granted==id},{"canPlay",canPlay()},
             {"needsName",profile["needsName"].toBool()},{"needsAvatar",profile["needsAvatar"].toBool()},
             {"busy",profile["busy"].toBool() || account.avatarPending()},
+            {"savingAvatar",account.avatarPending()},{"retryAvatar",account.avatarRetryWaiting()},
             {"editing",pilot.avatarEditing()},{"rendering",pilot.avatarBusy()}};
         if (ready()) {
             view["settingsKey"]=QString::fromLatin1(QCryptographicHash::hash(id.toUtf8(),QCryptographicHash::Sha256).toHex());
@@ -236,6 +237,7 @@ int main(int argc,char** argv) {
             const auto line=game.readLine().trimmed();
             if(consumed || !granted.isEmpty())continue;
             const auto state=account.loginState();
+            if(line=="egregore/retry-avatar" && state=="connected") account.retrySelectedAvatar();
             if(line=="egregore/play" && canPlay()){granted=owner();sync();}
             if(ready() && !account.onlineProfile()["busy"].toBool() && !account.avatarPending()){
                 if(line=="egregore/name" && !pilot.editing()){
@@ -243,7 +245,7 @@ int main(int argc,char** argv) {
                     if(file.open(QIODevice::ReadOnly)){
                         const auto name=QString::fromUtf8(file.read(256)).trimmed();
                         file.remove();
-                        if(!name.isEmpty() && name.size()<=TrainerController::NameLimit){
+                        if(!name.isEmpty() && name.toUcs4().size()<=TrainerController::NameLimit){
                             account.editNickname();account.saveNickname(name);sync();
                         }
                     }
