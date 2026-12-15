@@ -29,6 +29,17 @@ func _init() -> void:
  falls.shader = preload("res://shaders/island_falls.gdshader")
  spray.shader = preload("res://shaders/island_spray.gdshader")
  land.shader=preload("res://shaders/island_terrain.gdshader")
+ land.set_shader_parameter("sea_level",SEA_Y)
+ # A single deterministic stone tile for all beaches. Bake the two closest
+ # cell distances once, instead of searching neighbours for every pixel.
+ var rock:=FastNoiseLite.new()
+ rock.seed=12813;rock.noise_type=FastNoiseLite.TYPE_CELLULAR
+ rock.fractal_type=FastNoiseLite.FRACTAL_NONE
+ rock.cellular_return_type=FastNoiseLite.RETURN_DISTANCE2_SUB
+ rock.frequency=.0625
+ var tile:=rock.get_seamless_image(256,256,false,false,.15)
+ tile.generate_mipmaps()
+ land.set_shader_parameter("pebbles",ImageTexture.create_from_image(tile))
  land.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
 
 func animate(delta: float) -> void:
@@ -244,11 +255,13 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
  # The same sampled vertices form the visible ridges, beach and walking surface.
  var rows: Array[PackedVector3Array] = []
  var tints: Array[PackedColorArray] = []
+ var shores:Array[PackedFloat32Array]=[]
  const SHELF := 19
  var rings:=60 if form=="crown" else MEADOW
  for row in range(rings+SHELF+6):
   var points := PackedVector3Array()
   var colors := PackedColorArray()
+  var offsets:=PackedFloat32Array()
   for j in SEGMENTS:
    var a := TAU*j/SEGMENTS
    var shore := radius*headland(a,seed_angle)
@@ -292,10 +305,11 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
     # Keep a level collar for the largest polar cells near the ramp lip.
     var gap:=ground_at.distance_to(ground_at.clamp(cut.position,cut.end))
     height*=smoothstep(4.,12.,gap) if ground_at.x<cut.end.x else smoothstep(0.,4.,gap)
+   offsets.append(distance-shore)
    points.append(surface_point(a,distance,height))
    colors.append(tint.srgb_to_linear())
   rows.append(points)
-  tints.append(colors)
+  tints.append(colors);shores.append(offsets)
  for j in SEGMENTS:
   var k := (j+1)%SEGMENTS
   for row in rows.size()-1:
@@ -317,7 +331,9 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
      if form=="crown" and normal.y<.83:
       var basalt:=Color("45415d").lerp(Color("855d70"),.45+.29*sin(corners[index].y*.84))
       pigment=pigment.lerp(basalt.srgb_to_linear(),1.-smoothstep(.62,.83,normal.y))
-     vertex(terrain,corners[index],Vector2.ZERO,pigment,normal)
+     # Signed distance along the same generator spokes as the tide.
+     var offset:=shores[row+int(index==1 or index==2)][j if index<2 else k]
+     vertex(terrain,corners[index],Vector2(offset,1.),pigment,normal)
   # A continuous water level also fills the channels and tarns cut into the land.
   var water_tri:=PackedVector3Array([Vector3.UP*SEA_Y])
   for end in [j,k]:

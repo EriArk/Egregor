@@ -33,6 +33,9 @@ const ITEMS = ["armchair","low-table","plant","lamp","stool","books","rug","pict
 var materials: Dictionary = {}
 var meshes: Dictionary = {}
 var grain_textures:Dictionary={}
+var ports:=ShaderMaterial.new()
+var tank_glass:=ShaderMaterial.new()
+var tank_light:SpotLight3D
 var deck_finish:=ShaderMaterial.new()
 var service_finish:=ShaderMaterial.new()
 const Contacts=preload("res://scripts/deck_contacts.gd")
@@ -267,7 +270,7 @@ func curved_rail(parent:Node3D,width:float,y:float,radius:float,color:Color,glow
   points.append(Vector3((t-0.5)*width,y,y/2.35*0.34-width*width/44.0*4*t*(1-t)+0.025))
  tube(parent,points,radius,color,glow)
 
-func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazed:bool, panoramic:bool=false, brace:bool=false, route_chart:=false) -> void:
+func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazing:SurfaceTool,glazed:bool, panoramic:bool=false, brace:bool=false, route_chart:=false) -> void:
  var root=Node3D.new();var center=(a+b)*0.5;var width=a.distance_to(b)
  root.position=Vector3(center.x,0,center.y);root.rotation.y=-atan2(b.y-a.y,b.x-a.x);parent.add_child(root)
  var h=2.35;var inset=0.34
@@ -299,6 +302,14 @@ func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazed:bool, panoramic:bool=
   for i in rim.size():
    var j=(i+1)%rim.size()
    panel(root,[outside_ring[i],outside_ring[j],rim[j],rim[i]],PAPER)
+  # One pane batch fits the existing rings. Keep the whole bow clear for the HUD.
+  var normal:Vector3=root.transform.basis*Vector3(0,-inset/h,1).normalized()
+  var hub:=Vector3(0,cy,cy/h*inset)
+  for i in rim.size():
+   for point:Vector3 in [hub,rim[(i+1)%rim.size()],rim[i]]:
+    glazing.set_normal(normal)
+    glazing.set_uv(Vector2(.5+.5*point.x/(w*.94),.5+.5*(point.y-cy)/ry))
+    glazing.add_vertex(root.transform*point)
   rim.append(rim[0]);tube(root,rim,0.045,TRIM)
   var seal:Array[Vector3]=[]
   for v in rim:seal.append(v+Vector3(0,0,0.033))
@@ -341,6 +352,7 @@ func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazed:bool, panoramic:bool=
  if panoramic:register_helm_body(root)
 
 func saucer(parent:Node3D,staged:=false) -> void:
+ var glazing:=SurfaceTool.new();glazing.begin(Mesh.PRIMITIVE_TRIANGLES)
  var floor_mesh=SurfaceTool.new();floor_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
  var underside=SurfaceTool.new();underside.begin(Mesh.PRIMITIVE_TRIANGLES)
  var roof_mesh=SurfaceTool.new();roof_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -371,7 +383,12 @@ func saucer(parent:Node3D,staged:=false) -> void:
   # Six smooth deck segments share one structural porthole bay.
   if i%6==0:
    var end=HULL_CENTER+Vector2(sin(a+TAU/24),-cos(a+TAU/24))*HULL_RADII
-   hull_segment(parent,pa,end,i in [24,30,36,72,102,108,114],i in [0,6,12,126,132,138],i in [12,126,132],i in [18,120])
+   hull_segment(parent,pa,end,glazing,i in [24,30,36,72,102,108,114],i in [0,6,12,126,132,138],i in [12,126,132],i in [18,120])
+ ports.shader=preload("res://shaders/cabin_glazing.gdshader")
+ var panes:=MeshInstance3D.new()
+ panes.name="PortholeGlass";panes.mesh=glazing.commit();panes.material_override=ports
+ panes.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ parent.add_child(panes)
  var deck=MeshInstance3D.new();deck.mesh=floor_mesh.commit()
  deck_finish.shader=preload("res://shaders/cabin_deck.gdshader");deck_finish.set_shader_parameter("grain",grain_texture(true))
  deck_finish.set_shader_parameter("veneer",preload("res://assets/cabin/walnut-veneer.png"))

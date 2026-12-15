@@ -35,28 +35,25 @@ func run() -> void:
  RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
  for i in 45:await RenderingServer.frame_post_draw
  print("INFO ",RenderingServer.get_video_adapter_name()," ",root.size," ",video.recommended," current=",video.preset())
+ if "--surfaces" in OS.get_cmdline_user_args():
+  await surfaces(f)
+  finish();return
  if "--marsh" in OS.get_cmdline_user_args():
   await marsh(f)
-  ship.queue_free();await process_frame
-  if not failed:print("DONE")
-  quit(1 if failed else 0);return
- if lift:
-  await board(f)
-  ship.queue_free();await process_frame
-  if not failed:print("DONE")
-  quit(1 if failed else 0);return
+  finish();return
+ var repeat_route:bool="--crossings" in OS.get_cmdline_user_args()
+ if lift or repeat_route:
+  if lift:await board(f)
+  if repeat_route and not failed:await crossings(f)
+  finish();return
  for pose in ["cabin","engineering","island","bridge"]:
   if pose=="engineering" and not ship.approach_station("switchboard"):
-   push_error("Cannot reach service deck");quit(1);return
-  if pose=="island":
-   f.reset(1);ship._outside(true)
-   ship.walker.position=Vector3(0,f.GROUND_Y+.1,-9);ship.walker.yaw=0.;ship.walker.pitch=-.12;ship.walker.velocity=Vector3.ZERO
-  if pose=="bridge":
-   ship.walker.position=Vector3(0,0.1,-2);ship._outside(false);f.reset(0);ship.walker.sit()
-   f.mode=f.Mode.FLYING;f.location=Vector3(240,110,270);f.attitude=Basis.looking_at(Vector3(-.99,-.03,.085));f.sync_view()
+   push_error("Cannot reach service deck");failed=true;finish();return
+  if pose in ["island","bridge"]:move_camera(f,pose=="island")
   for i in 26:await RenderingServer.frame_post_draw
   if "--live" in OS.get_cmdline_user_args():
    await live(pose)
+   if failed:finish();return
    if pose=="engineering" and "--lighting" in OS.get_cmdline_user_args() and out!="":
     var lamp:OmniLight3D=ship.art.work_lamps[1]
     ship.walker.yaw=.17
@@ -74,15 +71,56 @@ func run() -> void:
    video.apply();Engine.max_fps=0
    for i in 30:await RenderingServer.frame_post_draw
    if pose=="island" and not ship.walker.is_on_floor():
-    push_error("Pilot off terrain");quit(1);return
+    push_error("Pilot off terrain");failed=true;finish();return
    await sample(pose,variant)
+   if failed:finish();return
  if "--lighting" in OS.get_cmdline_user_args():
   await sunlight(f)
   await marsh(f)
   f.update_air(Vector3(9e5,9e5,9e5))
- ship.queue_free();await process_frame
+ finish()
+
+func finish() -> void:
  if not failed:print("DONE")
- quit(1 if failed else 0)
+ # Retire the cameras and deferred GPU resources just as in a normal session.
+ var closing=preload("res://scripts/ship_shutdown.gd").new()
+ root.add_child(closing);closing.begin(ship,int(failed))
+
+func move_camera(f,shore:bool) -> void:
+ var pilot=ship.walker
+ if shore:
+  pilot.stand(Vector3(0,.1,-2))
+  f.reset(1);ship._outside(true)
+  pilot.position=Vector3(0,f.GROUND_Y+.1,-9)
+  pilot.velocity=Vector3.ZERO;pilot.yaw=0.;pilot.pitch=-.12
+ else:
+  pilot.position=Vector3(0,.1,-2);ship._outside(false);f.reset(0);pilot.sit()
+  f.mode=f.Mode.FLYING;f.location=Vector3(240,110,270)
+  f.attitude=Basis.looking_at(Vector3(-.99,-.03,.085));f.sync_view()
+
+# Cross the atmosphere boundary repeatedly with both live cameras and the
+# automatic scaler. This is a render stress test, not a docking simulation.
+func crossings(f) -> void:
+ for lap in 6:
+  for shore in [true,false]:
+   var pilot=ship.walker
+   var start:=Time.get_ticks_usec()
+   var last:=start
+   var peak:=0
+   var resizes:=0
+   var scale:int=video.percent
+   move_camera(f,shore)
+   var n:=0
+   while last-start<3000000:
+    if shore:pilot.yaw=sin(n*.022)*.68
+    await RenderingServer.frame_post_draw
+    if paused or not root.has_focus() or root.get_camera_3d()!=(pilot.camera if shore else pilot.pilot_camera):
+     push_error("Lost view during crossing");failed=true;return
+    var now:=Time.get_ticks_usec()
+    peak=maxi(peak,now-last);last=now;n+=1
+    if scale!=video.percent:
+     resizes+=1;scale=video.percent
+   print("CROSS %d %s frames=%d fps=%.1f max=%.1f scale=%d changes=%d"%[lap,"shore" if shore else "bridge",n,n*1000000./(last-start),peak*.001,scale,resizes])
 
 func sample(pose:String,variant:String) -> void:
  var frames:=[];var gpu:=[];var draws:=[]
@@ -91,7 +129,7 @@ func sample(pose:String,variant:String) -> void:
  for i in FRAMES:
   await RenderingServer.frame_post_draw
   if not root.has_focus() or paused:
-   push_error("Lost focus");quit(1);return
+   push_error("Lost focus");failed=true;return
   var now:=Time.get_ticks_usec()
   frames.append((now-prior)/1000.);prior=now
   gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
@@ -108,7 +146,7 @@ func live(pose:String) -> void:
  ship.walker.pitch=-.13
  var prior=Time.get_ticks_usec()
  for sec in 9:
-  if paused or not root.has_focus():push_error("Lost focus");quit(1);return
+  if paused or not root.has_focus():push_error("Lost focus");failed=true;return
   var n=0;var frames=[]
   var start=Time.get_ticks_usec();prior=start
   while prior-start<1000000:
@@ -254,3 +292,56 @@ func sunlight(f) -> void:
  for i in 10:await RenderingServer.frame_post_draw
  await live("no-rays")
  f.shafts.set_process(true);camera.queue_free()
+
+# Fixed, unfiltered views for checking highlights and glazing on the device.
+func plate(camera:Camera3D,eye:Vector3,aim:Vector3,label:String) -> void:
+ camera.global_position=eye;camera.look_at(aim)
+ for i in 6:await RenderingServer.frame_post_draw
+ if not root.has_focus() or paused:
+  push_error("Lost focus in "+label);failed=true;return
+ if out!="":
+  var status:=root.get_texture().get_image().save_jpg(out+"/"+label+".jpg",.96)
+  if status!=OK:push_error("Capture failed "+label);failed=true
+
+func surfaces(f) -> void:
+ ship.set_physics_process(false);ship.set_process(false)
+ for layer in ship.find_children("*","CanvasLayer",true,false):layer.hide()
+ ship.walker.hide()
+ video.values["Adaptive resolution"]="Off";video.apply()
+ var camera:=Camera3D.new()
+ ship.add_child(camera);camera.near=.06;camera.far=2900
+ ship.Exterior.configure_camera(camera,true)
+ camera.make_current()
+ # Use a disposable stock sample. No save or inventory transaction.
+ var tank:Node3D=ship.studio.aquarium
+ var stock:=[]
+ for i in 5:
+  stock.append({"place":"tank","species":["glassfin","ribbon","loach"][i%3],"id":"%08x-8114-4491-9011-855c5818cffa"%(159347*i+210)})
+ ship.studio.set_fish(stock)
+ ship.studio.time=3.2;ship.studio.animate(.0)
+ await plate(camera,tank.to_global(Vector3(-.90,1.30,1.99)),tank.to_global(Vector3(.0,1.1,.1)),"aquarium")
+ await plate(camera,tank.to_global(Vector3(.75,1.32,1.91)),tank.to_global(Vector3(.06,1.27,.3)),"aquarium2")
+ await plate(camera,Vector3(-.8,1.18,.8),Vector3(.47,.42,-3.21),"lounge")
+ await plate(camera,Vector3(-.24,.63,-1.2),Vector3(-2.18,.01,-2.15),"walnut")
+ await plate(camera,Vector3(1.42,.89,1.1),Vector3(3.53,.33,1.62),"walnut2")
+ await plate(camera,Vector3(2.63,1.42,-1.74),Vector3(5.22,1.46,-1.94),"port")
+ ship._service_visible(true)
+ var floor_y:float=ship.Art.LOWER_Y
+ await plate(camera,Vector3(.49,floor_y+1.16,2.15),Vector3(-.62,floor_y+.24,-2.64),"plating")
+ await plate(camera,Vector3(-1.32,floor_y+.47,1.58),Vector3(.58,floor_y,-1.38),"plating2")
+ await plate(camera,Vector3(.26,floor_y+.3,-.7),Vector3(-1.48,floor_y,1.18),"plating3")
+ ship.Exterior.configure_camera(camera,false)
+ ship._set_ship_view(true)
+ f.reset(1)
+ var climate=f.climates[1]
+ var zone:Vector4=f.air_zones[f.island_ids.find(1)]
+ var center:=Vector3(zone.x,zone.y,zone.z)
+ f.avionics.orbit_time=fposmod(16.8-climate.phase,24.)*climate.period/24.
+ for idx in 3:
+  var angle:float=[.01,.18,.41][idx]
+  var edge:Vector2=f.coast.polar(angle,f.coast.headland(angle,0.)*zone.w)
+  var eye:=Vector3(edge.x-3.5,1.2,edge.y+2.7)
+  f.update_air(center+eye)
+  var aim:=Vector3(edge.x,.04,edge.y-.6)
+  await plate(camera,f.to_global(center+eye),f.to_global(center+aim),"shore%d"%idx)
+ camera.queue_free()

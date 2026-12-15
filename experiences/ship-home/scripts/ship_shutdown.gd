@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends CanvasLayer
 ## Retire the live world while the renderer and worker pool can still service its cleanup.
-func begin(world:Node) -> void:
+func begin(world:Node,exit_code:=0) -> void:
  var tree:=get_tree()
  layer=200;process_mode=Node.PROCESS_MODE_ALWAYS
  var curtain:=ColorRect.new();curtain.color=Color("#101626")
@@ -18,4 +18,4 @@ func begin(world:Node) -> void:
  # Give deferred GPU resource releases a turn before the engine stops its workers.
  await tree.create_timer(0.5,true,false,true).timeout
  RenderingServer.force_sync()
- tree.quit()
+ tree.quit(exit_code)

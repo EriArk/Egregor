@@ -71,6 +71,7 @@ func defaults() -> Dictionary:
 var ship:Node
 var overlay:=CanvasLayer.new()
 var meter:=Label.new()
+var sample_camera:Camera3D
 var sampled_at:=0
 var frames:=0
 var streak:=0
@@ -171,6 +172,7 @@ func choose(name:String,reset:=false) -> bool:
 # Keep the exterior light off when the cabin encloses the camera. Its shadow
 # map otherwise contains multiple copies of both decks, even from the helm.
 func view_changed(outside:bool) -> void:
+ if exterior!=outside:_reset_measurement()
  exterior=outside
  for node in get_tree().get_nodes_in_group("egregore_sun"):
   if node.has_meta(DETAILS):_detail(node)
@@ -221,10 +223,21 @@ func _detail(node:Node) -> void:
    else:return
    node.multimesh.visible_instance_count=-1 if density==1.0 else ceili(node.multimesh.instance_count*density)
 
+# A time window spanning two cameras mixes the old cost with the first draw
+# of the new view. Never resize the render targets from such a partial sample.
+func _reset_measurement() -> void:
+ sampled_at=0;frames=0;streak=0
+ meter.hide()
+
 # Only scale the 3D buffer. Never write the runtime adjustment to the user's ceiling.
 func _process(_dt:float) -> void:
  if not is_instance_valid(ship) or not ship.cabin_ready or get_tree().paused or ship.transit_locked or not get_window().has_focus():
-  meter.hide();sampled_at=0;streak=0
+  _reset_measurement()
+  return
+ var camera:=get_window().get_camera_3d()
+ if camera!=sample_camera:
+  sample_camera=camera
+  _reset_measurement()
   return
  var now:=Time.get_ticks_msec()
  if not sampled_at:
@@ -236,6 +249,7 @@ func _process(_dt:float) -> void:
  var rate:=1000.0*frames/elapsed
  frames=0;sampled_at=now
  if elapsed<1600:_sample(rate)
+ else:streak=0
  if values["Performance meter"]=="On":
   meter.text="%d fps    ·    %.1f ms    ·    3D %d%%"%[roundi(rate),1000./rate,percent]
   meter.show()

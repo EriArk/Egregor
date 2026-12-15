@@ -121,6 +121,22 @@ reflections of visible geometry. Local lamp and sky reflections also work on Mob
 
 [Lighting captures and handheld timings](../../docs/evidence/2026-12-15-atmosphere/)
 
+**Surface finishes.** The same Lighting control changes timber, plate edges,
+glazing and wet shores. The grain follows each board. Light from the tank
+travels across the runner while its fixture is on. Seven side panes share one
+mesh. The windscreen stays clear of these reflections. Full adds fine fibres,
+a second band of reflected light and smaller flecks in the rock.
+
+The coastal mesh stores the signed radial distance from the generated beach
+in its first UV channel. Sand, stone and water film use the same shoreline
+and sea level as the water mesh. Clipped tunnel entrances use an unmarked UV
+and stay clear. The stone tile is generated once per coast and shared across
+islands. The landing apron, walking surface and collision mesh are unchanged.
+
+Automatic resolution starts a new measurement on switching cameras or
+crossing the hatch. The meter waits for a full sample in the new view.
+[Material captures, lift runs and camera transitions](../../docs/evidence/2026-12-15-surfaces/).
+
 **Separate Linux game.** See [Egregore](../egregore-linux/README.md) for
 fullscreen launch, Fluxer sign-in and the pilot editor. Both clients use
 this ship project and the same avatar SDK. The fitting station opens the

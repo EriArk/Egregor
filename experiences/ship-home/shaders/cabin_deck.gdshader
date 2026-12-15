@@ -8,6 +8,7 @@ uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec4 timber : source_color = vec4(0.48, 0.355, 0.27, 1.0);
 uniform vec4 runner : source_color = vec4(0.115, 0.255, 0.26, 1.0);
 uniform vec4 binding : source_color = vec4(0.76, 0.57, 0.33, 1.0);
+uniform float tank_gain=1.;
 uniform vec4 tank_spill; // Centre and tangent of the installed aquarium in deck coordinates.
 uniform float helm_shade : hint_range(0.0, 1.0) = 0.0;
 varying vec2 plan;
@@ -25,7 +26,30 @@ void fragment() {
     float figure = texture(grain, vec2(plan.x * 3.4 + course * 0.27, plan.y * 0.25)).r;
     vec3 walnut = texture(veneer, vec2(plan.y * 0.57 + course * 0.382, plan.x * 1.25)).rgb;
     vec3 wood = mix(timber.rgb, walnut, 0.67) * (0.70 + 0.24 * figure + 0.21 * fract(course * 0.618));
-    wood *= 1.0 - 0.28 * seam;
+    // Grain direction follows each plank. The end joints and varnish
+    // are on the timber only, never on the fabric runner.
+    float pores = 0.;
+    float varnish = 0.;
+    vec2 slope = vec2(0.);
+    if (light_detail>0) {
+        float close = 1.-smoothstep(.008,.048,aa);
+        float growth = dot(walnut,vec3(.36,.52,.12));
+        pores = close*(smoothstep(.045,.24,growth)-.5);
+        float ash = fract(dot(floor(board),vec2(.37,.63)));
+        varnish = (.4+.6*ash)*(.68+.32*close);
+        float ridge = 1.-smoothstep(.002,.006+aa,min(joint.x,joint.y));
+        vec2 facing = sign(.5-fract(board));
+        vec2 side = facing*vec2(1.-step(joint.y,joint.x),step(joint.y,joint.x));
+        slope = -.19*close*ridge*side;
+        slope.x += .042*pores;
+        if (light_detail>1) {
+            float fibre = texture(grain,plan*vec2(14.,.43)+vec2(course*.19,figure*.15)).r;
+            slope.x += (fibre-.93)*.45*close;
+            wood *= 1.+(fibre-.93)*.84*close;
+        }
+        wood *= vec3(.89,.84,.79)+vec3(.19,.20,.21)*ash+.19*pores;
+    }
+    wood *= 1.0 - 0.44 * seam;
     // Cut the ends of the inset runner to the same radius as the interior trim.
     vec2 end = abs(plan - vec2(0.0, 0.62)) - vec2(0.66, 3.80);
     float edge = length(max(end, vec2(0.0))) + min(max(end.x, end.y), 0.0) - 0.18;
@@ -45,6 +69,7 @@ void fragment() {
     vec2 tank = plan - tank_spill.xy;
     vec2 patch = vec2(dot(tank, tank_spill.zw), dot(tank, vec2(-tank_spill.w, tank_spill.z)));
     float spill = 1.0 - smoothstep(0.30, 1.0, dot(patch / vec2(1.51, 0.91), patch / vec2(1.51, 0.91)));
+    spill *= tank_gain;
     EMISSION = vec3(0.0);
     if (spill > 0.0) {
         float drift = TIME * 0.48;
@@ -62,9 +87,13 @@ void fragment() {
     float clear = (1.0 - foot * 0.63) * (1.0 - skirt * 0.55) * (1.0 - wall * 0.50);
     ALBEDO *= clear;
     ROUGHNESS = mix(0.30 + 0.13 * figure + seam * 0.25, 0.92 - 0.56 * piping, cloth);
+    slope *= 1.-cloth;
+    NORMAL = normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(slope.x,0.,slope.y));
+    ROUGHNESS = clamp(ROUGHNESS - (1.-cloth)*(.085*varnish+.104*pores),.18,.98);
     METALLIC = 0.55 * piping;
     vec3 eye = INV_VIEW_MATRIX[3].xyz;
     vec2 lens = plan + (plan - eye.xz) * (2.80 / max(eye.y, 0.15)) - vec2(0.0, 0.60);
+    lens += 3.4*slope;
     float ring = length(lens) - 0.91;
     float glint = (1.0 - cloth) * (1.0 - seam) * (0.73 + 0.27 * figure) / (1.0 + ring * ring * 3.8);
     if (light_detail>0) {
@@ -78,8 +107,12 @@ void fragment() {
         float wash = cast*(.19+.81*bars)*fixture_gain.x;
         ALBEDO *= .81+vec3(.36,.72,.94)*wash;
         EMISSION += vec3(.018,.065,.091)*wash*(1.-.74*cloth);
+        // Soft amber highlight on the inner lip of the visible roof ring.
+        float shine = 1./(1.+75.*ring*ring);
+        EMISSION += vec3(.21,.128,.045)*shine*varnish*(1.-seam)*(1.-cloth)*fixture_gain.y;
         if (light_detail>1) {
             vec2 ray = plan+(plan-eye.xz)*(1.53/max(eye.y,.16));
+            ray += 2.8*slope;
             vec2 glass = vec2(abs(ray.x),ray.y-.60);
             float arc = length(glass)-5.86+(figure-.9)*.91;
             float sill = (1.-smoothstep(-4.76,-3.28,glass.y))/(1.+1.08*arc*arc);

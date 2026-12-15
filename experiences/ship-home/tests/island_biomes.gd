@@ -87,5 +87,5 @@ func run() -> void:
  check(is_zero_approx(f.coast.water.get_shader_parameter("local_air")),"No terrestrial sky reflection in space")
  check(f.air_contact==-1 and is_zero_approx(f.local_air) and not air.fog_enabled and f.art.field_stars.visible,"Space restored after traversal")
  print("BIOMES ", "PASS" if errors.is_empty() else str(errors))
- h.queue_free();await process_frame
- quit(0 if errors.is_empty() else 1)
+ var closing=preload("res://scripts/ship_shutdown.gd").new()
+ root.add_child(closing);closing.begin(h,int(not errors.is_empty()))

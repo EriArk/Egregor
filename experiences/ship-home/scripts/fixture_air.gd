@@ -8,7 +8,11 @@ var lower:=Node3D.new()
 var dust:Array[MultiMeshInstance3D]=[]
 var video
 var amount:=0.
-var water:ShaderMaterial
+var finishes:Array[ShaderMaterial]=[]
+var ports:ShaderMaterial
+var tank:ShaderMaterial
+var aquarium:SpotLight3D
+var tank_gain:=-1.
 var deck:ShaderMaterial
 var plate:ShaderMaterial
 var diffusers:Array[StandardMaterial3D]
@@ -19,14 +23,17 @@ var sun:DirectionalLight3D
 const BASE_WINDOW:=Color("86d8ec")
 const LAMP_ENERGY:=Vector4(1.6,1.22,1.44,1.44)
 
-func build(service:Node3D,art,sea:ShaderMaterial) -> void:
+func build(service:Node3D,art,flight) -> void:
  video=get_node_or_null("/root/GameDisplay")
  volume.size=Vector3.ONE*2.
  diffusers=art.diffusers
  sun=art.sun
  lights=[art.return_light,art.ring_lamp,art.work_lamps[0],art.work_lamps[1]]
  beams=[[],[],[],[]]
- deck=art.deck_finish;plate=art.service_finish;water=sea
+ deck=art.deck_finish;plate=art.service_finish
+ ports=art.ports;tank=art.tank_glass;aquarium=art.tank_light
+ finishes=[deck,plate,flight.coast.water,ports,tank]
+ for climate in flight.climates.values():finishes.append(climate.ground)
  add_child(upper);service.add_child(lower)
  # Two raked shafts from the panoramic panes and a soft pool under the ring.
  for side in [-1.,1.]:
@@ -96,7 +103,13 @@ func sync_lamps() -> void:
   if lamp.is_visible_in_tree():gain[i]=lamp.light_energy/LAMP_ENERGY[i]
  gain.x*=(.70+forward*.98)*(1.-amount)
  gain.y*=1.-amount
+ var active:=aquarium.light_energy/1.55 if aquarium.is_visible_in_tree() else 0.
+ if not is_equal_approx(active,tank_gain):
+  tank_gain=active
+  tank.set_shader_parameter("lamp_gain",tank_gain)
+  deck.set_shader_parameter("tank_gain",tank_gain)
  if gain.is_equal_approx(previous):return
+ ports.set_shader_parameter("lamp_gain",gain.y)
  for i in lights.size():
   if is_equal_approx(gain[i],previous[i]):continue
   if i>=2:
@@ -120,4 +133,4 @@ func refresh() -> void:
   var density:String=video.values.Particles if video else "Normal"
   patch.visible=density!="Reduced" and extra
   patch.multimesh.visible_instance_count=88 if density=="Full" else 44
- for finish in [deck,plate,water]:finish.set_shader_parameter("light_detail",{"Basic":0,"Standard":1,"Full":2}[level])
+ for finish in finishes:finish.set_shader_parameter("light_detail",{"Basic":0,"Standard":1,"Full":2}[level])

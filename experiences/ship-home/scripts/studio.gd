@@ -299,12 +299,14 @@ func tank() -> void:
    var base:=Vector3(x,0.79,-0.15)
    var middle:=base.lerp(tip,0.54)+Vector3(0.035,0,0.034)
    art.panel(aquarium,[base,middle+Vector3.RIGHT*0.042,tip,middle-Vector3.RIGHT*0.039],Color("559a80") if j%2 else Color("376f63"))
- var pane=art.box(aquarium,Vector3(0,1.24,0.35),Vector3(2.62,1.04,0.018),MINT)
- var glass:=StandardMaterial3D.new()
- glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
- glass.albedo_color=Color(0.23,0.77,0.83,0.13);glass.roughness=0.13
- pane.material_override=glass
- art.fixture_light(aquarium,Vector3(0,1.47,0.405),Vector3(0,0,1.12),Color("74d6d7"),1.55,2.9,60)
+ var pane:=MeshInstance3D.new()
+ var sheet:=QuadMesh.new();sheet.size=Vector2(2.62,1.04)
+ pane.mesh=sheet;pane.position=Vector3(0,1.24,.359)
+ pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ art.tank_glass.shader=preload("res://shaders/cabin_glazing.gdshader")
+ art.tank_glass.set_shader_parameter("tank",true)
+ pane.material_override=art.tank_glass;aquarium.add_child(pane)
+ art.tank_light=art.fixture_light(aquarium,Vector3(0,1.47,0.405),Vector3(0,0,1.12),Color("74d6d7"),1.55,2.9,60)
  # Include the front glazing in solid collision without an opaque front panel.
  var block:=CollisionShape3D.new()
  var bounds:=BoxShape3D.new();bounds.size=Vector3(width,1.78,0.77)

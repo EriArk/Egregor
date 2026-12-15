@@ -167,7 +167,7 @@ func _ready() -> void:
  picture_picker.prompts=prompts;add_child(picture_picker);picture_picker.file_selected.connect(_image_selected)
  picture_picker.visibility_changed.connect(_picker_visibility)
  art.shafts=Art.FixtureAir.new();salon_meshes.add_child(art.shafts)
- art.shafts.build(service_meshes,art,flight.coast.water)
+ art.shafts.build(service_meshes,art,flight)
  walker=Walker.new();walker.helm=art;walker.position=Vector3(0,0.1,-0.55);add_child(walker)
  for i in lines.size():
   flight.sector_nodes[0].add_child(lines[i]);lines[i].build(self,i)

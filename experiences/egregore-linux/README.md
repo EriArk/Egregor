@@ -92,6 +92,9 @@ The diagram and quick reference follow changes to the bindings. **Reset tab** on
   shadows and lighting. Text and controls stay at the window resolution.
   Standard lighting adds local beams and reflections of the changing sky.
   Full adds detail to the ocean and metal deck. Cabin beams fade when seated.
+  The same control adjusts the varnish, aquarium glass and wet stone.
+  Adaptive resolution samples the new view after changing cameras, so a
+  flight measurement cannot raise resolution as you enter a busier room.
 - **World** controls scenery distance, ground cover, particles, flight
   effect intensity and glow. Forward+ also offers ambient occlusion and
   screen-space reflections. The OpenGL fallback omits these two options.
