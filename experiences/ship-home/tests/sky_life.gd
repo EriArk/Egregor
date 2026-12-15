@@ -25,6 +25,44 @@ func run():
   if not pass_id:world.advance(95,0)
  f.reset(2);f.mode=f.Mode.FLYING
  var pos=a.position_of(a.hostile_id)+Vector3(0,10,55);f.location=pos;f.sync_view()
+ # Two threats, one recipient and no second warning after a repeated packet.
+ var w=a.watch
+ w.challenge("wing",34.)
+ w.step(a,.1,"pilot",{"wing":pos+Vector3.RIGHT*3.})
+ check(w.focus=="wing" and a.retaliation==0,"Attacker gets the response")
+ w.step(a,.81,"pilot",{"wing":pos})
+ var beat=JSON.parse_string(JSON.stringify(w.packet()))
+ check(w.valid(beat) and w.turn==1 and not a.incoming,"Host is not the target")
+ var forged=beat.duplicate();forged[4]=-1
+ check(not w.valid(forged),"Reject invalid attack clock")
+ var receiver=w.get_script().new()
+ receiver.restore(a,beat,"wing")
+ check(a.incoming>0.,"Pilot sees incoming")
+ var c=h.crew
+ c.roles=["helm","nav","power","kite"]
+ check(c.command("nav",c.INTERCEPT,0)=="Control unavailable" and a.incoming>0.,"Bridge roles bound")
+ c.command("power",c.INTERCEPT,0)
+ receiver.restore(a,beat,"wing")
+ check(a.incoming==0. and a.flare_time>0.,"Intercept survives re-delivery")
+ w.challenge("pilot",25.)
+ w.step(a,.22,"pilot",{})
+ check(w.focus=="pilot" and a.retaliation>0. and w.offset(a.WARDEN,1.).length()>1.,"Reassign after departure and bank away")
+ c.roles[2]=""
+ a.plant.health[a.plant.PORT]=20.
+ var wear=a.drive_output()
+ c.command("nav",c.BYPASS,0)
+ check(a.drive_output()>wear and a.plant.snapshot()[a.plant.PORT]==20.,"Engineer handoff restores output only")
+ a.plant.step(11.)
+ check(is_equal_approx(a.drive_output(),wear) and a.plant.cooldown>0.,"Expired bridge and cooldown")
+ a.plant.restore({})
+ c.command("nav",c.MARK,0)
+ check(a.designation>0. and c._snapshot().alert[2]==12,"Designation sent to ship")
+ c.roles=["","","",""]
+ a.incoming=2.;a.evade_point=pos
+ f.location=pos+Vector3.RIGHT*91.
+ a.advance_ordnance(.01)
+ check(not a.incoming and a.shield==100,"Escape the release position")
+ a.clear_ordnance();f.location=pos
  var p=pos-a.ORIGINS[a.sector]
  var pose=[1,p.x,p.y,p.z,0,0,0,1,0,0,0]
  var hit=sky.event(1,pos)

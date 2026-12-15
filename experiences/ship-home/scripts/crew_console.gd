@@ -115,6 +115,22 @@ func update_labels():
   choices.append([crew.COURSE,id,"Plot   ·   "+a.CATALOG[id].name])
  if power:
   for i in 3:choices.append([crew.POWER,i,"Power   +   "+a.BUSES[i]])
+ var warning:=""
+ if state.has("alert"):
+  var v=state.alert
+  if nav and v[7]:choices.append([crew.MARK,0,"Patrol marked  ·  %d s"%v[2] if v[2] else "Mark patrol for helm + Kite"])
+  if power:
+   choices.append([crew.INTERCEPT,0,"Intercept inbound" if v[0] else "Point defence  ·  Standby"])
+   if v[3]:
+    var part:String=a.plant.TITLES[int(v[3])-1]
+    var action:="Bypass  ·  "+part+"  %d%%"%v[4]
+    if v[6]:action=part+("  ·  Bridged %d s"%v[5] if v[5] else "  ·  Cooling %d s"%v[6])
+    choices.append([crew.BYPASS,0,action])
+    warning=part+"  %d%%"%v[4]
+  if v[0]:
+   warning="INBOUND   %d s"%v[0]
+   if power:warning+="  ·  "+(crew.ship.prompts.button_name(JOY_BUTTON_Y) if pad else "F")+"  Intercept" if not v[1] else "  ·  Cooling"
+  elif v[2] and v[7]:warning="MARK  %d s    ·    Patrol shield %d%%"%[v[2],a.npc_shield]
  if wing:
   if state.kite:
    var k=state.kite
@@ -125,18 +141,24 @@ func update_labels():
   elif a.sector==int(state.sector):choices.append([crew.LAUNCH,0,"Launch fighter"])
   else:task.text="Travel to "+region+" for the flight feed";return
  else:title.text+="   ·   SYS %d  ENG %d  WEP %d"%[p[0],p[1],p[2]]
+ if warning:title.text=warning
  if not choices:return
  cursor=posmod(cursor,choices.size())
  task.text=("‹     "+choices[cursor][2]+"     ›") if choices.size()>1 else choices[cursor][2]
  var change=("← →   Task    " if choices.size()>1 else "")+("↑ ↓   Port    " if choices[cursor][0]==crew.COURSE else "")
- if wing and state.kite:change="L2   Thrust    R1   Brake    " if pad else "W   Thrust    Tab   Brake    "
- hint.text=change+("A   Confirm    B   Stand" if pad else "Enter   Confirm    Esc   Stand")
+ if wing and state.kite:
+  hint.text=("L2 Thrust   R1 Brake   "+crew.ship.prompts.glyph("field_use")+" Pulse   A Recall   B Stand" if pad else "W Thrust   Tab Brake   LMB Pulse   Enter Recall   Esc Stand")
+ else:hint.text=change+("A   Confirm    B   Stand" if pad else "Enter   Confirm    Esc   Stand")
  if crew.notice and crew.notice!="Connecting…":task.text=crew.notice
 
 func handle(e):
  if e.is_action_pressed("cancel_ship") or (e is InputEventKey and e.is_action_pressed("ui_cancel")):
   crew.leave();return
  if not choices:return
+ var guard:bool=e is InputEventJoypadButton and e.button_index==JOY_BUTTON_Y and e.pressed
+ guard=guard or (e is InputEventKey and e.physical_keycode==KEY_F and e.pressed and not e.echo)
+ if guard and crew.telemetry.has("alert") and crew.telemetry.alert[0] and crew.duties(crew.roles)[2]==crew.net.visit:
+  crew.send(crew.INTERCEPT);return
  var x=int(e.is_action_pressed("ui_right"))-int(e.is_action_pressed("ui_left"))
  var y=int(e.is_action_pressed("ui_down"))-int(e.is_action_pressed("ui_up"))
  if e.is_action_pressed("interact") or (e is InputEventKey and e.is_action_pressed("ui_accept")):

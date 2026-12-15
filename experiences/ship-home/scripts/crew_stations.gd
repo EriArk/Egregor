@@ -6,7 +6,7 @@ const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Console=preload("res://scripts/crew_console.gd")
 const TITLES=["Helm","Navigation","Engineering","Fighter"]
 const NONE=[0,0,0,0,0,0,0,0,0,0,0,0,0]
-enum {WAIT,COURSE,POWER,LAUNCH,RECOVER}
+enum {WAIT,COURSE,POWER,LAUNCH,RECOVER,MARK,INTERCEPT,BYPASS}
 var bridge:=preload("res://scripts/crew_boarding.gd").new()
 var net:=Session.new()
 var wing:=preload("res://scripts/support_fighter.gd").new()
@@ -154,7 +154,7 @@ func _valid(data)->bool:
   if data[i]<0 or int(data[i])!=data[i]:return false
  for i in range(4,13):
   if absf(data[i])>1.:return false
- return data[0]<=3 and data[2]<=RECOVER
+ return data[0]<=3 and data[2]<=BYPASS
 
 func _pose()->Array:
  return _controls()+[bridge.sample()]
@@ -174,6 +174,10 @@ func _snapshot()->Dictionary:
   state.kite=[v.x,v.y,v.z,q.x,q.y,q.z,q.w,wing.speed.length(),delta.x,delta.y,delta.z,int(wing.returning)]
  if bridge.field.site>=0:state.field=bridge.field.snapshot()
  state.systems=[roundi(a.hull),roundi(a.heat),roundi(a.engine),roundi(a.weapon),roundi(a.shield_capacity()),roundi(100*a.supply())]
+ var part:String=a.plant.bypass if a.plant.bypass else a.plant.weakest()
+ state.alert=[ceili(a.incoming),ceili(a.defence_cooldown),ceili(a.designation),
+  a.plant.PARTS.find(part)+1,roundi(a.plant.health.get(part,100.)),ceili(a.plant.boost_left),ceili(a.plant.cooldown),
+  int(a.hostile_id>=0 and a.disabled_time<=0 and a.range_to(a.hostile_id)<650 and a.watch.available(a))]
  if bridge.field.site<0 and a.sky:state.space=a.sky.cabin()
  state.vessel=bridge.vessel();state.ashore=bridge.ashore.duplicate()
  return state
@@ -191,6 +195,11 @@ func _restore(data:Dictionary)->bool:
  if data.has("vessel") and not bridge.valid_vessel(data):return false
  if data.has("systems"):
   if not Session.numbers(data.systems,6,100) or data.systems.min()<0:return false
+ if data.has("alert"):
+  if not Session.numbers(data.alert,8,100) or data.alert.min()<0:return false
+  var limits:=[4,6,12,a.plant.PARTS.size(),100,10,28,1]
+  for i in limits.size():
+   if data.alert[i]!=int(data.alert[i]) or data.alert[i]>limits[i]:return false
  if data.has("space") and not a.sky.valid_cabin(data.space,int(data.sector)):return false
  var answer=data.reply.get(net.visit,[])
  if answer and (not answer is Array or answer.size()!=2 or not answer[1] is String):return false
@@ -242,6 +251,12 @@ func command(peer:String,op:int,arg:int)->String:
   return "Course unavailable"
  if op==POWER and peer==owners[2] and arg in [0,1,2]:
   a.distribute(arg);return a.reply
+ if op==MARK and peer==owners[1]:
+  a.designate();return a.reply
+ if op==INTERCEPT and peer==owners[2]:
+  a.intercept();return a.reply
+ if op==BYPASS and peer==owners[2]:
+  a.bypass();return a.reply
  if op==LAUNCH and peer==roles[3] and not ship.fighter.active:
   var reason=wing.deploy()
   return reason if reason else "Fighter launched"

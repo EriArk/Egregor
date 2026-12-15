@@ -16,7 +16,7 @@ func _init() -> void:
  material.shader=preload("res://shaders/wildwood.gdshader")
  material.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
 
-func sweep(path:Array,radii:Array,a:Color,b:Color,n:=6,shine:=0.,sway:=0.) -> void:
+func sweep(path:Array,radii:Array,a:Color,b:Color,n:=6,shine:=0.,sway:=0.,canopy:=false) -> void:
  var side:=Vector3.RIGHT
  for i in path.size():
   var t:=float(i)/(path.size()-1)
@@ -29,7 +29,7 @@ func sweep(path:Array,radii:Array,a:Color,b:Color,n:=6,shine:=0.,sway:=0.) -> vo
    var radial:=front*cos(phi)+side*sin(phi)
    var tint:=a.lerp(b,t).darkened(.23+.17*sin(phi+1.)+.055*cos(phi*3.))
    pen.set_color(tint.srgb_to_linear())
-   pen.set_uv(Vector2(t*sway,t*shine))
+   pen.set_uv(Vector2(t*sway,1. if canopy else t*shine))
    pen.add_vertex(path[i]+radial*radii[i]*(1.+.09*sin(j*13.+i*.71)))
    if i>0:
     var next:=count+1 if j<n-1 else count+1-n
@@ -101,7 +101,13 @@ func reeds() -> void:
 
 func mineral(kind:String) -> void:
  if kind=="spire":
-  sweep([-U*.32,U*.05,U*.23,U*.61,U*.67,U*.75,U*.8,U*.92,U*.93],[.15,.16,.088,.06,.115,.094,.24,.19,.0],Color("7e3837"),Color("ffcc85"),8)
+  var lean:=Vector3(.046,0,-.025)
+  sweep([-U*.32,U*.05,U*.23,U*.57+lean,U*.61+lean,U*.72+lean,U*.8+lean,U*.91+lean,U*.95+lean],
+   [.18,.17,.127,.08,.131,.10,.242,.207,.001],Color("9d5442"),Color("ffcc85"),10)
+  for j in 3:
+   var foot:=fan(j*2.1)*.13
+   var h:=.21+j*.13
+   sweep([foot-U*.18,foot+U*.09,foot+U*h,foot+U*(h+.05)],[.134,.09,.058,.001],Color("944239"),Color("ed9962"),6)
   return
  var glass:=kind=="crystal"
  for i in 6:
@@ -169,6 +175,9 @@ func scatter(parent:Node3D,coast,terrain:Array,climate,layout:Dictionary,cut:=Re
    var size_m:=rand.randf_range(.36,1.07)
    var basis:=Basis(U,rand.randf()*TAU).scaled(Vector3(2.1,1.,2.1)*size_m)
    if cut.has_area() and cut.grow(12.).has_point(p):continue
+   if not marsh:
+    var lip:float=coast.shore_height(p+Vector2(.46,.32),terrain[0],terrain[1],terrain[2])
+    if not is_finite(lip) or absf(lip-height)>.39:continue
    frames.append(Transform3D(basis,Vector3(p.x,height-.09,p.y)))
  batch(parent,shape("reeds" if marsh else climate.recipe.trees),frames,210.,0.,true)
 

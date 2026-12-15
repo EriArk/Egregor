@@ -53,7 +53,7 @@ func _process(dt:float) -> void:
   flight.traffic.session_managed=enabled
   _remove_all()
   flight.traffic.clear_pilots()
- sky.update()
+ sky.update(dt)
  _garden_step(dt)
  shore.update()
  if not enabled or ship.crew.bridge.guest:return
@@ -157,15 +157,20 @@ func _valid(value:Variant) -> bool:
 func _snapshot() -> Dictionary:
  # The installed region seed reconstructs orbits, fauna and civilian lanes.
  var state:={"orbit":flight.avionics.orbit_time}
- if sector==flight.avionics.sector:state.sky=sky.sample()
+ if sector==flight.avionics.sector:
+  state.sky=sky.sample()
+  if flight.avionics.hostile_id>=0:state.patrol=flight.avionics.watch.packet()
  if sector==0 and (garden.serial>0 or not garden.actions.is_empty()):state.crown=garden.snapshot()
  return state
 
 func _restore(frame:Dictionary) -> bool:
  if not Session.numbers([frame.get("orbit")],1,1e12) or frame.orbit<0:return false
  if frame.has("sky") and not sky.valid(frame.sky,sector):return false
+ if frame.has("patrol") and not flight.avionics.watch.valid(frame.patrol):return false
  if frame.has("crown") and (sector!=0 or not garden.restore(frame.crown)):return false
- if frame.has("sky") and flight.avionics.sector==sector:sky.apply(frame.sky)
+ if frame.has("sky") and flight.avionics.sector==sector:
+  sky.apply(frame.sky)
+  if frame.has("patrol"):flight.avionics.watch.restore(flight.avionics,frame.patrol,link.visit)
  var delta:float=frame.orbit-flight.avionics.orbit_time
  if link.checkpoint==0 or absf(delta)>1.0:flight.avionics.orbit_time=frame.orbit
  else:flight.avionics.orbit_time+=delta*.25

@@ -48,6 +48,17 @@ func run():
   while b.details.get(c.roles[1],{}).get("recipe",{}).get("appearance",{}).get("shirtColor")!="#f0d58d":await process_frame
   while c.net.poses.get(c.roles[1],[]).size()!=14 or c.net.poses[c.roles[1]][13][9][3]!=19:await process_frame
  print("UNIFORM")
+ if not i:h.flight.avionics.plant.health["port-drive"]=36.
+ while true:
+  await process_frame
+  var status=c.telemetry if i else c._snapshot()
+  if status.has("alert") and status.alert[3]==1:break
+ if i==2:c.send(c.BYPASS)
+ while true:
+  await process_frame
+  var status=c.telemetry if i else c._snapshot()
+  if status.alert[5]>0 and status.alert[4]==36:break
+ print("BYPASS")
  if i==1:c.send(c.COURSE,1)
  if i==2:c.send(c.POWER,0)
  if i==3:c.send(c.LAUNCH)

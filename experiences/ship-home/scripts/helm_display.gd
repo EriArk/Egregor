@@ -363,6 +363,10 @@ func shortcut(action:String) -> String:
 
 func next_action() -> String:
  var operate:=shortcut("land")
+ if a.incoming>0:
+  var keys=prompts.bindings if prompts else null
+  var keys_hint:String=(_pilot_button(JOY_BUTTON_X)+" + "+_pilot_button(JOY_BUTTON_B)) if prompts and prompts.gamepad else (keys.caption(1,20)+" + "+keys.caption(1,29) if keys else "Y + F")
+  return "Evade   ·   "+keys_hint+"  Intercept" if a.blocker("defend")=="" else "Evade   ·   "+a.blocker("defend")
  if f.remote_helm:return operate+"  Take helm"
  if f.mode==f.Mode.BERTH:
   var stand:String="Hold "+prompts.button_name(JOY_BUTTON_A)+" to stand" if prompts!=null and prompts.gamepad else "Esc  Stand"
@@ -545,6 +549,7 @@ func raw_rows() -> Array:
    var controls:Array=[["Fire group",a.GROUP_NAMES[a.group],"cycle"]]
    if a.group!=a.Group.MISSILES:controls.append(["Mount","GIMBAL" if a.gimballed else "FIXED","mount"])
    controls.append(["Point defence","INTERCEPT" if a.incoming>0 else ("RECHARGE" if a.defence_cooldown>0 else "READY"),"defend"])
+   if a.hostile_id>=0:controls.append(["Mark patrol","HELM + KITE","designate"])
    return controls
   "Modules":
    var list:Array=[]
@@ -553,6 +558,9 @@ func raw_rows() -> Array:
   "Power":
    var list:Array=[]
    for i in 3:list.append([["Systems & shields","Engines & boost","Weapons"][i],str(a.pips[i])+" / 4",i])
+   if a.plant.weakest():
+    var damaged:String=a.plant.weakest()
+    list.append(["Bypass  ·  "+a.plant.TITLES[a.plant.PARTS.find(damaged)],"%d%%"%roundi(a.plant.health[damaged]),"bypass"])
    if f.guidance.simple:list.append(["Auto power","ON" if a.auto_power() else "OFF","balance"])
    return list
  return []
@@ -579,7 +587,8 @@ func activate(power_delta:int=1) -> void:
    else:
     traffic_id="";a.select(action);open("Contact")
   "Power":
-   if action is String and action=="balance":
+   if action is String and action=="bypass":a.bypass()
+   elif action is String and action=="balance":
     if a.auto_power():
      a.manual_allocation.clear();a.power_override=true
     else:a.reset_allocation();a.balance_power()
@@ -640,6 +649,7 @@ func activate(power_delta:int=1) -> void:
     "cycle":a.cycle_group();cursor=0
     "mount":a.cycle_mount()
     "defend":a.intercept()
+    "designate":a.designate()
     "lock":a.acquire()
     "fire":a.fire()
  refresh()
@@ -764,7 +774,7 @@ const ROW_SYMBOLS:={
  "service_accept":"assigned","radio_reserve":"cargo","collect":"cargo","deliver":"cargo",
  "scan_contact":"scan","inspect_case":"scan","modules":"modules","fighter":"ship","service":"fuel",
  "drive":"list","cruise":"cruise","jump":"jump","boost":"boost","assist":"pad",
- "fire_control":"focus","lock":"focus","defend":"shield","board":"ship","rescue":"charge",
+ "fire_control":"focus","lock":"focus","defend":"shield","designate":"focus","bypass":"power","board":"ship","rescue":"charge",
  "arms":"extend","mount":"modules","cycle":"list","return":"back","decline":"clear"
 }
 

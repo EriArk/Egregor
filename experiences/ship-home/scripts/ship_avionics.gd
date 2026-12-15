@@ -6,6 +6,9 @@ signal impact_received(direction:Vector3,hull_hit:bool)
 signal contact_scanned(key:String,region:int)
 const Director:=preload("res://scripts/region_director.gd")
 var sky
+var watch:=preload("encounter_watch.gd").new()
+var evade_point:=Vector3.INF
+var designation:=0.
 var world:=Director.new()
 const Rescue:=Director.Rescue
 const Cat:=Director.Cat
@@ -164,6 +167,7 @@ func mount_region() -> void:
 
 func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  heat=0.;shield_delay=0.
+ watch.reset();designation=0.;evade_point=Vector3.INF
  if sky:sky.reset()
  world=Director.new()
  if not regional.is_empty():world.restore(regional)
@@ -199,7 +203,10 @@ func say(text:String) -> void:
 func position_of(id:int,at:float=-1) -> Vector3:
  if sky and sky.has(id):return sky.position(id,0 if at<0 else at-orbit_time)
  if Director.FLEET.has(id) or id in Director.RESPONDERS:return world.position(id,0 if at<0 else at-orbit_time)
- return Regions.contact_position(id,orbit_time if at<0 else at)
+ var pos:=Regions.contact_position(id,orbit_time if at<0 else at)
+ if id==hostile_id and id>=0 and disabled_time<=0:
+  pos+=watch.offset(id,0. if at<0 else at-orbit_time)
+ return pos
 
 func trajectory(id:int,count:int) -> PackedVector3Array:
  var points:=PackedVector3Array()
@@ -458,7 +465,6 @@ func gun_ray() -> Vector3:
 
 func hit_hostile(amount:float,origin:=Vector3.INF) -> void:
  if sky and sky.strike(amount,f.location if origin==Vector3.INF else origin):
-  if retaliation<=0:retaliation=.8
   return
  resolve_hostile(amount,true)
 
@@ -467,9 +473,9 @@ func resolve_hostile(amount:float,local:bool) -> void:
  if npc_shield<=0:
   if hostile_id==Regions.JACKAL:world.pirate_quiet_until=maxi(world.pirate_quiet_until,world.now+30)
   if disabled_time<=0 and hostile_id>=0:debris[sector]=position_of(hostile_id)
-  disabled_time=30;lock_id=-1;seeker=0;retaliation=0;say(CATALOG[hostile_id].name+" disabled")
+  designation=0.;disabled_time=30;lock_id=-1;seeker=0;retaliation=0;say(CATALOG[hostile_id].name+" disabled")
  else:
-  if local and retaliation<=0:retaliation=0.8
+  if local:watch.challenge(sky.pilot() if sky else "solo",amount)
   say("%s shield  %d%%"%[CATALOG[hostile_id].name,roundi(npc_shield)])
 
 func fire() -> void:
@@ -499,18 +505,30 @@ func fire() -> void:
 func incoming_point() -> Vector3:
  return incoming_from.lerp(f.location,1.0-incoming/WARNING_TIME)
 
+func designate() -> void:
+ if not permitted("designate"):return
+ designation=12.
+ say("Patrol marked  ·  Faster tracking for 12 s")
+
+func bypass() -> void:
+ if not permitted("bypass"):return
+ load_bus(18.)
+ say(plant.bridge_fault())
+
 func intercept() -> void:
  if not permitted("defend"):return
  flare_at=incoming_point();flare_time=0.65;incoming=0;defence_cooldown=6
  say("Inbound neutralised")
 
 func clear_ordnance() -> void:
+ designation=0.;evade_point=Vector3.INF
+ if not sky or not sky.networked():watch.reset()
  received_from=-1;received_waypoint=-1;pirate_warning=false;receiver.stop()
  incoming=0;missile_time=0;retaliation=0;seeker=0;flare_time=0;pulse_time=0;defence_cooldown=0
 
 func advance_ordnance(dt:float) -> void:
  if group==Group.MISSILES and tracking():
-  seeker=minf(1,seeker+dt/SEEK_TIME)
+  seeker=minf(1,seeker+dt*(1.65 if designation>0. else 1.)/SEEK_TIME)
  else:seeker=0
  defence_cooldown=maxf(0,defence_cooldown-dt)
  flare_time=maxf(0,flare_time-dt)
@@ -519,13 +537,13 @@ func advance_ordnance(dt:float) -> void:
   if missile_time==0 and disabled_time<=0:hit_hostile(48)
  if incoming>0:
   incoming=maxf(0,incoming-dt)
-  if incoming==0:
+  if evade_point.is_finite() and f.location.distance_to(evade_point)>84.:
+   incoming=0.;say("Clear of the incoming arc")
+  elif incoming==0:
    say("Missile impact")
    absorb_hit(20.,(incoming_from-f.location).normalized())
- if retaliation>0:
-  retaliation=maxf(0,retaliation-dt)
-  if retaliation==0 and disabled_time<=0 and hostile_id>=0 and f.mode==f.Mode.FLYING and range_to(hostile_id)<500 and not cruise and charge==0:
-   incoming=WARNING_TIME;incoming_from=position_of(hostile_id);retaliation=12
+ if not sky or not sky.networked():
+  watch.step(self,dt,"solo",{})
 
 # The terminal, forward glass and command handlers read these same interlocks.
 func drive_blockers(action:String) -> PackedStringArray:
@@ -606,6 +624,16 @@ func equipment_blocker(action:String) -> String:
     if missiles==0:return "Rack empty"
     if missile_time>0:return "Missile in flight"
    elif weapon<(20 if group==Group.PULSE else 28) or pulse_time>0:return "Emitter recharging"
+  "designate":
+   if not watch.available(self):return "Normal flight required"
+   if not enabled[2]:return "Power sensors"
+   if hostile_id<0 or disabled_time>0 or range_to(hostile_id)>650:return "No patrol in range"
+   if designation>0.:return "Marked  ·  %d s"%ceili(designation)
+  "bypass":
+   if plant.boost_left>0.:return "Active  ·  %d s"%ceili(plant.boost_left)
+   if plant.cooldown>0.:return "Cooling  ·  %d s"%ceili(plant.cooldown)
+   if plant.weakest()=="":return "All circuits healthy"
+   if heat>82.:return "Cool the reactor"
   "defend":
    if incoming<=0:return "No inbound signature"
    if not enabled[5]:return "Power emitter bank"
@@ -718,11 +746,9 @@ func advance(dt:float) -> void:
    recovery_by_region[region]=maxf(0,recovery_by_region[region]-dt)
    if recovery_by_region[region]==0:shield_by_region[region]=100
  if lock_id>=0 and range_to(lock_id)>650:lock_id=-1
- if hostile_id==Regions.JACKAL and disabled_time<=0 and f.mode==f.Mode.FLYING and not cruise and charge==0 and transit==0:
-  var distance:=range_to(hostile_id)
-  if distance>650:pirate_warning=false
-  elif distance<400 and not pirate_warning:
-   pirate_warning=true;retaliation=5;say("Ash Jackal · Turn away from the convoy.")
+ designation=maxf(0.,designation-dt)
+ plant.step(dt)
+ shield=minf(shield,shield_capacity())
  if hostile_id==WARDEN and disabled_time<=0 and f.mode==f.Mode.FLYING and range_to(WARDEN)<90:
   var hit:=dt*5.0/lerpf(0.74,1.26,pips[0]/4.0)
   if hit>0:absorb_hit(hit,(position_of(WARDEN)-f.location).normalized())

@@ -140,16 +140,35 @@ func receive(peer:String,e:Array,pose:Array,now:int):
  seen[peer][1]=now+DELAY[kind]
  replay(event(kind,origin))
  a.resolve_hostile(DAMAGE[kind],false)
+ if a.disabled_time<=0:a.watch.challenge(peer,DAMAGE[kind])
 
-func update():
+func networked()->bool:
+ var n=region.link
+ return n.admitted and n.linked and not n.releasing and not n.legacy and region.sector==region.flight.avionics.sector
+
+func pilot()->String:
+ return region.link.visit if networked() else "solo"
+
+func update(dt:=0.):
  var n=region.link
  if region.ship.crew.bridge.guest:return
  var key=str(n.generation)+"/"+str(region.sector)+"/"+n.instance
  if source!=key:
-  if source!="":reset()
+  if source!="":
+   reset();region.flight.avionics.watch.reset()
   source=key
- if not n.is_host() or not n.linked or n.releasing or n.legacy:return
+ if not networked():return
+ var a=region.flight.avionics
+ if not n.is_host():
+  a.watch.age=minf(a.watch.SWEEP,a.watch.age+dt)
+  return
  var now:=Time.get_ticks_msec()
+ var pilots:={}
+ for id in n.poses:
+  var pos:Array=n.poses[id]
+  if pos.size()==11 and pos[0]==1 and n.members.has(id) and now-n.last_seen.get(id,0)<750:
+   pilots[id]=R.ORIGINS[a.sector]+Vector3(pos[1],pos[2],pos[3])
+ a.watch.step(a,dt,n.visit,pilots)
  for id in seen.keys():
   if not n.members.has(id):seen.erase(id)
  for id in n.visuals:
@@ -159,7 +178,7 @@ func update():
 # Only the captain joins the public room. Guests see nearby pilots through that link.
 func cabin()->Dictionary:
  var n=region.link
- var result={"sky":sample(),"time":region.flight.avionics.orbit_time,"peers":[]}
+ var result={"watch":region.flight.avionics.watch.packet(),"sky":sample(),"time":region.flight.avionics.orbit_time,"peers":[]}
  for peer in n.poses:
   var pose:Array=n.poses[peer]
   if pose[0]==1 and n.members.has(peer) and result.peers.size()<3:
@@ -168,6 +187,7 @@ func cabin()->Dictionary:
 
 func valid_cabin(data,sector:int)->bool:
  if not data is Dictionary or not valid(data.get("sky"),sector) or not Wire.numbers([data.get("time")],1,1e12):return false
+ if data.has("watch") and not region.flight.avionics.watch.valid(data.watch):return false
  if not data.get("peers") is Array or data.peers.size()>3:return false
  for pair in data.peers:
   if not pair is Array or pair.size()!=2 or not pair[0] is String or pair[0].length()>32:return false
@@ -180,6 +200,7 @@ func aboard(data:Dictionary,tick:int):
  var a=region.flight.avionics
  a.orbit_time=data.time
  apply(data.sky)
+ if data.has("watch"):a.watch.restore(a,data.watch,"")
  var poses:={};var names:={};var times:={}
  for pair in data.peers:
   var key:="relay"+str(poses.size())

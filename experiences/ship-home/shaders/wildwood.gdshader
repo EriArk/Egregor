@@ -14,5 +14,6 @@ void vertex(){
 }
 void fragment(){
  float wood=texture(eddies,pos*vec2(.53,.31)).r;
- ALBEDO=dye*(light_filter*(.44+wood*1.14)+UV.y);
+ vec3 pigment=mix(dye,sqrt(max(dye,vec3(.0))),.47);
+ ALBEDO=pigment*(light_filter*(.68+wood*.62)+UV.y);
 }

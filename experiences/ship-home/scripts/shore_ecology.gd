@@ -123,14 +123,14 @@ static func prototype(kind:String) -> Mesh:
  prototypes[kind]=model
  return model
 
-func add(kind:String,at:Vector3,s:Vector3,color:Color,angle:float) -> void:
+func add(kind:String,at:Vector3,s:Vector3,color:Color,angle:float,normal:=U) -> void:
  var rock:=kind.begins_with("stone")
  # Keep distant stones together. Short cover has smaller culling cells.
  var key:=Vector2i.ZERO if rock else Vector2i(floori(at.x/CELLS),floori(at.z/CELLS))
  if not groups.has(key):groups[key]={}
  var cell:Dictionary=groups[key]
  if not cell.has(kind):cell[kind]=[]
- cell[kind].append([Transform3D(Basis(U,angle).scaled_local(s),at),color])
+ cell[kind].append([Transform3D((Basis(Quaternion(U,normal))*Basis(U,angle)).scaled_local(s),at),color])
 
 func height(p:Vector2) -> float:
  if p.distance_squared_to(PAD)<81. or Plan.occupied(layout,p,.46):return -INF
@@ -158,13 +158,17 @@ func patch(p:Vector2,shore:bool) -> void:
   var size_m:=rng.randf_range(.52,1.16)*(1.21-.49*t)
   var az:=heading+rng.randf_range(-.44,.44)
   if stone_patch and (j<3 or rng.randf()<.48):
-   var scale_m:=size_m*(.91 if bank else .5)
-   var rock:=stone.lerp(Color("dbcfb3"),rng.randf_range(.0,.4))
-   if bank:
-    var rise:float=coast.shore_height(q+Vector2(.85,.45),terrain[0],terrain[1],terrain[2])
-    if not is_finite(rise) or absf(rise-ground)>1.37:continue
-    at.y-=scale_m*.16
-   add("stone"+str(j%2),at,Vector3(1.1,.71 if bank else .44,.76)*scale_m,rock,az)
+   # Follow both gradients. Horizontal pebbles used to project from cliffs
+   # in long rows, even where the actual bank was nearly vertical.
+   var x:float=coast.shore_height(q+Vector2(.4,0),terrain[0],terrain[1],terrain[2])
+   var z:float=coast.shore_height(q+Vector2(0,.4),terrain[0],terrain[1],terrain[2])
+   if not is_finite(x) or not is_finite(z):continue
+   var n:=Vector3(ground-x,.4,ground-z).normalized()
+   if n.y<.48 or (n.y<.68 and j>1):continue
+   var scale_m:=size_m*(1.01 if bank else .56)
+   var rock:=stone.lerp(Color(climate.recipe.rock),.54 if bank else .21)
+   at-=n*scale_m*(.38 if bank else .12)
+   add("stone"+str(j%2),at,Vector3(1.32,.69 if bank else .44,.88)*scale_m,rock,az,n)
   elif ground>coast.SEA_Y+.08 and not bank:
    var kind:="grass"
    if j==1 and climate.id in ["orchard","autumn","steppe","reed"]:kind="spike"
@@ -176,7 +180,7 @@ func patch(p:Vector2,shore:bool) -> void:
    if kind=="spike":color=hue.lerp(Color("ffe096"),.67)
    add(kind,at,Vector3(1.43,1.05 if wet else .65,1.43)*size_m,color,az)
 
-func populate(parent:Node3D,surface,geo:Array,habitat,parcels:Dictionary,opening:Rect2) -> void:
+func populate(parent:Node3D,surface,geo:Array,habitat,parcels:Dictionary,opening:Rect2,trees:Array=[]) -> void:
  coast=surface;terrain=geo;layout=parcels;climate=habitat;cut=opening
  rng.seed=climate.tile_seed+52149
  stone=Color(climate.recipe.rock).lightened(.18)
@@ -207,6 +211,20 @@ func populate(parent:Node3D,surface,geo:Array,habitat,parcels:Dictionary,opening
      var size:=rng.randf_range(.73,1.72)
      add("stone"+str(i%2),at,Vector3(1.08,.82,1.37)*size,stone.lightened(.09),angle)
      if i%2: add("shrub",at+U*(size*.69),Vector3(1.,1.52,1.),blade,angle)
+ # Uneven shade-loving skirts break up the horizon at the feet of trees.
+ # Use the same budgeted batches as the wild shrubs, never the crop layer.
+ if climate.id in ["orchard","autumn","reed"]:
+  for tree:Transform3D in trees:
+   var local:Vector3=tree.origin-parent.position
+   var start:=Vector2(local.x,local.z)
+   var az:=rng.randf()*TAU
+   for j in rng.randi_range(2,6):
+    var q:=start+Vector2.RIGHT.rotated(az+j*.88)*rng.randf_range(.53,1.47)
+    var y:=height(q)
+    if not is_finite(y) or y<-.1 or absf(y-local.y)>.86:continue
+    var size:=rng.randf_range(.44,.97)
+    var shade:=blade.lerp(Color("386358"),rng.randf_range(.16,.48))
+    add("leaves",Vector3(q.x,y+.17,q.y),Vector3(.89,.66,.83)*size,shade,az+j)
  flush(parent)
 
 func flush(parent:Node3D,field:=false) -> void:

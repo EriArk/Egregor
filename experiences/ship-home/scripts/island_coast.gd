@@ -77,7 +77,11 @@ func ridge_relief(p:Vector2,radius:float,fraction:float,form:String) -> float:
   var summit:=(p/Vector2(0.68,0.56)).length()
   h=radius*0.29*exp(-pow((summit-0.66)*3.4,2))*folds
  elif form=="mesa":
-  h=radius*0.27*smoothstep(0.12,0.60,ridge+0.37*crag)*(0.94+0.06*folds)
+  # Scalloped rock shoulders below a broad, still usable plateau.
+  var mass:=ridge+.37*crag
+  var edge:=mass+.035*sin(p.x*31.+sin(p.y*12.))+.024*cos(p.y*42.+p.x*17.)
+  var benches:=.30*smoothstep(.12,.24,edge)+.46*smoothstep(.26,.46,edge)+.24*smoothstep(.51,.61,edge)
+  h=radius*.27*lerpf(smoothstep(.12,.60,mass),benches,.66)*(.94+.06*folds)
  h *= 1.0-smoothstep(0.74,1.0,fraction)
  var river_x:=0.32+0.16*sin(4.0*p.y)+0.085*p.y
  var valley:float=1.0-smoothstep(0.035,0.135,absf(p.x-river_x))
@@ -145,6 +149,14 @@ func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, for
   var terrace:=smoothstep(0.18,0.29,rim_height)+smoothstep(0.46,0.59,rim_height)+smoothstep(0.76,0.90,rim_height)
   h=lerpf(SEA_Y-3.3,radius*0.083*terrace*edge_fade,smoothstep(0.27,0.53,rim_distance))
  else:h=ridge_relief(p,radius,fraction,form)
+ # Broad gullies and exposed ribs only on high ground, before the road,
+ # landing approach and authored foundations take their final grades.
+ if h>radius*.062:
+  var lobe:=sin(p.x*14.+2.3*sin(p.y*8.))
+  var spine:=absf(sin(p.x*21.+p.y*8.+lobe*1.4))
+  var basin:=cos(p.y*23.-p.x*7.+lobe*.74)
+  var uplift:=.014*basin+.022*(spine-.61)+.008*lobe
+  h+=radius*smoothstep(.062,.22,h/radius)*uplift
  var corridor := Vector2(PAD_FROM_CENTER.x,maxf(pos.y,PAD_FROM_CENTER.y))
  h *= smoothstep(17.0,34.0,pos.distance_to(corridor))
  if form=="mesa" and is_equal_approx(seed_angle,1.7) and radius==94.:
@@ -353,6 +365,16 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
    colors.append(tint.srgb_to_linear())
   rows.append(points)
   tints.append(colors);shores.append(offsets)
+ # Derive the normals on the same radial lattice as the collision mesh.
+ # Blend across rolling ground, but preserve the sharp lip of a cliff.
+ var normals:Array[PackedVector3Array]=[]
+ for row in rings+1:
+  var band:=PackedVector3Array()
+  for j in SEGMENTS:
+   var tangent:=rows[row][(j+1)%SEGMENTS]-rows[row][j-1]
+   var outwards:=rows[mini(row+1,rings)][j]-rows[maxi(0,row-1)][j]
+   band.append(tangent.cross(outwards).normalized() if row else Vector3.UP)
+  normals.append(band)
  for j in SEGMENTS:
   var k := (j+1)%SEGMENTS
   for row in rows.size()-1:
@@ -375,8 +397,14 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
       var basalt:=Color("45415d").lerp(Color("855d70"),.45+.29*sin(corners[index].y*.84))
       pigment=pigment.lerp(basalt.srgb_to_linear(),1.-smoothstep(.62,.83,normal.y))
      # Signed distance along the same generator spokes as the tide.
-     var offset:=shores[row+int(index==1 or index==2)][j if index<2 else k]
-     vertex(terrain,corners[index],Vector2(offset,1.),pigment,normal)
+     var ring:=row+int(index==1 or index==2)
+     var spoke:=j if index<2 else k
+     var offset:=shores[ring][spoke]
+     var shading:=normal
+     if row<rings:
+      var soft:=normals[ring][spoke]
+      shading=normal.lerp(soft,.97*smoothstep(.48,.93,normal.dot(soft))).normalized()
+     vertex(terrain,corners[index],Vector2(offset,1.),pigment,shading)
   # A continuous water level also fills the channels and tarns cut into the land.
   var water_tri:=PackedVector3Array([Vector3.UP*SEA_Y])
   for end in [j,k]:
@@ -506,7 +534,9 @@ func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form:
 
 func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) -> ShaderMaterial:
  if transforms.is_empty():return null
- if not plant_meshes.has(model):
+ if model=="tree_detailed" and not plant_meshes.has(model):
+  plant_meshes[model]=preload("res://scripts/orchard_tree.gd").new().grow()
+ elif not plant_meshes.has(model):
   var scene := load("res://assets/islands/"+model+".glb") as PackedScene
   var sample := scene.instantiate() as Node3D
   var source := sample.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
@@ -519,11 +549,6 @@ func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) 
    material.roughness = 0.96
    material.albedo_color = BOTANICAL_COLORS.get(original,material.albedo_color)
    mesh.surface_set_material(i,material)
-  if model=="tree_detailed":
-   # Replace only the boxy treetop. The existing branches and physical trunk stay.
-   for i in range(mesh.get_surface_count()-1,-1,-1):
-    if source.mesh.surface_get_material(i).resource_name in ["leafsGreen","_defaultMat"]:mesh.surface_remove(i)
-   add_crown(mesh)
   plant_meshes[model] = mesh
   sample.free()
  var instances := MultiMesh.new()
@@ -548,24 +573,6 @@ func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) 
  parent.add_child(grove)
  return leaves
 
-func add_crown(mesh:ArrayMesh) -> void:
- var leaves:=ShaderMaterial.new()
- leaves.shader=preload("res://shaders/orchard.gdshader")
- leaves.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
- var surface:=begin(leaves)
- var ball:=SphereMesh.new()
- ball.radial_segments=8;ball.rings=4
- ball.radius=.5;ball.height=1.
- for j in 6:
-  var a:=j*TAU/5.
-  var center:=Vector3(.21*cos(a),.74+.083*sin(a*2.),.18*sin(a))
-  if j==5:center=Vector3(0,1.015,0)
-  var size:=.64 if j==5 else .47
-  surface.append_from(ball,0,Transform3D(Basis(Vector3.UP,a).scaled(Vector3(size,size*.9,size)),center))
- surface.commit(mesh)
-
-# The cloud banks occupy a real ellipsoid in sector space. Parallax and the
-# overlapping near/far wisps are visible from a moving cockpit on any heading.
 func cloud_boundary(parent: Node3D, center: Vector3, shell: float, seed_angle: float) -> MultiMeshInstance3D:
  var banks := MultiMesh.new()
  banks.transform_format=MultiMesh.TRANSFORM_3D

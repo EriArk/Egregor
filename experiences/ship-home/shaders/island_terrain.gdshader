@@ -29,24 +29,54 @@ void vertex(){
 void fragment(){
  vec3 n=normalize(face);
  vec2 p=stone_pos.xz;
- float slope=1.0-smoothstep(0.53,0.91,n.y);
- vec2 rock_uv=p+stone_pos.y*vec2(.37,.92)*slope;
- float bed=texture(eddies,rock_uv*.021).r;
- float grain=texture(eddies,rock_uv*.13).r;
- float flatness=smoothstep(.64,.95,n.y);
- vec3 pigment=mix(COLOR.rgb,mix(stone_tint.rgb,turf_tint.rgb,flatness),bog?.94:.78);
+ // Use stationary metres for material coordinates. Project side faces onto
+ // their own planes so strata do not stretch at a cliff or swim when turning.
+ vec2 warp=vec2(texture(eddies,p*.0057).r,texture(eddies,p.yx*.0091).r)-.5;
+ float bed=texture(eddies,p*.0127+warp*.054).r;
+ float grain=texture(eddies,p*.077+warp*.084).r;
+ float slope=1.-smoothstep(.58,.91,n.y+(grain-.5)*.22+(bed-.5)*.17);
+ float flatness=1.-slope;
  float facing=dot(n,key_direction);
- vec3 light=mix(vec3(.29,.38,.57),vec3(1.32,1.15,.94),smoothstep(-.09,.83,facing));
- vec3 rock=pigment*light*(.25+.91*bed+.42*grain);
- float ledge=sin(stone_pos.y*2.3+bed*8.);
- rock*=1.+.18*slope*ledge;
+ float sun=smoothstep(-.42,.86,facing);
+ vec3 light=mix(vec3(.56,.67,.87),vec3(1.19,1.10,.92),sun);
+ // Interleaved patches of ochre, new growth and weathered earth.
+ float patchiness=.68*bed+.32*grain;
+ float dry=smoothstep(.53,.73,patchiness);
+ float damp=1.-smoothstep(.26,.51,patchiness);
+ vec3 turf=turf_tint.rgb;
+ turf=mix(turf,turf*vec3(.51,.75,.91),damp);
+ turf=mix(turf,mix(turf*vec3(1.32,1.06,.77),stone_tint.rgb,.36),dry);
+ vec3 rock_uv3=stone_pos+vec3(warp.x,bed-.5,warp.y)*.53;
+ vec2 rock_uv=p+warp*.29;
+ float span=rock_uv3.y+.37*grain+.87*bed;
+ float layer=fract(span*.46);
+ float ledge=smoothstep(.01,.19,layer)*(1.-smoothstep(.66,1.,layer));
+ vec3 shale=stone_tint.rgb*mix(vec3(.61,.67,.81),vec3(1.14,1.08,.96),.44*ledge+.56*bed);
+ vec3 pigment=mix(COLOR.rgb,mix(turf,shale,slope),bog?.92:.88);
+ vec3 rock=pigment*light*(.83+.21*bed+.16*grain);
  vec3 glint=vec3(0.);
  film=vec3(0.);
  if(proximity>.0){
-  float detail=texture(eddies,rock_uv*vec2(.85,1.65)+grain*.075).r;
+  float detail=texture(eddies,rock_uv*vec2(.52,.69)+grain*.057).r;
   float shade=1.-texture(occlusion,p*shade_scale+.5).r;
   float dapple=smoothstep(.31,.8,detail+.24*(grain-.45));
-  rock*=1.+proximity*(bog?.34:1.)*(.31*(detail-.5)+.36*(dapple-.5));
+  float close=1.-smoothstep(9.,52.,length(local_eye));
+  if(slope>.01){
+   vec2 side=vec2(rock_uv3.x,span)*vec2(.022,.046);
+   vec2 front=vec2(rock_uv3.z,span)*vec2(.022,.046);
+   float blend=smoothstep(.22,.8,abs(n.x));
+   float joint=mix(texture(pebbles,side).r,texture(pebbles,front).r,blend);
+   float crack=1.-smoothstep(.004,.071,joint);
+   float rim=smoothstep(.062,.09,joint)*(1.-smoothstep(.09,.15,joint));
+   rock*=1.+slope*proximity*(.12*rim-.27*crack+.17*(detail-.5));
+  }
+  if(close>.0 && light_detail>0){
+   vec2 r=mat2(vec2(.8,.6),vec2(-.6,.8))*rock_uv;
+   float fleck=texture(eddies,r*vec2(1.16,2.6)+bed*.14).r;
+   float leaf=smoothstep(.63,.79,fleck+.14*(detail-.5));
+   rock+=close*flatness*(turf*vec3(.27,.21,.09)*leaf-.041*(1.-smoothstep(.17,.38,fleck)));
+  }
+  rock*=1.+proximity*(bog?.19:.30)*(detail-.5);
   if(bog){
    // Shallow standing water follows the low, level patches on each shelf.
    // Only the water sheen moves. The boundaries and the foot surface stay put.
@@ -116,13 +146,14 @@ void fragment(){
   if(scoria){
    glint=vec3(.58,.095,.019)*(1.-smoothstep(.001,.016,abs(grain+detail*.15-.51)))*smoothstep(.48,.71,bed)*proximity;
   }
-  rock*=mix(vec3(1.),vec3(.17,.29,.40),shade*proximity*(1.-.35*dapple));
+  rock*=mix(vec3(1.),vec3(.31,.45,.56),shade*proximity*(1.-.35*dapple));
  }
  // Keep the painted indirect light in shade. Dynamic shadows only cut
  // the direct part. Emissive seams and wet moss keep their own light.
- vec3 diffuse=rock*light_filter;
- ALBEDO=diffuse*.62;
- EMISSION=diffuse*vec3(.31,.38,.47)+glint;
+ // Sky bounce keeps shadowed faces readable even without dynamic shadows.
+ vec3 diffuse=(max(rock,vec3(.0))+mix(vec3(.065,.087,.131),vec3(.04,.04,.025),sun)*(bog?.54:1.))*light_filter;
+ ALBEDO=diffuse*.50;
+ EMISSION=diffuse*vec3(.51,.54,.59)+glint;
 }
 void light(){
  if(LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT+=(ALBEDO+film)*ATTENUATION;

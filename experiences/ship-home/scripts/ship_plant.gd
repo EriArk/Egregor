@@ -11,6 +11,9 @@ const PARTS=[PORT,STARBOARD,BUS,SHIELD,SHIFT]
 const TITLES=["Port drive","Starboard drive","Reactor","Shield generator","Shift core"]
 const FIELD_LIMIT:=75.
 var health:Dictionary={}
+var bypass:=""
+var boost_left:=0.
+var cooldown:=0.
 var fighter:=100.
 var cell:=100.
 var deployed:=false
@@ -24,6 +27,7 @@ static func percent(source:Dictionary,key:String,default_value:=100.) -> float:
  return default_value
 
 func restore(state:Dictionary) -> void:
+ bypass="";boost_left=0.;cooldown=0.
  for key in PARTS:health[key]=percent(state,key)
  fighter=percent(state,"fighter");cell=percent(state,"cell")
  deployed=false
@@ -33,7 +37,22 @@ func snapshot() -> Dictionary:
  state.fighter=fighter;state.cell=cell
  return state
 
-func factor(key:String) -> float:return .25+.0075*float(health[key])
+# An engineer can hold one failing circuit online. No repair is written
+# into the save and the power penalty returns when the bridge expires.
+func bridge_fault()->String:
+ if cooldown>0.:return "Bypass cooling"
+ var part:=weakest()
+ if part=="":return "All circuits healthy"
+ bypass=part;boost_left=10.;cooldown=28.
+ return TITLES[PARTS.find(part)]+"  ·  Bypass active"
+
+func step(dt:float):
+ cooldown=maxf(0.,cooldown-dt)
+ boost_left=maxf(0.,boost_left-dt)
+ if boost_left<=0.:bypass=""
+
+func factor(key:String) -> float:
+ return 1. if bypass==key else .25+.0075*float(health[key])
 
 func supply(draw:int,capacity:int) -> float:
  return minf(1.,capacity*factor(BUS)/maxi(1,draw))

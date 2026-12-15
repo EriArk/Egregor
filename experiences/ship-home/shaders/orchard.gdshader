@@ -1,29 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
+render_mode ambient_light_disabled, specular_disabled, cull_disabled;
 uniform vec3 light_filter=vec3(1.);
-render_mode ambient_light_disabled, specular_disabled;
 uniform sampler2D eddies : filter_linear_mipmap, repeat_enable;
 uniform vec4 canopy : source_color=vec4(.63,.8,.4,1.);
-varying vec3 leaf;
-varying vec2 pos;
+varying vec3 dye;
+varying vec2 fibre;
+varying float crown;
 void vertex(){
-    float h = smoothstep(.45,1.21,VERTEX.y);
-    vec3 root = MODEL_MATRIX[3].xyz;
-
-    float wind=sin(TIME*1.15+root.x*.42+root.z*.28);
-    VERTEX.x+=.012*h*wind;
-    leaf = mix(vec3(.009,.043,.063),canopy.rgb,.53+.47*h);
-    leaf *= .83+.14*sin(root.x*.4+root.z*.62);
-    pos = UV * vec2(1.,.5);
+ vec3 base=MODEL_MATRIX[3].xyz;
+ float gust=base.x*.42+base.z*.28;
+ float h=smoothstep(.42,1.25,VERTEX.y);
+ // All wood has UV.y=0, including the highest forks.
+ crown=step(.5,UV.y);
+ vec3 bark=mix(vec3(.31,.21,.165),sqrt(COLOR.rgb),.52*smoothstep(-.04,.31,VERTEX.y)+.28);
+ vec3 green=mix(vec3(.063,.215,.21),canopy.rgb,.35+.65*h);
+ green*=mix(vec3(1.08,1.,.85),vec3(.74,.93,1.08),.5+.5*sin(gust));
+ dye=mix(bark,green*(.54+.69*COLOR.rgb),crown);
+ fibre=vec2(VERTEX.x+.56*VERTEX.z,VERTEX.y-.24*VERTEX.z)*mix(vec2(3.7,.23),vec2(1.18,1.45),crown);
+ VERTEX.x+=.018*h*sin(TIME*1.15+gust)+crown*UV.x*.006*sin(TIME*2.3+gust+VERTEX.z*25.);
 }
 void fragment(){
-    float sprig=texture(eddies,pos*1.45).r;
-    ALBEDO=light_filter*leaf*(.61+.73*sprig);
-    EMISSION=ALBEDO*vec3(.21,.29,.38)+light_filter*vec3(.035,.039,.012)*smoothstep(.64,.76,sprig);
+ float speck=texture(eddies,fibre).r;
+ float tips=smoothstep(.56,.74,texture(eddies,fibre*2.7+speck*.066).r);
+ vec3 leaf=dye*(.82+.36*speck+.21*tips);
+ ALBEDO=light_filter*leaf;
+ EMISSION=ALBEDO*vec3(.41,.48,.58)+light_filter*vec3(.065,.052,.016)*tips*crown;
 }
 void light(){
-    if (LIGHT_IS_DIRECTIONAL) {
-        float sun=smoothstep(-.31,.92,dot(NORMAL,LIGHT));
-        DIFFUSE_LIGHT+=ALBEDO*ATTENUATION*(.12+.82*sun);
-    }
+ if(LIGHT_IS_DIRECTIONAL){
+  float wrap=smoothstep(-.62,.9,dot(NORMAL,LIGHT));
+  DIFFUSE_LIGHT+=ALBEDO*ATTENUATION*(.13+.62*wrap);
+ }
 }

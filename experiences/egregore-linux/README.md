@@ -1,5 +1,19 @@
 # Egregore for Windows and Linux
 
+## Island trails and crew stations in Daily 40
+
+Look for the new tree line above Echo Orchard and grass along the delta.
+Use Ground cover and Scenery distance to tune nearby vegetation.
+
+When the patrol focuses on you, move at least 84 metres from the warning
+position or intercept. The navigator can mark a patrol for 12 seconds.
+The Kite sees its direction even off screen. The engineer can intercept
+or bypass the weakest circuit for 10 seconds. A bypass adds heat and needs
+28 seconds between uses. The original damage still needs a repair.
+
+Flying solo? Mark a patrol under Ship → Fire control and find the bypass
+in Power when a circuit is damaged.
+
 ## Flying and cooking in Daily 39
 
 Other pilots in your region can help disable a patrol. Crew aboard the same

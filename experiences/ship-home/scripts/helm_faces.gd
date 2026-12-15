@@ -152,7 +152,9 @@ func _draw() -> void:
   if f.mode==f.Mode.FLYING and a.transit<=0:scales(self)
   if landing:alignment(self)
  var status:=""
- if f.autopilot.active() and not a.charge and not a.transit:status="Auto · "+f.autopilot.phase
+ if a.incoming>0:status="INBOUND  ·  %d s   ·   "%ceili(a.incoming)+helm.next_action()
+ elif a.retaliation>0 and a.retaliation<3.:status="Patrol focused on you  ·  %d s"%ceili(a.retaliation)
+ elif f.autopilot.active() and not a.charge and not a.transit:status="Auto · "+f.autopilot.phase
  elif a.charge>0:status="Charging  %d%%"%roundi(a.charge*100/3)
  elif a.transit>0:status="In transit"
  elif a.reply_time>0:status=a.reply
@@ -277,6 +279,7 @@ func navigation(c:Control) -> void:
  if a.lock_id==a.target:title="LOCK"
  if a.target==a.hostile_id and a.target>=0:
   title="OFFLINE   %d s"%ceili(a.disabled_time) if a.disabled_time>0 else ("LOCK" if a.lock_id==a.target else "CONTACT")+"  /  SHIELD %d%%"%roundi(a.npc_shield)
+  if a.designation>0 and a.disabled_time<=0:title="MARK %d s   /   SHIELD %d%%"%[ceili(a.designation),roundi(a.npc_shield)]
  if landing:
   title="PAD 01" if kind=="station" else "LANDING"
   if kind=="station":title+="  /  "+("CLEARED" if a.permit==a.target else "REQUEST")

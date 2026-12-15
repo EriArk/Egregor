@@ -454,8 +454,10 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  if climate.id in ["fen","reed"]:
   Groves.new().vapour_banks(parent,trees,climate)
  if walkable and form!="crown":
-  preload("res://scripts/shore_ecology.gd").new().populate(crown.get_parent(),coast,terrain,climate,layout,cut)
- if walkable:coast.bake_canopy(crown,trees,radius,layout)
+  preload("res://scripts/shore_ecology.gd").new().populate(crown.get_parent(),coast,terrain,climate,layout,cut,trees)
+ if walkable:
+  coast.bake_canopy(crown,trees,radius,layout)
+  preload("res://scripts/low_meadow.gd").grow(crown.get_parent(),crown.mesh,climate,layout,cut)
  climate.bind(crown.mesh,leaves)
  if hollow:
   trails[Regions.CONTACTS[contact].site]=hollow
@@ -508,7 +510,7 @@ func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,wal
   if not is_finite(ground) or ground<0.10 or ground>radius*0.22:continue
   var p:=center+Vector3(flat.x,ground-0.10,flat.y)
   var height:=rng.randf_range(3.1,6.8)
-  trees.append(Transform3D(Basis(Vector3.UP,a).scaled(Vector3.ONE*height),p))
+  trees.append(Transform3D(Basis(Vector3.UP,a+sin(i*13.87)*PI).scaled(Vector3.ONE*height),p))
   var sector_p:=p if parent==self else p+parent.position
   solid(sector_p+Vector3.UP*height*0.65,Vector3(height*0.64,height*1.3,height*0.64))
   if walkable:

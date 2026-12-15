@@ -18,7 +18,7 @@ func setup(ship) -> void:
  hide()
 
 func _process(_dt:float) -> void:
- visible=home.rover.driving or home.fighter.active
+ visible=home.rover.driving or home.fighter.active or home.crew.panel.camera_view
  if visible:queue_redraw()
 
 func label(at:Vector2,s:String,px:int,col:=INK,align:=HORIZONTAL_ALIGNMENT_LEFT,width:=-1.) -> void:
@@ -97,17 +97,36 @@ func carrier(kite) -> void:
  draw_rect(Rect2(pos+off-Vector2(32,2),Vector2(65,21)),GLASS)
  label(pos+off+Vector2(-31,14),value,14,SUN,HORIZONTAL_ALIGNMENT_CENTER,62)
 
-func sortie(kite) -> void:
+# Shared between the pilot and a remote crew member. Use the actual Kite
+# camera. A target directly astern has no finite screen projection.
+func patrol(cam:Camera3D,at:Vector3)->void:
+ var pos:=cam.to_local(at)
+ var dir:=Vector2(pos.x,-pos.y).normalized()
+ if dir.length_squared()<.01:dir=Vector2.UP
+ var screen:=cam.unproject_position(at) if pos.z<-.01 else size*.5+dir*size.length()
+ var cue:=screen.clamp(Vector2(38,86),size-Vector2(38,196))
+ if screen.distance_to(cue)>1.:
+  draw_colored_polygon([cue+dir*13.,cue-dir*8.+dir.orthogonal()*8.,cue-dir*8.-dir.orthogonal()*8.],SUN)
+ else:
+  for i in 4:draw_arc(cue,19.,i*PI*.5+.26,i*PI*.5+1.32,12,SUN,2.5,true)
+
+func sortie(kite,remote:=false) -> void:
  var a=home.flight.avionics;var plant=a.plant
  var cam:Camera3D=kite.camera
  var mid:=cam.unproject_position(kite.global_position-kite.global_basis.z*100.)
- var color:=ALERT if plant.cell<20. or plant.fighter<25. else JADE
+ var data:Dictionary=home.crew.telemetry if remote else {}
+ var cell:float=data.get("cell",plant.cell)
+ var frame:float=data.get("hull",plant.fighter)
+ var color:=ALERT if cell<20. or frame<25. else JADE
  for side in [-1.,1.]:
   var start:float=0 if side>0 else PI
   draw_arc(mid,19,start-.70,start+.70,18,color,2.,true)
   draw_line(mid+Vector2(side*23,0),mid+Vector2(side*31,0),color,2.,true)
  draw_circle(mid,2,INK)
- if kite.contact>=0 and not kite.returning:
+ var mark:bool=(data.has("alert") and data.alert[2]>0) if remote else a.designation>0.
+ if mark and a.hostile_id>=0 and a.disabled_time<=0:
+  patrol(cam,home.flight.to_global(a.position_of(a.hostile_id)))
+ elif not remote and kite.contact>=0 and not kite.returning:
   var dest:Vector3=kite.global_position+kite.bearing(kite.contact)
   if not cam.is_position_behind(dest):
    var p:=cam.unproject_position(dest)
@@ -116,6 +135,7 @@ func sortie(kite) -> void:
     var axis:=Vector2.RIGHT.rotated(i*PI/2.)
     draw_polyline(PackedVector2Array([p+axis*6+axis.orthogonal()*15,p+axis*15+axis.orthogonal()*15,p+axis*15+axis.orthogonal()*6]),ink,2.,true)
  carrier(kite)
+ if remote:return # Crew console already shows speed, cell and hull.
  var message:String=kite.caption()
  if message!="":
   rail(size.x*.5-196,22,392,color)
@@ -139,5 +159,6 @@ func sortie(kite) -> void:
  label(Vector2(74,51),mode,18,SUN)
 
 func _draw() -> void:
- if home.fighter.active:sortie(home.fighter)
+ if home.crew.panel.camera_view:sortie(home.crew.wing,true)
+ elif home.fighter.active:sortie(home.fighter)
  elif home.rover.driving:road(home.rover)

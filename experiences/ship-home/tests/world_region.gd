@@ -40,9 +40,18 @@ func _process(_dt:float) -> bool:
    if seat==1 and stage=="flight" and a.npc_shield==73 and sync.sky.has(28):
     a.hit_hostile(34.);stage="assist"
    if a.npc_shield!=39:return false
+   if not a.watch.turn:return false
+   print("WATCH ",seat," focus match ",a.watch.recipient==sync.link.visit," inbound ",a.incoming," turn ",a.watch.turn)
+   if seat:
+    if a.watch.recipient!=sync.link.visit or a.incoming<=0.:quit(8);return true
+    a.intercept()
+    if a.incoming:quit(9);return true
+   elif a.incoming or a.watch.recipient!=id.trim_prefix("pilot/"):quit(10);return true
+   print("PATROL ",seat," ",a.watch.turn)
    print("ASSIST ",seat," ",a.npc_shield)
    print("IN_FLIGHT")
    stage="waiting"
+ if stage=="waiting" and flight.avionics.incoming:quit(11);return true
  if stage=="waiting" and FileAccess.file_exists(OS.get_environment("WORLD_LAND")):
   flight.reset(0);ship._outside(true)
   ship.walker.global_position=flight.to_global(flight.BERTHS[0]+Vector3(seat,flight.GROUND_Y+.06,0))
