@@ -35,7 +35,7 @@ func run() -> void:
  RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
  for i in 45:await RenderingServer.frame_post_draw
  print("INFO ",RenderingServer.get_video_adapter_name()," ",root.size," ",video.recommended," current=",video.preset())
- if "--refit" in OS.get_cmdline_user_args() or "--finishes" in OS.get_cmdline_user_args():
+ if "--refit" in OS.get_cmdline_user_args() or "--finishes" in OS.get_cmdline_user_args() or "--fittings" in OS.get_cmdline_user_args():
   await refit()
   finish();return
  if "--surfaces" in OS.get_cmdline_user_args():
@@ -384,6 +384,9 @@ func refit() -> void:
  ship._service_visible(true)
  # The free camera can see through the lift even if the walker faced away.
  ship._salon_visible(true)
+ if "--fittings" in OS.get_cmdline_user_args():
+  await fittings(camera)
+  camera.queue_free();return
  if "--finishes" in OS.get_cmdline_user_args():
   await finishes(camera)
   camera.queue_free();return
@@ -428,3 +431,20 @@ func finishes(camera:Camera3D) -> void:
  await plate(camera,drive.to_global(Vector3(.89,1.51,1.97)),drive.to_global(Vector3(-.07,1.17,.4)),"rotor")
  await plate(camera,fuel.to_global(Vector3(-.46,1.26,1.84)),fuel.to_global(Vector3(.02,1.04,.18)),"fuel")
  await plate(camera,Vector3(-.63,-1.25,2.92),Vector3(.22,-1.35,5.88),"engines")
+
+# Fixed deck-relative views, independent of ship orientation and save data.
+func fittings(camera:Camera3D) -> void:
+ var pilot:Node3D=ship.art.helm_root
+ var drive:Node3D=ship.studio.machines.panels["port-drive"]
+ var bus:Node3D=ship.studio.machines.panels["switchboard"]
+ var fuel:Node3D=ship.studio.machines.panels["fuel-loop"]
+ camera.fov=56.
+ await plate(camera,drive.to_global(Vector3(.89,1.51,1.97)),drive.to_global(Vector3(-.07,1.17,.4)),"rotor")
+ await plate(camera,drive.to_global(Vector3(-.86,1.45,1.18)),drive.to_global(Vector3(-.49,1.26,.48)),"feed")
+ await plate(camera,bus.to_global(Vector3(.30,1.23,1.56)),bus.to_global(Vector3(0,1.03,.32)),"board")
+ await plate(camera,bus.to_global(Vector3(-.35,.77,.97)),bus.to_global(Vector3(0,.9,.39)),"rockers")
+ await plate(camera,fuel.to_global(Vector3(-.46,1.26,1.84)),fuel.to_global(Vector3(.02,1.04,.18)),"fuel")
+ await plate(camera,Vector3(-.63,-1.25,2.92),Vector3(.22,-1.35,5.88),"engines")
+ await plate(camera,pilot.to_global(Vector3(.68,1.13,-.55)),pilot.to_global(Vector3(0,.76,.50)),"chair")
+ await plate(camera,pilot.to_global(Vector3(.88,1.14,1.63)),pilot.to_global(Vector3(0,.69,.46)),"boarding")
+ await plate(camera,pilot.to_global(Vector3(.98,.60,.77)),pilot.to_global(Vector3(.22,.52,.46)),"hinge")

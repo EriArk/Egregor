@@ -749,7 +749,6 @@ func moving_controls() -> void:
  for side in [-1,1]:
   var lever:=stick if side>0 else throttle
   helm_root.add_child(lever);lever.position=Vector3(side*0.265,0.715,0.18)
-  cylinder(helm_root,lever.position,0.063,0.036,TRIM)
   var top:=Vector3(-side*0.018,0.090,0)
   strut(lever,Vector3.ZERO,top,0.034,0.036,TRIM)
   if side>0:

@@ -161,6 +161,7 @@ func _ready() -> void:
  if staged_start:await get_tree().process_frame
  cabin.add_child(passengers);passengers.setup(self)
  studio.build_moving(self);art.moving_controls()
+ preload("res://scripts/fittings.gd").new().install(art,studio.machines,service_meshes,salon_meshes)
  for lamp:Light3D in cabin.find_children("*","Light3D",true,false):
   if not studio.service_lights.has(lamp):salon_lights.append(lamp)
  if staged_start:await get_tree().process_frame

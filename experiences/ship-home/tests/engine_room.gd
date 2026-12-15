@@ -23,6 +23,42 @@ func shot(name_value:String,interior:bool,eye:Vector3,focus:Vector3) -> void:
  camera.free();home.walker.show();home.walker.camera.make_current()
  for layer in home.find_children("*","CanvasLayer",true,false):layer.show()
 
+func check_fittings(plant) -> void:
+ var lower=home.service_meshes
+ var upper=home.salon_meshes
+ var drive:MeshInstance3D=lower.get_node("PortHousing")
+ var seat:MeshInstance3D=upper.get_node("PilotSeat/SeatHardware")
+ check(drive.mesh==lower.get_node("StarboardHousing").mesh and plant.rotors[0].mesh==plant.rotors[1].mesh,"Matching drives share stationary and moving meshes")
+ check(drive.global_transform.is_equal_approx(plant.panels["port-drive"].global_transform),"Housing follows its tilted bay")
+ check(seat.global_transform.is_equal_approx(home.art.helm_root.global_transform),"Lever boots follow the seat rail")
+ var radius:=0.
+ for point:Vector3 in plant.rotor_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+  radius=maxf(radius,Vector2(point.x,point.y).length())
+ check(radius>.44 and radius<.45,"Blade tips clear the intake ring")
+ var total:=0
+ for item in [drive,lower.get_node("StarboardHousing"),lower.get_node("BusFittings"),lower.get_node("FuelFittings"),seat]:
+  check(item.mesh.get_surface_count()==1 and item.layers==home.Exterior.CABIN_LAYER,"Single cabin surface per housing")
+  var data=item.mesh.surface_get_arrays(0)
+  var vertices:PackedVector3Array=data[Mesh.ARRAY_VERTEX]
+  var indices:PackedInt32Array=data[Mesh.ARRAY_INDEX]
+  check(not indices.is_empty() and not vertices.is_empty(),"Indexed fitting")
+  total+=indices.size()/3
+  for i in range(0,indices.size(),3):
+   var origin:=vertices[indices[i]]
+   var face:=(vertices[indices[i+1]]-origin).cross(vertices[indices[i+2]]-origin)
+   if not face.is_finite() or face.length_squared()<1e-18 or face.dot(data[Mesh.ARRAY_NORMAL][indices[i]])>=0:
+    check(false,"Invalid surface "+item.name+" at "+str(i));break
+ print("Fixed fitting triangles: ",total)
+ var paint:Color=drive.material_override.albedo_color
+ home.art.shade_helm(1.)
+ check(seat.material_override.albedo_color.r<paint.r and drive.material_override.albedo_color==paint,"Pilot dimmer leaves engineering bright")
+ home.art.shade_helm(0.)
+ check(plant.switches[1].get_node("Key").mesh==plant.switches[5].get_node("Key").mesh,"Identical mechanical keys share geometry")
+ var visible_lower:bool=lower.visible
+ home._service_visible(false)
+ check(not drive.is_visible_in_tree(),"Hardware hides with the sealed deck")
+ home._service_visible(visible_lower)
+
 func _initialize() -> void:run.call_deferred()
 func run() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home)
@@ -31,6 +67,7 @@ func run() -> void:
  var deck=home.studio.service;var w=home.walker;var f=home.flight;var a=f.avionics
  var plant=home.studio.machines;var pc=home.computer;var console=pc.engineering
  await tick()
+ check_fittings(plant)
  # Verify that a real breaker drives both the luminous fins and their spill,
  # while the neighbouring circuit and shared cabin colours stay independent.
  var shield=plant.circuits["shield-core"];var shift=plant.circuits["shift-core"]
@@ -39,9 +76,13 @@ func run() -> void:
   check(home.studio.service_lights.has(lamp) and not lamp.shadow_enabled,"Lower-deck light ownership")
  var initial:=bool(a.enabled[1]);var initial_charge:=float(a.charge)
  a.enabled[1]=false;plant.animate(.15,a,home.exterior)
+ var key:MeshInstance3D=plant.switches[1].get_node("Key")
+ var pivot:=key.global_position
+ var down:=key.global_basis
  check(shield.emission_energy_multiplier==0 and plant.spill["shield-core"].light_energy==0,"Shield off")
  var idle:float=shift.emission_energy_multiplier
  a.enabled[1]=true;a.charge=2.;plant.animate(.15,a,home.exterior)
+ check(key.global_position.is_equal_approx(pivot) and not key.global_basis.is_equal_approx(down),"Key rotates on its own fixed axle")
  check(idle>0 and shift.emission_energy_multiplier>idle and shield.emission_energy_multiplier>0 and plant.spill["shield-core"].light_energy>0,"Shift charge and shield return")
  a.charge=initial_charge;a.enabled[1]=initial;plant.animate(.15,a,home.exterior)
  await shot("cradles",true,Vector3(-1.68,-1.10,1.71),Vector3(-1.48,-1.64,-2.50))

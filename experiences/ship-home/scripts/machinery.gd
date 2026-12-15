@@ -177,15 +177,9 @@ func drive(studio,bay:Node3D,side:int) -> void:
    var angle:=TAU*(j+.09+.82*k/5)/12.
    arc.append(Vector3(cos(angle)*.498,.218,sin(angle)*.498))
   art.tube(collar,arc,.010,TEAL).material_override=drive_lamp
-  var spoke:=Vector3(cos(TAU*j/12),0,sin(TAU*j/12))
-  art.finishes.apply(art.cylinder(collar,spoke*0.575+Vector3.UP*0.20,0.024,0.034,Art.BRASS),Surface.ALLOY,Cut.TURNED,Vector2i(0,2))
-  if j%3==0:
-   art.beam(collar,spoke*0.12+Vector3.UP*0.32,spoke*0.56+Vector3.UP*0.255,0.031,STEEL)
  for s in [-1,1]:
   var x:float=s*0.768
   pipe(bay,[Vector3(x,0.12,0.19),Vector3(x,0.28,0.50),Vector3(x,1.77,0.50),Vector3(x,1.90,0.43),Vector3(x,1.94,0.29)],0.047,Art.COPPER)
-  for y in [0.42,0.78,1.53,1.80]:
-   art.cylinder(bay,Vector3(x,y,0.50),0.065,0.075,Art.TRIM)
   art.box(bay,Vector3(s*0.32,0.19,0.415),Vector3(0.56,0.34,0.28),BLACK,true)
   art.vent(bay,Vector3(s*.32,.199,.557),Vector2(.51,.252),4,0,STEEL)
  # One broad collider covers the shroud and the protective cross.
@@ -205,7 +199,6 @@ func board(bay:Node3D) -> void:
   art.box(bay,Vector3(x,y,0.316),Vector3(0.235,0.35,0.075),Art.NIGHT)
   switches.append(mount(bay,Vector3(x,y,0.39)))
   art.label(bay,["DRV","SHD","SNS","COM","FSD","EMT"][i],Vector3(x,y-0.117,0.36),0,13,Art.PAPER)
-  pipe(bay,[Vector3(0.062*(i-2.5),0.09,0.12),Vector3(0.062*(i-2.5),0.19,0.39),Vector3(0.09*(i-2.5),0.39,0.39),Vector3(0.09*(i-2.5),0.46,0.29)],0.019,Art.COPPER if i%2 else BLACK)
 
 func fuel(bay:Node3D) -> void:
  art.finishes.apply(art.box(bay,Vector3(0,1.0,0),Vector3(1.4,2,0.43),Art.ENAMEL,true),Surface.ALLOY,Cut.LACQUER)
@@ -321,16 +314,29 @@ func cabin(studio,terminal:Node3D,refinery:Node3D) -> void:
  for i in 9:
   art.box(tank,Vector3((i-4)*0.06,1.94,0.12),Vector3(0.036,0.073,0.017),TEAL if i<3 else BLACK,false,i<3)
 
+# Cambered blades with a swept leading edge. Their axial travel stays
+# between the dark backing at +.54 and the stationary guard at +.59.
 func impeller() -> ArrayMesh:
  var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
  for j in 13:
   var rotation:=TAU*j/13
-  var inner:=Vector3(0.125,0,0)
-  var outer:=Vector3(0.47,0,0)
-  var blade:=[inner,outer.rotated(Vector3.BACK,0.23),outer.rotated(Vector3.BACK,0.54)+Vector3.BACK*0.029,inner.rotated(Vector3.BACK,0.46)]
-  for k in [0,2,1,0,3,2]:
-   surface.add_vertex(blade[k].rotated(Vector3.BACK,rotation))
+  var last:PackedVector3Array
+  for row in 6:
+   var u:=float(row)/5.
+   var r:=lerpf(.13,.446,u)
+   var strip:=PackedVector3Array()
+   for col in 5:
+    var v:=float(col)/4.
+    var angle:=rotation+u*u*.34+u*.14+v*lerpf(.444,.342,u)
+    var camber:=sin(v*PI)*.013+v*.024-.004
+    strip.append(Vector3(r*cos(angle),r*sin(angle),camber))
+   if row>0:
+    for i in 4:
+     for point in [last[i],strip[i+1],strip[i],last[i],last[i+1],strip[i+1]]:
+      surface.add_vertex(point)
+   last=strip
  surface.generate_normals()
+ surface.index()
  return surface.commit()
 
 func circulating_pump() -> AudioStreamWAV:
@@ -388,7 +394,6 @@ func moving() -> void:
   lamp.material_override=drive_lamp
  var panel:Node3D=panels.switchboard
  for i in 6:
-  art.finishes.apply(art.box(switches[i],Vector3.ZERO,Vector3(0.11,0.12,0.08),RED if i==0 else STEEL),Surface.ALLOY,Cut.LACQUER)
   lamps.append(art.box(panel,Vector3((i%3-1)*0.277,1.24 if i<3 else 0.86,0.368),Vector3(0.12,0.028,0.014),TEAL,false,true))
  for i in 3:
   feeds.append(art.box(panel,Vector3(0,1.665-i*0.104,0.33),Vector3(0.47,0.05,0.014),TEAL if i==0 else (GOLD if i==1 else Art.PAPER),false,true))

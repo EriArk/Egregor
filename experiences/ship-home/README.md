@@ -830,6 +830,11 @@ bands. A dark column with an OFF readout means that its circuit is isolated.
 The shift bands brighten during charging. These indicators read the same power
 and plant state as the helm. [Interior views and measurements](../../docs/evidence/2026-12-15-refit/README.md).
 
+The six ribbed keys move with the circuits. The axle and guards stay fixed.
+The swept fans turn behind stationary crosses and coast down after isolation.
+The pilot's chair now has recline bearings, dampers, cable retainers and
+sockets under both controls. [Compare the equipment before and after](../../docs/evidence/2026-12-15-fittings/README.md).
+
 **Lower deck.** The two drives, reactor, shield generator and shift core have separate condition readouts. Hits that penetrate the shield can damage these units. Drive damage limits thrust, a damaged bus limits supply, shield damage limits charge capacity and regeneration, and a damaged shift core increases charge time. The 25% emergency output floor applies to damaged units. Switching off a circuit cuts it out. At a damaged unit, choose **Repair to 75%** with the right bumper or E, then hold the right trigger or left mouse button for two seconds. Releasing the trigger interrupts the repair. For full service, make a spacewalk or dock at a station and choose **Station service** at the fuel manifold or in the Ship panel.
 
 **Surface buggy.** Land on an island and use **Surface buggy → Deploy buggy** at the lower hangar. The ship computer also has a shortcut to each vehicle. Drive and reverse with the triggers, steer with the left stick. Use the interaction button to park or stow at the marked bay. In free drive the top face button recovers the buggy and driver. Free trips end on boarding. During a survey at Echo Orchard the persistent buggy carries real instruments and samples instead. Follow the flag, then return to the pad to load the team.
