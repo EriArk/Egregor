@@ -38,6 +38,8 @@ var cloud_densities: Array[float] = []
 const Settlement:=preload("res://scripts/island_settlement.gd")
 const Plan:=preload("res://scripts/island_plan.gd")
 var settlement_catalog:=Settlement.catalog()
+const Harbor=preload("res://scripts/bazaar_harbor.gd")
+var harbor:Harbor
 var skyport:Node3D
 const SKYPORT_SCRIPT:="res://market/skyport.gd"
 var island_depots:Dictionary[int,Vector3]={}
@@ -164,7 +166,11 @@ func build(interior:ShipInterior,staged:=false) -> void:
    island(site,ISLAND_CENTER-Vector3.UP*(GROUND_Y+3.9),terrain[0],64,contact,true)
    if Regions.frontier.terrain.has(contact):build_survey_marker(site,contact)
    if i in [1,3]:build_fishing_pier(site,i)
+  if id==Regions.BAZAAR_CONTACT:
+   harbor=Harbor.new();site.add_child(harbor);harbor.position=Vector3.DOWN*3.9
+   harbor.build(self)
   await art.batch_static(site,staged)
+  if id==Regions.BAZAAR_CONTACT:await harbor.open()
  # Keep each station in its own render bounds, including its dockside equipment.
  for i in preload("res://scripts/station_rooms.gd").PORTS:
   building_berth=i
@@ -325,11 +331,14 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  var climate:=Biome.new(key,form)
  climates[contact]=climate
  if not layout.is_empty():
-  var anchor:=Settlement.new().build(crown.get_parent(),layout,art,WALK_LAYER)
+  var anchor:=Settlement.new().build(crown.get_parent(),layout,art,WALK_LAYER,avionics.Director.districts[contact])
   if anchor.is_finite():island_depots[building_berth]=sector_center+anchor
   for lot:Dictionary in layout.plots:
    var c:=absf(cos(lot.yaw));var s:=absf(sin(lot.yaw))
    solid(sector_center+Plan.point(lot.center)+Vector3.UP,Vector3(c*lot.width+s*lot.depth,3.2,s*lot.width+c*lot.depth))
+ if walkable and contact==Regions.BAZAAR_CONTACT:
+  layout=layout.duplicate()
+  layout["waterfront"]=[Rect2(-52,27,30,30),Rect2(-36,57,18,18),Rect2(-22,51,9,10)]
  if walkable and contact==Regions.BAZAAR_CONTACT and FileAccess.file_exists(SKYPORT_SCRIPT):
   skyport=load(SKYPORT_SCRIPT).new()
   crown.get_parent().add_child(skyport)
@@ -339,8 +348,7 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    var bounds:AABB=skyport.transform*box
    solid(sector_center+bounds.get_center(),bounds.size)
   # Reserve only the built waterfront, after generating the settlement.
-  layout=layout.duplicate()
-  layout["waterfront"]=[Rect2(7,57,12,6),Rect2(17,37,20,46),Rect2(35,44,30,32)]
+  layout.waterfront.append_array([Rect2(7,57,12,6),Rect2(17,37,20,46),Rect2(35,44,30,32)])
  var trees:Array[Transform3D]
  var leaves:ShaderMaterial
  if form=="crown":

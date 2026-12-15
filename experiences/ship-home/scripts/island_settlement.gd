@@ -101,12 +101,34 @@ func boardwalk(vertices:Array) -> void:
    part(frame,Vector3(.85,.26,0),Vector3(.10,.69,.10),"536867")
    part(frame,Vector3(.85,.61,0),Vector3(.14,.08,.14),"ffda94")
 
-func build(parent:Node3D,layout:Dictionary,art:ShipInterior,walk_layer:int) -> Vector3:
+# Identify a district from the approach, without changing any walkable footprint.
+func frontage(parent:Node3D,lot:Dictionary,district:Dictionary) -> void:
+ var frame:=Transform3D(Basis(Vector3.UP,lot.yaw),Plan.point(lot.center))
+ var rim:=Vector3(0,1.65,lot.depth*.5+.82)
+ part(frame,rim,Vector3(lot.width*.87,.30,.10),"364950")
+ part(frame,rim+Vector3.UP*.17,Vector3(lot.width*.87,.05,.12),district.color)
+ var sign:=Label3D.new()
+ sign.text=district.title.to_upper()
+ sign.transform=frame.translated_local(rim+Vector3.BACK*.055)
+ sign.pixel_size=.003;sign.font_size=54;sign.modulate=Color("fff0ce")
+ sign.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ sign.double_sided=false;sign.outline_size=0;sign.visibility_range_end=42
+ parent.add_child(sign)
+ if not district.main:return
+ for side:float in [-1,1]:
+  var banner:=Vector3(side*lot.width*.42,1.04,lot.depth*.5+.16)
+  part(frame,banner,Vector3(.27,.84,.065),district.color)
+  for stripe in 2:
+   part(frame,banner+Vector3(0,-.30+.1*stripe,.04),Vector3(.27,.04,.03),"ffda94")
+
+func build(parent:Node3D,layout:Dictionary,art:ShipInterior,walk_layer:int,district:Dictionary={}) -> Vector3:
  body.collision_layer=walk_layer
  body.collision_mask=0
  parent.add_child(body)
  boardwalk(layout.road)
- for lot:Dictionary in layout.plots:cottage(lot,Plan.point(layout.road[int(lot.road_node)]))
+ for lot:Dictionary in layout.plots:
+  cottage(lot,Plan.point(layout.road[int(lot.road_node)]))
+  if lot.kind=="depot" and not district.is_empty():frontage(parent,lot,district)
  for key:String in batches:
   var instances:=MultiMesh.new()
   var mesh:PrimitiveMesh=PrismMesh.new() if key.ends_with("/roof") else BoxMesh.new()

@@ -2,6 +2,7 @@
 extends RefCounted
 ## The expedition seed and stable slot keys are part of the saved-world contract.
 ## Slots occupy separate arcs of a cluster; individual features use independent samples.
+const League=preload("res://scripts/island_confederation.gd")
 const CLUSTERS:=[{
  "name":"Stillwater Fold","seed":"stillwater/v1","center":Vector3(28,4,-21),"origin":Vector3(192000,1600,-61000),"tint":Color("97c7ff"),
  "office":"Sounding House","industry":"hydrography","key":"sounding-house","courier":"Sounding Tender","lifeboat":"Stillwater Lifeboat",
@@ -35,7 +36,7 @@ static func build(recipes:Array,first_region:int,first_id:int,first_berth:int) -
    var angle:float=rotation+TAU*(i+0.35*(sample(key+"/angle")-0.5))/recipe.islands.size()
    var distance:=lerpf(16500,28000,sample(key+"/orbit"))
    var p:=Vector3(cos(angle)*distance,lerpf(-80,200,sample(key+"/height")),sin(angle)*distance).round()
-   g.contacts.append({"name":spec.name,"kind":"island","sector":region,"site":first_berth+g.berths.size(),"p":p})
+   g.contacts.append({"name":spec.name,"kind":"island","district":League.choose(key,spec.form,spec.goods[0]),"sector":region,"site":first_berth+g.berths.size(),"p":p})
    g.terrain[id]=[lerpf(152,197,sample(key+"/radius")),TAU*sample(key+"/shore"),spec.form]
    g.ports[id]=spec.goods;g.keys_list.append(spec.key);g.berths.append(id)
    g.briefs[id]=[office]+spec.brief

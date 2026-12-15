@@ -23,6 +23,8 @@ const GOODS:=["provisions","components","samples","fuel canisters"]
 # A site's export and its local demand. Other goods can be added independently.
 static var PORTS:Dictionary={0:[1,0],1:[0,2],8:[2,1],9:[0,1],10:[1,0],15:[2,1],18:[0,2],
  2:[1,2],16:[2,0],14:[0,2],19:[2,1],11:[1,0],12:[0,1],13:[0,2],17:[2,1],20:[1,2]}.merged(R.frontier.ports)
+const League=preload("res://scripts/island_confederation.gd")
+static var districts:=League.catalog(R,PORTS)
 # Home port, speciality, cruise speed. All coordinates are derived from real berths.
 static var FLEET:Dictionary={3:[0,0,73],6:[2,2,62],21:[17,1,64],22:[16,2,76],23:[0,1,70]}.merged(R.frontier.fleet)
 static var RESPONDERS:Array=[27,28,29]+R.frontier.responders
@@ -124,7 +126,7 @@ func supply_gap(site:int,good:int) -> int:
  var booked:=int(incoming.units) if incoming.get("good",-1)==good else 0
  if good==Board.FUEL:
   return maxi(0,floori(float(DEPOT_CAPACITY-port.fuel)/Board.CANISTER)-booked) if port.fuel<=REORDER_FUEL else 0
- var target:=10
+ var target:=int(districts.get(site,{}).get("reserve",10))
  var recipe:=port_service(site)
  if not recipe.is_empty():
   if not recipe.inputs.has(good):return 0
@@ -132,6 +134,28 @@ func supply_gap(site:int,good:int) -> int:
   var slots:=Yard.output_slots(port,MAX_STOCK+reserved_exports(site,recipe.good),recipe)
   target=recipe.inputs[good]*mini(slots,Yard.BUFFER_BATCHES)
  return maxi(0,target-int(port.stock[good])-booked)
+
+func product_name(site:int,good:int) -> String:
+ if districts.has(site) and districts[site].output==good:return districts[site].product
+ return GOODS[good].capitalize()
+
+# Only show viable counterparties. Generic stock at a warehouse is not a
+# promise of an open order, and routes to other sectors may require jumps.
+func trade_links(site:int) -> Array[Dictionary]:
+ var links:Array[Dictionary]=[]
+ for peer:int in PORTS:
+  if peer==site:continue
+  var profile:Dictionary=districts.get(peer,{})
+  var need:int=PORTS[site][1]
+  var export_good:int=PORTS[site][0]
+  var needs:Dictionary=port_service(peer).get("inputs",{PORTS[peer][1]:1})
+  var buys:=needs.has(export_good)
+  var sells:bool=PORTS[peer][0]==need
+  if R.CONTACTS[site].sector!=R.CONTACTS[peer].sector or (not buys and not sells):continue
+  var journal:="Supplies "+product_name(peer,need) if sells else ""
+  if buys:journal+=("\n" if sells else "")+"Takes "+product_name(site,export_good)
+  links.append({"peer":peer,"name":R.CONTACTS[peer].name,"measure":profile.get("title",port_service(peer).get("title","Station")),"body":journal,"id":"trade-link"})
+ return links
 
 func post_jobs() -> void:
  for dest:int in PORTS:
@@ -336,6 +360,9 @@ func advance(dt:float,observer:int) -> void:
      for good:int in recipe.inputs:held[good]=reserved_exports(site,good)
      Yard.tick(port,now,MAX_STOCK,recipe,duty.has(str(site)),held);continue
     var stock:Array=port.stock
+    if districts.has(site):
+     League.shift(districts[site],stock,now,reserved_exports(site,goods[1]),MAX_STOCK)
+     continue
     stock[goods[0]]=mini(MAX_STOCK,int(stock[goods[0]])+2)
     if int(stock[goods[1]])>reserved_exports(site,goods[1]):stock[goods[1]]-=1
    post_jobs()

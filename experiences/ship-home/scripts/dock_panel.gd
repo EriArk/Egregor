@@ -28,6 +28,7 @@ var axes:=Vector2i.ZERO
 var press:=-1
 var note:=""
 var location:Dictionary
+var district:Dictionary
 var trade:Dictionary
 var headline:=""
 var detail:=""
@@ -47,12 +48,16 @@ func present(computer,expanded:bool,preferred:="") -> void:
  var w=a.world
  location=a.CATALOG[berth];station=location.kind=="station"
  trade=w.port_service(berth)
- region=a.SECTORS[location.sector]+"   /   "+str(trade.get("title","Orbital port" if station else "Island depot"))
+ district=w.districts.get(berth,{})
+ region=a.SECTORS[location.sector]+"   /   "+str(trade.get("title","Orbital port" if station else district.get("title","Island depot")))
  keys.clear();boxes.clear();axes=Vector2i.ZERO;press=-1;note=""
  if full:
   headline="Regional bulletin"
   detail=w.bulletin(location.sector).strip_edges().get_slice("\n",0)
-  if not trade.is_empty():
+  if not district.is_empty():
+   headline=district.title
+   detail="Ships   ·   %s\nNeeds   ·   %s\n%d residents   /   %s"%[district.product,district.imports,district.people,district.tier]
+  elif not trade.is_empty():
    var report:Dictionary=pc.service_report(w,berth)
    headline=report.name;detail=report.measure+"\n"+str(report.body).get_slice("\n",0)
   elif detail=="No recent arrivals.":
@@ -151,6 +156,8 @@ func _draw() -> void:
   ink(b.end-Vector2(b.size.x-25,16),note if note!="" else "Docked   /   "+ship_state(),18,S.AQUA,b.size.x-50)
  for i in keys.size():
   var key:=keys[i];var data:Array=SYMBOLS[key]
+  var directory:=key=="news" and not district.is_empty()
+  if directory:data=["chart","Trade directory"]
   var box:=boxes[i];var focus:=cursor==i
   var tone:Color=S.TONES[i%4]
   var large:=full and key in SUBTITLES
@@ -164,7 +171,7 @@ func _draw() -> void:
    S.Icons.draw(self,data[0],Vector2(left+(48 if large else 33),centre.y),36 if large else 26,tone)
   if large:
    ink(Vector2(left+94,centre.y-6),data[1],23,S.GOLD if focus else S.INK,box.size.x-99)
-   ink(Vector2(left+94,centre.y+23),SUBTITLES[key],17,S.MUTED,box.size.x-99)
+   ink(Vector2(left+94,centre.y+23),"Partners & local news" if directory else SUBTITLES[key],17,S.MUTED,box.size.x-99)
   else:
    ink(Vector2(left+(22 if compact else 60),centre.y+7),("Local services" if key=="services" and not station else data[1]),18 if compact else 21,S.INK if not focus else S.GOLD,box.size.x-32)
 

@@ -315,7 +315,7 @@ func deck_manifest(world) -> void:
   var operation:="deliver" if freight_port()==job.dest else "delivery-route"
   if not aboard:operation="load" if freight_port()==job.source else "pickup-route"
   add_entry("Freight pallet","Secured aboard" if aboard else "Reserved for pickup",
-   "%s  × %d\nFrom %s\nTo %s\nCarrier pay on delivery: %d cr"%[world.GOODS[job.good].capitalize(),job.units,world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name,job.fee],"freight-pallet")
+   "%s  × %d\nFrom %s\nTo %s\nCarrier pay on delivery: %d cr"%[world.product_name(job.source,job.good),job.units,world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name,job.fee],"freight-pallet")
   items.back().merge({"key":key,"lot":world.Board.freight_id(job),"operation":operation})
  var at:String=ship._station()
  var plant=ship.flight.avionics.plant
@@ -407,6 +407,7 @@ func refresh() -> void:
  var map:=page==PORT_MAP
  var freight:=page>=SHARED_FREIGHT
  nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
+ if page==LOCAL and a.world.districts.has(local_port()):nameplate.text="Trade directory"
  var stamp:String={JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if freight or journal or (warehouse and not warehouse_walk_in) else "Close"
@@ -484,6 +485,7 @@ func refresh() -> void:
      add_entry("Field atlas","%d records"%entry_count,"Open your scans, samples and filed charts.","field-atlas")
     LOCAL:
      var sector:int=a.CATALOG[site].sector
+     if world.districts.has(site):district_directory(world,site)
      add_entry("Regional dispatch",a.SECTORS[sector],world.bulletin(sector),"dispatch")
      items.append(local_credit_report(world,site))
      if not visiting():items.append(fuel_report(world,site))
@@ -695,13 +697,35 @@ func open_warehouse(walk_in:bool) -> void:
  warehouse_walk_in=walk_in
  open(WAREHOUSE,0)
 
+func district_directory(world,site:int) -> void:
+ var profile:Dictionary=world.districts[site]
+ var shared:=use_shared_freight()
+ var summary:="%s residents  ·  %s\nShips  %s\nNeeds  %s"%[profile.people,world.R.NAMES[world.R.CONTACTS[site].sector],profile.product,profile.imports]
+ if not shared:
+  var port:Dictionary=world.ports[str(site)]
+  summary+="\nFree stock  %d   ·   Input stock  %d"%[world.exportable(site,profile.output),port.stock[profile.need]]
+  var low:bool=port.stock[profile.need]-world.reserved_exports(site,profile.need)<world.League.shift_cost(profile)
+  summary+="\nSupplies low · reduced output" if low else "\nOutput  %d units every %d s"%[profile.units,profile.period]
+ if site==world.R.BAZAAR_CONTACT:summary+="\nA  Captain    B  Freight    C  Local shuttle"
+ add_entry(profile.title,profile.tier+"  ·  Confederation",summary,"district" if visiting() else "warehouse")
+ for link:Dictionary in world.trade_links(site):
+  var line:String=link.body
+  if world.districts.has(link.peer):line=world.districts[link.peer].tier+"\n"+line
+  if not shared:
+   for job:Dictionary in world.jobs.values():
+    if job.phase=="open" and job.source==site and job.dest==link.peer:
+     line+="\nFreight exchange  ·  %d units / %d cr"%[job.units,job.fee]
+  link.body=line+"\n"+world.R.range_text(world.distance_between(site,link.peer))+"  ·  "+world.R.cruise_time(world.distance_between(site,link.peer))+" cruise"
+  if visiting():link.id="district"
+  items.append(link)
+
 func warehouse_rows(world,site:int) -> Array[Dictionary]:
  var good:int=world.PORTS[site][0]
  var port:Dictionary=world.ports[str(site)]
  var reserved:int=world.reserved_exports(site,good)
  var stock:int=port.stock[good]
  var recipe:Dictionary=world.port_service(site)
- var product:String=recipe.get("product",world.GOODS[good].capitalize())
+ var product:String=recipe.get("product",world.product_name(site,good))
  var outgoing:=0
  for job:Dictionary in world.jobs.values():
   if job.source==site:outgoing+=1
@@ -718,7 +742,7 @@ func warehouse_rows(world,site:int) -> Array[Dictionary]:
   var peer:String=world.R.CONTACTS[job.dest if outbound else job.source].name
   var carrier:String="Awaiting a carrier" if job.owner==-1 else ("Your ship" if job.owner==world.CAPTAIN else world.R.CONTACTS[job.owner].name)
   var status:String={"open":"Available","claimed":"Awaiting pickup","aboard":"In transit"}[job.phase]
-  var terms:="%s  × %d\nCarrier: %s\nGoods: %d cr   ·   Transport: %d cr"%[world.GOODS[job.good].capitalize(),job.units,carrier,job.goods_value,job.fee]
+  var terms:="%s  × %d\nCarrier: %s\nGoods: %d cr   ·   Transport: %d cr"%[world.product_name(job.source,job.good),job.units,carrier,job.goods_value,job.fee]
   var row:={"id":"shipment-"+key,"key":key,"lot":world.Board.freight_id(job),"name":("To " if outbound else "From ")+peer,"measure":status,"body":terms}
   if job.owner==world.CAPTAIN:
    if job.phase=="aboard":row.operation="delivery-route" if outbound else "deliver"
@@ -738,7 +762,7 @@ func warehouse_rows(world,site:int) -> Array[Dictionary]:
   var peer:String=world.R.CONTACTS[receipt.dest if sent else receipt.source].name
   var carrier:String="Your ship" if receipt.carrier==world.CAPTAIN else world.R.CONTACTS[receipt.carrier].name
   rows.append({"id":"signed-%d-%d-%d"%[receipt.at,receipt.source,receipt.dest],"name":("Sent to " if sent else "Received from ")+peer,
-   "measure":"Delivery signed","body":"%s  × %d\nDelivered by %s"%[world.GOODS[receipt.good].capitalize(),receipt.units,carrier]})
+   "measure":"Delivery signed","body":"%s  × %d\nDelivered by %s"%[world.product_name(receipt.source,receipt.good),receipt.units,carrier]})
  return rows
 
 func add_freight_orders(world) -> void:
@@ -762,7 +786,7 @@ func add_freight_orders(world) -> void:
      status="Cargo aboard";action_id="deliver" if port==job.dest else "delivery-route"
    var route:String=world.R.CONTACTS[job.source].name+" → "+world.R.CONTACTS[job.dest].name
    var id:String=world.Board.freight_id(job)
-   var cargo:String=world.GOODS[job.good]
+   var cargo:String=world.product_name(job.source,job.good)
    var terms:="Your pay: %d local credits · %d units"%[job.fee,job.units]
    terms+=" · %.1f km"%[world.distance_between(job.source,job.dest)/1000.0]
    var service:Dictionary=world.port_service(job.dest)
@@ -1324,6 +1348,8 @@ func draw_selection() -> void:
  if row.id in ["yard-production","port-service"]:service_action_button(row)
  if row.id=="willow":
   action.text="View tickets";action.disabled=false;action.show()
+ if row.id=="trade-link":
+  action.text="Plot course";action.disabled=visiting();action.show()
  if row.id=="warehouse":
   action.text="Open freight dispatch";action.disabled=false;action.show()
  if row.id=="fuel-supply":
@@ -1569,6 +1595,12 @@ func activate() -> void:
  if row.id in ["orbit-job","orbit-release"]:DriftBoard.activate(self,row);return
  if row.id in ["logbook","signals"]:select_page(LOGBOOK if row.id=="logbook" else SIGNALS);return
  if row.id=="lounge":return_page=page;memory[page]=index;open_departures();return
+ if row.id=="trade-link":
+  if page!=LOCAL or visiting() or terminal!=local_port():return
+  var nav=ship.flight.avionics
+  nav.navigate_to(row.peer)
+  notice.text=nav.reply
+  return
  if row.id in ["staff","transmission","office"]:
   var tracked:bool=ship.flight.avionics.navigate_to(row.contact)
   notice.text="Contact marked." if tracked else "Contact unavailable · Check sensors and range."

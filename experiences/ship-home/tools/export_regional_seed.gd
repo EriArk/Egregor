@@ -62,6 +62,8 @@ func region(sector:int, faction:String) -> Dictionary:
   var body := "body-%d" % site
   var goods:Array = Director.PORTS[site]
   var kind:String = INDUSTRIES.get(contact.get("industry",""), ["farm","factory","mining_rig"][goods[0]])
+  var district:Dictionary=Director.districts.get(site,{})
+  if not district.is_empty():kind=district.facility
   if contact.get("shipyard",false):kind = "shipyard"
   var pos:Vector3 = contact.p
   world.bodies.append({"id":body,"name":contact.name,"type":contact.kind,"orbit_radius":pos.length()/10000.0,
@@ -74,10 +76,11 @@ func region(sector:int, faction:String) -> Dictionary:
   supply[export_good] = 180
   var demand := {"water":1}
   var recipe := Director.port_service(site)
-  if recipe.is_empty():demand[needed] = 4
+  if recipe.is_empty():demand[needed] = ceili(district.get("reserve",12)/3.0)
   else:
    for input:int in recipe.inputs:demand[COMMODITIES[input]] = 2*int(recipe.inputs[input])
   var production := {export_good:3}
+  if not district.is_empty():production[export_good]=maxi(1,roundi(60.0*district.units/district.period))
   var consumption := demand.duplicate()
   if not recipe.is_empty():
    if export_good!="ore":production.clear()
@@ -86,7 +89,7 @@ func region(sector:int, faction:String) -> Dictionary:
   world.markets.append({"facility_id":port,"prices":{},
    "supply":supply,"demand":demand,"production":production,"consumption":consumption})
   world.populations.append({"label":"%s residents" % contact.name,"facility_id":port,"faction_id":faction,
-   "population_count":120,"total_wealth":16000,"food_satisfaction":45,"consumption":{"food":2}})
+   "population_count":district.get("people",120),"total_wealth":16000,"food_satisfaction":45,"consumption":{"food":2}})
   for other:int in sites:
    var distance:float = pos.distance_to(Regions.CONTACTS[other].p)
    world.travel_routes.append({"from":port,"to":"port-%d" % other,"distance":maxi(1,ceili(distance/Regions.CRUISE_SPEED))})

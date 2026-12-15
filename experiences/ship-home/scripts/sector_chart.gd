@@ -481,7 +481,11 @@ func _draw() -> void:
    survey.draw_grid(self,Rect2(870,y,64,64),focus,helm.f.location,-helm.f.attitude.z)
    label(Vector2(949,y+26),"N ↑",INK,16)
    label(Vector2(949,y+52),"Survey chart",SEA,17)
-  if region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
+  if a.world.districts.has(focus) and focus!=a.world.orbital.destination():
+   var d:Dictionary=a.world.districts[focus]
+   var report:String=helm.f.traffic.port_summary(focus) if region==a.sector else ""
+   contact_label(362,report if report!="" else d.tier+"   ·   "+d.title,GOLD,16)
+  elif region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
   elif focus==a.world.orbital.destination():
    contact_label(362,("Deliver" if a.world.orbital.ready() else "Spacewalk")+"   ·   "+a.world.orbital.job.title,GOLD,16)
   elif item.has("drift"):contact_label(362,"Spacewalk   ·   "+("Ice / Bauxite" if item.kind=="belt" else "Spares / Magnetite"),DIM,16)

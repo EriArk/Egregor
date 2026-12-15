@@ -1,5 +1,13 @@
 # Ship Home — development preview
 
+## Island confederation
+
+At Bazaar Island, land on A. The dispatcher by the tower opens the Trade directory. B serves freight and C connects to the market pier when the Bazaar pack is installed. The local shuttle is visual traffic. Talking to the attendant opens the existing pier transfer. Visiting captains can read trade links and recall their own ship from the depot.
+
+The local director runs district shifts using unreserved imports. The trade directory distinguishes potential partners from posted jobs and plots an in-sector course. Product names still use the original three freight classes. Shared accounts retain the server's ledger. Exporting a fresh regional seed sets the new initial population and market rates for a new server universe.
+
+The checked-in plans for named islands are permanent. Edit them deliberately in `data/island-settlements-v1.json`. The catalog command in `tools/bake_islands.gd` copies those plans and rebuilds only the frontier outposts. Use an absolute output path and compare before replacing the catalog. The separate offline batch command still generates terrain candidates. Run `tests/confederation.gd` and `tests/island_settlements.gd` with the prepared game assets to exercise both kinds of port.
+
 ## Bazaar Island and station shops
 
 Land at **Bazaar Island** in Lantern Reach (formerly Twin Spurs) and choose **Enter Bazaar**. The plaza runs in its own Godot process using the same SDK endpoint. **Return to ship** resumes the parked ship. A local terminal also provides entry to visitors. Use **Local services → Clothing shop** at any port for complete outfits and individual items. Purchases need an online account and confirmation of the quoted price in Sparks. Change into owned clothing at the ship wardrobe.

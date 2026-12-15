@@ -319,6 +319,17 @@ func harbor(f) -> void:
  if f.mode!=f.Mode.BERTH or f.location.distance_to(pad)>.05:
   push_error("Did not settle on the Bazaar pad");failed=true;return
  print("CHECK Bazaar Island: takeoff, assisted approach, touchdown ",f.berth)
+ var league:bool="--league" in OS.get_cmdline_user_args()
+ if league:
+  var pc=ship.computer
+  pc.open_terminal()
+  await live("district")
+  pc.open_service("news")
+  var peer:int=pc.items.find_custom(func(x):return x.id=="trade-link")
+  if peer<0:push_error("No local trade link");failed=true;return
+  pc.select(peer)
+  await live("directory")
+  pc.close()
  ship._outside(true)
  for layer in ship.find_children("*","CanvasLayer",true,false):layer.hide()
  ship.walker.hide()
@@ -330,8 +341,13 @@ func harbor(f) -> void:
  ship.add_child(camera);camera.far=3000;camera.fov=60
  camera.make_current()
  video.values["Adaptive resolution"]="Off";video.apply()
- for shot in [["pad",Vector3(-9,13,-94),Vector3(9,0,-60)],["berth",Vector3(28,10,-92),Vector3(8,0,-61)],["route",Vector3(-17,37,-106),Vector3(6,1,-40)],["harbor",Vector3(39,25,-46),Vector3(0,6,1)],["beacon",Vector3(-41,21,50),Vector3(0,5,-6)],["promenade",Vector3(1,2.1,-24),Vector3(0,6,7)],["arrival",Vector3(-38,34,-81),Vector3(0,4,-12)]]:
-  await plate(camera,port.to_global(shot[1]),port.to_global(shot[2]),shot[0])
+ if league:
+  var quay:Node3D=f.harbor
+  for shot in [["apron",Vector3(-29,20,9),Vector3(2,1.5,1)],["east",Vector3(-33,21,-17),Vector3(4,2,3)],["crew",Vector3(5.8,1.42,5.6),Vector3(10,1.25,7.6)],["tower",Vector3(-1,4.2,13),Vector3(12.5,2.5,7)],["cargo",Vector3(-2,2.2,-7),Vector3(-11,1,-12)],["shuttle",Vector3(10.4,2.28,10.25),Vector3(4.5,1,19)]]:
+   await plate(camera,quay.to_global(shot[1]),quay.to_global(shot[2]),shot[0])
+ else:
+  for shot in [["pad",Vector3(-9,13,-94),Vector3(9,0,-60)],["berth",Vector3(28,10,-92),Vector3(8,0,-61)],["route",Vector3(-17,37,-106),Vector3(6,1,-40)],["harbor",Vector3(39,25,-46),Vector3(0,6,1)],["beacon",Vector3(-41,21,50),Vector3(0,5,-6)],["promenade",Vector3(1,2.1,-24),Vector3(0,6,7)],["arrival",Vector3(-38,34,-81),Vector3(0,4,-12)]]:
+   await plate(camera,port.to_global(shot[1]),port.to_global(shot[2]),shot[0])
  camera.queue_free()
  ship._outside(false)
  f.reset(0)

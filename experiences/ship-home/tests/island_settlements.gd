@@ -21,12 +21,18 @@ func run() -> void:
   if home._station()!="island_depot":
    fail("Dispatch prompt missing at berth %d"%berth);return
  home._interact()
+ if home.computer.page!=home.computer.SERVICES or not "stock" in home.computer.portal.keys:
+  fail("Depot has no local services or freight desk");return
+ home.computer.open_service("stock")
  if not home.computer.visible or home.computer.page not in [home.computer.SHARED_FREIGHT,home.computer.WAREHOUSE]:
   fail("Generated depot did not open dispatch");return
  home.computer.close()
  flight.reset(0);home.store.shore_berth=1;home.outside=true
  home.walker.global_position=flight.to_global(flight.island_depots[1])
  home._interact()
+ if home.computer.page!=home.computer.SERVICES or not "recall" in home.computer.portal.keys:
+  fail("Visitor has no local recall service");return
+ home.computer.open_service("recall")
  if home.computer.page!=home.computer.PASSAGE or home.computer.items[home.computer.index].id!="recall":
   fail("Visiting captain did not get the ship recall action");return
  print("PASS: ",flight.island_depots.size()," depots, local ship dispatch and visiting passenger recall")

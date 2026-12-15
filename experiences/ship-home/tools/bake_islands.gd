@@ -48,13 +48,26 @@ func batch(dir:String,seed_name:String,first:int,count:int) -> bool:
  return true
 
 func catalog(path:String) -> bool:
+ # The checked-in plans of named islands are the editable source of truth.
+ # Never replace a landmark with generic parcels when the frontier expands.
+ var existing:Dictionary=preload("res://scripts/island_settlement.gd").catalog()
  var plans:={}
  for id:int in R.BERTH_CONTACT:
   if not R.ISLANDS.has(id):continue
   var terrain:Array=R.ISLANDS[id]
   var key:String=Store.BERTH_KEYS[R.CONTACTS[id].site]
   var geo:={"key":key,"radius":terrain[0],"angle":terrain[1],"form":terrain[2],"export":D.PORTS[id][0]}
-  plans[key]=Plan.compile(coast,geo)
+  if D.districts[id].main:
+   var fixed:Dictionary=existing.get(key,{})
+   if fixed.get("terrain",{}).get("key")!=key or fixed.get("plots",[]).is_empty():
+    printerr("Author a permanent plan for ",key," before baking the frontier")
+    return false
+   plans[key]=fixed
+  else:
+   plans[key]=Plan.outpost(coast,geo)
+   if plans[key].plots.is_empty():
+    printerr("No reachable trade depot for ",key)
+    return false
  return write(path,plans)
 
 func _initialize() -> void:

@@ -173,6 +173,7 @@ func _ready() -> void:
  art.shafts=Art.FixtureAir.new();salon_meshes.add_child(art.shafts)
  art.shafts.build(service_meshes,art,flight)
  walker=Walker.new();walker.helm=art;walker.position=Vector3(0,0.1,-0.55);add_child(walker)
+ if flight.harbor:flight.harbor.pilot=walker
  for i in lines.size():
   flight.sector_nodes[0].add_child(lines[i]);lines[i].build(self,i)
  flight.sector_nodes[0].add_child(field_camp);field_camp.hide()
@@ -1241,6 +1242,7 @@ func _process(delta:float) -> void:
  elif station=="market_stall":
   var point:Vector3=flight.skyport.to_local(walker.global_position)
   target=flight.skyport.to_global(Vector3(signf(point.x)*6.,1.4,point.z))
+ elif flight.harbor and flight.harbor.DESKS.has(station):target=flight.harbor.to_global(flight.harbor.DESKS[station]+Vector3.UP*.87)
  elif station=="skyport":target=flight.skyport.to_global(Vector3(0,1.5,-4))
  elif station=="island_depot":target=flight.to_global(flight.island_depots[visit_berth()])
  elif station=="fish":target=flight.to_global(flight.fishing_spots[visit_berth()])
@@ -1261,6 +1263,9 @@ func _process(delta:float) -> void:
    caption=machine.caption(machine.point(station))
   if station=="island_depot" and passage_site()==flight.Regions.BAZAAR_CONTACT and computer.bazaar_installed():caption="Bazaar & local services"
   elif station=="island_depot" and visit_berth()!=flight.berth:caption="Local services · Recall ship"
+  elif station=="island_depot" and flight.avionics.world.districts.has(passage_site()):
+   caption=flight.avionics.world.districts[passage_site()].title+" · Services"
+  elif station=="quay_freight" and visit_berth()!=flight.berth:caption="Trade directory"
   if station=="rest" and _rest_place().get_meta("rest")=="bed":caption="Lie down · Recover in 40 s"
   if station=="passenger":caption="Talk to "+str(passengers.guests[passengers.nearby(walker.position)].label)
   if station=="trophies" and not trophies.shown.is_empty():caption=str(trophies.shown.title)+" · Next trophy"
@@ -1497,7 +1502,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"skyport":"Enter Bazaar","skywheel":"Visit sky wheel","market_stall":"Browse Bazaar stalls","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","quay_shuttle":"Visit market pier","skyport":"Enter Bazaar","skywheel":"Visit sky wheel","market_stall":"Browse Bazaar stalls","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -1552,6 +1557,10 @@ func _station() -> String:
    if local.z>=17.15 and local.distance_to(flight.lab.FIELD_OFFICE)<1.75:return "field_office"
    if local.z>13.5 and local.distance_to(flight.lab.BIOLOGIST)<2.25:return "biologist"
    if local.distance_to(flight.lab.SCOPE)<2.04:return "microscope"
+  if passage_site()==flight.Regions.BAZAAR_CONTACT and flight.harbor:
+   var counter:String=flight.harbor.nearby(walker.global_position)
+   if counter=="quay_shuttle" and not computer.bazaar_installed():counter=""
+   if counter!="":return counter
   # A passing animal or a print beside the boardwalk must not mask the pier.
   if flight.mode==flight.Mode.BERTH and flight.fishing_spots.has(visit_berth()):
    if walker.global_position.distance_to(flight.to_global(flight.fishing_spots[visit_berth()]))<2.6:return "fish"
@@ -1865,14 +1874,17 @@ func _interact() -> void:
   "pilot":
    if editing:_edit(false)
    _reset_helm_input();walker.sit()
-  "skyport","skywheel","market_stall","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
+  "harbor_control","quay_freight","quay_shuttle","skyport","skywheel","market_stall","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
    if outside and visit_berth()!=flight.berth and station in ["loading_bay","port_service","departures","survey_desk"]:
     ferry_menu("stock" if station=="loading_bay" else "shift" if station=="port_service" else "ticket");return
    if station=="port_service":computer.open_deck_station("yard-production" if flight.avionics.world.is_yard(computer.freight_port()) else "port-service")
-   elif station in ["skyport","skywheel","market_stall"]:
+   elif station in ["harbor_control","quay_freight"]:
     computer.open_terminal()
-    await enter_bazaar({"skyport":"skyport","skywheel":"wheel","market_stall":"market"}[station])
+    computer.open_service("news" if station=="harbor_control" or computer.visiting() else "stock")
+   elif station in ["skyport","skywheel","market_stall","quay_shuttle"]:
+    computer.open_terminal()
+    await enter_bazaar({"skyport":"skyport","skywheel":"wheel","market_stall":"market","quay_shuttle":"skyport"}[station])
     if computer.portal.note.is_empty():computer.close()
    elif station=="island_depot":computer.open_terminal()
    elif station=="loading_bay":computer.open_warehouse(true)

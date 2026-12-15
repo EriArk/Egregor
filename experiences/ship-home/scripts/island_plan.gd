@@ -110,3 +110,12 @@ static func compile(coast,geo:Dictionary) -> Dictionary:
    best.road=vertices;best.plots=parcels
   if parcels.size()>=6:break
  return best
+
+# Keep the depot and the first two safe work/residential lots. Preserve the
+# approach and road indices used by the depot even on a steep one-lot shore.
+static func outpost(coast,geo:Dictionary) -> Dictionary:
+ var layout:=compile(coast,geo)
+ layout.plots=layout.plots.slice(0,3)
+ if not layout.plots.is_empty():
+  layout.road=layout.road.slice(0,int(layout.plots.back().road_node)+2)
+ return layout
