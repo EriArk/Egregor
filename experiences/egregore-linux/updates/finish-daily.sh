@@ -39,6 +39,8 @@ check() {
 }
 check "$here/../tests/title.gd"
 check "$here/../tests/field_link.gd"
+check "$here/../../ship-home/tests/field_people.gd"
+timeout 40 "$game/records/python3" -I -B "$here/../tests/voice_worker.py" "$game/records/field_voice.py"
 check "$here/../tests/options.gd"
 check "$here/../../ship-home/tests/island_settlements.gd"
 check "$here/../../ship-home/tests/daily.gd" 73

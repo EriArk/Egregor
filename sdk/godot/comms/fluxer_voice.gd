@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node
 ## Audio stays between this device and Fluxer's LiveKit endpoint. Standalone
-## builds without the OS media worker use a one-use local WebRTC tab.
+## desktop builds ship the worker alongside their private interpreter.
 signal event(value:Dictionary)
 const BASE="res://addons/avatar/comms/"
 const WORKER="/var/opt/traineros/integrations/fluxer-voice.py"
@@ -28,12 +28,26 @@ func _python()->String:
  if not base:base=OS.get_environment("HOME").path_join(".local/share")
  return base.path_join("traineros-voice/bin/python")
 
+func _desktop()->bool:
+ return OS.get_name() in ["Linux","Windows"] and Engine.get_architecture_name()=="x86_64" and OS.has_environment("EGREGORE_TITLE")
+
+func _records()->String:
+ return OS.get_executable_path().get_base_dir().path_join("records")
+
+func _executable()->String:
+ if _desktop():return _records().path_join("python.exe" if OS.get_name()=="Windows" else "python3")
+ return _python()
+
+func _script()->String:
+ return _records().path_join("field_voice.py") if _desktop() else WORKER
+
 func native()->bool:
- return OS.get_name()=="Linux" and FileAccess.file_exists(WORKER) and FileAccess.file_exists(_python())
+ return (_desktop() or OS.get_name()=="Linux") and FileAccess.file_exists(_script()) and FileAccess.file_exists(_executable())
 
 func prepare():
  stop()
  if native():event.emit({"event":"ready"});return
+ if _desktop():event.emit({"event":"missing-worker"});return
  if server.listen(0,"127.0.0.1")!=OK or control.listen(0,"127.0.0.1")!=OK:fail();return
  control_port=control.get_local_port()
  secret=Crypto.new().generate_random_bytes(32).hex_encode()
@@ -49,8 +63,11 @@ func grant(d:Dictionary):
  if confirmed:
   data.op="grant";write(data);return
  if not native():fail();return
+ _start_native(data)
+
+func _start_native(data:Dictionary):
  _close_pipe()
- proc=OS.execute_with_pipe(_python(),[WORKER],false)
+ proc=OS.execute_with_pipe(_executable(),["-I","-B",_script()] if _desktop() else [WORKER],false)
  if not proc:fail();return
  write(data);heartbeat=3
 
@@ -69,6 +86,7 @@ func fail():
 func _close_pipe():
  if proc:
   proc.stdio.close()
+  proc.stderr.close()
   if OS.is_process_running(proc.pid):OS.kill(proc.pid)
  proc={};buffer=""
 
@@ -85,6 +103,9 @@ func _exit_tree():
 func _process(delta):
  if proc:
   if not OS.is_process_running(proc.pid):fail();return
+  # Drain native diagnostics without forwarding them to chat, logs or peers.
+  var errors:FileAccess=proc.stderr
+  if errors.get_length()>0:errors.get_buffer(mini(16384,errors.get_length()))
   heartbeat-=delta
   if heartbeat<=0:heartbeat=3;write({"op":"ping"})
   if not proc:return

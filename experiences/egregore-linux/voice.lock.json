@@ -1,0 +1,66 @@
+{
+  "linux": [
+    {
+      "file": "livekit-1.1.19-py3-none-manylinux_2_28_x86_64.whl",
+      "sha256": "5716a5194ec3ceec19e25285149c62412e227a1fdb8fd9892411e15a1e24b700",
+      "url": "https://pypi.org/pypi/livekit/1.1.19/json"
+    },
+    {
+      "file": "miniaudio-1.73-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "652ea126bba11a7e1604f6611c963c2be2d0444a0bf0949b88ffaf51f7d86922",
+      "url": "https://pypi.org/pypi/miniaudio/1.73/json"
+    },
+    {
+      "file": "numpy-2.2.6-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "1bc23a79bfabc5d056d106f9befb8d50c31ced2fbc70eedb8155aec74a45798f",
+      "url": "https://pypi.org/pypi/numpy/2.2.6/json"
+    },
+    {
+      "file": "aiofiles-24.1.0-py3-none-any.whl",
+      "sha256": "b4ec55f4195e3eb5d7abd1bf7e061763e864dd4954231fb8539a0ef8bb8260e5",
+      "url": "https://pypi.org/pypi/aiofiles/24.1.0/json"
+    },
+    {
+      "file": "protobuf-6.33.5-cp39-abi3-manylinux2014_x86_64.whl",
+      "sha256": "cbf16ba3350fb7b889fca858fb215967792dc125b35c7976ca4818bee3521cf0",
+      "url": "https://pypi.org/pypi/protobuf/6.33.5/json"
+    },
+    {
+      "file": "types_protobuf-7.35.1.20261215-py3-none-any.whl",
+      "sha256": "cf868f2aa491a89b42d72a9e09b3c8fc0b2a28389e144fa248ac53105747a454",
+      "url": "https://pypi.org/pypi/types-protobuf/7.35.1.20261215/json"
+    }
+  ],
+  "windows": [
+    {
+      "file": "livekit-1.1.19-py3-none-win_amd64.whl",
+      "sha256": "959b40e7210b302101e563bc59c75e9313dfdf7cb9589407f8d60eba9b0382b3",
+      "url": "https://pypi.org/pypi/livekit/1.1.19/json"
+    },
+    {
+      "file": "miniaudio-1.73-cp313-cp313-win_amd64.whl",
+      "sha256": "a83353a80d7e329bc744758674af48ac8082c8aca2d9fe5832e6e9b809dbe74f",
+      "url": "https://pypi.org/pypi/miniaudio/1.73/json"
+    },
+    {
+      "file": "numpy-2.2.6-cp313-cp313-win_amd64.whl",
+      "sha256": "b0544343a702fa80c95ad5d3d608ea3599dd54d4632df855e4c8d24eb6ecfa1c",
+      "url": "https://pypi.org/pypi/numpy/2.2.6/json"
+    },
+    {
+      "file": "aiofiles-24.1.0-py3-none-any.whl",
+      "sha256": "b4ec55f4195e3eb5d7abd1bf7e061763e864dd4954231fb8539a0ef8bb8260e5",
+      "url": "https://pypi.org/pypi/aiofiles/24.1.0/json"
+    },
+    {
+      "file": "protobuf-6.33.5-cp310-abi3-win_amd64.whl",
+      "sha256": "3093804752167bcab3998bec9f1048baae6e29505adaf1afd14a37bddede533c",
+      "url": "https://pypi.org/pypi/protobuf/6.33.5/json"
+    },
+    {
+      "file": "types_protobuf-7.35.1.20261215-py3-none-any.whl",
+      "sha256": "cf868f2aa491a89b42d72a9e09b3c8fc0b2a28389e144fa248ac53105747a454",
+      "url": "https://pypi.org/pypi/types-protobuf/7.35.1.20261215/json"
+    }
+  ]
+}

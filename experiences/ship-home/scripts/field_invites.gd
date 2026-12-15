@@ -106,7 +106,7 @@ func toggle():
  if visible:
   hide();confirm="";directory.watching=false
   desk._update();desk._focus_contact();return
- desk.message_scroll.show();desk.keys.hide();show();desk.devices.hide()
+ desk.people.dismiss();desk.message_scroll.show();desk.keys.hide();show();desk.devices.hide()
  desk.face.empty_text="";desk.face.queue_redraw()
  directory.watching=true;entry.text="Chats"
  page(section);directory.refresh()

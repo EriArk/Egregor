@@ -41,6 +41,7 @@ test -s "$app/egregore.exe" && test -s "$app/egregore-launcher.exe" || exit 1
 cp "$here/../../ship-home/tests/"{operations_training,echo_rift}.gd "$WINEPREFIX/"
 (
   cd "$app"
+  timeout 40 wine './records/python.exe' -I -B "$(winepath -w "$here/../tests/voice_worker.py")" '.\records\field_voice.py'
   timeout 120 wine ./godot.exe --headless --fixed-fps 60 --path '.\game' \
     --script "$(winepath -w "$WINEPREFIX/operations_training.gd")" | grep 'OPERATIONS TRAINING: PASS'
 )

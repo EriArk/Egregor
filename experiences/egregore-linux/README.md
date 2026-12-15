@@ -239,9 +239,16 @@ Choose **Unlink** to forget this connection. Never share the code. Open a friend
 or group, send text, or choose **Share stop** to draft a meeting point.
 **Plot route** only plots a course to a known dock. It does not join a lobby.
 
-Confirm a call, enable audio in the local browser tab and keep it open.
-Microphone starts muted. Unmute explicitly, then return to play. Hang up
-in Field link or close the audio tab. Chat history and drafts stay out of your game saves. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).
+Choose **Find** to filter friends and people from conversations by name,
+nickname or tag. For someone new enter a Fluxer ID or full `username#1234`.
+Confirm a request or accept an incoming request here. A lookup alone never
+sends a message, starts a call or joins a world.
+
+Open a conversation and choose **Call → Confirm** or **Join**. Windows and
+Linux x86-64 include in-game voice from Daily 46. On Armada the system voice
+module handles audio. Choose **Unmute** when ready to talk. Closing the panel
+keeps the call active. Use **Hang up** to leave. Party, Crew and World
+invitations do not activate voice. Chat history and drafts stay out of your game saves. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).
 
 ### Invitations and crew (Daily 38)
 

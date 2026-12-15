@@ -57,7 +57,11 @@ def bundle(out, platform):
             shutil.copytree(source/'lib',dest/'lib',ignore=shutil.ignore_patterns(
                 'site-packages','pkgconfig','__pycache__','libpython3.13.so'))
         packages=dest/'lib/python3.13/site-packages'
-    for entry in locks['wheels']:
+    # Use the existing private interpreter. Load the audio libraries only on a call.
+    voice=HERE/'voice.lock.json'
+    shutil.copy2(voice,dest)
+    shutil.copy2(HERE/'field_voice.py',dest)
+    for entry in locks['wheels'] + json.loads(voice.read_text())[platform]:
         with zipfile.ZipFile(fetch(entry)) as z:z.extractall(packages)
     if win:
         for lib in (packages/'pywin32_system32').glob('*.dll'):shutil.copy2(lib,dest)

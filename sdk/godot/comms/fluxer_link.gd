@@ -15,6 +15,7 @@ var state:="offline"
 var detail:=""
 var code:=""
 var address_book:Dictionary={}
+var people=preload("fluxer_people.gd").new()
 var groups:Dictionary={}
 var unread:Dictionary={}
 var calls:Dictionary={}
@@ -54,6 +55,7 @@ var _messages_during_load:Dictionary={}
 
 func _ready():
  process_mode=Node.PROCESS_MODE_ALWAYS
+ people.link=self
  add_child(media)
  media.event.connect(_audio)
 
@@ -140,7 +142,7 @@ func restore():
   _token="";state="offline";_note("Could not restore Fluxer. Reconnect to try again.")
   if r[0]==401:_vault("forget")
   return
- account=r[1].id;handle=label(r[1]);state="linked";_note("")
+ account=r[1].id;handle=label(r[1]);people.own_tag=people.tag(r[1]);state="linked";_note("")
  _connect_gateway();refresh()
 
 func forget():
@@ -175,7 +177,7 @@ func link(pilot_login:=false):
   if r[0]!=200 or not r[1] is Dictionary or not snowflake(r[1].get("id")):break
   if not accepts(r[1].id):
    reset();_note("Use the same Fluxer account as your pilot.");return
-  account=r[1].id;handle=label(r[1])
+  account=r[1].id;handle=label(r[1]);people.own_tag=people.tag(r[1])
   var note:=""
   if native_field():
    var saved=await _vault("login" if pilot_login else "link")
@@ -194,7 +196,7 @@ func accepts(id:String)->bool:
  return snowflake(id) and (expected_owner.is_empty() or id.sha256_text()==expected_owner)
 
 func reset():
- _revision+=1;_selection+=1
+ _revision+=1;_selection+=1;people.reset()
  if _token:_request(HTTPClient.METHOD_POST,"/auth/logout")
  if not code.is_empty() and not _poll_secret.is_empty():
   _request(HTTPClient.METHOD_DELETE,"/auth/handoff/"+code,{"poll_secret":_poll_secret},true)
@@ -233,6 +235,7 @@ func roster(relationships:Array,channels:Array):
      if peer is Dictionary:names.append(label(peer))
     title=", ".join(names).left(46)
    rooms[c.id]={"name":title if title else "Group","channel":c.id,"group":true}
+ people.index(relationships,channels)
  address_book=next;groups=rooms
  for call_info in _incoming_ready:_dispatch("CALL_CREATE",call_info)
  _incoming_ready.clear()
@@ -476,8 +479,9 @@ func _audio(event:Dictionary):
   "participants":listeners=clampi(int(event.get("count",1)),1,100)
   "muted":muted=event.get("value",true);detail="";_placement()
   "input-error":muted=true;_placement();detail="Microphone unavailable. Check permissions."
-  "output-error":detail="Enable audio in the voice tab."
-  "ended","failed":hang_up("Audio ended. Check your connection or browser.");return
+  "missing-worker":hang_up("Voice files missing. Repair or update Egregore.");return
+  "output-error":detail="Check the system playback device." if media.native() else "Enable audio in the voice tab."
+  "ended","failed":hang_up("Voice disconnected. Check audio and connection.");return
  changed.emit()
 
 func hang_up(message:=""):

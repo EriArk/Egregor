@@ -13,6 +13,7 @@ const PING="Egregore • Meet at "
 const QUICK=["On my way!","Ready when you are.","Give me a minute.","Call me?"]
 var ship
 var link:=Link.new()
+var people=preload("res://scripts/field_people.gd").new()
 var invitations=preload("res://scripts/field_invites.gd").new()
 var face:=Display.new()
 var indicator:=Button.new()
@@ -111,6 +112,7 @@ func _ready():
  indicator.set_anchors_preset(PRESET_CENTER_TOP);indicator.offset_top=15;indicator.offset_bottom=54
  indicator.pressed.connect(func():if not ship.paused:open(false))
  thread.add_child(invitations);invitations.setup(self)
+ thread.add_child(people);people.setup(self)
  resized.connect(_layout);_layout()
  if Link.native_field():link.restore.call_deferred()
  _update()
@@ -156,6 +158,7 @@ func _unlink():
  enter.grab_focus()
 
 func clear_session(unlink:=false):
+ people.dismiss()
  keys.hide();message_scroll.show();confirming="";drafts.clear();last_target="";field.clear()
  unread_notice="";pending_call="";notice_until=0
  if unlink:link.forget()
@@ -182,7 +185,7 @@ func close():
  keys.hide();message_scroll.show()
  confirming=""
  if is_instance_valid(cuff):cuff.queue_free()
- cuff=null;hide()
+ cuff=null;hide();people.dismiss()
  if link.state in ["pairing","verifying"]:link.reset()
  if invitations.visible:invitations.toggle()
  if in_menu:
@@ -200,7 +203,7 @@ func _wear():
 func _focus_contact():
  var b=_contact()
  if b:b.grab_focus()
- else:refresh.grab_focus()
+ else:people.entry.grab_focus()
 
 func _contact()->Button:
  for b in column.get_children():
@@ -208,6 +211,7 @@ func _contact()->Button:
  return column.get_child(0) if column.get_child_count() else null
 
 func _pick(key:String):
+ people.dismiss()
  keys.hide();message_scroll.show()
  if last_target:drafts[last_target]=field.text
  confirming="";last_target=key
@@ -264,11 +268,16 @@ func _incoming(who:String,is_call:bool):
   unread_notice=("Incoming call  •  " if is_call else "New message  •  ")+who.left(21)
   notice_until=Time.get_ticks_msec()+6500;_update_indicator()
 
+func _voice_state()->String:
+ if link.audio_state=="Connected" and link.listeners>0:
+  return "Waiting for others" if link.listeners==1 else str(link.listeners)+" in call"
+ return link.audio_state
+
 func _update_indicator():
  if not is_instance_valid(indicator):return
  var text=unread_notice if Time.get_ticks_msec()<notice_until else ""
  if link.voice:
-  text=link.audio_state+"   •   "+("Mic off" if link.muted else "Mic live")
+  text=_voice_state()+"   •   "+("Mic off" if link.muted else "Mic live")
  indicator.visible=not visible and not ship.paused and not text.is_empty()
  if indicator.visible:
   indicator.text=text;indicator.offset_left=-184;indicator.offset_right=184
@@ -292,7 +301,7 @@ func _update():
  _hints()
  info.text=link.detail
  if not linked:
-  invitations.sync()
+  people.dismiss();invitations.sync()
   keys.hide();message_scroll.show()
   station.text="Stay in touch" if not link.code else link.code
   banner.text="Approve chat and calls once for this pilot. This device will remember Fluxer. The microphone starts muted." if Link.native_field() else "Approve chat and calls for this session. The microphone starts muted."
@@ -305,7 +314,7 @@ func _update():
  face.heading.text=link.entry(link.target).get("name","Choose a contact")
  disconnect_link.text="Confirm" if confirming=="unlink" else "Unlink"
  devices.visible=not link.entry(link.target).is_empty()
- if not devices.visible:face.empty_text="Choose a friend or group" if link.address_book or link.groups else "No contacts yet  •  Refresh friends"
+ if not devices.visible:face.empty_text="Choose a friend or group" if link.address_book or link.groups else "Find a friend by name, tag or ID"
  else:face.empty_text=""
  if not link.voice:
   dial.text="Confirm" if confirming=="call" else ("Join" if link.calls.has(link.target) else "Call")
@@ -313,19 +322,19 @@ func _update():
  else:
   dial.text="Unmute" if link.muted else "Mute"
   dial.disabled=link.audio_state!="Connected";leave.visible=true
-  info.text="%s  •  %s  •  %s"%[link.audio_state,link.entry(link.voice).get("name",""),"Mic off" if link.muted else "Mic live"]
-  if link.audio_state=="Preparing audio":info.text="Enable audio in the browser tab. Keep it open and return here."
+  info.text="%s  •  %s  •  %s"%[_voice_state(),link.entry(link.voice).get("name",""),"Mic off" if link.muted else "Mic live"]
+  if link.audio_state=="Preparing audio" and not link.media.native():info.text="Enable audio in the browser tab. Keep it open and return here."
   if link.detail:info.text=link.detail
  if confirming=="call":
   info.text="Join this call?" if link.calls.has(link.target) else "Ring %s? Your microphone starts off."%face.heading.text
-  if not link.media.native():info.text+="  Audio uses a browser tab."
+  if not link.media.native() and not link.media._desktop():info.text+="  Audio uses a browser tab."
  if confirming=="unlink":info.text="Disconnect from Fluxer and clear chats on this device?"
  if not link.online and not info.text:info.text="Reconnecting to live updates…"
  beacon.disabled=ship.passage_site()<0
  ok_send.disabled=link.posting
  face.contacts.disabled=not link.address_book.has(link.target)
- _contacts();_messages();invitations.sync()
- if linked and visible and (arrived or not get_viewport().gui_get_focus_owner()):_focus_contact()
+ _contacts();_messages();invitations.sync();people.sync()
+ if linked and visible and not people.visible and (arrived or not get_viewport().gui_get_focus_owner()):_focus_contact()
 
 func _empty(container:Control):
  for child in container.get_children():container.remove_child(child);child.queue_free()
@@ -347,7 +356,7 @@ func _contacts():
   b.add_theme_font_size_override("font_size",18)
   Deck.button(b,"radio" if row[3] else ("chat" if link.groups.has(key) else "user"),GOLD if row[3] else AQUA)
   Deck.selection(b,row[4],AQUA);b.pressed.connect(_pick.bind(key))
- if visible and (restore or (refresh.has_focus() and not link.target)):_focus_contact()
+ if visible and not people.visible and (restore or (refresh.has_focus() and not link.target)):_focus_contact()
 
 func _messages():
  var state=[link.target,link.history.duplicate(true),link.loading]
@@ -380,14 +389,16 @@ func _bottom():
   if is_instance_valid(message_scroll):message_scroll.scroll_vertical=int(message_scroll.get_v_scroll_bar().max_value)
 
 func _hints():
- status.text="" if ship.prompts.gamepad else "F4   Field link       /       Enter   Choose       /       Esc   Back"
+ status.text="" if ship.prompts.gamepad else "F4   Field link      /      Ctrl+F   Find      /      Enter   Choose      /      Esc   Back"
  status.queue_redraw()
 
 func _badges():
  if not ship.prompts.gamepad:return
  var bindings=[[ship.prompts.menu_key(true),"Choose"],[ship.prompts.menu_key(false),"Back"]]
- if keys.visible:bindings.append_array([[JOY_BUTTON_X,"Erase"],[JOY_BUTTON_Y,"Space"],[JOY_BUTTON_RIGHT_SHOULDER,"Language"]])
- elif link.voice:bindings.append([JOY_BUTTON_Y,"Microphone"])
+ if keys.visible or people.keyboard.visible:bindings.append_array([[JOY_BUTTON_X,"Erase"],[JOY_BUTTON_Y,"Space"],[JOY_BUTTON_RIGHT_SHOULDER,"Language"]])
+ else:
+  if link.state=="linked" and not people.visible:bindings.append([JOY_BUTTON_X,"Find"])
+  if link.voice:bindings.append([JOY_BUTTON_Y,"Microphone"])
  for i in bindings.size():
   var pos=Vector2(18+i*150,18)
   var key=bindings[i][0]
@@ -396,14 +407,18 @@ func _badges():
 
 func _input(e:InputEvent):
  if not visible or ship.suspended_for_focus:return
- if invitations.visible and (e.is_action_pressed("next_item") or e.is_action_pressed("previous_item")):
+ if people.visible and people.handle(e):pass
+ elif link.state=="linked" and not keys.visible and ((e is InputEventKey and e.pressed and not e.echo and e.ctrl_pressed and e.keycode==KEY_F) or (not people.visible and e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_X)):
+  people.toggle()
+ elif invitations.visible and (e.is_action_pressed("next_item") or e.is_action_pressed("previous_item")):
   invitations.page(posmod(invitations.section+(1 if e.is_action_pressed("next_item") else -1),3))
  elif keys.visible and (e is InputEventJoypadButton or e is InputEventJoypadMotion or e is InputEventKey):
   keys.handle(e)
  elif e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_B and field.has_focus():
   message_scroll.hide();keys.show_keys();_hints()
  elif e.is_action_pressed("ui_cancel") or e.is_action_pressed("cancel_ship") or (e.is_action_pressed("pause_ship") and not (field.has_focus() and e is InputEventKey)) or (e is InputEventKey and e.pressed and e.keycode==KEY_F4):
-  if invitations.visible:invitations.toggle()
+  if people.visible:people.back()
+  elif invitations.visible:invitations.toggle()
   elif confirming:confirming="";_update()
   elif field.has_focus():replies.grab_focus()
   else:close()
