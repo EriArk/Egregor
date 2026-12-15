@@ -37,32 +37,42 @@ runtime notices and protected avatar pack ship together. The Linux tarball
 must have one top-level `Egregore/` directory including `.egregore-bundle`.
 Use a dedicated installation directory since updates replace the bundle.
 
-## Signed test channel
+## Signed Daily channel
 
-Build 1 is the baseline. The signed index contains no public binaries.
-A higher build is offered only after a maintainer completes these steps.
+Until the first stable release, each completed standalone build goes to
+**Daily**. Old launchers still need the same public key, wire name
+`testing`, index `updates/testing.json` and tag prefix `egregore-test-`.
+This is separate from OS OTA and Crates. A release is a GitHub prerelease
+and never becomes the repository's default OS download.
 
-1. Increase `updates/build.txt` once for both targets. Capture a new 16:9
-   gameplay screenshot of the feature in this build. Save it as
-   `updates/news/N.jpg` (960 × 540, at most 512 KiB). Write
-   `updates/news/N.json` with a short `title` (34 characters) and a `lines`
-   array of two or three plain-language changes (70 characters each).
-   See build 23. Mention what players can now do and where to find it.
-   Rebuild both packages. Keep release names exactly as in the signing script.
-   Check the card on the title screen with F2 or Y. Include both files in
-   the source commit and verify that the image is available from main
-   before publishing the signed index. Keep earlier images in place.
-2. Verify both builds, source revision, licenses and distribution scope.
-   When authorized, attach the artifacts to the OctoFox-OS GitHub release
-   tagged `egregore-test-N`, replacing N with the integer in the file.
-   Both assets must be accessible to testers without GitHub credentials.
-3. Run `python3 updates/sign.py --windows /path/Egregore-Setup-x64.exe --linux /path/Egregore-Linux-x86_64.tar.gz`
-   from the parent directory. Use the dedicated offline Ed25519 key
-   (`--key` overrides its location). Back it up separately. Keep it out
-   of the repository, release files and test fixtures.
-4. Check the signature against `updates/testing.pub`, inspect the diff,
-   and publish `updates/testing.json` on main after the assets are live.
-   Restore a known good version with a higher number if necessary.
+1. On the maintainer PC use `bash updates/install-daily.sh` from the parent
+   directory on initial setup and after changes to the publisher. This
+   installs user units and a local copy of the uploader with the public
+   key. Keep the private signing key in ~/.config/egregore-updates/testing.pem
+   outside the checkout. The uploader requires gh access to this repo.
+2. Increase `updates/build.txt` for both platforms. Include a gameplay
+   screenshot in `updates/news/N.jpg` (960 × 540, at most 512 KiB) and
+   `updates/news/N.json` with a short title (34 characters) and two or
+   three plain-language lines (70 characters each). Keep earlier images.
+   Commit and push the reviewed, distributable source to main.
+3. Stage fresh Linux and Windows directories as above. In the cross-build
+   environment with Wine, a display and NSIS, replace the standalone makensis
+   command with the normal release target below. Use a new output directory.
+   This builds both archives, tests the installer and packaged game under
+   disposable profiles, checks their contents, signs locally and queues the
+   release automatically.
+
+```sh
+bash "$EG/updates/package-daily.sh" "$LINUX" "$PWD/dist" "$PWD/daily-$(cat "$EG/updates/build.txt")"
+journalctl --user -u egregore-daily.service -n 25
+```
+
+The user service wakes on a signed pair and retries pending uploads every
+ten minutes while the user manager is running. It resumes drafts, checks
+both GitHub digests and public downloads, then advances the signed index
+with the previous file SHA as a precondition. A failed pair leaves the
+previous version available. Fetch and fast-forward main after publication.
+For recovery use a higher build number with the known good source.
 
 The launcher checks the index before starting the game, verifies the
 Ed25519 signature, and streams the matching package through a size limit
@@ -72,7 +82,7 @@ Linux extracts beside the existing installation and restores the previous
 folder on a failed switch or process start. Before switching it checks the
 extracted build marker against the signed version and checks the title
 scene, script, transit scene and executables. This signature applies to launcher
-updates. The private baseline installer has no Windows publisher certificate.
+updates. The Windows installer has no Windows publisher certificate.
 
 ## Local acceptance
 

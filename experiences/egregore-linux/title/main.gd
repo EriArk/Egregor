@@ -18,6 +18,7 @@ var heading:Label
 var footer:Label
 var mode:=""
 var previous:=""
+var daily:=preload("res://scripts/daily_notice.gd").new()
 var leaving:=false
 var clock:=0.0
 var quiet_time:=0.0
@@ -140,6 +141,7 @@ func _menu(next:String) -> void:
  for b in menu.get_children():
   menu.remove_child(b)
   if b!=nick:b.queue_free()
+ menu.add_theme_constant_override("separation",10)
  menu.size=Vector2(368,0)
  menu.position.y=316 if mode=="profile" else 373
  heading.text="PILOT ACCESS"
@@ -184,7 +186,22 @@ func _menu(next:String) -> void:
   settings_button=menu.get_child(-1)
   if mode in ["new","profile"]:menu.move_child(settings_button,menu.get_child_count()-2)
  if mode not in ["confirm","signout"]:_action("Quit game","back",get_tree().quit)
+ _update_offer()
  if mode!="loading" and not settings.visible:menu.get_child(0).grab_focus()
+
+func _update_offer() -> void:
+ if daily.build<=0 or mode not in ["welcome","profile","new","login_error","retry"]:return
+ # Append without rebuilding the menu. Do not steal focus from the current
+ # choice, a text field, settings or an open release card.
+ var b:=menu.get_node_or_null("DailyUpdate") as Button
+ if not b:
+  _action("","refresh",func():get_tree().quit(daily.RESTART))
+  b=menu.get_child(-1);b.name="DailyUpdate"
+  menu.move_child(b,menu.get_child_count()-2)
+ b.text="Update and restart   ·   "+str(daily.build)
+ b.tooltip_text=daily.title
+ b.add_theme_color_override("font_color",Deck.GOLD)
+ if mode=="profile":menu.add_theme_constant_override("separation",5)
 
 func _read() -> void:
  if leaving:return
@@ -250,6 +267,7 @@ func _process(delta:float) -> void:
   _menu("error")
  clock+=delta
  if clock>=.18:
+  if daily.poll(clock):_update_offer()
   clock=0;_read()
   news.pad_hint()
   var guide_hint:="F1    Controls        " if mode in ["welcome","new","profile","login_error","retry","error"] else ""

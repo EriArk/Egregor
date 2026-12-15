@@ -5,10 +5,11 @@ const Style=preload("res://scripts/ship_prompts.gd")
 const INK=Deck.INK
 const COLORS=Deck.TONES
 const SYMBOLS={"Training":"assigned","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
- "Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Graphics":"terminal","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
+ "Save and update":"refresh","Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Graphics":"terminal","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
  "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
 var ship
+var daily:=preload("res://scripts/daily_notice.gd").new()
 var page:=""
 var card:=PanelContainer.new()
 var body:=VBoxContainer.new()
@@ -38,6 +39,12 @@ func _ready() -> void:
  add_child(card);card.add_child(body);body.add_theme_constant_override("separation",9)
  guide.prompts=ship.prompts;guide.custom_minimum_size=Vector2(400,330)
  hide()
+
+func update_button() -> void:
+ var b:=button("Save and update",ship._quit.bind(true),COLORS[1])
+ b.text+="   ·   "+str(daily.build)
+ b.tooltip_text=daily.title
+ layout_card.call_deferred()
 
 func _exit_tree() -> void:
  for node in [guide,hint,ship.save_problem,ship.discard_exit]:
@@ -80,7 +87,9 @@ func build(section:String) -> void:
    for i in ENTRIES.size():button(ENTRIES[i],select_entry.bind(i),COLORS[i])
    button("Training",open_training,COLORS[0])
    if ship.fold_space:button("Emergency return",emergency_return,COLORS[2])
-   if OS.has_environment("EGREGORE_TITLE"):button("Save and quit",ship._quit,COLORS[0])
+   if OS.has_environment("EGREGORE_TITLE"):
+    button("Save and quit",ship._quit,COLORS[0])
+    if daily.build>0 and not ship.save_problem.visible:update_button()
    elif OS.get_environment("OCTOFOX_DESKTOP_SESSION")=="1":button("Save and return to OctoFox",ship._quit,COLORS[0])
    if ship.save_problem.visible:
     body.add_child(ship.save_problem);body.add_child(ship.discard_exit);items.append(ship.discard_exit)
@@ -338,3 +347,11 @@ func _input(e:InputEvent) -> void:
   if not hud_hidden:items[posmod(highlighted+(-1 if e.is_action_pressed("ui_up",true) else 1),items.size())].grab_focus()
  else:return
  get_viewport().set_input_as_handled()
+
+func _process(delta:float) -> void:
+ if daily.poll(delta):
+  if visible and page=="root" and not ship.save_problem.visible:
+   if not items.is_empty() and items[-1].text.begins_with("Save and update"):
+    items[-1].text="Save and update   ·   "+str(daily.build)
+   else:update_button()
+  elif not visible:ship.notify("Daily %d available   ·   Pause to save and update"%daily.build)

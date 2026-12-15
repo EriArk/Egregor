@@ -6,6 +6,7 @@
 #include "features/trainer/OutfitController.h"
 #include "features/trainer/TrainerController.h"
 #include "platform/sdk/PlatformHost.h"
+#include "updates/notice.h"
 #include <QApplication>
 #include <QDesktopServices>
 #include <QUrl>
@@ -116,6 +117,7 @@ int main(int argc,char** argv) {
     // command pipe. Neither refresh tokens nor browser callbacks enter Godot.
     QProcess game;
     const auto statusFile=session.filePath("title.json");
+    Daily::Notice updates(root, session.filePath("daily.json"));
     const auto key=QUuid::createUuid().toString(QUuid::WithoutBraces);
     QString granted;
     bool consumed=false;
@@ -274,6 +276,19 @@ int main(int argc,char** argv) {
     });
     QObject::connect(&game,&QProcess::finished,&app,[&](int code,QProcess::ExitStatus status){
         if(status==QProcess::NormalExit && code==0){app.exit(0);return;}
+        if(status==QProcess::NormalExit && code==73 && updates.available()) {
+            // The game explicitly requested this after a successful save and
+            // orderly SDK shutdown. The launcher always verifies a fresh feed.
+            lock.unlock();
+            const auto launcher=root+"/egregore-launcher"
+#ifdef Q_OS_WIN
+                ".exe"
+#endif
+                ;
+            if(!QProcess::startDetached(launcher,{},root))
+                failure("Cannot start the updater. Open the Egregore shortcut to retry.");
+            app.exit(0);return;
+        }
         if(status==QProcess::NormalExit && code==72 && !consumed){
             lock.unlock();
             if(!QProcess::startDetached(app.applicationFilePath(),app.arguments().mid(1),root))
@@ -300,6 +315,7 @@ int main(int argc,char** argv) {
     env.insert("TRAINEROS_SDK_ENDPOINT",endpoint);
     env.insert("OCTOFOX_SHIP_LAUNCH",key);
     env.insert("EGREGORE_TITLE",statusFile);
+    env.insert("EGREGORE_DAILY",updates.path);
     for(const auto& name:{"LD_LIBRARY_PATH","QT_PLUGIN_PATH","QT_QPA_PLATFORM_PLUGIN_PATH","TRAINEROS_AVATAR_PACK"})env.remove(name);
     game.setProcessEnvironment(env);
     game.setProcessChannelMode(QProcess::ForwardedErrorChannel);

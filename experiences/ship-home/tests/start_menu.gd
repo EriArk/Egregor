@@ -15,6 +15,8 @@ func tap(button:int) -> void:
 func _initialize() -> void:run.call_deferred()
 
 func run() -> void:
+ # This suite covers the compact handheld controls, even in a PC bundle.
+ ProjectSettings.set_setting("application/egregore/desktop",false)
  var ship=load("res://main.tscn").instantiate();root.add_child(ship)
  ship.avatar_client.appearance_changed.disconnect(ship._appearance)
  ship.avatar_client.unavailable.disconnect(ship._identity_lost);ship.avatar_client.disconnect_host()

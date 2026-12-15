@@ -9,7 +9,7 @@ ManifestDPIAware true
 !define APP "Egregore"
 !define REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\Egregore"
 !define SLOT "app-test-${BUILD}"
-Name "Egregore  ·  Test ${BUILD}"
+Name "Egregore  ·  Daily ${BUILD}"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\Egregore"
 SetCompressor zlib
@@ -17,7 +17,7 @@ SetCompressor zlib
 !define MUI_UNICON "egregore.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Egregore"
-!define MUI_WELCOMEPAGE_TEXT "Install the standalone game for this Windows account.$\r$\n$\r$\nYou can adjust graphics and controls before signing in. Use your Fluxer account to create or resume a pilot.$\r$\n$\r$\nThe launcher checks for new test builds at startup."
+!define MUI_WELCOMEPAGE_TEXT "Install the standalone game for this Windows account.$\r$\n$\r$\nYou can adjust graphics and controls before signing in. Use your Fluxer account to create or resume a pilot.$\r$\n$\r$\nThe launcher checks for new Daily builds at startup."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${SLOT}\egregore-launcher.exe"
@@ -57,7 +57,7 @@ Section "Egregore"
   CreateShortCut "$SMPROGRAMS\Egregore.lnk" "$OUTDIR\egregore-launcher.exe"
   CreateShortCut "$SMPROGRAMS\Egregore (Compatibility).lnk" "$OUTDIR\egregore-launcher.exe" "--compatibility"
   WriteRegStr HKCU "${REG}" "DisplayName" "Egregore"
-  WriteRegStr HKCU "${REG}" "DisplayVersion" "Test ${BUILD}"
+  WriteRegStr HKCU "${REG}" "DisplayVersion" "Daily ${BUILD}"
   WriteRegStr HKCU "${REG}" "Publisher" "OctoFox"
   WriteRegStr HKCU "${REG}" "DisplayIcon" "$OUTDIR\egregore-launcher.exe"
   WriteRegStr HKCU "${REG}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

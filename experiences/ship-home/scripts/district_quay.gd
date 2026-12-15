@@ -10,7 +10,10 @@ const BRASS:="dfa75e"
 const CREAM:="ffedc7"
 const TEAK:="976040"
 const WATER:="63c6ca"
-const DESK:=Vector3(3.14,.84,.25)
+const TOP:=.607
+const DESK:=Vector3(3.14,TOP+.116,.25)
+const RISER:=Vector3(4.28,.08,1.279)
+const CLERK:=RISER+Vector3.UP*.08
 const TRADE:={
  "fishery":"CATCH & ICE","mine":"ORE SORTING","nursery":"SEEDLINGS","range":"DAIRY",
  "exchange":"TRADE WHARF","homes":"BAKEHOUSE","lodge":"PROVISIONS","council":"PORT RECORDS","research":"WATER LAB"
@@ -137,11 +140,14 @@ func counter(art:ShipInterior) -> void:
  art.label(parent,TRADE[role],origin+Vector3(4.29,1.763,-.816),PI,43,Color(CREAM))
  var label:=parent.get_child(-1) as Label3D
  label.visibility_range_end=42.
- box(Vector3(4.33,.335,.48),Vector3(3.16,.67,.81),tone)
- solid(Vector3(4.33,.36,.48),Vector3(3.23,.72,.9))
- for i in 15:box(Vector3(2.91+i*.203,.336,.071),Vector3(.19,.51,.026),TEAK)
- for x in [2.79,4.22,5.86]:box(Vector3(x,.34,.04),Vector3(.065,.64,.053),BRASS)
- box(Vector3(4.33,.693,.48),Vector3(3.27,.08,.94),CREAM)
+ box(Vector3(4.33,.272,.48),Vector3(3.16,.544,.81),tone)
+ solid(Vector3(4.33,.291,.48),Vector3(3.23,.582,.9))
+ for i in 15:box(Vector3(2.91+i*.203,.276,.071),Vector3(.19,.424,.026),TEAK)
+ for x in [2.79,4.22,5.86]:box(Vector3(x,.27,.04),Vector3(.065,.52,.053),BRASS)
+ box(Vector3(4.33,.567,.48),Vector3(3.27,.08,.94),CREAM)
+ # A low working step behind the goods keeps the clerk visible.
+ box(RISER,Vector3(2.98,.16,.59),TEAK)
+ solid(RISER,Vector3(2.98,.16,.59))
  box(DESK,Vector3(.54,.35,.11),INK,0.,-.23)
  for i in 4:box(DESK+Vector3(-.161+i*.098,.026,-.077),Vector3(.069,.167-.024*i,.022),"99e4dc",0.,-.23)
  lantern(Vector3(2.64,1.36,-.42))
@@ -190,7 +196,7 @@ func pen() -> void:
     bud(top-Vector3.UP*.19,Vector3(.043,.135,.066),.075,"77b4ba" if j%2 else "dac7a1")
     for side:float in [-1.,1.]:bud(top+Vector3(side*.036,-.131,.013),Vector3(.012,.012,.011),0.,INK)
     box(top-Vector3.UP*.32,Vector3(.029,.089,.128),CREAM,.2)
- for i in 3:drum(BACK_ROW+Vector3(3.9+i*.68,.739,.56),.22,.27,IRON)
+ for i in 3:drum(BACK_ROW+Vector3(4.59+i*.424,TOP,.56),.18,.19,IRON)
 
 func bud(p:Vector3,scale:Vector3,tilt:float,tint:String) -> void:
  kit.round_part(Transform3D(Basis(Vector3.BACK,tilt).scaled_local(scale),p),tint,true)
@@ -220,7 +226,7 @@ func grow() -> void:
  pipe(Vector3(6.03,1.22,.64),Vector3(5.25,1.22,.64),.055,BRASS)
  pipe(Vector3(5.25,1.22,.64),Vector3(5.25,.85,.64),.046,BRASS)
  for i in 4:
-  var p:=BACK_ROW+Vector3(3.92+i*.54,.739,.53)
+  var p:=BACK_ROW+Vector3(4.29+i*.407,TOP,.53)
   drum(p,.171,.24,TEAK)
   sprout(p+Vector3.UP*.27,i%2==1)
 
@@ -232,7 +238,7 @@ func conveyor() -> void:
   pipe(p,p+Vector3.RIGHT*.72,.064,"9ab0b5")
  for i in 4:
   box(Vector3(4.36,.855,-.58+i*.49),Vector3(.31,.226,.26),["805b49","ab7460","6898aa","907e84"][i],.29*i,.18*i)
- for i in 4:box(BACK_ROW+Vector3(4.10+.51*i,.81,.48),Vector3(.44,.152,.33),"9aa9bb")
+ for i in 4:box(BACK_ROW+Vector3(4.25+.411*i,TOP+.076,.48),Vector3(.378,.152,.33),"9aa9bb")
 
 func cabinet() -> void:
  var lab:=role in ["research","council"]
@@ -260,7 +266,7 @@ func cabinet() -> void:
   box(Vector3(5.98,2.562,0),Vector3(.12,.17,.12),"99e4dc")
  if role=="range":
   for z in [-.35,.52]:drum(Vector3(5.89,0,z),.374,1.20,"9fb6b9")
- for i in 4:drum(BACK_ROW+Vector3(4.04+i*.50,.74,.53),.17,.33,tone if i%2 else "c7aa88")
+ for i in 4:drum(BACK_ROW+Vector3(4.25+i*.42,TOP,.53),.17,.197,tone if i%2 else "c7aa88")
 
 func build(node:Node3D,location:Vector3,art:ShipInterior,mask:int,district:Dictionary,legacy:bool,run:float) -> Vector3:
  role=district.id;tone=district.color

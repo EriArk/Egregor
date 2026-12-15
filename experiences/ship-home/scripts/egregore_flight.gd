@@ -43,6 +43,7 @@ var harbor:Harbor
 var skyport:Node3D
 const SKYPORT_SCRIPT:="res://market/skyport.gd"
 const Quay:=preload("res://scripts/district_quay.gd")
+var quay_workers:Dictionary={}
 var quay_desks:Dictionary[int,Vector3]={}
 var island_depots:Dictionary[int,Vector3]={}
 var fishing_spots:Dictionary[int,Vector3]={}
@@ -338,6 +339,10 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    var quay_pos:=Vector3(-30,.112,48.+Quay.coast_z(coast,radius,seed_angle)+run)
    var desk:=wharf.build(crown.get_parent(),quay_pos,art,WALK_LAYER,district,legacy,run)
    quay_desks[building_berth]=sector_center+desk
+   var worker:=preload("res://scripts/shift_worker.gd").new()
+   var clothes:=["OldClassy_Male","Casual_Female","Kimono_Female"]
+   worker.place(wharf.parent,Quay.BACK_ROW+Quay.CLERK,.81,clothes[building_berth%3],Color(district.color),float(building_berth))
+   quay_workers[building_berth]=worker
    solid(sector_center+quay_pos+Vector3(4.78,1.48,1.65),Vector3(5.65,3.18,6.41))
    layout=layout.duplicate()
    layout["waterfront"]=[Rect2(-32.4,57.,4.8,quay_pos.z-50.),Rect2(-29.,quay_pos.z-1.9,10.7,7.3)]

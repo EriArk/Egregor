@@ -26,6 +26,7 @@ const STAFF={
 const STAFF_POST:=Vector3(-1.86,0,15.72)
 var survey_desk:=Vector3.INF
 var resident:Node3D
+var workbench:=preload("res://scripts/station_work.gd").new()
 var service_title:=""
 const SERVICE_COUNTER:=Vector3(-1.48,0.89,11.72)
 const LOADING_BAY:=Vector3(3.46,0.92,22.38)
@@ -227,6 +228,7 @@ func build(flight,index:int) -> void:
    if R.frontier.rooms.has(port):survey_lab()
    else:fit_port(accent)
 
+ add_child(workbench);workbench.build(port,art,accent)
  if port==0:
   concourse=preload("res://scripts/lantern_concourse.gd").new()
   add_child(concourse);concourse.build(self,flight)
@@ -388,6 +390,10 @@ func freight_exchange(flight) -> void:
 var crew_groups:Dictionary={}
 var crew_second:=-1
 
+func freight_point(foot:Vector3) -> Vector3:
+ var panel:Vector3=workbench.transform*workbench.PANEL
+ return panel if foot.distance_squared_to(panel)<foot.distance_squared_to(LOADING_BAY) else LOADING_BAY
+
 func desk_point(id:String,foot:Vector3) -> Vector3:
  var kiosk:=SERVICE_COUNTER if id=="port_service" else DEPARTURES
  if concourse:
@@ -439,6 +445,7 @@ func sync_freight(world,site:int) -> void:
  var good:int=world.PORTS[site][0]
  var stock:int=world.ports[str(site)].stock[good]
  var reserved:int=world.reserved_exports(site,good)
+ workbench.stock(stock,reserved)
  if crate_bodies.is_empty():
   var tint:Color=[Color("ad8261"),Color("748d9d"),Color("67938a")][good]
   for i in 8:
@@ -488,6 +495,7 @@ func set_team(role:String,run:Dictionary) -> void:
   if role=="working":actor.set_meta("animator",actor.find_child("AnimationPlayer",true,false))
 
 func crew_on_duty(on:bool) -> void:
+ workbench.worker.duty(on)
  if not STAFF.has(port):return
  if resident==null:
   if not on:return
@@ -499,6 +507,7 @@ func crew_on_duty(on:bool) -> void:
 # Walk along the clear centre aisle between arrivals and the actual work counter.
 # The timetable is derived from regional time and survives leaving the building.
 func staff_round(clock:float) -> void:
+ workbench.animate(clock)
  if concourse and crew_groups.has("working"):
   var group:Node3D=crew_groups["working"]
   for actor:Node3D in group.get_children():

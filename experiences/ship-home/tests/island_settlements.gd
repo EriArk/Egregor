@@ -40,7 +40,14 @@ func run() -> void:
   if not flight.island_depots.has(berth) or flight.Regions.BERTH_CONTACT[berth]==flight.Regions.BAZAAR_CONTACT:
    fail("Unexpected wharf at "+str(berth));return
   flight.reset(berth);home.outside=true
-  home.walker.global_position=flight.to_global(flight.quay_desks[berth]+Vector3(0,-.81,-.8))
+  home.walker.global_position=flight.to_global(flight.quay_desks[berth]+Vector3(0,.03-flight.Quay.DESK.y,-.8))
+  var clerk=flight.quay_workers[berth]
+  clerk.duty(true);clerk.step(1.-clerk.phase)
+  var start:Vector3=clerk.person.position
+  clerk.step(10.-clerk.phase)
+  if start.distance_to(clerk.person.position)<1. or clerk.position.z>4.75:
+   fail("Clerk outside the pier or not working at "+str(berth));return
+  clerk.duty(false)
   if not home.at_quay() or home._station()!="island_depot":
    fail("Missing wharf prompt at "+str(berth));return
   home._interact()
@@ -48,10 +55,28 @@ func run() -> void:
    fail("Cannot dispatch from wharf "+str(berth));return
   home.computer.close()
   await physics_frame
-  var foot:Vector3=flight.to_global(flight.quay_desks[berth]+Vector3(0,-.84,-.8))
+  var foot:Vector3=flight.to_global(flight.quay_desks[berth]+Vector3(0,-flight.Quay.DESK.y,-.8))
   var floor_hit:=root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(foot+Vector3.UP*.2,foot-Vector3.UP*.2,flight.WALK_LAYER))
   if floor_hit.is_empty() or floor_hit.position.distance_to(foot)>.025:
    fail("Missing walkable deck at "+str(berth));return
+ for berth:int in flight.station_rooms:
+  flight.reset(berth);home.store.berth=berth;home._outside(true)
+  var room=flight.station_rooms[berth]
+  var bay=room.workbench
+  home.walker.global_position=bay.to_global(Vector3(-1,.02,1.55))
+  var world=flight.avionics.world
+  var site:int=flight.Regions.BERTH_CONTACT[berth]
+  var good:int=world.PORTS[site][0]
+  var expected:="%d  /  %d"%[world.ports[str(site)].stock[good],world.reserved_exports(site,good)]
+  if bay.stock_text.text!=expected or home._station()!="loading_bay" or not bay.worker.visible:
+   fail("Workshop does not match local port logistics at "+str(berth));return
+  home._interact()
+  if home.computer.page not in [home.computer.SHARED_FREIGHT,home.computer.WAREHOUSE]:
+   fail("Workshop has no access to stock");return
+  home.computer.close()
+  home._outside(false)
+  if bay.worker.visible:
+   fail("Unattended workshop still ticking");return
  for berth:int in flight.island_depots:
   flight.reset(berth);home.outside=true
   home.walker.global_position=flight.to_global(flight.island_depots[berth])

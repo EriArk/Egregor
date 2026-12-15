@@ -1226,7 +1226,9 @@ func _process(delta:float) -> void:
  elif station=="port_crew":
   target=flight.station_rooms[visit_berth()].resident.global_position+Vector3.UP*1.26
  elif station=="mess":target=flight.station_rooms[0].to_global(flight.station_rooms[0].concourse.STOVE)
- elif station=="loading_bay":target=flight.station_rooms[visit_berth()].to_global(flight.station_rooms[visit_berth()].LOADING_BAY)
+ elif station=="loading_bay":
+  var room=flight.station_rooms[visit_berth()]
+  target=room.to_global(room.freight_point(room.to_local(walker.global_position)))
  elif station=="port_service":
   var room=flight.station_rooms[visit_berth()];target=room.to_global(room.desk_point(station,room.to_local(walker.global_position)))
  elif station in ["route_desk","survey_desk","departures"]:
@@ -1551,7 +1553,8 @@ func _station() -> String:
   if flight.mode==flight.Mode.BERTH and flight.station_rooms.has(visit_berth()):
    var room=flight.station_rooms[visit_berth()]
    if room.concourse and room.to_local(walker.global_position).distance_to(room.concourse.STOVE)<1.7:return "mess"
-   if room.to_local(walker.global_position).distance_to(room.LOADING_BAY)<1.72:return "loading_bay"
+   var foot:Vector3=room.to_local(walker.global_position)
+   if foot.distance_to(room.freight_point(foot))<1.72:return "loading_bay"
    if room.service_title!="" and room.to_local(walker.global_position).distance_to(room.desk_point("port_service",room.to_local(walker.global_position)))<1.7:return "port_service"
    if room.to_local(walker.global_position).distance_to(room.desk_point("departures",room.to_local(walker.global_position)))<1.7:return "departures"
    if room.resident!=null and room.resident.visible and room.resident.global_position.distance_to(walker.global_position)<1.9:return "port_crew"
@@ -1691,6 +1694,12 @@ func _physics_process(delta:float) -> void:
  if outside and Engine.get_physics_frames()%8==0:
   var trail=island_trail()
   if trail and trail.destination>=0:trail.update_guide(trail.frame.to_local(walker.global_position))
+ if outside and flight.quay_workers.has(visit_berth()):
+  var clerk=flight.quay_workers[visit_berth()]
+  if Engine.get_physics_frames()%18==0:
+   var near:=walker.global_position.distance_squared_to(clerk.global_position)<42.*42.
+   if near!=clerk.visible:clerk.duty(near)
+  if clerk.visible:clerk.step(flight.avionics.world.now+flight.avionics.world.fraction)
  if outside and flight.station_rooms.has(visit_berth()):
   var rooms:Node3D=flight.station_rooms[visit_berth()]
   rooms.sync_teams(flight.avionics.world)
@@ -1780,6 +1789,7 @@ func _outside(value:bool) -> void:
  outside=value
  if echoes.pilot:echoes.enter(visit_berth() if value else -1)
  field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
+ for clerk in flight.quay_workers.values():clerk.duty(false)
  for berth in flight.station_rooms:
   if berth!=visit_berth():
    var prior=flight.station_rooms[berth]
@@ -2088,21 +2098,21 @@ func fish_sent(owner:String,id:String,problem:String) -> void:
   fish_retry.start(3600.0 if limited else 30.0)
  fishing.refresh()
 
-func _finish_exit() -> void:
+func _finish_exit(code:=0) -> void:
  if closing:return
  if eva.active:eva.finish()
  closing=true
  await region_session.close()
  if DisplayServer.get_name()=="headless":
-  get_tree().quit();return
+  get_tree().quit(code);return
  var shutdown=preload("res://scripts/ship_shutdown.gd").new()
- get_tree().root.add_child(shutdown);shutdown.begin(self)
+ get_tree().root.add_child(shutdown);shutdown.begin(self,code)
 
-func _quit() -> void:
+func _quit(update:=false) -> void:
  if closing:return
  if flight.mode==flight.Mode.BERTH:store.systems=flight.avionics.snapshot()
  if store.save(rows):
-  _finish_exit()
+  _finish_exit(menu.daily.RESTART if update and menu.daily.build>0 else 0)
   return
  _pause(true)
  save_problem.text=store.error if not store.error.is_empty() else "Could not save your ship."

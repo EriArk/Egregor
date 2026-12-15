@@ -88,6 +88,13 @@ func run() -> void:
  present()
  if not check(scene.menu.get_child(0).text=="Board ship" and scene.menu.get_child(1).text=="Appearance","returning pilot"):return
  await process_frame
+ var focus=root.gui_get_focus_owner()
+ scene.daily.path="user://notice.json"
+ var offer:=FileAccess.open(scene.daily.path,FileAccess.WRITE)
+ offer.store_string('{"build":123,"title":"New Daily"}');offer.close()
+ scene.daily.wait=0.;scene._process(.3)
+ await process_frame
+ if not check(scene.menu.get_node("DailyUpdate").text.ends_with("123") and root.gui_get_focus_owner()==focus,"Daily offer keeps focus"):return
  scene._ask_signout()
  state.detail="Profile synchronized";present()
  if not check(scene.mode=="signout","background refresh keeps confirmation"):return

@@ -7,7 +7,7 @@ On the title screen, select the picture or press F2 or Y to read the installed
 version’s notes offline. Back returns to the last selected action.
 
 **Windows x64** — Run `Egregore-Setup-x64.exe` and open **Egregore** from
-Start or the desktop. This private test installer runs under your own account.
+Start or the desktop. This preview installer runs under your own account.
 Setup is not Authenticode signed. Windows may show an unknown publisher.
 Uninstall through Installed apps. Local settings and saves remain in
 `%APPDATA%\egregore-game` and `%LOCALAPPDATA%\Egregore`. Sign out first
@@ -22,7 +22,13 @@ Widgets, Network, QML, OpenSSL (libcrypto.so.4), a graphics driver, a browser an
 a working desktop keyring. The launcher starts the included Godot runtime
 in fullscreen by default. F11 switches display modes, including in flight.
 
-Both launchers check the separate Egregore test channel at startup. **Play now**
+**Daily** is the only standalone channel until the first stable version.
+Both launchers check for updates at startup. From Daily 25, the running game
+also checks about every two minutes. You can finish playing, select **Save and
+update** in Pause, or select **Update and restart** on the title screen.
+A failed save keeps the session open. There is no forced restart during play.
+
+In the launcher, **Play now**
 or **Skip update** launches your installed game. A missing network connection
 does not block startup. The account services still need a connection.
 A local build can be ahead of the signed channel. In that case the launcher
@@ -158,7 +164,7 @@ python3 package.py --engine /path/to/godot --build build --dest /path/to/new/Egr
 Use a fresh destination. If bundling QtKeychain, supply both
 `--keychain /path/to/libqt6keychain.so.1` and `--keychain-notice /path/to/copyright`.
 Packaging syncs the avatar SDK, builds protected avatar resources and imports
-the game without copying an account or save. Keep this local build private.
+the game without copying an account or save. Use the [Daily build process](windows/README.md#signed-daily-channel) for public packages.
 See LICENSING.md and the separate avatar terms before any redistribution.
 
 See [Windows packaging and signed updates](windows/README.md) for cross-building and publishing.
