@@ -430,6 +430,9 @@ func refresh() -> void:
   0:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
     "Hull, shields and fuel", "flight-status")
+   if terminal<0 and not portable and not ship.outside:
+    add_entry("Clan Bazaar","Autopilot   ·   Private space","Travel to your clan’s private grounds, create a clan or join with a code. The return course brings you back to this ship and location.","clan-course")
+    items.back().symbol="course"
    add_entry("Field atlas","Field journal   ·   %d records"%entry_count,"Explore your discoveries, research notes and survey requests.","field-atlas")
    add_entry("Captain’s log","Assignments and history","Track accepted work, passengers and completed deliveries.","logbook")
    items.back().symbol="list"
@@ -1238,6 +1241,12 @@ func draw_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if row.id=="clan-course":
+  reference_slide.hide();slide_caption.hide();action.show()
+  var reason:String=ship.clan_interlock()
+  action.disabled=reason!=""
+  action.text="Engage autopilot";notice.text=reason
+  return
  if page==TAILOR:
   reference_slide.hide();slide_caption.hide()
   tailor_selection(row);return
@@ -1586,6 +1595,9 @@ func activate() -> void:
  if terminal>=0 and terminal!=local_port():close();return
  if page==BOARD and visiting() and not items[index].has("field_op"):return
  var row:Dictionary=items[index]
+ if row.id=="clan-course":
+  ship.start_clan_course()
+  return
  if page==TAILOR:
   if terminal<0 or workshop.profile_id!=ship.profile:return
   if row.id=="catalogue":workshop.ask_tailor()
@@ -1734,6 +1746,7 @@ func open_plan(plan:String) -> void:
  ship.fabricator.select_entry(ship.fabricator.Garment.STYLES.size() if plan=="empty" else ship.fabricator.Garment.STYLES.find(plan))
 
 func action_hints() -> Array:
+ if ship.clan_course>0:return [["cancel_ship","Cancel autopilot"]]
  if page==SERVICES:return portal.hints()
  if engineering.visible:return engineering.hints()
  var hints:Array=[]
@@ -1747,6 +1760,11 @@ func action_hints() -> Array:
  hints.append(["cancel_ship","Back"]);return hints
 
 func _input(event:InputEvent) -> void:
+ if visible and ship.clan_course>0:
+  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):
+   ship.cancel_clan_course()
+  if not (event is InputEventMouse or event is InputEventScreenTouch):get_viewport().set_input_as_handled()
+  return
  if not is_visible_in_tree() or event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag or event.is_action_pressed("pause_ship"):return
  if page==SERVICES:
   portal.handle(event);get_viewport().set_input_as_handled();return

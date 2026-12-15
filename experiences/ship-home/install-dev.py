@@ -64,6 +64,15 @@ def main():
         'X-OctoFox-Ship-Development=true', 'Icon=applications-games', 'Terminal=false', 'Categories=Game;', 'StartupNotify=true', ''))
     temporary = target.with_suffix('.desktop.tmp')
     temporary.write_text(content); temporary.replace(target)
+    pack = destination/'market'/'bazaar.pck'
+    if pack.is_file():
+        entry = desktop_dir/'org.traineros.bazaar-clan.desktop'
+        clan_content = '\n'.join(('[Desktop Entry]', 'Type=Application', 'Name=Clan Bazaar',
+            'Exec='+desktop_quote(engine)+' --main-pack '+desktop_quote(pack)+' --fullscreen -- --clan',
+            'Icon=applications-games', 'Terminal=false', 'Categories=Game;', 'StartupNotify=true', ''))
+        temporary = entry.with_suffix('.desktop.tmp')
+        temporary.write_text(clan_content)
+        temporary.replace(entry)
     print('Installed:', target)
     print('Runtime:', engine, '('+version+')')
     print('Game:', destination)

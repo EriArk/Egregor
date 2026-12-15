@@ -1646,6 +1646,7 @@ func _fly_manual(delta:float) -> Vector2:
 
 func _physics_process(delta:float) -> void:
  if paused:return
+ if clan_course>0:tick_clan_course(delta)
  if eva.active:
   if eva.phase!=eva.Phase.WORK:
    flight.avionics.advance(delta);eva.step(delta);passengers.tick(delta,true);return
@@ -2108,16 +2109,85 @@ var bazaar_pid:=-1
 
 func enter_bazaar(arrival:="market") -> void:
  if bazaar_pid>0 or not computer.visible or computer.terminal!=flight.Regions.BAZAAR_CONTACT or computer.local_port()!=computer.terminal:return
+ _launch_square(["--world=official","--from-ship","--arrival="+arrival],false)
+
+# A private transit parks the simulation at the point of departure. It has
+# no sector, target, public landing permit or persistent flight coordinates.
+const CLAN_CROSSING:=4.0
+var clan_course:=0.
+var crossing_panel:PanelContainer
+var crossing_meter:ProgressBar
+var crossing_text:Label
+
+func clan_interlock() -> String:
+ if bazaar_pid>0:return "Already visiting a space"
+ if outside or riding or walker.seated or eva.active or fighter.active or rover.driving:return "Use the ship computer on board"
+ if computer.terminal>=0 or computer.portable:return "Visit the ship computer"
+ if flight.mode not in [flight.Mode.BERTH,flight.Mode.FLYING]:return "Wait for landing or departure"
+ if flight.avionics.charge>0 or flight.avionics.transit>0:return "Wait for shift drive"
+ if flight.autopilot.active():return "Finish or cancel the current route"
+ if not FileAccess.file_exists("res://market/bazaar.pck"):return "Install the Bazaar content pack"
+ return ""
+
+func start_clan_course() -> void:
+ if clan_course>0 or not computer.visible:return
+ var reason:=clan_interlock()
+ if reason!="":computer.notice.text=reason;return
+ if not crossing_panel:
+  var ui=preload("res://addons/avatar/deck_ui.gd")
+  crossing_panel=PanelContainer.new()
+  computer.add_child(crossing_panel)
+  crossing_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+  crossing_panel.mouse_filter=Control.MOUSE_FILTER_STOP
+  ui.panel(crossing_panel)
+  var center:=CenterContainer.new();crossing_panel.add_child(center)
+  var box:=VBoxContainer.new();center.add_child(box)
+  box.custom_minimum_size.x=420;box.add_theme_constant_override("separation",18)
+  var title:=Label.new();title.text="Clan Bazaar   /   Autopilot";title.add_theme_font_size_override("font_size",24)
+  box.add_child(title);ui.heading(title,"course")
+  crossing_text=Label.new();box.add_child(crossing_text)
+  crossing_meter=ProgressBar.new();crossing_meter.custom_minimum_size.y=10;crossing_meter.show_percentage=false
+  box.add_child(crossing_meter);ui.meter(crossing_meter)
+  var cancel:=Button.new();cancel.text="Cancel autopilot";box.add_child(cancel)
+  ui.button(cancel,"back");cancel.pressed.connect(cancel_clan_course)
+ crossing_panel.show();crossing_panel.move_to_front()
+ clan_course=CLAN_CROSSING
+ crossing_text.text="Securing departure point…";crossing_meter.value=0
+ flight.throttle=0;flight.avionics.cruise=false
+
+func cancel_clan_course(reason:="Transit cancelled") -> void:
+ clan_course=0
+ if crossing_panel:crossing_panel.hide()
+ if computer.visible:computer.notice.text=reason
+
+func tick_clan_course(delta:float) -> void:
+ var reason:=clan_interlock()
+ if not computer.visible or reason!="":cancel_clan_course(reason);return
+ if flight.mode==flight.Mode.FLYING and flight.velocity.length()>.1:
+  crossing_text.text="Stabilizing ship…";return
+ clan_course=maxf(0,clan_course-delta)
+ crossing_meter.value=100*(1-clan_course/CLAN_CROSSING)
+ crossing_text.text="Plotting private passage…" if clan_course>2 else "Locking return point…"
+ if clan_course>0:return
+ crossing_panel.hide()
+ _launch_square(["--clan","--from-ship"],true)
+
+func square_notice(clan:bool,message:String) -> void:
+ if clan:computer.notice.text=message
+ else:computer.portal.note=message;computer.portal.queue_redraw()
+
+func _launch_square(options:Array,clan:bool) -> void:
+ if bazaar_pid>0:return
  if flight.mode==flight.Mode.BERTH:store.systems=flight.avionics.snapshot()
  if not store.save(rows):
-  computer.portal.note="Could not save ship";computer.portal.queue_redraw();return
+  square_notice(clan,"Could not save ship");return
  var pack:=ProjectSettings.globalize_path("res://market/bazaar.pck")
  var launch_key:=OS.get_environment("OCTOFOX_SHIP_LAUNCH")
  OS.unset_environment("OCTOFOX_SHIP_LAUNCH")
- bazaar_pid=OS.create_process(OS.get_executable_path(),["--main-pack",pack,"--fullscreen","--","--world=official","--from-ship","--arrival="+arrival])
+ bazaar_pid=OS.create_process(OS.get_executable_path(),["--main-pack",pack,"--fullscreen","--"]+options)
  if launch_key!="":OS.set_environment("OCTOFOX_SHIP_LAUNCH",launch_key)
  if bazaar_pid<=0:
-  computer.portal.note="Bazaar failed to start";computer.portal.queue_redraw();return
+  square_notice(clan,"Bazaar failed to start");return
  var previous_mode:=DisplayServer.window_get_mode()
  _notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
  DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
@@ -2131,7 +2201,8 @@ func enter_bazaar(arrival:="market") -> void:
  avatar_client.refresh_looks()
  if computer.visible:
   computer.refresh()
-  if failed:computer.portal.note="Bazaar closed unexpectedly";computer.portal.queue_redraw()
+  if failed:square_notice(clan,"Bazaar closed unexpectedly")
+  elif clan:computer.notice.text="Return course complete"
 
 func _notification(what:int) -> void:
  if not cabin_ready:return

@@ -29,7 +29,7 @@ class WorldVisit(StrictBody):
     leave: bool = False
     offers: list[VisitOffer] = Field(default_factory=list, max_length=CAPACITY-1)
     protocol: Literal[1]
-    world: str = Field(pattern=r'^(bazaar\.(festival|mika-island)|egregore\.[0-3])$')
+    world: str = Field(pattern=r'^(bazaar\.(festival|mika-island)|egregore\.[0-3]|clan\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$')
     visibility: Literal['public','friends']
     generation: str = Field(default='', pattern=r'^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$')
     checkpoint: int = Field(default=0, ge=0, le=2147483647)
@@ -104,7 +104,11 @@ def update(accounts, token, request):
                 conn.execute('DELETE FROM trainer_backend.world_visits WHERE visit=%s', (visit,))
                 _elect(conn, current['instance_id'])
             return {'player_id': player, 'left': True}
-        if world.startswith('bazaar.'):
+        if world.startswith('clan.'):
+            if not conn.execute('''SELECT 1 FROM trainer_backend.clan_members WHERE
+                    clan_id=%s AND player_id=%s FOR SHARE''',(UUID(world[5:]),player)).fetchone():
+                raise AuthError('clan_forbidden',403)
+        elif world.startswith('bazaar.'):
             venue = conn.execute('SELECT bazaar_id FROM trainer_backend.bazaar_worlds WHERE world_key=%s',
                                  (world.split('.')[1],)).fetchone()
             if not venue:

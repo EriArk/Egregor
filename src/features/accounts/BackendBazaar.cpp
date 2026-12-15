@@ -111,7 +111,13 @@ void BackendAccount::bazaarRead(const QString& method,QJsonObject args,Reply don
     QString path;
     QByteArray verb="GET";
     QJsonObject body;
-    if(method=="bazaar.festival" || method=="bazaar.festival.attempt") {
+    if(method=="bazaar.clan") {
+        if(!QStringList{"status","create","invite","join","leave","promote","demote","kick","transfer","save"}.contains(args["action"].toString())
+           || QJsonDocument(args).toJson(QJsonDocument::Compact).size()>12288) {
+            done(422,{{"code","invalid_clan_request"}});return;
+        }
+        path="/v1/me/clan";verb="POST";body=args;
+    }else if(method=="bazaar.festival" || method=="bazaar.festival.attempt") {
         const auto game=args.take("game").toString();
         if(!QStringList{"gallery","rings","golf_local","golf_online"}.contains(game)){
             done(422,{{"code","invalid_game"}});return;

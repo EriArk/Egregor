@@ -223,7 +223,7 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         if(network_&&network_->available()){caps["lobby.activity"]=1;caps["network.records"]=1;caps["network.group"]=1;caps["bazaar.cup"]=1;}
         if(peer.shipWorkshop && saveShipPhoto)caps["ship.photo"]=1;
         if(peer.shipWorkshop)caps["trophies.collection"]=1;
-        if(backend_){caps["world.visit"]=1;caps["trophies.game"]=1;caps["play.scorecards"]=1;caps["bazaar.read"]=1;caps["bazaar.checkout"]=1;caps["bazaar.festival"]=1;caps["bazaar.counter"]=1;}
+        if(backend_){caps["world.visit"]=1;caps["trophies.game"]=1;caps["play.scorecards"]=1;caps["bazaar.read"]=1;caps["bazaar.clan"]=1;caps["bazaar.checkout"]=1;caps["bazaar.festival"]=1;caps["bazaar.counter"]=1;}
         if(selectHomeWidget)caps["ui.home.widget"]=1;
         ok({{"protocol", 1}, {"capabilities", caps}, {"context", snapshot()}});
         return;
