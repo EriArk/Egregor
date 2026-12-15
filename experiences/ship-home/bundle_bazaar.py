@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-REVISION = '0956e3f8ca85c1c774276876d6384fdd019a945a'
+REVISION = 'd32ab3f79f3c8b843efd722a8ca920d4160654a0'
 
 
 def build(crates: Path, engine: Path, output: Path) -> None:
