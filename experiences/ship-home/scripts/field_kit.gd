@@ -352,11 +352,15 @@ func tick(delta:float) -> void:
  var is_track:bool=home.hare.tracks.has(key)
  var duration:=TRACK_SECONDS if is_track else SCAN_SECONDS
  if key!=locked:locked=key;progress=0
- if held and key!="" and not known(key):
+ if held and key!="" and (not known(key) or home.crew.bridge.field.rescan()):
   if progress==0:home.walker.react("concentrate")
   progress+=delta
   if progress>=duration:
-   record(key);progress=0;held=false
+   if not known(key):record(key)
+   var team=home.crew.bridge.field
+   if known(key) and team.rescan():
+    team.record(team.SCAN);home.notify("Crew survey  ·  Scan logged")
+   progress=0;held=false
  else:progress=0
  var use:String=home.prompts.glyph("field_use")
  match slot:

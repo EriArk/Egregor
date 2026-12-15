@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name ShipWalker
 extends CharacterBody3D
+signal performed(move:StringName)
 var equipment=preload("res://addons/avatar/character_equipment.gd").new()
 var shadow:=preload("res://scripts/ground_shadow.gd").new()
 var field_controls:=false:
@@ -227,11 +228,12 @@ func attend(world_target: Variant) -> void:
  behavior.attend(world_target)
 
 func react(event:String) -> void:
+ if event=="succeed":performed.emit(&"succeed")
  if is_instance_valid(visual) and visual.has_method("react"):visual.react(event)
 
 func acknowledge(eyes:Vector3) -> void:
  if can_explore() and equipment.definition==null and is_on_floor():
-  behavior.greet(eyes)
+  behavior.greet(eyes);performed.emit(&"greet")
 
 func sit() -> void:
  if seated:return
@@ -397,7 +399,7 @@ func gesture_at(at:Vector3,sample:Node3D=null) -> void:
   if sample!=null:sample.free()
   return
  gesture_target=at
- motion.gesture(sample!=null)
+ motion.gesture(sample!=null);performed.emit(&"pickup" if sample!=null else &"interact")
  if sample!=null:
   sample_model=sample
   sample.hide();add_child(sample)

@@ -5,6 +5,9 @@ extends Node
 const Wire=preload("res://addons/avatar/world_session.gd")
 const Visitors=preload("res://scripts/crew_visitors.gd")
 enum {ABSENT, CABIN, LOCK, SHORE, REQUEST}
+const Activity=preload("res://scripts/crew_activity.gd")
+var activity=Activity.new()
+var field=preload("res://scripts/crew_expedition.gd").new()
 var visitors=Visitors.new()
 var crew
 var h
@@ -25,7 +28,10 @@ var details:={}
 
 func setup(owner):
  crew=owner;h=crew.ship;net=crew.net
- add_child(visitors);visitors.setup(self)
+ add_child(visitors);visitors.setup(self);field.setup(self)
+ h.walker.performed.connect(activity.event)
+ h.walker.shield_pulse.connect(func():activity.event(&"shield"))
+ h.walker.suit_impact.connect(func():activity.event(&"hurt"))
  net.records.received.connect(_receive_detail)
  h.flight.crew_interlock=launch_blocker
 
@@ -79,6 +85,7 @@ func return_home(reason:=""):
  h.lift_shutter.hide()
  if h.outside:h._outside(false)
  else:h._set_ship_view(false)
+ field.reset()
  guest=false;epoch="";docked=false
  visitors.clear()
  if is_instance_valid(layout):
@@ -96,7 +103,7 @@ func return_home(reason:=""):
 
 func reset():
  return_home("Crew link ended  ·  Back on your ship")
- ashore=[];details.clear();visitors.clear()
+ ashore=[];details.clear();visitors.clear();field.reset()
 
 func sample()->Array:
  if not crew.captain and not guest:return [ABSENT]
@@ -113,15 +120,22 @@ func sample()->Array:
  var sitting=0
  if w.seated:sitting=1
  elif crew.seat in [1,2]:sitting=crew.seat+1
- elif is_instance_valid(h.leisure) and not w.resting_in_bed:
+ elif is_instance_valid(h.leisure):
   sitting=4;p=h.leisure.global_position
-  yaw=w.visual.global_rotation.y
- return [zone,snappedf(p.x,.005),snappedf(p.y,.005),snappedf(p.z,.005),int(not w.is_on_floor()),snappedf(wrapf(yaw,-PI,PI),.005),
-  snappedf(minf(w.velocity.length(),24.),.05),sitting,h.flight.berth]
+  if w.resting_in_bed:
+   var axis=h.leisure.global_basis.x
+   yaw=atan2(axis.x,axis.z)
+  else:yaw=w.visual.global_rotation.y
+ var body=[zone,snappedf(p.x,.005),snappedf(p.y,.005),snappedf(p.z,.005),int(not w.is_on_floor()),snappedf(wrapf(yaw,-PI,PI),.005),
+  snappedf(minf(w.motor.surface_speed,24.),.05),sitting,h.flight.berth,activity.capture(h,yaw)]
+ if zone==SHORE and field.active():body.append(field.report())
+ return body
 
 func valid(p)->bool:
  if Wire.numbers(p,1,0):return true
- if not Wire.numbers(p,9,8192):return false
+ if not p is Array or p.size() not in [9,10,11] or not Wire.numbers(p.slice(0,9),9,8192):return false
+ if p.size()>=10 and not Activity.valid(p[9]):return false
+ if p.size()==11 and (p[0]!=SHORE or not field.valid(p[10])):return false
  for i in [0,4,7,8]:
   if p[i]!=int(p[i]):return false
  if p[0]<CABIN or p[0]>REQUEST or p[7]<0 or p[7]>4 or p[8]<0 or p[8]>=h.flight.BERTHS.size():return false
@@ -207,6 +221,7 @@ func step(dt:float):
   var reason=ready_to_board()
   if reason:waiting=false;h.notify(reason)
   else:_embark()
+ field.step()
  if now>=next_detail:
   next_detail=now+450;_exchange_details()
  if guest or crew.captain:visitors.step(dt)
@@ -243,40 +258,8 @@ func _furnish():
   layout.add_child(model)
 
 func _receive_detail(peer:String,packet:Dictionary):
- if not packet.has("detail") or not net.admitted or net.releasing or not net.members.has(peer) or packet.get("epoch")!=net.generation:return
- var actor=packet.get("actor")
- if not actor is String or actor==net.visit or not net.members.has(actor):return
- if (net.is_host() and peer!=actor) or (not net.is_host() and peer!=net.host):return
- var item=packet.detail
- if not item is Dictionary or not item.get("recipe") is Dictionary:return
- if JSON.stringify(item.recipe).to_utf8_buffer().size()>2048:return
- var safe={"recipe":item.recipe}
- if actor==net.host and item.has("layout"):
-  if not _valid_plan(item.layout):return
-  safe.layout=item.layout
- details[actor]=safe
+ visitors.receive_detail(peer,packet)
 
 func _exchange_details():
- if not net.admitted or net.releasing or not net.linked:return
- for actor in details.keys():
-  if not net.members.has(actor):details.erase(actor)
  if guest:_furnish()
- var recipe=h.fitting.live_descriptor.get("recipe",{}) if guest or crew.captain else {}
- if not recipe is Dictionary or JSON.stringify(recipe).to_utf8_buffer().size()>2048:recipe={}
- var mine={"recipe":recipe}
- if crew.captain:mine.layout=_plan()
- var senders=details.duplicate() if net.is_host() else {}
- senders[net.visit]=mine
- for peer in net.records.links.keys():
-  var link=net.records.links[peer]
-  if not link.connected or link.credit>=2:continue
-  if not link.has("cabin_sent"):link.cabin_sent={}
-  for actor in senders:
-   if actor==peer or not net.members.has(actor):continue
-   var body=senders[actor]
-   if link.cabin_sent.get(actor)==body:continue
-   var raw=JSON.stringify({"epoch":net.generation,"actor":actor,"detail":body},"",true,false).to_utf8_buffer()
-   if raw.size()>8192:continue
-   net.records.send(peer,Marshalls.raw_to_base64(raw))
-   link.cabin_sent[actor]=body.duplicate(true)
-   break
+ visitors.exchange(guest or crew.captain)

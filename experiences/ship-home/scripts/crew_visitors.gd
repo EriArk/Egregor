@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node
 ## Local presentation only. Remotes have no physics, inventory, camera or input.
-const Resident=preload("res://scripts/port_resident.gd")
+const Activity=preload("res://scripts/crew_activity.gd")
 const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
 const Motion=preload("res://addons/avatar/avatar_locomotion.gd")
 const TONES=[Color("70dbcb"),Color("f5c77a"),Color("afa5de"),Color("73b3d7")]
 var bridge
+var details:={}
 var h
 var net
 var actors:={}
@@ -15,7 +16,7 @@ var serial:=0
 var retry_at:=0
 
 func setup(owner):
- bridge=owner;net=owner.net;h=owner.h
+ bridge=owner;net=owner.net;h=owner.h;details=owner.details
 
 func bind_client():
  h.avatar_client.recipe_resolved.connect(_resolved)
@@ -27,12 +28,13 @@ func clear():
 
 func _drop(id):
  var root=actors[id].root
+ if actors[id].sit==1:h.art.deflect(Vector2.ZERO,0.)
  root.hide();root.queue_free();actors.erase(id)
  if id==pending:pending="";tag=""
 
 func _spawn(id:String,shore:bool):
  var root=Node3D.new()
- var parent=h if shore else h.cabin
+ var parent=(h if shore else h.cabin) if bridge else h.flight
  parent.add_child(root)
  var label=Label3D.new();root.add_child(label)
  label.text=str(net.members.get(id,"Crew")).replace("\n"," ").left(20)
@@ -40,66 +42,129 @@ func _spawn(id:String,shore:bool):
  label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.visibility_range_end=22
  var index=posmod(net.members.keys().find(id),4)
  label.modulate=TONES[index]
- var avatar=Node3D.new();root.add_child(avatar)
- Resident.dress(avatar,["OldClassy_Male","Casual_Female","Kimono_Female","Casual_Female"][index],TONES[index],1.43)
- actors[id]={"root":root,"body":avatar,"label":label,"shore":shore,"motion":null,"player":avatar.find_child("AnimationPlayer",true,false),
- "rig":avatar.find_children("*","Skeleton3D",true,false)[0],"sit":-1,"recipe":{},"fresh":true}
+ actors[id]={"root":root,"body":null,"label":label,"name":label.text,"shore":shore,"motion":null,
+ "rig":null,"sit":-1,"recipe":{},"fresh":true,"retry":0,"serial":0,"task":-1}
+ label.text+="  ·  …"
+
+static func public_recipe(recipe)->bool:
+ if not recipe is Dictionary:return false
+ if recipe.is_empty():return true
+ if recipe.size()!=3 or recipe.get("schema")!=1 or not recipe.get("appearance") is Dictionary:return false
+ var revision=recipe.get("packRevision")
+ if not revision is String or revision.length()!=64 or not revision.is_valid_hex_number(false):return false
+ for value in recipe.appearance.values():
+  if not (value is String or value is float or value is int or value is bool):return false
+ return JSON.stringify(recipe).to_utf8_buffer().size()<=2048
 
 func _resolved(key:String,descriptor:Dictionary):
  if key!=tag or not tag or not actors.has(pending):return
  var id=pending
  pending="";tag=""
  var actor=actors[id]
- if actor.recipe!=bridge.details.get(id,{}).get("recipe",{}):return
+ var recipe=details.get(id,{}).get("recipe",{})
+ if recipe.is_empty() or recipe!=descriptor.get("recipe",{}):return
  var model=Presenter.from_descriptor(descriptor)
  if not model:return
  actor.root.add_child(model)
  model.scale=Vector3.ONE*(ShipWalker.AVATAR_EYE_HEIGHT/maxf(.5,model.eye_height))
  var motion=Motion.new();model.add_child(motion)
  motion.compact_stride=true;motion.balance_joints=true
+ motion.run_clearance_limit=.028/maxf(.1,model.scale.y)
  if not motion.bind(model):
   model.queue_free();return
- actor.body.hide();actor.body.queue_free();actor.body=model;actor.motion=motion
- actor.rig=model.find_children("*","Skeleton3D",true,false)[0]
- actor.sit=-1
+ if is_instance_valid(actor.body):actor.body.hide();actor.body.queue_free()
+ actor.body=model;actor.motion=motion;actor.rig=motion.target
+ actor.recipe=recipe;actor.sit=-1;actor.task=-1
+ Activity.bind(actor)
 
 func _failed(key:String,_message:String):
  if tag==key:tag="";pending=""
 
 func _appearance(id,actor):
  var client=h.avatar_client
- if pending or not client.recipe_supported or client.resolving_key or Time.get_ticks_msec()<retry_at or h.fitting.active:return
- var recipe=bridge.details.get(id,{}).get("recipe",{})
+ var now=Time.get_ticks_msec()
+ if pending and not client.resolving_key:pending="";tag=""
+ if pending or not client.recipe_supported or client.resolving_key or now<retry_at or now<actor.retry or h.fitting.active:return
+ var recipe=details.get(id,{}).get("recipe",{})
  if recipe.is_empty() or actor.recipe==recipe:return
  serial+=1
- var key="crew/"+str(serial)
+ var key="crew/"+str(get_instance_id())+"/"+str(serial)
  if client.resolve_recipe(recipe,key):
-  pending=id;tag=key;actor.recipe=recipe;retry_at=Time.get_ticks_msec()+1100
+  pending=id;tag=key;actor.retry=now+5000;retry_at=now+550
 
-func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool):
+func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
+ if not actor.body:return
+ var task=int(a[3])
+ if actor.task!=task:
+  actor.label.text=actor.name+("  ·  "+Activity.TASKS[task] if task else "")
+  actor.task=task
+ if sitting==4 and task==12:sitting=5
  if actor.sit!=sitting:
-  actor.sit=sitting;actor.body.position=Vector3.ZERO
-  actor.label.position.y=1.46 if sitting else 1.59
+  if actor.sit==1:h.art.deflect(Vector2.ZERO,0.)
+  actor.sit=sitting;actor.body.transform=Transform3D(Basis.IDENTITY.scaled(actor.body.scale),Vector3.ZERO)
+  actor.label.position.y=1.59
+  actor.motion.reset_air()
   if sitting:
-   var rig:Skeleton3D=actor.rig
-   var hip=rig.find_bone("Hips")
-   if is_instance_valid(actor.motion):
-    actor.motion.pose_at_rest("Sitting_Idle")
-    var pose=preload("res://scripts/pilot_pose.gd").new()
-    pose.bind(rig);hip=pose.bones["pelvis"]
-   else:
-    var player=actor.player
-    player.play("SitDown");player.seek(player.get_animation("SitDown").length,true);player.pause()
+   Activity.stow(actor)
+   actor.gear.unequip();actor.gear.finish_switch();actor.slot=0
+   actor.motion.pose_at_rest("Idle" if sitting==5 else "Sitting_Idle")
+   if sitting==5:actor.body.rotation.x=PI*.5
+   if sitting==1:actor.rig.reset_bone_poses();actor.stick=[]
+   var hip=actor.behavior.bones["pelvis"]
    if hip>=0:
-    var offset=actor.root.to_local(rig.to_global(rig.get_bone_global_pose(hip).origin))
+    var offset=actor.root.to_local(actor.rig.to_global(actor.rig.get_bone_global_pose(hip).origin))
     actor.body.position=Vector3(0,.07,.025)-offset
-   actor.label.position.y=1.03 if is_instance_valid(actor.motion) else 1.32
+   actor.label.position.y=.58 if sitting==5 else 1.03
+ if sitting==1 and actor.stick!=a.slice(13):
+  actor.stick=a.slice(13)
+  h.art.deflect(Vector2(a[13],a[14])*.01,a[15]*.01)
+  actor.helm.apply(h.art);actor.behavior.correctives.apply()
  if sitting:return
- if is_instance_valid(actor.motion):
-  actor.motion.advance(dt,speed,true,false,not airborne)
- else:
-  var clip="Walk" if speed>.12 else "Idle"
-  if actor.player.current_animation!=clip:actor.player.play(clip,.14)
+ Activity.animate(actor,a,speed,dt,airborne,h)
+
+func receive_detail(peer:String,packet:Dictionary):
+ if not packet.has("detail") or not net.admitted or net.releasing or not net.members.has(peer) or packet.get("epoch")!=net.generation:return
+ var actor=packet.get("actor")
+ if not actor is String or actor==net.visit or not net.members.has(actor):return
+ if (net.is_host() and peer!=actor) or (not net.is_host() and peer!=net.host):return
+ var item=packet.detail
+ if not item is Dictionary or not item.get("recipe") is Dictionary:return
+ if not public_recipe(item.recipe):return
+ var safe={"recipe":item.recipe}
+ if bridge and actor==net.host and item.has("layout"):
+  if not bridge._valid_plan(item.layout):return
+  safe.layout=item.layout
+ details[actor]=safe
+
+func exchange(share:bool):
+ if not net.admitted or net.releasing or not net.linked:return
+ for actor in details.keys():
+  if not net.members.has(actor):details.erase(actor)
+ var recipe=h.fitting.live_descriptor.get("recipe",{}) if share else {}
+ if not public_recipe(recipe):recipe={}
+ var mine={"recipe":recipe}
+ if bridge and bridge.crew.captain:mine.layout=bridge._plan()
+ var senders=details.duplicate() if net.is_host() else {}
+ senders[net.visit]=mine
+ for peer in net.records.links.keys():
+  var link=net.records.links[peer]
+  if not link.connected or link.credit>=2:continue
+  # The host can announce a member before the next roster heartbeat arrives.
+  # Re-offer a bounded manifest once after that heartbeat, even on a quiet deck.
+  if link.get("cabin_roster",[])!=net.members.keys():
+   link.cabin_sent={};link.cabin_roster=net.members.keys()
+   link.cabin_repeat=Time.get_ticks_msec()+6000
+  elif link.cabin_repeat>0 and Time.get_ticks_msec()>=link.cabin_repeat:
+   link.cabin_sent={};link.cabin_repeat=0
+  for actor in senders:
+   if actor==peer or not net.members.has(actor):continue
+   var body=senders[actor]
+   if link.cabin_sent.get(actor)==body:continue
+   var raw=JSON.stringify({"epoch":net.generation,"actor":actor,"detail":body},"",true,false).to_utf8_buffer()
+   if raw.size()>8192:continue
+   net.records.send(peer,Marshalls.raw_to_base64(raw))
+   link.cabin_sent[actor]=body.duplicate(true)
+   break
 
 func step(dt:float):
  var present={}
@@ -122,7 +187,12 @@ func step(dt:float):
    pos=chair.get_node("Seat").global_position;yaw=chair.rotation.y+PI
   if shore and pos.distance_squared_to(h.walker.position)>150.*150.:continue
   present[id]=true
-  if actors.has(id) and actors[id].shore!=shore:_drop(id)
+  if actors.has(id) and actors[id].shore!=shore:
+   var old=actors[id]
+   old.root.reparent(h if shore else h.cabin,false)
+   for mesh in old.root.find_children("*","VisualInstance3D",true,false):
+    mesh.layers=1 if shore else h.Exterior.CABIN_LAYER
+   old.shore=shore;old.fresh=true
   if not actors.has(id):_spawn(id,shore)
   var actor=actors[id]
   _appearance(id,actor)
@@ -132,6 +202,6 @@ func step(dt:float):
   node.position=node.position.lerp(pos,alpha)
   node.rotation.y=lerp_angle(node.rotation.y,yaw,alpha)
   actor.fresh=false
-  _animate(actor,sit,p[6],dt,bool(p[4]))
+  _animate(actor,sit,p[6],dt,bool(p[4]),p[9] if p.size()>=10 else Activity.EMPTY)
  for id in actors.keys():
   if not present.has(id):_drop(id)

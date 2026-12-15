@@ -184,6 +184,7 @@ func step(dt:float) -> void:
   return
  if not plunge.is_empty() and pilot.is_on_floor():
   var effect:=plunge.duplicate();cancel_plunge()
+  ship.crew.bridge.activity.event(&"fall")
   area(effect,4.5,FX.GOLD)
  if on_crown():
   project_garden(dt)
@@ -321,6 +322,7 @@ func ranged(move:StringName,endpoint:Vector3) -> bool:
  else:
   var hit:Dictionary=ship.kit.obstruction(start,endpoint)
   if not hit.is_empty():endpoint=hit.position
+ ship.crew.bridge.activity.event(move,endpoint-pilot.global_position)
  fx.thread(start,endpoint,tone,move==&"prism")
  return true
 
@@ -388,6 +390,7 @@ func cast_wand(form:int,element:int,charge:int) -> void:
  if action(&"channel").is_empty():return
  if on_crown():ship.region_session.garden.request_spell(spell)
  else:local_spell=spell;spell_time=0.
+ ship.crew.bridge.activity.event(&"channel",to_global(spell.end)-pilot.global_position)
  channeled.emit(form,charge)
  var wand:=pilot.equipment.equipped_model()
  if wand and wand.has_method("resonate"):
@@ -461,6 +464,7 @@ func magic(index:int) -> void:
  if effect.is_empty():return
  fx.cue("frost" if index==3 else "arc")
  if index==3:
+  ship.crew.bridge.activity.event(&"frost")
   area(effect,8,FX.ICE)
   for foe in foes:
    if foe.state.frozen>0:
@@ -469,6 +473,7 @@ func magic(index:int) -> void:
   return
  var origin:=pilot.global_position+Vector3.UP
  var point:=first.visual.global_position
+ ship.crew.bridge.activity.event(&"arc",point-pilot.global_position)
  fx.thread(origin,point,FX.VIOLET,true);apply(first,effect)
  for foe in foes.duplicate():
   var target:Vector3=foe.visual.global_position
@@ -482,6 +487,7 @@ func melee(heavy:bool) -> void:
  if effect.is_empty():return
  if falling:
   plunge=effect;pilot.diving=true;return
+ ship.crew.bridge.activity.event(&"breaker" if heavy else &"crescent")
  pilot.melee_time=.28
  if pilot.motion:pilot.motion.action("Punch_Cross" if heavy or effect.step==2 else "Punch_Jab")
  var wide:bool=heavy or effect.step==3

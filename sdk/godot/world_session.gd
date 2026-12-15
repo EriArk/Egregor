@@ -9,6 +9,10 @@ const SILENCE_MS := 3200
 var records := Records.new()
 var capture_pose: Callable
 var valid_pose: Callable
+## Optional cosmetic data never blocks the world checkpoint or changes a pose.
+var capture_visual: Callable
+var valid_visual: Callable
+var visuals := {}
 var capture_world: Callable
 var restore_world: Callable
 var members := {}
@@ -105,7 +109,7 @@ func _reset_links() -> void:
 	_resolve_ticket("world_changed")
 	records.clear()
 	host="";instance="";generation="";checkpoint=0;last_snapshot=0
-	poses.clear();members.clear();last_seen.clear()
+	poses.clear();visuals.clear();members.clear();last_seen.clear()
 	linked=false
 
 func _lost(reason:String) -> void:
@@ -204,7 +208,7 @@ func _roster(reply:Dictionary) -> void:
 	for peer in records.links.keys():
 		if not members.has(peer):records.drop(peer)
 	for peer in poses.keys():
-		if not members.has(peer):poses.erase(peer);last_seen.erase(peer)
+		if not members.has(peer):poses.erase(peer);visuals.erase(peer);last_seen.erase(peer)
 	if is_host():
 		for peer in members:
 			if peer!=visit and not records.links.has(peer):records.connect_peer(peer,"")
@@ -223,6 +227,7 @@ func _receive(peer:String, packet:Dictionary) -> void:
 		# supply a roster, other players' poses, or the shared simulation.
 		if valid_pose.call(packet.get("pose")):
 			poses[peer]=packet.pose
+			_read_visual(peer,packet.get("visual"))
 			last_seen[peer]=now
 		return
 	if peer!=host or not packet.get("poses") is Dictionary:return
@@ -232,10 +237,17 @@ func _receive(peer:String, packet:Dictionary) -> void:
 		if not packet.get("state") is Dictionary or not restore_world.call(packet.state):return
 		checkpoint=int(serial_no)
 	last_snapshot=now
+	var frames=packet.get("visuals",{})
 	for id in packet.poses:
 		if id!=visit and members.has(id) and valid_pose.call(packet.poses[id]):
 			poses[id]=packet.poses[id]
+			_read_visual(id,frames.get(id) if frames is Dictionary else null)
 			last_seen[id]=now
+
+func _read_visual(id:String, frame:Variant) -> void:
+	if not valid_visual.is_valid():return
+	if frame!=null and valid_visual.call(frame):visuals[id]=frame
+	else:visuals.erase(id)
 
 func _broadcast() -> void:
 	var own:Variant=capture_pose.call()
@@ -250,7 +262,16 @@ func _broadcast() -> void:
 			packet.seq=checkpoint
 			packet.state=capture_world.call()
 	if not legacy:packet.epoch=generation
+	if capture_visual.is_valid() and not legacy:
+		var visual:Variant=capture_visual.call()
+		if is_host():
+			var frames=visuals.duplicate()
+			if visual!=null:frames[visit]=visual
+			if not frames.is_empty():packet.visuals=frames
+		elif visual!=null:packet.visual=visual
 	var raw:=JSON.stringify(packet).to_utf8_buffer()
+	if raw.size()>8192 and (packet.erase("visuals") or packet.erase("visual")):
+		raw=JSON.stringify(packet).to_utf8_buffer()
 	if raw.size()>8192:return
 	var encoded:=Marshalls.raw_to_base64(raw)
 	for peer in records.links.keys():records.send(peer,encoded)
@@ -271,7 +292,7 @@ func _process(delta:float) -> void:
 	for peer in records.links.keys():records.pump(peer)
 	for peer in last_seen.keys():
 		if now-int(last_seen[peer])>SILENCE_MS:
-			last_seen.erase(peer);poses.erase(peer)
+			last_seen.erase(peer);poses.erase(peer);visuals.erase(peer)
 	linked=is_host() or (last_snapshot>0 and now-last_snapshot<=SILENCE_MS)
 	status=("Hosting" if is_host() else "Connected") if linked else "Joining"
 	if is_host() and members.size()>1 and poses.is_empty():status="Waiting for peers"

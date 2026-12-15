@@ -20,6 +20,7 @@ func run() -> void:
  client.world_capable=true
  client.endpoint_override=OS.get_environment("WORLD_ENDPOINT")
  client.dispatch_player=OS.get_environment("WORLD_PLAYER")
+ ship.fitting.live_descriptor={"recipe":{"schema":1,"packRevision":"b".repeat(64),"appearance":{"hair":str(seat)}}}
  var flight=ship.flight
  flight.reset(0)
  flight.mode=flight.Mode.FLYING
@@ -41,6 +42,10 @@ func _process(_dt:float) -> bool:
   ship.walker.global_position=flight.to_global(flight.BERTHS[0]+Vector3(seat,flight.GROUND_Y+.06,0))
   stage="ground"
  if stage=="ground" and sync.visitors.size()==1 and flight.traffic.live_ids.is_empty():
+  var peer=sync.visitors.keys()[0]
+  var recipe=sync.people.details.get(peer,{}).get("recipe",{})
+  if recipe.is_empty() or not sync.link.visuals.has(peer):return false
+  if recipe.appearance.hair==str(seat):quit(4);return true
   print("ON_FOOT")
   stage="done"
  if stage=="done" and FileAccess.file_exists(OS.get_environment("WORLD_STOP")):

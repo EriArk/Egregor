@@ -7,12 +7,13 @@ const Bloom=preload("res://scripts/crown_bloom.gd")
 var garden:=Bloom.new()
 var room:=""
 var actor:="solo"
-const Resident=preload("res://scripts/port_resident.gd")
+var people=preload("res://scripts/crew_visitors.gd").new()
+var send_at:=0
 var link:=Session.new()
 var ship
 var flight
 var sector:=-1
-var visitors:={}
+var visitors:Dictionary=people.actors
 var mode:="Public"
 var ready_for_world:=false
 var display:=""
@@ -24,6 +25,10 @@ func setup(home) -> void:
  link.app_id="art.abysstail.octofox.regions"
  link.capture_pose=_pose
  link.valid_pose=_valid
+ link.capture_visual=_visual
+ link.valid_visual=_valid_visual
+ people.h=ship;people.net=link;add_child(people);people.bind_client()
+ link.records.received.connect(people.receive_detail)
  link.capture_world=_snapshot
  link.restore_world=_restore
  add_child(link)
@@ -36,7 +41,7 @@ func _process(dt:float) -> void:
  if enabled and ship.outside and ship.visit_berth()>=0:
   next_sector=Regions.CONTACTS[Regions.BERTH_CONTACT[ship.visit_berth()]].sector
  var requested:String=ship.preferences.values.get("World", "Public")
- if not enabled or flight.remote_helm or ship.crew.bridge.guest:requested="Solo"
+ if not enabled or flight.remote_helm or ship.crew.bridge.guest or ship.crew.bridge.field.crown():requested="Solo"
  if enabled!=ready_for_world or next_sector!=sector or mode!=requested or (enabled and requested!="Solo" and client.dispatch_player!=link.account):
   ready_for_world=enabled
   sector=next_sector
@@ -47,6 +52,9 @@ func _process(dt:float) -> void:
   flight.traffic.clear_pilots()
  _garden_step(dt)
  if not enabled:return
+ if link.linked and Time.get_ticks_msec()>=send_at:
+  send_at=Time.get_ticks_msec()+550
+  people.exchange(ship.outside and flight.mode==flight.Mode.BERTH)
  display=mode
  if mode!="Solo":
   display+=" · "+(str(link.poses.size()+1)+" here" if not link.poses.is_empty() else link.status)
@@ -73,13 +81,17 @@ func reset_garden() -> void:
 
 func _garden_step(dt:float) -> void:
  var shared:=sector==0 and mode!="Solo" and link.admitted and not link.legacy and not link.releasing
+ var team=ship.crew.bridge.field
  var key:=link.instance if shared else "solo"
+ if team.crown():key="crew/"+ship.crew.net.generation+"/"+str(team.trip)
  if key!=room:
   if room!="":reset_garden()
   room=key
  actor=link.visit if shared else "solo"
  if ship.computer.visible and ship.computer.page==ship.computer.PORT_MAP and ship.echoes.on_crown():
   ship.computer.sync_blooms()
+ if team.crown():
+  team.simulate(self,dt);return
  if shared and not link.is_host():
   garden.acknowledge(actor)
   return
@@ -107,6 +119,15 @@ func _pose() -> Array:
  var q:Quaternion=flight.attitude.get_rotation_quaternion()
  var v:Vector3=Vector3.ZERO if ship.paused else flight.velocity
  return [1,p.x,p.y,p.z,q.x,q.y,q.z,q.w,v.x,v.y,v.z]
+
+func _visual():
+ if not ship.outside or ship.visit_berth()<0:return null
+ var w=ship.walker
+ var yaw=w.visual.rotation.y if is_instance_valid(w.visual) else w.yaw
+ return [int(not w.is_on_floor()),clampi(roundi(w.motor.surface_speed*10),0,240),ship.crew.bridge.activity.capture(ship,yaw)]
+
+func _valid_visual(frame)->bool:
+ return frame is Array and frame.size()==3 and Bloom.integers(frame.slice(0,2),2) and frame[0]>=0 and frame[0]<=1 and frame[1]>=0 and frame[1]<=240 and people.Activity.valid(frame[2])
 
 func _valid(value:Variant) -> bool:
  if not value is Array or value.is_empty():return false
@@ -152,30 +173,23 @@ func _visitor(peer:String,sample:Array,dt:float) -> void:
  if p.distance_squared_to(flight.to_local(ship.walker.global_position))>90*90:
   _remove(peer)
   return
- if not visitors.has(peer):
-  var actor:=Node3D.new()
-  flight.add_child(actor);actor.position=p
-  Resident.dress(actor,"Casual_Female" if peer.hash()%2 else "OldClassy_Male",Color("59c8c2"),1.43)
-  var title:=Label3D.new()
-  title.text=link.members[peer];title.position.y=1.65;title.pixel_size=.004
-  title.billboard=BaseMaterial3D.BILLBOARD_ENABLED;title.visibility_range_end=20
-  actor.add_child(title)
-  visitors[peer]={"node":actor,"anim":actor.find_child("AnimationPlayer",true,false)}
- var node:Node3D=visitors[peer].node
- node.position=p if node.position.distance_to(p)>4 else node.position.lerp(p,minf(1,dt*12))
+ if not visitors.has(peer):people._spawn(peer,true)
+ var actor=visitors[peer]
+ people._appearance(peer,actor)
+ var node:Node3D=actor.root
+ var snap=actor.fresh or node.position.distance_to(p)>4
+ node.position=p if snap else node.position.lerp(p,minf(1,dt*12))
  var facing:Basis=pose.basis*Basis(Vector3.UP,sample[5])
- node.basis=node.basis.slerp(facing,minf(1.,dt*12.)).orthonormalized()
- var player:AnimationPlayer=visitors[peer].anim
- var clip:="Walk" if sample[6]==1 else "Idle"
- if player.current_animation!=clip and player.has_animation(clip):player.play(clip,.15)
+ node.basis=facing if snap else node.basis.slerp(facing,minf(1.,dt*12.)).orthonormalized()
+ actor.fresh=false
+ var a=link.visuals.get(peer,[0,16 if sample[6] else 0,people.Activity.EMPTY])
+ people._animate(actor,0,a[1]*.1,dt,bool(a[0]),a[2])
 
 func _remove(peer:String) -> void:
- if visitors.has(peer):
-  visitors[peer].node.queue_free()
-  visitors.erase(peer)
+ if visitors.has(peer):people._drop(peer)
 
 func _remove_all() -> void:
- for peer in visitors.keys():_remove(peer)
+ people.clear();people.details.clear()
 
 func close() -> void:
  _remove_all()

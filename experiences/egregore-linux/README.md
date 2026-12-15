@@ -200,7 +200,7 @@ Microphone starts muted. Unmute explicitly, then return to play. Hang up
 in Field link or close the audio tab. The game does not save your token,
 messages or drafts. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).
 
-### Invitations and crew (Daily 36)
+### Invitations and crew (Daily 37)
 
 Open **Field link → Invites**. Pick a Fluxer friend, choose **Party** for a
 persistent group, **Crew** for one ship, or **World** to offer your current
@@ -211,12 +211,14 @@ setting and travel to the destination region for a World invitation.
 Park your ship, stand inside and choose **Join and board**. Already in a crew?
 Open **Field link → Invites → Crew → Board captain’s ship**. You can walk
 both decks and see your crewmates. The ship shares ordinary furniture.
-Custom pictures stay private. A temporary character stands in while the
-game loads a crewmate's appearance.
+Custom pictures stay private. While the game loads a friend's outfit,
+their name marks their position. Crew members and nearby pilots on foot
+use their own characters. You can see tools, movement, fishing and flight
+controls. A short activity label identifies what someone is doing at a
+station. Everyone should update to Daily 37 before boarding.
 
 The captain flies from the centre. With two people use the left console.
-With three, navigation
-moves left and power moves right. The remaining side seat inherits both when
+With three, navigation moves left and power moves right. The remaining side seat inherits both when
 one operator stands up. With four, the lower fighter bay also links to the
 captain. Be in the same region for the fighter camera. Use left/right to
 change tasks, up/down to select a destination and confirm to apply.
@@ -227,6 +229,16 @@ Once docked, use **Ship stations → Disembark** or take the lower lift.
 The captain waits for everyone to return before launch. Choose **My ship**
 in Stations or **Return to my ship** in Crew to return to your old berth
 without leaving the group. A lost connection also brings you home.
+
+When a guest takes the lift to an island, the crew gets a shared survey.
+Scan a specimen and gather a sample or catch a fish. Two different pilots
+can also finish the survey by scanning. Previously catalogued targets count.
+The crew shares progress. Each pilot keeps their own inventory.
+
+On **Crown Isle**, defeat moths together to grow a bloom, then break it open.
+Stay within 36 metres to receive your share. The captain's game runs this
+encounter even if the captain stays on deck. Taking off ends the expedition.
+Other islands still have their own local rift encounters.
 
 The packages include a private Python runtime and the encrypted record helper.
 Builds fetch the exact artifacts pinned in transport.lock.json and check SHA-256

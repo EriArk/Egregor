@@ -2116,7 +2116,12 @@ func sample_player() -> String:
 
 func keep_sample(sku:String,day:int) -> String:
  var problem:=store.record_harvest(rows,sku,day,sample_player())
- if problem.is_empty():sync_samples()
+ if problem.is_empty():
+  var team=crew.bridge.field
+  if garden.active and sku in garden.PLANTS:team.record(team.PLANT)
+  elif mine.active and sku in mine.ORES:team.record(team.ORE)
+  elif sku==hare.SKU:team.record(team.TRACK)
+  sync_samples()
  return problem
 
 func sync_samples() -> void:
@@ -2161,6 +2166,7 @@ func keep_fish(item:Dictionary) -> String:
  next.append(kept)
  var problem:=save_fish(next)
  if problem.is_empty():
+  crew.bridge.field.record(crew.bridge.field.CATCH)
   sync_catches()
   walker.react("succeed")
  return problem

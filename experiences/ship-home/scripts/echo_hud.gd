@@ -18,10 +18,11 @@ func configure(scene,layer:CanvasLayer) -> void:
 func refresh() -> void:
  var trail=home.island_trail()
  var guiding:bool=trail!=null and trail.destination>=0
- visible=home.kit.available() and (guiding or rift.on_crown() or rift.gate!=null or rift.hurt_flash>0 or rift.moves.chain>0)
+ var team=home.crew.bridge.field.active()
+ visible=home.kit.available() and (team or guiding or rift.on_crown() or rift.gate!=null or rift.hurt_flash>0 or rift.moves.chain>0)
  if not visible:
   idle=false;return
- var still:bool=not guiding and not rift.on_crown() and not rift.started and rift.hurt_flash<=0 and rift.moves.chain==0 and rift.rest<=0 and not home.foot.visible and home.kit.slot not in [1,2]
+ var still:bool=not team and not guiding and not rift.on_crown() and not rift.started and rift.hurt_flash<=0 and rift.moves.chain==0 and rift.rest<=0 and not home.foot.visible and home.kit.slot not in [1,2]
  if still and idle and last_view==camera.global_transform:return
  idle=still;last_view=camera.global_transform
  queue_redraw()
@@ -50,6 +51,7 @@ func point_to(world:Vector3,color:Color) -> Vector2:
  return Vector2.INF
 
 func _draw() -> void:
+ home.crew.bridge.field.draw(self)
  var center:=size*.5
  if rift.hurt_flash>0:
   for side in [-1,1]:
