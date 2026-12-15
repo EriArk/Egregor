@@ -26,3 +26,12 @@ Linux captures use a test pilot, simulated crew and shop fixtures. Automated God
 The login API passed 50 tests using a disposable PostgreSQL instance. A public smoke test stopped at the Fluxer redirect. A repeated request with the original browser cookie received the same redirect. A different browser received recovery instructions. No real player signed in during that check.
 
 A Wine fixture exercised the installer template with a custom folder containing spaces, followed by a silent upgrade with the same registry key. The old version directory was removed and an unrelated file was preserved. A native Windows sign-in is still pending.
+
+## Published build
+
+[Daily 42 for Windows and Linux](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-42) uses source 58529d05 and signed feed 28543dc1. The public index matched the signature and both package digests.
+
+- In the Windows installer under Wine, the test selected a [folder with spaces](windows-folder.png) through the directory page. The installed binary and flight effect matched staging.
+- A separate clean Wine profile ran the unmodified Daily 41 launcher. It [downloaded Daily 42](windows-update.png) from GitHub, installed it, preserved a marker in the save directory, removed the previous program slot and [opened the new title screen](windows-title.jpg).
+- Both packaged clients opened a distinct authorization URL after **Open browser again**. An isolated browser handler compared hashes of the URLs. This stopped before real account authorization.
+- The installed Linux Ship Home passed the flight checks. On Odin 2 the staged build passed Start menu, menu controls, helm parity and flight set checks. Flip 2 received the same game revision. Physical gamepad handling and a native Windows login still need player feedback.
