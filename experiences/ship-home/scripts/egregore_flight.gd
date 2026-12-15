@@ -46,6 +46,8 @@ const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
 var fishery:=preload("res://scripts/reedwater_harbor.gd").new()
 var fishery_berth:=-1
+var terraces
+var terrace_berth:=-1
 var quay_desks:Dictionary[int,Vector3]={}
 var island_depots:Dictionary[int,Vector3]={}
 var fishing_spots:Dictionary[int,Vector3]={}
@@ -349,6 +351,12 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    solid(sector_center+quay_pos+Vector3(4.78,1.48,1.65),Vector3(5.65,3.18,6.41))
    layout=layout.duplicate()
    layout["waterfront"]=[Rect2(-32.4,57.,4.8,quay_pos.z-50.),Rect2(-29.,quay_pos.z-1.9,10.7,7.3)]
+   if key=="cinder-garden":
+    terrace_berth=building_berth
+    terraces=preload("res://scripts/cinder_garden.gd").new()
+    layout.waterfront.append(terraces.PARCEL)
+    terraces.construct(crown.get_parent(),art,WALK_LAYER)
+    for hull:AABB in terraces.bounds:solid(sector_center+hull.get_center(),hull.size)
    if key=="reedwater-delta":
     fishery_berth=building_berth
     layout.waterfront.append_array([Rect2(-38.,62.,18.,19.),Rect2(-43.,80.,25.,26.)])

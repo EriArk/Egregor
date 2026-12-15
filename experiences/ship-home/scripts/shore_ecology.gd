@@ -63,11 +63,55 @@ static func blade_mesh(surface:SurfaceTool,kind:String) -> void:
     for k in [stem,stem+r*.105+U*.075,stem+r.rotated(U,1.18)*.1+U*.066]:
      surface.set_color(Color(1,.83,.42) if k==stem else Color.WHITE);surface.add_vertex(k)
 
+# Seed heads and broad leaves share a folded blade with contrasting ridges.
+# Colour is a per-instance multiplier, so whole fields use a single material.
+static func stalks(surface:SurfaceTool,kind:String) -> void:
+ var spikes:=kind=="spike"
+ for i in (7 if spikes else 12):
+  var a:=2.4*i
+  var dir:=Vector3(cos(a),0,sin(a))
+  var tangent:=dir.cross(U)
+  var base:=dir*(.02+.014*i)-U*.058
+  var h:=(.47+.15*cos(i*2.61)) if spikes else .15+.33*(i%4)/3.
+  var mid:=base+dir*(.066 if spikes else .16)+U*h
+  var tip:=mid+dir*(.075 if spikes else .215)+U*(.09 if spikes else -.065)
+  var half_width:=tangent*(.019 if spikes else .092)
+  var panel:=[base,mid-half_width,mid+U*.078,mid+half_width,tip]
+  for k in [0,1,2,0,2,3,1,4,2,2,4,3]:
+   surface.set_color(Color(.24,.32,.21) if k==0 else (Color(.87,.92,.68) if k==2 else Color(.49,.65,.42)))
+   surface.add_vertex(panel[k])
+  if not spikes:continue
+  var ear:=tip+U*.19+dir*.046
+  for j in 3:
+   var across:=tangent.rotated(U,j*TAU/3.)*.047
+   for k in [tip,tip+U*.09+across,ear,tip,ear,tip+U*.09-across]:
+    surface.set_color(Color.WHITE if k==ear else Color(.99,.82,.61));surface.add_vertex(k)
+
+# Folded sprays break up the silhouette. The darker underside stays legible
+# on Compatibility renderers with no real-time contact shadows.
+static func foliage(surface:SurfaceTool) -> void:
+ for i in 70:
+  var u:=-.88+1.85*i/70.
+  var d:=Vector3.RIGHT.rotated(U,2.39996*i)
+  var axis:=d*sqrt(1.-u*u)+U*u
+  var span:=U.cross(d)
+  var reach:=.95+.12*sin(i*8.75)
+  var mid:=axis*.92*reach
+  var root:=mid*.58+U*.14
+  var tip:=mid+axis*.31-U*.102
+  var leaves:=[root,mid+span*.195,tip,mid-span*.195,mid+axis*.116+U*.105]
+  var c:=Color(.22,.32,.27).lerp(Color(1.,1.,.79),clampf(.41+.4*u+.19*cos(i*5.4),.04,1.))
+  for j in [0,1,4,1,2,4,2,3,4,3,0,4]:
+   surface.set_color(c*(.74 if j==0 else (1.16 if j==4 else 1.)))
+   surface.add_vertex(leaves[j])
+
 static func prototype(kind:String) -> Mesh:
  if prototypes.has(kind):return prototypes[kind]
  var pen:=SurfaceTool.new();pen.begin(Mesh.PRIMITIVE_TRIANGLES)
  pen.set_smooth_group(-1)
  if kind.begins_with("stone"):pebble(pen,kind.right(1).to_int())
+ elif kind in ["spike","rosette"]:stalks(pen,kind)
+ elif kind=="leaves":foliage(pen)
  else:blade_mesh(pen,kind)
  pen.generate_normals();pen.index()
  var mat:=StandardMaterial3D.new()
@@ -116,12 +160,20 @@ func patch(p:Vector2,shore:bool) -> void:
   if stone_patch and (j<3 or rng.randf()<.48):
    var scale_m:=size_m*(.91 if bank else .5)
    var rock:=stone.lerp(Color("dbcfb3"),rng.randf_range(.0,.4))
-   add("stone"+str(j%2),at,Vector3(1.1,.58 if bank else .44,.76)*scale_m,rock,az)
+   if bank:
+    var rise:float=coast.shore_height(q+Vector2(.85,.45),terrain[0],terrain[1],terrain[2])
+    if not is_finite(rise) or absf(rise-ground)>1.37:continue
+    at.y-=scale_m*.16
+   add("stone"+str(j%2),at,Vector3(1.1,.71 if bank else .44,.76)*scale_m,rock,az)
   elif ground>coast.SEA_Y+.08 and not bank:
    var kind:="grass"
-   if j%5==0:kind="shrub"
+   if j==1 and climate.id in ["orchard","autumn","steppe","reed"]:kind="spike"
+   elif j%5==0:kind="rosette" if j and (wet or climate.id in ["autumn","orchard","prism"]) else "shrub"
    elif j%3==0 and not climate.id in ["ember","steppe"]:kind="flower"
+   if j==0 and climate.id in ["autumn","orchard","reed"] and count>=8:
+    add("leaves",at+U*.18,Vector3(.71,.49,.65)*size_m,hue,az)
    var color:=bloom if kind=="flower" else hue
+   if kind=="spike":color=hue.lerp(Color("ffe096"),.67)
    add(kind,at,Vector3(1.43,1.05 if wet else .65,1.43)*size_m,color,az)
 
 func populate(parent:Node3D,surface,geo:Array,habitat,parcels:Dictionary,opening:Rect2) -> void:
@@ -155,7 +207,10 @@ func populate(parent:Node3D,surface,geo:Array,habitat,parcels:Dictionary,opening
      var size:=rng.randf_range(.73,1.72)
      add("stone"+str(i%2),at,Vector3(1.08,.82,1.37)*size,stone.lightened(.09),angle)
      if i%2: add("shrub",at+U*(size*.69),Vector3(1.,1.52,1.),blade,angle)
- var root:=Node3D.new();root.name="Banks";parent.add_child(root)
+ flush(parent)
+
+func flush(parent:Node3D,field:=false) -> void:
+ var root:=Node3D.new();root.name="Crops" if field else "Banks";parent.add_child(root)
  for cell:Dictionary in groups.values():
   for kind:String in cell:
    var rows:Array=cell[kind]
@@ -172,5 +227,7 @@ func populate(parent:Node3D,surface,geo:Array,habitat,parcels:Dictionary,opening
    view.visibility_range_end=245. if kind.begins_with("stone") else 111.
    view.visibility_range_end_margin=8.
    view.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-   view.add_to_group("ground_cover");root.add_child(view)
+   # Keep sown rows intact at reduced density. Wild ground cover can thin.
+   if not field:view.add_to_group("ground_cover")
+   root.add_child(view)
  groups.clear()

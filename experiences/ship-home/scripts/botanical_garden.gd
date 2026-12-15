@@ -71,7 +71,10 @@ func set_site(site:int) -> void:
  if scan_point==null:scan_point=preload("res://scripts/scan_target.gd").attach(self,"",Vector3.UP*0.55,self)
  scan_point.key=PLANTS[plant]
  var flight=home.flight
- global_transform=flight.global_transform*Transform3D(Basis(Vector3.UP,2.32),flight.BERTHS[site]+PATCH_OFFSET)
+ if site==flight.terrace_berth and flight.terraces:
+  global_transform=flight.terraces.parent.global_transform.translated_local(flight.terraces.BED)
+ else:
+  global_transform=flight.global_transform*Transform3D(Basis(Vector3.UP,2.32),flight.BERTHS[site]+PATCH_OFFSET)
  prepare_flowers()
 
 func oval(parent:Node3D,at:Vector3,size_m:Vector3,tint:Color) -> MeshInstance3D:
