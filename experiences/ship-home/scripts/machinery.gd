@@ -3,6 +3,8 @@ extends RefCounted
 ## The pressure deck and cabin share a cable trunk. The shafts, lamps and gauges
 ## are added AFTER hull batching. No second power simulation runs here.
 const Art=preload("res://scripts/interior.gd")
+const Surface=Art.Finish.Surface
+const Cut=Art.Finish.Cut
 const BLACK=Color("14272f")
 const STEEL=Color("637580")
 const TEAL=Color("86e4cf")
@@ -159,16 +161,16 @@ func lower(studio,room:Node3D,targets:Dictionary) -> void:
 
 func drive(studio,bay:Node3D,side:int) -> void:
  art.box(bay,Vector3(0,1.10,0),Vector3(1.86,2.20,0.65),Art.NIGHT,true)
- art.faceplate(bay,Vector3(0,1.16,0.335),Vector2(1.83,1.97),0.22,Art.ENAMEL)
+ art.finishes.apply(art.faceplate(bay,Vector3(0,1.16,0.335),Vector2(1.83,1.97),0.22,Art.ENAMEL),Surface.ALLOY,Cut.LACQUER)
  art.bezel(bay,Vector3(0,1.16,0.347),Vector2(1.83,1.97),0.22,0.045,STEEL)
  plate(bay,Vector3(0,1.99,0.373),1.35,"01   /   PORT DRIVE" if side<0 else "02   /   STBD DRIVE")
  var collar:=mount(bay,Vector3(0,1.17,0.35));collar.rotation.x=PI/2
- art.cylinder(collar,Vector3.ZERO,0.68,0.20,STEEL,0.63)
+ art.finishes.apply(art.cylinder(collar,Vector3.ZERO,0.68,0.20,STEEL,0.63),Surface.ALLOY,Cut.TURNED,Vector2i(0,2))
  art.cylinder(collar,Vector3.UP*0.12,0.60,0.14,BLACK)
  studio.ring(collar,Vector3.UP*0.194,0.54,0.036,Art.COPPER)
  studio.ring(collar,Vector3.UP*0.231,0.46,0.013,STEEL)
- art.cylinder(collar,Vector3.UP*0.253,0.181,0.16,Art.ENAMEL,0.135)
- art.cylinder(collar,Vector3.UP*0.343,0.095,0.025,Art.BRASS)
+ art.finishes.apply(art.cylinder(collar,Vector3.UP*0.253,0.181,0.16,Art.ENAMEL,0.135),Surface.ALLOY,Cut.TURNED,Vector2i(0,2))
+ art.finishes.apply(art.cylinder(collar,Vector3.UP*0.343,0.095,0.025,Art.BRASS),Surface.ALLOY,Cut.TURNED,Vector2i(0,2))
  for j in 12:
   var arc:Array[Vector3]=[]
   for k in 6:
@@ -176,7 +178,7 @@ func drive(studio,bay:Node3D,side:int) -> void:
    arc.append(Vector3(cos(angle)*.498,.218,sin(angle)*.498))
   art.tube(collar,arc,.010,TEAL).material_override=drive_lamp
   var spoke:=Vector3(cos(TAU*j/12),0,sin(TAU*j/12))
-  art.cylinder(collar,spoke*0.575+Vector3.UP*0.20,0.024,0.034,Art.BRASS)
+  art.finishes.apply(art.cylinder(collar,spoke*0.575+Vector3.UP*0.20,0.024,0.034,Art.BRASS),Surface.ALLOY,Cut.TURNED,Vector2i(0,2))
   if j%3==0:
    art.beam(collar,spoke*0.12+Vector3.UP*0.32,spoke*0.56+Vector3.UP*0.255,0.031,STEEL)
  for s in [-1,1]:
@@ -192,7 +194,7 @@ func drive(studio,bay:Node3D,side:int) -> void:
 func board(bay:Node3D) -> void:
  art.box(bay,Vector3(0,2.108,.151),Vector3(.85,.13,.23),BLACK)
  art.box(bay,Vector3(0,1.08,0.05),Vector3(1.11,2.16,0.46),Art.TRIM,true)
- art.faceplate(bay,Vector3(0,1.20,0.287),Vector2(1.05,1.69),0.09,Art.PAPER)
+ art.finishes.apply(art.faceplate(bay,Vector3(0,1.20,0.287),Vector2(1.05,1.69),0.09,Art.PAPER),Surface.ALLOY,Cut.LACQUER)
  plate(bay,Vector3(0,1.91,0.301),0.91,"MAIN BUS")
  art.faceplate(bay,Vector3(0,1.56,0.31),Vector2(0.86,0.38),0.045,BLACK)
  for i in 3:
@@ -206,10 +208,21 @@ func board(bay:Node3D) -> void:
   pipe(bay,[Vector3(0.062*(i-2.5),0.09,0.12),Vector3(0.062*(i-2.5),0.19,0.39),Vector3(0.09*(i-2.5),0.39,0.39),Vector3(0.09*(i-2.5),0.46,0.29)],0.019,Art.COPPER if i%2 else BLACK)
 
 func fuel(bay:Node3D) -> void:
- art.box(bay,Vector3(0,1.0,0),Vector3(1.4,2,0.43),Art.ENAMEL,true)
+ art.finishes.apply(art.box(bay,Vector3(0,1.0,0),Vector3(1.4,2,0.43),Art.ENAMEL,true),Surface.ALLOY,Cut.LACQUER)
  for s in [-1,1]:
   var x:float=s*0.35
-  art.cylinder(bay,Vector3(x,1,0.235),0.218,1.02,Art.PAPER)
+  art.finishes.apply(art.cylinder(bay,Vector3(x,1,0.235),0.218,1.02,Art.PAPER),Surface.ALLOY,Cut.SLEEVE)
+  # A stamped droplet on each service tag, readable without another label.
+  var tag:=Vector3(x,1.213,.457)
+  art.faceplate(bay,tag-Vector3.BACK*.003,Vector2(.179,.174),.048,Art.BRASS)
+  art.faceplate(bay,tag,Vector2(.165,.16),.041,Art.ENAMEL)
+  var drop:Array[Vector3]=[tag+Vector3(0,.059,.003)]
+  for j in 11:
+   var phi:=lerpf(PI*.82,PI*2.18,j*.1)
+   drop.append(tag+Vector3(.041*cos(phi),.041*sin(phi)-.014,.003))
+  art.panel(bay,drop,Art.PAPER)
+  for edge in [-1,1]:
+   art.box(bay,tag+Vector3(.066*edge,0,.003),Vector3(.014,.008,.004),Art.BRASS)
   for t in [-1,1]:
    art.cylinder(bay,Vector3(x,1+0.59*t,0.235),0.218 if t==1 else 0.095,0.16,STEEL,0.095 if t==1 else 0.218)
    art.cylinder(bay,Vector3(x,1+0.39*t,0.235),0.229,0.072,Art.BRASS)
@@ -246,7 +259,7 @@ func cabin(studio,terminal:Node3D,refinery:Node3D) -> void:
    pipe(studio,[Vector3(rail,-0.014,-2.88),Vector3(rail,0.16,-3.06),Vector3(rail,0.25,-3.62),Vector3(rail,0.54,-3.81)],0.034,STEEL if j else Art.COPPER)
   # Low, recessed avionics drawers keep the forward view clear.
   var rack:=mount(studio,Vector3(side*1.23,0,-3.46),-side*0.28)
-  art.box(rack,Vector3(0,0.32,0),Vector3(0.69,0.64,0.66),Art.ENAMEL,true)
+  art.finishes.apply(art.box(rack,Vector3(0,0.32,0),Vector3(0.69,0.64,0.66),Art.ENAMEL,true),Surface.ALLOY,Cut.LACQUER)
   for j in 3:
    var y:=0.153+j*0.164
    art.faceplate(rack,Vector3(0,y,0.338),Vector2(0.60,0.14),0.022,BLACK)
@@ -363,12 +376,19 @@ func moving() -> void:
  for key in ["port-drive","starboard-drive"]:
   var base:Node3D=panels[key]
   var rotor:=MeshInstance3D.new();base.add_child(rotor);rotor.position=Vector3(0,1.17,0.556)
-  rotor.mesh=rotor_mesh;rotor.material_override=art.material(STEEL);rotors.append(rotor)
+  rotor.mesh=rotor_mesh
+  if rotors.is_empty():
+   rotor.material_override=art.material(STEEL)
+   art.finishes.apply(rotor,Surface.ALLOY,Cut.TURNED)
+   rotor_mesh=rotor.mesh
+  else:
+   rotor.material_override=art.finishes.stocks[Surface.ALLOY]
+  rotors.append(rotor)
   var lamp=art.box(base,Vector3(0,0.405,0.392),Vector3(0.83,0.05,0.04),TEAL)
   lamp.material_override=drive_lamp
  var panel:Node3D=panels.switchboard
  for i in 6:
-  art.box(switches[i],Vector3.ZERO,Vector3(0.11,0.12,0.08),RED if i==0 else STEEL)
+  art.finishes.apply(art.box(switches[i],Vector3.ZERO,Vector3(0.11,0.12,0.08),RED if i==0 else STEEL),Surface.ALLOY,Cut.LACQUER)
   lamps.append(art.box(panel,Vector3((i%3-1)*0.277,1.24 if i<3 else 0.86,0.368),Vector3(0.12,0.028,0.014),TEAL,false,true))
  for i in 3:
   feeds.append(art.box(panel,Vector3(0,1.665-i*0.104,0.33),Vector3(0.47,0.05,0.014),TEAL if i==0 else (GOLD if i==1 else Art.PAPER),false,true))

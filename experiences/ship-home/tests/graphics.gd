@@ -62,6 +62,12 @@ func run() -> void:
  var panes:MeshInstance3D=ship.cabin.get_node("PortholeGlass")
  check(panes.layers==ship.Exterior.CABIN_LAYER and panes.mesh.get_surface_count()==1,"Cabin glazing batch")
  check(ship.art.tank_glass.get_shader_parameter("tank")==true,"Aquarium uses inset glazing")
+ var fittings=ship.art.finishes
+ for pane in [ship.art.ports,ship.art.tank_glass]:
+  check(pane.get_shader_parameter("grain")==fittings.MASKS,"Glazing shares the packed tile")
+ for amount in [1.,0.]:
+  ship.art.shade_helm(amount)
+  check(is_equal_approx(fittings.stocks[fittings.Surface.HIDE].get_shader_parameter("pilot_dim"),amount),"Chair follows helm dimmer")
  var aquarium=ship.art.tank_light
  aquarium.hide();air.sync_lamps()
  check(is_zero_approx(ship.art.deck_finish.get_shader_parameter("tank_gain")) and is_zero_approx(ship.art.tank_glass.get_shader_parameter("lamp_gain")),"Aquarium spill follows fixture")
@@ -74,7 +80,7 @@ func run() -> void:
   check(ship.flight.shafts.detail==video.OPTIONS.Lighting.find(quality),"Sun shafts "+quality)
   check(air.upper.visible==(quality!="Basic"),"Local lights "+quality)
   check(air.dust[0].visible==(quality=="Full"),"Airborne particles "+quality)
-  for finish in [ship.art.deck_finish,ship.art.service_finish,ship.flight.coast.water,ship.art.ports,ship.art.tank_glass]:
+  for finish in [ship.art.deck_finish,ship.art.service_finish,ship.flight.coast.water,ship.art.ports,ship.art.tank_glass]+fittings.stocks:
    check(finish.get_shader_parameter("light_detail")==video.OPTIONS.Lighting.find(quality),"Surface quality "+quality)
   for climate in ship.flight.climates.values():
    check(climate.ground.get_shader_parameter("light_detail")==video.OPTIONS.Lighting.find(quality),"Shore detail "+quality)

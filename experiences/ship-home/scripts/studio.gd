@@ -2,6 +2,8 @@
 extends Node3D
 ## Fixed furnishings share the hull batches. Moving parts are added afterwards.
 const Art = preload("res://scripts/interior.gd")
+const Surface=Art.Finish.Surface
+const Cut=Art.Finish.Cut
 const INK = Color("283d47")
 const MINT = Color("86e4cf")
 const CERAMIC = Color("e8d4ba")
@@ -85,7 +87,7 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  for x in [0.18,0.25,0.32]:
   art.box(glass,Vector3(x,0,0.024),Vector3(0.026,0.04,0.009),Art.BRASS)
  art.bezel(printer,Vector3(0,0.49,0.391),Vector2(0.99,0.68),0.16,0.053,Art.COPPER)
- art.faceplate(printer,Vector3(0.12,0.51,0.397),Vector2(0.41,0.30),0.065,Art.ENAMEL)
+ art.finishes.apply(art.faceplate(printer,Vector3(0.12,0.51,0.397),Vector2(0.41,0.30),0.065,Art.ENAMEL),Surface.ALLOY,Cut.LACQUER)
  for i in 4:
   art.faceplate(printer,Vector3(0.13,0.59-i*0.049,0.406),Vector2(0.27-i*0.033,0.014),0.006,MINT,i==0)
  if staged:await get_tree().process_frame
@@ -105,7 +107,7 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  for x in [-0.37,0.37]:
   art.beam(booth,Vector3(x,0,-0.67),Vector3(x,2.08,-0.67),0.035,Art.TRIM)
  # Cartridge magazine on the outer rail, clear of the curtain and entrance.
- art.box(booth,Vector3(0.84,0.61,0.03),Vector3(0.31,1.10,0.24),Art.ENAMEL)
+ art.finishes.apply(art.box(booth,Vector3(0.84,0.61,0.03),Vector3(0.31,1.10,0.24),Art.ENAMEL),Surface.ALLOY,Cut.LACQUER)
  art.bezel(booth,Vector3(0.84,0.88,0.161),Vector2(0.29,0.47),0.045,0.012,Art.COPPER)
  for i in DYE_SLOTS.size():
   var socket:=dye_socket_position(i)
@@ -128,8 +130,8 @@ func sync_dye_block(inventory:Dictionary) -> void:
 
 func build_refinery() -> void:
  var unit:=module(REFINERY_POS,0.78);refinery=unit
- art.box(unit,Vector3(0,0.34,0),Vector3(0.83,0.68,0.64),Art.ENAMEL,true)
- art.box(unit,Vector3(0,0.68,0),Vector3(0.89,0.08,0.70),Art.WALNUT)
+ art.finishes.apply(art.box(unit,Vector3(0,0.34,0),Vector3(0.83,0.68,0.64),Art.ENAMEL,true),Surface.ALLOY,Cut.LACQUER)
+ art.finishes.apply(art.box(unit,Vector3(0,0.68,0),Vector3(0.89,0.08,0.70),Art.WALNUT),Surface.WOOD,Cut.PLAIN,Vector2i(0,2))
  # A flared feed hopper narrows into the brass throat above the fill chamber.
  art.cylinder(unit,Vector3(-0.11,0.85,-0.05),0.12,0.28,Art.COPPER,0.29)
  ring(unit,Vector3(-0.11,1.005,-0.05),0.28,0.024,CERAMIC)
@@ -149,8 +151,8 @@ func build_refinery() -> void:
 func build_computer() -> void:
  var pc:=module(COMPUTER_POS,0.20);terminal=pc
  pc.scale=Vector3.ONE*0.87
- art.box(pc,Vector3(0,0.37,0),Vector3(0.65,0.74,0.58),Art.ENAMEL,true)
- art.box(pc,Vector3(0,0.76,0.04),Vector3(0.92,0.085,0.65),Art.WALNUT)
+ art.finishes.apply(art.box(pc,Vector3(0,0.37,0),Vector3(0.65,0.74,0.58),Art.ENAMEL,true),Surface.ALLOY,Cut.LACQUER)
+ art.finishes.apply(art.box(pc,Vector3(0,0.76,0.04),Vector3(0.92,0.085,0.65),Art.WALNUT),Surface.WOOD,Cut.PLAIN,Vector2i(0,2))
  art.box(pc,Vector3(0,0.94,-0.17),Vector3(0.19,0.34,0.16),Art.BRASS)
  var screen:=Node3D.new();pc.add_child(screen);screen.position=Vector3(0,1.23,-0.12);screen.rotation.x=-0.10
  art.box(screen,Vector3.ZERO,Vector3(0.92,0.55,0.132),CERAMIC)
@@ -183,7 +185,7 @@ func berth() -> void:
   art.box(bay,Vector3(side*1.25,1.23,0),Vector3(0.10,1.40,1.0),CERAMIC,true)
   art.box(bay,Vector3(side*1.82,1.18,0),Vector3(0.09,1.53,1.0),CERAMIC,true)
   for y in [0.65,1.07,1.50]:
-   art.box(bay,Vector3(side*1.53,y,0.08),Vector3(0.47,0.045,0.80),Art.WALNUT)
+   art.finishes.apply(art.box(bay,Vector3(side*1.53,y,0.08),Vector3(0.47,0.045,0.80),Art.WALNUT),Surface.WOOD,Cut.PLAIN,Vector2i(0,2))
    art.box(bay,Vector3(side*1.53,y-0.024,0.37),Vector3(0.39,0.012,0.016),Color("ffce81"),false,true)
  # Continue the aft liner up to the overhead and out into the curved hull.
  # In local space +Z faces the room; both cheek panels follow its taper.
@@ -203,8 +205,8 @@ func berth() -> void:
    art.box(wing,sconce+Vector3(0,0.007,0.059),Vector3(0.29,0.086,0.126),Art.ENAMEL)
    art.box(wing,sconce+Vector3(0,-0.039,0.068),Vector3(0.234,0.015,0.088),Art.LAMP,false,true)
    art.fixture_light(wing,sconce+Vector3(0,-0.052,0.135),grille+Vector3(0,0.09,0.0),Color("ffbd83"),1.30,1.55,62)
-  art.box(bay,Vector3(side*0.85,0.17,0.525),Vector3(1.61,0.28,0.036),Art.WALNUT)
-  art.box(bay,Vector3(side*0.85,0.26,0.552),Vector3(0.57,0.024,0.024),Art.BRASS)
+  art.finishes.apply(art.box(bay,Vector3(side*0.85,0.17,0.525),Vector3(1.61,0.28,0.036),Art.WALNUT),Surface.WOOD,Cut.PLAIN)
+  art.finishes.apply(art.box(bay,Vector3(side*0.85,0.26,0.552),Vector3(0.57,0.024,0.024),Art.BRASS),Surface.ALLOY,Cut.PLAIN)
  # A single fitted lintel meets the rising roof over the central recess.
  var fascia: Array[Vector3]=[Vector3(-1.87,2.02,0.48),Vector3(1.87,2.02,0.48)]
  for i in 25:
@@ -226,7 +228,8 @@ func berth() -> void:
     quilt.add_vertex(Vector3(-1.17+1.72*u,v.y+fold,v.x+fold*0.16))
  quilt.generate_normals()
  var cover:=MeshInstance3D.new();cover.mesh=quilt.commit()
- cover.material_override=art.material(quilt_color).duplicate();cover.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED;bay.add_child(cover)
+ cover.material_override=art.material(quilt_color);bay.add_child(cover)
+ art.finishes.apply(cover,Surface.FABRIC,Cut.QUILT,Vector2i(0,2))
  for x in [-1.09,-1.035]:
   var trim:Array[Vector3]=[]
   for v in profile:trim.append(Vector3(x,v.y+0.025,v.x+0.004))
@@ -244,7 +247,7 @@ func berth() -> void:
  art.bezel(bay,Vector3(0,1.27,0.552),Vector2(2.43,1.31),0.205,0.021,Art.BRASS)
  var landscape:=art.enamel_print(bay,preload("res://assets/cabin/echo-orchard.svg"),Vector2(2.31,0.81))
  landscape.position=Vector3(0,1.34,-0.423)
- art.faceplate(bay,Vector3(0,0.89,-0.386),Vector2(2.26,0.23),0.075,Art.ENAMEL)
+ art.finishes.apply(art.faceplate(bay,Vector3(0,0.89,-0.386),Vector2(2.26,0.23),0.075,Art.ENAMEL),Surface.ALLOY,Cut.LACQUER)
  for side in [-1,1]:
   art.bezel(bay,Vector3(side*1.53,1.25,0.505),Vector2(0.59,1.44),0.15,0.045,Art.COPPER)
  # A small ceramic fox inlay sits above the recess.
@@ -269,7 +272,7 @@ func tank() -> void:
  art.bezel(aquarium,Vector3(0,1.23,0.378),Vector2(2.80,1.18),0.18,0.068,Art.ENAMEL)
  art.bezel(aquarium,Vector3(0,1.23,0.385),Vector2(2.68,1.06),0.13,0.015,Art.BRASS)
  for side in [-1,1]:
-  art.faceplate(aquarium,Vector3(side*0.66,0.35,0.388),Vector2(1.20,0.44),0.09,Art.ENAMEL)
+  art.finishes.apply(art.faceplate(aquarium,Vector3(side*0.66,0.35,0.388),Vector2(1.20,0.44),0.09,Art.ENAMEL),Surface.ALLOY,Cut.LACQUER)
   art.box(aquarium,Vector3(side*1.34,1.23,0),Vector3(0.07,1.07,0.73),Art.TRIM)
  art.box(aquarium,Vector3(0,1.72,0),Vector3(2.52,0.027,0.48),MINT,false,true)
  art.box(aquarium,Vector3(0,0.78,0),Vector3(2.59,0.09,0.65),Color("ba9e70"))
@@ -401,7 +404,7 @@ func lower_deck() -> void:
   var bay:=Node3D.new();room.add_child(bay);bay.position=radial*(radius-0.14);bay.rotation.y=angle+PI
   art.faceplate(bay,Vector3(0,1.13,0),Vector2(1.35,1.43),0.22,Art.NIGHT)
   art.bezel(bay,Vector3(0,1.13,0.009),Vector2(1.35,1.43),0.22,0.052,Art.COPPER)
-  art.faceplate(bay,Vector3(-0.16,1.22,0.024),Vector2(0.80,0.86),0.17,Art.ENAMEL)
+  art.finishes.apply(art.faceplate(bay,Vector3(-0.16,1.22,0.024),Vector2(0.80,0.86),0.17,Art.ENAMEL),Surface.ALLOY,Cut.LACQUER)
   var port:=Node3D.new();port.position=Vector3(-0.16,1.23,0.054);port.rotation.x=PI/2;bay.add_child(port)
   art.cylinder(port,Vector3.ZERO,0.30,0.042,Art.NIGHT)
   ring(port,Vector3.UP*0.028,0.256,0.016,Art.BRASS)

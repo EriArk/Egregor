@@ -816,6 +816,12 @@ The window gaskets, folded vents and reading lights follow the punched panels.
 The ceiling fixtures travel with the hideable roof. The lift opening controls
 which room is drawn during a walk. Photo mode restores both decks immediately.
 
+[Compare the cabin finishes on Flip 2, Odin 2 and Linux](../../docs/evidence/2026-12-15-finishes/README.md).
+The reading lamp catches a double brass inlay in the walnut table. The
+seat fabric, linen and headrest stitching stay aligned when a part rotates.
+The pilot's leather dims with the instruments. On the service deck the pair
+of droplet badges identifies the fuel manifold.
+
 ### Engineering and independent vehicles
 
 Watch the two drive rings beside the main bus. They turn red when isolated

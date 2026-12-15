@@ -11,6 +11,8 @@ const SEA_GLASS = Color("91dfd4")
 const LAMP = Color("ffd5a2")
 const WOOD = Color("a47c55")
 const WALNUT = Color("996344")
+const Finish=preload("res://scripts/cabin_finishes.gd")
+var finishes:=Finish.new()
 const WEAVE = Color("59493c")
 const BRASS = Color("d0ac72")
 # One shallow oval pressure hull; rooms are clipped by its actual footprint.
@@ -639,6 +641,7 @@ func register_helm_body(branch:Node3D) -> void:
   mesh.material_override=helm_finishes[original]
 
 func shade_helm(amount:float) -> void:
+ finishes.pilot_dim(amount)
  for original:StandardMaterial3D in helm_finishes:
   var finish:=helm_finishes[original]
   var ink:=original.albedo_color
@@ -658,31 +661,31 @@ func pilot_seat(root:Node3D) -> void:
   strut(root,Vector3(side*0.24,0.10,0.55),Vector3(side*0.18,0.37,0.16),0.066,0.075,BRASS)
  cylinder(root,Vector3(0,0.23,0.34),0.23,0.28,frame,0.16)
  formed_shell(root,[Vector4(0.35,0.27,0.03,0.69),Vector4(0.43,0.34,0.15,0.76),Vector4(0.48,0.32,0.15,0.74)],frame)
- box(root,Vector3(0,0.45,0.44),Vector3(0.58,0.12,0.50),leather,true)
- box(root,Vector3(0,0.50,0.41),Vector3(0.49,0.086,0.40),pad)
+ finishes.apply(box(root,Vector3(0,0.45,0.44),Vector3(0.58,0.12,0.50),leather,true),Finish.Surface.HIDE,Finish.Cut.PAD,Vector2i(0,2))
+ finishes.apply(box(root,Vector3(0,0.50,0.41),Vector3(0.49,0.086,0.40),pad),Finish.Surface.HIDE,Finish.Cut.PAD,Vector2i(0,2))
  # The reclined back, scapular wings and neck cushion follow the same rake.
  var back:=Node3D.new();back.position=Vector3(0,0.47,0.50);back.rotation.x=0.16;root.add_child(back)
  formed_shell(back,[Vector4(0,0.27,0,0.15),Vector4(0.22,0.29,0,0.18),Vector4(0.53,0.39,0,0.20),Vector4(0.68,0.36,0.02,0.20),Vector4(0.79,0.20,0.045,0.17)],frame)
  box(back,Vector3(0,0.36,0.08),Vector3(0.55,0.74,0.15),frame,true)
  for i in 4:
-  box(back,Vector3(0,0.10+i*0.145,-0.017),Vector3(0.40+0.032*i,0.136,0.11),pad)
- box(back,Vector3(0,0.81,0.065),Vector3(0.40,0.23,0.15),leather)
+  finishes.apply(box(back,Vector3(0,0.10+i*0.145,-0.017),Vector3(0.40+0.032*i,0.136,0.11),pad),Finish.Surface.HIDE,Finish.Cut.PAD)
+ finishes.apply(box(back,Vector3(0,0.81,0.065),Vector3(0.40,0.23,0.15),leather),Finish.Surface.HIDE,Finish.Cut.PAD)
  # An inset rear service panel and the shoulder handle are visible on boarding.
  box(back,Vector3(0,0.42,0.197),Vector3(0.37,0.39,0.028),Color("24343c"))
  for i in 4:
   box(back,Vector3(0,0.32+i*0.064,0.217),Vector3(0.24-i*0.014,0.018,0.021),Color("637580"))
  tube(back,[Vector3(-0.16,0.68,0.17),Vector3(-0.13,0.71,0.226),Vector3(0.13,0.71,0.226),Vector3(0.16,0.68,0.17)],0.022,BRASS)
  for side in [-1,1]:
-  var cheek=box(back,Vector3(side*0.274,0.43,-0.022),Vector3(0.12,0.41,0.15),leather)
+  var cheek=finishes.apply(box(back,Vector3(side*0.274,0.43,-0.022),Vector3(0.12,0.41,0.15),leather),Finish.Surface.HIDE,Finish.Cut.PAD)
   cheek.rotation.z=-side*0.19
-  var bolster=box(root,Vector3(side*0.29,0.53,0.35),Vector3(0.12,0.13,0.51),leather)
+  var bolster=finishes.apply(box(root,Vector3(side*0.29,0.53,0.35),Vector3(0.12,0.13,0.51),leather),Finish.Surface.HIDE,Finish.Cut.PAD,Vector2i(0,2))
   bolster.rotation.z=side*0.15
   strut(back,Vector3(side*0.18,0.63,-0.085),Vector3(side*0.115,0.10,-0.087),0.043,0.016,Color("333a3a"))
   box(back,Vector3(side*0.12,0.15,-0.099),Vector3(0.055,0.062,0.018),BRASS)
   strut(back,Vector3(side*0.23,0.09,0.18),Vector3(side*0.29,0.56,0.21),0.052,0.045,Color("637580"))
   box(back,Vector3(side*0.22,0.61,0.204),Vector3(0.14,0.040,0.018),BRASS)
   strut(root,Vector3(side*0.32,0.42,0.57),Vector3(side*0.38,0.70,0.38),0.06,0.075,frame)
-  box(root,Vector3(side*0.38,0.71,0.30),Vector3(0.13,0.075,0.41),leather)
+  finishes.apply(box(root,Vector3(side*0.38,0.71,0.30),Vector3(0.13,0.075,0.41),leather),Finish.Surface.HIDE,Finish.Cut.PAD,Vector2i(0,2))
 
 func scope_arc(parent:Node3D,origin:Vector3,radius:float,start:float,end:float,color:Color,wire:float) -> void:
  var path:Array[Vector3]=[]
@@ -978,7 +981,7 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
    if solid:rest_anchor(root,"armchair",Vector3(0,0.40,0),Vector3(0,0,-1.05)).set_meta("seat_edge",0.44)
    cylinder(root,Vector3(0,0.06,0),0.34,0.12,TRIM)
    cylinder(root,Vector3(0,0.19,0),0.12,0.26,BRASS)
-   cylinder(root,Vector3(0,0.34,0),0.44,0.12,Color("bd906b"))
+   finishes.apply(cylinder(root,Vector3(0,0.34,0),0.44,0.12,Color("bd906b")),Finish.Surface.FABRIC,Finish.Cut.TURNED,Vector2i(0,2))
    # Curved pressure-moulded shell wraps around the padded seat.
    var surface=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
    for i in 48:
@@ -998,7 +1001,7 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
   "low-table":
    cylinder(root,Vector3(0,0.04,0),0.38,0.08,TRIM)
    cylinder(root,Vector3(0,0.24,0),0.07,0.45,BRASS)
-   var top=cylinder(root,Vector3(0,0.49,0),0.78,0.09,WOOD);top.scale.z=0.6
+   var top=finishes.apply(cylinder(root,Vector3(0,0.49,0),0.78,0.09,WOOD),Finish.Surface.WOOD,Finish.Cut.TURNED,Vector2i(0,2));top.scale.z=0.6
   "plant":
    cylinder(root,Vector3(0,0.22,0),0.27,0.44,PAPER,0.34)
    cylinder(root,Vector3(0,0.40,0),0.345,0.06,BRASS)
@@ -1017,13 +1020,13 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
    var lens=cylinder(head,Vector3(0,-0.050,0),0.184,0.008,Color("e4c294"))
    lens.material_override=material(Color("e4c294"),true)
   "stool":
-   cylinder(root,Vector3(0,0.36,0),0.24,0.10,Color("8eaa92"))
+   finishes.apply(cylinder(root,Vector3(0,0.36,0),0.24,0.10,Color("8eaa92")),Finish.Surface.FABRIC,Finish.Cut.TURNED,Vector2i(0,2))
    for i in 3:
     var a=i*TAU/3;cylinder(root,Vector3(sin(a)*0.16,0.16,cos(a)*0.16),0.028,0.32,WOOD)
   "books":
    for i in 4:box(root,Vector3(0,0.045+i*0.075,0),Vector3(0.42,0.07,0.3),[Color("a55e48"),Color("d4b978"),TRIM,Color("6e8d80")][i])
   "rug":
-   var pad=cylinder(root,Vector3(0,0.015,0),1.4,0.025,Color("a8634a"));pad.scale.z=0.7
+   var pad=finishes.apply(cylinder(root,Vector3(0,0.015,0),1.4,0.025,Color("a8634a")),Finish.Surface.FABRIC,Finish.Cut.RUG,Vector2i(0,2));pad.scale.z=0.7
    for r in [1.27,1.32]:
     var edge:Array[Vector3]=[]
     for i in 65:edge.append(Vector3(cos(i*TAU/64)*r,0.029,sin(i*TAU/64)*r*0.7))
@@ -1049,7 +1052,7 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=n
    await parent.get_tree().process_frame
    deadline=Time.get_ticks_usec()+6000
   if node.get_meta("collision_only",false) or (parent.name!="HullRoof" and node.find_parent("HullRoof")!=null):continue
-  if not node.material_override is StandardMaterial3D:continue
+  if not node.material_override is StandardMaterial3D and not finishes.owns(node.material_override):continue
   var local:Transform3D=parent.global_transform.affine_inverse()*node.global_transform
   # Split only the cabin. Keep walls crossing the floor in the persistent batch.
   var target:=parent

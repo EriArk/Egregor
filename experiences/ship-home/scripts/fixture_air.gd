@@ -33,6 +33,8 @@ func build(service:Node3D,art,flight) -> void:
  deck=art.deck_finish;plate=art.service_finish
  ports=art.ports;tank=art.tank_glass;aquarium=art.tank_light
  finishes=[deck,plate,flight.coast.water,ports,tank]
+ finishes.append_array(art.finishes.stocks)
+ for pane in [ports,tank]:pane.set_shader_parameter("grain",art.finishes.MASKS)
  for climate in flight.climates.values():finishes.append(climate.ground)
  add_child(upper);service.add_child(lower)
  # Two raked shafts from the panoramic panes and a soft pool under the ring.

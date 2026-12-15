@@ -35,7 +35,7 @@ func run() -> void:
  RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
  for i in 45:await RenderingServer.frame_post_draw
  print("INFO ",RenderingServer.get_video_adapter_name()," ",root.size," ",video.recommended," current=",video.preset())
- if "--refit" in OS.get_cmdline_user_args():
+ if "--refit" in OS.get_cmdline_user_args() or "--finishes" in OS.get_cmdline_user_args():
   await refit()
   finish();return
  if "--surfaces" in OS.get_cmdline_user_args():
@@ -384,6 +384,9 @@ func refit() -> void:
  ship._service_visible(true)
  # The free camera can see through the lift even if the walker faced away.
  ship._salon_visible(true)
+ if "--finishes" in OS.get_cmdline_user_args():
+  await finishes(camera)
+  camera.queue_free();return
  var deck:float=ship.Art.LOWER_Y
  await plate(camera,Vector3(.49,deck+1.16,2.15),Vector3(-.62,deck+1.18,-2.64),"workshop")
  await plate(camera,Vector3(-1.72,deck+1.05,-.85),Vector3(.5,deck+1.45,3.05),"hangar")
@@ -405,3 +408,23 @@ func refit() -> void:
  await plate(camera,Vector3(.52,1.21,-1.54),Vector3(.35,1.38,3.15),"aft")
  await plate(camera,Vector3(2.63,1.42,-1.74),Vector3(5.22,1.46,-1.94),"port")
  camera.queue_free()
+
+# Keep the same seat, lamp and viewing angles across material revisions.
+func finishes(camera:Camera3D) -> void:
+ var cabin:Node3D=ship.studio.mission_deck.saloon
+ var pilot:Node3D=ship.art.helm_root
+ var tank:Node3D=ship.studio.aquarium
+ var drive:Node3D=ship.studio.machines.panels["port-drive"]
+ var fuel:Node3D=ship.studio.machines.panels["fuel-loop"]
+ camera.fov=56.
+ await plate(camera,cabin.to_global(Vector3(-1.85,1.31,.18)),cabin.to_global(Vector3(.2,.72,-.45)),"booth")
+ await plate(camera,cabin.to_global(Vector3(-.56,1.10,.33)),cabin.to_global(Vector3(.21,.69,-.90)),"cloth")
+ await plate(camera,cabin.to_global(Vector3(-.77,1.21,.40)),cabin.to_global(Vector3(.29,.66,.04)),"table")
+ await plate(camera,pilot.to_global(Vector3(.68,1.13,-.55)),pilot.to_global(Vector3(0,.76,.50)),"chair")
+ await plate(camera,Vector3(-.8,1.18,.8),Vector3(.47,.42,-3.21),"lounge")
+ await plate(camera,Vector3(-.58,1.15,3.28),Vector3(0,.99,5.6),"berth")
+ await plate(camera,Vector3(2.63,1.42,-1.74),Vector3(5.22,1.46,-1.94),"glass")
+ await plate(camera,tank.to_global(Vector3(-1.22,1.39,2.15)),tank.to_global(Vector3(.0,1.13,.20)),"tank")
+ await plate(camera,drive.to_global(Vector3(.89,1.51,1.97)),drive.to_global(Vector3(-.07,1.17,.4)),"rotor")
+ await plate(camera,fuel.to_global(Vector3(-.46,1.26,1.84)),fuel.to_global(Vector3(.02,1.04,.18)),"fuel")
+ await plate(camera,Vector3(-.63,-1.25,2.92),Vector3(.22,-1.35,5.88),"engines")

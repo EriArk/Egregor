@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform bool tank=false;
 uniform int light_detail=1;
 uniform float lamp_gain=1.;
@@ -21,12 +22,24 @@ void fragment(){
         float band=ray.y+.065*ray.x-.045*ray.z;
         float strip=abs(band-.36);
         reflected=.16*(1.-smoothstep(.0,.135,strip));
+        // A faint second edge on laminated ports. Mineral streaks stay
+        // near the aquarium seal, so the fish never sit behind a haze.
+        float film=smoothstep(.70,.99,rim);
+        vec4 surface=texture(grain,p*(tank ? vec2(1.84,.79) : vec2(.9)));
+        float seam=abs(rim-.918);
+        reflected+=.094*(1.-smoothstep(.002,.016,seam))*(.73+.27*ray.x);
+        reflected+=film*(.11*surface.a+.048*surface.r);
+        if(tank){
+            float waterline=abs(p.y+.873+.009*(surface.g-.5));
+            reflected+=.16*(1.-smoothstep(.005,.029,waterline));
+            opacity+=.047*film*surface.r;
+        }
         if(light_detail>1){
             float lip=1.-smoothstep(.004,.027,abs(rim-.94));
             reflected+=.18*lip*(.5+.5*ray.x);
             reflected+=.25*(1.-smoothstep(.004,.021,abs(strip-.062)));
         }
-        reflected*=lamp_gain*(.27+.73*edge+.4*fresnel);
+        reflected*=lamp_gain*(.27+.73*film+.4*fresnel);
     }
     ALBEDO=mix(tint,vec3(.81,.96,1.),reflected/max(opacity+reflected,.001));
     ALPHA=min(.48,opacity+reflected);

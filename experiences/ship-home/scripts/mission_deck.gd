@@ -2,6 +2,8 @@
 extends RefCounted
 ## Lower pressure deck. Fixtures use metres relative to each deck.
 const Art = preload("res://scripts/interior.gd")
+const Surface=Art.Finish.Surface
+const Cut=Art.Finish.Cut
 const SEATS := 4
 const SEAT_TOP := 0.39
 const CUSHION_DEPTH := 0.55
@@ -37,22 +39,20 @@ func build_saloon(room:Node3D,builder:ShipInterior) -> void:
  var piping:=Color("b77b66")
  for row in 2:
   var bench:=mount(saloon,Vector3(0,0,-1.02 if row==0 else 1.02),0 if row==0 else PI)
-  art.box(bench,Vector3(0,0.16,-0.03),Vector3(1.70,0.28,0.49),Art.WALNUT,true)
+  art.finishes.apply(art.box(bench,Vector3(0,0.16,-0.03),Vector3(1.70,0.28,0.49),Art.WALNUT,true),Surface.WOOD,Cut.PLAIN)
   art.box(bench,Vector3(0,0.30,0),Vector3(1.83,0.05,0.57),Art.BRASS)
-  art.box(bench,Vector3(0,0.69,-0.29),Vector3(1.84,0.88,0.10),Art.WALNUT,true)
+  art.finishes.apply(art.box(bench,Vector3(0,0.69,-0.29),Vector3(1.84,0.88,0.10),Art.WALNUT,true),Surface.WOOD,Cut.PLAIN)
   for place in 2:
    var x:float=(place-0.5)*0.85
    var seat:=mount(bench,Vector3(x,0,0),0)
    seats.append(seat)
-   art.box(seat,Vector3(0,SEAT_TOP-0.05,0),Vector3(0.84,0.10,CUSHION_DEPTH),velvet,true)
+   art.finishes.apply(art.box(seat,Vector3(0,SEAT_TOP-0.05,0),Vector3(0.84,0.10,CUSHION_DEPTH),velvet,true),Surface.FABRIC,Cut.RIBBED,Vector2i(0,2))
    var back:=mount(seat,Vector3(0,0.73,-0.23),0)
    back.rotation.x=-0.12
-   art.box(back,Vector3.ZERO,Vector3(0.84,0.66,0.13),velvet)
+   art.finishes.apply(art.box(back,Vector3.ZERO,Vector3(0.84,0.66,0.13),velvet),Surface.FABRIC,Cut.RIBBED)
    # Vertical channels and a linen headrest, like an upholstered railway bench.
-   for seam in [-0.21,0,0.21]:
-    art.box(back,Vector3(seam,-0.03,0.068),Vector3(0.012,0.46,0.012),piping)
-   art.box(back,Vector3(0,0.23,0.075),Vector3(0.53,0.22,0.045),Art.PAPER)
-   art.box(back,Vector3(0,0.15,0.101),Vector3(0.49,0.013,0.008),piping)
+   art.bezel(back,Vector3(0,0,.066),Vector2(.78,.60),.057,.007,piping)
+   art.finishes.apply(art.box(back,Vector3(0,0.23,0.075),Vector3(0.53,0.22,0.045),Art.PAPER),Surface.FABRIC,Cut.LINEN)
    # Offer the aisle-side place on each bench when it is free.
    if place==row:
     var approach_x:float=-1.24 if row==0 else 1.24
@@ -60,7 +60,7 @@ func build_saloon(room:Node3D,builder:ShipInterior) -> void:
     anchor.set_meta("seat_edge",CUSHION_DEPTH*.5)
     anchor.set_meta("guest_index",seats.size()-1)
   for side in [-1,1]:
-   art.box(bench,Vector3(side*0.89,0.46,-0.04),Vector3(0.095,0.19,0.48),Art.WALNUT)
+   art.finishes.apply(art.box(bench,Vector3(side*0.89,0.46,-0.04),Vector3(0.095,0.19,0.48),Art.WALNUT),Surface.WOOD,Cut.PLAIN,Vector2i(2,1))
    art.tube(bench,[Vector3(side*0.82,1.13,-0.30),Vector3(side*0.82,1.50,-0.32),
     Vector3(side*0.82,1.50,-0.07)],0.023,Art.BRASS)
   for z in [-0.32,-0.24,-0.16,-0.07]:
@@ -68,10 +68,19 @@ func build_saloon(room:Node3D,builder:ShipInterior) -> void:
  # A single pedestal keeps both footwells clear. The lamp sits at the window end.
  art.cylinder(saloon,Vector3(0.21,0.045,0),0.21,0.08,Art.TRIM)
  art.cylinder(saloon,Vector3(0.21,0.33,0),0.055,0.55,Art.BRASS)
- art.box(saloon,Vector3(0.08,0.62,0),Vector3(1.39,0.074,0.57),Art.WALNUT,true)
+ art.finishes.apply(art.box(saloon,Vector3(0.08,0.62,0),Vector3(1.39,0.074,0.57),Art.WALNUT,true),Surface.WOOD,Cut.TABLE,Vector2i(0,2))
  art.cylinder(saloon,Vector3(0.59,0.68,0),0.105,0.035,Art.BRASS)
  art.cylinder(saloon,Vector3(0.59,0.83,0),0.023,0.28,Art.BRASS)
- art.cylinder(saloon,Vector3(0.59,1.01,0),0.143,0.16,Art.LAMP,0.088)
+ var shade:=art.cylinder(saloon,Vector3(0.59,1.01,0),0.143,0.16,Art.LAMP,0.088)
+ var diffuser:StandardMaterial3D=art.material(Art.LAMP,true).duplicate()
+ diffuser.emission_energy_multiplier=.61
+ shade.material_override=diffuser
+ for i in 10:
+  var spoke:=Vector3(cos(i*TAU/10.),0,sin(i*TAU/10.))
+  art.beam(shade,spoke*.143-Vector3.UP*.08,spoke*.088+Vector3.UP*.08,.0024,Art.BRASS)
+ art.cylinder(shade,Vector3.DOWN*.08,.146,.009,Art.BRASS)
+ art.cylinder(shade,Vector3.UP*.08,.091,.009,Art.BRASS)
+ art.cylinder(shade,Vector3.UP*.094,.023,.023,Art.BRASS,.014)
  art.fixture_light(saloon,Vector3(0.59,0.95,0),Vector3(0,0.63,0),Art.LAMP,0.55,1.5,55)
  art.label(saloon,"01   –   04",Vector3(-0.62,0.62,0),-PI/2,13,Art.PAPER)
  manifest_point=saloon.to_global(Vector3(-0.63,0.63,0))

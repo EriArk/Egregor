@@ -44,6 +44,25 @@ func run() -> void:
  var before=triangles(geometry);art.batch_static(geometry)
  check(triangles(roof)==roof_before,"Batched ceiling fixtures remain owned by the hideable roof")
  check(before>0 and triangles(geometry)==before,"Batching retains both indexed and unindexed geometry")
+ # The same cloth stock covers indexed and unindexed parts with different
+ # seams. The batch must keep both cuts and their original local grain.
+ var trim=Node3D.new();geometry.add_child(trim)
+ var stock=art.finishes
+ var cushion=art.box(trim,Vector3.ZERO,Vector3(.84,.66,.13),ShipInterior.PAPER,true)
+ var shared=cushion.mesh
+ stock.apply(cushion,stock.Surface.FABRIC,stock.Cut.RIBBED)
+ stock.apply(art.cylinder(trim,Vector3.UP,.42,.1,ShipInterior.PAPER),stock.Surface.FABRIC,stock.Cut.TURNED,Vector2i(0,2))
+ check(cushion.mesh!=shared and cushion.mesh.get_aabb().is_equal_approx(shared.get_aabb()),"Upholstery preserves bounds and template")
+ var local_uv=cushion.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+ cushion.rotation.y=1.2
+ var count=triangles(trim)
+ art.batch_static(trim)
+ var rolls=trim.find_children("*","MeshInstance3D",true,false)
+ check(rolls.size()==1 and triangles(trim)==count and trim.find_children("*","StaticBody3D",true,false).size()==1,"Mixed cloth batch retains geometry and seating collider")
+ var cloth=rolls[0].mesh.surface_get_arrays(0)
+ var cuts={}
+ for dye in cloth[Mesh.ARRAY_COLOR]:cuts[roundi(dye.a*16.)]=true
+ check(cuts.has(stock.Cut.RIBBED) and cuts.has(stock.Cut.TURNED) and cloth[Mesh.ARRAY_TEX_UV2]!=null and cloth[Mesh.ARRAY_TEX_UV].has(local_uv[0]),"Batch preserves local texture coordinates and trim cuts")
  geometry.queue_free()
  var store=ShipLayoutStore.new();store.directory="user://checks-"+str(Time.get_ticks_usec())
  var original=store.load_home("alpha");check(store.save(original),"Initial save")
