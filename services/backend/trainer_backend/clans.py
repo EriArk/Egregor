@@ -18,8 +18,15 @@ DIMENSIONS = {
     'cloth': (4, 3), 'food': (4, 3), 'games': (4, 3), 'table': (4, 2),
     'bench': (3, 1), 'pool': (4, 4), 'tree': (3, 3), 'pine': (3, 3),
     'bed': (3, 1), 'lamp': (1, 1), 'flag': (1, 1),
+    'shop': (5, 4), 'lab': (5, 4),
     'path': (2, 2), 'deck': (4, 4), 'rug': (4, 3),
 }
+CENTERS = ((0,-1),(1,0),(0,1),(-1,0))
+WORKPLACES = ('shop','lab')
+PROJECTS = {'transit': (1, 1, 1), 'automation': (2, 4, 3)}
+PER_UNIT = 300
+STATE = """id, name, terrain, layout, revision, sites, vista, shop_seconds, lab_seconds,
+           projects, counted_at, floor(extract(epoch FROM clock_timestamp()))::bigint AS tick"""
 FLOORS = {'path', 'deck', 'rug'}
 
 
@@ -31,14 +38,29 @@ class Command(StrictBody):
     clan: str = Field(default='', max_length=36)
     target: str = Field(default='', max_length=36)
     revision: str = Field(default='', pattern=r'^[1-9][0-9]{0,17}$')
+    sites: list[int] | None = Field(default=None, min_length=4, max_length=4)
+    vista: int = Field(default=0, ge=0, le=2)
+    project: Literal['', 'transit', 'automation'] = ''
     objects: list[list] = Field(default_factory=list, max_length=128)
 
 
-def validate_layout(objects, terrain):
+def site_at(x, z, terrain):
+    radius = 64 if terrain == 'station' else 80
+    for i, (dx,dz) in enumerate(CENTERS):
+        u,v = x-radius*dx, z-radius*dz
+        if u*u + v*v <= 12**2:
+            return i, u, v
+    return -1, x, z
+
+
+def validate_layout(objects, terrain, sites=(0,0,0,0)):
+    if len(sites)!=4 or any(type(i) is not int or not 0 <= i <= 3 for i in sites):
+        raise AuthError('invalid_district',422)
+    staff = 0
     placed = []
     for row in objects:
         if (len(row) != 5 or not isinstance(row[0], str) or row[0] not in DIMENSIONS
-                or any(type(i) is not int or abs(i)>24 for i in row[1:])
+                or any(type(i) is not int or abs(i)>92 for i in row[1:])
                 or not 0 <= row[3] < 4 or not 0 <= row[4] < 5):
             raise AuthError('invalid_piece', 422)
         key, x, z, rotation, _ = row
@@ -46,7 +68,14 @@ def validate_layout(objects, terrain):
         if rotation % 2:
             w, d = d, w
         floor = key in FLOORS
-        if (abs(x)+w/2)**2 + (abs(z)+d/2)**2 > 23.8**2:
+        slot, local_x, local_z = site_at(x,z,terrain)
+        if slot >= 0 and not sites[slot]:
+            raise AuthError('outside_plot',422)
+        if key in WORKPLACES:
+            staff += 1
+            if staff > 12:
+                raise AuthError('crew_limit',422)
+        if (abs(local_x)+w/2)**2 + (abs(local_z)+d/2)**2 > (12 if slot>=0 else 23.8)**2:
             raise AuthError('outside_plot', 422)
         entry = 23 if terrain=='station' else 18
         if not floor and x-w/2-1.5 <= 0 < x+w/2+1.5 and z-d/2-1.5 <= entry < z+d/2+1.5:
@@ -54,6 +83,50 @@ def validate_layout(objects, terrain):
         if any(other==floor and abs(x-u)*2 < w+a and abs(z-v)*2 < d+b for u,v,a,b,other in placed):
             raise AuthError('piece_overlap', 422)
         placed.append((x,z,w,d,floor))
+
+
+def industry(state):
+    # Settle *previous* assignments before changing staff, even on removal.
+    # Peeks never write. Changing the layout can't reset rounding or multiply time.
+    elapsed = max(0, state['tick'] - state['counted_at'])
+    speed = 2 if state['projects'] & 2 else 1
+    workforce = [sum(row[0]==k for row in state['layout']) for k in WORKPLACES]
+    return [min(86400, state[k+'_seconds']+elapsed*count*speed)
+            for k,count in zip(WORKPLACES, workforce)]
+
+
+def save_plan(conn, state, op):
+    if not op.revision or 'objects' not in op.model_fields_set:
+        raise AuthError('layout_required',422)
+    if str(state['revision'])!=op.revision:
+        raise AuthError('layout_changed',409)
+    sites = op.sites
+    terrain = state['terrain']
+    if sites is None:
+        if (any(state['sites']) or state['projects'] or state['vista'] or op.vista or op.project
+                or any(row[0] in WORKPLACES for row in state['layout'])):
+            raise AuthError('update_required',409)
+        sites = [0]*4
+    validate_layout(op.objects,terrain,sites)
+    for row in state['layout']:
+        slot = site_at(row[1],row[2],terrain)[0]
+        if slot >= 0 and not sites[slot]:
+            raise AuthError('district_occupied',409)
+    parts, data = industry(state)
+    projects = state['projects']
+    if op.project:
+        flag, need_parts, need_data = PROJECTS[op.project]
+        if projects & flag:
+            raise AuthError('already_completed',409)
+        if parts < need_parts*PER_UNIT or data < need_data*PER_UNIT:
+            raise AuthError('project_not_ready',409)
+        parts -= need_parts*PER_UNIT
+        data -= need_data*PER_UNIT
+        projects |= flag
+    conn.execute("""UPDATE trainer_backend.clans SET layout=%s, sites=%s, vista=%s,
+        shop_seconds=%s,lab_seconds=%s,projects=%s,counted_at=greatest(counted_at,%s),
+        revision=revision+1 WHERE id=%s""",
+        (Jsonb(op.objects),sites,op.vista,parts,data,projects,state['tick'],state['id']))
 
 
 def roster(conn, actor, clan, code=None):
@@ -66,8 +139,18 @@ def roster(conn, actor, clan, code=None):
     role = next((m['role'] for m in members if m['player_id']==actor), None)
     if role is None:
         return result
-    space = conn.execute('SELECT id,name,terrain,layout,revision FROM trainer_backend.clans WHERE id=%s',
+    space = conn.execute(f'SELECT {STATE} FROM trainer_backend.clans WHERE id=%s',
                          (clan,)).fetchone()
+    seconds = industry(space)
+    space['industry'] = dict(zip(WORKPLACES,seconds), per_unit=PER_UNIT, cap=86400)
+    for k in ('shop_seconds','lab_seconds','tick','counted_at'):
+        space.pop(k)
+    # Legacy editors see just their original plaza. Never let them erase districts.
+    objects = space['layout']
+    space['layout'], space['annex'] = [], []
+    for row in objects:
+        extended = row[0] in WORKPLACES or site_at(row[1],row[2],space['terrain'])[0]>=0
+        space['annex' if extended else 'layout'].append(row)
     result.update(clan=space, role=role, members=members)
     if code is not None:
         result['invite'] = code
@@ -121,7 +204,7 @@ def update(accounts, token, op):
         if not clan or op.clan!=str(clan):
             raise AuthError('clan_changed',409)
         # Check permissions *after* acquiring the same lock used by roster changes.
-        state = conn.execute('SELECT revision,terrain FROM trainer_backend.clans WHERE id=%s FOR UPDATE',
+        state = conn.execute(f'SELECT {STATE} FROM trainer_backend.clans WHERE id=%s FOR UPDATE',
                              (clan,)).fetchone()
         roles = {r['player_id']:r['role'] for r in conn.execute(
             'SELECT player_id,role FROM trainer_backend.clan_members WHERE clan_id=%s',(clan,))}
@@ -131,13 +214,7 @@ def update(accounts, token, op):
         if not owner and act!='leave' and not (roles[player]=='builder' and act=='save'):
             raise AuthError('clan_forbidden',403)
         if act=='save':
-            if not op.revision or 'objects' not in op.model_fields_set:
-                raise AuthError('layout_required',422)
-            if str(state['revision'])!=op.revision:
-                raise AuthError('layout_changed',409)
-            validate_layout(op.objects,state['terrain'])
-            conn.execute('UPDATE trainer_backend.clans SET layout=%s,revision=revision+1 WHERE id=%s',
-                         (Jsonb(op.objects),clan))
+            save_plan(conn,state,op)
         elif act=='invite':
             code=f'{randbelow(10**9):09d}'
             conn.execute("""UPDATE trainer_backend.clans SET invite_digest=%s,

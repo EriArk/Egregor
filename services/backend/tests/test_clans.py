@@ -83,3 +83,79 @@ def test_concurrent_claim_and_save(account):
 def test_bad_plan(layout):
     with pytest.raises(AuthError):
         validate_layout(layout,'island')
+
+
+@pytest.mark.parametrize('terrain,r', [('island',80),('station',64)])
+def test_district_shifts_and_projects(account, terrain, r):
+    token=login(account)['access_token']
+    def invoke(action, **fields):
+        return update(account,token,Command(action=action,**fields))['clan']
+    clan=invoke('create',terrain=terrain,name='Atoll')
+    cid=str(clan['id'])
+    sites=[1,2,3,0]
+    plan=[['shop',0,-r,0,1],['tree',1,1,1,1],['lab',0,r,2,3],['bench',r,1,1,0]]
+    def save(rev, rows=plan, ports=sites, project=''):
+        return invoke('save',clan=cid,revision=str(rev),objects=rows,sites=ports,project=project)
+    with pytest.raises(AuthError):save(1,ports=[0]*4)
+    with pytest.raises(AuthError):save(1,ports=[1,4,3,0])
+    with pytest.raises(AuthError):save(1,rows=plan+[['tree',11,r,2,1]])
+    view=save(1)
+    assert view['layout']==[plan[1]] and len(view['annex'])==3
+    for kwargs in (dict(project='transit'),dict(ports=None,rows=[]),dict(ports=[0]*4,rows=[])):
+        with pytest.raises(AuthError):save(2,**kwargs)
+    def advance(seconds):
+        with account.db.transaction() as conn:
+            conn.execute('UPDATE trainer_backend.clans SET counted_at=counted_at-%s WHERE id=%s',(seconds,cid))
+    advance(1505)
+    assert invoke('status')['industry']['lab']//300==5
+    assert save(2,project='transit')['projects']==1
+    with pytest.raises(AuthError):save(2,project='automation')
+    with pytest.raises(AuthError):save(3,project='transit')
+    assert save(3,project='automation')['projects']==3
+    advance(300)
+    stopped=save(4,rows=[])['industry']
+    assert stopped['shop']//300==2 and stopped['lab']//300==3
+    advance(3600)
+    assert save(5,ports=[0]*4,rows=[])['industry']==stopped
+
+
+def test_worker_bounds():
+    with pytest.raises(AuthError):
+        validate_layout([['lab',x,z,0,1] for x in (-10,-5,0,5,10) for z in (-6,0,6)],'station')
+
+
+def test_shared_plaza_and_island_api(postgres, account):
+    account.provider.subject='214'
+    owner=login(account)['access_token']
+    account.provider.subject='215'
+    guest=login(account)['access_token']
+    with TestClient(create_app(Settings(postgres[1],'test',oauth=CONFIG),provider=Provider()),
+                    base_url=CONFIG.public_base) as client:
+        def request(who, action, status=200, **args):
+            response=client.post('/v1/me/clan',headers={'Authorization':'Bearer '+who},
+                                 json=dict(action=action,**args))
+            assert response.status_code==status, response.text
+            return response.json()
+
+        cid=request(owner,'create',name='Arc')['clan']['id']
+        code=request(owner,'invite',clan=cid)['invite']
+        member=request(guest,'join',code=code)['player_id']
+        edit=dict(clan=cid,revision='1',sites=[0,1,0,0],vista=2,
+                  objects=[['bench',0,0,0,1],['lab',0,-5,0,1],['shop',80,0,0,0]])
+        request(guest,'save',403,**edit)
+        request(owner,'promote',clan=cid,target=member)
+        request(guest,'save',422,**dict(edit,sites=[0,True,0,0]))
+        request(guest,'save',422,**dict(edit,industry=dict(shop=99999)))
+        request(guest,'save',200,**edit)
+        result=request(owner,'status')['clan']
+        assert result['sites']==edit['sites'] and result['vista']==2
+        assert result['layout']+result['annex']==edit['objects'] and result['revision']=='2'
+        request(owner,'save',409,clan=cid,revision='2',objects=result['layout'])
+        request(owner,'save',409,**dict(edit,revision='2',project='transit'))
+        with account.db.transaction() as conn:
+            conn.execute('UPDATE trainer_backend.clans SET counted_at=counted_at-86410 WHERE id=%s',(cid,))
+        old=request(guest,'status')['clan']
+        assert old['industry']['shop']==old['industry']['lab']==86400
+        request(owner,'save',200,**dict(edit,revision='2',project='transit'))
+        current=request(guest,'status')['clan']
+        assert current['projects']==1 and current['industry']['shop']//300==287
