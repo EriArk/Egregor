@@ -13,6 +13,7 @@ const PING="Egregore • Meet at "
 const QUICK=["On my way!","Ready when you are.","Give me a minute.","Call me?"]
 var ship
 var link:=Link.new()
+var invitations=preload("res://scripts/field_invites.gd").new()
 var face:=Display.new()
 var indicator:=Button.new()
 var column:=VBoxContainer.new()
@@ -66,7 +67,7 @@ func _ready():
  link.delivered.connect(_sent)
  add_child(face);face.size=Vector2(982,556)
  face.add_child(thread);thread.size=face.size
- _label(title,face,103,44,375,44,27,INK)
+ _label(title,face,103,44,201,44,27,INK)
  _label(account,face,522,45,251,40,19,AQUA);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  _button(back_button,face,790,46,126,"Close","back",close)
  _label(info,face,65,445,845,36,17,GOLD)
@@ -81,7 +82,7 @@ func _ready():
  contact_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  contact_scroll.follow_focus=true;contact_scroll.add_child(column)
  column.size_flags_horizontal=SIZE_EXPAND_FILL;column.add_theme_constant_override("separation",6)
- _button(refresh,thread,62,403,123,"Refresh","refresh",link.refresh)
+ _button(refresh,thread,62,403,123,"Refresh","refresh",_refresh_all)
  _button(disconnect_link,thread,191,403,135,"Unlink","exit",_unlink)
  _pos(devices,thread,349,101,570,348)
  _label(face.heading,devices,2,0,254,42,22,INK)
@@ -103,12 +104,13 @@ func _ready():
  keys.finished.connect(_keys_done)
  _button(replies,devices,0,301,155,"Quick reply","chat",_quick)
  _button(beacon,devices,164,301,236,"Share stop","pin",_beacon)
- _button(face.contacts,devices,408,301,159,"Contacts","user",_focus_contact)
+ _button(face.contacts,devices,408,301,159,"Invite","ticket",invitations.open_for_friend)
  indicator.text="Fluxer";indicator.focus_mode=FOCUS_NONE;Deck.button(indicator,"radio",AQUA)
  indicator.add_theme_font_size_override("font_size",17);indicator.hide()
  get_parent().add_child(indicator)
  indicator.set_anchors_preset(PRESET_CENTER_TOP);indicator.offset_top=15;indicator.offset_bottom=54
  indicator.pressed.connect(func():if not ship.paused:open(false))
+ thread.add_child(invitations);invitations.setup(self)
  resized.connect(_layout);_layout()
  _update()
 
@@ -134,6 +136,9 @@ func _layout():
 func _draw():
  draw_rect(Rect2(Vector2.ZERO,size),Color("06182070"))
 
+func _refresh_all():
+ link.refresh();invitations.directory.refresh()
+
 func _link_button():
  if link.state=="offline":
   if OS.has_environment("EGREGORE_TITLE") and not link.expected_owner:
@@ -157,6 +162,7 @@ func open(via_menu:=true):
  if visible or not ship.cabin_ready or ship.transit_locked or ship.suspended_for_focus:return
  if not ship.paused:ship._pause(true)
  if not ship.paused:return
+ invitations.directory.refresh()
  in_menu=via_menu
  back_to=get_viewport().gui_get_focus_owner()
  ship.menu.hide();show()
@@ -173,6 +179,7 @@ func close():
  if is_instance_valid(cuff):cuff.queue_free()
  cuff=null;hide()
  if link.state in ["pairing","verifying"]:link.reset()
+ if invitations.visible:invitations.toggle()
  if in_menu:
   ship.menu.show()
   if is_instance_valid(back_to):back_to.grab_focus()
@@ -200,8 +207,11 @@ func _pick(key:String):
  if last_target:drafts[last_target]=field.text
  confirming="";last_target=key
  field.text=drafts.get(key,"")
+ if invitations.visible:
+  invitations.confirm="";invitations.latest=""
  link.select(key)
- replies.grab_focus()
+ if invitations.visible:invitations.tabs[invitations.section].grab_focus()
+ else:replies.grab_focus()
 
 func _dial():
  if link.voice:link.toggle_mic();return
@@ -277,6 +287,7 @@ func _update():
  _hints()
  info.text=link.detail
  if not linked:
+  invitations.sync()
   keys.hide();message_scroll.show()
   station.text="Stay in touch" if not link.code else link.code
   banner.text="Chat and call with your microphone off by default. Approve a full Fluxer session for this run. The game won’t save it." if not link.code else "In Fluxer, enter the code above. You can also use a phone at fluxer.com/login?handoff=1"
@@ -306,7 +317,8 @@ func _update():
  if not link.online and not info.text:info.text="Reconnecting to live updates…"
  beacon.disabled=ship.passage_site()<0
  ok_send.disabled=link.posting
- _contacts();_messages()
+ face.contacts.disabled=not link.address_book.has(link.target)
+ _contacts();_messages();invitations.sync()
  if linked and visible and (arrived or not get_viewport().gui_get_focus_owner()):_focus_contact()
 
 func _empty(container:Control):
@@ -377,16 +389,20 @@ func _badges():
 
 func _input(e:InputEvent):
  if not visible or ship.suspended_for_focus:return
- if keys.visible and (e is InputEventJoypadButton or e is InputEventJoypadMotion or e is InputEventKey):
+ if invitations.visible and (e.is_action_pressed("next_item") or e.is_action_pressed("previous_item")):
+  invitations.page(posmod(invitations.section+(1 if e.is_action_pressed("next_item") else -1),3))
+ elif keys.visible and (e is InputEventJoypadButton or e is InputEventJoypadMotion or e is InputEventKey):
   keys.handle(e)
  elif e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_B and field.has_focus():
   message_scroll.hide();keys.show_keys();_hints()
  elif e.is_action_pressed("ui_cancel") or e.is_action_pressed("cancel_ship") or (e.is_action_pressed("pause_ship") and not (field.has_focus() and e is InputEventKey)) or (e is InputEventKey and e.pressed and e.keycode==KEY_F4):
-  if confirming:confirming="";_update()
+  if invitations.visible:invitations.toggle()
+  elif confirming:confirming="";_update()
   elif field.has_focus():replies.grab_focus()
   else:close()
  elif e is InputEventJoypadMotion and e.axis==JOY_AXIS_RIGHT_Y:
-  message_scroll.scroll_vertical+=int(e.axis_value*29)
+  var panel=invitations.scroll if invitations.visible else message_scroll
+  panel.scroll_vertical+=int(e.axis_value*29)
  elif e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_Y and link.voice:link.toggle_mic()
  elif e.is_action_pressed("ui_accept") and get_viewport().gui_get_focus_owner() is Button:
   var button:=get_viewport().gui_get_focus_owner() as Button

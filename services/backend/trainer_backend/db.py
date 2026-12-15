@@ -88,6 +88,7 @@ def grant_runtime(database_url, role):
         'bazaar_trades': 'SELECT,INSERT',
         'festival_rounds': 'SELECT,INSERT,UPDATE',
         'world_visits': 'SELECT,INSERT,UPDATE,DELETE',
+        'field_members': 'SELECT,INSERT,DELETE', 'field_invites': 'SELECT,INSERT,UPDATE,DELETE',
         'clans': 'SELECT,INSERT,UPDATE,DELETE', 'clan_members': 'SELECT,INSERT,UPDATE,DELETE',
         'clan_invite_limits': 'SELECT,INSERT,UPDATE',
         'bazaar_visitors': 'SELECT,INSERT,UPDATE,DELETE', 'bazaar_peer_offers': 'SELECT,INSERT,UPDATE,DELETE',

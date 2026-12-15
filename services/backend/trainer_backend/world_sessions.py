@@ -13,6 +13,7 @@ from pydantic import Field
 from .accounts.routes import StrictBody, bearer, wire
 from .accounts.provider import AuthError
 from .bazaar import trading
+from . import field_links
 
 router = APIRouter()
 CAPACITY = 4
@@ -27,9 +28,11 @@ class VisitOffer(StrictBody):
 class WorldVisit(StrictBody):
     visit: str = Field(pattern=r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
     leave: bool = False
+    signal: field_links.Signal | None = None
+    join: str = Field(default='', pattern=field_links.UUID_RE)
     offers: list[VisitOffer] = Field(default_factory=list, max_length=CAPACITY-1)
     protocol: Literal[1]
-    world: str = Field(pattern=r'^(bazaar\.(festival|mika-island)|egregore\.[0-3]|clan\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$')
+    world: str = Field(pattern=r'^(bazaar\.(festival|mika-island)|egregore\.[0-3]|(?:crew|clan)\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$')
     visibility: Literal['public','friends']
     generation: str = Field(default='', pattern=r'^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$')
     checkpoint: int = Field(default=0, ge=0, le=2147483647)
@@ -92,6 +95,8 @@ def update(accounts, token, request):
     with accounts.db.transaction() as conn:
         actor = accounts.authenticate(conn, token)
         player = actor.player_id
+        if request.signal:
+            return field_links.directory(conn, accounts.provider.instance, actor, request)
         # Serialize admission and elections for this region only. Never wait on
         # a peer, a mailbox or a network provider inside the transaction.
         conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", ('world/v1/'+world,))
@@ -104,7 +109,9 @@ def update(accounts, token, request):
                 conn.execute('DELETE FROM trainer_backend.world_visits WHERE visit=%s', (visit,))
                 _elect(conn, current['instance_id'])
             return {'player_id': player, 'left': True}
-        if world.startswith('clan.'):
+        if world.startswith('crew.'):
+            field_links.crew_access(conn, player, world, visibility)
+        elif world.startswith('clan.'):
             if not conn.execute('''SELECT 1 FROM trainer_backend.clan_members WHERE
                     clan_id=%s AND player_id=%s FOR SHARE''',(UUID(world[5:]),player)).fetchone():
                 raise AuthError('clan_forbidden',403)
@@ -118,16 +125,17 @@ def update(accounts, token, request):
                 player_id IN (SELECT player_id FROM trainer_backend.bazaar_blocks WHERE bazaar_id=%s)''',
                          (world, venue['bazaar_id']))
         allowed = _friends(conn, accounts.provider.instance, request.friends) if visibility == 'friends' else []
+        target = field_links.destination(conn, player, request, allowed, CAPACITY) if request.join else None
         if current:
             if current['visit'] != visit or current['device'] != actor.session_id:
                 raise AuthError('visit_in_use', 409)
             # A change in policy must be applied before returning any more peer data.
-            if current['visibility'] != visibility or current['allowed'] != allowed:
+            if current['visibility'] != visibility or current['allowed'] != allowed or (target and current['instance_id'] != target):
                 conn.execute('DELETE FROM trainer_backend.world_visits WHERE visit=%s', (visit,))
                 _elect(conn, current['instance_id'])
                 current = None
         if not current:
-            chosen = _select_room(conn, world, visibility, player, allowed)
+            chosen = {'instance_id':target} if target else _select_room(conn, world, visibility, player, allowed)
             room = chosen['instance_id'] if chosen else uuid4()
             # Elect before re-adding a timed-out host, even if it reconnects with
             # the same visit UUID. Its old epoch and its offers must stay dead.
@@ -160,4 +168,4 @@ def update(accounts, token, request):
         for member in members:
             del member['code']
         return {'player_id': player, 'instance': room, 'host': host, 'generation': generation,
-                'members': members, 'code': code, 'lease': LEASE, 'capacity': CAPACITY}
+                'members': members, 'code': code, 'lease': LEASE, 'capacity': CAPACITY, **({'joined': True} if target else {})}

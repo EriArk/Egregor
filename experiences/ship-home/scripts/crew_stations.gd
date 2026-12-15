@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Node
+## The captain owns the simulation. Remote seats send bounded controls, never ship state.
+const Session=preload("res://addons/avatar/world_session.gd")
+const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Console=preload("res://scripts/crew_console.gd")
+const TITLES=["Helm","Navigation","Engineering","Fighter"]
+const NONE=[0,0,0,0,0,0,0,0,0,0,0,0,0]
+enum {WAIT,COURSE,POWER,LAUNCH,RECOVER}
+var net:=Session.new()
+var wing:=preload("res://scripts/support_fighter.gd").new()
+var panel:=Console.new()
+var ship
+var roster:=[]
+var group:=""
+var captain:=false
+var seats:=[]
+var displayed:=[]
+var roles:=["","","",""]
+var seen:={}
+var feedback:={}
+var seat:=0
+var order:=[0,0,0]
+var telemetry:={}
+var requested_at:=0
+var notice:=""
+var next_update:=0
+var notice_until:=0
+
+func setup(home,layer):
+ ship=home
+ net.app_id="art.abysstail.octofox.crew"
+ net.process_mode=PROCESS_MODE_ALWAYS
+ net.capture_pose=_pose;net.valid_pose=_valid;net.capture_world=_snapshot;net.restore_world=_restore
+ add_child(net)
+ ship.flight.add_child(wing);wing.setup(ship);wing.crew_remote=true
+ layer.add_child(panel);panel.setup(self)
+
+func set_roster(all:Array):
+ var members=all.filter(func(r):return r.kind=="crew")
+ var mine=members.filter(func(r):return r.me)
+ var id=str(mine[0].group_id) if mine and members.size()>1 else ""
+ if group==id and members==roster:return
+ if id!=group:
+  leave();roles=["","","",""];seen.clear();feedback.clear();telemetry.clear()
+  if wing.active:wing.returning=true
+ displayed=[];group=id;roster=members
+ captain=not mine.is_empty() and mine[0].captain
+ var n=clampi(members.size()-1,0,2)
+ if seat>=members.size():leave()
+ while seats.size()>n:
+  var root=seats.pop_back()
+  root.process_mode=PROCESS_MODE_DISABLED
+  var slide=create_tween()
+  slide.tween_property(root,"position:y",-1.6,.55).set_trans(Tween.TRANS_SINE)
+  slide.tween_callback(root.queue_free)
+ while seats.size()<n:seats.append(_build(seats.size()))
+ if id and ship.avatar_client.dispatch_player:
+  net.select_world("crew."+id,"Public",ship.avatar_client.endpoint_override,ship.avatar_client.dispatch_player)
+ else:net.select_world("","Solo")
+
+func _build(i:int)->Node3D:
+ var root=Node3D.new()
+ ship.cabin.add_child(root)
+ var side=2*i-1
+ root.position=Vector3(side*1.31,-1.6,-2.76);root.rotation.y=side*.23
+ var art=ship.art
+ var tone=Deck.AQUA if i==0 else Deck.GOLD
+ art.pilot_seat(root)
+ var anchor=Node3D.new();root.add_child(anchor);anchor.name="Seat"
+ anchor.position=Vector3(0,.55,.365);anchor.set_meta("rest","armchair")
+ anchor.set_meta("approach",Vector3(0,-.55,.63))
+ var console=Node3D.new();root.add_child(console)
+ console.position=Vector3(0,.95,-.24);console.rotation.x=-.34
+ for j in [-1,1]:
+  art.strut(root,Vector3(j*.23,.06,-.18),Vector3(j*.24,.87,-.21),.039,.026,art.BRASS)
+ art.box(console,Vector3.ZERO,Vector3(.73,.395,.088),Color("364854"),true)
+ art.box(console,Vector3(0,0,.047),Vector3(.67,.34,.015),Deck.BG)
+ art.label(console,"NAV   /   01" if i==0 else "POWER   /   02",Vector3(0,.11,.063),0,16,tone)
+ for j in 6:
+  var x=(j-2.5)*.097
+  if i==0:
+   var y=.045*sin(j*1.33)-.04
+   art.box(console,Vector3(x,y,.063),Vector3(.032,.032,.009),tone,false,true).rotation.z=.785
+   if j:art.strut(console,Vector3(x-.097,.045*sin((j-1)*1.33)-.04,.062),Vector3(x,y,.062),.005,.005,tone)
+  else:
+   var height=.044+.021*((j*3)%7)
+   art.box(console,Vector3(x,-.12+height*.5,.063),Vector3(.066,height,.009),tone,false,true)
+  art.box(root,Vector3(x,.756,-.045),Vector3(.059,.032,.081),tone if j%3==0 else art.BRASS)
+ art.box(root,Vector3(0,.727,-.081),Vector3(.72,.052,.25),Deck.LINE)
+ art.box(root,Vector3(0,.86,.796),Vector3(.205,.015,.02),tone,false,true)
+ art.batch_static(root)
+ var tag=Label3D.new();root.add_child(tag);tag.name="Post"
+ tag.modulate=tone;tag.font_size=37;tag.pixel_size=.0012
+ tag.position=Vector3(0,.945,.806);tag.outline_size=6
+ tag.rotation.x=.16
+ root.process_mode=PROCESS_MODE_DISABLED
+ var slide=create_tween()
+ slide.tween_property(root,"position:y",.035,.79).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+ slide.tween_callback(func():
+  if is_instance_valid(root) and root in seats:root.process_mode=PROCESS_MODE_INHERIT)
+ return root
+
+func nearby(p:Vector2)->String:
+ for i in seats.size():
+  var root=seats[i]
+  if root.position.y<0:continue
+  var center=root.position+root.basis.z*.58
+  if p.distance_to(Vector2(center.x,center.z))<.91:return ["crew_nav","crew_engine"][i]
+ return ""
+
+func take(index:int):
+ if captain:
+  var name=net.members.get(roles[index],"Free")
+  ship.notify(TITLES[index]+"  ·  "+name+"   /   Centre helm reserved for you");return
+ if index<=0 or index>=roster.size() or not net.admitted or net.releasing or not net.last_snapshot:
+  ship.notify("Waiting for the captain’s link");return
+ if roles[index] and roles[index]!=net.visit:ship.notify("Station occupied");return
+ if index<3:
+  ship.leisure=seats[index-1].get_node("Seat")
+  ship.walker.rest_at(ship.leisure)
+ else:ship.walker.stationary=true
+ requested_at=Time.get_ticks_msec();notice="Connecting…";seat=index
+ panel.begin()
+
+func leave():
+ if seat==0:return
+ var previous=seat
+ seat=0;order[1]=WAIT;notice=""
+ panel.finish()
+ if previous<3:ship._end_leisure()
+ else:ship.walker.stationary=false;ship.walker.require_neutral=true
+
+func outline()->String:
+ if roster.size()<2:return "Centre helm  ·  Invite a friend to unfold the left console."
+ var active=0
+ for i in range(1,4):
+  if roles[i]:active+=1
+ return str(active)+" staffed   ·   Left  Nav + power" if roster.size()==2 else str(active)+" staffed   ·   Left  Nav   /   Right  Power"+("   /   Below  Fighter" if roster.size()==4 else "")
+
+static func duties(r:Array)->Array:
+ var nav=r[1] if r[1] else (r[2] if r[2] else r[0])
+ var power=r[2] if r[2] else nav
+ return [r[0],nav,power,r[3] if r[3] else r[0]]
+
+func _valid(data)->bool:
+ if not Session.numbers(data,13,1000000):return false
+ for i in 4:
+  if data[i]<0 or int(data[i])!=data[i]:return false
+ for i in range(4,13):
+  if absf(data[i])>1.:return false
+ return data[0]<=3 and data[2]<=RECOVER
+
+func _pose()->Array:
+ if not seat:return NONE
+ if ship.paused or ship.suspended_for_focus or ship.computer.visible:return [seat]+order+NONE.slice(4)
+ return [seat]+order+(wing.controls() if seat==3 and roles[3]==net.visit else NONE.slice(4))
+
+func _snapshot()->Dictionary:
+ var a=ship.flight.avionics
+ var state={"roles":roles.duplicate(),"reply":feedback.duplicate(true),"sector":a.sector,"pips":a.pips.duplicate(),"shield":a.shield,"target":a.target,"cell":a.plant.cell,"hull":a.plant.fighter,"kite":[]}
+ if wing.active:
+  var v=wing.position-a.ORIGINS[a.sector]
+  var q=wing.quaternion
+  var delta=ship.flight.location-wing.position
+  state.kite=[v.x,v.y,v.z,q.x,q.y,q.z,q.w,wing.speed.length(),delta.x,delta.y,delta.z,int(wing.returning)]
+ return state
+
+func _restore(data:Dictionary)->bool:
+ var a=ship.flight.avionics
+ var r=data.get("roles")
+ if not r is Array or r.size()!=4 or r[0]!=net.host or not data.get("reply") is Dictionary:return false
+ for id in r:
+  if not id is String or (id and r.count(id)>1):return false
+ if not Session.numbers(data.get("pips"),3,4) or not Session.numbers(data.get("kite"),12,100000) and data.get("kite")!=[]:return false
+ if not Session.numbers([data.get("sector"),data.get("shield"),data.get("target"),data.get("cell"),data.get("hull")],5,10000):return false
+ if data.sector<0 or data.sector>=a.ORIGINS.size() or data.target< -1 or data.target>=a.CATALOG.size():return false
+ var answer=data.reply.get(net.visit,[])
+ if answer and (not answer is Array or answer.size()!=2 or not answer[1] is String):return false
+ roles=r;telemetry=data
+ if seat and roles[seat]==net.visit:
+  if notice=="Connecting…":notice=""
+  if answer and order[1]!=WAIT and answer[0]==order[0]:
+   notice=answer[1].left(56);notice_until=Time.get_ticks_msec()+1800;order[1]=WAIT
+ return true
+
+func send(op:int,arg:=0):
+ if not seat or roles[seat]!=net.visit:return
+ order=[order[0]+1,op,arg];notice="Sending…"
+
+# Keep existing claims first. A seated player wins over a late packet or a simultaneous claim.
+func assign(poses:Dictionary):
+ var before=roles.duplicate()
+ roles[0]=net.visit
+ for i in range(1,4):
+  if i>=roster.size() or int(poses.get(roles[i],NONE)[0])!=i:roles[i]=""
+ for id in poses:
+  var index=int(poses[id][0])
+  if index>0 and index<roster.size() and not roles[index] and id not in roles:roles[index]=id
+ if before[3]!=roles[3] and wing.active:wing.returning=true
+ if before!=roles:
+  var tags=[]
+  for i in range(1,4):
+   if roles[i]:tags.append(TITLES[i]+"  ·  "+str(net.members.get(roles[i],"Crew")))
+  ship.notify("    /    ".join(tags) if tags else "Helm  ·  All stations returned")
+ for id in seen.keys():
+  if not net.members.has(id):seen.erase(id);feedback.erase(id)
+ for id in poses:
+  var pose=poses[id]
+  var serial=int(pose[1])
+  if serial<=seen.get(id,0):continue
+  seen[id]=serial
+  if int(pose[2])!=WAIT:feedback[id]=[serial,command(id,int(pose[2]),int(pose[3]))]
+ if wing.active or roles[3]:wing.orders=poses.get(roles[3],NONE).slice(4)
+
+func command(peer:String,op:int,arg:int)->String:
+ var owners=duties(roles)
+ var a=ship.flight.avionics
+ if peer.is_empty() or peer==roles[0] or not peer in roles:return "Station released"
+ if op==COURSE and peer==owners[1] and arg in a.Regions.BERTH_CONTACT:
+  if ship.flight.remote_helm or ship.flight.autopilot.active():return "Helm busy"
+  if a.navigate_to(arg):
+   ship.notify("Navigator  ·  "+a.CATALOG[arg].name)
+   return "Course set"
+  return "Course unavailable"
+ if op==POWER and peer==owners[2] and arg in [0,1,2]:
+  a.distribute(arg);return a.reply
+ if op==LAUNCH and peer==roles[3] and not ship.fighter.active:
+  var reason=wing.deploy()
+  return reason if reason else "Fighter launched"
+ if op==RECOVER and peer==roles[3] and wing.active:wing.returning=true;return "Returning"
+ return "Control unavailable"
+
+func tick(dt:float):
+ if captain and group and net.admitted and not net.releasing and net.is_host():
+  var fresh={}
+  for id in net.poses:
+   if net.members.has(id) and Time.get_ticks_msec()-net.last_seen.get(id,0)<1200:fresh[id]=net.poses[id]
+  assign(fresh)
+ elif captain and roles[0]:
+  roles=["","","",""];feedback.clear();seen.clear()
+  if wing.active:wing.returning=true
+ if seats and displayed!=roles:
+  displayed=roles.duplicate()
+  for i in seats.size():
+   var occupant=roles[i+1]
+   seats[i].get_node("Post").text=net.members.get(occupant,"Crew").left(12) if occupant else ["NAV","SYS"][i]
+ if wing.active:wing.step(dt)
+ else:ship.fighter.step(dt)
+ if not seat:return
+ var now=Time.get_ticks_msec()
+ if not net.admitted or net.releasing or now-net.last_snapshot>3200 or (roles[seat]!=net.visit and now-requested_at>1550):
+  leave();ship.notify("Station unavailable  ·  Try again");return
+ if order[1]==WAIT and now>notice_until and notice!="Connecting…":notice=""
+ panel.tick(dt)

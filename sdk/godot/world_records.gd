@@ -12,6 +12,11 @@ var retry_at := {}
 static func runtime() -> PackedStringArray:
 	var base:=OS.get_environment("XDG_DATA_HOME")
 	if base.is_empty():base=OS.get_environment("HOME").path_join(".local/share")
+	# Standalone packages own a relocatable runtime, also on clean Windows.
+	if OS.has_environment("EGREGORE_TITLE") and not OS.has_environment("TRAINEROS_RECORD_HELPER") and not OS.has_environment("TRAINEROS_RECORD_PYTHON"):
+		var pack:=ProjectSettings.globalize_path("res://").path_join("../records").simplify_path()
+		var engine:=pack.path_join("python.exe" if OS.get_name()=="Windows" else "python3")
+		if FileAccess.file_exists(engine):return [engine,pack.path_join("secure-channel.py")]
 	var directory:=base.path_join("TrainerOS/platform/records")
 	if not FileAccess.file_exists(directory.path_join("secure-channel.py")):
 		directory=base.path_join("TrainerOS/emulators/melonds-netplay/transport")
@@ -46,7 +51,7 @@ func connect_peer(peer: String, code: String) -> void:
 	if not FileAccess.file_exists(executable) or not FileAccess.file_exists(helper):return
 	var address:=OS.get_environment("TRAINEROS_ISLAND_NEARBY")
 	if host!=visit and code.begins_with("near:") and address.is_empty():return
-	var io:=OS.execute_with_pipe(executable,[helper],false)
+	var io:=OS.execute_with_pipe(executable,["-I","-B",helper],false)
 	if io.is_empty():return
 	links[peer]={"io":io,"buffer":"","code":code,"connected":false,"credit":0,"sent_at":[],"latency":0,"activity":Time.get_ticks_msec()}
 	var guest:=peer if host==visit else visit

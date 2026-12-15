@@ -34,6 +34,22 @@ var last_snapshot := 0
 var leaving_sent:=false
 var account := ""
 var linked := false
+signal invitation_result(reason:String)
+var _join_ticket:=""
+var _joining:=false
+
+func request_seat(ticket:String,region:String,policy:String)->bool:
+	if not active or not admitted or legacy or releasing or ticket.is_empty() or _join_ticket:return false
+	if world!=region or visibility!=policy:return false
+	_join_ticket=ticket
+	heartbeat_at=0
+	return true
+
+func _resolve_ticket(reason:String):
+	if _join_ticket.is_empty():return
+	_join_ticket="";_joining=false
+	invitation_result.emit(reason)
+
 
 func _init() -> void:
 	app_id="org.octofox.world"
@@ -86,6 +102,7 @@ func _switch() -> void:
 	status="Connecting"
 
 func _reset_links() -> void:
+	_resolve_ticket("world_changed")
 	records.clear()
 	host="";instance="";generation="";checkpoint=0;last_snapshot=0
 	poses.clear();members.clear();last_seen.clear()
@@ -112,7 +129,11 @@ func _packet(packet:Dictionary) -> void:
 	if not pending.has(id):_fail("Unexpected reply");return
 	var method:String=pending[id].method
 	pending.erase(id)
-	if packet.has("error"):_fail(str(packet.error.get("code","offline")));return
+	if packet.has("error"):
+		var problem:=str(packet.error.get("code","offline"))
+		if _joining and problem in ["world_full","world_changed","friends_only","invite_expired","invalid_request","unsupported_bazaar_read"]:
+			_resolve_ticket(problem);heartbeat_at=0;return
+		_fail(problem);return
 	var result:Variant=packet.get("result")
 	if not result is Dictionary:_fail("Invalid reply");return
 	if method=="hello":
@@ -126,7 +147,9 @@ func _packet(packet:Dictionary) -> void:
 		if leaving_sent:_switch()
 	elif not account.is_empty() and result.get("player_id")!=account:
 		_fail("account_changed")
-	else:_roster(result)
+	else:
+		if _joining:_resolve_ticket("" if result.get("joined",false)==true else "world_changed")
+		_roster(result)
 
 func _priority() -> int:
 	# A checkpoint is always more important than a faster prospective host.
@@ -152,6 +175,10 @@ func _heartbeat(now:int) -> void:
 	if not legacy:
 		body.merge({"protocol":1,"world":world,"visibility":visibility,"generation":generation,
 			"checkpoint":checkpoint,"priority":_priority()})
+	_joining=not releasing and not _join_ticket.is_empty()
+	if _joining:
+		body["join"]=_join_ticket
+		body.erase("offers")
 	leaving_sent=releasing
 	_request("bazaar.visit" if legacy else "world.visit",body)
 	heartbeat_at=now+(3000 if legacy else INTERVAL_MS)

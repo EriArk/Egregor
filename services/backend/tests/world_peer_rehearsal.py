@@ -117,12 +117,30 @@ def test_bazaar_clients(account, postgres, tmp_path, monkeypatch, venue):
     run_scene(account, tmp_path, Path(os.environ['BAZAAR_PROJECT']), 'world_square', ['SQUARE_CONNECTED'], island=venue == 'mika-island')
 
 
-def run_scene(account, tmp_path, project, script, steps, island=False):
+def test_crew_clients(account, tmp_path):
+    from uuid import uuid4
+    players = []
+    for i in range(4):
+        account.provider.subject = str(920000+i)
+        players.append(login(account))
+    def directory(i, action, **params):
+        req = WorldVisit(visit=str(uuid4()), protocol=1, world='egregore.0', visibility='public',
+                         signal=dict(kind='crew',subject=str(920000+i),action=action,**params))
+        return update(account,players[i]['access_token'],req)
+    for i in range(1,4):
+        directory(0, 'invite', friend=str(920000+i))
+        ticket=directory(i, 'list')['tickets'][0]['ticket']
+        directory(i, 'accept', ticket=str(ticket))
+    project = Path(__file__).resolve().parents[3]/'experiences/ship-home'
+    run_scene(account,tmp_path,project,'world_crew',['CONTROL','HANDOVER'],players=players)
+
+
+def run_scene(account, tmp_path, project, script, steps, island=False, players=None):
     peers, hosts = [], []
     try:
-        for i in range(2):
+        for i in range(len(players) if players else 2):
             account.provider.subject = str(920000+i)
-            player = login(account)
+            player = players[i] if players else login(account)
             server = socketserver.ThreadingTCPServer(('127.0.0.1',0),Host)
             hosts.append(server)
             server.service, server.token = account, player['access_token']
@@ -141,9 +159,9 @@ def run_scene(account, tmp_path, project, script, steps, island=False):
             if not i:
                 time.sleep(2)
         for step in steps:
-            until=time.monotonic()+40
+            until=time.monotonic()+(95 if players else 40)
             while True:
-                logs=[(tmp_path/f'{i}.log').read_text() for i in range(2)]
+                logs=[(tmp_path/f'{i}.log').read_text() for i in range(len(peers))]
                 if all(step in log for log in logs):
                     break
                 assert time.monotonic()<until and all(p.poll() is None for p in peers), [s[:1800] for s in logs]

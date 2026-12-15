@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Control
+## Directly addressed game invitations. Never interpret private chat as an invitation.
+const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Session=preload("res://addons/avatar/world_session.gd")
+const KINDS=["party","crew","world"]
+const TITLES=["Party","Crew","World"]
+const ICONS=["user","ship","chart"]
+const ERRORS={
+ "invite_expired":"Invitation expired or already used.","leader_only":"Only the leader can invite.",
+ "wrong_pilot":"Link the same Fluxer account as your pilot.","world_changed":"Host left or changed. Ask for a new invitation.",
+ "captain_away":"Waiting for the captain.","world_full":"That world is full.","invite_pending":"Invitation already pending.",
+ "invite_limit":"Wait for pending invitations to expire.","group_full":"All four seats are taken.",
+ "already_here":"Already in the same world.","already_member":"Already a member of a group of this kind.",
+ "world_unavailable":"Enter a shared world first.","friends_only":"All members must be mutual friends.",
+ "invite_unavailable":"That friend needs an Egregore pilot first."}
+var directory:=preload("res://addons/avatar/comms/field_directory.gd").new()
+var desk
+var ship
+var entry:=Button.new()
+var tabs:Array=[]
+var rows:=VBoxContainer.new()
+var scroll:=ScrollContainer.new()
+var section:=0
+var confirm:=""
+var latest:=""
+var signature:=[]
+var queued:={}
+var previous_count:=0
+var refresh_at:=0
+
+func setup(parent):
+ desk=parent;ship=desk.ship
+ size=Vector2(569,346);position=Vector2(349,101);hide()
+ directory.updated.connect(_fresh);directory.result.connect(_result)
+ ship.region_session.link.invitation_result.connect(_joined)
+ add_child(directory)
+ desk._button(entry,desk.face,308,46,166,"Invites","ticket",toggle)
+ for i in 3:
+  var b=Button.new();tabs.append(b)
+  desk._button(b,self,i*191,0,183,TITLES[i],ICONS[i],page.bind(i))
+ desk._pos(scroll,self,0,53,568,288);scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ scroll.follow_focus=true;scroll.add_child(rows);rows.size_flags_horizontal=SIZE_EXPAND_FILL
+ rows.add_theme_constant_override("separation",7)
+ sync()
+
+func sync():
+ var online=desk.link.state=="linked"
+ entry.visible=online
+ if not online:
+  if visible:hide()
+  if directory.player:directory.clear()
+  previous_count=0;queued={};latest="";signature=[];confirm=""
+  return
+ if ship.avatar_client.dispatch_player and desk.link.account:
+  directory.bind(desk.link.account,ship.avatar_client.dispatch_player,ship.avatar_client.endpoint_override)
+ if visible:
+  desk.devices.hide();desk.face.empty_text="";desk.face.queue_redraw()
+ _fresh()
+
+func _fresh():
+ var count=0
+ var first=""
+ for row in directory.tickets:
+  if not row.sent and desk.link.address_book.has(row.peer):
+   count+=1
+   if not first:first=row.kind
+ if count>previous_count:
+  if not visible and first:section=KINDS.find(first)
+  desk._incoming("Invitation  •  "+str(count),false)
+ previous_count=count
+ entry.text="Chats" if visible else ("Invites  "+str(count) if count else "Invites")
+ ship.crew.set_roster(directory.roster)
+ if visible:redraw()
+
+func _result(action:String,reason:String):
+ if reason:
+  latest=ERRORS.get(reason,"Invitations unavailable. Refresh to retry.")
+ elif action!="list":
+  latest={"invite":"Invitation sent  •  valid for 15 minutes","accept":"Joined","decline":"Declined","leave":"Left group","cancel":"Invitation withdrawn"}.get(action,"")
+ elif latest.begins_with("Invitations unavailable"):latest=""
+ if visible:redraw()
+
+func open_for_friend():
+ if not desk.link.address_book.has(desk.link.target):return
+ section=0
+ if not visible:toggle()
+ else:page(0)
+
+func toggle():
+ if visible:
+  hide();confirm="";directory.watching=false
+  desk._update();desk._focus_contact();return
+ desk.message_scroll.show();desk.keys.hide();show();desk.devices.hide()
+ desk.face.empty_text="";desk.face.queue_redraw()
+ directory.watching=true;entry.text="Chats"
+ page(section);directory.refresh()
+
+func page(i:int):
+ section=i;signature=[];confirm="";latest=""
+ redraw();tabs[i].grab_focus()
+
+func action(text:String,icon:String,callback:Callable,tint:=Deck.AQUA)->Button:
+ var b=Button.new();b.text=text;b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+ b.clip_text=true;b.custom_minimum_size.y=43;b.add_theme_font_size_override("font_size",18)
+ Deck.button(b,icon,tint);b.pressed.connect(callback)
+ rows.add_child(b);return b
+
+func note(text:String,tint:=Deck.MUTED):
+ var label=Label.new();label.text=text;label.add_theme_font_size_override("font_size",17)
+ label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.add_theme_color_override("font_color",tint)
+ rows.add_child(label)
+
+func redraw():
+ var kind=KINDS[section]
+ var friend=desk.link.address_book.get(desk.link.target,{})
+ var active=ship.region_session.link
+ var world_ok=active.admitted and not active.releasing and not active.instance.is_empty()
+ var snapshot=[section,desk.link.target,directory.roster,directory.tickets,confirm,world_ok,active.world,ship.crew.roles.duplicate()]
+ desk.info.text=latest if latest else "Choose a friend on the left to invite them."
+ if section==1 and ship.crew.group and not latest:desk.info.text=ship.crew.net.status+"    /    "+("Centre helm" if ship.crew.captain else "Visit a free console to take a seat.")
+ if confirm:desk.info.text="Choose the highlighted action again to confirm."
+ if signature==snapshot:return
+ signature=snapshot
+ for i in tabs.size():Deck.selection(tabs[i],section==i,Deck.AQUA)
+ var focus=get_viewport().gui_get_focus_owner()
+ var restore=rows.get_children().find(focus)
+ desk._empty(rows)
+ var members=[]
+ var leader=false
+ for row in directory.roster:
+  if row.kind==kind:
+   members.append(row)
+   if row.me:leader=row.captain
+ note(["Keep your group across regions. Each pilot keeps their ship.","Serve on one ship. Take a station to share duties.","Join this exact instance. Your party and crew stay as they are."][section])
+ var has_offer=false
+ for row in directory.tickets:
+  if row.kind!=kind or not desk.link.address_book.has(row.peer):continue
+  var who=desk.link.address_book[row.peer].name
+  if row.sent:
+   action("Withdraw   ·   "+who,"clear",send.bind("cancel",row),Deck.ROSE)
+   if row.peer==desk.link.target:has_offer=true
+  else:
+   var place="   ·   "+ship.flight.Regions.NAMES[int(row.world.get_slice(".",1))] if kind=="world" else ""
+   action("Join   ·   "+who+place,"next",send.bind("accept",row),Deck.GOLD)
+   action("Decline   ·   "+who,"clear",send.bind("decline",row),Deck.ROSE)
+ if friend and not has_offer and (not members or leader):
+  var name=friend.name
+  if kind=="world" and not world_ok:note("World   ·   "+active.status+"   ·   Check World in settings.",Deck.GOLD)
+  elif members.size()>=4:note("All four seats are taken.",Deck.GOLD)
+  else:action(("Confirm" if confirm==desk.link.target else "Invite "+name)+"   ·   "+TITLES[section],ICONS[section],send.bind("invite",{}))
+ if members:
+  note("%s   /   %d of 4"%[TITLES[section],members.size()],Deck.AQUA)
+  for member in members:
+   var post=("Captain" if kind=="crew" else "Leader") if member.captain else ("Shipmate" if kind=="crew" else "Pilot")
+   note(member.name+("  (you)" if member.me else "")+"   ·   "+post,Deck.INK)
+  if kind=="crew":note(ship.crew.outline(),Deck.GOLD)
+  var caption="Disband" if leader else "Leave"
+  action(("Confirm " if confirm=="leave" else "")+caption+" "+kind,"exit",send.bind("leave",{}),Deck.ROSE)
+ if restore>=0 and visible:
+  var next=rows.get_child(restore) if restore<rows.get_child_count() else null
+  if next is Button:next.grab_focus()
+  else:tabs[section].grab_focus()
+
+func send(verb:String,row:Dictionary):
+ var kind=KINDS[section]
+ var session=ship.region_session.link
+ if directory.busy:latest="Waiting for a reply…";redraw();return
+ if verb in ["invite","leave"]:
+  var id="leave" if verb=="leave" else desk.link.target
+  if confirm!=id:confirm=id;redraw();return
+ confirm=""
+ if verb=="accept" and kind=="world":
+  join_world(row);return
+ var msg={"action":verb,"kind":kind}
+ if verb=="invite":
+  if not desk.link.address_book.has(desk.link.target):return
+  msg.friend=desk.link.target
+ elif row:msg.ticket=row.ticket
+ latest="Sending…"
+ var actual=kind=="world" and verb=="invite"
+ if not directory.send(msg,session.world if actual else "egregore.0",session.visit if actual else ""):latest="Sign in to the OctoFox service."
+ redraw()
+
+func join_world(row:Dictionary):
+ var session=ship.region_session.link
+ if ship.region_session.mode.to_lower()!=row.visibility:
+  latest="Set World to "+row.visibility.capitalize()+" before joining.";redraw();return
+ if session.world!=row.world:
+  var sector=int(row.world.get_slice(".",1))
+  var id=ship.flight.Regions.GATE_CONTACT[sector]
+  if ship.flight.avionics.navigate_to(id):
+   queued=row;latest="Route plotted. Join automatically on arrival in "+ship.flight.Regions.NAMES[sector]+"."
+  else:latest="This region cannot be reached right now."
+ elif session.request_seat(row.ticket,row.world,row.visibility):latest="Joining world…"
+ else:latest="Wait until your shared world is connected."
+ redraw()
+
+func _joined(reason:String):
+ latest=ERRORS.get(reason,"Could not join the world.") if reason else "Joined the same world"
+ if visible:redraw()
+ else:ship.notify(latest)
+ directory.refresh()
+
+func _process(_dt):
+ if visible and Time.get_ticks_msec()>=refresh_at:
+  refresh_at=Time.get_ticks_msec()+500;redraw()
+ if not queued:return
+ if not directory.tickets.any(func(item):return item.ticket==queued.ticket):
+  queued={};return
+ var session=ship.region_session.link
+ if session.world==queued.world and session.admitted and not session.releasing:
+  var request=queued;queued={};join_world(request)

@@ -199,3 +199,24 @@ Confirm a call, enable audio in the local browser tab and keep it open.
 Microphone starts muted. Unmute explicitly, then return to play. Hang up
 in Field link or close the audio tab. The game does not save your token,
 messages or drafts. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).
+
+### Invitations and crew (Daily 35)
+
+Open **Field link → Invites**. Pick a Fluxer friend, choose **Party** for a
+persistent group, **Crew** for one ship, or **World** to offer your current
+region instance. Confirm the invitation. The recipient has 15 minutes.
+A party does not move anyone automatically. Match the host's World privacy
+setting and travel to the destination region for a World invitation.
+
+The captain flies from the centre. Guests work remotely from consoles in
+their own cabin. With two people use the left console. With three, navigation
+moves left and power moves right. The remaining side seat inherits both when
+one operator stands up. With four, the lower fighter bay also links to the
+captain. Be in the same region for the fighter camera. Use left/right to
+change tasks, up/down to select a destination and confirm to apply.
+Back releases a seat without leaving Crew. The last fighter operator leaving
+triggers automatic recovery. The captain can still fly and use local controls.
+
+The packages include a private Python runtime and the encrypted record helper.
+Builds fetch the exact artifacts pinned in transport.lock.json and check SHA-256
+before extraction. The game does not install Python on the host.

@@ -126,6 +126,7 @@ var ferry:Ferry:
  get:return lines[Ferry.Line.route(flight.avionics.world.passage)]
 var leisure:Node3D
 var menu=preload("res://scripts/start_menu.gd").new()
+var crew=preload("res://scripts/crew_stations.gd").new()
 var comms=preload("res://scripts/field_comms.gd").new()
 var message=""
 var message_time=0.0
@@ -337,7 +338,9 @@ func _load_profile(id:String) -> void:
  return_to_dock=false;dock.hide()
  if eva.active:eva.finish()
  if fighter.active:fighter.finish()
+ if crew.wing.active:crew.wing.finish()
  if profile!=id:
+  if profile:comms.clear_session();crew.set_roster([])
   echoes.leave();region_session.reset_garden();kit.pulses=kit.CELL_CAPACITY;kit.recharge=0;kit.cooldown=0;foot.ability=0
  if profile!=id and instruments.radio.is_inside_tree():instruments.radio.clear()
  studio.machines.update_in=0
@@ -528,6 +531,7 @@ func _ui() -> void:
   if not paused and not riding and not editing and not fitting.active and not fabricator.visible and not computer.visible and not walker.seated and id==_station():_interact())
 
  var pause_layer:=CanvasLayer.new();pause_layer.layer=110;add_child(pause_layer)
+ add_child(crew);crew.setup(self,layer)
  menu.ship=self;pause_layer.add_child(menu)
  comms.ship=self;pause_layer.add_child(comms)
  training.ship=self;layer.add_child(training)
@@ -951,6 +955,8 @@ func _capture_gameplay() -> void:
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused or suspended_for_focus:return
  if computer.visible:return
+ if crew.seat and not event.is_action("pause_ship"):
+  crew.panel.handle(event);get_viewport().set_input_as_handled();return
  if dock.visible:
   if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag or event.is_action("pause_ship"):return
   if event is InputEventJoypadButton and event.button_index==JOY_BUTTON_A:
@@ -1176,6 +1182,8 @@ func _process(delta:float) -> void:
   if rover.touring() and rover.distance(rover.garage())>5.:controls.append(["field_swap","Recover"])
   prompts.clear_world();prompts.actions(controls)
   status.hide();dot.hide();return
+ if crew.seat:
+  prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if is_instance_valid(leisure):
   var tip:=leisure.global_position+Vector3.UP*(.65 if walker.resting_in_bed else 1.06)
   prompts.show_world("stand",walker.rest_caption(),walker.camera,tip,walker.position+Vector3.UP,"field_interact" if prompts.gamepad or outside else "interact")
@@ -1209,6 +1217,7 @@ func _process(delta:float) -> void:
   return
  var station = _station()
  var target=STATION_TARGETS.get(station)
+ if station in ["crew_nav","crew_engine"]:target=crew.seats[int(station=="crew_engine")].position+Vector3.UP
  if station=="fold_in":target=island_trail().frame.to_global(Fold.APERTURE+Vector3(1.12,1.1,0))
  elif station.begins_with("axis/"):target=fold_space.frame.to_global(fold_space.nodes[station.get_slice("/",1).to_int()].p+Vector3.UP*1.32)
  elif station.begins_with("machine/"):
@@ -1527,7 +1536,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","quay_shuttle":"Visit market pier","skyport":"Enter Bazaar","skywheel":"Visit sky wheel","market_stall":"Browse Bazaar stalls","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","quay_shuttle":"Visit market pier","skyport":"Enter Bazaar","skywheel":"Visit sky wheel","market_stall":"Browse Bazaar stalls","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -1638,6 +1647,8 @@ func _station() -> String:
  if passengers.nearby(walker.position)!="":return "passenger"
  if _rest_place(0.60)!=null:return "rest"
  if studio.aquarium.to_local(walker.position).distance_to(Vector3(0,0,0.95))<1.42:return "tank"
+ var station_id=crew.nearby(p)
+ if station_id:return station_id
  if _near_pilot():return "pilot"
  var nearest:=""
  var reach:=1.5
@@ -1664,6 +1675,7 @@ func _rest_place(distance:float=1.18) -> Node3D:
  return best
 
 func _end_leisure() -> void:
+ if crew.seat:crew.leave();return
  if not is_instance_valid(leisure):return
  walker.finish_rest();leisure=null
 
@@ -1714,7 +1726,7 @@ func _physics_process(delta:float) -> void:
   if trail is Dig and not riding:trail.tick(self,delta)
   if ark:ark.habitat_tick(delta,walker.global_position)
   wildlife.tick(self,delta,ark,trail as Dig)
- fighter.step(delta)
+ crew.tick(delta)
  if rover.driving:rover.step(delta)
  passengers.tick(delta,flight.mode==flight.Mode.FLYING)
  hare.tick(delta);kit.tick(delta);echoes.step(delta);echo_hud.refresh()
@@ -1911,6 +1923,10 @@ func _interact() -> void:
   return
  prompts.clear_world()
  var station:=_station()
+ if station in ["crew_nav","crew_engine"]:
+  crew.take(1+int(station=="crew_engine"));return
+ if station=="fighter-bay" and crew.roster.size()==4 and not crew.captain:
+  crew.take(3);return
  if flight.lodge and station in flight.lodge.counters:
   flight.lodge.interact(self,station);return
  if flight.research and station in flight.research.counters:
@@ -2197,6 +2213,8 @@ func _finish_exit(code:=0) -> void:
  if closing:return
  if eva.active:eva.finish()
  closing=true
+ crew.leave()
+ await crew.net.shutdown()
  await region_session.close()
  if DisplayServer.get_name()=="headless":
   get_tree().quit(code);return

@@ -14,6 +14,10 @@ p.add_argument('--objdump', default='x86_64-w64-mingw32-objdump')
 args = p.parse_args()
 out = args.out
 out.mkdir(parents=True)
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from transport import bundle as bundle_transport
+bundle_transport(out, 'windows')
 for name in ('LICENSE','LICENSING.md','THIRD_PARTY_NOTICES.md','egregore.svg'):
     shutil.copy2(args.linux/name,out)
 for name in ('avatar','game'):
@@ -38,6 +42,9 @@ while queue:
     exe = queue.pop()
     info = subprocess.check_output([args.objdump,'-p',exe],text=True,errors='replace')
     for name in re.findall(r'DLL Name:\s*(\S+)',info):
+        # Python and Qt have separate executable directories and OpenSSL ABIs.
+        if exe.parent == out/'records' and (exe.parent/name).is_file():
+            continue
         file = available.get(name.lower())
         if file and not (out/file.name).exists():
             shutil.copy2(file,out)

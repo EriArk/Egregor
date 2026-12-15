@@ -19,6 +19,7 @@ from sync_sdk import sync_sdk
 from bundle_bazaar import stage_market
 
 def package(args):
+    from transport import bundle as bundle_transport
     news, art = read_news(here/'updates', int((here/'updates/build.txt').read_text()))
     out = args.dest.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -32,6 +33,7 @@ def package(args):
         shutil.copytree(base / name, game / name, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
     for src in [*base.glob('*.tscn'),base/'default_bus_layout.tres']:
         shutil.copy2(src,game)
+    bundle_transport(out, 'linux')
     sync_sdk(game/'addons/avatar')
     stage_market(game, args.engine.resolve())
     shutil.copytree(here/'title',game/'title')

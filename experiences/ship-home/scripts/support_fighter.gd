@@ -24,6 +24,8 @@ var report_time:=0.
 var contact:=-1
 var next_read:=0.
 var neutral:=false
+var crew_remote:=false
+var orders:=[]
 
 func setup(ship) -> void:
  home=ship;hide()
@@ -46,6 +48,7 @@ func build() -> void:
 func blocker() -> String:
  var f=home.flight;var a=f.avionics
  if a.airlock_busy:return "Recover the spacewalker first"
+ if not crew_remote and home.crew.roles[3]:return "Crew at fighter control"
  if active or a.plant.deployed:return "Fighter already deployed"
  if f.remote_helm or home.outside or not home.store.recall.is_empty():return "Return to your ship"
  if f.mode not in [f.Mode.BERTH,f.Mode.FLYING] or f.autopilot.active() or a.cruise or a.charge>0 or a.transit>0:return "Exit cruise or autopilot for local flight"
@@ -62,22 +65,25 @@ func cradle(parked:bool) -> void:
 func deploy() -> String:
  var reason:=blocker()
  if reason!="":return reason
- if not home.walker.seated and home._station()!="fighter-bay":return "Visit the fighter cradle"
+ if not crew_remote and not home.walker.seated and home._station()!="fighter-bay":return "Visit the fighter cradle"
  if not camera:build()
- if home.walker.seated:home.instruments.open("")
- else:home.computer.close()
- home.walker.stationary=true
+ if not crew_remote:
+  if home.walker.seated:home.instruments.open("")
+  else:home.computer.close()
+  home.walker.stationary=true
  var f=home.flight
  follow=false;flight_sector=f.avionics.sector
- f.throttle=0.;f.avionics.boost=0.
- home._reset_helm_input()
+ if not crew_remote:
+  f.throttle=0.;f.avionics.boost=0.
+  home._reset_helm_input()
  f.avionics.plant.deployed=true
  cradle(false);active=true;returning=false
  transform=Transform3D(f.attitude,f.location+f.attitude*START)
  speed=f.velocity;turn=Vector2.ZERO;cooldown=0.;flash.hide()
  contact=-1;next_read=0.;neutral=true
  trail.assign([position]);report_time=0.
- show();reset_physics_interpolation();camera.make_current()
+ show();reset_physics_interpolation()
+ if not crew_remote:camera.make_current()
  return ""
 
 func finish(save:=true) -> void:
@@ -86,10 +92,11 @@ func finish(save:=true) -> void:
  active=false;returning=false
  home.flight.avionics.plant.deployed=false
  hide();cradle(true);trail.clear()
- home.walker.stationary=false;home.walker.require_neutral=true
- if home.walker.seated:home.walker.pilot_camera.make_current()
- else:home.walker.camera.make_current()
- home._reset_helm_input();home.wait_neutral=true;home.status.hide()
+ if not crew_remote:
+  home.walker.stationary=false;home.walker.require_neutral=true
+  if home.walker.seated:home.walker.pilot_camera.make_current()
+  else:home.walker.camera.make_current()
+  home._reset_helm_input();home.wait_neutral=true;home.status.hide()
  home.flight.update_air()
  if save:
   if home.store.save(home.rows):
@@ -165,27 +172,38 @@ func pulse() -> void:
  a.plant.cell=maxf(0.,a.plant.cell-.65)
  flash.scale.z=maxf(.01,length);flash.show();cooldown=.25
 
-func steer(dt:float) -> void:
+# The guest transmits stick samples, never transforms or a collision verdict.
+func controls()->Array:
  var sticks=home.walker.sticks
  var move:Vector2=sticks.read("pilot_left","pilot_right","pilot_down","pilot_up",false)
  var aim:Vector2=sticks.read("look_left","look_right","look_down","look_up",true)
- var forward:=Input.get_action_strength("pilot_thrust")
- var fire:=Input.is_action_pressed("field_use")
- if neutral:
-  neutral=not (move.is_zero_approx() and aim.is_zero_approx() and forward==0 and not fire)
-  if neutral:return
+ var thrust:=Input.get_action_strength("pilot_thrust")
  var shift:=Input.is_action_pressed("previous_item")
  var yaw:bool=home.flight.guidance.simple!=shift
  var bank:=Input.get_axis("roll_left","roll_right")+(0. if yaw else aim.x)
  var pan:=Input.get_axis("pilot_yaw_left","pilot_yaw_right")+(aim.x if yaw else 0.)
- rotate_object_local(Vector3.UP,turn.x-pan*dt*1.68)
- rotate_object_local(Vector3.RIGHT,turn.y+(aim.y+Input.get_axis("pilot_pitch_down","pilot_pitch_up"))*dt*1.48)
- rotate_object_local(Vector3.FORWARD,bank*dt*2.05)
- turn=Vector2.ZERO;orthonormalize()
+ var pitch:=aim.y+Input.get_axis("pilot_pitch_down","pilot_pitch_up")
  move+=Vector2(Input.get_axis("fly_left","fly_right"),Input.get_axis("fly_down","fly_up"))
- forward=(-forward if shift else forward)+Input.get_axis("throttle_down","throttle_up")
+ var forward=(-thrust if shift else thrust)+Input.get_axis("throttle_down","throttle_up")
  var brake:=Input.is_action_pressed("pilot_brake") or Input.is_physical_key_pressed(KEY_TAB)
- var held:=Input.is_action_pressed("walk_run")
+ return [clampf(move.x,-1,1),clampf(move.y,-1,1),clampf(pan,-1,1),clampf(pitch,-1,1),clampf(bank,-1,1),
+  clampf(forward,-1,1),int(brake),int(Input.is_action_pressed("walk_run")),int(Input.is_action_pressed("field_use"))]
+
+func steer(dt:float) -> void:
+ var axes=orders if crew_remote else controls()
+ if axes.size()!=9:return
+ var move=Vector2(axes[0],axes[1])
+ var forward:float=axes[5]
+ var fire:bool=axes[8]>0
+ if neutral:
+  neutral=not (move.is_zero_approx() and axes[2]==0 and axes[3]==0 and axes[4]==0 and forward==0 and not fire)
+  if neutral:return
+ rotate_object_local(Vector3.UP,turn.x-axes[2]*dt*1.68)
+ rotate_object_local(Vector3.RIGHT,turn.y+axes[3]*dt*1.48)
+ rotate_object_local(Vector3.FORWARD,axes[4]*dt*2.05)
+ turn=Vector2.ZERO;orthonormalize()
+ var brake:bool=axes[6]>0
+ var held:bool=axes[7]>0
  if not held or charge>=40.:recovering_boost=false
  var sprint:=held and not recovering_boost and charge>0. and not brake and absf(forward)+move.length()>.05
  charge=clampf(charge+dt*(-40. if sprint else 12.),0.,100.)
