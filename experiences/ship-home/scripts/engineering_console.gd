@@ -75,8 +75,14 @@ func can_patch() -> bool:
  var plant=ship.flight.avionics.plant
  return not armed and not ship.outside and not ship.flight.remote_helm and not ship.flight.autopilot.active() and plant.health.get(station,100.)<plant.FIELD_LIMIT and ship._station()==station
 
+func calibration_available() -> bool:
+ # Healthy ships can exercise the same tool without creating a fault.
+ if ship.training.lesson!="repair" or station!="switchboard" or armed or locked()!="":return false
+ var plant=ship.flight.avionics.plant
+ return ship._station()==station and plant.health.get(plant.weakest(),100.)>=plant.FIELD_LIMIT
+
 func service() -> void:
- if can_patch():
+ if can_patch() or calibration_available():
   ship.eva.work(station)
   return
  if not can_service():return
@@ -160,9 +166,10 @@ func _draw() -> void:
   mark("fuel",813,49,AQUA if available else DIM)
   text(Vector2(842,57),"Station service" if a.blocker("service")=="" else "Station required",22,TEXT if available else DIM)
  elif a.plant.health.has(station):
-  var live:=can_patch()
+  var test:=calibration_available()
+  var live:=can_patch() or test
   box(SERVICE,INSET, AQUA if live else LINE)
-  var title:="Repair to 75%" if live else "Integrity"
+  var title:="Test tool" if test else ("Repair to 75%" if live else "Integrity")
   text(Vector2(796,57),"%s   ·   %d%%"%[title,roundi(a.plant.health[station])],20,AQUA if live else TEXT)
  box(CLOSE,INSET,LINE);mark("back",1122,49,TEXT);text(Vector2(1151,57),"Cancel" if armed else "Back",22)
  draw_line(Vector2(44,94),Vector2(1236,94),LINE,2)
@@ -217,5 +224,6 @@ func hints() -> Array:
   rows.append(["interact","Confirm" if armed else ("Increase" if selected<3 else "Switch")])
   if can_service():rows.append(["next_item","Service"])
  if can_patch():rows.append(["next_item","Repair tool"])
+ elif calibration_available():rows.append(["next_item","Test tool"])
  rows.append(["cancel_ship","Cancel" if armed else "Back"])
  return rows

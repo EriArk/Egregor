@@ -42,9 +42,12 @@ Signing in does not import another installation's local saves.
 After creating your pilot, choose **Training** on the title screen or
 **Pause → Training** aboard the ship. Use **P** on the keyboard or **Start**
 on a controller. Switch tabs with the arrow keys or D-pad. The
-[14 lessons](../ship-home/README.md#pilot-training) use your current save.
-**Flight school** covers movement, equipment and navigation. **Work & field**
+[21 lessons](../ship-home/README.md#pilot-training) use your current save.
+**Flight** covers movement, equipment and navigation. **Work & field**
 covers freight, fishing, mining, refining, printing and collecting orders.
+**Operations** adds engineering, field repairs, a spacewalk, the surface
+buggy, the Kite scout, wand practice and suit recovery. Use the shoulder
+buttons or select a tab directly to move between groups.
 Flying consumes fuel and confirming workshop jobs spends real materials.
 Choose **Board ship** to play without opening the lesson list.
 

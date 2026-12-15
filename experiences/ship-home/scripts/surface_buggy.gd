@@ -2,6 +2,7 @@
 extends CharacterBody3D
 
 var home
+signal stowed
 var driving:=false
 var tour:Dictionary={}
 var wheels:Array=[]
@@ -45,6 +46,7 @@ func recover() -> void:
  home.walker.position=home.studio.service.targets["buggy-bay"]+Vector3(0,-.42,.56)
  home.walker.reset_physics_interpolation()
  home.notify("Buggy secured in lower bay")
+ stowed.emit()
 var speed:=0.0
 var seat:Marker3D
 var camera:Camera3D

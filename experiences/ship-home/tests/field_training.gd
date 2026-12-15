@@ -16,10 +16,10 @@ func run() -> void:
  var menu=home.menu
  t._process(.1)
  home._pause(true);menu.open_training()
- check(not menu.work_tab and t.section(false).size()==7,"Preserve the flight lessons")
+ check(menu.training_tab==0 and t.section(0).size()==7,"Preserve the flight lessons")
  for down in [true,false]:
   var e:=InputEventJoypadButton.new();e.button_index=JOY_BUTTON_DPAD_RIGHT;e.pressed=down;root.push_input(e,true)
- check(menu.work_tab and t.section(true).size()==7 and menu.items[0].text.contains("First contract"),"Switch to work lessons via D-pad")
+ check(menu.training_tab==1 and t.section(1).size()==7 and menu.items[0].text.contains("First contract"),"Switch to work lessons via D-pad")
  menu.begin_lesson("contract")
  var f=home.flight;var w=f.avionics.world;var pc=home.computer
  var key:String=w.jobs.keys()[0];var job:Dictionary=w.jobs[key]

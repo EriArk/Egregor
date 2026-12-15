@@ -32,6 +32,9 @@ var style:=0
 var progress:=0.
 var reaching:=0.
 var task:={}
+signal repaired(id:String,calibration:bool)
+signal boarded
+var calibrating:=false
 var work_id:=""
 var message:=""
 var message_time:=0.
@@ -136,7 +139,10 @@ func launch() -> bool:
 
 func work(id:String) -> void:
  var p=home.flight.avionics.plant
- if active or not p.health.has(id) or home._station()!=id or not home.computer.engineering.can_patch():return
+ var panel=home.computer.engineering
+ if active or not p.health.has(id) or home._station()!=id or panel.station!=id:return
+ if not panel.can_patch() and not panel.calibration_available():return
+ calibrating=panel.calibration_available()
  home.computer.close()
  begin(Phase.WORK);work_id=id;anchor.hide()
  var w=home.walker
@@ -159,10 +165,14 @@ func finish() -> void:
   for n in marks.values():n.queue_free()
   marks.clear();path.clear()
  pickup.hide();targets.clear()
- phase=Phase.OFF;work_id="";progress=0.;task={};beam.hide();hide()
+ calibrating=false;phase=Phase.OFF;work_id="";progress=0.;task={};beam.hide();hide()
  w.show();w.camera.make_current();w.stationary=false;w.require_neutral=true
  home.wait_neutral=true;home.prompts.clear_world();home.prompts.actions([]);home.status.hide()
  home._capture_gameplay()
+
+func _board() -> void:
+ finish()
+ boarded.emit()
 
 func recall() -> void:
  if phase!=Phase.SPACE:return
@@ -243,10 +253,10 @@ func interact() -> void:
  refresh()
  if task.is_empty():return
  if task.has("id"):
-  if at.distance_to(HATCH)<1.4:finish()
+  if at.distance_to(HATCH)<1.4:_board()
   return
  if task.has("contract"):field.detail.complete(self,task);return
- if not task.has("sku"):finish();return
+ if not task.has("sku"):_board();return
  var sku:String=task.sku
  var before:int=home.store.drift.stock.get(sku,0)
  var error:String=home.store.drift.collect(home,task)
@@ -286,6 +296,9 @@ func mend(dt:float) -> void:
  beam.hide();ready_tool=false;progress=0.
  if task.has("contract"):field.detail.complete(self,task);return
  var id:String=task.id
+ if inside and calibrating:
+  finish();home.notify("Tool calibrated · Integrity unchanged")
+  repaired.emit(id,true);return
  var old:=health(id)
  var saved:Dictionary=home.store.systems.duplicate(true)
  var cap:float=home.flight.avionics.plant.FIELD_LIMIT if inside else 100.
@@ -296,6 +309,7 @@ func mend(dt:float) -> void:
   set_health(id,old);home.store.systems=saved
  message=("%s   ·   %d%%"%[task.title,int(cap)]) if ok else "Could not save repair"
  message_time=2.
+ if ok:repaired.emit(id,false)
  if inside:finish();home.notify(message)
  else:refresh()
 
@@ -370,7 +384,9 @@ func update_view() -> void:
 func step(dt:float) -> void:
  clock+=dt;message_time=maxf(0.,message_time-dt);reaching=maxf(0.,reaching-dt)
  if phase==Phase.WORK:
-  if home._station()!=work_id or health(work_id)>=home.flight.avionics.plant.FIELD_LIMIT:finish()
+  if home._station()!=work_id:finish()
+  elif calibrating and home.training.lesson!="repair":finish()
+  elif not calibrating and health(work_id)>=home.flight.avionics.plant.FIELD_LIMIT:finish()
   else:mend(dt)
   return
  if not in_space() or home.flight.avionics.sector!=start_region:
@@ -388,7 +404,7 @@ func step(dt:float) -> void:
    at=at.move_toward(point,length_left)
    length_left-=d
    if length_left>=0.:path.pop_back()
-  if path.is_empty():finish();return
+  if path.is_empty():_board();return
   update_view();return
  shoulder=move_toward(shoulder,1. if task.has("id") else 0.,dt*4.)
  steer(dt);update_view()
@@ -400,7 +416,7 @@ func present() -> void:
  var p=home.prompts;p.clear_world()
  match phase:
   Phase.LOCKER:p.actions([["tab_pair","Suit"],["field_interact","Seal & exit"],["cancel_ship","Back"]])
-  Phase.WORK:p.actions([["field_use","Hold to repair"],["cancel_ship","Stow"]])
+  Phase.WORK:p.actions([["field_use","Hold to test" if calibrating else "Hold to repair"],["cancel_ship","Stow"]])
   Phase.REEL:p.actions([])
   Phase.SPACE:
    var actions:=[["field_jump","Up"],["field_aim","Down"],["walk_run","Boost"],["quick_ship","Reel in"]]

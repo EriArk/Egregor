@@ -12,7 +12,10 @@ const FLIGHT={
  "local":["Fly to a landing pad","pad","Set a local course, fly to an island or station and land.",4],
  "region":["Between regions","chart","Plot a route to a distant port, make the jumps and dock.",5],
  "scanner":["Field scanner","scan","Leave a docked ship, equip the scanner and take a reading.",4]}
-var LESSONS:Dictionary=FLIGHT.merged(WORK)
+const OPERATIONS=preload("res://scripts/operations_training.gd").LESSONS
+const TABS=[["Flight","ship",FLIGHT],["Work & field","work",WORK],["Operations","modules",OPERATIONS]]
+var operations:=preload("res://scripts/operations_training.gd").new()
+var LESSONS:Dictionary=FLIGHT.merged(WORK).merged(OPERATIONS)
 var ship
 var pilot:=""
 var done:Array[String]=[]
@@ -40,6 +43,7 @@ func _ready() -> void:
  size=Vector2(408,121);hide()
  display=get_node_or_null("/root/GameDisplay")
  practice.setup(self)
+ operations.setup(self)
  ship.flight.avionics.course_set.connect(_course)
  get_viewport().size_changed.connect(_position)
 
@@ -72,11 +76,17 @@ func dismiss_intro() -> void:
  if intro:_save()
  intro=false;timer=0.0;hide()
 
-func section(work:bool) -> Array:
- return WORK.keys() if work else FLIGHT.keys()
+func section(tab:int) -> Array:
+ return TABS[tab][2].keys()
 
-func suggested(work:=false) -> int:
- var ids:=section(work)
+func active_tab() -> int:
+ for i in TABS.size():
+  if lesson in TABS[i][2]:return i
+  if lesson=="" and section(i).any(func(id):return id not in done):return i
+ return 0
+
+func suggested(tab:=0) -> int:
+ var ids:=section(tab)
  if lesson in ids:return ids.find(lesson)
  for id in ids:
   if id not in done:return ids.find(id)
@@ -92,6 +102,7 @@ func begin(id:String) -> void:
  if id==lesson:return
  stop();lesson=id;origin=ship.flight.avionics.sector
  if id in WORK:practice.begin()
+ elif id in OPERATIONS:operations.begin()
  _checkpoint()
 
 func _checkpoint() -> void:
@@ -143,12 +154,19 @@ func _position() -> void:
  position=Vector2(18,56 if display and display.meter.visible else 18)
  if ship.instruments.page in ["Chart","Local"]:position.y=screen.y*.135
  elif ship.quick.visible:position=Vector2((screen.x-size.x*scale.x)/2,8)
+ elif ship.eva.phase==ship.eva.Phase.LOCKER:
+  # Align with the suit selector, leaving the helmet and kit in view.
+  var unit:=minf(screen.x/1152.,screen.y/648.)
+  scale=Vector2.ONE*(394./size.x)*unit
+  position=Vector2(42.*unit,(screen.y-unit*648.)*.5+501.*unit)
+ elif ship.eva.active or ship.fighter.active or ship.rover.driving:
+  position.y=maxf(position.y,87.*minf(screen.x/1152.,screen.y/648.))
 
 func _hint(key:String,action:String,why:String) -> void:
  var heading:String="Pilot training"
  if lesson!="":heading=LESSONS[lesson][0]
- if ship.quick.visible:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
- var next:=[key,action,why,heading,step,ship.quick.visible,_compact(),ship.instruments.page,pad,display!=null and display.meter.visible]
+ if ship.quick.visible and lesson not in OPERATIONS:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
+ var next:=[key,action,why,heading,step,ship.quick.visible,_compact(),ship.instruments.page,pad,display!=null and display.meter.visible,ship.eva.phase,ship.fighter.active,ship.rover.driving]
  if next==cue and visible:return
  cue=next;title=heading;badge=LESSONS[lesson][1] if lesson!="" else "assigned"
  tone=Deck.AQUA if lesson!="" else Deck.GOLD
@@ -172,11 +190,11 @@ func _ribbon(font:Font) -> void:
  var back:=_back()+"  Back"
  draw_string(font,Vector2(size.x-145,30),back,HORIZONTAL_ALIGNMENT_RIGHT,126,16,Deck.AQUA)
  var available:=size.x-x-150
- var px:=mini(17,floori(17.*available/maxf(1.,font.get_string_size(cue[2],HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)))
+ var px:=clampi(floori(17.*available/maxf(1.,font.get_string_size(cue[2],HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)),13,17)
  draw_string(font,Vector2(x,30),cue[2],HORIZONTAL_ALIGNMENT_LEFT,available,px,Deck.MUTED)
 
 func _draw() -> void:
- if cue.is_empty():return
+ if cue.is_empty() or cue[6]!=_compact():return
  var font:=ThemeDB.fallback_font
  var panel:=Deck.frame(Color("0a1b27ef"),Color(tone,.45),0,0,12)
  panel.shadow_color=Color(0,0,0,.26);panel.shadow_size=4
@@ -231,10 +249,12 @@ func _process(dt:float) -> void:
    hide()
   return
  if lesson=="":return
- if lesson in WORK and _compact():ship.prompts.strip.hide()
+ if (lesson in WORK or lesson in OPERATIONS) and _compact():ship.prompts.strip.hide()
  elapsed+=dt
  if elapsed<.066:return
  var span:=elapsed;elapsed=0
+ if lesson in OPERATIONS:
+  operations.update(span);return
  if ship.eva.active or ship.fighter.active or ship.rover.driving or ship.editing or ship.fitting.active or ship.galley.visible or ship.riding or is_instance_valid(ship.leisure) or ship.survey.visible or ship.garden.active or ship.fishing.phase==ship.fishing.Phase.AQUARIUM:
   hide();return
  if lesson in WORK:

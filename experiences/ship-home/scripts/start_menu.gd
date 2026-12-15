@@ -26,7 +26,7 @@ var context_button:Button
 var hud_hidden:=false
 var setting_buttons:Dictionary={}
 var desktop_settings
-var work_tab:=false
+var training_tab:=0
 
 func _ready() -> void:
  process_mode=Node.PROCESS_MODE_ALWAYS
@@ -87,14 +87,14 @@ func build(section:String) -> void:
   "training":
    var coach=ship.training
    var tabs:=HBoxContainer.new();body.add_child(tabs)
-   for field in [false,true]:
-    var tab:=Button.new();tabs.add_child(tab);tab.text="Work & field" if field else "Flight school"
+   for i in coach.TABS.size():
+    var tab:=Button.new();tabs.add_child(tab);tab.text=coach.TABS[i][0]
     tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tab.custom_minimum_size.y=43
-    tab.focus_mode=Control.FOCUS_NONE;tab.add_theme_font_size_override("font_size",19)
-    Deck.button(tab,"work" if field else "ship",Deck.AQUA)
-    Deck.selection(tab,work_tab==field,Deck.AQUA)
-    tab.pressed.connect(switch_training.bind(field))
-   for id in coach.section(work_tab):
+    tab.focus_mode=Control.FOCUS_NONE;tab.add_theme_font_size_override("font_size",17)
+    Deck.button(tab,coach.TABS[i][1],Deck.AQUA)
+    Deck.selection(tab,training_tab==i,Deck.AQUA)
+    tab.pressed.connect(switch_training.bind(i))
+   for id in coach.section(training_tab):
     var info:Array=coach.LESSONS[id]
     var row:=button(info[0],begin_lesson.bind(id),COLORS[0])
     Deck.button(row,info[1],Deck.AQUA if id in coach.done else Deck.GOLD)
@@ -140,24 +140,24 @@ func build(section:String) -> void:
  layout_card.call_deferred()
  if not items.is_empty():
   var focus_index:=return_index if page=="root" else 0
-  if page=="training":focus_index=ship.training.suggested(work_tab)
+  if page=="training":focus_index=ship.training.suggested(training_tab)
   items[clampi(focus_index,0,items.size()-1)].grab_focus()
 
 func open_training() -> void:
  return_index=ENTRIES.size()
  ship.training.dismiss_intro()
  var coach=ship.training
- work_tab=coach.lesson in coach.WORK or (coach.lesson=="" and coach.section(false).all(func(id):return id in coach.done))
+ training_tab=coach.active_tab()
  build("training")
 
-func switch_training(field:bool) -> void:
- if page!="training" or work_tab==field:return
- work_tab=field;build("training")
+func switch_training(tab:int) -> void:
+ if page!="training" or training_tab==tab:return
+ training_tab=posmod(tab,ship.training.TABS.size());build("training")
 
 func describe(id:String) -> void:
  if page=="training":
   var coach=ship.training
-  var ids:Array=coach.section(work_tab)
+  var ids:Array=coach.section(training_tab)
   var total:int=ids.filter(func(item):return item in coach.done).size()
   footer("%d / %d complete    ·    ←  →   Switch tab\n%s"%[total,ids.size(),coach.LESSONS[id][2]])
 
@@ -305,7 +305,7 @@ func _input(e:InputEvent) -> void:
  elif photo.rendering:pass
  elif e.is_action_pressed("cancel_ship") or e.is_action_pressed("ui_cancel"):back()
  elif page=="training" and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right") or e.is_action_pressed("next_item") or e.is_action_pressed("previous_item")):
-  switch_training(not work_tab)
+  switch_training(training_tab+(-1 if e.is_action_pressed("ui_left") or e.is_action_pressed("previous_item") else 1))
  elif page=="controls" and e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_SHOULDER:
   modifier_held=e.pressed;update_guide()
  elif page=="controls" and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right") or e.is_action_pressed("next_item")):

@@ -21,6 +21,8 @@ func action_symbol() -> String:
 
 func glyph(action:String) -> String:
  if bindings and not gamepad:
+  if action=="kite_power":return bindings.caption(1,12)
+  if action=="kite_brake":return bindings.caption(1,13)
   if action=="field_aim":return bindings.caption(0,11)
   if action=="field_use":return bindings.caption(0,15)+" / "+bindings.caption(0,10)
   if action in ["interact","field_interact"]:return action_symbol()
@@ -37,6 +39,7 @@ func glyph(action:String) -> String:
   "horizontal":return "↔"
   "turn":return "RS"
   "throttle":return trigger(true)+" "+button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "[ ]"
+  "next_item":return button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "]"
   "tab_pair":return button_name(JOY_BUTTON_LEFT_SHOULDER)+"  "+button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "[ ]"
   "decor_offset":return glyph("category_pair") if gamepad else "R / C"
   "category_pair":return trigger(true)+"  "+trigger(false) if gamepad else ", ."

@@ -374,6 +374,8 @@ func aim_wand(form:int,element:int,charge:int,preview:=false) -> Spell:
  if form==Spell.Form.FLOW and target:offset=offset.normalized()*reach
  return Spell.new(form,element,charge,to_local(start),global_basis.inverse()*offset,target.id if target else 0)
 
+signal channeled(form:int,charge:int)
+
 func cast_wand(form:int,element:int,charge:int) -> void:
  if not ship.kit.available() or pilot.vitals.health<=0:return
  if site<0:ship.notify("Use the wand on an island");return
@@ -386,6 +388,7 @@ func cast_wand(form:int,element:int,charge:int) -> void:
  if action(&"channel").is_empty():return
  if on_crown():ship.region_session.garden.request_spell(spell)
  else:local_spell=spell;spell_time=0.
+ channeled.emit(form,charge)
  var wand:=pilot.equipment.equipped_model()
  if wand and wand.has_method("resonate"):
   wand.resonate()

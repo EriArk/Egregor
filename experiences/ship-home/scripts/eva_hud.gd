@@ -100,6 +100,8 @@ func _draw() -> void:
  elif e.task.has("contract"):
   color=SUN
   caption=e.task.title+("   ·   %d%%"%roundi(e.progress*100) if e.task.family=="power" else "")
+ elif e.calibrating:
+  caption="Tool test   ·   No change to integrity"
  elif e.task.has("id"):
   color=SUN
   caption="%s   %d%%    ›    %d%%"%[e.task.title,roundi(e.health(e.task.id)),75 if e.phase==e.Phase.WORK else 100]

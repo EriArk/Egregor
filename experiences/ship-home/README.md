@@ -7,10 +7,10 @@ invitation. Pick any lesson, return to it through pause or select **Stop
 training**. Completed lessons can be repeated. Completion is local to this
 pilot and device. A new session starts a fresh attempt.
 
-Use the left and right arrows or D-pad to switch between the two tabs.
+Use left/right, the D-pad or the shoulder buttons to switch between three tabs.
 You can also select a tab with a mouse or touch.
 
-### Flight school
+### Flight
 
 - **Moving around** covers the camera, movement and jumping.
 - **Finding your way** visits the ship computer and cockpit via Stations or on foot.
@@ -49,6 +49,35 @@ A landing counts only when the ship reaches the chosen berth.
 
 Stopping a lesson leaves the contract, cargo or order in place.
 [Work & field captures and checks](../../docs/evidence/2026-12-15-field-training/)
+
+### Operations
+
+The third tab uses the same pilot profile. Launch each lesson separately.
+The guide follows the current controls and the actual state of the ship.
+
+- **Ship systems** leads to Engineering. Highlight the power rows, inspect the
+  circuit breakers and back out without switching anything off.
+- **Field repairs** points to the weakest module below 75% integrity.
+  Visit its panel and keep the repair tool engaged for two seconds.
+  A successful local patch restores the module to 75%. For a full repair
+  use a station or an external service point. If no module needs a patch,
+  the reactor offers **Test tool** during the lesson. This exercises the
+  same hold and release controls without changing integrity or using supplies.
+- **Spacewalk** starts in clear space at a stop with cruise and autopilot
+  off. Choose a pressure suit, move at least four metres away and return
+  via the hatch or tether. Closing the locker does not complete the lesson.
+- **Surface buggy** uses a free drive on an island. Deploy from the hangar,
+  drive two metres, then stow near the pad or recover from farther away.
+  Finish active survey work before starting free practice.
+- **Kite flight** sends you to the scout cradle. Apply thrust for a short
+  flight, recall the craft and wait until it returns to the bay.
+- **Wand practice** uses the gear wheel or tool keys on an island. Change
+  shape, aim at open ground, charge to at least 50% and release. A successful
+  cast costs mana. No target or combat encounter is required.
+- **Suit & recovery** covers a short jet burst, letting energy regenerate,
+  resting in the cabin bunk to recover health and mana, and standing up.
+
+[Operations captures and checks](../../docs/evidence/2026-12-15-operations/)
 
 **Desktop preferences.** Standalone Egregore opens the same settings
 from its title and **Pause → Game settings**. The integrated client keeps

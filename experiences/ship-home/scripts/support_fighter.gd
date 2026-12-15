@@ -3,6 +3,7 @@ extends Node3D
 ## The craft and the carrier move independently in the sector frame. The
 ## carrier still runs its own flight, damage, braking and collision model.
 const RANGE:=12000.
+signal recovered
 var follow:=false
 var charge:=100.
 var recovering_boost:=false
@@ -81,6 +82,7 @@ func deploy() -> String:
 
 func finish(save:=true) -> void:
  if not active:return
+ var docked:=returning
  active=false;returning=false
  home.flight.avionics.plant.deployed=false
  hide();cradle(true);trail.clear()
@@ -90,7 +92,10 @@ func finish(save:=true) -> void:
  home._reset_helm_input();home.wait_neutral=true;home.status.hide()
  home.flight.update_air()
  if save:
-  home.notify("Fighter secured in cradle" if home.store.save(home.rows) else home.store.error)
+  if home.store.save(home.rows):
+   home.notify("Fighter secured in cradle")
+   if docked:recovered.emit()
+  else:home.notify(home.store.error)
 
 func input(event:InputEvent) -> void:
  if event.is_action_pressed("field_interact") or event.is_action_pressed("cancel_ship"):
