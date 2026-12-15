@@ -275,6 +275,8 @@ func navigation(c:Control) -> void:
  var title:="DESTINATION" if assisted else "NAV  /  "+kind.to_upper()
  if marked:title="WAYPOINT"
  if a.lock_id==a.target:title="LOCK"
+ if a.target==a.hostile_id and a.target>=0:
+  title="OFFLINE   %d s"%ceili(a.disabled_time) if a.disabled_time>0 else ("LOCK" if a.lock_id==a.target else "CONTACT")+"  /  SHIELD %d%%"%roundi(a.npc_shield)
  if landing:
   title="PAD 01" if kind=="station" else "LANDING"
   if kind=="station":title+="  /  "+("CLEARED" if a.permit==a.target else "REQUEST")
@@ -343,6 +345,10 @@ func gauge(c:Control,engine:bool) -> void:
    readout=str(a.missiles) if rack else "%d%%"%roundi(a.weapon)
    unit="left" if rack else "charge"
    tint=IRIS
+   if a.heat>=60:
+    unit="Heat %d%%"%roundi(a.heat)
+    if a.heat>=80:tint=helm.RED
+    if a.heat>=95:title="COOLING"
   elif jumping or (assisted and a.fuel<a.JUMP_COST):
    title="FUEL"
    value=a.fuel/a.TANK
@@ -369,6 +375,9 @@ func gauge(c:Control,engine:bool) -> void:
  ring(c,o,102,LINE,7,135,405)
  ring(c,o,102,Color(tint,.16),15,135,135+270*value)
  ring(c,o,102,tint,5,135,135+270*value)
+ if not engine and a.deployed:
+  ring(c,o,72,LINE,4,48,132)
+  ring(c,o,72,helm.RED if a.heat>=80 else IRIS,4,48,48+.84*a.heat)
  if not assisted:
   for i in 33:
    var v:=Vector2.from_angle(deg_to_rad(135+i*270.0/32))

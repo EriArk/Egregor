@@ -12,7 +12,9 @@ func run() -> void:
  var g=home.galley
  var c=home.avatar_client
  c.disconnect_host();c.supported=true
- home.walker.position=Vector3(-3.1,0.08,-0.32)
+ home.store.directory="user://galley-test";home._load_profile("pilot");home._pause(false)
+ for i in 10:await physics_frame
+ check(home.approach_station("galley"),"Reach current galley position")
  check(home._station()=="galley","Physical approach selects the kitchen")
  press(JOY_BUTTON_X)
  check(g.visible and not home.walker.walking,"Controller enters kitchen")

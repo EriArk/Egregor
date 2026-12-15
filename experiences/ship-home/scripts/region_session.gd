@@ -4,6 +4,7 @@ extends Node
 const Session=preload("res://addons/avatar/world_session.gd")
 const Regions=preload("res://scripts/egregore_regions.gd")
 const Bloom=preload("res://scripts/crown_bloom.gd")
+var sky=preload("shared_space.gd").new()
 var shore=preload("shared_shore.gd").new()
 var garden:=Bloom.new()
 var room:=""
@@ -33,7 +34,7 @@ func setup(home) -> void:
  link.capture_world=_snapshot
  link.restore_world=_restore
  add_child(link)
- shore.setup(ship)
+ shore.setup(ship);sky.bind(self)
 
 func _process(dt:float) -> void:
  if not ship or ship.closing:return
@@ -52,9 +53,10 @@ func _process(dt:float) -> void:
   flight.traffic.session_managed=enabled
   _remove_all()
   flight.traffic.clear_pilots()
+ sky.update()
  _garden_step(dt)
  shore.update()
- if not enabled:return
+ if not enabled or ship.crew.bridge.guest:return
  if link.linked and Time.get_ticks_msec()>=send_at:
   send_at=Time.get_ticks_msec()+550
   people.exchange(ship.outside and flight.mode==flight.Mode.BERTH)
@@ -124,12 +126,14 @@ func _pose() -> Array:
  return [1,p.x,p.y,p.z,q.x,q.y,q.z,q.w,v.x,v.y,v.z]
 
 func _visual():
+ if not ship.outside and flight.mode==flight.Mode.FLYING:return sky.visual()
  if not ship.outside or ship.visit_berth()<0:return null
  var w=ship.walker
  var yaw=w.visual.rotation.y if is_instance_valid(w.visual) else w.yaw
  return [int(not w.is_on_floor()),clampi(roundi(w.motor.surface_speed*10),0,240),ship.crew.bridge.activity.capture(ship,yaw)]
 
 func _valid_visual(frame)->bool:
+ if sky.valid_event(frame):return true
  return frame is Array and frame.size()==3 and Bloom.integers(frame.slice(0,2),2) and frame[0]>=0 and frame[0]<=1 and frame[1]>=0 and frame[1]<=240 and people.Activity.valid(frame[2])
 
 func _valid(value:Variant) -> bool:
@@ -153,12 +157,15 @@ func _valid(value:Variant) -> bool:
 func _snapshot() -> Dictionary:
  # The installed region seed reconstructs orbits, fauna and civilian lanes.
  var state:={"orbit":flight.avionics.orbit_time}
+ if sector==flight.avionics.sector:state.sky=sky.sample()
  if sector==0 and (garden.serial>0 or not garden.actions.is_empty()):state.crown=garden.snapshot()
  return state
 
 func _restore(frame:Dictionary) -> bool:
  if not Session.numbers([frame.get("orbit")],1,1e12) or frame.orbit<0:return false
+ if frame.has("sky") and not sky.valid(frame.sky,sector):return false
  if frame.has("crown") and (sector!=0 or not garden.restore(frame.crown)):return false
+ if frame.has("sky") and flight.avionics.sector==sector:sky.apply(frame.sky)
  var delta:float=frame.orbit-flight.avionics.orbit_time
  if link.checkpoint==0 or absf(delta)>1.0:flight.avionics.orbit_time=frame.orbit
  else:flight.avionics.orbit_time+=delta*.25
@@ -186,6 +193,7 @@ func _visitor(peer:String,sample:Array,dt:float) -> void:
  node.basis=facing if snap else node.basis.slerp(facing,minf(1.,dt*12.)).orthonormalized()
  actor.fresh=false
  var a=link.visuals.get(peer,[0,16 if sample[6] else 0,people.Activity.EMPTY])
+ if a.size()!=3:a=[0,0,people.Activity.EMPTY]
  people._animate(actor,0,a[1]*.1,dt,bool(a[0]),a[2])
 
 func _remove(peer:String) -> void:

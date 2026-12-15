@@ -1,5 +1,18 @@
 # Egregore for Windows and Linux
 
+## Flying and cooking in Daily 39
+
+Other pilots in your region can help disable a patrol. Crew aboard the same
+ship see nearby pilots through the captain. Watch heat on the emitter dial.
+Send power to SYS or stow the emitters to cool down. A depleted shield takes a
+moment to restart. The engineering console shows the delay.
+
+After landing a fish, use the hook button again to reserve it for the galley.
+Keep still sends a live fish to your collection. Visit a nursery, pasture or
+fishery with a surplus and select Galley supplies in the trade directory.
+Browse left in the galley to cook a local dish. Pack it and choose Rations
+from the gear wheel or press I on foot. These dishes travel with this save.
+
 This development build runs the game independently of the OctoFox OS desktop.
 
 The launcher shows a screenshot and the changes as it downloads a new build.

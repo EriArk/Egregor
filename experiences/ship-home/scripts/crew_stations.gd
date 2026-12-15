@@ -173,6 +173,8 @@ func _snapshot()->Dictionary:
   var delta=ship.flight.location-wing.position
   state.kite=[v.x,v.y,v.z,q.x,q.y,q.z,q.w,wing.speed.length(),delta.x,delta.y,delta.z,int(wing.returning)]
  if bridge.field.site>=0:state.field=bridge.field.snapshot()
+ state.systems=[roundi(a.hull),roundi(a.heat),roundi(a.engine),roundi(a.weapon),roundi(a.shield_capacity()),roundi(100*a.supply())]
+ if bridge.field.site<0 and a.sky:state.space=a.sky.cabin()
  state.vessel=bridge.vessel();state.ashore=bridge.ashore.duplicate()
  return state
 
@@ -187,6 +189,9 @@ func _restore(data:Dictionary)->bool:
  if data.sector<0 or data.sector>=a.ORIGINS.size() or data.target< -1 or data.target>=a.CATALOG.size():return false
  if data.has("field") and not bridge.field.accepts(data.field):return false
  if data.has("vessel") and not bridge.valid_vessel(data):return false
+ if data.has("systems"):
+  if not Session.numbers(data.systems,6,100) or data.systems.min()<0:return false
+ if data.has("space") and not a.sky.valid_cabin(data.space,int(data.sector)):return false
  var answer=data.reply.get(net.visit,[])
  if answer and (not answer is Array or answer.size()!=2 or not answer[1] is String):return false
  roles=r;telemetry=data

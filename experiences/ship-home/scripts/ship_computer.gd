@@ -711,6 +711,8 @@ func local_information(a,world,site:int) -> void:
 
 func district_directory(world,site:int) -> void:
  var profile:Dictionary=world.districts[site]
+ var life=world.life
+ var town=life.town(site)
  var shared:=use_shared_freight()
  var summary:="%s residents  ·  %s\nShips  %s\nNeeds  %s"%[profile.people,world.R.NAMES[world.R.CONTACTS[site].sector],profile.product,profile.imports]
  if not shared:
@@ -720,6 +722,15 @@ func district_directory(world,site:int) -> void:
   summary+="\nSupplies low · reduced output" if low else "\nOutput  %d units every %d s"%[profile.units,profile.period]
  if site==world.R.BAZAAR_CONTACT:summary+="\nA  Captain    B  Freight    C  Local shuttle"
  add_entry(profile.title,profile.tier+"  ·  Confederation",summary,"district" if visiting() else "warehouse")
+ var ecology:="Habitat   %d%%"%town.habitat
+ if site==1 or profile.id=="lodge":ecology+="   ·   Herd   %d / 12"%town.herd
+ var effect:="Short shifts" if town.comfort<35 or town.habitat<45 else "Regular shifts"
+ var detail:String="Local campaign   ·   "+effect+"\n"+ecology+"\n"+("Bring "+profile.imports.to_lower() if town.comfort<55 else "Basic needs met")
+ if world.cooperative:detail+="\nClan deliveries   %d units"%life.shipments
+ add_entry("Community","Wellbeing   %d%%"%town.comfort,detail,"community")
+ if life.PRODUCE.has(profile.id):
+  var food=life.PRODUCE[profile.id]
+  add_entry("Galley supplies",str(food).capitalize()+"   ·   "+str(life.pantry.get(food,0))+" / 8 aboard","Collect one surplus portion for your ship. Local reserves and freight orders come first.","basket")
  for link:Dictionary in world.trade_links(site):
   var line:String=link.body
   if world.districts.has(link.peer):line=world.districts[link.peer].tier+"\n"+line
@@ -1369,6 +1380,10 @@ func draw_selection() -> void:
   action.text="View tickets";action.disabled=false;action.show()
  if row.id=="trade-link":
   action.text="Plot course";action.disabled=visiting();action.show()
+ if row.id=="basket":
+  var w=ship.flight.avionics.world
+  var reason:String=w.life.basket_reason(w,local_port())
+  action.text="Collect basket";action.disabled=reason!="";action.show();notice.text=reason
  if row.id=="warehouse":
   action.text="Open freight dispatch";action.disabled=false;action.show()
  if row.id=="fuel-supply":
@@ -1605,6 +1620,14 @@ func activate() -> void:
  if terminal>=0 and terminal!=local_port():close();return
  if page==BOARD and visiting() and not items[index].has("field_op"):return
  var row:Dictionary=items[index]
+ if row.id=="basket":
+  var w=ship.flight.avionics.world
+  var site:=local_port()
+  var before=w.life.snapshot()
+  if not w.life.basket(w,site):draw_selection();return
+  if not ship.store.save(ship.rows):
+   w.life.restore(before);w.ports[str(site)].stock[0]+=1;notice.text="Could not save basket";return
+  refresh();notice.text="Stored in the ship galley";return
  if row.id=="clan-course":
   ship.start_clan_course()
   return

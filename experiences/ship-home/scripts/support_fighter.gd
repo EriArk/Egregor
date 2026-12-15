@@ -168,7 +168,7 @@ func pulse() -> void:
  if id>=0 and a.disabled_time<=0 and a.contact_present(id):
   var off:=bearing(id)
   if off.length()<=length and -global_basis.z.dot(off.normalized())>.999:
-   length=off.length();a.hit_hostile(9.);report=a.reply;report_time=1.
+   length=off.length();a.hit_hostile(9.,position);report=a.reply;report_time=1.
  a.plant.cell=maxf(0.,a.plant.cell-.65)
  flash.scale.z=maxf(.01,length);flash.show();cooldown=.25
 

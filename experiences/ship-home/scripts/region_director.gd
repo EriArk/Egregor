@@ -6,6 +6,9 @@ const Deck:=preload("res://scripts/mission_deck.gd")
 const Yard:=preload("res://scripts/yard_production.gd")
 const Board:=preload("res://scripts/contract_board.gd")
 const Service:=preload("res://scripts/passenger_service.gd")
+const Life=preload("district_life.gd")
+var life:=Life.new()
+var cooperative:Array=[]
 var departures:Dictionary={}
 var fare_offers:Dictionary={}
 var duty:Dictionary={}
@@ -361,10 +364,11 @@ func advance(dt:float,observer:int) -> void:
      Yard.tick(port,now,MAX_STOCK,recipe,duty.has(str(site)),held);continue
     var stock:Array=port.stock
     if districts.has(site):
-     League.shift(districts[site],stock,now,reserved_exports(site,goods[1]),MAX_STOCK)
+     life.shift(self,site,districts[site],stock,reserved_exports(site,goods[1]))
      continue
     stock[goods[0]]=mini(MAX_STOCK,int(stock[goods[0]])+2)
     if int(stock[goods[1]])>reserved_exports(site,goods[1]):stock[goods[1]]-=1
+   if now%300==0:life.convoy(self,cooperative)
    post_jobs()
   for id:int in FLEET:
    var s:Dictionary=ships[str(id)]
@@ -485,14 +489,17 @@ func underway(id:int) -> bool:
 
 func position(id:int,offset:float=0) -> Vector3:
  var s:Dictionary=vessel(id)
- var origin:=port_position(s.site,id)
- if s.phase=="service":
-  var elapsed:=clampf(now+fraction+offset-s.start,0,SERVICE_TIME)
+ return leg_position(id,s.site,s.to,1 if underway(id) else (2 if s.phase=="service" else 0),now+fraction+offset-s.start,s.until-s.start)
+
+func leg_position(id:int,site:int,destination:int,phase:int,t:float,duration:float)->Vector3:
+ var origin:=port_position(site,id)
+ if phase==2:
+  var elapsed:=clampf(t,0,SERVICE_TIME)
   var blend:=smoothstep(0,3,minf(elapsed,SERVICE_TIME-elapsed))
-  return origin.lerp(R.contact_position(s.site,0)+MOORING,blend)
- if not underway(id):return origin
- var progress:=clampf((now+fraction+offset-s.start)/maxf(1,s.until-s.start),0,1)
- var finish:=port_position(s.to,id)
+  return origin.lerp(R.contact_position(site,0)+MOORING,blend)
+ if phase!=1:return origin
+ var progress:=clampf(t/maxf(1,duration),0,1)
+ var finish:=port_position(destination,id)
  return origin.lerp(finish,smoothstep(0,1,progress))+Vector3.UP*110*sin(PI*progress)
 
 func transmission(id:int) -> String:
@@ -552,7 +559,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -715,6 +722,7 @@ static func add_fares(expanded:Dictionary) -> Dictionary:
 
 static func valid_save(v:Variant) -> bool:
  if not v is Dictionary or v.get("schema")!=10 or not whole(v.get("now"),0,2147483647):return false
+ if v.has("life") and not Life.valid(v.life,PORTS,int(v.now)):return false
  var supply:=PORTS.size()*STATION_FLOAT
  if not whole(v.get("captain_credits"),0,supply):return false
  if not Line.valid(v.get("passage",{}),int(v.now)):return false
@@ -931,6 +939,7 @@ static func valid_save(v:Variant) -> bool:
 
 func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
+ life.restore(v.get("life",{}));cooperative=[]
  fare_offers=v.fare_offers.duplicate(true)
  for hold:Dictionary in fare_offers.values():
   hold.dest=int(hold.dest);hold.fare=int(hold.fare)

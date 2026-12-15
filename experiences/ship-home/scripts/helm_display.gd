@@ -475,7 +475,7 @@ func raw_rows() -> Array:
      if track.get("assigned",false):signal_label="On assignment"
      entries.append([track.name,signal_label+" · "+a.Regions.range_text(position.distance_to(f.location)),id])
    for id in a.contacts():
-    var distress:bool=a.Director.FLEET.has(id) and a.world.phase_of(id)=="distress"
+    var distress:bool=a.local_distress(id)
     entries.append([a.CATALOG[id].name,("SOS · " if distress else "")+a.Regions.range_text(a.range_to(id)),id])
    return entries
   "Transponder":
@@ -521,7 +521,7 @@ func raw_rows() -> Array:
    if kind=="capsule" and a.world.rescue_story=="answered":
     return [["Transfer survivors","PASSENGERS","board"],["Decline passage","COMMS","decline"],["Repeat transmission","COMMS","hail"]]
    if kind=="fauna":return [["Listen to call","RECEIVER","hail"],["Scan lifeform","FIELD ATLAS","scan_contact"]]
-   if a.Director.FLEET.has(id) and a.world.phase_of(id)=="distress":
+   if a.local_distress(id):
     var response:=[["Hail ship","SOS","hail"]]
     if id==a.received_from and a.received_waypoint>=0:
      response.append(["Track "+a.CATALOG[a.received_waypoint].name,"COURSE","fix"])
@@ -771,7 +771,7 @@ const ROW_SYMBOLS:={
 func row_symbol(action:Variant) -> String:
  if page=="Contacts":
   if action is int:
-   if a.Director.FLEET.has(action) and a.world.phase_of(action)=="distress":return "sos"
+   if a.local_distress(action):return "sos"
    return Symbols.contact(a.CATALOG[action].kind)
   if action=="service_log":return "list"
   match f.traffic.priority(action):

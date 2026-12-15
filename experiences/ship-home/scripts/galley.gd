@@ -16,12 +16,54 @@ var selected:=0
 var index:=0
 var rations:=false
 var field_only:=false
+const Life=preload("district_life.gd")
+var local_dishes:=[]
+var life:
+ get:return ship.flight.avionics.world.life
+var local:bool:
+ get:return selected>=BOOK.data.recipes.size()
+var special:Array:
+ get:return Life.MENU[selected-BOOK.data.recipes.size()]
 var recipe:Dictionary:
- get:return BOOK.data.recipes[selected]
+ get:return local_dishes[selected-BOOK.data.recipes.size()] if local else BOOK.data.recipes[selected]
+
+func prepare_local():
+ for row in Life.MENU:
+  var base=BOOK.data.recipes.filter(func(r):return r.id==row[2])[0].duplicate(true)
+  base.name=row[1]
+  if row[0]=="fillet":
+   base.steps[0].label="Season the fillet";base.steps[2].label="Slice the fish"
+  local_dishes.append(base)
+
+func use_local(eat:bool)->bool:
+ if not local or not ship.store.writable or ship.profile!=cook_player and not eat:return false
+ var key=special[0]
+ var previous=life.snapshot()
+ var suit=ship.walker.suit_state()
+ if eat:
+  if not can_eat():return false
+  life.meals[key]-=1
+  for pool in special[3]:ship.walker.vitals.restore(pool,special[3][pool])
+ else:
+  if served or step!=Step.RESULT or not stocked() or life.meals.get(key,0)>=Life.CAP:return false
+  life.pantry[key]-=1;life.meals[key]=life.meals.get(key,0)+1
+ if not ship.store.save(ship.rows):
+  life.restore(previous)
+  if eat:
+   ship.store.suit=suit
+   for pool in special[3]:ship.walker.vitals.set(pool,suit[pool])
+   ship.walker.vitals.changed.emit()
+  workshop.notice="Could not save · try again"
+  return false
+ if eat:workshop.notice="Portion eaten";sync_inventory()
+ else:served=true
+ return true
 var action:Dictionary:
  get:return recipe.steps[index]
 var portion:Dictionary:
- get:return workshop.inventory.get("galley",{}).get("portions",{}).get(recipe.id,{})
+ get:
+  if local:return {"effects":special[3]} if life.meals.get(special[0],0)>0 else {}
+  return workshop.inventory.get("galley",{}).get("portions",{}).get(recipe.id,{})
 const PAPER = Deck.BG
 const INK = Deck.INK
 const GREEN = Deck.AQUA
@@ -74,6 +116,7 @@ var fx:=AudioStreamPlayer.new()
 var bed:=AudioStreamPlayer.new()
 
 func _ready() -> void:
+ prepare_local()
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  process_mode=Node.PROCESS_MODE_PAUSABLE
  mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -93,6 +136,9 @@ func sync_inventory() -> void:
  if visible and step==Step.MENU and rations and portion.is_empty():
   var first:int=BOOK.data.recipes.find_custom(func(r):return workshop.inventory.get("galley",{}).get("portions",{}).has(r.id))
   if first>=0:selected=first
+  else:
+   for i in Life.MENU.size():
+    if life.meals.get(Life.MENU[i][0],0)>0:selected=BOOK.data.recipes.size()+i;break
  queue_redraw()
 
 func close() -> void:
@@ -109,6 +155,7 @@ func connected() -> bool:
  return workshop.supported and workshop.inventory.has("galley")
 
 func stocked() -> bool:
+ if local:return life.pantry.get(special[0],0)>0
  var needs:=ingredients()
  if needs.is_empty():return false
  for sku in needs:
@@ -119,7 +166,7 @@ func ingredients() -> Dictionary:
  return workshop.inventory.get("galley",{}).get("recipes",{"tamagoyaki":{"egg":3,"salt":1}}).get(recipe.id,{})
 
 func can_eat() -> bool:
- if not connected() or portion.is_empty() or not ship.store.writable or ship.profile.is_empty():return false
+ if portion.is_empty() or not ship.store.writable or (not local and (not connected() or ship.profile.is_empty())):return false
  var v=ship.walker.vitals
  for pool in portion.effects:
   if pool in ["health","energy","shield","mana"] and v.get(pool)<v.get("max_"+pool):return true
@@ -230,10 +277,10 @@ func control(e:InputEvent) -> void:
  if step==Step.MENU:
   var move:=int(e.is_action_pressed("ui_right"))-int(e.is_action_pressed("ui_left"))
   if move:
-   var choices:Array=BOOK.data.recipes
+   var choices:Array=BOOK.data.recipes+local_dishes
    for attempt in choices.size():
     selected=posmod(selected+move,choices.size())
-    if not rations or workshop.inventory.get("galley",{}).get("portions",{}).is_empty() or not portion.is_empty():break
+    if not rations or not portion.is_empty():break
    index=0;workshop.notice="";return
   if not field_only and e.is_action_pressed("pick_item"):
    rations=not rations;workshop.notice="";sync_inventory();return
@@ -246,6 +293,11 @@ func control(e:InputEvent) -> void:
  if not e.is_action_pressed("interact"):return
  match step:
   Step.MENU:
+   if local:
+    if rations:use_local(true);return
+    if not stocked() or life.meals.get(special[0],0)>=Life.CAP:return
+    practice=false;cook_player=ship.profile;score.clear();index=0;workshop.notice=""
+    begin_stage(ACTIONS[action.type]);return
    if workshop.busy:return
    if rations:
     if can_eat():workshop.commit("collect",{"player_id":workshop.inventory.player_id,"eat":recipe.id,"item":portion.id},"eat")
@@ -295,6 +347,7 @@ func control(e:InputEvent) -> void:
    else:cursor=Vector2(-105,62)
   Step.RESULT:
    if served or practice:close();return
+   if local:use_local(false);return
    if workshop.busy:return
    if not connected():workshop.retry_on_open=true;workshop.refresh_workshop();return
    if cook_player!=workshop.inventory.player_id or not stocked():return
@@ -310,7 +363,38 @@ func sprite(id:int,point:Vector2,zoom:=1.0) -> void:
  var source:=Rect2(Vector2(id%5*400,floori(id/5.0)*256),extent)
  draw_texture_rect_region(ATLAS,Rect2(point-extent*zoom*0.5,extent*zoom),source)
 
+# Match Mise's plate, garnish and line weight, with the fillet visible at every step.
+func draw_fillet(point:Vector2,zoom:float,cooked:float):
+ var fish:=PackedVector2Array()
+ for i in 44:
+  var angle:=TAU*i/44.
+  var s:=sin(angle);var c:=cos(angle)
+  fish.append(Vector2(c*123.,s*(43.-15.*c)-4.*c)*zoom+point)
+ var ink:=Color("553834")
+ var coral:=Color("e97c73").lerp(Color("e5a062"),cooked)
+ draw_colored_polygon(fish,coral)
+ for i in range(-4,5):
+  var x:=i*24.;var y:=(40.-13.*x/123.)*sqrt(1.-x*x/(123.*123.))
+  var centre:=point+Vector2(x,-x/31.)*zoom
+  draw_polyline(PackedVector2Array([centre+Vector2(-4.,-y*.85)*zoom,centre+Vector2(7.,0.)*zoom,centre+Vector2(-4.,y*.85)*zoom]),Color("ffe3b7"),4.*zoom,true)
+ fish.append(fish[0]);draw_polyline(fish,ink,5.*zoom,true)
+ if cooked>.55:
+  var lemon:=point+Vector2(69.,-24.)*zoom
+  draw_circle(lemon,26.*zoom,ink)
+  draw_circle(lemon,23.*zoom,Color("fff2bf"))
+  for i in 6:
+   var angle:=TAU*i/6.
+   draw_arc(lemon,13.*zoom,angle+.12,angle+.92,9,Color("eeba44"),13.*zoom,true)
+
 func tile(key:String,point:Vector2,zoom:=1.0) -> void:
+ if local and special[0]=="fillet":
+  if key=="steak":
+   tile("vessel/steak",point,zoom)
+   tile("garnish/greens",point+Vector2(-72,0)*zoom,zoom*.95)
+   draw_fillet(point+Vector2(17,2)*zoom,zoom*.7,1.);return
+  if key=="cut/steak" or key=="garnish/steak_slices" or key.begins_with("fry/steak/"):
+   var size_factor:=.56 if key.begins_with("garnish") else .95
+   draw_fillet(point,zoom*size_factor,clampf(level,0,1) if step==Step.FRY else (0. if step==Step.SALT else 1.));return
  var id:int=BOOK.data.tiles[key]
  var extent:=Vector2(400,256)*zoom
  draw_texture_rect_region(DISHES,Rect2(point-extent/2,extent),Rect2((id%8)*256,floori(id/8.0)*164,256,164))
@@ -328,6 +412,11 @@ func instruction() -> String:
  var use:=hint("interact")
  match step:
   Step.MENU:
+   if local:
+    if not ship.store.writable:return "Ship save unavailable"
+    if rations:return use+"   Eat one portion" if can_eat() else ("No portion aboard" if portion.is_empty() else "Suit resources full")
+    if life.meals.get(special[0],0)>=Life.CAP:return "Food storage full"
+    return use+"   Start cooking" if stocked() else special[4]
    if workshop.busy:return "Checking pantry…"
    if rations:
     if not connected():return use+"   Reconnect to inventory"
@@ -346,9 +435,10 @@ func instruction() -> String:
   Step.FRY:return "← →   Heat     "+use+("   Take off heat" if parts.size()+1>=int(action.sides) else "   Turn over")
   Step.BOIL:return use+("   Lift / finish in the green band" if opened else "   Drop into boiling water")
   Step.CUT:return "← →   Guide knife     "+use+"   Cut into %d even pieces"%int(action.cuts+1)
-  Step.PLATE:return ("Left stick   Move     " if ship.prompts.gamepad else "Arrows   Move     ")+use+"   Place "+str(recipe.items[placed.size()][0]).replace("_"," ")
+  Step.PLATE:return ("Left stick   Move     " if ship.prompts.gamepad else "Arrows   Move     ")+use+"   Place "+("fish" if local and special[0]=="fillet" and placed.size()==1 else str(recipe.items[placed.size()][0]).replace("_"," "))
   Step.RESULT:
    if served:return use+"   Done"
+   if local:return use+"   Pack field ration"
    if practice:return use+"   Finish practice"
    if workshop.busy:return "Checking inventory…"
    if not connected():return use+"   Reconnect to pantry"
@@ -386,8 +476,15 @@ func _draw() -> void:
  Deck.Icons.draw(self,"list",Vector2(655,60),28,Deck.GOLD)
  label_at(Vector2(686,68),"Inventory" if rations else "Recipe",26)
  if step==Step.MENU:
-  label_at(Vector2(644,111),"Ready to eat" if rations else "‹    %d / %d    ›"%[selected+1,BOOK.data.recipes.size()],21)
-  if rations:
+  label_at(Vector2(644,111),"Ready to eat" if rations else "‹    %d / %d    ›"%[selected+1,BOOK.data.recipes.size()+Life.MENU.size()],21)
+  if local:
+   Deck.Icons.draw(self,"bag" if rations else "tea",Vector2(660,155),25,Deck.AQUA)
+   var qty:int=life.meals.get(special[0],0) if rations else life.pantry.get(special[0],0)
+   label_at(Vector2(686,162),("Portions" if rations else str(special[0]).capitalize())+"   %d / 8"%qty,21)
+   for i in 8:draw_rect(Rect2(644+i*31,184,25,6),Deck.AQUA if i<qty else Color(Deck.INK,.16))
+   label_at(Vector2(644,230),"Ship stores",18,Deck.GOLD)
+   label_at(Vector2(644,260),special[4],17)
+  elif rations:
    label_at(Vector2(642,159),"Portions    %d"%workshop.units("food",recipe.id),21)
   else:
    var needs:=ingredients()
@@ -398,7 +495,7 @@ func _draw() -> void:
     line+=30
    if needs.is_empty():label_at(Vector2(642,line),"Practice kitchen",19)
    if connected():label_at(Vector2(642,346),"Cooked   %d"%int(workshop.inventory.galley.get("cooked",{}).get(recipe.id,0)),17)
-  var effects:Dictionary=portion.get("effects",workshop.inventory.get("galley",{}).get("effects",{}).get(recipe.id,{}))
+  var effects:Dictionary=special[3] if local else portion.get("effects",workshop.inventory.get("galley",{}).get("effects",{}).get(recipe.id,{}))
   var effect_text:=PackedStringArray()
   for pool in effects:effect_text.append("+%d %s"%[effects[pool],"HP" if pool=="health" else str(pool).capitalize()])
   label_at(Vector2(642,315),"   ".join(effect_text),19)
@@ -459,7 +556,7 @@ func _draw() -> void:
    for i in placed.size():tile("garnish/"+recipe.items[i][0],CENTER+placed[i],0.8)
    draw_arc(CENTER+garnish_target(),20,0,TAU,36,GREEN,3,true)
    tile("garnish/"+recipe.items[placed.size()][0],CENTER+cursor,0.8)
- if served:label_at(Vector2(640,382),"Added to inventory",20)
+ if served:label_at(Vector2(640,382),"Field ration packed" if local else "Added to inventory",20)
  elif step not in [Step.MENU,Step.RESULT] and practice:label_at(Vector2(640,382),"Practice",18)
  elif step in [Step.MENU,Step.RESULT] and not workshop.notice.is_empty():
   draw_multiline_string(ThemeDB.fallback_font,Vector2(640,375),workshop.notice,HORIZONTAL_ALIGNMENT_LEFT,273,16,-1,INK)

@@ -75,6 +75,19 @@ func run() -> void:
   check(g.average(g.score)>0.85,"Technique scoring for "+g.recipe.name)
   if g.recipe.id=="tomato_soup":await capture("soup")
   g.close()
+ # Exercise the local recipes through the same cookbook actions.
+ for pos in g.Life.MENU.size():
+  var sku=g.Life.MENU[pos][0]
+  home._open_galley(false);g.life.pantry[sku]=1
+  for i in g.Life.MENU.size()-pos:press(JOY_BUTTON_DPAD_LEFT)
+  check(g.local and g.special[0]==sku,"Select "+sku)
+  press(JOY_BUTTON_B)
+  for action in g.recipe.steps:cook_stage()
+  check(g.step==g.Step.RESULT and not g.practice,"Local cooking steps "+sku)
+  press(JOY_BUTTON_B)
+  check(g.served and g.life.meals[sku]==1 and g.life.pantry[sku]==0,"Pack "+sku)
+  g.close()
+ g.life.meals.clear()
  # Use the shared inventory through the field binding and simulate the host
  # dropping the acknowledgement after the database has consumed the portion.
  for i in 12:await physics_frame
@@ -83,7 +96,10 @@ func run() -> void:
  var item:="fc3f73aa-5362-4b74-87b9-83e1b67da87e"
  var data={"player_id":player,"revision":"8","stock":[{"kind":"food","sku":"fried_rice","units":1}],
   "galley":{"portions":{"fried_rice":{"id":item,"effects":{"energy":35}}}}}
- press(JOY_BUTTON_DPAD_DOWN);check(g.visible and g.field_only,"Open rations from the aisle")
+ button(JOY_BUTTON_DPAD_DOWN,true)
+ check(home.foot.wheel,"Open the gear wheel")
+ home.foot.selection=home.foot.choices.find("Rations")
+ button(JOY_BUTTON_DPAD_DOWN,false);check(g.visible and g.field_only,"Open rations from the aisle")
  snapshot(data);check(g.recipe.id=="fried_rice","First refresh selects an owned portion");press(JOY_BUTTON_B)
  check(not c.busy and c.pending_order(player).is_empty(),"Full suit preserves portion")
  home.walker.vitals.try_spend(&"energy",80);await capture("rations")

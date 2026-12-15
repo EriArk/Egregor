@@ -2,6 +2,16 @@
 extends "res://addons/avatar/avatar_client.gd"
 # The SDK host owns price validation, consent, receipt recovery and grants.
 # Never predict a balance change or create a garment on the client.
+signal cooperative_changed(capacity:Array)
+var cooperative_request:=""
+var cooperative_after:=0
+func read_cooperative(force:=false):
+ if not active or profile_id=="" or not cooperative_request.is_empty() or (not force and Time.get_ticks_msec()<cooperative_after):return
+ cooperative_after=Time.get_ticks_msec()+240000
+ _request("bazaar.clan",{"action":"status"})
+ cooperative_request=str(serial)
+ pending[cooperative_request].merge({"pilot":profile_id,"deadline":Time.get_ticks_msec()+18000},true)
+
 signal tailor_changed
 var tailor_available:=false
 var tailor_checkout:=false
@@ -177,6 +187,7 @@ func _request(method: String, params: Dictionary={}) -> void:
  if method.begins_with("workshop."):pending[str(serial)].deadline=Time.get_ticks_msec()+25000
 
 func disconnect_host() -> void:
+ cooperative_request="";cooperative_after=0;cooperative_changed.emit([])
  receipt_pending=false;tailor_available=false;tailor_checkout=false;tailor_page={};tailor_request="";tailor_status="Shop offline"
  tailor_changed.emit()
  dispatch_enabled=false;dispatch_player="";dispatch_capable=false;flight_capable=false;radio_capable=false;service_capable=false
@@ -297,7 +308,9 @@ func commit(action:String, args:Dictionary, feedback:String="") -> void:
 func _process(delta:float) -> void:
  for id in pending.keys():
   var entry:Dictionary=pending[id]
-  if id==tailor_request and Time.get_ticks_msec()>int(entry.deadline):
+  if id==cooperative_request and Time.get_ticks_msec()>int(entry.deadline):
+   pending.erase(id);cooperative_request="";cooperative_changed.emit([])
+  elif id==tailor_request and Time.get_ticks_msec()>int(entry.deadline):
    expired[id]=true
    if expired.size()>32:expired.erase(expired.keys()[0])
    tailor_reply(id,{"error":{"code":"connection_timeout"}})
@@ -336,6 +349,18 @@ func _process(delta:float) -> void:
 func _packet(packet:Dictionary) -> void:
  if expired.erase(str(packet.get("id",""))):return
  var method:String=pending.get(str(packet.get("id","")),{}).get("method","")
+ if method=="bazaar.clan":
+  var request=pending[str(packet.id)];pending.erase(str(packet.id))
+  if cooperative_request!=str(packet.id):return
+  cooperative_request=""
+  var reply=packet.get("result",{})
+  var capacity:=[]
+  if request.pilot==profile_id and reply.get("player_id","")!="" and reply.player_id==inventory.get("player_id","") and reply.get("clan") is Dictionary:
+   var industry=reply.clan.get("industry",{})
+   if industry is Dictionary and int(industry.get("per_unit",0))>0:
+    for k in ["shop","lab"]:capacity.append(clampi(int(industry.get(k,0))/int(industry.per_unit),0,2))
+  cooperative_changed.emit(capacity)
+  return
  if method in ["bazaar.store","bazaar.checkout"]:
   tailor_reply(str(packet.id),packet);return
  if method in DISPATCH_METHODS:

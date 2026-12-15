@@ -22,19 +22,25 @@ func run() -> void:
  client.dispatch_player=OS.get_environment("WORLD_PLAYER")
  ship.fitting.live_descriptor={"recipe":{"schema":1,"packRevision":"b".repeat(64),"appearance":{"hair":str(seat)}}}
  var flight=ship.flight
- flight.reset(0)
+ flight.reset(2)
  flight.mode=flight.Mode.FLYING
- flight.location=flight.BERTHS[0]+Vector3(seat*35,100,0)
  flight.avionics.orbit_time=900+seat*300
+ flight.avionics.npc_shield=73 if seat==0 else 99
+ flight.location=flight.avionics.position_of(5)+Vector3(seat*35,145,0)
  stage="flight"
 
 func _process(_dt:float) -> bool:
  if stage=="":return false
  var sync=ship.region_session
  var flight=ship.flight
- if stage=="flight" and not flight.traffic.live_ids.is_empty() and not flight.traffic.models.is_empty():
+ if stage in ["flight","assist"] and not flight.traffic.live_ids.is_empty() and not flight.traffic.models.is_empty():
   var id:String=flight.traffic.live_ids.keys()[0]
   if flight.traffic.models.has(id) and flight.avionics.orbit_time<1100:
+   var a=flight.avionics
+   if seat==1 and stage=="flight" and a.npc_shield==73 and sync.sky.has(28):
+    a.hit_hostile(34.);stage="assist"
+   if a.npc_shield!=39:return false
+   print("ASSIST ",seat," ",a.npc_shield)
    print("IN_FLIGHT")
    stage="waiting"
  if stage=="waiting" and FileAccess.file_exists(OS.get_environment("WORLD_LAND")):

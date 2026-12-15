@@ -11,6 +11,7 @@ var previous_jobs:=[]
 var port:=0
 var choices:=[]
 var camera_view:=false
+var readouts:=Control.new()
 var previous_camera:Camera3D
 var shoulder:Camera3D
 
@@ -21,10 +22,34 @@ func setup(stations):
  offset_top=-144;offset_bottom=-22;offset_left=-311;offset_right=311
  Deck.panel(self,20,10)
  var box=VBoxContainer.new();add_child(box)
+ readouts.custom_minimum_size=Vector2(0,38);readouts.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ readouts.draw.connect(_draw_readouts)
  for row in [title,task,hint]:
+  if row==task:box.add_child(readouts)
   box.add_child(row);row.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   row.clip_text=true;row.add_theme_font_size_override("font_size",21 if row==task else 16)
   row.add_theme_color_override("font_color",Deck.INK if row==task else (Deck.AQUA if row==title else Deck.MUTED))
+
+func _draw_readouts():
+ var s=crew.telemetry
+ if not s.has("systems"):return
+ var sys=s.systems
+ var values=[s.shield,sys[0],sys[2],sys[3],sys[1]]
+ var colors=[Deck.AQUA,Deck.GOLD,Deck.AQUA,Deck.LILAC,Deck.ROSE if sys[1]>=80 else Deck.AQUA]
+ var icons=["shield","ship","boost","focus","power"]
+ var units=["SHD","Hull","ENG","WEP","Heat"]
+ if crew.seat==3 and s.kite:
+  values[2]=s.cell;units[2]="Cell"
+  values[3]=s.hull;units[3]="Kite"
+ for i in 5:
+  var width:=readouts.size.x/5.
+  var x:=width*i
+  var ink:Color=colors[i]
+  if i<2 and values[i]<25:ink=Deck.ROSE
+  Deck.Icons.draw(readouts,icons[i],Vector2(x+14,16),20,ink)
+  readouts.draw_string(ThemeDB.fallback_font,Vector2(x+29,20),"%s %d"%[units[i],roundi(values[i])],HORIZONTAL_ALIGNMENT_LEFT,width-30,15,Deck.INK)
+  readouts.draw_rect(Rect2(x+6,29,width-15,4),Deck.LINE)
+  readouts.draw_rect(Rect2(x+6,29,(width-15)*clampf(values[i]*.01,0,1),4),ink)
 
 func begin():
  cursor=0;port=0;previous_jobs=[];show()
@@ -68,6 +93,7 @@ func tick(dt:float):
 
 func update_labels():
  var state=crew.telemetry
+ readouts.visible=state.has("systems");readouts.queue_redraw()
  choices=[]
  var pad=crew.ship.prompts.gamepad
  hint.text="B   Stand up" if pad else "Esc   Stand up"
@@ -93,11 +119,12 @@ func update_labels():
   if state.kite:
    var k=state.kite
    var gap=Vector3(k[8],k[9],k[10]).length()
-   title.text="KITE     /     %d m     ·     %d m/s     ·     Cell %d%%     ·     Hull %d%%"%[gap,k[7],state.cell,state.hull*4]
+   title.text="KITE    /    %d m    ·    %d m/s"%[gap,k[7]]
+   if not state.has("systems"):title.text+="   ·   Cell %d%%   ·   Hull %d%%"%[state.cell,state.hull]
    choices.append([crew.RECOVER,0,"Returning to cradle" if k[11] else "Recall fighter"])
   elif a.sector==int(state.sector):choices.append([crew.LAUNCH,0,"Launch fighter"])
   else:task.text="Travel to "+region+" for the flight feed";return
- else:title.text+="   ·   SYS %d  ENG %d  WEP %d   ·   Shield %d"%[p[0],p[1],p[2],state.shield]
+ else:title.text+="   ·   SYS %d  ENG %d  WEP %d"%[p[0],p[1],p[2]]
  if not choices:return
  cursor=posmod(cursor,choices.size())
  task.text=("‹     "+choices[cursor][2]+"     ›") if choices.size()>1 else choices[cursor][2]

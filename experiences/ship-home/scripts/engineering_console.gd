@@ -198,6 +198,11 @@ func _draw() -> void:
   mark("minus",677,y,ink);mark("plus",1203,y,ink)
   mark(ICON[i],747,y,ink,30);text(Vector2(778,y+8),BUS[i],24)
   for k in 4:box(Rect2(955+k*45,y-10,36,20),ink if k<a.pips[i] else BG,ink if k<a.pips[i] else LINE,5)
+ var thermal:=ROSE if a.heat>=80 else AQUA
+ text(Vector2(280,461),"Heat   %d%%"%roundi(a.heat),18,thermal)
+ draw_rect(Rect2(410,449,135,8),LINE)
+ draw_rect(Rect2(410,449,1.35*a.heat,8),thermal)
+ text(Vector2(575,461),"Shield reset   %.1f s"%a.shield_delay if a.shield_delay>0 else "Cooling   %.1f / s"%a.radiators(),18,DIM)
  text(Vector2(44,461),"CIRCUIT BREAKERS",18,DIM)
  text(Vector2(1030,461),"%d / 6   ONLINE"%a.enabled.count(true),18,DIM)
  for i in 6:

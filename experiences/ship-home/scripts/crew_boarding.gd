@@ -53,7 +53,7 @@ func request_board()->String:
 func _embark():
  var f=h.flight
  h._close_quick();crew.leave();h._end_leisure()
- parked={"berth":f.berth,"sector":f.avionics.sector,"location":f.location,"basis":f.attitude,
+ parked={"shields":f.avionics.shield_by_region.duplicate(),"recovery":f.avionics.recovery_by_region.duplicate(),"clock":f.avionics.orbit_time,"berth":f.berth,"sector":f.avionics.sector,"location":f.location,"basis":f.attitude,
   "position":h.walker.position,"lift":h.studio.lift.position.y,"exit":h.studio.exit_lift.position.y,
   "yaw":h.walker.yaw,"pitch":h.walker.pitch}
  guest=true;waiting=false;epoch=net.generation
@@ -94,6 +94,8 @@ func return_home(reason:=""):
  h.furnishings.process_mode=Node.PROCESS_MODE_INHERIT;h.furnishings.show();h.passengers.show()
  h.studio.lift.position.y=parked.lift;h.studio.set_exit_height(parked.exit)
  var f=h.flight
+ f.avionics.sky.reset();f.traffic.clear_pilots()
+ f.avionics.shield_by_region=parked.shields;f.avionics.recovery_by_region=parked.recovery;f.avionics.orbit_time=parked.clock
  f.berth=parked.berth;f.avionics.sector=parked.sector
  f.location=parked.location;f.attitude=parked.basis;f.sync_view()
  h.walker.stop_maneuvers();h.walker.position=parked.position
@@ -177,6 +179,7 @@ func _follow(dt:float):
  var weight=1. if snap else 1.-exp(-dt*13.)
  f.location=f.location.lerp(at,weight);f.attitude=f.attitude.slerp(Basis(q),weight).orthonormalized()
  f.avionics.sector=int(data.sector);f.berth=int(v[1]);docked=bool(v[0])
+ if data.has("space"):f.avionics.sky.aboard(data.space,net.checkpoint)
  f.sync_view()
 
 func launch_blocker()->String:

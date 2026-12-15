@@ -234,7 +234,7 @@ func _process(dt:float) -> void:
  if display and display.request_training and pilot!="":
   display.request_training=false;ship._pause(true);ship.menu.open_training();return
  if timer>0:
-  if ship.quick.visible or (_compact() and intro) or ship.dock.visible or ship.fitting.active or ship.instruments.page!="":
+  if ship.quick.visible or ship.galley.visible or (_compact() and intro) or ship.dock.visible or ship.fitting.active or ship.instruments.page!="":
    hide()
    if intro:dismiss_intro()
    return

@@ -218,13 +218,18 @@ func update_models() -> void:
    if not models.has(id):
     var hull:=Node3D.new()
     add_child(hull)
-    if row.kind=="captain":hull.add_child(Saucer.instantiate())
+    if row.kind=="captain":
+     hull.add_child(Saucer.instantiate())
+     var jets=preload("drive_plumes.gd").new()
+     jets.name="Jets";hull.add_child(jets);jets.mount(hull)
     else:Hulls.vessel(hull,flight.art,row.role)
     models[id]=hull
    var hull:Node3D=models[id]
    if live_ids.has(id) and hull.position.distance_squared_to(position)<64:
     hull.position=hull.position.lerp(position,minf(1,get_process_delta_time()*18))
    else:hull.position=position
+   if row.kind=="captain":
+    hull.get_node("Jets").set_power(clampf(from.distance_to(end)/maxf(.01,row.duration)/80.,0,1))
    if row.rotation is Basis:hull.basis=row.rotation
    elif not from.is_equal_approx(end):
     var direction:=from.direction_to(end)

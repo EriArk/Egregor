@@ -98,6 +98,10 @@ func reset_trail() -> void:
  var shore=home.region_session.shore
  trail.visible=int(home.store.hunts.get(SKU,{}).get("last",-1))!=day
  if shore.lead and shore.site==SITE:trail.visible=not shore.work.blocked(shore.work.HUNT)
+ if not shore.lead or shore.lead==shore.me:
+  var herd:int=home.flight.avionics.world.life.town(Region.BERTH_CONTACT[SITE]).herd
+  trail.visible=trail.visible and herd>0
+  resting=maxf(5.,resting-float(12-herd))
  animal.visible=trail.visible
 
 func ground(point:Vector3) -> Dictionary:
@@ -142,7 +146,7 @@ func tick(delta:float) -> void:
  if not visible:return
  if Time.get_ticks_msec()>=next_day_check:
   next_day_check=Time.get_ticks_msec()+1000
-  if day!=home.garden.today():reset_trail()
+  if day!=home.garden.today() or (not trail.visible and not home.region_session.shore.lead and int(home.store.hunts.get(SKU,{}).get("last",-1))!=day and home.flight.avionics.world.life.town(Region.BERTH_CONTACT[SITE]).herd>0):reset_trail()
  if align_ground:
   align_ground=false
   for i in COVER.size():cover_nodes[i].position=ground_at(COVER[i])

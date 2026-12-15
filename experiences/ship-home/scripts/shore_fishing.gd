@@ -127,6 +127,9 @@ func control(event:InputEvent) -> void:
   if event.is_action_pressed("interact"):
    outcome=home.keep_fish(specimen)
    if outcome=="":kept.emit();phase=Phase.READY;specimen={};outcome="Catch kept" if home.can_export() else ("Saved aboard · pending inventory sync" if not home.profile.is_empty() else "Catch saved aboard")
+  elif event.is_action_pressed("fish_hook"):
+   outcome=home.fillet_catch()
+   if outcome=="":kept.emit();phase=Phase.READY;specimen={};outcome="Fresh fillet · Ship galley"
   elif event.is_action_pressed("pick_item"):
    phase=Phase.READY;specimen={};outcome="Released into the water"
   if phase==Phase.READY:clear_catch();line.hide()
@@ -203,7 +206,7 @@ func hints() -> Array:
   Phase.WINDUP:rows=[["fish_reel","Release to cast"]]
   Phase.BITE,Phase.WAIT:rows=[["fish_hook","Set hook"]]
   Phase.FIGHT:rows=[["fish_reel","Reel"],["fish_angle","Angle rod"]]
-  Phase.LANDED:rows=[["interact","Keep"],["pick_item","Release"]]
+  Phase.LANDED:rows=[["interact","Keep"],["fish_hook","Galley"],["pick_item","Release"]]
  rows.append(["cancel_ship","Leave"])
  return rows
 

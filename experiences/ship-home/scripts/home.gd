@@ -29,6 +29,7 @@ var dye=preload("res://scripts/dye_console.gd").new()
 var parts=preload("res://scripts/look_parts.gd").new()
 var cards=preload("res://scripts/look_cards.gd").new()
 var dock:=preload("dock_panel.gd").new()
+var arrival_menu:=-1
 var return_to_dock:=false
 var computer=preload("res://scripts/ship_computer.gd").new()
 var galley=preload("res://scripts/galley.gd").new()
@@ -242,6 +243,7 @@ func _ready() -> void:
  instruments.radio.changed.connect(instruments.refresh)
  galley.ship=self;galley.workshop=avatar_client
  avatar_client.apply_meal=_apply_meal
+ avatar_client.cooperative_changed.connect(func(capacity):flight.avionics.world.cooperative=capacity)
  avatar_client.galley_served.connect(galley._confirmed)
  avatar_client.production_confirmed.connect(training.practice.production)
  avatar_client.workshop_changed.connect(galley.sync_inventory)
@@ -337,7 +339,7 @@ func _inputs() -> void:
 
 func _load_profile(id:String) -> void:
  crew.bridge.return_home()
- return_to_dock=false;dock.hide()
+ arrival_menu=-1;return_to_dock=false;dock.hide()
  if eva.active:eva.finish()
  if fighter.active:fighter.finish()
  if crew.wing.active:crew.wing.finish()
@@ -1729,6 +1731,8 @@ func _fly_manual(delta:float) -> Vector2:
 func _physics_process(delta:float) -> void:
  if paused:return
  if clan_course>0:tick_clan_course(delta)
+ if avatar_client.inventory_profile==profile and not avatar_client.busy and not avatar_client.inventory.is_empty() and avatar_client.pending.is_empty():
+  avatar_client.read_cooperative()
  if eva.active:
   if eva.phase!=eva.Phase.WORK:
    flight.avionics.advance(delta);eva.step(delta);passengers.tick(delta,true);return
@@ -1841,6 +1845,7 @@ func _physics_process(delta:float) -> void:
   if mode_before==flight.Mode.LANDING and flight.mode==flight.Mode.BERTH:
    store.berth=flight.berth;store.systems=flight.avionics.snapshot()
    var receipt:=receive_arrivals()
+   arrival_menu=flight.berth if not walker.seated else -1
    _show_dock()
    if not receipt.is_empty():
     if dock.visible:dock.note=receipt
@@ -2035,6 +2040,8 @@ func _interact() -> void:
   "pilot":
    if editing:_edit(false)
    _reset_helm_input();walker.sit()
+   if arrival_menu==flight.berth and flight.mode==flight.Mode.BERTH:_show_dock()
+   arrival_menu=-1
   "harbor_control","quay_freight","quay_shuttle","skyport","skywheel","market_stall","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
    if outside and visit_berth()!=flight.berth and station in ["loading_bay","port_service","departures","survey_desk"]:
@@ -2122,7 +2129,12 @@ func sample_player() -> String:
  return str(avatar_client.inventory.get("player_id",""))
 
 func keep_sample(sku:String,day:int) -> String:
+ var w=flight.avionics.world
+ var before=w.life.snapshot()
+ var site:int=passage_site()
+ if w.PORTS.has(site):w.life.harvest(site,sku==hare.SKU,9 if sku==hare.SKU else (5 if sku in mine.ORES else 2))
  var problem:=store.record_harvest(rows,sku,day,sample_player())
+ if problem!="":w.life.restore(before)
  if problem.is_empty():
   var team=crew.bridge.field
   if garden.active and sku in garden.PLANTS:team.record(team.PLANT)
@@ -2165,13 +2177,29 @@ func sample_sent(batch:Array,item:String,issue:String) -> void:
  elif issue!="" or store.confirm_sample_transfer(rows,batch[1],batch[2],"" if batch[1]==hare.SKU else item)!="":
   sample_retry.start(30.0)
 
+func fillet_catch()->String:
+ var life=flight.avionics.world.life
+ if life.pantry.get("fillet",0)>=life.CAP:return "Galley full · keep or release"
+ var before=life.snapshot()
+ life.pantry.fillet=life.pantry.get("fillet",0)+1
+ var site:int=passage_site()
+ if flight.avionics.world.PORTS.has(site):life.harvest(site,false,3)
+ if not store.save(rows):life.restore(before);return "Could not save catch"
+ crew.bridge.field.record(crew.bridge.field.CATCH)
+ return ""
+
 func keep_fish(item:Dictionary) -> String:
  var next:Array=store.fish.duplicate(true)
  var kept:=item.duplicate()
  if can_export() and avatar_client.profile_id==profile and not avatar_client.fish_player.is_empty():
   kept.destination=avatar_client.fish_player
  next.append(kept)
+ var w=flight.avionics.world
+ var before=w.life.snapshot()
+ var site:int=passage_site()
+ if w.PORTS.has(site):w.life.harvest(site,false,3)
  var problem:=save_fish(next)
+ if problem!="":w.life.restore(before)
  if problem.is_empty():
   crew.bridge.field.record(crew.bridge.field.CATCH)
   sync_catches()
@@ -2368,6 +2396,7 @@ func _launch_square(options:Array,clan:bool) -> void:
  DisplayServer.window_move_to_foreground()
  _notification(NOTIFICATION_APPLICATION_FOCUS_IN)
  avatar_client.refresh_looks()
+ if clan:avatar_client.cooperative_after=0
  if computer.visible:
   computer.refresh()
   if failed:square_notice(clan,"Bazaar closed unexpectedly")

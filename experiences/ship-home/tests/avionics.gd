@@ -15,8 +15,15 @@ func cycle_weapon() -> void:
  key(JOY_BUTTON_LEFT_SHOULDER,true);press(JOY_BUTTON_Y);key(JOY_BUTTON_LEFT_SHOULDER,false)
 func fire() -> void:
  Input.action_press("pilot_fire");await frames(1);await frames(1);Input.action_release("pilot_fire")
+func system_row(op:String):
+ panel(JOY_BUTTON_DPAD_RIGHT)
+ var rows=home.instruments.rows()
+ var i=rows.find_custom(func(r):return r[2]==op)
+ check(i>=0,"System action "+op)
+ if i>=0:choose(posmod(i-home.instruments.cursor,rows.size()))
+
 func system_control(index:int) -> void:
- panel(JOY_BUTTON_DPAD_RIGHT);choose(5);choose(index)
+ system_row("fire_control");choose(index)
  while home.instruments.page!="":press(JOY_BUTTON_A)
 func choose(n:int) -> void:
  for i in n:press(JOY_BUTTON_DPAD_DOWN)
@@ -87,7 +94,7 @@ func run() -> void:
    touch(hud.surfaces[side].to_global(Vector3(0.25,0.158,0)))
    check(hud.page=="","Stow key returns to flight")
    await frames(32)
- panel(JOY_BUTTON_DPAD_RIGHT);choose(0);press(JOY_BUTTON_A);press(JOY_BUTTON_A)
+ system_row("modules");press(JOY_BUTTON_A);press(JOY_BUTTON_A)
  check(hud.page=="","Back stows a nested instrument page")
  panel(JOY_BUTTON_DPAD_DOWN);check(hud.page=="Power","D-pad down opens distributor")
  press(JOY_BUTTON_DPAD_DOWN)
@@ -158,7 +165,10 @@ func run() -> void:
  var prism_berths:Array=a.Regions.BERTH_CONTACT.filter(func(id):return a.CATALOG[id].sector==1)
  prism_berths.sort()
  var charted:=prism_berths.duplicate()
- charted.append(7);charted.sort()
+ charted.append(7)
+ for id in range(a.Regions.settled.size(),a.CATALOG.size()):
+  if a.CATALOG[id].sector==1:charted.append(id)
+ charted.sort()
  check(hud.chart.focus==7 and a.chart_contacts(1)==charted and a.target==8,"Remote chart lists charted sites without exposing live traffic")
  await frames(33);await shot("arrival-chart")
  if not out.is_empty():
@@ -173,15 +183,15 @@ func run() -> void:
  await shot("plotted")
  press(JOY_BUTTON_A);press(JOY_BUTTON_B);await frames(100)
  check(f.mode==f.Mode.FLYING,"Launch from station")
- panel(JOY_BUTTON_DPAD_RIGHT);choose(1);check(a.deployed,"Extend hull emitters")
+ system_row("arms");check(a.deployed,"Extend hull emitters")
  await frames(54)
  check(home.exterior.hardpoint_travel>0.98 and home.exterior.emitters.visible,"Twin pods extend on the actual hull")
  if not out.is_empty():
   var camera:=Camera3D.new();home.add_child(camera);home.Exterior.configure_camera(camera,false)
   camera.position=Vector3(10,3,-13);camera.look_at(Vector3(0,-0.2,-0.5));camera.fov=53;camera.current=true
   await shot("hull");home.walker.pilot_camera.current=true;camera.queue_free()
- panel(JOY_BUTTON_DPAD_RIGHT);choose(2);check(not a.cruise,"Cruise rejects extended pods")
- panel(JOY_BUTTON_DPAD_RIGHT);choose(1);panel(JOY_BUTTON_DPAD_RIGHT);choose(2)
+ system_row("cruise");check(not a.cruise,"Cruise rejects extended pods")
+ system_row("arms");system_row("cruise")
  check(a.cruise,"Engage cruise after stowing")
  press(JOY_BUTTON_A)
  Input.action_press("throttle_up");await frames(90);Input.action_release("throttle_up")
@@ -199,7 +209,7 @@ func run() -> void:
  check(a.sector==1 and a.route==-1 and absf(before-a.fuel-22)<0.001,"Arrive in Prism; exact single jump debit")
  check(a.target==7 and hud.faces.place.contains("Prism relay"),"Jump hands guidance to the chosen beacon")
  await shot("arrival")
- panel(JOY_BUTTON_DPAD_RIGHT);choose(1)
+ system_row("arms")
  panel(JOY_BUTTON_DPAD_LEFT);choose(1);choose(0)
  check(a.target==5 and a.lock_id==5,"Independent hostile lock")
  choose(1)
@@ -246,7 +256,7 @@ func run() -> void:
  check(a.missiles==2 and a.missile_time>0 and a.npc_shield==16,"Launch spends one round and sends a visible missile")
  await frames(80)
  check(a.disabled_time>0 and a.lock_id==-1,"Seeker arrival disables patrol and clears its lock")
- panel(JOY_BUTTON_DPAD_RIGHT);choose(1)
+ system_row("arms")
  panel(JOY_BUTTON_DPAD_LEFT);choose(0);choose(0)
  check(a.permit==2 and a.target==2,"Prism control assigns pad 01")
  await shot("clearance");press(JOY_BUTTON_A);press(JOY_BUTTON_A)
@@ -264,8 +274,8 @@ func run() -> void:
  home._load_profile("pilot");check(f.berth==2 and a.sector==1 and a.pips==[2,3,1] and a.fuel<79,"Reload dock, systems and fuel")
  check(a.group==a.Group.MISSILES and a.missiles==2,"Weapon group and rack count survive docking and reloading")
  home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)
- panel(JOY_BUTTON_DPAD_RIGHT);choose(4);check(a.fuel==100 and a.missiles==3,"Station refuels and replenishes the rack")
- panel(JOY_BUTTON_DPAD_RIGHT);choose(0);choose(2);check(not a.enabled[2] and a.contacts()==prism_berths,"Sensor power changes contact list")
+ system_row("service");check(a.fuel==100 and a.missiles==3,"Station refuels and replenishes the rack")
+ system_row("modules");choose(2);check(not a.enabled[2] and a.contacts()==prism_berths,"Sensor power changes contact list")
  await shot("modules")
  if not out.is_empty():
   await frames(24)
