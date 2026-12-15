@@ -6,6 +6,9 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "cinderhorn":["Wildlife","Cinderhorn","A broad-eared grazer with ivory horns and a warm copper coat. Ember Isle herders ring the eastern bell before milking."],
+ "rillwool":["Wildlife","Rillwool","Its crimped fleece holds air against the cold wind on the spurs. The western bell draws the flock to fresh hay."],
+ "ember-dairy":["Places","Ember Hill Dairy","The herders pack milk and wool together. Laboratory supplies from the port keep the dairy running at full capacity."],
  "duskbrush":["Wildlife","Duskbrush","A russet brush-tail of the orchards. Walk slowly to watch it feed. In Vesper it follows lantern moths to newly pollinated flowers."],
  "goldwing":["Wildlife","Goldwing","A ground bird with gold markings. Flocks gather around fresh seed. When the orchard stirs they also visit the conservatory."],
  "glass-ribbon":["Wildlife","Glass ribbon","A sinuous grazer from the marshes, mesas and glass reefs. Its bands break up its outline as it moves."],

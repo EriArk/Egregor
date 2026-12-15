@@ -28,6 +28,11 @@ func open_computer() -> void:
  ship.walker.position=ship.studio.terminal.to_global(Vector3(0.0,0.1,1.05))
  press(JOY_BUTTON_X)
  check(ship.computer.visible and not ship.walker.walking,"Use the ship computer")
+ # Clan travel can precede the journal. Follow the row identity, using the pad.
+ for i in ship.computer.items.size():
+  if ship.computer.items[ship.computer.index].id=="field-atlas":return
+  press(JOY_BUTTON_DPAD_DOWN)
+ check(false,"Journal reachable from the computer")
 
 func _initialize() -> void:run.call_deferred()
 
@@ -38,7 +43,7 @@ func run() -> void:
  await frames(52);ship._pause(false)
  var pc=ship.computer
  var nav=ship.flight.avionics
- open_computer();press(JOY_BUTTON_DPAD_DOWN)
+ open_computer()
  check(pc.action.text=="Open journal","Field atlas is a readable journal")
  var original:int=nav.target
  press(JOY_BUTTON_B);await frames(3)
@@ -80,7 +85,7 @@ func run() -> void:
  press(JOY_BUTTON_B);check(nav.target==1,"Track the recorded catch site")
  press(JOY_BUTTON_A);press(JOY_BUTTON_B)
  check(pc.title.text=="Copper loach","Reopening restores the selected record")
- ship._load_profile("visitor");open_computer();press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_B)
+ ship._load_profile("visitor");open_computer();press(JOY_BUTTON_B)
  check(pc.items.size()==2 and pc.index==0 and not pc.reference_slide.visible,"Switching profile clears records and remembered selection")
  print("FIELD ATLAS: ","PASSED" if failures.is_empty() else failures)
  quit(0 if failures.is_empty() else 1)

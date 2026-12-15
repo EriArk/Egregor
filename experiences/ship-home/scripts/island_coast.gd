@@ -147,6 +147,8 @@ func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, for
  else:h=ridge_relief(p,radius,fraction,form)
  var corridor := Vector2(PAD_FROM_CENTER.x,maxf(pos.y,PAD_FROM_CENTER.y))
  h *= smoothstep(17.0,34.0,pos.distance_to(corridor))
+ if form=="spurs" and is_equal_approx(seed_angle,8.5) and radius==92.:
+  h=preload("res://scripts/ranch_plan.gd").foundation(pos,h)
  if form=="caldera" and is_equal_approx(seed_angle,15.3) and radius==143.:
   h=preload("res://scripts/kiln_plan.gd").foundation(pos,h)
  if form=="summit" and is_equal_approx(seed_angle,3.4) and radius==94.:

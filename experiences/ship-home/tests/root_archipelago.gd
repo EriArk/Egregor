@@ -152,10 +152,11 @@ func exercise() -> void:
  Input.action_release("walk_forward")
  await shot("walk")
 
-func scan_samples(targets:Dictionary) -> void:
+func scan_samples(targets:Dictionary,area:Node3D=null) -> void:
+ if area==null:area=formation.frame
  for identity:String in targets:
   var mark:Node3D
-  for child in formation.frame.find_children("*","Marker3D",true,false):
+  for child in area.find_children("*","Marker3D",true,false):
    if child.get("key")==identity:mark=child
   check(mark!=null,"Scanner anchor "+identity)
   if not mark:continue

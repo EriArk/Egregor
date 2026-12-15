@@ -2,6 +2,7 @@
 extends "island_trail.gd"
 ## A fragment is a compact street graph connected to a known harbour.
 ## All height changes and broken spans are chosen before any mesh is made.
+const Ranch=preload("res://scripts/ranch_plan.gd")
 const REV:=1
 const HALF:=8.
 const STOREY:=4.8
@@ -151,7 +152,9 @@ func build(place:String,coast,terrain:Array) -> void:
  var peak:=node_at(Vector2i(0,1))+Vector3.UP*(STOREY+4.2)
  var apex:=add_node("Skywalk",peak,0.,"skywalk")
  for side in [-1,1]:way(upper[side],apex,"flyover")
+ if key==Ranch.KEY:Ranch.stops(self)
  for edge in edges:trace(edge.a,edge.b,edge.kind)
+ if key==Ranch.KEY:Ranch.routes(self)
  samples={"echo-script":nodes[stops.archive].p+Vector3(2.,1.36,3.),
   "echo-chime":nodes[stops.gallery].p+Vector3(1.8,1.7,-3.8),
   ECHOES[motif]:nodes[stops.echo].p+Vector3(0.,1.65,3.5)}
@@ -177,6 +180,8 @@ func update_guide(p:Vector3) -> void:
    next_step=path[i];return
 
 func project(p:Vector3) -> Vector2:
+ if key==Ranch.KEY and p.z<=PAD.z:
+  return Vector2((origin.x-PAD.x)*.45+(PAD.x-p.x)*1.66,stride*.91+(PAD.z-p.z)*2.36)
  var rel:=p-origin
  if rel.z<0.:return Vector2(-rel.x*.45,-rel.z/(origin.z-PAD.z)*stride*.91)
  var lift:=smoothstep(2.2,STOREY+1.,rel.y)*(1.-smoothstep(6.,11.,absf(rel.z-stride)))

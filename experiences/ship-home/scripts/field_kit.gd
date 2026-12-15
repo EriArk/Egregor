@@ -270,8 +270,8 @@ func scan_target() -> String:
   if offset<=closest and aim(marker.key,at,marker.surface if marker.surface!=null else marker)!="":
    closest=offset;best=marker.key
    var animal:=marker.get_parent() as WildAnimal
-   observation=animal.behavior if animal else ""
-   animal_focus=at if animal else null
+   observation=animal.behavior if animal else marker.observation
+   animal_focus=at if animal or not observation.is_empty() else null
  var hare=home.hare
  if not hare.is_visible_in_tree() or not hare.trail.visible:return best
  for mark in hare.tracks.values():
