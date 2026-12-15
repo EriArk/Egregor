@@ -31,7 +31,7 @@ FILES = (
 
 def sync_sdk(dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
-    for folder in ('items', 'animations', 'fauna'):
+    for folder in ('items', 'animations', 'fauna', 'comms'):
         shutil.copytree(SOURCE / folder, dest / folder, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('*.import', '*.uid'))
     for name in FILES:

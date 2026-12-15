@@ -25,7 +25,7 @@ func run() -> void:
  ship.flight.mode=ship.flight.Mode.FLYING;ship.flight.throttle=0.42
  tap(JOY_BUTTON_START)
  var menu=ship.menu
- check(paused and menu.items.size()==5 and menu.items[0].has_focus(),"Start opens five entries with Continue focused")
+ check(paused and menu.items.size()==6 and menu.items[0].has_focus(),"Start opens six entries with Continue focused")
  var position:Vector3=ship.flight.location
  for i in 8:await physics_frame
  check(ship.flight.location==position and ship.flight.throttle==0.42,"Pause freezes simulation while retaining throttle")

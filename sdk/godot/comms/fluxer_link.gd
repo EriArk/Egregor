@@ -1,0 +1,419 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Node
+## An opt-in, process-local Fluxer client. Never forward this object to peers.
+signal changed
+signal incoming(title:String,call:bool)
+signal delivered(target:String,body:String)
+const API="https://fluxer.com/api/v1"
+const APPROVE="https://fluxer.com/login?handoff=1"
+const GATEWAY="wss://gateway.fluxer.com/?v=1&encoding=json"
+const LIMIT=40
+var expected_owner:=""
+var account:=""
+var handle:=""
+var state:="offline"
+var detail:=""
+var code:=""
+var address_book:Dictionary={}
+var groups:Dictionary={}
+var unread:Dictionary={}
+var calls:Dictionary={}
+var last_incoming:=""
+var target:=""
+var history:Array=[]
+var loading:=false
+var posting:=false
+var online:=false
+var voice:=""
+var audio_state:=""
+var muted:=true
+var listeners:=0
+var media=preload("fluxer_voice.gd").new()
+var _token:=""
+var _poll_secret:=""
+var _revision:=0
+var _selection:=0
+var _voice_epoch:=0
+var _channel:=""
+var _placed:=false
+var _incoming_ready:Array=[]
+var _was_live:=false
+var _refresh_again:=false
+var _connection:=""
+var _gateway:WebSocketPeer
+var _sequence=null
+var _heartbeat:=0.0
+var _next_ping:=0.0
+var _ack:=true
+var _retry:=0.0
+var _backoff:=2.0
+var _timeout:=0.0
+var _rate_until:=0
+var _loading_roster:=false
+var _messages_during_load:Dictionary={}
+
+func _ready():
+ process_mode=Node.PROCESS_MODE_ALWAYS
+ add_child(media)
+ media.event.connect(_audio)
+
+static func snowflake(value)->bool:
+ return value is String and not value.is_empty() and value.length()<=32 and value.is_valid_int() and value[0] not in ["+","-"]
+
+static func label(user:Dictionary)->String:
+ return str(user.get("global_name") if user.get("global_name") else user.get("username","Pilot")).strip_edges().left(45)
+
+func _note(text:String):
+ detail=text;changed.emit()
+
+func _request(method:int,path:String,body:Dictionary={},public:=false)->Array:
+ if not public and _token.is_empty():return [401,null]
+ if Time.get_ticks_msec()<_rate_until:return [429,null]
+ var req:=HTTPRequest.new()
+ req.max_redirects=0;req.timeout=14;req.body_size_limit=8388608
+ add_child(req)
+ var headers:=PackedStringArray(["Accept: application/json","Content-Type: application/json","User-Agent: OctoFox-Egregore/1"])
+ if not public:headers.append("Authorization: "+_token)
+ var result=req.request(API+path,headers,method,"" if method==HTTPClient.METHOD_GET else JSON.stringify(body))
+ if result!=OK:req.queue_free();return [0,null]
+ var response=await req.request_completed
+ req.queue_free()
+ if response[0]!=HTTPRequest.RESULT_SUCCESS:return [0,null]
+ var data=JSON.parse_string(response[3].get_string_from_utf8()) if not response[3].is_empty() else null
+ if response[1]==429:
+  var delay=float(data.get("retry_after",10)) if data is Dictionary else 10.0
+  _rate_until=Time.get_ticks_msec()+int(1000*maxf(2,delay))
+ return [response[1],data]
+
+func _error(status:int,reason:String):
+ if status==401:reset();_note("This session expired. Link Fluxer again.")
+ elif status==429:_note("Fluxer is busy. Give it a moment and retry.")
+ else:_note(reason)
+
+func link():
+ if state!="offline":return
+ var epoch:=_revision
+ state="pairing";_note("Requesting a private sign-in code…")
+ var r=await _request(HTTPClient.METHOD_POST,"/auth/handoff/initiate",{},true)
+ if epoch!=_revision:return
+ if r[0] not in [200,201] or not r[1] is Dictionary:
+  reset();_error(r[0],"Cannot reach Fluxer. Try again.");return
+ code=str(r[1].get("code",""));_poll_secret=str(r[1].get("poll_secret",""))
+ if code.is_empty() or code.uri_encode()!=code or _poll_secret.is_empty():
+  reset();_note("Fluxer did not provide a valid code.");return
+ _note("Approve this code in Fluxer within five minutes.")
+ var stop:=Time.get_ticks_msec()+300000
+ while epoch==_revision and Time.get_ticks_msec()<stop:
+  await get_tree().create_timer(2.5,true,false,true).timeout
+  if epoch!=_revision:return
+  r=await _request(HTTPClient.METHOD_POST,"/auth/handoff/"+code+"/status",{"poll_secret":_poll_secret},true)
+  if epoch!=_revision:return
+  if r[0] in [0,429]:continue
+  if r[0]!=200 or not r[1] is Dictionary or r[1].get("status") in ["denied","expired","cancelled"]:break
+  if r[1].get("status")!="completed":continue
+  code="";_poll_secret="";_token=str(r[1].get("token",""))
+  state="verifying";_note("Verifying Fluxer account…")
+  r=await _request(HTTPClient.METHOD_GET,"/users/@me")
+  if epoch!=_revision:return
+  if r[0]!=200 or not r[1] is Dictionary or not snowflake(r[1].get("id")):break
+  if not accepts(r[1].id):
+   reset();_note("Use the same Fluxer account as your pilot.");return
+  account=r[1].id;handle=label(r[1]);state="linked";_note("")
+  _connect_gateway();refresh();return
+ if epoch==_revision:reset();_note("Sign-in cancelled or expired. Request a new code.")
+
+func accepts(id:String)->bool:
+ return snowflake(id) and (expected_owner.is_empty() or id.sha256_text()==expected_owner)
+
+func reset():
+ _revision+=1;_selection+=1
+ if _token:_request(HTTPClient.METHOD_POST,"/auth/logout")
+ if not code.is_empty() and not _poll_secret.is_empty():
+  _request(HTTPClient.METHOD_DELETE,"/auth/handoff/"+code,{"poll_secret":_poll_secret},true)
+ hang_up()
+ if _gateway:_gateway.close()
+ _gateway=null;_retry=0;online=false;_backoff=2
+ last_incoming=""
+ _token="";_poll_secret="";code="";handle="";account="";target="";_channel=""
+ history.clear();unread.clear();calls.clear();address_book.clear();groups.clear()
+ _incoming_ready.clear();_refresh_again=false;_was_live=false
+ _messages_during_load.clear();_loading_roster=false;loading=false;posting=false
+ state="offline";_note("")
+
+func _exit_tree():
+ if voice!="" and _placed:_placement(true)
+ if _gateway:_gateway.close()
+ _token="";_poll_secret=""
+
+func roster(relationships:Array,channels:Array):
+ var next:Dictionary={}
+ var rooms:Dictionary={}
+ for rel in relationships:
+  if rel is Dictionary and rel.get("type")==1 and snowflake(rel.get("id")) and rel.get("user") is Dictionary:
+   next[rel.id]={"name":label(rel.user),"channel":"","group":false}
+ for c in channels:
+  if not c is Dictionary or not snowflake(c.get("id")):continue
+  var peers=c.get("recipients",[])
+  if not peers is Array:continue
+  if c.get("type")==1 and peers.size()==1 and peers[0] is Dictionary and next.has(peers[0].get("id")):
+   next[peers[0].id].channel=c.id
+  elif c.get("type")==3:
+   var title=str(c.name).left(46) if c.get("name") else ""
+   if title.is_empty():
+    var names:PackedStringArray=[]
+    for peer in peers:
+     if peer is Dictionary:names.append(label(peer))
+    title=", ".join(names).left(46)
+   rooms[c.id]={"name":title if title else "Group","channel":c.id,"group":true}
+ address_book=next;groups=rooms
+ for call_info in _incoming_ready:_dispatch("CALL_CREATE",call_info)
+ _incoming_ready.clear()
+ if not entry(voice) and not voice.is_empty():hang_up()
+ if target and (not entry(target) or entry(target).channel!=_channel):select(target)
+ changed.emit()
+
+func refresh():
+ if state!="linked":return
+ if _loading_roster:_refresh_again=true;return
+ _loading_roster=true
+ var epoch:=_revision
+ var rel=await _request(HTTPClient.METHOD_GET,"/users/@me/relationships")
+ if epoch!=_revision:return
+ var rooms=await _request(HTTPClient.METHOD_GET,"/users/@me/channels")
+ if epoch!=_revision:return
+ _loading_roster=false
+ if _refresh_again:_refresh_again=false;refresh.call_deferred()
+ for r in [rel,rooms]:
+  if r[0]!=200 or not r[1] is Array:
+   _error(r[0],"Cannot load contacts. Retry with Refresh.");return
+ detail="";roster(rel[1],rooms[1])
+
+func entry(key:String)->Dictionary:
+ return address_book.get(key,groups.get(key,{}))
+
+func _find(channel:String)->String:
+ if channel.is_empty():return ""
+ if groups.has(channel):return channel
+ for id in address_book:
+  if address_book[id].channel==channel:return id
+ return ""
+
+func select(key:String):
+ _selection+=1;target=key if entry(key) else "";history=[];loading=false;detail=""
+ _messages_during_load.clear();unread.erase(key)
+ _channel=entry(target).get("channel","")
+ if _channel.is_empty():changed.emit();return
+ var selected:=_selection
+ loading=true;changed.emit()
+ var r=await _request(HTTPClient.METHOD_GET,"/channels/"+_channel+"/messages?limit=40")
+ if selected!=_selection:return
+ loading=false
+ if r[0]!=200 or not r[1] is Array:_error(r[0],"Could not read messages. Reopen to retry.");return
+ var recent:Array=r[1];recent.reverse()
+ history.clear()
+ for m in recent:
+  if m is Dictionary and not _messages_during_load.has(m.get("id")):_merge(m)
+ for m in _messages_during_load.values():
+  if m:_merge(m)
+ _messages_during_load.clear();changed.emit()
+
+static func control_frame(text:String)->bool:
+ for prefix in ["TrainerOS lobby","TrainerOS review v1","TrainerOS lobby directory","TrainerOS game party"]:
+  if text.begins_with(prefix+"\n"):return true
+ if text.ends_with("\n```") and "\n```json\n" in text:
+  var record=JSON.parse_string(text.get_slice("\n```json\n",1).trim_suffix("\n```"))
+  return record is Dictionary and record.get("ns") in ["org.traineros.link","org.traineros.party"]
+ return false
+
+func _merge(m:Dictionary):
+ if not snowflake(m.get("id")) or m.get("channel_id")!=_channel or not m.get("author") is Dictionary:return
+ var text=str(m.content).strip_edges() if m.get("content") else ""
+ if text.is_empty() or control_frame(text):return
+ var row={"name":label(m.author),"mine":m.author.get("id")==account,"text":text.left(2000),"id":m.id}
+ for i in history.size():
+  if history[i].id==m.id:history[i]=row;return
+ history.append(row)
+ if history.size()>LIMIT:history.pop_front()
+
+func _ensure(key:String)->String:
+ var row=entry(key)
+ if row.is_empty():return ""
+ if row.channel:return row.channel
+ var r=await _request(HTTPClient.METHOD_POST,"/users/@me/channels",{"recipient_id":key})
+ if r[0] in [200,201] and r[1] is Dictionary and r[1].get("type")==1 and snowflake(r[1].get("id")):
+  var peers=r[1].get("recipients",[])
+  if peers is Array and peers.size()==1 and peers[0] is Dictionary and peers[0].get("id")==key:return r[1].id
+ return ""
+
+func send_text(value:String):
+ var text=value.strip_edges()
+ if posting or text.is_empty() or text.length()>1000 or not entry(target) or control_frame(text):return
+ var epoch:=_revision
+ var key:=target
+ posting=true;_note("Sending…")
+ var id=await _ensure(key)
+ if epoch!=_revision:return
+ if not id or not entry(key):posting=false;_note("Cannot open this conversation.");return
+ entry(key).channel=id
+ if target==key:_channel=id
+ var r=await _request(HTTPClient.METHOD_POST,"/channels/"+id+"/messages",{"content":text,"allowed_mentions":{"parse":[]}})
+ if epoch!=_revision:return
+ posting=false
+ if r[0] not in [200,201] or not r[1] is Dictionary:
+  _error(r[0],"Delivery unconfirmed. Check the chat before retrying.");return
+ if key==target:_merge(r[1])
+ delivered.emit(key,text);_note("")
+
+func _connect_gateway():
+ _gateway=WebSocketPeer.new();_gateway.inbound_buffer_size=16777216
+ _sequence=null;_heartbeat=0;_next_ping=16;_ack=true
+ if _gateway.connect_to_url(GATEWAY)!=OK:_lost()
+
+func _lost():
+ if _gateway:_gateway.close()
+ _gateway=null;online=false;_retry=_backoff;_backoff=minf(60,_backoff*2)
+ calls.clear()
+ if voice:hang_up("Signal lost. Call ended.")
+ changed.emit()
+
+func _write(op:int,data):
+ if _gateway and _gateway.get_ready_state()==WebSocketPeer.STATE_OPEN:
+  _gateway.send_text(JSON.stringify({"op":op,"d":data}))
+
+func _process(delta):
+ if not voice.is_empty() and _timeout>0:
+  _timeout-=delta
+  if _timeout<=0:hang_up("Call timed out.")
+ if not _gateway:
+  if _retry>0:
+   _retry-=delta
+   if _retry<=0 and state=="linked":_connect_gateway()
+  return
+ _gateway.poll()
+ if _gateway.get_ready_state()==WebSocketPeer.STATE_CLOSED:
+  if _gateway.get_close_code()==4004:reset();_note("Sign in to Fluxer again.")
+  else:_lost()
+  return
+ for i in mini(40,_gateway.get_available_packet_count()):
+  var packet=JSON.parse_string(_gateway.get_packet().get_string_from_utf8())
+  if packet is Dictionary:_event(packet)
+  if not _gateway:return
+ _next_ping-=delta
+ if _next_ping<=0:
+  if not _ack or _heartbeat<=0:_lost();return
+  _write(1,_sequence);_next_ping=_heartbeat;_ack=false
+
+func _event(p:Dictionary):
+ var d=p.get("d")
+ match int(p.get("op",-1)):
+  10:
+   _heartbeat=clampf(float(d.get("heartbeat_interval",30000))/1000.0,2,120)
+   _next_ping=_heartbeat*0.7
+   _write(2,{"token":_token,"properties":{"e2ee_capable":true,"os":OS.get_name(),"browser":"Egregore","device":"desktop"}})
+  1:_write(1,_sequence)
+  11:_ack=true
+  7,9:_lost()
+  0:
+   _sequence=p.get("s")
+   if d is Dictionary:_dispatch(str(p.get("t")),d)
+
+func _dispatch(kind:String,d:Dictionary):
+ var key:=_find(str(d.get("channel_id","")))
+ match kind:
+  "READY":
+   online=true;_backoff=2
+   if d.get("calls") is Array:
+    for c in d.calls:
+     if c is Dictionary:
+      if _loading_roster:_incoming_ready.append(c)
+      else:_dispatch("CALL_CREATE",c)
+   if _was_live:refresh()
+   _was_live=true
+   if target:select(target)
+   changed.emit()
+  "CHANNEL_CREATE","CHANNEL_DELETE","CHANNEL_UPDATE","RELATIONSHIP_ADD","RELATIONSHIP_UPDATE","RELATIONSHIP_REMOVE":
+   if kind.begins_with("RELATIONSHIP") and d.get("type")!=1 and address_book.has(d.get("id")):
+    if voice==d.id:hang_up()
+    address_book.erase(d.id)
+    if target==d.id:select("")
+    changed.emit()
+   if kind.begins_with("RELATIONSHIP") or d.get("type") in [1,3]:refresh()
+  "MESSAGE_CREATE","MESSAGE_UPDATE","MESSAGE_DELETE":
+   if not key or not snowflake(d.get("id")):return
+   if d.get("content") and control_frame(str(d.content)):return
+   if key==target:
+    if loading:_messages_during_load[d.id]=null if kind=="MESSAGE_DELETE" else d
+    if kind=="MESSAGE_DELETE":history=history.filter(func(m):return m.id!=d.id)
+    else:_merge(d)
+    changed.emit()
+   if kind=="MESSAGE_CREATE" and d.get("author",{}).get("id")!=account:
+    if key!=target:unread[key]=true
+    incoming.emit(entry(key).name,false);changed.emit()
+  "CALL_CREATE","CALL_UPDATE","CALL_DELETE":
+   if not key:return
+   if kind=="CALL_DELETE":
+    calls.erase(key)
+    if voice==key:hang_up("Call ended.")
+   else:
+    calls[key]=true
+    if d.get("ringing") is Array and account in d.ringing and key!=voice:
+     last_incoming=d.channel_id;incoming.emit(entry(key).name,true)
+   changed.emit()
+  "VOICE_SERVER_UPDATE":
+   if _placed and voice and entry(voice).get("channel")==d.get("channel_id") and d.get("connection_id"):
+    if _connection==d.connection_id and audio_state=="Connected":return
+    _connection=d.connection_id;muted=true;audio_state="Connecting";_timeout=25
+    media.grant(d);changed.emit()
+  "VOICE_STATE_UPDATE":
+   if _connection and d.get("connection_id")==_connection and d.get("user_id")==account and d.get("channel_id")==null:hang_up("Call disconnected.")
+
+func call_peer():
+ if not online or voice or not entry(target):return
+ voice=target;muted=true;audio_state="Preparing audio";_timeout=65;detail=""
+ changed.emit()
+ media.prepare()
+
+func _join():
+ var epoch:=_voice_epoch
+ var key:=voice
+ audio_state="Joining";_timeout=25;changed.emit()
+ var id=await _ensure(key)
+ if epoch!=_voice_epoch:return
+ if not id or not entry(key):hang_up("Cannot open this conversation.");return
+ entry(key).channel=id
+ if target==key:_channel=id
+ if not calls.has(key):
+  var r=await _request(HTTPClient.METHOD_POST,"/channels/"+id+"/call/ring")
+  if epoch!=_voice_epoch:return
+  if r[0]<200 or r[0]>=300:hang_up("Fluxer could not start the call.");return
+ _placement()
+
+func _placement(leave:=false):
+ var channel=entry(voice).get("channel","")
+ if not channel and not _connection:return
+ var frame={"guild_id":null,"channel_id":null if leave else channel,"self_mute":muted,"self_deaf":false,"self_video":false,"self_stream":false}
+ if _connection:frame.connection_id=_connection
+ _placed=not leave
+ _write(4,frame)
+
+func toggle_mic():
+ if audio_state=="Connected":media.mic(not muted)
+
+func _audio(event:Dictionary):
+ if not voice:return
+ match event.get("event",""):
+  "ready":_join()
+  "connected","reconnected":audio_state="Connected";_timeout=0;_placement()
+  "reconnecting":audio_state="Reconnecting";_timeout=25
+  "participants":listeners=clampi(int(event.get("count",1)),1,100)
+  "muted":muted=event.get("value",true);detail="";_placement()
+  "input-error":muted=true;_placement();detail="Microphone unavailable. Check permissions."
+  "output-error":detail="Enable audio in the voice tab."
+  "ended","failed":hang_up("Audio ended. Check your connection or browser.");return
+ changed.emit()
+
+func hang_up(message:=""):
+ _voice_epoch+=1
+ if voice and _placed:_placement(true)
+ _placed=false;voice="";_connection="";audio_state="";_timeout=0;muted=true;listeners=0
+ media.stop();_note(message)

@@ -126,6 +126,7 @@ var ferry:Ferry:
  get:return lines[Ferry.Line.route(flight.avionics.world.passage)]
 var leisure:Node3D
 var menu=preload("res://scripts/start_menu.gd").new()
+var comms=preload("res://scripts/field_comms.gd").new()
 var message=""
 var message_time=0.0
 var profile=""
@@ -464,6 +465,8 @@ func _appearance(descriptor:Dictionary) -> void:
  if not arrival_identity_resolved:notify("Your character could not be loaded.")
 
 func _identity_lost(reason:String) -> void:
+ if comms.visible:comms.close()
+ comms.clear_session()
  if eva.active:eva.finish()
  if staged_start and not transit_locked and not profile.is_empty():
   _quit()
@@ -526,6 +529,7 @@ func _ui() -> void:
 
  var pause_layer:=CanvasLayer.new();pause_layer.layer=110;add_child(pause_layer)
  menu.ship=self;pause_layer.add_child(menu)
+ comms.ship=self;pause_layer.add_child(comms)
  training.ship=self;layer.add_child(training)
 
 func _on_deck() -> bool:

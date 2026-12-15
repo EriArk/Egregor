@@ -186,3 +186,16 @@ Run the controller and ship transition test with an empty data directory.
 data="$(mktemp -d)"
 EGREGORE_TEST_DIR="$data" XDG_DATA_HOME="$data" "$game/godot" --headless --path "$game/game" --script "$PWD/tests/options.gd"
 ```
+
+### Field link (Daily 34)
+
+Open **Start → Field link** or use **F4** on foot. Choose **Connect Fluxer**
+and approve the private code with the pilot's Fluxer account. This optional
+full Fluxer session lasts for this run. Never share the code. Open a friend
+or group, send text, or choose **Share stop** to draft a meeting point.
+**Plot route** only plots a course to a known dock. It does not join a lobby.
+
+Confirm a call, enable audio in the local browser tab and keep it open.
+Microphone starts muted. Unmute explicitly, then return to play. Hang up
+in Field link or close the audio tab. The game does not save your token,
+messages or drafts. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).

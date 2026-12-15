@@ -162,6 +162,8 @@ int main(int argc,char** argv) {
             {"editing",pilot.avatarEditing()},{"rendering",pilot.avatarBusy()}};
         if (ready()) {
             view["settingsKey"]=QString::fromLatin1(QCryptographicHash::hash(id.toUtf8(),QCryptographicHash::Sha256).toHex());
+            const auto socialId=account.profileIdentity({},{}).value("subject").toString();
+            if(!socialId.isEmpty())view["commsOwner"]=QString::fromLatin1(QCryptographicHash::hash(socialId.toUtf8(),QCryptographicHash::Sha256).toHex());
         }
         if(ready() && pilot.avatarEditing()){
             view["preview"]=pilot.previewDescriptor();

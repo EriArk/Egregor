@@ -4,7 +4,7 @@ const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Style=preload("res://scripts/ship_prompts.gd")
 const INK=Deck.INK
 const COLORS=Deck.TONES
-const SYMBOLS={"Training":"assigned","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
+const SYMBOLS={"Field link":"radio","Training":"assigned","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
  "Save and update":"refresh","Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Graphics":"terminal","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
  "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
@@ -86,6 +86,7 @@ func build(section:String) -> void:
    heading("Paused")
    for i in ENTRIES.size():button(ENTRIES[i],select_entry.bind(i),COLORS[i])
    button("Training",open_training,COLORS[0])
+   button("Field link",ship.comms.open,COLORS[0])
    if ship.fold_space:button("Emergency return",emergency_return,COLORS[2])
    if OS.has_environment("EGREGORE_TITLE"):
     button("Save and quit",ship._quit,COLORS[0])
@@ -319,6 +320,9 @@ func _physics_process(delta:float) -> void:
  if visible and page=="photo" and not ship.suspended_for_focus:photo.move(ship,delta)
 
 func _input(e:InputEvent) -> void:
+ if ship.comms.visible:return
+ if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F4 and not e.alt_pressed and not ship.paused and ship._free_look():
+  ship.comms.open(false);get_viewport().set_input_as_handled();return
  if not ship.cabin_ready or ship.transit_locked or ship.suspended_for_focus:return
  if e.is_action_pressed("pause_ship"):
   if not photo.rendering:ship._pause(not ship.paused)
