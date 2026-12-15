@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$(readlink -f "$0")")"
+export TRAINEROS_RECORD_PYTHON="$PWD/records/venv/bin/python"
+export TRAINEROS_RECORD_HELPER="$PWD/records/secure-channel.py"
+if [ -n "${GAMESCOPE_WAYLAND_DISPLAY:-}" ] && [ -n "${DISPLAY:-}" ]; then export QT_QPA_PLATFORM=xcb; fi
+exec ./egregore "$@"

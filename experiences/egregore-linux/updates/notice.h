@@ -18,6 +18,10 @@ class Notice final {
 public:
     const QString path;
     Notice(const QString& root, const QString& file) : path(file) {
+#if defined(Q_OS_LINUX) && defined(Q_PROCESSOR_ARM_64)
+        // The desktop feed only offers x86-64. Local Armada builds launch directly.
+        if (!QFile::exists(root+"/egregore-launcher")) return;
+#endif
         QFile news(root+"/game/title/news.json");
         if (!news.open(QIODevice::ReadOnly)) return;
         installed=QJsonDocument::fromJson(news.read(4096)).object()["build"].toInt();
