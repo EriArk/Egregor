@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Every walking route, resident and bridge samples the same two raised spans.
+const Meridian=preload("res://scripts/meridian_plan.gd")
 const KEY:="glass-atoll"
 const AREA:=Rect2(-84,18,45,37)
 const MID:=-63.
@@ -34,11 +35,13 @@ static func foot(x:float,z:float) -> Vector3:
  return Vector3(x,0,z)
 
 static func stops(g) -> void:
- g.places.merge({"bakery":"Collect available bakery freight at the striped counter.",
+ g.places.merge({"iris":"Pier 04  ·  Iris return service to Meridian Rift.","bakery":"Collect available bakery freight at the striped counter.",
   "cafe":"Rest at the canal cafe on the west bank.","tide_clock":"Meet the neighbours below the tide clock.",
   "lookout":"Cross the high bridge above the lagoon."})
  g.waters.append(PackedVector3Array([foot(MID-HALF,19.),foot(MID+HALF,19.),
   foot(MID+HALF,44.),foot(MID-HALF,44.)]))
+ g.add_node("",foot(Meridian.QUAY.x,47.5),0.,"quay_turn_iris")
+ g.add_node("Pier 04",Meridian.QUAY,0.,"iris")
  g.add_node("Bakery",BAKERY,0.,"bakery")
  g.add_node("Cafe",CAFE,0.,"cafe")
  g.add_node("Clock square",PLAZA,0.,"tide_clock")
@@ -58,7 +61,9 @@ static func lane(g,a:int,b:int,points:Array) -> void:
 
 static func routes(g) -> void:
  var n:Dictionary=g.stops
- lane(g,n.pad,n.quay_turn_0,[foot(EAST,47.5)])
+ lane(g,n.pad,n.quay_turn_iris,[])
+ lane(g,n.quay_turn_iris,n.iris,[])
+ lane(g,n.quay_turn_iris,n.quay_turn_0,[foot(EAST,47.5)])
  lane(g,n.quay_turn_0,n.quay_turn_1,[])
  for i in 2:
   var turn:int=n.quay_turn_1 if i else n.quay_turn_0

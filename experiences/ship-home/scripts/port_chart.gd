@@ -159,7 +159,7 @@ func draw_trail() -> void:
  if path.size()>1:draw_polyline(path,Style.GOLD,4.,true)
  for i in trail.nodes.size():
   var node:Dictionary=trail.nodes[i]
-  if node.kind in ["entry","turn","junction","loop"] or node.kind.begins_with("quay_turn_"):continue
+  if node.kind in ["entry","turn","junction","loop"] or node.kind.begins_with("quay_turn_") or node.kind.begins_with("civic_"):continue
   var pt:Vector2=project.call(node.p)
   var tone:Color=Style.GOLD if i==trail_stop else Style.MUTED
   draw_circle(pt,15.,Style.SELECTED)
@@ -171,6 +171,18 @@ func draw_trail() -> void:
     draw_circle(pt,2.,Style.INK)
    else:
     for dx in [-4.,2.]:draw_polyline(PackedVector2Array([pt+Vector2(dx-2.,-5),pt+Vector2(dx+3.,0),pt+Vector2(dx-2.,5)]),Style.INK,2.1,true)
+  elif node.kind=="iris":
+   draw_rect(Rect2(pt-Vector2(9,6),Vector2(18,12)),Style.INK,false,1.8)
+   draw_dashed_line(pt+Vector2(3,-5),pt+Vector2(3,5),Style.INK,1.7,2.)
+  elif node.kind=="council":
+   draw_arc(pt+Vector2(0,1),8.,PI,TAU,18,Style.INK,2.,true)
+   for x in [-6.,0.,6.]:draw_line(pt+Vector2(x,1),pt+Vector2(x,7),Style.INK,1.9)
+   draw_line(pt+Vector2(-9,8),pt+Vector2(9,8),Style.INK,2.)
+  elif node.kind=="records":
+   for y in [-5,0,5]:draw_rect(Rect2(pt+Vector2(-8,y-1),Vector2(16,3)),Style.INK)
+  elif node.kind=="envoys":
+   draw_line(pt+Vector2(-6,-9),pt+Vector2(-6,9),Style.INK,2.)
+   draw_colored_polygon(PackedVector2Array([pt+Vector2(-6,-8),pt+Vector2(9,-3),pt+Vector2(-6,2)]),Style.INK)
   elif node.kind=="bakery":
    draw_arc(pt+Vector2(0,3),8.,PI,TAU,16,Style.INK,2.1,true)
    draw_line(pt+Vector2(-8,4),pt+Vector2(8,4),Style.INK,2.,true)
@@ -228,6 +240,9 @@ func draw_trail() -> void:
   if trail.cut.has_area():below=node.kind in ["pad","west","east","cross"]
   if city:below=node.kind in ["archive","pad","skywalk"]
   var label_at:=pt+Vector2(-72,33 if below else -21)
+  if node.kind=="council":label_at=pt+Vector2(-72,34)
+  if node.kind=="iris":label_at=pt+Vector2(-72,34 if not city else -21)
+  if node.kind=="envoys":label_at=pt+Vector2(-72,34)
   if node.kind=="bakery":label_at=pt+Vector2(-128.,5.)
   if node.kind=="cafe":label_at=pt+Vector2(-30.,5.)
   if node.kind=="lookout":label_at=pt+Vector2(-72.,34.)

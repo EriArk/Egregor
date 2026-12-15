@@ -6,6 +6,7 @@ const Plan=preload("res://scripts/atoll_plan.gd")
 const Resident=preload("res://scripts/port_resident.gd")
 const U:=Vector3.UP
 const CAST:=["Casual_Female","OldClassy_Male","Kimono_Female"]
+var surface:Callable
 var title:String
 var model:String
 var uniform:Color
@@ -83,7 +84,7 @@ func step(clock:float,climate,art:ShipInterior) -> void:
  var walk:bool=age>=entry[1]
  var along:=clampf((age-float(entry[1]))/maxf(.001,until-phases[i]-float(entry[1])),0.,1.)
  var point:=start.lerp(finish,along)
- position=Plan.foot(point.x,point.y)
+ position=surface.call(point) if surface.is_valid() else Plan.foot(point.x,point.y)
  rotation.y=atan2(finish.x-start.x,finish.y-start.y) if walk else float(entry[2])
  activity="Walking" if walk else entry[3]
  if courier:

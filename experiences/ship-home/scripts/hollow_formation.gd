@@ -2,6 +2,7 @@
 extends "island_trail.gd"
 ## Longitudinal sections of the rock. Distance starts at the first covered
 ## section. The surface ramps, underground water and trails use the same datum.
+const Council=preload("res://scripts/meridian_plan.gd")
 const Kiln=preload("res://scripts/kiln_plan.gd")
 const REV:=1
 const LIP:=36.
@@ -74,7 +75,7 @@ func below_shore(at:Vector3) -> bool:
 func nearest(p:Vector3) -> int:
  # The ground directly above a lake can be closer to the lake than a gate.
  # A surface route must always enter through one of the openings.
- if key==Kiln.TAG:
+ if key in [Kiln.TAG,Council.KEY]:
   var snapped:=super.nearest(p)
   if below_shore(p) or guide.get_point_position(snapped).y>=-.35:return snapped
  elif below_shore(p):return super.nearest(p)
@@ -87,6 +88,8 @@ func nearest(p:Vector3) -> int:
  return best
 
 func project(p:Vector3) -> Vector2:
+ if key==Council.KEY and p.y>=-.35 and (p.x<-45. or p.z>=LIP):
+  return Vector2((p.x-MID)*3.14,20.+(p.z-LIP)*1.87)
  if key==Kiln.TAG:
   # Spread the surface yard, underground loop and lake on a single chart.
   if p.y>=-.35 and (p.x< -44.9 or p.z>=MOUTH):
@@ -157,6 +160,7 @@ func build(place:String,form:String) -> void:
  var mid:=waypoint("entry","",SIDE,length*.33)
  var near:=waypoint("turn","",-SIDE,length*.33)
  if key==Kiln.TAG:Kiln.place_stops(self)
+ if key==Council.KEY:Council.stops(self)
  var cross_d:=length*.65
  if split:
   var west:=waypoint("turn","",-SIDE,cross_d)
@@ -169,4 +173,5 @@ func build(place:String,form:String) -> void:
  join(left,near);join(right,mid);join(near,mid);join(near,first);join(mid,pier)
  join(far_w,end);join(far_e,end)
  if key==Kiln.TAG:Kiln.paths(self)
+ if key==Council.KEY:Council.routes(self)
  samples={"lantern-cap":point(-.72,length*.41),"spring-eye":point(.295,lakes[0].x),"choir-stone":point(0.,length*.96+2.7)}

@@ -6,6 +6,11 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "meridian-hall":["Places","Meridian Council","The three regions share a hall above the prism caverns. The registrar at the centre posts local missions."],
+ "meridian-records":["Places","Survey archives","The north gallery stores reports from the Confederation. Survey files leave on the same freight ledger as the quay."],
+ "meridian-flags":["Places","Embassy walk","The number of rays identifies each region. Ask a delegate about the islands, their exports and the route home."],
+ "meridian-orrery":["Technology","Tidal orrery","Three intersecting rings mark the founding regions. Follow the northern pool to the archives or the southern one to the delegations."],
+ "iris-pier":["Places","Iris express","Pier 04 links Meridian Rift and Glass Atoll. The fare covers the trip home. Your ship waits where you parked it."],
  "atoll-clock":["Places","Tide clock","This clock keeps Glass Atoll time. Residents set out from home at different hours and return by the two canal bridges."],
  "atoll-cafe":["Places","Canal cafe","Look for the green awning on the west bank. The morning delivery comes across the high bridge from the bakehouse."],
  "atoll-oven":["Places","Glass bakehouse","The striped counter shares its stock with the freight quay. The bakers set aside orders before offering loaves for collection."],

@@ -2,15 +2,24 @@
 extends RefCounted
 ## Stable contact IDs; Lantern Biostation is the interchange.
 const Search:=preload("res://scripts/action_planner.gd")
-const PORTS:=[0,15,1]
-const ROUTES:=[[0,15],[1,15]]
-const NAMES:=["Willow","Reed"]
-const PIERS:=["02","03"]
+const IRIS:=2
+const PORTS:=[0,15,1,19,14]
+const ROUTES:=[[0,15],[1,15],[19,14]]
+const NAMES:=["Willow","Reed","Iris"]
+const PIERS:=["02","03","04"]
 const DWELL:=45
 const CROSSING:=95
 const LEG:=DWELL+CROSSING
 const FARE:=4
 const CAPACITY:=4
+
+static func pier_for(site:int) -> int:
+ for i in ROUTES.size():
+  if site in ROUTES[i]:return i
+ return -1
+
+static func network(site:int) -> String:
+ return "Prism Transit" if site in ROUTES[IRIS] else "Lantern Transit"
 
 static func other(site:int,line:=0) -> int:
  var ends:Array=ROUTES[line]
@@ -104,7 +113,8 @@ static func valid(ticket:Variant,now:int) -> bool:
 static func travelling(ticket:Dictionary) -> bool:return ticket.get("phase","") in ["outbound","return"]
 
 static func buy(world,site:int,dest:=-1) -> bool:
- if dest<0:dest=other(site)
+ if site not in PORTS:return false
+ if dest<0:dest=other(site,pier_for(site))
  var stops:=path_between(site,dest)
  var price:=2*FARE*(stops.size()-1)
  if stops.is_empty() or not world.passage.is_empty() or world.captain_credits<price:return false
@@ -114,7 +124,7 @@ static func buy(world,site:int,dest:=-1) -> bool:
 
 static func cancel(world,site:int) -> bool:
  var ticket:Dictionary=world.passage
- if ticket.get("phase","")!="booked" or site not in PORTS:return false
+ if ticket.get("phase","")!="booked" or site!=ticket.home:return false
  world.captain_credits+=escrow(ticket);world.passage={};return true
 
 static func board(world,site:int,number:int) -> bool:

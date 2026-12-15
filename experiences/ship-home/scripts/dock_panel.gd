@@ -70,6 +70,7 @@ func present(computer,expanded:bool,preferred:="") -> void:
    keys.append("recall")
    if not w.passage.is_empty():keys.append("transit")
   else:
+   if berth in w.Line.ROUTES[w.Line.IRIS] and pc.ship.outside:keys.append("transit")
    if w.Service.station(berth):keys.append("riders")
    keys.append("stock")
    if w.is_yard(berth):keys.append_array(["gear","yard"])

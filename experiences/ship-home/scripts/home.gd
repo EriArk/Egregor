@@ -121,7 +121,7 @@ var eva:=preload("res://scripts/eva.gd").new()
 var fighter:=preload("res://scripts/support_fighter.gd").new()
 var rover:=preload("res://scripts/surface_buggy.gd").new()
 var field_case:Node3D
-var lines:Array[Ferry]=[Ferry.new(),Ferry.new()]
+var lines:Array[Ferry]=[]
 var ferry:Ferry:
  get:return lines[Ferry.Line.route(flight.avionics.world.passage)]
 var leisure:Node3D
@@ -174,8 +174,10 @@ func _ready() -> void:
  art.shafts.build(service_meshes,art,flight)
  walker=Walker.new();walker.helm=art;walker.position=Vector3(0,0.1,-0.55);add_child(walker)
  if flight.harbor:flight.harbor.pilot=walker
- for i in lines.size():
-  flight.sector_nodes[0].add_child(lines[i]);lines[i].build(self,i)
+ for i in Ferry.Line.ROUTES.size():
+  var region:int=flight.Regions.CONTACTS[Ferry.Line.ROUTES[i][0]].sector
+  lines.append(Ferry.new())
+  flight.sector_nodes[region].add_child(lines[i]);lines[i].build(self,i)
  flight.sector_nodes[0].add_child(field_camp);field_camp.hide()
  flight.add_child(fighter);fighter.setup(self)
  flight.add_child(rover);rover.setup(self)
@@ -554,7 +556,7 @@ func arrive_by_transport(berth:int) -> bool:
 func restore_shore() -> void:
  var berth:=visit_berth()
  var contact:int=flight.Regions.BERTH_CONTACT[berth]
- if contact in ferry.Line.PORTS:step_onto_pier(1 if contact==1 else 0)
+ if contact in ferry.Line.PORTS:step_onto_pier(ferry.Line.pier_for(contact))
  else:
   walker.global_position=flight.to_global(flight.BERTHS[berth]+Vector3(0,flight.GROUND_Y+0.08,6.4))
   _outside(true)
@@ -725,7 +727,7 @@ func restore_passage() -> void:
 
 func step_onto_pier(which:=-1) -> void:
  _outside(true)
- if which<0:which=1 if passage_site()==1 else ferry.line_id
+ if which<0:which=ferry.Line.pier_for(passage_site())
  walker.global_position=lines[which].gate_world(passage_site())+Vector3.UP*0.08
  flight.update_air(flight.to_local(walker.global_position))
  if visit_berth()==flight.berth:studio.set_exit_height(flight.GROUND_Y)
@@ -1246,6 +1248,7 @@ func _process(delta:float) -> void:
   target=flight.skyport.to_global(Vector3(signf(point.x)*6.,1.4,point.z))
  elif flight.harbor and flight.harbor.DESKS.has(station):target=flight.harbor.to_global(flight.harbor.DESKS[station]+Vector3.UP*.87)
  elif station=="skyport":target=flight.skyport.to_global(Vector3(0,1.5,-4))
+ elif flight.council and station in flight.council.counters:target=flight.council.parent.to_global(flight.council.counters[station])
  elif flight.atoll and flight.atoll.handles(station):target=flight.atoll.target(station)
  elif flight.ranch and station in flight.ranch.ACTIONS:target=flight.ranch.target(station)
  elif station in ["pit_lift","rim_lift","ore_exchange"]:target=flight.kiln.target(station,walker.global_position)
@@ -1269,6 +1272,7 @@ func _process(delta:float) -> void:
   elif station.begins_with("machine/"):
    var machine:=island_trail() as Machine
    caption=machine.caption(machine.point(station))
+  if flight.council and station in flight.council.counters:caption=flight.council.caption(station)
   if flight.atoll and flight.atoll.handles(station):caption=flight.atoll.caption(station)
   if flight.ranch and station in flight.ranch.ACTIONS:caption=flight.ranch.caption(station)
   elif station in ["pit_lift","rim_lift","ore_exchange"]:caption=flight.kiln.caption(station,walker.global_position)
@@ -1579,6 +1583,9 @@ func _station() -> String:
    var counter:String=flight.harbor.nearby(walker.global_position)
    if counter=="quay_shuttle" and not computer.bazaar_installed():counter=""
    if counter!="":return counter
+  if flight.mode==flight.Mode.BERTH and flight.council and visit_berth()==flight.council_berth:
+   var action:String=flight.council.nearby(walker.global_position)
+   if action!="":return action
   if flight.mode==flight.Mode.BERTH and flight.atoll and visit_berth()==flight.atoll_berth:
    var atoll_action:String=flight.atoll.nearby(walker.global_position)
    if atoll_action!="":return atoll_action
@@ -1716,6 +1723,8 @@ func _physics_process(delta:float) -> void:
  if outside and Engine.get_physics_frames()%8==0:
   var trail=island_trail()
   if trail and trail.destination>=0:trail.update_guide(trail.frame.to_local(walker.global_position))
+ if outside and flight.council and visit_berth()==flight.council_berth:
+  flight.council.tick(flight.avionics.world,passage_site(),flight.avionics.orbit_time,walker.global_position,computer.use_shared_freight())
  if outside and flight.atoll and visit_berth()==flight.atoll_berth:
   var district=flight.atoll
   var near:bool=district.parent.to_local(walker.global_position).distance_squared_to(district.Plan.PLAZA)<75.*75.
@@ -1833,6 +1842,7 @@ func _outside(value:bool) -> void:
  if echoes.pilot:echoes.enter(visit_berth() if value else -1)
  field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
  flight.fishery.duty(false)
+ if flight.council:flight.council.duty(false)
  if flight.atoll:flight.atoll.duty(false)
  if flight.ranch:flight.ranch.duty(false)
  if flight.kiln:flight.kiln.duty(false)
@@ -1881,6 +1891,8 @@ func _interact() -> void:
   return
  prompts.clear_world()
  var station:=_station()
+ if flight.council and station in flight.council.counters:
+  flight.council.interact(self,station);return
  if station.begins_with("neighbour/"):
   flight.atoll.chat(self,station);return
  if station.begins_with("atoll_seat/"):
@@ -1944,8 +1956,7 @@ func _interact() -> void:
   "call_dairy","call_fleece":flight.ranch.ring(self,station)
   "bread_exchange","dairy_exchange","ore_exchange","fruit_exchange","catch_exchange":
    walker.walking=false;walker.attend(null)
-   if visit_berth()!=flight.berth:ferry_menu("stock")
-   else:computer.open_terminal();computer.open_service("stock")
+   computer.open_terminal();computer.open_service("news" if computer.visiting() else "stock")
   "fish":fishing.open_shore()
   "tank":fishing.open_tank()
   "pilot":

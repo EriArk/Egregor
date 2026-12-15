@@ -481,22 +481,16 @@ func refresh() -> void:
     BOARD:desk.populate(site)
     LOUNGE:
      add_passenger_runs(world,world.Service.offer(world,site))
-     if site in world.Line.PORTS and ship.outside:add_entry("Public departures","Lantern Transit","Travel by scheduled shuttle with your own ship parked here.","willow")
+     if site in world.Line.PORTS and ship.outside:add_entry("Public departures",world.Line.network(site),"Travel by scheduled shuttle with your own ship parked here.","willow")
     CONTACTS:desk.contact(self,site)
     RESEARCH:
      desk.research(site)
      add_entry("Field atlas","%d records"%entry_count,"Open your scans, samples and filed charts.","field-atlas")
     LOCAL:
-     var sector:int=a.CATALOG[site].sector
-     if world.districts.has(site):district_directory(world,site)
-     add_entry("Regional dispatch",a.SECTORS[sector],world.bulletin(sector),"dispatch")
-     items.append(local_credit_report(world,site))
-     if not visiting():items.append(fuel_report(world,site))
-     if not world.port_service(site).is_empty():
-      if use_shared_freight() and not visiting():add_entry(world.port_service(site).title,"Station warehouse","Check production inputs and finished stock.","industry-board")
-      else:items.append(service_report(world,site))
-     if visiting():items.append(warehouse_rows(world,site)[0])
-     else:add_entry("Freight dispatch",a.CATALOG[site].name,"Warehouse stock, buyers, carriers and signed deliveries.","warehouse")
+     if desk_key.begins_with("delegation/") and terminal==site and ship.visit_berth()==ship.flight.council_berth:
+      ship.flight.council.directory(self,world,desk_key.get_slice("/",1).to_int())
+     else:
+      local_information(a,world,site)
    if items.is_empty():add_entry("No open requests","Check back next watch","The local offices have no funded assignments right now.","empty")
   SHARED_FREIGHT:
    populate_shared_freight()
@@ -699,6 +693,19 @@ func open_warehouse(walk_in:bool) -> void:
  if freight_port()<0:return
  warehouse_walk_in=walk_in
  open(WAREHOUSE,0)
+
+func local_information(a,world,site:int) -> void:
+ var sector:int=a.CATALOG[site].sector
+ if world.districts.has(site):district_directory(world,site)
+ add_entry("Regional dispatch",a.SECTORS[sector],world.bulletin(sector),"dispatch")
+ items.append(local_credit_report(world,site))
+ if not visiting():items.append(fuel_report(world,site))
+ if not world.port_service(site).is_empty():
+  if use_shared_freight() and not visiting():add_entry(world.port_service(site).title,"Station warehouse","Check production inputs and finished stock.","industry-board")
+  else:items.append(service_report(world,site))
+ if visiting():items.append(warehouse_rows(world,site)[0])
+ else:add_entry("Freight dispatch",a.CATALOG[site].name,"Warehouse stock, buyers, carriers and signed deliveries.","warehouse")
+
 
 func district_directory(world,site:int) -> void:
  var profile:Dictionary=world.districts[site]
@@ -1055,7 +1062,7 @@ func add_public_passage(world) -> void:
  var ticket:Dictionary=world.passage
  var site:int=ship.passage_site()
  var sailing:bool=line.travelling(ticket)
- latest_label.text="Lantern Transit   ·   Departures";atlas_count.text="%d local credits"%world.captain_credits
+ latest_label.text=line.network(ticket.get("home",site))+"   ·   Departures";atlas_count.text="%d local credits"%world.captain_credits
  if sailing:
   var run:Dictionary=line.service(int(ticket.leg)*line.LEG,line.route(ticket))
   var arrived:bool=world.now>=run.arrive
@@ -1088,6 +1095,7 @@ func add_public_passage(world) -> void:
 func add_departure(world,origin:int,dest:int,booked:bool) -> void:
  var line=world.Line
  var stops:Array=line.path_between(origin,dest)
+ if stops.size()<2:return
  var route:int=line.route_at(stops,0)
  var vessel:String=line.NAMES[route];var pier:String=line.PIERS[route]
  var wait:int=line.wait_at(origin,world.now,route);var run:Dictionary=line.service(world.now+wait,route)
