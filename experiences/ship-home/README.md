@@ -2,9 +2,11 @@
 
 ## Bazaar Island and station shops
 
-Land at **Bazaar Island** in Lantern Reach (formerly Twin Spurs) and choose **Enter Bazaar**. The plaza runs in its own Godot process using the same SDK endpoint. **Leave Bazaar** resumes the parked ship. A local terminal also provides entry to visitors. Use **Local services → Clothing shop** at any port for complete outfits and individual items. Purchases need an online account and confirmation of the quoted price in Sparks. Change into owned clothing at the ship wardrobe.
+Land at **Bazaar Island** in Lantern Reach (formerly Twin Spurs) and choose **Enter Bazaar**. The plaza runs in its own Godot process using the same SDK endpoint. **Return to ship** resumes the parked ship. A local terminal also provides entry to visitors. Use **Local services → Clothing shop** at any port for complete outfits and individual items. Purchases need an online account and confirmation of the quoted price in Sparks. Change into owned clothing at the ship wardrobe.
 
-For integrated development builds and standalone desktop packaging, place a Crates checkout next to the OS checkout or set `OCTOFOX_CRATES_SOURCE` to its path. The builder exports the pinned source revision without touching that working tree. To reuse a prebuilt pack on another machine, run the following in this directory and pass the output folder to the installer or packager.
+The existing island landing pad is west of the new harbor. Select Bazaar Island in Lantern Reach, fly within the island approach window and use the landing action. No station permit is needed. From the pad follow the settlement boardwalk east. The market stalls, entrance arch and wheel each open the corresponding part of the square. From the square, **Sky wheel** and **Market stalls** are two-way shortcuts. The wheel takes one passenger locally. The passing mail ships are scenery.
+
+For integrated development builds and standalone desktop packaging, place a Crates checkout next to the OS checkout or set `OCTOFOX_CRATES_SOURCE` to its path. The builder exports the pinned source revision without touching that working tree. Keep the Crates pack and its companion `skyport.gd` together. The flight scene uses that script for the same pier geometry, boats and wheel. To reuse a prebuilt pack on another machine, run the following in this directory and pass the output folder to the installer or packager.
 
 ```sh
 python3 bundle_bazaar.py --godot /path/to/godot --crates /path/to/Crates --output /tmp/octofox-market

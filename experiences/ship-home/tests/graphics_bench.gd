@@ -35,6 +35,9 @@ func run() -> void:
  RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
  for i in 45:await RenderingServer.frame_post_draw
  print("INFO ",RenderingServer.get_video_adapter_name()," ",root.size," ",video.recommended," current=",video.preset())
+ if "--harbor" in OS.get_cmdline_user_args():
+  await harbor(f)
+  finish();return
  if "--refit" in OS.get_cmdline_user_args() or "--finishes" in OS.get_cmdline_user_args() or "--coach" in OS.get_cmdline_user_args() or "--fittings" in OS.get_cmdline_user_args():
   await refit()
   finish();return
@@ -296,7 +299,44 @@ func sunlight(f) -> void:
  await live("no-rays")
  f.shafts.set_process(true);camera.queue_free()
 
-# Fixed, unfiltered views for checking highlights and glazing on the device.
+func harbor(f) -> void:
+ ship.set_physics_process(false)
+ var contact:int=f.Regions.BAZAAR_CONTACT
+ f.reset(f.Regions.CONTACTS[contact].site)
+ if not f.skyport:
+  push_error("Stage the Crates bundle before capturing the harbor");failed=true;return
+ # Depart, approach from the east over the boardwalk and use island clearance.
+ f.assisted=true
+ f.interact();f.tick(2.,Vector2.ZERO,0.,0.,Vector2.ZERO,false)
+ if f.mode!=f.Mode.FLYING:push_error("Could not depart Bazaar pad");failed=true;return
+ var pad:Vector3=f.landing_point(f.Regions.CONTACTS[contact].site)
+ f.location=pad+Vector3(59,28,9);f.avionics.select(contact);f.sync_view()
+ f.interact()
+ if f.mode!=f.Mode.LANDING:push_error("Bazaar approach failed: "+f.clearance());failed=true;return
+ for i in 125:
+  if f.mode==f.Mode.BERTH:break
+  f.tick(.1,Vector2.ZERO,0.,0.,Vector2.ZERO,false)
+ if f.mode!=f.Mode.BERTH or f.location.distance_to(pad)>.05:
+  push_error("Did not settle on the Bazaar pad");failed=true;return
+ print("CHECK Bazaar Island: takeoff, assisted approach, touchdown ",f.berth)
+ ship._outside(true)
+ for layer in ship.find_children("*","CanvasLayer",true,false):layer.hide()
+ ship.walker.hide()
+ var port:Node3D=f.skyport
+ var climate=f.climates[contact]
+ f.avionics.orbit_time=fposmod(14.-climate.phase,24.)*climate.period/24.
+ f.update_air(f.to_local(port.global_position))
+ var camera:=Camera3D.new()
+ ship.add_child(camera);camera.far=3000;camera.fov=60
+ camera.make_current()
+ video.values["Adaptive resolution"]="Off";video.apply()
+ for shot in [["pad",Vector3(-9,13,-94),Vector3(9,0,-60)],["berth",Vector3(28,10,-92),Vector3(8,0,-61)],["route",Vector3(-17,37,-106),Vector3(6,1,-40)],["harbor",Vector3(39,25,-46),Vector3(0,6,1)],["beacon",Vector3(-41,21,50),Vector3(0,5,-6)],["promenade",Vector3(1,2.1,-24),Vector3(0,6,7)],["arrival",Vector3(-38,34,-81),Vector3(0,4,-12)]]:
+  await plate(camera,port.to_global(shot[1]),port.to_global(shot[2]),shot[0])
+ camera.queue_free()
+ ship._outside(false)
+ f.reset(0)
+ for i in 4:await RenderingServer.frame_post_draw
+
 func plate(camera:Camera3D,eye:Vector3,aim:Vector3,label:String) -> void:
  camera.global_position=eye;camera.look_at(aim)
  for i in 6:await RenderingServer.frame_post_draw

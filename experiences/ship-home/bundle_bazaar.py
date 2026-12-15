@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-REVISION = 'd04e595d4ad53c93943a836244580d8ca018580c'
+REVISION = '1dd37749987a9fc4ceee7b214a53fbcd1089853d'
 
 
 def build(crates: Path, engine: Path, output: Path) -> None:
@@ -25,6 +25,7 @@ def build(crates: Path, engine: Path, output: Path) -> None:
             subprocess.run([engine, '--headless', '--path', src, *args], env=env, check=True, timeout=240)
         output.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root/'bazaar.pck', output)
+        shutil.copy2(src/'scripts/skyport.gd', output)
         shutil.copy2(src/'LICENSE', output)
         shutil.copytree(src/'licenses', output/'licenses', dirs_exist_ok=True)
         shutil.copy2(src/'assets/town/provenance.json', output)
@@ -36,7 +37,7 @@ def stage_market(game: Path, engine: Path) -> None:
     supplied = os.environ.get('OCTOFOX_BAZAAR_BUNDLE')
     if supplied:
         bundle = Path(supplied)
-        if (bundle/'SOURCE').read_text().strip() != f'Crates games/bazaar {REVISION}' or not (bundle/'bazaar.pck').is_file():
+        if (bundle/'SOURCE').read_text().strip() != f'Crates games/bazaar {REVISION}' or not all((bundle/item).is_file() for item in ('bazaar.pck', 'skyport.gd')):
             raise ValueError('Rebuild the Bazaar bundle with bundle_bazaar.py')
         shutil.copytree(bundle, destination)
         return

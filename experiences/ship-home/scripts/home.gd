@@ -1237,6 +1237,11 @@ func _process(delta:float) -> void:
  elif station=="microscope":target=flight.lab.to_global(flight.lab.SCOPE)
  elif station=="biologist":target=flight.lab.keeper.global_position+Vector3.UP*1.28
  elif station=="garden":target=null if garden.harvested() else garden.global_position+Vector3.UP*0.55
+ elif station=="skywheel":target=flight.skyport.to_global(flight.skyport.BOARD+Vector3.UP)
+ elif station=="market_stall":
+  var point:Vector3=flight.skyport.to_local(walker.global_position)
+  target=flight.skyport.to_global(Vector3(signf(point.x)*6.,1.4,point.z))
+ elif station=="skyport":target=flight.skyport.to_global(Vector3(0,1.5,-4))
  elif station=="island_depot":target=flight.to_global(flight.island_depots[visit_berth()])
  elif station=="fish":target=flight.to_global(flight.fishing_spots[visit_berth()])
  elif station=="tank":target=studio.aquarium.to_global(Vector3(0,1.05,0.42))
@@ -1492,7 +1497,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"skyport":"Enter Bazaar","skywheel":"Visit sky wheel","market_stall":"Browse Bazaar stalls","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -1554,6 +1559,12 @@ func _station() -> String:
   if hare_action!="":return hare_action
   if flight.mode==flight.Mode.BERTH and mine.visible and walker.global_position.distance_to(mine.global_position)<2.35:return "mine"
   if flight.mode==flight.Mode.BERTH and garden.visible and walker.global_position.distance_to(garden.global_position)<2.3:return "garden"
+  if flight.mode==flight.Mode.BERTH and passage_site()==flight.Regions.BAZAAR_CONTACT and flight.skyport:
+   var here:Vector3=flight.skyport.to_local(walker.global_position)
+   if absf(here.y)<1.8 and computer.bazaar_installed():
+    if absf(here.x)<4.4 and absf(here.z+4)<2.1:return "skyport"
+    if here.distance_to(flight.skyport.BOARD)<2.:return "skywheel"
+    if absf(absf(here.x)-7.7)<3.45 and here.z>=-24.2 and here.z<=-4.8:return "market_stall"
   if flight.mode==flight.Mode.BERTH and flight.island_depots.has(visit_berth()) and walker.global_position.distance_to(flight.to_global(flight.island_depots[visit_berth()]))<1.72:return "island_depot"
   return ""
  if p.distance_to(Art.LIFT)<0.89 and abs(walker.position.y-studio.lift.position.y)<0.4:return "lift"
@@ -1854,11 +1865,15 @@ func _interact() -> void:
   "pilot":
    if editing:_edit(false)
    _reset_helm_input();walker.sit()
-  "port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
+  "skyport","skywheel","market_stall","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
    if outside and visit_berth()!=flight.berth and station in ["loading_bay","port_service","departures","survey_desk"]:
     ferry_menu("stock" if station=="loading_bay" else "shift" if station=="port_service" else "ticket");return
    if station=="port_service":computer.open_deck_station("yard-production" if flight.avionics.world.is_yard(computer.freight_port()) else "port-service")
+   elif station in ["skyport","skywheel","market_stall"]:
+    computer.open_terminal()
+    await enter_bazaar({"skyport":"skyport","skywheel":"wheel","market_stall":"market"}[station])
+    if computer.portal.note.is_empty():computer.close()
    elif station=="island_depot":computer.open_terminal()
    elif station=="loading_bay":computer.open_warehouse(true)
    elif station=="departures":computer.open_departures()
@@ -2079,7 +2094,7 @@ func _quit() -> void:
 # park this window rather than replacing a live ship or reusing its launch key.
 var bazaar_pid:=-1
 
-func enter_bazaar() -> void:
+func enter_bazaar(arrival:="market") -> void:
  if bazaar_pid>0 or not computer.visible or computer.terminal!=flight.Regions.BAZAAR_CONTACT or computer.local_port()!=computer.terminal:return
  if flight.mode==flight.Mode.BERTH:store.systems=flight.avionics.snapshot()
  if not store.save(rows):
@@ -2087,7 +2102,7 @@ func enter_bazaar() -> void:
  var pack:=ProjectSettings.globalize_path("res://market/bazaar.pck")
  var launch_key:=OS.get_environment("OCTOFOX_SHIP_LAUNCH")
  OS.unset_environment("OCTOFOX_SHIP_LAUNCH")
- bazaar_pid=OS.create_process(OS.get_executable_path(),["--main-pack",pack,"--fullscreen","--","--world=official"])
+ bazaar_pid=OS.create_process(OS.get_executable_path(),["--main-pack",pack,"--fullscreen","--","--world=official","--from-ship","--arrival="+arrival])
  if launch_key!="":OS.set_environment("OCTOFOX_SHIP_LAUNCH",launch_key)
  if bazaar_pid<=0:
   computer.portal.note="Bazaar failed to start";computer.portal.queue_redraw();return

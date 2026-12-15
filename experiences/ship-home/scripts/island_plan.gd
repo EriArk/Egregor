@@ -27,6 +27,9 @@ static func path_point(v:Array) -> Vector2:
  return Vector2(v[0],v[2])
 
 static func occupied(plan:Dictionary,p:Vector2,margin:float) -> bool:
+ if plan.has("waterfront"):
+  for area:Rect2 in plan.waterfront:
+   if area.grow(margin).has_point(p):return true
  if plan.is_empty() or p.distance_squared_to(PAD)>pow(60.0+margin,2):return false
  for lot:Dictionary in plan.get("plots",[]):
   if path_point(lot.center).distance_to(p)<=float(lot.radius)+margin:return true

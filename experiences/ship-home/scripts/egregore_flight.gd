@@ -38,6 +38,8 @@ var cloud_densities: Array[float] = []
 const Settlement:=preload("res://scripts/island_settlement.gd")
 const Plan:=preload("res://scripts/island_plan.gd")
 var settlement_catalog:=Settlement.catalog()
+var skyport:Node3D
+const SKYPORT_SCRIPT:="res://market/skyport.gd"
 var island_depots:Dictionary[int,Vector3]={}
 var fishing_spots:Dictionary[int,Vector3]={}
 var chart_islands:Dictionary[int,Array]={}
@@ -328,6 +330,17 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
   for lot:Dictionary in layout.plots:
    var c:=absf(cos(lot.yaw));var s:=absf(sin(lot.yaw))
    solid(sector_center+Plan.point(lot.center)+Vector3.UP,Vector3(c*lot.width+s*lot.depth,3.2,s*lot.width+c*lot.depth))
+ if walkable and contact==Regions.BAZAAR_CONTACT and FileAccess.file_exists(SKYPORT_SCRIPT):
+  skyport=load(SKYPORT_SCRIPT).new()
+  crown.get_parent().add_child(skyport)
+  skyport.position=Vector3(44,2,60);skyport.rotation.y=PI/2
+  skyport.build(true,WALK_LAYER)
+  for box:AABB in skyport.hulls:
+   var bounds:AABB=skyport.transform*box
+   solid(sector_center+bounds.get_center(),bounds.size)
+  # Reserve only the built waterfront, after generating the settlement.
+  layout=layout.duplicate()
+  layout["waterfront"]=[Rect2(7,57,12,6),Rect2(17,37,20,46),Rect2(35,44,30,32)]
  var trees:Array[Transform3D]
  var leaves:ShaderMaterial
  if form=="crown":
