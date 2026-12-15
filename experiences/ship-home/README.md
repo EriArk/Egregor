@@ -99,6 +99,17 @@ sets the upper bound. The interface always draws at window resolution.
 
 [Graphics evidence and test method](../../docs/evidence/2026-12-15-graphics/)
 
+**Boarding and deck lighting.** During the arrival screen the game prepares
+the three flower beds and reuses their meshes across harvests. Vulkan builds
+also draw a temporary camera view with the SDK wildlife materials, then
+restore the original camera, atmosphere and resolution before connecting
+the pilot. This preview has no inventory, rewards or saved progress.
+The closed lift blocks the service lights above it. Floor contacts follow
+furniture rearrangements. The lower deck reflects the two strip lamps on
+the brushed plates without requiring screen-space reflections.
+
+[Shore timings and deck captures](../../docs/evidence/2026-12-15-shore/)
+
 **Separate Linux game.** See [Egregore](../egregore-linux/README.md) for
 fullscreen launch, Fluxer sign-in and the pilot editor. Both clients use
 this ship project and the same avatar SDK. The fitting station opens the

@@ -13,6 +13,7 @@ var machines=preload("res://scripts/machinery.gd").new()
 var refinery:Node3D
 var terminal:Node3D
 var mission_deck=preload("res://scripts/mission_deck.gd").new()
+var service_lights:Array[Light3D]=[]
 var service=preload("res://scripts/service_racks.gd").new()
 var art: ShipInterior
 var printer: Node3D
@@ -334,7 +335,11 @@ func lower_deck() -> void:
   for point in [ceiling_a,ceiling_b,edge_b+Vector3.UP*2.50,ceiling_a,edge_b+Vector3.UP*2.50,edge_a+Vector3.UP*2.50]:
    floor_surface.set_normal(Vector3.DOWN);floor_surface.add_vertex(point)
  var floor_mesh:=MeshInstance3D.new();floor_mesh.mesh=floor_surface.commit()
- floor_mesh.material_override=art.material(Art.NIGHT);room.add_child(floor_mesh);floor_mesh.create_trimesh_collision()
+ art.service_finish.shader=preload("res://shaders/service_deck.gdshader")
+ art.service_finish.set_shader_parameter("grain",art.grain_texture(false))
+ art.service_finish.set_shader_parameter("origin",room.position)
+ floor_mesh.material_override=art.service_finish
+ room.add_child(floor_mesh);floor_mesh.create_trimesh_collision()
  ring(room,opening+Vector3.UP*0.014,EXIT_RADIUS+0.026,0.024,Art.BRASS)
  var signpost:=module(Vector3(EXIT_CENTER.x+0.48,Art.LOWER_Y,EXIT_CENTER.y-0.65),-0.58)
  art.box(signpost,Vector3(0,0.69,0),Vector3(0.075,1.38,0.075),Art.TRIM,true)
@@ -385,12 +390,13 @@ func lower_deck() -> void:
  for y in [0.14,1.96,2.46]:
   ring(room,Vector3.UP*y,radius-0.09,0.022,MINT if y==1.96 else Art.BRASS,y==1.96)
  var light:=OmniLight3D.new();room.add_child(light)
- light.position.y=2.15;light.light_color=Color("b6dcda");light.light_energy=0.8;light.omni_range=7
+ light.position.y=2.15;light.light_color=Color("abd3df");light.light_energy=0.46;light.omni_range=6.7
  for z in [-3.3,3.5]:
   var task_light:=OmniLight3D.new();room.add_child(task_light)
   task_light.position=Vector3(0,2.26,z);task_light.light_color=MINT if z<0 else AMBER
-  task_light.light_energy=0.68;task_light.omni_range=5.6
+  task_light.light_energy=1.06;task_light.omni_range=5.1
   art.box(room,Vector3(0,2.42,z),Vector3(1.6,0.045,0.14),MINT if z<0 else AMBER,false,true)
+ for lamp:Light3D in room.find_children("*","Light3D",true,false):service_lights.append(lamp)
  ring(self,Vector3(Art.LIFT.x,0.015,Art.LIFT.y),Art.SHAFT_RADIUS+0.035,0.029,Art.BRASS)
 
 func set_exit_height(height:float) -> void:
@@ -434,7 +440,7 @@ func build_moving(dock:Node3D) -> void:
   art.cylinder(suspension,Vector3(side*0.56,-0.5,0.20),0.042,1.0,Art.BRASS)
   art.cylinder(suspension,Vector3(side*0.56,-0.18,0.20),0.060,0.36,INK)
  set_exit_height(Art.LOWER_Y)
- var lamp:=OmniLight3D.new();exit_lift.add_child(lamp);lamp.position.y=1.7
+ var lamp:=OmniLight3D.new();exit_lift.add_child(lamp);service_lights.append(lamp);lamp.position.y=1.7
  lamp.light_color=AMBER;lamp.light_energy=0.65;lamp.omni_range=3.4
  var pad:=CylinderShape3D.new();pad.radius=EXIT_RADIUS-0.009;pad.height=0.14
  var shape:=CollisionShape3D.new();shape.shape=pad;shape.position.y=-0.07;exit_lift.add_child(shape)

@@ -34,6 +34,10 @@ var materials: Dictionary = {}
 var meshes: Dictionary = {}
 var grain_textures:Dictionary={}
 var deck_finish:=ShaderMaterial.new()
+var service_finish:=ShaderMaterial.new()
+const Contacts=preload("res://scripts/deck_contacts.gd")
+var cabin_contacts:=Contacts.new()
+var service_contacts:=Contacts.new()
 
 func grain_texture(wood:bool) -> NoiseTexture2D:
  if grain_textures.has(wood):return grain_textures[wood]
@@ -46,9 +50,10 @@ func material(color: Color, glow: bool=false) -> StandardMaterial3D:
  var key = str(color)+str(glow)
  if materials.has(key): return materials[key]
  var m=StandardMaterial3D.new();m.albedo_color=color;m.roughness=0.62
- if color==BRASS:m.metallic=0.65;m.roughness=0.30
+ if color==BRASS:m.metallic=0.72;m.roughness=0.26
  elif color==ENAMEL or color==COPPER or color==NIGHT:
-  m.metallic=0.45 if color==COPPER else 0.22;m.roughness=0.33 if color==ENAMEL else 0.46
+  m.metallic=0.63 if color==COPPER else 0.22
+  m.roughness=0.28 if color==ENAMEL else (0.34 if color==COPPER else 0.46)
  elif color==PAPER:m.metallic=0.08;m.roughness=0.55
  elif color==Color("637580"):m.metallic=0.30;m.roughness=0.48
  if color in [WOOD,Color("897c69"),Color("b5734d"),Color("c77f50"),Color("698773"),Color("b36549"),Color("b36343")]:
@@ -369,6 +374,7 @@ func saucer(parent:Node3D,staged:=false) -> void:
    hull_segment(parent,pa,end,i in [24,30,36,72,102,108,114],i in [0,6,12,126,132,138],i in [12,126,132],i in [18,120])
  var deck=MeshInstance3D.new();deck.mesh=floor_mesh.commit()
  deck_finish.shader=preload("res://shaders/cabin_deck.gdshader");deck_finish.set_shader_parameter("grain",grain_texture(true))
+ deck_finish.set_shader_parameter("veneer",preload("res://assets/cabin/walnut-veneer.png"))
  deck.material_override=deck_finish;parent.add_child(deck);deck.create_trimesh_collision()
  for collider in deck.find_children("*","CollisionShape3D",true,false):
   collider.shape.backface_collision=true
@@ -778,7 +784,10 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  foot_light=fixture_light(helm_root,Vector3(0,0.62,-0.37),Vector3(0,0.27,0.18),Color("76c9cf"),0.68,1.6,64)
  var ceiling:=OmniLight3D.new();parent.add_child(ceiling)
  ceiling.position=Vector3(0,2.65,HULL_CENTER.y)
- ceiling.light_color=Color("ffdcbb");ceiling.light_energy=0.43;ceiling.omni_range=3.8
+ ceiling.light_color=Color("ffdbad");ceiling.light_energy=1.04;ceiling.omni_range=4.8
+ # Soft return from the panoramic window, cut off before the pilot's displays.
+ var rim:=fixture_light(parent,Vector3(0,2.22,-3.24),Vector3(0,.78,-.45),Color("86d8ec"),1.60,5.4,58)
+ rim.light_specular=.52
 
 func footprint(id: String) -> Vector2:
  return {"armchair":Vector2(1.02,1.02),"low-table":Vector2(1.6,1.0),"plant":Vector2(0.7,0.7),"lamp":Vector2(0.5,0.5),"stool":Vector2(0.48,0.48),"books":Vector2(0.5,0.38),"rug":Vector2(2.8,2.0)}.get(id,Vector2.ONE)
@@ -891,7 +900,12 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null) -> void:
   if not node.material_override is StandardMaterial3D:continue
   var local:Transform3D=parent.global_transform.affine_inverse()*node.global_transform
   # Split only the cabin. Keep walls crossing the floor in the persistent batch.
-  var below:bool=service!=null and (local*node.get_aabb()).end.y<-.14
+  var below:=false
+  if service:
+   var bounds:AABB=local*node.get_aabb()
+   below=bounds.end.y<-.14
+   var contacts:=service_contacts if below else cabin_contacts
+   contacts.stamp(contacts.fixed,bounds,LOWER_Y if below else 0.)
   var id:=[node.material_override.get_instance_id(),below]
   if not groups.has(id):
    var surface=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -904,6 +918,9 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null) -> void:
    var indexed=SurfaceTool.new();indexed.create_from(source,0);indexed.index();source=indexed.commit()
   groups[id][0].append_from(source,0,local)
   originals.append(node)
+ if service:
+  cabin_contacts.refresh(deck_finish)
+  service_contacts.refresh(service_finish)
  for node in originals:
   for child in node.get_children():child.reparent(parent,true)
   node.get_parent().remove_child(node);node.queue_free()

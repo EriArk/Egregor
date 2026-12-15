@@ -12,7 +12,21 @@ func run() -> void:
  if DisplayServer.get_name()=="headless" or not OS.has_environment("SHIP_TEST_DESCRIPTOR") or FileAccess.file_exists("user://display.cfg"):
   push_error("Use a clean profile, test avatar and real display");quit(1);return
  video=root.get_node("GameDisplay")
- ship=load("res://main.tscn").instantiate();root.add_child(ship)
+ var lift:bool="--lift" in OS.get_cmdline_user_args()
+ var staged:bool=lift or "--staged" in OS.get_cmdline_user_args()
+ ship=load("res://main.tscn").instantiate()
+ if staged:
+  if OS.has_environment("OCTOFOX_SHIP_LAUNCH"):
+   push_error("Run without account services");quit(1);return
+  ship.staged_start=true;ship.hide()
+ root.add_child(ship)
+ var deadline:=Time.get_ticks_msec()+180000
+ while not ship.cabin_ready:
+  if Time.get_ticks_msec()>=deadline:push_error("Boarding timeout");quit(1);return
+  await process_frame
+ ship.show()
+ if staged and (ship.outside or ship.walker.camera!=root.get_camera_3d() or not is_equal_approx(root.scaling_3d_scale,video.percent*.01) or ship.wildlife.group!=null):
+  push_error("Boarding leaked preview state");quit(1);return
  ship.avatar_client.appearance_changed.disconnect(ship._appearance)
  ship.avatar_client.unavailable.disconnect(ship._identity_lost);ship.avatar_client.disconnect_host()
  var appearance=JSON.parse_string(FileAccess.get_file_as_string(OS.get_environment("SHIP_TEST_DESCRIPTOR")))
@@ -21,6 +35,11 @@ func run() -> void:
  RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
  for i in 45:await RenderingServer.frame_post_draw
  print("INFO ",RenderingServer.get_video_adapter_name()," ",root.size," ",video.recommended," current=",video.preset())
+ if lift:
+  await board(f)
+  ship.queue_free();await process_frame
+  if not failed:print("DONE")
+  quit(1 if failed else 0);return
  for pose in ["cabin","engineering","island","bridge"]:
   if pose=="engineering" and not ship.approach_station("switchboard"):
    push_error("Cannot reach service deck");quit(1);return
@@ -80,5 +99,66 @@ func live(pose:String) -> void:
    var now=Time.get_ticks_usec()
    frames.append((now-prior)/1000.);prior=now
   frames.sort()
-  print("POSE %s %d scale=%d fps=%.1f p95=%.2f focus=%s"%[pose,sec,video.percent,n*1000000./(prior-start),frames[ceili(.95*n)-1],root.has_focus()])
+  print("POSE %s %d scale=%d fps=%.1f p95=%.2f max=%.2f focus=%s"%[pose,sec,video.percent,n*1000000./(prior-start),frames[ceili(.95*n)-1],frames.back(),root.has_focus()])
  if out!="":root.get_texture().get_image().save_jpg(out+"/"+pose+".jpg",.92)
+
+# Separate arriving at the berth from leaving it. Include the first frame,
+# avoid any readback inside the measured interval and repeat at the same yaw.
+var failed:=false
+var times:Array[float]=[]
+var prior_us:=0
+var draws_at_start:=0
+func begin_interval() -> void:
+ times.clear()
+ draws_at_start=int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW))
+ prior_us=Time.get_ticks_usec()
+
+func record() -> void:
+ var now:=Time.get_ticks_usec()
+ times.append((now-prior_us)*.001)
+ prior_us=now
+ if not root.has_focus() or paused:failed=true
+
+func report(label:String) -> void:
+ if times.is_empty():failed=true;return
+ var first:=times[0]
+ times.sort()
+ print("PHASE %s frames=%d first=%.1f p95=%.1f max=%.1f draws_compiled=%d scale=%d"%[
+  label,times.size(),first,times[ceili(times.size()*.95)-1],times.back(),
+  int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW))-draws_at_start,video.percent])
+
+func board(f) -> void:
+ var w=ship.walker
+ begin_interval()
+ f.reset(1)
+ for i in 70:
+  await RenderingServer.frame_post_draw
+  record()
+ report("arrival")
+ for pass_index in 2:
+  if pass_index==0 and not ship.approach_station("dock_lift"):
+   push_error("Dock lift unavailable");failed=true;return
+  for leg in ["down","up"]:
+   w.position=ship.studio.exit_lift.position+Vector3.UP*.06
+   w.velocity=Vector3.ZERO;w.yaw=0.;w.pitch=-.13
+   for i in 12:await RenderingServer.frame_post_draw
+   if ship._station()!="dock_lift":
+    push_error("Lost lift interaction");failed=true;return
+   begin_interval()
+   ship._interact()
+   while ship.riding and times.size()<500:
+    await RenderingServer.frame_post_draw
+    record()
+   report(leg+str(pass_index))
+   if ship.riding or ship.outside!=(leg=="down"):
+    push_error("Lift did not complete");failed=true;return
+   if leg=="up":continue
+   for sec in 7:
+    begin_interval()
+    var start:=prior_us
+    while prior_us-start<1000000:
+     w.yaw=sin((sec+(prior_us-start)*.000001)*.8)*1.25
+     await RenderingServer.frame_post_draw
+     record()
+    report("shore%d.%d"%[pass_index,sec])
+   if out!="":root.get_texture().get_image().save_jpg(out+"/shore"+str(pass_index)+".jpg",.92)

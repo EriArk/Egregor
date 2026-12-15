@@ -69,6 +69,11 @@ open to finish syncing.
 
 ## Settings
 
+The boarding screen covers the first draw of terrain and wildlife in
+Vulkan mode. Compatibility mode skips the GPU warmup. The cabin and
+service-deck finishes are available at every preset. Rearranging furniture
+also updates the shadows at its feet.
+
 Open **Settings** on the title screen or **Pause → Game settings** in the
 ship. Changes take effect immediately. Use Q/E or the shoulder buttons for
 tabs, Left/Right or the arrows beside a value for adjustments and Esc or

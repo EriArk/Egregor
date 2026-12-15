@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
+uniform sampler2D veneer : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D contacts : repeat_disable, filter_linear_mipmap;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec4 timber : source_color = vec4(0.48, 0.355, 0.27, 1.0);
 uniform vec4 runner : source_color = vec4(0.115, 0.255, 0.26, 1.0);
@@ -19,7 +21,9 @@ void fragment() {
     float aa = max(fwidth(plan.x) + fwidth(plan.y), 0.001);
     float seam = 1.0 - smoothstep(0.0, 0.003 + min(aa, 0.014), min(joint.x, joint.y));
     float figure = texture(grain, vec2(plan.x * 3.4 + course * 0.27, plan.y * 0.25)).r;
-    vec3 wood = timber.rgb * (0.68 + 0.38 * figure + 0.13 * fract(course * 0.618)) * (1.0 - 0.16 * seam);
+    vec3 walnut = texture(veneer, vec2(plan.y * 0.57 + course * 0.382, plan.x * 1.25)).rgb;
+    vec3 wood = mix(timber.rgb, walnut, 0.67) * (0.70 + 0.24 * figure + 0.21 * fract(course * 0.618));
+    wood *= 1.0 - 0.28 * seam;
     // Cut the ends of the inset runner to the same radius as the interior trim.
     vec2 end = abs(plan - vec2(0.0, 0.62)) - vec2(0.66, 3.80);
     float edge = length(max(end, vec2(0.0))) + min(max(end.x, end.y), 0.0) - 0.18;
@@ -47,5 +51,19 @@ void fragment() {
         float caustic = 1.0 - smoothstep(0.06, 0.36, abs(waves));
         EMISSION = vec3(0.025, 0.22, 0.19) * spill * (0.13 + 0.72 * caustic);
     }
-    ROUGHNESS = mix(0.54, 0.92, cloth);
+    // Contact at the uprights, wider shade under furnishings and soft falloff
+    // at the hull. The runner stays matte under the polished metal binding.
+    vec2 uv = plan / 16.0 + 0.5;
+    float foot = textureLod(contacts, uv, 1.2).r;
+    float skirt = textureLod(contacts, uv, 2.92).r;
+    float wall = smoothstep(5.1, 6.12, length(plan - vec2(0.0,0.60)));
+    float clear = (1.0 - foot * 0.63) * (1.0 - skirt * 0.55) * (1.0 - wall * 0.50);
+    ALBEDO *= clear;
+    ROUGHNESS = mix(0.30 + 0.13 * figure + seam * 0.25, 0.92 - 0.56 * piping, cloth);
+    METALLIC = 0.55 * piping;
+    vec3 eye = INV_VIEW_MATRIX[3].xyz;
+    vec2 lens = plan + (plan - eye.xz) * (2.80 / max(eye.y, 0.15)) - vec2(0.0, 0.60);
+    float ring = length(lens) - 0.91;
+    float glint = (1.0 - cloth) * (1.0 - seam) * (0.73 + 0.27 * figure) / (1.0 + ring * ring * 3.8);
+    EMISSION = (EMISSION + vec3(0.096,0.065,0.031) * glint * (1.0 - bow * helm_shade)) * clear;
 }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends MeshInstance3D
-## One soft contact patch for outdoor play where the sun has no shadow map.
+## One soft contact patch for the pilot on either deck or ashore.
 ## Reuse the capsule contact. Only cast an extra ray during a jump.
 var probe:=PhysicsRayQueryParameters3D.new()
 

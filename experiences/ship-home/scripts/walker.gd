@@ -219,6 +219,7 @@ func sit() -> void:
  if seated:return
  standing_position=position;standing_yaw=yaw;standing_pitch=pitch
  stop_maneuvers()
+ shadow.hide()
  seated=true;velocity=Vector3.ZERO;position=PILOT_ORIGIN;yaw=0;pitch=-0.055
  collision_layer=0;collision_mask=0
  pilot_pivot.rotation=Vector3(pitch,yaw,0);pilot_camera.current=true
@@ -540,7 +541,7 @@ func _physics_process(delta:float) -> void:
  _locomotion(delta,motor.surface_speed,local_travel)
  if gesturing and motion.gesturing():behavior.interact(motion,gesture_target,sample_model)
  elif is_instance_valid(sample_model):clear_gesture()
- if field_controls and visual.visible:shadow.follow(self,motor.radius)
+ if visual.visible and (field_controls or can_explore()):shadow.follow(self,motor.radius)
  else:shadow.hide()
  if is_instance_valid(skeleton):
   if not exploring or maneuver:

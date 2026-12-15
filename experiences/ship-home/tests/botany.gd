@@ -31,9 +31,19 @@ func run() -> void:
  var w=home.walker
  var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if descriptor!="":w.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
+ await garden.prepare_patch(true)
+ var ready_count:int=garden.stems.get_child_count()
+ check(garden.blossoms.is_empty() and garden.plant==-1 and not garden.visible,"Boarding does not visit the patch")
  for site in [1,3,5]:
   var i:int=Garden.SITES[site]
   home.flight.reset(site);home._outside(true)
+  check(garden.stems.get_child_count()==ready_count,"Reused prepared patch")
+  check(garden.flower_beds[i].visible and garden.blossoms.size()==Garden.BLOOMS,"Species and bloom count")
+  for species in Garden.PLANTS.size():
+   for form in 2:
+    var pool:Array=garden.flower_heads[species][form]
+    for j in Garden.BLOOMS:
+     check(pool[j].visible==(i==species and (j in garden.ripe)==bool(form)),"Only today's heads visible")
   var dest:Vector3=garden.global_position
   var route:Vector3=Vector3(dest.x,0,dest.z).normalized()
   w.yaw=atan2(-route.x,-route.z);w.position=Vector3.UP*(home.flight.GROUND_Y+0.04)+route*8.1

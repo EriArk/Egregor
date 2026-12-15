@@ -79,26 +79,44 @@ func oval(parent:Node3D,at:Vector3,size_m:Vector3,tint:Color) -> MeshInstance3D:
  part.material_override=home.art.material(tint);parent.add_child(part);return part
 
 func rebuild(bloom_day:int) -> void:
+ if flower_heads.is_empty():prepare_patch()
+ for i in flower_beds.size():flower_beds[i].visible=plant==i
  built_plant=plant
- for part in stems.get_children():part.free()
+ for head in blossoms:head.hide()
  blossoms.clear();picked.clear();ripe.clear();day=bloom_day
  var rng:=RandomNumberGenerator.new();rng.seed=day*7919+plant*131
  var first:=rng.randi_range(0,BLOOMS-1)
  ripe.append(first);ripe.append((first+rng.randi_range(1,BLOOMS-1))%BLOOMS)
+ for i in BLOOMS:
+  var head:Node3D=flower_heads[plant][1 if i in ripe else 0][i]
+  head.show()
+  blossoms.append(head)
+
+
+# Build the bed once. The daily harvest switches shared flower meshes without
+# rebuilding every stem or reading a pilot's collection during boarding.
+var flower_heads:={}
+var flower_beds:Array[Node3D]=[]
+func prepare_patch(staged:=false) -> void:
+ if not flower_heads.is_empty():return
  # A sheltered pocket of soil, low foliage and stones anchors the tall stalks.
- var bed:=Node3D.new();stems.add_child(bed)
- var moss:Color=[Color("#698252"),Color("#658a79"),Color("#78677c")][plant]
- oval(bed,Vector3(0,-0.07,0),Vector3(2.85,0.34,1.23),moss.darkened(0.29))
- for n in 17:
-  var a:=n*2.40
-  var base:=Vector3(1.18*cos(a),0.035,0.45*sin(a))
-  var clump:=oval(bed,base,Vector3(0.28+0.075*cos(n),0.15+0.06*sin(n),0.21),moss.lightened(0.10*sin(a)))
-  clump.rotation.y=a
-  if n%3==1:oval(bed,base+Vector3(0.13,0.025,0.08),Vector3(0.16,0.11,0.13),Color("#899082"))
-  for j in 3:
-   var blade:=oval(bed,base+Vector3(j*0.036,0.09,0),Vector3(0.042,0.20+0.11*cos(n+j),0.025),moss.lightened(0.18))
-   blade.rotation.z=0.47*cos(a+j);blade.rotation.x=0.29*sin(a)
- home.art.batch_static(bed)
+ for species in PLANTS.size():
+  flower_heads[species]=[[],[]]
+  var bed:=Node3D.new();stems.add_child(bed)
+  var moss:Color=[Color("#698252"),Color("#658a79"),Color("#78677c")][species]
+  oval(bed,Vector3(0,-0.07,0),Vector3(2.85,0.34,1.23),moss.darkened(0.29))
+  for n in 17:
+   var a:=n*2.40
+   var base:=Vector3(1.18*cos(a),0.035,0.45*sin(a))
+   var clump:=oval(bed,base,Vector3(0.28+0.075*cos(n),0.15+0.06*sin(n),0.21),moss.lightened(0.08*roundf(sin(a))))
+   clump.rotation.y=a
+   if n%3==1:oval(bed,base+Vector3(0.13,0.025,0.08),Vector3(0.16,0.11,0.13),Color("#899082"))
+   for j in 3:
+    var blade:=oval(bed,base+Vector3(j*0.036,0.09,0),Vector3(0.042,0.20+0.11*cos(n+j),0.025),moss.lightened(0.18))
+    blade.rotation.z=0.47*cos(a+j);blade.rotation.x=0.29*sin(a)
+  home.art.batch_static(bed)
+  flower_beds.append(bed)
+  if staged:await get_tree().process_frame
  var leaf:=Color("#47735b")
  for i in BLOOMS:
   var stem:=Node3D.new();stems.add_child(stem)
@@ -115,12 +133,19 @@ func rebuild(bloom_day:int) -> void:
   oval(stem,tip,Vector3(0.072,0.105,0.068),leaf.lightened(0.18))
   var sepal:=oval(stem,top,Vector3(0.13,0.12,0.11),leaf);sepal.rotation.z=0.22
   home.art.batch_static(stem)
-  var head:=Node3D.new();stems.add_child(head);head.position=top+Vector3.UP*0.04
-  blossoms.append(head)
-  var open:=i in ripe
-  var face:=Node3D.new();head.add_child(face);face.rotation.x=0.70
-  flower_head(face,plant,open,oval)
-  home.art.batch_static(head)
+  for species in PLANTS.size():
+   for form in 2:
+    var pool:Array=flower_heads[species][form]
+    var head:=Node3D.new() if pool.is_empty() else (pool[0] as Node3D).duplicate() as Node3D
+    stems.add_child(head);head.position=top+Vector3.UP*.04
+    head.hide()
+    if pool.is_empty():
+     var face:=Node3D.new();head.add_child(face);face.rotation.x=.70
+     flower_head(face,species,form==1,oval)
+     home.art.batch_static(head)
+    pool.append(head)
+ for bed in flower_beds:bed.hide()
+
 static func flower_head(face:Node3D,plant_index:int,open:bool,make_oval:Callable) -> void:
  var petals:int=[6,5,8][plant_index]
  var tint:Color=SWATCHES[plant_index].lightened(0.19)

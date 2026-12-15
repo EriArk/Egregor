@@ -152,6 +152,8 @@ func _ready() -> void:
  get_tree().node_added.connect(_ship_visual_added)
  await art.build(cabin,self,staged_start)
  cabin.add_child(studio);await studio.build_fixed(art,staged_start)
+ # Hull blocks the outside sun. Only the window bounce enters the cabin.
+ art.sun.light_cull_mask&=~Exterior.CABIN_LAYER
  cabin.add_child(service_meshes)
  await art.batch_static(cabin,staged_start,service_meshes)
  if staged_start:await get_tree().process_frame
@@ -263,6 +265,9 @@ func _ready() -> void:
  avatar_client.unavailable.connect(_identity_lost)
  # The account connection stays live while Home owns the controller.
  avatar_client.process_mode=Node.PROCESS_MODE_ALWAYS
+ if staged_start:
+  await garden.prepare_patch(true)
+  await prepare_shore(display)
  add_child(avatar_client);avatar_client.connect_host()
  add_child(region_session);region_session.setup(self)
  cabin_ready=true
@@ -814,7 +819,7 @@ func _open_colours() -> void:
 func _pause(value:bool) -> void:
  if paused==value:return
  paused=value
- if paused:service_meshes.show() # Photo mode can cross decks.
+ if paused:_service_visible(true) # Photo mode can cross decks.
  if value:
   eva.ready_tool=false;eva.neutral=true
   foot.reset();kit.cancel_use()
@@ -1078,10 +1083,21 @@ func _unhandled_input(event:InputEvent) -> void:
   elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:_place()
  elif event.is_action_pressed("interact"):_interact()
 
+func _service_visible(open:bool) -> void:
+ if service_meshes.visible==open:return
+ service_meshes.visible=open
+ # No light leaking through the sealed floor onto the pilot and upholstery.
+ for lamp in studio.service_lights:lamp.visible=open
+
 func _process(delta:float) -> void:
  # The platform closes the shaft at the top. Never hide physics or moving parts.
  var show_below:bool=paused or studio.lift.position.y<-.01 or walker.camera.global_position.y<=.05 or walker.position.y<-.05
- if service_meshes.visible!=show_below:service_meshes.visible=show_below
+ _service_visible(show_below)
+ # The service compartment has solid walls. The outdoor layer includes whole
+ # islands even when the hull occupies every pixel. Restore it before the
+ # outer lift shutter opens, or whenever the camera can see the windows.
+ var sealed:bool=not viewing_exterior and walker.camera.global_position.y<-.18 and studio.lift.position.y>=-.01 and not paused
+ if walker.camera.get_cull_mask_value(1)==sealed:walker.camera.set_cull_mask_value(1,not sealed)
  computer.captain_freight.observe()
  suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
@@ -1269,6 +1285,7 @@ func _draw_furniture() -> void:
   var node=art.furniture(r.item,true,pictures.texture(store,r.picture) if r.has("picture") else null)
   node.transform=Transform3D(Art.mount_basis(Store.surface_normal(r),r.angle),Vector3(r.x,r.get("y",0),r.z))
   node.set_meta("row",i);furnishings.add_child(node)
+ art.cabin_contacts.refresh(art.deck_finish,furnishings)
 
 func _picture_item() -> bool:
  return Art.ITEMS[item_index] in ["picture-frame","poster"]
@@ -2053,3 +2070,45 @@ func _restore_window_pointer() -> void:
 func _exit_tree() -> void:
  if picture_thread.is_started():picture_thread.wait_to_finish()
  pictures.discard_unused(store,undo_rows,rows)
+
+# Prepare the shore material variants under the opaque boarding screen.
+# Move only a spare camera. No flight reset, pilot teleport or site visit.
+func prepare_shore(display) -> void:
+ if not display or display.compatibility or DisplayServer.get_name()=="headless":return
+ var vp:=get_viewport()
+ var old:=vp.get_camera_3d()
+ if not old:return
+ var camera:=Camera3D.new()
+ camera.fov=old.fov
+ camera.near=old.near
+ camera.far=old.far
+ add_child(camera)
+ var shore:Vector3=flight.BERTHS[1]+Vector3.UP*flight.GROUND_Y
+ camera.global_transform=flight.global_transform*Transform3D(flight.dock_basis(1),shore)
+ camera.translate_object_local(Vector3(0,1.65,-6.0))
+ camera.make_current()
+ # Instance the SDK coat, skinned mesh and contact shader together. This
+ # display specimen has no game state, collision, scanner ID or reward hooks.
+ var sample:=preload("res://addons/avatar/fauna/habitat.gd").new()
+ camera.add_child(sample)
+ sample.position=Vector3(0,-.65,-2.5)
+ var sites:Array[Vector3]=[Vector3.LEFT*.42,Vector3.RIGHT*.42,Vector3.BACK*.5]
+ sample.populate("boarding",wildlife.species("orchard","seeds"),"seeds",3.,sites,2,.0)
+ var original:=vp.scaling_3d_scale
+ var hidden:=not visible
+ show()
+ flight.update_air(shore)
+ var scales:=[original]
+ if display.handheld and display.values["Adaptive resolution"]!="Off":
+  if original==1.:scales.append(.85)
+  elif display.values["Render scale"]==display.AUTO_SCALE:scales.append(1.)
+ for scale_factor in scales:
+  if not is_equal_approx(vp.scaling_3d_scale,scale_factor):vp.scaling_3d_scale=scale_factor
+  for angle in [0.,-.76]:
+   camera.global_basis=flight.global_basis*flight.dock_basis(1)*Basis.from_euler(Vector3(-.16,angle,0))
+   await RenderingServer.frame_post_draw
+ if not is_equal_approx(vp.scaling_3d_scale,original):vp.scaling_3d_scale=original
+ flight.update_air()
+ old.make_current()
+ camera.queue_free()
+ if hidden:hide()

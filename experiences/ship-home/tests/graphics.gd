@@ -35,6 +35,13 @@ func run() -> void:
  for i in 16:await process_frame
  print("INFO ",video.recommended," ",video.preset()," ",video.profiles.keys())
  check(video.preset()==video.recommended and video.profiles.size()==(3 if video.handheld else 4),"Device recommendation")
+ check((ship.art.sun.light_cull_mask & ship.Exterior.CABIN_LAYER)==0,"No through-hull sunlight")
+ check(ship.art.cabin_contacts.texture.get_width()>0 and ship.art.service_contacts.texture.get_width()>0,"Contact maps")
+ check(not ship.service_meshes.visible and not ship.studio.service_lights.is_empty(),"Upper deck occlusion")
+ for lamp in ship.studio.service_lights:check(not lamp.visible,"No lower light spill")
+ ship._service_visible(true)
+ for lamp in ship.studio.service_lights:check(lamp.visible,"Service light restored with deck")
+ ship._service_visible(false)
  if video.handheld:
   var recommended=video.values.duplicate()
   video.values["Render scale"]=0;video.values["Adaptive resolution"]="30 fps";video.apply()
