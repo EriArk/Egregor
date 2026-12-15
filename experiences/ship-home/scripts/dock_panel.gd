@@ -24,7 +24,6 @@ var full:=false
 var keys:Array[String]=[]
 var boxes:Array[Rect2]=[]
 var cursor:=0
-var axes:=Vector2i.ZERO
 var press:=-1
 var note:=""
 var location:Dictionary
@@ -50,7 +49,7 @@ func present(computer,expanded:bool,preferred:="") -> void:
  trade=w.port_service(berth)
  district=w.districts.get(berth,{})
  region=a.SECTORS[location.sector]+"   /   "+str(trade.get("title","Orbital port" if station else district.get("title","Island depot")))
- keys.clear();boxes.clear();axes=Vector2i.ZERO;press=-1;note=""
+ keys.clear();boxes.clear();press=-1;note=""
  if full:
   headline="Regional bulletin"
   detail=w.bulletin(location.sector).strip_edges().get_slice("\n",0)
@@ -105,12 +104,6 @@ func turn(x:int,y:int) -> void:
 
 func handle(event:InputEvent) -> void:
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):choose("back")
- elif event is InputEventJoypadMotion:
-  if event.axis not in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:return
-  var dir:=int(signf(event.axis_value)) if absf(event.axis_value)>.53 else 0
-  var i:int=event.axis
-  if dir!=0 and axes[i]!=dir:turn(dir if i==0 else 0,dir if i==1 else 0)
-  axes[i]=dir
  elif event.is_action_pressed("ui_right",true):turn(1,0)
  elif event.is_action_pressed("ui_left",true):turn(-1,0)
  elif event.is_action_pressed("ui_down",true):turn(0,1)

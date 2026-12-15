@@ -546,6 +546,9 @@ func advance_ordnance(dt:float) -> void:
   watch.step(self,dt,"solo",{})
 
 # The terminal, forward glass and command handlers read these same interlocks.
+func mass_locked() -> bool:
+ return f.local_air>.01 or range_to(Regions.GATE_CONTACT[sector])<75.
+
 func drive_blockers(action:String) -> PackedStringArray:
  var reasons:=PackedStringArray()
  if transit>0:
@@ -565,7 +568,7 @@ func drive_blockers(action:String) -> PackedStringArray:
   reasons.append("Refuel · need %d"%int(JUMP_COST if action=="jump" else 1))
  if action!="jump" and charge>0:reasons.append("Cancel shift charge")
  if action=="jump" and f.mode==f.Mode.FLYING:
-  if f.local_air>0.01 or range_to(Regions.GATE_CONTACT[sector])<75:reasons.append("Clear the local mass shadow")
+  if mass_locked():reasons.append("Clear the local mass shadow")
   if route>=0 and (-f.attitude.z).dot(jump_axis())<0.95:reasons.append("Align with the course diamond")
  return reasons
 

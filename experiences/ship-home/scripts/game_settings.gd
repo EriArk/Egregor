@@ -10,13 +10,14 @@ const SYMBOLS:=["terminal","radio","controller","ship","tune","ship"]
 var fields:=[
  ["Graphics preset","Display mode","Frame limit","Adaptive resolution","Performance meter","Advanced"],
  ["Game volume","Music","Ambience","Effects"],
- ["Look sensitivity","Invert look Y","Camera distance","Left stick","Right stick","Bindings"],
+ ["Look sensitivity","Invert look Y","Camera distance","Left stick","Right stick","Bindings","Controller layout"],
  ["Flight mode","Landing assist","Full flight hints","Field brightness","Nearby field fibres","World"],
  ["Render scale","Anti-aliasing","Texture filtering","Vertical sync","Shadows","Lighting"],
  ["Scenery distance","Ground cover","Particles","Effect intensity","Glow","Ambient occlusion","Reflections"]]
 const STICKS:=["Left stick","Right stick"]
 const SAMPLES:={"Music":"music/sector","Ambience":"ambience/hull","Effects":"effects/ping","Game volume":"effects/toggle"}
 const HELP:={
+ "Controller layout":"Menu confirm / back    ·    PlayStation × / ○    ·    Xbox A / B    ·    Switch A / B (right / bottom).",
  "Advanced":"Show Image and World for manual tuning. Hiding these tabs keeps your choices.",
  "Texture filtering":"Keep textured surfaces clear at shallow angles, especially floors and wood.",
  "Ground cover":"Density of grass and reeds. Solid trees and harvestable plants stay in place.",
@@ -269,14 +270,13 @@ func _page(index:int) -> void:
   lines[i].size.y=44 if compact else 49
   captions[i].size.y=lines[i].size.y
   for j in 2:arrows[i*2+j].position.y=1 if compact else 4
- _shortcut()
  selection=0
  _refresh();lines[0].grab_focus()
 
 func _shortcut() -> void:
  var pad:=not Input.get_connected_joypads().is_empty()
  var shortcut:="L1 / R1    Tabs        " if pad else "Q / E    Tabs        "
- hint.text=(shortcut if _visible_tabs().size()>1 else "")+("D-pad    Adjust        B    Back" if pad else "← →    Adjust        Esc    Back")
+ hint.text=(shortcut if _visible_tabs().size()>1 else "")+("LS / D-pad    Adjust        "+("○" if display.pad_family()=="playstation" else "B")+"    Back" if pad else "← →    Adjust        Esc    Back")
 
 func _process(_dt:float) -> void:
  if not is_visible_in_tree():return
@@ -325,6 +325,7 @@ func _value(key:String):
 
 func _refresh() -> void:
  if editing:_rows();return
+ _shortcut()
  for i in fields[tab].size():
   var key:String=fields[tab][i]
   var v=_value(key)
@@ -392,7 +393,9 @@ func _reset_page() -> void:
  problem=""
  var next:=prefs.values.duplicate()
  for key in fields[tab]:
-  if key in STICKS:
+  if key=="Controller layout":
+   var changed:Dictionary=display.values.duplicate();changed[key]="Auto";display.save(changed)
+  elif key in STICKS:
    if sticks.set_travel(key==STICKS[1],100)!=OK:_failed()
   elif key in Preferences.OPTIONS:
    next[key]=Preferences.DEFAULTS[Preferences.OPTIONS.keys().find(key)]

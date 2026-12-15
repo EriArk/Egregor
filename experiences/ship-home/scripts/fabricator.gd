@@ -52,7 +52,6 @@ var part:=0
 var material_index:=0
 var print_quote:Dictionary={}
 var on_parts:=false
-var stick:=Vector2i.ZERO
 var tabs:Array[Button]=[]
 var list:Array[Button]=[]
 var thumbs:Array[Control]=[]
@@ -175,7 +174,7 @@ func open(use_processor:=false,material:String="") -> void:
  tabs[1].set_meta("tab_symbol","life" if processor else "cargo")
  tabs[0].text="Ore" if processor else "Craft"
  tabs[1].text="Plants" if processor else "Cartridges"
- ore_index=0;page=0;blueprint=-1 if material!="" else 0;part=0;material_index=0;pigment_index=0;on_parts=false;stick=Vector2i.ZERO
+ ore_index=0;page=0;blueprint=-1 if material!="" else 0;part=0;material_index=0;pigment_index=0;on_parts=false
  if is_instance_valid(workshop):workshop.notice=""
  last_ready.clear();show();refresh()
  if is_instance_valid(workshop):workshop.retry_on_open=true;workshop.refresh_workshop()
@@ -680,13 +679,6 @@ func _input(event:InputEvent) -> void:
   back()
  elif event.is_action_pressed("previous_item"):select_page(posmod(page-1,tabs.size()))
  elif event.is_action_pressed("next_item"):select_page((page+1)%tabs.size())
- elif event is InputEventJoypadMotion:
-  var axis:int=event.axis
-  if axis==JOY_AXIS_LEFT_X or axis==JOY_AXIS_LEFT_Y:
-   var delta:=int(signf(event.axis_value)) if absf(event.axis_value)>0.55 else 0
-   var slot:=0 if axis==JOY_AXIS_LEFT_X else 1
-   if delta!=0 and delta!=stick[slot]:navigate(Vector2i(delta,0) if slot==0 else Vector2i(0,delta))
-   stick[slot]=delta
  elif event.is_action_pressed("ui_up",true):navigate(Vector2i.UP)
  elif event.is_action_pressed("ui_down",true):navigate(Vector2i.DOWN)
  elif event.is_action_pressed("ui_left",true):navigate(Vector2i.LEFT)

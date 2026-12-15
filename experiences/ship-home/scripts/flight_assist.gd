@@ -41,10 +41,13 @@ func operate(f) -> void:
 
 # Remove bank around the forward vector without pulling the nose away from a target.
 func level_roll(f,dt:float) -> void:
- var nose:Vector3=-f.attitude.z
- if absf(nose.y)>.999:return
+ f.attitude=level_basis(f.attitude,dt)
+
+static func level_basis(frame:Basis,dt:float) -> Basis:
+ var nose:Vector3=-frame.z
+ if absf(nose.y)>.999:return frame
  var level:=Basis.looking_at(nose,Vector3.UP)
- f.attitude=f.attitude.slerp(level,1.0-exp(-3.5*dt)).orthonormalized()
+ return frame.slerp(level,1.0-exp(-3.5*dt)).orthonormalized()
 
 # Scale along the requested direction. Subtracting a line-of-sight vector
 # introduced vertical drift during horizontal approaches above a pad.

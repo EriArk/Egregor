@@ -108,6 +108,8 @@ func clear_catch() -> void:
  if is_instance_valid(caught_model):
   caught_model.hide();caught_model.queue_free();caught_model=null
 
+var cast_angle:=0.0
+
 func control(event:InputEvent) -> void:
  if phase==Phase.AQUARIUM:aquarium.control(event);return
  if event.is_action_pressed("cancel_ship"):close();return
@@ -116,6 +118,7 @@ func control(event:InputEvent) -> void:
   set_view(foot-direction*1.65+side*1.15+Vector3.UP*1.65,foot+direction*2.8+side*0.4+Vector3.UP*0.90,false)
   phase=Phase.WINDUP;timer=0;outcome="";refresh()
  elif phase==Phase.WINDUP and event.is_action_released("fish_reel") and equipment.use_item():
+  cast_angle=aim*.38
   reach=lerpf(4.0,17.0,clampf(timer/1.1,0,1))
   specimen=Catch.specimen(home.visit_berth(),reach);phase=Phase.CAST;timer=0
   launch=pole.to_global(Vector3.UP*1.64);line.show();float_root.show();cue("swish",0.15);refresh()
@@ -146,7 +149,11 @@ func tick(dt:float) -> void:
  if phase==Phase.WAIT:timer-=dt
  else:timer+=dt
  var side:=direction.cross(Vector3.UP)
- var stick:=walker.sticks.look_stick().x+Input.get_axis("rotate_left","rotate_right")
+ var stick:=walker.sticks.look_stick().x
+ var left:=walker.sticks.move_stick().x
+ if absf(left)>absf(stick):stick=left
+ var digital:=Input.get_axis("rotate_left","rotate_right")
+ if digital!=0:stick=digital
  aim=lerpf(aim,clampf(stick,-1,1),1-exp(-dt*7))
  if is_instance_valid(walker.motion):walker.motion.advance(dt,0,true)
  var hand:=walker.global_position+Vector3.UP*0.84+side*0.26+direction*0.18
@@ -168,7 +175,7 @@ func tick(dt:float) -> void:
   stretch_line(tip,caught_model.position)
  if phase in [Phase.CAST,Phase.WAIT,Phase.BITE,Phase.FIGHT]:
   var span:=fight.distance if phase==Phase.FIGHT else reach
-  var dest:=walker.position+direction*span+side*(fight.surge*fight.direction*1.6 if phase==Phase.FIGHT else 0.0)
+  var dest:=walker.position+(direction+side*cast_angle).normalized()*span+side*(fight.surge*fight.direction*1.6 if phase==Phase.FIGHT else 0.0)
   dest.y=water_y+0.03+0.035*sin(elapsed*4)
   if phase==Phase.CAST:
    var u:=minf(timer/0.66,1)
@@ -202,8 +209,8 @@ func hints() -> Array:
  var rows:Array=[]
  match phase:
   Phase.AWAY,Phase.AQUARIUM:return []
-  Phase.READY,Phase.MISSED:rows=[["fish_reel","Hold to cast"]]
-  Phase.WINDUP:rows=[["fish_reel","Release to cast"]]
+  Phase.READY,Phase.MISSED:rows=[["fish_angle","Aim"],["fish_reel","Hold to cast"]]
+  Phase.WINDUP:rows=[["fish_angle","Aim"],["fish_reel","Release to cast"]]
   Phase.BITE,Phase.WAIT:rows=[["fish_hook","Set hook"]]
   Phase.FIGHT:rows=[["fish_reel","Reel"],["fish_angle","Angle rod"]]
   Phase.LANDED:rows=[["interact","Keep"],["fish_hook","Galley"],["pick_item","Release"]]

@@ -142,53 +142,49 @@ func run() -> void:
  # The shell resolves saved recipes asynchronously. Browsing never sends a wear request.
  client.set_process(false);client.active=true
  client.looks_supported=true;client.profile_id=home.profile;client.recipe_supported=true
- client.saved_looks=[{"id":"current","name":"Everyday","worn":true,"recipe":{}},{"id":"outfit.slot.1","name":"Evening flight","worn":false,"recipe":{"schema":1,"appearance":{"top":"tank","bottom":"base-shorts"}}}]
- client.looks_changed.emit()
- press(JOY_BUTTON_DPAD_DOWN)
- check(booth.requested==booth.LOOKS.size() and not client.wearing,"D-pad selects the saved look for preview")
- for i in 65:await physics_frame
- check(booth.closure==1.0,"Curtain covers the pending saved outfit")
- check(home.cards.action.disabled,"A saved look waits for its resolved preview")
+ var evening={"id":"outfit.slot.1","name":"Evening flight","worn":false,"recipe":{"schema":1,"appearance":{"top":"tank","bottom":"base-shorts"}}}
+ client.saved_looks=[{"id":"current","name":"Everyday","worn":true,"recipe":recipe},evening]
+ var parts=home.parts
+ parts.begin()
+ receive.call({"items":[]})
+ check(parts.visible and parts.options.back().saved==evening,"Saved outfits live in Sets")
+ press(JOY_BUTTON_DPAD_LEFT)
+ check(parts.item==2 and not client.wearing,"Browse a saved look without equipping")
+ await create_timer(.16).timeout
  if not descriptor.is_empty():
   receive.call({"avatar":booth.live_descriptor})
   for i in 40:await physics_frame
-  check(not home.cards.action.disabled and booth.preview_installed,"Resolved SDK character enables wear")
+  check(booth.preview_installed,"Saved outfit resolves in the grid")
   var angle:float=home.walker.visual.rotation.y
   Input.action_press("look_right",0.8);booth.update(0.25);Input.action_release("look_right")
   check(absf(home.walker.visual.rotation.y-angle)>0.1,"Right stick rotates the preview")
   var shot:=OS.get_environment("SHIP_LOOKS_CAPTURE")
   if not shot.is_empty() and DisplayServer.get_name()!="headless":
    await process_frame;await RenderingServer.frame_post_draw
-   check(root.get_texture().get_image().save_png(shot)==OK,"Write look cards capture")
-  press(JOY_BUTTON_Y)
-  check(home.parts.visible and client.pending[str(client.serial)].method=="ship.parts","X opens pieces of this saved outfit")
-  var shirt_options=[{"id":"tank","name":"Sports tank","recipe":{"schema":1}},{"id":"everyday-tee","name":"Everyday T-shirt","recipe":{"schema":1}},{"id":"aloha-shorts","name":"Aloha","recipe":{"schema":1}}]
-  receive.call({"items":shirt_options});await create_timer(0.16).timeout
-  check(home.parts.options.size()==2,"Beach sets are separate from shirts");receive.call({"avatar":booth.live_descriptor})
-  press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_DPAD_RIGHT);await create_timer(0.16).timeout
-  receive.call({"avatar":booth.live_descriptor})
-  for i in 40:await physics_frame
-  check(home.parts.displayed==home.parts.wanted and not home.parts.apply.disabled,"Browse a piece before committing")
-  press(JOY_BUTTON_DPAD_LEFT)
-  await create_timer(0.16).timeout
-  var discarded_request:int=client.serial
-  press(JOY_BUTTON_A)
-  check(not home.parts.visible and not client.wearing,"Back discards a piece preview")
-  for i in 65:await physics_frame
-  client._packet({"id":str(discarded_request),"result":{"avatar":booth.live_descriptor}})
-  check(client.serial>discarded_request,"Late discarded piece resumes the saved outfit preview")
-  receive.call({"avatar":booth.live_descriptor})
-  for i in 40:await physics_frame
-  press(JOY_BUTTON_B)
-  check(client.wearing and client.pending[str(client.serial)].method=="ship.wear","Explicit A equips the chosen saved look")
-  receive.call({});receive.call({"items":[{"id":"outfit.slot.1","name":"Evening flight","worn":true,"recipe":{}}],"next":-1})
-  check(booth.requested==0,"Newly worn look returns to equipped card")
- booth.select(0)
- press(JOY_BUTTON_DPAD_UP)
- for i in 65:await physics_frame
+   check(root.get_texture().get_image().save_png(shot)==OK,"Write wardrobe capture")
  press(JOY_BUTTON_B)
- check(home.dye.visible and home.dye.garment().sku=="traveller.top","Collection opens its own parts")
- press(JOY_BUTTON_A);check(booth.requested==1,"Colour studio preserves collection selection")
+ check(client.wearing and client.pending[str(client.serial)].method=="ship.wear","One press equips saved outfit")
+ var serial:int=client.serial
+ press(JOY_BUTTON_B);check(client.serial==serial,"Ignore duplicate confirmation while saving")
+ evening.worn=true
+ receive.call({});receive.call({"items":[evening],"next":-1})
+ receive.call({"items":[]})
+ press(JOY_BUTTON_RIGHT_SHOULDER)
+ var shirts=[{"id":"tank","name":"Sports tank","recipe":evening.recipe},{"id":"everyday-tee","name":"Everyday T-shirt","recipe":{"appearance":{"top":"everyday-tee"}}},{"id":"aloha-shorts","name":"Aloha","recipe":{"appearance":{"top":"aloha-shorts"}}}]
+ receive.call({"items":shirts})
+ check(parts.options.size()==2 and parts.field==0,"Beach sets are separate from shirts")
+ press(JOY_BUTTON_DPAD_RIGHT);press(JOY_BUTTON_B)
+ check(client.wearing and client.pending[str(client.serial)].method=="ship.wear","Can equip while the preview is pending")
+ receive.call({});receive.call({"items":[evening],"next":-1})
+ receive.call({"items":shirts})
+ press(JOY_BUTTON_DPAD_RIGHT);await create_timer(.16).timeout
+ var discarded_request:int=client.serial
+ press(JOY_BUTTON_A)
+ check(not parts.visible and booth.returning and not client.wearing,"Back from grid returns to cabin")
+ client._packet({"id":str(discarded_request),"result":{"avatar":booth.live_descriptor}})
+ for i in 65:await physics_frame
+ check(not booth.active and not booth.preview_installed,"A discarded preview cannot replace the returning avatar")
+ booth.enter();client.looks_loading=false
  var saved_recipe=recipe.duplicate(true)
  saved_recipe.appearance.equipment.top.id=other.id
  client.garments=[item,other]
@@ -196,7 +192,7 @@ func run() -> void:
  booth.select(booth.LOOKS.size());home.dye.open()
  check(home.dye.garment().id==other.id,"Saved outfit selects its own copy instead of the worn copy")
  home.dye.close()
- check(booth.selected_id=="outfit.slot.1","Closing returns to the same saved outfit")
+ check(home.parts.visible and booth.requested==0,"Dyes return directly to the grid")
  for style in Garment.STYLES:
   for slot in Garment.SLOTS:
    check(not Garment.channels(style,slot).is_empty(),"Selectable surfaces in "+style+" "+slot)

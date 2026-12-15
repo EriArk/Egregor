@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Node
+## Last child of the active scene. Translate only menu input, before individual
+## controls (and Godot's own focus navigation) see the raw stream of axis events.
+const PRESS:=.52
+const RELEASE:=.30
+const DELAY:=410
+const INTERVAL:=155
+const DIRECTIONS=[JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]
+var ship
+var display
+var device:=-1
+var axes:=Vector2.ZERO
+var held:=-1
+var repeat_at:=0
+var digital:=false
+var dispatching:=false
+var faces:={}
+var context:=""
+
+func _ready():
+ process_mode=Node.PROCESS_MODE_ALWAYS
+ display=get_node("/root/GameDisplay")
+ Input.joy_connection_changed.connect(_connection)
+
+func _connection(id:int,connected:bool):
+ if connected:return
+ if device==id:_reset()
+ for key in faces.keys():
+  if key.x==id:faces.erase(key)
+
+func _notification(what):
+ if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+  _reset();faces.clear()
+
+func _context()->String:
+ if not ship:
+  var title=get_parent()
+  if title.settings.visible:return "" if title.settings.listening>=0 else "settings"
+  return "title"
+ if not ship.cabin_ready or ship.suspended_for_focus or ship.transit_locked:return ""
+ if ship.comms.visible:return "comms"
+ if ship.paused:
+  var menu=ship.menu
+  if menu.page=="photo":return ""
+  if menu.page=="desktop" and is_instance_valid(menu.desktop_settings) and menu.desktop_settings.listening>=0:return ""
+  return "pause/"+menu.page
+ if ship.dock.visible:return "dock"
+ if ship.computer.visible:return "terminal"
+ if ship.fabricator.visible:return "fabricator"
+ if ship.fitting.active:return "dye" if ship.dye.visible else "wardrobe"
+ if ship.quick.visible:return "stations"
+ if ship.crew.seat and not ship.crew.panel.camera_view:return "crew"
+ if ship.walker.seated:
+  if ship.instruments.page=="Local" and ship.instruments.chart.editing:return "waypoint"
+  return ship.instruments.page
+ if ship.eva.phase==ship.eva.Phase.LOCKER:return "locker"
+ if ship.fishing.phase==ship.fishing.Phase.AQUARIUM:return "aquarium"
+ if ship.fishing.phase!=ship.fishing.Phase.AWAY:return "fishing"
+ if ship.galley.visible and ship.galley.step in [ship.galley.Step.MENU,ship.galley.Step.RESULT]:return "galley"
+ if ship.survey.visible:return "survey"
+ if ship.garden.active:return "garden"
+ return ""
+
+func _reset():
+ held=-1;axes=Vector2.ZERO;device=-1;digital=false
+
+func _send(button:int,down:bool,id:int):
+ var e:=InputEventJoypadButton.new()
+ e.button_index=button;e.device=id;e.pressed=down
+ dispatching=true
+ get_viewport().push_input(e,true)
+ dispatching=false
+
+func _pulse():
+ var key:=held
+ var id:=device
+ _send(DIRECTIONS[key],true,id)
+ _send(DIRECTIONS[key],false,id)
+
+func _axis(axis:int,value:float)->int:
+ axes[axis]=value
+ var dominant:=0 if absf(axes.x)>absf(axes.y) else 1
+ if held>=0:
+  var current:=held/2
+  var signed_value:=axes[current]*(1 if held%2 else -1)
+  if signed_value>RELEASE and absf(axes[dominant])<signed_value+.22:return held
+ if absf(axes[dominant])<PRESS:return -1
+ return dominant*2+int(axes[dominant]>0)
+
+func _input(e:InputEvent):
+ if dispatching or not (e is InputEventJoypadButton or e is InputEventJoypadMotion):return
+ # Route releases according to the original press even if that press changed
+ # the layout or closed a menu. Never send a stray release to the new page.
+ if e is InputEventJoypadButton and e.button_index in [JOY_BUTTON_A,JOY_BUTTON_B]:
+  var id:=Vector2i(e.device,e.button_index)
+  if not e.pressed and faces.has(id):
+   var prior=faces[id];faces.erase(id)
+   if prior[0]==_context():_send(prior[1],false,e.device)
+   get_viewport().set_input_as_handled();return
+ var page:=_context()
+ if page!=context:_reset();context=page
+ if page=="":return
+ if ship:ship.prompts._input(e)
+ if e is InputEventJoypadButton and e.button_index in [JOY_BUTTON_A,JOY_BUTTON_B]:
+  if not e.pressed:return
+  var id:=Vector2i(e.device,e.button_index)
+  if not faces.has(id):
+   var key:int=e.button_index
+   if display.south_accept(e.device):key=1-key
+   faces[id]=[page,key]
+   _send(key,true,e.device)
+  get_viewport().set_input_as_handled();return
+ if e is InputEventJoypadMotion:
+  if page in ["waypoint","fishing"]:return
+  if e.axis not in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:return
+  get_viewport().set_input_as_handled()
+  if digital:return
+  if e.device!=device:
+   if absf(e.axis_value)<PRESS:return
+   _reset();device=e.device
+  var dir:=_axis(e.axis,e.axis_value)
+  if dir==held:return
+  held=dir
+  if held>=0:
+   repeat_at=Time.get_ticks_msec()+DELAY;_pulse()
+  get_viewport().set_input_as_handled()
+ elif e.button_index in DIRECTIONS:
+  var dir:=DIRECTIONS.find(e.button_index)
+  if e.pressed:
+   if digital and held==dir and device==e.device:
+    get_viewport().set_input_as_handled();return
+   digital=true;held=dir;device=e.device;repeat_at=Time.get_ticks_msec()+DELAY
+  elif digital and device==e.device and held==dir:_reset()
+
+func _process(_dt:float):
+ if held<0:return
+ if context!=_context():_reset();return
+ var now:=Time.get_ticks_msec()
+ if now>=repeat_at:
+  repeat_at=now+INTERVAL
+  _pulse()

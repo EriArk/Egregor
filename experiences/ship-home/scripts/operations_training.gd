@@ -239,7 +239,7 @@ func _kite() -> void:
   else:
    _hint(2,thrust,"Fly out  ·  %d / 5 m"%int(d),"Apply a little thrust. Keep the scout in sight of the carrier.");return
  if coach.lesson=="fighter":coach.step=3
- coach._hint(_interact(),"Recall Kite","Ease off the thrust. Recall flies the scout back to its cradle.")
+ coach._hint(ship.prompts.glyph("kite_recall"),"Recall Kite","Ease off the thrust. Recall flies the scout back to its cradle.")
 
 func _magic() -> void:
  if not _island():return

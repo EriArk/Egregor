@@ -143,22 +143,29 @@ func stow() -> void:
  hide()
 
 func swap() -> void:
- select_slot(4 if slot==3 else (last_device if slot==4 else 3))
+ # Every field loadout must reach the wand, including a fresh landing.
+ if not available():select_slot(0 if slot==WAND else WAND)
+ elif slot==3:select_slot(4)
+ elif slot==4:select_slot(WAND)
+ elif slot==WAND:select_slot(last_device)
+ else:select_slot(3)
 
 func cycle(direction:int) -> void:
  select_slot(posmod(slot+direction,ITEMS.size()))
 
 func select_slot(index:int) -> void:
- if not available():return
+ if index<0 or index>=ITEMS.size():return
+ var field:=available()
+ if not field and not (index in [0,WAND] and home._on_deck()):return
  cancel_use()
  var walker:ShipWalker=home.walker
  var item=ITEMS[index]
  if item==null:walker.equipment.unequip()
  elif not walker.equipment.equip(IDS[index],item,walker.skeleton,walker.guest_hand):
   home.notify("Tool unavailable on this avatar");return
- walker.camera.h_offset=1.12 if index==WAND else (.62 if index in [1,3,4] else 0.)
- walker.camera.v_offset=.3 if index==WAND else 0.
- if index in [1,2,WAND]:last_device=index
+ walker.camera.h_offset=1.12 if field and index==WAND else (.62 if index in [1,3,4] else 0.)
+ walker.camera.v_offset=.3 if field and index==WAND else 0.
+ if index in [1,2]:last_device=index
  slot=index;bound_visual=walker.visual;queue_redraw()
  if index==WAND:tint_wand()
  reaction_left=0.
@@ -172,7 +179,11 @@ func input_event(event:InputEvent) -> bool:
   trigger_latched=false;held=false
   if charging:release_cast();return true
  if event.is_action_released("field_aim"):home.walker.field_aiming=false
- if not available():return false
+ if not available():
+  if home._on_deck() and not home.foot.wheel and not home.foot.ability_held and event is InputEventKey:
+   if event.is_action_pressed("field_prev") or event.is_action_pressed("field_next") or event.is_action_pressed("field_swap"):
+    swap();return true
+  return false
  if home.foot.wheel or home.foot.ability_held:return event.is_action("field_aim") or event.is_action("field_use")
  if event is InputEventMouseButton and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and get_viewport().gui_get_hovered_control()!=null:return false
  if event.is_action("field_aim") and slot in [1,3,4,WAND]:

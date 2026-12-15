@@ -15,6 +15,7 @@ var field:=0
 var item:=0
 var options:Array=[]
 var ticket:=0
+var waiting_for_looks:=false
 var wanted:=""
 var displayed:=""
 var title:=Label.new()
@@ -71,7 +72,7 @@ func _ready() -> void:
  status.add_theme_color_override("font_color",Deck.MUTED)
  status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;column.add_child(status)
  var footer:=HBoxContainer.new();column.add_child(footer)
- var back:=Button.new();back.text="My looks";back.pressed.connect(close);Deck.button(back,"back")
+ var back:=Button.new();back.text="Done";back.pressed.connect(done);Deck.button(back,"back")
  colours.text="Dyes";colours.pressed.connect(open_colours);Deck.button(colours,"paint",Deck.LILAC)
  Deck.button(apply,"assigned")
  for b in [back,colours,apply]:
@@ -88,7 +89,7 @@ static func icon_for(sku:String) -> Texture2D:
  return region
 
 func category(index:int) -> void:
- if saving:return
+ if saving or look.is_empty():return
  cursor=1
  if field!=index:field=index;load_field()
  else:refresh()
@@ -101,8 +102,23 @@ func open_colours() -> void:
  if saving or client.garments.is_empty():return
  close();colours_requested.emit()
 
+func begin() -> void:
+ if not fitting.active or fitting.returning:return
+ # Own the entire visit, including the first server round trip.
+ waiting_for_looks=true;saving=false;cursor=1;field=SETS
+ options=[];look={};item=0;wanted="";displayed=""
+ fitting.editing_parts=true;fitting.camera.h_offset=.73
+ title.text="Wardrobe";status.text="Loading wardrobe…";show();refresh()
+ sync()
+
+func done() -> void:
+ if saving or client.wearing:return
+ close()
+ fitting.leave()
+
 func open(row:Dictionary) -> void:
  if row.is_empty() or fitting.returning:return
+ waiting_for_looks=false
  look=row;field=SETS if row.get("worn",false) else 0;cursor=1;saving=false;title.text=row.name;show()
  fitting.camera.h_offset=.73
  fitting.editing_parts=true;load_field()
@@ -122,6 +138,8 @@ func receive(id:int,items:Array,error:String) -> void:
   if sets and look.get("worn",false):
    for i in FlightSet.IDS.size():
     options.insert(i,{"id":FlightSet.IDS[i],"name":"EVA · "+FlightSet.Kit.STYLES[i],"recipe":look.recipe})
+   for saved in fitting.saved_rows():
+    options.append({"id":"look/"+str(saved.id),"name":saved.name,"recipe":saved.recipe,"saved":saved})
  if options.is_empty():
   fitting.loading_piece=false
   status.text="No pieces available" if error.is_empty() else error.replace("_"," ").capitalize()
@@ -131,7 +149,7 @@ func receive(id:int,items:Array,error:String) -> void:
  if field==SETS and fitting.equipped_set=="" and options[item].id in FlightSet.IDS:
   # Opening Sets must leave a new pilot in their everyday clothes.
   fitting.restore_avatar();fitting.show_set("")
-  fitting.loading_piece=false;status.text="Choose a set to preview";refresh();return
+  fitting.loading_piece=false;status.text="Select a set to wear it";refresh();return
  if field==SETS and options[item].id in FlightSet.IDS:
   preview();return
  if look.get("worn",false) and options[item].id==equipped_piece() and not fitting.preview_installed:
@@ -185,7 +203,7 @@ func failed(key:String,error:String) -> void:
  status.text=error.replace("_"," ").capitalize();refresh()
 
 func step(row:int,direction:int) -> void:
- if saving:return
+ if saving or look.is_empty():return
  cursor=row
  if row==0:field=posmod(field+direction,FIELDS.size());load_field()
  elif row==1 and not options.is_empty():item=posmod(item+direction,options.size());preview()
@@ -214,17 +232,17 @@ func refresh() -> void:
   button.text=str(option.name);button.tooltip_text=button.text
   Deck.selection(button,index==item and cursor==1)
 
- apply.text="Equipped" if not options.is_empty() and options[item].id==equipped_piece() else "Save and wear"
- apply.disabled=saving or client.wearing or client.looks_loading or wanted=="" or displayed!=wanted or options.is_empty() or options[item].id==equipped_piece() or options[item].recipe==look.recipe
+ apply.text="Equipped" if not options.is_empty() and options[item].id==equipped_piece() else "Wear"
+ apply.disabled=saving or client.wearing or client.looks_loading or options.is_empty() or options[item].id==equipped_piece() or options[item].recipe==look.recipe
 
  if not options.is_empty() and options[item].id in FlightSet.IDS:
-  apply.text="Preview" if wanted=="" else ("Take off" if options[item].id==equipped_piece() else "Wear set")
-  apply.disabled=saving or client.wearing or displayed!=wanted
+  apply.text="Take off" if options[item].id==equipped_piece() else "Wear set"
+  apply.disabled=saving or client.wearing or client.looks_loading
  Deck.selection(apply,cursor==2)
 
 func choose_tile(n:int) -> void:
  if saving or item-item%PAGE+n>=options.size():return
- cursor=1;item=item-item%PAGE+n;preview()
+ cursor=1;item=item-item%PAGE+n;refresh();save()
 
 func vertical(direction:int) -> void:
  if saving:return
@@ -238,38 +256,50 @@ func action_hints() -> Array:
  var actions:Array=[["tab_pair","Category"],["vertical","Browse"]]
  if not apply.disabled:actions.append(["interact",apply.text])
  if colours.visible:actions.append(["pick_item","Dyes"])
- actions.append(["cancel_ship","My looks"])
+ actions.append(["cancel_ship","Done"])
  return actions
 
 func save() -> void:
- if apply.disabled:return
+ if apply.disabled or saving or options.is_empty():return
+ # The selected recipe is authoritative. A late preview cannot replace it.
+ debounce.stop();wanted="";displayed="";fitting.loading_piece=false
  if options[item].id in FlightSet.IDS:
-  if wanted=="":preview();return
+  fitting.restore_avatar()
   var id:String=options[item].id if options[item].id!=equipped_piece() else ""
-  if not fitting.wear_set(id):
+  if not fitting.show_set(id) or not fitting.wear_set(id):
+   fitting.show_set(fitting.equipped_set)
    status.text="Could not save set";return
-  fitting.show_set(id)
   if id=="":
    wanted="";displayed="";status.text="Set removed";refresh()
   else:
    status.text="Equipped   ·   Also ready in the airlock";refresh()
   return
  saving=true;status.text="Saving outfit…"
- client.wear_look(look,FIELDS[field],options[item].id);refresh()
+ if options[item].has("saved"):client.wear_look(options[item].saved)
+ else:client.wear_look(look,FIELDS[field],options[item].id)
+ refresh()
 
 func sync() -> void:
- if not visible or not saving or client.wearing:return
+ if not visible or client.wearing:return
+ if waiting_for_looks:
+  if client.looks_loading:return
+  for row in client.saved_looks:
+   if row.worn:open(row);return
+  status.text=client.look_notice if client.look_notice else "Wardrobe unavailable"
+  refresh();return
+ if not saving:return
  if client.look_notice=="Outfit equipped":
   if client.looks_loading:return
   if fitting.equipped_set!="":fitting.wear_set("")
   for row in client.saved_looks:
    if row.worn:
     saving=false;look=row;title.text=row.name;cursor=1;load_field();return
-  close()
+  saving=false;begin()
  else:saving=false;status.text=client.look_notice;refresh()
 
 func close() -> void:
  if not visible:return
+ waiting_for_looks=false;saving=false
  hide();ticket+=1;wanted="";fitting.editing_parts=false;fitting.camera.h_offset=0;debounce.stop()
  fitting.loading_piece=false;fitting.current=-1
  fitting.selection_changed.emit()
@@ -281,14 +311,14 @@ func _input(event:InputEvent) -> void:
    fitting.walker.visual.rotation.y+=event.relative.x*.011
   return
  if event is InputEventMouse:return
- if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):close()
+ if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):done()
  elif event.is_action_pressed("previous_item"):category(posmod(field-1,FIELDS.size()))
  elif event.is_action_pressed("next_item"):category(posmod(field+1,FIELDS.size()))
  elif event.is_action_pressed("pick_item"):open_colours()
  elif event.is_action_pressed("ui_up",true):vertical(-1)
  elif event.is_action_pressed("ui_down",true):vertical(1)
  elif event.is_action_pressed("ui_right",true):step(1,1)
- elif event.is_action_pressed("ui_left",true):step(cursor,-1)
+ elif event.is_action_pressed("ui_left",true):step(1,-1)
  elif event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):
   if cursor==0:cursor=1;refresh()
   else:save()

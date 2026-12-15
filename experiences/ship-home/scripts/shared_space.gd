@@ -47,7 +47,8 @@ func sample()->Array:
   else:
    var s=a.world.vessel(id)
    var phase:=1 if a.world.underway(id) else (2 if s.phase=="service" else 0)
-   legs.append([id,s.site,s.to,phase,roundi((a.world.now+a.world.fraction-s.start)*1000),s.until-s.start])
+   # A vessel waiting without a departure has no leg duration.
+   legs.append([id,s.site,s.to,phase,roundi((a.world.now+a.world.fraction-s.start)*1000),maxi(0,s.until-s.start)])
  return [a.sector,roundi(a.npc_shield),roundi(a.disabled_time*1000),legs,flash if Time.get_ticks_msec()<flash_until else []]
 
 static func valid(frame,sector:int)->bool:

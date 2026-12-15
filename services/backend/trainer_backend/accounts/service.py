@@ -91,7 +91,7 @@ class Accounts:
             'verification_code':self.verification_code(row['id']),
             'authorization_url':self.config.public_base+'/v1/auth/fluxer/start?attempt_id='+str(row['id'])+'&ticket='+self.secret('ticket',row['id'])}
 
-    def start(self, attempt, ticket):
+    def start(self, attempt, ticket, browser_cookie=None):
         if not hmac.compare_digest(ticket,self.secret('ticket',attempt)):
             raise AuthError()
         browser = secrets.token_urlsafe(32)
@@ -100,6 +100,15 @@ class Accounts:
                 SET status=CASE WHEN return_uri IS NULL THEN 'confirming' ELSE 'authorizing' END,browser_hash=%s
                 WHERE id=%s AND flow='oauth' AND status='created' AND expires_at>clock_timestamp() RETURNING id,return_uri''',
                 (digest(browser),attempt)).fetchone()
+            # A native browser can revisit its own redirect until the provider
+            # answers. Never replace a binding or restart a completed exchange.
+            if not row and browser_cookie and re.fullmatch(r'[A-Za-z0-9_-]{43}', browser_cookie):
+                row = conn.execute("""SELECT return_uri, browser_hash FROM trainer_backend.login_attempts
+                    WHERE id=%s AND flow='oauth' AND status='authorizing' AND return_uri IS NOT NULL
+                    AND expires_at>clock_timestamp() FOR UPDATE""",(attempt,)).fetchone()
+                if row and not hmac.compare_digest(row['browser_hash'] or '',digest(browser_cookie)):
+                    row = None
+                browser = browser_cookie
             if not row:
                 raise AuthError('login_restart_required',409)
         return browser, (self.provider.authorization_url(self.secret('state',attempt),challenge(self.secret('pkce',attempt))) if row['return_uri'] else None)

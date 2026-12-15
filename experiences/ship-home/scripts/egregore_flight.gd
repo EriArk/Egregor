@@ -769,11 +769,18 @@ func interact() -> void:
  else:return
  from=Transform3D(attitude,location);transition=0;throttle=0;velocity=Vector3.ZERO;turn_rate=Vector3.ZERO
 
-func level_ship(dt:float) -> void:
- var forward:=-attitude.z
+static func level_attitude(frame:Basis,dt:float) -> Basis:
+ var forward:=-frame.z
  var bearing:=Vector3(forward.x,0,forward.z)
- if bearing.length_squared()<0.0001:bearing=Vector3.UP.cross(attitude.x)
- attitude=attitude.slerp(Basis.looking_at(bearing.normalized()),1-exp(-3.0*dt)).orthonormalized()
+ if bearing.length_squared()<0.0001:bearing=Vector3.UP.cross(frame.x)
+ return frame.slerp(Basis.looking_at(bearing.normalized()),1-exp(-3.0*dt)).orthonormalized()
+
+func level_ship(dt:float) -> void:
+ attitude=level_attitude(attitude,dt)
+
+static func turn_cmd(previous:Vector3,axis:Vector2,roll:float,output:float,dt:float) -> Vector3:
+ var rates:=Vector3(axis.y*.82,-axis.x*.85,-roll*1.4)*lerpf(.55,1.,output)
+ return previous.move_toward(rates,dt*3.5)
 
 func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool) -> void:
  if remote_helm:return
@@ -805,8 +812,7 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
  else:
   stick=stick.move_toward(axes.limit_length(),dt*5)
   throttle=0 if brake else clampf(throttle+power*dt*0.8,-0.32,1)
-  var rates:=Vector3(stick.y*0.82,-stick.x*0.85,-roll*1.4)*lerpf(.55,1.,avionics.drive_output())
-  turn_rate=turn_rate.move_toward(rates,dt*3.5)
+  turn_rate=turn_cmd(turn_rate,stick,roll,avionics.drive_output(),dt)
   attitude=(attitude*Basis(Quaternion.from_euler(turn_rate*dt))).orthonormalized()
   if guidance.simple and is_zero_approx(roll):guidance.level_roll(self,dt)
   var speed:=22.0

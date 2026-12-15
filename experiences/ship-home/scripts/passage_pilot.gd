@@ -10,6 +10,8 @@ var guiding:=false
 var phase:=""
 var cruise_height:=0.0
 var last_sector:=-1
+var jumps:=0
+var leg:=0
 signal finished(report:String)
 
 func active() -> bool:return destination>=0 or guiding
@@ -96,10 +98,62 @@ func engage(f,id:int) -> bool:
  return true
 
 func start(f) -> void:
- phase="Climbing";last_sector=-1
+ phase="Routing";last_sector=-1
+ var a=f.avionics
+ jumps=a.Regions.passage(a.sector,mark_sector if guiding else a.CATALOG[destination].sector).size()
+ leg=0
  f.avionics.boost=0;f.avionics.cruise=false
  f.turn_rate=Vector3.ZERO;f.stick=Vector2.ZERO
  f.avionics.say("Autopilot · "+title(f.avionics))
+
+func progress(f) -> String:
+ var a=f.avionics
+ if a.route>=0:
+  var action:="Aligning"
+  if a.transit>0:action="In transit"
+  elif a.charge>0:action="Charging %d%%"%roundi(a.charge*100/3)
+  elif phase=="Clearing":action="Clearing · "+a.Regions.range_text(maxf(0,cruise_height-f.location.y))
+  return "Jump %d/%d  ·  %s  ·  %s"%[leg+1,maxi(1,jumps),a.SECTORS[a.route],action]
+ var delta:Vector3=endpoint(f)-f.location
+ var detail:=phase
+ if phase=="Climbing":detail="Clearance +"+a.Regions.range_text(maxf(0,cruise_height-f.location.y))
+ return "%s  ·  %s  ·  %s"%[title(a),detail,a.Regions.range_text(delta.length())]
+
+# Only terrain beneath this leg affects the shared horizontal cruise segment.
+# Test the actual station and field colliders rather than all buildings in a region.
+func corridor(f,goal:Vector3) -> float:
+ var start:Vector3=f.location
+ var height:=start.y
+ var from:=Vector2(start.x,start.z)
+ var to:=Vector2(goal.x,goal.z)
+ if from.distance_squared_to(to)<1.:return height
+ for zone:Vector4 in f.air_zones:
+  var centre:=Vector2(zone.x,zone.z)
+  var near:=Geometry2D.get_closest_point_to_segment(centre,from,to)
+  if centre.distance_to(near)>zone.w*1.3+10.:continue
+  height=maxf(height,zone.y+zone.w*.70+12.)
+ for attempt in 32:
+  if not f.hits_structure(Vector3(start.x,height,start.z),Vector3(goal.x,height,goal.z)):break
+  height+=24.
+ return height
+
+func departure(f,goal:Vector3) -> void:
+ var a=f.avionics
+ if a.route>=0:
+  if not a.mass_locked():phase="Aligning";return
+  phase="Clearing"
+  cruise_height=f.location.y
+  var gate:Vector3=a.position_of(a.Regions.GATE_CONTACT[a.sector])
+  if gate.distance_to(f.location)<75.:cruise_height=maxf(cruise_height,gate.y+80.)
+  for zone:Vector4 in f.air_zones:
+   var radius:float=f.shell_radius(zone.w)
+   var span:float=radius*radius-Vector2(f.location.x-zone.x,f.location.z-zone.z).length_squared()
+   if span>0.:cruise_height=maxf(cruise_height,zone.y+sqrt(span)*f.coast.CLOUD_HEIGHT+6.)
+  return
+ if f.location.distance_to(goal)<180. and not f.hits_structure(f.location,goal):
+  phase="Approaching";return
+ cruise_height=corridor(f,goal)
+ phase="Climbing"
 
 func steer(f,dt:float) -> void:
  var a=f.avionics
@@ -108,33 +162,19 @@ func steer(f,dt:float) -> void:
  var sector:int=mark_sector if guiding else a.CATALOG[destination].sector
  if (a.route<0 and a.sector!=sector) or (a.route>=0 and a.arrival_target!=(a.Regions.GATE_CONTACT[sector] if guiding else destination)):
   stop(f,"Course changed · manual helm");return
- if a.sector!=last_sector:
-  last_sector=a.sector
-  # Cruise above the highest berth and its atmosphere before crossing the region.
-  cruise_height=a.ORIGINS[a.sector].y+350.0
-  for site in a.Regions.BERTH_CONTACT:
-   if a.CATALOG[site].sector==a.sector:
-    if a.CATALOG[site].kind=="relic":
-     cruise_height=maxf(cruise_height,f.obstacle_bounds[a.CATALOG[site].site].end.y+65)
-     continue
-    var radius:float=a.Regions.ISLANDS.get(site,[0])[0]
-    cruise_height=maxf(cruise_height,a.position_of(site).y+f.shell_radius(radius)*f.coast.CLOUD_HEIGHT+65)
-  for row in a.Regions.fields:
-   if row.sector==a.sector:cruise_height=maxf(cruise_height,a.ORIGINS[a.sector].y+row.p.y+128.)
-  cruise_height=maxf(cruise_height,f.location.y)
-  phase="Climbing"
-  if guiding and a.sector==sector:
-   cruise_height=maxf(cruise_height,endpoint(f).y)
-   # Short local adjustments don't require a climb to orbital cruise altitude.
-   if f.location.distance_to(endpoint(f))<180.0:phase="Approaching"
-  elif not guiding and f.guidance.simple and a.sector==sector and f.location.distance_to(endpoint(f))<180.0:
-   if not f.hits_structure(f.location,endpoint(f)):phase="Approaching"
  var goal:=endpoint(f)
+ if a.sector!=last_sector:
+  if last_sector>=0:leg+=1
+  last_sector=a.sector
+  departure(f,goal)
  var waypoint:=Vector3(f.location.x,cruise_height,f.location.z)
- if phase=="Climbing" and absf(f.location.y-cruise_height)<1:
-  # End vertical thrust before publishing the horizontal cruise leg.
+ if phase=="Clearing":
+  if not a.mass_locked():phase="Aligning"
+  elif waypoint.y<=f.location.y+.5:
+   stop(f,"Cannot clear the local mass shadow");return
+ elif phase=="Climbing" and absf(f.location.y-cruise_height)<1:
   f.velocity.y=0;cruise_height=f.location.y
-  phase="Aligning" if a.route>=0 else "Cruising"
+  phase="Cruising"
  if phase=="Aligning":
   f.velocity=Vector3.ZERO;f.throttle=0;a.cruise=false
   var axis:Vector3=a.jump_axis()
@@ -160,9 +200,13 @@ func steer(f,dt:float) -> void:
    stop(f,"At "+a.CATALOG[destination].name+" · holding above the pad");return
  var offset:Vector3=waypoint-f.location
  if offset.length_squared()<0.000001:return
+ # Long atmospheric exits use powered ascent, without publishing a false
+ # horizontal cruise segment. Alignment is checked every simulation step.
  var cruise:bool=phase=="Cruising" and offset.length()>120
  a.cruise=cruise
  var limit:float=a.Regions.CRUISE_SPEED if cruise else 22.0
+ if phase in ["Clearing","Climbing"] or (phase=="Approaching" and absf(offset.y)>100.):
+  limit=86.
  var speed:=minf(limit,sqrt(2.0*14.0*offset.length()))
  f.velocity=f.velocity.move_toward(offset.normalized()*speed*f.avionics.drive_output(), (55 if cruise else 16)*dt)
  var step:Vector3=(f.velocity*dt).limit_length(offset.length())

@@ -66,33 +66,38 @@ func _build(i:int)->Node3D:
  var root=Node3D.new()
  ship.cabin.add_child(root)
  var side=2*i-1
- root.position=Vector3(side*1.31,-1.6,-2.76);root.rotation.y=side*.23
+ root.position=Vector3(side*1.31,-1.6,-2.96);root.rotation.y=side*.23
  var art=ship.art
  var tone=Deck.AQUA if i==0 else Deck.GOLD
  art.pilot_seat(root)
  var anchor=Node3D.new();root.add_child(anchor);anchor.name="Seat"
  anchor.position=Vector3(0,.55,.365);anchor.set_meta("rest","armchair")
  anchor.set_meta("approach",Vector3(0,-.55,.63))
- var console=Node3D.new();root.add_child(console)
- console.position=Vector3(0,.95,-.24);console.rotation.x=-.34
+ var console=Node3D.new();root.add_child(console);console.name="Console"
+ console.position=Vector3(0,.86,-.43);console.rotation.x=-.34
  for j in [-1,1]:
-  art.strut(root,Vector3(j*.23,.06,-.18),Vector3(j*.24,.87,-.21),.039,.026,art.BRASS)
+  art.strut(root,Vector3(j*.23,.06,-.18),Vector3(j*.24,.81,-.42),.039,.026,art.BRASS)
  art.box(console,Vector3.ZERO,Vector3(.73,.395,.088),Color("364854"),true)
  art.box(console,Vector3(0,0,.047),Vector3(.67,.34,.015),Deck.BG)
- art.label(console,"NAV   /   01" if i==0 else "POWER   /   02",Vector3(0,.11,.063),0,16,tone)
  for j in 6:
   var x=(j-2.5)*.097
-  if i==0:
-   var y=.045*sin(j*1.33)-.04
-   art.box(console,Vector3(x,y,.063),Vector3(.032,.032,.009),tone,false,true).rotation.z=.785
-   if j:art.strut(console,Vector3(x-.097,.045*sin((j-1)*1.33)-.04,.062),Vector3(x,y,.062),.005,.005,tone)
-  else:
-   var height=.044+.021*((j*3)%7)
-   art.box(console,Vector3(x,-.12+height*.5,.063),Vector3(.066,height,.009),tone,false,true)
   art.box(root,Vector3(x,.756,-.045),Vector3(.059,.032,.081),tone if j%3==0 else art.BRASS)
  art.box(root,Vector3(0,.727,-.081),Vector3(.72,.052,.25),Deck.LINE)
  art.box(root,Vector3(0,.86,.796),Vector3(.205,.015,.02),tone,false,true)
  art.batch_static(root)
+ # Blank the idle diagram while the seated display has live telemetry.
+ var idle=Node3D.new();console.add_child(idle);idle.name="Idle"
+ art.label(idle,"NAV   /   01" if i==0 else "POWER   /   02",Vector3(0,.11,.063),0,16,tone)
+ for j in 6:
+  var x=(j-2.5)*.097
+  if i==0:
+   var y=.045*sin(j*1.33)-.04
+   art.box(idle,Vector3(x,y,.063),Vector3(.032,.032,.009),tone,false,true).rotation.z=.785
+   if j:art.strut(idle,Vector3(x-.097,.045*sin((j-1)*1.33)-.04,.062),Vector3(x,y,.062),.005,.005,tone)
+  else:
+   var height=.044+.021*((j*3)%7)
+   art.box(idle,Vector3(x,-.12+height*.5,.063),Vector3(.066,height,.009),tone,false,true)
+ art.batch_static(idle)
  var tag=Label3D.new();root.add_child(tag);tag.name="Post"
  tag.modulate=tone;tag.font_size=37;tag.pixel_size=.0012
  tag.position=Vector3(0,.945,.806);tag.outline_size=6

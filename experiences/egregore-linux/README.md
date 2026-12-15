@@ -1,5 +1,13 @@
 # Egregore for Windows and Linux
 
+## Flying in Daily 42
+
+Light trails show your drift. The autopilot shows the current leg and uses
+the shift drive when clear. The fighter follows your ship's flight controls.
+Choose Auto, Xbox, PlayStation or Switch under Settings → Controls.
+Select a wardrobe tile to equip it. Hold D-pad down and tap the top face
+button to select the wand directly.
+
 ## Island trails and crew stations in Daily 40
 
 Look for the new tree line above Echo Orchard and grass along the delta.
@@ -33,8 +41,9 @@ The launcher shows a screenshot and the changes as it downloads a new build.
 On the title screen, select the picture or press F2 or Y to read the installed
 version’s notes offline. Back returns to the last selected action.
 
-**Windows x64** — Run `Egregore-Setup-x64.exe` and open **Egregore** from
-Start or the desktop. This preview installer runs under your own account.
+**Windows x64** — Run `Egregore-Setup-x64.exe` and choose a writable
+folder for the game. Updates reuse it. Open **Egregore** from Start or
+the desktop. This preview installer runs under your own account.
 Setup is not Authenticode signed. Windows may show an unknown publisher.
 Uninstall through Installed apps. Local settings and saves remain in
 `%APPDATA%\egregore-game` and `%LOCALAPPDATA%\Egregore`. Sign out first
@@ -101,8 +110,8 @@ The regular shortcut uses the saved video configuration on the next launch.
 A runtime failure offers another attempt. A missing installation file or
 unavailable local service shows an error instead of silently closing.
 
-If the browser was closed during sign-in, **Open browser again** reuses the
-current attempt. **Retry connection** refreshes a disconnected session.
+If the browser was closed during sign-in, **Open browser again** starts a
+fresh attempt. Complete sign-in in the newest tab only. **Retry connection** refreshes a disconnected session.
 If the server cannot save your appearance, choose **Retry save** or leave
 the game open for a minute. The same appearance will be submitted again.
 If pilot sync takes over 25 seconds, you can restart the game or leave it

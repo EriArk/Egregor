@@ -7,6 +7,7 @@ signal save_failed
 const FILE:="user://display.cfg"
 const AUTO_SCALE:=0
 var OPTIONS:={
+ "Controller layout":["Auto","PlayStation","Xbox","Switch"],
  "Display mode":["Fullscreen","Windowed"],
  "Render scale":[60,75,85,100,125],
  "Anti-aliasing":["Off","2× MSAA","4× MSAA","8× MSAA"],
@@ -63,7 +64,7 @@ func detect() -> String:
  return hardware(model,release!=null and "armada" in release.get_as_text().to_lower())
 
 func defaults() -> Dictionary:
- var result:={"Display mode":"Fullscreen","Vertical sync":"Mailbox" if handheld and recommended=="Low" else "On","Performance meter":"Off","Advanced":false,
+ var result:={"Controller layout":values.get("Controller layout","Auto"),"Display mode":"Fullscreen","Vertical sync":"Mailbox" if handheld and recommended=="Low" else "On","Performance meter":"Off","Advanced":false,
   "Adaptive resolution":("30 fps" if recommended=="Low" else "60 fps") if handheld else "Off"}
  for i in QUALITY.size():result[QUALITY[i]]=profiles[recommended][i]
  return result
@@ -146,6 +147,24 @@ func save(next:Dictionary) -> bool:
  values=next
  apply()
  return true
+
+func pad_family(device:=-1)->String:
+ var layout:String=values.get("Controller layout","Auto")
+ if layout!="Auto":return {"PlayStation":"playstation","Xbox":"xbox","Switch":"nintendo"}[layout]
+ if not standalone and shell_family!="":return shell_family
+ var pads:=Input.get_connected_joypads()
+ if not pads.has(device):
+  if pads.is_empty():return "nintendo"
+  device=pads[0]
+ var key:=Input.get_joy_name(device).to_lower()
+ for word in ["playstation","dualsense","dualshock","ps4","ps5"]:
+  if word in key:return "playstation"
+ if "switch" in key or "nintendo" in key or "joy-con" in key:return "nintendo"
+ return "nintendo" if handheld and not "xbox" in key else "xbox"
+
+var shell_family:=""
+func south_accept(id:=-1)->bool:
+ return pad_family(id) in ["playstation","xbox","steam"]
 
 func _input(event:InputEvent) -> void:
  if standalone and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_F11:

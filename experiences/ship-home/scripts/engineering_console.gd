@@ -23,12 +23,11 @@ var station:=""
 var selected:=0
 var armed:=false
 var note:=""
-var axis:=Vector2i.ZERO
 var tick:=0.0
 
 func start(home,id:String) -> void:
  ship=home;station=id
- armed=false;note="";axis=Vector2i.ZERO
+ armed=false;note=""
  selected=1 if id.ends_with("-drive") or id=="fuel-loop" else 0
  show();queue_redraw()
 
@@ -106,11 +105,6 @@ func move_selection(x:int,y:int) -> void:
 func handle(event:InputEvent) -> void:
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):cancel()
  elif event.is_action_pressed("next_item"):service()
- elif event is InputEventJoypadMotion:
-  if event.axis not in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:return
-  var value:=int(signf(event.axis_value)) if absf(event.axis_value)>0.58 else 0
-  if value!=0 and axis[event.axis]==0:move_selection(value if event.axis==0 else 0,value if event.axis==1 else 0)
-  if value!=0 or absf(event.axis_value)<0.32:axis[event.axis]=value
  elif event.is_action_pressed("ui_down",true):move_selection(0,1)
  elif event.is_action_pressed("ui_up",true):move_selection(0,-1)
  elif event.is_action_pressed("ui_left",true):move_selection(-1,0)

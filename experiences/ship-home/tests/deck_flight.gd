@@ -44,7 +44,7 @@ func run() -> void:
  if kite.active:
   var marked:int=kite.scan()
   if marked>=0:
-   tap(JOY_BUTTON_Y);check(a.target==marked,"Send sighted contact to helm")
+   tap(JOY_BUTTON_X);check(a.target==marked,"Send sighted contact to helm")
   trigger(JOY_AXIS_TRIGGER_LEFT,.8);await frames(38);trigger(JOY_AXIS_TRIGGER_LEFT,0.)
   check(kite.position.distance_to(f.location+f.attitude*kite.START)>3. and p.cell<100,"Move on analogue thrust")
   trigger(JOY_AXIS_TRIGGER_RIGHT,1.);await frames(4);trigger(JOY_AXIS_TRIGGER_RIGHT,0.)
@@ -52,7 +52,7 @@ func run() -> void:
   await shot("kite")
   tap(JOY_BUTTON_START);check(h.paused,"Pause in remote flight")
   tap(JOY_BUTTON_START);await frames(3)
-  tap(JOY_BUTTON_X);await frames(60)
+  tap(JOY_BUTTON_B);await frames(60)
   check(not kite.active and not w.stationary and w.camera.current and not p.deployed,"Recall releases pilot")
  var count:=0;var islands:=0
  for site in f.BERTHS.size():
@@ -93,7 +93,7 @@ func run() -> void:
   check(kite.follow and f.location.distance_to(before)>20. and f.velocity.length()>1.,"Carrier follows in flight")
   await shot("flight")
   trigger(JOY_AXIS_TRIGGER_LEFT,0.)
-  tap(JOY_BUTTON_X)
+  tap(JOY_BUTTON_B)
   for n in 320:
    if not kite.active:break
    await physics_frame

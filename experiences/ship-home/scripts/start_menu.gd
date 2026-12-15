@@ -138,6 +138,7 @@ func build(section:String) -> void:
    footer("Set full input to the travel your stick can reach. At 60%, pushing the stick 60% gives full speed.")
   "controls":
    heading("Controls")
+   layout_button=button("",layout_step.bind(1),COLORS[1]);layout_step(0)
    context_button=button("",change_context.bind(1),COLORS[1])
    body.add_child(guide)
    button(ship.prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)+" · Alternate bindings",toggle_alternate,COLORS[2]);button("Back",back,COLORS[0])
@@ -268,6 +269,18 @@ func adjust(key:String,step:int) -> void:
  if key=="Flight mode":
   footer("Automatic roll and approach speed · RS steers" if ship.flight.guidance.simple else "Manual approach · RS rolls · Hold L1 to steer")
 
+var layout_button:Button
+func layout_step(step:int):
+ var display=get_node("/root/GameDisplay")
+ var key:="Controller layout"
+ var choices:Array=display.OPTIONS[key]
+ if step:
+  var next:Dictionary=display.values.duplicate()
+  next[key]=choices[posmod(choices.find(next[key])+step,choices.size())]
+  if not display.save(next):footer("Could not save controller layout")
+ layout_button.text="%s    ‹ %s ›    %s Select   %s Back"%[key,display.values[key],ship.prompts.menu_key(true),ship.prompts.menu_key(false)]
+ guide.queue_redraw()
+
 func change_context(step:int) -> void:
  guide.context=posmod(guide.context+step,guide.CONTEXTS.size());update_guide()
 
@@ -334,7 +347,8 @@ func _input(e:InputEvent) -> void:
  elif page=="controls" and e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_SHOULDER:
   modifier_held=e.pressed;update_guide()
  elif page=="controls" and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right") or e.is_action_pressed("next_item")):
-  change_context(-1 if e.is_action_pressed("ui_left") else 1)
+  if layout_button.has_focus():layout_step(-1 if e.is_action_pressed("ui_left") else 1)
+  else:change_context(-1 if e.is_action_pressed("ui_left") else 1)
  elif page=="travel" and items[highlighted] is HSlider and (e.is_action_pressed("ui_left",true) or e.is_action_pressed("ui_right",true)):
   var slider:=items[highlighted] as HSlider
   slider.value+=slider.step*(-1 if e.is_action_pressed("ui_left",true) else 1)

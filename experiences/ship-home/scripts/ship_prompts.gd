@@ -9,17 +9,44 @@ var strip_pad:=false
 
 func _ready() -> void:
  super()
+ var display=get_node("/root/GameDisplay")
+ display.shell_family=configured_family
+ display.changed.connect(_refresh_layout)
+ _refresh_layout()
  process_mode=Node.PROCESS_MODE_ALWAYS
  device_changed.connect(func():last_actions=[])
  strip.mouse_filter=MOUSE_FILTER_IGNORE;strip.add_theme_stylebox_override("panel",Deck.frame(Color(Deck.BG,.96),Deck.LINE,12,6,10))
  add_child(strip);strip.hide()
  commands.mouse_filter=MOUSE_FILTER_IGNORE;commands.add_theme_constant_override("separation",18);strip.add_child(commands)
 
+func _refresh_layout():
+ var next:String=get_node("/root/GameDisplay").pad_family(active_pad)
+ if family!=next:
+  family=next;device_changed.emit()
+
+func _select_pad(id:int)->void:
+ active_pad=id
+ family=get_node("/root/GameDisplay").pad_family(id)
+
+func menu_key(confirm:bool)->String:
+ var south:bool=family in ["xbox","steam","playstation"]
+ return button_name(JOY_BUTTON_A if south==confirm else JOY_BUTTON_B)
+
 func action_symbol() -> String:
  if not bindings:return super()
  return button_name(bindings.physical(2,USE_BUTTON)) if gamepad else bindings.caption(0,6)
 
 func glyph(action:String) -> String:
+ if action in ["kite_boost","kite_mark","kite_recall","kite_fire"]:
+  var i:=["kite_boost","kite_mark","kite_recall","kite_fire"].find(action)
+  if gamepad:
+   if i==3:return trigger(false)
+   var key:int=[JOY_BUTTON_LEFT_STICK,JOY_BUTTON_X,JOY_BUTTON_B][i]
+   return button_name(bindings.physical(3,key) if bindings else key)
+  return bindings.caption(1,[14,20,15,18][i]) if bindings else ["Shift","T","Enter","R2"][i]
+ if gamepad:
+  if action in ["ui_accept","interact","confirm_place"]:return menu_key(true)
+  if action in ["ui_cancel","cancel_ship"]:return menu_key(false)
  if bindings and not gamepad:
   if action=="kite_power":return bindings.caption(1,12)
   if action=="kite_brake":return bindings.caption(1,13)
@@ -33,7 +60,7 @@ func glyph(action:String) -> String:
   "field_use":return trigger(false) if gamepad else "G / LMB"
   "fish_reel":return trigger(false) if gamepad else "Space"
   "fish_hook":return trigger(true) if gamepad else "R"
-  "fish_angle":return "RS" if gamepad else "Q / E"
+  "fish_angle":return "LS / RS" if gamepad else "Q / E"
   "vertical":return "↕"
   "ui_up":return "↑"
   "horizontal":return "↔"

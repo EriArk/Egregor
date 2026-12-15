@@ -100,7 +100,24 @@ def begin(body: LoginBegin, request: Request, idempotency_key: UUID = Header()):
 
 @router.get('/v1/auth/fluxer/start',include_in_schema=False)
 def start(request: Request, attempt_id: UUID, ticket: str=Query(pattern=r'^[A-Za-z0-9_-]{43}$')):
-    cookie, native_url = service(request).start(attempt_id,ticket)
+    if any('prefetch' in request.headers.get(key,'').lower() for key in ('purpose','sec-purpose')):
+        return Response(status_code=204,headers={'Cache-Control':'no-store'})
+    try:
+        cookie, native_url = service(request).start(attempt_id,ticket,request.cookies.get(COOKIE))
+    except AuthError as exc:
+        if exc.code!='login_restart_required':
+            raise
+        return HTMLResponse(
+            '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="color-scheme" content="light dark">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>OctoFox · Fluxer</title><main><h1>Return to your game</h1>'
+            '<p>This sign-in link is no longer available. If you are already signed in, close this tab.</p>'
+            '<p>Otherwise select <b>Cancel sign-in</b> in the app, then <b>Sign in with Fluxer</b>. '
+            'Continue in the newest tab only.</p>'
+            '<hr><section lang="ru"><h2>Вернитесь в игру</h2><p>Ссылка больше не действует. '
+            'Если вы уже вошли, закройте вкладку.</p><p>Если игра ждёт входа, нажмите '
+            '<b>Cancel sign-in</b>, затем <b>Sign in with Fluxer</b>. Продолжите в последней открытой вкладке.</p>'
+            '</section></main></html>',status_code=409,headers={'Cache-Control':'no-store'})
     response = HTMLResponse('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         '<title>Вход в OctoFox OS</title><h1>Вход в OctoFox OS</h1>'
         '<p>Введите 8 цифр, которые показаны в OctoFox OS на вашем устройстве. '

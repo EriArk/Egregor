@@ -35,6 +35,9 @@ func walk_and_land(site:int) -> bool:
  check(home._station()=="fish" and w.is_on_floor(),"Walk from landing pad to "+str(site)+" pier. At "+str(w.position)+" target "+str(pier))
  if home._station()!="fish":return false
  press(JOY_BUTTON_X);check(game.phase==game.Phase.READY and game.equipment.definition==game.Rod,"Equip the SDK rod")
+ Input.action_press("walk_right",.9);game.tick(.25)
+ check(game.aim>.4,"LS aims the rod")
+ Input.action_release("walk_right");game.tick(1.)
  trigger(JOY_AXIS_TRIGGER_RIGHT,1);game.tick(0.72 if site!=1 else 0.14);trigger(JOY_AXIS_TRIGGER_RIGHT,0)
  check(game.phase==game.Phase.CAST,"Release trigger to cast")
  for i in 350:
@@ -49,10 +52,12 @@ func walk_and_land(site:int) -> bool:
   if game.phase!=game.Phase.FIGHT:break
   # Point the rod against the pull and let drag run during a strong surge.
   var left:bool=game.fight.direction>0
-  Input.action_press("look_left" if left else "look_right")
-  Input.action_release("look_right" if left else "look_left")
+  var stick:="walk_" if site==1 else "look_"
+  Input.action_press(stick+("left" if left else "right"))
+  Input.action_release(stick+("right" if left else "left"))
   Input.action_press("fish_reel",0.0 if game.fight.tension>0.75 else 0.86)
   game.tick(1.0/60)
+ Input.action_release("walk_left");Input.action_release("walk_right")
  Input.action_release("fish_reel");Input.action_release("look_left");Input.action_release("look_right")
  check(game.phase==game.Phase.LANDED,"Land a catch with analog drag: "+str(site)+" "+game.outcome)
  if game.phase!=game.Phase.LANDED:return false

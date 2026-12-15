@@ -101,6 +101,10 @@ func run() -> void:
   {"id":"boots","sku":"traveller.boots","kind":"garment","title":"Boots","owned":true,"price":35}]}
  client._packet({"id":client.tailor_request,"result":sample_store})
  check(pc.items.size()==2 and pc.action.visible and not pc.action.disabled,"Clothes only, available in standalone")
+ check(pc.entries.columns==2 and pc.previews.visible and pc.previews.get_child_count()==1 and pc.previews.get_child(0).column==1,"Tailor matches coat SKU to its image")
+ var set_art=pc.item_art({"id":"outfit","offer":{"sku":"mage.set"}})
+ check(set_art!=null and set_art.row==1 and set_art.column==0,"Full look has a full outfit image")
+ if set_art:set_art.free()
  pc.select(1);check(pc.action.disabled,"Owned items cannot be bought again")
  pc.select(0);pc.activate()
  var request:String=client.tailor_request

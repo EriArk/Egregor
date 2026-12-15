@@ -10,7 +10,7 @@ const CERAMIC = Color("e8d4ba")
 # Port workshop, with the computer at the aisle end facing the crew.
 const PRINTER_POS=Vector3(-4.98,0,0.76)
 const REFINERY_POS=Vector3(-4.78,0,1.94)
-const COMPUTER_POS=Vector3(-2.39,0,-3.57)
+const COMPUTER_POS=Vector3(-3.14,0,.25)
 var machines=preload("res://scripts/machinery.gd").new()
 var refinery:Node3D
 var terminal:Node3D
@@ -149,8 +149,8 @@ func build_refinery() -> void:
  art.box(unit,Vector3(0,0.49,0.34),Vector3(0.37,0.024,0.014),AMBER,false,true)
 
 func build_computer() -> void:
- var pc:=module(COMPUTER_POS,0.53);terminal=pc
- pc.scale=Vector3.ONE*0.92
+ var pc:=module(COMPUTER_POS,1.19);terminal=pc
+ pc.scale=Vector3.ONE*.84
  art.box(pc,Vector3(0,0.85,-0.42),Vector3(1.47,1.7,0.24),Art.TRIM,true)
  art.box(pc,Vector3(0,1.73,-0.21),Vector3(1.49,0.095,0.73),Art.WALNUT)
  art.box(pc,Vector3(0,1.67,0.059),Vector3(1.03,0.019,0.04),Art.LAMP,false,true)

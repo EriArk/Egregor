@@ -417,11 +417,34 @@ def test_native_http_skips_code_and_keeps_browser_binding(postgres,db):
             'provider':'fluxer','device_label':'native','claim_challenge':challenge(verifier),'claim_challenge_method':'S256',
             'return_uri':'http://127.0.0.1:54321/traineros/auth/'+'a'*43})
         assert begin.status_code==201
-        start=client.get(begin.json()['authorization_url'],follow_redirects=False)
+        url=begin.json()['authorization_url']
+        for header in ('Sec-Purpose','Purpose'):
+            assert client.get(url,headers={header:'prefetch'}).status_code==204
+        start=client.get(url,follow_redirects=False)
         assert start.status_code==303 and start.headers['referrer-policy']=='no-referrer'
+        retry=client.get(url,follow_redirects=False)
+        assert retry.status_code==303 and retry.headers['location']==start.headers['location']
+        binding=list(client.cookies.jar)
+        client.cookies.clear()
+        denied=client.get(url,follow_redirects=False)
+        assert denied.status_code==409 and "Cancel sign-in" in denied.text
+        assert "no-store" in denied.headers["cache-control"] and "set-cookie" not in denied.headers
+        for cookie in binding:
+            client.cookies.jar.set_cookie(cookie)
         state=parse_qs(urlsplit(start.headers['location']).query)['state'][0]
         result=client.get('/v1/auth/callback/fluxer',params={'state':state,'code':'valid-code'},follow_redirects=False)
         assert result.status_code==303 and 'access_token' not in result.headers['location']
         handoff=parse_qs(urlsplit(result.headers['location']).query)['handoff_token'][0]
         result=client.post('/v1/auth/login-attempts/claim',json={'attempt_id':begin.json()['attempt_id'],'claim_verifier':verifier,'handoff_token':handoff})
         assert result.status_code==200
+
+
+def test_browser_retry_cannot_rebind_or_resume_after_callback(account):
+    row,_,browser,state,_=native_attempt(account)
+    args=(row['attempt_id'],parse_qs(urlsplit(row['authorization_url']).query)['ticket'][0])
+    for invalid in (None,secrets.token_urlsafe(32),'invalid'):
+        with pytest.raises(AuthError):
+            account.start(*args,invalid)
+    account.callback(state,browser,'valid-code',None)
+    with pytest.raises(AuthError):
+        account.start(*args,browser)

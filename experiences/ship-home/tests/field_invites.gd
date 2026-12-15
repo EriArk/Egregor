@@ -62,8 +62,9 @@ func run():
  check(h._station()=="crew_nav","Approachable console "+h._station())
  h._interact()
  check(c.seat==1 and c.panel.visible and h.leisure!=null,"Sit")
+ check(root.get_camera_3d()==c.panel.shoulder and not h.walker.visible,"First-person at the helm")
  tap(JOY_BUTTON_B);check(c.order[1]==c.COURSE,"Gamepad confirm")
- tap(JOY_BUTTON_A);check(c.seat==0 and not h.leisure,"Stand")
+ tap(JOY_BUTTON_A);check(c.seat==0 and not h.leisure and h.walker.visible and h.walker.camera.current,"Stand and recover the external camera")
  n.admitted=false
  c.set_roster([]);check(c.seats.is_empty(),"Disband")
  h.queue_free();await process_frame

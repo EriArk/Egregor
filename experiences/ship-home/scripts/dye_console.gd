@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends PanelContainer
+signal wardrobe_requested
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Garment=preload("res://scripts/fitting_garment.gd")
 var workshop
@@ -69,7 +70,7 @@ func open(color_id:String="") -> void:
  workshop.retry_on_open=true
  show();workshop.refresh_workshop();refresh()
 
-func close() -> void:
+func close(resume_wardrobe:=true) -> void:
  hide()
  fitting.restore_colors()
  if not entry_id.is_empty():
@@ -79,6 +80,9 @@ func close() -> void:
    if saved[i].id==entry_id:entry_index=fitting.LOOKS.size()+i;break
  fitting.select(entry_index)
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ if resume_wardrobe and fitting.active and not fitting.returning and workshop.looks_supported:
+  fitting.select(0);fitting.change()
+  wardrobe_requested.emit()
 
 func pieces() -> Array:
  if scope.is_empty():return workshop.garments

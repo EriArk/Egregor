@@ -15,7 +15,13 @@ var returning:=false
 var camera:Camera3D
 var speed:=Vector3.ZERO
 var trail:Array[Vector3]=[]
-var turn:=Vector2.ZERO
+var stick:=Vector2.ZERO
+var turn_rate:=Vector3.ZERO
+var throttle:=0.
+var trigger_drive:=false
+var stabilizing:=false
+var boost_time:=0.
+var boost_held:=false
 var jets:Array[Node3D]=[]
 var flash:Node3D
 var cooldown:=0.
@@ -79,7 +85,9 @@ func deploy() -> String:
  f.avionics.plant.deployed=true
  cradle(false);active=true;returning=false
  transform=Transform3D(f.attitude,f.location+f.attitude*START)
- speed=f.velocity;turn=Vector2.ZERO;cooldown=0.;flash.hide()
+ speed=f.velocity;stick=Vector2.ZERO;turn_rate=Vector3.ZERO;cooldown=0.;flash.hide()
+ throttle=0.;trigger_drive=false;stabilizing=false;boost_time=0.;boost_held=false
+ if not crew_remote:home._capture_gameplay()
  contact=-1;next_read=0.;neutral=true
  trail.assign([position]);report_time=0.
  show();reset_physics_interpolation()
@@ -105,15 +113,26 @@ func finish(save:=true) -> void:
   else:home.notify(home.store.error)
 
 func input(event:InputEvent) -> void:
- if event.is_action_pressed("field_interact") or event.is_action_pressed("cancel_ship"):
+ var desktop=home.desktop_input
+ var key:=-1
+ if event is InputEventJoypadButton and event.pressed:
+  key=desktop.logical(3,event.button_index) if desktop else event.button_index
+ if event is InputEventMouse and desktop:
+  if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+   if event is InputEventMouseButton and event.pressed:home._capture_gameplay()
+   return
+  if event is InputEventMouseMotion:desktop.mouse_delta+=event.screen_relative
+  return
+ var keyboard:=event is InputEventKey
+ if key==JOY_BUTTON_B or (keyboard and (event.is_action_pressed("helm_action" if desktop else "ui_accept") or event.is_action_pressed("ui_cancel"))):
   if returning:finish()
   else:returning=true
  elif not returning:
-  if event.is_action_pressed("kite_mark"):mark()
+  if key in [JOY_BUTTON_X,JOY_BUTTON_RIGHT_STICK] or (keyboard and (event.is_action_pressed("helm_target" if desktop else "kite_mark") or (desktop and event.is_action_pressed("helm_scope")))):mark()
+  if key==JOY_BUTTON_A:stabilizing=true
   if event.is_action_pressed("quick_ship") and home.flight.mode==home.flight.Mode.FLYING:
    follow=not follow
    report="Carrier following" if follow else "Carrier holding position";report_time=2.
-  if event is InputEventMouseMotion:turn-=event.screen_relative*.0024
 
 func separation() -> float:return position.distance_to(home.flight.location)
 
@@ -173,42 +192,47 @@ func pulse() -> void:
  flash.scale.z=maxf(.01,length);flash.show();cooldown=.25
 
 # The guest transmits stick samples, never transforms or a collision verdict.
-func controls()->Array:
- var sticks=home.walker.sticks
- var move:Vector2=sticks.read("pilot_left","pilot_right","pilot_down","pilot_up",false)
- var aim:Vector2=sticks.read("look_left","look_right","look_down","look_up",true)
- var thrust:=Input.get_action_strength("pilot_thrust")
- var shift:=Input.is_action_pressed("previous_item")
- var yaw:bool=home.flight.guidance.simple!=shift
- var bank:=Input.get_axis("roll_left","roll_right")+(0. if yaw else aim.x)
- var pan:=Input.get_axis("pilot_yaw_left","pilot_yaw_right")+(aim.x if yaw else 0.)
- var pitch:=aim.y+Input.get_axis("pilot_pitch_down","pilot_pitch_up")
- move+=Vector2(Input.get_axis("fly_left","fly_right"),Input.get_axis("fly_down","fly_up"))
- var forward=(-thrust if shift else thrust)+Input.get_axis("throttle_down","throttle_up")
- var brake:=Input.is_action_pressed("pilot_brake") or Input.is_physical_key_pressed(KEY_TAB)
- return [clampf(move.x,-1,1),clampf(move.y,-1,1),clampf(pan,-1,1),clampf(pitch,-1,1),clampf(bank,-1,1),
-  clampf(forward,-1,1),int(brake),int(Input.is_action_pressed("walk_run")),int(Input.is_action_pressed("field_use"))]
+func controls(dt:float=0.)->Array:
+ if dt<=0:dt=get_physics_process_delta_time()
+ var pad:Dictionary=home.helm_sample(dt,Input.is_action_pressed("previous_item"))
+ var boost:int=home.desktop_input.physical(3,JOY_BUTTON_LEFT_STICK) if home.desktop_input else JOY_BUTTON_LEFT_STICK
+ var boosting:bool=Input.is_action_pressed("helm_boost") if home.desktop_input else Input.is_physical_key_pressed(KEY_SHIFT)
+ for device in Input.get_connected_joypads():
+  if Input.is_joy_button_pressed(device,boost):boosting=true
+ if not home.desktop_input and Input.is_action_pressed("walk_run"):boosting=true
+ if pad.thrust>0:
+  trigger_drive=true;throttle=move_toward(throttle,pad.drive,3.5*dt)
+ elif trigger_drive:trigger_drive=false;throttle=0.
+ throttle=clampf(throttle+pad.trim*dt*.8,-.32,1.)
+ if pad.brake:throttle=0.
+ return [pad.translate.x,pad.translate.y,pad.axes.x,pad.axes.y,pad.roll,throttle,int(pad.brake),int(boosting),int(pad.fire>.35)]
 
 func steer(dt:float) -> void:
- var axes=orders if crew_remote else controls()
+ var axes=orders if crew_remote else controls(dt)
  if axes.size()!=9:return
- var move=Vector2(axes[0],axes[1])
+ var move:=Vector2(axes[0],axes[1]).limit_length()
+ var aim:=Vector2(axes[2],axes[3]).limit_length()
  var forward:float=axes[5]
  var fire:bool=axes[8]>0
  if neutral:
-  neutral=not (move.is_zero_approx() and axes[2]==0 and axes[3]==0 and axes[4]==0 and forward==0 and not fire)
+  neutral=not (move.is_zero_approx() and aim.is_zero_approx() and axes[4]==0 and forward==0 and not fire)
   if neutral:return
- rotate_object_local(Vector3.UP,turn.x-axes[2]*dt*1.68)
- rotate_object_local(Vector3.RIGHT,turn.y+axes[3]*dt*1.48)
- rotate_object_local(Vector3.FORWARD,axes[4]*dt*2.05)
- turn=Vector2.ZERO;orthonormalize()
- var brake:bool=axes[6]>0
+ if not aim.is_zero_approx() or not move.is_zero_approx() or axes[4]!=0 or forward!=0:stabilizing=false
+ stick=stick.move_toward(aim,dt*5)
+ turn_rate=home.flight.turn_cmd(turn_rate,stick,axes[4],1.,dt)
+ basis=(basis*Basis(Quaternion.from_euler(turn_rate*dt))).orthonormalized()
+ if stabilizing:basis=home.flight.level_attitude(basis,dt)
+ elif home.flight.guidance.simple and is_zero_approx(axes[4]):basis=home.flight.guidance.level_basis(basis,dt)
+ var brake:bool=axes[6]>0 or stabilizing
  var held:bool=axes[7]>0
- if not held or charge>=40.:recovering_boost=false
- var sprint:=held and not recovering_boost and charge>0. and not brake and absf(forward)+move.length()>.05
+ if not held and charge>=10.:recovering_boost=false
+ if held and not boost_held and not recovering_boost and charge>=10.:boost_time=1.
+ boost_held=held
+ boost_time=0. if brake else maxf(0.,boost_time-dt)
+ var sprint:=boost_time>0. and charge>0.
  charge=clampf(charge+dt*(-40. if sprint else 12.),0.,100.)
- if is_zero_approx(charge):recovering_boost=true
- var desired:=basis*Vector3(move.x*.5,move.y*.5,-forward).limit_length()*(155. if sprint else 86.)
+ if is_zero_approx(charge):recovering_boost=true;boost_time=0.
+ var desired:=basis*Vector3(move.x*.5,move.y*.5,-1. if sprint else -forward).limit_length()*(155. if sprint else 86.)
  speed=speed.move_toward(Vector3.ZERO if brake else desired,dt*(180 if brake else 105))
  if fire and cooldown<=0.:pulse()
 
@@ -267,7 +291,7 @@ func caption() -> String:
 
 func present() -> void:
  home.prompts.clear_world();home.status.hide()
- var actions:=[["kite_power","Thrust"],["kite_brake","Brake"],["walk_run","Boost"],["field_use","Pulse"],["kite_mark","Mark / scan"]]
+ var actions:=[["kite_power","Thrust"],["kite_brake","Brake"],["kite_boost","Boost"],["kite_fire","Pulse"],["kite_mark","Mark / scan"]]
  if home.flight.mode==home.flight.Mode.FLYING:actions.append(["quick_ship","Hold" if follow else "Follow"])
- actions.append(["field_interact","Recall"])
- home.prompts.actions([["field_interact","Skip recovery"]] if returning else actions)
+ actions.append(["kite_recall","Recall"])
+ home.prompts.actions([["kite_recall","Skip recovery"]] if returning else actions)

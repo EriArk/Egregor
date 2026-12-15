@@ -154,7 +154,7 @@ func _draw() -> void:
  var status:=""
  if a.incoming>0:status="INBOUND  ·  %d s   ·   "%ceili(a.incoming)+helm.next_action()
  elif a.retaliation>0 and a.retaliation<3.:status="Patrol focused on you  ·  %d s"%ceili(a.retaliation)
- elif f.autopilot.active() and not a.charge and not a.transit:status="Auto · "+f.autopilot.phase
+ elif f.autopilot.active():status="Auto  ·  "+f.autopilot.progress(f)
  elif a.charge>0:status="Charging  %d%%"%roundi(a.charge*100/3)
  elif a.transit>0:status="In transit"
  elif a.reply_time>0:status=a.reply

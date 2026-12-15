@@ -66,7 +66,7 @@ func strike(heavy:bool) -> void:
 func open_gear() -> void:
  ship.kit.cancel_cast()
  swap_time=-1;mark_time=-1;ship.walker.pad_crouch_time=-1
- choices.assign(ship.kit.NAMES if ship.outside else ["Decorate"])
+ choices.assign(ship.kit.NAMES if ship.outside else ["Decorate","Wand","Hands"])
  choices.append("Rations");wheel=true;selection=-1;ship.walker.gear_open=true;ship.walker.pad_overlay=true
  show();queue_redraw()
 
@@ -75,7 +75,7 @@ func finish_gear() -> void:
  wheel=false;ship.walker.gear_open=false;ship.walker.pad_overlay=false;hide()
  if entry=="Rations":ship._open_galley(true)
  elif entry=="Decorate":ship._edit(true)
- elif selection>=0:ship.kit.select_slot(selection)
+ elif selection>=0:ship.kit.select_slot(ship.kit.NAMES.find(entry))
 
 func route(e:InputEvent) -> bool:
  if not available():return false
@@ -100,6 +100,8 @@ func route(e:InputEvent) -> bool:
  var w:ShipWalker=ship.walker
  if wheel:
   if key==JOY_BUTTON_DPAD_DOWN and not e.pressed:finish_gear()
+  elif key==JOY_BUTTON_Y and e.pressed:
+   selection=choices.find("Wand");finish_gear()
   return key!=JOY_BUTTON_START
  if key==JOY_BUTTON_RIGHT_SHOULDER:
   if e.pressed:
@@ -186,7 +188,8 @@ func _draw() -> void:
     draw_arc(center,149,angle-PI*.5-.24,angle-PI*.5+.24,16,Deck.GOLD,4,true)
    Deck.Icons.draw(self,ICONS.get(choices[i],"bag"),p-Vector2(0,11),27,Deck.GOLD if i==selection else Deck.AQUA)
    draw_string(font,p+Vector2(-50,24),choices[i],HORIZONTAL_ALIGNMENT_CENTER,100,17,Deck.GOLD if i==selection else Deck.INK)
-  Deck.Icons.draw(self,"bag",center,25,Deck.MUTED)
+  Deck.Icons.pad_button(self,ship.prompts.button_name(JOY_BUTTON_Y),center-Vector2(0,11),Deck.AQUA,Deck.BG)
+  draw_string(font,center+Vector2(-50,23),"Wand",HORIZONTAL_ALIGNMENT_CENTER,100,16,Deck.INK)
  elif ability_held:
   var total:=4 if ship.kit.available() else 2
   for i in total:

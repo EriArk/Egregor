@@ -22,6 +22,7 @@ const Store=preload("res://scripts/layout_store.gd")
 const AvatarClient=preload("res://scripts/workshop_client.gd")
 var art=Art.new()
 var flight=preload("res://scripts/egregore_flight.gd").new()
+var motes:=preload("res://scripts/flight_motes.gd").new()
 var suit_hud=preload("res://scripts/suit_hud.gd").new()
 var studio=Studio.new()
 var passengers=preload("res://scripts/cabin_passengers.gd").new()
@@ -183,6 +184,7 @@ func _ready() -> void:
   flight.sector_nodes[region].add_child(lines[i]);lines[i].build(self,i)
  flight.sector_nodes[0].add_child(field_camp);field_camp.hide()
  flight.add_child(fighter);fighter.setup(self)
+ add_child(motes)
  flight.add_child(rover);rover.setup(self)
  field_camp.position=flight.fishing_spots[1]+Vector3(2.4,0,-8)
  field_case=Camp.field_case(art,studio.mission_deck.freight_mount,Vector3(0.54,0.16,0.52));field_case.hide()
@@ -221,6 +223,7 @@ func _ready() -> void:
  parts.client=avatar_client;parts.fitting=fitting
  cards.pieces_requested.connect(parts.open)
  parts.colours_requested.connect(_open_colours)
+ dye.wardrobe_requested.connect(parts.begin)
  avatar_client.recipe_resolved.connect(parts.resolved)
  crew.bridge.visitors.bind_client()
  avatar_client.recipe_failed.connect(parts.failed)
@@ -287,6 +290,8 @@ func _ready() -> void:
   await prepare_shore(display)
  add_child(avatar_client);avatar_client.connect_host()
  add_child(region_session);region_session.setup(self)
+ var nav=preload("res://scripts/menu_pad.gd").new()
+ nav.ship=self;add_child(nav)
  cabin_ready=true
  process_mode=Node.PROCESS_MODE_INHERIT
  get_tree().auto_accept_quit=false
@@ -370,7 +375,7 @@ func _load_profile(id:String) -> void:
  _outside(false)
  studio.lift.position.y=0;studio.set_exit_height(Art.LOWER_Y);exterior.set_propulsion(1.0,0.0)
  if parts.is_inside_tree():parts.close()
- if dye.is_inside_tree() and dye.visible:dye.close()
+ if dye.is_inside_tree() and dye.visible:dye.close(false)
  computer.return_to_computer=false
  if computer.is_inside_tree():computer.close()
  if galley.is_inside_tree() and galley.visible:galley.close()
@@ -467,7 +472,7 @@ func _appearance(descriptor:Dictionary) -> void:
  if fitting.active and id==profile and not fitting.returning:
   fitting.clear_garment();fitting.preview_installed=false;fitting.current=-1
   walker.install_avatar(descriptor);return
- if dye.visible:dye.close()
+ if dye.visible:dye.close(false)
  fitting.finish()
  arrival_identity_resolved=walker.install_avatar(descriptor)
  if arrival_identity_resolved:fitting.show_set(fitting.equipped_set)
@@ -483,7 +488,7 @@ func _identity_lost(reason:String) -> void:
  _end_leisure()
  arrival_identity_resolved=true
  parts.close()
- if dye.visible:dye.close()
+ if dye.visible:dye.close(false)
  computer.return_to_computer=false;computer.close();fabricator.close()
  fitting.finish()
  fitting.live_descriptor={}
@@ -963,6 +968,7 @@ func _pilot_interact() -> void:
 func _free_look() -> bool:
  if dock.visible or computer.visible or not cabin_ready or paused or suspended_for_focus or transit_locked:return false
  if eva.active:return eva.phase==eva.Phase.SPACE
+ if fighter.active or crew.panel.camera_view:return true
  if fitting.active or picture_picker.visible or rover.driving or survey.visible:return false
  if garden.active or mine.active or fishing.phase!=fishing.Phase.AWAY:return false
  return walker.walking and not walker.stationary and instruments.page==""
@@ -1099,7 +1105,7 @@ func _unhandled_input(event:InputEvent) -> void:
   get_viewport().set_input_as_handled();return
  if paused or riding:return
  if fitting.active:
-  if dye.visible or parts.visible:return
+  if dye.visible or parts.visible or avatar_client.looks_supported:return
   if event.is_action_pressed("decorate"):cards.open_parts()
   elif event.is_action_pressed("pick_item"):
    _open_colours()
@@ -1175,13 +1181,14 @@ func _process(delta:float) -> void:
  if station_key.visible:
   station_key.text="Local services" if services_here else "Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Axis map" if fold_space else "Deck map" if island_trail() is Machine else "Island map" if echoes.on_crown() or island_trail() else ("Field atlas" if outside else "Stations")
   if _on_deck() and flight.autopilot.active():
-   station_key.text+="    ·    Auto   "+flight.autopilot.title(flight.avionics)+"   /   "+flight.autopilot.phase
+   station_key.text+="    ·    Auto   "+flight.autopilot.progress(flight)
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)
  if dock.visible and (not walker.seated or flight.remote_helm or fighter.active or dock.berth!=computer.freight_port()):
   dock.hide();_capture_gameplay()
  instruments.tick(delta,walker.seated and not paused and not fighter.active and not dock.visible and not computer.visible)
  if not paused:
   flight.coast.animate(delta)
+  motes.update_view(self,delta)
   var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
   if int(flight.coast.clock*8)!=int((flight.coast.clock-delta)*8):sky.set_shader_parameter("field_time",flight.coast.clock)
   if not walker.seated and not fighter.active and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)
@@ -1344,7 +1351,7 @@ func _process(delta:float) -> void:
    status.text=("Move " if moving_index>=0 else "Place ")+Art.ITEMS[item_index].replace("-"," ")+("" if placement_valid else " · Aim inside the ship")
  if walker.seated and not paused:status.text=""
  status.visible=not status.text.is_empty()
- if fitting.active:cards.visible=not paused and not dye.visible and not parts.visible and not fitting.returning
+ if fitting.active:cards.visible=not avatar_client.looks_supported and not paused and not dye.visible and not parts.visible and not fitting.returning
  prompts.actions(_action_hints())
  if walker.seated:prompts.strip.hide()
 
@@ -1424,6 +1431,7 @@ func _edit(value:bool) -> void:
  if picture_picker.visible:picture_picker.hide()
  picture_ticket+=1
  surface_offset=0.0
+ if value and kit.slot==kit.WAND:kit.stow()
  walker.decoration_view(value)
  editing=value;moving_index=-1;aimed_row=-1;placement_valid=false
  art_key="";art_import={}
@@ -1701,15 +1709,16 @@ func _end_leisure() -> void:
  if not is_instance_valid(leisure):return
  walker.finish_rest();leisure=null
 
-func _fly_manual(delta:float) -> Vector2:
+# Both cockpits sample the same calibrated inputs, including desktop rebindings.
+func helm_sample(delta:float,shift:bool,neutral:bool=false) -> Dictionary:
  var translate:=walker.sticks.read("pilot_left","pilot_right","pilot_down","pilot_up",false)
  var rotate:=walker.sticks.read("look_left","look_right","look_down","look_up",true)
  var thrust:=Input.get_action_strength("pilot_thrust")
  var fire:=Input.get_action_strength("pilot_fire")
- if wait_neutral:
-  wait_neutral=not (translate.is_zero_approx() and rotate.is_zero_approx() and thrust==0 and fire==0)
+ if neutral:
+  neutral=not (translate.is_zero_approx() and rotate.is_zero_approx() and thrust==0 and fire==0)
   translate=Vector2.ZERO;rotate=Vector2.ZERO;thrust=0;fire=0
- var steer:bool=flight.guidance.simple!=modifier
+ var steer:bool=flight.guidance.simple!=shift
  var yaw:=rotate.x if steer else 0.0
  var roll:=0.0 if steer else rotate.x
  var axes:=Vector2(yaw+Input.get_axis("pilot_yaw_left","pilot_yaw_right"),rotate.y+Input.get_axis("pilot_pitch_down","pilot_pitch_up"))
@@ -1717,18 +1726,31 @@ func _fly_manual(delta:float) -> Vector2:
  roll+=Input.get_axis("roll_left","roll_right")
  translate+=Vector2(Input.get_axis("fly_left","fly_right"),Input.get_axis("fly_down","fly_up"))
  var trim:=Input.get_axis("throttle_down","throttle_up")
+ var brake:bool=Input.is_action_pressed("pilot_brake") or (not desktop_input and Input.is_physical_key_pressed(KEY_TAB))
+ return {"axes":axes.limit_length(),"roll":clampf(roll,-1,1),"translate":translate.limit_length(),"trim":trim,
+  "thrust":thrust,"drive":-0.32*thrust if shift else thrust,"fire":fire,"brake":brake,"neutral":neutral,
+  "grip":Vector2(rotate.x+Input.get_axis("roll_left","roll_right")+Input.get_axis("pilot_yaw_left","pilot_yaw_right"),axes.y).limit_length()}
+
+func _fly_manual(delta:float) -> Vector2:
+ var pad:=helm_sample(delta,modifier,wait_neutral)
+ wait_neutral=pad.neutral
+ var axes:Vector2=pad.axes
+ var roll:float=pad.roll
+ var translate:Vector2=pad.translate
+ var thrust:float=pad.thrust
+ var fire:float=pad.fire
+ var trim:float=pad.trim
  if thrust>0:
   trigger_thrust=true
-  flight.throttle=move_toward(flight.throttle,-0.32*thrust if modifier else thrust,delta*3.5)
+  flight.throttle=move_toward(flight.throttle,pad.drive,delta*3.5)
  elif trigger_thrust:
   flight.throttle=0;trigger_thrust=false
  if fire>0.35 and flight.avionics.pulse_time<=0 and flight.avionics.missile_time<=0:flight.avionics.fire()
  if not axes.is_zero_approx() or roll!=0 or not translate.is_zero_approx() or thrust>0 or trim!=0:stabilizing=false
  if flight.autopilot.active() and (thrust>0 or fire>0.35):flight.autopilot.manual(flight)
  if stabilizing:flight.level_ship(delta)
- var brake:bool=Input.is_action_pressed("pilot_brake") or (not desktop_input and Input.is_physical_key_pressed(KEY_TAB)) or stabilizing
- flight.tick(delta,axes,roll,trim,translate.limit_length(),brake)
- return Vector2(rotate.x+Input.get_axis("roll_left","roll_right")+Input.get_axis("pilot_yaw_left","pilot_yaw_right"),axes.y).limit_length()
+ flight.tick(delta,axes,roll,trim,translate,pad.brake or stabilizing)
+ return pad.grip
 
 func _physics_process(delta:float) -> void:
  if paused:return
@@ -1963,6 +1985,7 @@ func _interact() -> void:
   if station=="fighter-bay" and crew.roster.size()!=4:notify("Fighter requires four crew");return
   if outside and station in ["ferry_pier","skyport","quay_shuttle","field_buggy","fold_in","port_service","departures","island_depot","loading_bay"]:
    notify("Return to your ship before starting a separate trip");return
+ if not outside and station!="" and kit.slot==kit.WAND:kit.stow()
  if station in ["crew_nav","crew_engine"]:
   crew.take(1+int(station=="crew_engine"));return
  if station=="fighter-bay" and crew.roster.size()==4 and not crew.captain:
@@ -2076,7 +2099,8 @@ func _interact() -> void:
    Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   "wardrobe":
    fitting.enter()
-   cards.show_current()
+   if avatar_client.looks_supported:parts.begin()
+   else:cards.refresh()
   "trophies":trophies.read(true)
   "cabin":
    if Time.get_ticks_msec()-avatar_client.stock_received_ms>5000:avatar_client.refresh_workshop()

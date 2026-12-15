@@ -14,6 +14,8 @@ var camera_view:=false
 var readouts:=Control.new()
 var previous_camera:Camera3D
 var shoulder:Camera3D
+var local_body:Node3D
+var idle_display:Node3D
 
 func setup(stations):
  crew=stations;hide()
@@ -58,13 +60,23 @@ func begin():
   shoulder=Camera3D.new()
   var base=crew.seats[crew.seat-1]
   base.add_child(shoulder);crew.ship.Exterior.configure_camera(shoulder,true)
-  shoulder.position=Vector3(.52 if crew.seat==1 else -.52,1.49,.91)
-  shoulder.fov=69;shoulder.look_at(base.to_global(Vector3(.06 if crew.seat==1 else -.06,1.01,-.28)))
+  shoulder.position=Vector3(0,1.285,.16)
+  shoulder.fov=73;shoulder.rotation.x=-.062
+  # Hide only this viewport's avatar. The network pose stays seated.
+  var body=crew.ship.walker
+  if is_instance_valid(body) and body.visible:
+   local_body=body;body.hide()
+  idle_display=base.get_node("Console/Idle")
+  idle_display.hide()
   shoulder.make_current()
  update_labels()
 
 func finish():
  hide();stop_view()
+ if is_instance_valid(idle_display):idle_display.show()
+ idle_display=null
+ if is_instance_valid(local_body):local_body.show()
+ local_body=null
  if is_instance_valid(shoulder):
   if is_instance_valid(previous_camera):previous_camera.make_current()
   shoulder.queue_free();shoulder=null
@@ -96,7 +108,9 @@ func update_labels():
  readouts.visible=state.has("systems");readouts.queue_redraw()
  choices=[]
  var pad=crew.ship.prompts.gamepad
- hint.text="B   Stand up" if pad else "Esc   Stand up"
+ var yes=crew.ship.prompts.menu_key(true)
+ var back=crew.ship.prompts.menu_key(false)
+ hint.text=back+"   Stand up" if pad else "Esc   Stand up"
  if not state or crew.roles[crew.seat]!=crew.net.visit:
   title.text="CREW LINK";task.text="Requesting station…";return
  var a=crew.ship.flight.avionics
@@ -109,7 +123,7 @@ func update_labels():
  if [nav,power]!=previous_jobs:
   previous_jobs=[nav,power];cursor=0
  title.text=("NAV + SYS" if nav and power else crew.TITLES[crew.seat].to_upper())+"   /   "+region.left(16)
- Deck.mark(self,"ship" if wing else ("chart" if nav else "power"))
+
  if nav:
   var id=a.Regions.BERTH_CONTACT[port]
   choices.append([crew.COURSE,id,"Plot   ·   "+a.CATALOG[id].name])
@@ -147,8 +161,8 @@ func update_labels():
  task.text=("‹     "+choices[cursor][2]+"     ›") if choices.size()>1 else choices[cursor][2]
  var change=("← →   Task    " if choices.size()>1 else "")+("↑ ↓   Port    " if choices[cursor][0]==crew.COURSE else "")
  if wing and state.kite:
-  hint.text=("L2 Thrust   R1 Brake   "+crew.ship.prompts.glyph("field_use")+" Pulse   A Recall   B Stand" if pad else "W Thrust   Tab Brake   LMB Pulse   Enter Recall   Esc Stand")
- else:hint.text=change+("A   Confirm    B   Stand" if pad else "Enter   Confirm    Esc   Stand")
+  hint.text=("L2 Thrust   R1 Brake   "+crew.ship.prompts.glyph("field_use")+" Pulse   "+yes+" Recall   "+back+" Stand" if pad else "W Thrust   Tab Brake   LMB Pulse   Enter Recall   Esc Stand")
+ else:hint.text=change+(yes+"   Confirm    "+back+"   Stand" if pad else "Enter   Confirm    Esc   Stand")
  if crew.notice and crew.notice!="Connecting…":task.text=crew.notice
 
 func handle(e):

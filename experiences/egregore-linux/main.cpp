@@ -8,7 +8,6 @@
 #include "platform/sdk/PlatformHost.h"
 #include "updates/notice.h"
 #include <QApplication>
-#include <QDesktopServices>
 #include <QUrl>
 #include <QMessageBox>
 #include <QInputDialog>
@@ -134,13 +133,6 @@ int main(int argc,char** argv) {
         return ready() && !pilot.editing() && !pilot.avatarBusy() && !account.avatarPending()
             && !info["busy"].toBool() && !info["needsName"].toBool() && !info["needsAvatar"].toBool();
     };
-    QUrl authorization;
-    account.setBrowserOpener([&](QUrl url) {
-        // BackendAccount has already validated the HTTPS endpoint. Only the
-        // in-memory URL from the current sign-in attempt may be reopened.
-        authorization=url;
-        return QDesktopServices::openUrl(url);
-    });
     const auto sync=[&]{
         const auto id=owner();
         host.setContext({{"profile",id},{"account",account.snapshot()}});
@@ -151,7 +143,6 @@ int main(int argc,char** argv) {
         }
         if(consumed)return;
         const auto state=account.loginState();
-        if(state!="waiting")authorization.clear();
         const auto profile=account.onlineProfile();
         QJsonObject view{{"state",state},{"ready",ready()},{"detail",account.detail()},
             {"name",account.inventoryConnected()?account.onlineProfile()["name"].toString():QString()},
@@ -266,8 +257,11 @@ int main(int argc,char** argv) {
                     }
                 }
             }
-            if(line=="egregore/browser" && state=="waiting" && !authorization.isEmpty())
-                QDesktopServices::openUrl(authorization);
+            if(line=="egregore/browser" && state=="waiting"){
+                // Browser tickets are single use. Retire the old listener and verifier.
+                account.cancel();
+                account.activate();
+            }
             if(line=="egregore/login" && (state=="signed_out" || state=="error" || state=="reconnecting"))account.activate();
             if(line=="egregore/cancel" && (state=="waiting" || state=="opening"))account.cancel();
             if(line=="egregore/logout" && state=="connected" && !account.avatarPending()){

@@ -60,7 +60,6 @@ var category:=0
 var filter_button:Button
 var index:=0
 var confirmation:Dictionary={}
-var stick:=0
 var sheet:=Control.new()
 var engineering=preload("res://scripts/engineering_console.gd").new()
 var nameplate:=Label.new()
@@ -82,7 +81,6 @@ var ship_art:=TextureRect.new()
 var gauges:=VBoxContainer.new()
 var bars:Array[ProgressBar]=[]
 var bar_values:Array[Label]=[]
-var last_axis:=0
 var trigger_down:=[false,false]
 var material_lines:=Label.new()
 
@@ -219,7 +217,7 @@ func tailor_stock() -> void:
    desc+="   ·   %d pieces owned"%int(offer.get("pieces_owned",0))
   desc+="\n\nWear it at the wardrobe on your ship. Clothing belongs to your OctoFox account."
   add_entry(offer.title,"Owned" if owned else "%d Sparks"%int(offer.price),desc,offer.id)
-  items.back().merge({"offer":offer,"symbol":"wardrobe" if set_item else "bag"})
+  items.back()["offer"]=offer
  if items.is_empty():
   add_entry("Refresh catalogue" if ready else "Clothing shop","",workshop.tailor_status if not workshop.tailor_status.is_empty() else "No clothing available right now.","catalogue")
 
@@ -267,7 +265,7 @@ func open(start_page:=-1,start_index:=-1) -> void:
   receipts_expanded=false;memory.clear();atlas_group="All entries";last_opened_scan="";category=0;cargo_filter="All";page=0;memory_owner=ship.profile
  page=start_page if start_page>=0 else page
  index=start_index if start_index>=0 else int(memory.get(page,0))
- scroll.scroll_vertical=0;stick=0;last_axis=0;trigger_down=[false,false];confirmation.clear()
+ scroll.scroll_vertical=0;trigger_down=[false,false];confirmation.clear()
  workshop.notice="";show();refresh()
  if not portable and page<4:workshop.refresh_workshop()
 
@@ -394,7 +392,7 @@ func refresh() -> void:
   portal.present(self,true,desk_key);return
  desk.visible=page==BOARD
  scroll.position.x=193 if desk.visible else 42;scroll.size.x=332 if desk.visible else 483
- entries.columns=2 if page in [1,3] else 1
+ entries.columns=2 if page in [1,3,TAILOR] else 1
  var filtered:=page in [1,3,JOURNAL]
  filter_button.visible=filtered;filter_button.text="‹    "+FILTERS[category]+"    ›"
  scroll.position.y=224 if filtered else 173;scroll.size.y=387 if filtered else 438
@@ -1212,6 +1210,15 @@ func item_card(b:Button,row:Dictionary) -> void:
 func item_art(row:Dictionary) -> Control:
  var sku:String=str(row.id).trim_prefix("scan-")
  var plate:=Plate.new()
+ if row.has("offer"):
+  # The purchase id and the physical garment SKU are different.
+  var parts:=str(row.offer.get("sku","")).split(".")
+  if parts.size()==2:
+   var style_index:int=ship.fabricator.Garment.STYLES.find(parts[0])
+   var slot:=["set","top","bottom","boots","hat"].find(parts[1])
+   if style_index>=0 and slot>=0:
+    plate.present(style_index,slot,false);return plate
+  plate.free();return null
  if sku in Plate.SAMPLE_KEYS:
   plate.specimen(sku);return plate
  var plan:String=PLAN_STYLE.get(sku,sku)
@@ -1253,7 +1260,7 @@ func draw_selection() -> void:
  port_chart.visible=page==PORT_MAP
  var overview:bool=row.id=="flight-status" and page==0
  ship_art.visible=overview or page==2;gauges.visible=overview;description.visible=not overview
- previews.visible=page in [1,3] or (page==JOURNAL and row.id.begins_with("scan-") and row.id.trim_prefix("scan-") in Plate.SAMPLE_KEYS)
+ previews.visible=page in [1,3] or (page==TAILOR and row.has("offer")) or (page==JOURNAL and row.id.begins_with("scan-") and row.id.trim_prefix("scan-") in Plate.SAMPLE_KEYS)
  material_lines.text="";material_lines.visible=page==3
  if page==3:market_preview(row.id)
  elif previews.visible:
@@ -1822,14 +1829,6 @@ func _input(event:InputEvent) -> void:
  elif event.is_action_pressed("ui_up",true):step(-entries.columns)
  elif entries.columns>1 and event.is_action_pressed("ui_left",true):step(-1)
  elif entries.columns>1 and event.is_action_pressed("ui_right",true):step(1)
- elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:
-  var direction:=int(signf(event.axis_value)) if absf(event.axis_value)>0.55 else 0
-  if event.axis==JOY_AXIS_LEFT_Y:
-   if direction!=0 and direction!=stick:step(direction*entries.columns)
-   stick=direction
-  else:
-   if direction!=0 and direction!=last_axis and entries.columns>1:step(direction)
-   last_axis=direction
  elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):activate()
  get_viewport().set_input_as_handled()
 

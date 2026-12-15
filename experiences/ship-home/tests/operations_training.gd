@@ -84,7 +84,7 @@ func run() -> void:
  check(h.fighter.active,"Kite active")
  trigger(JOY_AXIS_TRIGGER_LEFT,.8);await frames(42);trigger(JOY_AXIS_TRIGGER_LEFT,0.);await frames(8)
  check(t.lesson=="fighter" and t.step==3,"Thrust and recover")
- tap(JOY_BUTTON_X);await frames(70);done("fighter")
+ tap(JOY_BUTTON_B);await frames(70);done("fighter")
  f.reset(1);await frames(8)
  t.begin("buggy");await bay("buggy-bay")
  check(h.rover.driving and h.rover.touring(),"Free drive")

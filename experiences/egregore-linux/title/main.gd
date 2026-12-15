@@ -63,6 +63,7 @@ func _ready() -> void:
  settings.flight=flight
  add_child(settings);settings.closed.connect(_resume)
  settings.bind_profile("")
+ add_child(preload("res://scripts/menu_pad.gd").new())
  _layout()
  _menu("loading")
  _read()
@@ -237,7 +238,7 @@ func _read() -> void:
    next="welcome";nick.clear()
    detail.text="Sign in with Fluxer to open your OctoFox profile. New here? Pick a name and create your pilot after sign-in."
   "waiting","opening":
-   next=data.state;detail.text="Opening Fluxer in your browser…" if data.state=="opening" else "Complete sign-in in your browser, then return here."
+   next=data.state;detail.text="Opening Fluxer in your browser…" if data.state=="opening" else "Finish in the latest Fluxer tab. Reopening starts a new sign-in."
   "connected":
    if data.get("brokenAvatar",false):next="error"
    elif data.get("retryAvatar",false):
@@ -271,7 +272,7 @@ func _process(delta:float) -> void:
   clock=0;_read()
   news.pad_hint()
   var guide_hint:="F1    Controls        " if mode in ["welcome","new","profile","login_error","retry","error"] else ""
-  footer.text="D-pad    Navigate       A    Select       B    Back" if not Input.get_connected_joypads().is_empty() else "↑ ↓    Navigate        Enter    Select        "+guide_hint+"F11    Fullscreen"
+  footer.text=("LS / D-pad    Navigate       ×    Select       ○    Back" if get_node("/root/GameDisplay").pad_family()=="playstation" else "LS / D-pad    Navigate       A    Select       B    Back") if not Input.get_connected_joypads().is_empty() else "↑ ↓    Navigate        Enter    Select        "+guide_hint+"F11    Fullscreen"
  if not editor.visible:
   var t:=Time.get_ticks_msec()*.001
   flight.sky_material.set_shader_parameter("field_time",t)
