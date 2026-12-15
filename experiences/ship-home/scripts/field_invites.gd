@@ -26,6 +26,7 @@ var confirm:=""
 var latest:=""
 var signature:=[]
 var queued:={}
+var accepting_crew:=false
 var previous_count:=0
 var refresh_at:=0
 
@@ -74,12 +75,26 @@ func _fresh():
  if visible:redraw()
 
 func _result(action:String,reason:String):
+ if action=="accept" and accepting_crew:
+  accepting_crew=false
+  if not reason and ship.crew.group and not ship.crew.captain:
+   board();return
  if reason:
   latest=ERRORS.get(reason,"Invitations unavailable. Refresh to retry.")
  elif action!="list":
   latest={"invite":"Invitation sent  •  valid for 15 minutes","accept":"Joined","decline":"Declined","leave":"Left group","cancel":"Invitation withdrawn"}.get(action,"")
  elif latest.begins_with("Invitations unavailable"):latest=""
  if visible:redraw()
+
+func board():
+ var bridge=ship.crew.bridge
+ if bridge.guest or bridge.waiting:
+  bridge.return_home("Back on your ship")
+ else:
+  var reason=bridge.request_board()
+  if reason:latest=reason;redraw();return
+  ship.notify("Boarding when the captain connects…")
+ desk.in_menu=false;desk.close()
 
 func open_for_friend():
  if not desk.link.address_book.has(desk.link.target):return
@@ -116,9 +131,11 @@ func redraw():
  var friend=desk.link.address_book.get(desk.link.target,{})
  var active=ship.region_session.link
  var world_ok=active.admitted and not active.releasing and not active.instance.is_empty()
- var snapshot=[section,desk.link.target,directory.roster,directory.tickets,confirm,world_ok,active.world,ship.crew.roles.duplicate()]
+ var snapshot=[section,desk.link.target,directory.roster,directory.tickets,confirm,world_ok,active.world,ship.crew.roles.duplicate(),ship.crew.bridge.guest,ship.crew.bridge.waiting]
  desk.info.text=latest if latest else "Choose a friend on the left to invite them."
- if section==1 and ship.crew.group and not latest:desk.info.text=ship.crew.net.status+"    /    "+("Centre helm" if ship.crew.captain else "Visit a free console to take a seat.")
+ if section==1 and ship.crew.group and not latest:
+  var hint="Centre helm" if ship.crew.captain else ("Take a seat or use Stations" if ship.crew.bridge.guest else "Board from your parked ship")
+  desk.info.text=ship.crew.net.status+"    /    "+hint
  if confirm:desk.info.text="Choose the highlighted action again to confirm."
  if signature==snapshot:return
  signature=snapshot
@@ -133,6 +150,9 @@ func redraw():
    members.append(row)
    if row.me:leader=row.captain
  note(["Keep your group across regions. Each pilot keeps their ship.","Serve on one ship. Take a station to share duties.","Join this exact instance. Your party and crew stay as they are."][section])
+ if kind=="crew" and members and not leader:
+  var b=ship.crew.bridge
+  action("Return to my ship" if b.guest else ("Cancel boarding" if b.waiting else "Board captain’s ship"),"ship",board,Deck.GOLD)
  var has_offer=false
  for row in directory.tickets:
   if row.kind!=kind or not desk.link.address_book.has(row.peer):continue
@@ -142,7 +162,7 @@ func redraw():
    if row.peer==desk.link.target:has_offer=true
   else:
    var place="   ·   "+ship.flight.Regions.NAMES[int(row.world.get_slice(".",1))] if kind=="world" else ""
-   action("Join   ·   "+who+place,"next",send.bind("accept",row),Deck.GOLD)
+   action(("Join and board   ·   " if kind=="crew" else "Join   ·   ")+who+place,"next",send.bind("accept",row),Deck.GOLD)
    action("Decline   ·   "+who,"clear",send.bind("decline",row),Deck.ROSE)
  if friend and not has_offer and (not members or leader):
   var name=friend.name
@@ -177,12 +197,14 @@ func send(verb:String,row:Dictionary):
   if not desk.link.address_book.has(desk.link.target):return
   msg.friend=desk.link.target
  elif row:msg.ticket=row.ticket
+ accepting_crew=kind=="crew" and verb=="accept"
  latest="Sending…"
  var actual=kind=="world" and verb=="invite"
  if not directory.send(msg,session.world if actual else "egregore.0",session.visit if actual else ""):latest="Sign in to the OctoFox service."
  redraw()
 
 func join_world(row:Dictionary):
+ if ship.crew.bridge.guest:latest="Return to your ship before joining a different world.";redraw();return
  var session=ship.region_session.link
  if ship.region_session.mode.to_lower()!=row.visibility:
   latest="Set World to "+row.visibility.capitalize()+" before joining.";redraw();return

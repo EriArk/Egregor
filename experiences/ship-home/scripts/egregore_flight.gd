@@ -12,6 +12,7 @@ var NAMES:Array[String]=[]
 var guidance:=preload("res://scripts/flight_assist.gd").new()
 var autopilot:=preload("res://scripts/passage_pilot.gd").new()
 var remote_helm:=false
+var crew_interlock:Callable
 var traffic:=preload("res://scripts/regional_traffic.gd").new()
 var mode:=Mode.BERTH
 var berth:=0
@@ -713,6 +714,9 @@ func clearance() -> String:
  return ""
 
 func launch_blocker() -> String:
+ if crew_interlock.is_valid():
+  var block:String=crew_interlock.call()
+  if block:return block
  if avionics.airlock_busy:return "Recover the spacewalker first"
  if avionics.plant.deployed:return "Recover the fighter first"
  if not avionics.enabled[0]:return "Power thrusters in Engineering"

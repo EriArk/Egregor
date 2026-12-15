@@ -200,7 +200,7 @@ Microphone starts muted. Unmute explicitly, then return to play. Hang up
 in Field link or close the audio tab. The game does not save your token,
 messages or drafts. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).
 
-### Invitations and crew (Daily 35)
+### Invitations and crew (Daily 36)
 
 Open **Field link → Invites**. Pick a Fluxer friend, choose **Party** for a
 persistent group, **Crew** for one ship, or **World** to offer your current
@@ -208,14 +208,25 @@ region instance. Confirm the invitation. The recipient has 15 minutes.
 A party does not move anyone automatically. Match the host's World privacy
 setting and travel to the destination region for a World invitation.
 
-The captain flies from the centre. Guests work remotely from consoles in
-their own cabin. With two people use the left console. With three, navigation
+Park your ship, stand inside and choose **Join and board**. Already in a crew?
+Open **Field link → Invites → Crew → Board captain’s ship**. You can walk
+both decks and see your crewmates. The ship shares ordinary furniture.
+Custom pictures stay private. A temporary character stands in while the
+game loads a crewmate's appearance.
+
+The captain flies from the centre. With two people use the left console.
+With three, navigation
 moves left and power moves right. The remaining side seat inherits both when
 one operator stands up. With four, the lower fighter bay also links to the
 captain. Be in the same region for the fighter camera. Use left/right to
 change tasks, up/down to select a destination and confirm to apply.
 Back releases a seat without leaving Crew. The last fighter operator leaving
 triggers automatic recovery. The captain can still fly and use local controls.
+
+Once docked, use **Ship stations → Disembark** or take the lower lift.
+The captain waits for everyone to return before launch. Choose **My ship**
+in Stations or **Return to my ship** in Crew to return to your old berth
+without leaving the group. A lost connection also brings you home.
 
 The packages include a private Python runtime and the encrypted record helper.
 Builds fetch the exact artifacts pinned in transport.lock.json and check SHA-256

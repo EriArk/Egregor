@@ -132,7 +132,7 @@ def test_crew_clients(account, tmp_path):
         ticket=directory(i, 'list')['tickets'][0]['ticket']
         directory(i, 'accept', ticket=str(ticket))
     project = Path(__file__).resolve().parents[3]/'experiences/ship-home'
-    run_scene(account,tmp_path,project,'world_crew',['CONTROL','HANDOVER'],players=players)
+    run_scene(account,tmp_path,project,'world_crew',['CONTROL','HANDOVER','RETURNED'],players=players)
 
 
 def run_scene(account, tmp_path, project, script, steps, island=False, players=None):

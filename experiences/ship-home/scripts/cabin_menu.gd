@@ -21,6 +21,12 @@ const DESTINATIONS=[
  ["fuel-loop","Fuel system","fuel","Check fuel and request service at a station."]]
 const MINT=Color("93e4ce")
 const MUTED=Color("b1cbc9")
+const POST_ICONS={"computer":"course","switchboard":"charge","cargo":"launch","pilot":"ship"}
+const POSTS={
+ "computer":["Navigation","Plot a route from the left console."],
+ "switchboard":["Engineering","Manage power on the right."],
+ "cargo":["Fighter","Fly from the lower hangar."],
+ "pilot":["My ship","Return home and stay in the crew."]}
 var tiles:Array[Button]=[]
 var destinations:Dictionary={}
 var exit_tile:=Button.new()
@@ -85,12 +91,13 @@ func _ready() -> void:
   var id:String=entry[0]
   button_skin(tile,Color("224145") if tiles.size()<9 else Color("223d4b"))
   tile.custom_minimum_size=Vector2(207,78)
-  var icon=entry[2]
   tile.draw.connect(func():
+   var icon=POST_ICONS[id] if is_instance_valid(ship) and ship.crew.bridge.guest and id in POST_ICONS else entry[2]
    var centre:=Vector2(tile.size.x*0.5,23)
    if icon is String:Icons.draw(tile,icon,centre,28,Style.GOLD)
    else:tile.draw_texture_rect_region(SYMBOLS,Rect2(centre-Vector2(16,16),Vector2(32,32)),Rect2(icon*32,0,32,32)))
   var nameplate:=label(tile,21,Style.PAPER)
+  nameplate.name="Nameplate"
   nameplate.text=entry[1];nameplate.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   nameplate.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
   nameplate.offset_top=-38;nameplate.offset_bottom=-6
@@ -147,7 +154,8 @@ func refresh() -> void:
   var pill:Label=job_labels[id]
   pill.visible=count>0
   if count>0:pill.text="%d ready"%count if count<10 else "9+ ready"
- if f.mode==f.Mode.BERTH:location.text="Docked   ·   "+f.NAMES[f.berth]
+ if ship.crew.bridge.guest:location.text="Crew   ·   "+(f.NAMES[f.berth] if ship.crew.bridge.docked else "In flight")
+ elif f.mode==f.Mode.BERTH:location.text="Docked   ·   "+f.NAMES[f.berth]
  elif f.autopilot.active():location.text=f.autopilot.title(a)+"   ·   "+f.autopilot.phase
  elif f.mode==f.Mode.LANDING:location.text="Landing   ·   "+f.NAMES[f.destination]
  else:location.text="In flight   ·   "+a.SECTORS[a.sector]
@@ -167,6 +175,10 @@ func refresh() -> void:
    var service:bool=not f.remote_helm and not f.autopilot.active() and a.blocker("service")==""
    info="Fuel %d%%   ·   "%roundi(a.fuel/a.TANK*100)+("Service available." if service else "Refill at a station.")
   description.text=("Lower deck   ·   " if i>=9 else "")+info
+ if ship.crew.bridge.guest and selected in POSTS:
+  var index=["pilot","computer","switchboard","cargo"].find(selected)
+  var operator=ship.crew.roles[index]
+  description.text="Occupied  ·  "+str(ship.crew.net.members.get(operator,"Crew")) if index>0 and operator else POSTS[selected][1]
  update_key(accept_key,"interact");update_key(cancel_key,"cancel_ship")
  accept_text.text="Exit  " if selected=="dock_lift" else "Open  "
 
@@ -178,6 +190,26 @@ func _process(delta:float) -> void:
 func open(home) -> void:
  ship=home
  if owner_id!=ship.profile:owner_id=ship.profile;last="pilot"
+ var visiting=ship.crew.bridge.guest
+ var grid=tiles[0].get_parent()
+ grid.columns=2 if visiting and ship.crew.roster.size()==4 else 3
+ var order=POST_ICONS.keys() if visiting else destinations.keys()
+ for i in order.size():
+  grid.move_child(destinations[order[i]],i)
+ exit_tile.focus_neighbor_top=exit_tile.get_path_to(destinations.pilot if visiting else destinations.switchboard)
+ for id in POST_ICONS:
+  var tile=destinations[id]
+  var lower=id in ["switchboard","cargo"]
+  var first=(id in ["computer","switchboard"] or ship.crew.roster.size()!=4) if visiting else not lower
+  tile.focus_neighbor_top=tile.get_path_to(exit_tile) if first else NodePath()
+  tile.focus_neighbor_bottom=tile.get_path_to(exit_tile) if (not first if visiting else lower) else NodePath()
+ for entry in DESTINATIONS:
+  var id=entry[0]
+  var tile=destinations[id]
+  tile.visible=not visiting or (id in POSTS and (id!="cargo" or ship.crew.roster.size()==4) and (id!="switchboard" or ship.crew.seats.size()>1))
+  tile.get_node("Nameplate").text=POSTS[id][0] if visiting and tile.visible else entry[1]
+  tile.queue_redraw()
+ if visiting and (not destinations[last].visible or last=="pilot"):last="computer"
  destinations.decorate.disabled=not ship.store.writable
  destinations.decorate.modulate=Color("889999") if destinations.decorate.disabled else Color.WHITE
  if destinations[last].disabled:last="pilot"

@@ -7,6 +7,7 @@ const Console=preload("res://scripts/crew_console.gd")
 const TITLES=["Helm","Navigation","Engineering","Fighter"]
 const NONE=[0,0,0,0,0,0,0,0,0,0,0,0,0]
 enum {WAIT,COURSE,POWER,LAUNCH,RECOVER}
+var bridge:=preload("res://scripts/crew_boarding.gd").new()
 var net:=Session.new()
 var wing:=preload("res://scripts/support_fighter.gd").new()
 var panel:=Console.new()
@@ -34,6 +35,7 @@ func setup(home,layer):
  net.capture_pose=_pose;net.valid_pose=_valid;net.capture_world=_snapshot;net.restore_world=_restore
  add_child(net)
  ship.flight.add_child(wing);wing.setup(ship);wing.crew_remote=true
+ add_child(bridge);bridge.setup(self)
  layer.add_child(panel);panel.setup(self)
 
 func set_roster(all:Array):
@@ -42,6 +44,7 @@ func set_roster(all:Array):
  var id=str(mine[0].group_id) if mine and members.size()>1 else ""
  if group==id and members==roster:return
  if id!=group:
+  bridge.reset()
   leave();roles=["","","",""];seen.clear();feedback.clear();telemetry.clear()
   if wing.active:wing.returning=true
  displayed=[];group=id;roster=members
@@ -144,7 +147,9 @@ static func duties(r:Array)->Array:
  return [r[0],nav,power,r[3] if r[3] else r[0]]
 
 func _valid(data)->bool:
- if not Session.numbers(data,13,1000000):return false
+ if not data is Array or data.size() not in [13,14]:return false
+ if data.size()==14 and not bridge.valid(data[13]):return false
+ if not Session.numbers(data.slice(0,13),13,1000000):return false
  for i in 4:
   if data[i]<0 or int(data[i])!=data[i]:return false
  for i in range(4,13):
@@ -152,6 +157,9 @@ func _valid(data)->bool:
  return data[0]<=3 and data[2]<=RECOVER
 
 func _pose()->Array:
+ return _controls()+[bridge.sample()]
+
+func _controls()->Array:
  if not seat:return NONE
  if ship.paused or ship.suspended_for_focus or ship.computer.visible:return [seat]+order+NONE.slice(4)
  return [seat]+order+(wing.controls() if seat==3 and roles[3]==net.visit else NONE.slice(4))
@@ -164,6 +172,7 @@ func _snapshot()->Dictionary:
   var q=wing.quaternion
   var delta=ship.flight.location-wing.position
   state.kite=[v.x,v.y,v.z,q.x,q.y,q.z,q.w,wing.speed.length(),delta.x,delta.y,delta.z,int(wing.returning)]
+ state.vessel=bridge.vessel();state.ashore=bridge.ashore.duplicate()
  return state
 
 func _restore(data:Dictionary)->bool:
@@ -175,6 +184,7 @@ func _restore(data:Dictionary)->bool:
  if not Session.numbers(data.get("pips"),3,4) or not Session.numbers(data.get("kite"),12,100000) and data.get("kite")!=[]:return false
  if not Session.numbers([data.get("sector"),data.get("shield"),data.get("target"),data.get("cell"),data.get("hull")],5,10000):return false
  if data.sector<0 or data.sector>=a.ORIGINS.size() or data.target< -1 or data.target>=a.CATALOG.size():return false
+ if data.has("vessel") and not bridge.valid_vessel(data):return false
  var answer=data.reply.get(net.visit,[])
  if answer and (not answer is Array or answer.size()!=2 or not answer[1] is String):return false
  roles=r;telemetry=data
@@ -211,7 +221,7 @@ func assign(poses:Dictionary):
   if serial<=seen.get(id,0):continue
   seen[id]=serial
   if int(pose[2])!=WAIT:feedback[id]=[serial,command(id,int(pose[2]),int(pose[3]))]
- if wing.active or roles[3]:wing.orders=poses.get(roles[3],NONE).slice(4)
+ if wing.active or roles[3]:wing.orders=poses.get(roles[3],NONE).slice(4,13)
 
 func command(peer:String,op:int,arg:int)->String:
  var owners=duties(roles)
@@ -232,6 +242,7 @@ func command(peer:String,op:int,arg:int)->String:
  return "Control unavailable"
 
 func tick(dt:float):
+ bridge.step(dt)
  if captain and group and net.admitted and not net.releasing and net.is_host():
   var fresh={}
   for id in net.poses:

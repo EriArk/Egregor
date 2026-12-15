@@ -221,6 +221,7 @@ func _ready() -> void:
  cards.pieces_requested.connect(parts.open)
  parts.colours_requested.connect(_open_colours)
  avatar_client.recipe_resolved.connect(parts.resolved)
+ crew.bridge.visitors.bind_client()
  avatar_client.recipe_failed.connect(parts.failed)
  avatar_client.parts_received.connect(parts.receive)
  avatar_client.looks_changed.connect(parts.sync)
@@ -335,6 +336,7 @@ func _inputs() -> void:
   var key:=InputEventKey.new();key.physical_keycode=KEY_SPACE if reeling else KEY_R;InputMap.action_add_event(action,key)
 
 func _load_profile(id:String) -> void:
+ crew.bridge.return_home()
  return_to_dock=false;dock.hide()
  if eva.active:eva.finish()
  if fighter.active:fighter.finish()
@@ -572,7 +574,7 @@ func restore_shore() -> void:
   walker.velocity=Vector3.ZERO;walker.require_neutral=true;walker.reset_physics_interpolation()
 
 func can_recall() -> bool:
- return outside and flight.mode==flight.Mode.BERTH and visit_berth()>=0 and visit_berth()!=flight.berth
+ return not crew.bridge.guest and outside and flight.mode==flight.Mode.BERTH and visit_berth()>=0 and visit_berth()!=flight.berth
 
 func recall_duration() -> int:
  return clampi(14+ceili(flight.BERTHS[flight.berth].distance_to(flight.BERTHS[visit_berth()])/flight.Regions.CRUISE_SPEED),15,600)
@@ -635,6 +637,7 @@ func ferry_menu(selected:="ticket",field_only:=false) -> void:
  get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
+ if crew.bridge.guest:return "Return to your ship before starting a separate trip."
  var w=flight.avionics.world
  if not outside or site!=passage_site():return "The boarding point has changed."
  var current:=ferry
@@ -779,10 +782,23 @@ func _visit(id:String) -> void:
  if not quick.visible:return
  _close_quick()
  if not _on_deck():return
+ if crew.bridge.guest:
+  if id=="pilot":crew.bridge.return_home("Back on your ship");return
+  if id=="computer" or id=="switchboard":
+   var i=int(id=="switchboard")
+   if crew.seats.size()<=i:return
+   var arrival=crew.seats[i].to_global(Vector3(0,0,1.16))
+   if walker.can_stand(arrival):
+    walker.position=arrival;walker.stop_maneuvers();walker.reset_physics_interpolation()
+    crew.take(i+1)
+   else:notify("The approach to this console is blocked")
+   return
+  if id=="cargo":id="fighter-bay"
  if id=="decorate":_edit(true);return
  if approach_station(id):_interact()
 
 func exit_ready() -> bool:
+ if crew.bridge.guest:return crew.bridge.docked and not outside and not riding
  return not outside and not riding and (eva.in_space() or (flight.mode==flight.Mode.BERTH and visit_berth()==flight.berth)) and is_equal_approx(studio.exit_lift.position.y,Art.LOWER_Y)
 
 func approach_station(id:String) -> bool:
@@ -1397,6 +1413,7 @@ func _image_selected(path:String) -> void:
  notify("Picture ready · Aim and place")
 
 func _edit(value:bool) -> void:
+ if value and crew.bridge.guest:notify("Only the captain can decorate this ship");return
  if value and (outside or fitting.active or riding):notify("Decorate while walking aboard your ship.");return
  if value and walker.seated:notify("Stand up to decorate your ship.");return
  if value and not store.writable:notify(store.error);return
@@ -1576,6 +1593,7 @@ func _station() -> String:
  if field_camp.at_desk(self):return "field_desk"
  if rover.visible and rover.global_position.distance_to(walker.global_position)<2.4:return "field_buggy"
  if nearby_pier()>=0:return "ferry_pier"
+ if crew.bridge.guest and not crew.bridge.docked and walker.position.y< -0.4 and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09:return ""
  if ((not outside and eva.in_space()) or (visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH)) and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09 and absf(walker.position.y-studio.exit_lift.position.y)<0.3:return "dock_lift"
  if machine:
   if machine in flight.machines and machine.frame.to_local(walker.global_position).distance_to(Fold.APERTURE)<2.17:return "fold_in"
@@ -1644,7 +1662,7 @@ func _station() -> String:
  for booth in studio.mission_deck.saloons:
   var saloon_pos:Vector3=booth.to_local(walker.position)
   if saloon_pos.x>=-1.60 and saloon_pos.x<=-0.48 and absf(saloon_pos.z)<0.43:return "guest-seats"
- if passengers.nearby(walker.position)!="":return "passenger"
+ if not crew.bridge.guest and passengers.nearby(walker.position)!="":return "passenger"
  if _rest_place(0.60)!=null:return "rest"
  if studio.aquarium.to_local(walker.position).distance_to(Vector3(0,0,0.95))<1.42:return "tank"
  var station_id=crew.nearby(p)
@@ -1668,7 +1686,7 @@ func _station() -> String:
 func _rest_place(distance:float=1.18) -> Node3D:
  var best:Node3D
  for anchor:Node3D in get_tree().get_nodes_in_group("ship_rest"):
-  if not cabin.is_ancestor_of(anchor):continue
+  if not cabin.is_ancestor_of(anchor) or not anchor.is_visible_in_tree():continue
   if anchor.has_meta("guest_index") and studio.mission_deck.occupied[int(anchor.get_meta("guest_index"))].visible:continue
   var d:=walker.global_position.distance_to(anchor.to_global(anchor.get_meta("approach")))
   if d<distance:best=anchor;distance=d
@@ -1728,7 +1746,7 @@ func _physics_process(delta:float) -> void:
   wildlife.tick(self,delta,ark,trail as Dig)
  crew.tick(delta)
  if rover.driving:rover.step(delta)
- passengers.tick(delta,flight.mode==flight.Mode.FLYING)
+ if not crew.bridge.guest:passengers.tick(delta,flight.mode==flight.Mode.FLYING)
  hare.tick(delta);kit.tick(delta);echoes.step(delta);echo_hud.refresh()
  if editing and not picture_picker.visible:_aim(delta)
  if stand_timer>=0 and walker.seated:
@@ -1923,6 +1941,14 @@ func _interact() -> void:
   return
  prompts.clear_world()
  var station:=_station()
+ if crew.bridge.guest:
+  if station=="dock_lift":crew.bridge.request_exit();return
+  if station=="pilot":notify("Captain at the helm  ·  Take a side console");return
+  if not outside and station not in ["crew_nav","crew_engine","rest","fighter-bay","lift"]:
+   notify("Personal station  ·  Return to your ship in Field link");return
+  if station=="fighter-bay" and crew.roster.size()!=4:notify("Fighter requires four crew");return
+  if outside and station in ["ferry_pier","skyport","quay_shuttle","field_buggy","fold_in","port_service","departures","island_depot","loading_bay"]:
+   notify("Return to your ship before starting a separate trip");return
  if station in ["crew_nav","crew_engine"]:
   crew.take(1+int(station=="crew_engine"));return
  if station=="fighter-bay" and crew.roster.size()==4 and not crew.captain:
@@ -2211,6 +2237,7 @@ func fish_sent(owner:String,id:String,problem:String) -> void:
 
 func _finish_exit(code:=0) -> void:
  if closing:return
+ crew.bridge.return_home()
  if eva.active:eva.finish()
  closing=true
  crew.leave()

@@ -36,7 +36,7 @@ func _process(dt:float) -> void:
  if enabled and ship.outside and ship.visit_berth()>=0:
   next_sector=Regions.CONTACTS[Regions.BERTH_CONTACT[ship.visit_berth()]].sector
  var requested:String=ship.preferences.values.get("World", "Public")
- if not enabled or flight.remote_helm:requested="Solo"
+ if not enabled or flight.remote_helm or ship.crew.bridge.guest:requested="Solo"
  if enabled!=ready_for_world or next_sector!=sector or mode!=requested or (enabled and requested!="Solo" and client.dispatch_player!=link.account):
   ready_for_world=enabled
   sector=next_sector
