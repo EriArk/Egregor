@@ -1,4 +1,6 @@
 shader_type spatial;
+uniform int light_detail = 1;
+uniform vec2 fixture_gain=vec2(1.);
 render_mode cull_disabled;
 uniform sampler2D veneer : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D contacts : repeat_disable, filter_linear_mipmap;
@@ -65,5 +67,25 @@ void fragment() {
     vec2 lens = plan + (plan - eye.xz) * (2.80 / max(eye.y, 0.15)) - vec2(0.0, 0.60);
     float ring = length(lens) - 0.91;
     float glint = (1.0 - cloth) * (1.0 - seam) * (0.73 + 0.27 * figure) / (1.0 + ring * ring * 3.8);
-    EMISSION = (EMISSION + vec3(0.096,0.065,0.031) * glint * (1.0 - bow * helm_shade)) * clear;
+    if (light_detail>0) {
+        // Splayed paths of the two bow windows. Diffuse bands stay on the
+        // boards. Their satin reflection follows the observer across the grain.
+        vec2 local = vec2(abs(plan.x),plan.y);
+        vec2 light = local - vec2(.96,-1.82);
+        vec2 pane = vec2(dot(light,vec2(.80,.60)),dot(light,vec2(-.60,.80)));
+        float cast = 1.-smoothstep(.19,1.,dot(pane*pane,vec2(.59,.21)));
+        float bars = smoothstep(.012,.130,abs(abs(pane.x)-.42));
+        float wash = cast*(.19+.81*bars)*fixture_gain.x;
+        ALBEDO *= .81+vec3(.36,.72,.94)*wash;
+        EMISSION += vec3(.018,.065,.091)*wash*(1.-.74*cloth);
+        if (light_detail>1) {
+            vec2 ray = plan+(plan-eye.xz)*(1.53/max(eye.y,.16));
+            vec2 glass = vec2(abs(ray.x),ray.y-.60);
+            float arc = length(glass)-5.86+(figure-.9)*.91;
+            float sill = (1.-smoothstep(-4.76,-3.28,glass.y))/(1.+1.08*arc*arc);
+            float frame = smoothstep(.0,.24,abs(sin(atan(glass.x,-glass.y+.0001)*12.)));
+            EMISSION += vec3(.039,.076,.100)*sill*frame*(1.-cloth)*(1.-seam)*fixture_gain.x;
+        }
+    }
+    EMISSION = (EMISSION + vec3(0.096,0.065,0.031) * glint * fixture_gain.y) * clear;
 }

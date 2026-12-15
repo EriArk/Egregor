@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
-render_mode unshaded;
+render_mode ambient_light_disabled, specular_disabled;
 uniform sampler2D eddies : filter_linear_mipmap, repeat_enable;
 uniform sampler2D occlusion : hint_default_white, filter_linear_mipmap, repeat_disable;
 uniform float shade_scale=0.;
@@ -27,7 +27,7 @@ void fragment(){
  float flatness=smoothstep(.64,.95,n.y);
  vec3 pigment=mix(COLOR.rgb,mix(stone_tint.rgb,turf_tint.rgb,flatness),bog?.94:.78);
  float facing=dot(n,key_direction);
- vec3 light=mix(vec3(.41,.52,.71),vec3(1.12,1.01,.86),smoothstep(-.26,.89,facing));
+ vec3 light=mix(vec3(.29,.38,.57),vec3(1.32,1.15,.94),smoothstep(-.09,.83,facing));
  vec3 rock=pigment*light*(.25+.91*bed+.42*grain);
  float ledge=sin(stone_pos.y*2.3+bed*8.);
  rock*=1.+.18*slope*ledge;
@@ -57,5 +57,12 @@ void fragment(){
   }
   rock*=mix(vec3(1.),vec3(.17,.29,.40),shade*proximity*(1.-.35*dapple));
  }
- ALBEDO=rock*light_filter+glint;
+ // Keep the painted indirect light in shade. Dynamic shadows only cut
+ // the direct part. Emissive seams and wet moss keep their own light.
+ vec3 diffuse=rock*light_filter;
+ ALBEDO=diffuse*.62;
+ EMISSION=diffuse*vec3(.31,.38,.47)+glint;
+}
+void light(){
+ if(LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT+=ALBEDO*ATTENUATION;
 }

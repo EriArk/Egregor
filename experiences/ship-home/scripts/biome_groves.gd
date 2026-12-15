@@ -211,3 +211,30 @@ func thicket(parent:Node3D,coast,terrain:Array,walk_layer:int) -> Array[Transfor
   for i in assets.size():batch(parent,assets[i],group[i],125. if i<2 else 82.)
   batch(parent,distance_mesh,group[0]+group[1],1850.,121.)
  return canopy
+
+# Sample existing roots in a separate sequence so graphics settings can never
+# move trees, change a collision or advance the procedural gameplay stream.
+func vapour_banks(parent:Node3D,trees:Array[Transform3D],climate) -> void:
+ if trees.is_empty():return
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=climate.tile_seed+214
+ var bank:=QuadMesh.new()
+ var mix_air:=ShaderMaterial.new()
+ mix_air.shader=preload("res://shaders/marsh_vapour.gdshader")
+ mix_air.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
+ climate.vapour=mix_air;bank.material=mix_air
+ var field:=MultiMesh.new()
+ field.transform_format=MultiMesh.TRANSFORM_3D;field.use_custom_data=true
+ field.mesh=bank;field.instance_count=ceili(trees.size()*.32)
+ var order:=range(trees.size())
+ for i in field.instance_count:
+  var slot:=rng.randi_range(i,order.size()-1)
+  var pick:int=order[slot];order[slot]=order[i]
+  var root:=trees[pick].origin+U*.82
+  field.set_instance_transform(i,Transform3D(Basis.IDENTITY,root))
+  field.set_instance_custom_data(i,Color(rng.randf(),0,0,0))
+ var banks:=MultiMeshInstance3D.new()
+ banks.name="MarshVapour";banks.multimesh=field;banks.extra_cull_margin=10.
+ banks.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ banks.add_to_group("sky_particles")
+ parent.add_child(banks)

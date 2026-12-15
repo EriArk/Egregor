@@ -67,7 +67,9 @@ func apply(ship) -> void:
  ship.instruments.effect_gain=values["Effect intensity"]/100.0
  ship.flight.field_drift.visible=values["Nearby field fibres"]
  var sky:ShaderMaterial=ship.art.sky_environment.sky.sky_material
- sky.set_shader_parameter("field_intensity",values["Field brightness"]/100.0)
+ ship.flight.shafts.field_gain=values["Field brightness"]/100.0
+ ship.flight.shafts.flight_gain=ship.instruments.effect_gain
+ sky.set_shader_parameter("field_intensity",ship.flight.shafts.field_gain)
  sky.set_shader_parameter("transit_intensity",ship.instruments.effect_gain)
  var simple:bool=values["Flight mode"]=="Assisted"
  if simple!=ship.flight.guidance.simple:

@@ -59,6 +59,8 @@ var climates:Dictionary[int,Biome]={}
 var air_contact:=-1
 var last_height:=0.
 var light_tick:=-1
+var space_sun:=Basis.from_euler(Vector3(deg_to_rad(-25.),deg_to_rad(-28.),0.))
+var sunlight:=space_sun
 var island_ids:Array[int]=[]
 var island_depths: Array[float] = []
 var cloud_cover := -1.0
@@ -74,9 +76,11 @@ var sector_nodes:Array[Node3D]=[]
 var station_rooms:Dictionary={}
 var lab:=preload("res://scripts/biostation.gd").new()
 var art:ShipInterior
+var shafts:=preload("res://scripts/solar_shafts.gd").new()
 
 func build(interior:ShipInterior,staged:=false) -> void:
  art=interior
+ add_child(shafts);shafts.configure(art.sun)
  for label:String in Regions.NAMES:
   var cluster:=Node3D.new();cluster.name=label.replace(" ","");add_child(cluster);sector_nodes.append(cluster)
  for id in Regions.BERTH_CONTACT:
@@ -342,6 +346,8 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    outcrop.outcrops(parent,trees,climate.recipe.trees)
    outcrop.scatter(crown.get_parent(),coast,terrain,climate,layout,cut)
    leaves=outcrop.material
+ if climate.id in ["fen","reed"]:
+  Groves.new().vapour_banks(parent,trees,climate)
  if walkable:coast.bake_canopy(crown,trees,radius,layout)
  climate.bind(crown.mesh,leaves)
  if hollow:
@@ -458,6 +464,8 @@ func update_air(observer:=location) -> void:
  var env:=art.sky_environment
  var sky_material:=env.sky.sky_material as ShaderMaterial
  sky_material.set_shader_parameter("local_air",air)
+ coast.water.set_shader_parameter("local_air",air)
+ sunlight=space_sun
  var stars:=art.field_stars.multimesh.mesh.material as ShaderMaterial
  var visibility:float=(1.0-air)*(1.0-cover)
  stars.set_shader_parameter("visibility",visibility)
@@ -466,7 +474,9 @@ func update_air(observer:=location) -> void:
  var mist:=0.
  var reach:=165.
  var haze:=Color("c0cfd0")
- var fill:=.4
+ var fill:=.27
+ var sunset:=0.
+ var haunted:=false
  var ambient:=Color("eee5d6")
  var sun:=Color("c1d4e8")
  var energy:=.22
@@ -480,22 +490,27 @@ func update_air(observer:=location) -> void:
   reach=lerpf(s.reach,maxf(460.,Regions.ISLANDS[contact][0]*2.4),above)
   haze=s.haze
   fill=s.fill;ambient=s.ambient;sun=s.sun;energy=s.power
+  sunset=s.edge;haunted=s.haunted
   tint=tint.lerp(s.light,mix_air)
-  sky_material.set_shader_parameter("day_factor",s.day)
-  sky_material.set_shader_parameter("twilight",s.edge)
-  sky_material.set_shader_parameter("vault_light",s.ray)
-  sky_material.set_shader_parameter("mist_tint",haze)
-  sky_material.set_shader_parameter("hollow",s.haunted)
+  sunlight=space_sun.slerp(Basis.looking_at(-s.ray,Vector3.UP),mix_air)
+  for surface in [sky_material,coast.water]:
+   surface.set_shader_parameter("day_factor",s.day)
+   surface.set_shader_parameter("twilight",s.edge)
+   surface.set_shader_parameter("vault_light",s.ray)
+   surface.set_shader_parameter("mist_tint",haze)
+   surface.set_shader_parameter("hollow",s.haunted)
   coast.water.set_shader_parameter("shallows",Color("78d9c7").lerp(Color(climate.recipe.water),mix_air))
   coast.water.set_shader_parameter("channel",Color("1a829c").lerp(Color(climate.recipe.water).darkened(.38),mix_air))
  else:
   coast.water.set_shader_parameter("shallows",Color("78d9c7"))
   coast.water.set_shader_parameter("channel",Color("1a829c"))
  for material in [coast.water,coast.falls]:material.set_shader_parameter("light_filter",tint)
- env.ambient_light_energy=lerpf(.4,fill,mix_air)
+ env.ambient_light_energy=lerpf(.27,fill,mix_air)
  env.ambient_light_color=Color("eee5d6").lerp(ambient,mix_air)
+ art.sun.basis=attitude.transposed()*sunlight
  art.sun.light_color=Color("c1d4e8").lerp(sun,mix_air)
  art.sun.light_energy=lerpf(.22,energy,mix_air)
+ shafts.illuminate(air,cover,sunset,haunted)
  env.fog_enabled=maxf(cover,mist)>.001
  env.fog_mode=Environment.FOG_MODE_DEPTH
  env.fog_depth_begin=lerpf(9.,3.,mist)
@@ -714,6 +729,7 @@ func sync_view() -> void:
   transform=Transform3D(attitude,location).inverse()
  if turned:
   last_attitude=attitude
+  art.sun.basis=attitude.transposed()*sunlight
   art.field_stars.basis=attitude.transposed()
   art.sky_environment.sky_rotation=attitude.transposed().get_euler()
  if moved:
@@ -729,7 +745,12 @@ func sync_view() -> void:
    sector_nodes[i].visible=i==sky_sector
    sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sky_sector else Node.PROCESS_MODE_DISABLED
   sky.set_shader_parameter("field_seed",fmod(sky_sector*2.399963,TAU))
-  sky.set_shader_parameter("source_bearing",-Regions.CENTRES[sky_sector].normalized())
+  var bearing:Vector3=-Regions.CENTRES[sky_sector].normalized()
+  sky.set_shader_parameter("source_bearing",bearing)
+  space_sun=Basis.looking_at(-bearing,Vector3.UP)
+  if air_contact<0:
+   sunlight=space_sun
+   art.sun.basis=attitude.transposed()*sunlight
   sky.set_shader_parameter("cluster_tint",Regions.TINTS[sky_sector])
  var drive:=Vector2(avionics.charge/3.0,avionics.transit/2.0)
  if not drive.is_equal_approx(sky_jump):

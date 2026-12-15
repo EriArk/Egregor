@@ -35,6 +35,11 @@ func run() -> void:
  RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
  for i in 45:await RenderingServer.frame_post_draw
  print("INFO ",RenderingServer.get_video_adapter_name()," ",root.size," ",video.recommended," current=",video.preset())
+ if "--marsh" in OS.get_cmdline_user_args():
+  await marsh(f)
+  ship.queue_free();await process_frame
+  if not failed:print("DONE")
+  quit(1 if failed else 0);return
  if lift:
   await board(f)
   ship.queue_free();await process_frame
@@ -52,6 +57,14 @@ func run() -> void:
   for i in 26:await RenderingServer.frame_post_draw
   if "--live" in OS.get_cmdline_user_args():
    await live(pose)
+   if pose=="engineering" and "--lighting" in OS.get_cmdline_user_args() and out!="":
+    var lamp:OmniLight3D=ship.art.work_lamps[1]
+    ship.walker.yaw=.17
+    for lit in [true,false]:
+     lamp.visible=lit
+     for i in 6:await RenderingServer.frame_post_draw
+     root.get_texture().get_image().save_jpg(out+("/lit.jpg" if lit else "/shade.jpg"),.95)
+    lamp.visible=true
    continue
   for variant in ["default","off","default-repeat"]:
    # Only change in-memory values. Don't save or let scaling/caps mask a slow frame.
@@ -63,7 +76,13 @@ func run() -> void:
    if pose=="island" and not ship.walker.is_on_floor():
     push_error("Pilot off terrain");quit(1);return
    await sample(pose,variant)
- ship.queue_free();await process_frame;print("DONE");quit()
+ if "--lighting" in OS.get_cmdline_user_args():
+  await sunlight(f)
+  await marsh(f)
+  f.update_air(Vector3(9e5,9e5,9e5))
+ ship.queue_free();await process_frame
+ if not failed:print("DONE")
+ quit(1 if failed else 0)
 
 func sample(pose:String,variant:String) -> void:
  var frames:=[];var gpu:=[];var draws:=[]
@@ -93,7 +112,7 @@ func live(pose:String) -> void:
   var n=0;var frames=[]
   var start=Time.get_ticks_usec();prior=start
   while prior-start<1000000:
-   if pose!="bridge":ship.walker.yaw=sin((prior*0.000001)*.8)*.68
+   if pose in ["cabin","engineering","island"]:ship.walker.yaw=sin((prior*0.000001)*.8)*.68
    await RenderingServer.frame_post_draw
    n+=1
    var now=Time.get_ticks_usec()
@@ -162,3 +181,76 @@ func board(f) -> void:
      record()
     report("shore%d.%d"%[pass_index,sec])
    if out!="":root.get_texture().get_image().save_jpg(out+"/shore"+str(pass_index)+".jpg",.92)
+
+# Keep the same forest, weather, viewpoint and resolution while switching
+# just the bank layer. This isolates its cost from the canopy and terrain.
+func marsh(f) -> void:
+ var contact:=9
+ ship._set_ship_view(true)
+ var camera:=Camera3D.new()
+ ship.add_child(camera)
+ camera.far=3000
+ ship.set_physics_process(false)
+ f.reset(f.Regions.CONTACTS[contact].site)
+ var climate=f.climates[contact]
+ var zone:Vector4=f.air_zones[f.island_ids.find(contact)]
+ var center:=Vector3(zone.x,zone.y,zone.z)
+ var eye:=Vector3(-30.,2.5,6.)
+ f.avionics.orbit_time=fposmod(12.-climate.phase,24.)*climate.period/24.
+ f.update_air(center+eye)
+ camera.global_position=f.to_global(center+eye)
+ camera.look_at(f.to_global(center+Vector3(-33.,3.6,-23.)))
+ camera.make_current()
+ video.values["Adaptive resolution"]="Off";video.apply()
+ var banks=ship.find_children("MarshVapour","MultiMeshInstance3D",true,false)
+ var patch:MultiMeshInstance3D
+ for bank in banks:
+  if bank.multimesh.mesh.material==climate.vapour:patch=bank
+ if not patch or climate.vapour.get_shader_parameter("presence")<.99:
+  push_error("Missing fen vapour");failed=true;return
+ print("INFO marsh count ",patch.multimesh.visible_instance_count," / ",patch.multimesh.instance_count)
+ for i in 48:await RenderingServer.frame_post_draw
+ for label in ["marsh","clear","repeat"]:
+  patch.visible=label!="clear"
+  for i in 12:await RenderingServer.frame_post_draw
+  await live(label)
+
+# Occlude the projected solar disk with a real opaque test panel. Keep the
+# camera, local time, scale and exposure unchanged throughout the comparison.
+func sunlight(f) -> void:
+ for layer in ship.find_children("*","CanvasLayer",true,false):layer.hide()
+ ship.walker.stand(Vector3(0,.1,-2))
+ ship.set_physics_process(false)
+
+ ship._set_ship_view(true)
+ var contact:=1
+ f.reset(f.Regions.CONTACTS[contact].site)
+ var zone:Vector4=f.air_zones[f.island_ids.find(contact)]
+ var climate=f.climates[contact]
+ var center:=Vector3(zone.x,zone.y,zone.z)
+ var eye:=Vector3(87.,3.,-19.)
+ f.avionics.orbit_time=fposmod(18.-climate.phase,24.)*climate.period/24.
+ f.update_air(center+eye)
+ var camera:=Camera3D.new()
+ ship.add_child(camera);camera.far=3000
+ camera.global_position=f.to_global(center+eye)
+ camera.look_at(f.to_global(center+Vector3(139.,4.,-47.)))
+ camera.make_current()
+ video.values["Adaptive resolution"]="Off";video.apply()
+ for i in 30:await RenderingServer.frame_post_draw
+ if not f.shafts.visible:
+  push_error("Missing solar light");failed=true;return
+ await live("sun")
+ var blocker:=MeshInstance3D.new()
+ var slab:=BoxMesh.new();slab.size=Vector3(1.33,4.6,.44);blocker.mesh=slab
+ var paint:=StandardMaterial3D.new();paint.albedo_color=Color("222f40")
+ blocker.material_override=paint;ship.add_child(blocker)
+ blocker.global_position=camera.global_position+f.art.sun.global_basis.z*7.
+ blocker.global_basis=camera.global_basis
+ for i in 6:await RenderingServer.frame_post_draw
+ if out!="":root.get_texture().get_image().save_jpg(out+"/occluded.jpg",.95)
+ blocker.queue_free()
+ f.shafts.set_process(false);f.shafts.hide()
+ for i in 10:await RenderingServer.frame_post_draw
+ await live("no-rays")
+ f.shafts.set_process(true);camera.queue_free()

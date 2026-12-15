@@ -24,6 +24,8 @@ var clock := 0.0
 
 func _init() -> void:
  water.shader = preload("res://shaders/island_water.gdshader")
+ water.set_shader_parameter("coast",preload("res://assets/islands/archipelago.jpg"))
+ water.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
  falls.shader = preload("res://shaders/island_falls.gdshader")
  spray.shader = preload("res://shaders/island_spray.gdshader")
  land.shader=preload("res://shaders/island_terrain.gdshader")

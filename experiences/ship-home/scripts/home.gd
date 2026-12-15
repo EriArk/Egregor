@@ -7,6 +7,7 @@ const Exterior=preload("res://scripts/ship_exterior.gd")
 const ExteriorScene=preload("res://exterior.tscn")
 var cabin:=Node3D.new()
 var service_meshes:=Node3D.new()
+var salon_meshes:=Node3D.new()
 var exterior:=ExteriorScene.instantiate() as Exterior
 var viewing_exterior:=false
 var lift_shutter:=ColorRect.new()
@@ -154,8 +155,8 @@ func _ready() -> void:
  cabin.add_child(studio);await studio.build_fixed(art,staged_start)
  # Hull blocks the outside sun. Only the window bounce enters the cabin.
  art.sun.light_cull_mask&=~Exterior.CABIN_LAYER
- cabin.add_child(service_meshes)
- await art.batch_static(cabin,staged_start,service_meshes)
+ cabin.add_child(service_meshes);cabin.add_child(salon_meshes)
+ await art.batch_static(cabin,staged_start,service_meshes,salon_meshes)
  if staged_start:await get_tree().process_frame
  cabin.add_child(passengers);passengers.setup(self)
  studio.build_moving(self);art.moving_controls()
@@ -165,6 +166,8 @@ func _ready() -> void:
  furnishings=Node3D.new();cabin.add_child(furnishings)
  picture_picker.prompts=prompts;add_child(picture_picker);picture_picker.file_selected.connect(_image_selected)
  picture_picker.visibility_changed.connect(_picker_visibility)
+ art.shafts=Art.FixtureAir.new();salon_meshes.add_child(art.shafts)
+ art.shafts.build(service_meshes,art,flight.coast.water)
  walker=Walker.new();walker.helm=art;walker.position=Vector3(0,0.1,-0.55);add_child(walker)
  for i in lines.size():
   flight.sector_nodes[0].add_child(lines[i]);lines[i].build(self,i)
@@ -1089,15 +1092,28 @@ func _service_visible(open:bool) -> void:
  # No light leaking through the sealed floor onto the pilot and upholstery.
  for lamp in studio.service_lights:lamp.visible=open
 
+# Cull the upper room only if the whole open lift aperture misses a
+# frustum plane. Include the shaft lip and margin for camera interpolation.
+func _shaft_in_view(camera:Camera3D) -> bool:
+ var center:=Vector3(Art.LIFT.x,-.07,Art.LIFT.y)
+ for plane:Plane in camera.get_frustum():
+  if plane.distance_to(center)>Art.SHAFT_RADIUS+.24:return false
+ return true
+
+func _deck_visibility() -> void:
+ var camera:=walker.camera
+ var below:bool=camera.global_position.y<-.18
+ var open:bool=studio.lift.position.y<-.01
+ _service_visible(paused or open or camera.global_position.y<=.05 or walker.position.y<-.05)
+ var sealed:bool=below and not viewing_exterior and not paused and camera.current and (not open or not _shaft_in_view(camera))
+ if camera.get_cull_mask_value(1)==sealed:camera.set_cull_mask_value(1,not sealed)
+ if salon_meshes.visible==sealed:
+  salon_meshes.visible=not sealed
+  cabin.get_node("HullRoof").visible=not sealed
+  art.helm_light.visible=not sealed
+
 func _process(delta:float) -> void:
- # The platform closes the shaft at the top. Never hide physics or moving parts.
- var show_below:bool=paused or studio.lift.position.y<-.01 or walker.camera.global_position.y<=.05 or walker.position.y<-.05
- _service_visible(show_below)
- # The service compartment has solid walls. The outdoor layer includes whole
- # islands even when the hull occupies every pixel. Restore it before the
- # outer lift shutter opens, or whenever the camera can see the windows.
- var sealed:bool=not viewing_exterior and walker.camera.global_position.y<-.18 and studio.lift.position.y>=-.01 and not paused
- if walker.camera.get_cull_mask_value(1)==sealed:walker.camera.set_cull_mask_value(1,not sealed)
+ _deck_visibility()
  computer.captain_freight.observe()
  suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)

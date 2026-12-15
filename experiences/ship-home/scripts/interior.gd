@@ -378,7 +378,10 @@ func saucer(parent:Node3D,staged:=false) -> void:
  deck.material_override=deck_finish;parent.add_child(deck);deck.create_trimesh_collision()
  for collider in deck.find_children("*","CollisionShape3D",true,false):
   collider.shape.backface_collision=true
- var liner=MeshInstance3D.new();liner.mesh=underside.commit();liner.material_override=material(Color("59666a")).duplicate();liner.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED;parent.add_child(liner)
+ var liner=MeshInstance3D.new();liner.mesh=underside.commit()
+ liner.material_override=material(Color("46565a")).duplicate()
+ liner.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
+ parent.add_child(liner)
  var ceiling=MeshInstance3D.new();ceiling.mesh=roof_mesh.commit();ceiling.material_override=material(NIGHT);roof.add_child(ceiling);ceiling.create_trimesh_collision()
  # Broad curved ceiling cassettes follow the pressure dome. Their exposed borders
  # reveal the dark backing and the indirect perimeter light between the two tiers.
@@ -471,6 +474,12 @@ var left_grip:Marker3D
 var right_grip:Marker3D
 var helm_keys:Array[Node3D]=[]
 var helm_dials:Array[Node3D]=[]
+const FixtureAir=preload("res://scripts/fixture_air.gd")
+var shafts:FixtureAir
+var ring_lamp:OmniLight3D
+var return_light:SpotLight3D
+var work_lamps:Array[OmniLight3D]=[]
+var diffusers:Array[StandardMaterial3D]=[]
 var helm_light:SpotLight3D
 var foot_light:SpotLight3D
 var radar:Node3D
@@ -499,6 +508,7 @@ func shade_helm(amount:float) -> void:
   if original.emission_enabled:
    finish.emission_energy_multiplier=lerpf(original.emission_energy_multiplier,.012,amount)
  deck_finish.set_shader_parameter("helm_shade",amount)
+ if shafts:shafts.pilot_dim(amount)
 
 func pilot_seat(root:Node3D) -> void:
  var frame:=Color("364854");var leather:=Color("784e3a");var pad:=Color("b5734d")
@@ -762,7 +772,7 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
   field.set_instance_custom_data(i,Color(intensity,0,0))
  stars.add_to_group("sky_particles");stars.multimesh=field;space.add_child(stars);field_stars=stars;sky_environment=env.environment
  env.environment.sky=sky;env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- env.environment.ambient_light_color=Color("eee5d6");env.environment.ambient_light_energy=0.40
+ env.environment.ambient_light_color=Color("eee5d6");env.environment.ambient_light_energy=0.27
  env.environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC;space.add_child(env)
  sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-25,-28,0);sun.light_color=Color("c1d4e8");sun.light_energy=0.22
  sun.add_to_group("egregore_sun");sun.shadow_enabled=false;sun.directional_shadow_max_distance=38;space.add_child(sun)
@@ -784,9 +794,11 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  foot_light=fixture_light(helm_root,Vector3(0,0.62,-0.37),Vector3(0,0.27,0.18),Color("76c9cf"),0.68,1.6,64)
  var ceiling:=OmniLight3D.new();parent.add_child(ceiling)
  ceiling.position=Vector3(0,2.65,HULL_CENTER.y)
- ceiling.light_color=Color("ffdbad");ceiling.light_energy=1.04;ceiling.omni_range=4.8
+ ring_lamp=ceiling
+ ceiling.light_color=Color("ffdbad");ceiling.light_energy=1.22;ceiling.omni_range=4.2
  # Soft return from the panoramic window, cut off before the pilot's displays.
  var rim:=fixture_light(parent,Vector3(0,2.22,-3.24),Vector3(0,.78,-.45),Color("86d8ec"),1.60,5.4,58)
+ return_light=rim
  rim.light_specular=.52
 
 func footprint(id: String) -> Vector2:
@@ -885,7 +897,7 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
   body.add_child(c);root.add_child(body)
  return root
 
-func batch_static(parent:Node3D,staged:=false,service:Node3D=null) -> void:
+func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=null) -> void:
  # One mesh per shared material for fixed room geometry; collision bodies stay.
  # Movable furniture and the host avatar are created afterwards and stay separate.
  if parent.has_node("HullRoof"):await batch_static(parent.get_node("HullRoof"),staged)
@@ -900,16 +912,18 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null) -> void:
   if not node.material_override is StandardMaterial3D:continue
   var local:Transform3D=parent.global_transform.affine_inverse()*node.global_transform
   # Split only the cabin. Keep walls crossing the floor in the persistent batch.
-  var below:=false
+  var target:=parent
   if service:
    var bounds:AABB=local*node.get_aabb()
-   below=bounds.end.y<-.14
+   var below:=bounds.end.y<-.14
+   if below:target=service
+   elif salon and bounds.position.y>=0.:target=salon
    var contacts:=service_contacts if below else cabin_contacts
    contacts.stamp(contacts.fixed,bounds,LOWER_Y if below else 0.)
-  var id:=[node.material_override.get_instance_id(),below]
+  var id:=[node.material_override.get_instance_id(),target]
   if not groups.has(id):
    var surface=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-   groups[id]=[surface,node.material_override,service if below else parent]
+   groups[id]=[surface,node.material_override,target]
   # Primitive meshes are indexed; our authored meshes may be unindexed.
   # Mixing those directly loses unindexed geometry once a group has indices.
   var source=node.mesh

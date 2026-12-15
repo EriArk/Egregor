@@ -90,6 +90,8 @@ The diagram and quick reference follow changes to the bindings. **Reset tab** on
   matches a preset again. The frame limit remains independent of quality.
 - **Image** controls 3D scale, MSAA, texture filtering, vertical sync,
   shadows and lighting. Text and controls stay at the window resolution.
+  Standard lighting adds local beams and reflections of the changing sky.
+  Full adds detail to the ocean and metal deck. Cabin beams fade when seated.
 - **World** controls scenery distance, ground cover, particles, flight
   effect intensity and glow. Forward+ also offers ambient occlusion and
   screen-space reflections. The OpenGL fallback omits these two options.

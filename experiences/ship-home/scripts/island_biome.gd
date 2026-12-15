@@ -26,6 +26,7 @@ var key:String
 var phase:float
 var period:float
 var boughs:ShaderMaterial
+var vapour:ShaderMaterial
 var ground:ShaderMaterial
 var foliage:ShaderMaterial
 var tile_seed:int
@@ -75,7 +76,7 @@ func lighting(clock:float) -> Dictionary:
   intensity=Vector3(.28,.42,.62).lerp(Vector3(.58,.78,.66),day)
  return {"day":day,"edge":edge,"haze":haze,"ambient":ambient,"sun":key_light,
   "ray":Vector3(-cos(a),absf(height)*.82+.08,-.45).normalized(),"light":intensity,
-  "power":lerpf(.24,.49 if haunted else .84,day),"fill":lerpf(.33,.46 if haunted else .54,day),
+  "power":lerpf(.26,.64 if haunted else 1.14,day),"fill":lerpf(.21,.31 if haunted else .39,day),
   "mist":recipe.mist,"reach":recipe.reach,"haunted":haunted}
 
 func shade(s:Dictionary,amount:float) -> void:
@@ -83,5 +84,8 @@ func shade(s:Dictionary,amount:float) -> void:
  if ground:
   ground.set_shader_parameter("light_filter",tone)
   ground.set_shader_parameter("key_direction",s.ray)
+ if vapour:
+  vapour.set_shader_parameter("presence",amount)
+  vapour.set_shader_parameter("mist",s.haze)
  if boughs:boughs.set_shader_parameter("light_filter",tone)
  if foliage:foliage.set_shader_parameter("light_filter",tone)

@@ -1,13 +1,8 @@
 shader_type sky;
 render_mode use_debanding;
-uniform sampler2D coast : source_color, filter_linear, repeat_disable;
+#include "res://shaders/coast_light.gdshaderinc"
 uniform sampler2D eddies : repeat_enable, filter_linear;
 uniform float local_air = 0.0;
-uniform vec3 vault_light = vec3(-.47,.77,-.42);
-uniform float day_factor=1.;
-uniform float twilight=0.;
-uniform bool hollow=false;
-uniform vec4 mist_tint : source_color=vec4(.65,.78,.86,1.);
 uniform vec3 source_bearing=vec3(0.7,0.0,-0.7);
 uniform vec4 cluster_tint : source_color=vec4(0.45,0.86,0.81,1.0);
 #include "res://shaders/field_fibres.gdshaderinc"
@@ -95,11 +90,7 @@ vec3 space_color(vec3 d) {
  return space;
 }
 vec3 daylight(vec3 d) {
-  float elevation=asin(clamp(d.y,-1.0,1.0));
-  float u=abs(fract(atan(d.z,d.x)/TAU+0.21)*2.0-1.0);
-  // Sample only sky above the painted sea. Below the floating land is an airy abyss.
-  vec3 day=texture(coast,vec2(u,clamp(0.77-elevation*1.42,0.0,0.88))).rgb;
-  day=mix(day,vec3(0.11,0.35,0.55),smoothstep(0.50,1.12,elevation));
+  vec3 day=coastal_clouds(d);
   day=mix(day,vec3(0.17,0.36,0.48),smoothstep(-0.035,0.075,-d.y));
   day=mix(day,vec3(0.055,0.14,0.26),smoothstep(0.28,0.97,-d.y));
   // Below the islands, broken sunlit banks give the falling water a distant cloud deck.
@@ -113,9 +104,7 @@ vec3 daylight(vec3 d) {
   float sun=max(0.,dot(d,vault_light));
   float low=1.-smoothstep(.0,.54,abs(d.y));
   float luma=dot(day,vec3(.26,.6,.14));
-  vec3 night=mix(vec3(.009,.012,.049),vec3(.053,.079,.157),low)+luma*vec3(.027,.046,.09);
-  vec3 dome=mix(night,day,day_factor);
-  dome=mix(dome,vec3(.95,.32,.18)*(.20+luma)+vec3(.21,.095,.22),twilight*(.2+.65*low));
+  vec3 dome=coastal_sky(day,low);
   if(hollow){
    // Moving cirrus, backlit by a single ring in the local canopy.
    vec2 plane=d.xz/(.18+abs(d.y+.035));
@@ -131,6 +120,9 @@ vec3 daylight(vec3 d) {
    dome=mix(dome,vec3(.024,.018,.047),1.-smoothstep(.118,.124,r));
    dome+=vec3(.41,1.12,1.06)*(1.-smoothstep(.0,.005,abs(r-.124)))*(1.-.6*veil);
   }else{
+   // A soft corona belongs to the disk. The separate, depth-tested
+   // scattering pass lets actual terrain and branches interrupt its light.
+   dome+=vec3(.26,.108,.046)*twilight*exp2(-53.*(1.-sun));
    dome+=mix(vec3(.045,.105,.26),vec3(.35,.19,.085),day_factor)*pow(sun,22.);
    dome+=mix(vec3(.67,.84,1.2),vec3(1.6,1.23,.8),day_factor)*smoothstep(.9991,.99955,sun);
   }

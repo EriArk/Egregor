@@ -41,7 +41,45 @@ func run() -> void:
  for lamp in ship.studio.service_lights:check(not lamp.visible,"No lower light spill")
  ship._service_visible(true)
  for lamp in ship.studio.service_lights:check(lamp.visible,"Service light restored with deck")
+ var air=ship.art.shafts
+ check(air.lower.is_visible_in_tree(),"Visible workshop beams")
+ var lamp=ship.art.work_lamps[0]
+ var power:float=lamp.light_energy
+ lamp.light_energy=0.;air.sync_lamps()
+ check(is_zero_approx(air.plate.get_shader_parameter("fixture_gain").x) and is_zero_approx(air.beams[2][0].get_shader_parameter("gain")),"Emitter off removes beam and reflection")
+ check(is_zero_approx(air.diffusers[0].emission_energy_multiplier) and air.diffusers[1].emission_energy_multiplier>1.,"Only the unpowered diffuser goes dark")
+ lamp.light_energy=power;air.sync_lamps()
+ check(air.plate.get_shader_parameter("fixture_gain").x>.98,"Emitter recovered")
+ for fixture in air.lower.get_children()+air.upper.get_children():
+  check(fixture.layers==ship.Exterior.CABIN_LAYER,"Air inside the hull only")
  ship._service_visible(false)
+ check(not air.lower.is_visible_in_tree(),"Sealed service deck blocks beams")
+ var saved_quality=video.values.duplicate()
+ for quality in ["Basic","Standard","Full"]:
+  video.values.Lighting=quality
+  video.values.Particles="Normal"
+  video.apply()
+  check(ship.flight.shafts.detail==video.OPTIONS.Lighting.find(quality),"Sun shafts "+quality)
+  check(air.upper.visible==(quality!="Basic"),"Local lights "+quality)
+  check(air.dust[0].visible==(quality=="Full"),"Airborne particles "+quality)
+  for finish in [ship.art.deck_finish,ship.art.service_finish,ship.flight.coast.water]:
+   check(finish.get_shader_parameter("light_detail")==video.OPTIONS.Lighting.find(quality),"Surface quality "+quality)
+ video.values.Particles="Reduced";video.apply()
+ check(not air.dust[1].visible,"Reduced particles")
+ ship.art.shade_helm(1.)
+ video.values=saved_quality;video.apply()
+ check(not air.upper.visible,"Pilot dim persists across quality changes")
+ ship.art.shade_helm(0.)
+ check(air.upper.visible,"Window light returns on standing")
+ var lens=Camera3D.new()
+ ship.add_child(lens)
+ lens.global_position=Vector3(0,-1.57,0)
+ var target=Vector3(ship.Art.LIFT.x,0.,ship.Art.LIFT.y)
+ lens.look_at(target)
+ check(ship._shaft_in_view(lens),"Keep upper cabin when the opening is visible")
+ lens.look_at(lens.global_position*2.-target)
+ check(not ship._shaft_in_view(lens),"Cull the hidden upper cabin")
+ lens.queue_free()
  if video.handheld:
   var recommended=video.values.duplicate()
   video.values["Render scale"]=0;video.values["Adaptive resolution"]="30 fps";video.apply()

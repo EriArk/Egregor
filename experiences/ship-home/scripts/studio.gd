@@ -389,13 +389,34 @@ func lower_deck() -> void:
    art.tube(room,trim,0.011,Art.BRASS)
  for y in [0.14,1.96,2.46]:
   ring(room,Vector3.UP*y,radius-0.09,0.022,MINT if y==1.96 else Art.BRASS,y==1.96)
+ # Shallow seams in the light rail share existing static material batches.
+ # They stop before the curved shoulder and clear the lift aperture.
+ for side in [-1.,1.]:
+  for i in range(-4,5):
+   var z:=i*1.13
+   if side<0. and absf(z+room.position.z-Art.LIFT.y)<Art.SHAFT_RADIUS+.08:continue
+   var span:=sqrt(5.76*5.76-z*z)-.95
+   art.box(room,Vector3(side*(.95+span*.5),2.497,z),Vector3(span,.024,.029),INK)
+  var end:=2.15 if side<0. else 4.21
+  art.box(room,Vector3(side*.948,2.486,(end-5.34)*.5),Vector3(.034,.041,5.34+end),INK)
  var light:=OmniLight3D.new();room.add_child(light)
- light.position.y=2.15;light.light_color=Color("abd3df");light.light_energy=0.46;light.omni_range=6.7
+ light.position.y=2.15;light.light_color=Color("abd3df");light.light_energy=0.33;light.omni_range=6.2
  for z in [-3.3,3.5]:
   var task_light:=OmniLight3D.new();room.add_child(task_light)
   task_light.position=Vector3(0,2.26,z);task_light.light_color=MINT if z<0 else AMBER
-  task_light.light_energy=1.06;task_light.omni_range=5.1
-  art.box(room,Vector3(0,2.42,z),Vector3(1.6,0.045,0.14),MINT if z<0 else AMBER,false,true)
+  art.work_lamps.append(task_light)
+  task_light.light_energy=1.44;task_light.omni_range=4.8
+  # Recessed bus bars and a ribbed diffuser over each service pool.
+  art.box(room,Vector3(0,2.45,z),Vector3(1.94,.078,.36),INK)
+  for side in [-1.,1.]:
+   art.box(room,Vector3(0,2.401,z+side*.139),Vector3(1.79,.028,.024),Art.BRASS)
+   art.box(room,Vector3(side*.869,2.394,z),Vector3(.054,.035,.307),Art.COPPER)
+  var diffuser=art.box(room,Vector3(0,2.402,z),Vector3(1.61,.027,.174),MINT if z<0 else AMBER,false,true)
+  # Keep the diffuser independent of instrument markings of the same colour.
+  diffuser.material_override=diffuser.material_override.duplicate()
+  art.diffusers.append(diffuser.material_override)
+  for rib in range(-3,4):
+   art.box(room,Vector3(.212*rib,2.383,z),Vector3(.012,.021,.25),INK)
  for lamp:Light3D in room.find_children("*","Light3D",true,false):service_lights.append(lamp)
  ring(self,Vector3(Art.LIFT.x,0.015,Art.LIFT.y),Art.SHAFT_RADIUS+0.035,0.029,Art.BRASS)
 

@@ -110,6 +110,17 @@ the brushed plates without requiring screen-space reflections.
 
 [Shore timings and deck captures](../../docs/evidence/2026-12-15-shore/)
 
+**Light and atmosphere.** In **Pause → Game settings → Graphics** enable
+**Advanced**, then open **Image → Lighting**. Basic keeps the diffuse lights.
+Standard adds sunlight filtered by silhouettes, local beams, coloured spill on
+the deck and sky reflections on open water. Full adds finer highlights and
+crossing ripples. The pilot dimmer fades the shafts when you sit down.
+**World → Particles** controls dust, marsh vapour, spray and distant stars.
+Reduced removes cabin dust. The separate Forward+ reflection setting controls
+reflections of visible geometry. Local lamp and sky reflections also work on Mobile.
+
+[Lighting captures and handheld timings](../../docs/evidence/2026-12-15-atmosphere/)
+
 **Separate Linux game.** See [Egregore](../egregore-linux/README.md) for
 fullscreen launch, Fluxer sign-in and the pilot editor. Both clients use
 this ship project and the same avatar SDK. The fitting station opens the

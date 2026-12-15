@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
+uniform int light_detail = 1;
+uniform vec2 fixture_gain=vec2(1.);
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform sampler2D contacts : repeat_disable, filter_linear_mipmap;
 uniform vec3 origin;
@@ -38,5 +40,22 @@ void fragment() {
     vec2 delta = vec2(max(abs(hit.x)-0.76,0.0), (hit.y - lamp) * 0.62);
     float glow = 1.0 / (1.0 + 4.8 * dot(delta,delta));
     vec3 tint = lamp < 0.0 ? vec3(0.32,0.87,0.86) : vec3(1.0,0.63,0.29);
-    EMISSION = tint * glow * 0.15 * clear * (1.0 - seam) * (1.0 - ROUGHNESS) * step(0.0,eye.y);
+    float sheen = .15*glow;
+    if (light_detail>0) {
+        // Elongate the reflection along the grain, broken up by the milled finish.
+        vec2 blur = vec2(max(abs(hit.x)-.73,0.),hit.y-lamp);
+        blur.y += brushed*2.1;
+        float strip = 1./(1.+dot(blur*blur,vec2(6.8,2.1)));
+        sheen += .29*strip*strip + .072*glow;
+        if (light_detail>1) {
+            float polish = texture(grain,deck*vec2(2.2,21.)).r;
+            float rib = smoothstep(.10,.43,abs(fract(hit.x/.212)-.5));
+            sheen += (.28+.39*rib)*polish*exp2(-dot(blur*blur,vec2(59.,26.)));
+        }
+        // Coloured spill along the satin plating stays put while the highlight travels.
+        vec2 pool = deck-vec2(0.,deck.y<0.?-3.3:3.5);
+        vec3 local = deck.y<0. ? vec3(.23,.80,.97) : vec3(1.,.48,.19);
+        ALBEDO *= .66 + 1.16*(deck.y<0.?fixture_gain.x:fixture_gain.y)*local/(1.+.57*dot(pool,pool));
+    }
+    EMISSION = (lamp<0.?fixture_gain.x:fixture_gain.y)*tint*sheen*clear*(1.-seam)*(1.-ROUGHNESS)*step(0.,eye.y);
 }
