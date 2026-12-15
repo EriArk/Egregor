@@ -28,6 +28,15 @@ QJsonObject AvatarAssets::defaults() {
         {"socksColor","#f4f0df"},{"shoesColor","#699598"},{"headwearColor","#234f43"},
         {"hairColor","#62402c"},{"eyeColor","#98602d"},{"skinColor","#f0c4a5"},{"shirtColor","#ec9e8d"},{"shortsColor","#577c87"},{"top","tank"},{"bottom","base-shorts"},{"socks","none"},{"shoes","sandals"},{"headwear","none"}};
 }
+// A new pilot gets ordinary, freely re-equippable pieces. Keep defaults()
+// as the base layer for old recipes, unequipping and returned workshop goods.
+QJsonObject AvatarAssets::starter() {
+    auto look=defaults();
+    look["top"]="everyday-tee";look["shirtColor"]="#a8c9bc";
+    look["bottom"]="denim-breeches";look["shortsColor"]="#536274";
+    look["socks"]="ankle-socks";look["shoes"]="canvas-shoes";look["shoesColor"]="#f4eee6";
+    return look;
+}
 QStringList AvatarAssets::keys(){return {"hair","eyes","top","bottom","socks","shoes","headwear","hairColor","eyeColor","skinColor","shirtColor","shortsColor","socksColor","shoesColor","headwearColor"};}
 QStringList AvatarAssets::choices(const QString& key) {
     if(key=="top")return {"tank","polo-short-sleeve","polo-sleeveless","everyday-tee","sundress","racing-suit","rose-racing-suit","racing-jacket","rose-racing-jacket","sundress-top","reef-top","reef-suit","aloha-shorts","sunset-shorts"};

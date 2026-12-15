@@ -21,7 +21,7 @@ func locker() -> void:
   var y:=327.+i*43
   Icons.draw(self,["user","ship","work"][i],Vector2(89,y-6),24,JADE)
   label(Vector2(117,y),["Pressure helmet","Twin flight pack","Repair tool"][i],20)
- label(Vector2(76,458),e.message if e.message_time>0 else "Ship kit   ·   Outfit stays in locker",17,ALERT if e.message_time>0 else ICE)
+ label(Vector2(76,458),e.message if e.message_time>0 else "Quick change   ·   For this spacewalk",17,ALERT if e.message_time>0 else ICE)
 
 func beacon(site:Dictionary,used:Array[Vector2]) -> void:
  var pos:Vector3=site.at

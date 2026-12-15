@@ -98,7 +98,8 @@ func open() -> void:
  camera.make_current()
  anchor.position=home.studio.exit_lift.position+Vector3.UP*.74
  anchor.rotation=Vector3.ZERO;anchor.show()
- change_suit(style)
+ var worn:int=home.fitting.FlightSet.IDS.find(home.fitting.equipped_set)
+ change_suit(worn if worn>=0 else maxi(0,Suit.STYLES.find(home.store.eva_kit)))
 
 func change_suit(index:int) -> void:
  if phase!=Phase.LOCKER or index<0 or index>=Suit.STYLES.size():return
@@ -118,6 +119,7 @@ func launch() -> bool:
  var why:=blocker()
  if why!="" or home._station()!="dock_lift":
   finish();home.notify(why if why!="" else "Return to airlock");return false
+ home.store.eva_kit=Suit.STYLES[style]
  phase=Phase.SPACE;clock=0.;speed=Vector3.ZERO;at=HATCH;path.assign([at]);turn=Vector2(PI,.18)
  home.Exterior.configure_camera(camera,false);camera.fov=65
  field=Field.new();add_child(field);field.populate(home)
@@ -179,9 +181,16 @@ func recall() -> void:
  phase=Phase.REEL;speed=Vector3.ZERO;task={};reaching=0.;message_time=0.;progress=0.
  pickup.hide();beam.hide();equipment.unequip()
 
+# Navigation keeps its normal back button, unless the pilot has rebound
+# Use to that exact button. Then offer the distinct Jump binding as Back.
+func locker_back(pad:bool) -> String:
+ if pad and home.desktop_input and home.desktop_input.physical(2,JOY_BUTTON_X)==JOY_BUTTON_A:
+  return "field_jump"
+ return "cancel_ship"
+
 func input(event:InputEvent) -> void:
  if phase==Phase.LOCKER:
-  if event.is_action_pressed("cancel_ship"):finish()
+  if event.is_action_pressed(locker_back(event is InputEventJoypadButton)):finish()
   elif event.is_action_pressed("field_interact") or event.is_action_pressed("confirm_place") or event.is_action_pressed("interact"):launch()
   elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") or event.is_action_pressed("previous_item") or event.is_action_pressed("next_item"):change_suit(1-style)
  elif phase==Phase.WORK:
@@ -415,7 +424,7 @@ func step(dt:float) -> void:
 func present() -> void:
  var p=home.prompts;p.clear_world()
  match phase:
-  Phase.LOCKER:p.actions([["tab_pair","Suit"],["field_interact","Seal & exit"],["cancel_ship","Back"]])
+  Phase.LOCKER:p.actions([["tab_pair","Suit"],["field_interact","Seal & exit"],[locker_back(p.gamepad),"Back"]])
   Phase.WORK:p.actions([["field_use","Hold to test" if calibrating else "Hold to repair"],["cancel_ship","Stow"]])
   Phase.REEL:p.actions([])
   Phase.SPACE:

@@ -7,6 +7,7 @@ namespace trainer {
 class AvatarAssets {
 public:
     static QJsonObject defaults();
+    static QJsonObject starter();
     static QJsonObject normalized(const QJsonObject&);
     static bool valid(const QJsonObject&);
     static QStringList keys();

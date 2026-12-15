@@ -377,6 +377,7 @@ func _load_profile(id:String) -> void:
  if fabricator.is_inside_tree():fabricator.close()
  fitting.selected_pieces.clear()
  trophies.reset()
+ fitting.load_set(id)
  profile=id;rows=store.load_home(id);preferences.load_for(self);undo_rows=[];has_undo=false;moving_index=-1
  for site in flight.digs:
   site.leave();site.destination=-1;site.sync(store.field_scans)
@@ -469,6 +470,7 @@ func _appearance(descriptor:Dictionary) -> void:
  if dye.visible:dye.close()
  fitting.finish()
  arrival_identity_resolved=walker.install_avatar(descriptor)
+ if arrival_identity_resolved:fitting.show_set(fitting.equipped_set)
  if not arrival_identity_resolved:notify("Your character could not be loaded.")
 
 func _identity_lost(reason:String) -> void:

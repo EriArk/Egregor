@@ -33,6 +33,7 @@ func run() -> void:
  check(e.phase==e.Phase.LOCKER,"Reach suit locker")
  if not e.active:
   print("station ",h._station()," mode ",f.mode," reason ",e.blocker()," ",h.quick.visible," position ",w.position);quit(1);return
+ check(e.style==0 and e.suit.sealed() and h.store.eva_kit=="Dawn","First pilot has a sealed starter suit")
  await shot("dawn")
  e.suit.helmet.hide()
  check(not e.launch() and e.phase==e.Phase.LOCKER,"No EVA with open helmet")
@@ -67,7 +68,7 @@ func run() -> void:
  check(not e.active and w.visible and w.camera.current and not a.airlock_busy and old_path.size()>4,"Retrieve by trail")
  a.hull=66.;p.health[p.PORT]=42.
  tap(JOY_BUTTON_X);await frames(3);tap(JOY_BUTTON_X);await frames(18)
- check(e.phase==e.Phase.SPACE,"Re-enter")
+ check(e.phase==e.Phase.SPACE and e.style==1 and h.store.eva_kit=="Tide","Re-enter with the last flown suit")
  if e.phase!=e.Phase.SPACE:quit(1);return
  e.turn=Vector2(PI,.76);await frames(4)
  check(e.task.get("id")=="hull","Select hull port")
@@ -120,7 +121,7 @@ func run() -> void:
   check(h.approach_station("dock_lift"),"Reach the airlock after a change of region")
   await frames(3)
   keyboard(KEY_F,true);keyboard(KEY_F,false);await frames(3)
-  check(e.phase==e.Phase.LOCKER,"Keyboard locker")
+  check(e.phase==e.Phase.LOCKER and e.style==1,"Keyboard locker restores the pilot’s flight kit after reload")
   keyboard(KEY_F,true);keyboard(KEY_F,false);await frames(6)
   keyboard(KEY_D,true);await frames(32);keyboard(KEY_D,false);await frames(6)
   check(e.phase==e.Phase.SPACE and e.at.distance_to(e.HATCH)>1.,"Keyboard jetpack")

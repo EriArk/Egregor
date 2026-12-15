@@ -3,8 +3,18 @@ extends Control
 signal command(text:String)
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
-const GROUPS=[[0,1,7,8,9],[2,3,4,5,6],[10,11,12,13,14]]
-const LABELS=["Features","Outfit","Colours"]
+const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
+const Parts=preload("res://scripts/look_parts.gd")
+const GROUPS=[[0,1,7,8,9],[2,3,4,5,6],[],[10,11,12,13,14]]
+const SETS:=2
+const SET_IDS=["eva-dawn","eva-tide","racing-suit","rose-racing-suit","sundress","reef-suit","reef-set","aloha-shorts","sunset-shorts"]
+const SET_NAMES=["EVA · Dawn","EVA · Tide","Circuit","Rose circuit","Sundress","Reef suit","Reef duo","Aloha","Sunset"]
+var set_tiles:Array[Button]=[]
+var set_note:=Label.new()
+var owner_key:=""
+var suit_id:=""
+var piece_controls:Array[Button]=[]
+const LABELS=["Features","Outfit","Sets","Colours"]
 var tabs:Array[Button]=[]
 var fields:Array[Button]=[]
 var swatches:=HBoxContainer.new()
@@ -33,16 +43,23 @@ func _ready() -> void:
   var light:=DirectionalLight3D.new()
   light.rotation_degrees=spec[0];light.light_energy=spec[1];viewport.add_child(light)
  var panel:=Panel.new();Deck.panel(panel);panel.position=Vector2(565,70);panel.size=Vector2(652,572);add_child(panel)
- for i in 3:
-  var b:=_button(LABELS[i],Vector2(588+205*i,94),Vector2(196,48),["user","wardrobe","paint"][i],_group.bind(i))
+ for i in LABELS.size():
+  var b:=_button(LABELS[i],Vector2(588+153*i,94),Vector2(146,48),["user","wardrobe","modules","paint"][i],_group.bind(i))
   tabs.append(b)
+ for i in SET_IDS.size():
+  var b:=_button(SET_NAMES[i],Vector2(588+(i%3)*204,158+floori(i/3.)*118),Vector2(196,111),"",_select_set.bind(i))
+  b.icon=Parts.icon_for(SET_IDS[i]);b.expand_icon=true
+  b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+  b.add_theme_font_size_override("font_size",17)
+  set_tiles.append(b)
+ set_note.position=Vector2(590,520);set_note.add_theme_color_override("font_color",Deck.MUTED);add_child(set_note)
  for i in 5:
   var y:=166+i*63
-  _button("",Vector2(588,y),Vector2(52,53),"back",_step.bind(i,-1))
+  piece_controls.append(_button("",Vector2(588,y),Vector2(52,53),"back",_step.bind(i,-1)))
   var b:=_button("",Vector2(649,y),Vector2(484,53),"",_step.bind(i,1))
   b.focus_entered.connect(_focus.bind(i))
   fields.append(b)
-  _button("",Vector2(1141,y),Vector2(52,53),"next",_step.bind(i,1))
+  piece_controls.append(_button("",Vector2(1141,y),Vector2(52,53),"next",_step.bind(i,1)))
  swatches.position=Vector2(589,486);add_child(swatches)
  _button("Discard",Vector2(588,558),Vector2(223,59),"back",_send.bind("discard"))
  save=_button("Save appearance",Vector2(823,558),Vector2(370,59),"assigned",_send.bind("save"))
@@ -50,7 +67,42 @@ func _ready() -> void:
  _button("Turn right",Vector2(298,612),Vector2(173,44),"next",_turn.bind(1))
  message.position=Vector2(590,656);message.add_theme_color_override("font_color",Deck.MUTED);add_child(message)
 
-func _send(text:String) -> void:command.emit(text)
+func _send(text:String) -> void:
+ if text=="save" and FlightSet.worn(owner_key)!=suit_id and not FlightSet.save(owner_key,suit_id):
+  message.text="Could not save the flight set. Check free space and retry.";return
+ command.emit(text)
+
+func _selected_set() -> String:
+ if suit_id!="":return suit_id
+ if rows.is_empty():return ""
+ if rows[2].detail=="reef-top" and rows[3].detail=="reef-shorts":return "reef-set"
+ return rows[2].detail
+
+func _select_set(i:int) -> void:
+ var id:String=SET_IDS[i]
+ if id in FlightSet.IDS:
+  set_tiles[i].grab_focus()
+  suit_id="" if suit_id==id else id
+  _focus(0)
+ else:
+  if _selected_set()==id:
+   _choose(2,"everyday-tee")
+   if id=="reef-set":_choose(3,"denim-breeches")
+  elif id=="reef-set":
+   _choose(2,"reef-top");_choose(3,"reef-shorts")
+  else:_choose(2,id)
+
+func _set_visibility() -> void:
+ var visible_set:=group==SETS
+ for b in piece_controls:b.visible=not visible_set
+ for b in fields:b.visible=not visible_set
+ for i in set_tiles.size():
+  set_tiles[i].visible=visible_set
+  Deck.selection(set_tiles[i],_selected_set()==SET_IDS[i])
+ set_note.visible=visible_set
+ set_note.text="Select again to take off. Flight sets are also in the airlock."
+ swatches.visible=not visible_set
+ if is_instance_valid(character):FlightSet.dress(character,suit_id if visible_set else "")
 
 func _button(text:String,pos:Vector2,extent:Vector2,icon:String,action:Callable) -> Button:
  var b:=Button.new();add_child(b);b.text=text;b.position=pos;b.size=extent
@@ -59,14 +111,19 @@ func _button(text:String,pos:Vector2,extent:Vector2,icon:String,action:Callable)
  return b
 
 func _group(index:int) -> void:
- group=posmod(index,3);_focus(0);fields[0].grab_focus()
+ group=posmod(index,LABELS.size());_focus(0)
+ if group==SETS:set_tiles[maxi(0,SET_IDS.find(_selected_set()))].grab_focus()
+ else:fields[0].grab_focus()
 
 func _turn(direction:int) -> void:turn+=direction*PI/4
 
 func _focus(index:int) -> void:
  slot=index
  if rows.is_empty():return
- for i in 3:Deck.selection(tabs[i],group==i)
+ for i in tabs.size():Deck.selection(tabs[i],group==i)
+ _set_visibility()
+ if group==SETS:
+  camera.position=Vector3(0,.5,2.04);return
  for i in 5:
   var row:Dictionary=rows[GROUPS[group][i]]
   var text:=str(row.detail).replace("-"," ").capitalize()
@@ -86,34 +143,41 @@ func _focus(index:int) -> void:
  camera.position=Vector3(0,.77 if close else .5,1.09 if close else 2.04)
 
 func _choose(index:int,value:String) -> void:
+ if index in [2,3,4,5,6]:suit_id=""
  save.disabled=true
  _send("choose %d %s"%[index,value])
 
 func _step(index:int,direction:int) -> void:
- if rows.is_empty():return
+ if rows.is_empty() or group==SETS:return
  _focus(index)
  var key:int=GROUPS[group][index]
  var row:Dictionary=rows[key]
  _choose(key,row.choices[posmod(row.choices.find(row.detail)+direction,row.choices.size())])
 
 func present(data:Dictionary) -> void:
+ if not focused:
+  owner_key=data.get("settingsKey","")
+  suit_id=FlightSet.worn(owner_key)
+  if suit_id!="":group=SETS
  rows=data.rows;_focus(slot)
- if not focused:focused=true;fields[0].grab_focus()
+ if not focused:focused=true;_group(group)
  var spec:Dictionary=data.preview
  var next:=str(spec.get("sha256",""))
  if next!="" and next!=model_hash:
   var model:=Presenter.from_descriptor(spec)
   if model:
    if is_instance_valid(character):character.queue_free()
-   character=model;viewport.add_child(model);model_hash=next
+   character=model;viewport.add_child(model);model_hash=next;_set_visibility()
  save.disabled=data.rendering or data.busy or next=="" or model_hash!=next
  message.text="Updating preview…" if data.rendering else "← →   Change      ·      Q / E   Category      ·      Drag to turn"
  if not Input.get_connected_joypads().is_empty():message.text="D-pad   Change     ·     L1 / R1   Category     ·     Right stick   Turn"
+ if group==SETS:message.text="Select a set to try it on. Save appearance to wear it."
+ elif suit_id!="":message.text="EVA · "+suit_id.trim_prefix("eva-").capitalize()+" equipped. Changing a piece removes the set."
  if save.disabled and not data.rendering:message.text="Waiting for your pilot…"
 
 func clear() -> void:
  if is_instance_valid(character):character.queue_free();character=null
- model_hash="";group=0;slot=0;focused=false;turn=0
+ model_hash="";group=0;slot=0;focused=false;turn=0;owner_key="";suit_id=""
 
 func _process(delta:float) -> void:
  if not visible or not is_instance_valid(character):return

@@ -20,6 +20,7 @@ const Director:=preload("res://scripts/region_director.gd")
 const MAX_HOME_BYTES:=131072
 var systems:Dictionary={}
 var suit:Dictionary={}
+var eva_kit:="Dawn"
 var last_meal:=""
 var survey_started:=false
 var observations:Dictionary={}
@@ -71,7 +72,7 @@ static func valid(rows: Variant) -> bool:
 func load_home(profile: String) -> Array:
  drift.reset()
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
- shelf_id="";trophy_key="";suit={};last_meal=""
+ shelf_id="";trophy_key="";suit={};eva_kit="Dawn";last_meal=""
  owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};relics={};last_scan=""
  if not FileAccess.file_exists(path()):return defaults()
  var f=FileAccess.open(path(),FileAccess.READ)
@@ -131,6 +132,7 @@ func load_home(profile: String) -> Array:
  if pinned is String and pinned.length()<=129:trophy_key=pinned
  if value.get("last_meal") is String:last_meal=value.last_meal
  if value.get("suit") is Dictionary:suit=value.suit
+ if value.get("eva_kit") is String:eva_kit=value.eva_kit
  fish=saved_fish
  berth=maxi(0,BERTH_KEYS.find(value.get("berth","station")))
  var ticket:Dictionary=region_state.get("passage",{})
@@ -165,7 +167,7 @@ func save(rows: Array) -> bool:
  if not valid(rows):error="Could not save this furniture arrangement.";return false
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
- var payload:Dictionary={"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":3,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
+ var payload:Dictionary={"suit":suit,"eva_kit":eva_kit,"last_meal":last_meal,"schema":1,"layoutRevision":3,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
  if not drift.stock.is_empty() or not drift.deadlines.is_empty():payload.drift=drift.snapshot(region_state.get("now",0))
  if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
  if shore_berth>=0:payload.shore_berth=shore_berth

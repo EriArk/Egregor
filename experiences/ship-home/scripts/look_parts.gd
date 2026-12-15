@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends PanelContainer
+const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
+const SUITS={"eva-dawn":preload("res://assets/eva-dawn.png"),"eva-tide":preload("res://assets/eva-tide.png")}
+const SETS=6
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 # Outfits share the top recipe channel. Only the catalogue view is split.
 const FIELDS=["top","bottom","shoes","headwear","socks","gloves","top"]
 const FULL=["sundress","racing-suit","rose-racing-suit","reef-suit","aloha-shorts","sunset-shorts"]
-const LABELS=["Top","Bottom","Shoes","Headwear","Socks","Gloves","Outfits"]
+const LABELS=["Top","Bottom","Shoes","Headwear","Socks","Gloves","Sets"]
 var fitting
 var client
 var look:Dictionary
@@ -55,6 +58,7 @@ func _ready() -> void:
   b.custom_minimum_size=Vector2(158,48);b.size_flags_vertical=Control.SIZE_EXPAND_FILL
   b.icon=icon_for(EXAMPLES[i]);b.expand_icon=true;b.add_theme_constant_override("icon_max_width",35)
   b.pressed.connect(category.bind(i));rail.add_child(b);categories.append(b);Deck.button(b)
+ rail.move_child(categories[SETS],0)
  tiles.columns=3;tiles.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  tiles.add_theme_constant_override("h_separation",7);tiles.add_theme_constant_override("v_separation",7);body.add_child(tiles)
  for n in PAGE:
@@ -75,7 +79,8 @@ func _ready() -> void:
  apply.pressed.connect(save)
  hide()
 
-func icon_for(sku:String) -> Texture2D:
+static func icon_for(sku:String) -> Texture2D:
+ if sku in SUITS:return SUITS[sku]
  var index:=ICONS.find(sku)
  if index<0:return null
  var region:=AtlasTexture.new();region.atlas=PIECES
@@ -98,12 +103,13 @@ func open_colours() -> void:
 
 func open(row:Dictionary) -> void:
  if row.is_empty() or fitting.returning:return
- look=row;field=0;cursor=1;saving=false;title.text=row.name;show()
+ look=row;field=SETS if row.get("worn",false) else 0;cursor=1;saving=false;title.text=row.name;show()
  fitting.camera.h_offset=.73
  fitting.editing_parts=true;load_field()
 
 func load_field() -> void:
  fitting.loading_piece=true
+ debounce.stop()
  options=[];item=0;wanted="";displayed="";ticket+=1;status.text="Loading pieces…"
  client.get_parts(look,FIELDS[field],ticket);refresh()
 
@@ -111,19 +117,30 @@ func receive(id:int,items:Array,error:String) -> void:
  if not visible or ticket!=id:return
  options=items;item=0
  if FIELDS[field]=="top":
-  var sets:=field==FIELDS.size()-1
+  var sets:=field==SETS
   options=items.filter(func(entry):return (entry.id in FULL or entry.id=="reef-set")==sets)
+  if sets and look.get("worn",false):
+   for i in FlightSet.IDS.size():
+    options.insert(i,{"id":FlightSet.IDS[i],"name":"EVA · "+FlightSet.Kit.STYLES[i],"recipe":look.recipe})
  if options.is_empty():
   fitting.loading_piece=false
   status.text="No pieces available" if error.is_empty() else error.replace("_"," ").capitalize()
   refresh();return
  for i in options.size():
   if options[i].id==equipped_piece():item=i;break
+ if field==SETS and fitting.equipped_set=="" and options[item].id in FlightSet.IDS:
+  # Opening Sets must leave a new pilot in their everyday clothes.
+  fitting.restore_avatar();fitting.show_set("")
+  fitting.loading_piece=false;status.text="Choose a set to preview";refresh();return
+ if field==SETS and options[item].id in FlightSet.IDS:
+  preview();return
  if look.get("worn",false) and options[item].id==equipped_piece() and not fitting.preview_installed:
+  fitting.show_set("")
   fitting.loading_piece=false;status.text="Equipped";refresh()
  else:preview()
 
 func equipped_piece() -> String:
+ if field==SETS and look.get("worn",false) and fitting.equipped_set!="":return fitting.equipped_set
  var appearance:Dictionary=look.recipe.appearance
  if FIELDS[field]=="bottom" and appearance.get("top") in FULL:return ""
  if field==FIELDS.size()-1 and appearance.get("top")=="reef-top" and appearance.get("bottom")=="reef-shorts":return "reef-set"
@@ -134,10 +151,19 @@ func equipped_piece() -> String:
 func preview() -> void:
  fitting.loading_piece=true
  wanted="part/%d/%d"%[ticket,item];displayed=""
+ if options[item].id in FlightSet.IDS:
+  debounce.stop()
+  fitting.restore_avatar()
+  fitting.loading_piece=false
+  if fitting.show_set(options[item].id):
+   displayed=wanted
+   status.text="Full suit   ·   Helmet, gloves and boots"
+  else:status.text="Preview unavailable"
+  refresh();return
  status.text="Previewing…";refresh();debounce.start()
 
 func request_preview() -> void:
- if visible and debounce.is_stopped() and not wanted.is_empty() and client.resolving_key.is_empty():
+ if visible and not options.is_empty() and options[item].id not in FlightSet.IDS and debounce.is_stopped() and not wanted.is_empty() and client.resolving_key.is_empty():
   if not client.resolve_recipe(options[item].recipe,wanted):failed(wanted,"Preview unavailable")
 
 func resolved(key:String,descriptor:Dictionary) -> void:
@@ -182,7 +208,7 @@ func refresh() -> void:
   if button.disabled:button.tooltip_text="";continue
   var option:Dictionary=options[index]
   var sku:String=option.recipe.get("appearance",{}).get(FIELDS[field],option.id)
-  if option.id=="reef-set":sku=option.id
+  if option.id=="reef-set" or option.id in FlightSet.IDS:sku=option.id
   if button.get_meta("sku","")!=sku:
    button.set_meta("sku",sku);button.icon=icon_for(sku)
   button.text=str(option.name);button.tooltip_text=button.text
@@ -191,6 +217,9 @@ func refresh() -> void:
  apply.text="Equipped" if not options.is_empty() and options[item].id==equipped_piece() else "Save and wear"
  apply.disabled=saving or client.wearing or client.looks_loading or wanted=="" or displayed!=wanted or options.is_empty() or options[item].id==equipped_piece() or options[item].recipe==look.recipe
 
+ if not options.is_empty() and options[item].id in FlightSet.IDS:
+  apply.text="Preview" if wanted=="" else ("Take off" if options[item].id==equipped_piece() else "Wear set")
+  apply.disabled=saving or client.wearing or displayed!=wanted
  Deck.selection(apply,cursor==2)
 
 func choose_tile(n:int) -> void:
@@ -214,6 +243,17 @@ func action_hints() -> Array:
 
 func save() -> void:
  if apply.disabled:return
+ if options[item].id in FlightSet.IDS:
+  if wanted=="":preview();return
+  var id:String=options[item].id if options[item].id!=equipped_piece() else ""
+  if not fitting.wear_set(id):
+   status.text="Could not save set";return
+  fitting.show_set(id)
+  if id=="":
+   wanted="";displayed="";status.text="Set removed";refresh()
+  else:
+   status.text="Equipped   ·   Also ready in the airlock";refresh()
+  return
  saving=true;status.text="Saving outfit…"
  client.wear_look(look,FIELDS[field],options[item].id);refresh()
 
@@ -221,6 +261,7 @@ func sync() -> void:
  if not visible or not saving or client.wearing:return
  if client.look_notice=="Outfit equipped":
   if client.looks_loading:return
+  if fitting.equipped_set!="":fitting.wear_set("")
   for row in client.saved_looks:
    if row.worn:
     saving=false;look=row;title.text=row.name;cursor=1;load_field();return

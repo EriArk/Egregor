@@ -102,7 +102,7 @@ int main(int argc,char** argv) {
             TrainerProfile fresh;
             fresh.id=id;
             fresh.name=profile["display_name"].toString();
-            fresh.avatar=avatar.isEmpty()?AvatarAssets::defaults():AvatarAssets::normalized(avatar);
+            fresh.avatar=avatar.isEmpty()?AvatarAssets::starter():AvatarAssets::normalized(avatar);
             repo.current=fresh;
             pilot.reload();
             done(true);

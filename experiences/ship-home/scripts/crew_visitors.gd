@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node
 ## Local presentation only. Remotes have no physics, inventory, camera or input.
+const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
 const Activity=preload("res://scripts/crew_activity.gd")
 const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
 const Motion=preload("res://addons/avatar/avatar_locomotion.gd")
@@ -42,7 +43,7 @@ func _spawn(id:String,shore:bool):
  label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.visibility_range_end=22
  var index=posmod(net.members.keys().find(id),4)
  label.modulate=TONES[index]
- actors[id]={"root":root,"body":null,"label":label,"name":label.text,"shore":shore,"motion":null,
+ actors[id]={"member":id,"root":root,"body":null,"label":label,"name":label.text,"shore":shore,"motion":null,
  "rig":null,"sit":-1,"recipe":{},"fresh":true,"retry":0,"serial":0,"task":-1}
  label.text+="  ·  …"
 
@@ -74,6 +75,7 @@ func _resolved(key:String,descriptor:Dictionary):
   model.queue_free();return
  if is_instance_valid(actor.body):actor.body.hide();actor.body.queue_free()
  actor.body=model;actor.motion=motion;actor.rig=motion.target
+ actor.kit=""
  actor.recipe=recipe;actor.sit=-1;actor.task=-1
  Activity.bind(actor)
 
@@ -94,6 +96,9 @@ func _appearance(id,actor):
 
 func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
  if not actor.body:return
+ var kit:String=details.get(actor.get("member",""),{}).get("kit","")
+ if actor.get("kit","")!=kit:
+  FlightSet.dress(actor.body,kit);actor.kit=kit
  var task=int(a[3])
  if actor.task!=task:
   actor.label.text=actor.name+("  ·  "+Activity.TASKS[task] if task else "")
@@ -131,6 +136,7 @@ func receive_detail(peer:String,packet:Dictionary):
  if not item is Dictionary or not item.get("recipe") is Dictionary:return
  if not public_recipe(item.recipe):return
  var safe={"recipe":item.recipe}
+ if item.get("kit") in FlightSet.IDS:safe.kit=item.kit
  if bridge and actor==net.host and item.has("layout"):
   if not bridge._valid_plan(item.layout):return
   safe.layout=item.layout
@@ -143,6 +149,7 @@ func exchange(share:bool):
  var recipe=h.fitting.live_descriptor.get("recipe",{}) if share else {}
  if not public_recipe(recipe):recipe={}
  var mine={"recipe":recipe}
+ if share and h.fitting.equipped_set in FlightSet.IDS:mine.kit=h.fitting.equipped_set
  if bridge and bridge.crew.captain:mine.layout=bridge._plan()
  var senders=details.duplicate() if net.is_host() else {}
  senders[net.visit]=mine

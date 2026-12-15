@@ -1,5 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
+var equipped_set:=""
+func load_set(owner:String) -> void:
+ equipped_set=FlightSet.worn(owner.sha256_text()) if owner!="" else ""
+
+func wear_set(id:String) -> bool:
+ if not active or not workshop or not workshop.profile_id or workshop.profile_id!=walker.avatar_owner:return false
+ if not FlightSet.save(workshop.profile_id.sha256_text(),id):return false
+ equipped_set=id
+ return true
+
+func show_set(id:String) -> bool:
+ return FlightSet.dress(walker.visual,id)
+
 signal changed
 const Garment = preload("res://scripts/fitting_garment.gd")
 const LOOKS = ["Profile outfit", "Traveller", "Mage", "Merchant", "Captain", "Botanist", "Polar"]
@@ -85,6 +99,8 @@ func select(index:int) -> void:
 
 func sync_looks() -> void:
  if not active:return
+ if not editing_parts and workshop.look_notice=="Outfit equipped" and equipped_set!="":
+  if wear_set(""):show_set("")
  # A wardrobe refresh may reorder the list or move the worn set to the first card.
  if requested>=LOOKS.size() and selected_id!="":
   var rows:=saved_rows()
@@ -124,6 +140,7 @@ func install_preview(descriptor:Dictionary,selected:Callable) -> bool:
  if not selected.call() or workshop.profile_id!=owner:return false
  var installed:=await walker.preview_avatar(descriptor,owner,selected)
  if installed and DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
+ if installed and selected.call():show_set("")
  return installed and selected.call()
 
 func resolved(key:String,descriptor:Dictionary) -> void:
@@ -166,7 +183,9 @@ func change() -> void:
   resolve_selected();selection_changed.emit();return
  restore_avatar()
  if current==0:
+  show_set(equipped_set)
   selection_changed.emit();return
+ show_set("")
  var owned:=owned_slots(current)
  if owned.is_empty():requested=0;current=0;selection_changed.emit();return
  var skin_names:Array=[]
@@ -221,7 +240,7 @@ func update(delta: float) -> void:
 func finish() -> void:
  if not active:return
  loading_piece=false;editing_parts=false;camera.h_offset=0
- clear_garment();restore_avatar();selected_id="";active=false;returning=false;current=0;requested=0;hold=0;closure=0
+ clear_garment();restore_avatar();show_set(equipped_set);selected_id="";active=false;returning=false;current=0;requested=0;hold=0;closure=0
  studio.drape.set_shader_parameter("closure",0.0)
  walker.position=previous;walker.visual.rotation.y=facing
  walker.velocity=Vector3.ZERO;walker.stationary=false;walker.camera.current=true
