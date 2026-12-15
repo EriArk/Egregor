@@ -159,7 +159,7 @@ func draw_trail() -> void:
  if path.size()>1:draw_polyline(path,Style.GOLD,4.,true)
  for i in trail.nodes.size():
   var node:Dictionary=trail.nodes[i]
-  if node.kind in ["entry","turn"]:continue
+  if node.kind in ["entry","turn","junction","loop"]:continue
   var pt:Vector2=project.call(node.p)
   var tone:Color=Style.GOLD if i==trail_stop else Style.MUTED
   draw_circle(pt,15.,Style.SELECTED)
@@ -171,6 +171,14 @@ func draw_trail() -> void:
     draw_circle(pt,2.,Style.INK)
    else:
     for dx in [-4.,2.]:draw_polyline(PackedVector2Array([pt+Vector2(dx-2.,-5),pt+Vector2(dx+3.,0),pt+Vector2(dx-2.,5)]),Style.INK,2.1,true)
+  elif node.kind=="seam":
+   draw_polyline(PackedVector2Array([pt+Vector2(-8,0),pt+Vector2(1,-9),pt+Vector2(8,1),pt+Vector2(-3,8),pt+Vector2(-8,0)]),Style.INK,2.,true)
+  elif node.kind=="rim":
+   for r in [3.,8.]:draw_arc(pt,r,0,TAU,24,Style.INK,2.,true)
+  elif node.kind=="smelter":
+   for x in [-7.,1.]:draw_rect(Rect2(pt+Vector2(x,-7),Vector2(5,14)),Style.INK)
+  elif node.kind=="cage":
+   for s in [-1.,1.]:draw_polyline(PackedVector2Array([pt+Vector2(-6,s*2),pt+Vector2(0,s*8),pt+Vector2(6,s*2)]),Style.INK,2.,true)
   elif node.kind in ["cave","west","east"]:
    draw_arc(pt+Vector2(0,4),8.,PI,TAU,12,Style.INK,2.6,true)
    draw_line(pt+Vector2(-9,5),pt+Vector2(9,5),Style.INK,1.8,true)

@@ -2,6 +2,7 @@
 extends "island_trail.gd"
 ## Longitudinal sections of the rock. Distance starts at the first covered
 ## section. The surface ramps, underground water and trails use the same datum.
+const Kiln=preload("res://scripts/kiln_plan.gd")
 const REV:=1
 const LIP:=36.
 const MOUTH:=16.
@@ -61,6 +62,7 @@ func roof(u:float,d:float) -> Vector3:
  return p
 
 func below_shore(at:Vector3) -> bool:
+ if key==Kiln.TAG and Kiln.below(at):return true
  # Preserve overboard recovery in the sea and on the ground *above* the chamber.
  var d:=MOUTH-at.z
  if d<MOUTH-LIP-.2 or d>length+.2:return false
@@ -72,7 +74,10 @@ func below_shore(at:Vector3) -> bool:
 func nearest(p:Vector3) -> int:
  # The ground directly above a lake can be closer to the lake than a gate.
  # A surface route must always enter through one of the openings.
- if below_shore(p):return super.nearest(p)
+ if key==Kiln.TAG:
+  var snapped:=super.nearest(p)
+  if below_shore(p) or guide.get_point_position(snapped).y>=-.35:return snapped
+ elif below_shore(p):return super.nearest(p)
  var best:int=stops.pad
  var shortest:=p.distance_squared_to(PAD)
  for gate in [stops.west,stops.east]:
@@ -82,6 +87,14 @@ func nearest(p:Vector3) -> int:
  return best
 
 func project(p:Vector3) -> Vector2:
+ if key==Kiln.TAG:
+  # Spread the surface yard, underground loop and lake on a single chart.
+  if p.y>=-.35 and (p.x< -44.9 or p.z>=MOUTH):
+   var x:float=clampf(p.x-MID,-10.,10.)
+   return Vector2(x*3.24+(p.x-MID-x)*1.72,58.+(p.z-LIP)*(2.22 if p.z>LIP else .86))
+  if p.y< -7. and Kiln.below(p):
+   return Vector2((p.x-MID)*1.78,(p.z-MOUTH)*1.29)
+  if p.z>=MOUTH:return Vector2((p.x-MID)*3.24,(p.z-MOUTH)*2.9)
  var d:=MOUTH-p.z
  if p.z>LIP:
   var offset:=p.x-lerpf(MID,PAD.x,clampf((p.z-LIP)/12.,0.,1.))
@@ -143,6 +156,7 @@ func build(place:String,form:String) -> void:
  var far_e:=waypoint("turn","",SIDE,length*.96)
  var mid:=waypoint("entry","",SIDE,length*.33)
  var near:=waypoint("turn","",-SIDE,length*.33)
+ if key==Kiln.TAG:Kiln.place_stops(self)
  var cross_d:=length*.65
  if split:
   var west:=waypoint("turn","",-SIDE,cross_d)
@@ -154,4 +168,5 @@ func build(place:String,form:String) -> void:
  join(pad,left);join(pad,right)
  join(left,near);join(right,mid);join(near,mid);join(near,first);join(mid,pier)
  join(far_w,end);join(far_e,end)
+ if key==Kiln.TAG:Kiln.paths(self)
  samples={"lantern-cap":point(-.72,length*.41),"spring-eye":point(.295,lakes[0].x),"choir-stone":point(0.,length*.96+2.7)}

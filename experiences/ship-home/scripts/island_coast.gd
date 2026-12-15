@@ -147,6 +147,8 @@ func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, for
  else:h=ridge_relief(p,radius,fraction,form)
  var corridor := Vector2(PAD_FROM_CENTER.x,maxf(pos.y,PAD_FROM_CENTER.y))
  h *= smoothstep(17.0,34.0,pos.distance_to(corridor))
+ if form=="caldera" and is_equal_approx(seed_angle,15.3) and radius==143.:
+  h=preload("res://scripts/kiln_plan.gd").foundation(pos,h)
  if form=="summit" and is_equal_approx(seed_angle,3.4) and radius==94.:
   # The orchard benches sit just above a volcanic spur. Keep the old
   # settlement, landing gear and the route down to the wharf at grade.
@@ -206,7 +208,7 @@ var corners:Dictionary[Vector2i,Vector3]={}
 
 # Render mesh, collision and the surface query must use identical tessellation.
 func land_rings(form:String) -> int:
- return 60 if form in ["crown","delta","summit"] else MEADOW
+ return 60 if form in ["crown","delta","summit","caldera"] else MEADOW
 
 func land_corner(sector:int,row:int,radius:float,angle:float,form:String) -> Vector3:
  var key:=Vector2i(posmod(sector,SEGMENTS),row)

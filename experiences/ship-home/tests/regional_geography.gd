@@ -44,9 +44,23 @@ func run() -> void:
   await exit_lifts()
   var activity=home.garden if port_id==7 else home.mine
   await walk_to(Vector3(home.studio.EXIT_CENTER.x,f.GROUND_Y,8.5))
-  await walk_to(activity.global_position+Vector3.FORWARD*1.23)
+  if harbour==f.kiln_berth:
+   var works=f.kiln.parent
+   for point in [Vector3(-35,0,38),Vector3(-35,0,21)]:
+    await walk_to(works.to_global(point))
+   check(home._station()=="pit_lift","Reach headframe")
+   press(JOY_BUTTON_X);await frames(120)
+   for point in [Vector3(-35,0,28.75),Vector3(-70,0,28.75)]:
+    await walk_to(works.to_global(point))
+  else:await walk_to(activity.global_position+Vector3.FORWARD*1.23)
   check(home._station()==("garden" if port_id==7 else "mine"),"Reach local plant or ore")
   press(JOY_BUTTON_X);check(activity.active,"Open field activity");press(JOY_BUTTON_A)
+  if harbour==f.kiln_berth:
+   await walk_to(f.kiln.parent.to_global(Vector3(-35,0,28.75)))
+   await walk_to(f.kiln.parent.to_global(Vector3(-35,0,21)))
+   check(home._station()=="pit_lift","Return from mining")
+   press(JOY_BUTTON_X);await frames(120)
+   await walk_to(f.kiln.parent.to_global(Vector3(-35,0,38)))
   await walk_to(Vector3(home.studio.EXIT_CENTER.x,f.GROUND_Y,8.5))
   await board()
   fly(port_id)

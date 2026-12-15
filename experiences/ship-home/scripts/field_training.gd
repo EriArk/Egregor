@@ -189,6 +189,20 @@ func _field() -> void:
  if not ship.outside:
   coach._visit("dock_lift","Disembark","Head down to the surface.");return
  if fishing:_walk_to(f.to_global(f.fishing_spots[site]),"fish","pier",1)
+ elif site==f.kiln_berth and f.kiln and ship._station()!="mine":
+  var plan=ship.island_trail()
+  var here:Vector3=plan.frame.to_local(ship.walker.global_position)
+  var upper:bool=here.y>-.45
+  if upper and ship._station()=="pit_lift":
+   _hint(1,ship.prompts.action_symbol(),"Ride down to the mine","Follow the lower gallery to the magnetite seam.");return
+  var path:PackedVector3Array=plan.route(here,plan.stops.cage if upper else plan.stops.seam)
+  var ahead:Vector3=here
+  for stop in path:
+   ahead=stop
+   if here.distance_to(stop)>3.:break
+  var turn:Vector3=ship.walker.camera.to_local(plan.frame.to_global(ahead))
+  var action:="Turn around" if turn.z>0 else ("Walk ahead" if absf(turn.x)<-turn.z*.32 else ("Turn left" if turn.x<0 else "Turn right"))
+  _hint(1,"LS" if coach.pad else "WASD","Find the mine lift" if upper else "Find the magnetite seam","%s  ·  %.0f m along the path."%[action,plan.walk_distance(here,path)])
  else:_walk_to(mine.global_position,"mine","ore seam",1)
 
 func _walk_to(point:Vector3,id:String,name:String,n:int) -> void:

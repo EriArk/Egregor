@@ -113,7 +113,9 @@ func set_site(site:int) -> void:
  if not visible:return
  if scan_point==null:scan_point=preload("res://scripts/scan_target.gd").attach(self,"",Vector3.UP*0.6,self)
  scan_point.key=ORES[next]
- global_transform=home.flight.global_transform*Transform3D(Basis(Vector3.UP,2.8),home.flight.BERTHS[site]+OFFSET)
+ if site==home.flight.kiln_berth and home.flight.kiln:
+  global_transform=home.flight.kiln.parent.global_transform.translated_local(home.flight.kiln.SEAM)
+ else:global_transform=home.flight.global_transform*Transform3D(Basis(Vector3.UP,2.8),home.flight.BERTHS[site]+OFFSET)
  if index!=next:
   index=next
   for child in geology.get_children():child.free()

@@ -1246,6 +1246,7 @@ func _process(delta:float) -> void:
   target=flight.skyport.to_global(Vector3(signf(point.x)*6.,1.4,point.z))
  elif flight.harbor and flight.harbor.DESKS.has(station):target=flight.harbor.to_global(flight.harbor.DESKS[station]+Vector3.UP*.87)
  elif station=="skyport":target=flight.skyport.to_global(Vector3(0,1.5,-4))
+ elif station in ["pit_lift","rim_lift","ore_exchange"]:target=flight.kiln.target(station,walker.global_position)
  elif station=="fruit_exchange":target=flight.terraces.parent.to_global(flight.terraces.DESK_FRUIT)
  elif station=="catch_exchange":target=flight.fishery.parent.to_global(flight.fishery.EXPORT)
  elif station=="island_depot":
@@ -1266,7 +1267,8 @@ func _process(delta:float) -> void:
   elif station.begins_with("machine/"):
    var machine:=island_trail() as Machine
    caption=machine.caption(machine.point(station))
-  if station=="fruit_exchange":caption="Fruit & herbs · Local cargo"
+  if station in ["pit_lift","rim_lift","ore_exchange"]:caption=flight.kiln.caption(station,walker.global_position)
+  elif station=="fruit_exchange":caption="Fruit & herbs · Local cargo"
   elif station=="catch_exchange":caption="Chilled catch · Local cargo"
   elif station=="island_depot" and passage_site()==flight.Regions.BAZAAR_CONTACT and computer.bazaar_installed():caption="Bazaar & local services"
   elif station=="island_depot" and visit_berth()!=flight.berth:caption="Local services · Recall ship"
@@ -1573,6 +1575,9 @@ func _station() -> String:
    var counter:String=flight.harbor.nearby(walker.global_position)
    if counter=="quay_shuttle" and not computer.bazaar_installed():counter=""
    if counter!="":return counter
+  if flight.mode==flight.Mode.BERTH and flight.kiln and visit_berth()==flight.kiln_berth:
+   var works_action:String=flight.kiln.nearby(walker.global_position)
+   if works_action!="":return works_action
   if flight.mode==flight.Mode.BERTH and visit_berth()==flight.terrace_berth and flight.terraces:
    if flight.terraces.parent.to_local(walker.global_position).distance_to(flight.terraces.DESK_FRUIT)<1.64:return "fruit_exchange"
   if flight.mode==flight.Mode.BERTH and visit_berth()==flight.fishery_berth and flight.fishery.parent.to_local(walker.global_position).distance_to(flight.fishery.EXPORT)<1.62:return "catch_exchange"
@@ -1701,6 +1706,11 @@ func _physics_process(delta:float) -> void:
  if outside and Engine.get_physics_frames()%8==0:
   var trail=island_trail()
   if trail and trail.destination>=0:trail.update_guide(trail.frame.to_local(walker.global_position))
+ if outside and flight.kiln and visit_berth()==flight.kiln_berth:
+  var works=flight.kiln
+  var yard:Vector3=works.parent.to_local(walker.global_position)
+  if not riding:works.call_empty_lifts(yard,delta)
+  works.tick(flight.avionics.world,passage_site(),yard.distance_squared_to(works.Plan.PIT)<74.*74.)
  if outside and flight.terraces and visit_berth()==flight.terrace_berth:
   var farm=flight.terraces
   var near_farm:bool=farm.parent.to_local(walker.global_position).distance_squared_to(Vector3(0,2,21))<55.*55.
@@ -1805,6 +1815,7 @@ func _outside(value:bool) -> void:
  if echoes.pilot:echoes.enter(visit_berth() if value else -1)
  field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
  flight.fishery.duty(false)
+ if flight.kiln:flight.kiln.duty(false)
  if flight.terraces:flight.terraces.duty(false)
  for clerk in flight.quay_workers.values():clerk.duty(false)
  for berth in flight.station_rooms:
@@ -1903,7 +1914,8 @@ func _interact() -> void:
   "hare_tracks","hare_observe","hare_catch":hare.interact()
   "mine":mine.open()
   "garden":garden.open()
-  "fruit_exchange","catch_exchange":
+  "pit_lift","rim_lift":flight.kiln.ride(self,station)
+  "ore_exchange","fruit_exchange","catch_exchange":
    walker.walking=false;walker.attend(null)
    if visit_berth()!=flight.berth:ferry_menu("stock")
    else:computer.open_terminal();computer.open_service("stock")

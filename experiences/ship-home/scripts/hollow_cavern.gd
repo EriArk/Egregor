@@ -22,8 +22,11 @@ func gates() -> void:
  var y:=shell.point(0.,0.).y
  var top:=shell.roof(0.,0.).y
  strip(Vector3(x-10.,top,mouth),Vector3(x+10.,top,mouth),Vector3(x-10.,0.,mouth),Vector3(x+10.,0.,mouth),STONE,SAND)
- strip(Vector3(x-2.,0.,mouth),Vector3(x+2.,0.,mouth),Vector3(x-2.,0.,shell.LIP),Vector3(x+2.,0.,shell.LIP),SAND,Color("88a573"))
- strip(Vector3(x-2.,top,mouth),Vector3(x+2.,top,mouth),Vector3(x-2.,y,mouth),Vector3(x+2.,y,mouth),STONE,STONE)
+ var shaft:=shell.key==Shell.Kiln.TAG
+ var end_z:=mouth+4. if shaft else mouth
+ strip(Vector3(x-2.,0.,end_z),Vector3(x+2.,0.,end_z),Vector3(x-2.,0.,shell.LIP),Vector3(x+2.,0.,shell.LIP),SAND,Color("88a573"))
+ if not shaft:
+  strip(Vector3(x-2.,top,mouth),Vector3(x+2.,top,mouth),Vector3(x-2.,y,mouth),Vector3(x+2.,y,mouth),STONE,STONE)
  for side in [-1.,1.]:
   var p:=shell.point(side*.2,0.)
   var q:=shell.point(side,0.)
