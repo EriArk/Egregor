@@ -14,6 +14,8 @@ static var GATE_CONTACT:Array=[0,2,11]+frontier.gates
 const Relics=preload("res://scripts/relic_catalog.gd")
 static var relic_start:int=SOUNDING+frontier.contacts.size()
 static var PORT_CONTACT:Array=[0,1,2,8,11,12,15,16,17,18,19,20,9,10,13,14]+frontier.berths
+# Keep the original Twin Spurs contact, site and orbit for saves and tickets.
+const BAZAAR_CONTACT:=10
 const ISLAND_OFFSET:=Vector3(30,-5.352,-48)
 const FLIGHT_RADIUS:=39000.0
 const CRUISE_SPEED:=155.0
@@ -28,7 +30,7 @@ const AUTHORED_CONTACTS:=[
  {"name":"Prism relay","kind":"signal","sector":1,"p":Vector3(-87,26,490)},
  {"name":"Table Isle","kind":"island","site":3,"sector":0,"p":Vector3(-24000,68,-13000)},
  {"name":"Crown Isle","kind":"island","site":12,"sector":0,"p":Vector3(11000,90,-23000)},
- {"name":"Twin Spurs","kind":"island","site":13,"sector":0,"p":Vector3(23000,122,13000)},
+ {"name":"Bazaar Island","kind":"island","site":13,"sector":0,"p":Vector3(23000,122,13000)},
  {"name":"Cinder Anchorage","kind":"station","shipyard":true,"site":4,"sector":2,"p":Vector3.ZERO},
  {"name":"Cinder Garden","kind":"island","site":5,"sector":2,"p":Vector3(0,0,-1600)},
  {"name":"Ember Isle","kind":"island","site":14,"sector":2,"p":Vector3(-22000,180,12000)},

@@ -76,7 +76,7 @@ func run() -> void:
   press(JOY_BUTTON_X);check(not mine.active,"Vein cannot pay twice")
  home._load_profile("other");check(home.store.ore.is_empty(),"Profile isolation")
  home._load_profile("miner");check(home.store.ore.size()==2,"Both ores survive reload")
- w.position=home.studio.REFINERY_POS+Vector3(0.30,0.1,0.89);press(JOY_BUTTON_X)
+ w.position=home.studio.refinery.to_global(Vector3(0.08,0.1,0.89));press(JOY_BUTTON_X)
  var fab=home.fabricator
  check(fab.refining() and fab.note.text.contains("Awaiting inventory sync") and fab.print_button.disabled,"Offline cargo in Cartridges")
  if home.store.ore.size()==2:

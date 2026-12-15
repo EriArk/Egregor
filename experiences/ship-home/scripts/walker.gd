@@ -54,6 +54,24 @@ var melee_time:=0.0
 var diving:=false
 var wait_for_release:=false
 var resting_in_bed:=false
+const RECOVERY_SECONDS:=40.0
+var rest_elapsed:=0.0
+var rest_deficit:Dictionary={}
+
+func rest_caption() -> String:
+ if not resting_in_bed:return "Get up"
+ if rest_deficit.is_empty() or rest_elapsed>=RECOVERY_SECONDS:return "Recovered · Get up"
+ return "Recovering %d s · Get up"%ceili(RECOVERY_SECONDS-rest_elapsed)
+
+func recover_in_bed(delta:float) -> void:
+ if not walking or not resting_in_bed or rest_deficit.is_empty() or rest_elapsed>=RECOVERY_SECONDS:return
+ rest_elapsed=minf(RECOVERY_SECONDS,rest_elapsed+delta)
+ if rest_elapsed>=RECOVERY_SECONDS:
+  vitals.refill()
+  return
+ for pool:StringName in rest_deficit:
+  vitals.restore(pool,rest_deficit[pool]*delta/RECOVERY_SECONDS)
+
 var walking:=true:
  set(value):
   if walking and not value and motor.body!=null:stop_maneuvers()
@@ -240,6 +258,11 @@ func stand(at:Vector3) -> void:
 
 func rest_at(anchor:Node3D) -> void:
  resting_in_bed=anchor.get_meta("rest")=="bed"
+ rest_elapsed=0;rest_deficit.clear()
+ if resting_in_bed:
+  for pool in [&"health",&"shield",&"energy",&"mana"]:
+   var missing:float=vitals.get("max_"+String(pool))-vitals.get(pool)
+   if missing>0:rest_deficit[pool]=missing
  stop_maneuvers();is_moving=false
  stationary=true;attend(null)
  rest_visual=visual.transform;rest_pivot=pivot.transform
@@ -429,8 +452,7 @@ func _notification(what:int) -> void:
  if what==NOTIFICATION_PAUSED:wait_for_release=true
 
 func _physics_process(delta:float) -> void:
- if resting_in_bed:
-  vitals.restore(&"health",12*delta);vitals.restore(&"mana",8*delta)
+ if resting_in_bed:recover_in_bed(delta)
  if stationary:
   shadow.hide();clear_gesture();velocity=Vector3.ZERO;is_moving=false;return
  var direction=Vector3.ZERO

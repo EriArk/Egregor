@@ -129,12 +129,12 @@ func closest_cell(pos:Vector3) -> Vector2i:
  return best
 
 func aisle(g:Dictionary) -> Vector3:
- var saloon:Node3D=home.studio.mission_deck.saloon
+ var saloon:Node3D=g.seat.get_parent().get_parent()
  var z:=saloon.to_local(g.seat.global_position).z
  return saloon.to_global(Vector3(-1.18,0,signf(z)*0.75))
 
 func destination() -> Vector3:
- if stop=="aquarium":return home.studio.aquarium.to_global(Vector3(0.76,0,0.91))
+ if stop=="aquarium":return home.studio.aquarium.to_global(Vector3(-0.80,0,0.98))
  return ShipInterior.galley_frame*Vector3(-0.48 if stop=="water" else 0.38,0,0.85)
 
 func walk(g:Dictionary,start:Vector3,end:Vector3) -> bool:

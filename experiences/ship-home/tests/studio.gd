@@ -16,7 +16,7 @@ func run() -> void:
  var desc:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if not desc.is_empty():
   check(home.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(desc))),"SDK avatar loads")
- home.walker.position=home.studio.PRINTER_POS+Vector3(0.15,0.1,0.92)
+ home.walker.position=home.studio.printer.to_global(Vector3(0.15,0.1,0.92))
  press(JOY_BUTTON_X)
  var fab=home.fabricator
  check(home.studio.scan>0 and fab.visible and root.disable_3d and not home.walker.walking,"Station opens blueprint console")

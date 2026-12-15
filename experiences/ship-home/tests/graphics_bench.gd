@@ -35,7 +35,7 @@ func run() -> void:
  RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
  for i in 45:await RenderingServer.frame_post_draw
  print("INFO ",RenderingServer.get_video_adapter_name()," ",root.size," ",video.recommended," current=",video.preset())
- if "--refit" in OS.get_cmdline_user_args() or "--finishes" in OS.get_cmdline_user_args() or "--fittings" in OS.get_cmdline_user_args():
+ if "--refit" in OS.get_cmdline_user_args() or "--finishes" in OS.get_cmdline_user_args() or "--coach" in OS.get_cmdline_user_args() or "--fittings" in OS.get_cmdline_user_args():
   await refit()
   finish();return
  if "--surfaces" in OS.get_cmdline_user_args():
@@ -384,6 +384,15 @@ func refit() -> void:
  ship._service_visible(true)
  # The free camera can see through the lift even if the walker faced away.
  ship._salon_visible(true)
+ if "--coach" in OS.get_cmdline_user_args():
+  camera.fov=68.
+  await plate(camera,Vector3(0,2.25,4.4),Vector3(0,.56,-1.9),"coach")
+  await plate(camera,Vector3(-.55,1.55,.85),Vector3(-4.6,1,1.42),"fabrication")
+  await plate(camera,Vector3(.22,1.5,-1.22),Vector3(-2.27,.97,-3.75),"desk")
+  await plate(camera,Vector3(-1.3,1.51,2.4),Vector3(-4.4,.95,3.01),"galley")
+  await plate(camera,Vector3(.15,1.76,-2.97),Vector3(.0,.92,3.97),"studio")
+  await plate(camera,Vector3(-.62,1.46,-.85),Vector3(-4.01,.73,-1.82),"saloon")
+  camera.queue_free();return
  if "--fittings" in OS.get_cmdline_user_args():
   await fittings(camera)
   camera.queue_free();return

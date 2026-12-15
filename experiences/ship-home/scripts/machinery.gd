@@ -33,6 +33,11 @@ var rpm:=0.0
 var supply:Node3D
 var return_air:Node3D
 var drive_lamp:StandardMaterial3D
+var starters:Array[StandardMaterial3D]=[]
+var drive_speed:=[0.,0.]
+var spooling:=0.
+var vibration:=0.
+var shutters:Array[Node3D]=[]
 var circuits:Dictionary[String,StandardMaterial3D]={}
 var spill:Dictionary[String,OmniLight3D]={}
 var emitter_hubs:Array[Node3D]=[]
@@ -273,32 +278,20 @@ func cabin(studio,terminal:Node3D,refinery:Node3D) -> void:
  for j in 2:
   var a:=refinery.transform*Vector3(0.37,0.40+j*0.105,-0.16)
   var b:=printer.transform*Vector3(-0.50,0.48+j*0.13,-0.19)
-  pipe(studio,[a,a+Vector3(0.13,0,-0.10),a.lerp(b,0.5)+Vector3(0,-0.07,-0.10),b+Vector3(-0.12,0,-0.04),b],0.036,Art.COPPER if j else BLACK)
- # The bench is bolted through the cabin sole. Its riser encloses power,
- # a pneumatic feed and the two job lights linked to the workshop inventory.
- var base:=mount(studio,Vector3(-3.10,0,1.22),0.19)
- for i in 2:
-  var d:float=0.12*i
-  art.box(base,Vector3(0,0.012+d*0.16,0),Vector3(3.76-d,0.022,1.38-d),Art.BRASS if i==0 else Art.TRIM)
- for x in [-1.68,-0.65,0.55,1.68]:
-  for z in [-0.54,0.54]:art.cylinder(base,Vector3(x,0.055,z),0.042,0.018,Art.BRASS)
- var mast:=mount(studio,Vector3(-3.13,0,1.0),0.18)
- art.box(mast,Vector3(0,1.23,0),Vector3(0.33,2.46,0.21),Art.ENAMEL,true)
+  var outboard:=printer.basis.x*.11-printer.basis.z*.08
+  pipe(studio,[a,a+outboard,a.lerp(b,.5)-Vector3.UP*.07-printer.basis.z*.10,b-outboard,b],.036,Art.COPPER if j else BLACK)
+ # One wall cassette spans both machines. All fittings follow the feed axis.
+ var base:=mount(studio,printer.position.lerp(refinery.position,.5),printer.rotation.y)
+ art.box(base,Vector3(0,1,-.53),Vector3(2.56,2,.27),Art.TRIM,true)
+ art.box(base,Vector3(0,.045,0),Vector3(2.55,.09,.96),Art.WALNUT)
  for side in [-1,1]:
-  art.cylinder(mast,Vector3(side*0.235,1.25,0),0.039,2.49,Art.COPPER)
-  for y in [0.77,1.4,2.06,2.35]:
-   art.box(mast,Vector3(side*0.19,y,0),Vector3(0.21,0.071,0.129),Art.NIGHT)
- art.box(mast,Vector3(0,2.52,0),Vector3(0.59,0.20,0.35),Art.TRIM)
- art.box(mast,Vector3(0,2.67,0),Vector3(0.42,0.26,0.24),STEEL)
- for j in 2:
-  var z:=0.89+0.11*j
-  pipe(studio,[Vector3(-3.0,2.53,z),Vector3(-2.74,2.66,z),Vector3(-2.46,2.71,z),Vector3(-1.35,2.81,z)],0.037,Art.COPPER if j==0 else Art.TRIM)
- art.box(mast,Vector3(0,1.94,0.25),Vector3(0.11,0.12,0.59),Art.NIGHT)
- art.box(mast,Vector3(0,1.94,0.52),Vector3(1.57,0.125,0.23),Art.ENAMEL)
- art.box(mast,Vector3(0,1.866,0.52),Vector3(1.36,0.019,0.16),Art.LAMP,false,true)
- art.fixture_light(mast,Vector3(0,1.84,0.52),Vector3(0,0.78,0.45),Art.LAMP,0.77,1.8,65)
- for i in 3:
-  art.box(mast,Vector3(0,1.56+0.067*i,0.119),Vector3(0.205,0.026,0.01),TEAL if i==1 else Art.BRASS,false,i==1)
+  art.box(base,Vector3(side*1.25,1,-.15),Vector3(.085,2,.85),Art.ENAMEL,true)
+  art.cylinder(base,Vector3(side*1.245,1,.31),.031,1.96,Art.BRASS)
+  for y in [.17,.79,1.72]:
+   art.cylinder(base,Vector3(side*1.245,y,.31),.043,.073,Art.COPPER)
+ art.box(base,Vector3(0,1.96,-.06),Vector3(2.63,.16,1.01),Art.WALNUT,true)
+ art.box(base,Vector3(0,1.865,.33),Vector3(2.27,.02,.11),Art.LAMP,false,true)
+ art.fixture_light(base,Vector3(0,1.84,.4),Vector3(0,.78,.28),Art.LAMP,.77,2.,65)
  printer_display=mount(printer,Vector3(0,1.66,-0.25))
  refinery_display=mount(refinery,Vector3(0,0.58,0.354))
  art.faceplate(printer_display,Vector3.ZERO,Vector2(1.03,0.17),0.031,BLACK)
@@ -391,7 +384,12 @@ func moving() -> void:
    rotor.material_override=art.finishes.stocks[Surface.ALLOY]
   rotors.append(rotor)
   var lamp=art.box(base,Vector3(0,0.405,0.392),Vector3(0.83,0.05,0.04),TEAL)
-  lamp.material_override=drive_lamp
+  lamp.material_override=drive_lamp.duplicate()
+  starters.append(lamp.material_override)
+  var vent:=mount(base,Vector3(0,1.86,.40))
+  shutters.append(vent)
+  for row in 3:
+   art.box(vent,Vector3(0,(row-1)*.066,0),Vector3(.66,.022,.091),STEEL)
  var panel:Node3D=panels.switchboard
  for i in 6:
   lamps.append(art.box(panel,Vector3((i%3-1)*0.277,1.24 if i<3 else 0.86,0.368),Vector3(0.12,0.028,0.014),TEAL,false,true))
@@ -419,8 +417,25 @@ func workshop_status(machine) -> void:
 
 func animate(delta:float,a,exterior) -> void:
  var power:float=clampf(exterior.drive_power,0,1) if a.enabled[0] else 0.0
- rpm=move_toward(rpm,28.0+245.0*power if a.enabled[0] else 0.0,delta*120.0)
- for i in rotors.size():rotors[i].rotate_z((1 if i==0 else -1)*rpm*TAU*delta/60.0*a.plant.factor(a.plant.PARTS[i])*a.supply())
+ # Separate starters and coast-down. No changes to thrust or flight physics.
+ var before:=spooling
+ spooling=minf(1.,before+delta) if a.enabled[0] else 0.
+ vibration=fmod(vibration+delta*(34.+power*22.),TAU)
+ for i in rotors.size():
+  var delay:=.43*i
+  var on:=spooling>delay
+  var step:=maxf(0.,delta-maxf(delay-before,0.)) if on else delta
+  var demand:float=(28.+245.*power)*a.plant.factor(a.plant.PARTS[i])*a.supply() if on else 0.
+  var speed:=move_toward(drive_speed[i],demand,step*120.)
+  drive_speed[i]=speed
+  rotors[i].rotate_z((1 if i==0 else -1)*speed*TAU*delta/60.)
+  var load:=clampf(speed/273.,0.,1.)
+  rotors[i].position.z=.556+.0017*load*sin(vibration+i*PI)
+  shutters[i].rotation.x=move_toward(shutters[i].rotation.x,1.19-load*1.12,delta*1.6)
+  starters[i].emission=TEAL if on else GOLD if a.enabled[0] else RED
+  starters[i].albedo_color=starters[i].emission
+  starters[i].emission_energy_multiplier=.24+load*2.
+ rpm=maxf(drive_speed[0],drive_speed[1])
  for id in coils:
   var index:=1 if id=="shield-core" else 4
   if a.enabled[index]:coils[id].rotate_y(delta*a.supply()*a.plant.factor(id)*(.52+float(a.charge)*.45 if index==4 else 1.1))

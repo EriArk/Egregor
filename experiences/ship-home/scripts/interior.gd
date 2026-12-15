@@ -844,9 +844,9 @@ func lighting_details(parent:Node3D) -> void:
    var a=i*TAU/144;var p=HULL_CENTER+Vector2(sin(a),-cos(a))*HULL_RADII*r
    path.append(Vector3(p.x,0.008,p.y))
   tube(parent,path,0.008,Color("d6b57d"))
-const GALLEY_ORIGIN:=Vector3(-3.65,0,-0.85)
+const GALLEY_ORIGIN:=Vector3(-4.11,0,3.34)
 const GALLEY_SCALE:=0.76
-static var galley_frame:=Transform3D(Basis(Vector3.UP,0.5).scaled(Vector3.ONE*GALLEY_SCALE),GALLEY_ORIGIN)
+static var galley_frame:=Transform3D(Basis(Vector3.UP,2.22).scaled(Vector3.ONE*GALLEY_SCALE),GALLEY_ORIGIN)
 
 func fittings(parent:Node3D) -> void:
  # Owner: machinery is beneath the deck. Only flush service access remains above it.
@@ -857,6 +857,11 @@ func fittings(parent:Node3D) -> void:
   box(hatch_plate,Vector3(0,0.014,0),Vector3(0.18,0.008,0.025),TRIM)
  # Small galley integrated into the opposite shoulder, with overhead storage.
  var galley=Node3D.new();galley.transform=galley_frame;parent.add_child(galley)
+ box(galley,Vector3(0,1.13,-.52),Vector3(2.02,2.26,.39),TRIM,true)
+ for side in [-1,1]:
+  box(galley,Vector3(.94*side,1.13,-.10),Vector3(.09,2.26,.63),WALNUT,true)
+ box(galley,Vector3(0,2.24,-.09),Vector3(2.04,.13,.85),WALNUT,true)
+ box(galley,Vector3(0,1.63,-.12),Vector3(1.43,.03,.06),LAMP,false,true)
  box(galley,Vector3(0,0.42,0),Vector3(1.7,0.84,0.64),Color("74917b"),true)
  box(galley,Vector3(0,0.88,0.085),Vector3(1.74,0.08,0.87),WALNUT,true)
  # Lidded ceramic cups nest in a brass rack at the end of the breakfast ledge.

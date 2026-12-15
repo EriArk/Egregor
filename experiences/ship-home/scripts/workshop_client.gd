@@ -1,5 +1,53 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "res://addons/avatar/avatar_client.gd"
+# The SDK host owns price validation, consent, receipt recovery and grants.
+# Never predict a balance change or create a garment on the client.
+signal tailor_changed
+var tailor_available:=false
+var tailor_checkout:=false
+var tailor_page:Dictionary={}
+var tailor_request:=""
+var tailor_status:=""
+var receipt_pending:=false
+
+func ask_tailor(args:Dictionary={}) -> void:
+ if not tailor_request.is_empty():return
+ if not active or profile_id.is_empty() or not tailor_available:
+  tailor_page.clear();tailor_status="Connect your OctoFox account to shop";tailor_changed.emit();return
+ var purchase:=not args.is_empty()
+ if purchase and not tailor_checkout:return
+ if not purchase:tailor_page={}
+ _request("bazaar.checkout" if purchase else "bazaar.store",args)
+ tailor_request=str(serial)
+ pending[tailor_request].merge({"pilot":profile_id,"deadline":Time.get_ticks_msec()+(120000 if purchase else 20000)},true)
+ tailor_status="Review in the account window" if purchase else "Fetching clothing…"
+ tailor_changed.emit()
+
+func tailor_reply(key:String,packet:Dictionary) -> void:
+ var order:Dictionary=pending[key];pending.erase(key)
+ if key!=tailor_request:return
+ tailor_request=""
+ var value:Dictionary=packet.get("result",{})
+ var problem:String=packet.get("error",{}).get("code","")
+ if order.pilot!=profile_id or (inventory.has("player_id") and value.get("player_id",inventory.player_id)!=inventory.player_id):
+  tailor_page={};tailor_status="Profile changed · Reopen the shop"
+ elif order.method=="bazaar.store":
+  tailor_page=value.duplicate() if problem.is_empty() else {}
+  if receipt_pending:tailor_page.checkout_pending=true
+  tailor_status=problem.replace("_"," ").capitalize()
+ elif problem in ["review_cancelled","checkout_busy"]:
+  tailor_status="Purchase cancelled" if problem=="review_cancelled" else "Another checkout is open"
+ else:
+  receipt_pending=problem in ["checkout_pending","connection_timeout"]
+  if problem.is_empty():
+   refresh_looks();refresh_workshop()
+  ask_tailor()
+  tailor_status="Delivered to your wardrobe" if problem.is_empty() else problem.replace("_"," ").capitalize()
+  # Keep the outcome visible after the new stock arrives.
+  if not tailor_request.is_empty():pending[tailor_request].outcome=tailor_status
+ if problem.is_empty() and order.has("outcome"):tailor_status=order.outcome
+ tailor_changed.emit()
+
 signal fish_transferred(owner:String,id:String,problem:String)
 signal trophy_reply(ticket:int,advance:bool,result:Dictionary,error:String)
 signal trophies_disconnected
@@ -129,6 +177,8 @@ func _request(method: String, params: Dictionary={}) -> void:
  if method.begins_with("workshop."):pending[str(serial)].deadline=Time.get_ticks_msec()+25000
 
 func disconnect_host() -> void:
+ receipt_pending=false;tailor_available=false;tailor_checkout=false;tailor_page={};tailor_request="";tailor_status="Shop offline"
+ tailor_changed.emit()
  dispatch_enabled=false;dispatch_player="";dispatch_capable=false;flight_capable=false;radio_capable=false;service_capable=false
  world_capable=false
  boarding_authorized=false
@@ -247,7 +297,11 @@ func commit(action:String, args:Dictionary, feedback:String="") -> void:
 func _process(delta:float) -> void:
  for id in pending.keys():
   var entry:Dictionary=pending[id]
-  if entry.method in DISPATCH_METHODS and Time.get_ticks_msec()>int(entry.deadline):
+  if id==tailor_request and Time.get_ticks_msec()>int(entry.deadline):
+   expired[id]=true
+   if expired.size()>32:expired.erase(expired.keys()[0])
+   tailor_reply(id,{"error":{"code":"connection_timeout"}})
+  elif entry.method in DISPATCH_METHODS and Time.get_ticks_msec()>int(entry.deadline):
    pending.erase(id);expired[id]=true
    if expired.size()>32:expired.erase(expired.keys()[0])
    dispatch_reply.emit(str(id),str(entry.method).get_slice(".",1),{},"dispatch_timeout")
@@ -282,6 +336,8 @@ func _process(delta:float) -> void:
 func _packet(packet:Dictionary) -> void:
  if expired.erase(str(packet.get("id",""))):return
  var method:String=pending.get(str(packet.get("id","")),{}).get("method","")
+ if method in ["bazaar.store","bazaar.checkout"]:
+  tailor_reply(str(packet.id),packet);return
  if method in DISPATCH_METHODS:
   pending.erase(str(packet.id))
   dispatch_reply.emit(str(packet.id),method.get_slice(".",1),packet.get("result",{}),packet.get("error",{}).get("code",""))
@@ -349,6 +405,8 @@ func _packet(packet:Dictionary) -> void:
   shelf_supported=packet.get("result",{}).get("capabilities",{}).get("ship.specimen.shelf")==1
   photos_supported=packet.get("result",{}).get("capabilities",{}).get("ship.photo")==1
   trophies_supported=packet.get("result",{}).get("capabilities",{}).get("trophies.collection")==1
+  tailor_available=packet.get("result",{}).get("capabilities",{}).get("bazaar.read")==1
+  tailor_checkout=packet.get("result",{}).get("capabilities",{}).get("bazaar.checkout")==1
   fish_owner_check=packet.get("result",{}).get("capabilities",{}).get("ship.fishing.owner")==1
   fish_supported=packet.get("result",{}).get("capabilities",{}).get("ship.fishing")==1
   parts_paged=packet.get("result",{}).get("capabilities",{}).get("ship.parts.paged")==1

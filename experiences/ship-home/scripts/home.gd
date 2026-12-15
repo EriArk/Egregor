@@ -228,6 +228,8 @@ func _ready() -> void:
  fitting.workshop=avatar_client
  avatar_client.workshop_changed.connect(fitting.inventory_changed)
  computer.workshop=avatar_client;computer.ship=self
+ avatar_client.tailor_changed.connect(func():
+  if computer.visible and computer.page==computer.TAILOR:computer.refresh())
  computer.captain_freight.configure(self,avatar_client)
  instruments.add_child(instruments.radio)
  instruments.radio.configure(computer.captain_freight)
@@ -783,7 +785,11 @@ func approach_station(id:String) -> bool:
   "cargo":goal=studio.service.cargo.to_global(Vector3(0,0,1.08))
   "shield-core","shift-core","port-drive","starboard-drive","switchboard","fuel-loop":goal=studio.service.targets[id]+studio.machines.panels[id].basis.z*0.54
   "pilot":goal=Walker.PILOT_ORIGIN+Vector3.BACK
-  "computer","workbench","refinery","wardrobe","trophies","galley":goal=STATION_TARGETS[id]
+  "computer":goal=studio.terminal.to_global(Vector3.BACK*1.16)
+  "workbench":goal=studio.printer.to_global(Vector3.BACK*1.04)
+  "refinery":goal=studio.refinery.to_global(Vector3.BACK*1.04)
+  "galley":goal=Art.galley_frame*(Vector3.BACK*1.33)
+  "wardrobe","trophies":goal=STATION_TARGETS[id]
   _:return false
  var floor_y:float=Art.LOWER_Y if id=="dock_lift" or studio.service.targets.has(id) else 0.0
  goal.y=floor_y+0.08
@@ -881,9 +887,10 @@ func _show_dock(preferred:="services") -> void:
 
 func _dock_action(key:String) -> void:
  dock.hide();_reset_helm_input()
- if key=="services":
+ if key in ["services","bazaar"]:
   return_to_dock=true;walker.walking=false
   computer.open_terminal();get_viewport().disable_3d=true
+  if key=="bazaar":computer.open_service("bazaar")
   return
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
  if key=="launch":_pilot_interact()
@@ -1164,7 +1171,7 @@ func _process(delta:float) -> void:
   status.hide();dot.hide();return
  if is_instance_valid(leisure):
   var tip:=leisure.global_position+Vector3.UP*(.65 if walker.resting_in_bed else 1.06)
-  prompts.show_world("stand","Get up",walker.camera,tip,walker.position+Vector3.UP,"field_interact" if prompts.gamepad or outside else "interact")
+  prompts.show_world("stand",walker.rest_caption(),walker.camera,tip,walker.position+Vector3.UP,"field_interact" if prompts.gamepad or outside else "interact")
   prompts.actions([]);status.hide();dot.hide();return
  if survey.visible:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
@@ -1213,7 +1220,7 @@ func _process(delta:float) -> void:
  if station=="passenger":
   var id:String=passengers.nearby(walker.position)
   if id!="":target=passengers.guests[id].node.position+Vector3.UP
- elif station=="guest-seats":target=studio.mission_deck.manifest_point
+ elif station=="guest-seats":target=studio.mission_deck.manifest_point(walker.position)
  elif studio.service.targets.has(station):target=studio.service.targets[station]
  elif station=="port_crew":
   target=flight.station_rooms[visit_berth()].resident.global_position+Vector3.UP*1.26
@@ -1247,8 +1254,9 @@ func _process(delta:float) -> void:
   elif station.begins_with("machine/"):
    var machine:=island_trail() as Machine
    caption=machine.caption(machine.point(station))
-  if station=="island_depot" and visit_berth()!=flight.berth:caption="Call your ship for freight"
-  if station=="rest" and _rest_place().get_meta("rest")=="bed":caption="Lie down"
+  if station=="island_depot" and passage_site()==flight.Regions.BAZAAR_CONTACT and computer.bazaar_installed():caption="Bazaar & local services"
+  elif station=="island_depot" and visit_berth()!=flight.berth:caption="Local services · Recall ship"
+  if station=="rest" and _rest_place().get_meta("rest")=="bed":caption="Lie down · Recover in 40 s"
   if station=="passenger":caption="Talk to "+str(passengers.guests[passengers.nearby(walker.position)].label)
   if station=="trophies" and not trophies.shown.is_empty():caption=str(trophies.shown.title)+" · Next trophy"
   elif station=="cabin":caption=shelf_action
@@ -1552,8 +1560,9 @@ func _station() -> String:
  if absf(walker.position.y-Art.LOWER_Y)<0.45:
   return studio.service.nearest(p)
  if walker.position.y< -0.4 or walker.position.y>0.85:return ""
- var saloon_pos:Vector3=studio.mission_deck.saloon.to_local(walker.position)
- if saloon_pos.x>=-1.60 and saloon_pos.x<=-0.48 and absf(saloon_pos.z)<0.43:return "guest-seats"
+ for booth in studio.mission_deck.saloons:
+  var saloon_pos:Vector3=booth.to_local(walker.position)
+  if saloon_pos.x>=-1.60 and saloon_pos.x<=-0.48 and absf(saloon_pos.z)<0.43:return "guest-seats"
  if passengers.nearby(walker.position)!="":return "passenger"
  if _rest_place(0.60)!=null:return "rest"
  if studio.aquarium.to_local(walker.position).distance_to(Vector3(0,0,0.95))<1.42:return "tank"
@@ -1847,8 +1856,6 @@ func _interact() -> void:
    _reset_helm_input();walker.sit()
   "port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","cargo","economiser","capacitor","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
-   if station=="island_depot" and visit_berth()!=flight.berth:
-    ferry_menu("recall");return
    if outside and visit_berth()!=flight.berth and station in ["loading_bay","port_service","departures","survey_desk"]:
     ferry_menu("stock" if station=="loading_bay" else "shift" if station=="port_service" else "ticket");return
    if station=="port_service":computer.open_deck_station("yard-production" if flight.avionics.world.is_yard(computer.freight_port()) else "port-service")
@@ -2068,8 +2075,40 @@ func _quit() -> void:
  save_problem.show()
  discard_exit.show();menu.build("root")
 
+# The plaza has its own scene tree, viewport and SDK client. Save first, then
+# park this window rather than replacing a live ship or reusing its launch key.
+var bazaar_pid:=-1
+
+func enter_bazaar() -> void:
+ if bazaar_pid>0 or not computer.visible or computer.terminal!=flight.Regions.BAZAAR_CONTACT or computer.local_port()!=computer.terminal:return
+ if flight.mode==flight.Mode.BERTH:store.systems=flight.avionics.snapshot()
+ if not store.save(rows):
+  computer.portal.note="Could not save ship";computer.portal.queue_redraw();return
+ var pack:=ProjectSettings.globalize_path("res://market/bazaar.pck")
+ var launch_key:=OS.get_environment("OCTOFOX_SHIP_LAUNCH")
+ OS.unset_environment("OCTOFOX_SHIP_LAUNCH")
+ bazaar_pid=OS.create_process(OS.get_executable_path(),["--main-pack",pack,"--fullscreen","--","--world=official"])
+ if launch_key!="":OS.set_environment("OCTOFOX_SHIP_LAUNCH",launch_key)
+ if bazaar_pid<=0:
+  computer.portal.note="Bazaar failed to start";computer.portal.queue_redraw();return
+ var previous_mode:=DisplayServer.window_get_mode()
+ _notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+ DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
+ while OS.is_process_running(bazaar_pid):
+  await get_tree().create_timer(.35,true).timeout
+ var failed:=OS.get_process_exit_code(bazaar_pid)>0
+ bazaar_pid=-1
+ DisplayServer.window_set_mode(previous_mode)
+ DisplayServer.window_move_to_foreground()
+ _notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+ avatar_client.refresh_looks()
+ if computer.visible:
+  computer.refresh()
+  if failed:computer.portal.note="Bazaar closed unexpectedly";computer.portal.queue_redraw()
+
 func _notification(what:int) -> void:
  if not cabin_ready:return
+ if bazaar_pid>0 and what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_FOCUS_IN]:return
  if what==NOTIFICATION_WM_CLOSE_REQUEST:_quit()
  elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and not suspended_for_focus:
   # Home and Quick Apps can cover any station or the helm. Freeze that exact

@@ -91,7 +91,7 @@ func run() -> void:
  await shot("port",true,Vector3(2,-1.20,2.72),Vector3(-1.6,-1.56,5.91))
  await shot("workshop",true,Vector3(-2.20,1.56,3.98),Vector3(-3.04,1.02,1.23))
  await shot("manifold",true,Vector3(1.85,-1.12,2.36),Vector3(4.6,-1.53,4.32))
- await shot("bench",true,Vector3(-2.91,1.58,3.81),Vector3(-3.15,1.10,1.23))
+ await shot("bench",true,Vector3(-1.75,1.58,1.91),Vector3(-4.91,1.10,1.23))
  await shot("cabin",true,Vector3(0.86,1.45,4.56),Vector3(-0.47,1.41,-1.12))
  await shot("galley",true,Vector3(-1.03,1.58,-2.47),Vector3(-0.23,1.17,1.85))
  var stock:Dictionary=home.avatar_client.inventory
@@ -166,4 +166,9 @@ func run() -> void:
  check(not plant.fields[0].visible and plant.fields.size()==4,"Field indicators follow landing support")
  a.enabled[0]=false;home.exterior.set_propulsion(1.0,0);plant.animate(3,a,home.exterior)
  check(plant.rpm==0.0 and plant.fields[0].visible,"Rotors coast to rest on isolation")
+ a.enabled[0]=true;home.exterior.set_propulsion(0.,.9);plant.animate(.21,a,home.exterior)
+ check(plant.drive_speed[0]>0 and plant.drive_speed[1]==0,"Port drive starts first")
+ var closed:float=plant.shutters[0].rotation.x
+ plant.animate(.8,a,home.exterior)
+ check(plant.drive_speed[0]>plant.drive_speed[1] and plant.drive_speed[1]>0 and plant.shutters[0].rotation.x<closed,"Starboard catches up and louvers open")
  print("ENGINE ROOM: ","PASSED" if failures.is_empty() else failures);quit(0 if failures.is_empty() else 1)

@@ -37,5 +37,5 @@ func run() -> void:
    surface(room,Vector3(0.44,1.35,17.1),flight.WALK_LAYER,0.64,0.68,"live collection")
   home._outside(false)
  for failure in failures:push_error(failure)
- if failures.is_empty():print("PASS: captain's galley, four seat cushions and working height at all %d stations."%flight.station_rooms.size())
+ if failures.is_empty():print("PASS: captain's galley, eight seat cushions and working height at all %d stations."%flight.station_rooms.size())
  quit(0 if failures.is_empty() else 1)

@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 from sync_sdk import sync_sdk
+from bundle_bazaar import stage_market
 
 APP = 'art.abysstail.octofox.ship-home'
 
@@ -34,6 +35,7 @@ def main():
         stage = Path(temporary) / 'game'
         shutil.copytree(source, stage, ignore=shutil.ignore_patterns('.godot', 'addons', '__pycache__', '*.tmp', 'tests'))
         sync_sdk(stage/'addons'/'avatar')
+        stage_market(stage, engine)
         (stage/'runtime.json').write_text(json.dumps({'engine': str(engine)}))
         digest = hashlib.sha256()
         for path in sorted(stage.rglob('*')):

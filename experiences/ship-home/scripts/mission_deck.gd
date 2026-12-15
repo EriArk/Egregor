@@ -4,10 +4,10 @@ extends RefCounted
 const Art = preload("res://scripts/interior.gd")
 const Surface=Art.Finish.Surface
 const Cut=Art.Finish.Cut
-const SEATS := 4
+const SEATS := 8
 const SEAT_TOP := 0.39
 const CUSHION_DEPTH := 0.55
-const BOARDING_ORDER := [0,3,1,2]
+const BOARDING_ORDER := [0,3,1,2,4,7,5,6]
 const LARK_CREW := 2
 const BAY_LABELS := {"buggy-bay":"Surface buggy", "fighter-bay":"Fighter cradle", "reserve-bay":"Spare fighter cradle"}
 var art:ShipInterior
@@ -30,15 +30,26 @@ func mount(room:Node3D, point:Vector3, yaw:float) -> Node3D:
 
 # Starboard shoulder on the living deck. Local -X opens onto the aisle.
 var saloon:Node3D
-var manifest_point:Vector3
+var saloons:Array[Node3D]=[]
 
-func build_saloon(room:Node3D,builder:ShipInterior) -> void:
+func manifest_point(at:Vector3) -> Vector3:
+ var closest:=saloon
+ for booth in saloons:
+  if booth.global_position.distance_squared_to(at)<closest.global_position.distance_squared_to(at):closest=booth
+ return closest.to_global(Vector3(-0.63,0.63,0))
+
+func build_saloon(room:Node3D,builder:ShipInterior,twin:=true) -> void:
  art=builder
  saloon=mount(room,Vector3(4.08,0,-1.76),0.38)
- var velvet:=Color("864747")
- var piping:=Color("b77b66")
+ saloons.append(saloon)
+ if twin:saloons.append(mount(room,Vector3(-4.08,0,-1.76),PI-.38))
+ for booth in saloons:_compartment(booth,booth!=saloon)
+
+func _compartment(booth:Node3D,port:bool) -> void:
+ var velvet:=Color("256260") if port else Color("864747")
+ var piping:=Color("87b5a4") if port else Color("b77b66")
  for row in 2:
-  var bench:=mount(saloon,Vector3(0,0,-1.02 if row==0 else 1.02),0 if row==0 else PI)
+  var bench:=mount(booth,Vector3(0,0,-1.02 if row==0 else 1.02),0 if row==0 else PI)
   art.finishes.apply(art.box(bench,Vector3(0,0.16,-0.03),Vector3(1.70,0.28,0.49),Art.WALNUT,true),Surface.WOOD,Cut.PLAIN)
   art.box(bench,Vector3(0,0.30,0),Vector3(1.83,0.05,0.57),Art.BRASS)
   art.finishes.apply(art.box(bench,Vector3(0,0.69,-0.29),Vector3(1.84,0.88,0.10),Art.WALNUT,true),Surface.WOOD,Cut.PLAIN)
@@ -66,12 +77,12 @@ func build_saloon(room:Node3D,builder:ShipInterior) -> void:
   for z in [-0.32,-0.24,-0.16,-0.07]:
    art.beam(bench,Vector3(-0.82,1.50,z),Vector3(0.82,1.50,z),0.016,Art.BRASS)
  # A single pedestal keeps both footwells clear. The lamp sits at the window end.
- art.cylinder(saloon,Vector3(0.21,0.045,0),0.21,0.08,Art.TRIM)
- art.cylinder(saloon,Vector3(0.21,0.33,0),0.055,0.55,Art.BRASS)
- art.finishes.apply(art.box(saloon,Vector3(0.08,0.62,0),Vector3(1.39,0.074,0.57),Art.WALNUT,true),Surface.WOOD,Cut.TABLE,Vector2i(0,2))
- art.cylinder(saloon,Vector3(0.59,0.68,0),0.105,0.035,Art.BRASS)
- art.cylinder(saloon,Vector3(0.59,0.83,0),0.023,0.28,Art.BRASS)
- var shade:=art.cylinder(saloon,Vector3(0.59,1.01,0),0.143,0.16,Art.LAMP,0.088)
+ art.cylinder(booth,Vector3(0.21,0.045,0),0.21,0.08,Art.TRIM)
+ art.cylinder(booth,Vector3(0.21,0.33,0),0.055,0.55,Art.BRASS)
+ art.finishes.apply(art.box(booth,Vector3(0.08,0.62,0),Vector3(1.39,0.074,0.57),Art.WALNUT,true),Surface.WOOD,Cut.TABLE,Vector2i(0,2))
+ art.cylinder(booth,Vector3(0.59,0.68,0),0.105,0.035,Art.BRASS)
+ art.cylinder(booth,Vector3(0.59,0.83,0),0.023,0.28,Art.BRASS)
+ var shade:=art.cylinder(booth,Vector3(0.59,1.01,0),0.143,0.16,Art.LAMP,0.088)
  var diffuser:StandardMaterial3D=art.material(Art.LAMP,true).duplicate()
  diffuser.emission_energy_multiplier=.61
  shade.material_override=diffuser
@@ -81,9 +92,9 @@ func build_saloon(room:Node3D,builder:ShipInterior) -> void:
  art.cylinder(shade,Vector3.DOWN*.08,.146,.009,Art.BRASS)
  art.cylinder(shade,Vector3.UP*.08,.091,.009,Art.BRASS)
  art.cylinder(shade,Vector3.UP*.094,.023,.023,Art.BRASS,.014)
- art.fixture_light(saloon,Vector3(0.59,0.95,0),Vector3(0,0.63,0),Art.LAMP,0.55,1.5,55)
- art.label(saloon,"01   –   04",Vector3(-0.62,0.62,0),-PI/2,13,Art.PAPER)
- manifest_point=saloon.to_global(Vector3(-0.63,0.63,0))
+ art.fixture_light(booth,Vector3(0.59,0.95,0),Vector3(0,0.63,0),Art.LAMP,0.55,1.5,55)
+ art.label(booth,"05   –   08" if port else "01   –   04",Vector3(-0.62,0.62,0),-PI/2,13,Art.PAPER)
+
 
 func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
  art=builder

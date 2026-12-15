@@ -81,14 +81,41 @@ func run() -> void:
   f.reset(a.CATALOG[site].site);pc.open_terminal()
   check(pc.portal.visible and pc.portal.berth==site and pc.portal.keys.has("stock"),"Generator connects "+a.CATALOG[site].name)
   check(pc.portal.keys.has("repair")==a.world.Service.station(site),"Infrastructure determines service")
+  check("tailor" in pc.portal.keys,"Garments available at every port")
+  check(("bazaar" in pc.portal.keys)==(site==R.BAZAAR_CONTACT and pc.bazaar_installed()),"Plaza only on Bazaar Island")
   var links:Array=pc.portal.keys.duplicate()
   for desk in links:
-   if desk in ["repair","back"]:continue
+   if desk in ["repair","back","bazaar"]:continue
    pc.open_service(desk)
    check(pc.visible and pc.page!=pc.SERVICES and not pc.items.is_empty(),"Live destination "+desk+" at "+a.CATALOG[site].name)
    pc.leave_page()
    check(pc.page==pc.SERVICES,"Back from "+desk)
   pc.close()
+ f.reset(0);pc.open_terminal()
+ var client=h.avatar_client
+ client.set_process(false);client.profile_id=h.profile;client.active=true
+ client.tailor_available=true;client.tailor_checkout=true;client.inventory={"sparks":100,"player_id":"local"}
+ pc.open_service("tailor")
+ var sample_store={"player_id":"local","payments_available":true,"items":[
+  {"id":"tea","kind":"food"},{"id":"coat","sku":"traveller.top","kind":"garment","title":"Coat","price":40},
+  {"id":"boots","sku":"traveller.boots","kind":"garment","title":"Boots","owned":true,"price":35}]}
+ client._packet({"id":client.tailor_request,"result":sample_store})
+ check(pc.items.size()==2 and pc.action.visible and not pc.action.disabled,"Clothes only, available in standalone")
+ pc.select(1);check(pc.action.disabled,"Owned items cannot be bought again")
+ pc.select(0);pc.activate()
+ var request:String=client.tailor_request
+ check(client.pending[request].method=="bazaar.checkout" and pc.action.disabled,"One review for the selected price")
+ pc.activate();check(request==client.tailor_request,"Block duplicate checkout")
+ client._packet({"id":request,"error":{"code":"review_cancelled"}})
+ check(client.inventory.sparks==100 and not pc.action.disabled,"Cancel without payment")
+ pc.activate();client._packet({"id":client.tailor_request,"error":{"code":"checkout_pending"}})
+ client._packet({"id":client.tailor_request,"result":sample_store})
+ check(pc.items[0].id=="receipt","Recover ambiguous checkout before new order")
+ pc.activate();client._packet({"id":client.tailor_request,"result":{"player_id":"local"}})
+ sample_store.items[1].owned=true
+ client._packet({"id":client.tailor_request,"result":sample_store})
+ check(pc.items[0].id=="coat" and pc.action.disabled,"Host receipt refreshes ownership")
+ pc.close();client.disconnect_host()
  f.reset(1);pc.open_terminal()
  check(pc.portal.visible and not pc.portal.keys.has("repair") and not pc.portal.keys.has("yard"),"Island depot has no yard or service")
  await frames(4);await shot("island")

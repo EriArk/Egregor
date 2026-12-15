@@ -3,6 +3,7 @@ extends Control
 ## Two views of the same berth. Offers are queried only when opening a desk.
 const S=preload("terminal_style.gd")
 const SYMBOLS={
+ "tailor":["wardrobe","Clothing shop"],"bazaar":["bag","Enter Bazaar"],
  "atlas":["chart","Field atlas"],"services":["station","Station services"],"repair":["tune","Repair & refuel"],
  "exit":["exit","Disembark"],"launch":["launch","Launch"],
  "jobs":["list","Mission board"],"riders":["user","Passenger lounge"],
@@ -11,6 +12,7 @@ const SYMBOLS={
  "people":["chat","Contacts"],"news":["radio","Local information"],
  "recall":["ship","My ship"],"transit":["ticket","Public transit"],"production":["work","Production"],"back":["back","Back"]}
 const SUBTITLES={
+ "tailor":"Outfits & individual pieces","bazaar":"Shops, stalls & festivals",
  "jobs":"Contracts & routes","riders":"Charter flights","stock":"Cargo & consignments",
  "gear":"Kits & upgrades","yard":"Parts & supply orders","production":"Supply & demand",
  "science":"Surveys & samples","people":"Local representatives","news":"Economy & traffic",
@@ -56,7 +58,9 @@ func present(computer,expanded:bool,preferred:="") -> void:
   elif detail=="No recent arrivals.":
    var stock:Dictionary=pc.warehouse_rows(w,berth)[0]
    headline=stock.name;detail=stock.measure+"\n"+str(stock.body).get_slice("\n",0)
+  if berth==pc.ship.flight.Regions.BAZAAR_CONTACT and pc.bazaar_installed():keys.append("bazaar")
   keys.append("jobs")
+  keys.append("tailor")
   if visitor:
    keys.append("recall")
    if not w.passage.is_empty():keys.append("transit")
@@ -78,12 +82,13 @@ func present(computer,expanded:bool,preferred:="") -> void:
    keys.append("repair");boxes.append(Rect2(504,584,357,65))
   keys.append("back");boxes.append(Rect2(876 if station and not visitor else 504,584,357 if station and not visitor else 729,65))
  else:
+  if berth==pc.ship.flight.Regions.BAZAAR_CONTACT and pc.bazaar_installed():keys.append("bazaar")
   keys.append("services")
   if station:keys.append("repair")
   keys.append_array(["exit","launch"])
-  columns=2 if station else 3
-  for i in keys.size():boxes.append(Rect2(340+(i%2)*306,394+i/2*68,294,58) if station else Rect2(238+i*272,394,258,58))
-  keys.append("back");boxes.append(Rect2(845 if station else 950,307,94,42))
+  columns=2 if keys.size()==4 else 3
+  for i in keys.size():boxes.append(Rect2(340+(i%2)*306,394+i/2*68,294,58) if columns==2 else Rect2(238+i*272,394,258,58))
+  keys.append("back");boxes.append(Rect2(845 if columns==2 else 950,307,94,42))
  cursor=maxi(0,keys.find(preferred))
  show();queue_redraw()
 
@@ -136,7 +141,7 @@ func _draw() -> void:
  if not visible or berth<0:return
  if full:dashboard()
  else:
-  var b:=Rect2(318,285,644,292) if station else Rect2(215,285,850,224)
+  var b:=Rect2(318,285,644,292) if columns==2 else Rect2(215,285,850,224)
   draw_style_box(S.frame(Color("091e2dec"),S.LINE,0,0,18,2),b)
   draw_line(b.position+Vector2(25,0),b.position+Vector2(135,0),S.AQUA,3)
   var t:=b.position+Vector2(28,48)

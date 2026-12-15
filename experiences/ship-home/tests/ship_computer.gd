@@ -24,10 +24,10 @@ func run() -> void:
   camera.fov=68;camera.position=Vector3(-1.74,1.63,4.42);camera.look_at(Vector3(-2.88,1.01,1.46));camera.make_current();w.hide()
   for i in 45:await process_frame
   await shot("stations");camera.free();w.show();w.camera.make_current()
- w.position=home.studio.REFINERY_POS+Vector3(0.30,0.10,0.89);press(JOY_BUTTON_X)
+ w.position=home.studio.refinery.to_global(Vector3(0.08,0.1,0.89));press(JOY_BUTTON_X)
  check(fab.processor and fab.tabs[0].text=="Ore" and fab.tabs[1].text=="Plants","Refinery has its own screen")
  await shot("refinery");press(JOY_BUTTON_A)
- w.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69)
+ w.position=home.studio.terminal.to_global(Vector3(0.0,0.1,1.05))
  check(home._station()=="computer","Computer has its own interaction")
  press(JOY_BUTTON_X)
  check(pc.visible and pc.title.text=="Flight status" and pc.description.text.contains("Hull"),"Read flight instruments offline")
@@ -166,14 +166,14 @@ func run() -> void:
  client.profile_id="captain"
  data.dye_block=[];data.colors={"aurora":{"name":"Aurora violet","finish":"iridescent","hex":"#7966c2"}}
  data.queue.ready={"pigment.aurora":ready_job};data.queue.through={"refinery":player};data.extraction_hours=1
- w.position=home.studio.REFINERY_POS+Vector3(0.30,0.10,0.89);press(JOY_BUTTON_X)
+ w.position=home.studio.refinery.to_global(Vector3(0.08,0.1,0.89));press(JOY_BUTTON_X)
  receive.call(data);receive.call({"items":garments,"next":null});press(JOY_BUTTON_LEFT_SHOULDER)
  check(fab.queue.selected=="pigment.aurora" and not fab.shortcut_button.visible,"An uncollected pigment is not available for preview")
  press(JOY_BUTTON_X);receive.call({"player_id":player,"item_id":player})
  data.queue.ready={};data.queue.through={};data.stock.append({"kind":"pigment","sku":"aurora","units":1})
  receive.call(data);receive.call({"items":garments,"next":null})
  check(fab.queue.keys.is_empty() and fab.shortcut_button.visible and fab.shortcut_button.text=="Try Aurora violet","Bulk collection retains its selected swatch after the queue empties")
- press(JOY_BUTTON_A);w.position=home.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69);press(JOY_BUTTON_X)
+ press(JOY_BUTTON_A);w.position=home.studio.terminal.to_global(Vector3(0.0,0.1,1.05));press(JOY_BUTTON_X)
  receive.call(data);receive.call({"items":garments,"next":null});pc.select_page(1)
  pc.select(pc.items.find_custom(func(row):return row.id=="Steel"))
  check(pc.action.visible and pc.action.text=="Steel recipes","Cargo links metal cartridges to matching recipes")

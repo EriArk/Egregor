@@ -29,7 +29,7 @@ func run() -> void:
   for shift in 8:
    var run:Dictionary=s.departure(site,shift*s.SHIFT)
    check(s.station(run.dest) and run.dest!=site and run.seats<=w.Deck.SEATS,"Reachable group from each station")
- check(w.embark_party("other","Existing passengers",3) and not s.board(w,0,first.id),"No partial bookings")
+ check(w.embark_party("other","Existing passengers",7) and not s.board(w,0,first.id),"No partial bookings")
  w.disembark_party("other")
  check(not s.board(w,15,first.id) and not s.board(w,0,s.departure(0,s.SHIFT).id),"Reject remote and expired or future ads")
  home._outside(true)

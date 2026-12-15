@@ -8,9 +8,9 @@ const INK = Color("283d47")
 const MINT = Color("86e4cf")
 const CERAMIC = Color("e8d4ba")
 # Port workshop, with the computer at the aisle end facing the crew.
-const PRINTER_POS=Vector3(-3.12,0,1.45)
-const REFINERY_POS=Vector3(-4.24,0,1.17)
-const COMPUTER_POS=Vector3(-1.76,0,0.68)
+const PRINTER_POS=Vector3(-4.98,0,0.76)
+const REFINERY_POS=Vector3(-4.78,0,1.94)
+const COMPUTER_POS=Vector3(-2.39,0,-3.57)
 var machines=preload("res://scripts/machinery.gd").new()
 var refinery:Node3D
 var terminal:Node3D
@@ -66,7 +66,7 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  art=builder
  berth()
  if staged:await get_tree().process_frame
- printer=module(PRINTER_POS,0.18)
+ printer=module(PRINTER_POS,1.74)
  printer.scale=Vector3.ONE*0.79
  art.box(printer,Vector3(0,0.43,0),Vector3(1.13,0.85,0.76),INK,true)
  art.box(printer,Vector3(0,0.86,0),Vector3(1.36,0.10,0.89),CERAMIC)
@@ -129,7 +129,7 @@ func sync_dye_block(inventory:Dictionary) -> void:
    insert.material_override=art.material(Color.from_string(spec.get("hex",""),MINT),true)
 
 func build_refinery() -> void:
- var unit:=module(REFINERY_POS,0.78);refinery=unit
+ var unit:=module(REFINERY_POS,1.74);refinery=unit
  art.finishes.apply(art.box(unit,Vector3(0,0.34,0),Vector3(0.83,0.68,0.64),Art.ENAMEL,true),Surface.ALLOY,Cut.LACQUER)
  art.finishes.apply(art.box(unit,Vector3(0,0.68,0),Vector3(0.89,0.08,0.70),Art.WALNUT),Surface.WOOD,Cut.PLAIN,Vector2i(0,2))
  # A flared feed hopper narrows into the brass throat above the fill chamber.
@@ -149,10 +149,19 @@ func build_refinery() -> void:
  art.box(unit,Vector3(0,0.49,0.34),Vector3(0.37,0.024,0.014),AMBER,false,true)
 
 func build_computer() -> void:
- var pc:=module(COMPUTER_POS,0.20);terminal=pc
- pc.scale=Vector3.ONE*0.87
+ var pc:=module(COMPUTER_POS,0.53);terminal=pc
+ pc.scale=Vector3.ONE*0.92
+ art.box(pc,Vector3(0,0.85,-0.42),Vector3(1.47,1.7,0.24),Art.TRIM,true)
+ art.box(pc,Vector3(0,1.73,-0.21),Vector3(1.49,0.095,0.73),Art.WALNUT)
+ art.box(pc,Vector3(0,1.67,0.059),Vector3(1.03,0.019,0.04),Art.LAMP,false,true)
+ for side in [-1,1]:
+  art.box(pc,Vector3(side*.694,.86,-.206),Vector3(.045,1.66,.32),Art.BRASS)
+  art.box(pc,Vector3(side*.54,.37,0),Vector3(.34,.72,.61),Art.TRIM)
+  for row in 3:
+   art.box(pc,Vector3(side*.54,.15+.22*row,.31),Vector3(.31,.19,.04),Art.WALNUT)
+   art.box(pc,Vector3(side*.54,.19+.22*row,.34),Vector3(.14,.024,.031),Art.BRASS)
  art.finishes.apply(art.box(pc,Vector3(0,0.37,0),Vector3(0.65,0.74,0.58),Art.ENAMEL,true),Surface.ALLOY,Cut.LACQUER)
- art.finishes.apply(art.box(pc,Vector3(0,0.76,0.04),Vector3(0.92,0.085,0.65),Art.WALNUT),Surface.WOOD,Cut.PLAIN,Vector2i(0,2))
+ art.finishes.apply(art.box(pc,Vector3(0,0.76,0.04),Vector3(1.54,0.085,0.83),Art.WALNUT),Surface.WOOD,Cut.PLAIN,Vector2i(0,2))
  art.box(pc,Vector3(0,0.94,-0.17),Vector3(0.19,0.34,0.16),Art.BRASS)
  var screen:=Node3D.new();pc.add_child(screen);screen.position=Vector3(0,1.23,-0.12);screen.rotation.x=-0.10
  art.box(screen,Vector3.ZERO,Vector3(0.92,0.55,0.132),CERAMIC)
@@ -260,7 +269,7 @@ func berth() -> void:
 
 
 func tank() -> void:
- aquarium=module(Vector3(4.15,0,1.82),-1.89)
+ aquarium=module(Vector3(4.76,0,1.68),-1.83)
  var spill:Vector3=aquarium.transform*Vector3(0,0,1.12)
  var along:Vector3=aquarium.basis.x
  art.deck_finish.set_shader_parameter("tank_spill",Vector4(spill.x,spill.z,along.x,along.z))

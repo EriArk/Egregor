@@ -14,6 +14,7 @@ base = here.parent / 'ship-home'
 repo = here.parents[1]
 sys.path.insert(0, str(base))
 from sync_sdk import sync_sdk
+from bundle_bazaar import stage_market
 
 def package(args):
     out = args.dest.resolve()
@@ -29,6 +30,7 @@ def package(args):
     for src in [*base.glob('*.tscn'),base/'default_bus_layout.tres']:
         shutil.copy2(src,game)
     sync_sdk(game/'addons/avatar')
+    stage_market(game, args.engine.resolve())
     shutil.copytree(here/'title',game/'title')
     config = (base/'project.godot').read_text()
     for old, new in [('OctoFox · Ship Home','Egregore'), ('octofox-ship-home','egregore-game'),

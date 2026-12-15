@@ -13,7 +13,8 @@ const LOUNGE:=13
 const LOCAL:=14
 const RESEARCH:=15
 const CONTACTS:=16
-const TITLES_BY_PAGE={BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
+const TAILOR:=17
+const TITLES_BY_PAGE={TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
 var portal:=preload("dock_panel.gd").new()
 var desk:=preload("mission_desk.gd").new()
 var terminal:=-1
@@ -199,12 +200,54 @@ func open_terminal() -> void:
  terminal=local_port();desk_key="";return_page=-1
  open(SERVICES,0)
 
+func bazaar_installed() -> bool:
+ return FileAccess.file_exists("res://market/bazaar.pck")
+
+func tailor_stock() -> void:
+ var store:Dictionary=workshop.tailor_page
+ var ready:bool=workshop.tailor_request.is_empty()
+ atlas_count.text=account.text
+ if store.get("checkout_pending",false):
+  add_entry("Check last order","Receipt pending","Confirm the previous receipt before placing another order.","receipt")
+  items.back().symbol="bag"
+ for offer in store.get("items",[]):
+  if offer.get("kind")!="garment" or int(offer.get("price",0))<=0:continue
+  var owned:bool=offer.get("owned",false)
+  var set_item:bool=str(offer.get("sku","")).ends_with(".set")
+  var desc:="Complete outfit" if set_item else "Individual garment"
+  if set_item and int(offer.get("pieces_owned",0))>0:
+   desc+="   ·   %d pieces owned"%int(offer.get("pieces_owned",0))
+  desc+="\n\nWear it at the wardrobe on your ship. Clothing belongs to your OctoFox account."
+  add_entry(offer.title,"Owned" if owned else "%d Sparks"%int(offer.price),desc,offer.id)
+  items.back().merge({"offer":offer,"symbol":"wardrobe" if set_item else "bag"})
+ if items.is_empty():
+  add_entry("Refresh catalogue" if ready else "Clothing shop","",workshop.tailor_status if not workshop.tailor_status.is_empty() else "No clothing available right now.","catalogue")
+
+func tailor_selection(row:Dictionary) -> void:
+ notice.text=workshop.tailor_status
+ action.show();action.disabled=not workshop.tailor_request.is_empty()
+ if row.id=="catalogue":action.text="Refresh";return
+ if row.id=="receipt":action.text="Check receipt";return
+ if row.offer.get("owned",false):action.text="Already owned";action.disabled=true;return
+ if not workshop.tailor_checkout or not workshop.tailor_page.get("payments_available",false):
+  action.text="Shop offline";action.disabled=true;return
+ if workshop.tailor_page.get("checkout_pending",false):
+  action.text="Check last order first";action.disabled=true;return
+ if workshop.inventory.has("sparks") and workshop.inventory.sparks<row.offer.price:
+  action.text="Not enough Sparks";action.disabled=true;return
+ action.text="Review purchase · %d Sparks"%int(row.offer.price)
+
 func open_service(key:String) -> void:
  if terminal<0 or terminal!=local_port() or key not in portal.keys:close();return
  if portal.visitor!=visiting():refresh();return
  desk_key=key
  match key:
   "back":close()
+  "bazaar":
+   if terminal==ship.flight.Regions.BAZAAR_CONTACT and bazaar_installed():ship.enter_bazaar()
+  "tailor":
+   workshop.ask_tailor()
+   open(TAILOR,0)
   "jobs":desk.selected=0;open(BOARD,0)
   "stock":open_warehouse(false)
   "riders":open_departures()
@@ -257,7 +300,7 @@ func deck_manifest(world) -> void:
  for party:Dictionary in world.guest_parties.values():parties.append("%s   ·   %d seats"%[party.title,party.seats])
  var seats:int=world.passengers()
  add_entry("Passenger cabin","%d / %d seats occupied"%[seats,world.Deck.SEATS],
-  "Upper deck, starboard lounge. Four seats in two facing pairs." if parties.is_empty() else "\n".join(parties),"guest-seats")
+  "Upper deck · Port and starboard. Four seats around each table." if parties.is_empty() else "\n".join(parties),"guest-seats")
  var key:String=world.cargo_contract()
  if use_shared_freight():
   var lot=captain_freight.active
@@ -382,6 +425,7 @@ func refresh() -> void:
  entry_count+=a.world.survey.reports.size()
  if journal:atlas_count.text="%d records"%entry_count
  match page:
+  TAILOR:tailor_stock()
   0:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
     "Hull, shields and fuel", "flight-status")
@@ -1170,6 +1214,9 @@ func draw_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if page==TAILOR:
+  reference_slide.hide();slide_caption.hide()
+  tailor_selection(row);return
  if page==BOARD and visiting() and not row.has("field_op"):
   reference_slide.hide();slide_caption.hide()
   if row.id=="orbit-job":DriftBoard.select(self,row)
@@ -1513,6 +1560,12 @@ func activate() -> void:
  if terminal>=0 and terminal!=local_port():close();return
  if page==BOARD and visiting() and not items[index].has("field_op"):return
  var row:Dictionary=items[index]
+ if page==TAILOR:
+  if terminal<0 or workshop.profile_id!=ship.profile:return
+  if row.id=="catalogue":workshop.ask_tailor()
+  elif row.id=="receipt":workshop.ask_tailor({"action":"resolve"})
+  elif row.has("offer"):workshop.ask_tailor({"action":"store","offer":row.offer.id,"price":int(row.offer.price)})
+  return
  if row.id in ["orbit-job","orbit-release"]:DriftBoard.activate(self,row);return
  if row.id in ["logbook","signals"]:select_page(LOGBOOK if row.id=="logbook" else SIGNALS);return
  if row.id=="lounge":return_page=page;memory[page]=index;open_departures();return

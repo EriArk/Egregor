@@ -10,6 +10,8 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include <QMessageBox>
+#include <QInputDialog>
+#include <QTimer>
 #include <QPushButton>
 #include <QFileInfo>
 #include <QDir>
@@ -172,6 +174,61 @@ int main(int argc,char** argv) {
         if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit())
             qWarning("Could not refresh Egregore title");
     };
+    // The game may request checkout, but only this trusted host may approve
+    // a server-priced quote. A stale dialog must never approve a later offer.
+    bool reviewing=false;
+    quint64 reviewGeneration=0;
+    auto lastReview=account.marketReview();
+    std::function<void()> review=[&]{
+        const auto view=account.marketReview();
+        if(view!=lastReview){lastReview=view;++reviewGeneration;}
+        if(reviewing || !consumed || view.isEmpty() || view.value("loading").toBool())return;
+        if(!view.value("picker").toBool() && !view.value("ready").toBool() && !view.value("inventory").toBool())return;
+        reviewing=true;
+        const auto generation=reviewGeneration;
+        QTimer::singleShot(0,&app,[&,view,generation]{
+            auto valid=[&]{return generation==reviewGeneration && view==account.marketReview() && owner()==granted;};
+            const auto text=view.value("text").toString();
+            const auto action=view.value("action").toString();
+            if(valid() && view.value("picker").toBool()){
+                QStringList items;
+                for(const auto &item:view.value("items").toList()){
+                    const auto row=item.toMap();
+                    items<<QString("%1. %2 · %3").arg(items.size()+1).arg(row.value("title").toString(),row.value("state").toString());
+                }
+                if(!view.value("next").toString().isEmpty())items<<"Next page";
+                bool ok=false;
+                QString choice;
+                if(items.isEmpty())QMessageBox::information(nullptr,"Bazaar","No items available.");
+                else choice=QInputDialog::getItem(nullptr,"Bazaar",text,items,0,false,&ok,Qt::WindowStaysOnTopHint);
+                if(valid()){
+                    if(!ok)account.answerMarketReview(false);
+                    else if(choice=="Next page")account.moreMarketItems();
+                    else account.chooseMarketItem(items.indexOf(choice));
+                }
+            }else if(valid() && !view.value("retry").toBool() && (action=="list" || action=="reprice" || action=="weekly")){
+                bool ok=false;
+                const int price=QInputDialog::getInt(nullptr,"Bazaar · Sparks",text,1,1,2147483647,1,&ok,Qt::WindowStaysOnTopHint);
+                if(valid()){
+                    if(ok)account.confirmMarketListing(price);
+                    else account.answerMarketReview(false);
+                }
+            }else if(valid()){
+                const bool reply=view.value("ready").toBool();
+                QMessageBox box(QMessageBox::Question,"Egregore · Bazaar",text,
+                    reply?QMessageBox::Yes|QMessageBox::Cancel:QMessageBox::Ok);
+                box.setTextFormat(Qt::PlainText);
+                box.setWindowFlag(Qt::WindowStaysOnTopHint);
+                box.setDefaultButton(reply?QMessageBox::Cancel:QMessageBox::Ok);
+                box.show();box.raise();box.activateWindow();
+                const bool approved=box.exec()==QMessageBox::Yes;
+                if(valid())account.answerMarketReview(approved);
+            }
+            reviewing=false;
+            if(generation!=reviewGeneration && !account.marketReview().isEmpty())review();
+        });
+    };
+    QObject::connect(&account,&BackendAccount::changed,&app,review);
     QObject::connect(&account,&BackendAccount::changed,&app,sync);
     QObject::connect(&pilot,&TrainerController::changed,&app,sync);
     QObject::connect(&game,&QProcess::readyReadStandardOutput,&app,[&]{

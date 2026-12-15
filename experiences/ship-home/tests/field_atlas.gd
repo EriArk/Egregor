@@ -25,7 +25,7 @@ func capture(name:String) -> void:
  check(root.get_texture().get_image().save_jpg(shots.path_join(name+".jpg"),0.92)==OK,"Capture "+name)
 
 func open_computer() -> void:
- ship.walker.position=ship.studio.COMPUTER_POS+Vector3(0.33,0.10,0.69)
+ ship.walker.position=ship.studio.terminal.to_global(Vector3(0.0,0.1,1.05))
  press(JOY_BUTTON_X)
  check(ship.computer.visible and not ship.walker.walking,"Use the ship computer")
 

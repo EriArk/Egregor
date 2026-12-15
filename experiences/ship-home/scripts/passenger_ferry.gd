@@ -65,7 +65,7 @@ func build(owner_ship,which:=0) -> void:
  if line_id==1:rotation.y=PI
  var art=home.art
  for site:int in Line.ROUTES[line_id]:build_pier(site)
- deck.build_saloon(self,art);deck.saloon.position=Vector3(0.5,0,0.04);deck.saloon.rotation.y=0
+ deck.build_saloon(self,art,false);deck.saloon.position=Vector3(0.5,0,0.04);deck.saloon.rotation.y=0
  var anchors:=deck.seats[0].find_children("*","Marker3D",true,false)
  seat=anchors[0]
  art.box(self,Vector3(0,-0.18,0),Vector3(4.08,0.36,6.45),Art.TRIM,true)

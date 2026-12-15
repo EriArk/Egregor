@@ -63,7 +63,17 @@ func run() -> void:
   ship.walker.position=place.to_global(place.get_meta("approach"))+Vector3.UP*0.08
   check(ship._station()=="rest","Reach "+str(place.get_meta("rest")))
   var approach:Vector3=ship.walker.position
+  if place.get_meta("rest")=="bed":
+   ship.walker.vitals.health=20;ship.walker.vitals.energy=0;ship.walker.vitals.mana=0;ship.walker.vitals.shield=0
   pad(JOY_BUTTON_X);check(ship.leisure==place and not ship.walker.seated,"Rest on "+str(place.get_meta("rest")))
+  if place.get_meta("rest")=="bed":
+   var v=ship.walker.vitals
+   ship.walker.recover_in_bed(20)
+   check(is_equal_approx(v.health,60.) and is_equal_approx(v.shield,25.),"Halfway after 20 seconds")
+   ship.walker.walking=false;ship.walker.recover_in_bed(20)
+   check(is_equal_approx(v.health,60.),"Paused rest")
+   ship.walker.walking=true;ship.walker.recover_in_bed(20)
+   check(v.health==v.max_health and v.shield==v.max_shield and v.energy==v.max_energy and v.mana==v.max_mana,"Recover suit after 40 seconds")
   if ship.walker.motion and place.has_meta("seat_edge"):
    var rig:Skeleton3D=ship.walker.skeleton
    var forward:Vector3=ship.walker.visual.global_basis.z.normalized()
@@ -72,7 +82,7 @@ func run() -> void:
     check((knee-place.global_position).dot(forward)>=place.get_meta("seat_edge"),"Knee clears the cushion")
   pad(JOY_BUTTON_BACK);check(not ship.quick.visible,"No travel from leisure pose")
   pad(JOY_BUTTON_X);check(ship.leisure==null and ship.walker.position==approach,"Stand at original approach")
- check(places==4,"Bed, armchair and two aisle seats")
+ check(places==6,"Bed, armchair and four aisle seats")
  var pilot=ship.walker
  pilot.position=Vector3(0,0.08,-2.4);pad(JOY_BUTTON_X)
  check(pilot.seated,"Board at the helm with the on-foot action")

@@ -156,7 +156,8 @@ func load_home(profile: String) -> Array:
   if buses is Array and buses.size()==3 and buses.all(func(v):return (v is float or v is int) and float(v)==int(v) and v>=0 and v<=4) and buses[0]+buses[1]+buses[2]==6 and modules is Array and modules.size()==6 and modules.all(func(v):return v is bool) and (state.get("fuel") is float or state.get("fuel") is int):
    systems=state
  # Homes are saved on exit even if the owner never moved a thing.
- if not value.has("layoutRevision") and _original_furnishings(value.items):return defaults()
+ if int(value.get("layoutRevision",0))<3:
+  if _original_furnishings(value.items,previous_defaults()) or (not value.has("layoutRevision") and _original_furnishings(value.items,ORIGINAL_FURNISHINGS)):return defaults()
  return value.items
 
 func save(rows: Array) -> bool:
@@ -164,7 +165,7 @@ func save(rows: Array) -> bool:
  if not valid(rows):error="Could not save this furniture arrangement.";return false
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
- var payload:Dictionary={"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":2,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
+ var payload:Dictionary={"suit":suit,"last_meal":last_meal,"schema":1,"layoutRevision":3,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
  if not drift.stock.is_empty() or not drift.deadlines.is_empty():payload.drift=drift.snapshot(region_state.get("now",0))
  if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
  if shore_berth>=0:payload.shore_berth=shore_berth
@@ -277,14 +278,15 @@ const ORIGINAL_FURNISHINGS = [
   {"item":"rug","x":-2.2,"z":-0.65,"angle":0.0},
   {"item":"stool","x":-3.60,"z":2.65,"angle":0.0}]
 
-static func _original_furnishings(rows:Array) -> bool:
- if rows.size()!=ORIGINAL_FURNISHINGS.size():return false
+static func _original_furnishings(rows:Array,pattern:Array) -> bool:
+ if rows.size()!=pattern.size():return false
  for i in rows.size():
-  var r=rows[i];var old=ORIGINAL_FURNISHINGS[i]
+  var r=rows[i];var old=pattern[i]
+  if absf(float(r.get("y",0)))>.001 or r.has("image"):return false
   if r.item!=old.item or not is_equal_approx(float(r.x),float(old.x)) or not is_equal_approx(float(r.z),float(old.z)) or not is_equal_approx(float(r.angle),float(old.angle)):return false
  return true
 
-static func defaults() -> Array:
+static func previous_defaults() -> Array:
  # One conversation group beside the aquarium. The chair faces the built-in
  # bench across the table. The galley stool tucks under its breakfast ledge.
  return [
@@ -295,3 +297,13 @@ static func defaults() -> Array:
   {"item":"lamp","x":2.86,"z":1.70,"angle":0.0},
   {"item":"rug","x":2.40,"z":0.69,"angle":0.0},
   {"item":"stool","x":-3.02,"z":-0.03,"angle":0.45}]
+
+static func defaults() -> Array:
+ # Leave the central cross aisle and both access paths to the lift open.
+ return [
+  {"item":"armchair","x":2.49,"z":2.21,"angle":0.51},
+  {"item":"low-table","x":3.27,"z":1.43,"angle":-0.32},
+  {"item":"lamp","x":3.74,"z":2.68,"angle":0.0},
+  {"item":"rug","x":2.95,"z":1.94,"angle":-0.32},
+  {"item":"plant","x":2.42,"z":-3.53,"angle":0.0},
+  {"item":"plant","x":-3.15,"z":4.42,"angle":0.0}]

@@ -1,5 +1,20 @@
 # Ship Home — development preview
 
+## Bazaar Island and station shops
+
+Land at **Bazaar Island** in Lantern Reach (formerly Twin Spurs) and choose **Enter Bazaar**. The plaza runs in its own Godot process using the same SDK endpoint. **Leave Bazaar** resumes the parked ship. A local terminal also provides entry to visitors. Use **Local services → Clothing shop** at any port for complete outfits and individual items. Purchases need an online account and confirmation of the quoted price in Sparks. Change into owned clothing at the ship wardrobe.
+
+For integrated development builds and standalone desktop packaging, place a Crates checkout next to the OS checkout or set `OCTOFOX_CRATES_SOURCE` to its path. The builder exports the pinned source revision without touching that working tree. To reuse a prebuilt pack on another machine, run the following in this directory and pass the output folder to the installer or packager.
+
+```sh
+python3 bundle_bazaar.py --godot /path/to/godot --crates /path/to/Crates --output /tmp/octofox-market
+export OCTOFOX_BAZAAR_BUNDLE=/tmp/octofox-market
+```
+
+Without either source or bundle, clothing shops remain available and the separate plaza entry is hidden.
+
+[Upper deck and plaza captures](../../docs/evidence/2026-12-15-coach/README.md)
+
 ## Pilot training
 
 Open **Pause → Training** with Start or P. The first visit offers a short
@@ -490,7 +505,7 @@ Ship preferences are stored per profile. The illustrated guide has Walking, Flig
 
 At the helm, the forward glass shows the next flight action. Open **Systems → Drive checklist** to inspect all active cruise, jump and boost interlocks, or open the Atlas to plot the next leg. Enter operates the helm from the keyboard, including with hardpoints deployed.
 
-Approach the bunk, dinette bench or the open side of an armchair to rest. Use the interaction prompt or Back to stand at the same spot. The chair's seat and approach turn with it when decorating.
+Rest in the bunk for 40 unpaused seconds to restore health, shield, energy and mana. Standing early keeps partial recovery. Approach the bunk, dinette bench or the open side of an armchair to rest. Use the interaction prompt or Back to stand at the same spot. The chair's seat and approach turn with it when decorating.
 
 Aim at a floor, wall, ceiling or furnishing on either deck. The preview follows
 the surface, including in the cockpit and passages. Use the triggers to bring a
@@ -500,7 +515,7 @@ Choose **Picture frame** or **Poster**, then **Choose picture**. Browse local
 storage or a mounted card for a JPEG, PNG or WebP. Preview the image in the
 cabin from eye level, rotate it if desired, then confirm. Each profile keeps a resized local
 copy, so a removed card or renamed source file will not affect the display.
-Older floor arrangements retain their coordinates. Changes save immediately. Undo restores
+Custom layouts retain their coordinates. Untouched starter layouts upgrade to the wall-side arrangement. Changes save immediately. Undo restores
 the previous arrangement. The menu releases the mouse; losing focus pauses
 movement and caps rendering at 10 fps. Foreground rendering defaults to 60 fps. Change the limit under Graphics.
 The chase camera retracts against walls. At very short distances, the character
@@ -632,7 +647,7 @@ and field records. See the [gallery](../../docs/evidence/2026-12-13-hollow-islan
 
 ### Root archipelagos
 
-Land at Twin Spurs or Reedwater Delta in Lantern Reach, or Raincatch Basin in
+Land at Bazaar Island or Reedwater Delta in Lantern Reach, or Raincatch Basin in
 Stillwater Fold. Take the lift outside and open the island map with Select or M.
 Pick **Heart tree → Guide me there** for the route through Echo grotto. Pick
 **Sky well** for the outer bridges, then **Landing pad** to return. Scan the
@@ -810,7 +825,7 @@ The world recipe in region_generator.gd gives each island a stable seed, berth k
 
 [View the upper-deck lounge](../../docs/evidence/2026-11-29-passenger-lounge/upper-deck.webp).
 
-The upper deck has a railway-style window lounge on the starboard side. Two upholstered benches face across a walnut table. Approach the aisle end of the table to inspect the passenger manifest, or sit on a free aisle seat. The manifest shows the parties aboard, including the two Lark survivors until they disembark at Lantern Biostation. Take the studio lift down for freight, drive modules, hangar stands and the dock lift. The freight pallet holds the active consignment. The sample shelves and drive-module sockets are on opposite bulkheads. Inspect the pallet or a hangar stand with the interaction button to open the corresponding ship-computer entry.
+The upper deck seats eight people in two railway-style compartments. Each has two upholstered benches facing each other across a walnut table. The starboard compartment fills first. Approach the aisle end of the table to inspect the passenger manifest, or sit on a free aisle seat. The manifest shows the parties aboard, including the two Lark survivors until they disembark at Lantern Biostation. Take the studio lift down for freight, drive modules, hangar stands and the dock lift. The freight pallet holds the active consignment. The sample shelves and drive-module sockets are on opposite bulkheads. Inspect the pallet or a hangar stand with the interaction button to open the corresponding ship-computer entry.
 
 The window gaskets, folded vents and reading lights follow the punched panels.
 The ceiling fixtures travel with the hideable roof. The lift opening controls
