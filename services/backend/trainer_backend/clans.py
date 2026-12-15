@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from pydantic import Field
 from psycopg.types.json import Jsonb
 
+from . import clan_supply
 from .accounts.provider import AuthError
 from .accounts.routes import StrictBody, bearer, wire
 
@@ -18,7 +19,7 @@ DIMENSIONS = {
     'cloth': (4, 3), 'food': (4, 3), 'games': (4, 3), 'table': (4, 2),
     'bench': (3, 1), 'pool': (4, 4), 'tree': (3, 3), 'pine': (3, 3),
     'bed': (3, 1), 'lamp': (1, 1), 'flag': (1, 1),
-    'shop': (5, 4), 'lab': (5, 4),
+    'shop': (5, 4), 'lab': (5, 4), 'quarters': (6, 4), 'receiver': (3, 2),
     'path': (2, 2), 'deck': (4, 4), 'rug': (4, 3),
 }
 CENTERS = ((0,-1),(1,0),(0,1),(-1,0))
@@ -26,7 +27,7 @@ WORKPLACES = ('shop','lab')
 PROJECTS = {'transit': (1, 1, 1), 'automation': (2, 4, 3)}
 PER_UNIT = 300
 STATE = """id, name, terrain, layout, revision, sites, vista, shop_seconds, lab_seconds,
-           projects, counted_at, floor(extract(epoch FROM clock_timestamp()))::bigint AS tick"""
+           supplies, cargo_version, projects, counted_at, floor(extract(epoch FROM clock_timestamp()))::bigint AS tick"""
 FLOORS = {'path', 'deck', 'rug'}
 
 
@@ -41,6 +42,9 @@ class Command(StrictBody):
     sites: list[int] | None = Field(default=None, min_length=4, max_length=4)
     vista: int = Field(default=0, ge=0, le=2)
     project: Literal['', 'transit', 'automation'] = ''
+    facilities: bool = False
+    inventory: bool = False
+    supply: clan_supply.Supply | None = None
     objects: list[list] = Field(default_factory=list, max_length=128)
 
 
@@ -56,7 +60,7 @@ def site_at(x, z, terrain):
 def validate_layout(objects, terrain, sites=(0,0,0,0)):
     if len(sites)!=4 or any(type(i) is not int or not 0 <= i <= 3 for i in sites):
         raise AuthError('invalid_district',422)
-    staff = 0
+    staff = bunks = 0
     placed = []
     for row in objects:
         if (len(row) != 5 or not isinstance(row[0], str) or row[0] not in DIMENSIONS
@@ -73,8 +77,8 @@ def validate_layout(objects, terrain, sites=(0,0,0,0)):
             raise AuthError('outside_plot',422)
         if key in WORKPLACES:
             staff += 1
-            if staff > 12:
-                raise AuthError('crew_limit',422)
+        if key == 'quarters':
+            bunks += 2
         if (abs(local_x)+w/2)**2 + (abs(local_z)+d/2)**2 > (12 if slot>=0 else 23.8)**2:
             raise AuthError('outside_plot', 422)
         entry = 23 if terrain=='station' else 18
@@ -83,6 +87,8 @@ def validate_layout(objects, terrain, sites=(0,0,0,0)):
         if any(other==floor and abs(x-u)*2 < w+a and abs(z-v)*2 < d+b for u,v,a,b,other in placed):
             raise AuthError('piece_overlap', 422)
         placed.append((x,z,w,d,floor))
+    if staff > min(16,12+bunks):
+        raise AuthError('crew_limit',422)
 
 
 def industry(state):
@@ -90,6 +96,8 @@ def industry(state):
     # Peeks never write. Changing the layout can't reset rounding or multiply time.
     elapsed = max(0, state['tick'] - state['counted_at'])
     speed = 2 if state['projects'] & 2 else 1
+    if state['projects'] & 8 and any(row[0]=='quarters' for row in state['layout']):
+        speed += 1
     workforce = [sum(row[0]==k for row in state['layout']) for k in WORKPLACES]
     return [min(86400, state[k+'_seconds']+elapsed*count*speed)
             for k,count in zip(WORKPLACES, workforce)]
@@ -107,7 +115,11 @@ def save_plan(conn, state, op):
                 or any(row[0] in WORKPLACES for row in state['layout'])):
             raise AuthError('update_required',409)
         sites = [0]*4
+    if not op.facilities and any(row[0] in clan_supply.FACILITIES for row in state['layout']):
+        raise AuthError('update_required',409)
     validate_layout(op.objects,terrain,sites)
+    if not op.facilities and any(row[0] in clan_supply.FACILITIES for row in op.objects):
+        raise AuthError('update_required',409)
     for row in state['layout']:
         slot = site_at(row[1],row[2],terrain)[0]
         if slot >= 0 and not sites[slot]:
@@ -146,9 +158,18 @@ def roster(conn, actor, clan, code=None):
     for k in ('shop_seconds','lab_seconds','tick','counted_at'):
         space.pop(k)
     # Legacy editors see just their original plaza. Never let them erase districts.
+    space['capacity'] = clan_supply.capacity(space['projects'])
+    space['cargo_version'] = str(space['cargo_version'])
     objects = space['layout']
-    space['layout'], space['annex'] = [], []
+    space['layout'], space['annex'], space['facilities'] = [], [], []
+    staff = 0
     for row in objects:
+        if row[0] in WORKPLACES:
+            staff += 1
+        # Pre-housing clients reject an entire plan with over 12 staff.
+        if row[0] in clan_supply.FACILITIES or (row[0] in WORKPLACES and staff>12):
+            space['facilities'].append(row)
+            continue
         extended = row[0] in WORKPLACES or site_at(row[1],row[2],space['terrain'])[0]>=0
         space['annex' if extended else 'layout'].append(row)
     result.update(clan=space, role=role, members=members)
@@ -161,6 +182,8 @@ def update(accounts, token, op):
     with accounts.db.transaction() as conn:
         player = accounts.authenticate(conn, token).player_id
         act = op.action
+        if op.supply is not None and (act!='save' or op.model_fields_set-{'action','supply','clan','revision'}):
+            raise AuthError('invalid_supply_request',422)
         if act in ('create','join'):
             conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', ('joining/'+str(player),))
         membership = conn.execute('SELECT clan_id FROM trainer_backend.clan_members WHERE player_id=%s',
@@ -169,7 +192,10 @@ def update(accounts, token, op):
         if act == 'status':
             if clan:
                 conn.execute('SELECT id FROM trainer_backend.clans WHERE id=%s FOR SHARE',(clan,))
-            return roster(conn, player, clan)
+            info=roster(conn,player,clan)
+            if op.inventory and info['clan']:
+                info['inventory']=clan_supply.cargo(conn,player)
+            return info
         if act in ('create','join'):
             if clan:
                 raise AuthError('already_member',409)
@@ -211,6 +237,14 @@ def update(accounts, token, op):
         if player not in roles:
             raise AuthError('clan_changed',409)
         owner=roles[player]=='owner'
+        if op.supply is not None:
+            if op.supply.mode!='donate' and not owner and roles[player]!='builder':
+                raise AuthError('clan_forbidden',403)
+            clan_supply.transact(conn,player,state,op,dict(zip(WORKPLACES,industry(state))),PER_UNIT)
+            info=roster(conn,player,clan)
+            if op.supply.mode=='donate':
+                info['inventory']=clan_supply.cargo(conn,player)
+            return info
         if not owner and act!='leave' and not (roles[player]=='builder' and act=='save'):
             raise AuthError('clan_forbidden',403)
         if act=='save':
