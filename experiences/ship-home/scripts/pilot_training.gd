@@ -123,7 +123,7 @@ func _next() -> void:
 
 func _pause_key() -> String:return "Start" if pad else "P"
 func _accept() -> String:return ship.prompts.button_name(JOY_BUTTON_B) if pad else "Enter"
-func _back() -> String:return ship.prompts.button_name(JOY_BUTTON_A) if pad else "Esc"
+func _back() -> String:return ship.prompts.menu_key(false) if pad else "Esc"
 func _key(group:int,index:int,fallback:String) -> String:
  return ship.desktop_input.caption(group,index) if ship.desktop_input else fallback
 func _pilot() -> String:

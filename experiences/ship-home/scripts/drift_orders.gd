@@ -27,7 +27,7 @@ static func plan(port:int,watch:int,family:String) -> Dictionary:
  var key:="orbital/v1/%d/%d/%s"%[port,watch,family]
  var belt:=family=="assay"
  var pool:=[]
- for id in range(R.settled.size(),R.CONTACTS.size()):
+ for id in range(R.settled.size(),R.RAID_START):
   var row:Dictionary=R.CONTACTS[id]
   if row.sector==origin.sector and (row.kind=="belt")==belt:pool.append(id)
  if pool.is_empty():return {}

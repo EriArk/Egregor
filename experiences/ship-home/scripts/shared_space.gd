@@ -4,8 +4,8 @@ extends RefCounted
 const Wire=preload("res://addons/avatar/world_session.gd")
 const Director=preload("region_director.gd")
 const R=preload("egregore_regions.gd")
-const DAMAGE=[25,34,48,9]
-const DELAY=[150,415,700,200]
+const DAMAGE=[25,34,48,9,14]
+const DELAY=[150,415,700,200,440]
 var region
 var lanes:Dictionary={}
 var stamp:=-1
@@ -71,6 +71,7 @@ static func valid(frame,sector:int)->bool:
 func apply(frame):
  var a=region.flight.avionics
  var was_active:bool=a.disabled_time<=0
+ var was_shielded:bool=a.npc_shield>0.
  lanes.clear()
  for row in frame[3]:lanes[int(row[0])]=row
  stamp=Time.get_ticks_msec();remote_sector=int(frame[0])
@@ -82,7 +83,7 @@ func apply(frame):
    if a.hostile_id==R.JACKAL:a.world.pirate_quiet_until=a.world.now+ceili(a.disabled_time)
    a.say(a.CATALOG[a.hostile_id].name+" disabled")
  if frame[4]!=[] and shown!=frame[4]:
-  shown=frame[4].duplicate();replay(shown)
+  shown=frame[4].duplicate();replay(shown,int(was_shielded))
 
 func has(id:int)->bool:return current() and lanes.has(id)
 
@@ -113,14 +114,35 @@ func strike(amount:float,origin:Vector3)->bool:
   replay(event(kind,origin))
  return false
 
-func replay(e:Array):
+func replay(e:Array,prior:int=-1):
  flash=e;flash_until=Time.get_ticks_msec()+410
  var a=region.flight.avionics
  if a.hostile_id<0:return
  var start:Vector3=R.ORIGINS[a.sector]+Vector3(e[2],e[3],e[4])*.1
  var end:Vector3=a.position_of(a.hostile_id)
  if start.distance_to(end)>800 or region.flight.location.distance_to(end)>1400:return
- a.impact_arc(start,end,int(e[1]))
+ a.impact_arc(start,end,int(e[1]),a.npc_shield>0. if prior<0 else prior==1)
+
+# A follower requests a pursuit. The host places it at the last fresh pose,
+# never at coordinates supplied by the request.
+func call_pursuit():
+ serial+=1;signal_hit=[serial,region.sector];expires=Time.get_ticks_msec()+950
+
+static func valid_call(row,sector:int)->bool:
+ return Wire.numbers(row,2,1e9) and row[0]>0 and row[0]==int(row[0]) and row[1]==sector and sector!=1
+
+func pursuit(peer:String,row:Array,pose:Array,now:int):
+ var a=region.flight.avionics
+ if not valid_call(row,a.sector) or pose.size()!=11 or pose[0]!=1:return
+ var last:Array=seen.get(peer,[0,0])
+ if row[0]<=last[0]:return
+ seen[peer]=[row[0],last[1]]
+ if a.raid.active(a) or a.raid.grace>0. or a.disabled_time>0. or a.world.pirate_quiet_until>a.world.now:return
+ var p:=Vector3(pose[1],pose[2],pose[3])
+ if p.length()>R.FLIGHT_RADIUS-400.:return
+ var q:=Quaternion(pose[4],pose[5],pose[6],pose[7]).normalized()
+ a.raid.spawn(a,R.ORIGINS[a.sector]+p,Basis(q))
+ a.raid.grace=115.
 
 func visual():
  if signal_hit and Time.get_ticks_msec()<expires:return signal_hit
@@ -135,9 +157,9 @@ func receive(peer:String,e:Array,pose:Array,now:int):
  if now<last[1] or a.disabled_time>0:return
  var origin:=Vector3(e[2],e[3],e[4])*.1
  var kind:=int(e[1])
- if origin.distance_to(Vector3(pose[1],pose[2],pose[3]))>(12020. if kind==3 else 110.):return
+ if origin.distance_to(Vector3(pose[1],pose[2],pose[3]))>(12020. if kind>=3 else 110.):return
  origin+=R.ORIGINS[a.sector]
- if origin.distance_to(a.position_of(a.hostile_id))>[545,530,680,425][kind]:return
+ if origin.distance_to(a.position_of(a.hostile_id))>[545,530,680,425,335][kind]:return
  seen[peer][1]=now+DELAY[kind]
  replay(event(kind,origin))
  a.resolve_hostile(DAMAGE[kind],false)
@@ -173,13 +195,16 @@ func update(dt:=0.):
  for id in seen.keys():
   if not n.members.has(id):seen.erase(id)
  for id in n.visuals:
-  if n.members.has(id) and n.poses.has(id) and now-n.last_seen.get(id,0)<750 and n.visuals[id].size()==5:
-   receive(id,n.visuals[id],n.poses[id],now)
+  if n.members.has(id) and n.poses.has(id) and now-n.last_seen.get(id,0)<750:
+   if n.visuals[id].size()==5:receive(id,n.visuals[id],n.poses[id],now)
+   elif n.visuals[id].size()==2:pursuit(id,n.visuals[id],n.poses[id],now)
 
 # Only the captain joins the public room. Guests see nearby pilots through that link.
 func cabin()->Dictionary:
  var n=region.link
  var result={"watch":region.flight.avionics.watch.packet(),"sky":sample(),"time":region.flight.avionics.orbit_time,"peers":[]}
+ var a=region.flight.avionics
+ if a.raid.active(a):result.raid=a.raid.packet(a)
  for peer in n.poses:
   var pose:Array=n.poses[peer]
   if pose[0]==1 and n.members.has(peer) and result.peers.size()<3:
@@ -188,6 +213,7 @@ func cabin()->Dictionary:
 
 func valid_cabin(data,sector:int)->bool:
  if not data is Dictionary or not valid(data.get("sky"),sector) or not Wire.numbers([data.get("time")],1,1e12):return false
+ if not region.flight.avionics.raid.valid(data.get("raid",[])):return false
  if data.has("watch") and not region.flight.avionics.watch.valid(data.watch):return false
  if not data.get("peers") is Array or data.peers.size()>3:return false
  for pair in data.peers:
@@ -200,6 +226,7 @@ func aboard(data:Dictionary,tick:int):
  guest_stamp=tick
  var a=region.flight.avionics
  a.orbit_time=data.time
+ a.raid.restore(a,data.get("raid",[]))
  apply(data.sky)
  if data.has("watch"):a.watch.restore(a,data.watch,"")
  var poses:={};var names:={};var times:={}

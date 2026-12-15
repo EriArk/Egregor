@@ -25,11 +25,16 @@ func run() -> void:
  ship.flight.mode=ship.flight.Mode.FLYING;ship.flight.throttle=0.42
  tap(JOY_BUTTON_START)
  var menu=ship.menu
+ # A real connected controller can override the fallback handheld layout.
+ var confirm:=JOY_BUTTON_A if root.get_node("GameDisplay").south_accept(0) else JOY_BUTTON_B
+ var back:=JOY_BUTTON_B if confirm==JOY_BUTTON_A else JOY_BUTTON_A
+ check(ship.prompts.menu_key(true)==ship.prompts.button_name(confirm),"Menu confirms with the displayed face")
+ check(ship.prompts.menu_key(false)==ship.prompts.button_name(back),"Menu cancels with the displayed face")
  check(paused and menu.items.size()==6 and menu.items[0].has_focus(),"Start opens six entries with Continue focused")
  var position:Vector3=ship.flight.location
  for i in 8:await physics_frame
  check(ship.flight.location==position and ship.flight.throttle==0.42,"Pause freezes simulation while retaining throttle")
- tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B)
+ tap(JOY_BUTTON_DPAD_DOWN);tap(confirm)
  check(menu.page=="settings","Settings via D-pad")
  check(menu.items[0].text.contains("Assisted"),"Default mode is the first setting")
  tap(JOY_BUTTON_DPAD_RIGHT)
@@ -48,12 +53,12 @@ func run() -> void:
  check(ship.instruments.effect_gain!=intensity,"Flight effects change on the live helm")
  ship.preferences.load_for(ship)
  check(ship.instruments.effect_gain==ship.preferences.values["Effect intensity"]/100.0,"Optics persist through preference reload")
- tap(JOY_BUTTON_A);check(menu.page=="settings" and menu.items[menu.highlighted].text=="Flight display","Returns to the display settings entry")
- tap(JOY_BUTTON_A);check(menu.highlighted==1,"Restores settings focus")
- tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B);check(menu.guide.context==1,"Flight guide at helm")
+ tap(back);check(menu.page=="settings" and menu.items[menu.highlighted].text=="Flight display","Returns to the display settings entry")
+ tap(back);check(menu.highlighted==1,"Restores settings focus")
+ tap(JOY_BUTTON_DPAD_DOWN);tap(confirm);check(menu.guide.context==1,"Flight guide at helm")
  pad(JOY_BUTTON_LEFT_SHOULDER,true);check(menu.guide.alternate and not ship.modifier,"Guide owns modifier")
  pad(JOY_BUTTON_LEFT_SHOULDER,false);check(not menu.guide.alternate,"Release returns base mapping")
- tap(JOY_BUTTON_A);tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B)
+ tap(back);tap(JOY_BUTTON_DPAD_DOWN);tap(confirm)
  check(menu.page=="photo" and menu.photo.camera.current,"Photo camera owns viewport")
  menu.zoom(-5);check(menu.photo.camera.fov!=ship.walker.pilot_camera.fov,"Photo zoom independent")
  tap(JOY_BUTTON_START)
@@ -63,7 +68,7 @@ func run() -> void:
  check(paused and ship.paused,"System Home does not resume paused simulation")
  tap(JOY_BUTTON_START);check(not paused and not menu.visible,"Start resumes from root")
  ship.instruments.open("Power");ship.instruments.cursor=2
- tap(JOY_BUTTON_START);tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B)
+ tap(JOY_BUTTON_START);tap(JOY_BUTTON_DPAD_DOWN);tap(confirm)
  check(menu.page=="settings","Open settings over the helm panel")
  tap(JOY_BUTTON_START)
  check(not paused and ship.instruments.page=="Power" and ship.instruments.cursor==2,"Power tab and selection survive pause")

@@ -54,6 +54,13 @@ static func vessel(parent:Node3D,art:ShipInterior,role:String) -> void:
    "Pirate","Pathfinder","Courier":
     var foil:=Node3D.new();parent.add_child(foil);foil.position=Vector3(x*2.15,0.02,0);foil.rotation.y=x*(-0.40 if role=="Pirate" else 0.48)
     shell(foil,art,[Vector4(-3.2,0.02,0.02,0),Vector4(0.6,0.89,0.14,0.1),Vector4(2.65,0.54,0.17,0.16),Vector4(3.02,0.02,0.02,0.16)],tint)
+    if role=="Pirate":
+     var blade:=Node3D.new();parent.add_child(blade)
+     blade.position=Vector3(x*3.63,.13,1.03);blade.rotation=Vector3(.03,x*.43,-x*.24)
+     shell(blade,art,[Vector4(-3.4,.02,.02,.5),Vector4(-.4,.73,.27,.1),Vector4(1.1,1.12,.3,0),Vector4(2.6,.05,.04,0)],Color("343451"))
+     art.beam(blade,Vector3(x*.07,.57,-3.2),Vector3(x*.9,.19,.97),.087,Color("ff456e"),true)
+     art.beam(parent,Vector3(x*1.14,.53,-.8),Vector3(x*2.86,1.32,2.68),.22,STEEL)
+     art.beam(parent,Vector3(x*1.14,.73,-.8),Vector3(x*2.86,1.52,2.68),.075,Color("ff9db0"),true)
    "Rescue":
     art.box(parent,Vector3(x*1.62,0.12,0.6),Vector3(0.74,0.86,2.2),Color("ce694a"))
     art.box(parent,Vector3(x*1.64,0.56,0.6),Vector3(0.50,0.08,0.94),ICE,true)

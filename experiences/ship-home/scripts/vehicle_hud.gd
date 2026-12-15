@@ -124,7 +124,14 @@ func sortie(kite,remote:=false) -> void:
   draw_line(mid+Vector2(side*23,0),mid+Vector2(side*31,0),color,2.,true)
  draw_circle(mid,2,INK)
  var mark:bool=(data.has("alert") and data.alert[2]>0) if remote else a.designation>0.
- if mark and a.hostile_id>=0 and a.disabled_time<=0:
+ var raid:bool=a.raid.active(a) and a.disabled_time<=0. and kite.bearing(a.hostile_id).length()<720.
+ if raid:
+  var hp:float=a.npc_shield if a.npc_shield>0. else a.raid.hull
+  var ink:=ICE if a.npc_shield>0. else ALERT
+  var text:="Shield" if a.npc_shield>0. else "Hull"
+  label(Vector2(size.x-227,94),"%s  %d%%     %d m"%[text,roundi(hp),roundi(kite.bearing(a.hostile_id).length())],17,ink)
+  for i in 16:draw_rect(Rect2(size.x-227+i*12,106,10,4),ink if i*100.<hp*16 else LINE)
+ if (mark or raid) and a.hostile_id>=0 and a.disabled_time<=0:
   patrol(cam,home.flight.to_global(a.position_of(a.hostile_id)))
  elif not remote and kite.contact>=0 and not kite.returning:
   var dest:Vector3=kite.global_position+kite.bearing(kite.contact)

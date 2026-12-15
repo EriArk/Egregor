@@ -60,7 +60,15 @@ const Drift=preload("drift_generator.gd")
 static var settled:Array=fixed_contacts+clusters.contacts
 static var BERTH_CONTACT:Array=PORT_CONTACT+range(relic_start,settled.size())
 static var fields:=Drift.build(settled,NAMES)
-static var CONTACTS:Array=settled+fields
+static var RAID_START:int=settled.size()+fields.size()
+static var CONTACTS:Array=settled+fields+reserve_raiders()
+
+# Append transient contacts so all persisted ports, survey and drift IDs remain stable.
+static func reserve_raiders()->Array:
+ var extra:=[]
+ for region in NAMES.size():
+  extra.append({"name":"Night Shrike","role":"Pirate","kind":"hostile","sector":region,"p":Vector3.ZERO})
+ return extra
 const HAULER:=21
 const PATHFINDER:=22
 const ENVOY:=23

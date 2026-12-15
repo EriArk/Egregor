@@ -30,6 +30,12 @@ func _draw() -> void:
  var south:String=prompts.button_name(JOY_BUTTON_A)
  var west:String=prompts.button_name(JOY_BUTTON_X)
  var north:String=prompts.button_name(JOY_BUTTON_Y)
+ if prompts.bindings:
+  var group:=3 if context in [1,2] else 2
+  east=prompts.button_name(prompts.bindings.physical(group,JOY_BUTTON_B))
+  south=prompts.button_name(prompts.bindings.physical(group,JOY_BUTTON_A))
+  west=prompts.button_name(prompts.bindings.physical(group,JOY_BUTTON_X))
+  north=prompts.button_name(prompts.bindings.physical(group,JOY_BUTTON_Y))
  var select:String=prompts.button_name(JOY_BUTTON_BACK)
  match context:
   0,FIELD:
@@ -42,7 +48,7 @@ func _draw() -> void:
    else:
     rows=["LS Move · L3 sprint      RS Look",south+(" Jump ×2    " if context==FIELD else " Jump     ")+west+" Use / reload     "+east+" Melee",north+" Swap / hold hands    R3 Alt fire / heavy" if context==FIELD else "R3 Heavy strike     ↓ Gear / decorate","L2 Aim   R2 Use   ↓ Gear    ↓ + "+north+" Wand" if context==FIELD else "↑ Mark     "+select+" Stations",select+" Field atlas     "+rb+" Powers" if context==FIELD else rb+" Powers     "+lb+" Movement"]
   1:rows=["RS ↔   Yaw","L2   Reverse thrust",select+"   Jump / cancel charge",west+"   Lock target",north+"   Cycle weapon"] if alternate else ["LS   Strafe / lift       RS   Pitch / roll","L2   Thrust      R1   Brake      L3   Boost",east+"   Launch / request / land",south+"   Stabilize · hold to stand",select+"   Cruise      R3   Scope"]
-  2:rows=[west+"   Acquire / release lock",north+"   Cycle weapon","RS ↔   Yaw"] if alternate else [north+"   Deploy / stow weapons",west+"   Target ahead","R2   Fire current weapon","SYS → Fire control   Mount / defence"]
+  2:rows=[west+"   Acquire / release lock",north+"   Cycle weapon","RS ↔   Yaw",east+"   Intercept inbound"] if alternate else [north+"   Deploy / stow weapons",west+"   Target ahead","R2   Fire current weapon","SYS → Fire control   Mount / defence"]
   _:rows=["LS / D-pad   Navigate",prompts.menu_key(true)+"   Select / use",prompts.menu_key(false)+"   Back","L1 / R1   Station tabs where available"]
  if simple and context in [1,2]:
   if alternate:rows[0 if context==1 else 2]="RS ↔   Roll"
@@ -52,6 +58,8 @@ func _draw() -> void:
  if alternate and context==3:rows=["No alternate layer in this context"]
  for i in rows.size():
   var hint:String=rows[i].replace("L2",prompts.trigger(true)).replace("R2",prompts.trigger(false))
+  if prompts.bindings and context in [1,2]:
+   hint=hint.replace("L3",prompts.button_name(prompts.bindings.physical(3,JOY_BUTTON_LEFT_STICK))).replace("R3",prompts.button_name(prompts.bindings.physical(3,JOY_BUTTON_RIGHT_STICK)))
   hint=hint.replace("L1",prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)).replace("R1",prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER))
   var points:=mini(20,floori(20*(size.x-18)/maxf(1,ThemeDB.fallback_font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x)))
   draw_string(ThemeDB.fallback_font,Vector2(9,195+31*i),hint,HORIZONTAL_ALIGNMENT_LEFT,-1,points,ink)

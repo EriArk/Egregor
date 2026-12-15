@@ -46,7 +46,9 @@ func build() -> void:
   var flame=home.art.cylinder(jet,Vector3(0,0,.31),.124,.64,home.art.SEA_GLASS,.025)
   flame.rotation.x=PI/2;flame.material_override=home.art.material(home.art.SEA_GLASS,true)
  flash=Node3D.new();add_child(flash);flash.hide()
- home.art.box(flash,Vector3(0,0,-.5),Vector3(.038,.038,1),Color("94f4fa"),false,true)
+ for side in [-1.,1.]:
+  var beam=home.art.box(flash,Vector3(side*.94,0,-.5),Vector3(.058,.058,1),Color("94f4fa"),false,true)
+  beam.material_override=beam.material_override.duplicate()
  camera=Camera3D.new();add_child(camera)
  camera.position=Vector3(0,1.38,4.85);camera.rotation.x=-.114;camera.fov=64;camera.far=14000
  home.Exterior.configure_camera(camera,false)
@@ -128,6 +130,7 @@ func input(event:InputEvent) -> void:
   if returning:finish()
   else:returning=true
  elif not returning:
+  if switch_group(event):return
   if key in [JOY_BUTTON_X,JOY_BUTTON_RIGHT_STICK] or (keyboard and (event.is_action_pressed("helm_target" if desktop else "kite_mark") or (desktop and event.is_action_pressed("helm_scope")))):mark()
   if key==JOY_BUTTON_A:stabilizing=true
   if event.is_action_pressed("quick_ship") and home.flight.mode==home.flight.Mode.FLYING:
@@ -179,17 +182,36 @@ func ray(end:Vector3) -> Dictionary:
  var query:=PhysicsRayQueryParameters3D.create(global_position,end,home.flight.WALK_LAYER|home.Exterior.HULL_COLLISION)
  return get_world_3d().direct_space_state.intersect_ray(query)
 
+var lance:=false
+var flash_time:=0.
+func switch_group(event:InputEvent)->bool:
+ if event is InputEventJoypadButton:
+  var button:int=home.desktop_input.physical(3,JOY_BUTTON_Y) if home.desktop_input else JOY_BUTTON_Y
+  if not event.pressed or event.button_index!=button:return false
+ elif event is InputEventKey:
+  if not event.pressed or event.echo:return false
+  if not (event.is_action_pressed("helm_group") if home.desktop_input else event.physical_keycode==KEY_G):return false
+ else:return false
+ lance=not lance
+ return true
+
 func pulse() -> void:
  var a=home.flight.avionics
- var obstacle:=ray(global_position-global_basis.z*400.)
- var length:=global_position.distance_to(obstacle.position) if not obstacle.is_empty() else 400.
+ var reach:=310. if lance else 400.
+ var obstacle:=ray(global_position-global_basis.z*reach)
+ var length:=global_position.distance_to(obstacle.position) if not obstacle.is_empty() else reach
  var id:int=a.hostile_id
  if id>=0 and a.disabled_time<=0 and a.contact_present(id):
   var off:=bearing(id)
-  if off.length()<=length and -global_basis.z.dot(off.normalized())>.999:
-   length=off.length();a.hit_hostile(9.,position);report=a.reply;report_time=1.
- a.plant.cell=maxf(0.,a.plant.cell-.65)
- flash.scale.z=maxf(.01,length);flash.show();cooldown=.25
+  if off.length()<=length and -global_basis.z.dot(off.normalized())>(.992 if lance and contact==id else .999):
+   length=off.length();a.hit_hostile(14. if lance else 9.,position);report=a.reply;report_time=1.
+ a.plant.cell=maxf(0.,a.plant.cell-(1.45 if lance else .65))
+ flash.scale.z=maxf(.01,length);flash.show();cooldown=.5 if lance else .25
+ flash_time=.23 if lance else .075
+ flash.rotation=Vector3.ZERO
+ if lance and id>=0 and contact==id and length<reach and length>.1:flash.look_at(global_position+bearing(id))
+ for beam in flash.get_children():
+  beam.material_override.albedo_color=Color("4cfbe9") if lance else Color("c099ff")
 
 # The guest transmits stick samples, never transforms or a collision verdict.
 func controls(dt:float=0.)->Array:
@@ -199,13 +221,15 @@ func controls(dt:float=0.)->Array:
  var boosting:bool=Input.is_action_pressed("helm_boost") if home.desktop_input else Input.is_physical_key_pressed(KEY_SHIFT)
  for device in Input.get_connected_joypads():
   if Input.is_joy_button_pressed(device,boost):boosting=true
- if not home.desktop_input and Input.is_action_pressed("walk_run"):boosting=true
+ if not home.desktop_input:
+  boosting=boosting or Input.is_physical_key_pressed(KEY_SHIFT)
+  if Input.is_physical_key_pressed(KEY_F) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):pad.fire=1.
  if pad.thrust>0:
   trigger_drive=true;throttle=move_toward(throttle,pad.drive,3.5*dt)
  elif trigger_drive:trigger_drive=false;throttle=0.
  throttle=clampf(throttle+pad.trim*dt*.8,-.32,1.)
  if pad.brake:throttle=0.
- return [pad.translate.x,pad.translate.y,pad.axes.x,pad.axes.y,pad.roll,throttle,int(pad.brake),int(boosting),int(pad.fire>.35)]
+ return [pad.translate.x,pad.translate.y,pad.axes.x,pad.axes.y,pad.roll,throttle,int(pad.brake),int(boosting),int(pad.fire>.35)*(-1 if lance else 1)]
 
 func steer(dt:float) -> void:
  var axes=orders if crew_remote else controls(dt)
@@ -213,7 +237,8 @@ func steer(dt:float) -> void:
  var move:=Vector2(axes[0],axes[1]).limit_length()
  var aim:=Vector2(axes[2],axes[3]).limit_length()
  var forward:float=axes[5]
- var fire:bool=axes[8]>0
+ var fire:bool=axes[8]!=0
+ if crew_remote and fire:lance=axes[8]<0
  if neutral:
   neutral=not (move.is_zero_approx() and aim.is_zero_approx() and axes[4]==0 and forward==0 and not fire)
   if neutral:return
@@ -247,7 +272,8 @@ func step(dt:float) -> void:
  if not plant.deployed or f.avionics.sector!=flight_sector or f.remote_helm or f.mode not in [f.Mode.BERTH,f.Mode.FLYING]:
   finish(false);return
  cooldown-=dt;report_time-=dt;next_read-=dt
- if cooldown<.19:flash.hide()
+ flash_time-=dt
+ if flash_time<=0.:flash.hide()
  if returning:
   # Reacquire the moving cradle. Prefer a clear intercept; in obstructed
   # space backtrack through the corridor the fighter actually flew.
@@ -291,7 +317,7 @@ func caption() -> String:
 
 func present() -> void:
  home.prompts.clear_world();home.status.hide()
- var actions:=[["kite_power","Thrust"],["kite_brake","Brake"],["kite_boost","Boost"],["kite_fire","Pulse"],["kite_mark","Mark / scan"]]
+ var actions:=[["kite_power","Thrust"],["kite_brake","Brake"],["kite_boost","Boost"],["kite_fire","Lance" if lance else "Pulse"],["kite_group","Switch"],["kite_mark","Mark / scan"]]
  if home.flight.mode==home.flight.Mode.FLYING:actions.append(["quick_ship","Hold" if follow else "Follow"])
  actions.append(["kite_recall","Recall"])
  home.prompts.actions([["kite_recall","Skip recovery"]] if returning else actions)

@@ -72,7 +72,7 @@ func step(a,dt:float,me:String,pilots:Dictionary):
   interest.clear();delay=0.;focus="";a.retaliation=0.;return
  if available(a):pilots[me]=a.f.location
  var enemy:Vector3=a.position_of(a.hostile_id)
- var pirate:bool=a.hostile_id==R.JACKAL
+ var pirate:bool=a.hostile_id==R.JACKAL or a.raid.active(a)
  var best:=""
  var score:=-1.
  for peer in interest.keys():
@@ -94,7 +94,7 @@ func step(a,dt:float,me:String,pilots:Dictionary):
  if not interest.has(focus) or delay>1.6:
   focus=best
  if pirate and interest.has(me) and not a.pirate_warning:
-  a.pirate_warning=true;a.say("Ash Jackal · Turn away from the convoy.")
+  a.pirate_warning=true;a.say("Pirate closing  ·  Fight or break away" if a.raid.active(a) else "Ash Jackal · Turn away from the convoy.")
  delay=maxf(0.,delay-dt)
  if delay<=0.:
   turn+=1;recipient=focus;age=0.;bearing=enemy-R.ORIGINS[a.sector]

@@ -379,12 +379,13 @@ func _hints():
 
 func _badges():
  if not ship.prompts.gamepad:return
- var bindings=[[JOY_BUTTON_B,"Choose"],[JOY_BUTTON_A,"Back"]]
+ var bindings=[[ship.prompts.menu_key(true),"Choose"],[ship.prompts.menu_key(false),"Back"]]
  if keys.visible:bindings.append_array([[JOY_BUTTON_X,"Erase"],[JOY_BUTTON_Y,"Space"],[JOY_BUTTON_RIGHT_SHOULDER,"Language"]])
  elif link.voice:bindings.append([JOY_BUTTON_Y,"Microphone"])
  for i in bindings.size():
   var pos=Vector2(18+i*150,18)
-  Deck.Icons.pad_button(status,ship.prompts.button_name(bindings[i][0]),pos,AQUA,Deck.BG)
+  var key=bindings[i][0]
+  Deck.Icons.pad_button(status,key if key is String else ship.prompts.button_name(key),pos,AQUA,Deck.BG)
   status.draw_string(ThemeDB.fallback_font,pos+Vector2(23,6),bindings[i][1],HORIZONTAL_ALIGNMENT_LEFT,-1,17,MUTED)
 
 func _input(e:InputEvent):

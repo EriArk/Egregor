@@ -33,8 +33,12 @@ enum Group { PULSE, LASER, MISSILES }
 const GROUP_NAMES:=["Pulse cannon","Beam laser","Seeker rack"]
 const WARDEN:=5
 const Hulls:=preload("res://scripts/traffic_hulls.gd")
+const Snare=preload("cruise_snare.gd")
+var raid:=Snare.new()
 var hostile_id:int:
- get:return {1:WARDEN,2:Regions.JACKAL}.get(sector,-1)
+ get:
+  if raid.active(self) and sector!=2:return Regions.RAID_START+sector
+  return {1:WARDEN,2:Regions.JACKAL}.get(sector,-1)
 var shield_by_region:Array[float]=[]
 var recovery_by_region:Array[float]=[]
 var pirate_warning:=false
@@ -167,6 +171,7 @@ func mount_region() -> void:
 
 func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  heat=0.;shield_delay=0.
+ raid=Snare.new()
  watch.reset();designation=0.;evade_point=Vector3.INF
  if sky:sky.reset()
  world=Director.new()
@@ -189,6 +194,7 @@ func snapshot() -> Dictionary:
  return {"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
 
 func docked(site:int) -> void:
+ raid.pulling=false;raid.cooldown=0.;raid.leg=-1;raid.pending=0.;raid.previous=-1
  reset_allocation()
  reply="";reply_time=0
  sector=CATALOG[Regions.BERTH_CONTACT[site]].sector
@@ -201,6 +207,7 @@ func say(text:String) -> void:
  reply=text;reply_time=5
 
 func position_of(id:int,at:float=-1) -> Vector3:
+ if raid.active(self) and id==hostile_id:return raid.point(0. if at<0 else at-orbit_time)
  if sky and sky.has(id):return sky.position(id,0 if at<0 else at-orbit_time)
  if Director.FLEET.has(id) or id in Director.RESPONDERS:return world.position(id,0 if at<0 else at-orbit_time)
  var pos:=Regions.contact_position(id,orbit_time if at<0 else at)
@@ -359,6 +366,7 @@ func local_distress(id:int)->bool:
  return Director.FLEET.has(id) and not (sky and sky.has(id)) and world.phase_of(id)=="distress"
 
 func contact_present(id:int) -> bool:
+ if id>=Regions.RAID_START:return id==hostile_id
  if Director.FLEET.has(id) and f!=null and f.traffic.native_fleet:return false
  match id:
   Rescue.POD:return world.rescue_story in ["silent","answered"]
@@ -466,17 +474,27 @@ func gun_ray() -> Vector3:
 func hit_hostile(amount:float,origin:=Vector3.INF) -> void:
  if sky and sky.strike(amount,f.location if origin==Vector3.INF else origin):
   return
+ if not sky and hostile_id>=0 and disabled_time<=0.:
+  impact_arc(f.location if origin==Vector3.INF else origin,position_of(hostile_id),[25,34,48,9,14].find(int(amount)))
  resolve_hostile(amount,true)
 
 func resolve_hostile(amount:float,local:bool) -> void:
- npc_shield=maxf(0,npc_shield-amount)
- if npc_shield<=0:
+ if hostile_id<0 or disabled_time>0.:return
+ if raid.active(self):
+  # Shield-tuned beams and hull-tuned pulses. A broken shield absorbs its final hit.
+  if npc_shield>0.:
+   npc_shield=maxf(0.,npc_shield-amount*(1.25 if amount in [34.,14.] else .85))
+  else:
+   raid.hull=maxf(0.,raid.hull-amount*(.55 if amount in [34.,14.] else 1.25))
+ else:npc_shield=maxf(0.,npc_shield-amount)
+ if npc_shield<=0. and (not raid.active(self) or raid.hull<=0.):
   if hostile_id==Regions.JACKAL:world.pirate_quiet_until=maxi(world.pirate_quiet_until,world.now+30)
   if disabled_time<=0 and hostile_id>=0:debris[sector]=position_of(hostile_id)
   designation=0.;disabled_time=30;lock_id=-1;seeker=0;retaliation=0;say(CATALOG[hostile_id].name+" disabled")
+  if raid.active(self):raid.dead=true;raid.recover_course(self)
  else:
   if local:watch.challenge(sky.pilot() if sky else "solo",amount)
-  say("%s shield  %d%%"%[CATALOG[hostile_id].name,roundi(npc_shield)])
+  say("%s shield  %d%%"%[CATALOG[hostile_id].name,roundi(npc_shield)] if npc_shield>0. else "Shield down  ·  Hull %d%%"%roundi(raid.hull))
 
 func fire() -> void:
  if not permitted("fire"):return
@@ -551,6 +569,8 @@ func mass_locked() -> bool:
 
 func drive_blockers(action:String) -> PackedStringArray:
  var reasons:=PackedStringArray()
+ if (action!="boost" or raid.pulling) and raid.block()!="":
+  reasons.append(raid.block());return reasons
  if transit>0:
   reasons.append("Shift in transit");return reasons
  if action=="cruise" and cruise or action=="jump" and charge>0:return reasons
@@ -659,6 +679,7 @@ func permitted(action:String) -> bool:
  return true
 
 func toggle_cruise() -> void:
+ if raid.pulling:raid.drop(self,true);return
  if cruise:cruise=false;say("Normal flight");return
  if not permitted("cruise"):return
  cruise=true;boost=0;say("Cruise engaged")
@@ -732,6 +753,7 @@ func impact(speed:float) -> void:
 
 func advance(dt:float) -> void:
  balance_power()
+ raid.advance(self,dt)
  update_traffic(dt)
  reply_time=maxf(reply_time-dt,0)
  if pulse_time>0:
@@ -780,25 +802,12 @@ func advance(dt:float) -> void:
   if charge>=3:
    charge=0;transit=2;fuel-=JUMP_COST;clear_ordnance()
 
-func impact_arc(start:Vector3,end:Vector3,kind:int):
- if not f.is_inside_tree() or start.distance_to(end)<.1:return
- var fx:=Node3D.new()
- f.add_child(fx);fx.position=end
- var tint:Color=[Color("7eeaff"),Color("b5fff1"),Color("f7cbda"),Color("c2acff")][kind]
- var orb:=SphereMesh.new();orb.radius=1.;orb.height=2.;orb.radial_segments=16;orb.rings=8
- var shell:=MeshInstance3D.new();shell.mesh=orb;fx.add_child(shell)
- var mat:=StandardMaterial3D.new()
- mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
- mat.blend_mode=BaseMaterial3D.BLEND_MODE_ADD;mat.albedo_color=Color(tint,.42);shell.material_override=mat
- if not start.is_equal_approx(f.location) and start.distance_to(end)>.01:
-  var arc:=MeshInstance3D.new();var beam:=BoxMesh.new()
-  beam.size=Vector3(.09,.09,start.distance_to(end));arc.mesh=beam;arc.material_override=mat
-  fx.add_child(arc);arc.position=(start-end)*.5
-  arc.basis=Basis.looking_at(start-end,Vector3.RIGHT if absf(start.direction_to(end).y)>.99 else Vector3.UP)
- var tween:=fx.create_tween().set_parallel()
- tween.tween_property(shell,"scale",Vector3.ONE*8.,.32)
- tween.tween_property(mat,"albedo_color:a",0.,.34)
- tween.chain().tween_callback(fx.queue_free)
+var light_gain:=1.
+func impact_arc(start:Vector3,end:Vector3,kind:int,shielded:bool=npc_shield>0.):
+ if not f.is_inside_tree() or start.distance_to(end)<.1 or light_gain<=0. or kind<0 or kind>4:return
+ var hit=preload("hit_bloom.gd").new()
+ f.add_child(hit)
+ hit.ignite(bodies.get(hostile_id),start,end,kind,shielded,light_gain)
 
 func update_traffic(dt:float) -> void:
  mount_region()
@@ -828,7 +837,12 @@ func refresh_bodies():
   if traffic_plumes.has(id):traffic_plumes[id].set_power(0.0 if (id==hostile_id and disabled_time>0) or ((Director.FLEET.has(id) or id in Director.RESPONDERS) and not (sky.lanes[id][3]==1 if sky and sky.has(id) else world.underway(id))) else 0.62)
   var pos:=position_of(id)
   if node.position!=pos:node.position=pos
-  if Regions.moving(CATALOG[id]):
+  if id==hostile_id and raid.active(self):
+   var tangent:=raid.point(.04)-pos
+   if tangent.length_squared()>.00001:
+    node.basis=(Basis.looking_at(tangent.normalized(),Vector3.UP)*Basis(Vector3.FORWARD,.58*cos(raid.age*.39))).scaled(Vector3.ONE*1.35)
+  elif Regions.moving(CATALOG[id]):
+   if id==Regions.JACKAL:node.basis=Basis.IDENTITY
    var ahead:=position_of(id,orbit_time+0.1)
    if ahead.distance_squared_to(pos)>0.0000001:node.rotation.y=atan2(pos.x-ahead.x,pos.z-ahead.z)
  var leg:=-1

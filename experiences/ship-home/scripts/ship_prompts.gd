@@ -37,13 +37,13 @@ func action_symbol() -> String:
  return button_name(bindings.physical(2,USE_BUTTON)) if gamepad else bindings.caption(0,6)
 
 func glyph(action:String) -> String:
- if action in ["kite_boost","kite_mark","kite_recall","kite_fire"]:
-  var i:=["kite_boost","kite_mark","kite_recall","kite_fire"].find(action)
+ if action in ["kite_boost","kite_mark","kite_recall","kite_fire","kite_group"]:
+  var i:=["kite_boost","kite_mark","kite_recall","kite_fire","kite_group"].find(action)
   if gamepad:
    if i==3:return trigger(false)
-   var key:int=[JOY_BUTTON_LEFT_STICK,JOY_BUTTON_X,JOY_BUTTON_B][i]
+   var key:int=[JOY_BUTTON_LEFT_STICK,JOY_BUTTON_X,JOY_BUTTON_B,-1,JOY_BUTTON_Y][i]
    return button_name(bindings.physical(3,key) if bindings else key)
-  return bindings.caption(1,[14,20,15,18][i]) if bindings else ["Shift","T","Enter","R2"][i]
+  return bindings.caption(1,[14,20,15,18,22][i]) if bindings else ["Shift","T","Enter","F / LMB","G"][i]
  if gamepad:
   if action in ["ui_accept","interact","confirm_place"]:return menu_key(true)
   if action in ["ui_cancel","cancel_ship"]:return menu_key(false)

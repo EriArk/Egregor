@@ -1,4 +1,5 @@
 #include "BackendAccount.h"
+#include <QJsonDocument>
 #include <QUrlQuery>
 #include <QUuid>
 #include <QDateTime>

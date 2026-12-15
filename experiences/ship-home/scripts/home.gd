@@ -1069,7 +1069,9 @@ func _input(event:InputEvent) -> void:
   modifier=event.pressed
  elif event.pressed:
   match key:
-   JOY_BUTTON_B:_pilot_interact()
+   JOY_BUTTON_B:
+    if modifier:flight.avionics.intercept()
+    else:_pilot_interact()
    JOY_BUTTON_Y:
     if modifier:flight.avionics.cycle_group()
     else:flight.avionics.hardpoints()

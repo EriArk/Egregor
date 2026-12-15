@@ -1341,7 +1341,7 @@ func draw_selection() -> void:
    bars[i].max_value=a.TANK if i==2 else 100;bars[i].value=values[i]
    bar_values[i].text="%d / %d"%[values[i],int(a.TANK)] if i==2 else "%d%%"%values[i]
   var reason:String=a.blocker("service");action.show();action.text="Service ship";action.disabled=not reason.is_empty()
-  notice.text=reason if action.disabled else "Refuel, repair and replenish ammunition."
+  notice.text=reason if action.disabled else "Free service · Fuel, repairs and ammunition."
  var specimen:bool=page==JOURNAL and row.has("site")
  reference_slide.visible=specimen;slide_caption.visible=specimen
  if page==JOURNAL:

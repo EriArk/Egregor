@@ -33,6 +33,7 @@ var saved_look:=Vector2.ZERO
 var return_offset:=Vector2.ZERO
 var extensions: Array[float]=[0.0,0.0]
 var faces:=preload("res://scripts/helm_faces.gd").new()
+var pursuit:=preload("pursuit_glass.gd").new()
 var dial_glass:=MeshInstance3D.new()
 var effect_gain:=1.0
 var pilot_dim:=0.0
@@ -112,6 +113,7 @@ func bind(flight,walker) -> void:
   surfaces.append(glass);viewports.append(screen);canvases.append(canvas)
  add_child(faces)
  faces.bind(self)
+ add_child(pursuit);pursuit.setup(self)
  f.art.helm_root.add_child(canopy)
  canopy.configure(f,pilot)
  f.add_child(ordnance)
@@ -142,9 +144,9 @@ func update_legend(modifier:bool) -> void:
   var thrust:String=prompts.glyph("field_aim")
   var basic:bool=f.guidance.simple
   if modifier:
-   lines.append(layer+" held     RS ↔ "+("Roll" if basic else "Yaw")+"    "+thrust+" Reverse    "+weapon+" Cycle weapon    "+target_key+" Lock / unlock    "+select+" Jump")
+   lines.append(layer+" held     RS ↔ "+("Roll" if basic else "Yaw")+"    "+thrust+" Reverse    "+weapon+" Cycle weapon    "+target_key+" Lock    "+dock_key+" Intercept    "+select+" Jump")
   else:
-   lines.append("LS Strafe / lift    RS "+("Yaw" if basic else "Roll")+" / pitch    "+thrust+" Thrust    "+_pilot_button(JOY_BUTTON_RIGHT_SHOULDER)+" Brake    L3 Boost    "+prompts.glyph("field_use")+" Fire    R3 Scope")
+   lines.append("LS Strafe / lift    RS "+("Yaw" if basic else "Roll")+" / pitch    "+thrust+" Thrust    "+_pilot_button(JOY_BUTTON_RIGHT_SHOULDER)+" Brake    "+_pilot_button(JOY_BUTTON_LEFT_STICK)+" Boost    "+prompts.glyph("field_use")+" Fire    "+_pilot_button(JOY_BUTTON_RIGHT_STICK)+" Scope")
    lines.append(approach+back_key+" Steady / hold to stand    "+weapon+(" Stow" if a.deployed else " Deploy")+"    "+target_key+" Target    "+select+" Cruise    D-pad Panels    Hold "+layer+" for combos")
  elif keys:
   var k:=PackedStringArray()
@@ -181,6 +183,7 @@ func refresh() -> void:
  viewports[i].render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func open(section:String) -> void:
+ if section!="" and a.raid.pulling:return
  if page=="" and section!="":
   saved_look=Vector2(pilot.yaw,pilot.pitch)-return_offset
   return_offset=Vector2.ZERO
@@ -297,7 +300,7 @@ func tick(dt:float,active:bool) -> void:
  if not is_equal_approx(f.art.foot_light.light_energy,foot_fill):f.art.foot_light.light_energy=foot_fill
  var wake:=active and not visible
  visible=active
- faces.set_active(active,page=="",dt)
+ faces.set_active(active,page=="" and not a.raid.pulling,dt)
  var scope:bool=active and (not faces.guiding or (not f.guidance.simple and not faces.landing))
  scanner.visible=scope
  dial_glass.visible=scope
@@ -316,7 +319,8 @@ func tick(dt:float,active:bool) -> void:
  var glass_live:bool=active and (page=="" or quick_focus())
  canopy.peripheral=quick_focus()
  canopy.projected=faces.guiding
- canopy.update_projection(dt,glass_live)
+ canopy.update_projection(dt,glass_live and not a.raid.pulling)
+ pursuit.tick(dt,glass_live and page=="")
  ordnance.refresh(a,dt,effect_gain)
  if not active:
   return_offset=Vector2.ZERO
@@ -351,25 +355,30 @@ func tick(dt:float,active:bool) -> void:
 
 func shortcut(action:String) -> String:
  if prompts==null or not prompts.gamepad:
-  return {"land":"Enter","jump":"Shift+M","cruise":"M","arms":"SYS","lock":"Contacts"}.get(action,"")
- var select:String=prompts.button_name(JOY_BUTTON_BACK)
+  if prompts and prompts.bindings:
+   var index:int={"land":15,"jump":17,"cruise":16,"arms":23,"lock":28,"target":20,"group":22}.get(action,-1)
+   if index>=0:return prompts.bindings.caption(1,index)
+  return {"land":"Enter","jump":"Shift+M","cruise":"M","arms":"Ship → Arms","lock":"Contacts","group":"G","target":"Y"}.get(action,"")
+ var select:String=_pilot_button(JOY_BUTTON_BACK)
  match action:
-  "land":return prompts.button_name(JOY_BUTTON_B)
-  "jump":return prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)+" + "+select
+  "land":return _pilot_button(JOY_BUTTON_B)
+  "jump":return _pilot_button(JOY_BUTTON_LEFT_SHOULDER)+" + "+select
   "cruise":return select
-  "arms":return prompts.button_name(JOY_BUTTON_Y)
-  "lock":return prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)+" + "+prompts.button_name(JOY_BUTTON_X)
+  "group":return _pilot_button(JOY_BUTTON_LEFT_SHOULDER)+" + "+_pilot_button(JOY_BUTTON_Y)
+  "target":return _pilot_button(JOY_BUTTON_X)
+  "arms":return _pilot_button(JOY_BUTTON_Y)
+  "lock":return _pilot_button(JOY_BUTTON_LEFT_SHOULDER)+" + "+_pilot_button(JOY_BUTTON_X)
  return ""
 
 func next_action() -> String:
  var operate:=shortcut("land")
  if a.incoming>0:
   var keys=prompts.bindings if prompts else null
-  var keys_hint:String=(_pilot_button(JOY_BUTTON_X)+" + "+_pilot_button(JOY_BUTTON_B)) if prompts and prompts.gamepad else (keys.caption(1,20)+" + "+keys.caption(1,29) if keys else "Y + F")
+  var keys_hint:String=(_pilot_button(JOY_BUTTON_LEFT_SHOULDER)+" + "+_pilot_button(JOY_BUTTON_B)) if prompts and prompts.gamepad else (keys.caption(1,20)+" + "+keys.caption(1,29) if keys else "Y + F")
   return "Evade   ·   "+keys_hint+"  Intercept" if a.blocker("defend")=="" else "Evade   ·   "+a.blocker("defend")
  if f.remote_helm:return operate+"  Take helm"
  if f.mode==f.Mode.BERTH:
-  var stand:String="Hold "+prompts.button_name(JOY_BUTTON_A)+" to stand" if prompts!=null and prompts.gamepad else "Esc  Stand"
+  var stand:String="Hold "+_pilot_button(JOY_BUTTON_A)+" to stand" if prompts!=null and prompts.gamepad else "Esc  Stand"
   var blocked:String=f.launch_blocker()
   return stand+"    ·    "+(operate+"  Launch" if blocked=="" else blocked)
  if f.mode==f.Mode.DEPARTING:return "Launching"

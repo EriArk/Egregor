@@ -727,7 +727,7 @@ func launch_blocker() -> String:
  return ""
 
 func interact() -> void:
- if remote_helm:return
+ if remote_helm or avionics.raid.pulling:return
  if avionics.airlock_busy:avionics.say("Recover the spacewalker first");return
  if avionics.plant.deployed:avionics.say("Recover the fighter first");return
  if autopilot.active():
@@ -784,6 +784,13 @@ static func turn_cmd(previous:Vector3,axis:Vector2,roll:float,output:float,dt:fl
 
 func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool) -> void:
  if remote_helm:return
+ avionics.raid.monitor(avionics,dt)
+ if avionics.raid.pulling:
+  avionics.advance(dt)
+  stick=stick.move_toward(axes.limit_length(),dt*5)
+  turn_rate=turn_cmd(turn_rate,stick,roll,avionics.drive_output(),dt)
+  attitude=(attitude*Basis(Quaternion.from_euler(turn_rate*dt))).orthonormalized()
+  avionics.raid.guide(avionics,dt,brake);sync_view();return
  if autopilot.active() and (brake or not axes.is_zero_approx() or absf(roll)+absf(power)>0.01 or not strafe.is_zero_approx()):
   autopilot.manual(self)
  avionics.advance(dt)

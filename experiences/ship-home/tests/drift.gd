@@ -26,7 +26,7 @@ func position_ship(id:int,offset:=Vector3.ZERO) -> void:
  a.update_traffic(0.);a.select(id);f.sync_view()
 
 func check_routes() -> void:
- for id in range(R.settled.size(),R.CONTACTS.size()):
+ for id in range(R.settled.size(),R.RAID_START):
   var row:Dictionary=R.CONTACTS[id]
   position_ship(R.GATE_CONTACT[row.sector],Vector3.UP*115.)
   a.fuel=a.TANK
@@ -37,7 +37,7 @@ func check_routes() -> void:
   check(not f.autopilot.active() and a.range_to(id)<1.1,"Reach holding point "+str(id))
 
 func check_passages() -> void:
- for id in range(R.settled.size(),R.CONTACTS.size()):
+ for id in range(R.settled.size(),R.RAID_START):
   position_ship(id)
   await frames(3)
   var row:Dictionary=a.CATALOG[id]

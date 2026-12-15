@@ -122,7 +122,7 @@ func paint() -> void:
   Symbols.draw(drawing,"exit",Vector2(303,370),27,INK)
   text_at(Vector2(329,379),"Hold to leave seat",INK,27)
   drawing.draw_rect(Rect2(277,385,346*stand_fraction,5),INK)
- elif not peripheral and not instruction.is_empty():
+ elif not peripheral and not systems.deployed and not instruction.is_empty():
   var width:=ThemeDB.fallback_font.get_string_size(instruction,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x
   var px:=mini(30,floori(30*(PIXELS.x-74)/maxf(1,width)))
   width=ThemeDB.fallback_font.get_string_size(instruction,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
@@ -190,7 +190,7 @@ func paint() -> void:
   text_at(Vector2(103,232),"%d / %d"%[survey.surveyed(survey.mask),survey.REQUIRED],INK,21)
   text_at(Vector2(103,259),survey.hint,INK,18)
  var redundant:bool=(flight.autopilot.active() and systems.reply.begins_with("Autopilot · ")) or (survey.guiding_cell(flight)>=0 and systems.reply.begins_with("Survey entry · "))
- if systems.reply_time>0 and not redundant:
+ if systems.reply_time>0 and not redundant and not (systems.deployed and (systems.reply.contains(" shield  ") or systems.reply.begins_with("Shield down"))):
   text_at(Vector2(104,306),systems.reply,INK,19)
  if systems.incoming>0 or systems.flare_time>0:
   var warning:String="INBOUND  %.1f s"%systems.incoming if systems.incoming>0 else "INTERCEPTED"

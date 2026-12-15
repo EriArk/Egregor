@@ -46,7 +46,7 @@ func update(at:Vector3) -> void:
  detail.update(self,at,cell)
 
 func attach_zone(f,a) -> bool:
- for id in range(f.Regions.settled.size(),a.CATALOG.size()):
+ for id in range(f.Regions.settled.size(),f.Regions.RAID_START):
   var row:Dictionary=a.CATALOG[id]
   if row.sector!=a.sector or a.range_to(id)>218.:continue
   zone=row;centre=a.position_of(id);model=a.bodies.get(id)

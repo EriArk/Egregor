@@ -148,13 +148,15 @@ func _helm(a,flight,aboard:bool) -> void:
  if _edge("permission",aboard and a.permit>=0):cue("ping")
  if _edge("depart",aboard and flight.mode==flight.Mode.DEPARTING):cue("lift")
  if _edge("docked",flight.mode==flight.Mode.BERTH) and aboard:cue("latch")
- if _edge("inbound",flying and a.incoming>0.):cue("warn",-3.)
+ if _edge("inbound",flying and a.incoming>0. or a.raid.pulling):cue("warn",-3.)
  if _edge("alert",flying and a.pirate_warning):cue("warn",-5.,.82)
  if _edge("pulse",flying and a.pulse_time>0.):cue("arc",-9.,.68)
+ if _edge("strafe",flying and a.raid.active(a) and a.raid.aim.is_finite()):cue("warn",-9.,1.3)
+ if _edge("volley",flying and a.raid.active(a) and a.raid.volley>0.):cue("arc",-9.,1.23)
  if _edge("flare",flying and a.flare_time>0.):cue("swish")
  var health:float=a.shield+a.hull
  if aboard!=previous_aboard:danger=0.;previous_aboard=aboard
- if flying and (health<protection-.01 or a.incoming>0. or a.missile_time>0. or (a.pulse_time>0. and a.hostile_id>=0 and a.disabled_time<=0. and a.range_to(a.hostile_id)<650.)):danger=8.
+ if flying and (a.raid.pulling or (a.raid.active(a) and a.disabled_time<=0. and a.range_to(a.hostile_id)<600.) or health<protection-.01 or a.incoming>0. or a.missile_time>0. or (a.pulse_time>0. and a.hostile_id>=0 and a.disabled_time<=0. and a.range_to(a.hostile_id)<650.)):danger=8.
  protection=health if flying else -1.
  if aboard and not flying:danger=0.
 

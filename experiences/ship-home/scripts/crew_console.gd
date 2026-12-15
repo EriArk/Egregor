@@ -161,7 +161,11 @@ func update_labels():
  task.text=("‹     "+choices[cursor][2]+"     ›") if choices.size()>1 else choices[cursor][2]
  var change=("← →   Task    " if choices.size()>1 else "")+("↑ ↓   Port    " if choices[cursor][0]==crew.COURSE else "")
  if wing and state.kite:
-  hint.text=("L2 Thrust   R1 Brake   "+crew.ship.prompts.glyph("field_use")+" Pulse   "+yes+" Recall   "+back+" Stand" if pad else "W Thrust   Tab Brake   LMB Pulse   Enter Recall   Esc Stand")
+  var keys=crew.ship.prompts
+  # The remote camera consumes raw helm inputs. The seated menu swaps A/B.
+  yes=keys.button_name(JOY_BUTTON_B) if pad else "Enter"
+  back=keys.button_name(JOY_BUTTON_A) if pad else "Esc"
+  hint.text=keys.glyph("kite_power")+" Thrust   "+keys.glyph("kite_brake")+" Brake   "+keys.glyph("kite_fire")+(" Lance   " if crew.wing.lance else " Pulse   ")+keys.glyph("kite_group")+" Switch   "+yes+" Recall   "+back+" Stand"
  else:hint.text=change+(yes+"   Confirm    "+back+"   Stand" if pad else "Enter   Confirm    Esc   Stand")
  if crew.notice and crew.notice!="Connecting…":task.text=crew.notice
 
@@ -169,6 +173,7 @@ func handle(e):
  if e.is_action_pressed("cancel_ship") or (e is InputEventKey and e.is_action_pressed("ui_cancel")):
   crew.leave();return
  if not choices:return
+ if crew.seat==3 and crew.telemetry.get("kite",[]) and crew.wing.switch_group(e):return
  var guard:bool=e is InputEventJoypadButton and e.button_index==JOY_BUTTON_Y and e.pressed
  guard=guard or (e is InputEventKey and e.physical_keycode==KEY_F and e.pressed and not e.echo)
  if guard and crew.telemetry.has("alert") and crew.telemetry.alert[0] and crew.duties(crew.roles)[2]==crew.net.visit:

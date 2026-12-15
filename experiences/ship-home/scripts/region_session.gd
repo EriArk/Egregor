@@ -133,7 +133,7 @@ func _visual():
  return [int(not w.is_on_floor()),clampi(roundi(w.motor.surface_speed*10),0,240),ship.crew.bridge.activity.capture(ship,yaw)]
 
 func _valid_visual(frame)->bool:
- if sky.valid_event(frame):return true
+ if sky.valid_call(frame,sector) or sky.valid_event(frame):return true
  return frame is Array and frame.size()==3 and Bloom.integers(frame.slice(0,2),2) and frame[0]>=0 and frame[0]<=1 and frame[1]>=0 and frame[1]<=240 and people.Activity.valid(frame[2])
 
 func _valid(value:Variant) -> bool:
@@ -159,6 +159,7 @@ func _snapshot() -> Dictionary:
  var state:={"orbit":flight.avionics.orbit_time}
  if sector==flight.avionics.sector:
   state.sky=sky.sample()
+  if flight.avionics.raid.active(flight.avionics):state.raid=flight.avionics.raid.packet(flight.avionics)
   if flight.avionics.hostile_id>=0:state.patrol=flight.avionics.watch.packet()
  if sector==0 and (garden.serial>0 or not garden.actions.is_empty()):state.crown=garden.snapshot()
  return state
@@ -166,9 +167,11 @@ func _snapshot() -> Dictionary:
 func _restore(frame:Dictionary) -> bool:
  if not Session.numbers([frame.get("orbit")],1,1e12) or frame.orbit<0:return false
  if frame.has("sky") and not sky.valid(frame.sky,sector):return false
+ if not flight.avionics.raid.valid(frame.get("raid",[])):return false
  if frame.has("patrol") and not flight.avionics.watch.valid(frame.patrol):return false
  if frame.has("crown") and (sector!=0 or not garden.restore(frame.crown)):return false
  if frame.has("sky") and flight.avionics.sector==sector:
+  flight.avionics.raid.restore(flight.avionics,frame.get("raid",[]))
   sky.apply(frame.sky)
   if frame.has("patrol"):flight.avionics.watch.restore(flight.avionics,frame.patrol,link.visit)
  var delta:float=frame.orbit-flight.avionics.orbit_time

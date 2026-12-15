@@ -446,6 +446,10 @@ Look for the delegate in Lantern Station, the scout in Wayfarer House or the fre
 
 Ash Jackal patrols the freight lane outside Cinder Exchange. In normal flight the pirate warns an approaching ship before engaging. The Prism Warden remains a separate patrol. A winged scope mark indicates field fauna. Near Prism Anchorage and Lantern Biostation, select the local ray and choose **Listen to call**. The calf answers at a higher pitch. The dock residents use the [Quaternius character set](licenses/Quaternius-Characters-CC0.txt) shared with Bazaar.
 
+### Cruise interdiction
+
+Each eligible cruise leg gets at most one interception roll. Region and cargo affect risk. In a snare, follow the moving ring to break free. Holding the brake for 0.65 seconds submits early and shortens recovery from 12 to 3 seconds. The host checks hits. The enemy shield ripples until depleted, then impacts throw fragments from the hull.
+
 ### Fire control
 
 Deploy hardpoints from the right Ship panel. Select Prism Warden in Contacts and choose **Target lock** to enable tracking. Use **L1 + X / G** to cycle weapons, **R2 / F** to fire, and **Systems → Fire control → Mount** to switch between fixed and gimballed guns. These settings are also on the right panel under **Fire control**.
@@ -453,7 +457,7 @@ Deploy hardpoints from the right Ship panel. Select Prism Warden in Contacts and
 - The pulse cannon fires a travelling bolt. Amber corners mark the ship. The mint circle labelled **LEAD** marks where the patrol will be when that bolt arrives. With a fixed gun, steer the split sight over the circle. A gimbal follows it while the lock is inside the forward tracking arc.
 - The laser's open cross marks its beam. It hits immediately. With either gun you can fire straight ahead without a lock.
 - The seeker rack has three rounds. Keep the locked ship inside the forward arc until the brackets close and **LOCK** appears. Station service replenishes the rack.
-- An **INBOUND** countdown warns of an incoming missile. Choose **Systems → Fire control → Point defence** to intercept, or press Y + F on the keyboard. The six-second recharge starts after an interception.
+- An **INBOUND** countdown warns of an incoming missile. Choose **Systems → Fire control → Point defence** to intercept, or use left bumper + east face button (Y + F on the keyboard). The six-second recharge starts after an interception.
 
 The cannon sight follows the Leading option in [Frontier’s Elite Dangerous manual](https://hosting.zaonce.net/elite/website/assets/ELITE-DANGEROUS-GAME-MANUAL.pdf).
 
@@ -872,8 +876,8 @@ sockets under both controls. [Compare the equipment before and after](../../docs
 
 **Kite.** From the cockpit open **Ship → Launch Kite** (D-pad right), or visit the fighter cradle. Fly locally from a berth or in normal space, including while the carrier is moving. Leave autopilot and cruise first. Keep communications powered. The pilot controls the fighter remotely, with no extra crew required. The second cradle remains empty.
 
-- Use the same sticks and left bumper as the helm. Left trigger gives thrust, right bumper brakes, L3 boosts and right trigger pulses. On a keyboard use brackets for thrust, Tab to brake, Shift to boost and G or left click to pulse.
-- The upper face button or **T** marks a contact for the helm. Within 300 m it also scans catalogued fauna. **Select / M** alternates between carrier hold and follow in space. Watch the amber carrier bearing and range.
+- Use the same sticks and left bumper as the helm. Left trigger gives thrust, right bumper brakes, L3 boosts and right trigger fires. The top face button or G switches between pulse and lance. On a keyboard use brackets for thrust, Tab to brake, Shift to boost and left click to fire.
+- The left face button (**T** in Ship Home, **Y** in standalone) marks a contact for the helm. Within 300 m it also scans catalogued fauna. **Select / M** alternates between carrier hold and follow in space. Watch the amber carrier bearing and range.
 - Press the interaction button to recall, or press again to finish recovery immediately. The fighter returns on reaching 12 km, link loss, critical hull or low charge. It cannot jump to other regions independently. The cradle restores charge and can restore a disabled craft to 25% hull. Full repair requires station service.
 
 

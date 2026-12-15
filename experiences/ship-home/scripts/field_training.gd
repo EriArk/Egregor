@@ -48,7 +48,7 @@ func _hint(n:int,key:String,title:String,why:String) -> void:
  coach._hint(key,title,why)
 
 func _arrows() -> String:return "D-pad" if coach.pad else "Arrows"
-func _use() -> String:return ship.prompts.button_name(JOY_BUTTON_B) if coach.pad else coach._key(0,6,"F")
+func _use() -> String:return ship.prompts.menu_key(true) if coach.pad else coach._key(0,6,"F")
 
 func update() -> void:
  var pc=ship.computer
@@ -166,7 +166,7 @@ func _field() -> void:
  if fishing and ship.fishing.phase!=ship.fishing.Phase.AWAY:
   _fish(ship.fishing);return
  if not fishing and mine.active:
-  _hint(2,_use(),"Cut the seam  ·  %d / 3"%(mine.cut+1),"Press as the cursor crosses the ring. Missed it? Wait for the next pass.");return
+  _hint(2,ship.prompts.button_name(JOY_BUTTON_B) if coach.pad else _use(),"Cut the seam  ·  %d / 3"%(mine.cut+1),"Press as the cursor crosses the ring. Missed it? Wait for the next pass.");return
  var sites:Array=f.fishing_spots.keys() if fishing else mine.SITES.keys()
  var site:=-1
  var day:int=ship.garden.today()

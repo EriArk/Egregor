@@ -167,7 +167,7 @@ func run() -> void:
  var charted:=prism_berths.duplicate()
  charted.append(7)
  for id in range(a.Regions.settled.size(),a.CATALOG.size()):
-  if a.CATALOG[id].sector==1:charted.append(id)
+  if a.CATALOG[id].sector==1 and a.CATALOG[id].has("drift"):charted.append(id)
  charted.sort()
  check(hud.chart.focus==7 and a.chart_contacts(1)==charted and a.target==8,"Remote chart lists charted sites without exposing live traffic")
  await frames(33);await shot("arrival-chart")

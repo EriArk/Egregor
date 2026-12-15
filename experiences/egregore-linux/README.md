@@ -1,5 +1,11 @@
 # Egregore for Windows and Linux
 
+## Flying in Daily 43
+
+A pirate can interrupt cruise on exposed routes. Keep the escape ring in your sights or hold the brake to drop early with a shorter cooldown. Check the shield ripple before switching fire groups. Kite pilots can switch between pulse and lance with the top face button or G.
+
+To fly together, open Start → Field link, choose a friend and invite them to Crew. They can board from Invites. Use World for a shared instance with separate ships. Station repairs, refuelling and rearming are free.
+
 ## Flying in Daily 42
 
 Light trails show your drift. The autopilot shows the current leg and uses

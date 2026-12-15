@@ -168,7 +168,7 @@ func _draw() -> void:
   if hint!=status:
    fitted(self,640,446,hint,18,GREEN,460,true,4)
  if f.mode==f.Mode.BERTH:
-  if assisted and command!="":label(self,640,441,"Hold "+helm.prompts.button_name(JOY_BUTTON_A)+" to stand" if helm.prompts.gamepad else "Esc   Stand",17,DIM,true,4)
+  if assisted and command!="":label(self,640,441,"Hold "+helm._pilot_button(JOY_BUTTON_A)+" to stand" if helm.prompts.gamepad else "Esc   Stand",17,DIM,true,4)
   return
  if f.mode!=f.Mode.FLYING or a.transit>0 or offset.length()<1:return
  if not jumping and not assisted:
@@ -280,6 +280,7 @@ func navigation(c:Control) -> void:
  if a.target==a.hostile_id and a.target>=0:
   title="OFFLINE   %d s"%ceili(a.disabled_time) if a.disabled_time>0 else ("LOCK" if a.lock_id==a.target else "CONTACT")+"  /  SHIELD %d%%"%roundi(a.npc_shield)
   if a.designation>0 and a.disabled_time<=0:title="MARK %d s   /   SHIELD %d%%"%[ceili(a.designation),roundi(a.npc_shield)]
+  if a.raid.active(a) and a.npc_shield<=0. and a.disabled_time<=0:title="HULL   %d%%"%roundi(a.raid.hull)
  if landing:
   title="PAD 01" if kind=="station" else "LANDING"
   if kind=="station":title+="  /  "+("CLEARED" if a.permit==a.target else "REQUEST")

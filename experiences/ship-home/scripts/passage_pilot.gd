@@ -73,6 +73,7 @@ func stop(f,report:String,brake:bool=true) -> void:
 
 func available(f,sector:int,fly:bool) -> bool:
  var a=f.avionics
+ if a.raid.block()!="":a.say(a.raid.block());return false
  if a.airlock_busy:a.say("Recover the spacewalker first");return false
  if f.mode==f.Mode.LANDING or a.transit>0 or a.charge>0 or f.remote_helm:
   a.say("Helm unavailable during manoeuvre");return false

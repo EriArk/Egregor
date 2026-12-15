@@ -4,7 +4,7 @@ extends Control
 const S=preload("terminal_style.gd")
 const SYMBOLS={
  "tailor":["wardrobe","Clothing shop"],"bazaar":["bag","Enter Bazaar"],
- "atlas":["chart","Field atlas"],"services":["station","Station services"],"repair":["tune","Repair & refuel"],
+ "atlas":["chart","Field atlas"],"services":["station","Station services"],"repair":["tune","Repair & refuel · Free"],
  "exit":["exit","Disembark"],"launch":["launch","Launch"],
  "jobs":["list","Mission board"],"riders":["user","Passenger lounge"],
  "stock":["cargo","Freight exchange"],"gear":["modules","Outfitting"],
