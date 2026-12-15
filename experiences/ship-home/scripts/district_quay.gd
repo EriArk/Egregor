@@ -268,7 +268,6 @@ func build(node:Node3D,location:Vector3,art:ShipInterior,mask:int,district:Dicti
  parent.position=location
  node.add_child(parent)
  kit.body.collision_layer=mask;kit.body.collision_mask=0;parent.add_child(kit.body)
- stage(legacy,run)
  # One lamp per bend marker. The shoreline path is already level in Coast.relief.
  for metre in range(11,roundi(location.z-48.-run)-6,12):
   var p:=Vector3(-1.53,-.14,48.+metre-location.z)
@@ -279,6 +278,13 @@ func build(node:Node3D,location:Vector3,art:ShipInterior,mask:int,district:Dicti
    box(p+Vector3.UP*1.13,Vector3(1.71,.29,.072),INK)
    art.label(parent,"WHARF   "+str(roundi(location.z-48.-metre))+" m",p+Vector3(0,1.13,-.04),PI,34,Color(CREAM))
    parent.get_child(-1).visibility_range_end=34.
+ # Godot culls a MultiMesh from its centre. On a long approach that centre
+ # can be hundreds of metres inland, hiding a wharf under the player's feet.
+ const DETAIL_RANGE:=94.
+ if location.z-Coast.PAD_FROM_CENTER.y>DETAIL_RANGE:
+  kit.flush(parent,art)
+  kit.batches.clear()
+ stage(legacy,run)
  origin=BACK_ROW
  counter(art)
  origin=Vector3.ZERO
@@ -290,5 +296,5 @@ func build(node:Node3D,location:Vector3,art:ShipInterior,mask:int,district:Dicti
   "mine":
    conveyor();winch()
   _:cabinet()
- kit.flush(parent,art,94.)
+ kit.flush(parent,art,DETAIL_RANGE)
  return location+BACK_ROW+DESK

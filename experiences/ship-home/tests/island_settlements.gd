@@ -17,6 +17,25 @@ func run() -> void:
   fail("An inhabited island has no reachable dispatch point");return
  if flight.quay_desks.size()!=flight.island_depots.size()-1:
   fail("Each district needs a wharf except the existing Bazaar harbour");return
+ # Long paths must not pull the centre of a distance-culled batch inland.
+ # Physics still works when a whole batch disappears from a nearby camera.
+ var piers:Array=flight.find_children("DistrictQuay","Node3D",true,false)
+ if piers.size()!=flight.quay_desks.size():
+  fail("Wharf geometry missing");return
+ for pier in piers:
+  var has_path:=false
+  for batch:MultiMeshInstance3D in pier.find_children("*","MultiMeshInstance3D",false,false):
+   if batch.visibility_range_end==0:
+    has_path=true;continue
+   # The dummy rendering server returns identity for every instance.
+   if DisplayServer.get_name()=="headless":continue
+   var limits:=AABB()
+   for i in batch.multimesh.instance_count:
+    limits=limits.expand(batch.multimesh.get_instance_transform(i).origin)
+   if limits.get_center().length()+12.>=batch.visibility_range_end:
+    fail("Wharf can disappear at its own counter");return
+  if pier.position.z-48.>94. and not has_path:
+   fail("Long approach needs a separate set of lights");return
  for berth:int in flight.quay_desks:
   if not flight.island_depots.has(berth) or flight.Regions.BERTH_CONTACT[berth]==flight.Regions.BAZAAR_CONTACT:
    fail("Unexpected wharf at "+str(berth));return
