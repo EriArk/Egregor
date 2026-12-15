@@ -38,6 +38,7 @@ check() {
     if grep -Eq 'SCRIPT ERROR:|^ERROR:' "$tmp/check.log"; then exit 1; fi
 }
 check "$here/../tests/title.gd"
+check "$here/../tests/field_link.gd"
 check "$here/../tests/options.gd"
 check "$here/../../ship-home/tests/island_settlements.gd"
 check "$here/../../ship-home/tests/daily.gd" 73

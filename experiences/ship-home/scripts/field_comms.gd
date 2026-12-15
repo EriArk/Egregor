@@ -112,6 +112,7 @@ func _ready():
  indicator.pressed.connect(func():if not ship.paused:open(false))
  thread.add_child(invitations);invitations.setup(self)
  resized.connect(_layout);_layout()
+ if Link.native_field():link.restore.call_deferred()
  _update()
 
 func _pos(item:Control,parent:Control,x:int,y:int,w:int,h:int):
@@ -151,12 +152,16 @@ func open_browser():
 
 func _unlink():
  if confirming!="unlink":confirming="unlink";_update();return
- clear_session()
+ clear_session(true)
  enter.grab_focus()
 
-func clear_session():
+func clear_session(unlink:=false):
  keys.hide();message_scroll.show();confirming="";drafts.clear();last_target="";field.clear()
- unread_notice="";pending_call="";notice_until=0;link.reset()
+ unread_notice="";pending_call="";notice_until=0
+ if unlink:link.forget()
+ else:
+  if Link.native_field():link._token=""
+  link.reset()
 
 func open(via_menu:=true):
  if visible or not ship.cabin_ready or ship.transit_locked or ship.suspended_for_focus:return
@@ -290,7 +295,8 @@ func _update():
   invitations.sync()
   keys.hide();message_scroll.show()
   station.text="Stay in touch" if not link.code else link.code
-  banner.text="Chat and call with your microphone off by default. Approve a full Fluxer session for this run. The game won’t save it." if not link.code else "In Fluxer, enter the code above. You can also use a phone at fluxer.com/login?handoff=1"
+  banner.text="Approve chat and calls once for this pilot. This device will remember Fluxer. The microphone starts muted." if Link.native_field() else "Approve chat and calls for this session. The microphone starts muted."
+  if link.code:banner.text="Enter this code in Fluxer on your phone at fluxer.com/login?handoff=1"
   enter.text="Connect Fluxer" if link.state=="offline" else "Cancel"
   contact_state=[];thread_state=[];field.clear();drafts.clear()
   if visible and not get_viewport().gui_get_focus_owner():enter.grab_focus()

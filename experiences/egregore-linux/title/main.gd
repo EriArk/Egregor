@@ -23,6 +23,27 @@ var leaving:=false
 var clock:=0.0
 var quiet_time:=0.0
 
+const Link=preload("res://addons/avatar/comms/fluxer_link.gd")
+var access
+func _start_login():
+ if not Link.native_field():_send("login");return
+ if not access:
+  access=Link.new();add_child(access)
+  access.changed.connect(_login_status)
+ _menu("pair")
+ access.link(true)
+
+func _login_status():
+ if mode!="pair":return
+ heading.text="FLUXER   ·   "+access.code if access.code else "FLUXER"
+ detail.text=access.detail if not access.code else "Enter this code at fluxer.com/login?handoff=1 on your phone. Approve only your own device."
+ if access.state=="offline":_menu("welcome")
+
+func _stop_login():
+ _menu("welcome")
+ access.reset()
+ detail.text="One approval connects your pilot, friends, chat and calls on this device."
+
 func _ready() -> void:
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  add_child(flight)
@@ -148,7 +169,11 @@ func _menu(next:String) -> void:
  heading.text="PILOT ACCESS"
  match mode:
   "welcome":
-   _action("Sign in with Fluxer","user",_send.bind("login"),true)
+   _action("Sign in with Fluxer","user",_start_login,true)
+   if Link.native_field():_action("Pilot only · Browser","next",_send.bind("login"))
+  "pair":
+   _action("Open Fluxer","next",func():OS.shell_open(Link.APPROVE))
+   _action("Cancel","back",_stop_login)
   "retry":
    heading.text="CONNECTION INTERRUPTED"
    _action("Retry connection","refresh",_send.bind("login"),true)
@@ -186,7 +211,7 @@ func _menu(next:String) -> void:
   _action("Settings","tune",_settings)
   settings_button=menu.get_child(-1)
   if mode in ["new","profile"]:menu.move_child(settings_button,menu.get_child_count()-2)
- if mode not in ["confirm","signout"]:_action("Quit game","back",get_tree().quit)
+ if mode not in ["confirm","signout","pair"]:_action("Quit game","back",get_tree().quit)
  _update_offer()
  if mode!="loading" and not settings.visible:menu.get_child(0).grab_focus()
 
@@ -236,7 +261,7 @@ func _read() -> void:
    if detail.text.strip_edges()=="":detail.text="Check your network connection and try again."
   "signed_out":
    next="welcome";nick.clear()
-   detail.text="Sign in with Fluxer to open your OctoFox profile. New here? Pick a name and create your pilot after sign-in."
+   detail.text="One approval connects your pilot, friends, chat and calls on this device." if Link.native_field() else "Sign in with Fluxer to open your OctoFox profile."
   "waiting","opening":
    next=data.state;detail.text="Opening Fluxer in your browser…" if data.state=="opening" else "Finish in the latest Fluxer tab. Reopening starts a new sign-in."
   "connected":
@@ -270,6 +295,7 @@ func _process(delta:float) -> void:
  if clock>=.18:
   if daily.poll(clock):_update_offer()
   clock=0;_read()
+  if leaving or not is_inside_tree():return
   news.pad_hint()
   var guide_hint:="F1    Controls        " if mode in ["welcome","new","profile","login_error","retry","error"] else ""
   footer.text=("LS / D-pad    Navigate       ×    Select       ○    Back" if get_node("/root/GameDisplay").pad_family()=="playstation" else "LS / D-pad    Navigate       A    Select       B    Back") if not Input.get_connected_joypads().is_empty() else "↑ ↓    Navigate        Enter    Select        "+guide_hint+"F11    Fullscreen"
@@ -293,7 +319,8 @@ func _input(event:InputEvent) -> void:
  if event is InputEventKey and event.keycode==KEY_F1 and event.pressed and not event.echo and not settings.visible and not editor.visible and mode in ["welcome","profile","new","retry","login_error","error"]:
   _settings();settings.controls(false,false);get_viewport().set_input_as_handled();return
  if event.is_action_pressed("ui_cancel") and not editor.visible and not settings.visible:
-  if mode in ["opening","waiting"]:_send("cancel")
+  if mode=="pair":_stop_login()
+  elif mode in ["opening","waiting"]:_send("cancel")
   elif mode in ["confirm","signout"]:_menu(previous)
   else:previous=mode;_menu("confirm")
   get_viewport().set_input_as_handled()

@@ -46,6 +46,23 @@ def test_starter_and_racing_recipe_preserves_complete_look(account,top,bottom,sh
             avatar_recipe(invalid)
 
 
+@pytest.mark.parametrize('hair,eyes,top,bottom', [
+    ('bob', 'almond', 'reef-top', 'reef-shorts'),
+    ('buns', 'round', 'polo-short-sleeve', 'golf-shorts'),
+    ('waves', 'sly-base', 'reef-suit', 'base-shorts'),
+    ('braid', 'calm-feminine', 'racing-jacket', 'racing-trousers'),
+])
+def test_standalone_pilot_roundtrip(account, hair, eyes, top, bottom):
+    value = copy.deepcopy(RECIPE)
+    value['appearance'].update(schema=3, hair=hair, eyes=eyes, top=top, bottom=bottom,
+                               shoes='sandals', headwear='none', socks='none',
+                               socksColor='#f4f0df', shoesColor='#699598', headwearColor='#234f43')
+    token = login(account)['access_token']
+    saved = account.profile(token, avatar=value)
+    assert not saved['needs_avatar']
+    assert account.profile(token)['avatar'] == value
+
+
 def test_names_are_normalized_bounded_and_never_identity_keys():
     assert display_name({'global_name':' A\n\u202eB\0  C '})=='AB C'
     assert display_name({'global_name':None,'username':'Alice'})=='Alice'

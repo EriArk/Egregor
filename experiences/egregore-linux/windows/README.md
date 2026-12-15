@@ -55,15 +55,15 @@ and never becomes the repository's default OS download.
    `updates/news/N.json` with a short title (34 characters) and two or
    three plain-language lines (70 characters each). Keep earlier images.
    Commit and push the reviewed, distributable source to main.
-3. Stage fresh Linux and Windows directories as above. In the cross-build
+3. Stage fresh Linux and Windows directories and an [Armada tree](../armada/README.md) in `$ARMADA`. In the cross-build
    environment with Wine, a display and NSIS, replace the standalone makensis
    command with the normal release target below. Use a new output directory.
-   This builds both archives, tests the installer and packaged game under
+   This builds all three packages, tests the installer and packaged game under
    disposable profiles, checks their contents, signs locally and queues the
    release automatically.
 
 ```sh
-bash "$EG/updates/package-daily.sh" "$LINUX" "$PWD/dist" "$PWD/daily-$(cat "$EG/updates/build.txt")"
+bash "$EG/updates/package-daily.sh" "$LINUX" "$PWD/dist" "$PWD/daily-$(cat "$EG/updates/build.txt")" "$ARMADA"
 journalctl --user -u egregore-daily.service -n 25
 ```
 
@@ -86,7 +86,7 @@ updates. The Windows installer has no Windows publisher certificate.
 
 ## Local acceptance
 
-`tests/update.py <scratch> --port 18870 --windows <installer> --linux <archive>`
+`tests/update.py <scratch> --port 18870 --windows <installer> --linux <archive> --armada <arm-archive>`
 creates an isolated test public directory and a separate test key, replacing
 the endpoints and public key in a temporary source copy. Compile that copy
 as a build-0 launcher with `EGREGORE_BUILD=0` and use only in a disposable

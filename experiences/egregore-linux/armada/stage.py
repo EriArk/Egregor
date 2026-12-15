@@ -9,12 +9,18 @@ import shutil
 HERE = Path(__file__).resolve().parent
 
 
-def stage(daily, host, dest):
+def check_host(host):
     # Linux ELF64, little endian, EM_AARCH64. Never deploy the desktop host.
     with host.open('rb') as stream:
         header = stream.read(20)
     if not header.startswith(b'\x7fELF\x02\x01') or header[18:20] != b'\xb7\0':
         raise ValueError('Expected an AArch64 Linux egregore executable')
+
+
+def stage(daily, host, dest):
+    launcher = host.with_name('egregore-launcher')
+    check_host(host)
+    check_host(launcher)
     build = int((HERE.parent / 'updates/build.txt').read_text())
     news = json.loads((daily / 'game/title/news.json').read_text())
     if int((daily / '.egregore-bundle').read_text()) != build or news['build'] != build:
@@ -30,8 +36,9 @@ def stage(daily, host, dest):
         shutil.copy2(daily / name, dest / name)
     (dest / 'game/project.godot').write_text(config.replace(renderer, 'renderer/rendering_method="mobile"'))
     shutil.copy2(host, dest / 'egregore')
+    shutil.copy2(launcher, dest / 'egregore-launcher')
     shutil.copy2(HERE / 'launch', dest / 'launch')
-    for name in ('egregore', 'launch'):
+    for name in ('egregore', 'egregore-launcher', 'launch'):
         (dest / name).chmod(0o755)
 
 

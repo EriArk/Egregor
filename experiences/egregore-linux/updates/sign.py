@@ -11,13 +11,14 @@ p.add_argument('--key',type=Path,default=Path.home()/'.config/egregore-updates/t
 p.add_argument('--out',type=Path,default=root/'testing.json')
 p.add_argument('--windows',type=Path)
 p.add_argument('--linux',type=Path)
+p.add_argument('--armada',type=Path,required=True)
 args = p.parse_args()
 public=subprocess.check_output(['openssl','pkey','-in',args.key,'-pubout'])
 if public.strip()!=(root/'testing.pub').read_bytes().strip():
     p.error('Wrong update key')
 version=int((root/'build.txt').read_text())
 manifest={'channel':'testing','build':version, 'news':read_news(root,version)[0]}
-for platform,path,name in [('windows',args.windows,'Egregore-Setup-x64.exe'),('linux',args.linux,'Egregore-Linux-x86_64.tar.gz')]:
+for platform,path,name in [('armada',args.armada,'Egregore-Armada-aarch64.tar.gz'),('windows',args.windows,'Egregore-Setup-x64.exe'),('linux',args.linux,'Egregore-Linux-x86_64.tar.gz')]:
     if not path:
         if version!=1:p.error('Provide both release artifacts')
         continue

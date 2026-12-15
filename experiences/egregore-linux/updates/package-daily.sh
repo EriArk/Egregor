@@ -1,17 +1,24 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Maintainer build target, run in the cross-build environment (Wine + display).
-# Use the two clean staging directories from package.py and windows/stage.py.
+# Use the three clean staging directories from package.py and windows/stage.py.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 linux=$(realpath "${1:?Linux staging directory}")
 windows=$(realpath "${2:?Windows staging directory}")
+armada=$(realpath "${4:?Armada AArch64 staging directory}")
 out=$(realpath -m "${3:?New output directory}")
 version=$(cat "$here/build.txt")
 test "$(cat "$linux/.egregore-bundle")" = "$version"
 test -z "$(git -C "$here" status --porcelain)"
 systemctl --user is-active --quiet egregore-daily.path
+test "$(cat "$armada/.egregore-bundle")" = "$version"
+for file in egregore egregore-launcher; do
+  readelf -h "$armada/$file" | grep -q 'AArch64'
+done
+test ! -e "$armada/godot" && test ! -e "$armada/records" || exit 1
 mkdir "$out"
+tar -C "$armada" --transform='s,^\.,Egregore,' -cf - . | gzip -2 >"$out/Egregore-Armada-aarch64.tar.gz"
 cp "$here/../README.md" "$linux/README.md"
 makensis -V2 "-DBUILD=$version" "-DDIST=$windows" \
   "-DOUTPUT=$out/Egregore-Setup-x64.exe" "$here/../windows/setup.nsi"

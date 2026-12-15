@@ -7,6 +7,7 @@
 #include "features/trainer/TrainerController.h"
 #include "platform/sdk/PlatformHost.h"
 #include "updates/notice.h"
+#include "fluxer_pass.h"
 #include <QApplication>
 #include <QUrl>
 #include <QMessageBox>
@@ -71,6 +72,7 @@ int main(int argc,char** argv) {
     Pilot repo;
     TrainerController pilot(repo);
     BackendAccount account;
+    FluxerPass pass(account);
     OutfitController outfits(account,pilot);
     ControlsDashboard controls;
     PlatformHost host(controls);
@@ -265,6 +267,7 @@ int main(int argc,char** argv) {
             if(line=="egregore/login" && (state=="signed_out" || state=="error" || state=="reconnecting"))account.activate();
             if(line=="egregore/cancel" && (state=="waiting" || state=="opening"))account.cancel();
             if(line=="egregore/logout" && state=="connected" && !account.avatarPending()){
+                pass.forget();
                 if(pilot.avatarEditing())pilot.finishAvatar(false);
                 account.activate();
             }
@@ -311,6 +314,7 @@ int main(int argc,char** argv) {
     env.insert("TRAINEROS_SDK_ENDPOINT",endpoint);
     env.insert("OCTOFOX_SHIP_LAUNCH",key);
     env.insert("EGREGORE_TITLE",statusFile);
+    env.insert("EGREGORE_FIELD",pass.start());
     env.insert("EGREGORE_DAILY",updates.path);
     for(const auto& name:{"LD_LIBRARY_PATH","QT_PLUGIN_PATH","QT_QPA_PLATFORM_PLUGIN_PATH","TRAINEROS_AVATAR_PACK"})env.remove(name);
     game.setProcessEnvironment(env);

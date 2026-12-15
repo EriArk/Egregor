@@ -76,8 +76,9 @@ does not block startup. The account services still need a connection.
 A local build can be ahead of the signed channel. In that case the launcher
 keeps your installation. Only published packages are offered for download.
 
-1. Select **Sign in with Fluxer** and authorize in your browser. Return to
-   Egregore. Signing into the OS shell is not required.
+1. Select **Sign in with Fluxer** and approve the private code at
+   [Fluxer](https://fluxer.com/login?handoff=1) for your pilot, chat and calls.
+   Choose **Pilot only · Browser** if you prefer to play without chat.
 2. A new pilot selects a display name and creates a character before boarding.
    A returning pilot can choose **Appearance** or **Board ship** immediately
    after profile synchronization. The appearance belongs to the OctoFox account.
@@ -229,18 +230,18 @@ data="$(mktemp -d)"
 EGREGORE_TEST_DIR="$data" XDG_DATA_HOME="$data" "$game/godot" --headless --path "$game/game" --script "$PWD/tests/options.gd"
 ```
 
-### Field link (Daily 34)
+### Field link (Daily 44)
 
-Open **Start → Field link** or use **F4** on foot. Choose **Connect Fluxer**
-and approve the private code with the pilot's Fluxer account. This optional
-full Fluxer session lasts for this run. Never share the code. Open a friend
+Open **Start → Field link** or use **F4** on foot. If you used the old browser
+login, choose **Connect Fluxer** once and approve the code with the
+pilot's account. The game uses secure OS storage to reconnect this pilot.
+Choose **Unlink** to forget this connection. Never share the code. Open a friend
 or group, send text, or choose **Share stop** to draft a meeting point.
 **Plot route** only plots a course to a known dock. It does not join a lobby.
 
 Confirm a call, enable audio in the local browser tab and keep it open.
 Microphone starts muted. Unmute explicitly, then return to play. Hang up
-in Field link or close the audio tab. The game does not save your token,
-messages or drafts. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).
+in Field link or close the audio tab. Chat history and drafts stay out of your game saves. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).
 
 ### Invitations and crew (Daily 38)
 

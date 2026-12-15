@@ -9,6 +9,9 @@
 namespace Daily {
 #ifdef Q_OS_WIN
 const QString platform="windows", asset="Egregore-Setup-x64.exe", host="egregore.exe";
+#elif defined(Q_OS_LINUX) && defined(Q_PROCESSOR_ARM_64)
+#define EGREGORE_ARMADA
+const QString platform="armada", asset="Egregore-Armada-aarch64.tar.gz", host="egregore";
 #else
 const QString platform="linux", asset="Egregore-Linux-x86_64.tar.gz", host="egregore";
 #endif

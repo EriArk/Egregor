@@ -21,7 +21,7 @@ REPO = 'EriArk/OctoFox-OS'
 PATH = 'experiences/egregore-linux/updates'
 # The wire identifiers are part of every launcher since the first build.
 FEED = f'{PATH}/testing.json'
-FILES = {'windows': 'Egregore-Setup-x64.exe', 'linux': 'Egregore-Linux-x86_64.tar.gz'}
+FILES = {'windows': 'Egregore-Setup-x64.exe', 'linux': 'Egregore-Linux-x86_64.tar.gz', 'armada': 'Egregore-Armada-aarch64.tar.gz'}
 QUEUE = Path.home()/'.local/state/egregore-daily'
 
 
@@ -83,13 +83,14 @@ def enqueue(folder):
         for name in FILES.values():
             check(not (folder/name).is_symlink(), 'No package symlinks')
             shutil.copyfile(folder/name, staging/name)
-        win, linux = [staging/n for n in FILES.values()]
-        for get in [lambda f: call('7z','e','-so',win,f'app-test-{version}/game/title/{f}'),
+        win, linux, armada = [staging/n for n in FILES.values()]
+        for get in [lambda f: call('tar','-xOzf',armada,f'Egregore/game/title/{f}'),
+                    lambda f: call('7z','e','-so',win,f'app-test-{version}/game/title/{f}'),
                     lambda f: call('tar','-xOzf',linux,f'Egregore/game/title/{f}')]:
             check(json.loads(get('news.json')) == expected and
                   hashlib.sha256(get('news.jpg')).hexdigest() == expected['sha256'],
                   'Packages and release card must match the committed build')
-        call(sys.executable, HERE/'sign.py', '--linux',linux,'--windows',win,
+        call(sys.executable, HERE/'sign.py', '--linux',linux,'--windows',win,'--armada',armada,
              '--out',staging/'testing.json')
         record = verify((staging/'testing.json').read_bytes())
         check_files(staging, record)
@@ -110,6 +111,7 @@ def notes(build, news):
             '\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n'
             '**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. '
             f'[Linux requirements and first sign-in](https://github.com/{REPO}/blob/egregore-test-{build}/experiences/egregore-linux/README.md).\n\n'
+            '**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\n'
             'Already playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n')
 
 

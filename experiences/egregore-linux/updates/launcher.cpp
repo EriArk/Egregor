@@ -162,6 +162,23 @@ public:
         } else fetch(indexUrl().toString());
     }
 private:
+    bool launch(const QString &path, const QStringList &args={}) {
+#ifdef EGREGORE_ARMADA
+        // Keep the game under the same Gamescope app supervisor.
+        auto child=new QProcess(this);
+        child->setWorkingDirectory(path);
+        child->start(path+"/"+host,args);
+        if (!child->waitForStarted(4000)) return false;
+        QApplication::setQuitOnLastWindowClosed(false);
+        hide();
+        connect(child,&QProcess::finished,this,[](int code,QProcess::ExitStatus status){
+            QApplication::exit(status==QProcess::NormalExit ? code : 1);
+        });
+        return true;
+#else
+        return QProcess::startDetached(path+"/"+host,args,path);
+#endif
+    }
     void start(bool compatibility=false) {
         if (done) return;
         done=true;
@@ -169,7 +186,11 @@ private:
         if (reply) reply->abort();
         QStringList args;
         if (compatibility) args << "--compatibility";
-        if (QProcess::startDetached(root+"/"+host,args,root)) QApplication::quit();
+        if (launch(root,args)) {
+#ifndef EGREGORE_ARMADA
+            QApplication::quit();
+#endif
+        }
         else {
             status.setText("Game files missing. Reinstall Egregore.");
             for(auto button:findChildren<QPushButton*>())button->hide();
@@ -271,22 +292,42 @@ private:
             const auto fresh=stage->filePath("Egregore"), old=stage->filePath("previous");
             QDir dir;
             QFile marker(fresh+"/.egregore-bundle");
+#ifdef EGREGORE_ARMADA
+            // Keep the device's ARM runtime and record helper local. Only the
+            // signed game tree is replaced. Never follow arbitrary package links.
+            for (const auto &name : {QString("godot"),QString("records")}) {
+                auto target=QFileInfo(root+"/"+name).canonicalFilePath();
+                if (target.isEmpty() || !QFile::link(target,fresh+"/"+name)) {
+                    fallback("Armada runtime missing");return;
+                }
+            }
+            if(!QFileInfo(fresh+"/launch").isExecutable() ||
+               !QFileInfo(fresh+"/records/venv/bin/python").isExecutable()) {
+                fallback("Armada package incomplete");return;
+            }
+#endif
             if (code!=0 || result!=QProcess::NormalExit || !marker.open(QIODevice::ReadOnly)
                 || marker.read(32).trimmed()!=QByteArray::number(targetBuild)
                 || !QFileInfo(fresh+"/game/title/main.tscn").isFile()
                 || !QFileInfo(fresh+"/game/title/main.gd").isFile()
                 || !QFileInfo(fresh+"/game/transit.tscn").isFile()
                 || !QFileInfo(fresh+"/egregore").isExecutable()
-                || !QFileInfo(fresh+"/Egregore").isExecutable() || !QFileInfo(fresh+"/egregore-launcher").isExecutable()
+#ifndef EGREGORE_ARMADA
+                || !QFileInfo(fresh+"/Egregore").isExecutable()
+#endif
+                || !QFileInfo(fresh+"/egregore-launcher").isExecutable()
                 || !QFileInfo(fresh+"/.egregore-bundle").isFile() || !QFileInfo(fresh+"/godot").isExecutable() || !QFileInfo(fresh+"/game/project.godot").isFile()
                 || !dir.rename(root,old)) {fallback("Cannot install update");return;}
             const bool moved=dir.rename(fresh,root);
-            if (!moved || !QProcess::startDetached(root+"/"+host,{},root)) {
+            if (!moved || !launch(root)) {
                 if (moved) dir.rename(root,fresh);
                 if (!dir.rename(old,root)) {stage->setAutoRemove(false);status.setText("Restore previous game from "+old);return;}
                 fallback("Restored previous version");return;
             }
-            QFile::remove(package);done=true;QApplication::quit();
+            QFile::remove(package);done=true;
+#ifndef EGREGORE_ARMADA
+            QApplication::quit();
+#endif
         });
         process->start("/usr/bin/tar",{"-xzf",package,"-C",stage->path()});
 #endif

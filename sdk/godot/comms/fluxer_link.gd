@@ -90,7 +90,64 @@ func _error(status:int,reason:String):
  elif status==429:_note("Fluxer is busy. Give it a moment and retry.")
  else:_note(reason)
 
-func link():
+# Only Egregore's private child can ask its native host to remember the
+# session issued to this game. Nothing is passed to SDK peers or save files.
+static var _bridge:PackedStringArray=[]
+static func native_field()->bool:
+ if _bridge.is_empty() and OS.has_environment("EGREGORE_FIELD"):
+  _bridge=OS.get_environment("EGREGORE_FIELD").split(":",false)
+  OS.unset_environment("EGREGORE_FIELD")
+ return _bridge.size()==2
+
+func _vault(action:String)->Dictionary:
+ if not native_field():return {}
+ var peer:=StreamPeerTCP.new()
+ if peer.connect_to_host("127.0.0.1",int(_bridge[0]))!=OK:return {}
+ var stop:=Time.get_ticks_msec()+10500
+ var sent:=false
+ var bytes:=PackedByteArray()
+ while is_inside_tree() and Time.get_ticks_msec()<stop:
+  peer.poll()
+  if not sent and peer.get_status()==StreamPeerTCP.STATUS_CONNECTED:
+   var request:={"action":action,"proof":_bridge[1]}
+   if action in ["link","login"]:
+    request.subject=account;request.session=_token
+   if peer.put_data((JSON.stringify(request)+"\n").to_utf8_buffer())!=OK:return {}
+   sent=true
+  var count:=peer.get_available_bytes()
+  if count>0:
+   if bytes.size()+count>8192:return {}
+   bytes.append_array(peer.get_data(count)[1])
+   if bytes.size() and bytes[-1]==10:
+    var reply=JSON.parse_string(bytes.get_string_from_utf8())
+    return reply if reply is Dictionary else {}
+  if peer.get_status() in [StreamPeerTCP.STATUS_NONE,StreamPeerTCP.STATUS_ERROR]:break
+  await get_tree().process_frame
+ return {}
+
+func restore():
+ if not native_field() or not expected_owner or state!="offline":return
+ var epoch:=_revision
+ state="restoring";_note("Restoring Fluxer…")
+ var reply=await _vault("read")
+ if epoch!=_revision:return
+ _token=str(reply.get("session",""))
+ if not _token:
+  state="offline";_note("");return
+ var r=await _request(HTTPClient.METHOD_GET,"/users/@me")
+ if epoch!=_revision:return
+ if r[0]!=200 or not r[1] is Dictionary or not accepts(str(r[1].get("id",""))):
+  _token="";state="offline";_note("Could not restore Fluxer. Reconnect to try again.")
+  if r[0]==401:_vault("forget")
+  return
+ account=r[1].id;handle=label(r[1]);state="linked";_note("")
+ _connect_gateway();refresh()
+
+func forget():
+ if native_field():_vault("forget")
+ reset()
+
+func link(pilot_login:=false):
  if state!="offline":return
  var epoch:=_revision
  state="pairing";_note("Requesting a private sign-in code…")
@@ -118,7 +175,18 @@ func link():
   if r[0]!=200 or not r[1] is Dictionary or not snowflake(r[1].get("id")):break
   if not accepts(r[1].id):
    reset();_note("Use the same Fluxer account as your pilot.");return
-  account=r[1].id;handle=label(r[1]);state="linked";_note("")
+  account=r[1].id;handle=label(r[1])
+  var note:=""
+  if native_field():
+   var saved=await _vault("login" if pilot_login else "link")
+   if epoch!=_revision:return
+   if not saved.get("ok",false):
+    if pilot_login:
+     reset();_note("Could not connect your pilot. Please retry.");return
+    note="Chat connected for this session only."
+  if pilot_login:
+   _token="";state="accepted";_note("Connecting your pilot…");return
+  state="linked";_note(note)
   _connect_gateway();refresh();return
  if epoch==_revision:reset();_note("Sign-in cancelled or expired. Request a new code.")
 
