@@ -5,28 +5,35 @@ const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Preferences=preload("res://scripts/ship_preferences.gd")
 const Sound=preload("res://scripts/ship_sound.gd")
 const Sticks=preload("res://scripts/stick_travel.gd")
-const TABS:=["Graphics","Audio","Controls","Flight","Detail"]
-const SYMBOLS:=["terminal","radio","controller","ship","tune"]
-const FIELDS:=[
- ["Display mode","Render scale","Anti-aliasing","Vertical sync","Frame limit","Effect intensity"],
+const TABS:=["Graphics","Audio","Controls","Flight","Image","World"]
+const SYMBOLS:=["terminal","radio","controller","ship","tune","ship"]
+var fields:=[
+ ["Graphics preset","Display mode","Frame limit","Adaptive resolution","Performance meter","Advanced"],
  ["Game volume","Music","Ambience","Effects"],
  ["Look sensitivity","Invert look Y","Camera distance","Left stick","Right stick","Bindings"],
  ["Flight mode","Landing assist","Full flight hints","Field brightness","Nearby field fibres","World"],
- ["Graphics preset","Shadows","Lighting","Scenery distance","Adaptive resolution","Performance meter"]]
+ ["Render scale","Anti-aliasing","Texture filtering","Vertical sync","Shadows","Lighting"],
+ ["Scenery distance","Ground cover","Particles","Effect intensity","Glow","Ambient occlusion","Reflections"]]
 const STICKS:=["Left stick","Right stick"]
 const SAMPLES:={"Music":"music/sector","Ambience":"ambience/hull","Effects":"effects/ping","Game volume":"effects/toggle"}
 const HELP:={
+ "Advanced":"Show Image and World for manual tuning. Hiding these tabs keeps your choices.",
+ "Texture filtering":"Keep textured surfaces clear at shallow angles, especially floors and wood.",
+ "Ground cover":"Density of grass and reeds. Solid trees and harvestable plants stay in place.",
+ "Particles":"Adjust distant star specks and mist at the island waterfalls.",
+ "Glow":"Soft light around bright surfaces and lamps.",
+ "Ambient occlusion":"Darken contact edges in the scene. Uses screen-space ambient occlusion.",
+ "Reflections":"Reflect visible objects on glossy surfaces. Off-screen objects use the sky.",
  "Bindings":"Change keys, mouse buttons and controller buttons for walking and flight.",
  "Adaptive resolution":"In play, lower 3D resolution when frames slow down. Recovers up to your chosen render scale.",
  "Performance meter":"Show frame rate, average frame time and current 3D resolution during play.",
- "Graphics preset":"Sets render scale, anti-aliasing, shadows, lighting and scenery distance together.",
  "Lighting":"Adjusts reflections on metal and glass. Basic keeps the lights diffuse.",
  "Shadows":"Cabin keeps local shadows. Full also casts directional shadows outside.",
  "Scenery distance":"Controls distant vegetation, mesh detail and field particles. Navigation stays visible.",
  "Display mode":"F11 switches fullscreen at any time.",
  "Render scale":"Higher values sharpen the 3D scene. Text stays at native size.",
  "Anti-aliasing":"Smooths edges on hulls and scenery. Lower it for a faster frame rate.",
- "Vertical sync":"Matches the display refresh rate to reduce tearing.",
+ "Vertical sync":"On waits for each refresh. Mailbox presents the newest frame. Unsupported displays may use On.",
  "Frame limit":"Limits rendering speed. Vertical sync may lower the actual rate.",
  "Effect intensity":"Adjusts engine trails and flight effects.",
  "Look sensitivity":"Changes how quickly the camera turns.",
@@ -67,15 +74,19 @@ var page:=0
 var flip:Array[Button]=[]
 var arrows:Array[Button]=[]
 var mapping
-var guide:=preload("control_guide.gd").new()
+var guide
 var guide_only:=false
-var perf_clock:=0.
 
 func _ready() -> void:
  size=Vector2(1280,720)
  display=get_node("/root/GameDisplay")
  mapping=display.bindings
- add_child(guide)
+ if mapping:
+  guide=load("res://title/control_guide.gd").new()
+  add_child(guide)
+ else:fields[0].erase("Display mode")
+ if not display.forward_plus:
+  fields[5].erase("Reflections");fields[5].erase("Ambient occlusion")
  display.changed.connect(_apply)
  display.save_failed.connect(_failed)
  add_child(speaker)
@@ -84,7 +95,7 @@ func _ready() -> void:
  panel.position=Vector2(51,42);panel.size=Vector2(636,626)
  panel.add_theme_stylebox_override("panel",Deck.frame(Color("081c29ee"),Color("32616a"),0,0,22,2))
  add_child(panel)
- var title:=Label.new();title.text="Settings";title.position=Vector2(79,64)
+ var title:=Label.new();title.text="Settings" if mapping else "Graphics";title.position=Vector2(79,64)
  title.add_theme_font_size_override("font_size",31);Deck.heading(title,"tune");add_child(title)
  device.position=Vector2(310,76);device.size=Vector2(345,24)
  device.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -93,7 +104,7 @@ func _ready() -> void:
   var b:=_button(TABS[i],SYMBOLS[i],Vector2(77+i*117,122),Vector2(113,43),_page.bind(i))
   b.add_theme_font_size_override("font_size",16)
   tabs.append(b)
- for i in 6:_make_row(i)
+ for i in 7:_make_row(i)
  help.position=Vector2(82,515);help.size=Vector2(574,61)
  help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  help.add_theme_color_override("font_color",Deck.MUTED);add_child(help)
@@ -168,8 +179,8 @@ func _apply() -> void:
 
 func _resolution() -> void:
  var pixels:=get_window().size
- var renderer:="OpenGL  ·  " if display.compatibility else ""
- device.text=renderer+"%d × %d   ·   %d fps"%[pixels.x,pixels.y,Engine.get_frames_per_second()]
+ var renderer:String={"gl_compatibility":"OpenGL","forward_plus":"Forward+","mobile":"Mobile"}.get(RenderingServer.get_current_rendering_method(),"")
+ device.text="%s   ·   %d × %d"%[renderer,pixels.x,pixels.y]
 
 func open_aboard(cabin) -> void:
  ship=cabin
@@ -199,12 +210,40 @@ func controls(flying:bool,pad:bool) -> void:
  _section(int(flying)+2*int(pad))
 
 func _leave_mapping() -> void:
- guide.hide()
+ if guide:guide.hide()
  for b in flip:b.hide()
  for b in arrows:b.show()
+ _tabs()
+
+func _visible_tabs() -> Array:
+ var result:=[0]
+ if display.values.Advanced:result.append_array([4,5])
+ if mapping:result.append_array([1,2,3])
+ return result
+
+func _tabs() -> void:
+ var shown:=_visible_tabs()
+ var stride:=584.0/shown.size()
  for i in tabs.size():
-  tabs[i].show();tabs[i].text=TABS[i];tabs[i].position.x=77+i*117;tabs[i].size.x=113
-  Deck.button(tabs[i],SYMBOLS[i]);tabs[i].set_meta("deck_active",-1)
+  var b:=tabs[i]
+  b.visible=i in shown
+  if not b.visible:continue
+  b.text=TABS[i] if mapping or i!=0 else "Overview"
+  b.position.x=77+shown.find(i)*stride
+  b.add_theme_font_size_override("font_size",16)
+  # Compact tabs have room for the caption only. The active edge stays visible.
+  if shown.size()>4:
+   if b.has_meta("deck_mark"):b.set_meta("deck_mark",["",Deck.AQUA,0,0])
+   Deck.button(b,"",Deck.AQUA,4)
+  else:Deck.button(b,SYMBOLS[i])
+  b.size.x=stride-4
+  b.set_meta("deck_active",-1)
+  Deck.selection(b,i==tab,Deck.AQUA)
+
+func _cycle(step:int) -> void:
+ if editing:_section(section+step);return
+ var shown:=_visible_tabs()
+ _page(shown[posmod(shown.find(tab)+step,shown.size())])
 
 func _close() -> void:
  if editing:
@@ -216,20 +255,31 @@ func _close() -> void:
 
 func _page(index:int) -> void:
  if editing:_section(index);return
- tab=posmod(index,TABS.size());speaker.stop()
- for i in tabs.size():Deck.selection(tabs[i],tab==i,Deck.AQUA)
+ tab=index if index in _visible_tabs() else 0
+ speaker.stop();_tabs()
+ reset.text="Recommended" if tab==0 else "Reset tab"
+ reset.position.x=463 if tab==0 else 499
+ reset.size.x=194 if tab==0 else 157
  sample.visible=tab==1
  gauge.visible=false;help.position.y=515
- for i in lines.size():lines[i].visible=i<FIELDS[tab].size()
- hint.text="L1 / R1    Tabs        D-pad    Adjust        B    Back" if not Input.get_connected_joypads().is_empty() else "Q / E    Tabs        ← →    Adjust        Esc    Back"
+ var compact:bool=fields[tab].size()>6
+ for i in lines.size():
+  lines[i].visible=i<fields[tab].size()
+  lines[i].position.y=181+i*(47 if compact else 55)
+  lines[i].size.y=44 if compact else 49
+  captions[i].size.y=lines[i].size.y
+  for j in 2:arrows[i*2+j].position.y=1 if compact else 4
+ _shortcut()
  selection=0
  _refresh();lines[0].grab_focus()
 
+func _shortcut() -> void:
+ var pad:=not Input.get_connected_joypads().is_empty()
+ var shortcut:="L1 / R1    Tabs        " if pad else "Q / E    Tabs        "
+ hint.text=(shortcut if _visible_tabs().size()>1 else "")+("D-pad    Adjust        B    Back" if pad else "← →    Adjust        Esc    Back")
+
 func _process(_dt:float) -> void:
  if not is_visible_in_tree():return
- perf_clock+=_dt
- if perf_clock>.5:
-  perf_clock=0;_resolution()
  if tab!=2 or editing:return
  var pads:=Input.get_connected_joypads()
  if pads.is_empty():
@@ -254,14 +304,16 @@ func _explain() -> void:
   help.text="Press a button now. Esc cancels." if listening>=0 else ("Choose a face button or stick click. Assignments swap automatically." if section>=2 else "Select an action, then press a key or mouse button. Conflicts swap. Esc, P and F11 stay fixed.")
   if problem!="":help.text=problem
   return
- var key:String=FIELDS[tab][selection]
+ var key:String=fields[tab][selection]
  if problem!="":help.text=problem
+ elif key=="Graphics preset":help.text="Recommended for this device   ·   "+display.recommended+"\nAdvanced opens manual image and world settings."
+ elif key=="Render scale" and display.values[key]==display.AUTO_SCALE:help.text="Starts at 75%. Adaptive resolution can raise it to 100% or lower it to 60%. Text stays sharp."
  elif key in STICKS:help.text="Stick travel for full input. At 60%, moving the stick 60% gives full speed."
  elif key in SAMPLES:help.text="Adjust a channel to hear it. Preview plays the selected channel for a few seconds."
  elif key=="Flight mode":
   help.text="Right stick steers. The ship handles roll and approach speed." if prefs.values[key]=="Assisted" else "Right stick rolls. Hold L1 to steer. Manage approach speed manually."
  else:help.text=HELP.get(key,"")
- if display.compatibility and key in ["Graphics preset","Display mode","Render scale","Anti-aliasing","Shadows","Lighting","Scenery distance","Vertical sync"]:
+ if display.compatibility and (key in display.OPTIONS or key=="Graphics preset"):
   help.text="Compatibility mode uses temporary video settings. Your normal settings are unchanged."
 
 func _value(key:String):
@@ -273,12 +325,16 @@ func _value(key:String):
 
 func _refresh() -> void:
  if editing:_rows();return
- for i in FIELDS[tab].size():
-  var key:String=FIELDS[tab][i]
+ for i in fields[tab].size():
+  var key:String=fields[tab][i]
   var v=_value(key)
   lines[i].text=key
-  if v is String:captions[i].text=v
-  elif key=="Vertical sync":captions[i].text="On" if v else "Off"
+  for j in 2:arrows[i*2+j].visible=key!="Advanced"
+  captions[i].queue_redraw()
+  if key=="Advanced":captions[i].text=""
+  elif key=="Render scale" and v==display.AUTO_SCALE:captions[i].text="Auto"
+  elif v is String:captions[i].text=v
+  elif v is bool:captions[i].text="On" if v else "Off"
   else:captions[i].text=Preferences.describe(key,v)
   meters[i].visible=key in SAMPLES or key in STICKS
   if meters[i].visible:meters[i].value=v
@@ -287,7 +343,7 @@ func _refresh() -> void:
 func _step(i:int,delta:int) -> void:
  if editing:
   listening=page*6+i;problem="";_rows();lines[i].grab_focus();return
- var key:String=FIELDS[tab][i]
+ var key:String=fields[tab][i]
  lines[i].grab_focus()
  problem=""
  if key=="Bindings":
@@ -300,9 +356,9 @@ func _step(i:int,delta:int) -> void:
     Deck.button(tabs[j],["next","ship","controller","controller"][j]);tabs[j].set_meta("deck_active",-1)
   _section(0);return
  if key=="Graphics preset":
-  var presets:Array=display.PROFILES.keys()
+  var presets:Array=display.profiles.keys()
   var old:=presets.find(display.preset())
-  display.choose(presets[posmod((old if old>=0 else 2)+delta,presets.size())]);return
+  display.choose(presets[posmod((old if old>=0 else presets.find(display.recommended))+delta,presets.size())]);return
  if key in STICKS:
   if sticks.set_travel(key==STICKS[1],_value(key)+delta*5)!=OK:_failed()
  else:
@@ -310,15 +366,17 @@ func _step(i:int,delta:int) -> void:
   var options:Array=display.OPTIONS[key] if video else Preferences.choices(key)
   var offset:=options.find(_value(key))+delta
   var next=(display.values if video else prefs.values).duplicate()
-  next[key]=options[clampi(offset,0,options.size()-1) if options[0] is int or options[0] is float else posmod(offset,options.size())]
-  if video:display.save(next)
+  next[key]=options[clampi(offset,0,options.size()-1) if key=="Render scale" or options[0] is int or options[0] is float else posmod(offset,options.size())]
+  if video:
+   if display.save(next) and key=="Advanced":_tabs();_shortcut()
+   return
   elif prefs.save(next)!=OK:_failed()
   elif profile=="":pending[key]=next[key]
  _apply()
  if key in SAMPLES:_preview()
 
 func _preview() -> void:
- var key:String=FIELDS[tab][selection]
+ var key:String=fields[tab][selection]
  if key not in SAMPLES:return
  speaker.stop()
  speaker.bus=Sound.VOLUMES[key]
@@ -333,18 +391,21 @@ func _reset_page() -> void:
   _rows();return
  problem=""
  var next:=prefs.values.duplicate()
- for key in FIELDS[tab]:
+ for key in fields[tab]:
   if key in STICKS:
    if sticks.set_travel(key==STICKS[1],100)!=OK:_failed()
   elif key in Preferences.OPTIONS:
    next[key]=Preferences.DEFAULTS[Preferences.OPTIONS.keys().find(key)]
    if profile=="":pending[key]=next[key]
- if tab==4:display.choose("High",true)
  if tab==0:
+  if not display.choose(display.recommended,true):return
+  _tabs();_shortcut()
+ elif tab in [4,5]:
   var graphics=display.values.duplicate()
-  for key in FIELDS[0]:
-   if key in display.DEFAULTS:graphics[key]=display.DEFAULTS[key]
-  display.save(graphics)
+  var defaults=display.defaults()
+  for key in fields[tab]:
+   if key in defaults:graphics[key]=defaults[key]
+  if not display.save(graphics):return
  if prefs.save(next)!=OK:_failed()
  speaker.stop();_apply()
 
@@ -377,8 +438,8 @@ func _input(event:InputEvent) -> void:
  var key:int=event.keycode if event is InputEventKey and event.pressed and not event.echo else 0
  var pad:int=event.button_index if event is InputEventJoypadButton and event.pressed else -1
  if event.is_action_pressed("ui_cancel") or (is_instance_valid(ship) and event.is_action_pressed("cancel_ship")):_close()
- elif key==KEY_Q or pad==JOY_BUTTON_LEFT_SHOULDER:_page((section if editing else tab)-1)
- elif key==KEY_E or pad==JOY_BUTTON_RIGHT_SHOULDER:_page((section if editing else tab)+1)
+ elif key==KEY_Q or pad==JOY_BUTTON_LEFT_SHOULDER:_cycle(-1)
+ elif key==KEY_E or pad==JOY_BUTTON_RIGHT_SHOULDER:_cycle(1)
  elif editing and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):_turn(-1 if event.is_action_pressed("ui_left") else 1)
  elif lines.has(get_viewport().gui_get_focus_owner()) and (event.is_action_pressed("ui_left",true) or event.is_action_pressed("ui_right",true)):
   _step(selection,-1 if event.is_action_pressed("ui_left",true) else 1)
@@ -399,6 +460,7 @@ func _turn(step:int) -> void:
  _rows();lines[0].grab_focus()
 
 func _rows() -> void:
+ lines[6].hide()
  for i in 6:
   var index:=page*6+i
   lines[i].show();meters[i].hide()
@@ -408,6 +470,14 @@ func _rows() -> void:
  _focus(selection)
 
 func _face(label:Label,i:int) -> void:
+ if not editing and i<fields[tab].size() and fields[tab][i]=="Advanced":
+  var center:=label.size*.5
+  var box:=Rect2(center-Vector2(12,12),Vector2(24,24))
+  label.draw_rect(box,Deck.AQUA if display.values.Advanced else Deck.LINE,true)
+  label.draw_rect(box,Deck.AQUA,false,1.5)
+  if display.values.Advanced:
+   label.draw_polyline(PackedVector2Array([center+Vector2(-7,0),center+Vector2(-2,5),center+Vector2(7,-5)]),Deck.BG,3.,true)
+  return
  if not editing or section<2 or listening==i:return
  var code:int=mapping.slots[section][i]
  if code<4:guide.faces(label,label.size*.5,code,Deck.AQUA)

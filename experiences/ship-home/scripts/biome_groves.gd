@@ -127,7 +127,7 @@ func shape(kind:String) -> Mesh:
  pen.set_material(material)
  return pen.commit()
 
-func batch(parent:Node3D,mesh:Mesh,frames:Array,distance:=0.,start:=0.) -> void:
+func batch(parent:Node3D,mesh:Mesh,frames:Array,distance:=0.,start:=0.,ground_cover:=false) -> void:
  if frames.is_empty():return
  var node:=MultiMeshInstance3D.new()
  var pack:=MultiMesh.new()
@@ -136,6 +136,8 @@ func batch(parent:Node3D,mesh:Mesh,frames:Array,distance:=0.,start:=0.) -> void:
  for i in frames.size():pack.set_instance_transform(i,frames[i])
  node.multimesh=pack
  node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ # Only scattered undergrowth. Never remove solid trees or gathering nodes.
+ if ground_cover:node.add_to_group("ground_cover")
  node.visibility_range_end=distance
  node.visibility_range_begin=start
  parent.add_child(node)
@@ -168,7 +170,7 @@ func scatter(parent:Node3D,coast,terrain:Array,climate,layout:Dictionary,cut:=Re
    var basis:=Basis(U,rand.randf()*TAU).scaled(Vector3(2.1,1.,2.1)*size_m)
    if cut.has_area() and cut.grow(12.).has_point(p):continue
    frames.append(Transform3D(basis,Vector3(p.x,height-.09,p.y)))
- batch(parent,shape("reeds" if marsh else climate.recipe.trees),frames,210.)
+ batch(parent,shape("reeds" if marsh else climate.recipe.trees),frames,210.,0.,true)
 
 func thicket(parent:Node3D,coast,terrain:Array,walk_layer:int) -> Array[Transform3D]:
  Fen.generate(coast,terrain)

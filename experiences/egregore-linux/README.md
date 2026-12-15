@@ -77,9 +77,17 @@ From pause, **Controls** opens the diagram for your current context. Choose
 a row to change it. Pressing a mapped button outside capture previews it.
 The diagram and quick reference follow changes to the bindings. **Reset tab** only changes the active category.
 
-- **Graphics** sets fullscreen, 3D resolution, MSAA, vertical sync, the frame
-  cap and effect intensity. At 100% the title renders at the window's pixel
-  dimensions. Changing the scale leaves text and buttons sharp.
+- **Graphics** selects a quality preset, fullscreen, the frame limit,
+  adaptive resolution and the performance meter. **Advanced** reveals
+  **Image** and **World**. Turn it off to hide both without losing edits.
+  **Recommended** restores the device defaults. Desktop offers Low, Medium,
+  High and Ultra. Editing a preset value shows Custom until the combination
+  matches a preset again. The frame limit remains independent of quality.
+- **Image** controls 3D scale, MSAA, texture filtering, vertical sync,
+  shadows and lighting. Text and controls stay at the window resolution.
+- **World** controls scenery distance, ground cover, particles, flight
+  effect intensity and glow. Forward+ also offers ambient occlusion and
+  screen-space reflections. The OpenGL fallback omits these two options.
 - **Audio** has separate master, music, ambience and effects levels. Preview
   plays a short sample through the selected channel.
 - **Controls** changes camera distance, sensitivity, vertical inversion and
@@ -91,10 +99,7 @@ The diagram and quick reference follow changes to the bindings. **Reset tab** on
   The D-pad, triggers, shoulder modifiers and menu buttons stay fixed.
 - **Flight** selects assisted or simulation handling, approach assistance,
   hints, sky brightness, field fibres and region visibility.
-- **Detail** has four graphics presets, shadows, lighting and scenery range.
-  Custom settings survive restarting. Resetting this tab restores High,
-  including 100% resolution and 4× MSAA.
-- **Adaptive resolution** is opt-in with a 30, 45 or 60 fps target. During
+- **Adaptive resolution** on desktop is opt-in with a 30, 45 or 60 fps target. During
   play, two slow seconds reduce 3D scale by five percentage points. Six
   stable seconds restore a step. The range is 60% to your render scale.
   Your frame limit bounds the target. UI stays at native resolution.

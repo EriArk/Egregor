@@ -359,11 +359,12 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
    var fraction := fmod(j*0.618+i*0.26,1.0)
    var angle := TAU*(arc.x+arc.y*(0.10+fraction*0.80))/SEGMENTS
    var base := surface_point(angle,radius*(rim(angle,seed_angle)+0.035),SEA_Y-depth*length_scale*(0.48+0.24*fraction))
-   cloud.set_instance_transform(i*8+j,Transform3D(Basis(Vector3.UP,PI*0.5-angle),base))
-   cloud.set_instance_custom_data(i*8+j,Color(fmod(j*0.382+i*0.342,1.0),clampf(radius/100.0,0.23,1.0),0))
+   cloud.set_instance_transform(j*FALLS.size()+i,Transform3D(Basis(Vector3.UP,PI*0.5-angle),base))
+   cloud.set_instance_custom_data(j*FALLS.size()+i,Color(fmod(j*0.382+i*0.342,1.0),clampf(radius/100.0,0.23,1.0),0))
  finish(root,sheets,"Waterfalls")
  var mist := MultiMeshInstance3D.new()
  mist.name = "RisingSpray"
+ mist.add_to_group("sky_particles")
  mist.multimesh = cloud
  mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  mist.extra_cull_margin = 8.0

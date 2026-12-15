@@ -79,11 +79,25 @@ The guide follows the current controls and the actual state of the ship.
 
 [Operations captures and checks](../../docs/evidence/2026-12-15-operations/)
 
-**Desktop preferences.** Standalone Egregore opens the same settings
-from its title and **Pause → Game settings**. The integrated client keeps
-its compact pause menu and handheld rendering defaults. Both clients
-read the existing local pilot preference format. See the
-[verification notes](../../docs/evidence/2026-12-14-egregore-settings/README.md).
+**Graphics.** Use **Pause → Game settings → Graphics** aboard the integrated
+ship. Standalone Egregore has the same controls under **Settings → Graphics**
+before sign-in and **Pause → Game settings** aboard. Check **Advanced**, then
+use L1 / R1, Q / E or the tabs to reach **Image** and **World**. Unchecking
+keeps manual values. **Recommended** restores the local device defaults.
+Desktop builds add Ultra. On supported Forward+ desktops, World also offers
+screen-space reflections and ambient occlusion.
+
+The engine detects the Linux board model at startup. Flip 2 selects Low
+(local shadows, no MSAA, automatic scale starting at 75%, Mailbox sync). Odin 2 selects
+Medium (2× MSAA, 100%, local and outdoor sun shadows). Odin 3 selects High
+(4× MSAA and glow, provisional until measured). Unknown Armada hardware
+starts on Medium. A saved display.cfg takes precedence. The quality level
+does not impose a frame cap. The separate frame limiter uses the existing
+local pilot settings. Adaptive resolution targets 30 fps on Flip and 60 on
+Odin. Auto can reach native scale in light scenes. A manual percentage
+sets the upper bound. The interface always draws at window resolution.
+
+[Graphics evidence and test method](../../docs/evidence/2026-12-15-graphics/)
 
 **Separate Linux game.** See [Egregore](../egregore-linux/README.md) for
 fullscreen launch, Fluxer sign-in and the pilot editor. Both clients use
@@ -382,8 +396,7 @@ The Egregore's informational field and islands of pseudo-matter follow the proje
 
 ## Run on a development computer
 
-Use the tested Godot **4.7.x** Linux runtime with Vulkan. The project defaults
-to the **Mobile** renderer, checked on Odin/Flip with Turnip. Compatibility
+Use the tested Godot **4.7.x** Linux runtime with Vulkan. ARM handhelds use the **Mobile** renderer, checked on Odin/Flip with Turnip. Desktop x86-64 builds use **Forward+**. Compatibility
 produced camera-dependent black patches on Odin and is not the accepted handheld
 path. Earlier software-renderer screenshots remain historical design evidence.
 From the repository root:
@@ -451,7 +464,7 @@ cabin from eye level, rotate it if desired, then confirm. Each profile keeps a r
 copy, so a removed card or renamed source file will not affect the display.
 Older floor arrangements retain their coordinates. Changes save immediately. Undo restores
 the previous arrangement. The menu releases the mouse; losing focus pauses
-movement and caps rendering at 10 fps. Foreground rendering is capped at 60 fps.
+movement and caps rendering at 10 fps. Foreground rendering defaults to 60 fps. Change the limit under Graphics.
 The chase camera retracts against walls. At very short distances, the character
 presentation is hidden until the camera clears it, avoiding an inside-head view.
 

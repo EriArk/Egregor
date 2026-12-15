@@ -43,7 +43,7 @@ func run() -> void:
  tick()
  check(coach.intro and coach.lesson=="","Intro offers a choice")
  var desktop=root.get_node_or_null("GameDisplay")
- if desktop:
+ if desktop and desktop.bindings:
   desktop.request_training=true;tick()
   check(not desktop.request_training and menu.page=="training","Title opens lessons once")
   menu.back();ship._pause(false)
@@ -75,7 +75,7 @@ func run() -> void:
  pad(JOY_BUTTON_DPAD_RIGHT);tick();pad(JOY_BUTTON_A)
  check("power" in coach.done,"Power actually moved")
  coach.begin("flight");tick()
- if desktop:
+ if desktop and desktop.bindings:
   ship.prompts.gamepad=false
   check(desktop.bindings.bind(1,15,KEY_K),"Rebind pilot action")
   tick();check(coach.cue[0]=="K","Coach follows remapped pilot key")

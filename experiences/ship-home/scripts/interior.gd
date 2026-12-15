@@ -68,36 +68,45 @@ func material(color: Color, glow: bool=false) -> StandardMaterial3D:
  if glow: m.emission_enabled=true;m.emission=color;m.emission_energy_multiplier=1.3
  materials[key]=m;return m
 
-# All bevels use the same normals, octants and triangles. Only the distance
-# between opposite corners changes when fitting a box to a fixture.
-var bevel_normals:=PackedVector3Array()
-var bevel_corners:=PackedVector3Array()
-var bevel_indices:=PackedInt32Array()
+# A button with a millimetre-wide rim doesn't need the hull's 588 triangles.
+# Keep the original silhouette, corner normals, solid bounds and shared batches.
+var bevel_templates:Dictionary={}
 
-func _build_bevel_template() -> void:
+func _bevel_template(steps:int) -> Array:
+ if bevel_templates.has(steps):return bevel_templates[steps]
+ var normals:=PackedVector3Array()
+ var corners:=PackedVector3Array()
+ var indices:=PackedInt32Array()
+ var half:=steps+1
+ var width:=2*half
  for axis in 3:
   var u:=(axis+1)%3;var v:=(axis+2)%3
   for side in [-1,1]:
-   var base:=bevel_normals.size()
-   for i in 8:
-    for j in 8:
+   var base:=normals.size()
+   for i in width:
+    for j in width:
      var corner:=Vector3.ZERO
-     corner[axis]=side;corner[u]=-1 if i<4 else 1;corner[v]=-1 if j<4 else 1
+     corner[axis]=side;corner[u]=-1 if i<half else 1;corner[v]=-1 if j<half else 1
      var normal:=corner
-     normal[u]=float(i-3 if i<4 else i-4)/3.0
-     normal[v]=float(j-3 if j<4 else j-4)/3.0
-     bevel_corners.append(corner);bevel_normals.append(normal.normalized())
-   for i in 7:
-    for j in 7:
-     var n:=base+8*i+j
-     for offset in ([0,9,8,0,1,9] if side>0 else [0,8,9,0,9,1]):
-      bevel_indices.append(n+offset)
+     normal[u]=float(i-steps if i<half else i-half)/steps
+     normal[v]=float(j-steps if j<half else j-half)/steps
+     corners.append(corner);normals.append(normal.normalized())
+   for i in width-1:
+    for j in width-1:
+     var n:=base+width*i+j
+     for offset in ([0,width+1,width,0,1,width+1] if side>0 else [0,width,width+1,0,width+1,1]):
+      indices.append(n+offset)
+ bevel_templates[steps]=[corners,normals,indices]
+ return bevel_templates[steps]
 
 func rounded_box(size:Vector3) -> ArrayMesh:
  if meshes.has(size):return meshes[size]
- if bevel_normals.is_empty():_build_bevel_template()
  var half:=size*0.5
  var bevel:=minf(0.045,minf(size.x,minf(size.y,size.z))*0.26)
+ var template:=_bevel_template(1 if bevel<=.016 else (2 if bevel<.04 else 3))
+ var bevel_corners:PackedVector3Array=template[0]
+ var bevel_normals:PackedVector3Array=template[1]
+ var bevel_indices:PackedInt32Array=template[2]
  var inner:=half-Vector3.ONE*bevel
  var vertices:=PackedVector3Array()
  vertices.resize(bevel_normals.size())
@@ -128,7 +137,8 @@ func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, solid: bool=
 
 func cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color, top: float=-1.0) -> MeshInstance3D:
  var mesh=MeshInstance3D.new();var shape=CylinderMesh.new()
- shape.bottom_radius=radius;shape.top_radius=radius if top<0 else top;shape.height=height;shape.radial_segments=64
+ shape.bottom_radius=radius;shape.top_radius=radius if top<0 else top;shape.height=height
+ shape.radial_segments=16 if maxf(radius,top)<.055 else (32 if maxf(radius,top)<.24 else 64)
  mesh.mesh=shape;mesh.position=pos;mesh.material_override=material(color);parent.add_child(mesh);return mesh
 
 func label(parent: Node3D, text: String, pos: Vector3, rotation: float=0.0, size: int=48, ink:Color=TRIM) -> void:
@@ -138,7 +148,7 @@ func label(parent: Node3D, text: String, pos: Vector3, rotation: float=0.0, size
 # Smooth structural profiles. No downloaded room meshes or texture sheets.
 func beam(parent:Node3D, a:Vector3, b:Vector3, radius:float, color:Color, glow:bool=false) -> void:
  var shape=CylinderMesh.new();shape.top_radius=radius;shape.bottom_radius=radius
- shape.height=a.distance_to(b);shape.radial_segments=24
+ shape.height=a.distance_to(b);shape.radial_segments=12 if radius<.025 else 24
  var mesh=MeshInstance3D.new();mesh.mesh=shape;mesh.position=(a+b)*0.5
  mesh.quaternion=Quaternion(Vector3.UP,(b-a).normalized());mesh.material_override=material(color,glow);parent.add_child(mesh)
 
@@ -151,11 +161,12 @@ func tube(parent:Node3D, points:Array[Vector3], radius:float, color:Color, glow:
   var across=axis.cross(Vector3.FORWARD).normalized()
   if across.length_squared()<0.1:across=axis.cross(Vector3.UP).normalized()
   frames.append(Basis(across,axis.cross(across).normalized(),axis))
+ var sides:=8 if radius<.024 else 12
  for i in range(points.size()-1):
-  for j in 12:
+  for j in sides:
    var normals:Array[Vector3]=[];var vertices:Array[Vector3]=[]
    for pair in [[i,j],[i,j+1],[i+1,j+1],[i+1,j]]:
-    var frame=frames[pair[0]];var angle=pair[1]*TAU/12
+    var frame=frames[pair[0]];var angle=pair[1]*TAU/sides
     var normal=frame.x*cos(angle)+frame.y*sin(angle)
     normals.append(normal);vertices.append(points[pair[0]]+normal*radius)
    for k in [0,2,1,0,3,2]:st.set_normal(normals[k]);st.add_vertex(vertices[k])
@@ -743,12 +754,12 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
   field.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*diameter),point))
   field.set_instance_color(i,Color("b2d8ff") if i%3 else Color("ffe6c5"))
   field.set_instance_custom_data(i,Color(intensity,0,0))
- stars.multimesh=field;space.add_child(stars);field_stars=stars;sky_environment=env.environment
+ stars.add_to_group("sky_particles");stars.multimesh=field;space.add_child(stars);field_stars=stars;sky_environment=env.environment
  env.environment.sky=sky;env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  env.environment.ambient_light_color=Color("eee5d6");env.environment.ambient_light_energy=0.40
  env.environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC;space.add_child(env)
  sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-25,-28,0);sun.light_color=Color("c1d4e8");sun.light_energy=0.22
- sun.shadow_enabled=false;sun.directional_shadow_max_distance=38;space.add_child(sun)
+ sun.add_to_group("egregore_sun");sun.shadow_enabled=false;sun.directional_shadow_max_distance=38;space.add_child(sun)
  await saucer(parent,staged)
  if staged:await parent.get_tree().process_frame
  console(parent)
@@ -865,7 +876,7 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
   body.add_child(c);root.add_child(body)
  return root
 
-func batch_static(parent:Node3D,staged:=false) -> void:
+func batch_static(parent:Node3D,staged:=false,service:Node3D=null) -> void:
  # One mesh per shared material for fixed room geometry; collision bodies stay.
  # Movable furniture and the host avatar are created afterwards and stay separate.
  if parent.has_node("HullRoof"):await batch_static(parent.get_node("HullRoof"),staged)
@@ -878,11 +889,13 @@ func batch_static(parent:Node3D,staged:=false) -> void:
    deadline=Time.get_ticks_usec()+6000
   if node.get_meta("collision_only",false) or (parent.name!="HullRoof" and node.find_parent("HullRoof")!=null):continue
   if not node.material_override is StandardMaterial3D:continue
-  var id=node.material_override.get_instance_id()
+  var local:Transform3D=parent.global_transform.affine_inverse()*node.global_transform
+  # Split only the cabin. Keep walls crossing the floor in the persistent batch.
+  var below:bool=service!=null and (local*node.get_aabb()).end.y<-.14
+  var id:=[node.material_override.get_instance_id(),below]
   if not groups.has(id):
    var surface=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-   groups[id]=[surface,node.material_override]
-  var local=parent.global_transform.affine_inverse()*node.global_transform
+   groups[id]=[surface,node.material_override,service if below else parent]
   # Primitive meshes are indexed; our authored meshes may be unindexed.
   # Mixing those directly loses unindexed geometry once a group has indices.
   var source=node.mesh
@@ -898,4 +911,4 @@ func batch_static(parent:Node3D,staged:=false) -> void:
   if staged and Time.get_ticks_usec()>=deadline:
    await parent.get_tree().process_frame
    deadline=Time.get_ticks_usec()+6000
-  var mesh=MeshInstance3D.new();mesh.mesh=group[0].commit();mesh.material_override=group[1];parent.add_child(mesh)
+  var mesh=MeshInstance3D.new();mesh.mesh=group[0].commit();mesh.material_override=group[1];group[2].add_child(mesh)

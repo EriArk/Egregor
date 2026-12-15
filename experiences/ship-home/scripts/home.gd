@@ -6,6 +6,7 @@ const Art=preload("res://scripts/interior.gd")
 const Exterior=preload("res://scripts/ship_exterior.gd")
 const ExteriorScene=preload("res://exterior.tscn")
 var cabin:=Node3D.new()
+var service_meshes:=Node3D.new()
 var exterior:=ExteriorScene.instantiate() as Exterior
 var viewing_exterior:=false
 var lift_shutter:=ColorRect.new()
@@ -136,7 +137,7 @@ func _ready() -> void:
  Engine.max_fps=60
  _inputs()
  var display=get_node_or_null("/root/GameDisplay")
- if display:
+ if display and display.bindings:
   desktop_input=display.bindings
   desktop_input.apply()
   prompts.bindings=desktop_input
@@ -151,7 +152,8 @@ func _ready() -> void:
  get_tree().node_added.connect(_ship_visual_added)
  await art.build(cabin,self,staged_start)
  cabin.add_child(studio);await studio.build_fixed(art,staged_start)
- await art.batch_static(cabin,staged_start)
+ cabin.add_child(service_meshes)
+ await art.batch_static(cabin,staged_start,service_meshes)
  if staged_start:await get_tree().process_frame
  cabin.add_child(passengers);passengers.setup(self)
  studio.build_moving(self);art.moving_controls()
@@ -282,6 +284,8 @@ func _set_ship_view(at_dock:bool) -> void:
  Exterior.configure_camera(walker.camera,not at_dock)
  if viewing_exterior!=at_dock:
   viewing_exterior=at_dock
+  var video=get_node_or_null("/root/GameDisplay")
+  if video:video.view_changed(at_dock)
   for mesh:GeometryInstance3D in walker.find_children("*","GeometryInstance3D",true,false):
    mesh.layers=1 if at_dock else Exterior.CABIN_LAYER
  walker.arm.collision_mask=(flight.WALK_LAYER|Exterior.HULL_COLLISION) if at_dock else 3
@@ -810,6 +814,7 @@ func _open_colours() -> void:
 func _pause(value:bool) -> void:
  if paused==value:return
  paused=value
+ if paused:service_meshes.show() # Photo mode can cross decks.
  if value:
   eva.ready_tool=false;eva.neutral=true
   foot.reset();kit.cancel_use()
@@ -1074,6 +1079,9 @@ func _unhandled_input(event:InputEvent) -> void:
  elif event.is_action_pressed("interact"):_interact()
 
 func _process(delta:float) -> void:
+ # The platform closes the shaft at the top. Never hide physics or moving parts.
+ var show_below:bool=paused or studio.lift.position.y<-.01 or walker.camera.global_position.y<=.05 or walker.position.y<-.05
+ if service_meshes.visible!=show_below:service_meshes.visible=show_below
  computer.captain_freight.observe()
  suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)

@@ -5,7 +5,7 @@ const Style=preload("res://scripts/ship_prompts.gd")
 const INK=Deck.INK
 const COLORS=Deck.TONES
 const SYMBOLS={"Training":"assigned","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
- "Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
+ "Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Graphics":"terminal","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
  "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
 var ship
@@ -116,6 +116,7 @@ func build(section:String) -> void:
     button("Stick travel",build.bind("travel"),COLORS[1])
     button("Flight display",build.bind("optics"),COLORS[1])
     button("Audio",build.bind("audio"),COLORS[1])
+    button("Graphics",open_graphics,COLORS[1])
    if page=="audio":
     footer(track_caption())
    button("Back",back,COLORS[0])
@@ -187,14 +188,25 @@ func layout_card() -> void:
  card.offset_right=card.offset_left+extent.x
  card.offset_top=-extent.y/2;card.offset_bottom=extent.y/2
 
+func open_graphics() -> void:
+ if not is_instance_valid(desktop_settings):
+  desktop_settings=preload("res://scripts/game_settings.gd").new()
+  add_child(desktop_settings)
+  desktop_settings.closed.connect(_graphics_back)
+ page="desktop";card.hide();desktop_settings.open_aboard(ship)
+
+func _graphics_back() -> void:
+ build("settings")
+ items[items.size()-2].grab_focus()
+
 func select_entry(i:int) -> void:
  return_index=i
  match i:
   0:ship._pause(false)
   1,2:
-   if get_node_or_null("/root/GameDisplay") and ResourceLoader.exists("res://title/settings.gd"):
+   if ProjectSettings.get_setting("application/egregore/desktop",false):
     if not is_instance_valid(desktop_settings):
-     desktop_settings=load("res://title/settings.gd").new()
+     desktop_settings=preload("res://scripts/game_settings.gd").new()
      add_child(desktop_settings)
      desktop_settings.closed.connect(build.bind("root"))
     page="desktop";card.hide();desktop_settings.open_aboard(ship)

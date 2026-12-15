@@ -47,7 +47,7 @@ func change(ship,key:String,step:int) -> Error:
  return error
 
 static func choices(key:String) -> Array:
- if key=="Frame limit" and ProjectSettings.get_setting("application/egregore/desktop",false):
+ if key=="Frame limit" and (OS.has_feature("x86_64") or ProjectSettings.get_setting("application/egregore/desktop",false)):
   return [30,45,60,90,120,144,165,240]
  return OPTIONS[key]
 

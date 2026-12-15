@@ -16,9 +16,13 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 [rendering]
 renderer/rendering_method="mobile"
+renderer/rendering_method.x86_64="forward_plus"
 renderer/rendering_method.mobile="mobile"
 textures/default_filters/use_nearest_mipmap_filter=false
 anti_aliasing/quality/msaa_3d=1
+
+[autoload]
+GameDisplay="*res://scripts/game_display.gd"
 
 [input]
 ui_accept={

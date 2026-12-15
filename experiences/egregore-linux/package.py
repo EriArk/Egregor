@@ -37,7 +37,9 @@ def package(args):
             raise ValueError('Unexpected project setting '+old)
         config=config.replace(old,new)
     config = config.replace('[application]', '[application]\negregore/desktop=true', 1)
-    config += '\n[autoload]\nGameDisplay="*res://title/display.gd"\n'
+    # Standard desktop builds support SSAO and screen-space reflections.
+    # The launcher's compatibility switch still selects OpenGL explicitly.
+    config = config.replace('renderer/rendering_method="mobile"', 'renderer/rendering_method="forward_plus"')
     (game/'project.godot').write_text(config)
     for name in ['LICENSE','LICENSING.md','THIRD_PARTY_NOTICES.md']:
         shutil.copy2(repo/name,out)

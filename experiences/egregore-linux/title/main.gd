@@ -9,7 +9,7 @@ var flight:=Flight.new()
 var canvas:=Control.new()
 var menu:=VBoxContainer.new()
 var editor:=Editor.new()
-var settings:=preload("settings.gd").new()
+var settings:=preload("res://scripts/game_settings.gd").new()
 var settings_button:Button
 var nick:=LineEdit.new()
 var detail:Label
