@@ -7,7 +7,7 @@ const SPECIES = {
  "loach": ["Copper loach", 18, 34, 0.72, 14.0, "c99366", "d5b57b"],
  "ribbon": ["Ribbon ray", 32, 56, 1.35, 19.0, "a293d9", "e39dad"],
 }
-const WATERS = {1:"Echo Orchard", 3:"Table Isle"}
+const WATERS = {1:"Echo Orchard", 3:"Table Isle", 9:"Reedwater Delta"}
 const TANK_LIMIT = 8
 const BAG_LIMIT = 24
 
@@ -17,7 +17,7 @@ static func specimen(site:int, reach:float) -> Dictionary:
  bytes[8]=(bytes[8]&63)|128
  var hex:=bytes.hex_encode()
  var id:="%s-%s-%s-%s-%s"%[hex.left(8),hex.substr(8,4),hex.substr(12,4),hex.substr(16,4),hex.substr(20)]
- var species:="glassfin" if reach<9.5 else ("ribbon" if site==3 else "loach")
+ var species:="glassfin" if reach<9.5 else ("ribbon" if site==3 or (site==9 and reach>=14.) else "loach")
  return {"id":id,"species":species,"site":site,"place":"bag"}
 
 static func length_cm(fish:Dictionary) -> int:
@@ -36,7 +36,7 @@ static func valid_stock(value:Variant) -> bool:
  var tank:=0
  for item in value:
   if not item is Dictionary or not SPECIES.has(item.get("species")):return false
-  if not (item.get("site") is float or item.get("site") is int) or (item.site!=1 and item.site!=3):return false
+  if not (item.get("site") is float or item.get("site") is int) or (item.site!=1 and item.site!=3 and item.site!=9):return false
   if (item.site==1 and item.species=="ribbon") or (item.site==3 and item.species=="loach"):return false
   var id:String=str(item.get("id",""))
   if id.length()!=36 or id[8]!="-" or id[13]!="-" or id[18]!="-" or id[23]!="-" or id[14]!="4" or not id[19] in ["8","9","a","b"] or not id.replace("-","").is_valid_hex_number() or seen.has(id):return false

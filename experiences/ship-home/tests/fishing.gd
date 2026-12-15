@@ -20,7 +20,45 @@ func shot(label:String) -> void:
  check(root.get_texture().get_image().save_png(out+"/"+label+".png")==OK,"capture "+label)
 func _initialize() -> void:run.call_deferred()
 
-func run() -> void:
+func walk_and_land(site:int) -> bool:
+ var f=home.flight;var w=home.walker;var game=home.fishing
+ w.yaw=0
+ var pier:Vector3=f.to_global(f.fishing_spots[site])
+ w.position=Vector3(0,f.GROUND_Y+0.05,8*(1 if pier.z>0 else -1))
+ var move:="walk_back" if pier.z>0 else "walk_forward"
+ await frames(2) # The travel transition waits for neutral input.
+ Input.action_press(move);Input.action_press("walk_run")
+ for i in 2200:
+  if absf(w.position.z-pier.z)<0.65:break
+  await physics_frame
+ Input.action_release(move);Input.action_release("walk_run");await frames(16)
+ check(home._station()=="fish" and w.is_on_floor(),"Walk from landing pad to "+str(site)+" pier. At "+str(w.position)+" target "+str(pier))
+ if home._station()!="fish":return false
+ press(JOY_BUTTON_X);check(game.phase==game.Phase.READY and game.equipment.definition==game.Rod,"Equip the SDK rod")
+ trigger(JOY_AXIS_TRIGGER_RIGHT,1);game.tick(0.72 if site!=1 else 0.14);trigger(JOY_AXIS_TRIGGER_RIGHT,0)
+ check(game.phase==game.Phase.CAST,"Release trigger to cast")
+ for i in 350:
+  if game.phase==game.Phase.BITE:break
+  game.tick(1.0/60)
+ check(game.phase==game.Phase.BITE,"Float dips for a bite")
+ trigger(JOY_AXIS_TRIGGER_LEFT,1);trigger(JOY_AXIS_TRIGGER_LEFT,0)
+ check(game.phase==game.Phase.FIGHT,"LT hooks the fish")
+ if site==1:await shot("pier")
+ elif site==9:await shot("delta-pier")
+ for i in 4500:
+  if game.phase!=game.Phase.FIGHT:break
+  # Point the rod against the pull and let drag run during a strong surge.
+  var left:bool=game.fight.direction>0
+  Input.action_press("look_left" if left else "look_right")
+  Input.action_release("look_right" if left else "look_left")
+  Input.action_press("fish_reel",0.0 if game.fight.tension>0.75 else 0.86)
+  game.tick(1.0/60)
+ Input.action_release("fish_reel");Input.action_release("look_left");Input.action_release("look_right")
+ check(game.phase==game.Phase.LANDED,"Land a catch with analog drag: "+str(site)+" "+game.outcome)
+ if game.phase!=game.Phase.LANDED:return false
+ return true
+
+func prepare_angler() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://fish-test-"+str(Time.get_ticks_usec())
@@ -28,43 +66,15 @@ func run() -> void:
  if descriptor!="":home.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
  if out!="":await frames(52)
  home._pause(false)
+
+func run() -> void:
+ await prepare_angler()
  var f=home.flight;var w=home.walker;var game=home.fishing
  check(home.studio.fish.is_empty(),"Empty aquarium before first catch")
  for site in [1,3]:
   f.reset(site);home._outside(true);w.yaw=0
   home.training._process(.1);home.training.begin("fishing");home.training._process(.1)
-  var pier:Vector3=f.to_global(f.fishing_spots[site])
-  w.position=Vector3(0,f.GROUND_Y+0.05,8*(1 if pier.z>0 else -1))
-  var move:="walk_back" if pier.z>0 else "walk_forward"
-  await frames(2) # The travel transition waits for neutral input.
-  Input.action_press(move);Input.action_press("walk_run")
-  for i in 2200:
-   if absf(w.position.z-pier.z)<0.65:break
-   await physics_frame
-  Input.action_release(move);Input.action_release("walk_run");await frames(16)
-  check(home._station()=="fish" and w.is_on_floor(),"Walk from landing pad to "+str(site)+" pier. At "+str(w.position)+" target "+str(pier))
-  if home._station()!="fish":break
-  press(JOY_BUTTON_X);check(game.phase==game.Phase.READY and game.equipment.definition==game.Rod,"Equip the SDK rod")
-  trigger(JOY_AXIS_TRIGGER_RIGHT,1);game.tick(0.72 if site==3 else 0.14);trigger(JOY_AXIS_TRIGGER_RIGHT,0)
-  check(game.phase==game.Phase.CAST,"Release trigger to cast")
-  for i in 350:
-   if game.phase==game.Phase.BITE:break
-   game.tick(1.0/60)
-  check(game.phase==game.Phase.BITE,"Float dips for a bite")
-  trigger(JOY_AXIS_TRIGGER_LEFT,1);trigger(JOY_AXIS_TRIGGER_LEFT,0)
-  check(game.phase==game.Phase.FIGHT,"LT hooks the fish")
-  if site==1:await shot("pier")
-  for i in 4500:
-   if game.phase!=game.Phase.FIGHT:break
-   # Point the rod against the pull and let drag run during a strong surge.
-   var left:bool=game.fight.direction>0
-   Input.action_press("look_left" if left else "look_right")
-   Input.action_release("look_right" if left else "look_left")
-   Input.action_press("fish_reel",0.0 if game.fight.tension>0.75 else 0.86)
-   game.tick(1.0/60)
-  Input.action_release("fish_reel");Input.action_release("look_left");Input.action_release("look_right")
-  check(game.phase==game.Phase.LANDED,"Land a catch with analog drag: "+str(site)+" "+game.outcome)
-  if game.phase!=game.Phase.LANDED:break
+  if not await walk_and_land(site):break
   check(game.specimen.species==("ribbon" if site==3 else "glassfin"),"Species varies by water and cast")
   if site==3:await shot("catch")
   home.training._process(.1)

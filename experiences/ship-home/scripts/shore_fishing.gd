@@ -77,6 +77,8 @@ func open_shore() -> void:
  var foot:=walker.global_position
  set_view(foot-direction*1.65+side*1.15+Vector3.UP*1.65,foot+direction*2.8+side*0.4+Vector3.UP*0.90,false)
  water_y=foot.y+home.flight.coast.SEA_Y
+ if home.visit_berth()==home.flight.fishery_berth:
+  water_y=home.flight.fishery.parent.to_global(Vector3.UP*(home.flight.coast.SEA_Y-home.flight.fishery.DECK.y)).y
  walker.stationary=true;walker.attend(null);phase=Phase.READY
  aim=0;specimen={};outcome="";pole.show();panel.show();refresh()
 

@@ -22,6 +22,7 @@ const BACK_ROW:=Vector3(0,0,3.32)
 var origin:=Vector3.ZERO
 var kit:=Settlement.new()
 var tone:String
+var linked_boardwalk:=false
 var role:String
 var parent:=Node3D.new()
 
@@ -90,9 +91,10 @@ static func offshore(coast,radius:float,angle:float,trade:String) -> float:
 func stage(legacy:bool,run:float) -> void:
  if not legacy:
   planks(-1.17,1.17,-5.2-run,5.2)
-  var ramp:=Transform3D(Basis(Vector3.RIGHT,-.095),Vector3(0,-.159,-6.29-run))
-  kit.part(ramp,Vector3.ZERO,Vector3(2.34,.11,2.22),TEAK)
-  kit.collision(ramp,Vector3(2.34,.11,2.22))
+  if not linked_boardwalk:
+   var ramp:=Transform3D(Basis(Vector3.RIGHT,-.095),Vector3(0,-.159,-6.29-run))
+   kit.part(ramp,Vector3.ZERO,Vector3(2.34,.11,2.22),TEAK)
+   kit.collision(ramp,Vector3(2.34,.11,2.22))
   for z in range(4,-5-ceili(run),-4):
    pipe(Vector3(-1.07,-1.7,z),Vector3(-1.07,.50,z),.086,TEAK)
    lantern(Vector3(-1.07,.58,z))
@@ -276,6 +278,7 @@ func build(node:Node3D,location:Vector3,art:ShipInterior,mask:int,district:Dicti
  kit.body.collision_layer=mask;kit.body.collision_mask=0;parent.add_child(kit.body)
  # One lamp per bend marker. The shoreline path is already level in Coast.relief.
  for metre in range(11,roundi(location.z-48.-run)-6,12):
+  if linked_boardwalk:break
   var p:=Vector3(-1.53,-.14,48.+metre-location.z)
   pipe(p,p+Vector3.UP*.76,.054,TEAK)
   box(p+Vector3.UP*.58,Vector3(.22,.14,.19),tone)

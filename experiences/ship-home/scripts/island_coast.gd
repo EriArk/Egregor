@@ -91,6 +91,26 @@ func track_point(p:Vector2) -> Vector3:
  var x:=lerpf(0,-17,t)-4*sin(PI*t)
  return Vector3(x,2.3*t,-56*t)
 
+# Reedwater’s west bank carries the root trail. Its low sill and the ship
+# apron stay dry. Two tidal cuts open into the sea under the fishing village.
+func delta_harbour(at:Vector2,base:float) -> float:
+ var weight:=smoothstep(60.,76.,at.y)
+ var right:=smoothstep(-29.,-18.,at.x)*(1.-smoothstep(-10.,3.,at.x))
+ var left:=smoothstep(-54.,-43.,at.x)*(1.-smoothstep(-39.,-32.,at.x))
+ var channel:=weight*maxf(right,left*smoothstep(75.,90.,at.y))
+ # Tidal channel under the continuous central boardwalk.
+ channel=maxf(channel,smoothstep(73.,84.,at.y)*(1.-smoothstep(7.,15.,absf(at.x+30.))))
+ var ledge:float=11.*mound(at,Vector2(-61.,66.),Vector2(13.,17.))
+ ledge+=6.1*mound(at,Vector2(-57.,70.),Vector2(7.,10.))
+ ledge+=5.2*mound(at,Vector2(-56.,75.),Vector2(5.,6.))
+ ledge+=9.4*mound(at,Vector2(6.,82.),Vector2(14.,12.))
+ var shore:=smoothstep(60.,72.,at.y)*smoothstep(5.,17.,absf(at.x+30.))
+ var knoll:=ledge*(.81+.14*cos(at.x*.36+at.y*.15)+.09*sin(at.y*.56))
+ # Keep the first root ramp free of the west bluff, including adjacent
+ # coarse triangles. The entry is at x=-39 and runs NW above the inlet.
+ knoll*=smoothstep(3.,10.,-39.-.4*(at.y-59.)-at.x) if at.x<-30. else 1.
+ return lerpf(base+shore*knoll,SEA_Y-2.8,channel)
+
 func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, form: String) -> float:
  var p := (pos/radius).rotated(seed_angle)
  var h:float
@@ -127,6 +147,8 @@ func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, for
  else:h=ridge_relief(p,radius,fraction,form)
  var corridor := Vector2(PAD_FROM_CENTER.x,maxf(pos.y,PAD_FROM_CENTER.y))
  h *= smoothstep(17.0,34.0,pos.distance_to(corridor))
+ if form=="delta" and is_equal_approx(seed_angle,11.9) and radius==136. and pos.y>60.:
+  h=delta_harbour(pos,h)
  if form=="ridge" and seed_angle==0.0 and radius==94.0:
   var from_pad:=pos-PAD_FROM_CENTER
   var track:=track_point(from_pad)
@@ -175,11 +197,15 @@ var height_key:=Vector3.INF
 var height_form:=""
 var corners:Dictionary[Vector2i,Vector3]={}
 
+# Render mesh, collision and the surface query must use identical tessellation.
+func land_rings(form:String) -> int:
+ return 60 if form in ["crown","delta"] else MEADOW
+
 func land_corner(sector:int,row:int,radius:float,angle:float,form:String) -> Vector3:
  var key:=Vector2i(posmod(sector,SEGMENTS),row)
  if corners.has(key):return corners[key]
  var a:=TAU*key.x/SEGMENTS
- var rings:=60 if form=="crown" else MEADOW
+ var rings:=land_rings(form)
  var fraction:=float(row)/rings
  var p:=polar(a,radius*headland(a,angle)*fraction)
  var corner:=Vector3(p.x,relief(p,radius,angle,fraction,form),p.y)
@@ -192,7 +218,7 @@ func shore_height(p:Vector2,radius:float,angle:float,form:String) -> float:
   height_key=identity;height_form=form;corners.clear()
  var a:=fposmod((p/Vector2(1,.90)).angle(),TAU)
  var sector:=floori(a*SEGMENTS/TAU)
- var rings:=60 if form=="crown" else MEADOW
+ var rings:=land_rings(form)
  var left:=land_corner(sector,rings,radius,angle,form)
  var right:=land_corner(sector+1,rings,radius,angle,form)
  var l:=Vector2(left.x,left.z);var r:=Vector2(right.x,right.z)
@@ -257,7 +283,7 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
  var tints: Array[PackedColorArray] = []
  var shores:Array[PackedFloat32Array]=[]
  const SHELF := 19
- var rings:=60 if form=="crown" else MEADOW
+ var rings:=land_rings(form)
  for row in range(rings+SHELF+6):
   var points := PackedVector3Array()
   var colors := PackedColorArray()

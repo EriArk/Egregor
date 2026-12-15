@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Low, non-blocking ground cover. Each seed belongs to the island, so visits,
+## day/night changes and density settings cannot rearrange the coast.
+const Plan=preload("res://scripts/island_plan.gd")
+const U:=Vector3.UP
+const PAD:=Vector2(-30,48)
+const CELLS:=48.
+static var prototypes:Dictionary={}
+var groups:Dictionary={}
+var rng:=RandomNumberGenerator.new()
+var coast
+var terrain:Array
+var layout:Dictionary
+var cut:Rect2
+var climate
+var stone:Color
+var blade:Color
+var bloom:Color
+
+# Mottled strata, a dark undercut and a lichen cap. Offset the rings rather
+# than scaling spheres, so ledges have a broken profile even at grazing angles.
+static func pebble(surface:SurfaceTool,variant:int) -> void:
+ const N=9
+ var vertices:=PackedVector3Array()
+ for j in 5:
+  for i in N:
+   var a:=TAU*i/N
+   var radius:float=[.61,.98,.90,.67,.0][j]*(1.+.12*cos(i*7.9+variant)+.098*sin(j*.72+i*4.2))
+   var y:float=[-.52,.13,.58,.85,1.][j]+radius*(.09*sin(i*4.2)+.084*cos(a))
+   vertices.append(Vector3(cos(a)*radius+.19*y,y,sin(a)*radius+.112*y))
+ for j in 4:
+  for i in N:
+   var l:=j*N+i;var r:=j*N+(i+1)%N
+   for k in ([l,r,l+N] if j==3 else [l,r,r+N,l,r+N,l+N]):
+    var row:=int(k/N)
+    var c:Color=[Color(.21,.24,.27),Color(.5,.49,.51),Color(.73,.71,.65),Color(.88,.87,.75),Color(.92,.97,.79)][row]
+    surface.set_color(c*(.95+.08*sin(float(i*31+variant))))
+    surface.add_vertex(vertices[k])
+
+static func blade_mesh(surface:SurfaceTool,kind:String) -> void:
+ var florets:=kind=="flower"
+ var shrub:=kind=="shrub"
+ for i in (12 if shrub else 19):
+  var a:=i*2.4
+  var d:=Vector3(cos(a),0,sin(a))
+  var p:=d*(.13+.24*cos(a*2.3))
+  var side:=U.cross(d)*(.115 if shrub else .036)
+  var h:=.43+.18*sin(i*1.15)
+  var joint:=p+d*(.29 if shrub else .09)+U*h*.64
+  var tip:=joint+d*(.31 if shrub else .23)+U*h*(.07 if shrub else .72)
+  var pts:=[p-U*.11,joint-side,joint+side,tip]
+  for k in [0,1,2,2,1,3]:
+   var v:Vector3=pts[k]
+   surface.set_color(Color(.31,.36,.29) if k==0 else (Color(1,.98,.71) if k==3 else Color(.68,.83,.66)))
+   surface.add_vertex(v)
+  if florets and i%4==0:
+   var stem:=p+U*(.64+.18*sin(i*4.1))
+   for k in [p-side*.3-U*.08,p+side*.3-U*.08,stem]:
+    surface.set_color(Color(.18,.43,.15));surface.add_vertex(k)
+   for j in 5:
+    var r:=Vector3(cos(j*1.257),0,sin(j*1.257))
+    for k in [stem,stem+r*.105+U*.075,stem+r.rotated(U,1.18)*.1+U*.066]:
+     surface.set_color(Color(1,.83,.42) if k==stem else Color.WHITE);surface.add_vertex(k)
+
+static func prototype(kind:String) -> Mesh:
+ if prototypes.has(kind):return prototypes[kind]
+ var pen:=SurfaceTool.new();pen.begin(Mesh.PRIMITIVE_TRIANGLES)
+ pen.set_smooth_group(-1)
+ if kind.begins_with("stone"):pebble(pen,kind.right(1).to_int())
+ else:blade_mesh(pen,kind)
+ pen.generate_normals();pen.index()
+ var mat:=StandardMaterial3D.new()
+ mat.vertex_color_use_as_albedo=true;mat.roughness=.91
+ mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+ mat.diffuse_mode=BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+ pen.set_material(mat)
+ var model:=pen.commit()
+ prototypes[kind]=model
+ return model
+
+func add(kind:String,at:Vector3,s:Vector3,color:Color,angle:float) -> void:
+ var rock:=kind.begins_with("stone")
+ # Keep distant stones together. Short cover has smaller culling cells.
+ var key:=Vector2i.ZERO if rock else Vector2i(floori(at.x/CELLS),floori(at.z/CELLS))
+ if not groups.has(key):groups[key]={}
+ var cell:Dictionary=groups[key]
+ if not cell.has(kind):cell[kind]=[]
+ cell[kind].append([Transform3D(Basis(U,angle).scaled_local(s),at),color])
+
+func height(p:Vector2) -> float:
+ if p.distance_squared_to(PAD)<81. or Plan.occupied(layout,p,.46):return -INF
+ if cut.has_area() and cut.grow(9.).has_point(p):return -INF
+ if p.y>54. and absf(p.x+30.)<1.9:return -INF
+ return coast.shore_height(p,terrain[0],terrain[1],terrain[2])
+
+func patch(p:Vector2,shore:bool) -> void:
+ var y:=height(p)
+ if not is_finite(y) or y<coast.SEA_Y-.28:return
+ var uphill:float=coast.shore_height(p+Vector2(1.3,.8),terrain[0],terrain[1],terrain[2])
+ var bank:=absf(uphill-y)>.59
+ var wet:bool=y<.08 and climate.id in ["reed","orchard","autumn","fen"]
+ var stone_patch:=bank or shore or rng.randf() < (.6 if climate.id in ["ember","steppe"] else .17)
+ var heading:=rng.randf()*TAU
+ var axis:=Vector2.RIGHT.rotated(heading)
+ var hue:=blade.lerp(Color("dacc73"),rng.randf_range(.0,.27))
+ var count:=rng.randi_range(5,10)
+ for j in count:
+  var t:=float(j)/count
+  var q:=p+axis*t*4.9+axis.orthogonal()*rng.randf_range(-1.21,1.21)
+  var ground:=height(q)
+  if not is_finite(ground) or ground<coast.SEA_Y-.34:continue
+  var at:=Vector3(q.x,ground-.031,q.y)
+  var size_m:=rng.randf_range(.52,1.16)*(1.21-.49*t)
+  var az:=heading+rng.randf_range(-.44,.44)
+  if stone_patch and (j<3 or rng.randf()<.48):
+   var scale_m:=size_m*(.91 if bank else .5)
+   var rock:=stone.lerp(Color("dbcfb3"),rng.randf_range(.0,.4))
+   add("stone"+str(j%2),at,Vector3(1.1,.58 if bank else .44,.76)*scale_m,rock,az)
+  elif ground>coast.SEA_Y+.08 and not bank:
+   var kind:="grass"
+   if j%5==0:kind="shrub"
+   elif j%3==0 and not climate.id in ["ember","steppe"]:kind="flower"
+   var color:=bloom if kind=="flower" else hue
+   add(kind,at,Vector3(1.43,1.05 if wet else .65,1.43)*size_m,color,az)
+
+func populate(parent:Node3D,surface,geo:Array,habitat,parcels:Dictionary,opening:Rect2) -> void:
+ coast=surface;terrain=geo;layout=parcels;climate=habitat;cut=opening
+ rng.seed=climate.tile_seed+52149
+ stone=Color(climate.recipe.rock).lightened(.18)
+ blade=Color(climate.recipe.leaf).lerp(Color(climate.recipe.ground),.48)
+ bloom=Color({"autumn":"ffe3a2","reed":"e1a2cb","prism":"91edff","orchard":"ffd86b"}.get(climate.id,"d2bdff"))
+ var count:=clampi(roundi(terrain[0]*2.7),230,510)
+ for i in count:
+  var a:=rng.randf()*TAU
+  var edge:=i%4==0
+  var fraction:=rng.randf_range(.826,.956) if edge else sqrt(rng.randf_range(.012,.87))
+  patch(coast.polar(a,terrain[0]*coast.headland(a,terrain[1])*fraction),edge)
+ # Additional close detail alongside the actual road, not across entrances.
+ for node:Array in layout.get("road",[]):
+  for i in 3:patch(Plan.path_point(node)+Vector2.RIGHT.rotated(rng.randf()*TAU)*rng.randf_range(2.4,6.2),false)
+ if climate.key=="reedwater-delta":
+  for i in 118:patch(Vector2(rng.randf_range(-59.,5.),rng.randf_range(54.,103.)),i%5==0)
+  # Reeds fringe the low shallows. Larger outcrops only on the two headlands.
+  for bank_x:float in [-53.,1.]:
+   for i in 54:
+    var p:=Vector2(bank_x+rng.randf_range(-7.,7.),rng.randf_range(65.,93.))
+    var y:=height(p)
+    if not is_finite(y) or y<coast.SEA_Y-.45:continue
+    var angle:=rng.randf_range(-.72,.72)
+    var at:=Vector3(p.x,y-.22,p.y)
+    if y<.24:
+     add("grass",at,Vector3(1.48,2.2,1.52),blade,angle)
+    else:
+     var size:=rng.randf_range(.73,1.72)
+     add("stone"+str(i%2),at,Vector3(1.08,.82,1.37)*size,stone.lightened(.09),angle)
+     if i%2: add("shrub",at+U*(size*.69),Vector3(1.,1.52,1.),blade,angle)
+ var root:=Node3D.new();root.name="Banks";parent.add_child(root)
+ for cell:Dictionary in groups.values():
+  for kind:String in cell:
+   var rows:Array=cell[kind]
+   # Quality settings keep a prefix. Mix in later roadside and bank patches
+   # even on Sparse, without consuming the gameplay RNG.
+   for j in range(rows.size()-1,0,-1):
+    var target:=rng.randi_range(0,j)
+    var swap=rows[j];rows[j]=rows[target];rows[target]=swap
+   var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D
+   batch.use_colors=true;batch.mesh=prototype(kind);batch.instance_count=rows.size()
+   for i in rows.size():
+    batch.set_instance_transform(i,rows[i][0]);batch.set_instance_color(i,rows[i][1])
+   var view:=MultiMeshInstance3D.new();view.multimesh=batch
+   view.visibility_range_end=245. if kind.begins_with("stone") else 111.
+   view.visibility_range_end_margin=8.
+   view.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   view.add_to_group("ground_cover");root.add_child(view)
+ groups.clear()

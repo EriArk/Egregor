@@ -300,7 +300,7 @@ def paint(request: Request, body: Paint):
 class ShoreFish(StrictBody):
     id: Id
     species: Literal['glassfin', 'loach', 'ribbon']
-    site: Literal[1, 3]
+    site: Literal[1, 3, 9]
 
 
 FISH = {
@@ -331,7 +331,7 @@ def land_fish(request: Request, body: ShoreFish):
                 raise AuthError('daily_landing_limit', 429)
             title, low, high, colors = FISH[body.species]
             length = low + int(identity.hex[:4], 16) % (high-low+1)
-            shore = {1: 'Echo Orchard', 3: 'Table Isle'}[body.site]
+            shore = {1: 'Echo Orchard', 3: 'Table Isle', 9: 'Reedwater Delta'}[body.site]
             card = {'title': title, 'game': 'OctoFox Ship', 'subtitle': f'{length} cm',
                     'swatch': colors[identity.bytes[2] % 2], 'icon': 'inventory',
                     'facts': [{'label': 'Caught at', 'value': shore}, {'label': 'Length', 'value': f'{length} cm'}]}

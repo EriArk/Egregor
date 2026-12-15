@@ -55,6 +55,7 @@ func bind(mesh:Mesh,leaves:ShaderMaterial) -> void:
  ground.set_shader_parameter("turf_tint",Color(recipe.ground))
  ground.set_shader_parameter("stone_tint",Color(recipe.rock))
  ground.set_shader_parameter("bog",id=="fen" or id=="reed")
+ ground.set_shader_parameter("marsh",id=="reed")
  ground.set_shader_parameter("scoria",id=="ember")
  foliage=leaves
 

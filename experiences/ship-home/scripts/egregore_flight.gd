@@ -44,6 +44,8 @@ var skyport:Node3D
 const SKYPORT_SCRIPT:="res://market/skyport.gd"
 const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
+var fishery:=preload("res://scripts/reedwater_harbor.gd").new()
+var fishery_berth:=-1
 var quay_desks:Dictionary[int,Vector3]={}
 var island_depots:Dictionary[int,Vector3]={}
 var fishing_spots:Dictionary[int,Vector3]={}
@@ -334,6 +336,7 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
   var anchor:=Settlement.new().build(crown.get_parent(),layout,art,WALK_LAYER,district)
   if contact!=Regions.BAZAAR_CONTACT:
    var wharf:=Quay.new()
+   wharf.linked_boardwalk=key=="reedwater-delta"
    var legacy:=building_berth in [1,3]
    var run:=0. if legacy else Quay.offshore(coast,radius,seed_angle,district.id)
    var quay_pos:=Vector3(-30,.112,48.+Quay.coast_z(coast,radius,seed_angle)+run)
@@ -346,6 +349,12 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    solid(sector_center+quay_pos+Vector3(4.78,1.48,1.65),Vector3(5.65,3.18,6.41))
    layout=layout.duplicate()
    layout["waterfront"]=[Rect2(-32.4,57.,4.8,quay_pos.z-50.),Rect2(-29.,quay_pos.z-1.9,10.7,7.3)]
+   if key=="reedwater-delta":
+    fishery_berth=building_berth
+    layout.waterfront.append_array([Rect2(-38.,62.,18.,19.),Rect2(-43.,80.,25.,26.)])
+    fishery.construct(crown.get_parent(),art,WALK_LAYER,quay_pos.z,run)
+    for hull:AABB in fishery.bounds:solid(sector_center+hull.get_center(),hull.size)
+    fishing_spots[building_berth]=sector_center+quay_pos+Vector3(0,0,4.39)
   if anchor.is_finite():island_depots[building_berth]=sector_center+anchor
   for lot:Dictionary in layout.plots:
    var c:=absf(cos(lot.yaw));var s:=absf(sin(lot.yaw))
@@ -383,6 +392,8 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    leaves=outcrop.material
  if climate.id in ["fen","reed"]:
   Groves.new().vapour_banks(parent,trees,climate)
+ if walkable and form!="crown":
+  preload("res://scripts/shore_ecology.gd").new().populate(crown.get_parent(),coast,terrain,climate,layout,cut)
  if walkable:coast.bake_canopy(crown,trees,radius,layout)
  climate.bind(crown.mesh,leaves)
  if hollow:

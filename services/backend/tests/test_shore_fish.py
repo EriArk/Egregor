@@ -73,3 +73,18 @@ def test_buyer_can_display_original_fish(account, postgres, monkeypatch):
         # A stale transport acknowledgement cannot reissue the sold instance to the angler.
         assert client.post(root+'fish', headers=auth(seller), json=item).status_code == 200
         assert not stock(seller)['items'] and not stock(seller)['tank']
+
+
+def test_delta_three_cast_ranges(account, postgres):
+    user = login(account)
+    headers = {'Authorization': 'Bearer ' + user['access_token']}
+    route = '/v1/me/workshop/fish'
+    with TestClient(create_app(Settings(postgres[1], 'test', oauth=CONFIG), provider=Provider())) as client:
+        for species in ['glassfin', 'loach', 'ribbon']:
+            item = {'id': str(uuid4()), 'species': species, 'site': 9}
+            assert client.post(route, headers=headers, json=item).json()['item_id'] == item['id']
+            assert client.post(route, headers=headers, json=item).json()['item_id'] == item['id']
+        assert client.post(route, headers=headers, json=dict(item, site=8)).status_code == 422
+        caught = client.get('/v1/me/loot', headers=headers).json()['items']
+        assert len(caught) == 3
+        assert all(row['presentation']['facts'][0]['value'] == 'Reedwater Delta' for row in caught)

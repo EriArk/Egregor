@@ -9,6 +9,7 @@ uniform vec3 key_direction=vec3(-.47,.77,-.42);
 uniform vec4 turf_tint : source_color=vec4(.51,.67,.39,1.);
 uniform vec4 stone_tint : source_color=vec4(.6,.53,.5,1.);
 uniform bool bog=false;
+uniform bool marsh=false;
 uniform float sea_level=-.95;
 uniform sampler2D pebbles : filter_linear_mipmap, repeat_enable;
 uniform int light_detail=1;
@@ -52,6 +53,14 @@ void fragment(){
    float basin=bed*.75+grain*.19+detail*.06;
    float lane=smoothstep(12.,20.,length(p-vec2(-30.,48.)));
    float shoal=lane*smoothstep(.89,.993,n.y)*proximity;
+   // Mudflats follow the tide. Keep deep pools and peat in the cursed bog.
+   if(marsh){
+    float bank=1.-smoothstep(.1,1.38,stone_pos.y-sea_level+.41*(grain-.52));
+    float moss=smoothstep(.28,.68,.51*bed+.35*grain+.14*detail);
+    rock=mix(rock,light*mix(vec3(.115,.18,.074),vec3(.52,.56,.19),moss),flatness*.68);
+    rock=mix(rock,light*mix(vec3(.23,.165,.098),vec3(.62,.48,.278),grain),bank*.81);
+    shoal*=.41*bank;
+   }
    float wet=shoal*(1.-smoothstep(.465,.49,basin));
    float rim=shoal*(1.-smoothstep(.003,.026,abs(basin-.48)));
    float rip=texture(eddies,p*vec2(.42,1.86)+TIME*vec2(.019,.04)).r;
