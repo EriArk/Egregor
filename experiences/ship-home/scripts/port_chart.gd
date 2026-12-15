@@ -159,7 +159,7 @@ func draw_trail() -> void:
  if path.size()>1:draw_polyline(path,Style.GOLD,4.,true)
  for i in trail.nodes.size():
   var node:Dictionary=trail.nodes[i]
-  if node.kind in ["entry","turn","junction","loop"]:continue
+  if node.kind in ["entry","turn","junction","loop"] or node.kind.begins_with("quay_turn_"):continue
   var pt:Vector2=project.call(node.p)
   var tone:Color=Style.GOLD if i==trail_stop else Style.MUTED
   draw_circle(pt,15.,Style.SELECTED)
@@ -171,6 +171,17 @@ func draw_trail() -> void:
     draw_circle(pt,2.,Style.INK)
    else:
     for dx in [-4.,2.]:draw_polyline(PackedVector2Array([pt+Vector2(dx-2.,-5),pt+Vector2(dx+3.,0),pt+Vector2(dx-2.,5)]),Style.INK,2.1,true)
+  elif node.kind=="bakery":
+   draw_arc(pt+Vector2(0,3),8.,PI,TAU,16,Style.INK,2.1,true)
+   draw_line(pt+Vector2(-8,4),pt+Vector2(8,4),Style.INK,2.,true)
+   for x in [-4.,0.,4.]:draw_line(pt+Vector2(x,-3),pt+Vector2(x-1,0),Style.INK,1.8,true)
+  elif node.kind=="cafe":
+   draw_rect(Rect2(pt+Vector2(-7,-4),Vector2(11,8)),Style.INK,false,2.)
+   draw_arc(pt+Vector2(4,0),3.,-PI*.5,PI*.5,8,Style.INK,2.,true)
+   draw_line(pt+Vector2(-8,7),pt+Vector2(7,7),Style.INK,2.,true)
+  elif node.kind=="tide_clock":
+   draw_arc(pt,8,0,TAU,24,Style.INK,2.,true)
+   draw_polyline(PackedVector2Array([pt+Vector2(0,-6),pt,pt+Vector2(4,1)]),Style.INK,2.,true)
   elif node.kind=="pasture":
    draw_arc(pt,6,0,PI,12,Style.INK,2.,true)
    for s in [-1.,1.]:draw_line(pt+Vector2(6*s,0),pt+Vector2(9*s,-6),Style.INK,2.5,true)
@@ -187,7 +198,7 @@ func draw_trail() -> void:
   elif node.kind in ["cave","west","east"]:
    draw_arc(pt+Vector2(0,4),8.,PI,TAU,12,Style.INK,2.6,true)
    draw_line(pt+Vector2(-9,5),pt+Vector2(9,5),Style.INK,1.8,true)
-  elif node.kind in ["spring","pool"]:
+  elif node.kind in ["spring","pool","lookout"]:
    for height in [-3,3]:
     draw_polyline(PackedVector2Array([pt+Vector2(-9,height),pt+Vector2(-4,height-2),pt+Vector2(4,height+2),pt+Vector2(9,height)]),Style.INK,2.,true)
   elif node.kind=="column":
@@ -217,6 +228,9 @@ func draw_trail() -> void:
   if trail.cut.has_area():below=node.kind in ["pad","west","east","cross"]
   if city:below=node.kind in ["archive","pad","skywalk"]
   var label_at:=pt+Vector2(-72,33 if below else -21)
+  if node.kind=="bakery":label_at=pt+Vector2(-128.,5.)
+  if node.kind=="cafe":label_at=pt+Vector2(-30.,5.)
+  if node.kind=="lookout":label_at=pt+Vector2(-72.,34.)
   if city and node.kind in ["pasture","creamery"]:label_at=pt+Vector2(-136.,5.)
   if city and node.kind in ["court","skywalk"]:label_at=pt+Vector2(-138.,6.)
   if city or trail.cut.has_area():

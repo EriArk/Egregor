@@ -46,6 +46,8 @@ const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
 var fishery:=preload("res://scripts/reedwater_harbor.gd").new()
 var fishery_berth:=-1
+var atoll
+var atoll_berth:=-1
 var ranch
 var ranch_berth:=-1
 var kiln
@@ -355,6 +357,12 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    solid(sector_center+quay_pos+Vector3(4.78,1.48,1.65),Vector3(5.65,3.18,6.41))
    layout=layout.duplicate()
    layout["waterfront"]=[Rect2(-32.4,57.,4.8,quay_pos.z-50.),Rect2(-29.,quay_pos.z-1.9,10.7,7.3)]
+   if key=="glass-atoll":
+    atoll_berth=building_berth
+    atoll=preload("res://scripts/glass_atoll.gd").new()
+    layout.waterfront.append(atoll.Plan.AREA)
+    atoll.construct(crown.get_parent(),art,WALK_LAYER)
+    for hull:AABB in atoll.bounds:solid(sector_center+hull.get_center(),hull.size)
    if key=="ember-isle":
     ranch_berth=building_berth
     ranch=preload("res://scripts/ember_ranch.gd").new()

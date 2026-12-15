@@ -3,6 +3,7 @@ extends "island_trail.gd"
 ## A fragment is a compact street graph connected to a known harbour.
 ## All height changes and broken spans are chosen before any mesh is made.
 const Ranch=preload("res://scripts/ranch_plan.gd")
+const Atoll=preload("res://scripts/atoll_plan.gd")
 const REV:=1
 const HALF:=8.
 const STOREY:=4.8
@@ -153,8 +154,10 @@ func build(place:String,coast,terrain:Array) -> void:
  var apex:=add_node("Skywalk",peak,0.,"skywalk")
  for side in [-1,1]:way(upper[side],apex,"flyover")
  if key==Ranch.KEY:Ranch.stops(self)
+ elif key==Atoll.KEY:Atoll.stops(self)
  for edge in edges:trace(edge.a,edge.b,edge.kind)
  if key==Ranch.KEY:Ranch.routes(self)
+ elif key==Atoll.KEY:Atoll.routes(self)
  samples={"echo-script":nodes[stops.archive].p+Vector3(2.,1.36,3.),
   "echo-chime":nodes[stops.gallery].p+Vector3(1.8,1.7,-3.8),
   ECHOES[motif]:nodes[stops.echo].p+Vector3(0.,1.65,3.5)}
@@ -180,6 +183,8 @@ func update_guide(p:Vector3) -> void:
    next_step=path[i];return
 
 func project(p:Vector3) -> Vector2:
+ if key==Atoll.KEY and (p.z<=PAD.z or Atoll.AREA.has_point(Vector2(p.x,p.z))):
+  return Vector2((origin.x-PAD.x)*.45+(PAD.x-p.x)*1.83,stride*.91+(PAD.z-p.z)*2.07)
  if key==Ranch.KEY and p.z<=PAD.z:
   return Vector2((origin.x-PAD.x)*.45+(PAD.x-p.x)*1.66,stride*.91+(PAD.z-p.z)*2.36)
  var rel:=p-origin

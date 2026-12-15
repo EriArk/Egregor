@@ -6,6 +6,9 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "atoll-clock":["Places","Tide clock","This clock keeps Glass Atoll time. Residents set out from home at different hours and return by the two canal bridges."],
+ "atoll-cafe":["Places","Canal cafe","Look for the green awning on the west bank. The morning delivery comes across the high bridge from the bakehouse."],
+ "atoll-oven":["Places","Glass bakehouse","The striped counter shares its stock with the freight quay. The bakers set aside orders before offering loaves for collection."],
  "cinderhorn":["Wildlife","Cinderhorn","A broad-eared grazer with ivory horns and a warm copper coat. Ember Isle herders ring the eastern bell before milking."],
  "rillwool":["Wildlife","Rillwool","Its crimped fleece holds air against the cold wind on the spurs. The western bell draws the flock to fresh hay."],
  "ember-dairy":["Places","Ember Hill Dairy","The herders pack milk and wool together. Laboratory supplies from the port keep the dairy running at full capacity."],

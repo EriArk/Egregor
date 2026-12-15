@@ -1246,6 +1246,7 @@ func _process(delta:float) -> void:
   target=flight.skyport.to_global(Vector3(signf(point.x)*6.,1.4,point.z))
  elif flight.harbor and flight.harbor.DESKS.has(station):target=flight.harbor.to_global(flight.harbor.DESKS[station]+Vector3.UP*.87)
  elif station=="skyport":target=flight.skyport.to_global(Vector3(0,1.5,-4))
+ elif flight.atoll and flight.atoll.handles(station):target=flight.atoll.target(station)
  elif flight.ranch and station in flight.ranch.ACTIONS:target=flight.ranch.target(station)
  elif station in ["pit_lift","rim_lift","ore_exchange"]:target=flight.kiln.target(station,walker.global_position)
  elif station=="fruit_exchange":target=flight.terraces.parent.to_global(flight.terraces.DESK_FRUIT)
@@ -1268,6 +1269,7 @@ func _process(delta:float) -> void:
   elif station.begins_with("machine/"):
    var machine:=island_trail() as Machine
    caption=machine.caption(machine.point(station))
+  if flight.atoll and flight.atoll.handles(station):caption=flight.atoll.caption(station)
   if flight.ranch and station in flight.ranch.ACTIONS:caption=flight.ranch.caption(station)
   elif station in ["pit_lift","rim_lift","ore_exchange"]:caption=flight.kiln.caption(station,walker.global_position)
   elif station=="fruit_exchange":caption="Fruit & herbs · Local cargo"
@@ -1577,6 +1579,9 @@ func _station() -> String:
    var counter:String=flight.harbor.nearby(walker.global_position)
    if counter=="quay_shuttle" and not computer.bazaar_installed():counter=""
    if counter!="":return counter
+  if flight.mode==flight.Mode.BERTH and flight.atoll and visit_berth()==flight.atoll_berth:
+   var atoll_action:String=flight.atoll.nearby(walker.global_position)
+   if atoll_action!="":return atoll_action
   if flight.mode==flight.Mode.BERTH and flight.ranch and visit_berth()==flight.ranch_berth:
    var ranch_action:String=flight.ranch.nearby(walker.global_position)
    if ranch_action!="":return ranch_action
@@ -1711,6 +1716,10 @@ func _physics_process(delta:float) -> void:
  if outside and Engine.get_physics_frames()%8==0:
   var trail=island_trail()
   if trail and trail.destination>=0:trail.update_guide(trail.frame.to_local(walker.global_position))
+ if outside and flight.atoll and visit_berth()==flight.atoll_berth:
+  var district=flight.atoll
+  var near:bool=district.parent.to_local(walker.global_position).distance_squared_to(district.Plan.PLAZA)<75.*75.
+  district.tick(flight.avionics.world,passage_site(),flight.avionics.orbit_time,flight.climates[passage_site()],near)
  if outside and flight.ranch and visit_berth()==flight.ranch_berth:
   var ranch=flight.ranch
   ranch.tick(flight.avionics.world,passage_site(),ranch.parent.to_local(walker.global_position).distance_squared_to(ranch.HALL)<63.*63.,delta)
@@ -1801,6 +1810,7 @@ func _physics_process(delta:float) -> void:
   walker.stationary=false;riding=false;ride_platform=null
 
 func _outside(value:bool) -> void:
+ if flight.atoll and leisure in flight.atoll.seats:_end_leisure()
  var dig:=island_trail() as Dig
  if dig:dig.leave()
  walker.field_gravity=1.;walker.field_current=Vector3.ZERO
@@ -1823,6 +1833,7 @@ func _outside(value:bool) -> void:
  if echoes.pilot:echoes.enter(visit_berth() if value else -1)
  field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
  flight.fishery.duty(false)
+ if flight.atoll:flight.atoll.duty(false)
  if flight.ranch:flight.ranch.duty(false)
  if flight.kiln:flight.kiln.duty(false)
  if flight.terraces:flight.terraces.duty(false)
@@ -1870,6 +1881,12 @@ func _interact() -> void:
   return
  prompts.clear_world()
  var station:=_station()
+ if station.begins_with("neighbour/"):
+  flight.atoll.chat(self,station);return
+ if station.begins_with("atoll_seat/"):
+  leisure=flight.atoll.rest_place(walker.global_position)
+  if leisure:walker.rest_at(leisure)
+  return
  if station=="fold_in":
   var source:=island_trail() as Machine
   fold_space=Fold.new()
@@ -1925,7 +1942,7 @@ func _interact() -> void:
   "garden":garden.open()
   "pit_lift","rim_lift":flight.kiln.ride(self,station)
   "call_dairy","call_fleece":flight.ranch.ring(self,station)
-  "dairy_exchange","ore_exchange","fruit_exchange","catch_exchange":
+  "bread_exchange","dairy_exchange","ore_exchange","fruit_exchange","catch_exchange":
    walker.walking=false;walker.attend(null)
    if visit_berth()!=flight.berth:ferry_menu("stock")
    else:computer.open_terminal();computer.open_service("stock")
