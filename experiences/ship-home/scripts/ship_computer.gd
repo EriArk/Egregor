@@ -1852,6 +1852,10 @@ func crown_entries() -> void:
  add_entry("Landing pad","%d m"%ceili(g.xz(p).distance_to(g.PAD)),
   "Beyond the harbour, defeat five moths together to grow a bloom. Each new bud stays until broken.","crown-pad")
  items.back().bloom=-1
+ for code in g.Lodge.STOPS:
+  var stop:Array=g.Lodge.STOPS[code]
+  add_entry(stop[0],"%d m"%ceili(p.distance_to(stop[1])),stop[2],"crown"+str(code))
+  items.back().bloom=code
 
 func trail_entries(trail) -> void:
  nameplate.text=ship.flight.NAMES[ship.visit_berth()]

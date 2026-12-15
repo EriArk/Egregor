@@ -185,16 +185,23 @@ func draw_crown() -> void:
   label(title+Vector2(10,74),"%d  closed"%g.buds,FX.GOLD,16)
  if g.safe(flat):label(origin+Vector2(66,82),"Safe harbour  ·  Head inland",FX.ICE,15)
  elif g.buds==0 and g.kills==0:label(origin+Vector2(64,87),"Defeat moths to grow a bloom",Deck.INK,16)
- if rift.tracked==-1:
-  next=Vector3(g.PAD.x,0,g.PAD.y);nearest=pos.distance_to(next)
- if nearest>10. and nearest<INF:
-  var locate:=point_to(rift.to_global(next+Vector3.UP*2.9),FX.GOLD)
+ var label_text:="Bloom"
+ if rift.tracked<0:
+  var goal:=Vector3(g.PAD.x,0,g.PAD.y)
+  label_text="Pad"
+  if g.Lodge.STOPS.has(rift.tracked):
+   label_text=g.Lodge.STOPS[rift.tracked][0]
+   goal=g.Lodge.STOPS[rift.tracked][1]
+  next=home.flight.lodge.trail.guide_to(pos,rift.tracked)
+  nearest=pos.distance_to(goal)
+ if nearest>(2.2 if rift.tracked<0 else 10.) and nearest<INF:
+  var locate:=point_to(rift.to_global(next+Vector3.UP*(1.41 if rift.tracked<0 else 2.9)),FX.GOLD)
   if locate.is_finite():
-   if rift.tracked==-1:mark(locate,FX.ICE)
+   if rift.tracked<0:mark(locate,FX.ICE)
    else:rosette(locate,10.,tint)
    var rise:float=next.y-pos.y-g.TIP
    var level:="  ↑" if rise>4. else ("  ↓" if rise< -4. else "")
-   label(locate-Vector2(0,17),("Pad  %d m" if rift.tracked==-1 else "Bloom  %d m")%roundi(nearest)+level,FX.GOLD,16)
+   label(locate-Vector2(0,17),"%s  %d m"%[label_text,roundi(nearest)]+level,FX.GOLD,16)
  if home.store.bloom_pack.max()>0:
   for i in 3:
    var at:=Vector2(44+i*59,203)

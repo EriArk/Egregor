@@ -202,7 +202,7 @@ func thicket(parent:Node3D,coast,terrain:Array,walk_layer:int) -> Array[Transfor
   for j in 5:
    var p:=foot+fan(rand.randf()*TAU)*rand.randf_range(1.3,6.2)
    var flat:=Vector2(p.x,p.z)
-   if Fen.lane(flat):continue
+   if Fen.lane(flat) or preload("res://scripts/crown_plan.gd").reserved(flat):continue
    p.y=coast.shore_height(flat,terrain[0],terrain[1],terrain[2])
    if not p.is_finite():continue
    group[2].append(Transform3D(Basis(Vector3.UP,rand.randf()*TAU).scaled(Vector3.ONE*rand.randf_range(.54,1.47)),p))

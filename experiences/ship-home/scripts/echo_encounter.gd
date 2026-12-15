@@ -519,6 +519,9 @@ func project_garden(dt:float) -> void:
  if tracked>0 and not garden.entities.has(tracked):tracked=0
  var seen:={}
  var at:=to_local(pilot.global_position)
+ if tracked<0:
+  var goal:Vector3=Bloom.Lodge.PAD if tracked==-1 else Bloom.Lodge.STOPS[tracked][1]
+  if at.distance_to(goal)<2.2:tracked=0
  var removed:={}
  for event in garden.opened:
   var id:=int(event[0])

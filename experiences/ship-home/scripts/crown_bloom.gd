@@ -12,6 +12,7 @@ var wand_ready:={}
 const Combat=preload("res://addons/avatar/character_combat.gd")
 const Session=preload("res://addons/avatar/world_session.gd")
 const Fen=preload("res://scripts/fen_layout.gd")
+const Lodge=preload("res://scripts/crown_plan.gd")
 const SITE:=12
 const GOAL:=5
 const CAP:=12
@@ -53,7 +54,7 @@ func floor_point(flat:Vector2) -> Vector3:
  return Vector3(flat.x,h,flat.y)
 
 static func safe(p:Vector2) -> bool:
- return p.distance_to(PAD)<14. or Rect2(-25,16,26,32).has_point(p)
+ return Lodge.reserved(p) or p.distance_to(PAD)<14. or Rect2(-25,16,26,32).has_point(p)
 
 func spot(near:Vector3,flower:bool) -> Vector3:
  Fen.generate(coast,terrain)

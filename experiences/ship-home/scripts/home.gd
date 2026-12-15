@@ -1248,6 +1248,7 @@ func _process(delta:float) -> void:
   target=flight.skyport.to_global(Vector3(signf(point.x)*6.,1.4,point.z))
  elif flight.harbor and flight.harbor.DESKS.has(station):target=flight.harbor.to_global(flight.harbor.DESKS[station]+Vector3.UP*.87)
  elif station=="skyport":target=flight.skyport.to_global(Vector3(0,1.5,-4))
+ elif flight.lodge and station in flight.lodge.counters:target=flight.lodge.parent.to_global(flight.lodge.counters[station])
  elif flight.research and station in flight.research.counters:target=flight.research.parent.to_global(flight.research.counters[station])
  elif flight.council and station in flight.council.counters:target=flight.council.parent.to_global(flight.council.counters[station])
  elif flight.atoll and flight.atoll.handles(station):target=flight.atoll.target(station)
@@ -1273,6 +1274,7 @@ func _process(delta:float) -> void:
   elif station.begins_with("machine/"):
    var machine:=island_trail() as Machine
    caption=machine.caption(machine.point(station))
+  if flight.lodge and station in flight.lodge.counters:caption=flight.lodge.caption(station)
   if flight.research and station in flight.research.counters:caption=flight.research.caption(station)
   if flight.council and station in flight.council.counters:caption=flight.council.caption(station)
   if flight.atoll and flight.atoll.handles(station):caption=flight.atoll.caption(station)
@@ -1585,6 +1587,9 @@ func _station() -> String:
    var counter:String=flight.harbor.nearby(walker.global_position)
    if counter=="quay_shuttle" and not computer.bazaar_installed():counter=""
    if counter!="":return counter
+  if flight.mode==flight.Mode.BERTH and flight.lodge and visit_berth()==flight.lodge_berth:
+   var lodge_action:String=flight.lodge.nearby(walker.global_position)
+   if lodge_action!="":return lodge_action
   if flight.mode==flight.Mode.BERTH and flight.research and visit_berth()==flight.research_berth:
    var campus_action:String=flight.research.nearby(walker.global_position)
    if campus_action!="":return campus_action
@@ -1728,6 +1733,8 @@ func _physics_process(delta:float) -> void:
  if outside and Engine.get_physics_frames()%8==0:
   var trail=island_trail()
   if trail and trail.destination>=0:trail.update_guide(trail.frame.to_local(walker.global_position))
+ if outside and flight.lodge and visit_berth()==flight.lodge_berth:
+  flight.lodge.tick(self,flight.avionics.orbit_time,walker.global_position)
  if outside and flight.research and visit_berth()==flight.research_berth:
   flight.research.tick(flight.avionics.world,passage_site(),flight.avionics.orbit_time,flight.avionics.target,walker.global_position,computer.use_shared_freight())
  if outside and flight.council and visit_berth()==flight.council_berth:
@@ -1849,6 +1856,7 @@ func _outside(value:bool) -> void:
  if echoes.pilot:echoes.enter(visit_berth() if value else -1)
  field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
  flight.fishery.duty(false)
+ if flight.lodge:flight.lodge.duty(false)
  if flight.research:flight.research.duty(false)
  if flight.council:flight.council.duty(false)
  if flight.atoll:flight.atoll.duty(false)
@@ -1899,6 +1907,8 @@ func _interact() -> void:
   return
  prompts.clear_world()
  var station:=_station()
+ if flight.lodge and station in flight.lodge.counters:
+  flight.lodge.interact(self,station);return
  if flight.research and station in flight.research.counters:
   flight.research.interact(self,station);return
  if flight.council and station in flight.council.counters:

@@ -6,6 +6,11 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "crown-raven":["Wildlife","Canopy raven","Look for a pair of amber eyes above the brass perches. These birds watch the bridges from the guild, the lookout and the supply roost."],
+ "crown-guild":["Places","Raven lodge","The carved raven faces the landing lights. Hunters pick up local work here before heading north into the fen."],
+ "crown-beacon":["Technology","Bloom finder","Defeat five moths to grow a bloom. The hanging lamps show the current count. The lens points to the nearest unopened bloom."],
+ "crown-stores":["Places","Supply roost","The freight clerk on the high bridge and the wharf below draw from one store of provisions."],
+ "crown-cap":["Flora","Moon shelf","Teal fans thrive on the damp side of the old trees. Their amber fringes mark the entrance to the rope bridges."],
  "table-lens":["Technology","Horizon telescope","The fork carries a twin brass drive. Its split roof turns with the lens as the crew plots a new heading."],
  "table-bloom":["Flora","Lantern orchid","A ring of amber pollen sits inside each violet flower. The folded leaves hold a pool of condensed mist."],
  "table-rays":["Wildlife","Ribbon ray nursery","The young turn by folding one wing and trailing their long tails. Adults gather off the basalt pier at Table Isle."],

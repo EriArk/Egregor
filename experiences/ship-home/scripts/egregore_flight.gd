@@ -46,6 +46,8 @@ const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
 var fishery:=preload("res://scripts/reedwater_harbor.gd").new()
 var fishery_berth:=-1
+var lodge
+var lodge_berth:=-1
 var research
 var research_berth:=-1
 var council
@@ -361,6 +363,13 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    solid(sector_center+quay_pos+Vector3(4.78,1.48,1.65),Vector3(5.65,3.18,6.41))
    layout=layout.duplicate()
    layout["waterfront"]=[Rect2(-32.4,57.,4.8,quay_pos.z-50.),Rect2(-29.,quay_pos.z-1.9,10.7,7.3)]
+   if key=="crown-isle":
+    lodge_berth=building_berth
+    lodge=preload("res://scripts/crown_lodge.gd").new()
+    layout.waterfront.append(lodge.Plan.CLEARING)
+    lodge.climate=climate
+    lodge.construct(crown.get_parent(),art,WALK_LAYER)
+    for hull:AABB in lodge.bounds:solid(sector_center+hull.get_center(),hull.size)
    if key=="table":
     research_berth=building_berth
     research=preload("res://scripts/table_research.gd").new()

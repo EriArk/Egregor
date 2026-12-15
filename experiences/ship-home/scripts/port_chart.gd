@@ -79,6 +79,8 @@ func draw_crown() -> void:
  var center:=Vector2(125,112)
  var font:=ThemeDB.fallback_font
  var target:Vector2=crown.points.get(crown.pick,foot)
+ var stops:=Bloom.Lodge.STOPS
+ if stops.has(crown.pick):target=Bloom.xz(stops[crown.pick][1])
  var origin:=(foot+target)*.5
  var span:=maxf(36.,foot.distance_to(target)*.62)
  var magnify:=89./span
@@ -106,6 +108,20 @@ func draw_crown() -> void:
  for zoom in [false,true]:
   var player:=offset+(foot-origin)*magnify if zoom else center+foot*.198
   var aim:=offset+(target-origin)*magnify if zoom else center+target*.198
+  if zoom:
+   for lane in Bloom.Lodge.LANES:
+    var a:=offset+(Bloom.xz(lane[0])-origin)*magnify
+    var b:=offset+(Bloom.xz(lane[1])-origin)*magnify
+    if maxf(a.distance_to(offset),b.distance_to(offset))<97.:draw_line(a,b,Style.MUTED,2.)
+  for code in stops:
+   if not zoom and code!=crown.pick:continue
+   var point:=offset+(Bloom.xz(stops[code][1])-origin)*magnify if zoom else aim
+   if zoom and point.distance_to(offset)>100.:continue
+   var radius:=7. if zoom else 4.
+   var badge:=PackedVector2Array()
+   for i in 4:badge.append(point+Vector2.UP.rotated(i*PI*.5)*radius)
+   draw_colored_polygon(badge,Style.GOLD if code==crown.pick else Style.INK)
+   if code==crown.pick:draw_arc(point,radius+3.,0,TAU,24,Style.INK,2.,true)
   if crown.pick!=0:draw_dashed_line(player,aim,Style.INK,2.,6.)
   for id in crown.points:
    var v:Vector2=crown.points[id]

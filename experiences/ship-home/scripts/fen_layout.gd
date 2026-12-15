@@ -21,7 +21,7 @@ static func generate(coast,terrain:Array) -> void:
    var flat:=(Vector2(i,j)+Vector2(rand.randf_range(.14,.86),rand.randf_range(.14,.86)))*STEP
    var yaw:=rand.randf()*TAU
    var scale:=rand.randf_range(.72,1.48)
-   if lane(flat) or sin(flat.x*.068)+cos(flat.y*.06)>1.86:continue
+   if preload("res://scripts/crown_plan.gd").reserved(flat) or lane(flat) or sin(flat.x*.068)+cos(flat.y*.06)>1.86:continue
    var y:float=coast.shore_height(flat,terrain[0],terrain[1],terrain[2])
    if not is_finite(y):continue
    cells[Vector2i(i,j)]=Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale),Vector3(flat.x,y,flat.y))
