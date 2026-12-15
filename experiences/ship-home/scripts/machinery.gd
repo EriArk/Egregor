@@ -31,6 +31,8 @@ var rpm:=0.0
 var supply:Node3D
 var return_air:Node3D
 var drive_lamp:StandardMaterial3D
+var circuits:Dictionary[String,StandardMaterial3D]={}
+var spill:Dictionary[String,OmniLight3D]={}
 var emitter_hubs:Array[Node3D]=[]
 var switches:Array[Node3D]=[]
 var rotor_mesh:ArrayMesh
@@ -59,11 +61,40 @@ func plate(parent:Node3D,pos:Vector3,width:float,title:String) -> void:
  for side in [-1,1]:
   art.box(parent,pos+Vector3(side*(width*0.5-0.045),0,0.012),Vector3(0.014,0.082,0.009),GOLD,false,true)
 
+# Feed/return headers at the cradle shutters. A narrow instrument loom
+# branches from the power bus above each drive and runs inside the clamps.
+func trunks(room:Node3D,side:int) -> void:
+ var lead:float=side*2.81
+ var manifold:=mount(room,Vector3(side*2.88,2.156,-4.47))
+ art.box(manifold,Vector3.ZERO,Vector3(.75,.426,.295),BLACK)
+ art.vent(manifold,Vector3(0,.033,.15),Vector2(.62,.255),4,0,Art.COPPER)
+ for j in 2:
+  var x:float=lead+side*.145*j
+  for z in [-3.3,-1.2,.9,3.,4.7]:
+   art.beam(room,Vector3(x,2.32,z-.062),Vector3(x,2.32,z+.062),.062,Art.BRASS)
+   art.beam(room,Vector3(x,2.32,z-.039),Vector3(x,2.32,z+.039),.067,BLACK)
+  var offset:float=side*.076*j
+  var plug:float=side*.205+offset
+  var rail:float=side*2.524+offset
+  var turn:float=4.66+.095*j
+  # Leave the port lift opening and its swept cylinder completely clear.
+  pipe(room,[Vector3(plug,2.08,5.94),Vector3(plug,2.23,5.94),Vector3(plug,2.33,5.87),
+   Vector3(plug+side*.17,2.37,5.73),Vector3(side*1.52,2.37,5.55),Vector3(side*2.11,2.37,5.25),
+   Vector3(rail,2.37,turn),Vector3(rail,2.37,-3.66),Vector3(rail,2.34,-4.03),
+   Vector3(side*2.69+offset,2.22,-4.39)],.027,BLACK if j==0 else RED)
+ for z in [-3.3,-1.2,.9]:
+  art.box(room,Vector3(side*2.56,2.413,z),Vector3(.286,.151,.058),STEEL)
+ # Return slots above the central aisle. Both lift openings are outside this run.
+ for z in [-2.33,-.22,1.89]:
+  art.vent(room,Vector3(.645*side,2.483,z),Vector2(.412,.734),10,PI/2,Art.TRIM)
+
 func lower(studio,room:Node3D,targets:Dictionary) -> void:
  art=studio.art
+ drive_lamp=art.material(TEAL,true).duplicate()
  for side in [-1,1]:
   var key:="port-drive" if side<0 else "starboard-drive"
   drive(studio,wall(room,targets,key,side*16.5,5.92,0.71),side)
+  trunks(room,side)
   # Feed and return follow the ceiling back to the stern. The lift shaft
   # occupies the port shoulder, so its two runs go outside the aperture.
   for j in 2:
@@ -78,17 +109,32 @@ func lower(studio,room:Node3D,targets:Dictionary) -> void:
   var id:="shield-core" if i==0 else "shift-core"
   var bay:=wall(room,targets,id,-47.0-18*i,6.02,0.65)
   var tint:=TEAL if i==0 else Color("b7afff")
+  # A separate finish for each circuit lets the lower-deck batches keep
+  # the eight emitters, housing rings and status tabs in one submission.
+  circuits[id]=art.material(tint,true).duplicate()
+  var light:=OmniLight3D.new();bay.add_child(light)
+  light.position=Vector3(0,1.10,.66);light.light_color=tint
+  light.omni_range=1.39;light.light_energy=.78;light.shadow_enabled=false
+  spill[id]=light
   art.box(bay,Vector3(0,1.06,-.05),Vector3(1.36,2.12,.29),BLACK,true)
   for side in [-1,1]:
    pipe(bay,[Vector3(side*.34,.26,.30),Vector3(side*.56,.38,.30),Vector3(side*.56,1.74,.30),Vector3(side*.32,1.89,.30)],.047,Art.COPPER)
   for y in [.32,1.84]:
    art.cylinder(bay,Vector3(0,y,.36),.50,.33,STEEL,.44)
    art.cylinder(bay,Vector3(0,y,.36),.51,.044,Art.BRASS)
+   for j in 9:
+    var a:float=(j-4)*.32
+    var stud:=Vector3(sin(a),0,cos(a))
+    var pos:=Vector3(0,y,.36)+stud*.498
+    art.beam(bay,pos,pos+stud*.027,.017,BLACK)
   art.cylinder(bay,Vector3(0,1.08,.36),.15,1.28,BLACK)
   for j in 8:
    var disc=art.cylinder(bay,Vector3(0,.59+.14*j,.36),.31 if i else .22+.18*sin(PI*j/7),.061,Art.TRIM)
    if i:disc.rotation.z=.20
-   art.cylinder(bay,Vector3(0,.65+.14*j,.36),.17,.038,tint).material_override=art.material(tint,true)
+   var radius:float=.304 if i else .214+.18*sin(PI*j/7)
+   var band=art.cylinder(bay,disc.position,radius+.012,.014,tint)
+   band.rotation=disc.rotation;band.material_override=circuits[id]
+   art.cylinder(bay,Vector3(0,.65+.14*j,.36),.17,.038,tint).material_override=circuits[id]
   art.box(bay,Vector3(0,.14,.35),Vector3(1.25,.28,.94),Art.TRIM,true)
   art.box(bay,Vector3(0,.25,.81),Vector3(1.19,.17,.10),BLACK)
   plate(bay,Vector3(0,.32,.89),1.16,NAMES[id].to_upper())
@@ -96,10 +142,10 @@ func lower(studio,room:Node3D,targets:Dictionary) -> void:
    var x:float=side*.27
    pipe(bay,[Vector3(x,1.89,.36),Vector3(x,2.19,.36),Vector3(x,2.31,.61),Vector3(x,2.37,1.16)],.048,STEEL if side<0 else Art.COPPER)
    for y in [.50,1.72]:art.cylinder(bay,Vector3(side*.56,y,.30),.067,.09,STEEL)
-   for j in 3:art.box(bay,Vector3(side*(.35+.075*j),.12,.824),Vector3(.032,.095,.009),tint,false,true)
+   for j in 3:art.box(bay,Vector3(side*(.35+.075*j),.12,.824),Vector3(.032,.095,.009),tint).material_override=circuits[id]
   art.box(bay,Vector3(0,1.86,.85),Vector3(.65,.19,.09),BLACK)
   art.box(bay,Vector3(0,2.39,1.20),Vector3(.91,.22,.26),Art.TRIM)
-  art.box(bay,Vector3(0,2.268,1.20),Vector3(.64,.024,.067),tint,false,true)
+  art.box(bay,Vector3(0,2.268,1.20),Vector3(.64,.024,.067),tint).material_override=circuits[id]
  board(wall(room,targets,"switchboard",0.0,6.09,0.51))
  fuel(wall(room,targets,"fuel-loop",50.0,6.03,0.55))
  return_air=mount(room,Vector3(1.1,2.27,4.62))
@@ -124,6 +170,11 @@ func drive(studio,bay:Node3D,side:int) -> void:
  art.cylinder(collar,Vector3.UP*0.253,0.181,0.16,Art.ENAMEL,0.135)
  art.cylinder(collar,Vector3.UP*0.343,0.095,0.025,Art.BRASS)
  for j in 12:
+  var arc:Array[Vector3]=[]
+  for k in 6:
+   var angle:=TAU*(j+.09+.82*k/5)/12.
+   arc.append(Vector3(cos(angle)*.498,.218,sin(angle)*.498))
+  art.tube(collar,arc,.010,TEAL).material_override=drive_lamp
   var spoke:=Vector3(cos(TAU*j/12),0,sin(TAU*j/12))
   art.cylinder(collar,spoke*0.575+Vector3.UP*0.20,0.024,0.034,Art.BRASS)
   if j%3==0:
@@ -134,12 +185,12 @@ func drive(studio,bay:Node3D,side:int) -> void:
   for y in [0.42,0.78,1.53,1.80]:
    art.cylinder(bay,Vector3(x,y,0.50),0.065,0.075,Art.TRIM)
   art.box(bay,Vector3(s*0.32,0.19,0.415),Vector3(0.56,0.34,0.28),BLACK,true)
-  for k in 4:
-   art.box(bay,Vector3(s*0.32,0.13+0.051*k,0.566),Vector3(0.45,0.017,0.045),STEEL)
+  art.vent(bay,Vector3(s*.32,.199,.557),Vector2(.51,.252),4,0,STEEL)
  # One broad collider covers the shroud and the protective cross.
  art.box(bay,Vector3(0,1.17,0.37),Vector3(0.84,0.84,0.18),BLACK,true)
 
 func board(bay:Node3D) -> void:
+ art.box(bay,Vector3(0,2.108,.151),Vector3(.85,.13,.23),BLACK)
  art.box(bay,Vector3(0,1.08,0.05),Vector3(1.11,2.16,0.46),Art.TRIM,true)
  art.faceplate(bay,Vector3(0,1.20,0.287),Vector2(1.05,1.69),0.09,Art.PAPER)
  plate(bay,Vector3(0,1.91,0.301),0.91,"MAIN BUS")
@@ -163,6 +214,9 @@ func fuel(bay:Node3D) -> void:
    art.cylinder(bay,Vector3(x,1+0.59*t,0.235),0.218 if t==1 else 0.095,0.16,STEEL,0.095 if t==1 else 0.218)
    art.cylinder(bay,Vector3(x,1+0.39*t,0.235),0.229,0.072,Art.BRASS)
    art.cylinder(bay,Vector3(x,1+0.74*t,0.235),0.063,0.14,Art.COPPER)
+  pipe(bay,[Vector3(x,.235,.235),Vector3(x,.156,.235),Vector3(x,.089,.145),Vector3(x,.089,-.09)],.043,STEEL)
+  for j in 3:
+   art.cylinder(bay,Vector3(x,.935+.056*j,.235),.221,.024,Art.ENAMEL if j!=1 else Art.COPPER)
  art.box(bay,Vector3(0,1,0.28),Vector3(0.185,1.20,0.14),BLACK)
  for i in 11:
   art.box(bay,Vector3(0.057,0.50+i*0.10,0.362),Vector3(0.044 if i%5==0 else 0.022,0.012,0.009),Art.PAPER)
@@ -293,7 +347,7 @@ func moving() -> void:
    var rotor:=mount(panel,Vector3(0,1.08,.36));coils[key]=rotor
    for side in [-1,1]:
     art.box(rotor,Vector3(.432*side,0,0),Vector3(.045,1.15,.07),Art.BRASS)
-    art.box(rotor,Vector3(.432*side,.20,0),Vector3(.052,.18,.081),TEAL,false,true)
+    art.box(rotor,Vector3(.432*side,.20,0),Vector3(.052,.18,.081),TEAL).material_override=circuits[key]
  for hub in emitter_hubs:
   var beacon=art.cylinder(hub,Vector3.UP*0.041,0.158,0.007,TEAL)
   beacon.material_override=art.material(TEAL,true)
@@ -306,7 +360,6 @@ func moving() -> void:
  for i in 3:
   feeds.append(art.box(monitor,Vector3(0,0.025-0.078*i,0.094),Vector3(0.47,0.028,0.008),TEAL if i==0 else (GOLD if i==1 else Art.PAPER),false,true))
  rotor_mesh=impeller()
- drive_lamp=art.material(TEAL,true).duplicate()
  for key in ["port-drive","starboard-drive"]:
   var base:Node3D=panels[key]
   var rotor:=MeshInstance3D.new();base.add_child(rotor);rotor.position=Vector3(0,1.17,0.556)
@@ -360,7 +413,16 @@ func animate(delta:float,a,exterior) -> void:
  instruments_in=0.1
  drive_lamp.albedo_color=TEAL if a.enabled[0] else RED
  drive_lamp.emission=drive_lamp.albedo_color
- drive_lamp.emission_energy_multiplier=0.55+power*1.9
+ drive_lamp.emission_energy_multiplier=(.55+power*1.9)*a.supply() if a.enabled[0] else .13
+ for id in circuits:
+  var shield:bool=id=="shield-core"
+  var active:bool=a.enabled[1 if shield else 4]
+  var gain:float=a.supply()*a.plant.factor(id) if active else 0.
+  var level:float=gain*(1.12 if shield else .84+clampf(a.charge/3.,0.,1.)*1.3)
+  var finish:=circuits[id]
+  finish.albedo_color=STEEL.lerp(finish.emission,minf(level,1.)) if active else BLACK
+  finish.emission_energy_multiplier=level
+  spill[id].light_energy=level*.78
  for i in lamps.size():
   lamps[i].material_override=art.material(TEAL if a.enabled[i] else RED,true)
   switches[i].rotation.x=0.42 if a.enabled[i] else -0.42

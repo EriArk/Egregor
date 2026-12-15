@@ -31,6 +31,19 @@ func run() -> void:
  var deck=home.studio.service;var w=home.walker;var f=home.flight;var a=f.avionics
  var plant=home.studio.machines;var pc=home.computer;var console=pc.engineering
  await tick()
+ # Verify that a real breaker drives both the luminous fins and their spill,
+ # while the neighbouring circuit and shared cabin colours stay independent.
+ var shield=plant.circuits["shield-core"];var shift=plant.circuits["shift-core"]
+ check(shield!=shift and shield!=home.art.material(plant.TEAL,true),"Isolated circuit materials")
+ for lamp in plant.spill.values():
+  check(home.studio.service_lights.has(lamp) and not lamp.shadow_enabled,"Lower-deck light ownership")
+ var initial:=bool(a.enabled[1]);var initial_charge:=float(a.charge)
+ a.enabled[1]=false;plant.animate(.15,a,home.exterior)
+ check(shield.emission_energy_multiplier==0 and plant.spill["shield-core"].light_energy==0,"Shield off")
+ var idle:float=shift.emission_energy_multiplier
+ a.enabled[1]=true;a.charge=2.;plant.animate(.15,a,home.exterior)
+ check(idle>0 and shift.emission_energy_multiplier>idle and shield.emission_energy_multiplier>0 and plant.spill["shield-core"].light_energy>0,"Shift charge and shield return")
+ a.charge=initial_charge;a.enabled[1]=initial;plant.animate(.15,a,home.exterior)
  await shot("cradles",true,Vector3(-1.68,-1.10,1.71),Vector3(-1.48,-1.64,-2.50))
  await shot("generators",true,Vector3(-1.7,-1.16,1.34),Vector3(-4.97,-1.64,3.45))
  await shot("engines",true,Vector3(-0.63,-1.23,1.83),Vector3(0,-1.57,5.67))
@@ -82,7 +95,11 @@ func run() -> void:
    check(not console.armed and pc.visible and a.enabled[0],"Cancel isolation")
    press(JOY_BUTTON_B);press(JOY_BUTTON_B)
    check(not a.enabled[0] and a.reactor_draw()==load_before-4 and not home.store.systems.modules[0],"Docked change persists")
+   plant.animate(.15,a,home.exterior)
+   check(plant.drive_lamp.emission==plant.RED,"Isolated drive rings turn red")
    press(JOY_BUTTON_B)
+   plant.animate(.15,a,home.exterior)
+   check(plant.drive_lamp.emission==plant.TEAL,"Drive rings follow reconnection")
    check(a.enabled[0] and a.reactor_draw()==load_before,"Circuit reconnected")
    f.remote_helm=true
    press(JOY_BUTTON_B);press(JOY_BUTTON_B)

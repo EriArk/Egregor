@@ -94,6 +94,16 @@ func run() -> void:
  check(ship._shaft_in_view(lens),"Keep upper cabin when the opening is visible")
  lens.look_at(lens.global_position*2.-target)
  check(not ship._shaft_in_view(lens),"Cull the hidden upper cabin")
+ lens.position=target+Vector3(0,-1.05,.45)
+ lens.rotation.x=-.28;lens.rotation.y=0.
+ check(not ship._shaft_in_view(lens),"Do not draw the salon through a solid ceiling")
+ lens.look_at(target)
+ check(ship._shaft_in_view(lens),"Look up into the real shaft")
+ ship._salon_visible(false)
+ check(not ship.art.helm_light.visible and not ship.art.ring_lamp.visible and not ship.salon_meshes.visible,"Upper lights retire with salon")
+ ship._pause(true)
+ check(ship.art.helm_light.visible and ship.art.ring_lamp.visible and ship.salon_meshes.visible and ship.service_meshes.visible,"Open both decks for photos before pausing")
+ ship._pause(false)
  lens.queue_free()
  # Half a fast sample on shore cannot trigger a resolution bump in the cockpit.
  var was_outside:bool=video.exterior

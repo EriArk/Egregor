@@ -812,7 +812,17 @@ The world recipe in region_generator.gd gives each island a stable seed, berth k
 
 The upper deck has a railway-style window lounge on the starboard side. Two upholstered benches face across a walnut table. Approach the aisle end of the table to inspect the passenger manifest, or sit on a free aisle seat. The manifest shows the parties aboard, including the two Lark survivors until they disembark at Lantern Biostation. Take the studio lift down for freight, drive modules, hangar stands and the dock lift. The freight pallet holds the active consignment. The sample shelves and drive-module sockets are on opposite bulkheads. Inspect the pallet or a hangar stand with the interaction button to open the corresponding ship-computer entry.
 
+The window gaskets, folded vents and reading lights follow the punched panels.
+The ceiling fixtures travel with the hideable roof. The lift opening controls
+which room is drawn during a walk. Photo mode restores both decks immediately.
+
 ### Engineering and independent vehicles
+
+Watch the two drive rings beside the main bus. They turn red when isolated
+and brighten under thrust. The shield and shift columns have separate luminous
+bands. A dark column with an OFF readout means that its circuit is isolated.
+The shift bands brighten during charging. These indicators read the same power
+and plant state as the helm. [Interior views and measurements](../../docs/evidence/2026-12-15-refit/README.md).
 
 **Lower deck.** The two drives, reactor, shield generator and shift core have separate condition readouts. Hits that penetrate the shield can damage these units. Drive damage limits thrust, a damaged bus limits supply, shield damage limits charge capacity and regeneration, and a damaged shift core increases charge time. The 25% emergency output floor applies to damaged units. Switching off a circuit cuts it out. At a damaged unit, choose **Repair to 75%** with the right bumper or E, then hold the right trigger or left mouse button for two seconds. Releasing the trigger interrupts the repair. For full service, make a spacewalk or dock at a station and choose **Station service** at the fuel manifold or in the Ship panel.
 

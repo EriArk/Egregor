@@ -313,6 +313,36 @@ func tank() -> void:
  var body:=StaticBody3D.new();aquarium.add_child(body);body.add_child(block)
  block.shape=bounds;block.position.y=0.89
 
+# Powder coated panels catch the continuous mint rail. Store the broad
+# gradient and occlusion in vertices, keeping the room free of extra lights.
+func bulkhead(room:Node3D,radius:float) -> void:
+ var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var heights:=[.19,.23,.48,1.65,1.89,1.926,2.005,2.17,2.40,2.43]
+ var tones:=[.15,.33,.70,.76,1.,.56,.55,.79,.58,.25]
+ var half:=radius*tan(PI/40)-.022
+ var widths:=[-half,-half+.037,half-.037,half]
+ for i in 40:
+  var a:=TAU*(i+.5)/40
+  var inward:=Basis(Vector3.UP,a+PI)
+  var origin:Vector3=-inward.z*(radius-.061)
+  for col in 3:
+   for row in heights.size()-1:
+    if row==5:continue
+    for pair in [Vector2i.ZERO,Vector2i.ONE,Vector2i.RIGHT,Vector2i.ZERO,Vector2i.DOWN,Vector2i.ONE]:
+     var u:int=col+pair.x;var v:int=row+pair.y
+     var edge:bool=u==0 or u==3 or v in [0,5,6,9]
+     var x:float=widths[u];var y:float=heights[v]
+     var tint:=Color(.52,.86,1.) if v in [4,5,6] else Color.WHITE
+     st.set_color(tint*tones[v]*(.52 if edge else 1.)*(.70 if i%5==0 else 1.))
+     st.set_uv(Vector2(x*1.6,y*6.))
+     st.set_normal(inward.z)
+     st.add_vertex(origin+inward*Vector3(x,y,.003 if edge else .016))
+  if i%2==0:
+   var base:=Node3D.new();room.add_child(base);base.basis=inward;base.position=origin
+   art.vent(base,Vector3(0,2.207,.027),Vector2(.63,.247),4,0,Art.TRIM)
+ var mesh:=MeshInstance3D.new();mesh.mesh=st.commit()
+ mesh.material_override=art.brushed(Color("67828b"));room.add_child(mesh)
+
 func lower_deck() -> void:
  var room:=module(Vector3(0,Art.LOWER_Y,0.55),0)
  var radius:=6.40
@@ -352,6 +382,7 @@ func lower_deck() -> void:
   var radial:=Vector3(sin(a),0,cos(a))
   var panel=art.box(room,radial*radius+Vector3.UP*1.27,Vector3(2.0*radius*tan(PI/40)+0.035,2.54,0.11),Color("52666a") if i%5 else INK,true)
   panel.rotation.y=a
+ bulkhead(room,radius)
  for i in 8:
   var angle:=TAU*i/8
   var radial:=Vector3(sin(angle),0,cos(angle))

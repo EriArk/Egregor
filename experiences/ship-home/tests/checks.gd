@@ -10,9 +10,31 @@ func triangles(node:Node3D) -> int:
   var indices=arrays[Mesh.ARRAY_INDEX]
   count+=(indices.size() if indices!=null and not indices.is_empty() else arrays[Mesh.ARRAY_VERTEX].size())/3
  return count
+func check_profile(art:ShipInterior,size:Vector3,steps:int) -> void:
+ var mesh:=art.rounded_box(size)
+ var arrays:=mesh.surface_get_arrays(0)
+ var v:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+ var n:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+ var t:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+ check(mesh.get_aabb().size.is_equal_approx(size),"Trim stays inside its original collider")
+ check(t.size()==3*(12+24*steps+8*steps*steps),"Faces, edges and eight octants")
+ var links:={}
+ for i in range(0,t.size(),3):
+  var a:=t[i];var b:=t[i+1];var c:=t[i+2]
+  if (v[c]-v[a]).cross(v[b]-v[a]).dot(n[a]+n[b]+n[c])<=0:
+   check(false,"Degenerate or reversed panel");return
+  for edge in [Vector2i(a,b),Vector2i(b,c),Vector2i(c,a)]:
+   if links.has(edge):
+    check(false,"Repeated panel edge");return
+   links[edge]=true
+ for edge in links:
+  if not links.has(Vector2i(edge.y,edge.x)):
+   check(false,"Crack in bevel");return
+
 func run() -> void:
  var geometry=Node3D.new();root.add_child(geometry)
  var art=ShipInterior.new()
+ for i in 4:check_profile(art,Vector3(1.21,.6,[.009,.05,.11,.2][i]),i+1)
  art.box(geometry,Vector3.ZERO,Vector3.ONE,ShipInterior.PAPER,true)
  art.cylinder(geometry,Vector3(2,0,0),0.5,1.0,ShipInterior.PAPER)
  var roof=Node3D.new();roof.name="HullRoof";roof.position.y=3;geometry.add_child(roof)
@@ -46,7 +68,7 @@ func run() -> void:
  # These checks own synthetic profiles; a live handheld host must not replace them.
  home.avatar_client.appearance_changed.disconnect(home._appearance)
  home.avatar_client.unavailable.disconnect(home._identity_lost)
- home.avatar_client.queue_free()
+ home.avatar_client.disconnect_host()
  await process_frame
  home.store.directory=store.directory+"/scene";home._load_profile("test-walker")
  home._pause(false)
@@ -68,7 +90,16 @@ func run() -> void:
  Input.action_press("walk_forward")
  for i in 90:await physics_frame
  Input.action_release("walk_forward")
- check(home.walker.position.x> -4.9 and home.walker.position.x< -4.4,"Sloping curved hull stops walking")
+ # The walker slides along the ellipse. Check its real contact and clearance
+ # instead of the x coordinate of the old, narrower cabin.
+ var wall_hit:=false
+ for i in home.walker.get_slide_collision_count():
+  var contact=home.walker.get_slide_collision(i)
+  var pos:Vector3=contact.get_position()
+  if contact.get_normal().x>.85 and not ShipInterior.inside_hull(Vector2(pos.x,pos.z),.32):
+   wall_hit=true
+ var feet:Vector3=home.walker.position
+ check(wall_hit and ShipInterior.inside_hull(Vector2(feet.x,feet.z),home.walker.motor.radius),"Sloping curved hull stops walking")
  home.walker.yaw=-PI/2
  for i in 15:await physics_frame
  check(home.walker.arm.get_hit_length()<1.0,"Camera retracts at curved hull")

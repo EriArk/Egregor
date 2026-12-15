@@ -35,6 +35,9 @@ func run() -> void:
  RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
  for i in 45:await RenderingServer.frame_post_draw
  print("INFO ",RenderingServer.get_video_adapter_name()," ",root.size," ",video.recommended," current=",video.preset())
+ if "--refit" in OS.get_cmdline_user_args():
+  await refit()
+  finish();return
  if "--surfaces" in OS.get_cmdline_user_args():
   await surfaces(f)
   finish();return
@@ -344,4 +347,61 @@ func surfaces(f) -> void:
   f.update_air(center+eye)
   var aim:=Vector3(edge.x,.04,edge.y-.6)
   await plate(camera,f.to_global(center+eye),f.to_global(center+aim),"shore%d"%idx)
+ camera.queue_free()
+
+# Same camera path and internal resolution across revisions. Measurements
+# include the avatar, instruments and HUD. Only photographs hide them.
+func refit() -> void:
+ video.values["Adaptive resolution"]="Off"
+ video.values["Render scale"]=75 if video.recommended=="Low" else 100
+ video.apply()
+ var rid:=root.get_viewport_rid()
+ for id in ["workbench","switchboard","fighter-bay","shield-core"]:
+  if not ship.approach_station(id):
+   push_error("Cannot reach "+id);failed=true;return
+  var yaw:float=ship.walker.yaw
+  for i in 36:await RenderingServer.frame_post_draw
+  for lap in 2:
+   var gpu:=[];var calls:=[];var triangles:=[]
+   begin_interval()
+   for i in 120:
+    ship.walker.yaw=yaw+sin(i*TAU/120.)*.68
+    await RenderingServer.frame_post_draw
+    record()
+    gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+    calls.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+    triangles.append(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+   gpu.sort();calls.sort();triangles.sort();times.sort()
+   print("POSE %s %d scale=%d fps=%.2f p95=%.2f gpu=%.2f draws=%d primitives=%d"%[id,lap,video.percent,120000./times.reduce(func(a,b):return a+b),times[113],gpu[60],calls[60],triangles[60]])
+   if failed:return
+ if out=="":return
+ ship.set_physics_process(false);ship.set_process(false)
+ for layer in ship.find_children("*","CanvasLayer",true,false):layer.hide()
+ ship.walker.hide()
+ var camera:=Camera3D.new()
+ ship.add_child(camera);camera.near=.06;camera.far=2900
+ ship.Exterior.configure_camera(camera,true);camera.make_current()
+ ship._service_visible(true)
+ # The free camera can see through the lift even if the walker faced away.
+ ship._salon_visible(true)
+ var deck:float=ship.Art.LOWER_Y
+ await plate(camera,Vector3(.49,deck+1.16,2.15),Vector3(-.62,deck+1.18,-2.64),"workshop")
+ await plate(camera,Vector3(-1.72,deck+1.05,-.85),Vector3(.5,deck+1.45,3.05),"hangar")
+ for id in ["switchboard","shield-core","port-drive","fuel-loop"]:
+  var panel:Node3D=ship.studio.machines.panels[id]
+  await plate(camera,panel.to_global(Vector3(-.65,1.32,1.89)),panel.to_global(Vector3(.04,1.32,.06)),id)
+ await plate(camera,Vector3(-1.72,deck+1.19,1.4),Vector3(-4.97,deck+1.18,3.45),"cores")
+ await plate(camera,Vector3(-.63,deck+1.40,2.92),Vector3(.22,deck+1.30,5.88),"bus")
+ var machinery=ship.studio.machines
+ var enabled:bool=ship.flight.avionics.enabled[1]
+ ship.flight.avionics.enabled[1]=false
+ machinery.animate(.15,ship.flight.avionics,ship.exterior)
+ await plate(camera,Vector3(-1.72,deck+1.19,1.4),Vector3(-4.97,deck+1.18,3.45),"isolated")
+ ship.flight.avionics.enabled[1]=enabled
+ machinery.animate(.15,ship.flight.avionics,ship.exterior)
+ await plate(camera,Vector3(-.28,1.35,.89),Vector3(3.6,2.57,-1.80),"dome")
+ await plate(camera,Vector3(2.27,1.22,-1.12),Vector3(4.92,1.74,-2.18),"saloon")
+ await plate(camera,Vector3(0,1.25,.8),Vector3(.47,1.55,-3.21),"forward")
+ await plate(camera,Vector3(.52,1.21,-1.54),Vector3(.35,1.38,3.15),"aft")
+ await plate(camera,Vector3(2.63,1.42,-1.74),Vector3(5.22,1.46,-1.94),"port")
  camera.queue_free()

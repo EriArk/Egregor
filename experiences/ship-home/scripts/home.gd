@@ -8,6 +8,7 @@ const ExteriorScene=preload("res://exterior.tscn")
 var cabin:=Node3D.new()
 var service_meshes:=Node3D.new()
 var salon_meshes:=Node3D.new()
+var salon_lights:Array[Light3D]=[]
 var exterior:=ExteriorScene.instantiate() as Exterior
 var viewing_exterior:=false
 var lift_shutter:=ColorRect.new()
@@ -160,6 +161,8 @@ func _ready() -> void:
  if staged_start:await get_tree().process_frame
  cabin.add_child(passengers);passengers.setup(self)
  studio.build_moving(self);art.moving_controls()
+ for lamp:Light3D in cabin.find_children("*","Light3D",true,false):
+  if not studio.service_lights.has(lamp):salon_lights.append(lamp)
  if staged_start:await get_tree().process_frame
  exterior.local_ship=true;add_child(exterior)
  add_child(flight);flight.lab.studio=studio;await flight.build(art,staged_start)
@@ -822,7 +825,9 @@ func _open_colours() -> void:
 func _pause(value:bool) -> void:
  if paused==value:return
  paused=value
- if paused:_service_visible(true) # Photo mode can cross decks.
+ if paused:
+  # Photo mode can cross decks while the regular visibility pass is paused.
+  _service_visible(true);_salon_visible(true)
  if value:
   eva.ready_tool=false;eva.neutral=true
   foot.reset();kit.cancel_use()
@@ -1097,8 +1102,19 @@ func _service_visible(open:bool) -> void:
 func _shaft_in_view(camera:Camera3D) -> bool:
  var center:=Vector3(Art.LIFT.x,-.07,Art.LIFT.y)
  for plane:Plane in camera.get_frustum():
-  if plane.distance_to(center)>Art.SHAFT_RADIUS+.24:return false
+  # Support of a shallow cylinder along this plane normal. A bounding sphere
+  # extended almost a metre through the ceiling even on a level sightline.
+  var n:=plane.normal
+  var reach:=Art.SHAFT_RADIUS*Vector2(n.x,n.z).length()+.07*absf(n.y)
+  if plane.distance_to(center)>reach+.10:return false
  return true
+
+func _salon_visible(open:bool) -> void:
+ if walker.camera.get_cull_mask_value(1)!=open:walker.camera.set_cull_mask_value(1,open)
+ if salon_meshes.visible==open:return
+ salon_meshes.visible=open
+ cabin.get_node("HullRoof").visible=open
+ for light in salon_lights:light.visible=open
 
 func _deck_visibility() -> void:
  var camera:=walker.camera
@@ -1106,11 +1122,7 @@ func _deck_visibility() -> void:
  var open:bool=studio.lift.position.y<-.01
  _service_visible(paused or open or camera.global_position.y<=.05 or walker.position.y<-.05)
  var sealed:bool=below and not viewing_exterior and not paused and camera.current and (not open or not _shaft_in_view(camera))
- if camera.get_cull_mask_value(1)==sealed:camera.set_cull_mask_value(1,not sealed)
- if salon_meshes.visible==sealed:
-  salon_meshes.visible=not sealed
-  cabin.get_node("HullRoof").visible=not sealed
-  art.helm_light.visible=not sealed
+ _salon_visible(not sealed)
 
 func _process(delta:float) -> void:
  _deck_visibility()

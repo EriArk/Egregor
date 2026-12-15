@@ -1,0 +1,12 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.363 - Forward Mobile - Using Device #0: Qualcomm - Turnip Adreno (TM) 740
+INFO Turnip Adreno (TM) 740 (1280, 720) Medium current=Medium
+POSE workbench 0 scale=100 fps=51.42 p95=32.61 gpu=12.12 draws=398 primitives=491828
+POSE workbench 1 scale=100 fps=59.98 p95=17.63 gpu=9.77 draws=398 primitives=491828
+POSE switchboard 0 scale=100 fps=54.53 p95=22.32 gpu=7.46 draws=180 primitives=281621
+POSE switchboard 1 scale=100 fps=59.06 p95=18.14 gpu=7.11 draws=180 primitives=281621
+POSE fighter-bay 0 scale=100 fps=58.99 p95=17.90 gpu=6.97 draws=194 primitives=300727
+POSE fighter-bay 1 scale=100 fps=58.54 p95=17.83 gpu=6.90 draws=180 primitives=299719
+POSE shield-core 0 scale=100 fps=59.52 p95=17.89 gpu=7.63 draws=146 primitives=287603
+POSE shield-core 1 scale=100 fps=58.51 p95=17.98 gpu=8.02 draws=146 primitives=287603
+DONE

@@ -76,8 +76,9 @@ func material(color: Color, glow: bool=false) -> StandardMaterial3D:
  if glow: m.emission_enabled=true;m.emission=color;m.emission_energy_multiplier=1.3
  materials[key]=m;return m
 
-# A button with a millimetre-wide rim doesn't need the hull's 588 triangles.
-# Keep the original silhouette, corner normals, solid bounds and shared batches.
+# Template indices span flat faces, cylindrical edges and spherical octants.
+# Each octant is a triangular grid. Its boundaries are shared with adjacent
+# edges, so even a thin brass strip has continuous normals and no split seams.
 var bevel_templates:Dictionary={}
 
 func _bevel_template(steps:int) -> Array:
@@ -85,25 +86,42 @@ func _bevel_template(steps:int) -> Array:
  var normals:=PackedVector3Array()
  var corners:=PackedVector3Array()
  var indices:=PackedInt32Array()
- var half:=steps+1
- var width:=2*half
+ var lookup:={}
+ for bits in 8:
+  var corner:=Vector3(1 if bits&1 else -1,1 if bits&2 else -1,1 if bits&4 else -1)
+  var grid:={}
+  for x in steps+1:
+   for y in steps+1-x:
+    var p:=Vector2i(x,y)
+    var weights:=Vector3i(x,y,steps-x-y)
+    grid[p]=normals.size()
+    lookup[[bits,weights]]=normals.size()
+    corners.append(corner)
+    normals.append((Vector3(weights)*corner).normalized())
+    if x>0 and y>0:
+     var a:int=grid[p-Vector2i.ONE];var b:int=grid[p-Vector2i.DOWN]
+     var c:int=grid[p-Vector2i.RIGHT];var d:int=grid[p]
+     indices.append_array([a,c,b,b,c,d] if corner.x*corner.y*corner.z>0 else [a,b,c,b,d,c])
+  # The last diagonal ends at x + y = steps.
+  for x in steps:
+   var p:=Vector2i(x,steps-1-x)
+   var a:int=grid[p];var b:int=grid[p+Vector2i.RIGHT];var c:int=grid[p+Vector2i.DOWN]
+   indices.append_array([a,c,b] if corner.x*corner.y*corner.z>0 else [a,b,c])
  for axis in 3:
   var u:=(axis+1)%3;var v:=(axis+2)%3
-  for side in [-1,1]:
-   var base:=normals.size()
-   for i in width:
-    for j in width:
-     var corner:=Vector3.ZERO
-     corner[axis]=side;corner[u]=-1 if i<half else 1;corner[v]=-1 if j<half else 1
-     var normal:=corner
-     normal[u]=float(i-steps if i<half else i-half)/steps
-     normal[v]=float(j-steps if j<half else j-half)/steps
-     corners.append(corner);normals.append(normal.normalized())
-   for i in width-1:
-    for j in width-1:
-     var n:=base+width*i+j
-     for offset in ([0,width+1,width,0,1,width+1] if side>0 else [0,width,width+1,0,width+1,1]):
-      indices.append(n+offset)
+  var along:=1<<axis;var across:=1<<u;var up:=1<<v
+  var face:=Vector3i.ZERO;face[axis]=steps
+  for side in [0,along]:
+   var a:int=lookup[[side,face]];var b:int=lookup[[side|across,face]]
+   var c:int=lookup[[side|up,face]];var d:int=lookup[[side|across|up,face]]
+   indices.append_array([a,c,b,b,c,d] if side else [a,b,c,b,d,c])
+  for edge in [0,across,up,across|up]:
+   for i in steps:
+    var w:=Vector3i.ZERO;w[u]=steps-i;w[v]=i
+    var a:int=lookup[[edge,w]];var b:int=lookup[[edge|along,w]]
+    w[u]-=1;w[v]+=1
+    var c:int=lookup[[edge,w]];var d:int=lookup[[edge|along,w]]
+    indices.append_array([a,b,c,b,d,c] if edge==0 or edge==(across|up) else [a,c,b,b,c,d])
  bevel_templates[steps]=[corners,normals,indices]
  return bevel_templates[steps]
 
@@ -111,7 +129,7 @@ func rounded_box(size:Vector3) -> ArrayMesh:
  if meshes.has(size):return meshes[size]
  var half:=size*0.5
  var bevel:=minf(0.045,minf(size.x,minf(size.y,size.z))*0.26)
- var template:=_bevel_template(1 if bevel<=.016 else (2 if bevel<.04 else 3))
+ var template:=_bevel_template(1 if bevel<.004 else (2 if bevel<=.016 else (3 if bevel<.04 else 4)))
  var bevel_corners:PackedVector3Array=template[0]
  var bevel_normals:PackedVector3Array=template[1]
  var bevel_indices:PackedInt32Array=template[2]
@@ -144,7 +162,7 @@ func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, solid: bool=
  return mesh
 
 func cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color, top: float=-1.0) -> MeshInstance3D:
- var mesh=MeshInstance3D.new();var shape=CylinderMesh.new()
+ var mesh=MeshInstance3D.new();var shape=CylinderMesh.new();shape.rings=0
  shape.bottom_radius=radius;shape.top_radius=radius if top<0 else top;shape.height=height
  shape.radial_segments=16 if maxf(radius,top)<.055 else (32 if maxf(radius,top)<.24 else 64)
  mesh.mesh=shape;mesh.position=pos;mesh.material_override=material(color);parent.add_child(mesh);return mesh
@@ -155,19 +173,23 @@ func label(parent: Node3D, text: String, pos: Vector3, rotation: float=0.0, size
 
 # Smooth structural profiles. No downloaded room meshes or texture sheets.
 func beam(parent:Node3D, a:Vector3, b:Vector3, radius:float, color:Color, glow:bool=false) -> void:
- var shape=CylinderMesh.new();shape.top_radius=radius;shape.bottom_radius=radius
+ var shape=CylinderMesh.new();shape.rings=0;shape.top_radius=radius;shape.bottom_radius=radius
  shape.height=a.distance_to(b);shape.radial_segments=12 if radius<.025 else 24
  var mesh=MeshInstance3D.new();mesh.mesh=shape;mesh.position=(a+b)*0.5
  mesh.quaternion=Quaternion(Vector3.UP,(b-a).normalized());mesh.material_override=material(color,glow);parent.add_child(mesh)
 
-func tube(parent:Node3D, points:Array[Vector3], radius:float, color:Color, glow:bool=false) -> void:
+func tube(parent:Node3D, points:Array[Vector3], radius:float, color:Color, glow:bool=false) -> MeshInstance3D:
  var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
  # Share the same cross-section at every joint, avoiding gaps between segments.
  var frames:Array[Basis]=[]
  for i in points.size():
   var axis=(points[min(i+1,points.size()-1)]-points[max(i-1,0)]).normalized()
-  var across=axis.cross(Vector3.FORWARD).normalized()
-  if across.length_squared()<0.1:across=axis.cross(Vector3.UP).normalized()
+  # Transport the previous cross-section through elbows. Rebuilding it
+  # against a fixed axis twists hoses just as they approach that axis.
+  var across:Vector3=axis.cross(Vector3.FORWARD)
+  if i>0:across=Quaternion(frames[-1].z,axis)*frames[-1].x
+  if across.length_squared()<.00001:across=axis.cross(Vector3.UP)
+  across=across.normalized()
   frames.append(Basis(across,axis.cross(across).normalized(),axis))
  var sides:=8 if radius<.024 else 12
  for i in range(points.size()-1):
@@ -179,6 +201,7 @@ func tube(parent:Node3D, points:Array[Vector3], radius:float, color:Color, glow:
     normals.append(normal);vertices.append(points[pair[0]]+normal*radius)
    for k in [0,2,1,0,3,2]:st.set_normal(normals[k]);st.add_vertex(vertices[k])
  var mesh=MeshInstance3D.new();mesh.mesh=st.commit();mesh.material_override=material(color,glow);parent.add_child(mesh)
+ return mesh
 
 func panel(parent:Node3D, vertices:Array[Vector3], color:Color, solid:bool=false) -> MeshInstance3D:
  var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -251,9 +274,9 @@ func enamel_print(parent:Node3D,texture:Texture2D,size:Vector2) -> MeshInstance3
 
 # A pressure-wall bay follows the outer ellipse between its structural joints.
 # Render curvature sits outside the original chord collision, never in the aisle.
-func curved_wall(parent:Node3D,width:float,low:float,high:float,color:Color,offset:float=0.0) -> void:
+func curved_wall(parent:Node3D,width:float,low:float,high:float,color:Color,offset:float=0.0,flat:=false) -> void:
  var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
- var sag=width*width/44.0
+ var sag=0.0 if flat else width*width/44.0
  for i in 16:
   var vertices:Array[Vector3]=[];var normals:Array[Vector3]=[]
   for spec in [[i,low],[i+1,low],[i+1,high],[i,high]]:
@@ -263,12 +286,80 @@ func curved_wall(parent:Node3D,width:float,low:float,high:float,color:Color,offs
   for k in [0,2,1,0,3,2]:st.set_normal(normals[k]);st.add_vertex(vertices[k])
  var mesh=MeshInstance3D.new();mesh.mesh=st.commit();mesh.material_override=material(color);parent.add_child(mesh)
 
-func curved_rail(parent:Node3D,width:float,y:float,radius:float,color:Color,glow:bool=false) -> void:
+func curved_rail(parent:Node3D,width:float,y:float,radius:float,color:Color,glow:bool=false,flat:=false) -> void:
+ var sag:=0. if flat else width*width/44.
  var points:Array[Vector3]=[]
  for i in 17:
   var t=float(i)/16
-  points.append(Vector3((t-0.5)*width,y,y/2.35*0.34-width*width/44.0*4*t*(1-t)+0.025))
+  points.append(Vector3((t-0.5)*width,y,y/2.35*0.34-sag*4*t*(1-t)+0.025))
  tube(parent,points,radius,color,glow)
+
+# Folded louvres have a dark pocket, a sloping blade and a narrow catching
+# edge. Their three finishes join the normal fixed batches on each deck.
+func vent(parent:Node3D,at:Vector3,size:Vector2,rows:int,pitch:=0.,rim:=BRASS) -> Node3D:
+ var grille:=Node3D.new();parent.add_child(grille);grille.position=at;grille.rotation.x=pitch
+ faceplate(grille,Vector3.ZERO,size,.044,Color("101e26"))
+ bezel(grille,Vector3.BACK*.002,size,.044,.014,rim)
+ var step:float=(size.y-.058)/rows
+ var half:=size.x*.5-.072
+ var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for i in rows:
+  var base:float=(i-(rows-1)*.5)*step
+  var fold:=[Vector2(-step*.34,.004),Vector2(step*.16,.023),Vector2(step*.29,.022)]
+  for j in 2:
+   var d:Vector2=fold[j+1]-fold[j]
+   var normal:=Vector3(0,-d.y,d.x).normalized()
+   for index in [0,2,1,0,3,2]:
+    var p:Vector2=fold[j+int(index>=2)]
+    st.set_normal(normal)
+    st.add_vertex(Vector3(-half if index in [0,3] else half,base+p.x,p.y))
+ var blades:=MeshInstance3D.new();blades.mesh=st.commit();blades.material_override=material(Color("637580"));grille.add_child(blades)
+ for side in [-1.,1.]:
+  beam(grille,Vector3(side*(half+.033),0,0),Vector3(side*(half+.033),0,.012),.012,rim)
+ return grille
+
+# Cove liner follows the two radii of the cabin. Local +Z is down and inward.
+func overhead(roof:Node3D,angle:float,index:int) -> void:
+ var base:=Node3D.new();roof.add_child(base)
+ var r:=.845
+ base.position=ceiling_point(angle,r,.089)
+ var right:=(ceiling_point(angle+.01,r,0)-ceiling_point(angle-.01,r,0)).normalized()
+ var inward:=(ceiling_point(angle,r-.01,0)-ceiling_point(angle,r+.01,0)).normalized()
+ base.basis=Basis(right,inward,right.cross(inward)).orthonormalized()
+ if index%2==0:
+  vent(base,Vector3.ZERO,Vector2(1.08,.31),5)
+ else:
+  # Flush inspection latch, with a short light facing the aisle.
+  box(base,Vector3.ZERO,Vector3(.75,.188,.05),NIGHT)
+  box(base,Vector3(0,0,.027),Vector3(.55,.058,.013),LAMP,false,true)
+  for side in [-1.,1.]:box(base,Vector3(side*.325,0,.013),Vector3(.035,.149,.045),BRASS)
+ for side in [-1.,1.]:
+  var x:float=side*.88
+  box(base,Vector3(x,0,-.004),Vector3(.066,.39,.036),TRIM)
+  for y in [-.136,.136]:
+   beam(base,Vector3(x,y,.012),Vector3(x,y,.024),.017,COPPER)
+
+func window_clamps(root:Node3D,rim:Array[Vector3]) -> void:
+ # Same tapered outline as the glass. Lift the gasket towards the cabin,
+ # leaving the transparent opening and wall-mount surface unchanged.
+ var surround:Array[Vector3]=[]
+ for v in rim:
+  var p:=v-Vector3(0,1.48,1.48*.34/2.35)
+  var outward:=Vector3(p.x*.64,p.y,p.y*.34/2.35).normalized()
+  surround.append(v+outward*.075+Vector3.BACK*.016)
+ tube(root,surround,.023,COPPER)
+ for side in [-1.,1.]:
+  var saddle:=Node3D.new();root.add_child(saddle)
+  saddle.position=Vector3(side*.416,1.48,.262);saddle.rotation.x=.144
+  for high in [-1.,1.]:
+   var ear:=Node3D.new();saddle.add_child(ear)
+   ear.position=Vector3(0,high*.368,0);ear.rotation.z=-side*high*.46
+   box(ear,Vector3.ZERO,Vector3(.088,.134,.05),TRIM)
+   beam(ear,Vector3(0,.025*high,.02),Vector3(0,.025*high,.035),.022,BRASS)
+ # A reading light and a small louvred return below the sill.
+ box(root,Vector3(0,2.046,.297),Vector3(.57,.092,.098),NIGHT).rotation.x=.144
+ box(root,Vector3(0,2.024,.344),Vector3(.432,.028,.018),LAMP,false,true)
+ vent(root,Vector3(0,.882,.142),Vector2(.805,.168),3,.144)
 
 func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazing:SurfaceTool,glazed:bool, panoramic:bool=false, brace:bool=false, route_chart:=false) -> void:
  var root=Node3D.new();var center=(a+b)*0.5;var width=a.distance_to(b)
@@ -299,9 +390,24 @@ func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazing:SurfaceTool,glazed:b
    var inner=Vector2(ray.x*w*(0.94+0.06*ray.y),cy+ray.y*ry)
    outside_ring.append(Vector3(outer.x,outer.y,outer.y/h*inset))
    rim.append(Vector3(inner.x,inner.y,inner.y/h*inset))
+  # Bake contact falloff into the inset, keeping the glass and the
+  # solid mounting wall independent. The gasket casts a narrow dark lip.
+  var liner:=SurfaceTool.new();liner.begin(Mesh.PRIMITIVE_TRIANGLES)
+  var fractions:=[0.,.17,.56,1.]
   for i in rim.size():
    var j=(i+1)%rim.size()
-   panel(root,[outside_ring[i],outside_ring[j],rim[j],rim[i]],PAPER)
+   for band in 3:
+    for k in [0,2,1,0,3,2]:
+     var index:int=i if k in [0,3] else j
+     var depth:int=band+int(k>=2)
+     var vertex:Vector3=outside_ring[index].lerp(rim[index],fractions[depth])
+     var shade:float=[.42,.94,1.,.44][depth]
+     var warm:=clampf(1.-Vector2(vertex.x,vertex.y-2.044).length()*2.8,0.,1.)
+     liner.set_color(Color.WHITE.lerp(Color(1.,.76,.48),warm)*shade)
+     liner.set_normal(Vector3(0,-inset/h,1).normalized())
+     liner.set_uv(Vector2(vertex.x*2.,vertex.y*4.))
+     liner.add_vertex(vertex)
+  var skin:=MeshInstance3D.new();skin.mesh=liner.commit();skin.material_override=brushed(PAPER);root.add_child(skin)
   # One pane batch fits the existing rings. Keep the whole bow clear for the HUD.
   var normal:Vector3=root.transform.basis*Vector3(0,-inset/h,1).normalized()
   var hub:=Vector3(0,cy,cy/h*inset)
@@ -314,18 +420,20 @@ func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazing:SurfaceTool,glazed:b
   var seal:Array[Vector3]=[]
   for v in rim:seal.append(v+Vector3(0,0,0.033))
   tube(root,seal,0.012,BRASS)
+  window_clamps(root,rim)
  else:
   curved_wall(root,width,0,h,PAPER)
  # The whole wall remains solid, including glazing. Hidden geometry is collision-only.
  var boundary=panel(root,[Vector3(-width/2,0,0),Vector3(width/2,0,0),Vector3(width/2,h,inset),Vector3(-width/2,h,inset)],PAPER,true)
  boundary.visible=false;boundary.set_meta("collision_only",true)
- curved_wall(root,width,0.0,0.44,WOOD,0.015)
- curved_rail(root,width,0.48,0.022,Color("edc58b"),true)
+ # The punched panel lies on a chord. Its trim must use the same surface.
+ curved_wall(root,width,0.0,0.44,WOOD,0.015,glazed)
+ curved_rail(root,width,0.48,0.022,Color("edc58b"),true,glazed)
  # The raised valance and recessed teal waist connect the individual bays into one liner.
- curved_wall(root,width,2.14 if not panoramic else 2.23,h,ENAMEL,0.046)
- curved_rail(root,width,2.30,0.018,COPPER)
+ curved_wall(root,width,2.14 if not panoramic else 2.23,h,ENAMEL,0.046,glazed)
+ curved_rail(root,width,2.30,0.018,COPPER,false,glazed)
  if not panoramic:
-  curved_wall(root,width,0.52,0.79,ENAMEL,0.032)
+  curved_wall(root,width,0.52,0.79,ENAMEL,0.032,glazed)
   var rib:Array[Vector3]=[Vector3(-width/2,0.10,0.085),Vector3(-width/2,0.79,0.16),
    Vector3(-width/2+0.075,0.98,0.21),Vector3(-width/2+0.075,2.00,0.34),Vector3(-width/2,2.24,0.41)]
   tube(root,rib,0.047,NIGHT)
@@ -406,6 +514,7 @@ func saucer(parent:Node3D,staged:=false) -> void:
   var a:=TAU*bay/12
   ceiling_leaf(roof,a,0.24,0.70,PAPER if bay%3 else Color("c8bc9f"))
   ceiling_leaf(roof,a,0.738,0.974,ENAMEL)
+  overhead(roof,a+PI/12,bay)
   var cove:Array[Vector3]=[]
   for i in 15:
    cove.append(ceiling_point(a+0.028+(TAU/12-0.056)*i/14.0,0.72,0.040))
@@ -414,6 +523,16 @@ func saucer(parent:Node3D,staged:=false) -> void:
 func ceiling_point(angle:float,r:float,drop:float) -> Vector3:
  var p:=HULL_CENTER+Vector2(sin(angle),-cos(angle))*(HULL_RADII-Vector2.ONE*0.34)*r
  return Vector3(p.x,3.03-0.68*r*r-drop,p.y)
+
+var liners:Dictionary={}
+func brushed(color:Color) -> StandardMaterial3D:
+ if not liners.has(color):
+  var finish:=material(color).duplicate() as StandardMaterial3D
+  finish.vertex_color_use_as_albedo=true
+  finish.albedo_texture=grain_texture(false)
+  finish.roughness=.46
+  liners[color]=finish
+ return liners[color]
 
 func ceiling_leaf(parent:Node3D,angle:float,inner:float,outer:float,color:Color) -> void:
  var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -426,8 +545,12 @@ func ceiling_leaf(parent:Node3D,angle:float,inner:float,outer:float,color:Color)
     var a:float=angle+gap+(TAU/12-2*gap)*step/12.0
     var depth:=0.034 if band in [0,3] or step in [0,12] else 0.078
     var v:=ceiling_point(a,rings[band],depth)
+    var roll:float=.5 if depth<.06 else 1.
+    var light:float=1.20 if rings[band]>.6 and rings[band]<.79 else .82
+    st.set_color(Color.WHITE*minf(1.,roll*light))
+    st.set_uv(Vector2(v.x,v.z)*Vector2(1.64,7.2))
     st.set_normal(Vector3(-0.23*sin(a),-1,0.20*cos(a)).normalized());st.add_vertex(v)
- var mesh:=MeshInstance3D.new();mesh.mesh=st.commit();mesh.material_override=material(color);parent.add_child(mesh)
+ var mesh:=MeshInstance3D.new();mesh.mesh=st.commit();mesh.material_override=brushed(color);parent.add_child(mesh)
 
 func strut(parent:Node3D,a:Vector3,b:Vector3,width:float,depth:float,color:Color) -> void:
  var member=box(parent,(a+b)*0.5,Vector3(width,a.distance_to(b),depth),color)
