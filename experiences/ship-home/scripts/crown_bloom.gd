@@ -135,6 +135,8 @@ func acknowledge(key:String) -> void:
  while not pending.is_empty() and pending.front()[0]<=last:pending.pop_front()
  sequence=maxi(sequence,last)
 
+func reachable(_from:Vector3,_to:Vector3)->bool:return true
+
 func commands(key:String,origin:Vector3,data:Array) -> void:
  # Last processed sequence, recovery, arc, frost, combo count and expiry in ticks.
  if not actions.has(key):actions[key]=[0,0,0,0,0,0]
@@ -168,6 +170,7 @@ func commands(key:String,origin:Vector3,data:Array) -> void:
    if index==6 and first.is_finite():
     if e.p.distance_to(first)>9.:continue
    elif e.p.distance_to(origin+Vector3.UP*.8)>RANGE[index]+.65:continue
+   if not reachable(first if index==6 and first.is_finite() else origin+Vector3.UP*.94,e.p):continue
    if not first.is_finite():first=e.p
    targets[id]=true
    _hit(id,move,spec.power*(1.75 if a[4]==3 else 1.))

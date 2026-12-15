@@ -95,7 +95,9 @@ func reset_trail() -> void:
  tracks.clear();near_track=null
  for mark in prints:mark.hide()
  align_ground=true
+ var shore=home.region_session.shore
  trail.visible=int(home.store.hunts.get(SKU,{}).get("last",-1))!=day
+ if shore.lead and shore.site==SITE:trail.visible=not shore.work.blocked(shore.work.HUNT)
  animal.visible=trail.visible
 
 func ground(point:Vector3) -> Dictionary:
@@ -122,10 +124,13 @@ func begin_move(destination:Vector3,mode:State) -> void:
  goal=destination;state=mode
  leave_track(foot,foot.direction_to(goal),elapsed)
 
-func spook() -> void:
+func spook(source:=Vector3.INF) -> void:
  if not is_visible_in_tree() or not animal.visible or state==State.FLEE:return
+ var shore=home.region_session.shore
+ if shore.site==SITE and shore.lead and shore.lead!=shore.me:
+  shore.fright+=1;return
  var refuge:Vector3=COVER[0]
- var player:=to_local(home.walker.global_position)
+ var player:=to_local(source if source.is_finite() else home.walker.global_position)
  # Pick cover away from the disturbance and don't circle back to the same clump.
  for point:Vector3 in COVER:
   if point.distance_to(foot)>1 and (refuge.distance_to(foot)<=1 or point.distance_squared_to(player)>refuge.distance_squared_to(player)):
@@ -147,6 +152,10 @@ func tick(delta:float) -> void:
    for i in ceili(TRAILHEAD.distance_to(foot)/TRACK_SPACING):
     leave_track(TRAILHEAD+direction*i*TRACK_SPACING,direction,-(TRAILHEAD.distance_to(foot)-i*TRACK_SPACING)/0.8)
  if not animal.visible:return
+ var shore=home.region_session.shore
+ if shore.site==SITE and shore.lead and shore.lead!=shore.me:
+  animal.position=animal.position.lerp(destination,minf(1.,delta*13.))
+  return
  elapsed+=delta
  while not tracks.is_empty():
   var oldest:Track=prints[(sequence-tracks.size())%prints.size()]
@@ -186,7 +195,7 @@ func prompt() -> String:
  if not visible or not animal.visible:return ""
  var player:Vector3=home.walker.global_position
  if state!=State.FLEE and player.distance_to(target())<2.2:
-  if home.store.hare_note!="":return "hare_catch"
+  if home.store.hare_note!="" and int(home.store.hunts.get(SKU,{}).get("last",-1))!=day:return "hare_catch"
   if home.kit.slot!=1:return "hare_observe"
  if home.kit.slot==1:return ""
  var closest:=1.45*1.45
@@ -198,10 +207,55 @@ func prompt() -> String:
 
 func target() -> Vector3:return animal.global_position+Vector3.UP*0.32
 
-func interact() -> void:
+func interact(authorized:=false) -> void:
  match prompt():
   "hare_tracks","hare_observe":home.kit.select_slot(1)
   "hare_catch":
+   var work=home.region_session.shore.work
+   if not authorized and not work.request(work.HUNT):return
+   if not work.confirm(work.HUNT):return
    var problem:String=home.keep_sample(SKU,day)
    if problem!="":home.notify(problem);return
-   reset_trail();home.notify("Reedhare hide + steak · hunt saved")
+   work.finish(work.HUNT);reset_trail();home.notify("Reedhare hide + steak · hunt saved")
+
+const B=preload("crown_bloom.gd")
+var destination:=Vector3.ZERO
+
+func snapshot()->Array:
+ if not animal.visible:return []
+ var steps=[]
+ for n in range(sequence-tracks.size(),sequence):
+  var mark=prints[n%MAX_TRACKS]
+  steps.append(B.pack(mark.position)+[roundi(atan2(mark.heading.x,mark.heading.z)*1000),roundi(track_age(mark)*10)])
+ return [[sequence,state,feed_index,roundi(resting*100),roundi(animal.rotation.y*1000),roundi(head.rotation.x*1000)]+B.pack(animal.position)+B.pack(goal),steps]
+
+func follow(data:Array):
+ if data.size()!=2 or not B.integers(data[0],12) or not data[1] is Array or data[1].size()>MAX_TRACKS:return
+ var a=data[0]
+ if a[0]<data[1].size() or a[1]<0 or a[1]>State.SHELTER or a[2]<0 or a[2]>=FEED.size() or absf(a[3])>2200:return
+ if not B.Session.numbers(a.slice(4),8,4000):return
+ for mark in data[1]:
+  if not B.integers(mark,5) or not B.Session.numbers(mark,5,4000):return
+ if home.region_session.shore.work.blocked(3):return
+ var changed=state!=int(a[1])
+ align_ground=false;animal.show();trail.show()
+ sequence=int(a[0]);state=int(a[1]);feed_index=int(a[2]);resting=a[3]*.01
+ animal.rotation.y=a[4]*.001;head.rotation.x=a[5]*.001
+ destination=B.unpack(a.slice(6,9));goal=B.unpack(a.slice(9));foot=destination;foot.y=0.
+ if animal.position.distance_to(destination)>1.2:animal.position=destination
+ if changed and state==State.FLEE:home.notify("Spooked! Look for fresh tracks in the reeds.")
+ var index=sequence-data[1].size()
+ tracks.clear();near_track=null
+ for mark in prints:mark.hide()
+ for row in data[1]:
+  var mark=prints[index%MAX_TRACKS]
+  index+=1
+  var key="track-%d"%index
+  var at=B.unpack(row)
+  if mark.key!=key or mark.position.distance_to(at)>.05:
+   mark.identified=false;mark.key=key;mark.position=at
+   mark.heading=Vector3(sin(row[3]*.001),0,cos(row[3]*.001))
+   var normal:Vector3=ground(at).get("normal",Vector3.UP)
+   mark.basis=Basis.looking_at(-mark.heading.slide(normal).normalized(),normal)
+  mark.stamp=elapsed-row[4]*.1;tracks[key]=mark;mark.show()
+  last_print=at;last_print.y=0.

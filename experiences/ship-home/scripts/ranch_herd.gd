@@ -169,3 +169,19 @@ func step(now:float,delta:float,force:=false) -> void:
   for j in a.pieces.size():
    batch.set_instance_transform(idx,a.bones[a.joints[j]]*a.pieces[j]);idx+=1
   shadows.set_instance_transform(i,ground.translated_local(U*.057))
+
+func snapshot(now:float)->Array:
+ var data=[roundi(clampf(call_end-now,0.,FEED_TIME)*100.)]
+ for a in herd:
+  data.append_array([roundi(a.offset*100),roundi(a.lane*100),roundi(a.yaw*1000)])
+ return data
+
+func follow(data,now:float):
+ if not preload("crown_bloom.gd").integers(data,1+3*herd.size()) or data[0]<0 or data[0]>FEED_TIME*100:return
+ for i in herd.size():
+  var n=i*3
+  if data[n+1]<300 or data[n+1]>1500 or data[n+2]<2800 or data[n+2]>4300 or absf(data[n+3])>6300:return
+ call_end=now+data[0]*.01 if data[0]>0 else -1.
+ for i in herd.size():
+  var a=herd[i]
+  a.offset=data[1+3*i]*.01;a.lane=data[2+3*i]*.01;a.yaw=data[3+3*i]*.001

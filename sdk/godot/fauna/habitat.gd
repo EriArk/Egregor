@@ -37,7 +37,7 @@ func farthest(visitor:Vector3)->int:
   if sites[j].distance_squared_to(visitor)>sites[best].distance_squared_to(visitor):best=j
  return best
 
-func step(dt:float,visitor:Vector3,rushing:bool,bonus:=0.)->void:
+func step(dt:float,visitor:Vector3,rushing:bool,bonus:=0.,others:Array=[])->void:
  if dt<=0.:return
  elapsed+=dt
  food.grow(dt,bonus)
@@ -46,13 +46,18 @@ func step(dt:float,visitor:Vector3,rushing:bool,bonus:=0.)->void:
   var actor:=animals[i]
   var dist:=actor.position.distance_to(visitor)
   var alarm:float=actor.genes.flight_distance*(1.9 if rushing else .57)
+  var nearest:=visitor
+  for sample in others:
+   var radius:float=actor.genes.flight_distance*(1.9 if sample[1] else .57)
+   var gap:=actor.position.distance_to(sample[0])
+   if gap/radius<dist/alarm:nearest=sample[0];dist=gap;alarm=radius
   var at:=actor.position
   var goal:=at
   var speed:=actor.pace
   c.wait=maxf(0.,c.wait-dt)
   if dist<alarm:
    food.release(i)
-   c.retreat=farthest(visitor)
+   c.retreat=farthest(nearest)
    c.wait=1.6;c.state="Fleeing"
   if c.state=="Fleeing" and c.wait>0.:
    goal=sites[c.retreat];speed*=2.1

@@ -468,8 +468,12 @@ func caption(action:String) -> String:
  if flocks[i].call_end>clock:return "Send back to pasture"
  return "Call Rillwools" if i else "Call Cinderhorns"
 
-func ring(home,action:String) -> void:
+func ring(home,action:String,confirmed:=false) -> void:
  var i:=Plan.CALL.find(action)
+ var shore=home.region_session.shore
+ if not confirmed and shore.lead and shore.site==home.flight.ranch_berth:
+  shore.bell=[int(shore.bell[0])+1,i]
+  return
  if flocks[i].call_end>clock:flocks[i].call_end=-1.
  else:flocks[i].summon(clock)
  home.sound.cue("ping",-5.,1.34 if i else .92)

@@ -65,21 +65,26 @@ func run():
   var state=c.telemetry if i else c._snapshot()
   if state.pips[1]>1 and not state.kite and state.pips[0]<3:break
  print("HANDOVER")
- if i==2:
-  if not h.approach_station("dock_lift"):quit(4);return
+ if i in [2,3]:
+  if not h.approach_station("dock_lift"):quit(16);return
   h._interact()
-  while not h.outside:await process_frame
-  while not b.field.active():await process_frame
+  while not h.outside or h.riding or not b.field.active():await process_frame
+  await excursion(h,i)
+  if i==3:
+   h._interact()
+   while h.outside:await process_frame
+ if i==2:
   b.field.record(b.field.SCAN)
   while not b.field.complete:await process_frame
   if not b.field.found&b.field.PLANT:quit(12);return
   print("ASHORE")
+  while not FileAccess.file_exists(OS.get_environment("WORLD_LAND")+"capt"):await process_frame
   h.walker.position+=Vector3(.24,0,0)
   while not b.visitors.actors.size():await process_frame
   h._interact()
   while h.outside:await process_frame
  elif not i:
-  while not b.ashore:await process_frame
+  while not FileAccess.file_exists(OS.get_environment("WORLD_LAND")+"2rift"):await process_frame
   h.flight.interact()
   if h.flight.mode!=h.flight.Mode.BERTH:quit(5);return
   if not h.approach_station("dock_lift"):quit(6);return
@@ -87,6 +92,7 @@ func run():
   while not h.outside:await process_frame
   while not b.visitors.actors.size():await process_frame
   b.field.record(b.field.PLANT)
+  FileAccess.open(OS.get_environment("WORLD_LAND")+"capt",FileAccess.WRITE).close()
   while not b.field.complete:await process_frame
   print("ASHORE")
   while b.ashore:await process_frame
@@ -124,3 +130,82 @@ func run():
  c.leave();await c.net.shutdown()
  h.queue_free();await process_frame
  print("SOLO");quit()
+
+func barrier(i:int,tag:String):
+ var file=OS.get_environment("WORLD_LAND")
+ FileAccess.open(file+str(i)+tag,FileAccess.WRITE).close()
+ while not FileAccess.file_exists(file+str(5-i)+tag):await process_frame
+
+# Two visitors, neither of them captain. The owner stays on the ship throughout.
+func excursion(h,i:int):
+ var s=h.region_session.shore
+ var r=h.echoes
+ var start=h.walker.position
+ print("MEADOW")
+ while s.actors.size()!=2 or not s.grid_lead or not h.wildlife.group:await process_frame
+ if s.me!=s.grid_lead:
+  while not h.wildlife.targets:await process_frame
+ while not h.hare.tracks:await process_frame
+ print("WILD ",s.me==s.lead)
+ await barrier(i,"wild")
+ if s.me!=s.lead:
+  h.store.hare_note="seen"
+  while h.hare.state==h.hare.State.FLEE:await physics_frame
+  h.walker.global_position=h.hare.animal.global_position+Vector3(.8,.08,0)
+  h.walker.stop_maneuvers()
+  await physics_frame
+  h.hare.interact()
+ while not s.work.blocked(3):await process_frame
+ if h.hare.animal.visible or (s.me==s.lead)!=h.store.hunts.is_empty():quit(30);return
+ print("HUNT")
+ await barrier(i,"hunt")
+ h.walker.global_position=h.garden.global_position+Vector3(.9,.16,.22)
+ h.walker.stop_maneuvers()
+ for frame in 8:await physics_frame
+ if i==2:h.garden.open()
+ while not s.work.reserved.has(1):await process_frame
+ if i==2:
+  while not h.garden.active:await process_frame
+ else:
+  h.garden.open()
+  if h.garden.active:quit(25);return
+ print("RESERVED")
+ await barrier(i,"blocked")
+ if i==2:h.garden.close()
+ while s.work.reserved.has(1):await process_frame
+ if i==3:
+  h.garden.open()
+  while not h.garden.active:await process_frame
+  var event=InputEventAction.new();event.action="interact";event.pressed=true
+  for n in 2:
+   h.garden.selected=h.garden.ripe[n]
+   h.garden.control(event)
+  if h.garden.active or not h.garden.harvested():quit(26);return
+ while not s.work.blocked(1):await process_frame
+ if i==2 and h.garden.harvested():quit(27);return
+ print("FORAGE")
+ await barrier(i,"picked")
+ while not r.gate:await process_frame
+ h.walker.global_position=r.to_global(Vector3(.6 if i==3 else -.6,.1,2.0))
+ h.walker.stop_maneuvers()
+ for frame in 8:await physics_frame
+ await barrier(i,"ready")
+ if s.lead!=s.me:r.open()
+ while r.foes.size()!=2:await process_frame
+ print("RIFT OPEN")
+ if s.lead!=s.me:r.apply(r.foes[0],{"move":&"pulse"})
+ while r.foes[0].pools.health>=48:await process_frame
+ if r.foes[0].pools.health!=30:quit(28);return
+ print("RIFT HIT")
+ await barrier(i,"hit")
+ var before=s.lead
+ if s.me==before:h._pause(true)
+ while s.lead==before or not s.lead:await process_frame
+ if s.me==before:h._pause(false)
+ await barrier(i,"change")
+ for frame in 10:await physics_frame
+ if r.foes.size()!=2 or r.foes[0].pools.health!=30:quit(31);return
+ print("TRANSFER")
+ h.walker.position=start;h.walker.stop_maneuvers()
+ await physics_frame
+ await barrier(i,"rift")

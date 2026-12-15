@@ -185,11 +185,15 @@ func position_help() -> void:
   help.reset_size()
   help.position=Vector2(25,help.get_viewport_rect().size.y-help.size.y-65)
 
-func open() -> void:
+func open(authorized:=false) -> void:
  if plant<0:return
+ var work=home.region_session.shore.work
+ if not authorized and work.PLANT in work.reserved:
+  work.request(work.PLANT);return
  prepare_flowers()
  if harvested():
   home.notify("Picked today · new blossoms tomorrow (UTC)");return
+ if not authorized and not work.request(work.PLANT):return
  active=true;selected=0;message="Pick two open flowers with pollen"
  home.walker.stationary=true;home.walker.hide()
  home.Exterior.configure_camera(view,false)
@@ -219,8 +223,11 @@ func control(event:InputEvent) -> void:
   elif selected in picked:message="This flower has been picked"
   else:
    if picked.size()==1:
+    var work=home.region_session.shore.work
+    if not work.confirm(work.PLANT):close();return
     var error:String=home.keep_sample(PLANTS[plant],day)
     if error!="":message=error;refresh();return
+    work.finish(work.PLANT)
     close()
     var sample:=Node3D.new()
     var head:=Node3D.new();sample.add_child(head)

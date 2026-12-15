@@ -82,7 +82,9 @@ func _draw() -> void:
   return
  var corner:=Vector2(115,115)
  mark(corner-Vector2(80,6),FX.VIOLET)
- label(corner,"Echo rift   %d / 2"%rift.wave,Deck.INK,19)
+ var title="Echo rift   %d / 2"%rift.wave
+ if rift.shared() and rift.link().actors.size()>1:title="Co-op rift   %d / 2"%rift.wave
+ label(corner,title,Deck.INK,19)
  if rift.intermission>0:
   label(Vector2(center.x,115),"Warden incoming",FX.GOLD,21)
  if not home.foot.visible:

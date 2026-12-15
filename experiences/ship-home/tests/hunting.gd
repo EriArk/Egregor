@@ -183,7 +183,12 @@ func run() -> void:
  home.store.load_home("tracker")
  check(home.store.field_scans.size()==6 and home.store.hare_note=="filed","Atlas scans survive reload")
  press(JOY_BUTTON_BACK);await frames(2)
- check(home.computer.portable and home.computer.visible,"Select opens field atlas on location")
+ check(home.computer.portable and home.computer.visible,"Select opens the field panel")
+ if home.computer.page==home.computer.PORT_MAP:
+  var journal=home.computer.items.find_custom(func(row):return row.id=="journal")
+  check(journal>=0,"Trail directory includes the field atlas")
+  if journal>=0:home.computer.select(journal);press(JOY_BUTTON_B);await frames(2)
+ check(home.computer.page==home.computer.JOURNAL,"Open field atlas from the directory")
  check(home.computer.title.text=="Table Isle fishing pier","Atlas opens the latest discovery")
  var atlas_shot:=OS.get_environment("SHIP_FIELD_ATLAS_SHOT")
  if atlas_shot!="":
@@ -195,6 +200,8 @@ func run() -> void:
   home.computer.cycle_category(1)
   if home.computer.atlas_group=="Technology":break
  check(home.computer.title.text=="Field microscope" and home.computer.items.size()==1,"Filter discoveries by technology")
+ press(JOY_BUTTON_A);await frames(2)
+ check(home.computer.page==home.computer.PORT_MAP and home.computer.visible,"Back returns to the trail directory")
  press(JOY_BUTTON_A);await frames(2)
  check(home.outside and walker.walking and not home.computer.visible and home.kit.slot==1,"Back returns to equipped scanner")
  home._load_profile("another-tracker")

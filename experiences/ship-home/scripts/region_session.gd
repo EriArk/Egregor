@@ -4,6 +4,7 @@ extends Node
 const Session=preload("res://addons/avatar/world_session.gd")
 const Regions=preload("res://scripts/egregore_regions.gd")
 const Bloom=preload("res://scripts/crown_bloom.gd")
+var shore=preload("shared_shore.gd").new()
 var garden:=Bloom.new()
 var room:=""
 var actor:="solo"
@@ -32,6 +33,7 @@ func setup(home) -> void:
  link.capture_world=_snapshot
  link.restore_world=_restore
  add_child(link)
+ shore.setup(ship)
 
 func _process(dt:float) -> void:
  if not ship or ship.closing:return
@@ -41,7 +43,7 @@ func _process(dt:float) -> void:
  if enabled and ship.outside and ship.visit_berth()>=0:
   next_sector=Regions.CONTACTS[Regions.BERTH_CONTACT[ship.visit_berth()]].sector
  var requested:String=ship.preferences.values.get("World", "Public")
- if not enabled or flight.remote_helm or ship.crew.bridge.guest or ship.crew.bridge.field.crown():requested="Solo"
+ if not enabled or flight.remote_helm or ship.crew.bridge.guest or ship.crew.bridge.field.site>=0:requested="Solo"
  if enabled!=ready_for_world or next_sector!=sector or mode!=requested or (enabled and requested!="Solo" and client.dispatch_player!=link.account):
   ready_for_world=enabled
   sector=next_sector
@@ -51,6 +53,7 @@ func _process(dt:float) -> void:
   _remove_all()
   flight.traffic.clear_pilots()
  _garden_step(dt)
+ shore.update()
  if not enabled:return
  if link.linked and Time.get_ticks_msec()>=send_at:
   send_at=Time.get_ticks_msec()+550

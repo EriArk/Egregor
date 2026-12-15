@@ -200,7 +200,7 @@ Microphone starts muted. Unmute explicitly, then return to play. Hang up
 in Field link or close the audio tab. The game does not save your token,
 messages or drafts. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).
 
-### Invitations and crew (Daily 37)
+### Invitations and crew (Daily 38)
 
 Open **Field link → Invites**. Pick a Fluxer friend, choose **Party** for a
 persistent group, **Crew** for one ship, or **World** to offer your current
@@ -238,7 +238,20 @@ The crew shares progress. Each pilot keeps their own inventory.
 On **Crown Isle**, defeat moths together to grow a bloom, then break it open.
 Stay within 36 metres to receive your share. The captain's game runs this
 encounter even if the captain stays on deck. Taking off ends the expedition.
-Other islands still have their own local rift encounters.
+
+**On other islands**, approach an echo gate to start two waves. Friends can
+join by walking into the clearing. Watch the ground circles and dodge.
+Anyone still in the clearing at the end gets a suit refill. Stepping away
+or pausing leaves the encounter running for teammates who stay.
+
+**Wildlife and gathering** work with your crew or nearby players in the same
+region session. Follow the same tracks, approach quietly and take turns at
+flowers and ore seams. Leaving mid-task frees the spot. After a harvest it
+recovers for other players in 45 seconds. Your own daily limit still applies.
+Use the bells on Ember Isle to call either herd to its feeder.
+
+Use the same game build for everyone. Personal contracts, fishing outcomes
+and saves stay with each pilot. Solo play needs no room host.
 
 The packages include a private Python runtime and the encrypted record helper.
 Builds fetch the exact artifacts pinned in transport.lock.json and check SHA-256

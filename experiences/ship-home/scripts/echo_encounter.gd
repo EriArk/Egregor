@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
-## Local rifts and the shared, always active Crown Isle. All points are relative to Flight's moving frame.
+## Island rifts and the shared, always active Crown Isle. All points are relative to Flight's moving frame.
 const Spell=preload("res://addons/avatar/items/spell_motion.gd")
 const SpellView=preload("spell_view.gd")
 var local_spell:Spell
@@ -68,7 +68,8 @@ func setup(scene) -> void:
  pilot.vitals.defeated.connect(_defeated)
 
 func _defeated() -> void:
- clear_wave();moves.reset();hurt_flash=0;cancel_plunge()
+ if not shared():clear_wave()
+ moves.reset();hurt_flash=0;cancel_plunge()
 
 func cancel_plunge() -> void:
  plunge.clear();pilot.diving=false
@@ -142,27 +143,47 @@ func close_to_gate() -> bool:
 
 func open() -> void:
  if not close_to_gate():return
- started=true;gate.hide()
  if ship.kit.slot not in [3,4,ship.kit.WAND]:ship.kit.select_slot(3)
  ship.notify("Echo rift   ·   Evade the red circles")
- spawn()
+ if shared():link().rift.open_id+=1
+ else:begin_wave()
+
+func link():return ship.region_session.shore
+
+func shared()->bool:
+ return gate!=null and link().site==site and not link().lead.is_empty() and not on_crown()
+
+func begin_wave():
+ started=true;gate.hide();spawn()
+
+func dock_point()->Vector3:
+ return ship.flight.to_global(ship.flight.landing_point(site)+Vector3.UP*ship.flight.GROUND_Y)
+
+func active_here()->bool:
+ return pilot.global_position.distance_to(global_position)<=RADIUS and pilot.global_position.distance_to(dock_point())>=9. and pilot.vitals.health>0
+
+func reward():
+ pilot.vitals.refill();fx.veil(pilot,FX.ICE);fx.cue("clear")
+ ship.notify("Rift cleared   ·   Suit restored")
+
+func make_echo(id:int,elder:bool,at:Vector3)->Echo:
+ var foe:=Echo.new()
+ foe.id=id;foe.elder=elder
+ foe.pools.configure(105 if elder else 48,10 if elder else 0,32 if elder else 0)
+ foe.visual=fx.sigil(self,false,elder)
+ foe.warning=fx.part(self,"ring",Vector3.ZERO,Vector3.ONE,FX.HOT)
+ foe.warning.hide();foe.anchor=at;foe.visual.position=at
+ foes.append(foe)
+ fx.burst(foe.visual.global_position,FX.VIOLET)
+ return foe
 
 func spawn() -> void:
  wave+=1
  for i in (2 if wave==1 else 3):
-  var foe:=Echo.new()
-  next_echo+=1;foe.id=next_echo
-  foe.elder=wave==2 and i==0
-  foe.pools.configure(105 if foe.elder else 48,10 if foe.elder else 0,32 if foe.elder else 0)
-  foe.visual=fx.sigil(self,false,foe.elder)
-  foe.warning=fx.part(self,"ring",Vector3.ZERO,Vector3.ONE,FX.HOT)
-  foe.warning.hide()
   var index:=i*2+wave-1 if spots.size()>=5 else i+wave-1
-  foe.anchor=spots[index%spots.size()]+Vector3.UP*1.1
-  foe.visual.position=foe.anchor
+  next_echo+=1
+  var foe:=make_echo(next_echo,wave==2 and i==0,spots[index%spots.size()]+Vector3.UP*1.1)
   foe.phase=i*TAU/3;foe.delay=1.2+i*1.25
-  foes.append(foe)
-  fx.burst(foe.visual.global_position,FX.VIOLET)
 
 func _face(node:Node3D) -> void:
  var target:=pilot.global_position
@@ -179,9 +200,10 @@ func step(dt:float) -> void:
  rest=maxf(0,rest-dt)
  if pilot.can_explore():
   movement(dt)
+ var online=shared()
  if not ship.kit.available():
   if pilot.diving:cancel_plunge()
-  return
+  if not online:return
  if not plunge.is_empty() and pilot.is_on_floor():
   var effect:=plunge.duplicate();cancel_plunge()
   ship.crew.bridge.activity.event(&"fall")
@@ -191,7 +213,11 @@ func step(dt:float) -> void:
   display_spells(ship.region_session.garden.spells,dt)
   traces.draw(self,ship.region_session.garden.fields,clock)
   return
- if local_spell or not fields.beds.is_empty():advance_spell(dt)
+ if online:
+  if link().lead==link().me:link().rift.drive(dt)
+  link().rift.show_frame(dt)
+  if started and link().lead!=link().me:return
+ elif local_spell or not fields.beds.is_empty():advance_spell(dt)
  if not gate:return
  if not started:
   gate.visible=rest<=0
@@ -199,16 +225,19 @@ func step(dt:float) -> void:
    gate.position.y=1.3+.1*sin(clock*2.1);_face(gate)
    gate.rotation.z=sin(clock)*.12
   return
- var dock:Vector3=ship.flight.to_global(ship.flight.landing_point(site)+Vector3.UP*ship.flight.GROUND_Y)
- if pilot.global_position.distance_to(global_position)>RADIUS or pilot.global_position.distance_to(dock)<9.:
+ if online:
+  if link().rift.aims.is_empty():
+   if link().rift.empty_time>1.25:clear_wave()
+   return
+ elif not active_here():
   clear_wave();ship.notify("Left the echo rift");return
  if foes.is_empty():
   if wave<2:
    intermission+=dt
    if intermission>=1.35:intermission=0;spawn()
   else:
-   clear_wave();rest=14;gate.hide();pilot.vitals.refill();fx.veil(pilot,FX.ICE);fx.cue("clear")
-   ship.notify("Rift cleared   ·   Suit restored")
+   clear_wave();rest=14;gate.hide()
+   if active_here():reward()
   return
  for foe in foes:
   foe.state.step(dt);foe.hurt=maxf(0.,foe.hurt-dt)
@@ -228,25 +257,38 @@ func step(dt:float) -> void:
     if not started:return
    continue
   var pos:=foe.visual.position
-  var goal:=to_local(pilot.global_position)+Vector3.UP*1.03
+  var target:=to_local(pilot.global_position)
+  var grounded:=pilot.is_on_floor()
+  if online:
+   var key=link().rift.closest(pos)
+   target=link().rift.pilots[key];grounded=link().rift.aims[key]
+  var goal:=target+Vector3.UP*1.03
   var dir:=pos.direction_to(goal);dir.y=0
   var gap:=pos.distance_to(goal)
   var shift:=dir*clampf(gap-(2.4 if foe.elder else 1.6),-.7,1.85)+dir.cross(Vector3.UP)*sin(foe.phase*1.3)*.72
-  if local_spell and local_spell.binds(foe.id):shift*=.45
-  var candidate:=pos+shift*dt*fields.stride(pos)
+  if online:
+   for spell in link().rift.spells.values():
+    if spell.binds(foe.id):shift*=.45
+  elif local_spell and local_spell.binds(foe.id):shift*=.45
+  var terrain:Spell.Fields=link().rift.fields if online else fields
+  var candidate:=pos+shift*dt*terrain.stride(pos)
   var ground:=floor_at(candidate)
   if not ground.is_finite():
    ground=pos-Vector3.UP*1.03;candidate=pos
   candidate.y=lerpf(pos.y,ground.y+1.03+.16*sin(foe.phase*2.2),minf(dt*5,1))
   if ship.kit.obstruction(to_global(pos),to_global(candidate+shift*.23)).is_empty():foe.visual.position=candidate
   foe.delay-=dt
-  if foe.delay<=0 and gap<11 and pilot.is_on_floor() and clear_path(foe):
-   foe.warning.position=to_local(pilot.global_position)+Vector3.UP*.11
+  if foe.delay<=0 and gap<11 and grounded and spell_path(goal,pos):
+   foe.warning.position=target+Vector3.UP*.11
    foe.warning.visible=true;foe.warning_left=WARNING_TIME;fx.cue("warn")
 
 func detonate(foe:Echo) -> void:
- var origin:=foe.warning.global_position
  foe.warning.hide();foe.delay=2.85 if foe.elder else 4.2
+ foe.blast+=1
+ impact(foe)
+
+func impact(foe:Echo):
+ var origin:=foe.warning.global_position
  fx.ripple(origin,BLAST,FX.HOT);fx.thread(foe.visual.global_position,origin,FX.HOT,true)
  var offset:=pilot.global_position-origin
  if offset.y>.66 or Vector2(offset.x,offset.z).length()>BLAST or moves.evade>0 or not clear_path(foe):return
@@ -289,9 +331,16 @@ func apply(foe:Echo,effect:Dictionary) -> void:
  if on_crown():
   ship.region_session.garden.intend(foe.id,effect)
   return
+ if shared():
+  link().rift.intend(foe.id,effect)
+  return
+ damage(foe,effect,true)
+
+func damage(foe:Echo,effect:Dictionary,own:bool):
  var lost:=foe.state.receive(effect)
  if lost<=0:return
- foe.hurt=.54;foe.amount=roundi(lost);hit_flash=.17
+ foe.hurt=.54;foe.amount=roundi(lost)
+ if own:hit_flash=.17
  var point:=foe.visual.global_position
  if effect.move==&"prism":fx.cue("mark")
  elif effect.move not in [&"arc",&"frost"]:fx.cue("hit")
@@ -299,7 +348,7 @@ func apply(foe:Echo,effect:Dictionary) -> void:
  if foe.pools.health>0:return
  fx.ripple(point,1.04,FX.VIOLET)
  foes.erase(foe);foe.visual.queue_free();foe.warning.queue_free()
- pilot.vitals.restore(&"mana",4)
+ if own:pilot.vitals.restore(&"mana",4)
 
 func action(move:StringName) -> Dictionary:
  var problem:=moves.blocked(move)
@@ -337,7 +386,7 @@ func clear_guide() -> void:
  guide=null;guide_kind=-1
 
 func preview_wand(form:int,element:int,charge:int) -> int:
- var ground:Spell.Fields=ship.region_session.garden.fields if on_crown() else fields
+ var ground:Spell.Fields=ship.region_session.garden.fields if on_crown() else (link().rift.fields if shared() else fields)
  if form!=Spell.Form.RING and (ground.beds.is_empty() or element>=Spell.ELEMENTS.size()):return element
  var spell:=aim_wand(form,element,charge,true)
  if not spell:clear_guide();return element
@@ -381,7 +430,7 @@ signal channeled(form:int,charge:int)
 func cast_wand(form:int,element:int,charge:int) -> void:
  if not ship.kit.available() or pilot.vitals.health<=0:return
  if site<0:ship.notify("Use the wand on an island");return
- if on_crown() and ship.region_session.garden.pending.size()>=3:
+ if (on_crown() and ship.region_session.garden.pending.size()>=3) or (shared() and link().rift.pending.size()>=3):
   ship.notify("Waiting for the island");return
  var spell:=aim_wand(form,element,charge)
  if not spell:
@@ -389,6 +438,7 @@ func cast_wand(form:int,element:int,charge:int) -> void:
   return
  if action(&"channel").is_empty():return
  if on_crown():ship.region_session.garden.request_spell(spell)
+ elif shared():link().rift.request_spell(spell)
  else:local_spell=spell;spell_time=0.
  ship.crew.bridge.activity.event(&"channel",to_global(spell.end)-pilot.global_position)
  channeled.emit(form,charge)
@@ -406,28 +456,32 @@ func advance_spell(dt:float) -> void:
   spell_time-=Spell.STEP
   fields.step()
   if not local_spell:continue
-  var positions:={}
-  for foe in foes:
-   if foe.state.evade<=0:positions[foe.id]=foe.visual.position
   if not local_spell.maintains(to_local(pilot.global_position+Vector3.UP),spell_path):
    local_spell=null;continue
-  var contacts:=local_spell.advance(positions,spell_path)
-  if local_spell.landed:
-   local_spell.element=fields.settle(local_spell.element,local_spell.point,floor_at,spell_path,local_spell.footprint())
-  for foe in foes.duplicate():
-   if foe.id not in contacts:continue
-   var effect:=local_spell.resolve(foe.state.frozen)
-   apply(foe,effect)
-   if foe.pools.health<=0:continue
-   if effect.has("thaw"):foe.state.frozen=0.
-   if effect.has("freeze"):foe.state.frozen=maxf(foe.state.frozen,effect.freeze)
-   if effect.has("freeze") or effect.has("interrupt"):
-    foe.warning.hide();foe.warning_left=0;foe.delay=effect.get("interrupt",1.)
-   if effect.has("push"):
-    foe.gust_end=local_spell.displace(foe.visual.position,floor_at,spell_path)
+  resolve_cast(local_spell,fields,true)
   if local_spell.done:local_spell=null
  display_spells({"self":local_spell} if local_spell else {},dt)
  traces.draw(self,fields,clock)
+
+func resolve_cast(cast:Spell,ground:Spell.Fields,own:bool,actor:=""):
+ var positions:={}
+ for foe in foes:
+  if foe.state.evade<=0:positions[foe.id]=foe.visual.position
+ var contacts:=cast.advance(positions,spell_path)
+ if cast.landed:
+  cast.element=ground.settle(cast.element,cast.point,floor_at,spell_path,cast.footprint())
+ for foe in foes.duplicate():
+  if foe.id not in contacts:continue
+  var effect:=cast.resolve(foe.state.frozen)
+  damage(foe,effect,own)
+  if actor:link().rift.record_hit(actor,foe.pools.health<=0)
+  if foe.pools.health<=0:continue
+  if effect.has("thaw"):foe.state.frozen=0.
+  if effect.has("freeze"):foe.state.frozen=maxf(foe.state.frozen,effect.freeze)
+  if effect.has("freeze") or effect.has("interrupt"):
+   foe.warning.hide();foe.warning_left=0;foe.delay=effect.get("interrupt",1.)
+  if effect.has("push"):
+   foe.gust_end=cast.displace(foe.visual.position,floor_at,spell_path)
 
 func display_spells(active:Dictionary,dt:float) -> void:
  for key in spell_views.keys():
@@ -445,7 +499,7 @@ func display_spells(active:Dictionary,dt:float) -> void:
    add_child(view);view.setup(cast)
    spell_views[key]=view
   var origin:=cast.start
-  var local:bool=key=="self" or key==ship.region_session.actor
+  var local:bool=key=="self" or key==ship.region_session.actor or (shared() and key==link().me)
   # Only sound a fresh cast. Late room joins and state handoff must not replay it.
   if prev<0 and cast.age<=3:ship.sound.cast(cast,local,to_global(origin),false)
   var arm:int=cast.arrival+(Spell.ARM if cast.form==Spell.Form.LINK else 0)

@@ -156,11 +156,15 @@ func sync_deposit() -> void:
  var show_ore:=not depleted(mining_day)
  for node in deposits:node.visible=show_ore
 
-func open() -> void:
+func open(authorized:=false) -> void:
  if not visible:return
+ var work=home.region_session.shore.work
+ if not authorized and work.ORE in work.reserved:
+  work.request(work.ORE);return
  sync_deposit()
  if depleted(mining_day):
   home.notify("Vein exhausted · survey again tomorrow (UTC)");return
+ if not authorized and not work.request(work.ORE):return
  active=true;cut=0;phase=0
  home.walker.stationary=true;home.walker.hide()
  home.Exterior.configure_camera(view,false)
@@ -198,8 +202,11 @@ func control(event:InputEvent) -> void:
  if Vector2(cursor.position.x,cursor.position.y).distance_to(SEAM[CUTS[cut]])>TOLERANCE:
   hint("Missed the seam · wait for the next sweep");return
  if cut==CUTS.size()-1:
+  var work=home.region_session.shore.work
+  if not work.confirm(work.ORE):close();return
   var problem:String=home.keep_sample(ORES[index],mining_day)
   if problem!="":hint(problem);return
+  work.finish(work.ORE)
   recovered.emit()
   close()
   var sample:=Node3D.new()

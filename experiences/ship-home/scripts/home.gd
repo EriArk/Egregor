@@ -1745,6 +1745,7 @@ func _physics_process(delta:float) -> void:
   if ark:ark.habitat_tick(delta,walker.global_position)
   wildlife.tick(self,delta,ark,trail as Dig)
  crew.tick(delta)
+ region_session.shore.physics()
  if rover.driving:rover.step(delta)
  if not crew.bridge.guest:passengers.tick(delta,flight.mode==flight.Mode.FLYING)
  hare.tick(delta);kit.tick(delta);echoes.step(delta);echo_hud.refresh()
@@ -1779,7 +1780,13 @@ func _physics_process(delta:float) -> void:
   district.tick(flight.avionics.world,passage_site(),flight.avionics.orbit_time,flight.climates[passage_site()],near)
  if outside and flight.ranch and visit_berth()==flight.ranch_berth:
   var ranch=flight.ranch
-  ranch.tick(flight.avionics.world,passage_site(),ranch.parent.to_local(walker.global_position).distance_squared_to(ranch.HALL)<63.*63.,delta)
+  var active=ranch.parent.to_local(walker.global_position).distance_squared_to(ranch.HALL)<63.*63.
+  var shore=region_session.shore
+  if not active and shore.site==flight.ranch_berth and shore.lead==shore.me:
+   for id in shore.actors:
+    var p:Vector3=shore.point(id)
+    if p.is_finite() and ranch.parent.to_local(p).distance_squared_to(ranch.HALL)<63.*63.:active=true;break
+  ranch.tick(flight.avionics.world,passage_site(),active,delta)
  if outside and flight.kiln and visit_berth()==flight.kiln_berth:
   var works=flight.kiln
   var yard:Vector3=works.parent.to_local(walker.global_position)

@@ -34,7 +34,7 @@ func clear()->void:
   if stocks.size()>=48:stocks.erase(stocks.keys()[0])
   stocks[grid_id]=group.food.sample(clock,visits)
   group.free()
- group=null;pods.clear();tier=-1;wait=0.;visits=0;grid_id=""
+ targets.clear();group=null;pods.clear();tier=-1;wait=0.;visits=0;grid_id=""
 
 func leave()->void:
  clear();berth=-1;unavailable_sites.clear();stocks.clear();clock=0.
@@ -167,7 +167,64 @@ func tick(home,dt:float,ark:Ark,dig:Dig=null)->void:
  else:island(home.flight,dt,visitor)
  if not group:return
  var point:=group.to_local(visitor)
- group.step(dt,point,home.walker.velocity.length_squared()>5.,bonus)
+ var shore=home.region_session.shore
+ if shore.site==site and shore.grid_lead and shore.grid_lead!=shore.me and targets.size()==group.animals.size():
+  smooth(dt)
+ else:
+  var visitors=[]
+  if shore.site==site:
+   for key in shore.actors:
+    if key==shore.me:continue
+    var pos:Vector3=shore.point(key)
+    if pos.is_finite():visitors.append([group.to_local(pos),bool(int(shore.actors[key].p[0])&4)])
+  group.step(dt,point,home.walker.velocity.length_squared()>5.,bonus,visitors)
  for i in pods.size():
   var stock:float=group.food.patches[i].stock
   pods[i].scale=Vector3.ONE*(.43+.57*stock)
+
+const B=preload("crown_bloom.gd")
+const STATES=["Foraging","Resting","Feeding","Fleeing"]
+var targets:=[]
+
+func snapshot()->Array:
+ if not group:return []
+ var result=[[]]
+ for p in group.food.patches:result[0].append(roundi(p.stock*100))
+ for i in group.animals.size():
+  var a=group.animals[i]
+  var c=group.food.consumers[i]
+  result.append(B.pack(a.position)+[roundi(a.rotation.y*1000),STATES.find(c.state),c.meal,c.last,c.retreat,roundi(c.wait*100)])
+ return result
+
+func follow(data:Array):
+ if not group or data.size()!=1+group.animals.size():return
+ var count=group.food.patches.size()
+ if not B.integers(data[0],count):return
+ for stock in data[0]:
+  if stock<0 or stock>100:return
+ for row in data.slice(1):
+  if not B.integers(row,9) or not B.Session.numbers(row.slice(0,4),4,6400):return
+  if row[4]<0 or row[4]>=STATES.size() or row[8]<0 or row[8]>500:return
+  if row[5]<-1 or row[6]<0 or row[7]<0 or row.slice(5,8).max()>=count:return
+ targets.clear()
+ for j in count:
+  var p=group.food.patches[j]
+  p.stock=data[0][j]*.01;p.claim=-1
+ for i in group.animals.size():
+  var row=data[i+1]
+  var a=group.animals[i]
+  var c=group.food.consumers[i]
+  c.state=STATES[int(row[4])];c.meal=int(row[5]);c.last=int(row[6]);c.retreat=int(row[7]);c.wait=row[8]*.01
+  if c.meal>=0:group.food.patches[c.meal].claim=i
+  a.behavior=c.state
+  targets.append([B.unpack(row),row[3]*.001])
+
+func smooth(dt:float):
+ for i in group.animals.size():
+  var a=group.animals[i]
+  var from:Vector3=a.position
+  var to:Vector3=targets[i][0]
+  var t=minf(1.,dt*12.)
+  a.position=from.lerp(to,t) if from.distance_to(to)<1.75 else to
+  a.rotation.y=lerp_angle(a.rotation.y,targets[i][1],t)
+  a.animate(dt,from.distance_to(a.position))

@@ -73,7 +73,7 @@ func step():
   scans=int(a[2]);found=int(a[3])
   if a[4] and not complete:finish()
   return
- if not bridge.crew.captain or not net.is_host() or not bridge.vessel()[0] or not R.ISLANDS.has(R.BERTH_CONTACT[h.flight.berth]):
+ if not bridge.crew.captain or not net.is_host() or not bridge.vessel()[0] or (not R.ISLANDS.has(R.BERTH_CONTACT[h.flight.berth]) and not h.flight.trails.has(h.flight.berth)):
   if site>=0:reset()
   return
  if site!=h.flight.berth and site>=0:reset()
