@@ -664,6 +664,7 @@ func activate(power_delta:int=1) -> void:
  refresh()
 
 func back() -> void:
+ if page in ["Chart","Local"] and chart.places:chart.show_places(false);return
  if page=="Chart" and chart.pointer_pos.is_finite():chart.reset_pointer();return
  if page=="Chart" and chart.remote>=0:chart.overview();return
  if page=="Local" and chart.editing:chart.discard();return
@@ -672,6 +673,13 @@ func back() -> void:
  open("Contacts" if page in ["Contact","Transponder"] else ("Ship" if page in ["Modules","Fire control","Drive"] else ("Chart" if page=="Local" else "")))
 
 func event(e:InputEvent) -> bool:
+ if page in ["Chart","Local"] and e.is_pressed() and not e.is_echo():
+  var key:int=e.physical_keycode if e is InputEventKey else KEY_NONE
+  var pad:int=e.button_index if e is InputEventJoypadButton else -1
+  if key==KEY_TAB or pad==JOY_BUTTON_X:
+   chart.show_places(not chart.places);return true
+  if chart.places and (key==KEY_M or pad==JOY_BUTTON_Y):
+   chart.directory.reveal(chart);return true
  if y_down and e.is_action_pressed("interact"):
   chord=true;a.intercept();return true
  if page=="" and e is InputEventKey and e.physical_keycode==KEY_G and e.pressed and not e.echo:
@@ -700,6 +708,9 @@ func event(e:InputEvent) -> bool:
  if e.is_action_pressed("cancel_ship"):
   back();return true
  if page in ["Local","Chart"]:
+  if chart.places:
+   chart.directory.navigate(chart,dir,accept)
+   return not e.is_action_pressed("pause_ship")
   if page=="Chart" and e.is_pressed() and not e.is_echo() and ((e is InputEventKey and e.physical_keycode==KEY_HOME) or (e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_STICK)):
    chart.reset_zoom();return true
   if e.is_action_pressed("previous_item"):chart.browse(a,chart.region-1)

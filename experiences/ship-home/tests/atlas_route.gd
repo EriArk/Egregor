@@ -20,6 +20,12 @@ func button(code:int,pressed:bool) -> void:
 func press(code:int) -> void:
  button(code,true);button(code,false)
 
+func tap_key(key:Key) -> void:
+ for down:bool in [true,false]:
+  var event:=InputEventKey.new()
+  event.keycode=key;event.physical_keycode=key;event.pressed=down
+  Input.parse_input_event(event);Input.flush_buffered_events()
+
 func trigger(value:float) -> void:
  var event:=InputEventJoypadMotion.new()
  event.axis=JOY_AXIS_TRIGGER_LEFT;event.axis_value=value
@@ -47,6 +53,31 @@ func explore_field(helm,nav) -> void:
  check(c.goal==c.OVERVIEW and atlas.ports.size()==4,"Open at the entire field")
  nav.plot(12)
  var original:int=nav.target
+ press(JOY_BUTTON_X)
+ check(c.places and c.directory.chosen=="r0" and not c.scene.visible,"Separate directory focuses the active region")
+ press(JOY_BUTTON_DPAD_DOWN)
+ check(c.directory.chosen=="p0","First known station")
+ press(JOY_BUTTON_B)
+ check(not c.places and helm.page=="Local" and c.focus==0 and nav.target==original and nav.arrival_target==12,"Reveal a place without changing destination")
+ tap_key(KEY_TAB)
+ check(c.places and c.directory.chosen=="p0","Tab returns to the same station")
+ tap_key(KEY_UP)
+ tap_key(KEY_ENTER)
+ check(c.places and c.directory.chosen=="r0" and not c.directory.open.has("r0"),"Enter folds a populated region")
+ tap_key(KEY_TAB)
+ check(not c.places and helm.page=="Local" and c.focus==0,"Switch back without losing station focus")
+ press(JOY_BUTTON_A)
+ touch(c,0,c.PLACES_TAB.get_center(),true);touch(c,0,c.PLACES_TAB.get_center(),false)
+ check(c.places,"Touch opens Places")
+ if c.places:
+  for i in c.directory.rows.size():
+   if c.directory.rows[i].key=="c1":c.directory.select(i);break
+  for i in 4:press(JOY_BUTTON_DPAD_RIGHT)
+  check(c.directory.chosen=="r96","Coalition to sector to remote region")
+  press(JOY_BUTTON_B)
+  check(not c.places and c.remote==96 and nav.target==original,"Directory focuses a remote region for inspection")
+ c.overview()
+ for i in 32:c.update_view(.025)
  var angle:float=c.yaw
  Input.action_press("walk_key_right")
  c.update_view(.03)
@@ -77,7 +108,7 @@ func explore_field(helm,nav) -> void:
  press(JOY_BUTTON_B)
  check(c.remote==wild and nav.target==original and nav.route==1 and nav.arrival_target==12,"Inspect preserves the two-leg course")
  press(JOY_BUTTON_A)
- check(c.remote<0 and helm.page=="Chart","Back from a survey returns to the ring")
+ check(c.remote<0 and helm.page=="Chart","Back from a survey returns to the field")
  var wheel:=InputEventMouseButton.new()
  wheel.pressed=true;wheel.button_index=MOUSE_BUTTON_WHEEL_UP
  c.pointer(wheel)

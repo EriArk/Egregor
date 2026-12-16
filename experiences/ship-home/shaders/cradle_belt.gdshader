@@ -6,11 +6,13 @@ uniform float visibility=1.;
 varying vec3 rock;
 varying float coverage;
 void vertex(){
- vec3 point=VERTEX-atlas_eye;
+ // The belt and the inner weave span the same atlas scale.
+ vec3 eye=atlas_eye/12.8;
+ vec3 point=VERTEX-eye;
  vec3 ray=normalize(point);
  // An island behind the heart disappears at the far limb. Foreground
  // islands remain silhouetted against the luminous, much larger surface.
- float impact=length(cross(atlas_eye,ray));
+ float impact=length(cross(eye,ray));
  coverage=dot(point,VERTEX)>0.?smoothstep(4.,4.55,impact):mix(.47,1.,smoothstep(2.4,4.6,impact));
  vec3 sun=-normalize(VERTEX);
  float grazing=1.-abs(dot(NORMAL,ray));

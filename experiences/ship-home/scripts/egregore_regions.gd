@@ -6,7 +6,10 @@ const SOUNDING:=33
 const SOUNDING_BERTH:=16
 static var frontier:=Generator.build(Generator.CLUSTERS,3,SOUNDING,SOUNDING_BERTH)
 static var NAMES:Array=["Lantern Reach","Prism Shoal","Cinder Drift"]+frontier.names
-static var CENTRES:Array=[Vector3(-30,1,12),Vector3(0,4,33),Vector3(31,-1,11)]+frontier.centres
+# A rigid translation in field units keeps all jump legs, saved contacts and
+# local metre coordinates intact. Sky, chart and navigation share this frame.
+const HOME_ARM:=Vector3(-470,0,16)
+static var CENTRES:Array=([Vector3(-30,1,12),Vector3(0,4,33),Vector3(31,-1,11)]+frontier.centres).map(func(p:Vector3):return HOME_ARM+p)
 static var TINTS:Array=[Color("65e0cf"),Color("ae9dfd"),Color("ffb578")]+frontier.tints
 const JUMP_RANGE:=42.0
 const MAP_SCALE:=0.00012

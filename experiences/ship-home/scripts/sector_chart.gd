@@ -19,6 +19,10 @@ const MINUS:=Rect2(94,520,49,42)
 const OVERVIEW:=1700.
 const VICINITY:=156.
 const PLOT:=Rect2(14,78,816,495)
+const MAP_TAB:=Rect2(312,14,119,41)
+const PLACES_TAB:=Rect2(439,14,146,41)
+var directory:=preload("res://scripts/atlas_places.gd").new()
+var places:=false
 const ALL:=Rect2(653,14,152,41)
 const HOME:=Rect2(817,14,154,41)
 # Cartographic inspection never changes the jump target or the active chart
@@ -60,7 +64,16 @@ func setup(owner_helm) -> void:
 
 func is_detail() -> bool:return helm.page=="Local"
 
+func show_places(value:bool) -> void:
+ places=value
+ reset_pointer()
+ down.clear();dragged=false
+ scene.visible=not places
+ if places:directory.enter(self)
+ queue_redraw()
+
 func show_page(fresh:bool) -> void:
+ places=false
  if scene.get_child_count()==0:
   scene.ready_field()
   # Share the authored terrain meshes, including the shoreline and relief of each island.
@@ -86,6 +99,7 @@ func show_page(fresh:bool) -> void:
  update_view(0.0);queue_redraw()
 
 func stow() -> void:
+ places=false
  if visible and camera.current and is_instance_valid(helm.pilot) and helm.pilot.seated:helm.pilot.pilot_camera.make_current()
  scene.hide();hide();down.clear();dragged=false;pins.clear();region_pins.clear()
 
@@ -231,6 +245,10 @@ func rotate_by(delta:Vector2) -> void:
  elevation=clampf(elevation+delta.y,-1.43,1.43)
 
 func update_view(dt:float) -> void:
+ if places:
+  directory.tick(self,dt)
+  queue_redraw()
+  return
  var a=helm.a
  if not focus in a.chart_contacts(region):browse(a,region)
  var stick:Vector2=helm.pilot.sticks.look_stick()
@@ -252,7 +270,7 @@ func update_view(dt:float) -> void:
  elif Input.is_physical_key_pressed(KEY_Z):triggers=1
  if absf(triggers)>.05:zoom(triggers*dt*1.75)
  var blend:=1.-exp(-dt*9.)
- # Looking down onto the ring makes it taller. Fit the poles at the full
+ # Looking down onto the field makes it taller. Fit the poles at the full
  # overview without altering the scale of a close-up as the pilot orbits.
  var framing:=1.+.28*smoothstep(.55,1.29,absf(elevation))*smoothstep(1050.,OVERVIEW,goal)
  var previous:=distance
@@ -308,6 +326,7 @@ func contact_label(y:int,value:String,ink:Color,px:int)->void:
  draw_string(font,Vector2(870,y),value,HORIZONTAL_ALIGNMENT_LEFT,235.,px,ink)
 
 const ACTION_SYMBOLS:={
+ "Map":"chart","Places":"list","Show on map":"pin",
  "Overview":"globe","My ship":"ship","Inspect":"scan",
  "Back":"back","Prev":"back","Next":"next","Explore cluster":"chart",
  "Plot route":"course","Set course":"course","Track contact":"radar",
@@ -462,6 +481,7 @@ func regional_plot() -> void:
     legs.append(project(R.CENTRES[leg]))
    if legs.size()>1:draw_polyline(legs,GOLD if reviewing_course() else Color(SEA,.6),1.9,true)
  var taken:Array[Rect2]=[PLUS,MINUS,Rect2(644,520,180,50)]
+ if distance>395.:taken.append(Rect2(25,86,218,97))
  var main:=remote if remote>=0 else region
  var ids:Array[int]=[main]
  if not far:
@@ -473,16 +493,16 @@ func regional_plot() -> void:
   if camera.is_position_behind(pos):continue
   var p:=project(pos)
   if not PLOT.has_point(p):continue
-  var ink:Color=SEA if id==a.sector else (GOLD if scene.catalog.zones[id]>=0 else DIM)
+  var ink:Color=scene.catalog.colour(id)
   if scene.catalog.ports.has(id):region_pins[id]=p
   var radius:float=(10. if far else 13.) if id==main else 7.
   marker_ring(p,radius,ink)
   if id==main:draw_circle(p,2.7,ink,true,-1.,true)
   anchors[id]=p
   taken.append(Rect2(p-Vector2.ONE*radius,Vector2.ONE*2.*radius))
- if not far and not camera.is_position_behind(Vector3.ZERO):
+ if not camera.is_position_behind(Vector3.ZERO):
   var core:=project(Vector3.ZERO)
-  if PLOT.has_point(core):
+  if PLOT.has_point(core) and distance>70.:
    anchors[-1]=core
    var r:=clampf(2200./distance,5.,70.)
    taken.append(Rect2(core-Vector2.ONE*r,Vector2.ONE*2.*r))
@@ -596,34 +616,52 @@ func row(i:int) -> Rect2:return Rect2(870,383+i*50,236,45)
 func _draw() -> void:
  if not visible or helm==null:return
  draw_set_transform(ui_offset(),0,Vector2.ONE*ui_scale())
- if is_detail():orbit_plot()
- else:regional_plot()
+ var pad:bool=helm.prompts!=null and helm.prompts.gamepad
+ var tab:String=helm.prompts.button_name(JOY_BUTTON_X) if pad else "Tab"
+ if not places:
+  if is_detail():orbit_plot()
+  else:regional_plot()
  draw_rect(Rect2(0,0,BASE.x,69),PANEL)
- Symbols.draw(self,"chart",Vector2(43,35),32,SEA)
- label(Vector2(73,46),"Egregore atlas",INK,34)
- if is_detail():label(Vector2(331,44),R.NAMES[region],SEA,20)
+ Symbols.draw(self,"chart",Vector2(38,35),30,SEA)
+ label(Vector2(66,45),"Egregore atlas",INK,29)
+ button(MAP_TAB,"Map",not places)
+ button(PLACES_TAB,"Places",places)
+ button(Rect2(1004,14,114,41),"Back")
+ if places:
+  directory.draw(self)
+  draw_rect(Rect2(0,589,1152,59),PANEL)
+  var show:String=helm.prompts.button_name(JOY_BUTTON_Y) if pad else "M"
+  var use:String=helm.prompts.button_name(JOY_BUTTON_B) if pad else "Enter"
+  label(Vector2(32,626),"↑ ↓  Browse     ← →  Fold / expand     %s  Select     %s  Show on map     %s  Map"%[use,show,tab],DIM,18)
+  return
+ if is_detail():label(Vector2(655,43),R.NAMES[region],SEA,20)
  else:
-  draw_circle(Vector2(342,35),3.5,Color("a6bbee"))
-  label(Vector2(354,42),"%d wild"%Field.Catalog.WILD,DIM,18)
-  draw_circle(Vector2(487,35),4.,GOLD)
-  label(Vector2(500,42),"%d settled"%Field.Catalog.SETTLED,GOLD,18)
   if remote<0 and not pointer_pos.is_finite():
    button(ALL,"Overview")
    button(HOME,"My ship")
   draw_scale()
- button(Rect2(1004,14,114,41),"Back")
+  if distance>395.:
+   draw_rect(Rect2(25,86,218,97),Color("081723b8"))
+   for i in Field.Catalog.COLOURS.size():
+    var dye:Color=Field.Catalog.COLOURS[i]
+    var y:=106+i*28
+    draw_rect(Rect2(39,y-5,10,10),dye)
+    label(Vector2(61,y+6),Field.Catalog.COALITIONS[i],dye,16)
  draw_rect(Rect2(846,91,283,493 if controls().size()>3 else 469),PANEL)
  var selected:=candidate if candidate>=0 else remote
  if selected>=0:
   var settled:=scene.catalog.zones[selected]>=0
-  var color:=GOLD if settled else Color("a6bbee")
+  var color:=scene.catalog.colour(selected)
   draw_rect(Rect2(846,91,283,3),color)
   contact_label(131,scene.catalog.title(selected),INK,28)
-  label(Vector2(870,164),"SETTLED REGION" if settled else "WILD REGION",color,16)
+  var description:String=Field.Catalog.SIGNATURES[scene.catalog.signatures[selected]]
+  if settled:description=Field.Catalog.COALITIONS[Field.Catalog.ALLEGIANCE[scene.catalog.zones[selected]]]
+  contact_label(164,description.to_upper(),color,16)
  else:
-  draw_rect(Rect2(846,91,283,3),R.TINTS[region])
+  draw_rect(Rect2(846,91,283,3),scene.catalog.colour(region))
   contact_label(131,R.NAMES[region],INK,28)
-  label(Vector2(870,164),"CURRENT REGION" if region==helm.a.sector else "SETTLED REGION",R.TINTS[region],16)
+  var sector_name:String=Field.Catalog.SECTORS[scene.catalog.zones[region]]
+  contact_label(164,("HERE   ·   " if region==helm.a.sector else "")+sector_name.to_upper()+" SECTOR",scene.catalog.colour(region),16)
  if is_detail() and editing:
   label(Vector2(870,206),"SECTOR COORDINATES",DIM,15)
   label(Vector2(870,230),"X %+.0f   Z %+.0f"%[draft.x,draft.z],INK,17)
@@ -635,7 +673,9 @@ func _draw() -> void:
   contact_label(212,"DISTANCE FROM SHIP",DIM,15)
   contact_label(243,"%.1f × jump range"%(units/R.JUMP_RANGE),INK,21)
   contact_label(283,"X %+.0f   Y %+.0f   Z %+.0f"%[pos.x,pos.y,pos.z],DIM,16)
-  contact_label(337,"On jump network" if scene.catalog.ports.has(selected) else "Outside jump network",SEA,17)
+  var zone:=scene.catalog.zones[selected]
+  contact_label(310,Field.Catalog.SECTORS[zone]+" sector" if zone>=0 else "Wild   ·   Distortion %d%%"%roundi(scene.catalog.distortion[selected]*100.),DIM,16)
+  contact_label(343,"On jump network" if scene.catalog.ports.has(selected) else "Outside jump network",SEA,17)
  elif pointer_pos.is_finite():
   contact_label(240,"Point at a region",DIM,18)
  elif is_detail() and editing:
@@ -705,7 +745,6 @@ func _draw() -> void:
  for i in actions.size():button(row(i),actions[i],helm.cursor==i)
  button(PLUS,"+");button(MINUS,"−")
  draw_rect(Rect2(0,589,1152,59),PANEL)
- var pad:bool=helm.prompts!=null and helm.prompts.gamepad
  var hints:="LS  Point    RS  Orbit    LT / RT  Zoom    LB / RB  Ports    L3  Recenter" if pad else "Click  Focus    Drag  Orbit    Scroll  Zoom    [ / ]  Ports    Home  Recenter"
  if is_detail():
   hints=("LS  Mark    RS  Orbit    LT / RT  Zoom" if pad else "Click  Mark    Drag  Orbit    Scroll  Zoom")
@@ -715,13 +754,18 @@ func _draw() -> void:
   hints=hints.replace("LT / RT",helm.prompts.glyph("category_pair")).replace("LB / RB",helm.prompts.glyph("tab_pair"))
  hints+="     ↑ ↓  Action" if controls().size()>1 else ""
  var confirm:String="East" if pad and helm.prompts.family=="generic" else helm.shortcut("land")
- hints+="     "+confirm+"  Confirm"
+ hints+="    "+confirm+"  Confirm    "+tab+"  Places"
  var font_width:=ThemeDB.fallback_font.get_string_size(hints,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
  label(Vector2(32,626),hints,DIM,mini(19,floori(19*1080/maxf(1,font_width))))
  if a.reply_time>0 and a.reply!="":
   draw_string(ThemeDB.fallback_font,Vector2(162,547),a.reply,HORIZONTAL_ALIGNMENT_LEFT,667. if is_detail() else 467.,17,GOLD)
 
 func tap(p:Vector2) -> void:
+ if PLACES_TAB.has_point(p):show_places(true);return
+ if MAP_TAB.has_point(p):show_places(false);return
+ if places:
+  if Rect2(1004,14,114,41).has_point(p):show_places(false)
+  return
  if Rect2(1004,14,114,41).has_point(p):
   if pointer_pos.is_finite():reset_pointer()
   elif remote>=0:overview()
@@ -762,6 +806,7 @@ func tap(p:Vector2) -> void:
  else:pick_position(p)
 
 func pointer(e:InputEvent) -> bool:
+ if places:return directory.pointer(self,e)
  if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
   reset_pointer()
   zoom(-.22 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .22);return true

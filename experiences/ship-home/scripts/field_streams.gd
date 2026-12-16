@@ -160,6 +160,7 @@ static func _weave(region:int,atlas:Vector3,tint:Color) -> Array:
   for k in range(-SAMPLES/2,SAMPLES/2+1):
    var u:=absf(2.*k/(SAMPLES-1))
    u*=.52+.48*u
+   if k<0:u*=.37+.63*u
    var p:=anchor.bezier_interpolate(anchor-handle,arch,Vector3(0,0,-depth),u) if k<0 else anchor.bezier_interpolate(anchor+handle,tail,Vector3(exit_dir.x,exit_dir.y,.26)*255.,u)
    centreline.append(frame*p)
   var band:=Band.new()

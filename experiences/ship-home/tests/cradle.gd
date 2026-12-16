@@ -97,7 +97,7 @@ func run() -> void:
   check(field.update(art,i,start).is_equal_approx(first),"Return bearing %d"%i)
   check(streams.mesh==geometry,"No path rebuild in flight")
   if not graphics:continue
-  art.field_stars.hide() # No chance alignment of a star with a dark centre.
+  art.field_layers.hide() # Measure the Source independently from the intervening currents.
   camera.basis=Basis.looking_at(first,Vector3.UP)
   for simple in [false,true]:
    sky.set_shader_parameter("simple_field",simple)
@@ -109,7 +109,7 @@ func run() -> void:
    print("CORE ",i," basic=",simple," Y=",luma)
    check(luma>.6,"Unlit heart %d/%s"%[i,simple])
   # Keep the camera, sky clock and ship fixed. Only the stream clock advances.
-  art.field_stars.show()
+  art.field_layers.show()
   video.values.Lighting="Basic" if i%2==0 else "Full"
   video.apply()
   check(streams.ink.get_shader_parameter("simple_field")== (i%2==0),"Live lighting preset %d"%i)

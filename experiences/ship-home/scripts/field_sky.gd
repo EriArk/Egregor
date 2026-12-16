@@ -17,40 +17,12 @@ var scatter:=0.
 var light:=Color.WHITE
 var neighbours:Array[int]=[]
 
-static func stars() -> MultiMeshInstance3D:
- var node:=MultiMeshInstance3D.new()
- node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- var quad:=QuadMesh.new()
- var ink:=ShaderMaterial.new()
- ink.render_priority=-8
- ink.shader=preload("res://shaders/starlight.gdshader")
- quad.material=ink
- var batch:=MultiMesh.new()
- batch.transform_format=MultiMesh.TRANSFORM_3D
- batch.use_colors=true;batch.use_custom_data=true
- batch.mesh=quad;batch.instance_count=6500
- var rng:=RandomNumberGenerator.new();rng.seed=14112026
- var colours:=[Color("afd6ff"),Color("fbf3e4"),Color("d7deff"),Color("fbc298"),Color("9ee8ff")]
- # Interleave all strata so the handheld particle limit thins each equally.
- for i in batch.instance_count:
-  var angle:=rng.randf_range(-PI,PI)
-  var y:=rng.randf_range(-1.,1.)
-  var layer:=i%5
-  if layer<2:y=y*.15+.09*sin(3.*angle)+.04*sin(8.*angle)
-  var r:=sqrt(1.-y*y)
-  var point:=Vector3(cos(angle)*r,y,sin(angle)*r)
-  var power:float=pow(rng.randf(),7.) if layer>=2 else rng.randf()*.13
-  var depth:=.0 if layer>=2 else (.012 if layer==0 else .061)
-  batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,point*1600.))
-  batch.set_instance_color(i,colours[rng.randi_range(0,colours.size()-1)])
-  batch.set_instance_custom_data(i,Color(power,depth,rng.randf()))
- # The observer is projected in the shaders and can be aboard a fighter or
- # at a ferry stop several sectors away from the carrier's local origin.
+static func field_bounds() -> AABB:
+ # Both sky layers follow the observer in their shaders, including ferries
+ # or a fighter several regions from the carrier.
  var reach:=2.*R.FLIGHT_RADIUS
  for origin:Vector3 in R.ORIGINS:reach=maxf(reach,2.*(origin.length()+R.FLIGHT_RADIUS))
- node.custom_aabb=AABB(Vector3.ONE*-reach,Vector3.ONE*2.*reach)
- node.add_to_group("sky_particles");node.multimesh=batch
- return node
+ return AABB(Vector3.ONE*-reach,Vector3.ONE*2.*reach)
 
 func configure(sky:ShaderMaterial,region:int) -> void:
  sector=region
@@ -91,9 +63,6 @@ func update(art:ShipInterior,region:int,location:Vector3) -> Vector3:
  var eye:=R.atlas_position(region,location)
  var bearing:=-eye.normalized()
  var offset:Vector3=(location-R.ORIGINS[region])/64000.
- var stars_mat:=art.field_stars.multimesh.mesh.material as ShaderMaterial
- stars_mat.set_shader_parameter("offset",offset)
- stars_mat.set_shader_parameter("local_angle",region*2.399963)
  sky.set_shader_parameter("sector_eye",offset)
  sky.set_shader_parameter("atlas_eye",eye)
  art.cradle_belt.ink.set_shader_parameter("atlas_eye",eye)

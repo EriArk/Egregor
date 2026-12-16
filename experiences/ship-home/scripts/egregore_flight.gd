@@ -655,12 +655,10 @@ func update_air(observer:=location,observer_region:=-1) -> void:
  sky_material.set_shader_parameter("local_air",air)
  coast.water.set_shader_parameter("local_air",air)
  sunlight=space_sun
- var stars:=art.field_stars.multimesh.mesh.material as ShaderMaterial
  var visibility:float=(1.0-air)*(1.0-cover)
- stars.set_shader_parameter("visibility",visibility)
  art.field_streams.ink.set_shader_parameter("visibility",visibility)
  art.cradle_belt.ink.set_shader_parameter("visibility",visibility)
- art.field_stars.visible=visible and visibility>0.001
+ art.field_layers.visible=visible and visibility>0.001
  var mix_air:=maxf(air,cover*.63)
  var mist:=0.
  var reach:=165.
@@ -945,7 +943,7 @@ func sync_view() -> void:
  if turned:
   last_attitude=attitude
   art.sun.basis=attitude.transposed()*sunlight
-  art.field_stars.basis=attitude.transposed()
+  art.field_layers.basis=attitude.transposed()
   art.sky_environment.sky_rotation=attitude.transposed().get_euler()
  if moved or sky_sector!=avionics.sector:
   last_location=location
@@ -963,7 +961,7 @@ func sync_view() -> void:
  var obscured:bool=passage.covered and avionics.sector!=avionics.route
  if obscured==visible:
   visible=not obscured
-  art.field_stars.visible=visible and (1.-local_air)*(1.-cloud_cover)>.001
+  art.field_layers.visible=visible and (1.-local_air)*(1.-cloud_cover)>.001
 
 func readout() -> String:
  if mode==Mode.BERTH:return NAMES[berth]+"   ·   Docked"

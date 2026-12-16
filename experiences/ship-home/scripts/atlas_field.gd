@@ -5,8 +5,8 @@ const FieldNoise:=preload("res://scripts/field_noise.gd")
 const LAYER:=1<<15
 var field:Node3D
 var catalog:Catalog
-var dust:=ShaderMaterial.new()
-var fog_ink:=ShaderMaterial.new()
+var currents:=ShaderMaterial.new()
+var borders:=ShaderMaterial.new()
 var point_ink:=ShaderMaterial.new()
 var last_distance:=-1.
 
@@ -31,55 +31,69 @@ func batch(ink:ShaderMaterial,count:int) -> MultiMesh:
 func ready_field() -> void:
  field=Node3D.new();add_child(field)
  catalog=Catalog.new()
- var disc:=PlaneMesh.new();disc.size=Vector2.ONE*Catalog.RADIUS*2.22
- dust.shader=preload("res://shaders/atlas_disk.gdshader")
- dust.set_shader_parameter("eddies",FieldNoise.texture())
- instance(field,disc,dust,Vector3.ZERO)
- var core:=SphereMesh.new();core.radius=2.9;core.height=5.8
- var pearl:=ShaderMaterial.new();pearl.shader=preload("res://shaders/atlas_pearl.gdshader")
- instance(field,core,pearl,Vector3.ZERO)
+ build_currents()
+ build_sectors()
  # One draw for all catalog positions, including wild space. No contact
  # models, terrain, population simulation or physics bodies for distant IDs.
  point_ink.shader=preload("res://shaders/atlas_regions.gdshader")
  var points:=batch(point_ink,catalog.positions.size())
  for i in catalog.positions.size():
   var p:=catalog.positions[i]
-  var hue:=.5+.5*sin(atan2(p.z,p.x)*3.-p.length()*.008+p.y*.01)
-  var power:=fposmod(i*.618034,1.)
+  var kind:=catalog.signatures[i]
+  var tint:=catalog.colour(i).srgb_to_linear()
+  if catalog.zones[i]>=0:tint.a=1.
+  elif kind==Catalog.Signature.RIFT:tint=Color(.84,.25,.59,.72)
+  elif kind==Catalog.Signature.KNOT:tint=Color(.21,.55,.87,.48)
+  else:tint=Color(.17,.36,.57,.12).lerp(Color(.43,.31,.61,.12),catalog.distortion[i])
   points.set_instance_transform(i,Transform3D(Basis.IDENTITY,p))
-  points.set_instance_custom_data(i,Color(hue,power,float(catalog.zones[i]>=0),float(catalog.ports.has(i))))
- # Diffuse concentrations have their own distribution in 3D. In particular
- # they are not settlement icons or edges in the navigation graph.
- fog_ink.shader=preload("res://shaders/atlas_mist.gdshader")
- var fog:=batch(fog_ink,3+2*7*34)
- var rng:=RandomNumberGenerator.new();rng.seed=23118
- var n:=0
- for radius in [24.,74.,212.]:
-  fog.set_instance_transform(n,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*radius),Vector3.ZERO))
-  fog.set_instance_custom_data(n,Color(1.,.47,.14,.23/(n+1)))
-  n+=1
- for side in [-1,1]:
-  for strand in 7:
-   var angle:=rng.randf_range(0,TAU)
-   var reach:=rng.randf_range(245,575)
-   var crest:=rng.randf_range(91,222)
-   var dye:=Color(.16,.53,.76).lerp(Color(.56,.27,.68),rng.randf())
-   for j in 34:
-    var t:=(j+1)/35.
-    var r:=reach*pow(sin(t*PI*.5),1.8)
-    var turn:=angle+1.13*t
-    var p:=Vector3(cos(turn)*r,side*crest*sin(t*PI),sin(turn)*r)
-    var size:=rng.randf_range(49,108)*(.49+t)
-    var glow:=Color(1.,.43,.14).lerp(dye,smoothstep(.06,.64,t))
-    glow.a=rng.randf_range(.007,.027)*smoothstep(0.,.17,t)
-    fog.set_instance_transform(n,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*size),p))
-    fog.set_instance_custom_data(n,glow)
-    n+=1
+  points.set_instance_custom_data(i,tint)
+
+func build_currents() -> void:
+ var weave:=SurfaceTool.new()
+ weave.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var base:=0
+ for i in catalog.currents.size():
+  var path:=catalog.currents[i].get_baked_points()
+  var tint:=Color("3fc4d3").lerp(Color("b37ff5"),.5+.5*sin(i*1.9))
+  for j in path.size():
+   var t:=j/float(path.size()-1)
+   var tangent:=(path[mini(j+1,path.size()-1)]-path[maxi(j-1,0)]).normalized()
+   var span:=lerpf(12.,68.,smoothstep(0.,.57,t))*(.92+.23*sin(t*11.+i))
+   var dye:=Color("ddabc3").lerp(tint,smoothstep(.04,.36,t)).srgb_to_linear()
+   for side:float in [-1.,1.]:
+    weave.set_color(dye)
+    weave.set_normal(tangent)
+    weave.set_uv(Vector2(t,side))
+    weave.set_uv2(Vector2(span,i*.63))
+    weave.add_vertex(path[j])
+   if j>0:
+    var k:=base+2*j
+    for offset:int in [-2,-1,0,0,-1,1]:weave.add_index(k+offset)
+  base+=path.size()*2
+ currents.shader=preload("res://shaders/atlas_flow.gdshader")
+ currents.set_shader_parameter("eddies",FieldNoise.texture())
+ instance(field,weave.commit(),currents,Vector3.ZERO)
+
+func build_sectors() -> void:
+ var land:=SurfaceTool.new()
+ land.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for zone in catalog.sectors.size():
+  var polygon:=catalog.sectors[zone]
+  var centre:Vector3=Catalog.ANCHORS[zone]
+  var tint:=catalog.colour(catalog.centres[zone]).srgb_to_linear()
+  for j in polygon.size():
+   land.set_color(tint)
+   land.set_uv(Vector2.RIGHT)
+   land.add_vertex(centre)
+   for q:Vector2 in [polygon[j-1],polygon[j]]:
+    land.set_uv(Vector2.ZERO)
+    land.add_vertex(Vector3(q.x,0.,q.y))
+ borders.shader=preload("res://shaders/atlas_claims.gdshader")
+ instance(field,land.commit(),borders,Vector3.ZERO)
 
 func set_zoom(distance:float) -> void:
  if is_equal_approx(last_distance,distance):return
  last_distance=distance
- var fade:=smoothstep(100.,840.,distance)
- dust.set_shader_parameter("opacity",.13+.87*fade)
- fog_ink.set_shader_parameter("opacity",.12+.88*fade)
+ currents.set_shader_parameter("opacity",.18+.82*smoothstep(100.,840.,distance))
+ borders.set_shader_parameter("opacity",smoothstep(25.,112.,distance))
  point_ink.set_shader_parameter("focus_distance",distance)
