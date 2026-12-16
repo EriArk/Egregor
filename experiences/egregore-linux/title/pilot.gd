@@ -29,6 +29,11 @@ var save:Button
 var message:=Label.new()
 var turn:=0.0
 var focused:=false
+var request:=0
+var pending:=0
+var wait_started:=0
+var retrying:=false
+const PREVIEW_TIMEOUT:=12000
 
 func _ready() -> void:
  size=Vector2(1280,720)
@@ -68,6 +73,11 @@ func _ready() -> void:
  message.position=Vector2(590,656);message.add_theme_color_override("font_color",Deck.MUTED);add_child(message)
 
 func _send(text:String) -> void:
+ if text=="save" and retrying:
+  pending=0
+  _waiting()
+  command.emit("retry-preview")
+  return
  if text=="save" and FlightSet.worn(owner_key)!=suit_id and not FlightSet.save(owner_key,suit_id):
   message.text="Could not save the flight set. Check free space and retry.";return
  command.emit(text)
@@ -144,8 +154,27 @@ func _focus(index:int) -> void:
 
 func _choose(index:int,value:String) -> void:
  if index in [2,3,4,5,6]:suit_id=""
+ request+=1
+ pending=request
+ wait_started=0
+ rows[index].detail=value
+ _focus(slot)
+ _waiting()
+ _send("choose %d %s %d"%[index,value,request])
+
+func _waiting() -> void:
+ if wait_started==0:wait_started=Time.get_ticks_msec()+1
+ retrying=false
  save.disabled=true
- _send("choose %d %s"%[index,value])
+ save.text="Save appearance"
+ message.text="Updating preview…"
+
+func _offer_retry(reason:String) -> void:
+ wait_started=0
+ retrying=true
+ save.disabled=false
+ save.text="Retry preview"
+ message.text=reason
 
 func _step(index:int,direction:int) -> void:
  if rows.is_empty() or group==SETS:return
@@ -159,8 +188,17 @@ func present(data:Dictionary) -> void:
   owner_key=data.get("settingsKey","")
   suit_id=FlightSet.worn(owner_key)
   if suit_id!="":group=SETS
- rows=data.rows;_focus(slot)
+ if pending and data.get("previewRequest",0)!=pending:return
+ pending=0
+ rows=data.rows.duplicate(true);_focus(slot)
  if not focused:focused=true;_group(group)
+ if data.rendering:
+  _waiting()
+  return
+ wait_started=0
+ if data.get("previewError",false):
+  _offer_retry("Could not build preview. Retry or choose another look.")
+  return
  var spec:Dictionary=data.preview
  var next:=str(spec.get("sha256",""))
  if next!="" and next!=model_hash:
@@ -168,19 +206,28 @@ func present(data:Dictionary) -> void:
   if model:
    if is_instance_valid(character):character.queue_free()
    character=model;viewport.add_child(model);model_hash=next;_set_visibility()
- save.disabled=data.rendering or data.busy or next=="" or model_hash!=next
- message.text="Updating preview…" if data.rendering else "← →   Change      ·      Q / E   Category      ·      Drag to turn"
+ if next=="" or model_hash!=next:
+  _offer_retry("Preview unavailable. Retry or choose another look.")
+  return
+ retrying=false
+ save.text="Save appearance"
+ save.disabled=data.busy
+ message.text="← →   Change      ·      Q / E   Category      ·      Drag to turn"
  if not Input.get_connected_joypads().is_empty():message.text="D-pad   Change     ·     L1 / R1   Category     ·     Right stick   Turn"
  if group==SETS:message.text="Select a set to try it on. Save appearance to wear it."
  elif suit_id!="":message.text="EVA · "+suit_id.trim_prefix("eva-").capitalize()+" equipped. Changing a piece removes the set."
- if save.disabled and not data.rendering:message.text="Waiting for your pilot…"
+ if save.disabled:message.text="Waiting for your pilot…"
 
 func clear() -> void:
  if is_instance_valid(character):character.queue_free();character=null
+ wait_started=0;pending=0;retrying=false
  model_hash="";group=0;slot=0;focused=false;turn=0;owner_key="";suit_id=""
 
 func _process(delta:float) -> void:
- if not visible or not is_instance_valid(character):return
+ if not visible:return
+ if wait_started and Time.get_ticks_msec()-wait_started>=PREVIEW_TIMEOUT:
+  _offer_retry("Preview is taking longer than usual. Retry or change your look.")
+ if not is_instance_valid(character):return
  for pad in Input.get_connected_joypads():
   var axis:=Input.get_joy_axis(pad,JOY_AXIS_RIGHT_X)
   if absf(axis)>.18:turn+=axis*delta*3

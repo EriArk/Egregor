@@ -8,8 +8,10 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QUrl>
+#include <memory>
 
 namespace trainer {
+struct AvatarDraft;
 class TrainerController : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool exists READ exists NOTIFY changed)
@@ -52,7 +54,9 @@ public:
     bool avatarEditing() const { return avatarEditing_; }
     bool avatarAvailable() const;
     bool avatarRendererAvailable() const;
-    bool avatarBusy() const { return avatarJob_.isRunning(); }
+    bool avatarBusy() const { return avatarJobActive_; }
+    void useNeutralDrafts() { neutralDrafts_=true; }
+    void retryPreview();
     QString avatarPreview() const;
     QUrl avatarModel() const {const auto path=liveAvatar_["glb"].toString();return path.isEmpty()?QUrl():QUrl::fromLocalFile(path);}
     QString avatarError() const { return avatarError_; }
@@ -80,6 +84,8 @@ private:
     QString avatarError_;
     quint64 avatarGeneration_ = 0, avatarJobGeneration_ = 0;
     bool avatarEditing_ = false, avatarJobDraft_ = false;
+    bool neutralDrafts_ = false, avatarJobActive_ = false;
+    std::shared_ptr<AvatarDraft> draftAssets_;
 protected:
     virtual int extraRows() const { return 0; }
     virtual QVariantList extraEditRows() const { return {}; }

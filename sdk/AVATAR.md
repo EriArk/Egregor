@@ -12,7 +12,7 @@
 New integration? Start with the [step-by-step guide and runnable Godot demo](AVATAR_QUICKSTART.md).
 This page is the protocol/reference companion.
 
-The current source pack is **revision 20**. It provides 14 eye styles, seven
+The current source pack is **revision 21**. It provides 14 eye styles, seven
 hairstyles, 20 expressions, ten reactions and 58 garments. The resolver fits hair under golf
 caps, visors, both racing helmets and all six Workshop hats. Removing a hat
 restores the original hair mesh. See [collection integration](../docs/AVATAR_COLLECTION_DELIVERY_20261028.md),
@@ -57,6 +57,12 @@ row and three signed int16 offsets per edit. The offline fit solves for
 deformation in the raised pose, maps the displacement back to bind space
 and transfers it to compatible garments. The number of runtime channels
 does not increase. Workshop meshes without morphs still follow the skeleton.
+
+### Hairline and fitting preview in revision 21
+
+Run `tools/avatar/fit_hairline.py` with the r20 pack and a separate writable copy of that pack. It adjusts six uncovered fringes and updates the input hashes for the absolute headwear fits. Crop, face and skeleton are unchanged.
+
+The standalone pilot editor opts into neutral fitting drafts for the duration of an edit. Drafts have no recipe and use reduced palette textures. Saving builds the normal animated model for the game and network.
 
 ### Hair and reactions in revision 20
 

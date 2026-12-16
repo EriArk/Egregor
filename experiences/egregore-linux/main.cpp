@@ -8,6 +8,7 @@
 #include "platform/sdk/PlatformHost.h"
 #include "updates/notice.h"
 #include "fluxer_pass.h"
+#include "title_state.h"
 #include <QApplication>
 #include <cstdio>
 #include <QUrl>
@@ -72,6 +73,7 @@ int main(int argc,char** argv) {
     }
     Pilot repo;
     TrainerController pilot(repo);
+    pilot.useNeutralDrafts();
     BackendAccount account;
     FluxerPass pass(account);
     OutfitController outfits(account,pilot);
@@ -120,6 +122,8 @@ int main(int argc,char** argv) {
     // command pipe. Neither refresh tokens nor browser callbacks enter Godot.
     QProcess game;
     const auto statusFile=session.filePath("title.json");
+    Egregore::TitleState titleState(statusFile);
+    int previewRequest=0;
     Daily::Notice updates(root, session.filePath("daily.json"));
     const auto key=QUuid::createUuid().toString(QUuid::WithoutBraces);
     QString granted;
@@ -161,18 +165,17 @@ int main(int argc,char** argv) {
             if(!socialId.isEmpty())view["commsOwner"]=QString::fromLatin1(QCryptographicHash::hash(socialId.toUtf8(),QCryptographicHash::Sha256).toHex());
         }
         if(ready() && pilot.avatarEditing()){
+            view["previewRequest"]=previewRequest;
+            view["previewError"]=!pilot.avatarBusy() && !pilot.avatarError().isEmpty();
             view["preview"]=pilot.previewDescriptor();
             view["rows"]=QJsonArray::fromVariantList(pilot.avatarRows().mid(0,AvatarAssets::keys().size()));
             if(!pilot.error().isEmpty())view["detail"]=pilot.error();
         }
-        if(state=="connected" && !pilot.avatarBusy() && (!pilot.avatarAvailable() || !pilot.avatarError().isEmpty())) {
+        if(state=="connected" && !pilot.avatarEditing() && !pilot.avatarBusy() && (!pilot.avatarAvailable() || !pilot.avatarError().isEmpty())) {
             view["brokenAvatar"]=true;
             view["detail"]="Avatar data unavailable. Restart to try again. If the problem persists, reinstall the game.";
         }
-        QSaveFile file(statusFile);
-        auto bytes=QJsonDocument(view).toJson(QJsonDocument::Compact);
-        if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit())
-            qWarning("Could not refresh Egregore title");
+        titleState.submit(view);
     };
     // The game may request checkout, but only this trusted host may approve
     // a server-priced quote. A stale dialog must never approve a later offer.
@@ -261,13 +264,23 @@ int main(int argc,char** argv) {
                 }
                 if(line=="egregore/edit" && !account.onlineProfile()["needsName"].toBool())pilot.beginAvatarEdit();
                 if(pilot.avatarEditing()){
+                    if(line=="egregore/retry-preview") {
+                        if(pilot.avatarBusy())sync();
+                        else pilot.retryPreview();
+                    }
                     if(line=="egregore/save" && !pilot.avatarBusy() && pilot.avatarError().isEmpty())pilot.finishAvatar(true);
                     if(line=="egregore/discard")pilot.finishAvatar(false);
                     if(line.startsWith("egregore/choose ")){
                         const auto fields=line.split(' ');
                         bool ok=false;
                         const int index=fields.value(1).toInt(&ok);
-                        if(ok && fields.size()==3)pilot.chooseAvatar(index,QString::fromUtf8(fields.at(2)));
+                        if(ok && fields.size()==4) {
+                            const int request=fields.at(3).toInt(&ok);
+                            if(ok && request>0) {
+                                previewRequest=request;
+                                pilot.chooseAvatar(index,QString::fromUtf8(fields.at(2)));
+                            }
+                        }
                     }
                 }
             }

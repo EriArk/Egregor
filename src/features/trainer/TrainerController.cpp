@@ -16,7 +16,12 @@ const QStringList emblems{"compass", "leaf", "spark"};
 TrainerController::TrainerController(TrainerRepository& repository, QObject* parent)
     : QObject(parent), repository_(repository), profile_(repository.load()) {
     connect(&avatarJob_, &QFutureWatcher<QJsonObject>::finished, this, [this] {
-        if(avatarJobGeneration_!=avatarGeneration_){startAvatarJob();return;}
+        avatarJobActive_=false;
+        if(avatarJobGeneration_!=avatarGeneration_) {
+            startAvatarJob();
+            if(!avatarJobActive_)emit changed();
+            return;
+        }
         const auto result=avatarJob_.result();avatarError_=result["error"].toString();
         if(avatarError_.isEmpty()){
             if(avatarJobDraft_){
@@ -204,14 +209,34 @@ void TrainerController::finishAvatar(bool saveChanges) {
     if(saveChanges)save();else cancel();emit changed();
 }
 void TrainerController::refreshAvatar() {
-    ++avatarGeneration_;if(!avatarJob_.isRunning())startAvatarJob();
+    if(!avatarEditing_)draftAssets_.reset();
+    ++avatarGeneration_;
+    // isRunning() can turn false before the queued finished() callback.
+    // Keep ownership of the slot until that callback consumes its result.
+    if(!avatarJobActive_)startAvatarJob();
 }
 void TrainerController::startAvatarJob() {
     avatarJobGeneration_=avatarGeneration_;avatarJobDraft_=avatarEditing_;
     if(!profile_||!avatarAvailable()){liveAvatar_={};previewAvatar_={};return;}
     auto a=avatarEditing_?draft_.avatar:profile_->avatar;if(a.isEmpty())a=AvatarAssets::starter();
     const auto cache=avatarEditing_?avatarDraftCache_.path():QString();
-    avatarJob_.setFuture(QtConcurrent::run([a,cache]{return AvatarAssets::resolve(a,{},cache);}));
+    if(neutralDrafts_ && avatarEditing_ && !draftAssets_)draftAssets_=std::make_shared<AvatarDraft>();
+    auto draft=draftAssets_;
+    avatarJobActive_=true;
+    avatarJob_.setFuture(QtConcurrent::run([a,cache,draft]{return AvatarAssets::resolve(a,{},cache,draft.get());}));
+}
+void TrainerController::retryPreview() {
+    if(neutralDrafts_ && avatarEditing_ && !saving_ && !avatarBusy()) {
+        if(avatarDraftCache_.isValid()) {
+            const QDir cache(avatarDraftCache_.path());
+            for(const auto& file:cache.entryInfoList({"*.tav"},QDir::Files|QDir::NoSymLinks))
+                QFile::remove(file.absoluteFilePath());
+        }
+        draftAssets_.reset();
+        previewAvatar_={};
+        refreshAvatar();
+        emit changed();
+    }
 }
 }
 

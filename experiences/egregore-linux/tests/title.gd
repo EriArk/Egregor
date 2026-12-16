@@ -69,6 +69,27 @@ func run() -> void:
  if not check(scene.pair_code.text.is_empty() and not scene.copy_button.visible,"retire code on approval"):return
  scene._stop_login()
  if not check(scene.mode=="welcome" and scene.detail.position.y==273,"restore welcome screen"):return
+ var editor=scene.editor
+ var choices:=[]
+ for i in 15:choices.append({"title":"Style","detail":"swept","choices":["swept","braid","ponytail"],"colour":""})
+ var preview:={"rows":choices,"preview":{},"rendering":true,"busy":false,"previewRequest":0}
+ editor.show()
+ editor.present(preview)
+ editor._step(0,1);editor._step(0,1)
+ preview.previewRequest=editor.request-1
+ editor.present(preview)
+ if not check(editor.pending!=0 and editor.rows[0].detail=="ponytail" and editor.save.disabled,"ignore stale model while cycling"):return
+ editor.wait_started=Time.get_ticks_msec()-editor.PREVIEW_TIMEOUT-1
+ editor._process(0)
+ if not check(editor.retrying and not editor.save.disabled,"stalled model offers retry"):return
+ editor._send("save")
+ if not check(editor.save.disabled and not editor.retrying,"retry requests a fresh preview"):return
+ preview.previewRequest=editor.request
+ preview.rendering=false
+ preview.previewError=true
+ editor.present(preview)
+ if not check(editor.retrying and editor.save.text=="Retry preview","failed model never saves stale preview"):return
+ editor.clear();editor.hide();scene.menu.get_child(0).grab_focus()
  await key(KEY_F2)
  if not check(scene.news.overlay.visible and scene.news.close.has_focus(),"read installed release card"):return
  await key(KEY_DOWN)
