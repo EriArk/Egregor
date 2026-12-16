@@ -77,16 +77,32 @@ func finish_gear() -> void:
  elif entry=="Decorate":ship._edit(true)
  elif selection>=0:ship.kit.select_slot(ship.kit.NAMES.find(entry))
 
+# Both the field and the training deck use the same press, hold and release edges.
+static func movement(w:ShipWalker,key:int,down:bool) -> bool:
+ if w.parkour.mode!="":
+  if key!=JOY_BUTTON_LEFT_SHOULDER:return false
+  if down:w.pad_drop=true
+  w.pad_crouch_moving=false
+  w.pad_crouch_time=0. if down else -1.
+  return true
+ match key:
+  JOY_BUTTON_LEFT_STICK:
+   if down:
+    if w.field_controls and not w.is_on_floor():w.pad_dash=true
+    else:w.field_sprinting=not w.field_sprinting
+  JOY_BUTTON_LEFT_SHOULDER:
+   if down:w.pad_crouch_time=0;w.pad_crouch_moving=w.motor.actual_speed>.15
+   else:
+    w.pad_roll=w.pad_crouch_moving and w.pad_crouch_time>=0 and w.pad_crouch_time<.18
+    w.pad_crouch_time=-1
+  _:return false
+ return true
+
 func route(e:InputEvent) -> bool:
  # The field kit is unavailable while the hands support the body.
  # Still accept the physical crouch shoulder, including its release.
  if ship.walker.parkour.mode!="":
-  if e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_SHOULDER:
-   if e.pressed:ship.walker.pad_drop=true
-   ship.walker.pad_crouch_moving=false
-   ship.walker.pad_crouch_time=0. if e.pressed else -1.
-   return true
-  return false
+  return e is InputEventJoypadButton and movement(ship.walker,e.button_index,e.pressed)
  if not available():return false
  if ship.desktop_input and not wheel and not ability_held:
   if e.is_action_pressed("foot_strike") or e.is_action_pressed("foot_heavy"):
@@ -128,16 +144,8 @@ func route(e:InputEvent) -> bool:
    if e.pressed:power(BUTTONS.find(key))
    elif key==JOY_BUTTON_X:w.pad_jet=false
   return key!=JOY_BUTTON_START
+ if movement(w,key,e.pressed):return true
  match key:
-  JOY_BUTTON_LEFT_STICK:
-   if e.pressed:
-    if w.field_controls and not w.is_on_floor():w.pad_dash=true
-    else:w.field_sprinting=not w.field_sprinting
-  JOY_BUTTON_LEFT_SHOULDER:
-   if e.pressed:w.pad_crouch_time=0;w.pad_crouch_moving=w.motor.actual_speed>.15
-   else:
-    w.pad_roll=w.pad_crouch_moving and w.pad_crouch_time>=0 and w.pad_crouch_time<.18
-    w.pad_crouch_time=-1
   Cue.JUMP_BUTTON:pass # Jump is sampled by the physics step.
   JOY_BUTTON_B,JOY_BUTTON_RIGHT_STICK:
    if e.pressed:

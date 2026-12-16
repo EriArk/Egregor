@@ -23,6 +23,16 @@ func bay(id:String) -> void:
  check(h._station()==id and pc.visible and pc.items[pc.index].id=="hangar","Arrive at "+id)
  tap(JOY_BUTTON_B);await frames(6);tick()
 
+func open_damaged_unit() -> void:
+ tap(JOY_BUTTON_X)
+ # A dressed pilot reaches out before the contact screen opens.
+ for i in 45:
+  await physics_frame
+  if pc.engineering.visible:break
+ check(pc.engineering.visible,"Contact animation opens the drive controls")
+ tap(JOY_BUTTON_RIGHT_SHOULDER);await frames(10)
+ check(h.eva.active and not h.eva.calibrating,"Repair tool active at the damaged drive")
+
 func run() -> void:
  h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.appearance_changed.disconnect(h._appearance)
@@ -35,9 +45,14 @@ func run() -> void:
  f.reset(0);await frames(12);tick()
  h._pause(true);h.menu.open_training()
  tap(JOY_BUTTON_DPAD_LEFT)
- check(h.menu.training_tab==2 and t.section(2).size()==7,"Wrap from Flight to Operations")
+ check(h.menu.training_tab==4 and t.section(4).size()==7,"Wrap from Flight to Missions")
+ tap(JOY_BUTTON_DPAD_LEFT);tap(JOY_BUTTON_DPAD_LEFT)
+ check(h.menu.training_tab==2 and t.section(2).size()==7,"Reach Operations")
  tap(JOY_BUTTON_RIGHT_SHOULDER)
+ check(h.menu.training_tab==3,"Open Parkour")
+ tap(JOY_BUTTON_RIGHT_SHOULDER);tap(JOY_BUTTON_RIGHT_SHOULDER)
  check(h.menu.training_tab==0,"Wrap back to Flight")
+ tap(JOY_BUTTON_LEFT_SHOULDER);tap(JOY_BUTTON_LEFT_SHOULDER)
  tap(JOY_BUTTON_LEFT_SHOULDER);tap(JOY_BUTTON_B)
  check(t.lesson=="engineering" and not h.paused,"Start from the new tab")
  var enabled=a.enabled.duplicate()
@@ -62,11 +77,11 @@ func run() -> void:
  check(not pc.engineering.calibration_available(),"Do not bypass a real fault")
  tap(JOY_BUTTON_A);await frames(4);tick()
  check(h.approach_station(p.PORT),"Reach damaged drive")
- await frames(5);tap(JOY_BUTTON_X);await frames(4);tap(JOY_BUTTON_RIGHT_SHOULDER);await frames(10)
+ await frames(5);await open_damaged_unit()
  h.store.writable=false
  trigger(JOY_AXIS_TRIGGER_RIGHT,1.);await frames(130);trigger(JOY_AXIS_TRIGGER_RIGHT,0.);await frames(4)
  check(t.lesson=="repair" and p.health[p.PORT]==44.,"Failed repair save is not credited")
- h.store.writable=true;tap(JOY_BUTTON_X);await frames(3);tap(JOY_BUTTON_RIGHT_SHOULDER);await frames(6)
+ h.store.writable=true;await open_damaged_unit()
  trigger(JOY_AXIS_TRIGGER_RIGHT,1.);await frames(131);trigger(JOY_AXIS_TRIGGER_RIGHT,0.);await frames(4)
  done("repair");check(p.health[p.PORT]==75.,"Actual repair respects the internal limit")
  t.begin("spacewalk");tick()

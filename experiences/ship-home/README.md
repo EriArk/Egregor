@@ -56,8 +56,21 @@ invitation. Pick any lesson, return to it through pause or select **Stop
 training**. Completed lessons can be repeated. Completion is local to this
 pilot and device. A new session starts a fresh attempt.
 
-Use left/right, the D-pad or the shoulder buttons to switch between three tabs.
+Use left/right, the D-pad or the shoulder buttons to switch between five tabs.
 You can also select a tab with a mouse or touch.
+
+### Encyclopedia
+
+Choose **Pause → Encyclopedia** or open it from **Training**. Use the
+shoulders to change chapters, up and down to select a topic, and right
+to follow the related entry. On a keyboard, use the arrows, Tab for a
+related entry and Ctrl+F for search. Search covers English text and
+Russian keywords. The gamepad search button opens the on-screen keyboard.
+
+Each of the 84 entries links to a lesson, a drill or one of 47 short
+tasks. Reading alone never awards credit. Check the action label before
+starting. **Live practice** follows your current game, including its costs.
+**Simulator** pauses the world and uses a separate practice suit.
 
 ### Flight
 
@@ -69,7 +82,7 @@ You can also select a tab with a mouse or touch.
 - **Between regions** uses Plot route to reach a station in another cluster.
 - **Field scanner** covers disembarking, selecting equipment, focusing and scanning.
 
-Training runs in the current world. Fuel, equipment settings, discoveries and
+Live training runs in the current world. Fuel, equipment settings, discoveries and
 landings are real. Stopping the hints leaves the ship and its autopilot as
 they are. To take manual control, brake or disengage autopilot at the helm.
 Station approaches require clearance within 850 m. Islands have open pads.
@@ -127,6 +140,25 @@ The guide follows the current controls and the actual state of the ship.
   resting in the cabin bunk to recover health and mana, and standing up.
 
 [Operations captures and checks](../../docs/evidence/2026-12-15-operations/)
+
+### Parkour
+
+Practice sprinting into a slide, bullet jumping into an air dash, vaulting,
+climbing, leaping from a ledge and transferring between walls. Try the free
+course or link all six drills in a timed run. Falling resets the current
+drill while the clock keeps running. Retry with D-pad up or Backspace.
+Use Start or Escape to return to the list. A live lesson can stay active
+while you practice here.
+
+### Missions
+
+Find the local board, inspect a job and consult the log. Take a spacewalk
+assignment through to payment, survey and file an island chart, report
+a fish, observe a reedhare, join a research expedition or cook a meal.
+The guide follows the real assignment. Stopping guidance leaves your job
+in place.
+
+[Encyclopedia, missions and simulator screenshots](../../docs/evidence/2026-12-16-academy/README.md)
 
 **Graphics.** Use **Pause → Game settings → Graphics** aboard the integrated
 ship. Standalone Egregore has the same controls under **Settings → Graphics**

@@ -44,7 +44,7 @@ func _context()->String:
  if ship.comms.visible:return "comms"
  if ship.paused:
   var menu=ship.menu
-  if menu.page=="photo":return ""
+  if menu.page in ["photo","course"]:return ""
   if menu.page=="desktop" and is_instance_valid(menu.desktop_settings) and menu.desktop_settings.listening>=0:return ""
   return "pause/"+menu.page
  if ship.flight.market and ship.flight.market.modal:return "market"

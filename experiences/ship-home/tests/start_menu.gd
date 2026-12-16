@@ -30,7 +30,7 @@ func run() -> void:
  var back:=JOY_BUTTON_B if confirm==JOY_BUTTON_A else JOY_BUTTON_A
  check(ship.prompts.menu_key(true)==ship.prompts.button_name(confirm),"Menu confirms with the displayed face")
  check(ship.prompts.menu_key(false)==ship.prompts.button_name(back),"Menu cancels with the displayed face")
- check(paused and menu.items.size()==6 and menu.items[0].has_focus(),"Start opens six entries with Continue focused")
+ check(paused and menu.items.size()>=7 and menu.items[6].text=="Encyclopedia" and menu.items[0].has_focus(),"Start offers Encyclopedia with Continue focused")
  var position:Vector3=ship.flight.location
  for i in 8:await physics_frame
  check(ship.flight.location==position and ship.flight.throttle==0.42,"Pause freezes simulation while retaining throttle")

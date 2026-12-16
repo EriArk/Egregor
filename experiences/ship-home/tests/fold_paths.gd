@@ -98,8 +98,9 @@ func lap(v:Fold,wing:Dictionary) -> void:
 
 func emergency(machine,gravity:float) -> void:
  tap(JOY_BUTTON_START);await frames(2)
- check(h.paused and h.menu.items[4].text=="Emergency return","Optional recovery")
- for i in 4:tap(JOY_BUTTON_DPAD_DOWN)
+ var recovery:int=h.menu.items.find_custom(func(b):return b.text=="Emergency return")
+ check(h.paused and recovery>=0,"Optional recovery")
+ for i in recovery:tap(JOY_BUTTON_DPAD_DOWN)
  tap(JOY_BUTTON_B);await frames(5)
  check(h.fold_space==null and not h.paused and not w.stationary and w.walking and not h.computer.visible,"Emergency exit")
  check(is_equal_approx(w.motor.gravity,gravity) and machine.frame.to_local(w.global_position).distance_to(Fold.APERTURE)<4.,"Safe on bridge")

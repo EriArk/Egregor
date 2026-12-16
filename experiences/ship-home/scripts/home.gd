@@ -993,6 +993,8 @@ func _pause(value:bool) -> void:
   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   get_tree().paused=true;menu.build("root")
  else:
+  if menu.page=="wiki":menu.wiki.hide()
+  if menu.page=="course":menu.close_course(false)
   if menu.page=="photo":menu.photo.leave(self)
   menu.page="";menu.hide();save_problem.hide();discard_exit.hide()
   get_viewport().disable_3d=saved_3d_disabled
@@ -2398,7 +2400,9 @@ func keep_sample(sku:String,day:int) -> String:
  if problem!="":w.life.restore(before)
  if problem.is_empty():
   var team=crew.bridge.field
-  if garden.active and sku in garden.PLANTS:team.record(team.PLANT)
+  if garden.active and sku in garden.PLANTS:
+   team.record(team.PLANT)
+   if training.lesson=="garden" and training.pilot==profile:training._next()
   elif mine.active and sku in mine.ORES:team.record(team.ORE)
   elif sku==hare.SKU:team.record(team.TRACK)
   sync_samples()

@@ -13,9 +13,16 @@ const FLIGHT={
  "region":["Between regions","chart","Plot a route to a distant port, make the jumps and dock.",5],
  "scanner":["Field scanner","scan","Leave a docked ship, equip the scanner and take a reading.",4]}
 const OPERATIONS=preload("res://scripts/operations_training.gd").LESSONS
-const TABS=[["Flight","ship",FLIGHT],["Work & field","work",WORK],["Operations","modules",OPERATIONS]]
+const DRILLS=preload("holo_course.gd").DRILLS
+const PARKOUR_TAB=3
+const MISSIONS=preload("research_training.gd").LESSONS
+const GOALS=preload("academy_tasks.gd").GOALS
+var research:=preload("research_training.gd").new()
+var tasks:=preload("academy_tasks.gd").new()
+var record:=0.
+const TABS=[["Flight","ship",FLIGHT],["Work & field","work",WORK],["Operations","modules",OPERATIONS],["Parkour","boost",DRILLS],["Missions","ticket",MISSIONS]]
 var operations:=preload("res://scripts/operations_training.gd").new()
-var LESSONS:Dictionary=FLIGHT.merged(WORK).merged(OPERATIONS)
+var LESSONS:Dictionary=FLIGHT.merged(WORK).merged(OPERATIONS).merged(DRILLS).merged(MISSIONS)
 var ship
 var pilot:=""
 var done:Array[String]=[]
@@ -44,16 +51,19 @@ func _ready() -> void:
  display=get_node_or_null("/root/GameDisplay")
  practice.setup(self)
  operations.setup(self)
+ research.setup(self);tasks.setup(self)
+ for id in GOALS:LESSONS[id]=GOALS[id]+[1]
  ship.flight.avionics.course_set.connect(_course)
  get_viewport().size_changed.connect(_position)
 
 func _switch_pilot() -> void:
  stop()
- pilot=ship.profile;done.clear()
+ pilot=ship.profile;done.clear();record=0.
  if pilot=="":return
  var file:=ConfigFile.new()
  var path:=_file()
  if file.load(path)==OK:
+  record=maxf(0.,float(file.get_value("training","trial",0.)))
   for id in LESSONS:
    if file.get_value("lessons",id,false)==true:done.append(id)
  else:
@@ -66,6 +76,7 @@ func _save() -> void:
  if pilot=="" or pilot!=ship.profile:return
  var file:=ConfigFile.new()
  file.set_value("training","seen",true)
+ file.set_value("training","trial",record)
  for id in done:file.set_value("lessons",id,true)
  var path:=_file()
  if DirAccess.make_dir_recursive_absolute(ship.store.directory)!=OK or file.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
@@ -80,29 +91,37 @@ func section(tab:int) -> Array:
  return TABS[tab][2].keys()
 
 func active_tab() -> int:
+ if lesson in GOALS:return 0
  for i in TABS.size():
   if lesson in TABS[i][2]:return i
-  if lesson=="" and section(i).any(func(id):return id not in done):return i
+  if lesson=="" and section(i).any(func(id):return id!="sandbox" and id not in done):return i
  return 0
 
 func suggested(tab:=0) -> int:
  var ids:=section(tab)
  if lesson in ids:return ids.find(lesson)
  for id in ids:
-  if id not in done:return ids.find(id)
+  if id!="sandbox" and id not in done:return ids.find(id)
  return 0
 
 func stop() -> void:
  lesson="";step=0;destination=-1;origin=-1
  cue=[];intro=false;timer=0.0;elapsed=0.0;motion=0.0;seen_scan="";hide()
 
+func certify(id:String,seconds:=0.) -> void:
+ if pilot=="" or pilot!=ship.profile or id not in LESSONS:return
+ if id not in done:done.append(id)
+ if id=="trial" and seconds>0. and (record==0. or seconds<record):record=seconds
+ _save()
+
 func begin(id:String) -> void:
- if id not in LESSONS:return
+ if id not in LESSONS or id in DRILLS:return
  dismiss_intro()
  if id==lesson:return
  stop();lesson=id;origin=ship.flight.avionics.sector
  if id in WORK:practice.begin()
  elif id in OPERATIONS:operations.begin()
+ elif id in MISSIONS:research.begin()
  _checkpoint()
 
 func _checkpoint() -> void:
@@ -119,10 +138,10 @@ func _next() -> void:
  if lesson not in done:done.append(lesson)
  var finished:String=LESSONS[lesson][0]
  stop();_save();timer=6.0
- _hint(_pause_key(),"Training complete","%s   ·   %d / %d complete. Open Training for another lesson."%[finished,done.size(),LESSONS.size()])
+ _hint(_pause_key(),"Training complete","%s   ·   %d / %d complete. Open Training for another lesson."%[finished,done.size(),LESSONS.size()-1])
 
 func _pause_key() -> String:return "Start" if pad else "P"
-func _accept() -> String:return ship.prompts.button_name(JOY_BUTTON_B) if pad else "Enter"
+func _accept() -> String:return ship.prompts.menu_key(true) if pad else "Enter"
 func _back() -> String:return ship.prompts.menu_key(false) if pad else "Esc"
 func _key(group:int,index:int,fallback:String) -> String:
  return ship.desktop_input.caption(group,index) if ship.desktop_input else fallback
@@ -165,7 +184,7 @@ func _position() -> void:
 func _hint(key:String,action:String,why:String) -> void:
  var heading:String="Pilot training"
  if lesson!="":heading=LESSONS[lesson][0]
- if ship.quick.visible and lesson not in OPERATIONS:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
+ if ship.quick.visible and lesson not in OPERATIONS and lesson not in GOALS and lesson not in MISSIONS:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
  var next:=[key,action,why,heading,step,ship.quick.visible,_compact(),ship.instruments.page,pad,display!=null and display.meter.visible,ship.eva.phase,ship.fighter.active,ship.rover.driving]
  if next==cue and visible:return
  cue=next;title=heading;badge=LESSONS[lesson][1] if lesson!="" else "assigned"
@@ -249,10 +268,12 @@ func _process(dt:float) -> void:
    hide()
   return
  if lesson=="":return
- if (lesson in WORK or lesson in OPERATIONS) and _compact():ship.prompts.strip.hide()
+ if _compact():ship.prompts.strip.hide()
  elapsed+=dt
  if elapsed<.066:return
  var span:=elapsed;elapsed=0
+ if lesson in GOALS:tasks.update();return
+ if lesson in MISSIONS:research.update();return
  if lesson in OPERATIONS:
   operations.update(span);return
  if ship.eva.active or ship.fighter.active or ship.rover.driving or ship.editing or ship.fitting.active or ship.galley.visible or ship.riding or is_instance_valid(ship.leisure) or ship.survey.visible or ship.garden.active or ship.fishing.phase==ship.fishing.Phase.AQUARIUM:

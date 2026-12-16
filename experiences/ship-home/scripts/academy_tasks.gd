@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Short orientation goals linked from the encyclopaedia. Completion is the
+## explicit inspection/action, never a purchase, deposit, vote or invitation.
+const GOALS={
+ "sounding":["Inspect a wild region","globe","Open Region signals for a distant region, then inspect a shape."],
+ "drive":["Read drive checklist","modules","Sit at the helm. Open Ship and select Drive checklist."],
+ "cruise":["Try cruise","cruise","In open space, plot a local course and engage Cruise. The exercise ends on engagement."],
+ "contacts":["Inspect contacts","listen","At the helm open Contacts and select a nearby object."],
+ "rift":["Enter an echo rift","wand","Approach a rift on an island and interact to begin. This starts a live encounter."],
+ "crown":["Visit Crown Isle","island","Land on Crown Isle in Lantern Reach and use the boarding lift."],
+ "post":["Take a side console","friends","Join another pilot’s crew and take a free Navigation or Engineering seat."],
+ "rings":["Find Wanage","cup","In the standalone Bazaar approach the ring stand and open the activity."],
+ "golf":["Find Festival Cup","cup","In the standalone Bazaar open one of the Festival Cup modes."],
+ "shelf":["Find a specimen shelf","ore","Approach the cabin specimen shelf until its interaction prompt appears."],
+ "trophy":["Find the trophy case","cup","Approach the trophy case on foot or use Trophies in Stations."],
+ "wildlife":["Observe wild fauna","focus","On an island focus the scanner on a wild animal."],
+ "kit":["Select a field tool","bag","On an island, use the belt or the gear wheel to equip the scanner."],
+ "controls":["Inspect bindings","controller","Open Pause → Controls and check the actions for your device."],
+ "photo":["Compose a photo","camera","Open Photo mode from Pause. No capture is required."],
+ "record":["Find the log","list","Choose Ship → Captain’s log on the computer."],
+ "places":["Find Places","chart","At the helm, open the atlas. Switch from Map to Places."],
+ "waypoint":["Draft a waypoint","pin","In Explore cluster, select empty space to place a draft point."],
+ "auto":["Engage autopilot","auto","Take off, plot a course and select Fly on autopilot. Leave room to stop."],
+ "signals":["Inspect Signals","radio","Find Signals on the Ship tab at the computer. The list may be quiet."],
+ "lounge":["Find a charter","friends","At a station open services → Passenger lounge. Inspect departures."],
+ "transit":["Open a timetable","ticket","Go to a served pier and inspect Public transit before buying a ticket."],
+ "journal":["Locate Field atlas","list","Open Field atlas at the computer or while walking outside."],
+ "fold":["Enter a fold","globe","Find a folded ruin and use its entrance bridge. Note the route back."],
+ "tank":["Inspect aquarium","fish","Choose Aquarium in Stations and inspect your fish."],
+ "garden":["Harvest flowers","paint","Visit a flower patch at Echo Orchard, Table Isle or Cinder Garden. Pick both open flowers."],
+ "rations":["Inspect rations","tea","Choose Rations on the gear wheel or switch to food in Kitchen."],
+ "hold":["Read the manifest","cargo","Choose Cargo in Stations and inspect the filters."],
+ "wear":["Open wardrobe","wardrobe","Select Wardrobe in Stations. Check your sets and individual slots."],
+ "colour":["Preview colours","paint","Choose a compatible piece and open Colours in the wardrobe. Applying costs a cartridge."],
+ "decorate":["Enter decoration mode","modules","Choose Decorate from Stations. Check the preview before placing."],
+ "fuel":["Check the fuel system","fuel","Select Fuel system in Stations. Read the tank level and service status."],
+ "salvage":["Locate salvage","ore","Open Cargo and select the Space salvage filter. If empty, collect a sample on a spacewalk first."],
+ "ledger":["Check local credits","market","Open Local information at a port and check its economy."],
+ "news":["Read port demand","work","Choose Local information in port services and inspect the district."],
+ "business":["Visit a workroom","work","Open My business on the ship computer or visit a workroom on the wharf."],
+ "fleet":["Compare hulls","ship","Bring your ship to a yard and open Shipyard in services."],
+ "upgrade":["Inspect upgrades","modules","Choose Upgrades at the ship computer. Review the kit before ordering."],
+ "tailor":["Browse clothes","wardrobe","Open Clothing shop from Local services at a settlement."],
+ "linden":["Inspect Linden","ticket","Choose Linden interchange at a participating port on the line."],
+ "people":["Find a person","search","Open Pause → Field link → Find. No request is sent."],
+ "voice":["Inspect voice devices","mic","Open Pause → Field link → Audio to see your microphone and speakers."],
+ "party":["Find party invitations","friends","Open Field link → Invites and select Party. No invitation is sent."],
+ "crew":["Find crew invitations","ship","Open Field link → Invites and select Crew. No invitation is sent."],
+ "bazaar":["Visit Bazaar Island","market","Fly to Bazaar Island in Lantern Reach. Land and disembark."],
+ "festival":["Find a festival game","cup","Interact with a festival activity at the Bazaar. Check the rules before entering."],
+ "clan":["Find Clan Bazaar","station","Open the ship computer and highlight Clan Bazaar on Ship. Do not depart yet."]}
+var coach
+var ship
+func setup(owner):
+ coach=owner;ship=owner.ship
+
+func achieved(id:String) -> bool:
+ var pc=ship.computer
+ var link=ship.comms
+ var helm=ship.instruments
+ var menu=ship.menu
+ var page:int=pc.page if pc.visible and not pc.engineering.visible else -1
+ match id:
+  "sounding":return helm.page=="Chart" and is_instance_valid(helm.chart.sounding)
+  "drive":return helm.page=="Drive"
+  "cruise":return ship.flight.avionics.cruise
+  "contacts":return helm.page=="Contact"
+  "rift":return ship.outside and ship.echoes.started and ship.echoes.gate!=null
+  "crown":return ship.outside and ship.echoes.on_crown()
+  "post":return ship.crew.seat in [1,2]
+  "shelf","trophy":return ship._on_deck() and ship._station()==("trophies" if id=="trophy" else "cabin")
+  "wildlife":return ship.outside and ship.kit.slot==1 and ship.kit.animal_focus!=null
+  "kit":return ship.outside and ship.kit.slot==1 and ship.kit.available()
+  "controls":return menu.visible and (menu.page=="controls" or (menu.page=="desktop" and is_instance_valid(menu.desktop_settings) and menu.desktop_settings.guide_only))
+  "photo":return menu.visible and menu.page=="photo"
+  "record":return page==pc.LOGBOOK
+  "places":return helm.page=="Chart" and helm.chart.places
+  "waypoint":return helm.page=="Local" and helm.chart.editing
+  "auto":return ship.flight.autopilot.active()
+  "signals":return page==pc.SIGNALS
+  "lounge":return page==pc.LOUNGE
+  "transit":return page==pc.PASSAGE
+  "journal":return page==pc.JOURNAL
+  "fold":return is_instance_valid(ship.fold_space)
+  "tank":return ship.fishing.phase==ship.fishing.Phase.AQUARIUM
+  "garden":return false # Confirmed only by a successful harvest in keep_sample.
+  "rations":return ship.galley.visible and ship.galley.rations
+  "hold":return page==1
+  "wear":return ship.fitting.active and not ship.fitting.returning
+  "colour":return ship.dye.visible
+  "decorate":return ship.editing
+  "fuel":return pc.visible and pc.engineering.visible and pc.engineering.station=="fuel-loop"
+  "salvage":return page==1 and pc.cargo_filter=="Space salvage"
+  "ledger","news":return page==pc.LOCAL
+  "business":return page==pc.COMPANY
+  "fleet":return page==pc.FLEET
+  "upgrade":return page==2
+  "tailor":return page==pc.TAILOR
+  "linden":return page==pc.WORKS
+  "people":return link.visible and link.people.visible
+  "voice":return link.visible and link.audio_panel.visible
+  "party","crew":return link.visible and link.invitations.visible and link.invitations.section==int(id=="crew")
+  "bazaar":return ship.outside and ship.passage_site()==ship.flight.Regions.BAZAAR_CONTACT
+  "festival","rings","golf":
+   if not ship.flight.market or not ship.flight.market.modal:return false
+   var festival=ship.flight.market.desk.festival
+   return festival.visible and (id=="festival" or festival.mode.begins_with(id))
+  "clan":return page==0 and pc.index>=0 and pc.index<pc.items.size() and pc.items[pc.index].id=="clan-course"
+ return false
+
+func update():
+ var id:String=coach.lesson
+ if id not in GOALS or ship.profile!=coach.pilot:return
+ if achieved(id):
+  coach._next();return
+ if ship.paused:return
+ var stations={"record":"computer","signals":"computer","tank":"tank","hold":"cargo","wear":"wardrobe","colour":"wardrobe","decorate":"decorate","fuel":"fuel-loop","salvage":"cargo","business":"computer","upgrade":"computer","clan":"computer"}
+ if id in stations and not ship.outside and not ship.computer.visible and not ship.fitting.active:
+  if ship.walker.seated:coach._stand_hint();return
+  if ship.quick.visible:
+   for option in ship.quick.DESTINATIONS:
+    if option[0]==stations[id]:coach._visit(option[0],option[1],GOALS[id][2]);return
+ coach._hint(coach._pause_key() if id in ["controls","photo","people","voice","party","crew"] else "",GOALS[id][0],GOALS[id][2])
