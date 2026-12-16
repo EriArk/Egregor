@@ -8,6 +8,7 @@ const Line=preload("public_line.gd")
 const Orbit=preload("drift_orders.gd")
 const Field=preload("field_expedition.gd")
 const Rescue=preload("derelict_rescue.gd")
+const Office=preload("transit_office.gd")
 const HISTORY:=12
 const TRACKS:={
  "freight":["Freight","cargo","units delivered"],
@@ -18,6 +19,7 @@ const TRACKS:={
  "aid":["Flight assistance","work","ships assisted"],
  "power":["Repairs","work","systems restored"],
  "field":["Field expeditions","scan","cases filed"],
+ "works":["Public works","work","jobs confirmed"],
  "referral":["Connections","chat","rides arranged"]}
 var totals:Dictionary={}
 var marks:Dictionary={}
@@ -98,6 +100,7 @@ static func number(value:Variant,lo:int,hi:int) -> bool:
 
 static func valid_stream(key:String) -> bool:
  if key in ["field","lark","orchard"]:return true
+ if key.begins_with("linden/"):return key.trim_prefix("linden/") in Office.JOBS
  var parts:=key.split("/")
  if parts.size()<2 or str(int(parts[1]))!=parts[1]:return false
  if parts[0]=="aid":return parts.size()==2 and number(int(parts[1]),0,R.CONTACTS.size()-1) and R.CONTACTS[int(parts[1])].kind=="ship"

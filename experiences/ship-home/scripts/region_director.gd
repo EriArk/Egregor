@@ -52,6 +52,7 @@ const SERVICE_DISPATCH_DELAY:=180
 const PUMP_PRICE:=1
 const Line:=preload("res://scripts/public_line.gd")
 var passage:Dictionary={}
+var corridor:="" # Published timetable only. Contributions and ballots live on the server.
 const Record=preload("captain_record.gd")
 const Ticket=preload("orchard_passage.gd")
 var record:=Record.new()
@@ -383,6 +384,7 @@ func advance(dt:float,observer:int) -> void:
   if not duty.is_empty():expire_shifts()
   Service.tick_public(self)
   Ticket.tick(self)
+  if corridor!="":Line.settle_link(self)
   calls.expire(self)
   if now%30==0:
    for site:int in PORTS:
@@ -595,7 +597,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"record":record.snapshot(),"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"corridor":corridor,"record":record.snapshot(),"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -775,6 +777,9 @@ static func valid_save(v:Variant) -> bool:
  var supply:=PORTS.size()*STATION_FLOAT+int(v.get("bank_inflow",0))
  if not whole(v.get("captain_credits"),0,supply):return false
  if not Line.valid(v.get("passage",{}),int(v.now)):return false
+ var plan:Variant=v.get("corridor","")
+ if not plan is String or (plan!="" and plan not in Line.PLANS):return false
+ if v.get("passage",{}).get("plan",plan)!=plan:return false
  var balances:=int(v.captain_credits)+Line.escrow(v.get("passage",{}))
  if not Survey.new().valid(v.get("survey")):return false
  # JSON from existing homes may round the remainder up to one second.
@@ -791,6 +796,7 @@ static func valid_save(v:Variant) -> bool:
  balances+=escrow
  var field:Variant=v.get("expedition",{})
  if not Trip.valid(field,int(v.now),parties,v.get("passage",{})):return false
+ if field.get("prior",{}).get("plan",plan)!=plan:return false
  balances+=Trip.grant(field)+Line.escrow(field.get("prior",{}))
  var receipts:Variant=v.get("freight_receipts",[])
  if not receipts is Array or receipts.size()>RECEIPT_LIMIT:return false
@@ -1048,5 +1054,6 @@ func restore(v:Dictionary) -> void:
   j.units=int(j.units);j.fee=int(j.fee);j.goods_value=int(j.goods_value)
   for key in ["source","dest","good","owner","born"]:j[key]=int(j[key])
  for n:Dictionary in news:n.at=int(n.at);n.sector=int(n.sector)
+ corridor=v.get("corridor","")
  courier_notice=false
  record.restore(self,v)

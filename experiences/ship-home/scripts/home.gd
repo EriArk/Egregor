@@ -125,6 +125,7 @@ var fighter:=preload("res://scripts/support_fighter.gd").new()
 var rover:=preload("res://scripts/surface_buggy.gd").new()
 var field_case:Node3D
 var lines:Array[Ferry]=[]
+var transfer_guide:Node3D
 var ferry:Ferry:
  get:return lines[Ferry.Line.route(flight.avionics.world.passage)]
 var leisure:Node3D
@@ -182,7 +183,7 @@ func _ready() -> void:
  art.shafts.build(service_meshes,art,flight)
  walker=Walker.new();walker.helm=art;walker.position=Vector3(0,0.1,-0.55);add_child(walker)
  if flight.harbor:flight.harbor.pilot=walker
- for i in Ferry.Line.ROUTES.size():
+ for i in Ferry.Line.LINK:
   var region:int=flight.Regions.CONTACTS[Ferry.Line.ROUTES[i][0]].sector
   lines.append(Ferry.new())
   flight.sector_nodes[region].add_child(lines[i]);lines[i].build(self,i)
@@ -710,14 +711,14 @@ func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
   "cancel":changed=w.Line.cancel(w,site)
   "wait":
    if at_ferry_gate() and not w.passage.is_empty() and not w.Line.travelling(w.passage):
-    var seconds:int=w.Line.wait_at(site,w.now,ferry.line_id)
+    var seconds:int=w.Line.wait_at(site,w.now,ferry.line_id,w.passage.get("plan",""))
     if seconds>0:w.advance(seconds,flight.avionics.sector);changed=true
   "board":
    if w.Trip.on_reed(w.expedition):return expedition_action("board",number)
    changed=at_ferry_gate() and (w.passage.get("phase","") in ["visiting","transfer"] or visit_berth()==flight.berth) and w.Line.board(w,site,number)
   "alight":
    if not w.Line.travelling(w.passage):return "Already ashore."
-   var port:int=w.Line.service(int(w.passage.leg)*w.Line.LEG,current.line_id).dest
+   var port:int=w.Line.voyage(w.passage).dest
    changed=w.Line.disembark(w)
    if changed and w.Trip.on_reed(w.expedition) and w.Trip.aboard(w.expedition):
     w.Trip.land(w,port,"reed")
@@ -783,7 +784,22 @@ func expedition_action(op:String,number:=-1) -> String:
  if op=="wait":flight.avionics.orbit_time=w.now+w.fraction
  return {"pad":"Landing site updated.","traverse":"Team aboard · Choose a landing site for your buggy.","pilot":"Two researchers aboard · Set course for Echo Orchard.","researcher":"Meet the field team at Pier 03.","wait":"Reed is alongside.","board":"","unload":"Field team ashore.","pack":"Case sealed for transport.","load":"Researchers and case aboard · Return to Lantern Biostation.","file":"Biostation received the case and paid your grant."}[op]
 
+# The interregional car is parented to the flight, since either shore can
+# be culled. Piers belong to the respective sector and retire with the save.
+func sync_corridor() -> void:
+ var linked:bool=flight.avionics.world.corridor!=""
+ if linked and lines.size()==Ferry.Line.LINK:
+  var bridge:=Ferry.new()
+  flight.add_child(bridge);lines.append(bridge)
+  bridge.build(self,Ferry.Line.LINK)
+  bridge.tick(false)
+ elif not linked and lines.size()>Ferry.Line.LINK:
+  var previous:Ferry=lines.pop_back()
+  for stop in previous.stops:stop.queue_free()
+  previous.queue_free()
+
 func restore_passage() -> void:
+ sync_corridor()
  last_landing_attempt=-1;recall_retry_at=-1;exterior.transform=Transform3D.IDENTITY
  var w=flight.avionics.world
  for boat in lines:
@@ -796,15 +812,51 @@ func restore_passage() -> void:
  if not store.recall.is_empty():tick_recall()
 
 # A ferry passenger may look up from a different region than their parked ship.
+func passenger_sector() -> int:
+ var w=flight.avionics.world
+ if w.Line.travelling(w.passage):
+  var run:Dictionary=w.Line.voyage(w.passage)
+  var site:int=run.origin if w.now*2<run.leave+run.arrive else run.dest
+  return w.R.CONTACTS[site].sector
+ if visit_berth()>=0:return w.R.CONTACTS[w.R.BERTH_CONTACT[visit_berth()]].sector
+ return flight.avionics.sector
+
+func show_sector(sector:int) -> void:
+ flight.enter_region(sector)
+ for i in flight.sector_nodes.size():
+  flight.sector_nodes[i].visible=i==sector
+  flight.sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sector else Node.PROCESS_MODE_DISABLED
+
 func _shore_sky() -> void:
- var berth:=visit_berth()
- var region:int=flight.Regions.CONTACTS[flight.Regions.BERTH_CONTACT[berth]].sector if berth>=0 else -1
- flight.update_air(flight.to_local(walker.global_position),region)
+ flight.update_air(flight.to_local(walker.global_position),passenger_sector())
+
+func guide_transfer(from:int) -> void:
+ var site:=passage_site()
+ var start:=lines[from].gate(site)
+ var finish:=ferry.gate(site)
+ var along:Vector3=(finish-start).normalized()
+ var across:=along.cross(Vector3.UP)
+ transfer_guide=Node3D.new();flight.add_child(transfer_guide)
+ var label:=Label3D.new();transfer_guide.add_child(label)
+ label.text="▼   "+ferry.Line.NAMES[ferry.line_id]+"   /   "+ferry.Line.PIERS[ferry.line_id]
+ label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+ label.modulate=Color("a1ffef");label.font_size=30;label.outline_size=8
+ label.pixel_size=.01;label.position=finish+Vector3.UP*2.94
+ label.no_depth_test=true
+ var count:=floori(start.distance_to(finish)/1.5)
+ for i in range(1,count):
+  var point:=start.lerp(finish,float(i)/count)+Vector3.UP*.043
+  for side in [-1,1]:
+   art.beam(transfer_guide,point-along*.19+across*.15*side,point,.026,Color("87eadd"),true)
+ var back:Vector3=flight.global_basis*(-along)
+ walker.yaw=atan2(back.x,back.z);walker.pitch=-.18
+ walker.pivot.rotation=Vector3(walker.pitch,walker.yaw,0)
 
 func step_onto_pier(which:=-1) -> void:
  _outside(true)
  if which<0:which=ferry.Line.pier_for(passage_site())
  walker.global_position=lines[which].gate_world(passage_site())+Vector3.UP*0.08
+ if flight.avionics.world.passage.get("phase")=="transfer" and which!=ferry.line_id:guide_transfer(which)
  _shore_sky()
  if visit_berth()==flight.berth:studio.set_exit_height(flight.GROUND_Y)
  walker.velocity=Vector3.ZERO;walker.require_neutral=true;walker.reset_physics_interpolation()
@@ -1324,6 +1376,8 @@ func _process(delta:float) -> void:
   if instruments.legend.visible and not prompts.touch:station_key.hide()
   return
  var station = _station()
+ # Keep the incoming kiosk usable without obscuring the onward sign.
+ if station=="ferry_pier" and is_instance_valid(transfer_guide) and not at_ferry_gate():station=""
  var target=STATION_TARGETS.get(station)
  if station=="boardwalk":target=flight.market.focus_point()
  if station in ["crew_nav","crew_engine"]:target=crew.seats[int(station=="crew_engine")].position+Vector3.UP
@@ -1684,7 +1738,7 @@ func _station() -> String:
  var p=Vector2(walker.position.x,walker.position.z)
  if ferry.Line.travelling(flight.avionics.world.passage):
   var local:=ferry.to_local(walker.global_position)
-  if local.distance_to(ferry.EXIT)<1.2 and flight.avionics.world.now>=(int(flight.avionics.world.passage.leg)+1)*ferry.Line.LEG:return "ferry_gangway"
+  if local.distance_to(ferry.EXIT)<1.2 and flight.avionics.world.now>=ferry.Line.arrival(flight.avionics.world.passage):return "ferry_gangway"
   if local.z< -1.75:return "ferry_ticket"
   if local.z< -0.32:return "ferry_seat"
   if ferry.nearby_person():return "ferry_guest"
@@ -1884,9 +1938,13 @@ func _physics_process(delta:float) -> void:
   if stand_timer>=STAND_HOLD:
    stand_timer=-1;_leave_pilot()
  tick_recall()
- for boat in lines:boat.tick(true)
+ var active_region:int=passenger_sector() if outside else flight.avionics.sector
+ for boat in lines:boat.tick(true,active_region)
  var voyage:Dictionary=flight.avionics.world.passage
- if ferry.Line.travelling(voyage) and last_landing_attempt!=int(voyage.leg) and flight.avionics.world.now>=(int(voyage.leg)+1)*ferry.Line.LEG+ferry.Line.DWELL-1:
+ if ferry.Line.travelling(voyage) and ferry.line_id==Ferry.Line.LINK:
+  var shore:=passenger_sector()
+  if not flight.sector_nodes[shore].visible:show_sector(shore)
+ if ferry.Line.travelling(voyage) and last_landing_attempt!=int(voyage.leg) and flight.avionics.world.now>=ferry.Line.arrival(voyage)+ferry.Line.DWELL-1:
   last_landing_attempt=int(voyage.leg)
   var result:=passage_action("alight",voyage.leg,-1)
   if result!="":notify(result)
@@ -2007,6 +2065,7 @@ func _physics_process(delta:float) -> void:
   walker.stationary=false;riding=false;ride_platform=null
 
 func _outside(value:bool) -> void:
+ if is_instance_valid(transfer_guide):transfer_guide.queue_free();transfer_guide=null
  if flight.atoll and leisure in flight.atoll.seats:_end_leisure()
  var dig:=island_trail() as Dig
  if dig:dig.leave()
@@ -2018,12 +2077,7 @@ func _outside(value:bool) -> void:
  if not value and foot.ability>1:foot.ability=0
  kit.stow()
  if flight.sector_nodes.size()>0:
-  var sector:int=flight.avionics.sector
-  if value and visit_berth()>=0:sector=flight.Regions.CONTACTS[flight.Regions.BERTH_CONTACT[visit_berth()]].sector
-  flight.enter_region(sector)
-  for i in flight.sector_nodes.size():
-   flight.sector_nodes[i].visible=i==sector
-   flight.sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sector else Node.PROCESS_MODE_DISABLED
+  show_sector(passenger_sector() if value else flight.avionics.sector)
  if not value:
   for trail in flight.trails.values():trail.destination=-1
  if not value and flight.station_rooms.has(0):flight.station_rooms[0].concourse.track("")

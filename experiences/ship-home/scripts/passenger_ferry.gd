@@ -7,6 +7,7 @@ const Deck=preload("res://scripts/mission_deck.gd")
 const Art=preload("res://scripts/interior.gd")
 const Capital=preload("res://scripts/meridian_plan.gd")
 var sector:=0
+var stops:Array[Node3D]=[]
 const LAYER:=256
 const GATE:=Vector3(4.58,0.0,7.15)
 const AISLE:=Vector3(-1.03,0.07,-0.85)
@@ -28,6 +29,10 @@ func gate(site:int) -> Vector3:
  var f=home.flight
  # Meet the top of the fishing deck. A vertical 11 cm lip blocks the walker.
  if site==1:return f.fishing_spots[1]+Vector3(-3.5,.11,-3.4)
+ if line_id==Line.LINK:
+  var pad:Vector3=f.BERTHS[f.Regions.CONTACTS[site].site]
+  if site==19:return pad+f.ISLAND_CENTER+Capital.PIER+Vector3.FORWARD*7.55
+  return pad+Vector3.UP*f.GROUND_Y+Vector3(GATE.x,0,-GATE.z)
  if line_id==Line.IRIS:
   return f.BERTHS[f.Regions.CONTACTS[site].site]+f.ISLAND_CENTER+(Capital.PIER if site==19 else Capital.QUAY)
  var offset:=GATE
@@ -38,7 +43,8 @@ func gate_world(site:int) -> Vector3:return home.flight.to_global(gate(site))
 
 func build_pier(site:int) -> void:
  var f=home.flight;var art=home.art
- var pier:=Node3D.new();f.sector_nodes[sector].add_child(pier);pier.position=gate(site)
+ var pier:=Node3D.new()
+ stops.append(pier);f.sector_nodes[f.Regions.CONTACTS[site].sector].add_child(pier);pier.position=gate(site)
  var side:=-1 if line_id==1 else 1
  var hue:=Art.TRIM if line_id==0 else Color("704a3a")
  var slab=art.box(pier,Vector3(0,-0.15,0),Vector3(7.5 if site==1 else 3.5,0.30,2.6),hue)
@@ -47,12 +53,22 @@ func build_pier(site:int) -> void:
  f.walk_surface(desk)
  art.box(pier,Vector3(side*0.68,1.06,0.82),Vector3(0.55,0.09,0.66),Art.BRASS)
  var sign:String="PIER "+Line.PIERS[line_id]+"  /  "+Line.NAMES[line_id].to_upper()
+ var height:=2.45 if line_id==Line.LINK else 1.68
  for angle in [0.0,PI]:
-  art.label(pier,sign,Vector3(0,1.68,1.12+0.045*cos(angle)),angle,30,Art.PAPER)
- art.box(pier,Vector3(0,1.68,1.12),Vector3(2.18,0.34,0.075),hue)
+  art.label(pier,sign,Vector3(0,height,1.12+0.045*cos(angle)),angle,30,Art.PAPER)
+ art.box(pier,Vector3(0,height,1.12),Vector3(2.18,0.34,0.075),hue)
  for x in [-1.04,1.04]:
-  art.box(pier,Vector3(x,0.78,1.12),Vector3(0.055,1.56,0.055),Art.BRASS)
- if site==15:
+  art.box(pier,Vector3(x,(height-.12)*.5,1.12),Vector3(0.055,height-.12,0.055),Art.BRASS)
+ if line_id==Line.LINK:
+  var walkway=art.box(pier,Vector3(-.85,-.17,3.75),Vector3(1.7,.3,5.4),Art.TRIM)
+  f.walk_surface(walkway)
+  for x in [-1.62,-.08]:
+   art.box(pier,Vector3(x,-.009,3.75),Vector3(.06,.02,5.4),Art.BRASS)
+  art.box(pier,Vector3(0,height-.19,1.12),Vector3(2.18,.033,.081),Color("65e1d9"),false,true)
+  for x in [-1.52,1.52]:
+   art.cylinder(pier,Vector3(x,.51,.85),.07,1.02,Art.TRIM)
+   art.cylinder(pier,Vector3(x,1.05,.85),.09,.14,Art.LAMP)
+ elif site==15:
   var next:=1-line_id
   var direction:Vector3=Vector3.LEFT if line_id==0 else Vector3.RIGHT
   for mark:float in [1.3,2.2,3.1]:
@@ -92,7 +108,7 @@ func build(owner_ship,which:=0) -> void:
  art.box(self,Vector3(0.48,0.41,-2.47),Vector3(2.15,0.82,0.52),Art.TRIM,true)
  art.box(self,Vector3(0.48,0.85,-2.45),Vector3(2.21,0.10,0.61),Art.BRASS)
  art.box(self,Vector3(0,1.64,-2.99),Vector3(3.23,0.70,0.07),Art.TRIM)
- art.label(self,Line.NAMES[line_id].to_upper()+"   /   "+Line.network(Line.ROUTES[line_id][0]).to_upper(),Vector3(0,1.83,-2.93),0,23,Art.PAPER)
+ art.label(self,Line.NAMES[line_id].to_upper()+"   /   "+("INTERREGIONAL" if line_id==Line.LINK else Line.network(Line.ROUTES[line_id][0]).to_upper()),Vector3(0,1.83,-2.93),0,23,Art.PAPER)
  board.position=Vector3(0,1.52,-2.92);board.font_size=23;board.pixel_size=0.0038;board.modulate=Color("ffcf84");board.outline_size=0;add_child(board)
  art.box(self,Vector3(-0.54,2.12,0.53),Vector3(0.24,0.06,2.55),Art.LAMP,false,true)
  for body:StaticBody3D in find_children("*","StaticBody3D",true,false):body.collision_layer=LAYER
@@ -145,32 +161,43 @@ func fit_carbody(art:ShipInterior) -> void:
  art.label(self,"GANGWAY",Vector3(-1.90,0.76,1.83),PI/2,19,green)
 
 func cabin_origin(clock:float) -> Vector3:
- var run:=Line.service(floori(clock),line_id)
+ var run:=Line.service(floori(clock),line_id,home.flight.avionics.world.corridor)
  var offset:=Vector3(-3.5 if line_id==1 else 3.5,0,0)
- var t:=clampf((clock-run.leave)/Line.CROSSING,0,1)
+ var t:=clampf((clock-run.leave)/(run.arrive-run.leave),0,1)
+ if line_id==Line.LINK:
+  var rise:=smoothstep(.0,.12,t)*smoothstep(.0,.12,1.-t)
+  var altitude:=rise*(130.+610.*sin(t*PI))
+  var detour:=480.*sin(t*PI) if home.flight.avionics.world.corridor=="research" else 0.
+  return gate(run.origin).lerp(gate(run.dest),smoothstep(.12,.88,t))+offset+Vector3(detour,altitude,0)
  if line_id==Line.IRIS:
   # Clear both towns vertically before taking the long leg over the ridge.
   var rise:=smoothstep(.0,.098,t)*smoothstep(.0,.098,1.-t)
   return gate(run.origin).lerp(gate(run.dest),smoothstep(.098,.902,t))+offset+Vector3.UP*rise*(82.+52.*sin(t*PI))
  return gate(run.origin).lerp(gate(run.dest),smoothstep(0,1,t))+offset+Vector3(22*sin(PI*t),45*sin(PI*t),0)
 
-func tick(carry:bool) -> void:
+func tick(carry:bool,region:=-1) -> void:
  var world=home.flight.avionics.world
  var clock:float=world.now+world.fraction
  var riding:=Line.travelling(world.passage) and Line.route(world.passage)==line_id
- if not riding and home.flight.avionics.sector!=sector:return
+ if region<0:region=home.passenger_sector() if home.outside else home.flight.avionics.sector
+ if line_id==Line.LINK:
+  var nearby:=Line.service(world.now,line_id,world.corridor)
+  var shore:int=nearby.origin if clock*2<nearby.leave+nearby.arrive else nearby.dest
+  visible=riding or world.R.CONTACTS[shore].sector==region
+  if not visible:return
+ elif not riding and region!=sector:return
  if riding:
   # Remain alongside until the saved disembarkation has succeeded.
-  clock=minf(clock,(int(world.passage.leg)+1)*Line.LEG)
+  clock=minf(clock,Line.arrival(world.passage))
  var before:=global_position
  position=cabin_origin(clock)
  if carry and riding:home.walker.global_position+=global_position-before
  if world.now==last_second:return
  last_second=world.now
- var run:=Line.service(world.now,line_id)
- if riding:run=Line.service(int(world.passage.leg)*Line.LEG,line_id)
+ var run:=Line.service(world.now,line_id,world.corridor)
+ if riding:run=Line.voyage(world.passage)
  var dest:String=world.R.CONTACTS[run.dest].name
- gangway.visible=Line.service(world.now,line_id).docked or (riding and world.now>=run.arrive)
+ gangway.visible=Line.service(world.now,line_id,world.corridor).docked or (riding and world.now>=run.arrive)
  board.text="Next  ·  "+dest
  if riding and world.now>=run.arrive:board.text="Arrived  ·  "+dest
  if not visible_in_tree_for_crew():return
@@ -201,6 +228,10 @@ func tick(carry:bool) -> void:
   home.passengers.seat_guest({"node":actor,"anim":actor.find_child("AnimationPlayer",true,false),"seat":chair})
   actor.set_meta("name",person.label if worker else ["Surveyor","Dock engineer","Field botanist"][i])
   actor.set_meta("speech",speech if worker else ["I am checking sample deliveries on this line.","I keep the berthing collars in working order.","The lab grows its cultures under filtered light."][i])
+  if line_id==Line.LINK:
+   var plan:String=world.corridor
+   actor.set_meta("name",{"local":"Commuter","mail":"Post runner","research":"Field researcher"}[plan])
+   actor.set_meta("speech",{"local":"At last I can visit the orchard on my days off.","mail":"The mail has priority. We keep a window seat for travellers.","research":"We take the longer arc to keep clear of the nesting grounds."}[plan])
   guests.append(actor)
 
 func visible_in_tree_for_crew() -> bool:

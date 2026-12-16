@@ -38,7 +38,7 @@ func ticket_price(site:int,dest:int) -> int:
  var line=pc.ship.flight.avionics.world.Line
  if site not in line.PORTS:return 0
  if dest<0:dest=line.other(site,line.pier_for(site))
- return maxi(0,2*line.FARE*(line.path_between(site,dest).size()-1))
+ return maxi(0,2*line.FARE*(line.path_between(site,dest,pc.ship.flight.avionics.world.corridor).size()-1))
 
 func blocked(kind:String,site:int,dest:=-1) -> String:
  var ship=pc.ship

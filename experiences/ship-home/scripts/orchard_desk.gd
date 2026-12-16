@@ -48,10 +48,11 @@ static func summary(w) -> String:
 static func offer(pc,w) -> void:
  var m:Dictionary=w.record.memories
  var text:="A gardener is trying to reach her daughter on Glass Atoll. The two ferry networks have no common stop."
+ if w.corridor!="":text="The crossing is open. Reed, Linden and Iris now share a return ticket. Sella still has two trees to carry."
  if m.has("arrived"):text=T.AT_HOME
  elif m.has("boarded"):text="One seat occupied. Land your ship at Glass Atoll in Prism Shoal to let Sella ashore."
  elif m.has("arranged"):text="A private courier is taking Sella to Glass Atoll. No seat or fare is required from you."
- elif m.has("met"):text=T.REQUEST
+ elif m.has("met"):text=request(w)
  row(pc,"open","A through ticket",summary(w),text,"chat","View story")
  pc.items.back().office=3
 
@@ -87,6 +88,9 @@ static func history(pc,w) -> void:
 static func ship_here(h) -> bool:
  return h.visit_berth()==h.flight.berth and h.store.recall.is_empty() and h.flight.avionics.world.passage.is_empty()
 
+static func request(w) -> String:
+ return T.REQUEST if w.corridor=="" else "“The new shuttle reaches my daughter’s town. Could you help me take these two apple trees to Nila?”"
+
 static func story(pc,w) -> void:
  var h=pc.ship
  var m:Dictionary=w.record.memories
@@ -98,7 +102,7 @@ static func story(pc,w) -> void:
  var destination:=T.ORCHARD if waiting else T.ATOLL
  var track:bool=not h.crew.bridge.guest and h.store.recall.is_empty() and (not h.outside or ship_here(h)) and destination!=h.passage_site()
  if local and not m.has("met"):
-  row(pc,"met","A box of saplings",summary(w),T.REQUEST,"chat","Talk to Sella")
+  row(pc,"met","A box of saplings",summary(w),request(w),"chat","Talk to Sella")
  else:
   offer(pc,w)
   var first:Dictionary=pc.items.back()
@@ -106,6 +110,7 @@ static func story(pc,w) -> void:
   first.name="Sella  ·  Gardener" if m.has("met") else "A box of saplings"
   first.cta=("Track Echo Orchard" if waiting else "Track Glass Atoll") if track else ""
   if m.has("met") and waiting:first.measure="Echo Orchard   /   Pier 03"
+  if m.has("met") and waiting:first.body=request(w)
   if m.has("thanks"):first.body=T.NOTE
   if m.has("boarded") and not m.has("arrived") and h.passage_site()==T.ATOLL and ship_here(h):
    first.orchard="finish";first.cta="Let Sella ashore"
@@ -123,6 +128,7 @@ static func story(pc,w) -> void:
   row(pc,"asked","Why no direct service?","Reed  /  Iris","Ask about the cancelled trial. You can leave without taking a passenger.","chat","Ask Sella")
  elif m.has("asked"):
   row(pc,"reason","The cancelled trial","Reed  /  Iris",T.REASON,"chat")
+ pc.TransitDesk.offer(pc)
  for key in T.CLUES:
   var clue:Array=T.CLUES[key]
   if m.has(key):row(pc,key,clue[0],clue[1],clue[2],"scan")

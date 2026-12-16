@@ -79,6 +79,7 @@ func populate(site:int) -> void:
  label_rows(start,3,"cargo")
  if not pc.ship.crew.bridge.guest and site in [w.Ticket.ORCHARD,w.Ticket.COUNCIL]:
   pc.PassageDesk.offer(pc,w)
+ if site in w.Line.PORTS:pc.TransitDesk.offer(pc)
  var offered:Array=pc.items.duplicate()
  counts.fill(0);counts[0]=offered.size()
  for row in offered:counts[row.office]+=1
@@ -114,6 +115,7 @@ func logbook() -> void:
  if w.rescue_story!="silent":pc.add_entry("The Lark",w.Rescue.LABEL[w.rescue_story],w.Rescue.JOURNAL[w.rescue_story],"lark")
  if w.cat_story!="silent":pc.add_entry("Black Cat",w.Cat.LABEL[w.cat_story],w.Cat.JOURNAL[w.cat_story],"black-cat")
  pc.PassageDesk.logbook(pc,w)
+ if pc.captain_freight.office.mine()!="":pc.TransitDesk.offer(pc)
  Board.history(pc)
  pc.add_delivery_log(w)
  if pc.items.is_empty():pc.add_entry("No assignments","Log empty","Open local services after docking to find work.","log-empty")

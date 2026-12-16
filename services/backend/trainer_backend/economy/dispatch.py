@@ -13,7 +13,7 @@ from pydantic import Field
 from ..accounts.provider import AuthError
 from ..accounts.routes import StrictBody, bearer
 from .routes import service
-from . import earnings
+from . import earnings, corridor
 
 router = APIRouter()
 
@@ -149,6 +149,7 @@ def forward(request, route, order=None):
                 data['spending'] = True
                 data['outfitting'] = True
                 data['vessels'] = True
+                data["corridor"] = corridor.PROJECT
                 data['exchange'] = {'cursor': cursor, 'cost': LOT_COST, 'sparks': LOT_SPARKS,
                                     'limit': MAX_LOTS, 'policy': 'carrier-v1'}
             return {**data, 'player_id': player}
@@ -260,3 +261,16 @@ def berth(request: Request, order: Maneuver):
 @router.post('/v1/me/dispatch/flight')
 def flight(request: Request, order: FlightSample):
     return forward(request, 'flight', order)
+
+
+@router.post('/v1/me/dispatch/corridor')
+def public_works(request: Request, order: corridor.Order):
+    # Only location-bound work needs a fresh private dispatcher snapshot.
+    report = forward(request, 'freight') if order.action in ('take', 'deliver') else None
+    api = service(request)
+    with api.db.transaction() as conn:
+        player = str(api.accounts.authenticate(conn, bearer(request)).player_id)
+        if report and report['player_id'] != player:
+            raise AuthError('identity_changed', 409)
+        state = corridor.transact(conn, player, report['berth'] if report else {}, order)
+        return dict(player_id=player, **state)

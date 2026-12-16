@@ -17,9 +17,12 @@ const TAILOR:=17
 const FLEET:=18
 const THROUGH:=19
 const RECORD:=20
+const WORKS:=21
+const TransitDesk=preload("transit_desk.gd")
+var works_back:=-1
 const PassageDesk=preload("orchard_desk.gd")
 const Ships=preload("fleet_desk.gd")
-const TITLES_BY_PAGE={THROUGH:"A through ticket",RECORD:"Service record",FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
+const TITLES_BY_PAGE={WORKS:"Linden interchange",THROUGH:"A through ticket",RECORD:"Service record",FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
 var portal:=preload("dock_panel.gd").new()
 var desk:=preload("mission_desk.gd").new()
 var terminal:=-1
@@ -350,6 +353,8 @@ func close() -> void:
   hide();dismissed.emit()
 
 func leave_page() -> void:
+ if page==WORKS and works_back>=0:
+  select_page(works_back);works_back=-1;return
  if page==SERVICES:close()
  elif return_page>=0:
   var previous:=return_page;return_page=-1;select_page(previous)
@@ -413,7 +418,7 @@ func refresh() -> void:
  var freight:=page>=SHARED_FREIGHT
  nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
  if page==LOCAL and a.world.districts.has(local_port()):nameplate.text="Trade directory"
- var stamp:String={THROUGH:"chat",RECORD:"list",FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
+ var stamp:String={WORKS:"course",THROUGH:"chat",RECORD:"list",FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if freight or journal or (warehouse and not warehouse_walk_in) else "Close"
  account.visible=not journal and not warehouse and not map and not passage and not freight;atlas_header.visible=journal or warehouse or map or passage or freight
@@ -431,6 +436,7 @@ func refresh() -> void:
  entry_count+=a.world.survey.reports.size()
  if journal:atlas_count.text="%d records"%entry_count
  match page:
+  WORKS:TransitDesk.populate(self)
   THROUGH:PassageDesk.story(self,a.world)
   RECORD:PassageDesk.history(self,a.world)
   FLEET:Ships.list(self)
@@ -479,6 +485,7 @@ func refresh() -> void:
     add_expedition(a.world)
    else:
     add_public_passage(a.world);add_expedition(a.world);add_ship_recall()
+    if ship.passage_site() in a.world.Line.PORTS:TransitDesk.offer(self)
     if ship.passage_site()==a.world.Ticket.ORCHARD and not ship.crew.bridge.guest:PassageDesk.offer(self,a.world)
   LOGBOOK:desk.logbook()
   SIGNALS:desk.signals()
@@ -1099,7 +1106,7 @@ func add_public_passage(world) -> void:
  var sailing:bool=line.travelling(ticket)
  latest_label.text=line.network(ticket.get("home",site))+"   ·   Departures";atlas_count.text=wallet.caption()
  if sailing:
-  var run:Dictionary=line.service(int(ticket.leg)*line.LEG,line.route(ticket))
+  var run:Dictionary=line.voyage(ticket)
   var arrived:bool=world.now>=run.arrive
   var time:String="Alongside · gangway open" if arrived else ("Departs in %d s"%(run.leave-world.now) if world.now<run.leave else "Arrives in %d s"%(run.arrive-world.now))
   var stops:Array=line.itinerary(ticket);var step:int=line.progress(ticket)
@@ -1129,17 +1136,22 @@ func add_public_passage(world) -> void:
 
 func add_departure(world,origin:int,dest:int,booked:bool) -> void:
  var line=world.Line
- var stops:Array=line.path_between(origin,dest)
+ var plan:String=world.passage.get("plan",world.corridor)
+ var stops:Array=line.path_between(origin,dest,plan)
  if stops.size()<2:return
  var route:int=line.route_at(stops,0)
  var vessel:String=line.NAMES[route];var pier:String=line.PIERS[route]
- var wait:int=line.wait_at(origin,world.now,route);var run:Dictionary=line.service(world.now+wait,route)
+ var wait:int=line.wait_at(origin,world.now,route,plan);var run:Dictionary=line.service(world.now+wait,route,plan)
  var names:=PackedStringArray()
  for stop:int in stops:names.append(world.R.CONTACTS[stop].name)
  var price:int=2*line.FARE*(stops.size()-1)
- var detail:=" → ".join(names)+"\n"
- if stops.size()>2:detail+="Change to %s at Pier %s · %d s flying\n"%[line.NAMES[line.route_at(stops,1)],line.PIERS[line.route_at(stops,1)],2*line.CROSSING]
- detail+="%s · Pier %s · %d s per crossing\n"%[vessel,pier,line.CROSSING]
+ var detail:=""
+ var duration:=0
+ for i in stops.size()-1:duration+=line.period(line.route_at(stops,i),plan)-line.DWELL
+ if stops.size()>2:
+  detail+=("%d transfer" if stops.size()==3 else "%d transfers")%(stops.size()-2)
+  detail+=" · %d min %02d s in flight\n"%[duration/60,duration%60]
+ detail+="%s · Pier %s · %d s to %s\n"%[vessel,pier,run.arrive-run.leave,names[1]]
  var op:="buy";var cta:="Buy return ticket";var enabled:bool=wallet.total()>=price and not wallet.pending()
  if booked:
   op="wait" if wait else "board";cta=("Wait for " if wait else "Board ")+vessel
@@ -1150,8 +1162,9 @@ func add_departure(world,origin:int,dest:int,booked:bool) -> void:
  else:
   detail+="%d cr round trip · fully refundable before boarding."%price
   if not enabled:detail+="\n"+(wallet.PENDING if wallet.pending() else "Earn credits from jobs or field work.")
- add_entry(str(world.R.CONTACTS[dest].name)+"  ·  "+("via Biostation" if stops.size()>2 else vessel),"Boarding now" if wait==0 else "Next boarding in %d s"%wait,detail,"ticket" if booked else "to-%d"%dest)
+ add_entry(str(world.R.CONTACTS[dest].name)+"  ·  "+("via "+names[1] if stops.size()>2 else vessel),"Boarding now" if wait==0 else "Next boarding in %d s"%wait,detail,"ticket" if booked else "to-%d"%dest)
  items.back().merge({"op":op,"cta":cta,"available":enabled,"leg":run.number,"site":ship.passage_site(),"dest":dest})
+ if not booked:items.back().stages=stops
 
 func open_departures() -> void:
  open(LOUNGE,0)
@@ -1313,6 +1326,8 @@ func draw_selection() -> void:
  if page==TAILOR:
   reference_slide.hide();slide_caption.hide()
   tailor_selection(row);return
+ if row.has("works"):
+  TransitDesk.select(self,row);return
  if row.has("orchard"):
   PassageDesk.select(self,row,ship.flight.avionics.world)
   return
@@ -1346,6 +1361,15 @@ func draw_selection() -> void:
  if page==PASSAGE:
   reference_slide.hide();slide_caption.hide()
   if row.has("op"):
+   if row.has("stages"):TransitDesk.ticket(self,row.stages,0)
+   elif row.id=="ticket":
+    var passbook:Dictionary=ship.flight.avionics.world.passage
+    if not passbook.is_empty():
+     var timetable=ship.ferry.Line
+     var route:Array=timetable.itinerary(passbook)
+     var pos:int=timetable.progress(passbook)
+     var half:int=route.size()>>1
+     TransitDesk.ticket(self,route.slice(0,half+1) if pos<half else route.slice(half),pos%half)
    action.text=row.cta;action.disabled=not row.get("available",true);action.show()
   return
  if page==PORT_MAP:
@@ -1737,6 +1761,7 @@ func complete_parts() -> void:
 func activate() -> void:
  if not action.visible or action.disabled or items.is_empty():return
  if terminal>=0 and terminal!=local_port():close();return
+ if items[index].has("works"):TransitDesk.activate(self,items[index]);return
  if items[index].has("orchard"):PassageDesk.activate(self,items[index]);return
  if page==BOARD and visiting() and not items[index].has("field_op"):return
  var row:Dictionary=items[index]

@@ -5,6 +5,8 @@ var host
 var ship
 var transit:=preload("res://scripts/shared_flight.gd").new()
 var has_flight:=false
+const Office=preload("transit_office.gd")
+var office:=Office.new()
 var account_id := ""
 var berth:Dictionary = {}
 var ticket := ""
@@ -29,6 +31,7 @@ func account_enabled() -> bool:
  return is_instance_valid(host) and ship.computer.shared_dispatch.port==0 and host.dispatch_enabled and host.boarding_authorized and host.profile_id==ship.profile and not ship.profile.is_empty()
 
 func reset_account() -> void:
+ office=Office.new()
  transit.clear(ship.flight);has_flight=false;spending=false;outfitting=false;vessels=false;exchange_quote={};income={}
  profile="";account_id="";berth={};ticket="";last_course=-1;queued={};read_required=true
  active={};service={};industry={};offers=[];nearby=[];balance=0;ready_manifest=false;writing=false;next_poll=0;status=""
@@ -48,6 +51,7 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
  if not ticket.is_empty() or not host.pending.is_empty():return
  var now:=Time.get_ticks_msec()
  if ship.computer.wallet.retry():return
+ if office.poll(self):return
  if now<next_poll:
   var f=ship.flight
   var in_field:bool=f.mode==f.Mode.FLYING or (f.mode==f.Mode.BERTH and f.relic_course()>=0)
@@ -102,6 +106,8 @@ func exchange(lots:int,cursor:int) -> bool:
 func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
  if ticket!=id or not account_enabled() or account_id!=host.dispatch_player:return
  ticket="";writing=false
+ if method=="corridor":
+  office.receive(self,data,issue);return
  if method=="spend":
   read_required=true;ready_manifest=false;next_poll=0;exchange_quote={}
   ship.computer.wallet.settle(data,issue)
@@ -134,6 +140,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
    industry=data.industry if data.get("industry") is Dictionary else {}
    berth=position;active=data.active if data.get("active") is Dictionary else {}
    nearby=data.nearby if data.get("nearby") is Array else []
+   office.enabled=data.get("corridor","")==Office.PROJECT
    spending=data.get("spending",false)==true
    outfitting=data.get("outfitting",false)==true
    vessels=data.get("vessels",false)==true

@@ -156,12 +156,13 @@ func pointer(c,e:InputEvent) -> bool:
 
 # Public lines use the contact id, not the unrelated surface berth number.
 # Use the same world clock as the gangway, including both lines at a transfer.
-static func departures(contact:int,now:int) -> PackedStringArray:
+static func departures(contact:int,now:int,plan:="") -> PackedStringArray:
  var trips:=PackedStringArray()
  for line in Ferries.ROUTES.size():
+  if line==Ferries.LINK and plan=="":continue
   if contact not in Ferries.ROUTES[line]:continue
   var dest:int=Ferries.other(contact,line)
-  var wait:=Ferries.wait_at(contact,now,line)
+  var wait:=Ferries.wait_at(contact,now,line,plan)
   var state:="Boarding" if wait==0 else "Arrives in %d:%02d"%[wait/60,wait%60]
   trips.append("%s · %s  →  %s   /   %s"%[Ferries.PIERS[line],Ferries.NAMES[line],Map.R.CONTACTS[dest].name,state])
  return trips
@@ -244,7 +245,7 @@ func draw(c) -> void:
  else:
   var hops:=Map.R.passage(a.sector,row.id).size()
   about.append("%d %s   ·   %d fuel"%[hops,"jump" if hops==1 else "jumps",hops*int(a.JUMP_COST)])
- var lines:=departures(row.contact,a.world.now)
+ var lines:=departures(row.contact,a.world.now,a.world.corridor)
  if not lines.is_empty():
   about[1]+="   ·   "+about[2]
   about.remove_at(2)

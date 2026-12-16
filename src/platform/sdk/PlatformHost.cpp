@@ -294,7 +294,7 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         const bool workshop=method.startsWith("workshop.");
         if(workshop&&!peer.shipWorkshop){fail("workshop_unavailable");return;}
         if(method=="bazaar.festival.attempt" && args["game"]=="golf_online"){fail("unsupported_method");return;}
-        const bool dispatch = method=="workshop.spend" || method=="workshop.exchange" || method=="workshop.service" || method=="workshop.hail" || method=="workshop.flight" || method=="workshop.manifest" || method=="workshop.berth" || method=="workshop.freight";
+        const bool dispatch = method=="workshop.corridor" || method=="workshop.spend" || method=="workshop.exchange" || method=="workshop.service" || method=="workshop.hail" || method=="workshop.flight" || method=="workshop.manifest" || method=="workshop.berth" || method=="workshop.freight";
         auto busy = dispatch ? &Peer::dispatchBusy : &Peer::playBusy;
         if(peer.*busy){fail("service_busy");return;}
         peer.*busy=true;
