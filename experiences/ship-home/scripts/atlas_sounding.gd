@@ -7,6 +7,10 @@ const Echo:=preload("atlas_echo_mesh.gd")
 const Symbols:=preload("bridge_symbols.gd")
 const FAR:=91.
 const NEAR:=9.8
+const Lore:=preload("beacon_lore.gd")
+const Landmark:=preload("lost_landmark.gd")
+var story:Dictionary={}
+var notice:=""
 var plan:Region
 var meshes:Array[MeshInstance3D]=[]
 var pins:Dictionary={}
@@ -22,6 +26,8 @@ var labels:Dictionary={}
 func open(c) -> void:
  plan=Region.new(c.scene.catalog,c.remote)
  if plan.echoes.is_empty():return
+ story=Lore.lookup(c.helm.a,plan.id)
+ if not story.is_empty():Lore.reveal(plan,story,Lore.stage(c.helm.a,story))
  c.scene.field.hide()
  grid=MeshInstance3D.new()
  var disc:=PlaneMesh.new()
@@ -46,7 +52,9 @@ func open(c) -> void:
   else:node.material_override.shader=preload("res://shaders/atlas_echo.gdshader")
   c.scene.add_child(node)
   meshes.append(node)
- choose(c,0)
+ var found:bool=plan.echoes.back().kind=="memory"
+ choose(c,meshes.size()-1 if found else 0)
+ if found:goal=NEAR
  update(c,0.)
 
 func close(c) -> void:
@@ -60,13 +68,15 @@ func close(c) -> void:
 func resolve(c,i:int) -> void:
  var node:=meshes[i]
  if node.mesh:return
- var geo:=Echo.new().build(plan.echoes[i],c.helm.f.coast)
+ var e:=plan.echoes[i]
+ var geo:=Landmark.new().build(e) if e.kind=="memory" else Echo.new().build(e,c.helm.f.coast)
  var ratio:=5.2/geo.get_aabb().size[geo.get_aabb().size.max_axis_index()]
  node.mesh=geo
  node.scale=Vector3.ONE*ratio
  node.position-=node.basis*geo.get_aabb().get_center()
 
 func choose(c,i:int) -> void:
+ notice=""
  if selected>=0:meshes[selected].material_override.set_shader_parameter("accent",0.)
  selected=posmod(i,meshes.size())
  resolve(c,selected)
@@ -74,10 +84,27 @@ func choose(c,i:int) -> void:
  c.helm.cursor=0
  c.queue_redraw()
 
+func letter(i:int) -> String:
+ return "+" if plan.echoes[i].kind=="memory" else Region.LABELS[i]
+
+func actions(c) -> Array:
+ if story.is_empty():return ["Zoom","Map"]
+ var n:=Lore.stage(c.helm.a,story)
+ if n<3:return ["Zoom","Map","Match echo"]
+ if n==3 and plan.echoes[selected].kind=="memory":return ["Zoom","Map"]+story.choices
+ return ["Zoom","Map"]
+
 func action(c,index:int) -> void:
  if index==0:
   goal=FAR if goal<FAR*.68 else NEAR
  elif index==1:c.end_sounding()
+ elif index>=2 and index<actions(c).size():
+  var n:=Lore.stage(c.helm.a,story)
+  notice=Lore.record(c.helm.f,story,plan.echoes[selected].label,index-2 if n==3 else -1)
+  if notice=="" and n>=2:
+   c.end_sounding()
+   c.start_sounding()
+  c.queue_redraw()
 
 func target(i:int) -> Vector3:return plan.echoes[i].p*.001
 
@@ -118,8 +145,9 @@ func update(c,dt:float) -> void:
 func tap(c,p:Vector2) -> void:
  if c.PREV.has_point(p):choose(c,selected-1);return
  if c.NEXT.has_point(p):choose(c,selected+1);return
- for i in 2:
+ for i in actions(c).size():
   if c.row(i).has_point(p):action(c,i);return
+ if not story.is_empty() and p.y<194.:return
  if not c.PLOT.has_point(p):return
  for i:int in labels:
   if labels[i].has_point(p):
@@ -147,7 +175,7 @@ func draw(c,pad:bool,tab:String) -> void:
   c.label(Vector2(596,562),"10 km per ring",c.DIM,16)
  c.draw_rect(Rect2(846,91,283,478),c.PANEL)
  c.draw_rect(Rect2(846,91,283,3),tint)
- c.contact_label(130,"Signal "+Region.LABELS[selected],c.INK,26)
+ c.contact_label(130,"Signal "+letter(selected),c.INK,26)
  c.label(Vector2(1046,129),"%d / %d"%[selected+1,plan.echoes.size()],c.DIM,17)
  c.contact_label(163,"LONG-RANGE ESTIMATE",c.DIM,16)
  c.button(c.PREV,"Prev");c.button(c.NEXT,"Next")
@@ -155,6 +183,9 @@ func draw(c,pad:bool,tab:String) -> void:
  var details:=""
  var feature:=""
  match item.kind:
+  "memory":
+   details="Unlisted transmission"
+   feature="Private chart overlay"
   "island":
    details=Region.Biome.PALETTES[item.habitat.biome].name
    feature=Region.League.DISTRICTS[item.district].title if item.has("district") else "Water span  ~%d m"%roundi(item.land.radius*Echo.Coast.SEA_RADIUS*2.)
@@ -175,8 +206,20 @@ func draw(c,pad:bool,tab:String) -> void:
  c.contact_label(343,feature,c.DIM,17)
  c.button(c.row(0),"All signals" if goal<FAR*.68 else "Inspect shape",c.helm.cursor==0)
  c.button(c.row(1),"Region map",c.helm.cursor==1)
- c.contact_label(509,"Distortion   %d%%"%roundi(plan.strength*100.),c.DIM,17)
- c.contact_label(541,"Outside jump network",c.SEA,17)
+ var rows:=actions(c)
+ if rows.size()<3:c.contact_label(509,"Distortion   %d%%"%roundi(plan.strength*100.),c.DIM,17)
+ if rows.size()<4:c.contact_label(555,"Outside jump network",c.SEA,17)
+ for i in range(2,rows.size()):c.button(c.row(i),rows[i],c.helm.cursor==i)
+ if not story.is_empty():
+  var n:=Lore.stage(c.helm.a,story)
+  var line:String
+  if n<3:line=story.clues[n-1]
+  elif item.kind!="memory":line="Select +   "+story.site+"   to hear the reply."
+  else:line=story.find if n==3 else story.ends[n-4]
+  c.draw_rect(Rect2(20,78,803,116),c.PANEL)
+  c.label(Vector2(35,104),story.title+("    /    %d of 2"%n if n<3 else "    /    "+story.site),c.SEA,19)
+  if notice!="":c.label(Vector2(465,104),notice,c.GOLD,17)
+  c.draw_multiline_string(ThemeDB.fallback_font,Vector2(35,133),line,HORIZONTAL_ALIGNMENT_LEFT,770,19,-1,c.INK)
  c.draw_rect(Rect2(0,589,1152,59),c.PANEL)
  var hints:String="RS  Orbit    "+c.helm.prompts.glyph("category_pair")+"  Zoom" if pad else "Drag  Orbit    Scroll  Zoom"
  var confirm:String=c.helm.prompts.button_name(JOY_BUTTON_B) if pad else "Enter"
@@ -186,6 +229,7 @@ func draw(c,pad:bool,tab:String) -> void:
 
 func draw_markers(c) -> void:
  var taken:Array[Rect2]=[c.PLUS,c.MINUS]
+ if not story.is_empty():taken.append(Rect2(20,78,803,116))
  var empty:Array[Vector2]=[]
  var radius:=clampf(2340./distance,22.,47.)
  # Reserve all silhouettes before placing even the first text label.
@@ -206,7 +250,7 @@ func draw_markers(c) -> void:
  for i:int in pins:
   var pos:Vector2=pins[i]
   var e:=plan.echoes[i]
-  var text:String=Region.LABELS[i]+"   "+e.label
+  var text:String=letter(i)+"   "+e.label
   var width:=ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
   for slot in [Vector2.DOWN,Vector2.UP,Vector2.RIGHT,Vector2.LEFT,Vector2(1,1),Vector2(-1,1),Vector2(1,-1),Vector2(-1,-1)]:
    var centre_at:Vector2=pos+slot*Vector2(radius+width*.5+7.,radius+18.)

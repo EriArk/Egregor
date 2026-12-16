@@ -23,6 +23,7 @@ const MAP_TAB:=Rect2(312,14,119,41)
 const PLACES_TAB:=Rect2(439,14,146,41)
 var directory:=preload("res://scripts/atlas_places.gd").new()
 var places:=false
+var archive:=preload("beacon_desk.gd").new()
 const Sounding:=preload("atlas_sounding.gd")
 var sounding:Sounding
 const ALL:=Rect2(653,14,152,41)
@@ -88,6 +89,7 @@ func show_places(value:bool) -> void:
  queue_redraw()
 
 func show_page(fresh:bool) -> void:
+ archive.active=false
  end_sounding()
  places=false
  if scene.get_child_count()==0:
@@ -115,6 +117,7 @@ func show_page(fresh:bool) -> void:
  update_view(0.0);queue_redraw()
 
 func stow() -> void:
+ archive.active=false
  end_sounding()
  places=false
  if visible and camera.current and is_instance_valid(helm.pilot) and helm.pilot.seated:helm.pilot.pilot_camera.make_current()
@@ -266,6 +269,7 @@ func rotate_by(delta:Vector2) -> void:
  elevation=clampf(elevation+delta.y,-1.43,1.43)
 
 func update_view(dt:float) -> void:
+ if archive.active:queue_redraw();return
  if places:
   directory.tick(self,dt)
   queue_redraw()
@@ -509,6 +513,8 @@ func regional_plot() -> void:
  if distance>395.:taken.append(Rect2(25,86,218,97))
  var main:=remote if remote>=0 else region
  var ids:Array[int]=[main]
+ for relay in archive.Lore.FILES:
+  if relay.id!=main and archive.Lore.stage(a,relay)>0:ids.append(relay.id)
  if not far:
   for id:int in scene.catalog.ports:
    if id!=main:ids.append(id)
@@ -519,6 +525,8 @@ func regional_plot() -> void:
   var p:=project(pos)
   if not PLOT.has_point(p):continue
   var ink:Color=scene.catalog.colour(id)
+  var relay:=archive.Lore.lookup(a,id)
+  if not relay.is_empty():ink=archive.Lore.tint(archive.Lore.stage(a,relay))
   if scene.catalog.ports.has(id):region_pins[id]=p
   var radius:float=(10. if far else 13.) if id==main else 7.
   marker_ring(p,radius,ink)
@@ -596,6 +604,7 @@ func controls() -> Array[String]:
  if reviewing_course():options.append("Cancel charge" if a.charge>0 else "Charge drive")
  if helm.f.mode==helm.f.Mode.FLYING and (region!=a.sector or reviewing_course() or helm.f.autopilot.active()):
   options.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
+ if options.size()<4:options.append("Beacons")
  return options
 
 func act(index:int) -> void:
@@ -622,6 +631,7 @@ func act(index:int) -> void:
  if index<0 or index>=options.size():return
  match options[index]:
   "Inspect":inspect(candidate)
+  "Beacons":archive.open(self)
   "Region signals":start_sounding()
   "My ship":browse(a,a.sector)
   "Overview":overview()
@@ -643,6 +653,7 @@ func _draw() -> void:
  if not visible or helm==null:return
  draw_set_transform(ui_offset(),0,Vector2.ONE*ui_scale())
  var pad:bool=helm.prompts!=null and helm.prompts.gamepad
+ if archive.active:archive.draw(self,pad);return
  var tab:String=helm.prompts.button_name(JOY_BUTTON_X) if pad else "Tab"
  if not places and not sounding:
   if is_detail():orbit_plot()
@@ -790,6 +801,7 @@ func _draw() -> void:
   draw_string(ThemeDB.fallback_font,Vector2(162,547),a.reply,HORIZONTAL_ALIGNMENT_LEFT,667. if is_detail() else 467.,17,GOLD)
 
 func tap(p:Vector2) -> void:
+ if archive.active:archive.tap(self,p);return
  if PLACES_TAB.has_point(p):show_places(true);return
  if MAP_TAB.has_point(p):show_places(false);return
  if places:
@@ -838,6 +850,15 @@ func tap(p:Vector2) -> void:
  else:pick_position(p)
 
 func pointer(e:InputEvent) -> bool:
+ if archive.active:
+  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT):
+   if e.pressed:down[e.index if e is InputEventScreenTouch else -1]=to_ui(e.position)
+   else:
+    var finger:int=e.index if e is InputEventScreenTouch else -1
+    var at:=to_ui(e.position)
+    if down.has(finger) and at.distance_to(down[finger])<18.:tap(at)
+    down.erase(finger)
+  return e is InputEventMouse or e is InputEventScreenTouch or e is InputEventScreenDrag
  if places:return directory.pointer(self,e)
  if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
   reset_pointer()
