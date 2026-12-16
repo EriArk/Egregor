@@ -6,6 +6,7 @@ The parent owns Fluxer placement/consent; this child owns only its audio streams
 """
 import asyncio
 import ctypes
+import gc
 import json
 import os
 import signal
@@ -31,7 +32,7 @@ def emit(event, **fields):
     print(json.dumps(dict(event=event, **fields)), file=events, flush=True)
 
 
-async def main():
+async def call():
     die_with_parent()
     reader = asyncio.StreamReader(limit=65536)
     await asyncio.get_running_loop().connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
@@ -70,14 +71,17 @@ async def main():
     screens = ScreenStreams(room, emit, stop_process, die_with_parent)
 
     async def input_device():
-        if input_name:
-            return input_name if not input_name.endswith('.monitor') else None
-        query = await asyncio.create_subprocess_exec('/usr/bin/pactl', 'get-default-source',
+        if input_name.endswith('.monitor') or input_name.startswith('@'):
+            return None
+        args = ('list', 'short', 'sources') if input_name else ('get-default-source',)
+        query = await asyncio.create_subprocess_exec('/usr/bin/pactl', *args,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, preexec_fn=die_with_parent)
         try:
             output, _ = await asyncio.wait_for(query.communicate(), 3)
         except asyncio.TimeoutError:
             query.kill(); await query.wait(); return None
+        if input_name:
+            return input_name if any(row.split()[1:2] == [input_name.encode()] for row in output.splitlines()) else None
         name = output.decode().strip()
         # Never substitute the speaker monitor for a missing microphone.
         return name if query.returncode == 0 and name and not name.endswith('.monitor') else None
@@ -251,7 +255,11 @@ async def main():
                 if await input_device() != capture_device:
                     track.mute()
                     await stop_capture()
-                    await set_muted(False)
+                    if input_name:
+                        muted = True
+                        emit('input-error')
+                    else:
+                        await set_muted(False)
     finally:
         track.mute()
         await stop_capture()
@@ -259,7 +267,13 @@ async def main():
         for task in list(streams): task.cancel()
         await asyncio.gather(*streams, return_exceptions=True)
         await room.disconnect(); await source.aclose()
-        emit('ended')
+
+
+async def main():
+    await call()
+    # Release the room's event-handler cycles before LiveKit tears down its FFI.
+    gc.collect()
+    emit('ended')
 
 
 if __name__ == '__main__':

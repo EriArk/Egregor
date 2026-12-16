@@ -21,7 +21,7 @@ func update_call(link,state:String,key:=""):
  if talking:
   caption=" + ".join(names.slice(0,2))
   if names.size()>2:caption+="  +%d"%(names.size()-2)
- elif key and muted and link.audio_state=="Connected":caption="Hold "+key+" to talk"
+ elif key and muted and link.can_speak():caption="Hold "+key+" to talk"
  else:caption=state
  tooltip_text=channel+"   /   "+caption+"   /   "+("Mic off" if muted else "Mic live")
  var width=clampf(get_theme_font("font").get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+176,260,452)

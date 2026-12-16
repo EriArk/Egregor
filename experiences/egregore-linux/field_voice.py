@@ -3,6 +3,7 @@
 import asyncio
 from collections import deque
 import gc
+import hashlib
 import json
 import os
 import sys
@@ -31,10 +32,48 @@ def emit(event, **fields):
     print(json.dumps(dict(event=event, **fields)), file=events, flush=True)
 
 
+def devices(capture):
+    # Basic miniaudio enumeration only. No format probing or open recording streams.
+    ctx = ma.Devices(backends=DEVICE['backends'])
+    info = ma.ffi.new('ma_device_info**')
+    count = ma.ffi.new('ma_uint32*')
+    empty = (ma.ffi.NULL, ma.ffi.NULL)
+    args = (*empty, info, count) if capture else (info, count, *empty)
+    if ma.lib.ma_context_get_devices(ctx._context, *args) != ma.lib.MA_SUCCESS:
+        raise RuntimeError('No audio device list')
+    result = {}
+    for i in range(count[0]):
+        entry = info[0][i]
+        name = ma.ffi.string(entry.name).decode(errors='replace')
+        device = ma.ffi.new("ma_device_id *", entry.id)
+        raw = bytes(ma.ffi.buffer(device))
+        if ctx.backend == 'WASAPI':
+            identity = raw.decode('utf-16-le', 'replace').split(chr(0), 1)[0].encode()
+        else:
+            identity = raw.split(bytes(1), 1)[0]
+        monitor = identity.endswith(b'.monitor') or 'monitor of ' in name.casefold()
+        if capture and monitor:
+            continue
+        key = hashlib.sha256(ctx.backend.encode() + b'/' + identity).hexdigest()
+        result[key] = (name, device)
+    return result
+
+
+def device_options(key, capture):
+    if not key:
+        return DEVICE
+    # A disappeared headset must never silently select a different microphone.
+    found = devices(capture).get(key)
+    if not found:
+        raise RuntimeError('Device unavailable')
+    return dict(DEVICE, device_id=found[1])
+
+
 class Audio:
     """One output mixer per call. Only Unmute can open a recording device."""
     def __init__(self):
         self.output = self.input = None
+        self.input_key = self.output_key = ""
         self.streams = {}
         self.controls = VoiceMix()
         self.owners = {}
@@ -58,23 +97,57 @@ class Audio:
                     pos += take
             n = yield np.clip(mix, -32768, 32767).astype('<i2').tobytes()
 
+    def open_output(self):
+        if self.output:
+            self.output.close()
+            self.output = None
+        for packets in self.streams.values():
+            packets.clear()
+        if not self.streams:
+            return
+        try:
+            self.output = ma.PlaybackDevice(**device_options(self.output_key, False))
+            gen = self.mix()
+            next(gen)
+            self.output.start(gen)
+        except Exception:
+            if self.output:
+                self.output.close()
+                self.output = None
+            emit('output-error')
+
+    async def route(self, settings):
+        source, sink = settings.get('input', ''), settings.get('output', '')
+        if source != self.input_key:
+            await self.mute()
+            self.input_key = source
+            emit('muted', value=True)
+        if sink != self.output_key or self.output is None:
+            self.output_key = sink
+            self.open_output()
+
+    async def check_routes(self):
+        if self.input and self.input_key:
+            try:
+                device_options(self.input_key, True)
+            except Exception:
+                await self.mute()
+                emit('input-error')
+        if self.output and self.output_key:
+            try:
+                device_options(self.output_key, False)
+            except Exception:
+                self.output.close()
+                self.output = None
+                emit('output-error')
+
     async def listen(self, remote, peer):
         stream = rtc.AudioStream(remote, sample_rate=RATE, num_channels=1, capacity=8)
         self.owners[remote] = peer
         packets = self.streams[remote] = deque(maxlen=12)
         try:
             if self.output is None:
-                try:
-                    self.output = ma.PlaybackDevice(**DEVICE)
-                    gen = self.mix()
-                    next(gen)
-                    self.output.start(gen)
-                except Exception:
-                    if self.output:
-                        self.output.close()
-                        self.output = None
-                    emit('output-error')
-                    return
+                self.open_output()
             async for packet in stream:
                 packets.append(bytes(packet.frame.data))
         finally:
@@ -121,7 +194,7 @@ class Audio:
                 await self.mute()
                 emit('input-error')
 
-        self.input = ma.CaptureDevice(**DEVICE)
+        self.input = ma.CaptureDevice(**device_options(self.input_key, True))
         gen = capture()
         next(gen)
         self.input.start(gen)
@@ -139,6 +212,9 @@ async def call(grant, commands):
     room = rtc.Room()
     audio = Audio()
     audio.controls.configure(grant.pop("mix", {}))
+    routing = grant.pop("audio", {})
+    audio.input_key = routing.get("input", "")
+    audio.output_key = routing.get("output", "")
     playing = {}
     mic = rtc.TrackSource.SOURCE_MICROPHONE
 
@@ -205,6 +281,11 @@ async def call(grant, commands):
             cmd = await asyncio.wait_for(commands.get(), 15)
             if cmd.get('op') == 'leave':
                 break
+            if cmd.get('op') == 'audio-settings':
+                await audio.route(cmd)
+                participants()
+            if cmd.get('op') == 'ping':
+                await audio.check_routes()
             if cmd.get('op') == 'voice-mix':
                 audio.controls.configure(cmd)
             if cmd.get('op') == 'mute':
@@ -259,7 +340,11 @@ async def main():
 
 if __name__ == '__main__':
     try:
-        asyncio.run(main())
+        if sys.argv[1:] == ['--devices']:
+            emit('devices', **{key: {k: v[0] for k, v in devices(key == 'input').items()}
+                               for key in ('input', 'output')})
+        else:
+            asyncio.run(main())
     except Exception:
         emit('failed')
         sys.exit(1)

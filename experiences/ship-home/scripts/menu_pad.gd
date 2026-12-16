@@ -106,7 +106,7 @@ func _release_talk():
 
 func _can_talk()->bool:
  var link=ship.comms.link
- return link.prefs.push and link.audio_state=="Connected" and not link.voice.is_empty() and not ship.suspended_for_focus and (not ship.paused or ship.comms.visible)
+ return link.prefs.push and link.can_speak() and not ship.suspended_for_focus and (not ship.paused or ship.comms.visible)
 
 func _talk_input(e:InputEvent)->bool:
  var link=ship.comms.link

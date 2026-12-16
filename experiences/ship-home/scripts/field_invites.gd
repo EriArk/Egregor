@@ -224,7 +224,7 @@ func _controls(kind:String):
  var icon="radio"
  if here:
   icon="mic_off" if link.muted else "mic"
-  tune.disabled=link.audio_state!="Connected"
+  tune.disabled=not link.can_speak()
   tune.text=("%s   ·   %s"%[title,desk._voice_state()]) if tune.disabled else "%s   ·   %d in call   ·   %s"%[kind.capitalize(),link.listeners,"Unmute" if link.muted else "Mute"]
   if link.prefs.push and not tune.disabled:
    tune.text=title+"   ·   Hold "+desk.talk_hint()+" to talk";tune.disabled=true
@@ -250,9 +250,11 @@ func mark_speakers():
  var live=desk.link.radio.active==KINDS[section]
  for id in markers:
   var row=markers[id]
-  var talking=live and id in desk.link.speakers
+  var silent=live and id!=desk.link.account and desk.link.prefs.gain(id)==0
+  var talking=live and not silent and id in desk.link.speakers
   var present=live and id in desk.link.present
-  Deck.mark(row,"speaking" if talking else "radio" if present else "user",Deck.GOLD if talking else Deck.AQUA if present else Deck.MUTED,19,2)
+  var icon="listen_off" if silent else "speaking" if talking else "radio" if present else "user"
+  Deck.mark(row,icon,Deck.GOLD if talking or silent else Deck.AQUA if present else Deck.MUTED,19,2)
   row.add_theme_color_override("font_color",Deck.GOLD if talking else Deck.AQUA if present else Deck.INK)
 
 func redraw():

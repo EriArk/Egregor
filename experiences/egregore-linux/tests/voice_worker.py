@@ -52,6 +52,26 @@ async def check(worker):
         audio.output = worker.ma.PlaybackDevice(**worker.DEVICE)
         audio.output.start(mixer)
         await audio.mute()
+        # The NULL backend provides real device handles without physical sound.
+        inputs = worker.devices(True)
+        outputs = worker.devices(False)
+        assert inputs and outputs
+        source, sink = next(iter(inputs)), next(iter(outputs))
+        await audio.route({"input": source, "output": sink})
+        assert audio.output is not None and audio.input is None
+        await audio.unmute()
+        assert audio.input is not None
+        await audio.route({"input": source, "output": ""})
+        assert audio.input is not None
+        await audio.route({"input": "missing", "output": ""})
+        assert audio.input is None
+        try:
+            await audio.unmute()
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError("Missing mic fell back to the default input")
+        await audio.route({"input": "", "output": ""})
         for _ in range(2):
             await audio.unmute()
             assert audio.input is not None

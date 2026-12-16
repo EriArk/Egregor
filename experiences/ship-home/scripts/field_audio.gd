@@ -7,7 +7,8 @@ var link
 var entry:=Button.new()
 var mode:=Button.new()
 var noise:=Button.new()
-var hint:=Label.new()
+var devices=preload("res://addons/avatar/comms/voice_devices.gd").new()
+var routes:={"input":Button.new(),"output":Button.new()}
 var title:=Label.new()
 var empty:=Label.new()
 var scroll:=ScrollContainer.new()
@@ -24,12 +25,17 @@ func setup(parent):
  desk._button(entry,desk.face,649,46,126,"Audio","tune",toggle)
  desk._button(mode,self,0,0,278,"","mic",_mode)
  desk._button(noise,self,288,0,279,"","speaking",_noise)
- desk._label(hint,self,2,49,562,28,16,Deck.MUTED)
- desk._label(title,self,2,88,562,26,17,Deck.AQUA)
- desk._label(empty,self,0,157,564,66,18,Deck.MUTED)
+ add_child(devices);devices.updated.connect(_routes)
+ for kind in routes:
+  var b=routes[kind]
+  desk._button(b,self,0,48 if kind=="input" else 96,567,"","mic" if kind=="input" else "listen",_cycle.bind(kind))
+  b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+  b.focus_entered.connect(_hint);b.focus_exited.connect(_hint)
+ desk._label(title,self,2,141,562,26,17,Deck.AQUA)
+ desk._label(empty,self,0,196,564,66,18,Deck.MUTED)
  empty.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  empty.text="Join a call to adjust each voice."
- desk._pos(scroll,self,0,121,567,219)
+ desk._pos(scroll,self,0,171,567,169)
  scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  scroll.follow_focus=true;scroll.add_child(rows)
  rows.size_flags_horizontal=SIZE_EXPAND_FILL
@@ -42,12 +48,42 @@ func toggle():
  if link.state!="linked":return
  if desk.invitations.visible:desk.invitations.toggle()
  desk.people.dismiss();desk.keys.hide();desk.message_scroll.show()
- desk.confirming="";show();desk._update();mode.grab_focus()
+ desk.confirming="";show();desk._update();mode.grab_focus();scan()
 
 func dismiss():
  if not visible:return
- flush();hide();last=[];levels.clear();labels.clear();desk._empty(rows)
+ devices.stop();flush();hide();last=[];levels.clear();labels.clear();desk._empty(rows)
  Deck.selection(entry,false)
+
+func scan():
+ devices.scan(link.media)
+
+func _cycle(kind:String):
+ var ids=devices.choices[kind].keys()
+ ids.push_front("")
+ var index=ids.find(link.prefs.routes[kind])
+ link.route_device(kind,ids[(index+1)%ids.size()])
+
+func _routes():
+ for kind in routes:
+  var b=routes[kind]
+  var id=link.prefs.routes[kind]
+  var items=devices.choices[kind]
+  var name=items.get(id,"Disconnected") if id else "System default"
+  b.disabled=not link.media.native() or (not id and items.is_empty())
+  b.text=("Mic" if kind=="input" else "Output")+"   ·   "+name+("    ›" if not b.disabled else "")
+  b.tooltip_text=b.text
+  Deck.selection(b,id!="" and not items.has(id),Deck.GOLD)
+ _hint()
+
+func _hint():
+ if not visible:return
+ var focus=get_viewport().gui_get_focus_owner()
+ if focus in routes.values():
+  desk.info.text="Choose to switch. Changing the mic mutes it. Refresh scans devices."
+ elif link.media.has_mixer():desk.info.text="Choose a name to mute or restore. Select a slider to reset."
+ else:desk.info.text="Choose a name to mute or restore." if link.media.native() else "Volume controls require in-game audio."
+ if link.detail:desk.info.text=link.detail
 
 func _mode():
  link.push_mode(not link.prefs.push)
@@ -57,11 +93,18 @@ func _noise():
  link.prefs.suppress=not link.prefs.suppress
  link.save_mix();sync()
 
+func _toggle_voice(id:String):
+ if not levels.has(id) or not link.media.native():return
+ var level=levels[id]
+ level.value=0 if level.value else link.prefs.restore_level(id)
+
 func _gain(value:float,id:String,label:Label):
- label.text="Muted" if value==0 else "%d%%"%int(value)
+ label.text="Muted" if value==0 else ("%d%%"%int(value) if link.media.has_mixer() else "On")
  label.add_theme_color_override("font_color",Deck.INK if value else Deck.GOLD)
  if int(value)==link.prefs.gain(id):return
+ var toggled=(value==0)!=(link.prefs.gain(id)==0)
  link.prefs.adjust(id,int(value));link.update_mix()
+ if toggled:link.speakers_changed.emit()
  dirty=true;save_at=Time.get_ticks_msec()+280
 
 func flush():
@@ -77,12 +120,14 @@ func _exit_tree():
 
 func _row(id:String):
  var row=Control.new();row.custom_minimum_size=Vector2(536,48);rows.add_child(row)
- var label=Label.new();labels[id]=label
- desk._label(label,row,1,0,191,48,17,Deck.INK)
- var offset=StyleBoxEmpty.new();offset.content_margin_left=31
- label.add_theme_stylebox_override("normal",offset)
+ var label=Button.new();labels[id]=label
+ desk._button(label,row,1,3,184,"","listen",_toggle_voice.bind(id))
+ label.alignment=HORIZONTAL_ALIGNMENT_LEFT
+ label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  var slider=HSlider.new();levels[id]=slider
- desk._pos(slider,row,197,4,257,40)
+ desk._pos(slider,row,200,4,254,40)
+ label.focus_neighbor_right=label.get_path_to(slider)
+ slider.focus_neighbor_left=slider.get_path_to(label)
  slider.min_value=0;slider.max_value=200;slider.step=10
  slider.value=link.prefs.gain(id);slider.tick_count=3;slider.ticks_on_borders=false
  slider.add_theme_stylebox_override("slider",Deck.frame(Color("0b1c25"),Deck.LINE,0,4,4,1))
@@ -112,20 +157,25 @@ func audience():
  if not visible:return
  var ids=link.audience()
  if last!=ids:
-  var focus=levels.find_key(get_viewport().gui_get_focus_owner())
+  var current=get_viewport().gui_get_focus_owner()
+  var on_name=current in labels.values()
+  var focus=(labels if on_name else levels).find_key(current)
   last=ids.duplicate();levels.clear();labels.clear();desk._empty(rows)
   for id in ids:_row(id)
-  if focus:levels.get(focus,mode).grab_focus()
+  if focus:(labels if on_name else levels).get(focus,mode).grab_focus()
  empty.visible=not ids;scroll.visible=not empty.visible
  var team=link.radio.teams.get(link.radio.active,{}).get("labels",{})
  title.text=(link.radio.active.capitalize()+"  /  " if team else "")+"Listening volume"
  for id in ids:
   var label=labels[id]
-  var speaking=id in link.speakers
+  var silent=link.prefs.gain(id)==0
+  var speaking=not silent and id in link.speakers
   label.text=team.get(id,link.people.contacts.get(id,{}).get("name","Pilot"))
-  var color=Deck.GOLD if speaking else Deck.INK if id in link.present else Deck.MUTED
-  label.add_theme_color_override("font_color",color)
-  Deck.mark(label,"speaking" if speaking else "radio" if id in link.present else "user",color,19,2)
+  label.disabled=not link.media.native()
+  label.tooltip_text=("Restore " if silent else "Mute ")+label.text+" for me"
+  var color=Deck.GOLD if silent or speaking else Deck.AQUA if id in link.present else Deck.MUTED
+  Deck.mark(label,"listen_off" if silent else "speaking" if speaking else "listen",color,20,9)
+  Deck.selection(label,silent,Deck.GOLD)
 
 func sync():
  entry.visible=link.state=="linked"
@@ -136,9 +186,10 @@ func sync():
  mode.text="Push to talk" if link.prefs.push else "Toggle microphone"
  noise.text="Noise filter   ·   "+("On" if link.prefs.suppress else "Off")
  Deck.selection(mode,link.prefs.push,Deck.AQUA);Deck.selection(noise,link.prefs.suppress,Deck.AQUA)
- hint.text="Hold "+desk.talk_hint()+" to speak. Release to mute." if link.prefs.push else "Use Unmute in a call. You always join muted."
- noise.disabled=not link.media.native()
+ _routes()
+ noise.disabled=not link.media.has_mixer()
  if noise.disabled:noise.text="Filter unavailable"
- desk.info.text=link.detail if link.detail else "Only you hear these changes. Choose a slider to reset it."
  audience()
- for slider in levels.values():slider.editable=not noise.disabled
+ for slider in levels.values():
+  slider.editable=not noise.disabled
+  slider.visible=not noise.disabled

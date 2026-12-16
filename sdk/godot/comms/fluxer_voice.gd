@@ -50,6 +50,19 @@ func _script()->String:
 func native()->bool:
  return (_desktop() or OS.get_name()=="Linux") and FileAccess.file_exists(_script()) and FileAccess.file_exists(_executable())
 
+func has_mixer()->bool:
+ # Older system installations have local-mute but no per-account gain.
+ return native() and (_script()!=WORKER or FileAccess.file_exists(WORKER.get_base_dir()+"/voice_audio.py"))
+
+func apply_mix(settings:Dictionary):
+ if not native():return
+ if has_mixer():write(settings)
+ else:
+  var silent=[]
+  for id in settings.gains:
+   if settings.gains[id]==0:silent.append(id)
+  write({"op":"local-mute","accounts":silent})
+
 func prepare():
  stop()
  if native():event.emit({"event":"ready"});return
@@ -70,7 +83,9 @@ func grant(d:Dictionary):
   data.op="grant";write(data);return
  if not native():fail();return
  if d.get("mix") is Dictionary:data.mix=d.mix
+ if d.get("audio") is Dictionary:data.audio=d.audio
  _start_native(data)
+ if data.has("mix") and not has_mixer():apply_mix(data.mix)
 
 func _start_native(data:Dictionary):
  _close_pipe()

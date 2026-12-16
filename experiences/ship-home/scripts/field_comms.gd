@@ -147,6 +147,7 @@ func _draw():
  draw_rect(Rect2(Vector2.ZERO,size),Color("06182070"))
 
 func _refresh_all():
+ if audio_panel.visible:audio_panel.scan();return
  link.refresh();invitations.directory.refresh()
 
 func _link_button():
@@ -280,9 +281,9 @@ func _incoming(who:String,is_call:bool):
   notice_until=Time.get_ticks_msec()+6500;_update_indicator()
 
 func _voice_state()->String:
- if link.audio_state=="Connected" and link.listeners>0:
+ if link.can_speak() and link.listeners>0:
   return "Waiting for others" if link.listeners==1 else str(link.listeners)+" in call"
- return link.audio_state
+ return link.voice_status()
 
 func _open_signal():
  if ship.paused:return
@@ -367,7 +368,7 @@ func _update():
  else:
   dial.text="Unmute" if link.muted else "Mute"
   if link.prefs.push:dial.text="Hold "+talk_hint()
-  dial.disabled=link.audio_state!="Connected" or link.prefs.push;leave.visible=true
+  dial.disabled=not link.can_speak() or link.prefs.push;leave.visible=true
   info.text="%s  •  %s  •  %s"%[_voice_state(),link.entry(link.voice).get("name",""),"Mic off" if link.muted else "Mic live"]
   if link.audio_state=="Preparing audio" and not link.media.native():info.text="Enable audio in the browser tab. Keep it open and return here."
   if link.detail:info.text=link.detail
