@@ -32,6 +32,14 @@ var _launch:=0.0
 var run_clearance_limit:=INF
 ## Optional short-stride profile for compact avatars. Keep original clips for other games.
 var compact_stride := false
+# Compact runners keep the upper body and timing of the shared clips. Fit
+# the ankle paths separately so shorter steps do not also flatten the knees.
+var _runner:=preload("limb_ik.gd").new()
+var _leg_length:=0.0
+var _lane:=0.0
+var _toe_offsets:Array[Vector3]=[]
+var _run_mix:=0.0
+var _dash:=0.0
 ## Spread baked torso bends and limit roll around the shin's own axis.
 var balance_joints := false
 var _back:=Vector3i()
@@ -87,6 +95,11 @@ func bind(presenter: Node3D) -> bool:
 		var leg := Vector3i(target.find_bone("thigh."+side),target.find_bone("shin."+side),target.find_bone("foot."+side))
 		_legs.append(leg)
 		for joint in [leg.x,leg.y,leg.z,target.find_bone("toes."+side)]:_leg_bones[joint]=true
+		_toe_offsets.append(target.get_bone_global_rest(target.find_bone("toes."+side)).origin-target.get_bone_global_rest(leg.z).origin)
+	_runner.bind(target)
+	_leg_length=target.get_bone_rest(_legs[0].y).origin.length()+target.get_bone_rest(_legs[0].z).origin.length()
+	if _leg_length<.001:return false
+	_lane=absf(tleft.x-tright.x)*.42
 	_back=Vector3i(target.find_bone("pelvis"),target.find_bone("spine"),target.find_bone("chest"))
 	for root in target.get_parentless_bones():visit(root)
 	for bone in order:
@@ -124,6 +137,7 @@ func visit(bone: int) -> void:
 func pose_at_rest(clip: String = "Idle") -> void:
 	if not ready_to_animate or not is_instance_valid(target) or not player.has_animation(clip):return
 	_stride_axis=Vector2.DOWN
+	_run_mix=0.0
 	_swing=1.0
 	one_shot=""
 	_gesture=false
@@ -138,6 +152,7 @@ func pose_at_rest(clip: String = "Idle") -> void:
 func action(clip:String) -> void:
 	if ready_to_animate and player.has_animation(clip):
 		_swing=1.0;_stride_axis=Vector2.DOWN
+		_run_mix=0.0
 		_gesture=false
 		one_shot=clip;player.play(clip,.07);player.speed_scale=1;current=clip
 
@@ -219,6 +234,11 @@ func advance(delta: float, speed: float, enabled: bool, crouched := false, on_gr
 		var cycle:=0.0
 		var inherit_phase:=stride_speed.has(current) and stride_speed.has(clip) and player.current_animation_length>0
 		if inherit_phase:cycle=fposmod(player.current_animation_position/player.current_animation_length,1.0)
+		if inherit_phase and compact_stride:
+			# Walk crosses the ankle beneath the hip later in the loop.
+			# Match both support and recovery when crossing the stick threshold.
+			if clip=="Walk" and current in ["Jog_Fwd","Sprint"]:cycle=fposmod(cycle+.135,1.0)
+			elif current=="Walk" and clip in ["Jog_Fwd","Sprint"]:cycle=fposmod(cycle-.135,1.0)
 		var blend:=.12
 		if clip in ["Jump_Start","Jump_Land"]:blend=.055
 		elif current in ["Jump_Land","Jump_Start","mobility/slide"]:blend=.08
@@ -235,18 +255,26 @@ func advance(delta: float, speed: float, enabled: bool, crouched := false, on_gr
 		if compact_stride:
 			match clip:
 				"Walk": stride=1.14
-				"Jog_Fwd": stride=clampf(player.speed_scale*.80,.42,.70)
-				"Sprint": stride=clampf(player.speed_scale*.86,.64,.76)
+				"Jog_Fwd": stride=clampf(player.speed_scale*.80,.42,.66)
+				"Sprint": stride=clampf(player.speed_scale*.86,.64,.735)
 		var axis := local_travel.normalized() if not local_travel.is_zero_approx() else Vector2.DOWN
 		_stride_axis=_stride_axis.move_toward(axis,delta*12.0)
 		_swing=move_toward(_swing,stride,delta*4.0)
-		player.speed_scale/=_swing
+		# On slowdown the old short running swing would briefly double
+		# walking cadence. Ease the pose while playing the normal walk rate.
+		player.speed_scale/=stride if compact_stride and clip=="Walk" else _swing
 	elif clip in ["Idle","Crouch_Idle"]:
 		_stride_axis=_stride_axis.move_toward(Vector2.DOWN,delta*12.0)
 		_swing=move_toward(_swing,1.0,delta*6.0)
 	else:
 		_stride_axis=Vector2.DOWN
 		_swing=1.0
+	# Keep strafing, reversing, landing and actual jumps on their own paths.
+	if compact_stride and clip in ["Jog_Fwd","Sprint"]:
+		var forward:=smoothstep(.54,.98,_stride_axis.y)*smoothstep(1.62,2.85,speed)
+		_run_mix=move_toward(_run_mix,forward,delta*7.5)
+		_dash=move_toward(_dash,1.0 if clip=="Sprint" else 0.0,delta*7.5)
+	else:_run_mix=0.0
 	if clip=="Roll":player.speed_scale=player.get_animation(clip).length/.46
 	if clip=="Jump_Start":player.speed_scale=player.get_animation(clip).length/_launch
 	if clip=="Jump_Land":player.speed_scale=player.get_animation(clip).length/_recovery
@@ -332,6 +360,73 @@ func _balance_joints(rotations: Dictionary) -> void:
 		var angle:=hand.angle_to(neutral)
 		if angle>1.36:target.set_bone_pose_rotation(arm.y,neutral.slerp(hand,1.36/angle))
 
+# Cubic recovery between toe-off and the next plant. Tangents match the
+# ground sweep at both ends. Lengths are fractions of a hip-to-ankle span.
+static func _arc(a:float,b:float,va:float,vb:float,t:float) -> float:
+	return lerpf(a,b,t*t*(3.-2.*t))+t*(1.-t)*((1.-t)*va-t*vb)
+
+func _run_leg(i:int,u:float,cycle:float) -> float:
+	var leg:=_legs[i]
+	var side:=1.0 if i==0 else -1.0
+	# A fixed travel distance on support means a shorter contact at sprint.
+	var contact:=clampf(.39/cycle,.081,.158)
+	var rear:=lerpf(-.59,-.64,_dash)
+	var front:=lerpf(.435,.467,_dash)
+	var sweep:float
+	var lift:=0.0
+	var pitch:=0.0
+	var peak:=lerpf(.374,.455,_dash)
+	var lead:=lerpf(.144,.196,_dash)
+	if u<=contact or u>=1.-contact:
+		var t:=u if u<.5 else u-1.
+		sweep=-t*cycle
+		pitch=.38*smoothstep(.0,contact,t)
+	elif u<.29:
+		var t:=(u-contact)/(.29-contact)
+		sweep=_arc(-contact*cycle,rear,-cycle*(.29-contact),0.,t)
+		lift=_arc(0.,peak*.72,0.,peak*.88,t)
+		pitch=lerpf(.38,.87,smoothstep(0.,1.,t))
+	elif u<.76:
+		var t:=(u-.29)/.47
+		sweep=_arc(rear,front,0.,0.,t)
+		# The trailing heel folds first. Bring the bent knee through
+		# under the hips before extending for the following footfall.
+		var k:=(u-.29)/.135
+		lift=_arc(.72,1.,.88*.135/(.29-contact),0.,k)*peak if k<1. else lerpf(peak,lead,smoothstep(.425,.76,u))
+		pitch=.87*(1.-smoothstep(.42,.76,u))
+	else:
+		var t:=(u-.76)/(.24-contact)
+		sweep=_arc(front,contact*cycle,0.,-cycle*(.24-contact),t)
+		lift=lead*(1.-smoothstep(0.,1.,t))
+	var roll:=Basis(Vector3.RIGHT,pitch)
+	var tip:=roll*_toe_offsets[i]
+	var axis:=_stride_axis.normalized()
+	var ankle:=Vector3(side*_lane,sole_height+lift*_leg_length-tip.y,-.041*_leg_length+_toe_offsets[i].z-tip.z)
+	ankle+=Vector3(axis.x*.56,0,axis.y)*sweep*_leg_length
+	ankle.x=side*maxf(_lane*.72,side*ankle.x)
+	# Soften the end of reach before the knee can lock. Keep the toe
+	# height: only the fore/aft arc yields to shorter leg proportions.
+	var hip:=_runner.point(leg.x)
+	var remaining:float=pow(_leg_length*.987,2.)-pow(hip.y-ankle.y,2.)-pow(hip.x-ankle.x,2.)
+	var reach:=sqrt(maxf(0.,remaining))
+	var soft:=minf(reach,.105*_leg_length)
+	var excess:=absf(ankle.z-hip.z)-reach+soft
+	if excess>0. and soft>.0001:
+		ankle.z=hip.z+signf(ankle.z-hip.z)*(reach-soft*exp(-excess/soft))
+	var pole:=Vector3(side*.06+axis.x*.34,0,1)
+	var aligned:Quaternion=roll.get_rotation_quaternion()*rest[leg.z]
+	if _run_mix<1.:
+		# Ease the knee plane in too, including changes in facing while aiming.
+		var previous:=_runner.point(leg.z)
+		var bend:=(_runner.point(leg.y)-hip).slide((previous-hip).normalized())
+		if not bend.is_zero_approx():pole=bend.normalized().lerp(pole,_run_mix)
+		ankle=previous.lerp(ankle,_run_mix)
+		aligned=target.get_bone_global_pose(leg.z).basis.get_rotation_quaternion().slerp(aligned,_run_mix)
+	_runner.reach(leg.x,leg.y,leg.z,target.to_global(ankle),target.global_basis*pole)
+	var parent:=target.get_bone_global_pose(leg.y).basis.get_rotation_quaternion()
+	target.set_bone_pose_rotation(leg.z,(parent.inverse()*aligned).normalized())
+	return lift*_leg_length
+
 func apply_pose(delta: float) -> void:
 	source.force_update_all_bone_transforms()
 	var globals: Dictionary = {}
@@ -363,6 +458,16 @@ func apply_pose(delta: float) -> void:
 	var hips := target.find_bone("pelvis");var source_hips := source.find_bone("pelvis")
 	var bob := (source.get_bone_global_pose(source_hips).origin.y-source.get_bone_global_rest(source_hips).origin.y)*height_ratio
 	var position := target.get_bone_rest(hips).origin
+	var phase:=0.0
+	var cycle:=0.0
+	if _run_mix>0.0:
+		# Both clips pass the supporting left ankle at about one tenth
+		# of the loop. Phase is shared with arms, never a second clock.
+		var duration:=player.current_animation_length
+		phase=fposmod(player.current_animation_position/duration-.106,1.0)
+		cycle=clampf(stride_speed[current]*_swing*duration/_leg_length,2.15,4.74)
+		var bounce:=.5-.5*cos(phase*TAU*2.)
+		bob=lerpf(bob,_leg_length*(-.127+lerpf(.122,.166,_dash)*bounce),_run_mix)
 	# Local parent orientation may be reversed, so convert the vertical offset.
 	var parent := target.get_bone_parent(hips)
 	var parent_rotation: Quaternion=globals.get(parent,Quaternion.IDENTITY)
@@ -373,6 +478,12 @@ func apply_pose(delta: float) -> void:
 	# previous +/-10 cm clamp kept bent legs suspended above the ground.
 	if grounded:
 		target.force_update_all_bone_transforms()
+		var flight:=0.0
+		if _run_mix>0.0:
+			var left:=_run_leg(0,phase,cycle)
+			var right:=_run_leg(1,fposmod(phase+.5,1.),cycle)
+			flight=minf(left,right)
+			target.force_update_all_bone_transforms()
 		var low := INF
 		for name in ["foot.L","foot.R","toes.L","toes.R"]:
 			low=minf(low,target.get_bone_global_pose(target.find_bone(name)).origin.y)
@@ -381,9 +492,13 @@ func apply_pose(delta: float) -> void:
 		var clearance := 0.0
 		var clip := str(player.current_animation)
 		if clip in ["Jog_Fwd","Sprint"]:
-			var source_low := INF
-			for name in ["foot_l","foot_r","ball_l","ball_r"]:
-				source_low=minf(source_low,source.get_bone_global_pose(source.find_bone(name)).origin.y)
-			clearance=minf(run_clearance_limit,maxf(0.0,source_low-source_sole_height)*height_ratio)
+			var raw:=flight
+			if _run_mix<1.:
+				var source_low := INF
+				for name in ["foot_l","foot_r","ball_l","ball_r"]:
+					source_low=minf(source_low,source.get_bone_global_pose(source.find_bone(name)).origin.y)
+				raw=maxf(0.0,source_low-source_sole_height)*height_ratio
+				if compact_stride:raw=lerpf(minf(raw,_leg_length*.052),flight,_run_mix)
+			clearance=minf(run_clearance_limit,raw)
 		position+=parent_rotation.inverse()*Vector3(0,sole_height+clearance-low,0)
 		target.set_bone_pose_position(hips,position)

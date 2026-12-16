@@ -70,7 +70,6 @@ func _resolved(key:String,descriptor:Dictionary):
  model.scale=Vector3.ONE*(ShipWalker.AVATAR_EYE_HEIGHT/maxf(.5,model.eye_height))
  var motion=Motion.new();model.add_child(motion)
  motion.compact_stride=true;motion.balance_joints=true
- motion.run_clearance_limit=.028/maxf(.1,model.scale.y)
  if not motion.bind(model):
   model.queue_free();return
  if is_instance_valid(actor.body):actor.body.hide();actor.body.queue_free()

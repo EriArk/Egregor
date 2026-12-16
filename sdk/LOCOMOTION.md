@@ -1,13 +1,13 @@
 # Optional Godot character movement
 
-The Godot SDK includes `character_motor.gd`, `avatar_locomotion.gd` and the CC0
+The Godot SDK includes `character_motor.gd`, `avatar_locomotion.gd`, `limb_ik.gd` and the CC0
 [Quaternius animation pack](godot/animations/provenance.json). Bazaar consumes the
 same files under `addons/traineros`; it no longer owns a private retargeter.
 No host API change, online account or bundled personal avatar is required.
 
 ## Integration
 
-Copy the two scripts and the `animations` directory alongside the existing avatar
+Copy all three scripts and the `animations` directory alongside the existing avatar
 client/presenter. Create a motor, add it to a `CharacterBody3D`, then call
 `motor.bind(body)` once. Set its speeds, height and radius before binding. The
 body's origin is at its feet; Y is up and units are metres. The motor creates its
@@ -49,7 +49,7 @@ Supported states: idle, walk, run, sprint, crouch idle, crouch walk and airborne
 jump. Games can also request [jetpack thrust, a grounded slide or a bullet jump](GAMEPLAY.md), each with its own skeletal clip. AnimationPlayer blends transitions once; an additional pose filter is not
 applied. At bind time, stance foot travel calibrates cadence for the actual
 skeleton. At runtime cadence includes uniform world scale and resolved travel
-speed. Pelvis translation preserves crouch depth and walking support height. Jog/sprint
+speed. Pelvis translation preserves crouch depth and walking support height. By default jog and sprint
 retain the donor's flight clearance above the floor; the physics capsule remains
 on the ground during the ordinary running cycle.
 The world still owns gameplay: these are optional helpers, not mandatory avatar
@@ -69,13 +69,18 @@ motion.advance(delta, motor.actual_speed, enabled, motor.crouched,
 ```
 
 Omitting the direction preserves forward playback. Set `motion.compact_stride`
-to true for the Ship Home gait. This adjusts leg swing and cadence together
-without resizing the skeleton. Use `motion.pose_at_rest("Sitting_Idle")` when
+to true for the [Ship Home gait](../docs/evidence/2026-12-16-running/README.md).
+The local player and crew share the same timing. Forward running fits the
+foot path to leg length, with heel recovery, toe-off and a brief airborne
+phase. The arms and legs use the same clip clock. Forward speed and facing
+blend in the foot path so that sideways and reverse travel retain the
+directional step. The walk and run clips align at mid-support as input
+crosses the gait threshold. Collision, avatar scale and speeds stay unchanged. Use `motion.pose_at_rest("Sitting_Idle")` when
 attaching to a seat and `motion.pose_at_rest()` before resuming walking.
 
 ## Floor contact, jumps and gestures
 
-For uneven terrain copy `avatar_footing.gd` and `limb_ik.gd` together. Create a
+For uneven terrain add `avatar_footing.gd` alongside `limb_ik.gd`. Create a
 footing helper and call `footing.setup(motion.target, body)` after each successful
 bind. Set `motor.gait_on_surface = true` to use slope speed for gait thresholds.
 Positive `slide_gravity` (m/s²) and `slide_steer` (radians/s) enable grade response

@@ -622,6 +622,7 @@ existing [separate licensing](../../assets/avatar/README.md).
 
 ```sh
 SHIP_TEST_DESCRIPTOR=/path/to/test-avatar.json /path/to/godot --headless --fixed-fps 60 --path experiences/ship-home --script res://tests/stride.gd
+SHIP_TEST_DESCRIPTOR=/path/to/test-avatar.json /path/to/godot --headless --fixed-fps 60 --path experiences/ship-home --script res://tests/running_cycle.gd
 SHIP_TEST_DESCRIPTOR=/path/to/test-avatar.json /path/to/godot --headless --fixed-fps 60 --path experiences/ship-home --script res://tests/terrain.gd
 /path/to/godot --headless --path experiences/ship-home --script res://tests/checks.gd
 SHIP_CAPTURE_DIR=/tmp/ship-tour /path/to/godot --path experiences/ship-home --script res://tests/tour.gd

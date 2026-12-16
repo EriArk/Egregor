@@ -215,7 +215,6 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  skeleton=rigs[0] if not rigs.is_empty() else null
  motion=load("res://addons/avatar/avatar_locomotion.gd").new();add_child(motion)
  motion.compact_stride=true;motion.balance_joints=true
- motion.run_clearance_limit=.028/maxf(.1,visual.scale.y)
  if not motion.bind(presenter):
   motion.free();motion=null;push_warning("Shared avatar locomotion is unavailable for this rig.")
  if skeleton!=null:
