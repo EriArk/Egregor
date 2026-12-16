@@ -295,6 +295,18 @@ func _ready() -> void:
  if staged_start:
   await garden.prepare_patch(true)
   await prepare_shore(display)
+  # The first cabin draw can block on a new driver's shaders. Do it behind
+  # the arrival screen before starting the SDK socket's handshake deadline.
+  if transit_locked and not visible and DisplayServer.get_name()!="headless":
+   boarding_stage="Preparing the cabin view"
+   show()
+   # A software Vulkan device can defer compilation until its swapchain
+   # fills. Retire the queued frames before opening the local connection.
+   var software:=RenderingServer.get_video_adapter_type()==RenderingDevice.DEVICE_TYPE_CPU
+   if software:avatar_client.boarding_timeout_ms=90000
+   var frames:=4 if software else 1
+   for frame in frames:await RenderingServer.frame_post_draw
+   await get_tree().process_frame
  add_child(avatar_client);avatar_client.connect_host()
  add_child(region_session);region_session.setup(self)
  var nav=preload("res://scripts/menu_pad.gd").new()
@@ -2721,12 +2733,19 @@ func _exit_tree() -> void:
 
 # Prepare the shore material variants under the opaque boarding screen.
 # Move only a spare camera. No flight reset, pilot teleport or site visit.
+const BoardingGraphics=preload("res://scripts/boarding_graphics.gd")
 func prepare_shore(display) -> void:
  if not display or display.compatibility or DisplayServer.get_name()=="headless":return
+ # A software renderer has no reusable hardware pipeline cache. Let it
+ # draw terrain on demand instead of rasterising a hidden island on entry.
+ if RenderingServer.get_video_adapter_type()==RenderingDevice.DEVICE_TYPE_CPU:return
  var vp:=get_viewport()
+ var token:=BoardingGraphics.key(display,vp)
+ if BoardingGraphics.cached(token):return
  var old:=vp.get_camera_3d()
  if not old:return
  var camera:=Camera3D.new()
+ boarding_stage="Preparing island graphics"
  camera.fov=old.fov
  camera.near=old.near
  camera.far=old.far
@@ -2752,11 +2771,11 @@ func prepare_shore(display) -> void:
   elif display.values["Render scale"]==display.AUTO_SCALE:scales.append(1.)
  for scale_factor in scales:
   if not is_equal_approx(vp.scaling_3d_scale,scale_factor):vp.scaling_3d_scale=scale_factor
-  for angle in [0.,-.76]:
-   camera.global_basis=flight.global_basis*flight.dock_basis(1)*Basis.from_euler(Vector3(-.16,angle,0))
-   await RenderingServer.frame_post_draw
+  camera.global_basis=flight.global_basis*flight.dock_basis(1)*Basis.from_euler(Vector3(-.16,0,0))
+  await RenderingServer.frame_post_draw
  if not is_equal_approx(vp.scaling_3d_scale,original):vp.scaling_3d_scale=original
  flight.update_air()
  old.make_current()
  camera.queue_free()
  if hidden:hide()
+ BoardingGraphics.completed(token)

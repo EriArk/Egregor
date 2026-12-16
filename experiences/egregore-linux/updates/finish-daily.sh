@@ -47,6 +47,7 @@ check "$here/../../ship-home/tests/field_audio.gd"
 check "$here/../../ship-home/tests/field_invites.gd"
 timeout 40 "$game/records/python3" -I -B "$here/../tests/voice_worker.py" "$game/records/field_voice.py"
 check "$here/../tests/options.gd"
+check "$here/../../ship-home/tests/boarding_graphics.gd"
 check "$here/../../ship-home/tests/island_settlements.gd"
 check "$here/../../ship-home/tests/daily.gd" 73
 if ((${#publish[@]})); then

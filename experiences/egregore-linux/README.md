@@ -1,6 +1,12 @@
 # Egregore for Windows and Linux
 
-## Boarding and appearance · development build
+## Daily 51 · Flight Academy & Faster Boarding
+
+Open **Training → Academy** from the pause menu to practise a route,
+fly through gates and dock. **First voyage** introduces the ship. The
+**Encyclopedia** links flight procedures, field work and missions to practice.
+
+### Boarding and appearance
 
 **Board ship** prepares the pilot while the cabin loads. The game checks the
 current account and the model against the local SDK before showing the pilot.
@@ -179,8 +185,10 @@ open to finish syncing.
 
 ## Settings
 
-The boarding screen covers the first draw of terrain and wildlife in
-Vulkan mode. Compatibility mode skips the GPU warmup. The cabin and
+When the graphics driver needs a new cache, the boarding screen covers
+the first draw of terrain and wildlife on Vulkan hardware. A matching
+cache skips this extra view. Compatibility mode and software rendering
+load the terrain when you visit it. The cabin and
 service-deck finishes are available at every preset. Rearranging furniture
 also updates the shadows at its feet.
 

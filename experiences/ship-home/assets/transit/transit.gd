@@ -172,8 +172,11 @@ func _process(delta: float) -> void:
 			# The first covered frame can spend seconds compiling shaders.
 			# Allow the avatar service its own interval after SDK admission.
 			if avatar_wait_started<0:avatar_wait_started=now
-			if game.transit_avatar_ready() or now-avatar_wait_started>=10000:_reveal()
-		elif not game.avatar_client.active or now-attached_at>=30000:
+			# The fallback is for an acknowledged but unavailable avatar.
+			# Never reveal a placeholder while the subscription is still in flight.
+			if game.transit_avatar_ready() or (now-avatar_wait_started>=10000 and not game.avatar_client.awaiting_avatar()):
+				_reveal()
+		elif not game.avatar_client.active or now-attached_at>=game.avatar_client.boarding_timeout_ms:
 			_boarding_error()
 
 func _approach_complete(now:int) -> bool:

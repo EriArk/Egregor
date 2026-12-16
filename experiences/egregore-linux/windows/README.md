@@ -54,7 +54,16 @@ and never becomes the repository's default OS download.
    `updates/news/N.json` with a short title (34 characters) and two or
    three plain-language lines (70 characters each). Keep earlier images.
    Commit and push the reviewed, distributable source to main.
-3. Stage fresh Linux and Windows directories and an [Armada tree](../armada/README.md) in `$ARMADA`. In the cross-build
+3. Stage the Linux directory first. In a Vulkan desktop session with the
+   same Godot runtime as the build, run
+   `python3 tools/bake_shaders.py "$LINUX" --avatar "$SHIP_TEST_DESCRIPTOR"`
+   from the parent directory. Use a generated local sample pilot. This runs
+   the isolated boarding test on Forward+ and Mobile. Only Godot Vulkan
+   shader groups go into `game/.godot/shader_cache`. Pipeline caches stay
+   on each machine. Start again from fresh staging if the game changes.
+4. Stage Windows and an [Armada tree](../armada/README.md) in `$ARMADA`
+   from that Linux bundle. Publishing verifies the three shader sets match.
+   In the cross-build
    environment with Wine, a display and NSIS, replace the standalone makensis
    command with the normal release target below. Use a new output directory.
    This builds all three packages, tests the installer and packaged game under

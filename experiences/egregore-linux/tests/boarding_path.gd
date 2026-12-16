@@ -84,6 +84,12 @@ func run():
    transit.since=Time.get_ticks_msec()-2000
   if slow and h.transit_boarding_ready() and held<5:
    held+=1
+   # Simulate a render stall after admission, with avatar.subscribe
+   # queued. The placeholder must stay behind the arrival artwork.
+   if held>=2 and h.avatar_client.awaiting_avatar():
+    transit.avatar_wait_started=maxi(0,Time.get_ticks_msec()-11000)
+   if transit.revealing:
+    push_error("Revealed before the subscription replied");quit(1);return
   else:answer()
   await process_frame;OS.delay_msec(1)
  var ok:bool=h.transit_avatar_ready() and h.transit_boarding_ready() and not h.transit_locked

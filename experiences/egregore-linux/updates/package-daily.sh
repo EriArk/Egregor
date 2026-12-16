@@ -13,7 +13,10 @@ out=$(realpath -m "${3:?New output directory}")
 version=$(cat "$here/build.txt")
 test "$(cat "$linux/.egregore-bundle")" = "$version"
 test -z "$(git -C "$here" status --porcelain)"
-if ((${#publish[@]})); then systemctl --user is-active --quiet egregore-daily.path; fi
+if ((${#publish[@]})); then
+  systemctl --user is-active --quiet egregore-daily.path
+  python3 "$here/../tools/bake_shaders.py" "$linux" --compare "$windows" "$armada"
+fi
 test "$(cat "$armada/.egregore-bundle")" = "$version"
 for file in egregore egregore-launcher; do
   readelf -h "$armada/$file" | grep -q 'AArch64'
@@ -40,6 +43,9 @@ test -d "$profile/AppData/Roaming" && test ! -L "$profile/AppData/Roaming" || ex
 timeout 100 wine "$out/Egregore-Setup-x64.exe" /S
 app="$profile/AppData/Local/Programs/Egregore/app-test-$version"
 test -s "$app/egregore.exe" && test -s "$app/egregore-launcher.exe" || exit 1
+if ((${#publish[@]})); then
+  python3 "$here/../tools/bake_shaders.py" "$linux" --compare "$app"
+fi
 cp "$here/../../ship-home/tests/"{operations_training,echo_rift}.gd "$WINEPREFIX/"
 (
   cd "$app"

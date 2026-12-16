@@ -122,6 +122,9 @@ func send_dispatch(method:String,args:Dictionary) -> String:
  return str(serial)
 
 var boarding_required := false
+# Cover the same interval as the arrival screen. During driver compilation
+# a frame may stall between queuing avatar.subscribe and flushing it.
+var boarding_timeout_ms := 30000
 var boarding_authorized := false
 var supported := false
 signal looks_changed
@@ -181,10 +184,17 @@ func _request(method: String, params: Dictionary={}) -> void:
   var key:=OS.get_environment("OCTOFOX_SHIP_LAUNCH")
   if not key.is_empty():params["ship_key"]=key
  super._request(method,params)
+ if boarding_required and method in ["hello","avatar.subscribe"]:
+  pending[str(serial)].deadline=Time.get_ticks_msec()+boarding_timeout_ms
  if method in ["workshop.print","workshop.collect"]:
   var kind:="collect" if method=="workshop.collect" else ("refine" if params.has("ore") or params.has("plant") else "print")
   pending[str(serial)].production={"pilot":profile_id,"player":inventory.get("player_id",""),"kind":kind}
  if method.begins_with("workshop."):pending[str(serial)].deadline=Time.get_ticks_msec()+25000
+
+func awaiting_avatar() -> bool:
+ for request in pending.values():
+  if request.method=="avatar.subscribe":return true
+ return false
 
 func disconnect_host() -> void:
  cooperative_request="";cooperative_after=0;cooperative_changed.emit([])
