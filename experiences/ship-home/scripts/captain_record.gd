@@ -27,10 +27,13 @@ var calls:Dictionary={}
 var recent:Array=[]
 # Important encounters survive the rolling log. The story owns their vocabulary.
 var memories:Dictionary={}
+const Post=preload("personal_post.gd")
+var post:Dictionary={}
+var importing:=false
 
 func snapshot() -> Dictionary:
  return {"version":1,"scope":"campaign","totals":totals,"marks":marks,"calls":calls,
-  "recent":recent,"memories":memories}.duplicate(true)
+  "recent":recent,"memories":memories,"post":post}.duplicate(true)
 
 func worked_at(site:int) -> bool:
  return calls.has(str(site))
@@ -49,6 +52,7 @@ func record(stream:String,serial:int,track:String,role:String,proof:String,origi
  recent.append({"case":proof,"id":stream+"/"+str(serial),"track":track,"role":role,
   "actor":"owner","origin":origin,"site":site,"units":units,"paid":paid,"at":at,"outcome":outcome})
  if recent.size()>HISTORY:recent.pop_front()
+ if not importing and stream!="orchard":Post.occasion(post,track,stream+"/"+str(serial),site,at)
  return true
 
 func delivery(row:Dictionary) -> bool:
@@ -75,7 +79,9 @@ func lark(at:int) -> void:
  record("lark",0,"rescue","rescuer","lark",Rescue.POD,Rescue.INFIRMARY,2,0,at,"Lark crew ashore")
 
 func restore(w,v:Dictionary) -> void:
+ post={}
  if not v.has("record"):
+  importing=true
   totals={};marks={};calls={};memories={};recent=[]
   # Rebuild only from surviving signed-off work. Unknown completion times stay unknown.
   if w.rescue_story=="delivered":lark(-1)
@@ -84,9 +90,11 @@ func restore(w,v:Dictionary) -> void:
   for row:Dictionary in w.orbital.receipts.values():
    var job:=Orbit.plan(row.port,row.slot,row.family)
    if not job.is_empty() and job.fee==row.paid:orbit(job,row.at)
+  importing=false
   recent.sort_custom(func(a,b):return a.at<b.at)
   return
  var saved:Dictionary=v.record.duplicate(true)
+ post=Post.restore(saved.get("post",{}))
  totals=saved.totals;marks=saved.marks;calls=saved.calls;recent=saved.recent;memories=saved.memories
  for key in marks:marks[key]=int(marks[key])
  for metric:Dictionary in totals.values():
@@ -112,6 +120,7 @@ static func valid(data:Variant,now:int) -> bool:
  if not data is Dictionary or data.get("version")!=1 or data.get("scope")!="campaign":return false
  for key in ["totals","marks","calls","memories"]:
   if not data.get(key) is Dictionary:return false
+ if not Post.valid(data.get("post",{}),now,data.memories):return false
  for key in data.marks:
   if not key is String or not valid_stream(key) or not number(data.marks[key],0,now):return false
  for key in data.calls:

@@ -19,12 +19,17 @@ const THROUGH:=19
 const RECORD:=20
 const WORKS:=21
 const COMPANY:=22
+const LETTERS:=23
+const REPLY:=24
+const Mail=preload("letter_desk.gd")
+var letter_key:=""
+var mail_back:=LOGBOOK
 const Business=preload("artel_desk.gd")
 const TransitDesk=preload("transit_desk.gd")
 var works_back:=-1
 const PassageDesk=preload("orchard_desk.gd")
 const Ships=preload("fleet_desk.gd")
-const TITLES_BY_PAGE={COMPANY:"My business",WORKS:"Linden interchange",THROUGH:"A through ticket",RECORD:"Service record",FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
+const TITLES_BY_PAGE={LETTERS:"Port letters",REPLY:"Correspondence",COMPANY:"My business",WORKS:"Linden interchange",THROUGH:"A through ticket",RECORD:"Service record",FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
 var portal:=preload("dock_panel.gd").new()
 var desk:=preload("mission_desk.gd").new()
 var terminal:=-1
@@ -271,6 +276,7 @@ func open_service(key:String) -> void:
 
 func open(start_page:=-1,start_index:=-1) -> void:
  if memory_owner!=ship.profile:
+  letter_key="";mail_back=LOGBOOK
   receipts_expanded=false;memory.clear();atlas_group="All entries";last_opened_scan="";category=0;cargo_filter="All";page=0;memory_owner=ship.profile
  page=start_page if start_page>=0 else page
  index=start_index if start_index>=0 else int(memory.get(page,0))
@@ -357,6 +363,11 @@ func close() -> void:
   hide();dismissed.emit()
 
 func leave_page() -> void:
+ if page==REPLY:select_page(LETTERS);return
+ if page==LETTERS:
+  if mail_back<0:close()
+  else:select_page(mail_back)
+  return
  if page==WORKS and works_back>=0:
   select_page(works_back);works_back=-1;return
  if page==SERVICES:close()
@@ -440,6 +451,8 @@ func refresh() -> void:
  entry_count+=a.world.survey.reports.size()
  if journal:atlas_count.text="%d records"%entry_count
  match page:
+  LETTERS:Mail.inbox(self)
+  REPLY:Mail.read_letter(self)
   COMPANY:Business.populate(self)
   WORKS:TransitDesk.populate(self)
   THROUGH:PassageDesk.story(self,a.world)
@@ -493,7 +506,9 @@ func refresh() -> void:
     add_public_passage(a.world);add_expedition(a.world);add_ship_recall()
     if ship.passage_site() in a.world.Line.PORTS:TransitDesk.offer(self)
     if ship.passage_site()==a.world.Ticket.ORCHARD and not ship.crew.bridge.guest:PassageDesk.offer(self,a.world)
-  LOGBOOK:desk.logbook()
+  LOGBOOK:
+   desk.logbook()
+   Mail.entry(self)
   SIGNALS:desk.signals()
   BOARD,LOUNGE,LOCAL,RESEARCH,CONTACTS:
    var site:=local_port()
@@ -516,6 +531,7 @@ func refresh() -> void:
      else:
       local_information(a,world,site)
       Business.entry(self)
+      Mail.entry(self,true)
    if items.is_empty():add_entry("No open requests","Check back next watch","The local offices have no funded assignments right now.","empty")
   SHARED_FREIGHT:
    populate_shared_freight()
@@ -1370,6 +1386,8 @@ func draw_selection() -> void:
  if page==TAILOR:
   reference_slide.hide();slide_caption.hide()
   tailor_selection(row);return
+ if row.has("letter"):
+  Mail.present(self,row);return
  if row.has("works"):
   TransitDesk.select(self,row);return
  if row.has("orchard"):
@@ -1806,6 +1824,7 @@ func complete_parts() -> void:
 func activate() -> void:
  if not action.visible or action.disabled or items.is_empty():return
  if terminal>=0 and terminal!=local_port():close();return
+ if items[index].has("letter"):Mail.activate(self,items[index]);return
  if items[index].has("works"):TransitDesk.activate(self,items[index]);return
  if items[index].has("orchard"):PassageDesk.activate(self,items[index]);return
  if page==BOARD and visiting() and not items[index].has("field_op"):return

@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## One mailbox shared by the port directory and the captain's log.
+const Post=preload("personal_post.gd")
+
+static func row(pc,title:String,sub:String,body:String,op:="",cta:="",key:="",step:=-1,choice:=-1) -> void:
+ pc.add_entry(title,sub,body,"letter/"+op+"/"+key+"/"+str(choice))
+ pc.items.back().merge({"symbol":"pin" if op=="course" else "chat","letter":op,
+  "cta":cta,"key":key,"step":step,"choice":choice})
+
+static func available(book,site:int) -> Array:
+ # Actions here, active journeys, incoming mail, distant leads, keepsakes.
+ var groups:=[[],[],[],[],[]]
+ for key:String in Post.Stories.TALES.keys()+book.post.keys().filter(func(id):return id not in Post.Stories.TALES):
+  if not Post.ready(book,key):continue
+  var s:Dictionary=book.post.get(key,{})
+  var t:=Post.story(book.post,key)
+  var step:int=s.get("step",0)
+  var rank:=4 if step==4 else 0 if Post.destination(t,s)==site else 1 if step>0 else 2 if not s.is_empty() else 3
+  groups[rank].append(key)
+ return groups
+
+static func entry(pc,only_here:=false) -> void:
+ if pc.ship.crew.bridge.guest:return
+ var w=pc.ship.flight.avionics.world
+ var groups:=available(w.record,pc.local_port())
+ if only_here and groups[0].is_empty():return
+ var sub:="%d here  ·  %d open  ·  %d letters  ·  %d kept"%[groups[0].size(),groups[1].size(),groups[2].size(),groups[4].size()]
+ var note:="Personal stories and letters from people you have helped. Visit a port to reply. There is no deadline."
+ if not groups[0].is_empty():
+  var t:=Post.story(w.record.post,groups[0][0])
+  note="Here at "+Post.place(pc.local_port())+"   /   "+str(t[0])+"\n\n"+note
+ row(pc,"Port letters",sub,note,"inbox","Open letters")
+
+static func inbox(pc) -> void:
+ var book=pc.ship.flight.avionics.world.record
+ if pc.ship.crew.bridge.guest:
+  row(pc,"Private letters","Local captain","Return to your own ship.");return
+ var groups:=available(book,pc.local_port())
+ pc.latest_label.text="Correspondence    /    "+str(groups[4].size())+" kept"
+ for rank in groups.size():
+  for key:String in groups[rank]:
+   var s:Dictionary=book.post.get(key,{})
+   var t:=Post.story(book.post,key)
+   var step:int=s.get("step",0)
+   var port:=Post.place(Post.destination(t,s))
+   var prefix:String=["Here","Open","Letter","Lead","Kept"][rank]
+   var body:String=t[3]
+   if step==1:body="Follow the lead at "+port+".\n\n"+body
+   elif step==2:body=t[6+int(s.path)][1]
+   elif step>=3:
+    var branch:Array=t[6+int(s.path)]
+    body=branch[4]+"\n\n"+(branch[5] if step==4 else "A reply is waiting at "+port+".")
+   row(pc,prefix+"  ·  "+str(t[0]),str(t[1])+"  /  "+port,body,"open","Read letter",key,step)
+
+static func read_letter(pc) -> void:
+ var h=pc.ship
+ var book=h.flight.avionics.world.record
+ var key:String=pc.letter_key
+ if h.crew.bridge.guest or not Post.ready(book,key):
+  row(pc,"Private letters","Local captain","Return to your own log.");return
+ var t:=Post.story(book.post,key)
+ var s:Dictionary=book.post.get(key,{})
+ var step:int=s.get("step",0)
+ var goal:=Post.destination(t,s)
+ var where:=Post.place(goal)
+ var sender:String=t[1]
+ pc.latest_label.text=sender+"   /   "+str(t[0])
+ var local:bool=pc.local_port()==goal
+ var branch:Array=t[6+int(s.get("path",0))]
+ if step==4:
+  row(pc,branch[4],sender+"  ·  Home again",branch[5])
+ elif not local:
+  var lead:String=[t[3],"Check the lead at "+where+".",branch[1],"Return to "+where+" for a last letter."][step]
+  var can_track:bool=h.store.recall.is_empty() and (not h.outside or h.visit_berth()==h.flight.berth)
+  if not can_track:lead+="\n\nTravel as a passenger or return to your ship to set course."
+  row(pc,"Next  ·  "+where,sender+"  /  Awaiting you",lead,"course","Track port" if can_track else "",key,step)
+ elif step==0:
+  row(pc,t[0],sender+"  ·  "+where,t[3],"answer","Take up the story",key,step)
+ elif step==1:
+  for path in 2:
+   var fork:Array=t[6+path]
+   row(pc,fork[0],"Choose one  /  "+Post.place(fork[2]),t[5]+"\n\n"+fork[1],"answer","Choose this path",key,step,path)
+ elif step==2:
+  row(pc,branch[0],sender+"  ·  "+where,branch[3],"answer","Keep the postcard",key,step)
+ else:
+  row(pc,"Back at "+where,sender+"  ·  Postscript",branch[5],"answer","File in album",key,step)
+ if step>=3:row(pc,branch[4],Post.place(branch[2])+"  ·  Souvenir",branch[3])
+ if step>=2:row(pc,"Your choice",branch[0],t[5]+"\n\n"+branch[1])
+ if step>0:row(pc,"First letter",sender+"  ·  "+Post.place(t[2]),t[3])
+
+static func present(pc,r:Dictionary) -> void:
+ pc.reference_slide.hide();pc.slide_caption.hide()
+ pc.action.visible=r.cta!="";pc.action.disabled=pc.ship.crew.bridge.guest;pc.action.text=r.cta
+
+static func submit(h,r:Dictionary,site:int) -> String:
+ if h.crew.bridge.guest or h.passage_site()!=site:return "Visit the port to reply."
+ var w=h.flight.avionics.world
+ var before:Dictionary=w.record.post.duplicate(true)
+ if not Post.act(w.record,r.key,r.step,r.choice,site,w.now):return "Letter changed. Check your log."
+ if not h.store.save(h.rows):
+  w.record.post=before
+  return "Could not save. Your letter is unchanged."
+ return ["Letter accepted","Your reply was sent","Postcard kept","Filed in your album"][r.step]
+
+static func activate(pc,r:Dictionary) -> void:
+ var h=pc.ship
+ if h.crew.bridge.guest:return
+ var book=h.flight.avionics.world.record
+ if r.letter=="inbox":
+  pc.mail_back=pc.page;pc.memory[pc.LETTERS]=0;pc.select_page(pc.LETTERS);return
+ if not Post.ready(book,r.key):return
+ if r.letter=="open":
+  pc.letter_key=r.key;pc.memory[pc.REPLY]=0;pc.select_page(pc.REPLY);return
+ if pc.page!=pc.REPLY or pc.letter_key!=r.key:return
+ if r.letter=="course":
+  if not h.store.recall.is_empty() or (h.outside and h.visit_berth()!=h.flight.berth):return
+  var goal:=Post.destination(Post.story(book.post,r.key),book.post.get(r.key,{}))
+  var nav=h.flight.avionics
+  pc.notice.text=nav.reply if nav.navigate_to(goal) else "Route unavailable"
+ elif r.letter=="answer":
+  var msg:=submit(h,r,pc.local_port())
+  pc.index=0;pc.scroll.scroll_vertical=0;pc.refresh();pc.notice.text=msg
