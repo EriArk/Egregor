@@ -1,6 +1,9 @@
 shader_type sky;
 render_mode use_debanding;
 uniform sampler2D coast : source_color, filter_linear, repeat_disable;
+uniform sampler2D eddies : repeat_enable, filter_linear_mipmap;
+#include "res://shaders/cradle.gdshaderinc"
+#include "res://shaders/field_fibres.gdshaderinc"
 uniform float local_air = 0.0;
 uniform vec3 source_bearing=vec3(0.7,0.0,-0.7);
 uniform vec4 cluster_tint : source_color=vec4(0.45,0.86,0.81,1.0);
@@ -13,8 +16,7 @@ float cloud_noise(vec2 p) {
  return mix(mix(hash(vec3(i,5.0)),hash(vec3(i+vec2(1,0),5.0)),f.x),
             mix(hash(vec3(i+vec2(0,1),5.0)),hash(vec3(i+vec2(1),5.0)),f.x),f.y);
 }
-void sky() {
- vec3 d=normalize(EYEDIR);
+vec3 panorama(vec3 d){
  float haze=pow(max(0.0,1.0-abs(d.y*0.85+d.x*0.33+0.18)),10.0);
  float cloud=0.5+0.5*sin(d.x*10.0+sin(d.z*12.0))*sin(d.y*18.0+d.z*8.0);
  vec3 base=mix(vec3(0.012,0.020,0.048),vec3(0.15,0.16,0.30),haze*cloud);
@@ -25,12 +27,7 @@ void sky() {
  float band=d.y+mix(0.34,-0.45,sector_shift)*d.x+0.12+0.08*sin(3.0*longitude+t*0.13);
  vec3 source=normalize(source_bearing);
  float towards=max(0.0,dot(source,d));
- float span=length(d-source);
- vec3 across=normalize(cross(source,vec3(0,1,0))), up=cross(across,source);
- float u=dot(d,across),v=dot(d,up);
- float belt=length(vec2(u+v*0.4,(v-u*0.24)*4.4));
- base+=sector_shift*step(0.94,towards)*(vec3(1.0,0.59,0.22)*exp(-abs(belt-0.082)*155.0)+vec3(1.0,0.75,0.41)*exp(-span*67.0));
-
+ base+=cradle(d,source,field_time,0.,.61,true);
  base+=vec3(0.95,0.31,0.055)*pow(towards,24.0)*(0.14+0.86*exp(-abs(band)*7.0));
  // The angle wraps at +/- PI. Modulate the phase without fractional
  // revolutions, so both the value and tangent match across the meridian.
@@ -46,14 +43,12 @@ void sky() {
  float veil=exp(-14.0*abs(band))*(0.38+0.62*cloud);
  float filament=exp(-95.0*abs(band+0.025*sin(14.0*d.x+8.0*d.z)));
  base+=(vec3(0.05,0.08,0.10)+cluster_tint.rgb*0.29)*veil+vec3(0.18,0.13,0.095)*filament*cloud;
- vec2 uv=vec2(atan(d.z,d.x)*0.15915494+0.5,asin(d.y)*0.31830989+0.5)*vec2(600.0,300.0);
- float h=hash(vec3(floor(uv),1.0));
- float star=step(0.991,h)*pow(max(0.0,1.0-length(fract(uv)-0.5)*2.0),2.0);
- vec3 space=base+vec3(0.85,0.91,1.0)*star*3.0;
+ float star=field_stars(d)+.4*field_stars(d.yzx);
+ vec3 space=base+vec3(0.85,0.91,1.0)*star*2.1;
  float axis=atan(d.y,d.x);
  float strands=pow(0.5+0.5*cos(72.0*axis+3.0*sin(axis*9.0)),13.0);
  space+=jump_glow*(0.78+0.22*sin(27.0*acos(clamp(abs(d.z),0.0,1.0))-field_time*8.0+5.0*strands))*(vec3(0.27,0.13,0.48)+vec3(1.2,0.60,0.24)*strands)*(0.5+0.5*abs(d.z));
- COLOR=space;
+
  if (local_air>0.0) {
   float elevation=asin(clamp(d.y,-1.0,1.0));
   float u=abs(fract(atan(d.z,d.x)/TAU+0.21)*2.0-1.0);
@@ -70,6 +65,11 @@ void sky() {
    vec3 cloud_light=mix(vec3(0.21,0.37,0.47),vec3(0.65,0.67,0.60),smoothstep(0.41,0.72,field));
    day=mix(day,cloud_light,bank*0.74);
   }
-  COLOR=mix(space,day,local_air);
+  space=mix(space,day,local_air);
  }
+ return space;
+}
+void sky(){
+ if(AT_CUBEMAP_PASS)COLOR=vec3(.014,.024,.046);
+ else COLOR=panorama(normalize(EYEDIR));
 }

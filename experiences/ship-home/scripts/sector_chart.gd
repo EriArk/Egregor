@@ -5,7 +5,7 @@ const Symbols:=preload("res://scripts/bridge_symbols.gd")
 const R:=preload("res://scripts/egregore_regions.gd")
 const Field:=preload("res://scripts/atlas_field.gd")
 const BASE:=Vector2(1152,648)
-const MAP_SCALE:=0.00012
+const MAP_SCALE:=R.MAP_SCALE
 const INK:=Color("edece2")
 const GOLD:=Color("ffc778")
 const SEA:=Color("7ce3d0")
@@ -137,7 +137,7 @@ func pick_position(p:Vector2) -> void:
  edit(local)
 
 func point(world:Vector3) -> Vector3:
- return R.CENTRES[region]+(world-R.ORIGINS[region])*MAP_SCALE
+ return R.atlas_position(region,world)
 
 func marker(id:int) -> Vector3:return point(helm.a.position_of(id))
 
@@ -337,6 +337,15 @@ func orbit_plot() -> void:
   draw_rect(Rect2(left-4,y-18,wide+8,23),PANEL)
   label(Vector2(left,y),name_text,INK,18)
 
+func field_caption(at:Vector2,caption:String,ink:Color,px:int,offset:float) -> Rect2:
+ var font:=ThemeDB.fallback_font
+ var width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+ var pos:=Vector2(clampf(at.x-width*.5,10,830-width),at.y+offset)
+ # A continuous dark edge keeps names legible as bright arcs pass behind them.
+ draw_string_outline(font,pos,caption,HORIZONTAL_ALIGNMENT_LEFT,-1,px,5,Color("071220ed"))
+ label(pos,caption,ink,px)
+ return Rect2(pos.x-4,pos.y-px,width+8,px+6)
+
 func regional_plot() -> void:
  var a=helm.a
  var end:int=preview_destination()
@@ -350,6 +359,9 @@ func regional_plot() -> void:
   active=leg
 
  region_pins.clear()
+ var source:=project(Vector3.ZERO)
+ var clear_source:=Rect2(88,138,666,435).has_point(source)
+ var caption_area:=Rect2(source-Vector2(82,59),Vector2(164,30))
  for i in R.NAMES.size():
   var pos:Vector3=R.CENTRES[i]
   if camera.is_position_behind(pos):continue
@@ -357,7 +369,10 @@ func regional_plot() -> void:
   region_pins[i]=p
   draw_circle(p,5,R.TINTS[i])
   draw_arc(p,14 if i==region else 9,0,TAU,32,GOLD if i==region else R.TINTS[i],2,true)
-  label(p+Vector2(0,33),R.NAMES[i],INK,19)
+  if not Rect2(0,69,846,518).has_point(p):continue
+  var tag:=field_caption(p,R.NAMES[i],INK,19,37. if p.y<546. else -22.)
+  if tag.intersects(caption_area) or caption_area.grow(16.).has_point(p):clear_source=false
+ if clear_source:field_caption(source,"Cradle of Worlds",GOLD,17,-36.)
 
 func preview_destination() -> int:
  var a=helm.a

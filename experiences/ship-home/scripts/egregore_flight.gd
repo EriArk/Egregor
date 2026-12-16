@@ -94,6 +94,7 @@ var local_air := -1.0
 var last_location:=Vector3.INF
 var last_attitude:=Basis.IDENTITY
 var sky_sector:=-1
+var vista:=preload("res://scripts/field_sky.gd").new()
 var field_drift:=Node3D.new()
 var drift_regions:Array[Node3D]=[]
 var sky_jump:=Vector2(-1,-1)
@@ -581,7 +582,15 @@ func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,wal
 func shell_radius(radius:float) -> float:
  return radius*coast.SEA_RADIUS*1.31
 
-func update_air(observer:=location) -> void:
+func update_air(observer:=location,observer_region:=-1) -> void:
+ var region:int=avionics.sector if observer_region<0 else observer_region
+ var before:float=vista.scatter
+ if vista.sector!=region or observer!=vista.eye_position:
+  var bearing:Vector3=vista.update(art,region,observer)
+  space_sun=Basis.looking_at(-bearing,Vector3.UP)
+  if air_contact<0:
+   sunlight=space_sun
+   art.sun.basis=attitude.transposed()*sunlight
  var nearest := 1.4
  var contact:=-1
  var local:=Vector3.ZERO
@@ -619,7 +628,7 @@ func update_air(observer:=location) -> void:
   var planar:=flat/Vector2(1,.90)
   var fraction:float=planar.length()/(landform[0]*coast.headland(planar.angle(),landform[1]))
   clearance=local.y-(coast.relief(flat,landform[0],landform[1],fraction,landform[2]) if fraction<1. else 0.)
- if light_tick==tick and air_contact==contact and is_equal_approx(air,local_air) and is_equal_approx(cover,cloud_cover) and absf(clearance-last_height)<.5:return
+ if is_equal_approx(vista.scatter,before) and light_tick==tick and air_contact==contact and is_equal_approx(air,local_air) and is_equal_approx(cover,cloud_cover) and absf(clearance-last_height)<.5:return
  last_height=clearance
  if air_contact>=0 and contact!=air_contact:
   var old:=climates[air_contact]
@@ -670,10 +679,11 @@ func update_air(observer:=location) -> void:
   coast.water.set_shader_parameter("shallows",Color("78d9c7"))
   coast.water.set_shader_parameter("channel",Color("1a829c"))
  for material in [coast.water,coast.falls]:material.set_shader_parameter("light_filter",tint)
- env.ambient_light_energy=lerpf(.27,fill,mix_air)
- env.ambient_light_color=Color("eee5d6").lerp(ambient,mix_air)
+ var glow:float=vista.scatter*(1.-mix_air)*shafts.field_gain
+ env.ambient_light_energy=lerpf(.27,fill,mix_air)+glow*.12
+ env.ambient_light_color=Color("eee5d6").lerp(vista.light,.42*glow).lerp(ambient,mix_air)
  art.sun.basis=attitude.transposed()*sunlight
- art.sun.light_color=Color("c1d4e8").lerp(sun,mix_air)
+ art.sun.light_color=Color("c1d4e8").lerp(vista.light,.5*glow).lerp(sun,mix_air)
  art.sun.light_energy=lerpf(.22,energy,mix_air)
  shafts.illuminate(air,cover,sunset,haunted)
  env.fog_enabled=maxf(cover,mist)>.001
@@ -920,12 +930,10 @@ func sync_view() -> void:
   art.sun.basis=attitude.transposed()*sunlight
   art.field_stars.basis=attitude.transposed()
   art.sky_environment.sky_rotation=attitude.transposed().get_euler()
- if moved:
+ if moved or sky_sector!=avionics.sector:
   last_location=location
   update_air()
  var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
- if moved or sky_sector!=avionics.sector:
-  sky.set_shader_parameter("sector_eye",(location-Regions.ORIGINS[avionics.sector])/64000.0)
  if sky_sector!=avionics.sector:
   enter_region(avionics.sector)
   sky_sector=avionics.sector
@@ -933,14 +941,6 @@ func sync_view() -> void:
    drift_regions[i].visible=i==sky_sector
    sector_nodes[i].visible=i==sky_sector
    sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sky_sector else Node.PROCESS_MODE_DISABLED
-  sky.set_shader_parameter("field_seed",fmod(sky_sector*2.399963,TAU))
-  var bearing:Vector3=-Regions.CENTRES[sky_sector].normalized()
-  sky.set_shader_parameter("source_bearing",bearing)
-  space_sun=Basis.looking_at(-bearing,Vector3.UP)
-  if air_contact<0:
-   sunlight=space_sun
-   art.sun.basis=attitude.transposed()*sunlight
-  sky.set_shader_parameter("cluster_tint",Regions.TINTS[sky_sector])
  var drive:=Vector2(avionics.charge/3.0,avionics.transit/avionics.SHIFT_TIME)
  # The flow keeps moving if the last build step delays the exit.
  if drive.y>0.:sky.set_shader_parameter("shift_flow",avionics.shift_elapsed/avionics.SHIFT_TIME)

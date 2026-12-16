@@ -5,11 +5,6 @@ const LAYER:=1<<15
 var field:Node3D
 var ribbons:=SurfaceTool.new()
 
-func material(tint:Color) -> StandardMaterial3D:
- var m:=StandardMaterial3D.new()
- m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;m.albedo_color=tint
- return m
-
 func instance(parent:Node3D,geometry:Mesh,ink:Material,at:Vector3) -> void:
  var node:=MeshInstance3D.new();node.mesh=geometry;node.material_override=ink
  node.layers=LAYER;node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -27,8 +22,10 @@ func ready_field() -> void:
  var dust:=ShaderMaterial.new();dust.shader=preload("res://shaders/atlas_disk.gdshader")
  instance(field,disc,dust,Vector3.ZERO)
  var core:=SphereMesh.new();core.radius=2.9;core.height=5.8
- instance(field,core,material(Color("ffdfa4")),Vector3.ZERO)
- mist(Vector3.ZERO,32,Color("ff9b4377"))
+ var pearl:=ShaderMaterial.new();pearl.shader=preload("res://shaders/atlas_pearl.gdshader")
+ instance(field,core,pearl,Vector3.ZERO)
+ mist(Vector3.ZERO,16,Color("ffeabcac"))
+ mist(Vector3.ZERO,32,Color("ffbc615a"))
  for side in [-1,1]:
   mist(Vector3.UP*side*7.2,19,Color("f7986740"))
   mist(Vector3.UP*side*15,22,Color("9f81d433"))

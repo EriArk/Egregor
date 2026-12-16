@@ -9,6 +9,11 @@ static var NAMES:Array=["Lantern Reach","Prism Shoal","Cinder Drift"]+frontier.n
 static var CENTRES:Array=[Vector3(-30,1,12),Vector3(0,4,33),Vector3(31,-1,11)]+frontier.centres
 static var TINTS:Array=[Color("65e0cf"),Color("ae9dfd"),Color("ffb578")]+frontier.tints
 const JUMP_RANGE:=42.0
+const MAP_SCALE:=0.00012
+
+static func atlas_position(region:int,world:Vector3) -> Vector3:
+ return CENTRES[region]+(world-ORIGINS[region])*MAP_SCALE
+
 static var ORIGINS:Array=[Vector3.ZERO,Vector3(64000,800,-68000),Vector3(127000,1800,9000)]+frontier.origins
 static var GATE_CONTACT:Array=[0,2,11]+frontier.gates
 const Relics=preload("res://scripts/relic_catalog.gd")

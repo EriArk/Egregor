@@ -33,6 +33,7 @@ func _ready() -> void:
 	var sky:=Sky.new()
 	sky.radiance_size=Sky.RADIANCE_SIZE_32
 	sky_material.shader=SKY
+	sky_material.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
 	sky_material.set_shader_parameter("source_bearing",Vector3(.22,.05,-.97))
 	sky_material.set_shader_parameter("sector_shift",.75)
 	sky_material.set_shader_parameter("jump_glow",.035)
@@ -117,6 +118,7 @@ func set_party(ids: Array, own: String, poses: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	elapsed+=delta
+	sky_material.set_shader_parameter("field_time",elapsed)
 	var pads:=Input.get_connected_joypads()
 	var stick:=Vector2.ZERO
 	if not pads.is_empty():
@@ -139,9 +141,8 @@ func _pose(ship: Node3D, origin: Vector3, axis: Vector2, delta: float) -> void:
 	ship.rotation=ship.rotation.lerp(Vector3(-axis.y*.19,-axis.x*.13,-axis.x*.40+wave*.08),blend)
 
 func _resize_view() -> void:
+	# Match the game's chosen resolution. A second 2x downscale erases the filaments.
+	stretch_shrink=1
 	if ProjectSettings.get_setting("application/egregore/desktop",false):
-		stretch_shrink=1
 		space.msaa_3d=get_window().msaa_3d
-		space.scaling_3d_scale=get_window().scaling_3d_scale
-	else:
-		stretch_shrink=2 if size.x>=1200 else 1
+	space.scaling_3d_scale=get_window().scaling_3d_scale

@@ -2,6 +2,12 @@
 
 For the standalone edition, see [PC controls and activities](../egregore-linux/README.md#activities-on-pc). The OctoFox shell uses its own keyboard defaults. Both builds support mouse actions in the galley, at the pier, on the flower patch and at ore veins.
 
+## Cradle of Worlds
+
+Open the regional atlas to locate the luminous Source. Its bearing from the cockpit follows your actual position in the cluster. The three closest clusters appear in their atlas colours. Distant stars stay fixed as you travel, nearer lights shift with your position, and flying through a local cloud changes the light on the ship.
+
+**Lighting → Basic** simplifies the filaments and dust. **Particles** adjusts star density. The boarding scene follows the current render scale. See [cockpit and map captures](../../docs/evidence/egregore-cradle/README.md).
+
 ## Region travel
 
 The drive normally charges for three seconds. Cancel during charging to keep your fuel. Once the ship enters the passage, the navigation panel shows progress toward the next region. The passage lasts at least four seconds and stays open until the destination is ready. The ship pays for each jump once.
@@ -475,7 +481,7 @@ Echo Orchard lies 600 metres from Lantern Station. A sea several times the area 
 
 Outside cameras see the saucer’s painted hull, smoked canopy and two engines carried on a raised aft wing. Four emitters around the underside rim send successive luminous rings towards the landing pad. The streams shorten in cruise, while the aft exhaust brightens with forward throttle. The owner's view switches as the boarding lift crosses the hatch in either direction. Furniture, fittings and the pilot camera stay aboard. To display another ship, instance [exterior.tscn](exterior.tscn) at its pose and call `set_propulsion(hover, forward_thrust)` with normalized values. Full hover extends the rings to the pad. The exterior uses a baked hull and two instanced effects and runs independently of the owner's cabin and profile. Ship Home currently runs a local flight session.
 
-The Egregore's informational field and islands of pseudo-matter follow the project's [cosmology](https://github.com/EriArk/AbyssWorldGame/blob/main/docs/COSMOLOGY.md). The three navigable clusters and their sixteen berths are original to Ship Home. Pitch, roll, independent thrust and assisted flight take their cue from [Frontier's pilot manual](https://hosting.zaonce.net/elite/website/assets/ELITE-DANGEROUS-GAME-MANUAL.pdf). [Seating](../../docs/evidence/2026-11-21-ship-flight/seat.jpg) · [Pilot view](../../docs/evidence/2026-11-21-ship-flight/forward.jpg) · [Hand controls](../../docs/evidence/2026-11-21-ship-flight/controls.jpg).
+The Egregore's informational field and islands of pseudo-matter follow the project's [cosmology](https://github.com/EriArk/AbyssWorldGame/blob/main/docs/COSMOLOGY.md). The four navigable clusters and their berths are original to Ship Home. Pitch, roll, independent thrust and assisted flight take their cue from [Frontier's pilot manual](https://hosting.zaonce.net/elite/website/assets/ELITE-DANGEROUS-GAME-MANUAL.pdf). [Seating](../../docs/evidence/2026-11-21-ship-flight/seat.jpg) · [Pilot view](../../docs/evidence/2026-11-21-ship-flight/forward.jpg) · [Hand controls](../../docs/evidence/2026-11-21-ship-flight/controls.jpg).
 
 ## Run on a development computer
 

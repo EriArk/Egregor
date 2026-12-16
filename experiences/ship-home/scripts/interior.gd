@@ -905,8 +905,9 @@ func fittings(parent:Node3D) -> void:
  box(galley,Vector3(-0.41,0.944,0.10),Vector3(0.41,0.018,0.30),TRIM)
  tube(galley,[Vector3(-0.58,0.94,-0.08),Vector3(-0.58,1.18,-0.08),Vector3(-0.55,1.22,0.07),Vector3(-0.52,1.18,0.10)],0.018,BRASS)
 
-func build(parent:Node3D,space:Node3D,staged:=false) -> void:
+func build_sky(space:Node3D) -> void:
  var env=WorldEnvironment.new();env.environment=Environment.new()
+ env.add_to_group("egregore_vault")
  env.environment.background_mode=Environment.BG_SKY
  var sky=Sky.new()
  # Rough cabin materials only need a low-resolution reflection cubemap.
@@ -914,31 +915,16 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  var sky_mat=ShaderMaterial.new();sky_mat.shader=load("res://shaders/space.gdshader");sky.sky_material=sky_mat
  sky_mat.set_shader_parameter("coast",preload("res://assets/islands/archipelago.jpg"))
  sky_mat.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
- var stars:=MultiMeshInstance3D.new()
- stars.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- var star_mesh:=QuadMesh.new()
- var star_mat:=ShaderMaterial.new();star_mat.render_priority=-8
- star_mat.shader=preload("res://shaders/starlight.gdshader")
- star_mesh.material=star_mat
- var field:=MultiMesh.new()
- field.transform_format=MultiMesh.TRANSFORM_3D
- field.use_colors=true;field.use_custom_data=true
- field.mesh=star_mesh;field.instance_count=2300
- var rng:=RandomNumberGenerator.new();rng.seed=14112026
- for i in field.instance_count:
-  var y:=rng.randf_range(-1,1);var angle:=rng.randf_range(0,TAU);var radial:=sqrt(1-y*y)
-  var point:=Vector3(cos(angle)*radial,y,sin(angle)*radial)*1900
-  var intensity:=rng.randf()
-  var diameter:=lerpf(16.,58.,pow(intensity,5.))
-  field.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*diameter),point))
-  field.set_instance_color(i,Color("b2d8ff") if i%3 else Color("ffe6c5"))
-  field.set_instance_custom_data(i,Color(intensity,0,0))
- stars.add_to_group("sky_particles");stars.multimesh=field;space.add_child(stars);field_stars=stars;sky_environment=env.environment
+ field_stars=preload("res://scripts/field_sky.gd").stars()
+ space.add_child(field_stars);sky_environment=env.environment
  env.environment.sky=sky;env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  env.environment.ambient_light_color=Color("eee5d6");env.environment.ambient_light_energy=0.27
  env.environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC;space.add_child(env)
  sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-25,-28,0);sun.light_color=Color("c1d4e8");sun.light_energy=0.22
  sun.add_to_group("egregore_sun");sun.shadow_enabled=false;sun.directional_shadow_max_distance=38;space.add_child(sun)
+
+func build(parent:Node3D,space:Node3D,staged:=false) -> void:
+ build_sky(space)
  await saucer(parent,staged)
  if staged and build_slice_due():await yield_build(parent.get_tree())
  console(parent)

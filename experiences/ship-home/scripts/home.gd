@@ -774,11 +774,17 @@ func restore_passage() -> void:
  elif store.shore_berth>=0:restore_shore()
  if not store.recall.is_empty():tick_recall()
 
+# A ferry passenger may look up from a different region than their parked ship.
+func _shore_sky() -> void:
+ var berth:=visit_berth()
+ var region:int=flight.Regions.CONTACTS[flight.Regions.BERTH_CONTACT[berth]].sector if berth>=0 else -1
+ flight.update_air(flight.to_local(walker.global_position),region)
+
 func step_onto_pier(which:=-1) -> void:
  _outside(true)
  if which<0:which=ferry.Line.pier_for(passage_site())
  walker.global_position=lines[which].gate_world(passage_site())+Vector3.UP*0.08
- flight.update_air(flight.to_local(walker.global_position))
+ _shore_sky()
  if visit_berth()==flight.berth:studio.set_exit_height(flight.GROUND_Y)
  walker.velocity=Vector3.ZERO;walker.require_neutral=true;walker.reset_physics_interpolation()
 
@@ -1232,7 +1238,7 @@ func _process(delta:float) -> void:
   flight.coast.animate(delta)
   motes.update_view(self,delta)
   var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
-  if int(flight.coast.clock*8)!=int((flight.coast.clock-delta)*8):sky.set_shader_parameter("field_time",flight.coast.clock)
+  sky.set_shader_parameter("field_time",flight.coast.clock)
   if not walker.seated and not fighter.active and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)
  # Keep the physical readouts and sound in sync while a workshop panel is open.
  if not paused and not viewing_exterior and not outside:
@@ -1837,9 +1843,9 @@ func _physics_process(delta:float) -> void:
  tick_recall()
  for boat in lines:boat.tick(true)
  var voyage:Dictionary=flight.avionics.world.passage
- if Engine.get_physics_frames()%12==0:
-  if fighter.active:flight.update_air(fighter.position)
-  elif outside:flight.update_air(flight.to_local(walker.global_position))
+ if fighter.active:flight.update_air(fighter.position)
+ elif Engine.get_physics_frames()%12==0:
+  if outside:_shore_sky()
   elif flight.air_contact>=0:flight.update_air()
  if ferry.Line.travelling(voyage) and last_landing_attempt!=int(voyage.leg) and flight.avionics.world.now>=(int(voyage.leg)+1)*ferry.Line.LEG+ferry.Line.DWELL-1:
   last_landing_attempt=int(voyage.leg)
@@ -2005,7 +2011,8 @@ func _outside(value:bool) -> void:
  if mine.home!=null:mine.set_site(visit_berth() if value else -1)
  if garden.home!=null:garden.set_site(visit_berth() if value else -1)
  walker.collision_mask=(flight.WALK_LAYER|Exterior.HULL_COLLISION) if value else 3
- flight.update_air(flight.to_local(walker.global_position) if value else flight.location)
+ if value:_shore_sky()
+ else:flight.update_air()
  _set_ship_view(value);lift_shutter.hide()
  walker.reset_physics_interpolation()
 

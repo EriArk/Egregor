@@ -26,7 +26,9 @@ void vertex() {
  vec3 p = mod(104.0*seed-travel+52.0,104.0)-52.0;
  float r = length(p);
  float variation = INSTANCE_CUSTOM.w;
- intensity = strength * (0.38 + 0.58*variation) * smoothstep(8.0,15.0,r) * (1.0-smoothstep(35.0,51.0,r));
+ // Sparse glints moving with the local current rather than a constant veil.
+ float light = .16+.58*variation*variation;
+ intensity = strength * light * smoothstep(8.0,15.0,r) * (1.0-smoothstep(35.0,51.0,r));
  vec3 view = mat3(MODELVIEW_MATRIX)*p;
  vec3 tail = mat3(MODELVIEW_MATRIX)*wake;
  // Expand across the projected motion. Even a head-on speck keeps a small round tip.
@@ -34,7 +36,7 @@ void vertex() {
  vec3 tangent = tail-ray*dot(ray,tail);
  float extent = length(tangent);
  vec3 along = extent>0.0001 ? tangent/extent : vec3(0.0,1.0,0.0);
- float width = (0.0013 + 0.0012*variation)*r;
+ float width = (0.0010 + 0.0011*variation)*r;
  VERTEX = view + along*(VERTEX.y*(width+extent)) + cross(ray,along)*VERTEX.x*width;
 }
 void fragment() {
@@ -49,7 +51,7 @@ void fragment() {
  batch.transform_format=MultiMesh.TRANSFORM_3D
  batch.use_custom_data=true
  batch.mesh=QuadMesh.new()
- batch.instance_count=1400
+ batch.instance_count=720
  var rng:=RandomNumberGenerator.new()
  rng.seed=7011
  for i in batch.instance_count:
@@ -83,6 +85,6 @@ func update_view(ship,dt:float) -> void:
  travel=(travel+flow*dt).posmod(104.)
  global_transform=Transform3D(flight.attitude.transposed(),camera.global_position)
  material.set_shader_parameter("travel",travel)
- material.set_shader_parameter("wake",flow*(.020+.013*smoothstep(22.,130.,rate)))
- material.set_shader_parameter("strength",smoothstep(.45,4.5,rate))
+ material.set_shader_parameter("wake",flow*(.016+.008*smoothstep(22.,130.,rate)))
+ material.set_shader_parameter("strength",smoothstep(.45,8.,rate)*(1.-clampf(flight.local_air,0.,1.)))
  show()

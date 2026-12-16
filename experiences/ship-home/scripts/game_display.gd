@@ -221,6 +221,8 @@ func _detail(node:Node) -> void:
  if node is WorldEnvironment:
   var env:Environment=node.environment
   env.glow_enabled=values.Glow
+  if node.is_in_group("egregore_vault"):
+   env.sky.sky_material.set_shader_parameter("simple_field",values.Lighting=="Basic")
   if forward_plus:
    env.ssao_enabled=values["Ambient occlusion"]
    env.ssr_enabled=values.Reflections
