@@ -592,7 +592,7 @@ func _ui() -> void:
  survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);hare.configure(self);kit.configure(self,layer);fabricator.ship=self
  prompts.used.connect(func(id:String):
   if id=="stand" and is_instance_valid(leisure):_end_leisure();return
-  if not paused and not riding and not editing and not fitting.active and not fabricator.visible and not computer.visible and not walker.seated and id==_station():_interact())
+  if not paused and not riding and not editing and not fitting.active and not fabricator.visible and not computer.visible and not walker.seated and id==_station():_use_nearby())
 
  var pause_layer:=CanvasLayer.new();pause_layer.layer=110;add_child(pause_layer)
  add_child(crew);crew.setup(self,layer)
@@ -1152,7 +1152,7 @@ func _input(event:InputEvent) -> void:
    if event.is_action_pressed("quick_ship"):ferry_menu();get_viewport().set_input_as_handled();return
    if event.is_action_pressed("field_interact") or event.is_action_pressed("interact"):
     if is_instance_valid(leisure):_end_leisure()
-    else:_interact()
+    else:_use_nearby()
     get_viewport().set_input_as_handled();return
   if foot.route(event):get_viewport().set_input_as_handled();return
   if kit.input_event(event):get_viewport().set_input_as_handled();return
@@ -1258,7 +1258,7 @@ func _unhandled_input(event:InputEvent) -> void:
   elif event.is_action_pressed("confirm_place"):_place()
   elif event.is_action_pressed("pick_item"):_pick()
   elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:_place()
- elif event.is_action_pressed("interact"):_interact()
+ elif event.is_action_pressed("interact"):_use_nearby()
 
 func _service_visible(open:bool) -> void:
  if service_meshes.visible==open:return
@@ -1382,72 +1382,7 @@ func _process(delta:float) -> void:
  var station = _station()
  # Keep the incoming kiosk usable without obscuring the onward sign.
  if station=="ferry_pier" and is_instance_valid(transfer_guide) and not at_ferry_gate():station=""
- var target=STATION_TARGETS.get(station)
- if station=="boardwalk":target=flight.market.focus_point()
- if station in ["crew_nav","crew_engine"]:target=crew.seats[int(station=="crew_engine")].position+Vector3.UP
- if station=="fold_in":target=island_trail().frame.to_global(Fold.APERTURE+Vector3(1.12,1.1,0))
- elif station.begins_with("axis/"):target=fold_space.frame.to_global(fold_space.nodes[station.get_slice("/",1).to_int()].p+Vector3.UP*1.32)
- elif station.begins_with("machine/"):
-  var machine:=island_trail() as Machine
-  target=machine.frame.to_global(machine.nodes[machine.point(station)].p+Vector3.UP*1.35)
- elif station=="rift":target=echoes.gate.global_position
- elif station=="field_buggy":target=rover.to_global(Vector3.UP)
- elif station.begins_with("orchard/"):target=orchard.focus(station.get_slice("/",1))
- elif station=="field_desk":target=field_camp.to_global(field_camp.DESK)
- elif station=="field_office":target=flight.lab.to_global(flight.lab.FIELD_OFFICE)
- elif station=="ferry_pier":target=lines[nearby_pier()].gate_world(passage_site())
- elif station=="ferry_seat":target=ferry.seat.global_position
- elif station=="ferry_guest":target=ferry.nearby_person().global_position+Vector3.UP
- elif station=="ferry_gangway":target=ferry.to_global(ferry.EXIT+Vector3.UP*0.8)
- elif station=="ferry_ticket":target=ferry.to_global(Vector3(0,1.3,-2.6))
- if station=="rest":target=_rest_place().global_position
- if station=="passenger":
-  var id:String=passengers.nearby(walker.position)
-  if id!="":target=passengers.guests[id].node.position+Vector3.UP
- elif station=="sorter":target=sorter.to_global(Vector3(-.84,1.,0))
- elif station=="guest-seats":target=studio.mission_deck.manifest_point(walker.position)
- elif studio.service.targets.has(station):target=studio.service.targets[station]
- elif station=="port_crew":
-  target=flight.station_rooms[visit_berth()].resident.global_position+Vector3.UP*1.26
- elif station=="mess":target=flight.station_rooms[0].to_global(flight.station_rooms[0].concourse.STOVE)
- elif station=="loading_bay":
-  var room=flight.station_rooms[visit_berth()]
-  target=room.to_global(room.freight_point(room.to_local(walker.global_position)))
- elif station=="port_service":
-  var room=flight.station_rooms[visit_berth()];target=room.to_global(room.desk_point(station,room.to_local(walker.global_position)))
- elif station in ["route_desk","survey_desk","departures"]:
-  var room=flight.station_rooms[visit_berth()]
-  target=room.to_global(room.survey_desk if station=="survey_desk" else (room.desk_point(station,room.to_local(walker.global_position)) if station=="departures" else room.ROUTE_DESK))
- elif station=="hare_tracks" and hare.near_track!=null:target=hare.near_track.global_position
- elif station.begins_with("hare_"):target=hare.target()
- elif station=="mine":target=null if mine.depleted(mine.mining_day) else mine.global_position+Vector3.UP*0.6
- elif station=="microscope":target=flight.lab.to_global(flight.lab.SCOPE)
- elif station=="biologist":target=flight.lab.keeper.global_position+Vector3.UP*1.28
- elif station=="garden":target=null if garden.harvested() else garden.global_position+Vector3.UP*0.55
- elif station=="skywheel":target=flight.skyport.to_global(flight.skyport.BOARD+Vector3.UP)
- elif station=="market_stall":
-  var point:Vector3=flight.skyport.to_local(walker.global_position)
-  target=flight.skyport.to_global(Vector3(signf(point.x)*6.,1.4,point.z))
- elif flight.harbor and flight.harbor.DESKS.has(station):target=flight.harbor.to_global(flight.harbor.DESKS[station]+Vector3.UP*.87)
- elif station=="skyport":target=flight.skyport.to_global(Vector3(0,1.5,-4))
- elif flight.lodge and station in flight.lodge.counters:target=flight.lodge.parent.to_global(flight.lodge.counters[station])
- elif flight.research and station in flight.research.counters:target=flight.research.parent.to_global(flight.research.counters[station])
- elif flight.council and station in flight.council.counters:target=flight.council.parent.to_global(flight.council.counters[station])
- elif flight.atoll and flight.atoll.handles(station):target=flight.atoll.target(station)
- elif flight.ranch and station in flight.ranch.ACTIONS:target=flight.ranch.target(station)
- elif station in ["pit_lift","rim_lift","ore_exchange"]:target=flight.kiln.target(station,walker.global_position)
- elif station=="fruit_exchange":target=flight.terraces.parent.to_global(flight.terraces.DESK_FRUIT)
- elif station=="catch_exchange":target=flight.fishery.parent.to_global(flight.fishery.EXPORT)
- elif station=="foundry":
-  var room=flight.station_rooms[visit_berth()]
-  target=room.to_global(room.ROUTE_DESK)
- elif station=="workroom":target=flight.workrooms[visit_berth()].target()
- elif station=="island_depot":
-  target=flight.to_global(flight.quay_desks[visit_berth()] if at_quay() else flight.island_depots[visit_berth()])
- elif station=="fish":target=flight.to_global(flight.fishing_spots[visit_berth()])
- elif station=="tank":target=studio.aquarium.to_global(Vector3(0,1.05,0.42))
- elif station=="lift":target=studio.lift.position+Vector3.UP*0.12
- elif station=="dock_lift":target=studio.exit_lift.position+Vector3.UP*0.18
+ var target=_station_target(station)
  var watching:bool=outside and kit.visible and kit.slot==1 and (kit.animal_focus!=null or (kit.held and island_trail() is Dig))
  var gaze=kit.animal_focus if watching else target
  walker.attend(null if paused or editing or fitting.active or riding or walker.seated else gaze)
@@ -1921,6 +1856,7 @@ func _fly_manual(delta:float) -> Vector2:
  return pad.grip
 
 func _physics_process(delta:float) -> void:
+ _panel_contact()
  if paused:return
  if clan_course>0:tick_clan_course(delta)
  if avatar_client.inventory_profile==profile and not avatar_client.busy and not avatar_client.inventory.is_empty() and avatar_client.pending.is_empty():
@@ -2154,6 +2090,105 @@ func _rescue_character() -> void:
 func _ride(platform:AnimatableBody3D,stop:float) -> void:
  ride_platform=platform;lift_start=platform.position.y;lift_end=stop
  ride_time=0;riding=true;walker.stationary=true;walker.velocity=Vector3.ZERO;message_time=0
+
+func _station_target(station:String) -> Variant:
+ var target=STATION_TARGETS.get(station)
+ if station=="boardwalk":target=flight.market.focus_point()
+ if station in ["crew_nav","crew_engine"]:target=crew.seats[int(station=="crew_engine")].position+Vector3.UP
+ if station=="fold_in":target=island_trail().frame.to_global(Fold.APERTURE+Vector3(1.12,1.1,0))
+ elif station.begins_with("axis/"):target=fold_space.frame.to_global(fold_space.nodes[station.get_slice("/",1).to_int()].p+Vector3.UP*1.32)
+ elif station.begins_with("machine/"):
+  var machine:=island_trail() as Machine
+  target=machine.frame.to_global(machine.nodes[machine.point(station)].p+Vector3.UP*1.35)
+ elif station=="rift":target=echoes.gate.global_position
+ elif station=="field_buggy":target=rover.to_global(Vector3.UP)
+ elif station.begins_with("orchard/"):target=orchard.focus(station.get_slice("/",1))
+ elif station=="field_desk":target=field_camp.to_global(field_camp.DESK)
+ elif station=="field_office":target=flight.lab.to_global(flight.lab.FIELD_OFFICE)
+ elif station=="ferry_pier":target=lines[nearby_pier()].gate_world(passage_site())
+ elif station=="ferry_seat":target=ferry.seat.global_position
+ elif station=="ferry_guest":target=ferry.nearby_person().global_position+Vector3.UP
+ elif station=="ferry_gangway":target=ferry.to_global(ferry.EXIT+Vector3.UP*0.8)
+ elif station=="ferry_ticket":target=ferry.to_global(Vector3(0,1.3,-2.6))
+ if station=="rest":target=_rest_place().global_position
+ if station=="passenger":
+  var id:String=passengers.nearby(walker.position)
+  if id!="":target=passengers.guests[id].node.position+Vector3.UP
+ elif station=="sorter":target=sorter.to_global(Vector3(-.84,1.,0))
+ elif station=="guest-seats":target=studio.mission_deck.manifest_point(walker.position)
+ elif studio.service.targets.has(station):target=studio.service.targets[station]
+ elif station=="port_crew":
+  target=flight.station_rooms[visit_berth()].resident.global_position+Vector3.UP*1.26
+ elif station=="mess":target=flight.station_rooms[0].to_global(flight.station_rooms[0].concourse.STOVE)
+ elif station=="loading_bay":
+  var room=flight.station_rooms[visit_berth()]
+  target=room.to_global(room.freight_point(room.to_local(walker.global_position)))
+ elif station=="port_service":
+  var room=flight.station_rooms[visit_berth()];target=room.to_global(room.desk_point(station,room.to_local(walker.global_position)))
+ elif station in ["route_desk","survey_desk","departures"]:
+  var room=flight.station_rooms[visit_berth()]
+  target=room.to_global(room.survey_desk if station=="survey_desk" else (room.desk_point(station,room.to_local(walker.global_position)) if station=="departures" else room.ROUTE_DESK))
+ elif station=="hare_tracks" and hare.near_track!=null:target=hare.near_track.global_position
+ elif station.begins_with("hare_"):target=hare.target()
+ elif station=="mine":target=null if mine.depleted(mine.mining_day) else mine.global_position+Vector3.UP*0.6
+ elif station=="microscope":target=flight.lab.to_global(flight.lab.SCOPE)
+ elif station=="biologist":target=flight.lab.keeper.global_position+Vector3.UP*1.28
+ elif station=="garden":target=null if garden.harvested() else garden.global_position+Vector3.UP*0.55
+ elif station=="skywheel":target=flight.skyport.to_global(flight.skyport.BOARD+Vector3.UP)
+ elif station=="market_stall":
+  var point:Vector3=flight.skyport.to_local(walker.global_position)
+  target=flight.skyport.to_global(Vector3(signf(point.x)*6.,1.4,point.z))
+ elif flight.harbor and flight.harbor.DESKS.has(station):target=flight.harbor.to_global(flight.harbor.DESKS[station]+Vector3.UP*.87)
+ elif station=="skyport":target=flight.skyport.to_global(Vector3(0,1.5,-4))
+ elif flight.lodge and station in flight.lodge.counters:target=flight.lodge.parent.to_global(flight.lodge.counters[station])
+ elif flight.research and station in flight.research.counters:target=flight.research.parent.to_global(flight.research.counters[station])
+ elif flight.council and station in flight.council.counters:target=flight.council.parent.to_global(flight.council.counters[station])
+ elif flight.atoll and flight.atoll.handles(station):target=flight.atoll.target(station)
+ elif flight.ranch and station in flight.ranch.ACTIONS:target=flight.ranch.target(station)
+ elif station in ["pit_lift","rim_lift","ore_exchange"]:target=flight.kiln.target(station,walker.global_position)
+ elif station=="fruit_exchange":target=flight.terraces.parent.to_global(flight.terraces.DESK_FRUIT)
+ elif station=="catch_exchange":target=flight.fishery.parent.to_global(flight.fishery.EXPORT)
+ elif station=="foundry":
+  var room=flight.station_rooms[visit_berth()]
+  target=room.to_global(room.ROUTE_DESK)
+ elif station=="workroom":target=flight.workrooms[visit_berth()].target()
+ elif station=="island_depot":
+  target=flight.to_global(flight.quay_desks[visit_berth()] if at_quay() else flight.island_depots[visit_berth()])
+ elif station=="fish":target=flight.to_global(flight.fishing_spots[visit_berth()])
+ elif station=="tank":target=studio.aquarium.to_global(Vector3(0,1.05,0.42))
+ elif station=="lift":target=studio.lift.position+Vector3.UP*0.12
+ elif station=="dock_lift":target=studio.exit_lift.position+Vector3.UP*0.18
+ return target
+
+# A direct press at a console reaches the same point as the prompt. The
+# quick-station menu still teleports and opens its destination immediately.
+var pressing:=""
+const TOUCH_PANELS=["computer","workbench","refinery","wardrobe","galley","tank","sorter","cargo",
+ "foundry","workroom","loading_bay","departures","port_service","survey_desk","island_depot",
+ "field_desk","field_office","harbor_control","quay_freight","ferry_ticket","microscope",
+ "bread_exchange","dairy_exchange","ore_exchange","fruit_exchange","catch_exchange"]
+func _use_nearby() -> void:
+ if not pressing.is_empty():return
+ var id:=_station()
+ if (id in TOUCH_PANELS or studio.service.targets.has(id)) and walker.can_explore() and not walker.is_moving and walker.is_on_floor() and is_instance_valid(walker.motion) and not walker.motor.crouched:
+  var at=_station_target(id)
+  if at is Vector3:
+   if walker.equipment.definition!=null:kit.stow()
+   walker.gesture_at(at)
+   if walker.motion.gesturing():
+    pressing=id
+    return
+ _interact()
+
+func _panel_contact() -> void:
+ if pressing.is_empty():return
+ if paused or editing or not walker.can_explore() or not walker.motion or not walker.motion.gesturing() or _station()!=pressing:
+  pressing=""
+  return
+ var player:AnimationPlayer=walker.motion.player
+ if player.current_animation_position>=player.current_animation_length*.34:
+  pressing=""
+  _interact()
 
 func _interact() -> void:
  if walker.seated:

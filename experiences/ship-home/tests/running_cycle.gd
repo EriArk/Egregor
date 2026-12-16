@@ -18,6 +18,9 @@ func cycle(sprint:bool) -> void:
  var knee_min:=180.
  var knee_max:=0.
  var heel:=0.
+ var arm_width:=0.
+ var wrist_min:=INF
+ var wrist_max:=-INF
  var pelvis:=rig.find_bone("pelvis")
  var neck:=rig.find_bone("neck")
  var head:=rig.find_bone("head")
@@ -39,6 +42,12 @@ func cycle(sprint:bool) -> void:
   spacing+=absf((foot("L")-foot("R")).dot(w.visual.global_basis.x.normalized()))
   for i in 2:
    var side:String=["L","R"][i]
+   var scale:=rig.global_basis.y.length()
+   var elbow:=rig.get_bone_global_pose(rig.find_bone("forearm."+side)).origin*scale
+   var hand:=rig.get_bone_global_pose(rig.find_bone("hand."+side)).origin*scale
+   arm_width=maxf(arm_width,maxf(absf(hand.x),absf(elbow.x)))
+   check(hand.x*elbow.x>0,label+" arms stay on their own side")
+   wrist_min=minf(wrist_min,hand.z);wrist_max=maxf(wrist_max,hand.z)
    var ankle:=foot(side)
    var toe:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("toes."+side)).origin)
    var level:=minf(ankle.y,toe.y-w.global_position.y)-baseline
@@ -66,7 +75,8 @@ func cycle(sprint:bool) -> void:
  check(spacing>.09 and spacing<.16,label+" narrow lanes without crossing")
  check(knee_max>110 and knee_min>8 and knee_max<147,label+" knee folds without snapping straight")
  check(slip<.048,label+" plant drift")
- check(absf(w.motor.actual_speed-(4.8 if sprint else 3.45))<.04,label+" speed unchanged")
+ check(arm_width<.19 and wrist_max-wrist_min>.34,label+" compact forward and back arm drive")
+ check(absf(w.motor.actual_speed-(7.4 if sprint else 3.45))<.04,label+" full speed")
 
 func ramp() -> void:
  # Calibrated partial travel through the walk/run boundary in both directions.

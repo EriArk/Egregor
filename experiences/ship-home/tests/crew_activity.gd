@@ -36,6 +36,21 @@ func run():
    client._packet({"id":str(client.serial),"result":{"avatar":d}})
    check(actor.body!=null and actor.recipe==d.recipe,"Apply verified crew appearance")
    if not actor.body:quit(2);return
+   var idle=b.Activity.EMPTY.duplicate()
+   db._animate(actor,0,0.,.05,false,idle)
+   actor.transfer.capture(actor.body,actor.motion)
+   actor.change_seat=true
+   db._animate(actor,4,0.,.1,false,idle)
+   check(actor.transfer.active and actor.motion.current=="Sitting_Enter","Remote sit starts before idle")
+   for j in 8:db._animate(actor,4,0.,.1,false,idle)
+   check(not actor.transfer.active and actor.motion.current=="Sitting_Idle","Remote reaches seat")
+   actor.transfer.capture(actor.body,actor.motion)
+   actor.change_seat=true
+   db._animate(actor,0,0.,.1,false,idle)
+   check(actor.motion.current=="Sitting_Exit","Remote stand")
+   idle[0]=b.Activity.GAITS.find("sprint")
+   db._animate(actor,0,7.4,.05,false,idle)
+   check(actor.motion.current=="Sprint" and not actor.transfer.active,"Remote sprint cancels stand")
    db._animate(actor,1,0.,.1,false,a)
    db._animate(actor,2,0.,.1,false,a)
    for slot in b.Activity.Kit.ITEMS.size():

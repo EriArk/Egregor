@@ -4,9 +4,15 @@ var failures:Array[String]=[]
 func check(value:bool,message:String) -> void:
  if not value:failures.append(message);push_error(message)
 func key(action:String) -> void:
- var codes={"interact":KEY_F,"pause_ship":KEY_P,"cancel_ship":KEY_ESCAPE,"decorate":KEY_TAB}
+ # Standalone uses E, while the embedded experience uses F.
+ var code:=0
+ for binding in InputMap.action_get_events(action):
+  if binding is InputEventKey:
+   code=binding.physical_keycode
+   break
+ check(code!=0,"Missing keyboard binding for "+action)
  for pressed in [true,false]:
-  var event=InputEventKey.new();event.physical_keycode=codes[action];event.pressed=pressed
+  var event=InputEventKey.new();event.physical_keycode=code;event.pressed=pressed
   root.push_input(event,true)
 func pad(button:int) -> void:
  for pressed in [true,false]:
@@ -27,6 +33,7 @@ func run() -> void:
  home.walker.position=Vector3(0,0.08,-2.4);home.walker.velocity=Vector3.ZERO;key("interact")
  for i in 3:await physics_frame
  check(home.walker.seated,"Interact enters pilot seat")
+ if not home.walker.seated:quit(1);return
  check(home.walker.pilot_camera.current and not home.walker.camera.current,"Seating selects first-person camera")
  check(home.walker.pilot_pivot.global_position.distance_to(ShipWalker.PILOT_ORIGIN+ShipWalker.PILOT_EYE)<0.01,"View starts at pilot eye")
  check(home.walker.visual.visible,"First person retains the seated pilot and hands")

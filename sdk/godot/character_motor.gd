@@ -24,6 +24,10 @@ extends Node
 var _slide_velocity := 0.0
 @export var bullet_speed := 9.0
 @export var bullet_lift := 7.2
+## Zero keeps the original constant-speed leap. A positive exit speed
+## gives a brief launch impulse that eases into the landing.
+@export var bullet_exit_speed := 0.0
+const LEAP_TIME := .64
 @export var jet_acceleration := 15.0
 @export var jet_climb_speed := 4.5
 ## An edge accepted this tick, for one-shot costs and effects.
@@ -101,7 +105,7 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 	elif mobility == &"bullet_jump" and on_floor and not direction.is_zero_approx() and (not crouched or can_stand()):
 		started_mobility = &"bullet_jump"
 		_mobility = &"bullet_jump"
-		_remaining = 0.64
+		_remaining = LEAP_TIME
 		_heading = direction.normalized()
 		body.velocity.y = bullet_lift
 	elif mobility in [&"slide",&"roll"] and on_floor and actual_speed > (0.1 if mobility==&"roll" else walk_speed):
@@ -173,7 +177,10 @@ func _step_mobility(delta: float, direction: Vector3, was_on_floor: bool) -> voi
 				horizontal = _heading * lerpf(walk_speed, slide_speed, progress)
 			body.velocity.y = -0.1
 		&"bullet_jump":
-			horizontal = _heading * bullet_speed
+			var speed:=bullet_speed
+			if bullet_exit_speed>0.:
+				speed=lerpf(bullet_speed,bullet_exit_speed,smoothstep(.12,LEAP_TIME,LEAP_TIME-_remaining))
+			horizontal = _heading * speed
 			body.velocity.y -= gravity * delta
 		&"jetpack":
 			horizontal = horizontal.move_toward(direction * run_speed, acceleration * delta)
@@ -185,6 +192,11 @@ func _step_mobility(delta: float, direction: Vector3, was_on_floor: bool) -> voi
 	jump_buffer = 0.0
 	gait = _mobility
 	if _mobility != &"jetpack": _remaining -= delta
+	if _mobility==&"bullet_jump" and bullet_exit_speed>0. and (landed or body.is_on_wall() or body.is_on_ceiling()):
+		# Preserve the collision normal response, never reapply the launch
+		# impulse when the head brushes a low ceiling.
+		var exit_velocity:=Vector2(body.velocity.x,body.velocity.z).limit_length(bullet_exit_speed)
+		body.velocity.x=exit_velocity.x;body.velocity.z=exit_velocity.y
 	if (_mobility == &"slide" and actual_speed < 0.08) or (_mobility == &"bullet_jump" and (landed or body.is_on_wall() or body.is_on_ceiling())):
 		_remaining = 0.0
 

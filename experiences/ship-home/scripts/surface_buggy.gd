@@ -147,7 +147,7 @@ func mount() -> void:
 func leave() -> void:
  if not driving:return
  remember();driving=false;speed=0;velocity=Vector3.ZERO
- var walker=home.walker;walker.finish_rest();walker.global_position=to_global(Vector3(1.52,0.25,0))
+ var walker=home.walker;walker.finish_rest(false);walker.global_position=to_global(Vector3(1.52,0.25,0))
  walker.camera.make_current();walker.velocity=Vector3.ZERO;walker.reset_physics_interpolation()
 
 func step(dt:float) -> void:

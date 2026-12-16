@@ -22,7 +22,8 @@ func sample(action:String,strength:float,clip:String,direction:Vector3,locked:=f
  print(label," speed=%.2f steps/s=%.2f"%[w.motor.actual_speed,cadence])
  check(w.motion.current==clip,label+" clip")
  check(w.motor.ground_velocity.normalized().dot(direction)>.99,label+" measured direction")
- check(cadence>2.25 and cadence<4.1,label+" cadence")
+ if clip=="Sprint":check(cadence>4.2 and cadence<5.,label+" fast cadence")
+ else:check(cadence>2.25 and cadence<4.1,label+" cadence")
  if clip=="Walk":check(w.motor.actual_speed>1.24,label+" mid-stick pace")
  var lo:=INF;var hi:=-INF
  for i in 60:
@@ -78,14 +79,19 @@ func run() -> void:
  seat.position=w.position+Vector3.UP*.45
  w.equipment.unequip()
  w.rest_at(seat)
+ check(w.transfer.active and w.motion.current=="Sitting_Enter","Play chair entry")
+ await frames(44)
  var seated_foot:=foot("L")
  var knee:=w.skeleton.get_bone_global_pose(w.skeleton.find_bone("shin.L")).origin
  var hip:=w.skeleton.get_bone_global_pose(w.skeleton.find_bone("thigh.L")).origin
  check(absf(knee.y-hip.y)<(knee-hip).length()*.5,"Seat bends thighs towards horizontal")
  check(w.motion.current=="Sitting_Idle" and w.motor.actual_speed==0,"Seat interrupts travel")
  w.finish_rest()
+ check(w.transfer.active and w.motion.current=="Sitting_Exit","Play chair exit")
+ await frames(32)
  check(w.motion.current=="Idle","Stand upright")
  w.rest_at(seat)
+ await frames(45)
  check(seated_foot.distance_to(foot("L"))<.001,"Same seated pose after running or standing")
  w.finish_rest()
  await sample("walk_right",1,"Jog_Fwd",Vector3.RIGHT)

@@ -823,6 +823,13 @@ The suit uses the SDK character motor, vitals and avatar clips in the cabin, on 
 | Arc / Frost | Right shoulder + north / east | 3 / 4 |
 | Select power / use selected | D-pad left or right / right shoulder | Direct keys above |
 
+Full stick runs at 3.45 m/s. Toggle L3 or hold Shift to sprint at 7.4 m/s.
+Sprinting drains 16 energy per second while moving under power on the ground.
+Standing still, braking and pushing against a wall cost nothing. After exhaustion
+the pilot jogs until energy reaches 20. Toggle L3 again to resume sprinting.
+The bullet jump starts at 18.4 m/s and tapers toward 8.6 m/s before touchdown.
+See [movement captures](../../docs/evidence/2026-12-16-movement/README.md).
+
 A bullet jump costs 18 energy, jet thrust uses 16 per second and a shield pulse costs 10 mana for up to 25 shield. Hard landings and falling off an island damage shields first, then armored HP. Energy, shields and mana recharge on foot. The bunk restores HP and mana. Defeat returns the character to safety. Suit pools are stored with the local pilot's ship save.
 
 ## Galley and field rations

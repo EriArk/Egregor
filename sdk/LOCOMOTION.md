@@ -182,6 +182,14 @@ For compact forward runs, the pelvis pitches back relative to the donor pose.
 Counter-rotation at each thigh preserves foot placement. The neck compensates
 part of the change to keep the gaze forward. See the [side views](../docs/evidence/2026-12-16-posture/README.md).
 
+The compact runner also steers the elbow and wrist along separate narrow
+lanes relative to the rig's leg length. The opposite foot sets the swing phase.
+For seat transitions, call `avatar_transition.gd`'s `capture(model, motion)`
+before moving the anchor, fit the destination pose, then call `begin(entering, lying)`.
+The transition affects presentation only. The motor's optional `bullet_exit_speed`
+enables deceleration during a leap. Leaving it at zero preserves constant speed.
+[Motion samples](../docs/evidence/2026-12-16-movement/README.md).
+
 These are controller/pose checks, not physical handheld gamepad acceptance.
 Terrain-specific two-foot IK, stairs, network prediction, swimming, climbing and
 combat are not supplied by this increment. The single support-height correction

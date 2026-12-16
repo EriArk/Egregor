@@ -14,6 +14,7 @@ FILES = (
     'avatar_client.gd',
     'avatar_presenter.gd',
     'avatar_locomotion.gd',
+    'avatar_transition.gd',
     'limb_ik.gd',
     'avatar_footing.gd',
     'avatar_behavior.gd',

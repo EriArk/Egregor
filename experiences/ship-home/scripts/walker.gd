@@ -3,6 +3,7 @@ class_name ShipWalker
 extends CharacterBody3D
 signal performed(move:StringName)
 var equipment=preload("res://addons/avatar/character_equipment.gd").new()
+var wake:=preload("res://scripts/ground_motion_fx.gd").new()
 var shadow:=preload("res://scripts/ground_shadow.gd").new()
 var field_controls:=false:
  set(value):
@@ -43,6 +44,9 @@ const Motor=preload("res://addons/avatar/character_motor.gd")
 const Vitals=preload("res://addons/avatar/character_vitals.gd")
 const LEAP_COST:=18.0
 const THRUST_RATE:=16.0
+const SPRINT_RATE:=16.0
+const SPRINT_RESTART:=20.0
+var winded:=false
 const WARD_COST:=10.0
 var motor:=Motor.new()
 var vitals:=Vitals.new()
@@ -78,6 +82,9 @@ var walking:=true:
   if walking and not value and motor.body!=null:stop_maneuvers()
   walking=value
 var require_neutral:=false
+var transfer:=preload("res://addons/avatar/avatar_transition.gd").new()
+var pivot_from:Transform3D
+var pivot_goal:Transform3D
 var rest_visual:=Transform3D.IDENTITY
 var rest_pivot:=Transform3D.IDENTITY
 var yaw=0.0
@@ -94,6 +101,7 @@ var stationary:=false:
   stationary=value
 var worn_items:Array=[]
 var seated=false
+var helm_reach:=1.
 var helm:ShipInterior
 var pose=preload("res://scripts/pilot_pose.gd").new()
 var last_axes:=Vector2(INF,INF)
@@ -109,13 +117,13 @@ const PILOT_ORIGIN=Vector3(0,0.02,-3.40)+ShipInterior.SEAT_RAIL
 const PILOT_EYE=Vector3(0,1.14,0.0)
 
 func _ready() -> void:
- add_child(equipment);add_child(shadow)
+ add_child(equipment);add_child(shadow);add_child(wake)
  collision_layer=4;collision_mask=3;floor_snap_length=0.3
  # The hull, lift and furnishings were built for the ship avatar's capsule.
  motor.standing_height=1.3;motor.crouch_height=0.85;motor.radius=0.25
  motor.gait_on_surface=true;motor.slide_gravity=10.0;motor.slide_steer=1.2
- motor.run_speed=3.45;motor.sprint_speed=4.8;motor.run_threshold=1.62
- motor.bullet_speed=6.4;motor.bullet_lift=5.4;motor.jump_speed=4.4;motor.slide_speed=4.8
+ motor.run_speed=3.45;motor.sprint_speed=7.4;motor.run_threshold=1.62
+ motor.bullet_speed=18.4;motor.bullet_exit_speed=8.6;motor.bullet_lift=6.35;motor.jump_speed=4.4;motor.slide_speed=4.8
  add_child(motor);motor.bind(self)
  vitals.configure(100,25,50,100,40)
  pivot=Node3D.new();pivot.position.y=1.25;add_child(pivot)
@@ -138,6 +146,7 @@ func _exit_tree() -> void:
  discard_previous_avatar()
 
 func anonymous() -> void:
+ _settle_pose()
  preview_generation+=1;discard_previous_avatar();visual_key="";avatar_owner=""
  worn_items.clear();guest_arms.clear();guest_forearms.clear()
  clear_gesture()
@@ -178,6 +187,7 @@ func preview_avatar(descriptor:Dictionary,owner:String,selected:Callable) -> boo
  return install_avatar(descriptor,owner,model)
 
 func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null) -> bool:
+ _settle_pose()
  preview_generation+=1
  var owner:=str(descriptor.get("profile",preview_owner))
  var key:=str(descriptor.get("sha256",""))
@@ -257,7 +267,24 @@ func stand(at:Vector3) -> void:
  camera_occludes_avatar=false
  if is_instance_valid(visual):visual.show()
 
+func _settle_pose() -> void:
+ if not transfer.active:return
+ transfer.finish();pivot.transform=pivot_goal
+
+func _begin_transfer(sitting:bool,bed:bool) -> void:
+ transfer.begin(sitting,bed)
+ if transfer.active:
+  pivot_goal=pivot.transform;pivot.transform=pivot_from
+
+func _move_to_anchor(dt:float) -> void:
+ if not transfer.active or not walking:return
+ transfer.advance(dt)
+ pivot.transform=pivot_from.interpolate_with(pivot_goal,smoothstep(0.,1.,transfer.progress))
+ behavior.correctives.apply(dt)
+
 func rest_at(anchor:Node3D) -> void:
+ _settle_pose()
+ transfer.capture(visual,motion);pivot_from=pivot.transform
  resting_in_bed=anchor.get_meta("rest")=="bed"
  rest_elapsed=0;rest_deficit.clear()
  if resting_in_bed:
@@ -297,14 +324,18 @@ func rest_at(anchor:Node3D) -> void:
  if is_instance_valid(skeleton):behavior.correctives.apply()
  pivot.global_position=anchor.global_position+Vector3.UP*0.30
  pivot.rotation=Vector3(-0.18,atan2(approach.x,approach.z),0)
+ _begin_transfer(true,resting_in_bed)
  reset_physics_interpolation()
 
-func finish_rest() -> void:
+func finish_rest(animate:=true) -> void:
+ var bed:=resting_in_bed
+ transfer.capture(visual,motion);pivot_from=pivot.transform
  resting_in_bed=false;stationary=false;require_neutral=true;pivot.transform=rest_pivot;visual.transform=rest_visual
  if is_instance_valid(skeleton):
   skeleton.reset_bone_poses()
   if motion:motion.pose_at_rest()
  else:anonymous()
+ if animate:_begin_transfer(false,bed)
  reset_physics_interpolation()
 
 func safe_deck(at:Vector3) -> bool:
@@ -342,13 +373,15 @@ func _seat_pose() -> void:
    guest_forearms.append(helm.box(visual,Vector3.ZERO,Vector3(0.11,0.16,0.11),Color("ceac83")))
  # Offset the near plane past the face as the head turns, keeping the torso visible.
  pilot_camera.position=Vector3(0,0,-0.095)
+ helm_reach=0. if is_instance_valid(skeleton) else 1.
  last_axes=Vector2(INF,INF);steer(Vector2.ZERO,0.0)
 
 func steer(axes:Vector2,power:float) -> void:
  if not seated or helm==null or (last_axes==axes and is_equal_approx(last_power,power)):return
  last_axes=axes;last_power=power;helm.deflect(axes,power)
  if is_instance_valid(skeleton):
-  pose.apply(helm);behavior.correctives.apply()
+  if not axes.is_zero_approx() or not is_zero_approx(power):helm_reach=1.
+  pose.apply(helm,helm_reach);behavior.correctives.apply()
  else:
   for i in guest_arms.size():
    var left:=i==1;var side:=1 if left else -1
@@ -393,6 +426,7 @@ func mouse_look(motion_px:Vector2) -> void:
 # Feedback follows a successful world action. No input lock, timer callback
 # or dependency between the animation and the inventory transaction.
 func gesture_at(at:Vector3,sample:Node3D=null) -> void:
+ _settle_pose()
  clear_gesture()
  if not is_instance_valid(motion) or not can_explore() or equipment.definition!=null or not is_on_floor():
   if sample!=null:sample.free()
@@ -410,6 +444,8 @@ func clear_gesture() -> void:
  if is_instance_valid(motion):motion.cancel_gesture()
 
 func stop_maneuvers() -> void:
+ if not stationary:_settle_pose()
+ wake.clear()
  diving=false;melee_time=0
  clear_gesture()
  behavior.reset();equipment.finish_switch()
@@ -426,7 +462,7 @@ func suit_state() -> Dictionary:
 
 func load_suit(data:Dictionary) -> void:
  stop_maneuvers()
- energy_delay=0;shield_delay=0
+ energy_delay=0;shield_delay=0;winded=false
  vitals.refill()
  for pool in ["health","shield","energy","mana"]:
   var value:Variant=data.get(pool)
@@ -455,6 +491,7 @@ func _notification(what:int) -> void:
 func _physics_process(delta:float) -> void:
  if resting_in_bed:recover_in_bed(delta)
  if stationary:
+  _move_to_anchor(delta)
   shadow.hide();clear_gesture();velocity=Vector3.ZERO;is_moving=false;return
  var direction=Vector3.ZERO
  if require_neutral:
@@ -474,9 +511,17 @@ func _physics_process(delta:float) -> void:
    v*=1.0+.8*amount*(1.0-amount)
   direction=Basis(Vector3.UP,yaw)*Vector3(v.x,0,v.y)
  if seated:
+  if walking and helm_reach<1. and is_instance_valid(skeleton) and helm:
+   helm_reach=minf(1.,helm_reach+delta/.32)
+   pose.apply(helm,helm_reach);behavior.correctives.apply(delta)
   yaw=clamp(yaw,-1.4,1.4);pitch=clamp(pitch,-1.10,0.45)
   pilot_pivot.rotation=Vector3(pitch,yaw,0);velocity=Vector3.ZERO;is_moving=false
   return
+ if transfer.active:
+  if direction.is_zero_approx() and not Input.is_action_pressed("field_jump" if field_controls else "suit_jump"):
+   _move_to_anchor(delta)
+   return
+  _settle_pose()
  pivot.rotation=Vector3(pitch,yaw,0)
  var exploring:=can_explore() and not require_neutral
  var jump_action:="field_jump" if field_controls else "suit_jump"
@@ -515,7 +560,9 @@ func _physics_process(delta:float) -> void:
  var glide:=active and field_controls and not diving and field_aiming and vitals.energy>=delta*6
  pad_roll=false
  if not active:field_sprinting=false
- var sprint:bool=(field_sprinting or (Input.is_action_pressed("run_key") if InputMap.has_action("run_key") else Input.is_physical_key_pressed(KEY_SHIFT))) and not field_aiming
+ if winded and vitals.energy>=minf(SPRINT_RESTART,vitals.max_energy):winded=false
+ var wants_sprint:=field_sprinting or (Input.is_action_pressed("run_key") if InputMap.has_action("run_key") else Input.is_physical_key_pressed(KEY_SHIFT))
+ var sprint:=active and wants_sprint and not field_aiming and not winded and vitals.energy>=SPRINT_RATE*delta
  if field_aiming:direction*=0.65
  # Fields never push a stationary pilot or change stick dead zones.
  var gravity:=motor.gravity
@@ -537,6 +584,12 @@ func _physics_process(delta:float) -> void:
   vitals.try_spend(&"energy",LEAP_COST);energy_delay=1.5
  elif request==&"jetpack" and motor.gait=="jetpack":
   vitals.try_spend(&"energy",THRUST_RATE*delta);energy_delay=1.5
+ elif sprint and motor.gait=="sprint" and is_on_floor() and direction.dot(motor.ground_velocity)>motor.run_speed*.5:
+  # Charge only real powered steps. No cost for arming L3, impacts,
+  # residual movement during braking or an airborne manoeuvre.
+  vitals.try_spend(&"energy",minf(vitals.energy,SPRINT_RATE*delta));energy_delay=1.5
+  if vitals.energy<SPRINT_RATE*delta:
+   winded=true;field_sprinting=false
  if active:
   energy_delay=maxf(0,energy_delay-delta);shield_delay=maxf(0,shield_delay-delta)
   if energy_delay==0 and not jet:vitals.restore(&"energy",10*delta)
@@ -562,6 +615,7 @@ func _physics_process(delta:float) -> void:
    var relative:Vector3=motor.ground_velocity.rotated(Vector3.UP,-visual.rotation.y)
    local_travel=Vector2(relative.x,relative.z)
  _locomotion(delta,motor.surface_speed,local_travel)
+ if exploring:wake.step(delta,global_position,motor.ground_velocity,motor.gait,is_on_floor(),field_controls)
  if gesturing and motion.gesturing():behavior.interact(motion,gesture_target,sample_model)
  elif is_instance_valid(sample_model):clear_gesture()
  if visual.visible and (field_controls or can_explore()):shadow.follow(self,motor.radius)

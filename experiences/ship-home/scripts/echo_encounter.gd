@@ -304,8 +304,8 @@ func movement(dt:float) -> void:
  if motor.started_mobility==&"roll":moves.evade=.34
  var gait:String="glide" if motor.gliding else motor.gait
  var feet:=pilot.global_position+Vector3.UP*.13
- if motor.started_mobility in [&"bullet_jump",&"air_step"]:fx.ripple(feet,.93,FX.ICE)
- if gait in ["slide","roll","glide","jetpack","bullet_jump"]:
+ if motor.started_mobility==&"air_step":fx.ripple(feet,.93,FX.ICE)
+ if gait in ["slide","roll","glide","jetpack"]:
   next_trail-=dt
   if next_trail<=0:
    next_trail=.095

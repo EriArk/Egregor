@@ -128,6 +128,8 @@ func sample()->Array:
   if w.resting_in_bed:
    var axis=h.leisure.global_basis.x
    yaw=atan2(axis.x,axis.z)
+  elif w.transfer.active:
+   yaw=(w.global_basis*w.transfer.goal.basis).orthonormalized().get_euler().y
   else:yaw=w.visual.global_rotation.y
  var body=[zone,snappedf(p.x,.005),snappedf(p.y,.005),snappedf(p.z,.005),int(not w.is_on_floor()),snappedf(wrapf(yaw,-PI,PI),.005),
   snappedf(minf(w.motor.surface_speed,24.),.05),sitting,h.flight.berth,activity.capture(h,yaw)]

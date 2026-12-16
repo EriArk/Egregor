@@ -211,7 +211,7 @@ func input_event(event:InputEvent) -> bool:
 
 func context_action() -> void:
  if slot==3 and home._station()=="":reload_pulse()
- else:home._interact()
+ else:home._use_nearby()
 
 func _used(_id:String,action:StringName) -> void:
  if not available():return

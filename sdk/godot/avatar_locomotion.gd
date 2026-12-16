@@ -242,7 +242,8 @@ func advance(delta: float, speed: float, enabled: bool, crouched := false, on_gr
 			if clip=="Walk" and current in ["Jog_Fwd","Sprint"]:cycle=fposmod(cycle+.135,1.0)
 			elif current=="Walk" and clip in ["Jog_Fwd","Sprint"]:cycle=fposmod(cycle-.135,1.0)
 		var blend:=.12
-		if clip in ["Jump_Start","Jump_Land"]:blend=.055
+		if clip=="mobility/bullet_jump":blend=.035
+		elif clip in ["Jump_Start","Jump_Land"]:blend=.055
 		elif current in ["Jump_Land","Jump_Start","mobility/slide"]:blend=.08
 		player.play(clip,0.0 if current.is_empty() else blend);current=clip
 		if inherit_phase:player.seek(cycle*player.get_animation(clip).length,false)
@@ -258,7 +259,7 @@ func advance(delta: float, speed: float, enabled: bool, crouched := false, on_gr
 			match clip:
 				"Walk": stride=1.14
 				"Jog_Fwd": stride=clampf(player.speed_scale*.80,.42,.66)
-				"Sprint": stride=clampf(player.speed_scale*.86,.64,.735)
+				"Sprint": stride=clampf(player.speed_scale*.86,.64,.92)
 		var axis := local_travel.normalized() if not local_travel.is_zero_approx() else Vector2.DOWN
 		_stride_axis=_stride_axis.move_toward(axis,delta*12.0)
 		_swing=move_toward(_swing,stride,delta*4.0)
@@ -379,6 +380,35 @@ func _running_posture(rotations:Dictionary) -> void:
 	var nod:=Quaternion(Vector3.RIGHT,pitch*.53)
 	target.set_bone_pose_rotation(_neck,(chest.inverse()*nod*chest*target.get_bone_pose_rotation(_neck)).normalized())
 
+# Drive the elbows opposite the feet. The donor's wide, rolling elbow
+# path also rotates the wrists outward on short rigs. Keep the upper and
+# lower links in a narrow lane, with a small inward reach at the front.
+func _running_arms(phase:float) -> void:
+	for i in _arms.size():
+		var arm:=_arms[i]
+		var upper:=target.get_bone_parent(arm.x)
+		var side:=1. if i==0 else -1.
+		var swing:=sin(TAU*(phase-.04))*side
+		var pitch:float=-.38+lerpf(.61,.77,_dash)*swing
+		var bend:float=1.46+.16*swing+.09*_dash
+		var elbow_lane:=side*_leg_length*(.306-.012*swing)
+		var wrist_lane:=side*_leg_length*(.258-.048*swing)
+		_swing_link(upper,arm.x,pitch,elbow_lane)
+		_swing_link(arm.x,arm.y,pitch+bend,wrist_lane)
+		var wrist:=target.get_bone_pose_rotation(arm.y)
+		target.set_bone_pose_rotation(arm.y,wrist.slerp(_reference_local[arm.y],.80*_run_mix))
+
+func _swing_link(bone:int,child:int,pitch:float,lane:float) -> void:
+	var origin:=_runner.point(bone)
+	var length:=target.get_bone_rest(child).origin.length()
+	var lateral:=clampf((lane-origin.x)/length,-.38,.38)
+	var axis:=Vector3(0,-cos(pitch),sin(pitch))*sqrt(1.-lateral*lateral)
+	axis.x=lateral
+	var initial:=target.get_bone_pose_rotation(bone)
+	_runner.aim(bone,child,origin+axis*length)
+	if _run_mix<1.:
+		target.set_bone_pose_rotation(bone,initial.slerp(target.get_bone_pose_rotation(bone),_run_mix))
+
 # Cubic recovery between toe-off and the next plant. Tangents match the
 # ground sweep at both ends. Lengths are fractions of a hip-to-ankle span.
 static func _arc(a:float,b:float,va:float,vb:float,t:float) -> float:
@@ -388,7 +418,7 @@ func _run_leg(i:int,u:float,cycle:float) -> float:
 	var leg:=_legs[i]
 	var side:=1.0 if i==0 else -1.0
 	# A fixed travel distance on support means a shorter contact at sprint.
-	var contact:=clampf(.349/cycle,.081,.158)
+	var contact:=clampf(.349/cycle,.056,.158)
 	var rear:=lerpf(-.59,-.64,_dash)
 	var front:=lerpf(.435,.467,_dash)
 	var sweep:float
@@ -464,7 +494,9 @@ func apply_pose(delta: float) -> void:
 		target.set_bone_pose_rotation(bone,local);globals[bone]=parent_rotation*local
 	if not _stride_axis.is_equal_approx(Vector2.DOWN):_direct_step(globals)
 	if balance_joints:_balance_joints(globals)
-	if _run_mix>0.:_running_posture(globals)
+	if _run_mix>0.:
+		_running_posture(globals)
+		_running_arms(fposmod(player.current_animation_position/player.current_animation_length-.106,1.0))
 	# SDK shoulder cap is a sibling helper, not another upper-arm joint.
 	# Native SDK clips give it half the upper arm's LOCAL rest-relative rotation.
 	for side in ["L","R"]:
@@ -485,7 +517,7 @@ func apply_pose(delta: float) -> void:
 		# of the loop. Phase is shared with arms, never a second clock.
 		var duration:=player.current_animation_length
 		phase=fposmod(player.current_animation_position/duration-.106,1.0)
-		cycle=clampf(stride_speed[current]*_swing*duration/_leg_length,2.15,4.74)
+		cycle=clampf(stride_speed[current]*_swing*duration/_leg_length,2.15,6.34)
 		var bounce:=.5-.5*cos(phase*TAU*2.)
 		bob=lerpf(bob,_leg_length*(-.094+lerpf(.098,.142,_dash)*bounce*bounce),_run_mix)
 	# Local parent orientation may be reversed, so convert the vertical offset.

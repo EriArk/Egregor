@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "res://addons/avatar/limb_ik.gd"
 
-func grip(side:String,sign_side:float,handle:Marker3D) -> void:
+func grip(side:String,sign_side:float,handle:Marker3D,contact:=1.) -> void:
  var palm:=handle.global_position
+ # Reach up from the lap and wrap the fingers only near the handle.
+ var t:=smoothstep(0.,1.,contact)
+ palm+=Vector3(-sign_side*.06,-.125,.15)*(1.-t)+Vector3.UP*.046*sin(t*PI)
  var forward:=handle.global_basis*Vector3(-sign_side*0.35,-0.42,-0.84).normalized()
  var hand:int=bones["hand."+side];var middle:int=bones["middle.01."+side]
  var length:=rig.to_global(point(hand)).distance_to(rig.to_global(point(middle)))
  var wrist:=palm-forward*length*0.76
  reach_arm(side,wrist,Vector3(sign_side,-1,0.9))
  aim(hand,middle,point(hand)+rig.global_basis.inverse()*forward)
- close_fingers(side)
+ var curl:=smoothstep(.62,1.,contact)
+ close_fingers(side,.52*curl,.92*curl)
 
-func apply(helm:ShipInterior) -> void:
+func apply(helm:ShipInterior,contact:=1.) -> void:
  rig.reset_bone_poses()
  var spine:int=bones["spine"]
  rig.set_bone_pose_rotation(spine,rig.get_bone_rest(spine).basis.get_rotation_quaternion()*Quaternion(Vector3.RIGHT,0.11))
@@ -21,4 +25,4 @@ func apply(helm:ShipInterior) -> void:
   reach(bones["thigh."+side],bones["shin."+side],bones["foot."+side],ankle,Vector3(s*0.12,0,-1))
   var foot:int=bones["foot."+side];var toes:int=bones["toes."+side]
   aim(foot,toes,rig.to_local(ankle+Vector3(0,-0.040,-0.080)))
-  grip(side,s,helm.left_grip if s<0 else helm.right_grip)
+  grip(side,s,helm.left_grip if s<0 else helm.right_grip,contact)

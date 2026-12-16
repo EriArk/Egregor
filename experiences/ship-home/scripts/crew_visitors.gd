@@ -74,6 +74,9 @@ func _resolved(key:String,descriptor:Dictionary):
   model.queue_free();return
  if is_instance_valid(actor.body):actor.body.hide();actor.body.queue_free()
  actor.body=model;actor.motion=motion;actor.rig=motion.target
+ actor.transfer=preload("res://addons/avatar/avatar_transition.gd").new()
+ actor.wake=preload("res://scripts/ground_motion_fx.gd").new()
+ model.add_child(actor.wake)
  actor.kit=""
  actor.recipe=recipe;actor.sit=-1;actor.task=-1
  Activity.bind(actor)
@@ -104,6 +107,9 @@ func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
   actor.task=task
  if sitting==4 and task==12:sitting=5
  if actor.sit!=sitting:
+  var previous:int=actor.sit
+  actor.wake.clear()
+  actor.transfer.active=false
   if actor.sit==1:h.art.deflect(Vector2.ZERO,0.)
   actor.sit=sitting;actor.body.transform=Transform3D(Basis.IDENTITY.scaled(actor.body.scale),Vector3.ZERO)
   actor.label.position.y=1.59
@@ -119,12 +125,29 @@ func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
     var offset=actor.root.to_local(actor.rig.to_global(actor.rig.get_bone_global_pose(hip).origin))
     actor.body.position=Vector3(0,.07,.025)-offset
    actor.label.position.y=.58 if sitting==5 else 1.03
+  elif previous>0:
+   actor.motion.pose_at_rest()
+  if actor.get("change_seat",false):
+   if sitting==1:actor.helm.apply(h.art)
+   actor.transfer.begin(sitting!=0,sitting==5 or previous==5)
+   actor.change_seat=false
+ if actor.transfer.active:
+  var steering:bool=sitting==1 and (a[13] or a[14] or a[15])
+  if not steering and (sitting or (speed<.1 and not airborne and not a[9] and a[2]==0)):
+   actor.transfer.advance(dt)
+   actor.behavior.correctives.apply(dt)
+   return
+  actor.transfer.finish()
  if sitting==1 and actor.stick!=a.slice(13):
   actor.stick=a.slice(13)
   h.art.deflect(Vector2(a[13],a[14])*.01,a[15]*.01)
   actor.helm.apply(h.art);actor.behavior.correctives.apply()
  if sitting:return
  Activity.animate(actor,a,speed,dt,airborne,h)
+ var gait:String=Activity.GAITS[int(a[0])]
+ if actor.wake.visible or gait in ["bullet_jump","sprint"]:
+  var velocity:Vector3=actor.root.global_basis*Vector3(sin(a[6]*.01),0.,cos(a[6]*.01))*speed
+  actor.wake.step(dt,actor.root.global_position,velocity,gait,not airborne,actor.shore)
 
 func receive_detail(peer:String,packet:Dictionary):
  if not packet.has("detail") or not net.admitted or net.releasing or not net.members.has(peer) or packet.get("epoch")!=net.generation:return
@@ -205,7 +228,17 @@ func step(dt:float):
   var actor=actors[id]
   _appearance(id,actor)
   var node:Node3D=actor.root
-  var snap=actor.fresh or actor.sit!=sit or node.position.distance_squared_to(pos)>9.
+  var distant:=node.position.distance_squared_to(pos)>9.
+  var same_area:bool=not actor.fresh and not distant
+  var snap=not same_area or actor.sit!=sit
+  if actor.body:
+   if not same_area:
+    actor.transfer.finish()
+    actor.wake.clear()
+   # Capture before the network root jumps to an anchor. Only the
+   # presentation moves through the gap. Steering always has priority.
+   actor.change_seat=same_area and ((actor.sit==0 and sit>=1) or (actor.sit>=1 and sit==0))
+   if actor.change_seat:actor.transfer.capture(actor.body,actor.motion)
   var alpha=1. if snap else 1.-exp(-dt*15.)
   node.position=node.position.lerp(pos,alpha)
   node.rotation.y=lerp_angle(node.rotation.y,yaw,alpha)

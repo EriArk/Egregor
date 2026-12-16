@@ -55,6 +55,23 @@ func run() -> void:
    "galley":check(ship.galley.visible and ship._station()==id,"Open kitchen");ship.galley.close()
    "decorate":check(ship.editing,"Enter decoration");ship._edit(false)
   await physics_frame
+ if ship.walker.motion:
+  check(ship.approach_station("computer"),"Reach computer on foot")
+  for i in 14:await physics_frame
+  pad(JOY_BUTTON_X)
+  check(ship.pressing=="computer" and not ship.computer.visible,"Manual activation starts a reach")
+  pad(JOY_BUTTON_X)
+  for i in 6:await physics_frame
+  check(not ship.computer.visible and ship.walker.motion.gesturing(),"No duplicate dispatch")
+  for i in 12:await physics_frame
+  check(ship.computer.visible and ship.pressing.is_empty(),"Contact opens the terminal")
+  ship.computer.close()
+  for i in 6:await physics_frame
+  pad(JOY_BUTTON_X)
+  Input.action_press("walk_back")
+  for i in 16:await physics_frame
+  Input.action_release("walk_back")
+  check(ship.pressing.is_empty() and not ship.computer.visible,"Moving cancels the pending press")
  var places:=0
  for place:Node3D in get_nodes_in_group("ship_rest"):
   # The ferry has its own saloon in the same scene tree.
@@ -74,6 +91,12 @@ func run() -> void:
    check(is_equal_approx(v.health,60.),"Paused rest")
    ship.walker.walking=true;ship.walker.recover_in_bed(20)
    check(v.health==v.max_health and v.shield==v.max_shield and v.energy==v.max_energy and v.mana==v.max_mana,"Recover suit after 40 seconds")
+  if ship.walker.motion:
+   check(ship.walker.transfer.active,"Begin rest transition")
+   ship.walker._move_to_anchor(.32)
+   check(ship.walker.transfer.active and ship.walker.visual.transform!=ship.walker.transfer.goal,"Intermediate pose")
+   ship.walker._move_to_anchor(.55)
+   check(not ship.walker.transfer.active,"Reach fitted pose")
   if ship.walker.motion and place.has_meta("seat_edge"):
    var rig:Skeleton3D=ship.walker.skeleton
    var forward:Vector3=ship.walker.visual.global_basis.z.normalized()
@@ -82,10 +105,22 @@ func run() -> void:
     check((knee-place.global_position).dot(forward)>=place.get_meta("seat_edge"),"Knee clears the cushion")
   pad(JOY_BUTTON_BACK);check(not ship.quick.visible,"No travel from leisure pose")
   pad(JOY_BUTTON_X);check(ship.leisure==null and ship.walker.position==approach,"Stand at original approach")
+  if ship.walker.motion:
+   check(ship.walker.transfer.active,"Exit is animated")
+   ship.walker._move_to_anchor(.7)
+   check(not ship.walker.transfer.active and ship.walker.motion.current=="Idle","Stand at rest")
  check(places==6,"Bed, armchair and four aisle seats")
  var pilot=ship.walker
  pilot.position=Vector3(0,0.08,-2.4);pad(JOY_BUTTON_X)
  check(pilot.seated,"Board at the helm with the on-foot action")
+ if pilot.motion:
+  check(pilot.helm_reach<1.,"Hands approach grips")
+  for i in 22:await physics_frame
+  check(pilot.helm_reach==1.,"Hands settle on controls")
+  for side in ["L","R"]:
+   var palm=pilot.pose.point(pilot.pose.bones["hand."+side]).lerp(pilot.pose.point(pilot.pose.bones["middle.01."+side]),.76)
+   var grip=ship.art.left_grip if side=="L" else ship.art.right_grip
+   check(pilot.skeleton.to_global(palm).distance_to(grip.global_position)<.016,"Palm reaches handle")
  var a=ship.flight.avionics
  ship.flight.mode=ship.flight.Mode.FLYING
  ship.flight.location=a.ORIGINS[a.sector]+Vector3(0,300,2500);ship.flight.local_air=0
