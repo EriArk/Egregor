@@ -18,6 +18,7 @@ FILES = (
     'limb_ik.gd',
     'avatar_footing.gd',
     'avatar_behavior.gd',
+    'avatar_parkour.gd',
     'avatar_correctives.gd',
     'interaction_cue.gd',
     'panel_symbols.gd',

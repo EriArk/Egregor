@@ -78,6 +78,26 @@ directional step. The walk and run clips align at mid-support as input
 crosses the gait threshold. Collision, avatar scale and speeds stay unchanged. Use `motion.pose_at_rest("Sitting_Idle")` when
 attaching to a seat and `motion.pose_at_rest()` before resuming walking.
 
+## Optional parkour
+
+For Y-up worlds with static scenery, add [avatar_parkour.gd](godot/avatar_parkour.gd)
+and create one instance per motor. Pass world-space movement intent,
+held jump, the jump edge, drop and a game-owned permission flag to
+`parkour.step(motor, dt, intent, held, pressed, drop, enabled)` **before**
+the normal motor step. A true result means the capsule already moved.
+Reset both objects on teleport or loss of character control.
+
+The helper tests the face, lip, standing room and landing. A jump at
+a low rail can vault it. Holding jump can catch a ledge or start one
+wall run per airborne interval. A fresh jump pulls up. Moving away
+or pressing drop releases the grip. The wall run lasts up to 0.86 s.
+Moving platforms and dynamic props are excluded.
+
+For an SDK avatar, sample the running cycle for `wall_run` and the airborne
+cycle for `vault`, `hang` and `mantle`. Apply `Parkour.pose` after behavior
+and before garment correctives. See the [walker](../experiences/ship-home/scripts/walker.gd)
+and [field tests](../experiences/ship-home/tests/parkour_field.gd).
+
 ## Floor contact, jumps and gestures
 
 For uneven terrain add `avatar_footing.gd` alongside `limb_ik.gd`. Create a

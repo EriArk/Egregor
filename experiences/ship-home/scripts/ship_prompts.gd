@@ -37,6 +37,12 @@ func action_symbol() -> String:
  return button_name(bindings.physical(2,USE_BUTTON)) if gamepad else bindings.caption(0,6)
 
 func glyph(action:String) -> String:
+ if action in ["field_jump","field_crouch"]:
+  var jump:=action=="field_jump"
+  if gamepad:
+   var key:=JUMP_BUTTON if jump else JOY_BUTTON_LEFT_SHOULDER
+   return button_name(bindings.physical(2,key) if bindings else key)
+  if bindings:return bindings.caption(0,5 if jump else 7)
  if action in ["kite_boost","kite_mark","kite_recall","kite_fire","kite_group"]:
   var i:=["kite_boost","kite_mark","kite_recall","kite_fire","kite_group"].find(action)
   if gamepad:

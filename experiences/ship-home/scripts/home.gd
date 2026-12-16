@@ -1444,6 +1444,7 @@ func _process(delta:float) -> void:
 
 func _action_hints() -> Array:
  if paused or riding:return []
+ if walker.parkour.mode=="hang":return [["field_jump","Climb up"],["field_crouch","Drop"]]
  if fitting.active:
   if fitting.returning:return []
   if parts.visible:return parts.action_hints()
@@ -1676,6 +1677,7 @@ func at_quay() -> bool:
  return flight.mode==flight.Mode.BERTH and flight.quay_desks.has(berth) and walker.global_position.distance_to(flight.to_global(flight.quay_desks[berth]))<1.72
 
 func _station() -> String:
+ if walker.parkour.mode!="":return ""
  if fold_space:
   var point:=fold_space.at(walker.global_position)
   return "axis/"+str(point) if point>=0 else ""

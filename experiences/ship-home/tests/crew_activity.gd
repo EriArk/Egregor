@@ -17,6 +17,15 @@ func run():
   check(not b.Activity.valid(invalid),"Reject illegal field %d"%i)
  check(not db.public_recipe({"glb":"/file"}) and not db.public_recipe({"schema":1,"packRevision":"a".repeat(64),"appearance":{"object":[]}}),"Reject foreign descriptor")
  check(not b.field.valid([1,32,[0]]) and not b.field.accepts([1,10,5,0,1]),"Bound survey input")
+ var traversal:=[]
+ for move in b.Activity.Parkour.GAITS:
+  h.walker.motor.gait=move;h.walker.parkour.phase=.73
+  h.walker.parkour.side=-1. if move=="wall_run" else 0.
+  var state=b.activity.capture(h,0.)
+  check(b.Activity.valid(state) and state.size()==16 and state[14]==73,"Compact "+move)
+  check(state[13]==-1-b.Activity.Parkour.GAITS.find(move),"Encode "+move)
+  traversal.append(state)
+ h.walker.stop_maneuvers()
  var peer="one"
  b.net.members[peer]="Pilot"
  db._spawn(peer,false)
@@ -57,6 +66,15 @@ func run():
     a[2]=slot
     for j in 10:db._animate(actor,0,1.25,.05,false,a)
     check(actor.gear.definition==b.Activity.Kit.ITEMS[slot],"Remote equipment %d"%slot)
+   for state in traversal:
+    state[2]=1
+    for j in 5:db._animate(actor,0,4.35,.025,true,state)
+    check(actor.motion.current==("Jog_Fwd" if state[15] else "Jump"),"Remote traversal clip")
+    check(not actor.gear.equipped_model().is_visible_in_tree(),"Free hands for remote grip")
+   var restored=b.Activity.EMPTY.duplicate()
+   restored[2]=1
+   db._animate(actor,0,0.,.05,false,restored)
+   check(actor.gear.equipped_model().is_visible_in_tree(),"Resume remote device")
    var rod=b.Activity.EMPTY.duplicate()
    rod[3]=1
    rod.append_array([1,-1,0,80,60,0,-10,610])

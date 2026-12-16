@@ -72,10 +72,13 @@ func bind(character: CharacterBody3D) -> void:
 	body.floor_stop_on_slope=true;body.floor_max_angle=deg_to_rad(46)
 
 func can_stand() -> bool:
+	return can_stand_at(body.global_position)
+
+func can_stand_at(feet:Vector3) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	var shape := CapsuleShape3D.new();shape.radius=radius;shape.height=standing_height-0.04
 	query.shape=shape;query.transform=body.global_transform
-	query.transform.origin+=Vector3.UP*(standing_height*0.5+0.02)
+	query.transform.origin=feet+Vector3.UP*(standing_height*0.5+0.02)
 	query.collision_mask=body.collision_mask;query.exclude=[body.get_rid()]
 	return body.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 
@@ -113,6 +116,19 @@ func roll_landing(intent:Vector3,threshold:=8.8) -> bool:
 	_remaining=ROLL_TIME
 	_mobility=&"roll";gait="roll";coyote=0;jump_buffer=0
 	return true
+
+## Optional guided movement (e.g. parkour) takes the place of step for one
+## tick. Keep the same swept capsule and platform-relative speed accounting.
+func traverse(velocity:Vector3,mode:String,begin:bool) -> void:
+	_mobility=&"";_remaining=0
+	started_mobility=StringName(mode) if begin else &""
+	gliding=false;coyote=0.;jump_buffer=0.
+	body.velocity=velocity
+	var snap:=body.floor_snap_length
+	body.floor_snap_length=0.
+	_move_and_measure(body.is_on_floor())
+	body.floor_snap_length=snap
+	gait=mode
 
 func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch := false, jump_pressed := false, enabled := true, wants_walk := false, mobility: StringName = &"", aim_glide := false) -> void:
 	started_mobility = &""

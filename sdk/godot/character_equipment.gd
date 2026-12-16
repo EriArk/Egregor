@@ -13,6 +13,7 @@ var animate_switches := false
 var _outgoing: Node3D
 var presented_item: Item
 var _switch_time := 0.0
+var _stowed:=false
 const LOWER := 0.15
 const RAISE := 0.21
 
@@ -79,6 +80,7 @@ func _switch_visual(next: Node3D) -> void:
 
 ## Returns the hand's blend toward the belt. Logical selection is already live.
 func advance_switch(delta: float) -> float:
+	if _stowed:finish_switch()
 	if _switch_time <= 0.0: return 0.0
 	_switch_time = maxf(0.0, _switch_time - delta)
 	if _switch_time > RAISE: return 1.0 - smoothstep(RAISE, RAISE + LOWER, _switch_time)
@@ -107,7 +109,15 @@ func equipped_model() -> Node3D:
 	if not is_instance_valid(_attachment) or not _attachment.get_child_count(): return null
 	return _attachment.get_child(0) as Node3D
 
+## Temporarily free both hands without losing the selected slot or
+## detaching the item. advance_switch restores it when traversal ends.
+func stow_for_traversal() -> void:
+	finish_switch()
+	_stowed=true
+	if is_instance_valid(_attachment):_attachment.hide()
+
 func finish_switch() -> void:
+	_stowed=false
 	_switch_time = 0.0
 	_discard(_outgoing)
 	_outgoing = null

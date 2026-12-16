@@ -78,6 +78,15 @@ func finish_gear() -> void:
  elif selection>=0:ship.kit.select_slot(ship.kit.NAMES.find(entry))
 
 func route(e:InputEvent) -> bool:
+ # The field kit is unavailable while the hands support the body.
+ # Still accept the physical crouch shoulder, including its release.
+ if ship.walker.parkour.mode!="":
+  if e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_SHOULDER:
+   if e.pressed:ship.walker.pad_drop=true
+   ship.walker.pad_crouch_moving=false
+   ship.walker.pad_crouch_time=0. if e.pressed else -1.
+   return true
+  return false
  if not available():return false
  if ship.desktop_input and not wheel and not ability_held:
   if e.is_action_pressed("foot_strike") or e.is_action_pressed("foot_heavy"):

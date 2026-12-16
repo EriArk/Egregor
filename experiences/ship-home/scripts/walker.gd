@@ -19,6 +19,7 @@ var pad_jet:=false
 var pad_crouch_time:=-1.0
 var pad_crouch_moving:=false
 var pad_roll:=false
+var pad_drop:=false
 var air_time:=0.0
 var footing:=preload("res://addons/avatar/avatar_footing.gd").new()
 var behavior:=preload("res://addons/avatar/avatar_behavior.gd").new()
@@ -49,6 +50,8 @@ const SPRINT_RESTART:=20.0
 var winded:=false
 const WARD_COST:=10.0
 var motor:=Motor.new()
+const Parkour=preload("res://addons/avatar/avatar_parkour.gd")
+var parkour:=Parkour.new()
 var vitals:=Vitals.new()
 signal suit_notice(message:String)
 var energy_delay:=0.0
@@ -457,6 +460,8 @@ func stop_maneuvers() -> void:
  behavior.reset();equipment.finish_switch()
  footing.reset();air_time=0
  if is_instance_valid(motion):motion.reset_air()
+ pad_drop=false
+ parkour.reset()
  motor.reset()
  wait_for_release=true
 
@@ -548,10 +553,10 @@ func _physics_process(delta:float) -> void:
  var request:StringName=&""
  melee_time=maxf(0,melee_time-delta)
  if active:
-  if field_controls and jump and not is_on_floor() and motor.coyote<=0 and not motor.air_step_used and not diving:
+  if field_controls and jump and parkour.mode=="" and not is_on_floor() and motor.coyote<=0 and not motor.air_step_used and not diving:
    if vitals.energy>=10:request=&"air_step"
    else:suit_notice.emit("Air step needs 10 energy")
-  elif jump and crouch:
+  elif jump and crouch and parkour.mode=="":
    if vitals.energy>=LEAP_COST:
     request=&"bullet_jump"
     if direction.is_zero_approx():direction=Vector3(sin(visual.rotation.y),0,cos(visual.rotation.y))
@@ -578,7 +583,13 @@ func _physics_process(delta:float) -> void:
   motor.gravity*=field_gravity
   var boost:=1.+.54*maxf(0.,field_current.dot(direction))
   motor.run_speed*=boost;motor.sprint_speed*=boost
- motor.step(delta,direction,sprint,active and crouch and (not pad_crouch_moving or pad_crouch_time<0 or pad_crouch_time>=.18),active and jump and not crouch and not diving and request!=&"air_step",
+ var free:=active and field_controls and not (diving or jet or pad_overlay or gear_open or field_aiming or pad_roll or melee_time>0.)
+ var guided:=parkour.step(motor,delta,direction,Input.is_action_pressed(jump_action),jump,crouch or pad_drop,free)
+ pad_drop=false
+ if guided:
+  if pad_crouch_time>=0:pad_crouch_moving=false
+ else:
+  motor.step(delta,direction,sprint,active and crouch and (not pad_crouch_moving or pad_crouch_time<0 or pad_crouch_time>=.18),active and jump and not crouch and not diving and request!=&"air_step",
      walking and (not require_neutral) and vitals.health>0,false,request,glide)
  motor.gravity=gravity;motor.run_speed=jog;motor.sprint_speed=dash
  if motor.gliding:
@@ -601,12 +612,12 @@ func _physics_process(delta:float) -> void:
   if energy_delay==0 and not jet:vitals.restore(&"energy",10*delta)
   if shield_delay==0:vitals.restore(&"shield",5*delta)
   vitals.restore(&"mana",1.5*delta)
- if motor.landed and impact>10 and exploring and not diving:damage((impact-10)*8)
- if active and not diving and not field_aiming and motor.landed and vitals.health>0:
+ if not guided and motor.landed and impact>10 and exploring and not diving:damage((impact-10)*8)
+ if not guided and active and not diving and not field_aiming and motor.landed and vitals.health>0:
   motor.roll_landing(direction)
  is_moving=motor.actual_speed>0.1
  var facing_tool:bool=equipment.definition!=null and equipment.definition.action in [&"scan",&"attack",&"channel"] and exploring
- var maneuver:=motor.gait in ["roll","slide","bullet_jump","jetpack"]
+ var maneuver:=guided or motor.gait in ["roll","slide","bullet_jump","jetpack"]
  var locked:bool=(facing_tool or melee_time>0) and not maneuver
  var local_travel:=Vector2.DOWN
  var gesturing:bool=is_instance_valid(motion) and motion.gesturing()
@@ -614,8 +625,9 @@ func _physics_process(delta:float) -> void:
   clear_gesture();gesturing=false
  if is_moving or not exploring or equipment.definition!=null or maneuver or not is_on_floor() or gesturing:
   behavior.interrupt()
- if is_instance_valid(visual) and (locked or is_moving or gesturing or behavior.greeting()):
+ if is_instance_valid(visual) and (guided or locked or is_moving or gesturing or behavior.greeting()):
   var facing:Vector3=-camera.global_basis.z if locked else motor.ground_velocity
+  if guided:facing=parkour.facing
   if gesturing:facing=gesture_target-global_position
   if is_instance_valid(skeleton):behavior.face(delta,facing,not is_moving)
   else:visual.rotation.y=lerp_angle(visual.rotation.y,atan2(facing.x,facing.z),1.0-exp(-delta*14.0))
@@ -629,7 +641,9 @@ func _physics_process(delta:float) -> void:
  if visual.visible and (field_controls or can_explore()):shadow.follow(self,motor.radius)
  else:shadow.hide()
  if is_instance_valid(skeleton):
-  if not exploring or maneuver:
+  if guided:
+   equipment.stow_for_traversal()
+  elif not exploring or maneuver:
    equipment.finish_switch()
    if equipment.definition!=null:equipment.orient_model(Basis.IDENTITY,0)
   else:
@@ -654,7 +668,12 @@ func _locomotion(delta:float,travel:float,local_travel:=Vector2.DOWN) -> void:
   air_time=0.0 if is_on_floor() else air_time+delta
   var grounded:=is_on_floor() or (air_time<.085 and velocity.y<=0.0 and velocity.y> -2.0)
   var vertical:float=-motor.landing_speed if motor.landed else velocity.y
-  motion.advance(delta,travel,walking,motor.crouched,grounded,motor.gait,local_travel,vertical)
+  var wall:=motor.gait=="wall_run"
+  var on_edge:=motor.gait in Parkour.GAITS and not wall
+  motion.advance(delta,travel,walking,motor.crouched,wall or (grounded and not on_edge),"run" if wall else motor.gait,local_travel,vertical)
   if can_explore():behavior.advance(delta,motion,travel)
   else:behavior.reset()
-  footing.apply(self,delta,motion.current,motor.radius)
+  if motor.gait in Parkour.GAITS:
+   footing.reset()
+   Parkour.pose(behavior,motor.gait,parkour.phase,parkour.side,parkour.edge)
+  else:footing.apply(self,delta,motion.current,motor.radius)

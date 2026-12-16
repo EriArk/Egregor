@@ -112,7 +112,13 @@ func _draw() -> void:
  draw_line(Vector2(26,307),Vector2(491,307),EDGE,1)
  _text("QUICK REFERENCE",26,342,14,SEA)
  var rows:Array
- if group==0:
+ if (group==0 and picked==5) or (group==2 and picked==0):
+  var jump:=k(picked)
+  var down:=k(7) if group==0 else "LB / L1"
+  rows=[[jump,"Jump near a rail to vault"],["Hold","Catch a ledge while moving"],
+        [jump,"Press again to climb up"],[down,"Let go of the ledge"],
+        ["Hold","Run alongside a wall in midair"],[down+" + "+jump,"Bullet jump from the ground"]]
+ elif group==0:
   rows=[["Mouse","Look around"],[k(4),"Sprint while moving"],[k(7)+" + "+k(5),"Slide into a bullet jump"],
         [k(6),"Interact at the prompt"],["Wheel · "+k(12)+" / "+k(13),"Cycle tools"],[k(16),"Stations or field atlas"]]
  elif group==1:

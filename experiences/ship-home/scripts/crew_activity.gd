@@ -3,6 +3,7 @@ extends RefCounted
 ## Visual state only. A peer never selects animation names, paths or inventory IDs.
 const Kit=preload("res://scripts/field_kit.gd")
 const Fish=preload("res://scripts/shore_catch.gd")
+const Parkour=preload("res://addons/avatar/avatar_parkour.gd")
 const Gear=preload("res://addons/avatar/character_equipment.gd")
 const Behavior=preload("res://addons/avatar/avatar_behavior.gd")
 const FX=preload("res://scripts/echo_fx.gd")
@@ -56,6 +57,13 @@ func capture(h,yaw:float)->Array:
   roundi(atan2(d.x,d.z)*100),int(h.kit.affinity()) if slot==Kit.WAND else 0,
   serial,kind if active else 0]+(Bloom.pack(target) if active else [0,0,0])+[clampi(roundi(axes.x*100),-100,100),clampi(roundi(axes.y*100),-100,100),clampi(roundi(thrust*100),-100,100)]
 
+ # The final three values describe the sticks only at the helm. On
+ # foot reuse them for pose, progress and wall side. Older clients
+ # still see the same 16 integers and an ordinary airborne pilot.
+ if w.motor.gait in Parkour.GAITS and not w.seated:
+  data[13]=-1-Parkour.GAITS.find(w.motor.gait)
+  data[14]=roundi(w.parkour.phase*100.)
+  data[15]=int(w.parkour.side)
  if data[3]==1:
   var f=h.fishing
   var tip=f.pole.global_basis.y.normalized()
@@ -163,16 +171,25 @@ static func animate(actor,a,speed:float,dt:float,airborne:bool,h):
   elif not gear.equip(Kit.IDS[slot],Kit.ITEMS[slot],actor.rig):return
   actor.slot=slot;actor.tone=-1
  var gait=GAITS[int(a[0])]
- var dir=Vector2(sin(a[6]*.01),cos(a[6]*.01))
+ var guided:bool=not fishing and a[13]<0 and a[13]>=-Parkour.GAITS.size() and a[14]>=0 and absi(a[15])<=1
+ if guided:gait=Parkour.GAITS[-1-int(a[13])]
+ var wall:bool=gait=="wall_run"
+ var dir=Vector2.DOWN if guided else Vector2(sin(a[6]*.01),cos(a[6]*.01))
  play(actor,a,fx)
  actor.repeat-=dt
  if actor.repeat<=0 and a[3] in [2,3,6,7,8,9,10,15,17] and speed<.2:
   actor.motion.gesture(a[3]==3);actor.repeat=1.7
- actor.motion.advance(dt,speed,true,bool(a[1]),not airborne,gait,dir,a[5]*.1)
+ actor.motion.advance(dt,speed,true,bool(a[1]),wall if guided else not airborne,"run" if wall else gait,dir,a[5]*.1)
  var behavior=actor.behavior
  behavior.advance(dt,actor.motion,speed)
  if actor.motion.gesturing() and actor.motion.one_shot=="PickUp_Table":
   behavior.interact(actor.motion,actor.rig.to_global(Vector3(.09,.06,.28)),null,true)
+ if guided:
+  stow(actor)
+  gear.stow_for_traversal()
+  Parkour.pose(behavior,gait,a[14]*.01,float(a[15]))
+  behavior.correctives.apply(dt)
+  return
  var belt=gear.advance_switch(dt)
  var item=gear.presented_item
  if fishing:fish_pose(actor,a,h,dt)

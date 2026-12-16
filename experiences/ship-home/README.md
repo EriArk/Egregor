@@ -811,6 +811,9 @@ The suit uses the SDK character motor, vitals and avatar clips in the cabin, on 
 | --- | --- | --- |
 | Move / sprint | Left stick / L3 | WASD / Shift |
 | Jump / second jump outdoors | South face button | Space |
+| Vault / catch an edge outdoors | Jump near a rail / hold jump toward a ledge | Space / hold Space |
+| Climb up / drop from a ledge | Jump again / left shoulder | Space again / Ctrl |
+| Run along a wall | Hold jump while moving alongside | Hold Space while moving alongside |
 | Roll / crouch or slide | Tap / hold left shoulder | Ctrl to crouch or slide |
 | Bullet jump | Left shoulder + south | Ctrl + Space |
 | Glide while descending | Aim with Pulse, Prism or the scanner | Right mouse button |
@@ -822,6 +825,12 @@ The suit uses the SDK character motor, vitals and avatar clips in the cabin, on 
 | Interact / recharge Pulse | West | F / R |
 | Arc / Frost | Right shoulder + north / east | 3 / 4 |
 | Select power / use selected | D-pad left or right / right shoulder | Direct keys above |
+
+Outdoors, run toward a low fence and jump. A clear landing lets the pilot
+vault it. Keep jump held to catch a higher ledge. Once hanging, release
+both controls, then jump again to pull up or move away to drop. A wall
+run ends when you release jump, turn away or reach the end of the wall.
+[Movement captures](../../docs/evidence/2026-12-16-parkour/README.md).
 
 Full stick runs at 3.45 m/s. Toggle L3 or hold Shift to sprint at 7.4 m/s.
 Sprinting drains 16 energy per second while moving under power on the ground.
