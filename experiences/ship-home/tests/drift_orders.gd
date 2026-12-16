@@ -26,7 +26,7 @@ func watches() -> void:
      check(step.point.length()<105. and not positions.has(step.point),"Distinct targets in tether range")
      positions.append(step.point)
  var rescue:=Orders.plan(0,0,"rescue")
- world.embark_party("full","Tour",4)
+ check(world.embark_party("full","Tour",world.Deck.SEATS),"Fill the current passenger cabin")
  check(not ledger.accept(world,0,rescue.id),"No room for survivors")
  world.disembark_party("full")
  check(not ledger.accept(world,15,rescue.id) and ledger.accept(world,0,rescue.id),"Only the issuer can reserve credits")

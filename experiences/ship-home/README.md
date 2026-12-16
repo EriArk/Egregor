@@ -341,6 +341,8 @@ Open the ship computer with the interaction button or select it from the cabin s
 - **Ship** shows the saucer, berth, fuel, hull and shields. Select Ship systems to inspect powered modules. At a station, **Service** shows the price to refuel, repair damage and restock ammunition. The cockpit, engineering panel and station all apply the same quote.
 - **Cargo** groups actual ship samples, livewell fish and available profile items. Use the triggers or **, / .** to filter. A sample opens its matching Refinery recipe. Back returns to Cargo.
 - **Upgrades** uses a kit from your inventory first. If you have no kit, dock at a port and confirm a permanent fitting for this ship. The cruise economiser (180 cr) reduces cruise fuel use by 20%. The boost capacitor (220 cr) reduces boost energy from 36 to 27. The field scanner lens (90 cr) shortens a standard scan from 1.65 to 1.10 seconds. Track scans keep their original timing.
+- The loop radiator (160 cr), drive inductor (190 cr) and shield regulator (240 cr) improve cooling, engine recharge and shield recharge respectively by 25%. The shield recovery delay still applies. All six fittings appear on the lower deck rack.
+- At Lantern Station, Prism Anchorage and Cinder Anchorage, **Use parts** fits a module from the displayed recipe at no credit cost. Check the quantities in **Upgrades** and confirm once. The recipe lists each source. See the [screens and recipes](../../docs/evidence/egregore-shipyards/README.md).
 - **Market** sells reusable blueprints. Focus a card for outputs, materials and duration. Confirm the Sparks price to buy. An owned plan opens its recipe in Fabricator. Back returns to the same catalogue selection.
 
 At the refinery, the first batch of each output uses the original recipe. A concurrent batch of the same output also consumes an empty cartridge. Buy the reusable empty cartridge blueprint at the computer and print a shell from one unit of plastic in one hour. When Bazaar purchases are open, the supplies merchant also sells finished shells. Existing pending jobs keep their original timers and can be collected at the refinery.
@@ -911,16 +913,20 @@ The ship holds clear of the formation. Stand up and choose **Stations → Spacew
 The local chart lists the materials and the number of rocks or decks and rooms.
 Each region has two belts and two wrecks generated from a stable region key.
 
-* In a belt, follow the blue diamonds and collect ice or bauxite by hand.
+* In a belt, look for ice, bauxite and two of copper, optical quartz and titanium ore. Follow the coloured markers.
 * At a wreck, follow the amber marker through the ring. Look for the labelled
-  shafts between decks. Side rooms contain magnetite and spare parts.
+  shafts between decks. Side rooms contain magnetite, spare parts and a selection
+  of coolant cells, carbon weave and signal relays.
   The amber exit guide points one passage at a time back to the airlock.
 * Use **Ship computer → Cargo → Space salvage** to spend one unit. Ice restores
   up to 8 fuel and spares restore up to 25 percentage points to Kite in its cradle.
-  Send ore to the refinery inventory through the existing sample queue.
+  Send bauxite or magnetite through the existing sample queue. **View fittings**
+  on new cargo opens a compatible upgrade. At a docked shipyard, **Sell one**
+  is available while the yard needs supplies and has uncommitted credits.
 
 Each deposit refills independently in saved simulation time. Ice takes five
-minutes, bauxite seven, magnetite nine and parts twelve. Taking cargo from
+minutes, bauxite seven, copper eight, magnetite nine, quartz ten, titanium eleven,
+spares, coolant and weave twelve, and relays thirteen. Taking cargo from
 these sites does not spend the daily sample allowance. Sending ore shares the
 island allowance of one sample per mineral per day. Surplus stays aboard.
 

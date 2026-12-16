@@ -39,9 +39,9 @@ var warehouse_second:=-1
 const TABS=["Ship","Cargo","Upgrades","Market"]
 const OFFERS=["case-plan","traveller-plan","merchant-plan","captain-plan","botanist-plan","polar-plan"]
 const TITLES=["Empty cartridge blueprint","Traveller set blueprint","Merchant set blueprint","Captain set blueprint","Botanist set blueprint","Polar set blueprint"]
-const KITS=["economiser","capacitor","scanner"]
-const KIT_NAMES=["Cruise economiser","Boost capacitor","Field scanner lens"]
-const EFFECTS=["Cruise uses 20% less fuel.","Boost draws 27 energy instead of 36.","Scan specimens in 1.10 seconds instead of 1.65."]
+const YardParts=preload("res://scripts/yard_catalog.gd")
+const KITS=YardParts.KITS
+const SalvageArt=preload("res://scripts/salvage_plate.gd")
 const Style=preload("res://scripts/terminal_style.gd")
 const Plate=preload("res://scripts/fabricator_plate.gd")
 const SHIP_PLATE=preload("res://assets/ship/computer-ship.webp")
@@ -93,6 +93,8 @@ var description:=Label.new()
 var figures:=Label.new()
 var notice:=Label.new()
 var collection_button:Button
+var parts_button:Button
+var parts_offer:Dictionary={}
 var action:Button
 var items:Array[Dictionary]=[]
 
@@ -160,6 +162,8 @@ func _ready() -> void:
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
  typeface(notice,20,MINT);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;place(notice,Rect2(44,615,800,61))
  collection_button=button("Call a local hauler",call_hauler);place(collection_button,Rect2(550,608,310,49));collection_button.hide();Style.button(collection_button,"cargo",Style.GOLD)
+ parts_button=button("",review_parts);place(parts_button,Rect2(550,608,310,49));parts_button.hide();Style.button(parts_button,"work",Style.GOLD)
+ parts_button.add_theme_font_size_override("font_size",20)
  action=button("",activate);place(action,Rect2(879,608,357,49));Style.button(action,"next",Style.AQUA)
  action.add_theme_font_size_override("font_size",20)
  place(desk,Rect2(42,173,136,438));desk.setup(self)
@@ -559,8 +563,9 @@ func refresh() -> void:
    for i in KITS.size():
     var installed:bool=KITS[i] in a.installed
     var held:int=workshop.units("upgrade",KITS[i])
-    add_entry(KIT_NAMES[i],"Installed" if installed else ("Kit in inventory" if held else "%d cr"%wallet.PRICES[KITS[i]]),EFFECTS[i],KITS[i])
-    items.back().symbol=["fuel","boost","scan"][i]
+    var module:Dictionary=YardParts.FITTINGS[KITS[i]]
+    add_entry(module.name,"Installed" if installed else ("Kit in inventory" if held else "%d cr"%module.cr),module.effect,KITS[i])
+    items.back().symbol=module.icon
   3:
    filter_button.disabled=false
    for i in OFFERS.size():
@@ -1195,18 +1200,19 @@ func populate_atlas() -> void:
 
 func item_card(b:Button,row:Dictionary) -> void:
  var visual:=item_art(row)
- b.text="";b.custom_minimum_size.y=138
+ b.text="";b.custom_minimum_size.y=122 if page==1 else 138
  var content:=VBoxContainer.new();b.add_child(content);content.mouse_filter=Control.MOUSE_FILTER_IGNORE
  content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  content.offset_left=8;content.offset_right=-8;content.offset_top=5;content.offset_bottom=-5;content.alignment=BoxContainer.ALIGNMENT_CENTER
  content.add_theme_constant_override("separation",0)
  if visual:
-  visual.custom_minimum_size=Vector2(95,56);visual.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(visual)
+  visual.custom_minimum_size=Vector2(95,46 if page==1 else 56);visual.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(visual)
  var name_label:=Label.new();name_label.text=str(row.name).trim_suffix(" blueprint");typeface(name_label,21,TEXT)
  name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;content.add_child(name_label)
  var measure:=Label.new();measure.text=row.measure;measure.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;typeface(measure,18,MINT);content.add_child(measure)
 
 func item_art(row:Dictionary) -> Control:
+ if row.has("salvage"):return SalvageArt.new(row.salvage)
  var sku:String=str(row.id).trim_prefix("scan-")
  var plate:=Plate.new()
  if row.has("offer"):
@@ -1258,10 +1264,13 @@ func draw_selection() -> void:
  for child in previews.get_children():previews.remove_child(child);child.queue_free()
  port_chart.visible=page==PORT_MAP
  var overview:bool=row.id=="flight-status" and page==0
- ship_art.visible=overview or page==2;gauges.visible=overview;description.visible=not overview
- previews.visible=page in [1,3] or (page==TAILOR and row.has("offer")) or (page==JOURNAL and row.id.begins_with("scan-") and row.id.trim_prefix("scan-") in Plate.SAMPLE_KEYS)
+ parts_button.hide();parts_offer={};parts_button.disabled=false
+ var recipe:bool=page==2 and row.id not in ship.flight.avionics.installed and workshop.units("upgrade",row.id)==0
+ ship_art.visible=overview or (page==2 and not recipe);gauges.visible=overview;description.visible=not overview
+ previews.visible=recipe or page in [1,3] or (page==TAILOR and row.has("offer")) or (page==JOURNAL and row.id.begins_with("scan-") and row.id.trim_prefix("scan-") in Plate.SAMPLE_KEYS)
  material_lines.text="";material_lines.visible=page==3
- if page==3:market_preview(row.id)
+ if recipe:previews.add_child(SalvageArt.new("",YardParts.FITTINGS[row.id].parts,ship.store.drift.stock))
+ elif page==3:market_preview(row.id)
  elif previews.visible:
   var visual:=item_art(row)
   if visual:visual.custom_minimum_size=Vector2(286,179);previews.add_child(visual)
@@ -1406,14 +1415,21 @@ func draw_selection() -> void:
   action.text="Close log" if receipts_expanded else "Show receipts";action.disabled=false;action.show()
  if row.id=="field-atlas":
   action.text="Open journal";action.disabled=false;action.show()
- if page in [2,3] and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
+ if page==3 and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
  if page==1:
   if row.has("salvage"):
    var hold=ship.store.drift
    var blocked:String=hold.blocker(ship,row.salvage)
+   var view:bool=row.salvage in YardParts.VEINS or row.salvage in YardParts.SALVAGE
+   if view:blocked=""
    action.show();action.disabled=blocked!=""
    action.text=blocked if blocked!="" else hold.GOODS[row.salvage][2]
-   notice.text="One account sample per mineral per day. Extra ore stays aboard." if row.salvage in ["bauxite","magnetite"] else "Uses one unit from the hold."
+   notice.text="One account sample per mineral per day." if row.salvage in ["bauxite","magnetite"] else "Uses one unit from the hold."
+   if view:notice.text="Dock at a shipyard to sell or fit parts."
+   if YardParts.eligible(self):
+    var bid:=YardParts.bid(self,row.salvage)
+    if bid>0:offer_parts({"sale":row.salvage,"site":freight_port(),"cr":bid},"Sell one · %d cr"%bid)
+    if view:notice.text="No yard orders for this cargo." if bid==0 else "Sell one or keep it for an upgrade."
   elif workshop.inventory.is_empty():notice.text="Profile inventory is offline."
   if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
    action.show();action.text="Open in Refinery";action.disabled=false
@@ -1431,14 +1447,20 @@ func draw_selection() -> void:
    action.text="Fit module" if confirmation.is_empty() else "Confirm installation"
    if not confirmation.is_empty():notice.text="Install "+row.name+" using one kit."
   else:
-   var cost:int=wallet.PRICES[row.id]
+   var cost:int=YardParts.FITTINGS[row.id].cr
    var reason:=wallet.blocked(row.id,freight_port())
    if wallet.pending():reason=wallet.PENDING
    elif reason=="" and cost>wallet.total():reason="Need %d more credits."%(cost-wallet.total())
    action.disabled=workshop.busy or reason!=""
-   if action.disabled or confirmation.get("fit")!=row.id:confirmation.clear()
-   action.text=("Fit · %d cr" if confirmation.is_empty() else "Confirm · %d cr")%cost
+   if not confirmation.has("yard") and (action.disabled or confirmation.get("fit")!=row.id):confirmation.clear()
+   action.text=("Confirm · %d cr" if confirmation.has("fit") else "Fit · %d cr")%cost
    notice.text=reason if reason!="" else "Permanent upgrade for this ship."
+   if YardParts.eligible(self):
+    if YardParts.enough(ship.store.drift.stock,row.id):
+     offer_parts({"module":row.id,"site":freight_port()},"Use parts")
+     notice.text="Use parts or pay credits." if reason=="" else "Fit with parts · No credits needed."
+    elif reason=="":notice.text="Collect the missing parts or pay credits."
+   elif reason=="":notice.text="Pay here or bring the parts to a shipyard."
  if page==3:
   action.show();var offer:Dictionary=workshop.inventory.get("supplies",{}).get(row.id,{})
   var owned:bool=workshop.units("blueprint",PLAN_STYLE[row.id])>0
@@ -1448,7 +1470,13 @@ func draw_selection() -> void:
   action.text=("Confirm · %d Sparks"%offer.price) if not confirmation.is_empty() else ("Open in Fabricator" if owned else "Buy blueprint")
   if online() and not owned and action.disabled and not workshop.busy:
    notice.text="Insufficient Sparks" if offer.has("price") and workshop.inventory.has("sparks") else "Price or balance unavailable"
- if confirmation.is_empty() and not workshop.notice.is_empty():notice.text=workshop.notice
+ if parts_button.visible and confirmation.get("yard")==parts_offer:
+  action.disabled=parts_button.disabled;action.text="Confirm sale" if parts_offer.has("sale") else "Confirm fitting"
+  parts_button.hide();notice.size.x=800
+  notice.text=("Sell one "+row.name+" for %d cr?"%parts_offer.cr) if parts_offer.has("sale") else "Use the parts shown to fit "+row.name+"?   ·   0 cr"
+ elif confirmation.has("yard"):
+  confirmation.clear();notice.text="Yard offer changed · Review again"
+ elif confirmation.is_empty() and not workshop.notice.is_empty():notice.text=workshop.notice
  if workshop.busy:notice.text="Updating inventory…"
 
 func add_plate(style_id:String,slot:int) -> void:
@@ -1653,11 +1681,32 @@ func freight_action(row:Dictionary) -> void:
  elif page==WAREHOUSE:select(0)
  notice.text=result
 
+func offer_parts(offer:Dictionary,caption:String) -> void:
+ parts_offer=offer
+ parts_button.text=caption;parts_button.show()
+ parts_button.disabled=wallet.pending() or workshop.busy
+ notice.size.x=488
+
+func review_parts() -> void:
+ if not parts_button.visible or parts_button.disabled or parts_offer.is_empty():return
+ confirmation={"yard":parts_offer.duplicate()}
+ draw_selection()
+
+func complete_parts() -> void:
+ var offer:Dictionary=confirmation.yard
+ confirmation.clear()
+ var result:="Yard offer changed · Review again"
+ if offer==parts_offer and freight_port()==offer.site:
+  if offer.has("sale"):result=YardParts.sell(self,offer.sale,offer.site,offer.cr)
+  else:result=YardParts.fit(self,offer.module)
+ refresh();notice.text=result
+
 func activate() -> void:
  if not action.visible or action.disabled or items.is_empty():return
  if terminal>=0 and terminal!=local_port():close();return
  if page==BOARD and visiting() and not items[index].has("field_op"):return
  var row:Dictionary=items[index]
+ if confirmation.has("yard"):complete_parts();return
  if row.id=="basket":
   var w=ship.flight.avionics.world
   var site:=local_port()
@@ -1689,6 +1738,11 @@ func activate() -> void:
   notice.text="Contact marked." if tracked else "Contact unavailable · Check sensors and range."
   return
  if row.has("salvage"):
+  if row.salvage in YardParts.VEINS or row.salvage in YardParts.SALVAGE:
+   var options:=YardParts.uses(row.salvage)
+   var current:=options.find_custom(func(id):return id not in ship.flight.avionics.installed)
+   memory[page]=index;return_page=page;open(2,KITS.find(options[maxi(current,0)]))
+   return
   var error:String=ship.store.drift.use(ship,row.salvage)
   refresh()
   notice.text=error if error!="" else ({"ice":"Fuel replenished","spares":"Kite repaired"}).get(row.salvage,"Sample sent to inventory")
@@ -1802,7 +1856,7 @@ func activate() -> void:
    if confirmation!=quote:confirmation=quote;draw_selection();return
    confirmation.clear();workshop.commit("install",{"module":row.id,"player_id":workshop.inventory.player_id})
   elif row.id not in ship.flight.avionics.installed:
-   var quote={"fit":row.id,"site":freight_port(),"price":wallet.PRICES[row.id]}
+   var quote={"fit":row.id,"site":freight_port(),"price":YardParts.FITTINGS[row.id].cr}
    if confirmation!=quote:confirmation=quote;draw_selection();return
    confirmation.clear()
    var message:=wallet.pay(row.id,quote.site)
@@ -1833,6 +1887,7 @@ func action_hints() -> Array:
  if items.size()>1:hints.append(["vertical","Select"])
  if page in [1,3,JOURNAL] and not filter_button.disabled:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
+ if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Sell one" if parts_offer.has("sale") else "Use parts"])
  if action.visible and not action.disabled:hints.append(["interact",action.text])
  hints.append(["cancel_ship","Back"]);return hints
 
@@ -1850,6 +1905,7 @@ func _input(event:InputEvent) -> void:
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):
   if not confirmation.is_empty():confirmation.clear();draw_selection()
   else:leave_page()
+ elif parts_button.visible and event.is_action_pressed("quick_ship"):review_parts()
  elif services_button.visible and event.is_action_pressed("quick_ship"):open_terminal()
  elif page==BOARD and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   desk.cycle(1 if event.is_action_pressed("next_item") else -1)

@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Ship-bound salvage, distinct from transferable account goods and mission cargo.
+## Field keys and contract geometry are independent of the material roll.
+const VEINS:=["copper","quartz","titanium"]
+const SALVAGE:=["coolant","relay","weave"]
+const NAMES:={"ice":"Volatile ice","spares":"Drive spares","bauxite":"Bauxite","magnetite":"Magnetite",
+ "copper":"Native copper","quartz":"Optical quartz","titanium":"Titanium ore",
+ "coolant":"Coolant cell","relay":"Signal relay","weave":"Carbon weave"}
+const COLORS:={"ice":Color("75efef"),"bauxite":Color("ffc570"),"magnetite":Color("98aee4"),"spares":Color("87edd8"),
+ "copper":Color("ff9564"),"quartz":Color("deacff"),"titanium":Color("a4cdf3"),"coolant":Color("53dfbb"),
+ "relay":Color("ffcf67"),"weave":Color("8da4bb")}
+const KITS:=["economiser","capacitor","scanner","radiator","inductor","regulator"]
+const FITTINGS:={
+ "economiser":{"name":"Cruise economiser","icon":"fuel","label":"CRUISE","cr":180,
+  "effect":"Cruise uses 20% less fuel.","parts":{"bauxite":3,"copper":2,"spares":1}},
+ "capacitor":{"name":"Boost capacitor","icon":"boost","label":"BOOST","cr":220,
+  "effect":"Boost draws 27 energy instead of 36.","parts":{"magnetite":2,"copper":3,"relay":1}},
+ "scanner":{"name":"Field scanner lens","icon":"scan","label":"OPTICS","cr":90,
+  "effect":"Scan specimens in 1.10 seconds instead of 1.65.","parts":{"quartz":2,"relay":1}},
+ "radiator":{"name":"Loop radiator","icon":"tune","label":"COOLING","cr":160,
+  "effect":"Dissipate heat 25% faster, even under load.","parts":{"copper":2,"ice":2,"coolant":1}},
+ "inductor":{"name":"Drive inductor","icon":"work","label":"DRIVE","cr":190,
+  "effect":"Recharge drive energy 25% faster at the same power setting.","parts":{"titanium":2,"magnetite":1,"weave":1}},
+ "regulator":{"name":"Shield regulator","icon":"shield","label":"SHIELD","cr":240,
+  "effect":"Recover shields 25% faster after the recharge delay.","parts":{"quartz":2,"titanium":2,"relay":1}}}
+
+static func source(sku:String) -> String:
+ return "Derelicts" if sku in SALVAGE or sku in ["magnetite","spares"] else "Asteroid belts"
+
+static func uses(sku:String) -> Array:
+ return KITS.filter(func(id):return FITTINGS[id].parts.has(sku))
+
+static func enough(stock:Dictionary,id:String) -> bool:
+ var needs:Dictionary=FITTINGS[id].parts
+ for sku in needs:
+  if stock.get(sku,0)<needs[sku]:return false
+ return true
+
+static func eligible(pc) -> bool:
+ var site:int=pc.freight_port()
+ return site>=0 and pc.ship.flight.avionics.world.is_yard(site) and not pc.visiting() and not pc.ship.crew.bridge.guest and not pc.ship.flight.remote_helm
+
+# Materials are an alternative to a credit order. Never send a sample, sell an
+# inventory item or consume a linked workshop kit as part of this transaction.
+static func fit(pc,id:String) -> String:
+ if id not in FITTINGS or not eligible(pc):return "Dock at a shipyard."
+ if pc.wallet.pending():return pc.wallet.PENDING
+ var ship=pc.ship
+ var a=ship.flight.avionics
+ var stock:Dictionary=ship.store.drift.stock
+ if id in a.installed:return "Already fitted."
+ if not enough(stock,id):return "Missing parts in Cargo."
+ var needs:Dictionary=FITTINGS[id].parts
+ var previous:Dictionary=ship.store.systems
+ for sku in needs:stock[sku]-=needs[sku]
+ a.fittings.append(id);a.installed.append(id)
+ ship.store.systems=a.snapshot()
+ if not ship.store.save(ship.rows):
+  for sku in needs:stock[sku]+=needs[sku]
+  a.fittings.erase(id);a.installed.erase(id);ship.store.systems=previous
+  return "Save failed · Parts returned"
+ ship._sync_service_deck()
+ return FITTINGS[id].name+" fitted · Parts used"
+
+# A yard buys one assay unit per item. Existing and incoming freight take
+# precedence. The price follows the yard's current input coverage.
+static func bid(pc,sku:String) -> int:
+ if not eligible(pc) or not NAMES.has(sku):return 0
+ var site:int=pc.freight_port()
+ var w=pc.ship.flight.avionics.world
+ var port:Dictionary=w.ports[str(site)]
+ var lot:Dictionary=w.jobs.get(str(site),{})
+ var booked:=int(lot.units) if lot.get("good",-1)==2 else 0
+ var stock:int=port.stock[2]+booked
+ var target:int=w.Yard.INPUTS[2]*w.Yard.BUFFER_BATCHES
+ if stock>=mini(w.MAX_STOCK,target):return 0
+ var premium:=6 if sku in SALVAGE or sku=="spares" else (3 if sku in VEINS else 0)
+ var fee:int=w.goods_unit_price(2,stock)+premium
+ if port.credits-fee<(0 if lot.is_empty() else w.purchase_total(lot)):return 0
+ return fee
+
+static func sell(pc,sku:String,site:int,amount:int) -> String:
+ if amount<=0 or site!=pc.freight_port() or bid(pc,sku)!=amount:return "Yard demand changed · Check price"
+ var ship=pc.ship
+ var stock:Dictionary=ship.store.drift.stock
+ var w=ship.flight.avionics.world
+ if stock.get(sku,0)<1 or pc.wallet.pending():return "Cargo unavailable."
+ if w.pay_local(site,amount)!=amount:return "Yard budget unavailable."
+ stock[sku]-=1;w.ports[str(site)].stock[2]+=1
+ if not ship.store.save(ship.rows):
+  stock[sku]+=1;w.ports[str(site)].stock[2]-=1;w.undo_local_payment(site,amount)
+  return "Save failed · Cargo returned"
+ return "%s sold · +%d cr"%[NAMES[sku],amount]

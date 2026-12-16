@@ -104,7 +104,7 @@ func belt() -> void:
   var shape:=CollisionShape3D.new();var sphere:=SphereShape3D.new();sphere.radius=rock.radius
   shape.shape=sphere;shape.position=rock.at;solid.add_child(shape)
   if not rock in plan.nodes:continue
-  var tint:=MINT if rock.sku=="ice" else AMBER
+  var tint:Color=G.YardParts.COLORS[rock.sku]
   for i in 6:
    var turn:=rotation*Basis(Vector3.UP,i*.13)
    var dim:=Vector3(.067,.26+.09*sin(i*1.7),.051)*float(rock.radius)
@@ -225,7 +225,7 @@ func wreck() -> void:
    wall(keel,Vector3(3.4,6.,7.45),IRON)
  if solid:
   for site in plan.nodes:
-   var lamp=art.box(self,site.at+Vector3.UP*.44,Vector3(.64,.15,.23),MINT,false,true)
+   var lamp=art.box(self,site.at+Vector3.UP*.44,Vector3(.64,.15,.23),G.YardParts.COLORS[site.sku],false,true)
    lamps[site.key]=lamp
 
 func bulkhead(at:Vector3,d:Vector3i,open:bool,outer:bool) -> void:

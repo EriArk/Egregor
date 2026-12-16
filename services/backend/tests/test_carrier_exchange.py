@@ -160,3 +160,13 @@ def test_payments_share_the_exchange_cursor(exchange_session):
     assert sorted([payment.result().status_code, conversion.result().status_code]) == [200, 409]
     expected = 165 if payment.result().status_code == 200 else 85
     assert buy().json()['balance'] == client.get(path, headers=auth).json()['balance'] == expected
+
+
+def test_ship_fitting_is_a_debit_only(exchange_session):
+    client, auth, _, _ = exchange_session
+    path = '/v1/me/dispatch'
+    assert client.get(path, headers=auth).json()['outfitting'] is True
+    order = dict(cursor=0, purpose='outfitting', operation_id=uuid4().hex, amount=190)
+    for _ in range(2):
+        assert client.post(path+'/spend', headers=auth, json=order).json()['balance'] == 85
+    assert client.get('/v1/me/progression', headers=auth).json()['balance'] == 0

@@ -488,7 +488,7 @@ func _draw() -> void:
   elif region!=a.sector:label(Vector2(870,362),"From jump entry",DIM,16)
   elif focus==a.world.orbital.destination():
    contact_label(362,("Deliver" if a.world.orbital.ready() else "Spacewalk")+"   ·   "+a.world.orbital.job.title,GOLD,16)
-  elif item.has("drift"):contact_label(362,"Spacewalk   ·   "+("Ice / Bauxite" if item.kind=="belt" else "Spares / Magnetite"),DIM,16)
+  elif item.has("drift"):contact_label(362,"Spacewalk   ·   "+item.plan.seams,DIM,16)
   elif R.Relics.is_ark(item) or item.has("cluster"):contact_label(362,helm.f.trails[item.site].title,DIM,16)
   elif item.kind=="relic":label(Vector2(870,362),"Circuit  %d / %d    ·    Open pad" % [helm.f.trails[item.site].power,helm.f.trails[item.site].circuit.size()],DIM,16)
   elif item.has("site"):

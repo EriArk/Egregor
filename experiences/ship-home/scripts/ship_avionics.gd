@@ -50,6 +50,7 @@ const SEEK_TIME:=1.4
 const FLIGHT_TIME:=1.25
 const WARNING_TIME:=4.0
 var traffic_plumes:Dictionary={}
+const YardParts=preload("res://scripts/yard_catalog.gd")
 var installed:Array=[]
 var fittings:Array=[]
 
@@ -100,7 +101,7 @@ var plant:=preload("ship_plant.gd").new()
 var heat:=0.
 var shield_delay:=0.
 func radiators()->float:
- return (6.+1.5*pips[0])*plant.factor(plant.BUS)+ (4. if not deployed else 0.)
+ return ((6.+1.5*pips[0])*plant.factor(plant.BUS)+(4. if not deployed else 0.))*(1.25 if "radiator" in installed else 1.)
 
 func load_bus(amount:float):
  var old:=heat
@@ -187,7 +188,7 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  fittings=[]
  if saved.get("fittings") is Array:
   for slot in saved.fittings:
-   if slot in ["economiser","capacitor","scanner"] and slot not in fittings:fittings.append(slot)
+   if slot in YardParts.KITS and slot not in fittings:fittings.append(slot)
  installed=with_fittings(saved.installed if saved.get("installed") is Array else [])
  fuel=clampf(float(saved.get("fuel",TANK)),0,TANK)
  manual_allocation.clear();power_override=false
@@ -777,8 +778,8 @@ func advance(dt:float) -> void:
  boost=maxf(boost-dt,0)
  cooldown(dt)
  var powered:=dt*supply()*lerpf(1.,.65,smoothstep(72.,100.,heat))
- engine=minf(100,engine+powered*pips[1]*2.8);weapon=minf(100,weapon+powered*pips[2]*3.0)
- if enabled[1] and shield_delay<=0:shield=minf(shield_capacity(),shield+powered*pips[0]*.9*plant.factor(plant.SHIELD))
+ engine=minf(100,engine+powered*pips[1]*(3.5 if "inductor" in installed else 2.8));weapon=minf(100,weapon+powered*pips[2]*3.0)
+ if enabled[1] and shield_delay<=0:shield=minf(shield_capacity(),shield+powered*pips[0]*(1.125 if "regulator" in installed else .9)*plant.factor(plant.SHIELD))
  for region in recovery_by_region.size():
   if region==sector and sky and sky.current():continue
   if recovery_by_region[region]>0:

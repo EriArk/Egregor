@@ -2,6 +2,7 @@
 extends RefCounted
 ## Drift contact positions are the clear holding points, not the centres of mass.
 ## IDs of earlier berths and contracts stay fixed when a new formation is added.
+const YardParts=preload("res://scripts/yard_catalog.gd")
 const Seed=preload("region_generator.gd")
 const Space=preload("regional_clusters.gd")
 const VERSION="drift-v1/"
@@ -36,7 +37,42 @@ static func generate(key:String,belt:bool) -> Dictionary:
  var out:={"key":key,"rocks":[],"rooms":{},"route":{},"nodes":[],"tint":Color.from_hsv(Seed.sample(key+"/color"),.46,.89)}
  if belt:asteroids(out)
  else:freighter(out)
+ distribute(out,belt)
  return out
+
+# Roll materials only after geometry and contract reserves are fixed. Two
+# complementary fields of each type cover all three materials in each region.
+static func distribute(plan:Dictionary,belt:bool) -> void:
+ var slot:=int(str(plan.key).get_file())
+ var sector:String=str(plan.key).get_slice("/",1)
+ var first:=mini(2,int(Seed.sample(sector+"/industry")*3))
+ var pool:Array=YardParts.VEINS if belt else YardParts.SALVAGE
+ var choices:=[pool[first],pool[(first+1+int(slot>=2))%3]]
+ var candidates:Array=[]
+ var seen:={}
+ for node in plan.nodes:
+  if not seen.has(node.sku):
+   seen[node.sku]=true
+   continue
+  if node!=plan.nodes.back():candidates.append(node)
+ # A four-room wreck still needs both new parts. Keep the last
+ # cache in its original role unless it is the only spare location.
+ if candidates.size()<2 and candidates.size()+seen.size()<plan.nodes.size():candidates.append(plan.nodes.back())
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=(plan.key+"/lodes").sha256_text().left(12).hex_to_int()
+ for i in range(candidates.size()-1,0,-1):
+  var j:=rng.randi_range(0,i)
+  var swap:Dictionary=candidates[i]
+  candidates[i]=candidates[j];candidates[j]=swap
+ var types:=PackedStringArray()
+ for i in mini(candidates.size(),maxi(2,plan.nodes.size()/2)):
+  var node:Dictionary=candidates[i]
+  node.sku=choices[i%2]
+  if belt:node.title="Mineral vein"
+  if node.sku not in types:types.append(node.sku)
+ plan.resources=types
+ plan.seams=" / ".join(types).capitalize()
+
 
 static func asteroids(plan:Dictionary) -> void:
  var key:String=plan.key

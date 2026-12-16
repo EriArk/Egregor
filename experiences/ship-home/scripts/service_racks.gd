@@ -22,7 +22,7 @@ func build_fixed(room:Node3D,builder:ShipInterior,radius:float) -> void:
    art.box(rack,Vector3(x,1.00,0.19),Vector3(0.075,1.77,0.36),Art.TRIM,true)
    art.box(rack,Vector3(x,1.02,0.375),Vector3(0.026,1.53,0.012),Art.COPPER)
   art.box(rack,Vector3(0,1.80,0.21),Vector3(1.7,0.17,0.34),Art.WALNUT)
-  art.label(rack,"CARGO HOLD" if rack==cargo else "DRIVE MODULES",Vector3(0,1.80,0.386),0,29,Art.PAPER)
+  art.label(rack,"CARGO HOLD" if rack==cargo else "SHIP MODULES",Vector3(0,1.80,0.386),0,29,Art.PAPER)
  for y in [0.42,1.08]:
   art.box(cargo,Vector3(0,y,0.29),Vector3(1.56,0.07,0.39),Art.TRIM,true)
   art.box(cargo,Vector3(0,y,0.489),Vector3(1.54,0.026,0.015),Art.BRASS)
@@ -31,18 +31,20 @@ func build_fixed(room:Node3D,builder:ShipInterior,radius:float) -> void:
   art.label(cargo,SAMPLES[i].to_upper(),p+Vector3(0,0.48,-0.085),0,13,Art.PAPER)
   mounts[SAMPLES[i]]=p
  targets.cargo=cargo.to_global(Vector3(0,1.03,0.46))
- for i in Computer.KITS.size():
-  var x:float=(i-0.5)*0.77
+ # Three physical columns. Each handle opens the whole outfit list.
+ # Only this rack layout cares about the number of visible sockets.
+ for i in mini(6,Computer.KITS.size()):
+  var x:float=[-.49,.49,0.][i%3]
   var kit:String=Computer.KITS[i]
-  var p:=Vector3(x,1.01,0.22);mounts[kit]=p
-  art.faceplate(sockets,p,Vector2(0.69,0.99),0.09,Color("15282c"))
-  art.bezel(sockets,p+Vector3.BACK*0.015,Vector2(0.69,0.99),0.09,0.037,Art.BRASS)
+  var p:=Vector3(x,1.39 if i<3 else .72,.22);mounts[kit]=p
+  art.faceplate(sockets,p,Vector2(.44,.49),.044,Color("15282c"))
+  art.bezel(sockets,p+Vector3.BACK*.015,Vector2(.44,.49),.044,.021,Art.BRASS)
   for side in [-1,1]:
-   art.box(sockets,p+Vector3(side*0.24,0,0.037),Vector3(0.055,0.76,0.055),Art.TRIM)
+   art.box(sockets,p+Vector3(side*.175,0,.037),Vector3(.024,.38,.038),Art.TRIM)
   for tooth in 5:
-   art.box(sockets,p+Vector3((tooth-2)*0.07,-0.22,0.045),Vector3(0.038,0.15,0.06),Art.COPPER)
-  art.label(sockets,kit.to_upper(),p+Vector3(0,-0.63,0.015),0,21,Art.PAPER)
-  targets[kit]=sockets.to_global(p+Vector3.BACK*0.31)
+   art.box(sockets,p+Vector3((tooth-2)*.045,-.106,.039),Vector3(.021,.084,.042),Art.COPPER)
+  art.label(sockets,Computer.YardParts.FITTINGS[kit].label,p+Vector3(0,-.312,.015),0,14,Art.PAPER)
+  if i<3:targets[kit]=sockets.to_global(p+Vector3.BACK*.26)
 
 func build_payloads() -> void:
  for i in SAMPLES.size():
@@ -59,10 +61,10 @@ func build_payloads() -> void:
    else:
     for x in [-0.11,0.11]:art.box(item,Vector3(x,0.19,0.145),Vector3(0.044,0.35,0.02),Art.BRASS)
   art.batch_static(item);payloads[sku]=item
- for i in Computer.KITS.size():
+ for i in mini(6,Computer.KITS.size()):
   var kit:String=Computer.KITS[i]
-  var item:=Node3D.new();sockets.add_child(item);item.position=mounts[kit]
-  art.box(item,Vector3(0,0,0.125),Vector3(0.565,0.83,0.22),Art.ENAMEL if i==0 else Color("98634f"))
+  var item:=Node3D.new();sockets.add_child(item);item.position=mounts[kit];item.scale=Vector3(.55,.51,.69)
+  art.box(item,Vector3(0,0,0.125),Vector3(0.565,0.83,0.22),[Art.ENAMEL,Color("98634f"),Color("517981"),Color("927047"),Color("556576"),Color("736283")][i])
   art.bezel(item,Vector3(0,0,0.238),Vector2(0.54,0.80),0.06,0.021,Art.BRASS)
   for y in [-0.23,0.23]:
    art.box(item,Vector3(0,y,0.30),Vector3(0.14,0.083,0.15),Art.TRIM)
@@ -74,7 +76,8 @@ func sync(store:ShipLayoutStore,installed:Array) -> void:
  for sku in SAMPLES:
   if sku=="livewell":payloads[sku].visible=store.fish.any(func(row):return row.place!="tank")
   else:payloads[sku].visible=store.inventory_specimens.has(sku) or not store.field_cargo(sku).get(sku,{}).get("days",[]).is_empty()
- for kit in Computer.KITS:payloads[kit].visible=kit in installed
+ for kit in Computer.KITS:
+  if payloads.has(kit):payloads[kit].visible=kit in installed
 
 func nearest(p:Vector2) -> String:
  var reach:=0.85

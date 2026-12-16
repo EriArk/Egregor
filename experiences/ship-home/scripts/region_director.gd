@@ -3,6 +3,7 @@ extends RefCounted
 ## One simulation per captain. Stores only IDs, quantities and simulation deadlines.
 const R:=preload("res://scripts/egregore_regions.gd")
 const Deck:=preload("res://scripts/mission_deck.gd")
+const YardParts=preload("res://scripts/yard_catalog.gd")
 const Yard:=preload("res://scripts/yard_production.gd")
 const Board:=preload("res://scripts/contract_board.gd")
 const Service:=preload("res://scripts/passenger_service.gd")
@@ -753,7 +754,7 @@ static func valid_debit(order:Variant) -> bool:
  if not whole(order.get("cursor"),0,9007199254740991):return false
  if not order.get("pilot") is String or order.pilot.is_empty():return false
  if not order.get("operation_id") is String or order.operation_id.length()!=32 or not order.operation_id.is_valid_hex_number():return false
- return order.get("purpose") in ["ticket","service","scanner","economiser","capacitor"]
+ return order.get("purpose") in ["ticket","service"] or order.get("purpose") in YardParts.KITS
 
 static func valid_save(v:Variant) -> bool:
  if not v is Dictionary or v.get("schema")!=10 or not whole(v.get("now"),0,2147483647):return false

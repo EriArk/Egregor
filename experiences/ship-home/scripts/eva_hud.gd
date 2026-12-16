@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "vehicle_hud.gd"
 ## Use the vehicle glass, scale and glyphs without the cabin or flight HUD.
+const YardParts=preload("res://scripts/yard_catalog.gd")
 var e
 func _process(_dt:float) -> void:
  e=home.eva
@@ -47,7 +48,9 @@ func beacon(site:Dictionary,used:Array[Vector2]) -> void:
  var symbol:="ore" if site.has("sku") else ("work" if site.has("id") else "ship")
  if site.has("objective"):symbol=site.objective;tint=SUN
  elif site.has("gate"):symbol="exit"
- elif site.get("sku")=="spares":symbol="cargo"
+ elif site.has("sku"):
+  tint=YardParts.COLORS[site.sku]
+  if site.sku in YardParts.SALVAGE or site.sku=="spares":symbol="cargo"
  Icons.draw(self,symbol,p,21,tint)
  var title:="%d m"%ceili(distance)
  draw_rect(Rect2(p+Vector2(-30,22),Vector2(60,21)),GLASS)
@@ -81,7 +84,7 @@ func _draw() -> void:
   label(Vector2(dim.x-238,51),"Hull   %d%%    /    %s"%[roundi(home.flight.avionics.hull),e.Suit.STYLES[e.style]],19,JADE)
  if e.phase==e.Phase.SPACE and not e.field.zone.is_empty():
   var zone=e.field.zone
-  var title:String=zone.name+"   /   "+(e.field.room if e.field.room!="" else ("Entry" if zone.kind=="wreck" else "Ice  ·  Bauxite"))
+  var title:String=zone.name+"   /   "+(e.field.room if e.field.room!="" else ("Entry" if zone.kind=="wreck" else zone.plan.seams))
   rail(dim.x*.5-214,21,428,SUN)
   label(Vector2(dim.x*.5-202,51),title,18,SUN,HORIZONTAL_ALIGNMENT_CENTER,404)
   if e.field.detail.hint!="":
@@ -105,7 +108,7 @@ func _draw() -> void:
  elif e.task.has("id"):
   color=SUN
   caption="%s   %d%%    ›    %d%%"%[e.task.title,roundi(e.health(e.task.id)),75 if e.phase==e.Phase.WORK else 100]
- elif e.task.has("sku"):caption=e.task.title+"    ·    "+e.task.sku.capitalize()
+ elif e.task.has("sku"):caption=e.task.title+"    ·    "+YardParts.NAMES[e.task.sku]
  elif not e.task.is_empty():caption="Airlock    ·    Return aboard"
  if caption!="":
   var p:=Vector2(dim.x*.5-231,dim.y-148)

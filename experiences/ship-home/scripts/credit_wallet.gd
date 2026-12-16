@@ -2,7 +2,7 @@
 extends RefCounted
 ## Campaign earnings are spent first. Only the shortfall crosses the account
 ## boundary. No amount read from a campaign can become Sparks or a tradeable kit.
-const PRICES:={"scanner":90,"economiser":180,"capacitor":220}
+const YardParts=preload("res://scripts/yard_catalog.gd")
 const PENDING:="Confirming payment…"
 var pc
 var retry_at:=0
@@ -49,13 +49,18 @@ func blocked(kind:String,site:int,dest:=-1) -> String:
    return "Check your passage and departure point."
  elif kind=="service":
   return a.blocker("service")
- elif kind not in PRICES or kind in a.installed:return "Module unavailable."
+ elif kind not in YardParts.FITTINGS or kind in a.installed:return "Module unavailable."
  return ""
 
 func price(kind:String,site:int,dest:int) -> int:
  if kind=="service":return service_price()
  if kind=="ticket":return ticket_price(site,dest)
- return PRICES[kind]
+ return YardParts.FITTINGS[kind].cr
+
+# Keep the original operation names for pre-existing receipts.
+static func purpose_for(kind:String) -> String:
+ if kind in ["scanner","economiser","capacitor"]:return kind
+ return "outfitting" if kind in YardParts.KITS else kind
 
 func pay(kind:String,site:int,dest:=-1) -> String:
  if pending():return PENDING
@@ -69,6 +74,7 @@ func pay(kind:String,site:int,dest:=-1) -> String:
  var order:={"purpose":kind,"site":site,"dest":dest,"price":cost,"amount":maxi(0,cost-w.captain_credits)}
  if order.amount==0:return deliver(order)
  var feed=pc.captain_freight
+ if purpose_for(kind)=="outfitting" and not feed.outfitting:return "Update the station service to use account credits."
  if not feed.exchange_quote.has("cursor"):return "Checking balance…"
  order.merge({"cursor":int(feed.exchange_quote.cursor),"pilot":feed.account_id,
   "operation_id":Crypto.new().generate_random_bytes(16).hex_encode()})
@@ -89,7 +95,7 @@ func retry() -> bool:
  var order:Dictionary=pc.ship.flight.avionics.world.pending_debit
  if order.pilot!=feed.account_id:return false
  feed._send("spend",{"cursor":int(order.cursor),"operation_id":order.operation_id,
-  "purpose":order.purpose,"amount":int(order.amount)})
+  "purpose":purpose_for(order.purpose),"amount":int(order.amount)})
  return true
 
 func settle(data:Dictionary,issue:String) -> void:
@@ -145,11 +151,11 @@ func deliver(order:Dictionary) -> String:
     result="Service complete · Tank full"
    else:
     a.fittings.append(kind);a.installed.append(kind)
-    result=pc.KIT_NAMES[pc.KITS.find(kind)]+" fitted"
+    result=YardParts.FITTINGS[kind].name+" fitted"
   if cost>0:result+=" · −%d cr"%cost
   ship.store.systems=a.snapshot()
  if ship.store.save(ship.rows):
-  if fulfilled and kind in PRICES:ship._sync_service_deck()
+  if fulfilled and kind in YardParts.FITTINGS:ship._sync_service_deck()
   return result
  w.bank_inflow-=paid
  w.captain_credits=credits;w.ports[str(site)].credits=reserve

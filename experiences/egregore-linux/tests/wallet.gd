@@ -105,5 +105,16 @@ func run():
  h.flight.reset(0)
  a.service()
  check(a.fuel==a.TANK and a.world.captain_credits==0 and feed.ticket=="" and wallet.total()==170,"Settled credit available at the next dock")
+ check(wallet.purpose_for("scanner")=="scanner" and wallet.purpose_for("radiator")=="outfitting","Retain the original receipt names")
+ check("Update" in wallet.pay("radiator",0) and not wallet.pending() and feed.ticket=="","An older server cannot start an unsupported debit")
+ feed.outfitting=true
+ check(wallet.pay("radiator",0)==wallet.PENDING,"Fit from account earnings")
+ order=a.world.pending_debit
+ check(order.get("amount")==160 and order.get("purpose")=="radiator" and a.world.valid_save(a.world.snapshot()),"Account order remembers the exact local module")
+ if order.is_empty():quit(1);return
+ receipt(order,10)
+ check(feed.balance==10 and not feed.ready_manifest,"Receipt updates balance and invalidates the old spending quote")
+ quote(10,250)
+ check("radiator" in a.installed and not wallet.pending() and wallet.total()==10 and a.world.valid_save(a.world.snapshot()),"Fit from confirmed account credits once")
  client.disconnect_host()
  print("Wallet failures ",errors.size());quit(int(not errors.is_empty()))

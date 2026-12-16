@@ -2,7 +2,14 @@
 extends RefCounted
 ## Personal ship stores. Timers run on the saved regional simulation clock.
 ## Account samples still use their genuine harvest date and the standard outbox.
-const GOODS:={"ice":["Volatile ice",300,"Refuel +8","Condense one block into eight units of ship fuel."],
+const YardParts=preload("res://scripts/yard_catalog.gd")
+const GOODS:={"copper":[YardParts.NAMES.copper,480,"View fittings","Conductors for the cruise drive, boost and cooling loop."],
+ "quartz":[YardParts.NAMES.quartz,600,"View fittings","Clear crystals for field optics and the shield regulator."],
+ "titanium":[YardParts.NAMES.titanium,660,"View fittings","Lightweight metal for drive and shield fittings."],
+ "coolant":[YardParts.NAMES.coolant,720,"View fittings","Sealed coolant for the loop radiator."],
+ "relay":[YardParts.NAMES.relay,780,"View fittings","Control electronics for optics, shields and boost."],
+ "weave":[YardParts.NAMES.weave,720,"View fittings","Reinforced insulation for a drive inductor."],
+ "ice":["Volatile ice",300,"Refuel +8","Condense one block into eight units of ship fuel."],
  "spares":["Drive spares",720,"Repair Kite +25%","Restore up to 25% integrity to the fighter in its cradle."],
  "bauxite":["Bauxite",420,"Send sample","Transfer one ore sample to the refinery inventory."],
  "magnetite":["Magnetite",540,"Send sample","Transfer one ore sample to the refinery inventory."]}
@@ -40,7 +47,7 @@ func collect(ship,site:Dictionary) -> String:
  if wait_for(site,now)>0:return "Already collected"
  var sku:String=site.sku
  var before:int=stock.get(sku,0)
- var daily:bool=site.get("ambient",false) and ship.store.ore.get(sku,{}).get("last",-1)!=ship.garden.today()
+ var daily:bool=sku in ["bauxite","magnetite"] and site.get("ambient",false) and ship.store.ore.get(sku,{}).get("last",-1)!=ship.garden.today()
  deadlines[site.key]=now+GOODS[sku][1]
  var error:=""
  if daily:
@@ -57,6 +64,7 @@ func collect(ship,site:Dictionary) -> String:
 func blocker(ship,sku:String) -> String:
  var a=ship.flight.avionics
  if stock.get(sku,0)<1:return "Out of stock"
+ if sku in YardParts.VEINS or sku in YardParts.SALVAGE:return "Fit at a shipyard"
  match sku:
   "ice":
    if a.fuel>=a.TANK:return "Tank full"

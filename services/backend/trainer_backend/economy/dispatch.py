@@ -99,7 +99,7 @@ class Exchange(StrictBody):
 class Spend(StrictBody):
     cursor: int = Field(ge=0, le=2**63-1)
     operation_id: str = Field(pattern=r'^[0-9a-f]{32}$')
-    purpose: Literal['ticket', 'service', 'scanner', 'economiser', 'capacitor']
+    purpose: Literal['ticket', 'service', 'scanner', 'economiser', 'capacitor', 'outfitting']
     amount: int = Field(ge=1, le=500)
 
 
@@ -147,6 +147,7 @@ def forward(request, route, order=None):
                 data['income'] = {**income, 'flight': data['balance']}
                 data['balance'] = max(0, sum(data['income'].values()) - cursor)
                 data['spending'] = True
+                data['outfitting'] = True
                 data['exchange'] = {'cursor': cursor, 'cost': LOT_COST, 'sparks': LOT_SPARKS,
                                     'limit': MAX_LOTS, 'policy': 'carrier-v1'}
             return {**data, 'player_id': player}
