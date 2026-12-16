@@ -147,8 +147,7 @@ static func is_yard(site:int) -> bool:
  return R.CONTACTS[site].get("shipyard",false)
 
 static func port_service(site:int) -> Dictionary:
- if is_yard(site):return Yard.SHIPYARD
- return Yard.SERVICES.get(R.CONTACTS[site].get("industry",""),{})
+ return Yard.recipe_at(R.CONTACTS[site])
 
 static func fuel_platform(site:int) -> int:
  return int(R.GATE_CONTACT[R.CONTACTS[site].sector])
@@ -169,7 +168,7 @@ func supply_gap(site:int,good:int) -> int:
  var booked:=int(incoming.units) if incoming.get("good",-1)==good else 0
  if good==Board.FUEL:
   return maxi(0,floori(float(DEPOT_CAPACITY-port.fuel)/Board.CANISTER)-booked) if port.fuel<=REORDER_FUEL else 0
- if good==0:booked+=company.incoming(site)
+ booked+=company.incoming(site,good,PORTS)
  if corridor!="" and site in Line.PORTS:booked+=transit.incoming(site,good)
  var target:=int(districts.get(site,{}).get("reserve",10))
  var recipe:=port_service(site)
@@ -820,7 +819,7 @@ static func valid_save(v:Variant) -> bool:
  if v.get("passage",{}).get("plan",plan)!=plan:return false
  if not Exchange.valid(v.get("transit",{}),int(v.now),plan,PORTS,districts):return false
  var shop:Variant=v.get("company",{})
- if not Artel.valid(shop,int(v.now),PORTS,districts):return false
+ if not Artel.valid(shop,int(v.now),PORTS,districts,GOODS_BASE_PRICE):return false
  var order:Dictionary=shop.get("order",{})
  if not order.is_empty() and order.pay!=company_fee(int(shop.home),int(order.dest),int(order.units)):return false
  var balances:=int(v.captain_credits)+Line.escrow(v.get("passage",{}))+int(shop.get("cash",0))+int(order.get("pay",0))

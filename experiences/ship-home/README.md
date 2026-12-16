@@ -871,9 +871,14 @@ claiming it. [Timetable comparison and screenshots](../../docs/evidence/2026-12-
 
 After Daily 49, **My business** on the ship computer opens a
 [local workroom](../../docs/evidence/2026-12-16-artel/README.md).
-Dock at a food producer, pack your first order and carry it to a customer.
-You can hire a packer and lend a spare hull to a pilot for one round trip.
-**Contacts → Company run** opens the recall desk in the same region.
+Follow **Workroom** on the wharf to open the same desk in person.
+The home island determines whether you handle food, components or samples.
+Pack and carry orders yourself or hire a packer and pilot at your home port.
+Park a spare ship at a shipyard in that region. Choose a one-off dispatch
+or [supply a buyer for three trips](../../docs/evidence/2026-12-16-workrooms/README.md)
+when there is a profitable two-unit order. **Stop repeat trips** lets a
+flight finish. **Contacts → Company run → Recall ship** turns the pilot
+around before delivery and cancels future trips.
 The company uses local campaign credits. Crew guests have no spending rights.
 
 The local terminal shows dispatches and freight available at the current berth. Load a consignment, track its destination and unload it there. Five working vessels share port stock and queue at the commercial moorings. Hailing a vessel gives its current destination. A ship with a damaged drive can request assistance. Its region's lifeboat responds, or the captain can close to 90 m and transfer power for five seconds using Contacts.

@@ -21,6 +21,10 @@ const SERVICES:={
  "hydrography":{"title":"Hydrography workshop","activity":"Calibrating instruments","product":"Calibrated sensor components","inputs":{0:1,2:2},"good":1,"yield":4,"cycle":90}
 }
 
+static func recipe_at(contact:Dictionary) -> Dictionary:
+ if contact.get("shipyard",false):return SHIPYARD
+ return SERVICES.get(contact.get("industry",""),{})
+
 static func has_space(stock:Array,capacity:int,recipe:Dictionary=SHIPYARD) -> bool:
  return int(stock[recipe.good])+int(recipe["yield"])<=capacity
 

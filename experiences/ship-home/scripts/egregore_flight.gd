@@ -47,6 +47,8 @@ const MARKET_SCRIPT:="res://market/boardwalk/district.gd"
 const SKYPORT_SCRIPT:="res://market/skyport.gd"
 const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
+const Workroom=preload("res://scripts/port_workroom.gd")
+var workrooms:Dictionary[int,Workroom]={}
 var fishery:=preload("res://scripts/reedwater_harbor.gd").new()
 var fishery_berth:=-1
 var lodge
@@ -424,6 +426,12 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    solid(sector_center+quay_pos+Vector3(4.78,1.48,1.65),Vector3(5.65,3.18,6.41))
    layout=layout.duplicate()
    layout["waterfront"]=[Rect2(-32.4,57.,4.8,quay_pos.z-50.),Rect2(-29.,quay_pos.z-1.9,10.7,7.3)]
+   if avionics.world.company.office(avionics.world,contact):
+    var room:=Workroom.new()
+    room.install(wharf.parent,art,WALK_LAYER,contact,district)
+    workrooms[building_berth]=room
+    solid(sector_center+quay_pos+Workroom.OFFSET+Vector3(0,1.51,.2),Vector3(6.4,3.58,4.52))
+    layout.waterfront.append(Rect2(-29.,quay_pos.z-5.22,14.6,6.44))
    if key=="crown-isle":
     lodge_berth=building_berth
     lodge=preload("res://scripts/crown_lodge.gd").new()

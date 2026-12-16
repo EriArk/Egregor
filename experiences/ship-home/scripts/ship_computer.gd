@@ -887,7 +887,7 @@ func update_dispatch() -> void:
   ticket_second=world.now
   var b:Dictionary=world.company.book
   if b.is_empty():return
-  if items[0].id in ["packing","flight"] or world.now%10==0:
+  if items[0].id in ["packing","flight","stop"] or world.now%10==0:
    var selected:String=items[index].id
    refresh()
    var i:=items.find_custom(func(entry):return entry.id==selected)

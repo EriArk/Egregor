@@ -73,7 +73,8 @@ static func valid(rows: Variant) -> bool:
  return true
 
 func valid_assignment(fleet:Dictionary) -> bool:
- var flight:Dictionary=region_state.get("company",{}).get("flight",{})
+ var company:Dictionary=region_state.get("company",{})
+ var flight:Dictionary=company.get("agreement",company.get("flight",{}))
  if flight.is_empty():return true
  var bay:int=BERTH_KEYS.find(fleet.get(flight.hull,{}).get("berth",""))
  return bay>=0 and Director.R.BERTH_CONTACT[bay]==flight.yard

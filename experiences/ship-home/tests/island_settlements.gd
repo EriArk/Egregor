@@ -59,6 +59,33 @@ func run() -> void:
   var floor_hit:=root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(foot+Vector3.UP*.2,foot-Vector3.UP*.2,flight.WALK_LAYER))
   if floor_hit.is_empty() or floor_hit.position.distance_to(foot)>.025:
    fail("Missing walkable deck at "+str(berth));return
+  var site:int=flight.Regions.BERTH_CONTACT[berth]
+  var world=flight.avionics.world
+  if not world.company.office(world,site):continue
+  if not flight.workrooms.has(berth):
+   fail("Missing leaseable workroom at "+str(berth));return
+  var work=flight.workrooms[berth]
+  var path=work.parent.get_parent()
+  var space=root.world_3d.direct_space_state
+  var clearance:=PhysicsShapeQueryParameters3D.new()
+  var body:=CapsuleShape3D.new()
+  body.radius=.25;body.height=1.30
+  clearance.shape=body;clearance.collision_mask=flight.WALK_LAYER;clearance.exclude=[home.walker.get_rid()]
+  for step in 26:
+   var p:Vector3=path.to_global(Vector3(.25+step*.47,0,-3.48))
+   clearance.transform=Transform3D(Basis.IDENTITY,p+Vector3.UP*.714)
+   if not space.intersect_shape(clearance,1).is_empty():
+    fail("Blocked approach to workroom at %d / %d"%[berth,step]);return
+   var hit:=space.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*1.37,p-Vector3.UP*.15,flight.WALK_LAYER,[home.walker.get_rid()]))
+   if hit.is_empty() or hit.position.distance_to(p)>.035:
+    fail("No level access to workroom at %d / %d"%[berth,step]);return
+  home.walker.global_position=work.parent.to_global(Vector3(.0,.03,-1.56))
+  if home._station()!="workroom" or work.packer or work.pilot:
+   fail("Vacant workroom unavailable or staffed at "+str(berth));return
+  home._interact()
+  if home.computer.page!=home.computer.COMPANY or home.computer.items[0].id!="open/0":
+   fail("No direct workroom charter at "+str(berth));return
+  home.computer.close()
  for berth:int in flight.station_rooms:
   flight.reset(berth);home.store.berth=berth;home._outside(true)
   var room=flight.station_rooms[berth]
@@ -97,5 +124,5 @@ func run() -> void:
  home.computer.open_service("recall")
  if home.computer.page!=home.computer.PASSAGE or home.computer.items[home.computer.index].id!="recall":
   fail("Visiting captain did not get the ship recall action");return
- print("PASS: ",flight.island_depots.size()," depots, ",flight.quay_desks.size()," wharves, local ship dispatch and visiting passenger recall")
+ print("PASS: ",flight.island_depots.size()," depots, ",flight.quay_desks.size()," wharves, ",flight.workrooms.size()," workrooms, local ship dispatch and visiting passenger recall")
  home.queue_free();await process_frame;quit()

@@ -1438,6 +1438,7 @@ func _process(delta:float) -> void:
  elif station in ["pit_lift","rim_lift","ore_exchange"]:target=flight.kiln.target(station,walker.global_position)
  elif station=="fruit_exchange":target=flight.terraces.parent.to_global(flight.terraces.DESK_FRUIT)
  elif station=="catch_exchange":target=flight.fishery.parent.to_global(flight.fishery.EXPORT)
+ elif station=="workroom":target=flight.workrooms[visit_berth()].target()
  elif station=="island_depot":
   target=flight.to_global(flight.quay_desks[visit_berth()] if at_quay() else flight.island_depots[visit_berth()])
  elif station=="fish":target=flight.to_global(flight.fishing_spots[visit_berth()])
@@ -1464,6 +1465,9 @@ func _process(delta:float) -> void:
   if flight.atoll and flight.atoll.handles(station):caption=flight.atoll.caption(station)
   if flight.ranch and station in flight.ranch.ACTIONS:caption=flight.ranch.caption(station)
   elif station in ["pit_lift","rim_lift","ore_exchange"]:caption=flight.kiln.caption(station,walker.global_position)
+  elif station=="workroom":
+   var shop=flight.avionics.world.company
+   caption="Open a workroom" if shop.book.is_empty() else "Manage "+shop.MARKS[shop.book.mark] if shop.book.home==passage_site() else "Local trade"
   elif station=="fruit_exchange":caption="Fruit & herbs · Local cargo"
   elif station=="catch_exchange":caption="Chilled catch · Local cargo"
   elif station=="island_depot" and passage_site()==flight.Regions.BAZAAR_CONTACT and computer.bazaar_installed():caption="Bazaar & local services"
@@ -1803,6 +1807,7 @@ func _station() -> String:
   if flight.mode==flight.Mode.BERTH and visit_berth()==flight.terrace_berth and flight.terraces:
    if flight.terraces.parent.to_local(walker.global_position).distance_to(flight.terraces.DESK_FRUIT)<1.64:return "fruit_exchange"
   if flight.mode==flight.Mode.BERTH and visit_berth()==flight.fishery_berth and flight.fishery.parent.to_local(walker.global_position).distance_to(flight.fishery.EXPORT)<1.62:return "catch_exchange"
+  if flight.mode==flight.Mode.BERTH and flight.workrooms.has(visit_berth()) and walker.global_position.distance_to(flight.workrooms[visit_berth()].target())<1.72:return "workroom"
   if at_quay():return "island_depot"
   # A passing animal or a print beside the boardwalk must not mask the pier.
   if flight.mode==flight.Mode.BERTH and flight.fishing_spots.has(visit_berth()):
@@ -1993,6 +1998,12 @@ func _physics_process(delta:float) -> void:
    var near:=walker.global_position.distance_squared_to(clerk.global_position)<42.*42.
    if near!=clerk.visible:clerk.duty(near)
   if clerk.visible:clerk.step(flight.avionics.world.now+flight.avionics.world.fraction)
+  if flight.workrooms.has(visit_berth()):
+   var workroom=flight.workrooms[visit_berth()]
+   var region=flight.avionics.world
+   if Engine.get_physics_frames()%12==0:
+    workroom.sync(region,walker.global_position.distance_squared_to(workroom.target())<42.*42.)
+   elif workroom.in_range:workroom.animate(region.now+region.fraction)
  if outside and flight.station_rooms.has(visit_berth()):
   var rooms:Node3D=flight.station_rooms[visit_berth()]
   rooms.sync_teams(flight.avionics.world)
@@ -2099,6 +2110,8 @@ func _outside(value:bool) -> void:
  if flight.kiln:flight.kiln.duty(false)
  if flight.terraces:flight.terraces.duty(false)
  for clerk in flight.quay_workers.values():clerk.duty(false)
+ for workroom in flight.workrooms.values():
+  if workroom.in_range:workroom.sync(flight.avionics.world,false)
  for berth in flight.station_rooms:
   if berth!=visit_berth():
    var prior=flight.station_rooms[berth]
@@ -2149,7 +2162,7 @@ func _interact() -> void:
   if not outside and station not in ["crew_nav","crew_engine","rest","fighter-bay","lift"]:
    notify("Personal station  ·  Return to your ship in Field link");return
   if station=="fighter-bay" and crew.roster.size()!=4:notify("Fighter requires four crew");return
-  if outside and station in ["ferry_pier","skyport","quay_shuttle","field_buggy","fold_in","port_service","departures","island_depot","loading_bay"]:
+  if outside and station in ["ferry_pier","skyport","quay_shuttle","field_buggy","fold_in","port_service","departures","workroom","island_depot","loading_bay"]:
    notify("Return to your ship before starting a separate trip");return
  if station.begins_with("orchard/"):
   orchard.interact(self,station.get_slice("/",1));return
@@ -2237,7 +2250,7 @@ func _interact() -> void:
    _reset_helm_input();walker.sit()
    if arrival_menu==flight.berth and flight.mode==flight.Mode.BERTH:_show_dock()
    arrival_menu=-1
-  "harbor_control","quay_freight","quay_shuttle","skyport","skywheel","market_stall","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","sorter","cargo","economiser","capacitor","scanner","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
+  "workroom","harbor_control","quay_freight","quay_shuttle","skyport","skywheel","market_stall","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","sorter","cargo","economiser","capacitor","scanner","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
    if outside and visit_berth()!=flight.berth and station in ["loading_bay","port_service","departures","survey_desk"]:
     ferry_menu("stock" if station=="loading_bay" else "shift" if station=="port_service" else "ticket");return
@@ -2249,6 +2262,12 @@ func _interact() -> void:
     computer.open_terminal()
     await enter_bazaar({"skyport":"skyport","skywheel":"wheel","market_stall":"market","quay_shuttle":"skyport"}[station])
     if computer.portal.note.is_empty():computer.close()
+   elif station=="workroom":
+    var b:Dictionary=flight.avionics.world.company.book
+    if b.is_empty() or b.home==passage_site():computer.open(computer.COMPANY,0)
+    else:
+     computer.open_terminal()
+     computer.open_service("news" if computer.visiting() else "stock")
    elif station=="island_depot":computer.open_terminal()
    elif station=="loading_bay":computer.open_warehouse(true)
    elif station=="departures":computer.open_departures()
