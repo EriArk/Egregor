@@ -303,13 +303,20 @@ func _ready() -> void:
 func _field_reflections() -> void:
  var streams:Art.Streams=art.field_streams
  var amount:=0.
- if flight.mode!=flight.Mode.BERTH and flight.avionics.transit<=0. and streams.is_visible_in_tree():
+ if flight.mode!=flight.Mode.BERTH and streams.is_visible_in_tree() and (flight.avionics.transit<=0. or flight.passage.visible):
   streams.sample(flight.avionics.sector,flight.location,flight.coast.clock)
   var clear:float=(1.-clampf(flight.local_air,0.,1.))*(1.-clampf(flight.cloud_cover,0.,1.))
   amount=streams.energy*flight.shafts.field_gain*clear
  var bearing:Vector3=flight.attitude.transposed()*streams.direction
- art.light_from_field(amount if salon_meshes.visible else 0.,streams.tint,bearing,instruments.pilot_dim)
- exterior.light_from_field(amount,streams.tint,bearing)
+ var tint:=streams.tint
+ var passage=flight.passage
+ if passage.visible:
+  var weight:float=clampf(passage.reflection*3.,0.,1.)
+  amount=lerpf(amount,passage.reflection*instruments.effect_gain,weight)
+  tint=tint.lerp(passage.tint,weight)
+  bearing=bearing.lerp(passage.bearing,weight)
+ art.light_from_field(amount if salon_meshes.visible else 0.,tint,bearing,instruments.pilot_dim)
+ exterior.light_from_field(amount,tint,bearing)
 
 func _ship_visual_added(node:Node) -> void:
  if node is Camera3D and node.get_world_3d()==get_world_3d():

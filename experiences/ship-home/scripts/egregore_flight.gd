@@ -97,7 +97,7 @@ var sky_sector:=-1
 var vista:=preload("res://scripts/field_sky.gd").new()
 var field_drift:=Node3D.new()
 var drift_regions:Array[Node3D]=[]
-var sky_jump:=Vector2(-1,-1)
+var passage:=preload("res://scripts/shift_passage.gd").new()
 var avionics:=preload("res://scripts/ship_avionics.gd").new()
 var sector_nodes:Array[Node3D]=[]
 var station_rooms:Dictionary={}
@@ -109,6 +109,20 @@ var shafts:=preload("res://scripts/solar_shafts.gd").new()
 # The expensive local dressing runs once on the scene thread, in travel order.
 var pending_regions:Dictionary[int,Array]={}
 var assembling:=""
+var stream_frame:=-1
+var streaming_region:=-1
+
+# Physics can catch up with several ticks before a draw. Leave at least one
+# rendered frame between scene jobs, even when a previous batch ran long.
+func stream_destination(region:int) -> bool:
+ if streaming_region!=region:return true
+ var frame:=Engine.get_process_frames()
+ if stream_frame==frame:return false
+ stream_frame=frame
+ var sky_ready:=art.field_streams.prepare(region)
+ if not advance_region(region) or not sky_ready:return false
+ streaming_region=-1
+ return true
 
 func stage_region(region:int,work:Callable) -> void:
  if not pending_regions.has(region):pending_regions[region]=[]
@@ -128,6 +142,7 @@ func enter_region(region:int) -> void:
 
 func build(interior:ShipInterior,staged:=false) -> void:
  art=interior
+ get_parent().add_child(passage)
  coast.market_district=ProjectSettings.get_setting("application/egregore/desktop",false) and FileAccess.file_exists(MARKET_SCRIPT)
  add_child(shafts);shafts.configure(art.sun)
  for label:String in Regions.NAMES:
@@ -645,7 +660,7 @@ func update_air(observer:=location,observer_region:=-1) -> void:
  stars.set_shader_parameter("visibility",visibility)
  art.field_streams.ink.set_shader_parameter("visibility",visibility)
  art.cradle_belt.ink.set_shader_parameter("visibility",visibility)
- art.field_stars.visible=avionics.transit<=0. and visibility>0.001
+ art.field_stars.visible=visible and visibility>0.001
  var mix_air:=maxf(air,cover*.63)
  var mist:=0.
  var reach:=165.
@@ -935,7 +950,6 @@ func sync_view() -> void:
  if moved or sky_sector!=avionics.sector:
   last_location=location
   update_air()
- var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
  if sky_sector!=avionics.sector:
   enter_region(avionics.sector)
   sky_sector=avionics.sector
@@ -943,20 +957,13 @@ func sync_view() -> void:
    drift_regions[i].visible=i==sky_sector
    sector_nodes[i].visible=i==sky_sector
    sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sky_sector else Node.PROCESS_MODE_DISABLED
- var drive:=Vector2(avionics.charge/3.0,avionics.transit/avionics.SHIFT_TIME)
- # The flow keeps moving if the last build step delays the exit.
- if drive.y>0.:sky.set_shader_parameter("shift_flow",avionics.shift_elapsed/avionics.SHIFT_TIME)
- if drive!=sky_jump:
-  if sky_jump.x<=0 and drive.x>0 and avionics.route>=0:
-   sky.set_shader_parameter("shift_axis",avionics.jump_axis().normalized())
-   sky.set_shader_parameter("shift_tint",Regions.TINTS[avionics.route])
-  # The cabin stays visible. Occlude the departure islands, traffic and
-  # fixed stars while the sky draws the passage around the pilot.
-  if (sky_jump.y>0.)!=(drive.y>0.):
-   visible=drive.y<=0.
-   art.field_stars.visible=visible and (1.-local_air)*(1.-cloud_cover)>.001
-  sky_jump=drive
-  sky.set_shader_parameter("drive_phase",drive)
+ passage.sync(self)
+ # Draw the destination once under the opaque shell before the opening
+ # widens, so materials are already in use when the gate comes into view.
+ var obscured:bool=passage.covered and avionics.sector!=avionics.route
+ if obscured==visible:
+  visible=not obscured
+  art.field_stars.visible=visible and (1.-local_air)*(1.-cloud_cover)>.001
 
 func readout() -> String:
  if mode==Mode.BERTH:return NAMES[berth]+"   ·   Docked"

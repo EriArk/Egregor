@@ -35,6 +35,13 @@ func chart_action(label:String) -> void:
  if label in options:choose(posmod(options.find(label)-hud.cursor,options.size()))
 func frames(n:int) -> void:
  for i in n:await physics_frame
+func wait_for_exit(a) -> void:
+ # Sector handover is hidden. Both legs must wait for the helm to unlock.
+ for i in ceili((3.+a.SHIFT_TIME+1.)*Engine.physics_ticks_per_second):
+  if a.transit<=0. and a.charge<=0.:break
+  await physics_frame
+ await frames(2)
+ check(a.transit<=0. and a.charge<=0.,"Shift releases helm after the exit opens")
 func shot(label:String) -> void:
  if out.is_empty():return
  for i in 3:await process_frame
@@ -205,7 +212,7 @@ func run() -> void:
  var before:float=a.fuel
  press(JOY_BUTTON_A);await frames(220);check(a.transit>0,"Enter shift corridor")
  await shot("jump")
- await frames(102)
+ await wait_for_exit(a)
  check(a.sector==1 and a.route==-1 and absf(before-a.fuel-22)<0.001,"Arrive in Prism; exact single jump debit")
  check(a.target==7 and hud.faces.place.contains("Prism relay"),"Jump hands guidance to the chosen beacon")
  await shot("arrival")
@@ -274,6 +281,7 @@ func run() -> void:
  home._load_profile("pilot");check(f.berth==2 and a.sector==1 and a.pips==[2,3,1] and a.fuel<79,"Reload dock, systems and fuel")
  check(a.group==a.Group.MISSILES and a.missiles==2,"Weapon group and rack count survive docking and reloading")
  home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)
+ a.world.pay_local(0,home.computer.wallet.service_price())
  system_row("service");check(a.fuel==100 and a.missiles==3,"Station refuels and replenishes the rack")
  system_row("modules");choose(2);check(not a.enabled[2] and a.contacts()==prism_berths,"Sensor power changes contact list")
  await shot("modules")
@@ -295,7 +303,7 @@ func run() -> void:
  Input.action_press("pilot_yaw_right");await frames(221);Input.action_release("pilot_yaw_right");await frames(24)
  panel(JOY_BUTTON_DPAD_UP);chart_action("Charge drive")
  check(a.charge>0,"Align for return under yaw control")
- press(JOY_BUTTON_A);await frames(316)
+ press(JOY_BUTTON_A);await wait_for_exit(a)
  check(a.sector==0 and absf(a.fuel-78)<0.01 and a.permit==-1,"Return jump consumes fuel and clears clearance")
  check(a.target==1 and f.destination==1,"The remote island becomes both the selected contact and the landing destination")
  Input.action_press("pilot_pitch_down");Input.action_press("roll_right");await frames(21)

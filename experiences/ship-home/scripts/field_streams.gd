@@ -94,13 +94,45 @@ func _init() -> void:
  ink.render_priority=-9
  material_override=ink
 
+# The worker only owns scratch geometry. Mesh upload, scene changes and the
+# cache are confined to the scene thread. A direct berth restore can bypass it.
+var weaving:=Thread.new()
+var weaving_region:=-1
+
+func _finish_weave() -> void:
+ var data=weaving.wait_to_finish()
+ if data is Array and data.size()==2:_store(weaving_region,data)
+ weaving_region=-1
+
+func _store(region:int,data:Array) -> void:
+ var surface:SurfaceTool=data[0]
+ sectors[region]=surface.commit()
+ bands[region]=data[1]
+
+func prepare(region:int) -> bool:
+ if sectors.has(region):return true
+ if weaving.is_started():
+  if weaving.is_alive():return false
+  _finish_weave()
+  if sectors.has(region):return true
+ weaving_region=region
+ if weaving.start(_weave.bind(region,R.CENTRES[region],R.TINTS[region]))==OK:return false
+ weaving_region=-1
+ _store(region,_weave(region,R.CENTRES[region],R.TINTS[region]))
+ return true
+
+func _exit_tree() -> void:
+ if weaving.is_started():
+  weaving.wait_to_finish()
+  weaving_region=-1
 
 func configure(region:int) -> void:
- if not sectors.has(region):sectors[region]=_build(region)
+ if weaving_region==region:_finish_weave()
+ if not sectors.has(region):_store(region,_weave(region,R.CENTRES[region],R.TINTS[region]))
  mesh=sectors[region]
 
-func _build(region:int) -> ArrayMesh:
- var centre:Vector3=R.CENTRES[region]/(KM*R.MAP_SCALE)
+static func _weave(region:int,atlas:Vector3,tint:Color) -> Array:
+ var centre:=atlas/(KM*R.MAP_SCALE)
  var axis:=centre.normalized()
  var side:=Vector3.UP.cross(axis).normalized()
  var frame:=Basis(side,axis.cross(side),axis)
@@ -108,7 +140,7 @@ func _build(region:int) -> ArrayMesh:
  var st:=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
  st.set_custom_format(0,SurfaceTool.CUSTOM_RGBA_FLOAT)
- bands[region]=[]
+ var paths:Array[Band]=[]
  for i in PATHS.size():
   var path:Array=PATHS[i]
   var phase:=region*2.399963+i*1.75488
@@ -116,7 +148,7 @@ func _build(region:int) -> ArrayMesh:
   var local:Vector2=path[1].rotated(.35*sin(phase))
   var slope:Vector2=path[2].rotated(.46*sin(phase))
   var exit_dir:Vector2=path[3]
-  var colour:Color=path[5].lerp(R.TINTS[region],.17).srgb_to_linear()
+  var colour:Color=path[5].lerp(tint,.17).srgb_to_linear()
   colour.a=path[6]
   var centreline:=PackedVector3Array()
   # Concentrate samples in navigable space. Match the derivatives at the
@@ -133,16 +165,16 @@ func _build(region:int) -> ArrayMesh:
   var band:=Band.new()
   band.phase=phase
   band.dye=colour
-  bands[region].append(band)
+  paths.append(band)
   _ribbon(st,centreline,ACROSS*i*centreline.size(),path[4],band)
  # The thin strands share the draw call but occupy separate paths in 3D.
  var first:=PATHS.size()*ACROSS*SAMPLES
- for band:Band in bands[region]:
+ for band:Band in paths:
   for j in FIBRES:
    first+=_fibre(st,band,frame,j,first)
- return st.commit()
+ return [st,paths]
 
-func _ribbon(st:SurfaceTool,line:PackedVector3Array,first:int,width:float,band:Band) -> void:
+static func _ribbon(st:SurfaceTool,line:PackedVector3Array,first:int,width:float,band:Band) -> void:
  var phase:=band.phase
  var dye:=band.dye
  var along:=0.
@@ -173,7 +205,7 @@ func _ribbon(st:SurfaceTool,line:PackedVector3Array,first:int,width:float,band:B
 
 # Braid the offsets around the fixed sector axis. The centre lines never
 # face the camera. Only the very narrow luminous cross sections do.
-func _fibre(st:SurfaceTool,band:Band,frame:Basis,j:int,first:int) -> int:
+static func _fibre(st:SurfaceTool,band:Band,frame:Basis,j:int,first:int) -> int:
  var path:=band.points
  var phase:=band.phase+2.4*j
  var line:=PackedVector3Array()

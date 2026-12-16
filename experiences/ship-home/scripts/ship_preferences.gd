@@ -72,7 +72,7 @@ func apply(ship) -> void:
  ship.flight.shafts.flight_gain=ship.instruments.effect_gain
  sky.set_shader_parameter("field_intensity",ship.flight.shafts.field_gain)
  ship.art.field_streams.ink.set_shader_parameter("field_intensity",ship.flight.shafts.field_gain)
- sky.set_shader_parameter("transit_intensity",ship.instruments.effect_gain)
+ ship.flight.passage.ink.set_shader_parameter("transit_intensity",ship.instruments.effect_gain)
  var simple:bool=values["Flight mode"]=="Assisted"
  if simple!=ship.flight.guidance.simple:
   ship.flight.guidance.simple=simple

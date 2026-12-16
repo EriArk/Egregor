@@ -87,6 +87,10 @@ var cruise:=false
 var boost:=0.0
 var charge:=0.0
 const SHIFT_TIME:=4.0
+# The passage is opaque at handover. A slow region extends only the middle,
+# leaving the entire exit available for the pilot to see the actual approach.
+const HANDOVER:=.56
+var holding_shift:=false
 var transit:=0.0
 var shift_elapsed:=0.0
 var fuel:=TANK
@@ -282,6 +286,7 @@ func nose_contact() -> void:
 
 func range_to(id:int) -> float:return position_of(id).distance_to(f.location)
 func jump_axis() -> Vector3:
+ if transit>0. and sector==route:return Vector3.FORWARD
  # The established Lantern–Prism corridor leaves through the bow and returns aft.
  if mini(sector,route)==0:return Vector3.FORWARD if sector==0 else Vector3.BACK
  return (Regions.CENTRES[route]-Regions.CENTRES[sector]).normalized() if route>=0 else Vector3.FORWARD
@@ -807,28 +812,43 @@ func advance(dt:float) -> void:
   fuel=maxf(0,fuel-dt*(0.025+0.065*absf(f.throttle))*(0.8 if "economiser" in installed else 1.0))
   if fuel<1:cruise=false;say("Cruise reserve reached")
  if transit>0:
-  # Load one destination batch per step. Keep the tunnel open if a slow
-  # machine still has work left. Fuel is charged only once at ignition.
-  shift_elapsed+=dt
-  var arrived:bool=f.advance_region(route)
-  transit=maxf(0. if arrived else SHIFT_TIME*.22,transit-dt)
-  if transit==0:
-   sector=route;route=-1;permit=-1;lock_id=-1
-   var gate:int=Regions.GATE_CONTACT[sector]
-   select(gate)
-   if arrival_target>=0 and CATALOG[arrival_target].sector!=sector:
-    plot(arrival_target,true)
-   else:
-    if arrival_target in contacts():select(arrival_target)
-    arrival_target=-1
-   f.location=ORIGINS[sector]+ENTRY_OFFSET;f.attitude=Basis.IDENTITY
-   f.velocity=Vector3.ZERO;f.throttle=0;f.turn_rate=Vector3.ZERO;update_traffic(0);say("Arrived · "+SECTORS[sector])
+  _advance_shift(dt)
  elif charge>0:
   if (-f.attitude.z).dot(jump_axis())<0.95:charge=0;say("Alignment lost");return
   charge+=powered*plant.factor(plant.SHIFT)
   if charge>=3:
-   charge=0;transit=SHIFT_TIME;shift_elapsed=0.;fuel-=JUMP_COST;clear_ordnance()
+   charge=0;transit=SHIFT_TIME;shift_elapsed=0.;holding_shift=false
+   fuel-=JUMP_COST;clear_ordnance()
+   if f.pending_regions.has(route):
+    f.streaming_region=route
+    f.art.field_streams.prepare(route)
    say("Shifting · "+SECTORS[route])
+
+func _advance_shift(dt:float) -> void:
+ shift_elapsed+=dt
+ if sector!=route and route>=0:
+  var ready:bool=f.stream_destination(route)
+  var remaining:=SHIFT_TIME*(1.-HANDOVER)
+  transit=maxf(remaining,transit-dt)
+  holding_shift=not ready and transit<=remaining
+  if transit>remaining or not ready:return
+  # One handover under full cover. Keep the helm locked and route pinned
+  # until the field opens, including on a multi-leg autopilot trip.
+  sector=route;permit=-1;lock_id=-1
+  f.location=ORIGINS[sector]+ENTRY_OFFSET;f.attitude=Basis.IDENTITY
+  f.velocity=Vector3.ZERO;f.throttle=0;f.turn_rate=Vector3.ZERO
+  select(Regions.GATE_CONTACT[sector])
+  update_traffic(0)
+  return
+ transit=maxf(0.,transit-dt)
+ if transit>0. or route<0:return
+ route=-1
+ if arrival_target>=0 and CATALOG[arrival_target].sector!=sector:
+  plot(arrival_target,true)
+ else:
+  if arrival_target in contacts():select(arrival_target)
+  arrival_target=-1
+ say("Arrived · "+SECTORS[sector])
 
 var light_gain:=1.
 func impact_arc(start:Vector3,end:Vector3,kind:int,shielded:bool=npc_shield>0.):

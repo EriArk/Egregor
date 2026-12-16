@@ -25,6 +25,7 @@ func run() -> void:
  h.avatar_client.disconnect_host()
  h.store.directory="user://region-stream-"+str(Time.get_ticks_usec())
  h._load_profile("test");h._pause(false)
+ h.set_physics_process(false) # advance the pilot explicitly, two ticks per draw
  var f=h.flight
  var a=f.avionics
  check(f.chart_islands.size()>=f.Regions.ISLANDS.size(),"All distant terrain in the atlas before jumping")
@@ -34,19 +35,41 @@ func run() -> void:
  var count:int=f.pending_regions[1].size()
  f.mode=f.Mode.FLYING;f.location=Vector3(0,10,165);f.sync_view()
  a.fuel=100;a.plot(2);f.attitude=Basis.looking_at(a.jump_axis())
- a.jump();a.jump()
- check(a.fuel==100 and f.pending_regions[1].size()==count,"Cancel before ignition is free")
+ a.jump();f.sync_view()
+ check(f.passage.visible and not f.passage.covered and f.visible,"Charge retains departure view")
+ a.jump();f.sync_view()
+ check(not f.passage.visible and a.fuel==100 and f.pending_regions[1].size()==count,"Cancel before ignition is free")
  a.jump()
- var midway:=false
+ var held:=0
+ var reveal:=0
  var transit_frames:=0
- for step in ceili((8.+a.SHIFT_TIME)*30):
-  f.tick(1./30.,Vector2.ZERO,0,0,Vector2.ZERO,false)
-  if a.transit>0.:transit_frames+=1
-  if a.transit>0. and f.pending_regions.has(1) and f.pending_regions[1].size()<count:
-   midway=true
-   check(a.sector==0 and not f.visible and not f.sector_nodes[1].visible,"No early sector switch")
- check(transit_frames>30*a.SHIFT_TIME,"Tunnel waits for the destination")
- check(midway and a.sector==1 and not f.pending_regions.has(1) and f.visible and f.sector_nodes[1].visible,"Arrive with prepared scenery")
+ var switched:=false
+ var entering:=false
+ for step in ceili((9.+a.SHIFT_TIME)*30):
+  var left:int=f.pending_regions.get(1,[]).size()
+  var elapsed:float=a.shift_elapsed
+  for tick in 2:f.tick(1./60.,Vector2.ZERO,0,0,Vector2.ZERO,false)
+  check(left-f.pending_regions.get(1,[]).size()<=1,"At most one scene job per drawn frame")
+  if a.transit>0.:
+   transit_frames+=1
+   if not f.passage.covered and a.sector==0:entering=f.visible and f.sector_nodes[0].visible
+   if f.pending_regions.has(1):
+    check(a.sector==0 and not f.sector_nodes[1].visible,"No early sector switch")
+   if a.holding_shift:
+    held+=1
+    check(f.passage.covered and not f.visible and a.shift_elapsed>elapsed,"Keep moving while awaiting destination")
+   if a.sector==1:
+    if not switched:
+     switched=true
+     check(f.passage.covered and f.visible and not f.pending_regions.has(1),"Switch only under cover")
+     check(f.art.field_streams.sectors.has(1) and not f.art.field_streams.weaving.is_started(),"Worker delivered cached field")
+    if not f.passage.covered:
+     reveal+=1
+     check(f.visible and a.route==1 and f.sector_nodes[1].visible and not f.sector_nodes[0].visible,"Destination visible before unlock")
+  elif a.sector==1:break
+  await process_frame
+ check(entering and held>0 and transit_frames>30*a.SHIFT_TIME,"Passage holds between entry and exit")
+ check(switched and reveal>30 and not f.passage.visible and a.route==-1 and a.sector==1 and f.visible,"Full reveal after delayed assembly")
  check(is_equal_approx(a.fuel,100.-a.JUMP_COST),"One fuel debit")
  var before:int=f.sector_nodes[1].find_children("*","Node",true,false).size()
  f.reset(0);f.reset(2)
