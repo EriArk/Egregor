@@ -1,6 +1,12 @@
 # Egregore for Windows and Linux
 
-## In development after Daily 48
+## Daily 49 · The Cradle of Worlds
+
+Start from the usual shortcut to get the [update before sign-in](../../docs/evidence/2026-12-16-daily49/README.md).
+Open **Places** in the flight atlas to find an island or a ferry stop. Inspect
+distant regions through **Region signals**. Four regions support flight today.
+At Echo Orchard, meet Sella on pier 03. Open **Linden interchange** at a ticket
+desk to help build a new crossing and vote on its timetable.
 
 The sign-in screen starts preparing the ship in the background. Press Play whenever you are ready. The boarding screen shows which areas are being prepared. You can still steer during the approach.
 
