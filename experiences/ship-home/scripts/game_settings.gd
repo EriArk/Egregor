@@ -306,6 +306,11 @@ func _explain() -> void:
   return
  var key:String=fields[tab][selection]
  if problem!="":help.text=problem
+ elif key=="World":
+  match prefs.values[key]:
+   "Public":help.text="Any pilot can join your region. Invite friends from Field link."
+   "Friends":help.text="Only mutual Fluxer friends can join. You play solo while Fluxer is offline."
+   "Solo":help.text="Fly alone. Your region stays private. Field link chat and calls stay available."
  elif key=="Graphics preset":help.text="Recommended for this device   ·   "+display.recommended+"\nAdvanced opens manual image and world settings."
  elif key=="Render scale" and display.values[key]==display.AUTO_SCALE:help.text="Starts at 75%. Adaptive resolution can raise it to 100% or lower it to 60%. Text stays sharp."
  elif key in STICKS:help.text="Stick travel for full input. At 60%, moving the stick 60% gives full speed."

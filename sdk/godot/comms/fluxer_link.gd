@@ -16,6 +16,7 @@ var state:="offline"
 var detail:=""
 var code:=""
 var address_book:Dictionary={}
+var access=preload("field_access.gd").new()
 var people=preload("fluxer_people.gd").new()
 var groups:Dictionary={}
 var radio=preload("field_radio.gd").new()
@@ -107,17 +108,18 @@ static func native_field()->bool:
   OS.unset_environment("EGREGORE_FIELD")
  return _bridge.size()==2
 
-func _vault(action:String)->Dictionary:
+func _vault(action:String,fields:Dictionary={})->Dictionary:
  if not native_field():return {}
  var peer:=StreamPeerTCP.new()
  if peer.connect_to_host("127.0.0.1",int(_bridge[0]))!=OK:return {}
- var stop:=Time.get_ticks_msec()+10500
+ var stop:=Time.get_ticks_msec()+(2500 if action=="friends" else 10500)
  var sent:=false
  var bytes:=PackedByteArray()
  while is_inside_tree() and Time.get_ticks_msec()<stop:
   peer.poll()
   if not sent and peer.get_status()==StreamPeerTCP.STATUS_CONNECTED:
    var request:={"action":action,"proof":_bridge[1]}
+   if action=="friends":request.merge(fields)
    if action in ["link","login"]:
     request.subject=account;request.session=_token
    if peer.put_data((JSON.stringify(request)+"\n").to_utf8_buffer())!=OK:return {}
@@ -202,6 +204,7 @@ func accepts(id:String)->bool:
  return snowflake(id) and (expected_owner.is_empty() or id.sha256_text()==expected_owner)
 
 func reset():
+ access.revoke(self)
  _revision+=1;_selection+=1;people.reset()
  if _token:_request(HTTPClient.METHOD_POST,"/auth/logout")
  if not code.is_empty() and not _poll_secret.is_empty():
@@ -225,7 +228,7 @@ func roster(relationships:Array,channels:Array):
  var next:Dictionary={}
  var rooms:Dictionary={}
  for rel in relationships:
-  if rel is Dictionary and rel.get("type")==1 and snowflake(rel.get("id")) and rel.get("user") is Dictionary:
+  if rel is Dictionary and rel.get("type")==1 and snowflake(rel.get("id")) and rel.id!=account and rel.get("user") is Dictionary:
    next[rel.id]={"name":label(rel.user),"channel":"","group":false}
  for c in channels:
   if not c is Dictionary or not snowflake(c.get("id")):continue
@@ -245,6 +248,7 @@ func roster(relationships:Array,channels:Array):
     if peer is Dictionary and snowflake(peer.get("id")) and peer.id!=account:member_ids.append(peer.id)
    rooms[c.id]={"name":title if title else "Group","channel":c.id,"group":true,"peers":member_ids}
  people.index(relationships,channels)
+ if not access.loaded or not address_book.has_all(next.keys()) or address_book.size()!=next.size():access.roster_changed()
  address_book=next;groups=rooms;radio.sync(channels)
  for call_info in _incoming_ready:_dispatch("CALL_CREATE",call_info)
  _incoming_ready.clear()
@@ -262,9 +266,11 @@ func refresh():
  var rooms=await _request(HTTPClient.METHOD_GET,"/users/@me/channels")
  if epoch!=_revision:return
  _loading_roster=false
- if _refresh_again:_refresh_again=false;refresh.call_deferred()
+ if _refresh_again:
+  _refresh_again=false;refresh.call_deferred();return
  for r in [rel,rooms]:
   if r[0]!=200 or not r[1] is Array:
+   access.revoke(self)
    _error(r[0],"Cannot load contacts. Retry with Refresh.");return
  detail="";roster(rel[1],rooms[1])
 
@@ -350,6 +356,8 @@ func _connect_gateway():
  if _gateway.connect_to_url(GATEWAY)!=OK:_lost()
 
 func _lost():
+ access.revoke(self)
+ if _loading_roster:_refresh_again=true
  if _gateway:_gateway.close()
  radio.cancel()
  _gateway=null;online=false;_retry=_backoff;_backoff=minf(60,_backoff*2)
@@ -409,7 +417,7 @@ func _dispatch(kind:String,d:Dictionary):
      if c is Dictionary:
       if _loading_roster:_incoming_ready.append(c)
       else:_dispatch("CALL_CREATE",c)
-   if _was_live:refresh()
+   if _was_live or (not access.loaded and not _loading_roster):refresh()
    _was_live=true
    if target:select(target)
    changed.emit()
@@ -417,7 +425,9 @@ func _dispatch(kind:String,d:Dictionary):
    radio.membership_event(kind,d);refresh()
   "CHANNEL_CREATE","CHANNEL_DELETE","CHANNEL_UPDATE","RELATIONSHIP_ADD","RELATIONSHIP_UPDATE","RELATIONSHIP_REMOVE":
    radio.membership_event(kind,d)
-   if kind.begins_with("RELATIONSHIP") and d.get("type")!=1 and address_book.has(d.get("id")):
+   var removed=kind=="RELATIONSHIP_REMOVE" or (kind.begins_with("RELATIONSHIP") and d.get("type")!=1)
+   if removed and address_book.has(d.get("id")):
+    access.revoke(self)
     if voice==d.id:hang_up()
     address_book.erase(d.id)
     if target==d.id:select("")

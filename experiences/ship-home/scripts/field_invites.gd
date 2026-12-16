@@ -33,6 +33,7 @@ var tune:=Button.new()
 var hang:=Button.new()
 var markers:={}
 var confirmed_team:={}
+var policies:Array[Button]=[]
 
 func setup(parent):
  desk=parent;ship=desk.ship
@@ -48,6 +49,10 @@ func setup(parent):
  desk._button(hang,self,409,52,158,"Leave voice","exit",desk.link.hang_up)
  Deck.button(hang,"exit",Deck.ROSE)
  tune.hide();hang.hide()
+ for i in Session.MODES.size():
+  var policy=Button.new()
+  desk._button(policy,self,i*191,52,183,Session.MODES[i],["globe","friends","user"][i],_choose.bind(Session.MODES[i]))
+  policy.hide();policies.append(policy)
  desk._pos(scroll,self,0,53,568,288);scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  scroll.follow_focus=true;scroll.add_child(rows);rows.size_flags_horizontal=SIZE_EXPAND_FILL
  rows.add_theme_constant_override("separation",7)
@@ -70,6 +75,8 @@ func sync():
 func _roster():
  var radio=desk.link.radio
  radio.update(directory.roster,directory.snapshot_at)
+ if confirm.begins_with("world:") and not directory.tickets.any(func(item):return "world:"+item.ticket==confirm):
+  confirm="";latest="World invitation no longer active."
  if confirm=="radio" and confirmed_team!=radio.teams.get(KINDS[section],{}):confirm=""
  _fresh()
 
@@ -164,14 +171,52 @@ func _tune():
   confirm="radio";confirmed_team=team.duplicate(true);redraw();return
  confirm="";latest="";radio.join(kind,create)
 
+func _policy()->String:
+ return ship.preferences.values.get("World","Public")
+
+func _save_policy(value:String)->bool:
+ var next=ship.preferences.values.duplicate()
+ next.World=value
+ if ship.preferences.save(next)!=OK:
+  latest="Could not save World. Your access is unchanged."
+  return false
+ queued={};latest=""
+ return true
+
+func _choose(value:String):
+ latest=""
+ if value==_policy():confirm=""
+ elif value=="Public" and confirm!="public":confirm="public"
+ else:
+  confirm=""
+  _save_policy(value)
+ redraw()
+
+func _world_note()->String:
+ if ship.crew.bridge.guest:return "Return to your ship before joining another world."
+ if _policy()=="Solo":return "Solo   ·   Choose Friends or Public to share your region."
+ var reason:String=ship.region_session.friends_wait if _policy()=="Friends" else ""
+ if reason:return "Friends   ·   "+reason+"   ·   Playing solo for now"
+ var session=ship.region_session.link
+ if session.releasing or session.visibility!=_policy().to_lower():return "Connecting…"
+ if not session.instance:return session.status
+ return "%s   ·   %d of 4 pilots"%[ship.flight.Regions.NAMES[ship.region_session.sector],session.members.size()]
+
 func _controls(kind:String):
  var link=desk.link
  var radio=link.radio
  var team=radio.teams.get(kind,{})
  var here=radio.active==kind
  tune.visible=not team.is_empty();hang.visible=here
- scroll.position.y=103 if team else 53
- scroll.size.y=238 if team else 288
+ var world=kind=="world"
+ for i in policies.size():
+  var button=policies[i]
+  button.visible=world
+  if world:
+   button.text="Confirm Public" if i==0 and confirm=="public" else Session.MODES[i]
+   Deck.selection(button,_policy()==Session.MODES[i],Deck.AQUA)
+ scroll.position.y=103 if team or world else 53
+ scroll.size.y=238 if team or world else 288
  if not team:return
  var title=kind.capitalize()+" voice"
  tune.size.x=401 if here else 567
@@ -214,13 +259,17 @@ func redraw():
  var kind=KINDS[section]
  var friend=desk.link.address_book.get(desk.link.target,{})
  var active=ship.region_session.link
- var world_ok=active.admitted and not active.releasing and not active.instance.is_empty()
- var snapshot=[section,desk.link.target,directory.roster,directory.tickets,confirm,world_ok,active.world,ship.crew.roles.duplicate(),ship.crew.bridge.guest,ship.crew.bridge.waiting]
+ var world_ok=active.admitted and not active.releasing and not active.instance.is_empty() and active.visibility==_policy().to_lower() and not ship.region_session.friends_wait
+ var place_status=_world_note() if kind=="world" else ""
+ var snapshot=[section,desk.link.target,directory.roster,directory.tickets,confirm,world_ok,place_status,_policy(),active.world,ship.crew.roles.duplicate(),ship.crew.bridge.guest,ship.crew.bridge.waiting]
  desk.info.text=latest if latest else "Choose a friend on the left to invite them."
  if section==1 and ship.crew.group and not latest:
   var hint="Centre helm" if ship.crew.captain else ("Take a seat or use Stations" if ship.crew.bridge.guest else "Board from your parked ship")
   desk.info.text=ship.crew.net.status+"    /    "+hint
- if confirm:desk.info.text="Choose the highlighted action again to confirm."
+ if kind=="world" and not latest:desk.info.text=place_status
+ if confirm=="public":desk.info.text="Open your region to everyone? Select Confirm Public."
+ elif confirm.begins_with("world:"):desk.info.text=latest
+ elif confirm:desk.info.text="Choose the highlighted action again to confirm."
  _controls(kind)
  if signature==snapshot:return
  signature=snapshot
@@ -234,7 +283,13 @@ func redraw():
   if row.kind==kind:
    members.append(row)
    if row.me:leader=row.captain
- if not members:note(["Keep your group across regions. Each pilot keeps their ship.","Serve on one ship. Take a station to share duties.","Join this exact instance. Your party and crew stay as they are."][section])
+ if kind=="world":
+  if _policy()=="Friends":
+   note("Everyone in the region must be friends on Fluxer.")
+   if OS.has_environment("EGREGORE_TITLE") and desk.link.address_book.size()>desk.link.access.LIMIT:
+    note("Only %d contacts can be synced at once."%desk.link.access.LIMIT,Deck.GOLD)
+  elif _policy()=="Public":note("Any pilot can join. Invite a friend to this instance.")
+ elif not members:note(["Keep your group across regions. Each pilot keeps their ship.","Serve on one ship. Take a station to share duties."][section])
  if kind=="crew" and members and not leader:
   var b=ship.crew.bridge
   action("Return to my ship" if b.guest else ("Cancel boarding" if b.waiting else "Board captain’s ship"),"ship",board,Deck.GOLD)
@@ -247,12 +302,15 @@ func redraw():
    if row.peer==desk.link.target:has_offer=true
   else:
    var place="   ·   "+ship.flight.Regions.NAMES[int(row.world.get_slice(".",1))] if kind=="world" else ""
-   action(("Join and board   ·   " if kind=="crew" else "Join   ·   ")+who+place,"next",send.bind("accept",row),Deck.GOLD)
+   var caption=("Join and board   ·   " if kind=="crew" else "Join   ·   ")+who+place
+   if kind=="world":
+    caption+="   ·   "+row.visibility.capitalize()
+    if confirm=="world:"+row.ticket:caption="Confirm "+row.visibility.capitalize()+"   ·   Join "+who
+   action(caption,"next",send.bind("accept",row),Deck.GOLD)
    action("Decline   ·   "+who,"clear",send.bind("decline",row),Deck.ROSE)
  if friend and not has_offer and (not members or leader) and members.size()<4 and not members.any(func(m):return m.get("peer")==desk.link.target):
   var name=friend.name
-  if kind=="world" and not world_ok:note("World   ·   "+active.status+"   ·   Check World in settings.",Deck.GOLD)
-  else:action(("Confirm" if confirm==desk.link.target else "Invite "+name)+"   ·   "+TITLES[section],ICONS[section],send.bind("invite",{}))
+  if kind!="world" or world_ok:action(("Confirm" if confirm==desk.link.target else "Invite "+name)+"   ·   "+TITLES[section],ICONS[section],send.bind("invite",{}))
  if members:
   note("%s   /   %d of 4"%[TITLES[section],members.size()],Deck.AQUA)
   for member in members:
@@ -271,6 +329,10 @@ func redraw():
   if next is Button:next.grab_focus()
   else:tabs[section].grab_focus()
 
+func _current_offer(row:Dictionary)->bool:
+ if not desk.link.address_book.has(row.peer):return false
+ return directory.tickets.any(func(item):return not item.sent and item.kind=="world" and item.ticket==row.ticket and item.peer==row.peer and item.world==row.world and item.visibility==row.visibility)
+
 func send(verb:String,row:Dictionary):
  var kind=KINDS[section]
  var session=ship.region_session.link
@@ -278,9 +340,20 @@ func send(verb:String,row:Dictionary):
  if verb in ["invite","leave"]:
   var id="leave" if verb=="leave" else desk.link.target
   if confirm!=id:confirm=id;redraw();return
- confirm=""
  if verb=="accept" and kind=="world":
+  if ship.crew.bridge.guest:latest="Return to your ship first.";redraw();return
+  if row.visibility not in ["friends","public"] or not _current_offer(row):
+   confirm="";latest="World invitation no longer active.";redraw();return
+  if row.visibility!=_policy().to_lower():
+   if confirm!="world:"+row.ticket:
+    confirm="world:"+row.ticket
+    latest="Switch to Public and join? Anyone can enter." if row.visibility=="public" else "Switch to Friends and join this region?"
+    redraw();return
+   confirm=""
+   if not _save_policy(row.visibility.capitalize()):redraw();return
+  confirm=""
   join_world(row);return
+ confirm=""
  var msg={"action":verb,"kind":kind}
  if verb=="invite":
   if not desk.link.address_book.has(desk.link.target):return
@@ -295,16 +368,16 @@ func send(verb:String,row:Dictionary):
 func join_world(row:Dictionary):
  if ship.crew.bridge.guest:latest="Return to your ship before joining a different world.";redraw();return
  var session=ship.region_session.link
- if ship.region_session.mode.to_lower()!=row.visibility:
-  latest="Set World to "+row.visibility.capitalize()+" before joining.";redraw();return
- if session.world!=row.world:
+ if _policy().to_lower()!=row.visibility:return
+ if row.world!="egregore."+str(ship.region_session.sector):
   var sector=int(row.world.get_slice(".",1))
   var id=ship.flight.Regions.GATE_CONTACT[sector]
   if ship.flight.avionics.navigate_to(id):
    queued=row;latest="Route plotted. Join automatically on arrival in "+ship.flight.Regions.NAMES[sector]+"."
   else:latest="This region cannot be reached right now."
  elif session.request_seat(row.ticket,row.world,row.visibility):latest="Joining world…"
- else:latest="Wait until your shared world is connected."
+ else:
+  queued=row;latest="Connecting to "+row.visibility.capitalize()+"…"
  redraw()
 
 func _joined(reason:String):
@@ -317,8 +390,8 @@ func _process(_dt):
  if visible and Time.get_ticks_msec()>=refresh_at:
   refresh_at=Time.get_ticks_msec()+500;redraw()
  if not queued:return
- if not directory.tickets.any(func(item):return item.ticket==queued.ticket):
-  queued={};return
+ if queued.visibility!=_policy().to_lower() or not _current_offer(queued):
+  queued={};latest="World invitation no longer active.";return
  var session=ship.region_session.link
- if session.world==queued.world and session.admitted and not session.releasing:
+ if session.world==queued.world and session.visibility==queued.visibility and session.admitted and not session.releasing:
   var request=queued;queued={};join_world(request)

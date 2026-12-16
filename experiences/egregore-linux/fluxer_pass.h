@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "features/accounts/BackendAccount.h"
+#include "field_friends.h"
 #include "platform/storage/EncryptedCredentials.h"
 #include "platform/storage/KeychainRequest.h"
 #include <QCryptographicHash>
@@ -19,6 +20,7 @@ class FluxerPass final : public QObject {
     using Vault=trainer::KeychainRequest;
     trainer::BackendAccount& account;
     QTcpServer server;
+    FieldFriends friends;
     const QString challenge=QUuid::createUuid().toString(QUuid::WithoutBraces);
     trainer::EncryptedCredentials sealed;
     QByteArray pending;
@@ -51,6 +53,10 @@ class FluxerPass final : public QObject {
     void dispatch(const QJsonObject& request,Reply reply) {
         if(request["proof"]!=challenge){reply({});return;}
         const auto id=owner(), action=request["action"].toString();
+        if(action=="friends"){
+            reply({{"ok",friends.accept(id,request)}});
+            return;
+        }
         if(action=="read" && !id.isEmpty()) {
             if(id==pendingId && !pending.isEmpty()){reply({{"session",QString::fromUtf8(pending)}});return;}
             store(id,Vault::Read,{},reply);return;
@@ -76,6 +82,7 @@ class FluxerPass final : public QObject {
 public:
     explicit FluxerPass(trainer::BackendAccount& backend):account(backend) {
         connect(&account,&trainer::BackendAccount::changed,this,[this]{
+            if(!account.inventoryConnected())friends.clear();
             if(!account.socialCredential || pendingId.isEmpty() || owner()!=pendingId)return;
             // The backend verified the subject too. Persist only after that.
             account.socialCredential={};
@@ -83,7 +90,7 @@ public:
         });
         connect(&server,&QTcpServer::newConnection,this,[this]{
             while(auto socket=server.nextPendingConnection()) {
-                socket->setReadBufferSize(8192);
+                socket->setReadBufferSize(20480); // 512 quoted IDs of up to 32 digits plus the envelope.
                 connect(socket,&QTcpSocket::disconnected,socket,&QObject::deleteLater);
                 QTimer::singleShot(10000,socket,&QTcpSocket::abort);
                 connect(socket,&QTcpSocket::readyRead,this,[this,socket]{
@@ -103,7 +110,9 @@ public:
         if(!server.listen(QHostAddress::LocalHost,0))return {};
         return QString::number(server.serverPort())+":"+challenge;
     }
+    QJsonArray worldFriends() const { return friends.current(owner()); }
     void forget(){
+        friends.clear();
         pending.clear();pendingId.clear();account.socialCredential={};
         account.setSocialConnection({},false);
         store(owner(),Vault::Remove,{},[](auto){});

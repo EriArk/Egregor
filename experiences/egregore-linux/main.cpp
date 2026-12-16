@@ -78,6 +78,7 @@ int main(int argc,char** argv) {
     ControlsDashboard controls;
     PlatformHost host(controls);
     host.setBackend(&account);
+    host.worldFriends=[&]{return pass.worldFriends();};
     host.refreshShipGarments=[&](auto done){outfits.refreshGarments(std::move(done));};
     host.shipLooks=[&]{return outfits.shipLooks();};
     host.shipParts=[&](const auto& recipe,const auto& field){return outfits.shipParts(recipe,field);};

@@ -19,6 +19,7 @@ var visitors:Dictionary=people.actors
 var mode:="Public"
 var ready_for_world:=false
 var display:=""
+var friends_wait:=""
 
 func setup(home) -> void:
  ship=home
@@ -45,6 +46,10 @@ func _process(dt:float) -> void:
   next_sector=Regions.CONTACTS[Regions.BERTH_CONTACT[ship.visit_berth()]].sector
  var requested:String=ship.preferences.values.get("World", "Public")
  if not enabled or flight.remote_helm or ship.crew.bridge.guest or ship.crew.bridge.field.site>=0:requested="Solo"
+ if OS.has_environment("EGREGORE_TITLE"):
+  var comms=ship.comms.link
+  friends_wait=comms.access.reason(comms,requested=="Friends")
+  if friends_wait:requested="Solo"
  if enabled!=ready_for_world or next_sector!=sector or mode!=requested or (enabled and requested!="Solo" and client.dispatch_player!=link.account):
   ready_for_world=enabled
   sector=next_sector
@@ -60,7 +65,7 @@ func _process(dt:float) -> void:
  if link.linked and Time.get_ticks_msec()>=send_at:
   send_at=Time.get_ticks_msec()+550
   people.exchange(ship.outside and flight.mode==flight.Mode.BERTH)
- display=mode
+ display=("Friends · "+friends_wait) if friends_wait else mode
  if mode!="Solo":
   display+=" · "+(str(link.poses.size()+1)+" here" if not link.poses.is_empty() else link.status)
  if ship.paused and ship.menu.page=="settings" and ship.menu.setting_buttons.has("World"):
