@@ -51,6 +51,8 @@ const PLATFORM_FLIGHT_RESERVE:=16
 const SERVICE_DISPATCH_DELAY:=180
 const PUMP_PRICE:=1
 const Line:=preload("res://scripts/public_line.gd")
+const Exchange=preload("transit_exchange.gd")
+var transit:=Exchange.new()
 var passage:Dictionary={}
 var corridor:="" # Published timetable only. Contributions and ballots live on the server.
 const Record=preload("captain_record.gd")
@@ -161,6 +163,7 @@ func supply_gap(site:int,good:int) -> int:
  var booked:=int(incoming.units) if incoming.get("good",-1)==good else 0
  if good==Board.FUEL:
   return maxi(0,floori(float(DEPOT_CAPACITY-port.fuel)/Board.CANISTER)-booked) if port.fuel<=REORDER_FUEL else 0
+ if corridor!="" and site in Line.PORTS:booked+=transit.incoming(site,good)
  var target:=int(districts.get(site,{}).get("reserve",10))
  var recipe:=port_service(site)
  if not recipe.is_empty():
@@ -322,28 +325,49 @@ func buy_flight_fuel(id:int,s:Dictionary,units:int,reason:String) -> void:
  s.fuel+=units;s.credits-=cost
  report(id,"%s bought %d fuel for %d cr at %s · %s"%[R.CONTACTS[id].name,units,cost,R.CONTACTS[s.site].name,reason])
 
-# Only move to the hub if an open order can cover both the repositioning and the haul.
+# Keep the platform as the usual stop. A remote port's tariff can make
+# that detour cost more than every open order, even with a full depot.
 func consider_fuel_stop(id:int,s:Dictionary) -> void:
  var hub:=fuel_platform(s.site)
- if hub==s.site:return
- var hop:=leg_fuel(s.site,hub)
+ if hub==s.site or try_stop(id,s,hub):return
+ var price:int=ports[str(s.site)].pump_price
+ for site:int in PORTS:
+  if site==hub or fuel_platform(site)!=hub or ports[str(site)].pump_price>=price:continue
+  if try_stop(id,s,site):return
+
+func try_stop(id:int,s:Dictionary,stop:int) -> bool:
+ var hop:=leg_fuel(s.site,stop)
  var topup:=maxi(0,hop-int(s.fuel))
  var price:int=ports[str(s.site)].pump_price
  var cash_left:=int(s.credits)-topup*price
- if cash_left<0 or topup>pump_stock(s.site):return
+ if hop>HAULER_TANK or cash_left<0 or topup>pump_stock(s.site):return false
  var spare:=maxi(0,int(s.fuel)-hop)
- var hub_stock:=pump_stock(hub)
- var hub_price:int=ports[str(hub)].pump_price
+ var available:=pump_stock(stop)
+ var tariff:int=ports[str(stop)].pump_price
+ # Count an onward load only when it can be picked up at the delivery
+ # berth and paid for at that pump. Both orders remain available to others.
  for order:Dictionary in jobs.values():
-  if order.phase!="open" or fuel_platform(order.dest)!=hub:continue
-  var route:=leg_fuel(hub,order.source)+leg_fuel(order.source,order.dest)
+  if order.phase!="open" or fuel_platform(order.dest)!=fuel_platform(stop):continue
+  var route:=leg_fuel(stop,order.source)+leg_fuel(order.source,order.dest)
   var needed:=maxi(0,route-spare)
-  if route>HAULER_TANK or needed>hub_stock or needed*hub_price>cash_left:continue
-  if order.fee<=hop*price+route*hub_price:continue
+  if route>HAULER_TANK or needed>available or needed*tariff>cash_left:continue
+  var net:=int(order.fee)-route*tariff
+  if net<=0:continue
+  if net<=hop*price:
+   var margin:=0
+   var onward_price:int=ports[str(int(order.dest))].pump_price
+   var stock:=pump_stock(order.dest)-(needed if order.dest==stop else 0)
+   for onward:Dictionary in jobs.values():
+    if onward.phase!="open" or onward.source!=order.dest:continue
+    var fuel:=leg_fuel(onward.source,onward.dest)
+    if fuel>HAULER_TANK or fuel>stock or fuel*onward_price>cash_left-needed*tariff+order.fee:continue
+    margin=maxi(margin,int(onward.fee)-fuel*onward_price)
+   if net+margin<=hop*price:continue
   buy_flight_fuel(id,s,topup,"Fuel stop")
-  s.fuel-=hop;s.to=hub;s.start=now;s.phase="fuel_stop"
-  s.until=now+maxi(12,ceili(distance_between(s.site,hub)/float(FLEET[id][2])))
-  return
+  s.fuel-=hop;s.to=stop;s.start=now;s.phase="fuel_stop"
+  s.until=now+maxi(12,ceili(distance_between(s.site,stop)/float(FLEET[id][2])))
+  return true
+ return false
 
 func next_step(id:int,s:Dictionary) -> void:
  if s.plan.is_empty():
@@ -384,7 +408,7 @@ func advance(dt:float,observer:int) -> void:
   if not duty.is_empty():expire_shifts()
   Service.tick_public(self)
   Ticket.tick(self)
-  if corridor!="":Line.settle_link(self)
+  if corridor!="":transit.tick(self)
   calls.expire(self)
   if now%30==0:
    for site:int in PORTS:
@@ -395,7 +419,13 @@ func advance(dt:float,observer:int) -> void:
     if not recipe.is_empty():
      var held:Dictionary={}
      for good:int in recipe.inputs:held[good]=reserved_exports(site,good)
-     Yard.tick(port,now,MAX_STOCK,recipe,duty.has(str(site)),held);continue
+     var relief:=duty.has(str(site))
+     if not relief and corridor!="" and site in Line.PORTS and port.batch_due<=now:
+      var slots:=Yard.output_slots(port,MAX_STOCK,recipe)
+      if slots>0 and Yard.ready(port.stock,recipe,held) and transit.employ(self,site):
+       relief=true
+       transit.stats(site).batches+=1
+     Yard.tick(port,now,MAX_STOCK,recipe,relief,held);continue
     var stock:Array=port.stock
     if districts.has(site):
      life.shift(self,site,districts[site],stock,reserved_exports(site,goods[1]))
@@ -545,7 +575,7 @@ func transmission(id:int) -> String:
   if tender.patient>=0:return "Assisting "+R.CONTACTS[tender.patient].name+" · "+R.CONTACTS[tender.to].name
   return "Station rescue · "+str(tender.phase).capitalize()
  var s:Dictionary=ships[str(id)]
- var status:String={"idle":"Standing by","fuel_stop":"Returning to fuel platform","flight":"Under way","queue":"Waiting for berth","service":"Cargo transfer","distress":"Drive offline"}[s.phase]
+ var status:String={"idle":"Standing by","fuel_stop":"Flying to refuel","flight":"Under way","queue":"Waiting for berth","service":"Cargo transfer","distress":"Drive offline"}[s.phase]
  var load_text:="" if not jobs.has(s.job) else " · "+str(GOODS[jobs[s.job].good])
  if s.raided and s.phase=="flight":status="Drive damaged"
  return status+load_text+" · "+R.CONTACTS[destination(id)].name+" · Fuel %d/%d"%[s.fuel,HAULER_TANK]
@@ -597,7 +627,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"corridor":corridor,"record":record.snapshot(),"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"corridor":corridor,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -780,6 +810,7 @@ static func valid_save(v:Variant) -> bool:
  var plan:Variant=v.get("corridor","")
  if not plan is String or (plan!="" and plan not in Line.PLANS):return false
  if v.get("passage",{}).get("plan",plan)!=plan:return false
+ if not Exchange.valid(v.get("transit",{}),int(v.now),plan,PORTS,districts):return false
  var balances:=int(v.captain_credits)+Line.escrow(v.get("passage",{}))
  if not Survey.new().valid(v.get("survey")):return false
  # JSON from existing homes may round the remainder up to one second.
@@ -974,7 +1005,7 @@ static func valid_save(v:Variant) -> bool:
   if queued.has(id)!=(s.phase in ["queue","service"]) or queued.get(id,s.site)!=s.site:return false
   if s.phase=="service" and v.ports[str(int(s.site))].queue.front()!=id:return false
   if key=="":
-   if s.phase=="fuel_stop" and (s.to!=fuel_platform(int(s.site)) or s.site==s.to or s.until<=v.now):return false
+   if s.phase=="fuel_stop" and (fuel_platform(int(s.to))!=fuel_platform(int(s.site)) or s.site==s.to or s.until<=v.now):return false
    if not s.plan.is_empty():return false
    continue
   var j:Dictionary=v.jobs[key]
@@ -997,6 +1028,7 @@ static func valid_save(v:Variant) -> bool:
 func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
  life.restore(v.get("life",{}));cooperative=[]
+ transit.restore(v.get("transit",{}))
  fare_offers=v.fare_offers.duplicate(true)
  for hold:Dictionary in fare_offers.values():
   hold.dest=int(hold.dest);hold.fare=int(hold.fare)

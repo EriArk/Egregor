@@ -425,11 +425,17 @@ func sync_teams(world,force:=false) -> void:
  if concourse:concourse.show_departure(world,waiting)
  set_team("waiting",waiting if concourse or waiting.get("shift",false) else {})
  var assigned:Dictionary=world.duty.get(str(site),{})
- if assigned.is_empty():
+ var visitor:Dictionary=world.transit.present(site)
+ if assigned.is_empty() and visitor.is_empty():
   set_team("working",{})
  else:
-  var run:Dictionary=world.Service.departure(assigned.origin,assigned.slot*world.Service.SHIFT)
-  run.title=world.port_service(site).title+" crew"
+  var run:Dictionary
+  if not assigned.is_empty():
+   run=world.Service.departure(assigned.origin,assigned.slot*world.Service.SHIFT)
+   run.title=world.port_service(site).title+" crew"
+  else:
+   assigned=visitor
+   run={"id":world.transit.person_id(visitor),"title":world.transit.role(world,site),"seats":1,"visitor":visitor}
   set_team("working",run)
   if concourse:
    crew_groups["working"].set_meta("arrived",assigned.until-world.Service.SHIFT)
@@ -468,6 +474,7 @@ func set_team(role:String,run:Dictionary) -> void:
  group=Node3D.new();add_child(group);crew_groups[role]=group;group.set_meta("run",run.id)
  for i in int(run.seats):
   var person:=preload("res://scripts/passenger_service.gd").member(run.id,run.title,i)
+  if run.has("visitor"):person=preload("res://scripts/transit_exchange.gd").member(run.visitor)
   var actor:=Node3D.new();group.add_child(actor);actor.set_meta("traveller",person.id)
   if concourse:
    var end:Vector2=concourse.POINTS[9 if role=="waiting" else 10]

@@ -212,15 +212,23 @@ func tick(carry:bool,region:=-1) -> void:
  if field:
   group={"id":world.Trip.team_id(world.expedition),"seats":world.Trip.PEOPLE}
   title=world.Trip.TITLE;speech="Our field case goes back to the biostation with us."
+ var roster:Array=world.transit.riders(line_id,run,world.corridor) if world.corridor!="" else []
  var next_id:String=group.get("id","")
+ for row:Dictionary in roster:next_id+="|"+world.transit.person_id(row)
  if roster_leg==run.number and crew_id==next_id:return
  roster_leg=run.number;crew_id=next_id
  for g in guests:g.hide();g.queue_free()
  guests.clear()
+ var used_models:=[]
  for i in regular+int(group.get("seats",0)):
   var person:=Service.member("%s-%d"%[Line.NAMES[line_id],run.number],"Passenger",i)
   var worker:bool=i>=regular
   if worker:person=Service.member(group.id,title,i-regular)
+  elif i<roster.size():person=world.transit.member(roster[i])
+  elif not roster.is_empty() and person.model in used_models:
+   for choice in world.transit.CAST:
+    if choice not in used_models:person.model=choice;break
+  used_models.append(person.model)
   var actor:=Node3D.new();add_child(actor)
   actor.set_meta("traveller",person.id)
   Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT)
@@ -232,6 +240,9 @@ func tick(carry:bool,region:=-1) -> void:
    var plan:String=world.corridor
    actor.set_meta("name",{"local":"Commuter","mail":"Post runner","research":"Field researcher"}[plan])
    actor.set_meta("speech",{"local":"At last I can visit the orchard on my days off.","mail":"The mail has priority. We keep a window seat for travellers.","research":"We take the longer arc to keep clear of the nesting grounds."}[plan])
+  if i<roster.size():
+   actor.set_meta("name",world.transit.role(world,roster[i].dest))
+   actor.set_meta("speech",world.transit.conversation(world,roster[i]))
   guests.append(actor)
 
 func visible_in_tree_for_crew() -> bool:

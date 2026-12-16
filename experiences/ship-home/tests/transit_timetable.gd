@@ -42,12 +42,23 @@ func _initialize() -> void:
    check(Line.disembark(w) and w.valid_save(w.snapshot()),"Disembark "+plan)
   check(w.passage.is_empty() and w.captain_credits==40,"Fare charged exactly once")
   w=World.new();w.corridor=plan
-  w.now=Line.period(Line.LINK,plan)
-  w.ports["15"].stock=[10,20,20];w.ports["19"].stock=[0,0,0]
+  w.jobs.clear()
+  w.ports["15"].stock=[10,20,20];w.ports["19"].stock=[0,0,0];w.ports["14"].stock=[5,0,0]
   var priority:int=2 if plan=="research" else 1
   var before:int=w.ports["15"].stock[priority]
-  Line.settle_link(w)
-  var units:int=w.ports["19"].stock[priority]
-  check(units==Line.PLANS[plan].cargo and w.ports["15"].stock[priority]==before-units,"Real stock moves "+plan)
+  var run:=Line.service(0,Line.LINK,plan)
+  w.now=run.leave
+  w.transit.load_hold(w,Line.LINK,run)
+  var units:int=Line.PLANS[plan].cargo
+  check(w.ports["15"].stock[priority]==before-units and w.ports["19"].stock[priority]==0,"Only loaded cargo is in transit "+plan)
+  check(w.transit.loads.size()==1 and w.transit.loads[0].good==priority,"Real timetable priority "+plan)
+  w.now=run.arrive;w.transit.arrive(w,Line.LINK,run)
+  if plan=="research":
+   check(w.transit.incoming(14,2)==units and w.ports["19"].stock[2]==0,"Atoll supplies remain sealed at Meridian")
+   var connection:=Line.service(w.now+Line.wait_at(19,w.now,Line.IRIS,plan),Line.IRIS,plan)
+   w.now=connection.leave;w.transit.load_hold(w,Line.IRIS,connection)
+   w.now=connection.arrive;w.transit.arrive(w,Line.IRIS,connection)
+   check(w.ports["14"].stock[2]==units,"Research supplies reached the bakery")
+  else:check(w.ports["19"].stock[1]==units,"Parts reached the registry")
  if not errors:print("PASS: three services, six legs each, atlas, cargo, escrow, interrupted journey and closed-network cache")
  quit(1 if errors else 0)

@@ -671,6 +671,9 @@ func service_report(world,site:int) -> Dictionary:
  var team:Dictionary=world.duty.get(str(site),{})
  if not team.is_empty():
   lines.append("%d crew on shift · %d min left · new batches take %d s"%[team.seats,ceili((team.until-world.now)/60.0),maxi(30,recipe.cycle-30)])
+ elif not world.transit.present(site).is_empty():
+  var worker:Dictionary=world.transit.present(site)
+  lines.append("Linden shift · %s · %d s per batch"%[world.R.CONTACTS[worker.home].name,maxi(30,int(recipe.cycle)-30)])
  elif world.Service.shift_en_route(world,site):lines.append("Relief crew aboard · awaiting arrival")
  elif world.fare_offers.values().any(func(hold):return hold.dest==site):lines.append("Relief flight posted")
  else:lines.append(workload_note(world,site))
@@ -737,18 +740,25 @@ func district_directory(world,site:int) -> void:
  var life=world.life
  var town=life.town(site)
  var shared:=use_shared_freight()
+ var stores:Dictionary=world.ports[str(site)]
+ var idle:bool=world.Life.awaiting_collection(profile,stores.stock,world.MAX_STOCK)
  var summary:="%s residents  ·  %s\nShips  %s\nNeeds  %s"%[profile.people,world.R.NAMES[world.R.CONTACTS[site].sector],profile.product,profile.imports]
  if not shared:
-  var port:Dictionary=world.ports[str(site)]
-  summary+="\nFree stock  %d   ·   Input stock  %d"%[world.exportable(site,profile.output),port.stock[profile.need]]
-  var low:bool=port.stock[profile.need]-world.reserved_exports(site,profile.need)<world.League.shift_cost(profile)
-  summary+="\nSupplies low · reduced output" if low else "\nOutput  %d units every %d s"%[profile.units,profile.period]
+  var free:int=stores.stock[profile.need]-world.reserved_exports(site,profile.need)
+  summary+="\nFree stock  %d   ·   Input stock  %d"%[world.exportable(site,profile.output),free]
+  if idle:summary+="\nAwaiting collection   ·   Upkeep every 3 min"
+  elif free<world.League.shift_cost(profile):summary+="\nSupplies low · reduced output"
+  else:summary+="\nBase output  %d units every %d s"%[profile.units,profile.period]
  if site==world.R.BAZAAR_CONTACT:summary+="\nA  Captain    B  Freight    C  Local shuttle"
  add_entry(profile.title,profile.tier+"  ·  Confederation",summary,"district" if visiting() else "warehouse")
  var ecology:="Habitat   %d%%"%town.habitat
  if site==1 or profile.id=="lodge":ecology+="   ·   Herd   %d / 12"%town.herd
  var effect:="Short shifts" if town.comfort<35 or town.habitat<45 else "Regular shifts"
+ if idle:effect="Awaiting collection"
  var detail:String="Local campaign   ·   "+effect+"\n"+ecology+"\n"+("Bring "+profile.imports.to_lower() if town.comfort<55 else "Basic needs met")
+ if world.corridor!="" and site in world.Line.PORTS:
+  var counts:Dictionary=world.transit.totals.get(str(site),{})
+  detail+="\nFerries   ·   %d crates in   ·   %d paid shifts"%[counts.get("crates",0),counts.get("shifts",0)]
  if world.cooperative:detail+="\nClan deliveries   %d units"%life.shipments
  add_entry("Community","Wellbeing   %d%%"%town.comfort,detail,"community")
  if life.PRODUCE.has(profile.id):
@@ -868,6 +878,10 @@ func update_dispatch() -> void:
   return
  if engineering.visible or items.is_empty():return
  var world=ship.flight.avionics.world
+ if page==WORKS and world.now!=ticket_second:
+  ticket_second=world.now
+  if items[index].has("traffic"):TransitDesk.live(self,items[index].traffic)
+  return
  if page==THROUGH and world.now!=ticket_second:
   ticket_second=world.now
   if world.record.memories.has("arranged") and items[0].measure!=PassageDesk.summary(world):

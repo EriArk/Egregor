@@ -863,6 +863,12 @@ and vote on a service once construction is complete. The winning timetable links
 Lantern Biostation to Meridian Rift. Each campaign runs its own ferries and keeps
 existing tickets. A round trip from Echo Orchard to Glass Atoll costs 24 credits.
 
+After opening, select a port under **Linden interchange** to see visiting workers,
+incoming crates and local orders. Workers take regular seats and return home after
+their shift. Sealed freight changes boats without entering the transfer warehouse.
+At either end of an eligible local shipment, **View order** opens the job without
+claiming it. [Timetable comparison and screenshots](../../docs/evidence/2026-12-16-linden-shifts/README.md).
+
 The local terminal shows dispatches and freight available at the current berth. Load a consignment, track its destination and unload it there. Five working vessels share port stock and queue at the commercial moorings. Hailing a vessel gives its current destination. A ship with a damaged drive can request assistance. Its region's lifeboat responds, or the captain can close to 90 m and transfer power for five seconds using Contacts.
 
 Contacts also operates the life scanner and opens encounters. Investigate the Lark capsule in Lantern Reach or the drifting freight case in Cinder Drift. The ship computer keeps the objective, tracking action and outcome of each encounter. Touchdown at Lantern Biostation delivers passengers automatically. Save and exit resumes traffic, cargo and stories for this local profile. Time advances while the world is open and unpaused.

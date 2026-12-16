@@ -88,6 +88,21 @@ func _initialize() -> void:
  check(not Director.valid_save(inflated),"Reject credits without matching station debit")
  var damaged:=resumed.snapshot();damaged.ports["0"].queue.append(999)
  check(not Director.valid_save(damaged),"Invalid queue is rejected")
+ # A single paid crossing cannot cover the empty leg to the hub.
+ # The open return load can, without reserving either job on speculation.
+ var remote:=Director.new()
+ remote.jobs.clear();remote.now=9
+ var pilot:Dictionary=remote.ships["21"]
+ pilot.site=13;pilot.to=13;pilot.fuel=0;pilot.credits=100
+ remote.ports["13"].credits-=100
+ for berth in ["12","13","17","20"]:remote.ports[berth].pump_price=3
+ remote.jobs["17"]={"source":20,"dest":17,"good":1,"phase":"open","born":0,"owner":-1,"units":4,"fee":24,"goods_value":24}
+ remote.assign_job(21,pilot)
+ check(pilot.phase=="idle","One marginal order cannot pay for repositioning")
+ remote.jobs["20"]={"source":17,"dest":20,"good":2,"phase":"open","born":0,"owner":-1,"units":4,"fee":24,"goods_value":20}
+ remote.assign_job(21,pilot)
+ check(pilot.phase=="fuel_stop" and pilot.to==11 and pilot.credits==79 and Director.valid_save(remote.snapshot()),"Two paying loads justify a real flight to the hub")
+ check(remote.jobs["17"].phase=="open" and remote.jobs["20"].phase=="open","Unclaimed work stays open")
  # Fuel starvation previously stopped every region after the short checkpoint run.
  var traffic:=Director.new()
  traffic.advance(9*3600,0)

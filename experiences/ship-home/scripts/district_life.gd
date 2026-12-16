@@ -49,24 +49,36 @@ func harvest(site:int,hunt:bool,cost:int):
  t.habitat=maxi(0,t.habitat-cost)
  if hunt:t.herd=maxi(0,t.herd-1)
 
+static func awaiting_collection(info:Dictionary,stock:Array,capacity:int) -> bool:
+ return capacity-stock[info.output]<info.units
+
 func shift(w,site:int,info:Dictionary,stock:Array,held:int):
  if w.now%int(info.period)!=0:return
  var t:=town(site)
  var supplied:bool=stock[info.need]-held>=w.League.shift_cost(info)
- var full:bool=stock[info.output]>=w.MAX_STOCK
+ # A near-full warehouse pauses production. The town still needs one
+ # uncommitted unit for maintenance every three minutes.
+ var idle:=awaiting_collection(info,stock,w.MAX_STOCK)
+ var upkeep:bool=idle and w.now%180==0
+ if idle:supplied=stock[info.need]>held
  var industrial:bool=info.id in ["mine","exchange"]
  var care:=0
  # A staffed, supplied plant can recycle waste. Under stress it runs shorter shifts.
- if supplied and industrial and t.habitat<60 and stock[2]>w.reserved_exports(site,2)+(w.League.shift_cost(info) if info.need==2 else 0):
+ if not idle and supplied and industrial and t.habitat<60 and stock[2]>w.reserved_exports(site,2)+(w.League.shift_cost(info) if info.need==2 else 0):
   stock[2]-=1;care=8
  var prior:int=stock[info.output]
- w.League.shift(info,stock,w.now,held,w.MAX_STOCK)
+ if idle:
+  if upkeep and supplied:stock[info.need]-=1
+ else:w.League.shift(info,stock,w.now,held,w.MAX_STOCK)
  var penalty:=int(t.comfort<35)+int(t.habitat<45)+int(info.id=="lodge" and t.herd<5)
- if penalty>0:stock[info.output]=maxi(prior+int(not full),stock[info.output]-penalty)
+ if not idle and penalty>0:stock[info.output]=maxi(prior+1,stock[info.output]-penalty)
  var active:bool=stock[info.output]>prior
+ if w.corridor!="" and active and supplied and penalty==0:
+  w.transit.district_shift(w,site,info,stock)
  var pressure:=4 if industrial else (2 if info.id in ["lodge","range","fishery"] else 0)
  t.habitat=clampi(t.habitat+care+(1-pressure if active else 4),0,100)
- t.comfort=clampi(t.comfort+(3 if supplied else -6)+(1 if active and supplied else 0)-int(t.habitat<40)*3,0,100)
+ if not idle or upkeep:
+  t.comfort=clampi(t.comfort+(3 if supplied else -6)+int(active and supplied)-int(t.habitat<40)*3,0,100)
  if w.now%1800==0 and t.habitat>=55:t.herd=mini(12,t.herd+1)
  elif t.habitat<20:t.herd=maxi(0,t.herd-1)
 

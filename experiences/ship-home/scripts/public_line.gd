@@ -173,21 +173,3 @@ static func disembark(world) -> bool:
   ticket.dest=stops[stops.size()>>1];ticket.step=step
   ticket.phase="visiting" if step==(stops.size()>>1) else "transfer"
  return true
-
-# Settle cargo on arrival from available stock only. Neither a chartered lot
-# nor the buyer's reserved space can be used by a scheduled crossing.
-static func settle_link(w) -> void:
- if w.corridor=="" or w.now%period(LINK,w.corridor)!=0:return
- var run:=service(w.now-1,LINK,w.corridor)
- var origin:Dictionary=w.ports[str(run.origin)]
- var dest:Dictionary=w.ports[str(run.dest)]
- var capacity:int=PLANS[w.corridor].cargo
- var order:=[2,0,1] if w.corridor=="research" else [1,0,2]
- for good:int in order:
-  var supply:int=origin.stock[good]-w.reserved_exports(run.origin,good)-3
-  var units:=mini(mini(capacity,supply),mini(w.MAX_STOCK-dest.stock[good],w.supply_gap(run.dest,good)))
-  if units<=0:continue
-  origin.stock[good]-=units
-  dest.stock[good]+=units
-  capacity-=units
-  if capacity==0:break
