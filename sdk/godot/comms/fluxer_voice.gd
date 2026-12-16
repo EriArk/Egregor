@@ -6,6 +6,8 @@ signal event(value:Dictionary)
 const BASE="res://addons/avatar/comms/"
 const WORKER="/var/opt/traineros/integrations/fluxer-voice.py"
 var proc:Dictionary={}
+var _leaving:Dictionary={}
+var _leave_until:=0
 var buffer:=""
 var heartbeat:=0.0
 var server:=TCPServer.new()
@@ -88,12 +90,29 @@ func mic(value:bool):
 func fail():
  stop();event.emit({"event":"failed"})
 
+static func _dispose(worker:Dictionary):
+ worker.stdio.close()
+ worker.stderr.close()
+ worker.clear()
+
+# Send the leave request so LiveKit removes the pilot immediately.
+# Final events from the old worker must never reach the next call.
+func _reap(force:=false):
+ if not _leaving:return
+ if OS.is_process_running(_leaving.pid):
+  if not force and Time.get_ticks_msec()<_leave_until:return
+  OS.kill(_leaving.pid)
+ _dispose(_leaving)
+
 func _close_pipe():
- if proc:
-  proc.stdio.close()
-  proc.stderr.close()
-  if OS.is_process_running(proc.pid):OS.kill(proc.pid)
- proc={};buffer=""
+ buffer=""
+ if not proc:return
+ _reap(true)
+ _leaving=proc;proc={}
+ _leave_until=Time.get_ticks_msec()+1500
+ if not OS.is_process_running(_leaving.pid):_dispose(_leaving)
+ elif not _leaving.stdio.store_buffer('{"op":"leave"}\n'.to_utf8_buffer()):
+  _reap(true)
 
 func stop():
  _close_pipe()
@@ -104,10 +123,13 @@ func stop():
 
 func _exit_tree():
  stop()
+ _reap(true)
 
 func _process(delta):
+ _reap()
  if proc:
-  if not OS.is_process_running(proc.pid):fail();return
+  if not OS.is_process_running(proc.pid):
+   _dispose(proc);fail();return
   # Drain native diagnostics without forwarding them to chat, logs or peers.
   var errors:FileAccess=proc.stderr
   if errors.get_length()>0:errors.get_buffer(mini(16384,errors.get_length()))

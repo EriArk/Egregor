@@ -10,6 +10,13 @@ import json
 import os
 import signal
 import sys
+
+# Native RTC drivers may print to fd 1. Keep the line protocol separate.
+events = sys.stdout
+if __name__ == '__main__':
+    events = os.fdopen(os.dup(sys.stdout.fileno()), 'w', encoding='utf-8')
+    os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+
 from livekit import rtc
 from voice_presence import presence, account
 from voice_audio import VoiceMix
@@ -21,7 +28,7 @@ def die_with_parent():
 
 
 def emit(event, **fields):
-    print(json.dumps(dict(event=event, **fields)), flush=True)
+    print(json.dumps(dict(event=event, **fields)), file=events, flush=True)
 
 
 async def main():
@@ -246,8 +253,9 @@ async def main():
                     await stop_capture()
                     await set_muted(False)
     finally:
-        await screens.close()
+        track.mute()
         await stop_capture()
+        await screens.close()
         for task in list(streams): task.cancel()
         await asyncio.gather(*streams, return_exceptions=True)
         await room.disconnect(); await source.aclose()

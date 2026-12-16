@@ -26,6 +26,34 @@ class MockLink extends Link:
   return [400,{}]
  func _write(op:int,data):frames.append([op,data.duplicate(true)])
 
+# Exercise real nonblocking pipes without opening a microphone or using a server.
+func _worker_leave():
+ if OS.get_name()!="Linux" or not FileAccess.file_exists("/usr/bin/python3"):return
+ var media=preload("res://addons/avatar/comms/fluxer_voice.gd").new()
+ root.add_child(media)
+ var stale=[]
+ media.event.connect(func(value):stale.append(value))
+ var receipt=ProjectSettings.globalize_path("user://voice-leave-"+str(Time.get_ticks_usec()))
+ var helper="""import json,sys
+from pathlib import Path
+if json.loads(sys.stdin.readline())=={'op':'leave'}:
+    Path(sys.argv[1]).touch()
+    print('{"event":"ended"}', flush=True)
+"""
+ media.proc=OS.execute_with_pipe("/usr/bin/python3",["-I","-c",helper,receipt],false)
+ media.stop()
+ check(not media.proc,"Switch releases the current pipe immediately")
+ var until=Time.get_ticks_msec()+2000
+ while media._leaving and Time.get_ticks_msec()<until:await process_frame
+ check(FileAccess.file_exists(receipt) and not media._leaving,"Old worker received leave and exited")
+ check(stale.is_empty(),"Old worker cannot end the new call")
+ if FileAccess.file_exists(receipt):DirAccess.remove_absolute(receipt)
+ media.proc=OS.execute_with_pipe("/usr/bin/python3",["-I","-c","import time; time.sleep(5)"],false)
+ var pid=media.proc.pid
+ media.stop();media._leave_until=0;media._reap()
+ check(not media._leaving and not DirAccess.dir_exists_absolute("/proc/"+str(pid)),"Unresponsive worker terminated at deadline")
+ media.queue_free()
+
 func run():
  var link=MockLink.new()
  root.add_child(link)
@@ -86,5 +114,6 @@ func run():
  check(not link.voice,"Changed Fluxer participants")
  link.reset();check(not radio.teams and not radio.rooms and not link.present,"No retained roster")
  link.queue_free();await process_frame
+ await _worker_leave()
  print("FIELD RADIO: ","PASS" if errors.is_empty() else str(errors))
  quit(0 if errors.is_empty() else 1)
