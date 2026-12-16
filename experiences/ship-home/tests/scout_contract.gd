@@ -50,7 +50,7 @@ func run() -> void:
  check(not a.Director.valid_save(a.Director.upgrade_save(broken)),"Damaged original port stays invalid")
  f.reset(4);f.mode=f.Mode.FLYING;f.location=f.BERTHS[4]+Vector3.UP*2000;f.sync_view()
  a.plot(33);f.attitude=Basis.looking_at(a.jump_axis());a.jump()
- for i in 125:f.tick(0.05,Vector2.ZERO,0,0,Vector2.ZERO,false)
+ for i in ceili((4.25+a.SHIFT_TIME)*20):f.tick(0.05,Vector2.ZERO,0,0,Vector2.ZERO,false)
  check(a.sector==3 and a.target==33 and a.fuel==78,"Cross from Cinder to Sounding House on one shift charge")
  f.location=f.BERTHS[16]+Vector3(0,12,10);f.sync_view()
  f.interact();f.interact()

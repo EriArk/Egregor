@@ -151,7 +151,7 @@ func exercise_cluster_flight(f) -> void:
    a.fuel=78
   f.attitude=Basis.looking_at(a.jump_axis())
   a.jump()
-  for i in 165:f.tick(1.0/30,Vector2.ZERO,0,0,Vector2.ZERO,false)
+  for i in ceili((3.5+a.SHIFT_TIME)*30):f.tick(1.0/30,Vector2.ZERO,0,0,Vector2.ZERO,false)
   check(a.sector==leg and absf(a.fuel-(100-22*leg))<.01,"One crossing consumes exactly one leg of fuel")
  check(a.route==-1 and a.target==12 and f.destination==5,"Second crossing selects the garden landing pad")
  f.reset(5)

@@ -35,7 +35,7 @@ func run() -> void:
  check_scale(crew.guests["lark/0"].node,"Casual_Female")
  var previous:Vector3=f.location
  home._physics_process(0.1)
- check(ap.destination==17 and f.location!=previous,"Standing on deck does not brake the ship")
+ check(ap.destination==17 and (f.location!=previous or (ap.phase=="Aligning" and a.charge>0)),"Standing preserves autopilot movement or a stationary jump charge")
  var been:Dictionary={};var talk_seen:=false;var transit_seen:=false
  var initial_fuel:float=a.fuel
  for step in 7000:

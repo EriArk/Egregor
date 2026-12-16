@@ -104,6 +104,27 @@ var lab:=preload("res://scripts/biostation.gd").new()
 var art:ShipInterior
 var shafts:=preload("res://scripts/solar_shafts.gd").new()
 
+# Keep flight data, map meshes, quest anchors and collision in every sector.
+# The expensive local dressing runs once on the scene thread, in travel order.
+var pending_regions:Dictionary[int,Array]={}
+var assembling:=""
+
+func stage_region(region:int,work:Callable) -> void:
+ if not pending_regions.has(region):pending_regions[region]=[]
+ pending_regions[region].append(work)
+
+func advance_region(region:int) -> bool:
+ if not pending_regions.has(region):return true
+ var jobs:Array=pending_regions[region]
+ var work:Callable=jobs.pop_front()
+ work.call()
+ if jobs.is_empty():pending_regions.erase(region)
+ return jobs.is_empty()
+
+func enter_region(region:int) -> void:
+ # Saved berths, crew transfers and ferries can bypass the shift drive.
+ while not advance_region(region):pass
+
 func build(interior:ShipInterior,staged:=false) -> void:
  art=interior
  coast.market_district=ProjectSettings.get_setting("application/egregore/desktop",false) and FileAccess.file_exists(MARKET_SCRIPT)
@@ -114,7 +135,8 @@ func build(interior:ShipInterior,staged:=false) -> void:
   var item:Dictionary=Regions.CONTACTS[id]
   BERTHS.append(Regions.ORIGINS[item.sector]+item.p);NAMES.append(item.name)
  for i in BERTHS.size():
-  if staged:await get_tree().process_frame
+  if staged and art.build_slice_due():await art.yield_build(get_tree())
+  if staged:assembling="Charting islands and stations  %d / %d"%[i+1,BERTHS.size()]
   building_berth=i;obstacles_by_berth.append([]);obstacle_bounds.append(AABB(BERTHS[i],Vector3.ZERO))
   var region:int=Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector
   var site:=Node3D.new();sector_nodes[region].add_child(site);site.position=BERTHS[i]+Vector3.UP*(GROUND_Y+3.9)
@@ -199,15 +221,12 @@ func build(interior:ShipInterior,staged:=false) -> void:
     market=load(MARKET_SCRIPT).new()
     market.mount(self,harbor)
     skyport=market.port
+ assembling=""
  # Keep each station in its own render bounds, including its dockside equipment.
  for i in preload("res://scripts/station_rooms.gd").PORTS:
-  building_berth=i
-  var rooms:=preload("res://scripts/station_rooms.gd").new()
-  sector_nodes[Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector].add_child(rooms);rooms.position=BERTHS[i]+Vector3.UP*GROUND_Y
-  rooms.build(self,i)
-  if i==lab.SITE:
-   rooms.add_child(lab);lab.build(self)
-  await art.batch_static(rooms,staged);rooms.mount_doors();station_rooms[i]=rooms
+  var sector:int=Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector
+  if sector==0 or i==lab.SITE or not staged:await build_rooms(i,staged)
+  else:stage_region(sector,build_rooms.bind(i,false))
  add_child(traffic)
  traffic.bind(self)
  avionics.configure(self)
@@ -217,8 +236,23 @@ func build(interior:ShipInterior,staged:=false) -> void:
   var sites:Array[Vector3]=[]
   for site in BERTHS.size():
    if Regions.CONTACTS[Regions.BERTH_CONTACT[site]].sector==region:sites.append(BERTHS[site])
-  preload("res://scripts/field_drift.gd").build(group,sites,region,Regions.TINTS[region])
+  stage_region(region,build_drift.bind(group,sites,region))
+  if not staged:enter_region(region)
  reset(0)
+
+func build_drift(group:Node3D,sites:Array[Vector3],region:int) -> void:
+ preload("res://scripts/field_drift.gd").build(group,sites,region,Regions.TINTS[region])
+
+func build_rooms(i:int,staged:bool) -> void:
+ var previous:=building_berth
+ building_berth=i
+ var rooms:=preload("res://scripts/station_rooms.gd").new()
+ sector_nodes[Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector].add_child(rooms);rooms.position=BERTHS[i]+Vector3.UP*GROUND_Y
+ rooms.build(self,i)
+ if i==lab.SITE:
+  rooms.add_child(lab);lab.build(self)
+ await art.batch_static(rooms,staged);rooms.mount_doors();station_rooms[i]=rooms
+ building_berth=previous
 
 func add_cradle(site:Node3D,i:int) -> void:
  var mooring:Vector3=BERTHS[i]+avionics.Director.MOORING
@@ -448,29 +482,20 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  var trees:Array[Transform3D]
  var leaves:ShaderMaterial
  if form=="crown":
+  # The fen generator owns the walkable trunks and navigation cells.
   var forest:=Groves.new()
   trees=forest.thicket(crown.get_parent(),coast,terrain,WALK_LAYER)
   leaves=forest.material
  else:
-  if climate.recipe.trees in ["orchard","willow"]:
-   coast.plant_shore(crown,radius,seed_angle,form,func(p:Vector2):return Plan.occupied(layout,p,.65))
   trees=plant_groves(parent,center,radius,seed_angle,walkable,form,layout,cut)
-  if climate.recipe.trees=="orchard":
-   leaves=coast.plant_batch(parent,"tree_detailed",trees)
-   if leaves:leaves.set_shader_parameter("canopy",Color(climate.recipe.leaf))
-  else:
-   var outcrop:=Groves.new()
-   outcrop.outcrops(parent,trees,climate.recipe.trees)
-   outcrop.scatter(crown.get_parent(),coast,terrain,climate,layout,cut)
-   leaves=outcrop.material
- if climate.id in ["fen","reed"]:
-  Groves.new().vapour_banks(parent,trees,climate)
- if walkable and form!="crown":
-  preload("res://scripts/shore_ecology.gd").new().populate(crown.get_parent(),coast,terrain,climate,layout,cut,trees)
- if walkable:
-  coast.bake_canopy(crown,trees,radius,layout)
-  preload("res://scripts/low_meadow.gd").grow(crown.get_parent(),crown.mesh,climate,layout,cut)
+ if climate.id in ["fen","reed"]:Groves.new().vapour_banks(parent,trees,climate)
+ if walkable:coast.bake_canopy(crown,trees,radius,layout)
  climate.bind(crown.mesh,leaves)
+ var region:int=Regions.CONTACTS[contact].sector
+ if form!="crown":
+  stage_region(region,dress_groves.bind(crown,terrain,trees,climate,layout,cut))
+  if walkable:stage_region(region,dress_banks.bind(crown,terrain,trees,climate,layout,cut))
+ if walkable:stage_region(region,dress_meadow.bind(crown,climate,layout,cut))
  if hollow:
   trails[Regions.CONTACTS[contact].site]=hollow
   preload("res://scripts/hollow_cavern.gd").new().build(crown.get_parent(),hollow,WALK_LAYER)
@@ -502,6 +527,25 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
   for j in 16:
    var a:=j*TAU/16.0;var b:=a+0.22
    art.beam(parent,pad+Vector3(7*cos(a),0.07,7*sin(a)),pad+Vector3(7*cos(b),0.07,7*sin(b)),0.05,art.BRASS)
+
+func dress_groves(crown:MeshInstance3D,terrain:Array,trees:Array,climate:Biome,layout:Dictionary,cut:Rect2) -> void:
+ var parent:=crown.get_parent().get_parent()
+ if climate.recipe.trees in ["orchard","willow"]:
+  coast.plant_shore(crown,terrain[0],terrain[1],terrain[2],func(p:Vector2):return Plan.occupied(layout,p,.65))
+ if climate.recipe.trees=="orchard":
+  climate.foliage=coast.plant_batch(parent,"tree_detailed",trees)
+  if climate.foliage:climate.foliage.set_shader_parameter("canopy",Color(climate.recipe.leaf))
+ else:
+  var outcrop:=Groves.new()
+  outcrop.outcrops(parent,trees,climate.recipe.trees)
+  outcrop.scatter(crown.get_parent(),coast,terrain,climate,layout,cut)
+  climate.foliage=outcrop.material
+
+func dress_banks(crown:MeshInstance3D,terrain:Array,trees:Array,climate:Biome,layout:Dictionary,cut:Rect2) -> void:
+ preload("res://scripts/shore_ecology.gd").new().populate(crown.get_parent(),coast,terrain,climate,layout,cut,trees)
+
+func dress_meadow(crown:MeshInstance3D,climate:Biome,layout:Dictionary,cut:Rect2) -> void:
+ preload("res://scripts/low_meadow.gd").grow(crown.get_parent(),crown.mesh,climate,layout,cut)
 
 func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary,cut:=Rect2()) -> Array[Transform3D]:
  var trees: Array[Transform3D] = []
@@ -590,7 +634,7 @@ func update_air(observer:=location) -> void:
  var stars:=art.field_stars.multimesh.mesh.material as ShaderMaterial
  var visibility:float=(1.0-air)*(1.0-cover)
  stars.set_shader_parameter("visibility",visibility)
- art.field_stars.visible=visibility>0.001
+ art.field_stars.visible=avionics.transit<=0. and visibility>0.001
  var mix_air:=maxf(air,cover*.63)
  var mist:=0.
  var reach:=165.
@@ -883,6 +927,7 @@ func sync_view() -> void:
  if moved or sky_sector!=avionics.sector:
   sky.set_shader_parameter("sector_eye",(location-Regions.ORIGINS[avionics.sector])/64000.0)
  if sky_sector!=avionics.sector:
+  enter_region(avionics.sector)
   sky_sector=avionics.sector
   for i in sector_nodes.size():
    drift_regions[i].visible=i==sky_sector
@@ -896,9 +941,18 @@ func sync_view() -> void:
    sunlight=space_sun
    art.sun.basis=attitude.transposed()*sunlight
   sky.set_shader_parameter("cluster_tint",Regions.TINTS[sky_sector])
- var drive:=Vector2(avionics.charge/3.0,avionics.transit/2.0)
- if not drive.is_equal_approx(sky_jump):
-  if sky_jump.x<=0 and drive.x>0:sky.set_shader_parameter("shift_axis",avionics.jump_axis().normalized())
+ var drive:=Vector2(avionics.charge/3.0,avionics.transit/avionics.SHIFT_TIME)
+ # The flow keeps moving if the last build step delays the exit.
+ if drive.y>0.:sky.set_shader_parameter("shift_flow",avionics.shift_elapsed/avionics.SHIFT_TIME)
+ if drive!=sky_jump:
+  if sky_jump.x<=0 and drive.x>0 and avionics.route>=0:
+   sky.set_shader_parameter("shift_axis",avionics.jump_axis().normalized())
+   sky.set_shader_parameter("shift_tint",Regions.TINTS[avionics.route])
+  # The cabin stays visible. Occlude the departure islands, traffic and
+  # fixed stars while the sky draws the passage around the pilot.
+  if (sky_jump.y>0.)!=(drive.y>0.):
+   visible=drive.y<=0.
+   art.field_stars.visible=visible and (1.-local_air)*(1.-cloud_cover)>.001
   sky_jump=drive
   sky.set_shader_parameter("drive_phase",drive)
 

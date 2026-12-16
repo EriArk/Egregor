@@ -64,10 +64,12 @@ def package(args):
         shutil.copy2(args.keychain_notice,game/'licenses/QtKeychain.txt')
     with tempfile.TemporaryDirectory() as scratch:
         env = dict(os.environ, XDG_DATA_HOME=scratch, XDG_CONFIG_HOME=scratch, XDG_CACHE_HOME=scratch)
-        result=subprocess.run([out/'godot','--headless','--path',game,'--import'],env=env,check=True,
-                              stdout=subprocess.PIPE,stderr=subprocess.STDOUT, text=True)
-        if 'ERROR:' in result.stdout or 'SCRIPT ERROR' in result.stdout:
-            raise RuntimeError(result.stdout[-5000:])
+        # Windows and Armada inherit this exact imported game directory.
+        for options in (['--import'], ['--script', here/'tools/bake_coasts.gd']):
+            result=subprocess.run([out/'godot','--headless','--path',game,*options],env=env,check=True,
+                                  stdout=subprocess.PIPE,stderr=subprocess.STDOUT, text=True)
+            if 'ERROR:' in result.stdout or 'SCRIPT ERROR' in result.stdout:
+                raise RuntimeError(result.stdout[-5000:])
     shutil.rmtree(game/'.godot/editor',ignore_errors=True)
     shutil.copy2(here/'Egregore',out)
     shutil.copy2(here/'install.py',out)

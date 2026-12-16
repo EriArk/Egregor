@@ -22,8 +22,39 @@ var party := Party.new()
 var attach_pending := false
 var arrival_generation := 0
 var revealing := false
-var loader := Thread.new()
 var cabin_attached := false
+
+# Standalone can request the scene while the title is up. Share one engine
+# job across the scene change, including the case where Play wins the race.
+static var loader:=Thread.new()
+
+static func prepare() -> Error:
+	if loader.is_started():return OK
+	var result:=loader.start(ResourceLoader.load.bind(GAME,"PackedScene"))
+	var tree:=Engine.get_main_loop() as SceneTree
+	if result==OK and tree.auto_accept_quit:_watch_window(tree)
+	return result
+
+# Background resource loads can wait for the render thread. Keep pumping
+# frames on window close, Quit and updater restarts until that work is done.
+static func _watch_window(tree:SceneTree) -> void:
+	tree.auto_accept_quit=false
+	tree.root.close_requested.connect(request_exit)
+	while loader.is_alive():await tree.process_frame
+	tree.root.close_requested.disconnect(request_exit)
+	tree.auto_accept_quit=true
+
+static func request_exit(code:=0) -> void:
+	var tree:=Engine.get_main_loop() as SceneTree
+	while loader.is_alive():await tree.process_frame
+	tree.quit(code)
+
+static func take_scene() -> PackedScene:
+	if not loader.is_started() or loader.is_alive():return null
+	return loader.wait_to_finish() as PackedScene
+
+func _exit_tree() -> void:
+	take_scene()
 
 func _ready() -> void:
 	layer=120
@@ -32,7 +63,7 @@ func _ready() -> void:
 	if OS.get_environment("OCTOFOX_SHIP_LAUNCH").is_empty():
 		_boarding_error()
 		return
-	if loader.start(ResourceLoader.load.bind(GAME))!=OK:_load_error()
+	if prepare()!=OK:_load_error()
 
 func _begin_flight() -> void:
 	arrival_generation+=1
@@ -104,13 +135,19 @@ func _process(delta: float) -> void:
 	if phase in ["error","boarding-error","idle"]:return
 	if not game:
 		if attach_pending:return
-		if not loader.is_alive() and now-since>=500:
+		if not loader.is_alive():
 			attach_pending=true
 			_attach_game.call_deferred()
 		return
-	if not game.cabin_ready:return
+	if not game.cabin_ready:
+		if flying:
+			var stage:String=game.boarding_stage
+			if not game.flight.assembling.is_empty():stage=game.flight.assembling
+			hint.text=stage+"     ·     Left stick / arrows to steer"
+		return
 	if not cabin_attached:
 		cabin_attached=true
+		hint.text="Left stick  /  arrows     ·     Steer"
 		_bind_game()
 	if flying and flight_frames>=12 and now-since>=(4500 if not party.own.is_empty() else 2100):
 		_arrive()
@@ -121,7 +158,7 @@ func _process(delta: float) -> void:
 			_boarding_error()
 
 func _attach_game() -> void:
-	var scene:PackedScene=loader.wait_to_finish()
+	var scene:=take_scene()
 	if not scene:
 		_load_error()
 		return
@@ -204,6 +241,3 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_accept"):
 		if phase=="error":get_tree().reload_current_scene()
 		elif phase=="boarding-error":get_tree().quit()
-
-func _exit_tree() -> void:
-	if loader.is_started():loader.wait_to_finish()

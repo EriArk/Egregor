@@ -114,7 +114,7 @@ func run() -> void:
  check(a.charge>0 and guide.action(f)=="Cancel jump","Charging can be cancelled")
  tap(JOY_BUTTON_B)
  check(a.charge==0 and a.fuel==fuel,"Cancellation costs no fuel")
- tap(JOY_BUTTON_B);advance(5.2)
+ tap(JOY_BUTTON_B);advance(3.2+a.SHIFT_TIME)
  check(a.sector==1 and a.fuel==fuel-a.JUMP_COST,"Arrive and debit exactly one jump")
  check(guide.action(f)=="Request pad","Station asks for permission")
  tap(JOY_BUTTON_B)

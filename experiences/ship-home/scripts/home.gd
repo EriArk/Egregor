@@ -137,6 +137,7 @@ var arrival_identity_resolved := false
 
 var staged_start := false
 var cabin_ready := false
+var boarding_stage := "Assembling the cabin"
 
 func _ready() -> void:
  if staged_start:process_mode=Node.PROCESS_MODE_DISABLED
@@ -162,15 +163,17 @@ func _ready() -> void:
  art.sun.light_cull_mask&=~Exterior.CABIN_LAYER
  cabin.add_child(service_meshes);cabin.add_child(salon_meshes)
  await art.batch_static(cabin,staged_start,service_meshes,salon_meshes)
- if staged_start:await get_tree().process_frame
+ if staged_start and art.build_slice_due():await art.yield_build(get_tree())
  cabin.add_child(passengers);passengers.setup(self)
  studio.build_moving(self);art.moving_controls()
  preload("res://scripts/fittings.gd").new().install(art,studio.machines,service_meshes,salon_meshes)
  for lamp:Light3D in cabin.find_children("*","Light3D",true,false):
   if not studio.service_lights.has(lamp):salon_lights.append(lamp)
- if staged_start:await get_tree().process_frame
+ if staged_start and art.build_slice_due():await art.yield_build(get_tree())
  exterior.local_ship=true;add_child(exterior)
+ boarding_stage="Preparing navigation"
  add_child(flight);flight.lab.studio=studio;await flight.build(art,staged_start)
+ boarding_stage="Starting ship systems"
  furnishings=Node3D.new();cabin.add_child(furnishings)
  picture_picker.prompts=prompts;add_child(picture_picker);picture_picker.file_selected.connect(_image_selected)
  picture_picker.visibility_changed.connect(_picker_visibility)
@@ -1965,6 +1968,7 @@ func _outside(value:bool) -> void:
  if flight.sector_nodes.size()>0:
   var sector:int=flight.avionics.sector
   if value and visit_berth()>=0:sector=flight.Regions.CONTACTS[flight.Regions.BERTH_CONTACT[visit_berth()]].sector
+  flight.enter_region(sector)
   for i in flight.sector_nodes.size():
    flight.sector_nodes[i].visible=i==sector
    flight.sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sector else Node.PROCESS_MODE_DISABLED

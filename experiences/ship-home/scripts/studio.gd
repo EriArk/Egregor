@@ -65,7 +65,7 @@ func oval(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInst
 func build_fixed(builder: ShipInterior,staged:=false) -> void:
  art=builder
  berth()
- if staged:await get_tree().process_frame
+ if staged and art.build_slice_due():await art.yield_build(get_tree())
  printer=module(PRINTER_POS,1.74)
  printer.scale=Vector3.ONE*0.79
  art.box(printer,Vector3(0,0.43,0),Vector3(1.13,0.85,0.76),INK,true)
@@ -90,13 +90,13 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  art.finishes.apply(art.faceplate(printer,Vector3(0.12,0.51,0.397),Vector2(0.41,0.30),0.065,Art.ENAMEL),Surface.ALLOY,Cut.LACQUER)
  for i in 4:
   art.faceplate(printer,Vector3(0.13,0.59-i*0.049,0.406),Vector2(0.27-i*0.033,0.014),0.006,MINT,i==0)
- if staged:await get_tree().process_frame
+ if staged and art.build_slice_due():await art.yield_build(get_tree())
  build_refinery()
- if staged:await get_tree().process_frame
+ if staged and art.build_slice_due():await art.yield_build(get_tree())
  build_computer()
- if staged:await get_tree().process_frame
+ if staged and art.build_slice_due():await art.yield_build(get_tree())
  tank()
- if staged:await get_tree().process_frame
+ if staged and art.build_slice_due():await art.yield_build(get_tree())
  booth=module(Art.BOOTH,-2.6)
  booth.scale=Vector3.ONE*Art.BOOTH_SCALE
  art.cylinder(booth,Vector3(0,0.037,0),0.82,0.074,INK)
@@ -113,7 +113,7 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
   var socket:=dye_socket_position(i)
   art.faceplate(booth,socket,Vector2(0.087,0.10),0.018,INK)
  machines.cabin(self,terminal,refinery)
- if staged:await get_tree().process_frame
+ if staged and art.build_slice_due():await art.yield_build(get_tree())
  mission_deck.build_saloon(self,art)
  lower_deck()
 

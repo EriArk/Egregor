@@ -461,6 +461,22 @@ func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazing:SurfaceTool,glazed:b
 
  if panoramic:register_helm_body(root)
 
+# Share a CPU budget across small builds. One render per tiny subassembly
+# makes boarding time depend on display refresh and shader compilation.
+var build_slice_start:=0
+var build_slice_us:=14000
+func build_slice_due() -> bool:
+ var now:=Time.get_ticks_usec()
+ if build_slice_start==0:build_slice_start=now
+ return now-build_slice_start>=build_slice_us
+
+func yield_build(tree:SceneTree) -> void:
+ var submitted:=Time.get_ticks_usec()
+ await tree.process_frame
+ build_slice_start=Time.get_ticks_usec()
+ # On slow renderers, allow several small tasks per expensive frame.
+ build_slice_us=clampi((build_slice_start-submitted)>>1,14000,48000)
+
 func saucer(parent:Node3D,staged:=false) -> void:
  var glazing:=SurfaceTool.new();glazing.begin(Mesh.PRIMITIVE_TRIANGLES)
  var floor_mesh=SurfaceTool.new();floor_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -468,7 +484,7 @@ func saucer(parent:Node3D,staged:=false) -> void:
  var roof_mesh=SurfaceTool.new();roof_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
  var roof=Node3D.new();roof.name="HullRoof";parent.add_child(roof)
  for i in 144:
-  if staged and i%12==0:await parent.get_tree().process_frame
+  if staged and i%12==0 and build_slice_due():await yield_build(parent.get_tree())
   var a=i*TAU/144;var b=(i+1)*TAU/144
   var pa=HULL_CENTER+Vector2(sin(a),-cos(a))*HULL_RADII
   var pb=HULL_CENTER+Vector2(sin(b),-cos(b))*HULL_RADII
@@ -924,9 +940,9 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-25,-28,0);sun.light_color=Color("c1d4e8");sun.light_energy=0.22
  sun.add_to_group("egregore_sun");sun.shadow_enabled=false;sun.directional_shadow_max_distance=38;space.add_child(sun)
  await saucer(parent,staged)
- if staged:await parent.get_tree().process_frame
+ if staged and build_slice_due():await yield_build(parent.get_tree())
  console(parent)
- if staged:await parent.get_tree().process_frame
+ if staged and build_slice_due():await yield_build(parent.get_tree())
  fittings(parent);lighting_details(parent)
  # Rake the chair and brass from the overhead optics. A dim cyan return under
  # the coaming separates the controls from the glass at night.
@@ -1048,13 +1064,10 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=n
  # One mesh per shared material for fixed room geometry; collision bodies stay.
  # Movable furniture and the host avatar are created afterwards and stay separate.
  if parent.has_node("HullRoof"):await batch_static(parent.get_node("HullRoof"),staged)
- var deadline:=Time.get_ticks_usec()+6000
  var groups:Dictionary={}
  var originals:Array[MeshInstance3D]=[]
  for node in parent.find_children("*","MeshInstance3D",true,false):
-  if staged and Time.get_ticks_usec()>=deadline:
-   await parent.get_tree().process_frame
-   deadline=Time.get_ticks_usec()+6000
+  if staged and build_slice_due():await yield_build(parent.get_tree())
   if node.get_meta("collision_only",false) or (parent.name!="HullRoof" and node.find_parent("HullRoof")!=null):continue
   if not node.material_override is StandardMaterial3D and not finishes.owns(node.material_override):continue
   var local:Transform3D=parent.global_transform.affine_inverse()*node.global_transform
@@ -1090,7 +1103,5 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=n
   for child in node.get_children():child.reparent(node.find_parent("PortCabin") if service and node.find_parent("PortCabin") else parent,true)
   node.get_parent().remove_child(node);node.queue_free()
  for group in groups.values():
-  if staged and Time.get_ticks_usec()>=deadline:
-   await parent.get_tree().process_frame
-   deadline=Time.get_ticks_usec()+6000
+  if staged and build_slice_due():await yield_build(parent.get_tree())
   var mesh=MeshInstance3D.new();mesh.mesh=group[0].commit();mesh.material_override=group[1];group[2].add_child(mesh)

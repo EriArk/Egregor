@@ -154,15 +154,16 @@ func _draw() -> void:
  var status:=""
  if a.incoming>0:status="INBOUND  ·  %d s   ·   "%ceili(a.incoming)+helm.next_action()
  elif a.retaliation>0 and a.retaliation<3.:status="Patrol focused on you  ·  %d s"%ceili(a.retaliation)
+ elif a.transit>0:
+  if f.autopilot.active():status="Auto  ·  Jump %d/%d"%[f.autopilot.leg+1,maxi(1,f.autopilot.jumps)]
  elif f.autopilot.active():status="Auto  ·  "+f.autopilot.progress(f)
  elif a.charge>0:status="Charging  %d%%"%roundi(a.charge*100/3)
- elif a.transit>0:status="In transit"
  elif a.reply_time>0:status=a.reply
  elif a.hull<35:status="Hull low"
  elif a.fuel<a.JUMP_COST:status="Low fuel"
  elif a.cruise:status="Cruise"
  if status!="":fitted(self,640,87,status,18,ICE,710,true,4)
- if not assisted or command=="":
+ if a.transit<=0 and (not assisted or command==""):
   var hint:String=helm.next_action()
   if jumping and a.charge==0 and a.transit==0 and f.mode==f.Mode.FLYING and a.blocker("jump")=="" and not f.autopilot.active():hint=helm.shortcut("jump")+"   Jump"
   if hint!=status:
@@ -271,7 +272,10 @@ func navigation(c:Control) -> void:
  if jumping:
   label(c,157,53,"NEXT REGION" if assisted else "SHIFT DRIVE",21,IRIS)
   fitted(c,155,99,place,31,ICE,270)
-  label(c,157,144,"Jump cost    %d"%a.JUMP_COST,25,ICE)
+  if a.transit>0:
+   label(c,157,138,"IN TRANSIT",19,IRIS)
+   meter(c,157,148,231,1.-a.transit/a.SHIFT_TIME,IRIS)
+  else:label(c,157,144,"Jump cost    %d"%a.JUMP_COST,25,ICE)
   return
  var distance:String=a.Regions.range_text(offset.length())
  var title:="DESTINATION" if assisted else "NAV  /  "+kind.to_upper()

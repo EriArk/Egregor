@@ -2,6 +2,12 @@
 
 For the standalone edition, see [PC controls and activities](../egregore-linux/README.md#activities-on-pc). The OctoFox shell uses its own keyboard defaults. Both builds support mouse actions in the galley, at the pier, on the flower patch and at ore veins.
 
+## Region travel
+
+The drive normally charges for three seconds. Cancel during charging to keep your fuel. Once the ship enters the passage, the navigation panel shows progress toward the next region. The passage lasts at least four seconds and stays open until the destination is ready. The ship pays for each jump once.
+
+The [region streaming test](tests/region_stream.gd) covers a delayed exit, a return trip, a saved berth and a visit without the ship.
+
 ## Clan construction
 
 At the ship computer, travel to your Clan Bazaar. In Build, place a Two-storey lodge on a clear 12 × 10 plot. Use RT or H to switch between outside, ground floor and upper floor. The building opens to show the selected room. Leave the editor to walk upstairs or use the platform at the side of the room. Move or rotate a building to take its furnishings with it. Remove the furniture before demolishing the building.

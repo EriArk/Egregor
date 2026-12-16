@@ -10,7 +10,9 @@ uniform float field_seed=0.0;
 uniform vec3 sector_eye=vec3(0.0);
 uniform float field_intensity=1.0;
 uniform float transit_intensity=1.0;
+uniform float shift_flow=0.;
 uniform vec3 shift_axis=vec3(0,0,-1);
+uniform vec4 shift_tint : source_color=vec4(.3,.79,1.,1.);
 uniform vec2 drive_phase=vec2(0.0);
 uniform float field_time=0.0;
 vec3 space_color(vec3 d) {
@@ -77,15 +79,26 @@ vec3 space_color(vec3 d) {
   vec2 radial=vec2(dot(d,right),dot(d,cross(right,shift_axis)));
   float radius=length(radial);
   float phase=atan(radial.y,radial.x+.000001);
-  float u=radius-drive_phase.y*2.1;
-  float turn=phase+.29*radius+.11*sin(3.*phase+u);
-  float spokes=pow(.5+.5*cos(41.*turn+2.*sin(5.*phase)),12.)*smoothstep(.025,.27,radius);
-  float trail=texture(eddies,vec2(sin(phase)*1.3,u*.28)).r;
-  float wake=smoothstep(.27,.81,trail)*smoothstep(.03,.4,radius);
-  float ring=exp(-abs(radius-.12-.82*drive_phase.y)*25.);
+  // Fly through the lane toward its own colour. Perspective accelerates
+  // each filament past the canopy as the gap at the exit opens.
+  float passage=1.-drive_phase.y;
+  float exit_gate=smoothstep(.64,1.,passage);
+  float throat=.032+.48*exit_gate*exit_gate;
+  float depth=1./max(radius,.035);
+  float u=depth*.31+shift_flow*5.;
+  float turn=phase+.42*radius+.16*sin(3.*phase+radius*4.-shift_flow*4.);
+  float spokes=pow(.5+.5*cos(41.*turn+2.*sin(5.*phase)),12.);
+  float trail=texture(eddies,vec2(sin(phase)*1.3,u*.33)).r;
+  float wake=smoothstep(.27,.81,trail);
+  float bands=pow(.5+.5*cos(u*4.8+trail*3.),6.);
+  float ring=exp(-abs(radius-throat-.02)*42.);
+  float veil=smoothstep(throat,throat+.15,radius);
   vec3 plasma=mix(vec3(.38,.12,.82),vec3(.05,.66,.87),trail);
-  space+=transit_intensity*jump_glow*(plasma*(.052+spokes*.76+.3*ring)*(.25+wake*.76)
-         +vec3(.21,.39,.67)*wake*.11+vec3(.18,.39,.71)*exp(-radius*17.));
+  plasma=mix(plasma,shift_tint.rgb,smoothstep(.25,.92,passage)*.68);
+  float intensity=transit_intensity*jump_glow*smoothstep(-.4,.28,dot(d,shift_axis));
+  space*=1.-.8*intensity*veil;
+  space+=intensity*(plasma*(.06+.95*spokes+.19*bands)*(.22+.85*wake)*veil
+         +shift_tint.rgb*ring*.59+vec3(.18,.39,.71)*exp(-radius*17.));
  }
  return space;
 }

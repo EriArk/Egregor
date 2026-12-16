@@ -1,5 +1,11 @@
 # Egregore for Windows and Linux
 
+## In development after Daily 48
+
+The sign-in screen starts preparing the ship in the background. Press Play whenever you are ready. The boarding screen shows which areas are being prepared. You can still steer during the approach.
+
+Standalone packaging verifies the ground and water meshes for every island. [Startup measurements and flight captures](../../docs/evidence/egregore-startup/README.md) cover the first visit and return trips.
+
 ## Daily 48
 
 Open Egregore from its regular shortcut to update before sign-in. Press **F1** for your current controls. Use **E** to interact on foot and the mouse wheel to change tools. At the helm, **W** applies thrust and **S** brakes. Custom binding pages keep your choices.

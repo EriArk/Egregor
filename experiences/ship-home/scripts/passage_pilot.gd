@@ -124,7 +124,11 @@ func progress(f) -> String:
 # Test the actual station and field colliders rather than all buildings in a region.
 func corridor(f,goal:Vector3) -> float:
  var start:Vector3=f.location
+ # Never fly under an elevated landing pad and then climb through it.
+ # A free waypoint still uses the shortest safe cruise level.
  var height:=start.y
+ if not guiding and f.avionics.CATALOG[destination].has("site"):
+  height=maxf(height,goal.y)
  var from:=Vector2(start.x,start.z)
  var to:=Vector2(goal.x,goal.z)
  if from.distance_squared_to(to)<1.:return height

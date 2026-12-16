@@ -86,7 +86,9 @@ var deployed:=false
 var cruise:=false
 var boost:=0.0
 var charge:=0.0
+const SHIFT_TIME:=4.0
 var transit:=0.0
+var shift_elapsed:=0.0
 var fuel:=TANK
 var pips: Array[int]=[2,2,2]
 const CRITICAL_POWER=[4,1,1]
@@ -805,7 +807,11 @@ func advance(dt:float) -> void:
   fuel=maxf(0,fuel-dt*(0.025+0.065*absf(f.throttle))*(0.8 if "economiser" in installed else 1.0))
   if fuel<1:cruise=false;say("Cruise reserve reached")
  if transit>0:
-  transit=maxf(0,transit-dt)
+  # Load one destination batch per step. Keep the tunnel open if a slow
+  # machine still has work left. Fuel is charged only once at ignition.
+  shift_elapsed+=dt
+  var arrived:bool=f.advance_region(route)
+  transit=maxf(0. if arrived else SHIFT_TIME*.22,transit-dt)
   if transit==0:
    sector=route;route=-1;permit=-1;lock_id=-1
    var gate:int=Regions.GATE_CONTACT[sector]
@@ -821,7 +827,8 @@ func advance(dt:float) -> void:
   if (-f.attitude.z).dot(jump_axis())<0.95:charge=0;say("Alignment lost");return
   charge+=powered*plant.factor(plant.SHIFT)
   if charge>=3:
-   charge=0;transit=2;fuel-=JUMP_COST;clear_ordnance()
+   charge=0;transit=SHIFT_TIME;shift_elapsed=0.;fuel-=JUMP_COST;clear_ordnance()
+   say("Shifting · "+SECTORS[route])
 
 var light_gain:=1.
 func impact_arc(start:Vector3,end:Vector3,kind:int,shielded:bool=npc_shield>0.):

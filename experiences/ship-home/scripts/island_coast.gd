@@ -214,9 +214,12 @@ func begin(material: Material) -> SurfaceTool:
 
 func finish(root: Node3D, surface: SurfaceTool, label: String) -> MeshInstance3D:
  surface.index()
+ return _attach(root,surface.commit(),label)
+
+func _attach(root:Node3D,mesh:Mesh,label:String) -> MeshInstance3D:
  var node := MeshInstance3D.new()
  node.name = label
- node.mesh = surface.commit()
+ node.mesh = mesh
  node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  root.add_child(node)
  return node
@@ -307,11 +310,26 @@ func cut_lip(surface:SurfaceTool,tri:PackedVector3Array,cut:Rect2,tint:Color,sea
   if inside.size()<3:return
   rest=inside
 
-func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_angle: float, form: String,cut:=Rect2()) -> MeshInstance3D:
- var root := Node3D.new()
- root.name = "OpenIsland"
- parent.add_child(root, true)
- root.position = center
+# Standalone packages bake the immutable triangles once. The chart, collision
+# and grass all read these same vertices. Materials belong to this flight.
+func shore_file(radius:float,depth:float,angle:float,form:String,cut:Rect2) -> String:
+ var inputs:=[radius,depth,angle,form,cut,market_district]
+ return "res://data/coasts/"+var_to_bytes(inputs).hex_encode().sha256_text()+".res"
+
+func _read_shore(root:Node3D,path:String) -> MeshInstance3D:
+ if not FileAccess.file_exists(path):return null
+ var bundle:=ResourceLoader.load(path,"Resource",ResourceLoader.CACHE_MODE_IGNORE_DEEP)
+ if not bundle or not bundle.has_meta("ground") or not bundle.has_meta("water"):return null
+ var terrain:=bundle.get_meta("ground") as ArrayMesh
+ var lagoon:=bundle.get_meta("water") as ArrayMesh
+ if not terrain or not lagoon or terrain.get_surface_count()!=1 or lagoon.get_surface_count()!=1:return null
+ terrain.surface_set_material(0,land)
+ lagoon.surface_set_material(0,water)
+ var ground:=_attach(root,terrain,"Terrain")
+ _attach(root,lagoon,"Water")
+ return ground
+
+func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:String,cut:Rect2) -> MeshInstance3D:
  var terrain := begin(land)
  var lagoon := begin(water)
  # The same sampled vertices form the visible ridges, beach and walking surface.
@@ -430,6 +448,17 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
     vertex(lagoon,surface_point(a,distance,SEA_Y),Vector2(a/TAU,band),Color.WHITE,Vector3.UP)
  var ground := finish(root,terrain,"Terrain")
  finish(root,lagoon,"Water")
+ return ground
+
+func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_angle: float, form: String,cut:=Rect2()) -> MeshInstance3D:
+ var root := Node3D.new()
+ root.name = "OpenIsland"
+ parent.add_child(root, true)
+ root.position = center
+ var file:=shore_file(radius,depth,seed_angle,form,cut)
+ var ground:=_read_shore(root,file)
+ if not ground:
+  ground=_generate_shore(root,radius,depth,seed_angle,form,cut)
  var sheets := begin(falls)
  var cloud := MultiMesh.new()
  cloud.transform_format = MultiMesh.TRANSFORM_3D

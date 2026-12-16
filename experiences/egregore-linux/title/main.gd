@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 const Deck=preload("res://addons/avatar/deck_ui.gd")
-const Flight=preload("res://assets/transit/flight.gd")
+const Transit=preload("res://assets/transit/transit.gd")
 const Editor=preload("pilot.gd")
 var status_file:=OS.get_environment("EGREGORE_TITLE")
 var view:Dictionary={}
-var flight:=Flight.new()
+var flight
+var poster:=TextureRect.new()
 var news:=preload("news.gd").new()
 var canvas:=Control.new()
 var menu:=VBoxContainer.new()
@@ -76,20 +77,20 @@ func _stop_login():
 
 func _ready() -> void:
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
- add_child(flight)
+ # Sign-in needs only the existing flight deck artwork. Keep the pilot's
+ # live ship for the profile menu without compiling the sky at first launch.
+ var base:=ColorRect.new();base.color=Color("080f20");base.mouse_filter=MOUSE_FILTER_IGNORE
+ add_child(base);base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ var art:=AtlasTexture.new();art.atlas=preload("res://assets/transit/transit-boot.png")
+ art.region=Rect2(530,0,750,720)
+ poster.texture=art;poster.mouse_filter=MOUSE_FILTER_IGNORE
+ poster.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ add_child(poster)
  get_window().size_changed.connect(_fit_flight)
- _fit_flight()
- flight.set_process(false)
- var camera:Camera3D=flight.space.get_camera_3d()
- camera.fov=56
- camera.position=Vector3(8.0,7.3,20)
- camera.look_at(Vector3(-7.2,-3.5,2))
- flight.sky_material.set_shader_parameter("source_bearing",Vector3(-.44,-.27,-.88))
- flight.local_ship.rotation_degrees=Vector3(0,34,-11)
  var shade:=TextureRect.new()
  var tex:=GradientTexture2D.new();tex.gradient=Gradient.new()
- tex.gradient.colors=PackedColorArray([Color("070d1dfb"),Color("071526d9"),Color("07152600")])
- tex.gradient.offsets=PackedFloat32Array([0,.27,.66])
+ tex.gradient.colors=PackedColorArray([Color("070d1d"),Color("080f20"),Color("07152600")])
+ tex.gradient.offsets=PackedFloat32Array([0,.42,.60])
  shade.texture=tex;shade.mouse_filter=MOUSE_FILTER_IGNORE
  add_child(shade);shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
  add_child(canvas);canvas.size=Vector2(1280,720)
@@ -119,20 +120,45 @@ func _ready() -> void:
  nick.add_theme_stylebox_override("normal",Deck.frame(Deck.BG,Deck.LINE))
  nick.text_submitted.connect(func(_value):_name())
  add_child(editor);editor.hide();editor.command.connect(_send)
- settings.flight=flight
  add_child(settings);settings.closed.connect(_resume)
  settings.bind_profile("")
  add_child(preload("res://scripts/menu_pad.gd").new())
  _layout()
  _menu("loading")
  _read()
- if OS.has_environment("EGREGORE_MANAGED_LAUNCH"):
-  RenderingServer.frame_post_draw.connect(_first_frame,CONNECT_ONE_SHOT)
+ RenderingServer.frame_post_draw.connect(_first_frame,CONNECT_ONE_SHOT)
 
 func _first_frame() -> void:
- print("egregore/first-frame")
+ if OS.has_environment("EGREGORE_MANAGED_LAUNCH"):print("egregore/first-frame")
+ # Warm only resources. No game nodes, profile reads or network admission.
+ if not leaving and OS.has_environment("OCTOFOX_SHIP_LAUNCH"):Transit.prepare()
+
+func _backdrop() -> void:
+ if mode=="profile" and not flight:
+  flight=load("res://assets/transit/flight.gd").new()
+  settings.flight=flight
+  add_child(flight)
+  _fit_flight()
+  flight.set_process(false)
+  var camera:Camera3D=flight.space.get_camera_3d()
+  camera.fov=56
+  camera.position=Vector3(8.0,7.3,20)
+  camera.look_at(Vector3(-7.2,-3.5,2))
+  flight.sky_material.set_shader_parameter("source_bearing",Vector3(-.44,-.27,-.88))
+  flight.local_ship.rotation_degrees=Vector3(0,34,-11)
+  move_child(flight,poster.get_index()+1)
+  flight.space.msaa_3d=get_window().msaa_3d
+  flight.space.scaling_3d_scale=get_window().scaling_3d_scale
+ if flight:
+  flight.visible=not editor.visible and view.get("state")=="connected"
+  flight.space.render_target_update_mode=SubViewport.UPDATE_ALWAYS if flight.visible else SubViewport.UPDATE_DISABLED
+  poster.visible=not flight.visible
 
 func _fit_flight() -> void:
+ var fit:=maxf(size.x/1280.,size.y/720.)
+ poster.size=Vector2(750,720)*fit
+ poster.position=Vector2(size.x-poster.size.x,(size.y-poster.size.y)*.5)
+ if not flight:return
  # The canvas uses logical coordinates. Keep the 3D buffer in display pixels.
  var pixels:=Vector2(get_window().size).max(Vector2.ONE)
  flight.size=pixels
@@ -234,7 +260,7 @@ func _menu(next:String) -> void:
    _action("Retry save","refresh",_send.bind("retry-avatar"),true)
   "error":
    heading.text="PILOT UNAVAILABLE"
-   _action("Restart game","refresh",func():get_tree().quit(72),true)
+   _action("Restart game","refresh",func():Transit.request_exit(72),true)
   "opening","waiting":
    heading.text="WAITING FOR FLUXER"
    _action("Cancel sign-in","back",_send.bind("cancel"),true)
@@ -255,12 +281,12 @@ func _menu(next:String) -> void:
    _action("Sign out","back",_send.bind("logout"))
   "confirm":
    _action("Keep playing","ship",_menu.bind(previous),true)
-   _action("Quit game","back",get_tree().quit)
+   _action("Quit game","back",Transit.request_exit)
  if mode in ["welcome","new","profile","retry","login_error","error"]:
   _action("Settings","tune",_settings)
   settings_button=menu.get_child(-1)
   if mode in ["new","profile"]:menu.move_child(settings_button,menu.get_child_count()-2)
- if mode not in ["confirm","signout","pair"]:_action("Quit game","back",get_tree().quit)
+ if mode not in ["confirm","signout","pair"]:_action("Quit game","back",Transit.request_exit)
  _update_offer()
  if mode!="loading" and not settings.visible:menu.get_child(1 if mode=="pair" else 0).grab_focus()
 
@@ -270,7 +296,7 @@ func _update_offer() -> void:
  # choice, a text field, settings or an open release card.
  var b:=menu.get_node_or_null("DailyUpdate") as Button
  if not b:
-  _action("","refresh",func():get_tree().quit(daily.RESTART))
+  _action("","refresh",func():Transit.request_exit(daily.RESTART))
   b=menu.get_child(-1);b.name="DailyUpdate"
   menu.move_child(b,menu.get_child_count()-2)
  b.text="Update and restart   ·   "+str(daily.build)
@@ -289,6 +315,7 @@ func _read() -> void:
  if data.get("play",false):
   leaving=true
   if get_tree().change_scene_to_file("res://transit.tscn")!=OK:
+   leaving=false
    detail.text="Flight data missing. Reinstall the game.";_menu("error")
   return
  var editing:bool=data.get("editing",false) and data.get("ready",false)
@@ -297,7 +324,7 @@ func _read() -> void:
  canvas.visible=not editing and not settings.visible;editor.visible=editing
  if editing:
   if news.overlay.visible:news.toggle()
-  mode="editor";editor.present(data);return
+  mode="editor";_backdrop();editor.present(data);return
  editor.clear()
  var next:="loading"
  detail.text=str(data.detail)
@@ -334,6 +361,7 @@ func _read() -> void:
  elif mode=="signout" and next in ["profile","name","new"]:
   previous=next
  else:_menu(next)
+ _backdrop()
 
 func _process(delta:float) -> void:
  if feedback_until and Time.get_ticks_msec()>=feedback_until:
@@ -351,7 +379,7 @@ func _process(delta:float) -> void:
   news.pad_hint()
   var guide_hint:="F1    Controls        " if mode in ["welcome","new","profile","login_error","retry","error"] else ""
   footer.text=("LS / D-pad    Navigate       ×    Select       ○    Back" if get_node("/root/GameDisplay").pad_family()=="playstation" else "LS / D-pad    Navigate       A    Select       B    Back") if not Input.get_connected_joypads().is_empty() else "↑ ↓    Navigate        Enter    Select        "+guide_hint+"F11    Fullscreen"
- if not editor.visible:
+ if flight and flight.visible:
   var t:=Time.get_ticks_msec()*.001
   flight.sky_material.set_shader_parameter("field_time",t)
   flight.local_ship.position.y=sin(t*.7)*.23
@@ -380,4 +408,5 @@ func _input(event:InputEvent) -> void:
   get_viewport().set_input_as_handled()
 
 func _exit_tree() -> void:
+ if not leaving:Transit.take_scene()
  if not nick.is_inside_tree() and not nick.get_parent():nick.free()
