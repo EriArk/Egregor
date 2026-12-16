@@ -74,6 +74,9 @@ func collect(ship,site:Dictionary) -> String:
    else:stock.erase(SCRAP)
   if before>0:stock[sku]=before
   else:stock.erase(sku)
+ elif not daily:
+  ship.finds.cargo(sku,stock[sku]-before)
+  if plate:ship.finds.cargo(SCRAP,1)
  return error
 
 func blocker(ship,sku:String) -> String:

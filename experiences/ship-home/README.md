@@ -56,7 +56,12 @@ invitation. Pick any lesson, return to it through pause or select **Stop
 training**. Completed lessons can be repeated. Completion is local to this
 pilot and device. A new session starts a fresh attempt.
 
-Use left/right, the D-pad or the shoulder buttons to switch between five tabs.
+Choose **Flight → First voyage** for a guided trip from walking and
+finding the computer to takeoff, plotting a local course and landing.
+On return, the trip picks up at the first unfinished lesson. You can
+still take each lesson independently.
+
+Use left/right, the D-pad or the shoulder buttons to switch between six tabs.
 You can also select a tab with a mouse or touch.
 
 ### Encyclopedia
@@ -67,10 +72,34 @@ to follow the related entry. On a keyboard, use the arrows, Tab for a
 related entry and Ctrl+F for search. Search covers English text and
 Russian keywords. The gamepad search button opens the on-screen keyboard.
 
-Each of the 84 entries links to a lesson, a drill or one of 47 short
+Each of the 91 entries links to a lesson, a drill or one of 47 short
 tasks. Reading alone never awards credit. Check the action label before
 starting. **Live practice** follows your current game, including its costs.
-**Simulator** pauses the world and uses a separate practice suit.
+**Simulator** pauses live play locally. Parkour uses a separate practice
+suit and the academy uses its own ship.
+
+### Flight academy
+
+Open **Training → Academy** or start an exercise from the **Flight academy**
+chapter in the encyclopedia. The practice ship uses your flight bindings
+and steering mode. The local atlas shows three regions of the real route
+graph. Practise two jumps, cruise and docking, power distribution, a
+pod rescue and tracking a hologram. Start with the rings for basic controls.
+
+**Qualification flight** runs all six exercises in order. Backspace or
+the scope button (default R3) repeats just the current leg. P or Start
+returns to the list and ends the attempt. Completing an exercise saves
+a local training tick. The ship, tickets, credits and inventory are never
+spent or awarded here. [Screens and checks](../../docs/evidence/2026-12-16-flight-academy/README.md).
+
+### First pickups and rescue
+
+Look for **Collect** at a reachable salvage site. The first receipt for an
+item explains where it went and how to use it. Later ones only show the
+item, quantity and destination. A new pilot gets independent explanations.
+When leaving a wreck, follow the next exit, including changes of level.
+At a station, a tracked orbital job can light a path to the boarding lift
+if you have not already selected a different destination.
 
 ### Flight
 

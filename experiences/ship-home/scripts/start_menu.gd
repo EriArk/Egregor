@@ -108,6 +108,12 @@ func build(section:String) -> void:
     Deck.button(tab,coach.TABS[i][1],Deck.AQUA)
     Deck.selection(tab,training_tab==i,Deck.AQUA)
     tab.pressed.connect(switch_training.bind(i))
+   if training_tab==0:
+    var step:int=coach.VOYAGE.find(coach.lesson) if coach.voyage else coach.first_port()
+    var launch:=button(("Resume voyage" if coach.voyage else "First voyage")+"    ·    "+coach.FLIGHT[coach.VOYAGE[step]][0],begin_voyage,Deck.GOLD)
+    Deck.button(launch,"course",Deck.GOLD)
+    var explain:=func():footer("Live guidance    ·    Walk, visit the computer, take off and land at another port. Stop anytime from Training.")
+    launch.focus_entered.connect(explain);launch.mouse_entered.connect(explain)
    for id in coach.section(training_tab):
     var info:Array=coach.LESSONS[id]
     var row:=button(info[0],begin_lesson.bind(id),COLORS[0])
@@ -159,7 +165,11 @@ func build(section:String) -> void:
  layout_card.call_deferred()
  if not items.is_empty():
   var focus_index:=return_index if page=="root" else 0
-  if page=="training":focus_index=ship.training.suggested(training_tab)
+  if page=="training":
+   focus_index=ship.training.suggested(training_tab)
+   if training_tab==0:
+    var t=ship.training
+    focus_index=0 if t.voyage or (t.lesson=="" and t.VOYAGE.any(func(id):return id not in t.done)) else focus_index+1
   items[clampi(focus_index,0,items.size()-1)].grab_focus()
 
 func open_wiki() -> void:
@@ -192,9 +202,9 @@ func describe(id:String) -> void:
  if page=="training":
   var coach=ship.training
   var ids:Array=coach.section(training_tab)
-  if id in coach.DRILLS:
+  if id in coach.DRILLS or id in coach.SCHOOL:
    var best:="    ·    Best %.2f s"%coach.record if id=="trial" and coach.record>0 else ""
-   footer("Simulator    ·    No real costs"+best+"\n"+coach.DRILLS[id][2]);return
+   footer("Simulator    ·    No real costs"+best+"\n"+coach.LESSONS[id][2]);return
   var total:int=ids.filter(func(item):return item in coach.done).size()
   footer("%d / %d complete    ·    Live world    ·    ←  →   Switch tab\n%s"%[total,ids.size(),coach.LESSONS[id][2]])
 
@@ -209,11 +219,19 @@ func close_course(return_to_list:=true) -> void:
   build("training")
   items[ship.training.section(training_tab).find(id)].grab_focus()
 
+func begin_voyage() -> void:
+ ship.training.begin_voyage()
+ ship._pause(false)
+
 func begin_lesson(id:String) -> void:
- if id in ship.training.DRILLS:
+ if id in ship.training.DRILLS or id in ship.training.SCHOOL:
   page="course";card.hide();board.hide();get_viewport().disable_3d=true
-  training_tab=ship.training.PARKOUR_TAB
-  course=preload("holo_course.gd").new()
+  if id in ship.training.SCHOOL:
+   training_tab=ship.training.SCHOOL_TAB
+   course=preload("flight_school.gd").new()
+  else:
+   training_tab=ship.training.PARKOUR_TAB
+   course=preload("holo_course.gd").new()
   add_child(course);course.start(self,id)
   return
  ship.training.begin(id)
@@ -416,7 +434,7 @@ func _input(e:InputEvent) -> void:
  get_viewport().set_input_as_handled()
 
 func _process(delta:float) -> void:
- if ship.paused and not ship.suspended_for_focus and ship.training.lesson in ship.training.GOALS:ship.training.tasks.update()
+ if page!="course" and ship.paused and not ship.suspended_for_focus and ship.training.lesson in ship.training.GOALS:ship.training.tasks.update()
  if daily.poll(delta):
   if visible and page=="root" and not ship.save_problem.visible:
    if not items.is_empty() and items[-1].text.begins_with("Save and update"):

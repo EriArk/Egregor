@@ -77,9 +77,10 @@ func run() -> void:
  coach.begin("flight");tick()
  if desktop and desktop.bindings:
   ship.prompts.gamepad=false
+  var original:Array=desktop.bindings.slots[1].duplicate()
   check(desktop.bindings.bind(1,15,KEY_K),"Rebind pilot action")
   tick();check(coach.cue[0]=="K","Coach follows remapped pilot key")
-  check(desktop.bindings.bind(1,15,KEY_ENTER),"Restore pilot key")
+  check(desktop.bindings.save(1,original),"Restore pilot key")
  pad(JOY_BUTTON_B);advance(2)
  for i in 20:f.tick(.05,Vector2(.9,0),0,0,Vector2.ZERO,false)
  tick()

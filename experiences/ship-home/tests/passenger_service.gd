@@ -37,6 +37,11 @@ func run() -> void:
  var waiting:Node3D=room.crew_groups["waiting"]
  var worker_id:String=waiting.get_child(0).get_meta("traveller")
  check(waiting.get_child_count()==first.seats and worker_id==first.id+"/0","Booked identities waiting in the departure hall")
+ room.guide_departure(room.to_local(home.walker.global_position),"test")
+ check(room.concourse.destination=="berth" and room.concourse.guide.visible,"Departure trail inside station")
+ room.concourse.track("mess");room.clear_departure()
+ check(room.concourse.destination=="mess","Keep manually chosen destination")
+ room.concourse.track("")
  check(home._station()=="departures","Physical board accessible from station vestibule")
  press(JOY_BUTTON_X)
  check(pc.visible and pc.action.text=="Board and plot course","Controller opens departures")
@@ -51,6 +56,7 @@ func run() -> void:
  home.store.writable=true
  press(JOY_BUTTON_B)
  check(w.passengers()==2 and home.passengers.guests.size()==2 and a.target==15,"Board via controller and plot correct course")
+ check(home.passengers.caption(worker_id).begins_with("Worker") and home.passengers.role(worker_id)[1].contains(a.CATALOG[first.dest].name),"Worker explains destination")
  check(not room.crew_groups.has("waiting") and home.passengers.guests.has(worker_id),"Same crew moves from concourse to cabin")
  check(not s.board(w,0,first.id),"No duplicate booking")
  check(s.arrive(w,2).is_empty() and w.passengers()==2,"Wrong station retains group")
@@ -58,6 +64,8 @@ func run() -> void:
  home._load_profile("line");home._pause(false);w=a.world
  check(w.passengers()==2 and home.passengers.guests.size()==2,"Cabin restored after relaunch")
  check(w.guest_parties[first.id].ticket.fare==fee and w.captain_credits==0,"Ticket retains the full reserved fare across reload")
+ # The timetable fixture requires a quiet corridor. Interceptions have their own test.
+ w.pirate_quiet_until=w.now+240
  home.walker.sit();f.interact()
  for i in 20:f.tick(0.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
  check(f.autopilot.engage(f,15),"Autopilot accepts scheduled destination")

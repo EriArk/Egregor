@@ -663,6 +663,7 @@ func grant(id:int,height:float) -> bool:
  if not saved and not store.save(ship.rows):
   store.bloom_pack=prior;ship.notify("Bloom pack · Could not save, retrying")
   return false
+ for index in [main,other]:ship.finds.reserve(index,store.bloom_pack[index]-prior[index])
  next_use=clock+3.
  ship.notify(text);fx.cue("clear")
  return true

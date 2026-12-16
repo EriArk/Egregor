@@ -88,12 +88,18 @@ func orbital(book,a):
  var job:Dictionary=book.job
  if book.ready():
   var issuer:String=a.CATALOG[job.port].name
-  if ship.eva.active:hint(3,"Return to the hatch","Board your ship. Your next stop is "+issuer+".")
+  if ship.eva.active and ship.eva.field and ship.eva.field.room!="":hint(3,"Leave the wreck","Follow the gold arrows through each room to the airlock. Then return to your ship.")
+  elif ship.eva.active:hint(3,"Return to the hatch","Board your ship. Your next stop is "+issuer+".")
   elif ship.computer.freight_port()==job.port:hint(4,"Complete handover","Select your assignment at the issuer. The receipt confirms payment.")
   else:
    coach.step=3;coach.practice._travel(job.port)
   return
  var site:String=a.CATALOG[job.target].name
+ if ship.outside:
+  var room=ship.flight.station_rooms.get(ship.visit_berth())
+  if room and room.automatic_trail:hint(1,"Board your ship","Follow the gold trail to the boarding lift, then fly to "+site+".")
+  else:coach.practice._travel(job.target)
+  return
  if ship.eva.active:
   hint(2,"%d / %d   ·   %s"%[book.collected(),job.steps.size(),site],book.TYPES[job.family][2]);return
  if a.sector!=a.CATALOG[job.target].sector or a.range_to(job.target)>=8.:

@@ -267,9 +267,13 @@ func refresh() -> void:
   else:equipment.unequip()
  task=next
 
-func interact() -> void:
+func loot_id() -> String:
+ return "eva/"+str(task.key) if task.has("sku") else ""
+
+func interact(expected:="") -> void:
  if phase!=Phase.SPACE:return
  refresh()
+ if expected!="" and loot_id()!=expected:return
  if task.is_empty():return
  if task.has("id"):
   if at.distance_to(HATCH)<1.4:_board()
@@ -434,7 +438,11 @@ func step(dt:float) -> void:
   if task.has("id"):mend(dt)
 
 func present() -> void:
- var p=home.prompts;p.clear_world()
+ var p=home.prompts
+ if phase==Phase.SPACE and task.has("sku"):
+  var caption:String="Collect "+home.store.drift.GOODS[task.sku][0]
+  p.show_world(loot_id(),caption,camera,task.at+Vector3.UP*(task.radius+.18),at+Vector3.UP*1.1,"field_interact")
+ else:p.clear_world()
  match phase:
   Phase.LOCKER:p.actions([["tab_pair","Suit"],["field_interact","Seal & exit"],[locker_back(p.gamepad),"Back"]])
   Phase.WORK:p.actions([["field_use","Hold to test" if calibrating else "Hold to repair"],["cancel_ship","Stow"]])
@@ -445,5 +453,5 @@ func present() -> void:
     if at.distance_to(HATCH)<1.4:actions.push_front(["field_interact","Board"])
     actions.push_front(["field_use","Hold to repair"])
    elif task.has("contract"):actions.push_front(["field_interact",{"rescue":"Evacuate","recorder":"Download","assay":"Extract"}[task.family]])
-   elif not task.is_empty():actions.push_front(["field_interact","Collect" if task.has("sku") else "Board"])
+   elif not task.is_empty() and not p.bubble.visible:actions.push_front(["field_interact","Collect" if task.has("sku") else "Board"])
    p.actions(actions)

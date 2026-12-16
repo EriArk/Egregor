@@ -120,12 +120,14 @@ func run() -> void:
   debris.queue_free()
   check(h.approach_station("dock_lift"),"Reach the airlock after a change of region")
   await frames(3)
-  keyboard(KEY_F,true);keyboard(KEY_F,false);await frames(3)
+  var use:=KEY_E if h.desktop_input else KEY_F
+  var recall:=KEY_TAB if h.desktop_input else KEY_M
+  keyboard(use,true);keyboard(use,false);await frames(3)
   check(e.phase==e.Phase.LOCKER and e.style==1,"Keyboard locker restores the pilot’s flight kit after reload")
-  keyboard(KEY_F,true);keyboard(KEY_F,false);await frames(6)
+  keyboard(use,true);keyboard(use,false);await frames(6)
   keyboard(KEY_D,true);await frames(32);keyboard(KEY_D,false);await frames(6)
   check(e.phase==e.Phase.SPACE and e.at.distance_to(e.HATCH)>1.,"Keyboard jetpack")
-  keyboard(KEY_M,true);keyboard(KEY_M,false);await frames(25)
+  keyboard(recall,true);keyboard(recall,false);await frames(25)
   check(not e.active and not a.airlock_busy,"Keyboard retrieval")
  if errors.is_empty():print("PASS: airlock, suit seal, jets, recall, repairs, inventory and reload")
  h.queue_free();await process_frame;quit(int(not errors.is_empty()))

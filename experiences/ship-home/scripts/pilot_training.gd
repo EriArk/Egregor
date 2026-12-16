@@ -15,14 +15,16 @@ const FLIGHT={
 const OPERATIONS=preload("res://scripts/operations_training.gd").LESSONS
 const DRILLS=preload("holo_course.gd").DRILLS
 const PARKOUR_TAB=3
+const SCHOOL=preload("academy_flight.gd").LESSONS
+const SCHOOL_TAB=5
 const MISSIONS=preload("research_training.gd").LESSONS
 const GOALS=preload("academy_tasks.gd").GOALS
 var research:=preload("research_training.gd").new()
 var tasks:=preload("academy_tasks.gd").new()
 var record:=0.
-const TABS=[["Flight","ship",FLIGHT],["Work & field","work",WORK],["Operations","modules",OPERATIONS],["Parkour","boost",DRILLS],["Missions","ticket",MISSIONS]]
+const TABS=[["Flight","ship",FLIGHT],["Work & field","work",WORK],["Operations","modules",OPERATIONS],["Parkour","boost",DRILLS],["Missions","ticket",MISSIONS],["Academy","ship",SCHOOL]]
 var operations:=preload("res://scripts/operations_training.gd").new()
-var LESSONS:Dictionary=FLIGHT.merged(WORK).merged(OPERATIONS).merged(DRILLS).merged(MISSIONS)
+var LESSONS:Dictionary=FLIGHT.merged(WORK).merged(OPERATIONS).merged(DRILLS).merged(MISSIONS).merged(SCHOOL)
 var ship
 var pilot:=""
 var done:Array[String]=[]
@@ -34,7 +36,10 @@ var reference:=Vector3.ZERO
 var allocation:Array=[]
 var timer:=0.0
 var elapsed:=0.0
+const VOYAGE:=["walk","deck","flight","local"]
+var voyage:=false
 var intro:=false
+var helm_seen:=false
 var cue:Array=[]
 var title:=""
 var badge:=""
@@ -58,11 +63,14 @@ func _ready() -> void:
 
 func _switch_pilot() -> void:
  stop()
- pilot=ship.profile;done.clear();record=0.
+ pilot=ship.profile;done.clear();record=0.;helm_seen=false
+ ship.finds.reset([])
  if pilot=="":return
  var file:=ConfigFile.new()
  var path:=_file()
  if file.load(path)==OK:
+  helm_seen=file.get_value("training","helm",false)==true
+  ship.finds.reset(file.get_value("training","finds",[]))
   record=maxf(0.,float(file.get_value("training","trial",0.)))
   for id in LESSONS:
    if file.get_value("lessons",id,false)==true:done.append(id)
@@ -76,6 +84,8 @@ func _save() -> void:
  if pilot=="" or pilot!=ship.profile:return
  var file:=ConfigFile.new()
  file.set_value("training","seen",true)
+ file.set_value("training","helm",helm_seen)
+ file.set_value("training","finds",ship.finds.known.keys())
  file.set_value("training","trial",record)
  for id in done:file.set_value("lessons",id,true)
  var path:=_file()
@@ -104,7 +114,19 @@ func suggested(tab:=0) -> int:
   if id!="sandbox" and id not in done:return ids.find(id)
  return 0
 
+func first_port() -> int:
+ for i in VOYAGE.size():
+  if VOYAGE[i] not in done:return i
+ return 0
+
+func begin_voyage():
+ if voyage:return
+ stop()
+ begin(VOYAGE[first_port()])
+ voyage=true
+
 func stop() -> void:
+ voyage=false
  lesson="";step=0;destination=-1;origin=-1
  cue=[];intro=false;timer=0.0;elapsed=0.0;motion=0.0;seen_scan="";hide()
 
@@ -115,7 +137,7 @@ func certify(id:String,seconds:=0.) -> void:
  _save()
 
 func begin(id:String) -> void:
- if id not in LESSONS or id in DRILLS:return
+ if id not in LESSONS or id in DRILLS or id in SCHOOL:return
  dismiss_intro()
  if id==lesson:return
  stop();lesson=id;origin=ship.flight.avionics.sector
@@ -137,6 +159,15 @@ func _next() -> void:
   _checkpoint();return
  if lesson not in done:done.append(lesson)
  var finished:String=LESSONS[lesson][0]
+ if voyage:
+  var at:=VOYAGE.find(lesson)+1
+  if at<VOYAGE.size():
+   _save()
+   begin(VOYAGE[at]);voyage=true
+   return
+  stop();_save();timer=8.
+  _hint(_pause_key(),"First voyage complete","Try Training → Missions to find a local job, or explore on foot. You can come back at any time.")
+  return
  stop();_save();timer=6.0
  _hint(_pause_key(),"Training complete","%s   ·   %d / %d complete. Open Training for another lesson."%[finished,done.size(),LESSONS.size()-1])
 
@@ -184,6 +215,7 @@ func _position() -> void:
 func _hint(key:String,action:String,why:String) -> void:
  var heading:String="Pilot training"
  if lesson!="":heading=LESSONS[lesson][0]
+ if voyage:heading="%d / %d   ·   "%[VOYAGE.find(lesson)+1,VOYAGE.size()]+heading
  if ship.quick.visible and lesson not in OPERATIONS and lesson not in GOALS and lesson not in MISSIONS:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
  var next:=[key,action,why,heading,step,ship.quick.visible,_compact(),ship.instruments.page,pad,display!=null and display.meter.visible,ship.eva.phase,ship.fighter.active,ship.rover.driving]
  if next==cue and visible:return
@@ -252,6 +284,10 @@ func _process(dt:float) -> void:
  if pilot!=ship.profile:_switch_pilot()
  if display and display.request_training and pilot!="":
   display.request_training=false;ship._pause(true);ship.menu.open_training();return
+ if not helm_seen and pilot!="" and ship.walker.seated and not ship.flight.remote_helm and not ship.dock.visible and not ship.computer.visible and ship.instruments.page=="":
+  helm_seen=true;_save()
+  if lesson=="" and "flight" not in done:
+   intro=true;timer=10.
  if timer>0:
   if ship.quick.visible or ship.galley.visible or (_compact() and intro) or ship.dock.visible or ship.fitting.active or ship.instruments.page!="":
    hide()
@@ -262,7 +298,9 @@ func _process(dt:float) -> void:
    if not visible or cue[6]!=_compact():
     cue[6]=_compact();_position();show();queue_redraw()
   timer=maxf(0,timer-dt)
-  if intro:_hint(_pause_key(),"Open Training from pause","Try a guided flight or learn to use your equipment at your own pace.")
+  if intro:
+   if ship.walker.seated:_hint(_pause_key(),"First time at the helm?","Training → Flight → First takeoff covers steering and braking. The Flight academy uses a practice ship.")
+   else:_hint(_pause_key(),"Start with one short trip","Choose Training → First voyage. Learn to move, take the helm, plan a route and land. Stop at any time.")
   if timer==0:
    if intro:dismiss_intro()
    hide()

@@ -76,6 +76,13 @@ func play(family:String) -> void:
   h._load_profile(h.profile);h._pause(false);await frames(3)
   world=a.world;book=world.orbital
   check(book.job==job and a.target==job.target,"Reservation and chart destination restored")
+  var port=f.station_rooms[0]
+  port.guide_departure(Vector3(-13,0,26),job.id)
+  check(port.concourse.destination=="berth" and port.concourse.guide.visible,"Trail starts inside the station")
+  port.concourse.track("departures")
+  port.guide_departure(Vector3(-13,0,26),job.id)
+  check(port.concourse.destination=="departures","Respect a manual reroute")
+  port.clear_departure();port.concourse.track("")
  roundtrip(world)
  if family=="rescue":
   w.sit();f.interact()
@@ -127,6 +134,18 @@ func play(family:String) -> void:
   pose(G.ENTRY+Vector3.FORWARD*18.,G.ENTRY+Vector3.BACK*8.)
   await frames(4);await shot("exit")
  check(book.ready() and a.target==0,"Return course")
+ if family=="rescue":
+  var cell:Vector3i=job.steps[0].cell
+  var rooms:Dictionary=e.field.zone.plan.route
+  for hop in rooms.size()+1:
+   pose(G.ENTRY+Vector3(cell)*G.STEP,G.ENTRY+Vector3.BACK*8.)
+   var way:Dictionary=e.hud.return_beacon()
+   check(way.get("direction","").strip_edges() in ["Exit","Up","Down"],"Gold return guide from every rescue room")
+   if cell==Vector3i.ZERO:break
+   check(way.at.is_equal_approx(f.to_global(e.field.centre+G.ENTRY+Vector3(rooms[cell])*G.STEP)),"Next adjacent doorway")
+   cell=rooms[cell]
+  pose(G.ENTRY+Vector3.BACK*9.,G.ENTRY)
+  check(e.hud.return_beacon().get("at")==e.HATCH,"Ship replaces exit after leaving wreck")
  check(world.passengers()==job.seats and h.passengers.guests.size()==job.seats,"Actual cabin guests")
  check(world.captain_credits==start and not book.release(world,job.id),"No advance payout")
  e.finish();await frames(3)

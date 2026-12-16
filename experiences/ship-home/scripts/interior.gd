@@ -163,11 +163,23 @@ func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, solid: bool=
   collider.shape=bounds;body.add_child(collider);mesh.add_child(body)
  return mesh
 
+# Cylinders and supports differ in placement and finish far more often than
+# in shape. Keep exact dimensions, and bound the cache for generated scenery.
+var cylinder_sections:Dictionary={}
+func section(bottom:float,top:float,height:float,sides:int) -> CylinderMesh:
+ var key:=Vector4(bottom,top,height,sides)
+ if cylinder_sections.has(key):return cylinder_sections[key]
+ var shape:=CylinderMesh.new()
+ shape.rings=0;shape.bottom_radius=bottom;shape.top_radius=top
+ shape.height=height;shape.radial_segments=sides
+ if cylinder_sections.size()<1024:cylinder_sections[key]=shape
+ return shape
+
 func cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color, top: float=-1.0) -> MeshInstance3D:
- var mesh=MeshInstance3D.new();var shape=CylinderMesh.new();shape.rings=0
- shape.bottom_radius=radius;shape.top_radius=radius if top<0 else top;shape.height=height
- shape.radial_segments=16 if maxf(radius,top)<.055 else (32 if maxf(radius,top)<.24 else 64)
- mesh.mesh=shape;mesh.position=pos;mesh.material_override=material(color);parent.add_child(mesh);return mesh
+ var mesh:=MeshInstance3D.new()
+ var sides:=16 if maxf(radius,top)<.055 else (32 if maxf(radius,top)<.24 else 64)
+ mesh.mesh=section(radius,radius if top<0 else top,height,sides)
+ mesh.position=pos;mesh.material_override=material(color);parent.add_child(mesh);return mesh
 
 func label(parent: Node3D, text: String, pos: Vector3, rotation: float=0.0, size: int=48, ink:Color=TRIM) -> void:
  var l=Label3D.new();l.text=text;l.position=pos;l.rotation.y=rotation;l.font_size=size;l.pixel_size=0.004
@@ -175,9 +187,9 @@ func label(parent: Node3D, text: String, pos: Vector3, rotation: float=0.0, size
 
 # Smooth structural profiles. No downloaded room meshes or texture sheets.
 func beam(parent:Node3D, a:Vector3, b:Vector3, radius:float, color:Color, glow:bool=false) -> void:
- var shape=CylinderMesh.new();shape.rings=0;shape.top_radius=radius;shape.bottom_radius=radius
- shape.height=a.distance_to(b);shape.radial_segments=12 if radius<.025 else 24
- var mesh=MeshInstance3D.new();mesh.mesh=shape;mesh.position=(a+b)*0.5
+ var mesh:=MeshInstance3D.new()
+ mesh.mesh=section(radius,radius,a.distance_to(b),12 if radius<.025 else 24)
+ mesh.position=(a+b)*0.5
  mesh.quaternion=Quaternion(Vector3.UP,(b-a).normalized());mesh.material_override=material(color,glow);parent.add_child(mesh)
 
 func tube(parent:Node3D, points:Array[Vector3], radius:float, color:Color, glow:bool=false) -> MeshInstance3D:
@@ -1077,6 +1089,7 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=n
  if parent.has_node("HullRoof"):await batch_static(parent.get_node("HullRoof"),staged)
  var groups:Dictionary={}
  var originals:Array[MeshInstance3D]=[]
+ var prepared:Dictionary={}
  for node in parent.find_children("*","MeshInstance3D",true,false):
   if staged and build_slice_due():await yield_build(parent.get_tree())
   if node.get_meta("collision_only",false) or (parent.name!="HullRoof" and node.find_parent("HullRoof")!=null):continue
@@ -1100,10 +1113,13 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=n
    groups[id]=[surface,node.material_override,target]
   # Primitive meshes are indexed; our authored meshes may be unindexed.
   # Mixing those directly loses unindexed geometry once a group has indices.
-  var source=node.mesh
-  var indices=source.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
-  if indices==null or indices.is_empty():
-   var indexed=SurfaceTool.new();indexed.create_from(source,0);indexed.index();source=indexed.commit()
+  var source:Mesh=prepared.get(node.mesh)
+  if not source:
+   source=node.mesh
+   var indices=source.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+   if indices==null or indices.is_empty():
+    var indexed=SurfaceTool.new();indexed.create_from(source,0);indexed.index();source=indexed.commit()
+   prepared[node.mesh]=source
   var placement:Transform3D=target.global_transform.affine_inverse()*node.global_transform if target!=parent and target!=service and target!=salon else local
   groups[id][0].append_from(source,0,placement)
   originals.append(node)

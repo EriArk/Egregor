@@ -115,6 +115,8 @@ func run() -> void:
   pose(site.at-direction*(site.radius+1.9),site.at)
   await frames(4)
   check(e.task.get("key")==site.key,"Hand pickup "+sku)
+  check(h.prompts.station==e.loot_id() and h.prompts.bubble.visible and h.prompts.bubble.text.begins_with("Collect "),"Collect prompt on vein "+sku)
+  e.interact("eva/stale");check(e.field.available(site),"Old prompt cannot collect another object")
   if sku=="ice":await shot("ice")
   h.store.writable=false;tap(JOY_BUTTON_X);await frames(2);h.store.writable=true
   check(e.field.available(site) and hold.stock.get(sku,0)==0,"Failure retains vein")

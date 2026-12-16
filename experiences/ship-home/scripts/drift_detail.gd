@@ -115,7 +115,7 @@ func update(field,at:Vector3,cell:Vector3i) -> void:
  if not belt and last_cell==cell and last_done==book.done:return
  last_cell=cell;last_done=book.done;step={};guide=Vector3.INF
  if book.ready():
-  hint="Return aboard   ·   "+f.avionics.CATALOG[book.job.port].name
+  hint=("Follow the exit markers   ·   "+field.exit_label) if field.room!="" else "Return aboard   ·   "+f.avionics.CATALOG[book.job.port].name
   return
  var nearest:=INF
  var left:=0

@@ -19,6 +19,14 @@ const BOOK={
  ["auto","Autopilot & cruise","auto","auto","region","Select a chart destination, then Fly on autopilot. Watch the phase and remaining distance on the glass.","Autopilot handles cruise and approach. Steering or braking hands control back to you.","Resume from the drive checklist. At a pad, follow the landing prompt. A pilot still has to authorise touchdown."],
  ["region","Jumps & drive checklist","jump","region","landing","Select another region, open a port and plot a route through connected corridors. Check the fuel for every leg.","Retract equipment. Power the drive, point at the course marker and charge when the drive checklist is clear.","After each crossing, read the next leg. Travel within a region uses cruise rather than a jump."],
  ["landing","Landing & clearance","pad","local","fuel","Select a different island or station. Watch distance to the actual pad. Drop out of cruise before final approach.","Request station clearance inside 850 m. Islands do not require permission. Confirm the final descent near the pad.","For a manual approach, centre the offset, level out and slow below 2.5 m/s. Use the height cue to settle."]],
+"Flight academy":[
+ ["sim_flight","Practice ship","ship","rings_sim","sim_route","Start in the simulator to leave your own ship and cargo exactly where they are. Launch when ready.","Fly through the centre of the first ring. Steer or slide right to line up with the second ring. Brake after crossing it.","Repeat a missed leg with Retry. Return to the academy to choose another exercise."],
+ ["sim_route","Reading a route","chart","route_sim","sim_dock","Compare the range of one jump with the small numbers beside the links. A route can join several short jumps.","Select Cinder Drift. Prism Shoal connects the two ends. Check the total fuel cost before confirming.","Jump once per leg. In a real flight also budget for the return trip or plan a refuelling stop."],
+ ["sim_dock","From cruise to a berth","pad","dock_sim","sim_power","Engage cruise and apply thrust. Request clearance when you reach the 850 m approach zone.","Practise reducing speed. Inside 75 m, brake below 8 m/s to pass control to the training pad.","The practice collar limits your approach speed. At a live station check the current pad indicators."],
+ ["sim_power","Reserve power","charge","power_sim","sim_rescue","Each of the six lit segments feeds one circuit. Move up and down to choose a circuit, then left or right to rebalance.","Raise shields to three before the storm passes. Look at the remaining shield charge afterwards.","Restore three units to engines for departure. The exercise has its own distribution panel."],
+ ["sim_rescue","Rescue approach","sos","rescue_sim","sim_duel","Open Contacts and find the distress call. Another ship may be passing nearby.","Approach the pod slowly. Allow room to brake. Stop between 5 and 23 metres from the pod.","Confirm when speed falls below 2 m/s. In a live rescue, take the survivors to the receiving port."],
+ ["sim_duel","Hologram tracking","shield","duel_sim","sim_exam","Practise against a moving hologram. Keep its diamond inside the tracking circle. If it drifts out, reacquire it.","Watch the practice shield and hull. The coloured bar over the drone shows its remaining charge.","Stow the emitters to finish. A failed attempt only resets the current exercise."],
+ ["sim_exam","Qualification flight","assigned","sortie_sim","flight","Take all six exercises in order. Each leg starts with a fresh practice ship. The controls match your flight settings.","If you miss a gate or lose the ship, use Retry to repeat that leg. Leaving the simulator ends the attempt.","Finish the final leg to record qualification on this pilot and device. Return to Flight for live lessons."]],
 "Contracts & transport":[
  ["jobs","How quests work","list","desk","orbit","Dock and open Station or Local services → Mission board. The Operations, Research and Logistics filters show work funded here.","Read the destination, requirements and reward. A countdown on an offer tells you how long it remains available.","Accept to commit. On the ship, open Captain’s log for active work and receipts. Signals holds intercepted calls."],
  ["orbit","EVA assignments","radio","orbital","salvage","Choose an EVA job on the board or in Signals. Check free seats for a rescue. Accept and plot the course.","At the marker, stop and use Spacewalk. Follow the job markers for survivors, a recorder, repairs or fresh crystals.","Bring all proofs back to the issuing port. Dock for handover and check the paid receipt. Release is available only before fieldwork."],
@@ -102,6 +110,13 @@ const BOOK={
 
 # Extra lookup terms for players using a Russian keyboard.
 const ALIASES={
+ "sim_flight":"академия летная лётная тренажер тренажёр кольца полёт",
+ "sim_route":"маршрут прыжки карта топливо",
+ "sim_dock":"круиз стыковка разрешение",
+ "sim_power":"энергия питание щит",
+ "sim_rescue":"сигнал бедствия капсула спасение",
+ "sim_duel":"космический бой дрон захват голограмма",
+ "sim_exam":"зачёт зачет экзамен квалификация",
  "first":"старт начало обучение новичок",
  "stations":"станции лифт палуба",
  "kit":"предметы инструменты слоты",

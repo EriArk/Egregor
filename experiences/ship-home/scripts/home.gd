@@ -101,6 +101,7 @@ const STAND_HOLD:=0.60
 var dot:=Label.new()
 var status:Label
 var desktop_input
+var finds:=preload("finds.gd").new()
 var training:=preload("res://scripts/pilot_training.gd").new()
 var prompts=preload("res://scripts/ship_prompts.gd").new()
 var instruments:=preload("res://scripts/helm_display.gd").new()
@@ -221,6 +222,7 @@ func _ready() -> void:
  add_child(sound);sound.setup(self)
  _load_profile("");_ui()
  add_child(eva);eva.setup(self)
+ finds.ship=self;game_hud.add_child(finds)
  avatar_client=AvatarClient.new();avatar_client.app_id="art.abysstail.octofox.ship-home"
  avatar_client.boarding_required=staged_start
  cabin.add_child(trophies);trophies.configure(self,avatar_client)
@@ -297,6 +299,7 @@ func _ready() -> void:
  add_child(region_session);region_session.setup(self)
  var nav=preload("res://scripts/menu_pad.gd").new()
  nav.ship=self;add_child(nav)
+ art.cylinder_sections.clear()
  cabin_ready=true
  process_mode=Node.PROCESS_MODE_INHERIT
  get_tree().auto_accept_quit=false
@@ -591,6 +594,9 @@ func _ui() -> void:
  layer.add_child(quick);quick.chosen.connect(_visit);quick.dismissed.connect(_close_quick)
  survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);hare.configure(self);kit.configure(self,layer);fabricator.ship=self
  prompts.used.connect(func(id:String):
+  if id.begins_with("eva/"):
+   if not paused and eva.phase==eva.Phase.SPACE and id==eva.loot_id():eva.interact(id)
+   return
   if id=="stand" and is_instance_valid(leisure):_end_leisure();return
   if not paused and not riding and not editing and not fitting.active and not fabricator.visible and not computer.visible and not walker.seated and id==_station():_use_nearby())
 
@@ -1417,7 +1423,7 @@ func _process(delta:float) -> void:
    caption=flight.avionics.world.districts[passage_site()].title+" · Services"
   elif station=="quay_freight" and visit_berth()!=flight.berth:caption="Trade directory"
   if station=="rest" and _rest_place().get_meta("rest")=="bed":caption="Lie down · Recover in 40 s"
-  if station=="passenger":caption="Talk to "+str(passengers.guests[passengers.nearby(walker.position)].label)
+  if station=="passenger":caption="Talk  ·  "+passengers.caption(passengers.nearby(walker.position))
   if station=="trophies" and not trophies.shown.is_empty():caption=str(trophies.shown.title)+" · Next trophy"
   elif station=="cabin":caption=shelf_action
   elif station=="port_service":caption=flight.station_rooms[visit_berth()].service_title
@@ -1954,7 +1960,9 @@ func _physics_process(delta:float) -> void:
  if outside and flight.station_rooms.has(visit_berth()):
   var rooms:Node3D=flight.station_rooms[visit_berth()]
   rooms.sync_teams(flight.avionics.world)
-  if rooms.concourse:rooms.concourse.guide_walk(rooms.to_local(walker.global_position))
+  var orbital=flight.avionics.world.orbital
+  var depart:bool=not orbital.job.is_empty() and not orbital.ready() and flight.berth==visit_berth() and not crew.bridge.guest
+  rooms.guide_departure(rooms.to_local(walker.global_position),orbital.job.id if depart else "")
   rooms.staff_round(flight.avionics.world.now+flight.avionics.world.fraction)
   rooms.cycle_lock(delta,rooms.to_local(walker.global_position))
  if fighter.active and flight.mode==flight.Mode.FLYING:
@@ -2042,7 +2050,9 @@ func _outside(value:bool) -> void:
   show_sector(passenger_sector() if value else flight.avionics.sector)
  if not value:
   for trail in flight.trails.values():trail.destination=-1
- if not value and flight.station_rooms.has(0):flight.station_rooms[0].concourse.track("")
+ if not value:
+  for room in flight.station_rooms.values():room.clear_departure()
+  if flight.station_rooms.has(0):flight.station_rooms[0].concourse.track("")
  outside=value
  orchard.sync(self)
  if flight.market:flight.market.visit(value and passage_site()==flight.Regions.BAZAAR_CONTACT)
@@ -2399,6 +2409,7 @@ func keep_sample(sku:String,day:int) -> String:
  var problem:=store.record_harvest(rows,sku,day,sample_player())
  if problem!="":w.life.restore(before)
  if problem.is_empty():
+  finds.sample(sku)
   var team=crew.bridge.field
   if garden.active and sku in garden.PLANTS:
    team.record(team.PLANT)
@@ -2450,6 +2461,7 @@ func fillet_catch()->String:
  var site:int=passage_site()
  if flight.avionics.world.PORTS.has(site):life.harvest(site,false,3)
  if not store.save(rows):life.restore(before);return "Could not save catch"
+ finds.add("fillet","fish","Fresh fillet","Galley  /  Pantry","Cook a fish dish in the ship’s kitchen.")
  crew.bridge.field.record(crew.bridge.field.CATCH)
  return ""
 
@@ -2467,6 +2479,7 @@ func keep_fish(item:Dictionary) -> String:
  if problem!="":w.life.restore(before)
  if problem.is_empty():
   crew.bridge.field.record(crew.bridge.field.CATCH)
+  finds.add("fish/"+str(item.species),"fish",Catch.title(item),"Cargo  /  Fish","Visit the aquarium to move this fish into your tank.")
   sync_catches()
   walker.react("succeed")
  return problem

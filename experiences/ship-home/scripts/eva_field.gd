@@ -14,6 +14,7 @@ var centre:=Vector3.ZERO
 var model
 var room:=""
 var exit_point:=Vector3.INF
+var exit_label:="Exit"
 var detail:=preload("drift_detail.gd").new()
 var last_clock:=-1
 var next_ready:=0
@@ -41,6 +42,7 @@ func update(at:Vector3) -> void:
  room="Deck %d   /   %s"%[cell.y+1,zone.plan.rooms[cell]]
  var parent:Vector3i=zone.plan.route[cell]
  var next:=G.ENTRY+Vector3(parent)*G.STEP
+ exit_label="Down" if parent.y<cell.y else ("Up" if parent.y>cell.y else "Exit")
  if cell==Vector3i.ZERO:next+=Vector3.BACK*8.
  exit_point=f.to_global(centre+next)
  detail.update(self,at,cell)

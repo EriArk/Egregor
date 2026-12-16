@@ -156,7 +156,7 @@ func refresh():
  var id:String=article[3]
  var coach=menu.ship.training
  var info:Array=coach.LESSONS[id]
- var sim:bool=id in coach.DRILLS
+ var sim:bool=id in coach.DRILLS or id in coach.SCHOOL
  for section in BOOK:
   if article in BOOK[section]:
    tag.text="FIELD LIBRARY     /     "+section.to_upper();break

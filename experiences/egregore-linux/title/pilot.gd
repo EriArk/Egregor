@@ -22,6 +22,10 @@ var viewport:=SubViewport.new()
 var camera:=Camera3D.new()
 var character:Node3D
 var model_hash:=""
+# Retain just the last two looks in this editing session. A model is only
+# reused after a confirmed descriptor, never from a speculative row change.
+var previous:Node3D
+var previous_hash:=""
 var group:=0
 var slot:=0
 var rows:Array=[]
@@ -183,7 +187,27 @@ func _step(index:int,direction:int) -> void:
  var row:Dictionary=rows[key]
  _choose(key,row.choices[posmod(row.choices.find(row.detail)+direction,row.choices.size())])
 
+func show_preview(spec:Dictionary) -> bool:
+ var digest:=str(spec.get("sha256",""))
+ if digest.is_empty():return false
+ if digest==model_hash and is_instance_valid(character):return true
+ var reuse:=digest==previous_hash and is_instance_valid(previous)
+ var model:Node3D=previous if reuse else Presenter.from_descriptor(spec)
+ if not model:return false
+ if not reuse:
+  if is_instance_valid(previous):previous.queue_free()
+  viewport.add_child(model)
+ previous=character;previous_hash=model_hash
+ if is_instance_valid(previous):
+  previous.hide();previous.process_mode=Node.PROCESS_MODE_DISABLED
+ character=model;model_hash=digest
+ character.process_mode=Node.PROCESS_MODE_INHERIT;character.show()
+ character.rotation.y=turn
+ _set_visibility()
+ return true
+
 func present(data:Dictionary) -> void:
+ if focused and data.get("settingsKey","")!=owner_key:clear()
  if not focused:
   owner_key=data.get("settingsKey","")
   suit_id=FlightSet.worn(owner_key)
@@ -200,13 +224,7 @@ func present(data:Dictionary) -> void:
   _offer_retry("Could not build preview. Retry or choose another look.")
   return
  var spec:Dictionary=data.preview
- var next:=str(spec.get("sha256",""))
- if next!="" and next!=model_hash:
-  var model:=Presenter.from_descriptor(spec)
-  if model:
-   if is_instance_valid(character):character.queue_free()
-   character=model;viewport.add_child(model);model_hash=next;_set_visibility()
- if next=="" or model_hash!=next:
+ if not show_preview(spec):
   _offer_retry("Preview unavailable. Retry or choose another look.")
   return
  retrying=false
@@ -219,6 +237,8 @@ func present(data:Dictionary) -> void:
  if save.disabled:message.text="Waiting for your pilot…"
 
 func clear() -> void:
+ if is_instance_valid(previous):previous.queue_free()
+ previous=null;previous_hash=""
  if is_instance_valid(character):character.queue_free();character=null
  wait_started=0;pending=0;retrying=false
  model_hash="";group=0;slot=0;focused=false;turn=0;owner_key="";suit_id=""

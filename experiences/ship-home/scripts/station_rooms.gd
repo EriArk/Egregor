@@ -588,3 +588,29 @@ func cycle_lock(dt:float,walk_local:Vector3) -> void:
   if amount==openings[i]:continue
   openings[i]=amount
   for j in 2:doors[i][j].position.x=(2*j-1)*(0.49+amount*1.06)
+
+# All collars share the same two locks. Only Lantern has the extra concourse.
+var departure_guide:Node3D
+var guided_order:=""
+var automatic_trail:=false
+
+func clear_departure() -> void:
+ if guided_order=="":return
+ if automatic_trail and departure_guide.destination=="berth":departure_guide.track("")
+ automatic_trail=false;guided_order=""
+
+func guide_departure(local:Vector3,order:String) -> void:
+ if guided_order!=order:
+  clear_departure()
+  if order!="":
+   if not departure_guide:
+    departure_guide=concourse
+    if not departure_guide:
+     departure_guide=preload("lantern_concourse.gd").new()
+     add_child(departure_guide)
+   guided_order=order
+   if departure_guide.destination=="":
+    departure_guide.track("berth");automatic_trail=true
+ if departure_guide and departure_guide.destination!="berth":automatic_trail=false
+ if concourse:concourse.guide_walk(local)
+ elif departure_guide:departure_guide.guide_walk(local)

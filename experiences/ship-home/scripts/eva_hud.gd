@@ -29,7 +29,7 @@ func beacon(site:Dictionary,used:Array[Vector2]) -> void:
  var distance:float=pos.distance_to(e.at)
  if site==e.task or distance<.3 or used.size()>=7:return
  if site.has("sku") and distance>10. and e.camera.is_position_behind(pos):return
- if not e.task.is_empty() and distance>6. and not site.has("sku"):return
+ if not site.has("gate") and not e.task.is_empty() and distance>6. and not site.has("sku"):return
  if site.has("sku") and e.field.exit_point.is_finite() and e.field.room=="":return
  var tint:=SUN if site.get("gate",false) else ICE if site.has("sku") else (SUN if site.has("id") else JADE)
  var direction:Vector3=e.camera.to_local(pos)
@@ -52,9 +52,22 @@ func beacon(site:Dictionary,used:Array[Vector2]) -> void:
   tint=YardParts.COLORS[site.sku]
   if site.sku in YardParts.SALVAGE or site.sku=="spares":symbol="cargo"
  Icons.draw(self,symbol,p,21,tint)
- var title:="%d m"%ceili(distance)
- draw_rect(Rect2(p+Vector2(-30,22),Vector2(60,21)),GLASS)
- label(p+Vector2(-30,38),title,15,tint,HORIZONTAL_ALIGNMENT_CENTER,60)
+ var title:=str(site.get("direction",""))+"%d m"%ceili(distance)
+ var half:=56 if site.has("direction") else 30
+ draw_rect(Rect2(p+Vector2(-half,22),Vector2(half*2,21)),GLASS)
+ label(p+Vector2(-half,38),title,15,tint,HORIZONTAL_ALIGNMENT_CENTER,half*2)
+
+# Show the NEXT traversable door, never a line through the wreck to the ship.
+func return_beacon() -> Dictionary:
+ var field=e.field
+ if not field.room.is_empty():
+  if field.detail.guide==field.exit_point and not field.detail.step.is_empty():return {}
+  return {"at":field.exit_point,"gate":true,"direction":field.exit_label+"  "}
+ if field.detail.contact>=0 and home.flight.avionics.world.orbital.ready():
+  return {"at":e.HATCH,"gate":true,"objective":"ship","direction":"Ship  "}
+ if field.exit_point.is_finite() and field.detail.guide!=field.exit_point:
+  return {"at":field.exit_point,"gate":true,"direction":"Entry  "}
+ return {}
 
 func _draw() -> void:
  if not e or not e.active:return
@@ -68,8 +81,8 @@ func _draw() -> void:
   var route=e.field.detail
   if route.guide.is_finite() and not e.task.has("contract"):
    beacon({"at":route.guide,"objective":route.step.symbol,"gate":true},used)
-  if e.field.exit_point.is_finite() and route.guide!=e.field.exit_point:
-   beacon({"at":e.field.exit_point,"gate":true},used)
+  var way:=return_beacon()
+  if not way.is_empty():beacon(way,used)
   for site in e.targets:
    if site.has("contract"):continue
    if not e.field.room.is_empty() and not site.has("sku"):continue

@@ -69,7 +69,7 @@ func sync(current,rescue:Dictionary={}) -> void:
    var animator:AnimationPlayer=node.find_child("AnimationPlayer",true,false)
    var bubble:=Label3D.new();node.add_child(bubble);bubble.position.y=Resident.PASSENGER_HEIGHT+0.16
    bubble.billboard=BaseMaterial3D.BILLBOARD_ENABLED;bubble.pixel_size=0.0021;bubble.font_size=33;bubble.outline_size=7;bubble.hide()
-   guests[id]={"node":node,"anim":animator,"bubble":bubble,"label":entry.label,"seat":null,"state":"","speech":0.0}
+   guests[id]={"id":id,"node":node,"anim":animator,"bubble":bubble,"label":entry.label,"seat":null,"state":"","speech":0.0}
   var guest:Dictionary=guests[id]
   if guest.seat!=seat:
    if traveller==id:clear_trip()
@@ -166,8 +166,34 @@ func begin_trip() -> void:
 func speak(g:Dictionary,line:String) -> void:
  g.bubble.text=line;g.bubble.show();g.speech=4.0
 
+# Passenger jobs come from the manifest. Multiplayer stations are for real pilots.
+func role(id:String) -> Array:
+ var a=home.flight.avionics
+ if id.begins_with("lark/"):return ["Survivor","Take us to Lantern Biostation. The clinic is expecting us."]
+ if id.begins_with("evac-"):return ["Survivor","Use Contacts to hand me over at the receiving port."]
+ if id.begins_with("drift-rescue/") and world.orbital.ready():
+  return ["Survivor","Dock at "+a.CATALOG[world.orbital.job.port].name+" to get us home."]
+ if id.begins_with("orchard-field-"):
+  return ["Researcher","Bring us back to the lab with the case." if world.expedition.get("phase")=="back" else "We need readings from Echo Orchard. Take us to the camp."]
+ var party:Dictionary=world.guest_parties.get(id.get_slice("/",0),{})
+ var ticket:Dictionary=party.get("ticket",{})
+ if ticket.has("dest"):
+  var place:String=a.CATALOG[int(ticket.dest)].name
+  return ["Worker" if ticket.get("shift",false) else "Passenger","We start our shift at "+place+"." if ticket.get("shift",false) else "Our fare is paid on arrival at "+place+"."]
+ return ["Passenger","I’m travelling with you. Invite other pilots through Field link → Crew to share the controls."]
+
+func caption(id:String) -> String:
+ if not guests.has(id):return "Talk"
+ return role(id)[0]+"  ·  "+guests[id].label
+
 func chat(g:Dictionary) -> void:
  var line:String
+ if not g.get("introduced",false):
+  g.introduced=true
+  var purpose:=role(g.id)
+  speak(g,purpose[1]);talking_to=g.label;chat_time=5
+  home.notify(purpose[0]+"   ·   "+purpose[1])
+  return
  match g.state:
   "aquarium":line="I could watch them swim all day." if not home.studio.fish.is_empty() else "Is there a plan for this tank?"
   "water":line="Just filling my cup. Want some?"
