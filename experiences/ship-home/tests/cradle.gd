@@ -26,6 +26,24 @@ func coverage(a:Image,b:Image) -> int:
    if absf(a.get_pixel(x,y).get_luminance()-b.get_pixel(x,y).get_luminance())>.035:changed+=1
  return changed
 
+# Only change the background batch. Keep the belt, streams and sky clock fixed.
+func check_backdrop(stars:MultiMesh) -> void:
+ var count:=stars.visible_instance_count
+ stars.visible_instance_count=0
+ await process_frame
+ await RenderingServer.frame_post_draw
+ var empty:=root.get_texture().get_image()
+ stars.visible_instance_count=count
+ await process_frame
+ await RenderingServer.frame_post_draw
+ var lit:=root.get_texture().get_image()
+ var highlights:=0
+ for y in lit.get_height():
+  for x in lit.get_width():
+   if lit.get_pixel(x,y).get_luminance()-empty.get_pixel(x,y).get_luminance()>.12:highlights+=1
+ print("BACKGROUND star highlights ",highlights)
+ check(highlights>24,"External stars visible through gaps in the field")
+
 func run() -> void:
  var art=preload("res://scripts/interior.gd").new()
  var scene:=Node3D.new()
@@ -97,7 +115,7 @@ func run() -> void:
   check(field.update(art,i,start).is_equal_approx(first),"Return bearing %d"%i)
   check(streams.mesh==geometry,"No path rebuild in flight")
   if not graphics:continue
-  art.field_layers.hide() # Measure the Source independently from the intervening currents.
+  art.field_stars.hide() # No chance alignment of a star with a dark centre.
   camera.basis=Basis.looking_at(first,Vector3.UP)
   for simple in [false,true]:
    sky.set_shader_parameter("simple_field",simple)
@@ -108,13 +126,22 @@ func run() -> void:
    var luma:=frame.get_pixelv(middle).get_luminance()
    print("CORE ",i," basic=",simple," Y=",luma)
    check(luma>.6,"Unlit heart %d/%s"%[i,simple])
+   # A single hot pixel also passes the centre test. Sample the body of
+   # the Cradle at five degrees, inside the approved shell in all four ports.
+   var radius:=frame.get_height()*.5*tan(deg_to_rad(5.))/tan(deg_to_rad(camera.fov*.5))
+   var bright:=0
+   for j in 24:
+    var at_pixel:=Vector2(middle)+Vector2.RIGHT.rotated(TAU*j/24.)*radius
+    if frame.get_pixelv(Vector2i(at_pixel)).get_luminance()>.42:bright+=1
+   check(bright>=18,"Cradle lost its luminous shell %d/%s (%d/24)"%[i,simple,bright])
   # Keep the camera, sky clock and ship fixed. Only the stream clock advances.
-  art.field_layers.show()
+  art.field_stars.show()
   video.values.Lighting="Basic" if i%2==0 else "Full"
   video.apply()
   check(streams.ink.get_shader_parameter("simple_field")== (i%2==0),"Live lighting preset %d"%i)
   for direction in [first,-first]:
    camera.basis=Basis.looking_at(direction,Vector3.UP)
+   if i==0 and direction==-first:await check_backdrop(art.field_stars.multimesh)
    var still:=await exposure(streams.ink,3.)
    var later:=await exposure(streams.ink,5.)
    if direction==-first:

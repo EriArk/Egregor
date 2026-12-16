@@ -18,25 +18,32 @@ vec3 cradle(vec3 ray,vec3 source,float seconds,float seed,float size,bool simple
  q+=grain*(.006+r*.022);
  float h=abs(q.y);
  float x=abs(q.x);
+ float angle=atan(q.y,q.x+.000001);
  vec3 amber=vec3(1.,.39,.086);
  vec3 pearl=vec3(1.,.91,.76);
- // Crossed folds pass through the luminous heart. Keep the gaps between
- // strands dark and the outline open even when seen from the outer rim.
- float face=1.-smoothstep(.036,.158,r);
- vec3 glow=vec3(.24,.17,.61)*.24*exp(-8.*r);
- if(r<.23){
-  vec2 v=q+grain*.018;
-  float drift=t*.071;
-  for(int i=0;i<3;i++){
-   float a=float(i)*1.047+.13*sin(drift+float(i));
-   vec2 uv=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*v;
-   float arc=uv.y-.067*sin(21.*uv.x+drift)*cos(11.*uv.x);
-   float band=abs(arc+.011*sin(57.*uv.x+drift+float(i)));
-   float knot=(exp(-band*341.)+.29*exp(-band*72.))*exp(-uv.x*uv.x*60.);
-   vec3 tint=i==0?vec3(.19,.94,1.):(i==1?vec3(.72,.42,1.):vec3(1.,.61,.28));
-   glow+=tint*knot*(.66+silk)*(1.-smoothstep(.145,.226,r));
-  }
-  glow+=pearl*exp(-r*59.)*1.35;
+ // Resolve the luminous shell separately from the long loops. Foreshorten
+ // the turbulence towards the limb and leave room for a hot, small nucleus.
+ float radius=.128;
+ float edge=r-radius;
+ float z=sqrt(max(0.,1.-r*r/(radius*radius)));
+ float face=1.-smoothstep(-.006,.004,edge);
+ vec3 glow=amber*(.17*exp(-7.*r)+.22*exp(-28.*abs(edge)));
+ if(r<.21){
+  vec2 shell=p/(radius*(1.+z))*.68;
+  vec2 spin=vec2(cos(t*.021),sin(t*.021));
+  shell=mat2(spin,vec2(-spin.y,spin.x))*shell;
+  float eddy=textureLod(eddies,shell+grain*.19,1.2).r;
+  float fire=textureLod(eddies,shell*2.25+vec2(eddy*.27,-t*.005),.7).r;
+  float swirl=angle*4.-r*63.+eddy*4.7+.17*t;
+  float lace=pow(.5+.5*cos(swirl),6.);
+  float knots=smoothstep(.35,.78,.43*eddy+.57*fire);
+  float veins=exp(-abs(fire-.59)*31.);
+  vec3 plasma=mix(vec3(1.,.16,.026),pearl,.06+knots*.56+lace*.14);
+  glow+=plasma*face*(.14+knots*.63+veins*.32+lace*.30);
+  glow+=pearl*1.55*exp(-710.*r*r);
+  float fringe=abs(edge+.019*grain.y+.007*(fire-.5));
+  glow+=(pearl*.98+amber*.5)*exp(-fringe*247.)*(.48+knots);
+  glow+=amber*exp(-abs(edge)*58.)*(.14+silk*silk)*(.5+fire*1.5);
  }
  // Long, inclined strands pass behind the far limb and across the near
  // one. Break them into separate streams instead of a solid equatorial disc.
@@ -60,7 +67,7 @@ vec3 cradle(vec3 ray,vec3 source,float seconds,float seed,float size,bool simple
  float side=sin(seed+1.8+2.9*q.x+4.6*q.y);
  float light=sin(11.*q.x-6.*q.y+t*.08+2.*grain.x);
  // Bundles fan outward at different inclinations. A slow travelling
- // crest makes their motion readable against the darker field.
+ // crest makes their motion readable against the stationary stars.
  float twist=sin(h*17.-t*.11+grain.x*1.2);
  float flute=abs(q.x+.033*sin(q.y*12.+t*.075)+.009*twist);
  float strand=abs(flute-h*(.11+.22*h+.047*twist));

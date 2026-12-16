@@ -642,7 +642,7 @@ var helm_light:SpotLight3D
 var field_lamp:SpotLight3D
 var foot_light:SpotLight3D
 var radar:Node3D
-var field_layers:Node3D
+var field_stars:MultiMeshInstance3D
 const Streams:=preload("res://scripts/field_streams.gd")
 var field_streams:Streams
 const Belt:=preload("res://scripts/cradle_belt.gd")
@@ -920,15 +920,14 @@ func build_sky(space:Node3D) -> void:
  var sky_mat=ShaderMaterial.new();sky_mat.shader=load("res://shaders/space.gdshader");sky.sky_material=sky_mat
  sky_mat.set_shader_parameter("coast",preload("res://assets/islands/archipelago.jpg"))
  sky_mat.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
- field_layers=Node3D.new()
- var bounds:=preload("res://scripts/field_sky.gd").field_bounds()
+ field_stars=preload("res://scripts/field_sky.gd").stars()
  cradle_belt=Belt.new()
- cradle_belt.custom_aabb=bounds
- field_layers.add_child(cradle_belt)
+ cradle_belt.custom_aabb=field_stars.custom_aabb
+ field_stars.add_child(cradle_belt)
  field_streams=Streams.new()
- field_streams.custom_aabb=bounds
- field_layers.add_child(field_streams)
- space.add_child(field_layers);sky_environment=env.environment
+ field_streams.custom_aabb=field_stars.custom_aabb
+ field_stars.add_child(field_streams)
+ space.add_child(field_stars);sky_environment=env.environment
  env.environment.sky=sky;env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  env.environment.ambient_light_color=Color("eee5d6");env.environment.ambient_light_energy=0.27
  env.environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC;space.add_child(env)

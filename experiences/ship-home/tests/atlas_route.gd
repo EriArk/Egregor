@@ -136,6 +136,8 @@ func run() -> void:
  check(home.walker.seated,"Take the helm")
  # Set a different active contact before previewing the island.
  press(JOY_BUTTON_DPAD_UP)
+ check((helm.chart.camera.cull_mask & home.art.field_stars.layers)==0,"Atlas excludes the flight star background")
+ check(helm.chart.camera.environment!=home.art.sky_environment,"Chart and flight have independent skies")
  explore_field(helm,nav)
  press(JOY_BUTTON_B)
  check(helm.page=="Local" and nav.route==-1,"First confirm explores the home cluster")

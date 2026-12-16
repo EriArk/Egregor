@@ -35,7 +35,7 @@ func run() -> void:
  check(w.seated and f.mode==f.Mode.BERTH,"Board at station")
  check(f.air_zones.size()==f.Regions.ISLANDS.size() and f.find_children("Waterfalls","MeshInstance3D",true,false).size()==f.Regions.ISLANDS.size(),"Running water on each open island")
  check(f.find_children("RisingSpray","MultiMeshInstance3D",true,false).size()==f.Regions.ISLANDS.size(),"Spray at all island rims")
- check(f.local_air==0.0 and home.art.field_layers.visible,"Station opens onto the Egregore")
+ check(f.local_air==0.0 and home.art.field_stars.visible,"Station opens onto the Egregore")
  check(f.find_children("AtmosphereClouds*","MultiMeshInstance3D",true,false).size()==f.Regions.ISLANDS.size(),"Each open sea has spatial cloud banks")
  for zone in f.air_zones:
   var center:=Vector3(zone.x,zone.y,zone.z)
@@ -46,7 +46,7 @@ func run() -> void:
    f.location=center+ray*0.93;f.sync_view()
    check(f.cloud_cover>0.95 and f.local_air>0 and f.local_air<1,"Canopy is obscured during the sky change")
    f.location=center+ray*0.72;f.sync_view()
-   check(f.local_air==1.0 and f.cloud_cover==0.0 and not home.art.field_layers.visible,"Clear air inside the bank")
+   check(f.local_air==1.0 and f.cloud_cover==0.0 and not home.art.field_stars.visible,"Clear air inside the bank")
   var water_area:=0.0;var land_area:=0.0
   for j in f.coast.SEGMENTS:
    var a:float=TAU*j/f.coast.SEGMENTS;var seed_angle:float=f.Regions.ISLANDS[f.island_ids[f.air_zones.find(zone)]][1]

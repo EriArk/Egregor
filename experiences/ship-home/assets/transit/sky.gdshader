@@ -3,6 +3,7 @@ render_mode use_debanding;
 uniform sampler2D coast : source_color, filter_linear, repeat_disable;
 uniform sampler2D eddies : repeat_enable, filter_linear_mipmap;
 #include "res://shaders/cradle.gdshaderinc"
+#include "res://shaders/field_fibres.gdshaderinc"
 uniform float local_air = 0.0;
 uniform vec3 source_bearing=vec3(0.7,0.0,-0.7);
 uniform vec4 cluster_tint : source_color=vec4(0.45,0.86,0.81,1.0);
@@ -42,7 +43,8 @@ vec3 panorama(vec3 d){
  float veil=exp(-14.0*abs(band))*(0.38+0.62*cloud);
  float filament=exp(-95.0*abs(band+0.025*sin(14.0*d.x+8.0*d.z)));
  base+=(vec3(0.05,0.08,0.10)+cluster_tint.rgb*0.29)*veil+vec3(0.18,0.13,0.095)*filament*cloud;
- vec3 space=base;
+ float star=field_stars(d)+.4*field_stars(d.yzx);
+ vec3 space=base+vec3(0.85,0.91,1.0)*star*2.1;
  float axis=atan(d.y,d.x);
  float strands=pow(0.5+0.5*cos(72.0*axis+3.0*sin(axis*9.0)),13.0);
  space+=jump_glow*(0.78+0.22*sin(27.0*acos(clamp(abs(d.z),0.0,1.0))-field_time*8.0+5.0*strands))*(vec3(0.27,0.13,0.48)+vec3(1.2,0.60,0.24)*strands)*(0.5+0.5*abs(d.z));

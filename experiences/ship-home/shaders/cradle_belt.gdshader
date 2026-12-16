@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
+#include "res://shaders/cradle_scale.gdshaderinc"
 render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec3 atlas_eye;
 uniform float visibility=1.;
 varying vec3 rock;
 varying float coverage;
 void vertex(){
- // The belt and the inner weave span the same atlas scale.
- vec3 eye=atlas_eye/12.8;
+ vec3 eye=atlas_eye/CRADLE_SCALE;
  vec3 point=VERTEX-eye;
  vec3 ray=normalize(point);
  // An island behind the heart disappears at the far limb. Foreground

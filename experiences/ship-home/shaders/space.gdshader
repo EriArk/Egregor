@@ -1,4 +1,5 @@
 shader_type sky;
+#include "res://shaders/cradle_scale.gdshaderinc"
 render_mode use_debanding;
 #include "res://shaders/coast_light.gdshaderinc"
 uniform sampler2D eddies : repeat_enable, filter_linear_mipmap;
@@ -14,7 +15,7 @@ uniform float field_time=0.0;
 #include "res://shaders/field_sky.gdshaderinc"
 vec3 space_color(vec3 d) {
  vec3 source=normalize(source_bearing);
- float size=clamp(422./max(length(atlas_eye),1.),.55,1.18);
+ float size=clamp(33.*CRADLE_SCALE/max(length(atlas_eye),1.),.69,1.18);
  vec3 space=field_intensity*(distant_field(d,source,field_time)+cradle(d,source,field_time,field_seed,size,simple_field));
  #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
  // Compatibility targets an sRGB framebuffer. Keep weak emission visible
@@ -64,7 +65,7 @@ vec3 daylight(vec3 d) {
 }
 void sky() {
  vec3 d=normalize(EYEDIR);
- // Rough reflection probes only need sky irradiance. Skip filaments,
+ // Rough reflection probes only need sky irradiance. Skip filaments, stars,
  // cloud detail and jump streaks in the six offscreen faces.
  if (AT_CUBEMAP_PASS) {
   vec3 void_light=vec3(.005,.008,.018)+.018*cluster_tint.rgb*max(0.,d.y);

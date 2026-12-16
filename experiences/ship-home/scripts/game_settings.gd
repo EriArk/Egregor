@@ -21,7 +21,7 @@ const HELP:={
  "Advanced":"Show Image and World for manual tuning. Hiding these tabs keeps your choices.",
  "Texture filtering":"Keep textured surfaces clear at shallow angles, especially floors and wood.",
  "Ground cover":"Density of grass and reeds. Solid trees and harvestable plants stay in place.",
- "Particles":"Adjust cabin dust, waterfall spray and marsh mist.",
+ "Particles":"Adjust stars, cabin dust, waterfall spray and marsh mist.",
  "Glow":"Soft light around bright surfaces and lamps.",
  "Ambient occlusion":"Darken contact edges in the scene. Uses screen-space ambient occlusion.",
  "Reflections":"Reflect visible objects on glossy surfaces. Off-screen objects use the sky.",

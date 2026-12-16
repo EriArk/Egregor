@@ -42,7 +42,7 @@ vec3 neighbours(vec3 ray,vec3 tangent,float noise){
    float filament=q.y+.19*sin(dot(q,tangent)*4.)+.28*(noise-.5);
    vec3 light=cluster_colours[i];
    result+=light*(exp(-r*r*1.32)*(.12+noise*.34)+.54*exp(-abs(filament)*13.-r*r*.85));
-   result+=light*.37*exp(-abs(filament+.21*sin(4.*q.x))*24.-2.*r*r);
+   result+=vec3(.84,.93,1.)*(1.32*exp(-r*23.)+.071*exp(-abs(q.y)*60.-3.*r));
   }
  }
  return result;
@@ -50,7 +50,7 @@ vec3 neighbours(vec3 ray,vec3 tangent,float noise){
 
 vec3 distant_field(vec3 ray,vec3 source,float clock){
  vec3 tangent=normalize(vec3(-source.z,0.,source.x));
- vec3 eye=atlas_eye/750.;
+ vec3 eye=atlas_eye/(47.*CRADLE_SCALE);
  vec3 rim=shell_hit(eye,ray);
  vec3 near_ray=shell_hit(sector_eye,ray);
  // Tangent and depth projections avoid a longitude seam at the back.

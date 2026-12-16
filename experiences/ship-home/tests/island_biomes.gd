@@ -85,7 +85,7 @@ func run() -> void:
  f.update_air(Vector3(9e5,9e5,9e5))
  check(is_zero_approx(f.climates[fen].vapour.get_shader_parameter("presence")),"No abandoned marsh haze")
  check(is_zero_approx(f.coast.water.get_shader_parameter("local_air")),"No terrestrial sky reflection in space")
- check(f.air_contact==-1 and is_zero_approx(f.local_air) and not air.fog_enabled and f.art.field_layers.visible,"Space restored after traversal")
+ check(f.air_contact==-1 and is_zero_approx(f.local_air) and not air.fog_enabled and f.art.field_stars.visible,"Space restored after traversal")
  print("BIOMES ", "PASS" if errors.is_empty() else str(errors))
  var closing=preload("res://scripts/ship_shutdown.gd").new()
  root.add_child(closing);closing.begin(h,int(not errors.is_empty()))

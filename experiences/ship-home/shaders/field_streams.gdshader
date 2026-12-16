@@ -66,7 +66,7 @@ void fragment(){
   float bend=.185*sin(u*.73-t*.57+phase)+.096*sin(1.36*u-t*.78+phase*4.);
   float v=y-bend;
   // Shear multiple soft waves along the arch. All travel outward, including
-  // when the player stops moving. The distant Source stays sharp.
+  // when the player stops moving. The source and distant stars stay sharp.
   float n=texture(eddies,vec2(.064*run,phase+.31*v+.03*u)).r;
   float m=texture(eddies,vec2(.084*run-.021*t+phase,.67*v+.09*n)).r;
   v+=(n-.5)*.13+(m-.5)*.064;

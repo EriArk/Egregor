@@ -4,11 +4,11 @@ For the standalone edition, see [PC controls and activities](../egregore-linux/R
 
 ## Cradle of Worlds
 
-Open the regional atlas to locate the Cradle of Worlds. Its filaments converge along the actual bearing from your cockpit. There are no stars in the Egregore. The nearby clusters have distinct colours, and flying through a local cloud changes the light on the ship.
+Open the regional atlas to locate the Cradle of Worlds. Its luminous core and belt of fragments lie along the actual bearing from your cockpit. Stars beyond the Egregore are visible between the currents during flight and transit. The atlas omits this background and contains no stellar destinations. The nearby clusters have distinct colours, and flying through a local cloud changes the light on the ship.
 
 Six soft currents flow from the Source through the cluster. An individual crest takes about 17 to 28 seconds to pass at zero throttle. The light in the cockpit follows that same rhythm. [Hold a steady heading in cruise](../../docs/evidence/egregore-cradle/passage.mp4) and close strands slip past the canopy while the distant core and its broken belt barely shift. When your ship crosses a current, its moving light catches the hull and cockpit trim. **Nearby field fibres** switches off the currents and their light together, leaving the core in view. **Field brightness** affects both.
 
-**Lighting → Basic** simplifies the filaments and dust. **Particles** adjusts drift particles, dust and spray. The boarding scene follows the current render scale. See [cockpit and map captures](../../docs/evidence/egregore-cradle/README.md).
+**Lighting → Basic** simplifies the filaments and dust. **Particles** adjusts the density of distant stars, drift particles, dust and spray. The boarding scene follows the current render scale. See [cockpit and map captures](../../docs/evidence/egregore-cradle/README.md).
 
 ## Region travel
 
