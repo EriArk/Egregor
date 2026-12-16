@@ -111,6 +111,7 @@ var shafts:=preload("res://scripts/solar_shafts.gd").new()
 # The expensive local dressing runs once on the scene thread, in travel order.
 var pending_regions:Dictionary[int,Array]={}
 var assembling:=""
+var chart_ready:=false
 var stream_frame:=-1
 var streaming_region:=-1
 
@@ -226,9 +227,11 @@ func build(interior:ShipInterior,staged:=false) -> void:
   else:
    var contact:int=Regions.BERTH_CONTACT[i]
    var terrain:Array=Regions.ISLANDS[contact]
-   island(site,ISLAND_CENTER-Vector3.UP*(GROUND_Y+3.9),terrain[0],64,contact,true)
+   var defer_site:=staged and region!=0
+   island(site,ISLAND_CENTER-Vector3.UP*(GROUND_Y+3.9),terrain[0],64,contact,true,defer_site)
    if Regions.frontier.terrain.has(contact):build_survey_marker(site,contact)
    if i in [1,3]:build_fishing_pier(site,i)
+   if defer_site:continue
   if id==Regions.BAZAAR_CONTACT:
    harbor=Harbor.new();site.add_child(harbor);harbor.position=Vector3.DOWN*3.9
    harbor.build(self)
@@ -239,7 +242,7 @@ func build(interior:ShipInterior,staged:=false) -> void:
     market=load(MARKET_SCRIPT).new()
     market.mount(self,harbor)
     skyport=market.port
- assembling=""
+ assembling="";chart_ready=true
  # Keep each station in its own render bounds, including its dockside equipment.
  for i in preload("res://scripts/station_rooms.gd").PORTS:
   var sector:int=Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector
@@ -388,7 +391,7 @@ func walk_surface(mesh:MeshInstance3D) -> void:
  var body:=mesh.get_child(mesh.get_child_count()-1) as StaticBody3D
  body.collision_layer=WALK_LAYER;body.collision_mask=0
 
-func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,walkable:=false) -> void:
+func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,walkable:=false,defer_site:=false) -> void:
  var sector_center := center if parent==self else parent.position+center
  var terrain:Array=Regions.ISLANDS[contact]
  var seed_angle:float=terrain[1]
@@ -403,9 +406,62 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  var cut:=hollow.cut if hollow else Rect2()
  var crown := coast.build(parent,center,radius,depth,seed_angle,form,cut)
  chart_islands[contact]=[crown.mesh,crown.get_node("../Water").mesh,crown.get_node("../Waterfalls").mesh]
- var layout:Dictionary=settlement_catalog.get(key,{}) if walkable else {}
  var climate:=Biome.new(key,form)
  climates[contact]=climate
+ climate.bind(crown.mesh,null)
+ # The atlas needs the actual coast, relief and landmark meshes from the start.
+ # Keep their identity stable even when the atlas is opened before a jump.
+ if hollow:
+  trails[Regions.CONTACTS[contact].site]=hollow
+  preload("res://scripts/hollow_cavern.gd").new().build(crown.get_parent(),hollow,WALK_LAYER)
+ elif walkable and City.enabled(key,form,frontier):
+  var city:=City.new()
+  city.build(key,coast,terrain)
+  if city.valid():
+   trails[Regions.CONTACTS[contact].site]=city
+   var register:=func(p:Vector3,extent:Vector3):solid(sector_center+p,extent)
+   var model:=preload("res://scripts/city_shard.gd").new().build(crown.get_parent(),city,climate,register,WALK_LAYER)
+   chart_islands[contact].append(model)
+  else:push_error("No connected street layout for "+key)
+ elif walkable and Roots.enabled(key,form,frontier):
+  var chain:=Roots.new()
+  chain.build(key,coast,terrain)
+  trails[Regions.CONTACTS[contact].site]=chain
+  var register:=func(p:Vector3,extent:Vector3):solid(sector_center+p,extent)
+  var model:=preload("res://scripts/root_groves.gd").new().build(crown.get_parent(),chain,climate,register,WALK_LAYER)
+  chart_islands[contact].append(model)
+ air_zones.append(Vector4(sector_center.x,sector_center.y,sector_center.z,radius))
+ island_depths.append(depth)
+ cloud_densities.append(-1.0)
+ cloud_banks.append(coast.cloud_boundary(parent,center,shell_radius(radius),seed_angle))
+ if walkable:
+  walk_surface(crown)
+  crown.get_child(crown.get_child_count()-1).add_to_group(&"island_ground")
+ if walkable and contact==1:
+  var pad:=BERTHS[1]+coast.MEADOW_PAD+Vector3.UP*GROUND_Y-parent.position
+  for j in 16:
+   var a:=j*TAU/16.0;var b:=a+0.22
+   art.beam(parent,pad+Vector3(7*cos(a),0.07,7*sin(a)),pad+Vector3(7*cos(b),0.07,7*sin(b)),0.05,art.BRASS)
+ var region:int=Regions.CONTACTS[contact].sector
+ var populate:=populate_island.bind(building_berth,crown,sector_center,contact,key,walkable)
+ var woodland:=finish_island.bind(building_berth,parent,crown,center,contact,walkable,cut,region)
+ if defer_site:
+  # These jobs share only this berth's layout. Other sectors may load in between.
+  var plot:Dictionary={}
+  stage_region(region,func():plot.layout=populate.call())
+  stage_region(region,func():woodland.call(plot.layout))
+  stage_region(region,art.batch_static.bind(parent))
+ else:
+  var layout:Dictionary=populate.call()
+  woodland.call(layout)
+
+func populate_island(index:int,crown:MeshInstance3D,sector_center:Vector3,contact:int,key:String,walkable:bool) -> Dictionary:
+ var previous:=building_berth
+ building_berth=index
+ var terrain:Array=Regions.ISLANDS[contact]
+ var radius:float=terrain[0];var seed_angle:float=terrain[1]
+ var climate:=climates[contact]
+ var layout:Dictionary=settlement_catalog.get(key,{}) if walkable else {}
  var public_square:=walkable and contact==Regions.BAZAAR_CONTACT and coast.market_district
  if public_square:layout={}
  if not layout.is_empty():
@@ -503,6 +559,15 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    solid(sector_center+bounds.get_center(),bounds.size)
   # Reserve only the built waterfront, after generating the settlement.
   layout.waterfront.append_array([Rect2(7,57,12,6),Rect2(17,37,20,46),Rect2(35,44,30,32)])
+ building_berth=previous
+ return layout
+
+func finish_island(layout:Dictionary,index:int,parent:Node3D,crown:MeshInstance3D,center:Vector3,contact:int,walkable:bool,cut:Rect2,region:int) -> void:
+ var previous:=building_berth
+ building_berth=index
+ var terrain:Array=Regions.ISLANDS[contact]
+ var radius:float=terrain[0];var seed_angle:float=terrain[1];var form:String=terrain[2]
+ var climate:=climates[contact]
  var trees:Array[Transform3D]
  var leaves:ShaderMaterial
  if form=="crown":
@@ -514,43 +579,12 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
   trees=plant_groves(parent,center,radius,seed_angle,walkable,form,layout,cut)
  if climate.id in ["fen","reed"]:Groves.new().vapour_banks(parent,trees,climate)
  if walkable:coast.bake_canopy(crown,trees,radius,layout)
- climate.bind(crown.mesh,leaves)
- var region:int=Regions.CONTACTS[contact].sector
+ climate.foliage=leaves
  if form!="crown":
   stage_region(region,dress_groves.bind(crown,terrain,trees,climate,layout,cut))
   if walkable:stage_region(region,dress_banks.bind(crown,terrain,trees,climate,layout,cut))
  if walkable:stage_region(region,dress_meadow.bind(crown,climate,layout,cut))
- if hollow:
-  trails[Regions.CONTACTS[contact].site]=hollow
-  preload("res://scripts/hollow_cavern.gd").new().build(crown.get_parent(),hollow,WALK_LAYER)
- elif walkable and City.enabled(key,form,frontier):
-  var city:=City.new()
-  city.build(key,coast,terrain)
-  if city.valid():
-   trails[Regions.CONTACTS[contact].site]=city
-   var register:=func(p:Vector3,extent:Vector3):solid(sector_center+p,extent)
-   var model:=preload("res://scripts/city_shard.gd").new().build(crown.get_parent(),city,climate,register,WALK_LAYER)
-   chart_islands[contact].append(model)
-  else:push_error("No connected street layout for "+key)
- elif walkable and Roots.enabled(key,form,frontier):
-  var chain:=Roots.new()
-  chain.build(key,coast,terrain)
-  trails[Regions.CONTACTS[contact].site]=chain
-  var register:=func(p:Vector3,extent:Vector3):solid(sector_center+p,extent)
-  var model:=preload("res://scripts/root_groves.gd").new().build(crown.get_parent(),chain,climate,register,WALK_LAYER)
-  chart_islands[contact].append(model)
- air_zones.append(Vector4(sector_center.x,sector_center.y,sector_center.z,radius))
- island_depths.append(depth)
- cloud_densities.append(-1.0)
- cloud_banks.append(coast.cloud_boundary(parent,center,shell_radius(radius),seed_angle))
- if walkable:
-  walk_surface(crown)
-  crown.get_child(crown.get_child_count()-1).add_to_group(&"island_ground")
- if walkable and contact==1:
-  var pad:=BERTHS[1]+coast.MEADOW_PAD+Vector3.UP*GROUND_Y-parent.position
-  for j in 16:
-   var a:=j*TAU/16.0;var b:=a+0.22
-   art.beam(parent,pad+Vector3(7*cos(a),0.07,7*sin(a)),pad+Vector3(7*cos(b),0.07,7*sin(b)),0.05,art.BRASS)
+ building_berth=previous
 
 func dress_groves(crown:MeshInstance3D,terrain:Array,trees:Array,climate:Biome,layout:Dictionary,cut:Rect2) -> void:
  var parent:=crown.get_parent().get_parent()

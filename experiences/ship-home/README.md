@@ -14,6 +14,8 @@ Six soft currents flow from the Source through the cluster. An individual crest 
 
 The drive normally charges for three seconds. Cancel during charging to keep your fuel. Once the ship enters the passage, the navigation panel shows progress toward the next region. Each jump costs fuel once at ignition. The [passage](../../docs/evidence/egregore-cradle/shift.mp4) takes at least four seconds. If the destination needs more time, the panel reads “Stabilising exit” and the flow continues. “Emerging” means the new region is in view. The helm unlocks once the passage clears.
 
+In development builds the atlas keeps the terrain, water and landmarks of every island from the start. Outlying settlements, quay services and groves are prepared on the first journey to their region. A saved berth, ferry trip or crew transfer prepares the destination before revealing it. [Boarding measurements](../../docs/evidence/2026-12-17-boarding/README.md)
+
 On a first visit, a worker builds the field geometry while the scene thread handles at most one queued region job per frame. The ship changes regions at 56% progress under full cover. The aperture starts opening at 60%. Visited regions stay cached for the session.
 
 The [region streaming test](tests/region_stream.gd) covers a delayed exit, a return trip, a saved berth and a visit without the ship. The [avionics circuit](tests/avionics.gd) exercises the round trip with a service stop.

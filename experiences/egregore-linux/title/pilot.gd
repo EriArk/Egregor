@@ -2,7 +2,6 @@
 extends Control
 signal command(text:String)
 const Deck=preload("res://addons/avatar/deck_ui.gd")
-const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
 const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
 const Parts=preload("res://scripts/look_parts.gd")
 const GROUPS=[[0,1,7,8,9],[2,3,4,5,6],[],[10,11,12,13,14]]
@@ -26,6 +25,9 @@ var model_hash:=""
 # reused after a confirmed descriptor, never from a speculative row change.
 var previous:Node3D
 var previous_hash:=""
+var loader:=preload("model_loader.gd").new()
+var decoding:=""
+var save_busy:=false
 var group:=0
 var slot:=0
 var rows:Array=[]
@@ -40,6 +42,7 @@ var retrying:=false
 const PREVIEW_TIMEOUT:=12000
 
 func _ready() -> void:
+ add_child(loader);loader.finished.connect(_decoded)
  size=Vector2(1280,720)
  var bg:=ColorRect.new();bg.size=size;bg.color=Color("071529df");add_child(bg)
  var heading:=Label.new();heading.text="Pilot appearance";heading.position=Vector2(62,48)
@@ -82,6 +85,7 @@ func _send(text:String) -> void:
   _waiting()
   command.emit("retry-preview")
   return
+ if text=="save" and save.disabled:return
  if text=="save" and FlightSet.worn(owner_key)!=suit_id and not FlightSet.save(owner_key,suit_id):
   message.text="Could not save the flight set. Check free space and retry.";return
  command.emit(text)
@@ -158,6 +162,7 @@ func _focus(index:int) -> void:
 
 func _choose(index:int,value:String) -> void:
  if index in [2,3,4,5,6]:suit_id=""
+ _forget_decode()
  request+=1
  pending=request
  wait_started=0
@@ -173,7 +178,11 @@ func _waiting() -> void:
  save.text="Save appearance"
  message.text="Updating preview…"
 
+func _forget_decode():
+ decoding="";loader.cancel()
+
 func _offer_retry(reason:String) -> void:
+ _forget_decode()
  wait_started=0
  retrying=true
  save.disabled=false
@@ -187,12 +196,11 @@ func _step(index:int,direction:int) -> void:
  var row:Dictionary=rows[key]
  _choose(key,row.choices[posmod(row.choices.find(row.detail)+direction,row.choices.size())])
 
-func show_preview(spec:Dictionary) -> bool:
- var digest:=str(spec.get("sha256",""))
+func _install(digest:String,prepared:Node3D=null) -> bool:
  if digest.is_empty():return false
  if digest==model_hash and is_instance_valid(character):return true
  var reuse:=digest==previous_hash and is_instance_valid(previous)
- var model:Node3D=previous if reuse else Presenter.from_descriptor(spec)
+ var model:Node3D=previous if reuse else prepared
  if not model:return false
  if not reuse:
   if is_instance_valid(previous):previous.queue_free()
@@ -217,6 +225,7 @@ func present(data:Dictionary) -> void:
  rows=data.rows.duplicate(true);_focus(slot)
  if not focused:focused=true;_group(group)
  if data.rendering:
+  _forget_decode()
   _waiting()
   return
  wait_started=0
@@ -224,12 +233,35 @@ func present(data:Dictionary) -> void:
   _offer_retry("Could not build preview. Retry or choose another look.")
   return
  var spec:Dictionary=data.preview
- if not show_preview(spec):
+ save_busy=data.busy
+ var digest:=str(spec.get("sha256",""))
+ if digest=="":
+  _offer_retry("Preview unavailable. Retry or choose another look.")
+ elif _install(digest):
+  _forget_decode()
+  _shown()
+ else:
+  _waiting()
+  if decoding!=digest:
+   decoding=digest
+   loader.start(spec)
+
+func _decoded(model:Node3D):
+ var digest:=decoding
+ decoding=""
+ if not focused or digest.is_empty() or pending!=0:
+  if model:model.free()
+  return
+ if not _install(digest,model):
   _offer_retry("Preview unavailable. Retry or choose another look.")
   return
+ _shown()
+
+func _shown():
+ wait_started=0
  retrying=false
  save.text="Save appearance"
- save.disabled=data.busy
+ save.disabled=save_busy
  message.text="← →   Change      ·      Q / E   Category      ·      Drag to turn"
  if not Input.get_connected_joypads().is_empty():message.text="D-pad   Change     ·     L1 / R1   Category     ·     Right stick   Turn"
  if group==SETS:message.text="Select a set to try it on. Save appearance to wear it."
@@ -237,6 +269,7 @@ func present(data:Dictionary) -> void:
  if save.disabled:message.text="Waiting for your pilot…"
 
 func clear() -> void:
+ _forget_decode()
  if is_instance_valid(previous):previous.queue_free()
  previous=null;previous_hash=""
  if is_instance_valid(character):character.queue_free();character=null

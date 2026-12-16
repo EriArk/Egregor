@@ -526,11 +526,17 @@ func _appearance(descriptor:Dictionary) -> void:
   walker.install_avatar(descriptor);return
  if dye.visible:dye.close(false)
  fitting.finish()
- arrival_identity_resolved=walker.install_avatar(descriptor)
+ var ready_model:Node3D
+ var loader=get_node_or_null("/root/GameDisplay/BoardingModel")
+ if loader and avatar_client.boarding_authorized and id==avatar_client.profile_id:
+  ready_model=loader.claim(descriptor)
+ arrival_identity_resolved=walker.install_avatar(descriptor,"",ready_model)
  if arrival_identity_resolved:fitting.show_set(fitting.equipped_set)
  if not arrival_identity_resolved:notify("Your character could not be loaded.")
 
 func _identity_lost(reason:String) -> void:
+ var loader=get_node_or_null("/root/GameDisplay/BoardingModel")
+ if loader:loader.retire()
  if flight.market:flight.market.visit(false)
  if comms.visible:comms.close()
  comms.clear_session()

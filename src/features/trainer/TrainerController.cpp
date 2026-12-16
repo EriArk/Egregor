@@ -1,5 +1,6 @@
 #include "TrainerController.h"
 #include "AvatarAssets.h"
+#include "../../../sdk/qt/AvatarResource.h"
 #include <QtConcurrent>
 #include <QTimer>
 #include <QUrl>
@@ -25,10 +26,16 @@ TrainerController::TrainerController(TrainerRepository& repository, QObject* par
         const auto result=avatarJob_.result();avatarError_=result["error"].toString();
         if(avatarError_.isEmpty()){
             if(avatarJobDraft_){
+                // Keep one prior standalone edit, matching the two models
+                // in the title viewport. Other clients retain their old policy.
+                if(neutralDrafts_ && result["glb"]!=previewAvatar_["glb"])
+                    previousDraft_=previewAvatar_.contains("recipe")?QJsonObject{}:previewAvatar_;
                 previewAvatar_=result;
                 const QDir dir(avatarDraftCache_.path());
                 for(const auto& file:dir.entryInfoList({"*.tav","*.glb"},QDir::Files))
-                    if(file.absoluteFilePath()!=result["glb"].toString()&&file.absoluteFilePath()!=result["preview"].toString())QFile::remove(file.absoluteFilePath());
+                    if(file.absoluteFilePath()!=result["glb"].toString() &&
+                       file.absoluteFilePath()!=result["preview"].toString() &&
+                       file.absoluteFilePath()!=previousDraft_["glb"].toString())QFile::remove(file.absoluteFilePath());
             }else liveAvatar_=result;
         }
         emit changed();
@@ -209,7 +216,7 @@ void TrainerController::finishAvatar(bool saveChanges) {
     if(saveChanges)save();else cancel();emit changed();
 }
 void TrainerController::refreshAvatar() {
-    if(!avatarEditing_)draftAssets_.reset();
+    if(!avatarEditing_){draftAssets_.reset();previousDraft_={};}
     ++avatarGeneration_;
     // isRunning() can turn false before the queued finished() callback.
     // Keep ownership of the slot until that callback consumes its result.
@@ -223,7 +230,22 @@ void TrainerController::startAvatarJob() {
     if(neutralDrafts_ && avatarEditing_ && !draftAssets_)draftAssets_=std::make_shared<AvatarDraft>();
     auto draft=draftAssets_;
     avatarJobActive_=true;
-    avatarJob_.setFuture(QtConcurrent::run([a,cache,draft]{return AvatarAssets::resolve(a,{},cache,draft.get());}));
+    // A live avatar already has an authenticated neutral companion. Read it
+    // on the worker for the saved look. Explicit retry rebuilds a fresh draft.
+    const bool savedLook=draft && !previewAvatar_.isEmpty() && liveAvatar_["appearance"].toObject()==a;
+    const auto saved=savedLook?liveAvatar_:QJsonObject{};
+    avatarJob_.setFuture(QtConcurrent::run([a,cache,draft,saved]{
+        if(!saved.isEmpty()) {
+            const auto path=saved["preview"].toString();
+            const auto bytes=AvatarResource::read(path);
+            if(!bytes.isEmpty()) {
+                const auto digest=QCryptographicHash::hash(bytes,QCryptographicHash::Sha256);
+                return QJsonObject{{"schema",1},{"format","tav1"},{"revision",saved["revision"]},
+                                   {"rig",saved["rig"]},{"glb",path},{"sha256",QString::fromLatin1(digest.toHex())}};
+            }
+        }
+        return AvatarAssets::resolve(a,{},cache,draft.get());
+    }));
 }
 void TrainerController::retryPreview() {
     if(neutralDrafts_ && avatarEditing_ && !saving_ && !avatarBusy()) {
@@ -233,6 +255,7 @@ void TrainerController::retryPreview() {
                 QFile::remove(file.absoluteFilePath());
         }
         draftAssets_.reset();
+        previousDraft_={};
         previewAvatar_={};
         refreshAvatar();
         emit changed();

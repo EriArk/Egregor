@@ -80,7 +80,7 @@ private:
     void startAvatarJob();
     QFutureWatcher<QJsonObject> avatarJob_;
     QTemporaryDir avatarDraftCache_;
-    QJsonObject liveAvatar_, previewAvatar_;
+    QJsonObject liveAvatar_, previewAvatar_, previousDraft_;
     QString avatarError_;
     quint64 avatarGeneration_ = 0, avatarJobGeneration_ = 0;
     bool avatarEditing_ = false, avatarJobDraft_ = false;

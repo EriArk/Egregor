@@ -1,5 +1,15 @@
 # Egregore for Windows and Linux
 
+## Boarding and appearance · development build
+
+**Board ship** prepares the pilot while the cabin loads. The game checks the
+current account and the model against the local SDK before showing the pilot.
+In **Appearance**, keep browsing while the next look loads. The previous model
+stays visible until the new one is ready. **Save appearance** becomes available
+once the displayed look matches the selection and the account is ready.
+
+[Local timing and test coverage](../../docs/evidence/2026-12-17-boarding/README.md)
+
 ## Daily 49 · The Cradle of Worlds
 
 Start from the usual shortcut to get the [update before sign-in](../../docs/evidence/2026-12-16-daily49/README.md).

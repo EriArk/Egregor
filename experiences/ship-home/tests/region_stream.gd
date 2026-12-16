@@ -28,6 +28,10 @@ func run() -> void:
  h.set_physics_process(false) # advance the pilot explicitly, two ticks per draw
  var f=h.flight
  var a=f.avionics
+ var coast=f.chart_islands[f.Regions.BERTH_CONTACT[10]][0]
+ var local_hulls:int=f.obstacles_by_berth[12].size()
+ check(f.lodge!=null and local_hulls>0,"Local island populated before departure")
+ check(f.council==null and f.kiln==null and f.terraces==null and not f.quay_desks.has(10),"Remote buildings deferred")
  check(f.chart_islands.size()>=f.Regions.ISLANDS.size(),"All distant terrain in the atlas before jumping")
  check(not f.pending_regions.has(0) and f.pending_regions.has(1),"Startup builds only local dressing")
  # A destination that takes longer than the normal passage must hold the exit.
@@ -71,12 +75,16 @@ func run() -> void:
  check(entering and held>0 and transit_frames>30*a.SHIFT_TIME,"Passage holds between entry and exit")
  check(switched and reveal>30 and not f.passage.visible and a.route==-1 and a.sector==1 and f.visible,"Full reveal after delayed assembly")
  check(is_equal_approx(a.fuel,100.-a.JUMP_COST),"One fuel debit")
+ check(f.council!=null and f.council_berth==10 and f.quay_desks.has(10),"Quay and council open on arrival")
+ check(f.chart_islands[f.Regions.BERTH_CONTACT[10]][0]==coast,"Jump keeps the existing chart relief")
+ check(f.obstacles_by_berth[12].size()==local_hulls,"Remote construction leaves the local walkways intact")
  var before:int=f.sector_nodes[1].find_children("*","Node",true,false).size()
  f.reset(0);f.reset(2)
  check(f.sector_nodes[1].find_children("*","Node",true,false).size()==before,"Return does not duplicate scenery")
  check(f.pending_regions.has(2),"Unvisited region still queued")
  f.reset(5)
  check(a.sector==2 and not f.pending_regions.has(2),"Direct berth restore prepares its sector")
+ check(f.terraces!=null and f.kiln!=null and f.ranch!=null,"Direct restore also populates the destination islands")
  var port:int=f.Regions.SOUNDING_BERTH
  var visit:int=f.Regions.CONTACTS[f.Regions.BERTH_CONTACT[port]].sector
  check(f.pending_regions.has(visit),"Remote port initially deferred")

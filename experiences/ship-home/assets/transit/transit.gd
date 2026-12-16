@@ -2,6 +2,9 @@
 extends CanvasLayer
 const GAME := "res://main.tscn"
 const Party = preload("party.gd")
+# Load the approach hull before prefetch starts. An immediate Play must not
+# block the render thread on a GLB currently being loaded by the cabin worker.
+const Flight = preload("flight.gd")
 @export var destination: String
 @export var location: String
 @export var accent: Color
@@ -18,6 +21,7 @@ var phase := ""
 var flight_frames := 0
 var since := 0
 var attached_at := 0
+var avatar_wait_started := -1
 var party := Party.new()
 var attach_pending := false
 var arrival_generation := 0
@@ -27,26 +31,35 @@ var cabin_attached := false
 # Standalone can request the scene while the title is up. Share one engine
 # job across the scene change, including the case where Play wins the race.
 static var loader:=Thread.new()
+static var imports:Array[Thread]=[]
 
 static func prepare() -> Error:
 	if loader.is_started():return OK
 	var result:=loader.start(ResourceLoader.load.bind(GAME,"PackedScene"))
-	var tree:=Engine.get_main_loop() as SceneTree
-	if result==OK and tree.auto_accept_quit:_watch_window(tree)
+	if result==OK:guard_import(loader)
 	return result
 
 # Background resource loads can wait for the render thread. Keep pumping
 # frames on window close, Quit and updater restarts until that work is done.
-static func _watch_window(tree:SceneTree) -> void:
+static func guard_import(job:Thread) -> void:
+	var tree:=Engine.get_main_loop() as SceneTree
+	if not tree.auto_accept_quit and imports.is_empty():return
+	if not imports.has(job):imports.append(job)
+	if not tree.auto_accept_quit:return
 	tree.auto_accept_quit=false
 	tree.root.close_requested.connect(request_exit)
-	while loader.is_alive():await tree.process_frame
+	while not imports.is_empty():
+		await tree.process_frame
+		for i in range(imports.size()-1,-1,-1):
+			if not imports[i].is_alive():imports.remove_at(i)
 	tree.root.close_requested.disconnect(request_exit)
-	tree.auto_accept_quit=true
+	# After boarding, Home owns the close event and saves before quitting.
+	if not (tree.current_scene and tree.current_scene.get("cabin_ready")):
+		tree.auto_accept_quit=true
 
 static func request_exit(code:=0) -> void:
 	var tree:=Engine.get_main_loop() as SceneTree
-	while loader.is_alive():await tree.process_frame
+	while loader.is_alive() or not imports.is_empty():await tree.process_frame
 	tree.quit(code)
 
 static func take_scene() -> PackedScene:
@@ -73,7 +86,7 @@ func _begin_flight() -> void:
 		screen.color=Color("101626")
 		add_child(screen)
 		screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		flight=load("res://assets/transit/flight.gd").new()
+		flight=Flight.new()
 		screen.add_child(flight)
 		flight.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		artwork=TextureRect.new()
@@ -139,23 +152,32 @@ func _process(delta: float) -> void:
 			attach_pending=true
 			_attach_game.call_deferred()
 		return
+	# Show the arrival artwork while fitting out the local docks. Admission,
+	# avatar checks and the first covered camera frame still gate input.
 	if not game.cabin_ready:
-		if flying:
-			var stage:String=game.boarding_stage
-			if not game.flight.assembling.is_empty():stage=game.flight.assembling
-			hint.text=stage+"     ·     Left stick / arrows to steer"
+		var stage:String=game.boarding_stage
+		if not game.flight.assembling.is_empty():stage=game.flight.assembling
+		if flying and game.flight.chart_ready and _approach_complete(now):_arrive()
+		hint.text=stage+("     ·     Left stick / arrows to steer" if phase=="flight" else "")
 		return
 	if not cabin_attached:
 		cabin_attached=true
-		hint.text="Left stick  /  arrows     ·     Steer"
 		_bind_game()
-	if flying and flight_frames>=12 and now-since>=(4500 if not party.own.is_empty() else 2100):
+		if phase=="flight":hint.text="Left stick  /  arrows     ·     Steer"
+		else:hint.text="Preparing your character…"
+	if phase=="flight" and _approach_complete(now):
 		_arrive()
 	elif phase=="arrival" and now-since>=850:
-		if game.transit_boarding_ready() and (game.transit_avatar_ready() or now-attached_at>=10000):
-			_reveal()
+		if game.transit_boarding_ready():
+			# The first covered frame can spend seconds compiling shaders.
+			# Allow the avatar service its own interval after SDK admission.
+			if avatar_wait_started<0:avatar_wait_started=now
+			if game.transit_avatar_ready() or now-avatar_wait_started>=10000:_reveal()
 		elif not game.avatar_client.active or now-attached_at>=30000:
 			_boarding_error()
+
+func _approach_complete(now:int) -> bool:
+	return flight_frames>=12 and now-since>=(4500 if not party.own.is_empty() else 2100)
 
 func _attach_game() -> void:
 	var scene:=take_scene()
@@ -164,6 +186,9 @@ func _attach_game() -> void:
 		return
 	game=scene.instantiate()
 	game.staged_start=true
+	# A staged build may finish between process and draw. Hold input from the
+	# outset, including the frame before _bind_game can configure the walker.
+	game.transit_locked=true
 	game.hide()
 	get_tree().root.add_child(game)
 	get_tree().current_scene=game

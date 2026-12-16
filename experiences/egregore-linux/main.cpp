@@ -164,6 +164,15 @@ int main(int argc,char** argv) {
             const auto socialId=account.profileIdentity({},{}).value("subject").toString();
             if(!socialId.isEmpty())view["commsOwner"]=QString::fromLatin1(QCryptographicHash::hash(socialId.toUtf8(),QCryptographicHash::Sha256).toHex());
         }
+        // Overlap model import with the flight screen. Keep account identity
+        // and launch authority on the existing SDK connection.
+        if(view["play"].toBool()) {
+            const auto descriptor=pilot.avatarDescriptor();
+            QJsonObject warm;
+            for(const auto field:{"schema","rig","revision","glb","format","sha256","actions","eyeHeight"})
+                warm[field]=descriptor.value(field);
+            view["boardingModel"]=warm;
+        }
         if(ready() && pilot.avatarEditing()){
             view["previewRequest"]=previewRequest;
             view["previewError"]=!pilot.avatarBusy() && !pilot.avatarError().isEmpty();

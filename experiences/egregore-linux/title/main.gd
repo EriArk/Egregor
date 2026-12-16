@@ -135,7 +135,7 @@ func _first_frame() -> void:
 
 func _backdrop() -> void:
  if mode=="profile" and not flight:
-  flight=load("res://assets/transit/flight.gd").new()
+  flight=Transit.Flight.new()
   settings.flight=flight
   add_child(flight)
   _fit_flight()
@@ -310,9 +310,15 @@ func _read() -> void:
   detail.text="The game service stopped. Restart Egregore to reconnect.";_menu("error");return
  var data=JSON.parse_string(FileAccess.get_file_as_string(status_file))
  if not data is Dictionary or not data.has("state") or data==view:return
+ # Discard followed immediately by Play can leave a GLTF import in flight.
+ # Poll the latest host state again rather than joining it on the render thread.
+ if data.get("play",false) and editor.loader.worker.is_alive():
+  editor.clear()
+  return
  if data.get("state")!=view.get("state") or data.get("ready")!=view.get("ready") or data.get("savingAvatar")!=view.get("savingAvatar"):quiet_time=0.
  view=data
  if data.get("play",false):
+  preload("model_loader.gd").board(get_node("/root/GameDisplay"),data)
   leaving=true
   if get_tree().change_scene_to_file("res://transit.tscn")!=OK:
    leaving=false
