@@ -665,6 +665,7 @@ func activate(power_delta:int=1) -> void:
 
 func back() -> void:
  if page in ["Chart","Local"] and chart.places:chart.show_places(false);return
+ if page=="Chart" and chart.sounding:chart.end_sounding();return
  if page=="Chart" and chart.pointer_pos.is_finite():chart.reset_pointer();return
  if page=="Chart" and chart.remote>=0:chart.overview();return
  if page=="Local" and chart.editing:chart.discard();return
@@ -713,6 +714,12 @@ func event(e:InputEvent) -> bool:
    return not e.is_action_pressed("pause_ship")
   if page=="Chart" and e.is_pressed() and not e.is_echo() and ((e is InputEventKey and e.physical_keycode==KEY_HOME) or (e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_STICK)):
    chart.reset_zoom();return true
+  if chart.sounding:
+   if dir=="Contacts" or e.is_action_pressed("previous_item"):chart.sounding.choose(chart,chart.sounding.selected-1)
+   elif dir=="Ship" or e.is_action_pressed("next_item"):chart.sounding.choose(chart,chart.sounding.selected+1)
+   elif dir in ["Chart","Power"]:cursor=1-cursor
+   elif accept:chart.sounding.action(chart,cursor)
+   return not e.is_action_pressed("pause_ship")
   if e.is_action_pressed("previous_item"):chart.browse(a,chart.region-1)
   elif e.is_action_pressed("next_item"):chart.browse(a,chart.region+1)
   elif dir in ["Contacts","Ship"]:

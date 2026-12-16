@@ -4,6 +4,7 @@ extends RefCounted
 ## Rows store chart and contact IDs separately. Browsing never commits a course.
 const Map:=preload("res://scripts/atlas_catalog.gd")
 const Symbols:=preload("res://scripts/bridge_symbols.gd")
+const Ferries:=preload("public_line.gd")
 const TREE:=Rect2(38,145,519,414)
 const SHOW:=Rect2(637,491,421,48)
 const PAGE:=9
@@ -153,6 +154,18 @@ func pointer(c,e:InputEvent) -> bool:
   if TREE.has_point(origin):top=clampi(scroll_start+roundi((origin.y-p.y)/STEP),0,maxi(0,rows.size()-PAGE))
  return true
 
+# Public lines use the contact id, not the unrelated surface berth number.
+# Use the same world clock as the gangway, including both lines at a transfer.
+static func departures(contact:int,now:int) -> PackedStringArray:
+ var trips:=PackedStringArray()
+ for line in Ferries.ROUTES.size():
+  if contact not in Ferries.ROUTES[line]:continue
+  var dest:int=Ferries.other(contact,line)
+  var wait:=Ferries.wait_at(contact,now,line)
+  var state:="Boarding" if wait==0 else "Arrives in %d:%02d"%[wait/60,wait%60]
+  trips.append("%s · %s  →  %s   /   %s"%[Ferries.PIERS[line],Ferries.NAMES[line],Map.R.CONTACTS[dest].name,state])
+ return trips
+
 func draw(c) -> void:
  var row:=rows[index]
  var zone:int=row.zone
@@ -231,6 +244,13 @@ func draw(c) -> void:
  else:
   var hops:=Map.R.passage(a.sector,row.id).size()
   about.append("%d %s   ·   %d fuel"%[hops,"jump" if hops==1 else "jumps",hops*int(a.JUMP_COST)])
+ var lines:=departures(row.contact,a.world.now)
+ if not lines.is_empty():
+  about[1]+="   ·   "+about[2]
+  about.remove_at(2)
  for i in about.size():
-  c.draw_string(ThemeDB.fallback_font,Vector2(637,367+i*30),about[i],HORIZONTAL_ALIGNMENT_LEFT,451.,18,tint if i==0 else c.INK)
+  c.draw_string(ThemeDB.fallback_font,Vector2(637,365+i*27),about[i],HORIZONTAL_ALIGNMENT_LEFT,451.,18,tint if i==0 else c.INK)
+ for i in lines.size():
+  Symbols.draw(c,"ship",Vector2(648,442+i*25),19,tint)
+  c.draw_string(ThemeDB.fallback_font,Vector2(668,448+i*25),lines[i],HORIZONTAL_ALIGNMENT_LEFT,433.,17,c.INK)
  c.button(SHOW,"Show on map",true)

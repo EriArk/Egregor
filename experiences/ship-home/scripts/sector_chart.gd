@@ -23,6 +23,8 @@ const MAP_TAB:=Rect2(312,14,119,41)
 const PLACES_TAB:=Rect2(439,14,146,41)
 var directory:=preload("res://scripts/atlas_places.gd").new()
 var places:=false
+const Sounding:=preload("atlas_sounding.gd")
+var sounding:Sounding
 const ALL:=Rect2(653,14,152,41)
 const HOME:=Rect2(817,14,154,41)
 # Cartographic inspection never changes the jump target or the active chart
@@ -64,6 +66,19 @@ func setup(owner_helm) -> void:
 
 func is_detail() -> bool:return helm.page=="Local"
 
+func start_sounding() -> void:
+ if remote<0 or sounding or scene.catalog.ports.has(remote):return
+ reset_pointer()
+ sounding=Sounding.new()
+ sounding.open(self)
+ queue_redraw()
+
+func end_sounding() -> void:
+ if not sounding:return
+ sounding.close(self)
+ sounding=null
+ update_view(0.)
+
 func show_places(value:bool) -> void:
  places=value
  reset_pointer()
@@ -73,6 +88,7 @@ func show_places(value:bool) -> void:
  queue_redraw()
 
 func show_page(fresh:bool) -> void:
+ end_sounding()
  places=false
  if scene.get_child_count()==0:
   scene.ready_field()
@@ -99,6 +115,7 @@ func show_page(fresh:bool) -> void:
  update_view(0.0);queue_redraw()
 
 func stow() -> void:
+ end_sounding()
  places=false
  if visible and camera.current and is_instance_valid(helm.pilot) and helm.pilot.seated:helm.pilot.pilot_camera.make_current()
  scene.hide();hide();down.clear();dragged=false;pins.clear();region_pins.clear()
@@ -107,6 +124,7 @@ func reset_pointer() -> void:
  pointer_pos=Vector2.INF;candidate=-1
 
 func browse(a,sector:int) -> void:
+ end_sounding()
  reset_pointer()
  remote=-1
  helm.cursor=0;editing=false;survey_fix=false
@@ -192,6 +210,7 @@ func reset_zoom() -> void:
  else:browse(helm.a,helm.a.sector)
 
 func inspect(id:int) -> void:
+ end_sounding()
  if id<0 or id>=scene.catalog.positions.size():return
  var prior:=goal
  reset_pointer()
@@ -228,6 +247,7 @@ func aim(move:Vector2,dt:float) -> void:
  helm.cursor=0
 
 func zoom(change:float) -> void:
+ if sounding:sounding.zoom(change);return
  if change<0 and candidate>=0:
   inspect(candidate);return
  reset_pointer()
@@ -240,6 +260,7 @@ func zoom(change:float) -> void:
   helm.open("Chart")
 
 func rotate_by(delta:Vector2) -> void:
+ if sounding:sounding.rotate_by(delta);return
  reset_pointer()
  yaw=wrapf(yaw+delta.x,-PI,PI)
  elevation=clampf(elevation+delta.y,-1.43,1.43)
@@ -248,6 +269,9 @@ func update_view(dt:float) -> void:
  if places:
   directory.tick(self,dt)
   queue_redraw()
+  return
+ if sounding:
+  sounding.update(self,dt)
   return
  var a=helm.a
  if not focus in a.chart_contacts(region):browse(a,region)
@@ -327,6 +351,7 @@ func contact_label(y:int,value:String,ink:Color,px:int)->void:
 
 const ACTION_SYMBOLS:={
  "Map":"chart","Places":"list","Show on map":"pin",
+ "Region signals":"scan","Region map":"chart","All signals":"radar","Inspect shape":"scan",
  "Overview":"globe","My ship":"ship","Inspect":"scan",
  "Back":"back","Prev":"back","Next":"next","Explore cluster":"chart",
  "Plot route":"course","Set course":"course","Track contact":"radar",
@@ -564,7 +589,7 @@ func controls() -> Array[String]:
    actions.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
   return actions
  if pointer_pos.is_finite():return ["Inspect"]
- if remote>=0:return ["My ship","Overview"]
+ if remote>=0:return ["Region signals","My ship","Overview"]
  var options:Array[String]=["Explore cluster"]
  if reviewing_course():options.append("Clear course")
  elif region!=a.sector:options.append("Plot route")
@@ -597,6 +622,7 @@ func act(index:int) -> void:
  if index<0 or index>=options.size():return
  match options[index]:
   "Inspect":inspect(candidate)
+  "Region signals":start_sounding()
   "My ship":browse(a,a.sector)
   "Overview":overview()
   "Explore cluster":helm.open("Local")
@@ -618,7 +644,7 @@ func _draw() -> void:
  draw_set_transform(ui_offset(),0,Vector2.ONE*ui_scale())
  var pad:bool=helm.prompts!=null and helm.prompts.gamepad
  var tab:String=helm.prompts.button_name(JOY_BUTTON_X) if pad else "Tab"
- if not places:
+ if not places and not sounding:
   if is_detail():orbit_plot()
   else:regional_plot()
  draw_rect(Rect2(0,0,BASE.x,69),PANEL)
@@ -633,6 +659,9 @@ func _draw() -> void:
   var show:String=helm.prompts.button_name(JOY_BUTTON_Y) if pad else "M"
   var use:String=helm.prompts.button_name(JOY_BUTTON_B) if pad else "Enter"
   label(Vector2(32,626),"↑ ↓  Browse     ← →  Fold / expand     %s  Select     %s  Show on map     %s  Map"%[use,show,tab],DIM,18)
+  return
+ if sounding:
+  sounding.draw(self,pad,tab)
   return
  if is_detail():label(Vector2(655,43),R.NAMES[region],SEA,20)
  else:
@@ -767,7 +796,8 @@ func tap(p:Vector2) -> void:
   if Rect2(1004,14,114,41).has_point(p):show_places(false)
   return
  if Rect2(1004,14,114,41).has_point(p):
-  if pointer_pos.is_finite():reset_pointer()
+  if sounding:end_sounding()
+  elif pointer_pos.is_finite():reset_pointer()
   elif remote>=0:overview()
   elif is_detail() and editing:discard()
   else:helm.open("Chart" if is_detail() else "")
@@ -780,6 +810,7 @@ func tap(p:Vector2) -> void:
   if RAISE.has_point(p):change_height(1);return
  if PLUS.has_point(p):zoom(-.48);return
  if MINUS.has_point(p):zoom(.48);return
+ if sounding:sounding.tap(self,p);return
  if remote<0 and not pointer_pos.is_finite() and not (is_detail() and editing) and (PREV.has_point(p) or NEXT.has_point(p)):
   var direction:=-1 if PREV.has_point(p) else 1
   if is_detail():step(helm.a,direction)
@@ -794,6 +825,7 @@ func tap(p:Vector2) -> void:
   if id>=0:
    if distance<350. and scene.catalog.ports.has(id) and region_pins.has(id):
     browse(helm.a,scene.catalog.ports[id]);helm.open("Local")
+   elif id==remote:start_sounding()
    else:inspect(id)
   return
  var marks:=pins

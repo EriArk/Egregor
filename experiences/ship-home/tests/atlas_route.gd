@@ -76,6 +76,14 @@ func explore_field(helm,nav) -> void:
   check(c.directory.chosen=="r96","Coalition to sector to remote region")
   press(JOY_BUTTON_B)
   check(not c.places and c.remote==96 and nav.target==original,"Directory focuses a remote region for inspection")
+  var dot:Vector2=c.row(0).get_center()
+  touch(c,0,dot,true);touch(c,0,dot,false)
+  check(c.sounding!=null and c.sounding.plan.settled,"Touch opens civil signals")
+  if c.sounding:
+   tap_key(KEY_TAB)
+   check(c.places and not c.scene.visible,"Places hides projections")
+   c.directory.reveal(c)
+   check(c.sounding==null and c.remote==96,"Reveal restores remote context")
  c.overview()
  for i in 32:c.update_view(.025)
  var angle:float=c.yaw
@@ -107,6 +115,23 @@ func explore_field(helm,nav) -> void:
  check(c.candidate==wild and atlas.zones[wild]<0,"Stick pointer resolves a wild region")
  press(JOY_BUTTON_B)
  check(c.remote==wild and nav.target==original and nav.route==1 and nav.arrival_target==12,"Inspect preserves the two-leg course")
+ var saved_distance:float=c.goal
+ press(JOY_BUTTON_B)
+ check(c.sounding!=null and not c.scene.field.visible and not c.sounding.plan.settled,"Gamepad survey of wild region")
+ if c.sounding:
+  var s=c.sounding
+  for j in 12:c.update_view(.025)
+  for mesh in s.meshes:check(mesh.mesh!=null and mesh.mesh.get_aabb().size.is_finite(),"Survey geometry")
+  press(JOY_BUTTON_DPAD_RIGHT)
+  check(s.selected==1,"Select next signal")
+  tap_key(KEY_ENTER)
+  check(s.goal==s.NEAR,"Inspect without plotting")
+  var old_yaw:float=s.yaw
+  touch(c,0,Vector2(276,268),true);drag(c,0,Vector2(347,310));touch(c,0,Vector2(347,310),false)
+  check(s.yaw!=old_yaw,"Drag turns only the projection")
+  press(JOY_BUTTON_A)
+  check(c.sounding==null and c.scene.field.visible and c.remote==wild and c.goal==saved_distance,"Return restores the same selected point and scale")
+  check(nav.target==original and nav.route==1 and nav.arrival_target==12,"Survey preserves the active route")
  press(JOY_BUTTON_A)
  check(c.remote<0 and helm.page=="Chart","Back from a survey returns to the field")
  var wheel:=InputEventMouseButton.new()
