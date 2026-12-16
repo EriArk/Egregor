@@ -60,7 +60,9 @@ func _context()->String:
  if ship.eva.phase==ship.eva.Phase.LOCKER:return "locker"
  if ship.fishing.phase==ship.fishing.Phase.AQUARIUM:return "aquarium"
  if ship.fishing.phase!=ship.fishing.Phase.AWAY:return "fishing"
- if ship.galley.visible and ship.galley.step in [ship.galley.Step.MENU,ship.galley.Step.RESULT]:return "galley"
+ if ship.galley.visible:
+  return "galley" if ship.galley.step in [ship.galley.Step.MENU,ship.galley.Step.RESULT] else "cooking"
+ if ship.mine.active:return "mining"
  if ship.survey.visible:return "survey"
  if ship.garden.active:return "garden"
  return ""
@@ -148,8 +150,32 @@ func _talk_tick():
  if talk_pad>=0 and not talk_started and Time.get_ticks_msec()-talk_at>=HOLD_MS:
   talk_started=true;link.push_talk(true)
 
+# Confine PC navigation to menu focus. Leave text entry, live mini-games,
+# the helm and the remapping listener in full control of physical keys.
+func _menu_key(e:InputEventKey) -> bool:
+ if e.alt_pressed or e.ctrl_pressed or e.meta_pressed:return false
+ var key:=e.physical_keycode if e.physical_keycode else e.keycode
+ var arrow:int={KEY_W:KEY_UP,KEY_S:KEY_DOWN,KEY_A:KEY_LEFT,KEY_D:KEY_RIGHT}.get(key,0)
+ if not arrow:return false
+ var focus:=get_viewport().gui_get_focus_owner()
+ if focus is LineEdit or focus is TextEdit:return false
+ var page:=_context()
+ if page in ["","galley","cooking","mining","fishing","garden","waypoint","comms"]:return false
+ if page=="market":
+  var festival=ship.flight.market.desk.festival
+  if festival.visible and festival.mode in ["gallery","rings"] and (festival.training or festival.wallet.playable()):return false
+ if page=="title" and not get_parent().visible:return false
+ var nav:InputEventKey=e.duplicate()
+ nav.keycode=arrow;nav.physical_keycode=arrow;nav.unicode=0;nav.key_label=arrow
+ dispatching=true
+ get_viewport().push_input(nav,true)
+ dispatching=false
+ return true
+
 func _input(e:InputEvent):
  if not dispatching and ship and (e is InputEventKey or e is InputEventJoypadButton) and _talk_input(e):
+  get_viewport().set_input_as_handled();return
+ if not dispatching and e is InputEventKey and _menu_key(e):
   get_viewport().set_input_as_handled();return
  if dispatching or not (e is InputEventJoypadButton or e is InputEventJoypadMotion):return
  # Route releases according to the original press even if that press changed
@@ -174,7 +200,7 @@ func _input(e:InputEvent):
    _send(key,true,e.device)
   get_viewport().set_input_as_handled();return
  if e is InputEventJoypadMotion:
-  if page in ["waypoint","fishing"]:return
+  if page in ["waypoint","fishing","cooking","mining"]:return
   if e.axis not in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:return
   get_viewport().set_input_as_handled()
   if digital:return

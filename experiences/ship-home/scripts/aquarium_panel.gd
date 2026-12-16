@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends PanelContainer
+const Activity=preload("res://scripts/activity_controls.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 ## The glass remains in view while the player moves one identifiable specimen.
 const Catch = preload("res://scripts/shore_catch.gd")
@@ -211,6 +212,6 @@ func control(event:InputEvent) -> void:
   else:apply()
  elif not releasing.is_empty():return
  elif event.is_action_pressed("pick_item") and buttons.retry.visible:retry()
- elif event.is_action_pressed("next_item") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_right"):browse(1)
- elif event.is_action_pressed("previous_item") or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_left"):browse(-1)
+ elif Activity.step(event)>0 or event.is_action_pressed("next_item") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_right"):browse(1)
+ elif Activity.step(event)<0 or event.is_action_pressed("previous_item") or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_left"):browse(-1)
  elif event.is_action_pressed("decorate"):ask_release()

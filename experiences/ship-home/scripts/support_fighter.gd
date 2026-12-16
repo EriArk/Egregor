@@ -123,9 +123,10 @@ func input(event:InputEvent) -> void:
   if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
    if event is InputEventMouseButton and event.pressed:home._capture_gameplay()
    return
-  if event is InputEventMouseMotion:desktop.mouse_delta+=event.screen_relative
-  return
- var keyboard:=event is InputEventKey
+  if event is InputEventMouseMotion:
+   desktop.mouse_delta+=event.screen_relative
+   return
+ var keyboard:=event is InputEventKey or (desktop!=null and event is InputEventMouseButton)
  if key==JOY_BUTTON_B or (keyboard and (event.is_action_pressed("helm_action" if desktop else "ui_accept") or event.is_action_pressed("ui_cancel"))):
   if returning:finish()
   else:returning=true
@@ -188,8 +189,8 @@ func switch_group(event:InputEvent)->bool:
  if event is InputEventJoypadButton:
   var button:int=home.desktop_input.physical(3,JOY_BUTTON_Y) if home.desktop_input else JOY_BUTTON_Y
   if not event.pressed or event.button_index!=button:return false
- elif event is InputEventKey:
-  if not event.pressed or event.echo:return false
+ elif event is InputEventKey or (home.desktop_input and event is InputEventMouseButton):
+  if not event.pressed or event.is_echo():return false
   if not (event.is_action_pressed("helm_group") if home.desktop_input else event.physical_keycode==KEY_G):return false
  else:return false
  lance=not lance

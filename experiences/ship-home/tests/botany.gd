@@ -61,7 +61,12 @@ func run() -> void:
   while closed in garden.ripe:closed+=1
   select_flower(closed);press(JOY_BUTTON_B)
   check(garden.picked.is_empty(),"Leave closed buds alone")
-  select_flower(garden.ripe[0]);press(JOY_BUTTON_B);press(JOY_BUTTON_A)
+  var pointer:=InputEventMouseButton.new()
+  pointer.position=garden.view.unproject_position(garden.blossoms[garden.ripe[0]].global_position)
+  pointer.button_index=MOUSE_BUTTON_LEFT;pointer.pressed=true;root.push_input(pointer,true)
+  pointer.pressed=false;root.push_input(pointer,true)
+  check(garden.picked==[garden.ripe[0]],"Click an open flower directly")
+  press(JOY_BUTTON_A)
   check(not garden.active and not home.store.botany.has(Garden.PLANTS[i]),"Leaving a partial harvest does not spend the bloom")
   press(JOY_BUTTON_X);select_flower(garden.ripe[0])
   if i==0:await shot("flowers")

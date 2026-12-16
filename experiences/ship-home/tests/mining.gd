@@ -21,10 +21,15 @@ func shot(label:String) -> void:
  await process_frame;await RenderingServer.frame_post_draw
  check(root.get_texture().get_image().save_png(out+"/"+label+".png")==OK,"Capture "+label)
 
-func hit() -> void:
+func hit(mouse:=false) -> void:
  for step in 650:
   if mine.cursor.position.distance_to(mine.target.position)<0.085:
-   press(JOY_BUTTON_B);return
+   if mouse:
+    var e:=InputEventMouseButton.new()
+    e.button_index=MOUSE_BUTTON_LEFT;e.pressed=true;root.push_input(e,true)
+    e.pressed=false;root.push_input(e,true)
+   else:press(JOY_BUTTON_B)
+   return
   await physics_frame
  check(false,"Cutter reaches fracture "+str(mine.cut))
 
@@ -57,7 +62,7 @@ func run() -> void:
   if home._station()!="mine":break
   press(JOY_BUTTON_X);press(JOY_BUTTON_B)
   check(mine.active and mine.cut==0 and mine.help.text.contains("Missed"),"Miss leaves ore intact")
-  await hit();press(JOY_BUTTON_A)
+  await hit(true);check(mine.cut==1,"Click the moving cursor at the seam");press(JOY_BUTTON_A)
   check(not mine.active and w.camera.current and home.store.ore.is_empty()==(index==0),"Leaving a fracture restores exploration")
   press(JOY_BUTTON_X)
   await shot("seam" if index==0 else "magnetite")

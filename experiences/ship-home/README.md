@@ -1,5 +1,7 @@
 # Ship Home — development preview
 
+For the standalone edition, see [PC controls and activities](../egregore-linux/README.md#activities-on-pc). The OctoFox shell uses its own keyboard defaults. Both builds support mouse actions in the galley, at the pier, on the flower patch and at ore veins.
+
 ## Clan construction
 
 At the ship computer, travel to your Clan Bazaar. In Build, place a Two-storey lodge on a clear 12 × 10 plot. Use RT or H to switch between outside, ground floor and upper floor. The building opens to show the selected room. Leave the editor to walk upstairs or use the platform at the side of the room. Move or rotate a building to take its furnishings with it. Remove the furniture before demolishing the building.
@@ -311,11 +313,11 @@ Land at Echo Orchard or Table Isle, leave by the lower lift and follow the fishi
 
 | Action | Handheld | Keyboard |
 | --- | --- | --- |
-| Charge and release a cast | Hold and release RT | Hold and release Space |
-| Set the hook when the float dips | LT | R |
-| Reel and ease off | Squeeze or release RT | Hold or release Space |
-| Angle the rod against a run | Right stick | Q / E |
-| Keep or release the catch | A / Y | F / Y |
+| Charge and release a cast | Hold and release RT | Hold and release LMB or Space |
+| Set the hook when the float dips | LT | RMB or R |
+| Reel and ease off | Squeeze or release RT | Hold or release LMB or Space |
+| Angle the rod against a run | Left or right stick | Mouse or A / D |
+| Keep or release the catch | A / Y | LMB / X |
 | Put the rod away | B | Esc |
 
 A short cast finds glassfins. Casting farther reaches copper loaches at Echo Orchard and ribbon rays at Table Isle. A running fish takes line. Sustained overload snaps it, and slack lets the hook slip. The model adapts the MIT-licensed [Tidewater fight](https://github.com/dgreenheck/tidewater/blob/4811ba48d795197de5621985f404e765c0b7c0ef/src/game/CatchMinigame.js).

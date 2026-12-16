@@ -221,8 +221,8 @@ func _fish(rod) -> void:
   rod.Phase.BITE:_hint(2,ship.prompts.glyph("fish_hook"),"Set the hook now","Strike while the float is under water.")
   rod.Phase.FIGHT:
    if rod.fight.tension>.75:_hint(3,"Release "+reel,"Ease off","High tension snaps the line. Let the fish tire.")
-   else:_hint(3,reel,"Reel in short pulls","Angle the rod "+("left" if rod.fight.direction>0 else "right")+" with "+("RS" if coach.pad else "Q / E")+" to counter the pull.")
-  rod.Phase.LANDED:_hint(4,_use(),"Keep your catch","Save this fish to your inventory. Releasing it lets you try again.")
+   else:_hint(3,reel,"Reel in short pulls","Angle the rod "+("left" if rod.fight.direction>0 else "right")+" with "+ship.prompts.glyph("fish_angle")+" to counter the pull.")
+  rod.Phase.LANDED:_hint(4,ship.prompts.glyph("activity_use"),"Keep your catch","Save this fish to your inventory. Releasing it lets you try again.")
 
 func _production(fab) -> void:
  var processor:bool=coach.lesson=="refine"

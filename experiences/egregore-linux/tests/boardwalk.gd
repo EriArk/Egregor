@@ -98,6 +98,21 @@ func run():
    check(market.modal and (market.desk.services.visible or market.desk.festival.visible or market.desk.exchange.visible),"Open "+kind)
    if kind in ["rings","gallery","arena"]:
     check(market.desk.service_camera.global_position.distance_to(w.global_position)<8,"Camera follows island at "+kind)
+   if kind in ["rings","gallery"]:
+    var games=market.desk.festival
+    games._practice()
+    if kind=="rings":
+     var ground=games.ground
+     var point:Vector3=ground.board_point(Vector2(-.7,-.19))+Vector3.UP*(ground.PEG_HEIGHT+.016)
+     var mouse:=InputEventMouseButton.new()
+     mouse.position=market.desk.service_camera.unproject_position(ground.to_global(point))
+     mouse.button_index=MOUSE_BUTTON_LEFT;mouse.pressed=true;root.push_input(mouse,true)
+     check(ground.aim.distance_to(Vector2(-.7,-.19))<.02 and games.tries.size()==1,"Click ring on the moving island")
+    else:
+     var space:=InputEventKey.new()
+     space.keycode=KEY_SPACE;space.physical_keycode=KEY_SPACE;space.pressed=true
+     root.push_input(space,true)
+     check(games.tries.size()==1,"Space plays exactly once at the gallery")
    market.desk.cancel()
   await frames(2)
   check(not market.modal and w.walking and w.camera.current and h.bazaar_pid<0,"Back on foot "+kind)

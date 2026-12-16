@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const Activity=preload("res://scripts/activity_controls.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 ## Island field kit. One SDK hand slot serves free exploration and pier fishing.
 const Dig=preload("cluster_fields.gd")
@@ -180,8 +181,8 @@ func input_event(event:InputEvent) -> bool:
   if charging:release_cast();return true
  if event.is_action_released("field_aim"):home.walker.field_aiming=false
  if not available():
-  if home._on_deck() and not home.foot.wheel and not home.foot.ability_held and event is InputEventKey:
-   if event.is_action_pressed("field_prev") or event.is_action_pressed("field_next") or event.is_action_pressed("field_swap"):
+  if home._on_deck() and not home.foot.wheel and not home.foot.ability_held:
+   if Activity.wheel(event) or event.is_action_pressed("field_prev") or event.is_action_pressed("field_next") or event.is_action_pressed("field_swap"):
     swap();return true
   return false
  if home.foot.wheel or home.foot.ability_held:return event.is_action("field_aim") or event.is_action("field_use")
@@ -189,6 +190,8 @@ func input_event(event:InputEvent) -> bool:
  if event.is_action("field_aim") and slot in [1,3,4,WAND]:
   home.walker.field_aiming=event.get_action_strength("field_aim")>0.35
   return true
+ var scroll:=Activity.wheel(event)
+ if scroll:cycle(scroll);return true
  if event.is_action_pressed("field_interact"):
   context_action();return true
  if event.is_action_pressed("field_swap"):

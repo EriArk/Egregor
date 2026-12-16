@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Activity=preload("res://scripts/activity_controls.gd")
 signal recovered
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 
@@ -198,7 +199,7 @@ func tick(delta:float) -> void:
 
 func control(event:InputEvent) -> void:
  if event.is_action_pressed("cancel_ship"):close();return
- if not event.is_action_pressed("interact"):return
+ if not Activity.primary(event):return
  if Vector2(cursor.position.x,cursor.position.y).distance_to(SEAM[CUTS[cut]])>TOLERANCE:
   hint("Missed the seam · wait for the next sweep");return
  if cut==CUTS.size()-1:

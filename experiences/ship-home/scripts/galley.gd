@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Cooking mechanics and art adapted from Mise (see assets/mise).
 extends Control
+const Activity=preload("res://scripts/activity_controls.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 signal dismissed
 
@@ -120,6 +121,10 @@ var submitting:=""
 var fx:=AudioStreamPlayer.new()
 var bed:=AudioStreamPlayer.new()
 
+var drag:=Vector2.ZERO
+var turn_rate:=0.0
+var mouse_stir:=false
+
 func _ready() -> void:
  prepare_local()
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -135,6 +140,7 @@ func open(field:=false) -> void:
  field_only=field;rations=field;selected=0;index=0
  step=Step.MENU;leaving=false;served=false;field_fee=0;submitting="";cook_player="";score.clear()
  workshop.notice="";workshop.retry_on_open=true;workshop.refresh_workshop()
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  show();set_process(true);sync_inventory()
 
 func sync_inventory() -> void:
@@ -150,7 +156,8 @@ func close() -> void:
  hide();set_process(false);held=false;bed.stop();fx.stop();dismissed.emit()
 
 func _notification(what:int) -> void:
- if what==NOTIFICATION_PAUSED:held=false;stirring=false
+ if what in [NOTIFICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT]:
+  held=false;stirring=false;mouse_stir=false;drag=Vector2.ZERO;turn_rate=0.
 
 func _confirmed(player:String,operation:String) -> void:
  if visible and step==Step.RESULT and cook_player==player and submitting==operation:
@@ -198,6 +205,7 @@ func ambience(key:String) -> void:
   bed.stream=AUDIO[key];bed.play()
 
 func begin_stage(next:int) -> void:
+ mouse_stir=false;drag=Vector2.ZERO;turn_rate=0.
  step=next;level=0;tilt=0;stage_time=0;opened=false;held=false;stirring=false
  good_turn=0;moving_time=0;heat=1;parts.clear();marks.clear();cursor=Vector2.ZERO
  if next==Step.BOIL:opened=action.item=="soup"
@@ -225,7 +233,19 @@ func crack_meter() -> float:
 func _process(delta:float) -> void:
  if step in [Step.MENU,Step.RESULT] or leaving:return
  var stick:Vector2=ship.walker.sticks.move_stick()
- if stick.is_zero_approx():stick=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
+ # The shared movement vector already includes WASD. Keep digital input
+ # separate here so it can drive a smooth turn instead of a fixed angle.
+ var digital:=Input.get_vector("walk_key_left","walk_key_right","walk_key_forward","walk_key_back")
+ if digital.is_zero_approx():digital=Activity.wasd()
+ if stick.is_zero_approx() and digital.is_zero_approx():digital=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
+ if not digital.is_zero_approx():stick=digital
+ if step==Step.STIR:
+  if mouse_stir:stick=drag
+  elif not digital.is_zero_approx():
+   var side:=digital.x if absf(digital.x)>.1 else -digital.y
+   turn_rate=move_toward(turn_rate,signf(side)*5.8,delta*12.)
+   stick=Vector2.from_angle(last_angle+turn_rate*delta)
+  else:turn_rate=0.
  tick(delta,stick);queue_redraw()
 
 func tick(delta:float,stick:Vector2) -> void:
@@ -267,35 +287,71 @@ func turn_roll() -> void:
  sound("flip");level=0
  if parts.size()==int(action.sides):finish_stage(average(parts))
 
+# Same 960 x 540 canvas as _draw, including the letterbox on wide monitors.
+func _board_point(at:Vector2) -> Vector2:
+ var fit:=maxf(.001,minf(size.x/960,size.y/540))
+ return (get_global_transform().affine_inverse()*at-size*.5)/fit+Vector2(480,270)
+
+func _point(at:Vector2) -> void:
+ var offset:=at-CENTER
+ if step==Step.CUT:cursor.x=clampf(offset.x,-130,130)
+ elif step==Step.PLATE:cursor=offset.clamp(Vector2(-163,-94),Vector2(163,94))
+ elif step==Step.STIR and mouse_stir:
+  drag=offset.normalized() if offset.length()>12 else Vector2.ZERO
+
 func control(e:InputEvent) -> void:
  queue_redraw()
- if e.is_action_pressed("cancel_ship"):
+ var primary:=Activity.primary(e)
+ var secondary:=Activity.secondary(e)
+ var back:=e.is_action_pressed("cancel_ship")
+ var move:=Activity.step(e)
+ if e is InputEventMouse:
+  var at:=_board_point(e.position)
+  if e is InputEventMouseMotion:
+   if not leaving and at.x<611 and at.y<461:_point(at)
+   return
+  if e.button_index==MOUSE_BUTTON_LEFT:
+   if not e.pressed:
+    mouse_stir=false;drag=Vector2.ZERO
+   elif leaving:
+    primary=Rect2(250,263,247,58).has_point(at)
+    back=Rect2(497,263,220,58).has_point(at)
+   elif Rect2(792,461,146,57).has_point(at):
+    back=true
+   elif step==Step.MENU and Rect2(620,82,291,44).has_point(at):
+    move=-1 if at.x<766 else 1;primary=false
+   elif step==Step.MENU and not field_only and Rect2(295,387,310,57).has_point(at):
+    secondary=true;primary=false
+   elif at.x>=611 and at.y<461:return
+   elif step==Step.STIR:
+    mouse_stir=true;stirring=false;_point(at)
+   elif at.y<461:_point(at)
+ if back:
   if leaving or step in [Step.MENU,Step.RESULT]:close()
-  else:leaving=true;held=false;ambience("")
+  else:leaving=true;held=false;mouse_stir=false;stirring=false;ambience("")
   return
  if leaving:
-  if e.is_action_pressed("interact"):
+  if primary:
    leaving=false
    if step==Step.FRY:ambience("fry")
    if step==Step.BOIL:ambience("boil")
   return
  if step==Step.MENU:
-  var move:=int(e.is_action_pressed("ui_right"))-int(e.is_action_pressed("ui_left"))
   if move:
    var choices:Array=BOOK.data.recipes+local_dishes
    for attempt in choices.size():
     selected=posmod(selected+move,choices.size())
     if not rations or not portion.is_empty():break
    index=0;workshop.notice="";return
-  if not field_only and e.is_action_pressed("pick_item"):
+  if not field_only and secondary:
    rations=not rations;workshop.notice="";sync_inventory();return
  if step==Step.FRY:
-  if e.is_action_pressed("ui_left"):heat=maxi(0,heat-1)
-  if e.is_action_pressed("ui_right"):heat=mini(2,heat+1)
- if step==Step.SALT and e.is_action_pressed("pick_item"):finish_stage(band(level,action.target[0],action.target[1]));return
- if step==Step.POUR and e.is_action_released("interact") and held:
+  if move<0:heat=maxi(0,heat-1)
+  if move>0:heat=mini(2,heat+1)
+ if step==Step.SALT and secondary:finish_stage(band(level,action.target[0],action.target[1]));return
+ if step==Step.POUR and Activity.primary(e,false) and held:
   held=false;return
- if not e.is_action_pressed("interact"):return
+ if not primary:return
  match step:
   Step.MENU:
    if local:
@@ -414,7 +470,9 @@ func hint(action:String) -> String:
  return str(glyph.call(action)) if glyph.is_valid() else action
 
 func instruction() -> String:
- var use:=hint("interact")
+ var pad:bool=ship.prompts.gamepad
+ var use:=hint("interact") if pad else "LMB / Space"
+ var horizontal:="← →" if pad else "A D / Wheel"
  match step:
   Step.MENU:
    if local:
@@ -434,13 +492,13 @@ func instruction() -> String:
    if stocked():return use+"   Start cooking"
    return use+("   Collect daily provisions" if claimable() else "   Practice · today's ration claimed")
   Step.CRACK:return use+("   Open the shell" if opened else "   Tap inside the green band")
-  Step.SALT:return use+"   Shake "+str(action.spice)+"     "+hint("pick_item")+"   Finish seasoning"
-  Step.STIR:return "Rotate the left stick in steady circles" if ship.prompts.gamepad else "Roll through the arrow keys in a circle"
+  Step.SALT:return use+"   Shake "+str(action.spice)+"     "+(hint("pick_item") if pad else "RMB / R")+"   Finish seasoning"
+  Step.STIR:return "Rotate the left stick in steady circles" if ship.prompts.gamepad else "Drag in circles with LMB   ·   Or hold A or D"
   Step.POUR:return "Hold "+use+" to pour   ·   Release in the green band"
-  Step.FRY:return "← →   Heat     "+use+("   Take off heat" if parts.size()+1>=int(action.sides) else "   Turn over")
+  Step.FRY:return horizontal+"   Heat     "+use+("   Take off heat" if parts.size()+1>=int(action.sides) else "   Turn over")
   Step.BOIL:return use+("   Lift / finish in the green band" if opened else "   Drop into boiling water")
-  Step.CUT:return "← →   Guide knife     "+use+"   Cut into %d even pieces"%int(action.cuts+1)
-  Step.PLATE:return ("Left stick   Move     " if ship.prompts.gamepad else "Arrows   Move     ")+use+"   Place "+("fish" if local and special[0]=="fillet" and placed.size()==1 else str(recipe.items[placed.size()][0]).replace("_"," "))
+  Step.CUT:return ("← →" if pad else "Mouse / A D")+"   Guide knife     "+use+"   Cut into %d even pieces"%int(action.cuts+1)
+  Step.PLATE:return ("Left stick   Move     " if ship.prompts.gamepad else "Mouse / WASD   Move     ")+use+"   Place "+("fish" if local and special[0]=="fillet" and placed.size()==1 else str(recipe.items[placed.size()][0]).replace("_"," "))
   Step.RESULT:
    if served:return use+"   Done"
    if local:return use+"   Pack field ration"
@@ -481,7 +539,9 @@ func _draw() -> void:
  Deck.Icons.draw(self,"list",Vector2(655,60),28,Deck.GOLD)
  label_at(Vector2(686,68),"Inventory" if rations else "Recipe",26)
  if step==Step.MENU:
-  label_at(Vector2(644,111),"Ready to eat" if rations else "‹    %d / %d    ›"%[selected+1,BOOK.data.recipes.size()+Life.MENU.size()],21)
+  label_at(Vector2(644,111),"‹",25,Deck.AQUA)
+  label_at(Vector2(696,111),"Ready to eat" if rations else "%d / %d"%[selected+1,BOOK.data.recipes.size()+Life.MENU.size()],20)
+  label_at(Vector2(878,111),"›",25,Deck.AQUA)
   if local:
    Deck.Icons.draw(self,"bag" if rations else "tea",Vector2(660,155),25,Deck.AQUA)
    var qty:int=life.meals.get(special[0],0) if rations else life.pantry.get(special[0],0)
@@ -519,7 +579,9 @@ func _draw() -> void:
   Step.MENU,Step.RESULT:
    tile(recipe.id,CENTER,1.22)
    if step==Step.RESULT:label_at(Vector2(64,416),"Technique   %d / 100"%roundi(average(score)*100),22)
-   else:hint_line(Vector2(64,416),"← →   Browse dishes"+("" if field_only else "       "+hint("pick_item")+("   Cookbook" if rations else "   Food inventory")),19)
+   else:
+    hint_line(Vector2(64,416),"← →   Browse dishes" if ship.prompts.gamepad else "A D / Wheel   Browse",18)
+    if not field_only:hint_line(Vector2(306,416),(hint("pick_item") if ship.prompts.gamepad else "RMB / R")+("   Cookbook" if rations else "   Food inventory"),18)
   Step.CRACK:
    sprite(0,CENTER+Vector2(0,48));sprite(2 if opened else 1,CENTER+Vector2(0,-53))
    label_at(Vector2(65,390),"Egg %d / %d"%[mini(int(action.count),parts.size()+(0 if opened else 1)),int(action.count)],20)

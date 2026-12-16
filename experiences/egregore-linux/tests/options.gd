@@ -62,7 +62,7 @@ func run() -> void:
  root.push_input(up,true)
  up.pressed=false;root.push_input(up,true)
  var mapping=s.mapping
- check(mapping.caption(0,0)=="U" and mapping.caption(1,0)=="W","Independent physical flight keys")
+ check(mapping.caption(0,0)=="U" and mapping.caption(1,12)=="W" and mapping.caption(1,13)=="S","Independent physical flight keys")
  s._turn(1);s._step(0,1)
  var mouse:=InputEventMouseButton.new()
  mouse.button_index=MOUSE_BUTTON_MIDDLE;mouse.pressed=true;root.push_input(mouse,true)

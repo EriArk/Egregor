@@ -3,7 +3,7 @@ extends CanvasLayer
 ## UI adapter for the same SDK checkout, dialogue and festival clients as Crates.
 ## Created only while ashore. No second walker, login, world session or event loop.
 const Market=preload("res://market/plaza/scripts/service_menu.gd")
-const Games=preload("res://market/plaza/scripts/festival_panel.gd")
+const Games=preload("festival_controls.gd")
 const Dialogue=preload("res://market/plaza/scripts/conversation.gd")
 const Lines=preload("res://market/plaza/scripts/resident_lines.gd")
 var square

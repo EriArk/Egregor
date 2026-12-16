@@ -1046,6 +1046,14 @@ func _input(event:InputEvent) -> void:
   return
  if galley.visible and not event.is_action("pause_ship"):
   galley.control(event);get_viewport().set_input_as_handled();return
+ # Keep a keyboard or mouse gesture in its own activity, even when a field
+ # tool shares the key. The aquarium has real buttons, so let its GUI go first.
+ if mine.active or garden.active or fishing.phase!=fishing.Phase.AWAY:
+  if fishing.phase==fishing.Phase.AQUARIUM or event.is_action("pause_ship"):return
+  if mine.active:mine.control(event)
+  elif garden.active:garden.control(event)
+  else:fishing.control(event)
+  get_viewport().set_input_as_handled();return
  if quick.visible:
   if event.is_action_pressed("cancel_ship") or event.is_action_pressed("quick_ship"):_close_quick()
   elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
@@ -1122,11 +1130,7 @@ func _input(event:InputEvent) -> void:
 func _unhandled_input(event:InputEvent) -> void:
  if flight.market and flight.market.modal:return
  if picture_picker.visible:return
- if mine.active and not paused:
-  mine.control(event);get_viewport().set_input_as_handled();return
- if garden.active and not paused:
-  garden.control(event);get_viewport().set_input_as_handled();return
- if not paused and fishing.phase!=fishing.Phase.AWAY:
+ if not paused and fishing.phase==fishing.Phase.AQUARIUM:
   fishing.control(event);get_viewport().set_input_as_handled();return
  if event.is_action_pressed("cancel_ship"):
   if paused:_pause(false)
@@ -1268,7 +1272,7 @@ func _process(delta:float) -> void:
  if not paused:
   mine.tick(delta)
  if garden.active or mine.active:
-  var activity_hints:Array=[["interact","Pulse"],["cancel_ship","Leave"]] if mine.active else [["horizontal","Select"],["interact","Pick"],["cancel_ship","Leave"]]
+  var activity_hints:Array=[["activity_use","Pulse"],["cancel_ship","Leave"]] if mine.active else [["activity_select","Select"],["activity_use","Pick"],["cancel_ship","Leave"]]
   prompts.clear_world();prompts.actions([] if paused else activity_hints);status.hide();dot.hide();return
  if fishing.phase!=fishing.Phase.AWAY:
   fishing.tick(delta);prompts.clear_world();prompts.actions([] if paused else fishing.hints());status.hide();dot.hide();return

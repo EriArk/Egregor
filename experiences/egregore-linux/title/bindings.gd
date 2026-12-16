@@ -9,34 +9,39 @@ const MAP:=[
   ["Forward",KEY_W,"walk_forward","walk_key_forward"],["Back",KEY_S,"walk_back","walk_key_back"],
   ["Left",KEY_A,"walk_left","walk_key_left"],["Right",KEY_D,"walk_right","walk_key_right"],
   ["Sprint",KEY_SHIFT,"run_key"],["Jump",KEY_SPACE,"field_jump","suit_jump"],
-  ["Interact",KEY_F,"field_interact","interact"],["Crouch / slide",KEY_CTRL,"field_crouch","suit_crouch"],
+  ["Interact",KEY_E,"field_interact","interact"],["Crouch / slide",KEY_CTRL,"field_crouch","suit_crouch"],
   ["Jetpack",KEY_J,"field_jet","suit_jet"],["Shield",KEY_V,"suit_ward"],
   ["Use tool",MOUSE-1,"field_use"],["Aim",MOUSE-2,"field_aim"],
-  ["Previous tool",KEY_Q,"field_prev"],["Next tool",KEY_E,"field_next"],
+  ["Previous tool",KEY_Q,"field_prev"],["Next tool",KEY_C,"field_next"],
   ["Swap tool",KEY_Z,"field_swap"],["Use tool · alternate",KEY_G,"field_use"],
-  ["Quick menu",KEY_M,"quick_ship"],["Rations",KEY_I,"field_rations"],
-  ["Melee",KEY_B,"foot_strike"],["Heavy strike",KEY_H,"foot_heavy"],
+  ["Quick menu",KEY_TAB,"quick_ship"],["Rations",KEY_I,"field_rations"],
+  ["Melee",KEY_F,"foot_strike"],["Heavy strike",MOUSE-3,"foot_heavy"],
   ["Reload / tune",KEY_R,"foot_reload"],["Ability 3",KEY_3,"foot_three"],
-  ["Ability 4",KEY_4,"foot_four"],["Decorate",KEY_TAB,"decorate"]],
+  ["Ability 4",KEY_4,"foot_four"],["Decorate",KEY_B,"decorate"]],
  [
-  ["Pitch down",KEY_W,"pilot_pitch_down"],["Pitch up",KEY_S,"pilot_pitch_up"],
-  ["Yaw left",KEY_A,"pilot_yaw_left"],["Yaw right",KEY_D,"pilot_yaw_right"],
+  ["Pitch down",KEY_UP,"pilot_pitch_down"],["Pitch up",KEY_DOWN,"pilot_pitch_up"],
+  ["Yaw left",KEY_LEFT,"pilot_yaw_left"],["Yaw right",KEY_RIGHT,"pilot_yaw_right"],
   ["Roll left",KEY_Q,"roll_left"],["Roll right",KEY_E,"roll_right"],
-  ["Strafe left",KEY_Z,"fly_left"],["Strafe right",KEY_X,"fly_right"],
-  ["Lift",KEY_R,"fly_up"],["Descend",KEY_C,"fly_down"],
+  ["Strafe left",KEY_A,"fly_left"],["Strafe right",KEY_D,"fly_right"],
+  ["Lift",KEY_SPACE,"fly_up"],["Descend",KEY_CTRL,"fly_down"],
   ["Throttle down",KEY_BRACKETLEFT,"throttle_down"],["Throttle up",KEY_BRACKETRIGHT,"throttle_up"],
-  ["Thrust",KEY_SPACE,"pilot_thrust"],["Brake",KEY_TAB,"pilot_brake"],["Boost",KEY_SHIFT,"helm_boost"],
-  ["Pilot action",KEY_ENTER,"helm_action"],["Cruise / services",KEY_M,"helm_cruise"],["Jump region",KEY_J,"helm_jump"],
-  ["Fire",MOUSE-1,"pilot_fire"],["Free look",MOUSE-2,"helm_look"],["Target / panels",KEY_Y,"helm_target"],
+  ["Thrust",KEY_W,"pilot_thrust"],["Brake",KEY_S,"pilot_brake"],["Boost",KEY_SHIFT,"helm_boost"],
+  ["Pilot action",KEY_F,"helm_action"],["Cruise / services",KEY_R,"helm_cruise"],["Jump region",KEY_J,"helm_jump"],
+  ["Fire",MOUSE-1,"pilot_fire"],["Free look",MOUSE-2,"helm_look"],["Target / panels",MOUSE-3,"helm_target"],
   ["Scope",KEY_V,"helm_scope"],["Cycle group",KEY_G,"helm_group"],["Deploy / stow",KEY_T,"helm_deploy"],
   ["Contacts",KEY_1,"helm_contacts"],["Systems",KEY_2,"helm_ship"],["Atlas",KEY_3,"helm_chart"],
-  ["Power",KEY_4,"helm_power"],["Lock target",KEY_L,"helm_lock"],["Fire / interact",KEY_F,"helm_use"]],
+  ["Power",KEY_4,"helm_power"],["Lock target",KEY_X,"helm_lock"],["Fire / interact",KEY_ENTER,"helm_use"]],
  [
   ["Jump",JOY_BUTTON_A,"field_jump","suit_jump"],["Melee",JOY_BUTTON_B],["Interact",JOY_BUTTON_X,"field_interact"],
   ["Swap / hold",JOY_BUTTON_Y,"field_swap"],["Sprint",JOY_BUTTON_LEFT_STICK],["Heavy strike",JOY_BUTTON_RIGHT_STICK]],
  [
   ["Steady / stand",JOY_BUTTON_A],["Pilot action",JOY_BUTTON_B],["Select target",JOY_BUTTON_X],
   ["Deploy / stow",JOY_BUTTON_Y],["Boost",JOY_BUTTON_LEFT_STICK],["Scope",JOY_BUTTON_RIGHT_STICK]]]
+# Older builds wrote every page when even one key was edited. Only migrate
+# untouched defaults, never reconstruct a personalised row one key at a time.
+const OLD_KEYS:=[
+ [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SHIFT,KEY_SPACE,KEY_F,KEY_CTRL,KEY_J,KEY_V,MOUSE-1,MOUSE-2,KEY_Q,KEY_E,KEY_Z,KEY_G,KEY_M,KEY_I,KEY_B,KEY_H,KEY_R,KEY_3,KEY_4,KEY_TAB],
+ [KEY_W,KEY_S,KEY_A,KEY_D,KEY_Q,KEY_E,KEY_Z,KEY_X,KEY_R,KEY_C,KEY_BRACKETLEFT,KEY_BRACKETRIGHT,KEY_SPACE,KEY_TAB,KEY_SHIFT,KEY_ENTER,KEY_M,KEY_J,MOUSE-1,MOUSE-2,KEY_Y,KEY_V,KEY_G,KEY_T,KEY_1,KEY_2,KEY_3,KEY_4,KEY_L,KEY_F]]
 var slots:Array=[]
 var revision:=0
 var mouse_delta:=Vector2.ZERO
@@ -54,7 +59,8 @@ func _init() -> void:
     for index in values.size():
      if not values[index] is int or not allowed(i,values[index]) or values.find(values[index])!=index:
       valid=false;break
-    if valid:row=values
+    var migrate:bool=i<2 and not cfg.has_section_key("bindings","version") and values==OLD_KEYS[i]
+    if valid and not migrate:row=values
   slots.append(row)
 
 func defaults(group:int) -> Array:
@@ -81,6 +87,7 @@ func bind(group:int,index:int,code:int) -> bool:
 
 func save(group:int,row:Array) -> bool:
  var cfg:=ConfigFile.new()
+ cfg.set_value("bindings","version",2)
  for i in slots.size():cfg.set_value("bindings",str(i),row if i==group else slots[i])
  if cfg.save(FILE+".tmp")!=OK or DirAccess.rename_absolute(FILE+".tmp",FILE)!=OK:return false
  slots[group]=row;revision+=1

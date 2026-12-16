@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const Activity=preload("res://scripts/activity_controls.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 
 const PLANTS = ["sunbell","tideflower","starbloom"]
@@ -185,6 +186,8 @@ func position_help() -> void:
   help.reset_size()
   help.position=Vector2(25,help.get_viewport_rect().size.y-help.size.y-65)
 
+var previous_mouse:=Input.MOUSE_MODE_CAPTURED
+
 func open(authorized:=false) -> void:
  if plant<0:return
  var work=home.region_session.shore.work
@@ -194,6 +197,7 @@ func open(authorized:=false) -> void:
  if harvested():
   home.notify("Picked today · new blossoms tomorrow (UTC)");return
  if not authorized and not work.request(work.PLANT):return
+ previous_mouse=Input.mouse_mode;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  active=true;selected=0;message="Pick two open flowers with pollen"
  home.walker.stationary=true;home.walker.hide()
  home.Exterior.configure_camera(view,false)
@@ -202,6 +206,7 @@ func open(authorized:=false) -> void:
 
 func close() -> void:
  if not active:return
+ Input.mouse_mode=previous_mouse
  active=false;ring.hide();help.hide()
  home.walker.show();home.walker.stationary=false;home.walker.camera.make_current()
  prepare_flowers()
@@ -214,11 +219,23 @@ func refresh() -> void:
 
 func control(event:InputEvent) -> void:
  if event.is_action_pressed("cancel_ship"):close();return
- if event.is_action_pressed("ui_left",true) or event.is_action_pressed("rotate_left"):
+ if event is InputEventMouseMotion or Activity.mouse(event,MOUSE_BUTTON_LEFT):
+  var closest:=-1
+  var distance:=get_viewport().get_visible_rect().size.y*.09
+  for i in blossoms.size():
+   if i in picked or not blossoms[i].visible:continue
+   var center:=view.unproject_position(blossoms[i].global_position)
+   var d:float=center.distance_to(event.position)
+   if d<distance:closest=i;distance=d
+  if closest<0:return
+  if closest!=selected:selected=closest;refresh()
+  if event is InputEventMouseMotion:return
+ var move:=Activity.step(event)
+ if move<0 or event.is_action_pressed("ui_left",true) or (event.is_action_pressed("rotate_left") and not Activity.primary(event)):
   selected=posmod(selected-1,BLOOMS)
- elif event.is_action_pressed("ui_right",true) or event.is_action_pressed("rotate_right"):
+ elif move>0 or event.is_action_pressed("ui_right",true) or (event.is_action_pressed("rotate_right") and not Activity.primary(event)):
   selected=(selected+1)%BLOOMS
- elif event.is_action_pressed("interact"):
+ elif Activity.primary(event):
   if selected not in ripe:message="Closed bud · leave it to open"
   elif selected in picked:message="This flower has been picked"
   else:

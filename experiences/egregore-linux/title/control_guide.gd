@@ -68,6 +68,8 @@ func _keyboard() -> void:
  _key(146,249,112,"Space",KEY_SPACE)
  _key(262,249,43,"Tab",KEY_TAB)
  _key(309,249,59,"Enter",KEY_ENTER)
+ for i in 4:
+  _key(365+i*29,269,26,["←","↑","↓","→"][i],[KEY_LEFT,KEY_UP,KEY_DOWN,KEY_RIGHT][i])
  draw_style_box(Deck.frame(Color("102d3b"),MUTED,0,0,40,2),Rect2(398,112,91,148))
  _key(406,137,31,"L",-101);_key(450,137,31,"R",-102)
  _key(431,171,26,"M",-103)
@@ -112,10 +114,10 @@ func _draw() -> void:
  var rows:Array
  if group==0:
   rows=[["Mouse","Look around"],[k(4),"Sprint while moving"],[k(7)+" + "+k(5),"Slide into a bullet jump"],
-        [k(6),"Interact at the prompt"],[k(12)+" / "+k(13),"Cycle tools"],[k(16),"Stations or field atlas"]]
+        [k(6),"Interact at the prompt"],["Wheel · "+k(12)+" / "+k(13),"Cycle tools"],[k(16),"Stations or field atlas"]]
  elif group==1:
   rows=[["Mouse","Steer · hold "+k(19)+" to look around"],[k(12)+" / "+k(13),"Thrust / brake"],
-        [k(15),"Launch, request docking or land"],[k(26),"Atlas and route planning"],[k(16)+" / "+k(17),"Cruise / regional jump"],["Esc","Back or leave the seat"]]
+        [k(15),"Launch, request docking or land"],[k(26),"Atlas and route planning"],[k(16)+" / "+k(17),"Cruise / regional jump"],[k(6)+" / "+k(7)+" · "+k(8)+" / "+k(9),"Strafe · rise / descend"]]
  elif group==2:
   rows=[["LS  /  RS","Move / look around"],["LB + "+k(0),"Slide into a bullet jump"],["RB + "+k(2),"Hold for jetpack"],["LT  /  RT","Aim / use tool"],["D-pad ↓","Hold for gear"],["View","Stations or field atlas"]]
  else:

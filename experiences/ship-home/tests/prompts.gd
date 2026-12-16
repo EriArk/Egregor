@@ -39,10 +39,12 @@ func run() -> void:
  var hud=home.prompts
  home.walker.position=Vector3(0,0.08,0);await settle()
  check(not hud.bubble.visible and not hud.strip.visible and not home.dot.visible and not home.status.visible,"Quiet exploration")
- key(KEY_F);await settle()
+ var interaction:Key=KEY_E if home.desktop_input else KEY_F
+ key(interaction);await settle()
  check(home.message_time==0,"No tutorial on an empty interaction")
- home.walker.position=Vector3(-2.55,0.08,2.45);home.walker.yaw=0.44;await settle()
- check(hud.station=="workbench" and hud.bubble.visible and hud.mark.text=="F","Nearby keyboard action")
+ check(home.approach_station("workbench"),"Reach the current fabricator")
+ await settle()
+ check(hud.station=="workbench" and hud.bubble.visible and hud.mark.text==OS.get_keycode_string(interaction),"Nearby keyboard action")
  pad(JOY_BUTTON_LEFT_SHOULDER);await settle()
  check(hud.mark.text==hud.button_name(JOY_BUTTON_X) and hud.bubble.text=="Use fabricator","Controller badge follows live input")
  check(hud.mark.rounded and not hud.mark.tapping,"World prompt uses a face button")

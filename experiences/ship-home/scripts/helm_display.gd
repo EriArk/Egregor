@@ -685,9 +685,13 @@ func event(e:InputEvent) -> bool:
    if page=="":a.nose_contact()
    else:open("")
   y_down=false;chord=false;return true
+ var desktop_keys:bool=e is InputEventKey and prompts!=null and prompts.bindings!=null
+ var accept:bool=e.is_action_pressed("interact") or e.is_action_pressed("ui_accept")
+ if desktop_keys and e.is_action_pressed("helm_action"):accept=true
  var dir:=""
  for pair in [["rotate_left","ui_left","Contacts"],["rotate_right","ui_right","Ship"],["fly_up","ui_up","Chart"],["fly_down","ui_down","Power"]]:
-  if e.is_action_pressed(pair[0]) or e.is_action_pressed(pair[1]):dir=pair[2]
+  # An open PC panel owns Space and E. Do not also lift or roll.
+  if (not desktop_keys and e.is_action_pressed(pair[0])) or e.is_action_pressed(pair[1]):dir=pair[2]
  if y_down and dir!="":
   chord=true;open(dir);return true
  if page=="":return false
@@ -701,9 +705,9 @@ func event(e:InputEvent) -> bool:
    if page=="Local":chart.step(a,step)
    else:chart.browse(a,chart.region+step)
   elif dir in ["Chart","Power"]:cursor=posmod(cursor+(-1 if dir=="Chart" else 1),chart.controls().size())
-  elif e.is_action_pressed("interact") or e.is_action_pressed("ui_accept"):chart.act(cursor)
+  elif accept:chart.act(cursor)
   return not e.is_action_pressed("pause_ship")
- if e.is_action_pressed("interact") or e.is_action_pressed("ui_accept"):
+ if accept:
   activate();return true
  if page=="Power" and dir in ["Contacts","Ship"]:
   activate(-1 if dir=="Contacts" else 1);return true

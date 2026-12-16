@@ -192,19 +192,26 @@ The diagram and quick reference follow changes to the bindings. **Reset tab** on
   **Performance meter** shows fps, average frame time and active scale.
   Both options are off by default.
 
-### Mouse and keyboard defaults
+### Mouse and keyboard defaults in main (after Daily 47)
 
-Walk with WASD, turn with the mouse, interact with F and use tools with the
-left and right mouse buttons. Shift sprints, Space jumps, Ctrl slides and J
-activates the jetpack. Q/E cycle equipment. Use P to pause and F11 for window
-mode. Esc backs out of menus or lets you stand up at the helm.
+| Context | Controls |
+| --- | --- |
+| On foot | WASD move, mouse look, E interact, Shift sprint, Space jump, Ctrl slide, J jetpack |
+| Equipment | Wheel or Q/C to cycle, left click to use, right click to aim, R reload or tune, F melee, middle button heavy strike |
+| Shortcuts | Tab stations or field atlas, I rations, B decorate, P pause, Esc back or stand, F11 window mode |
+| Menus | WASD or arrows to navigate, Enter or Space to confirm. Text inputs and key capture keep their keyboard focus. |
+| Ship and fighter | Mouse to steer, W thrust, S brake, A/D strafe, Q/E roll, Space/Ctrl ascend and descend, Shift boost, arrows for keyboard steering |
+| Helm | Hold right button to look around. F for takeoff, permission or landing. R for services or cruise, J for a regional jump. In the fighter F recalls the craft. |
+| Instruments | 1–4 for Contacts, Systems, Atlas and Power. V for scope, middle click for target, X to lock, T to deploy or stow, G to change group and left click to fire. |
 
-At the helm, move the mouse to steer or hold the right button to look around.
-Space applies thrust, Tab brakes, Shift boosts, A/D yaw, W/S pitch, Q/E roll,
-Z/X strafe and R/C move vertically. Enter handles takeoff, permission and
-landing. M opens services when docked or activates cruise. J jumps regions.
-1–4 open Contacts, Systems, Atlas and Power. V opens the scope. Y selects,
-L locks, T deploys or stows, G changes group and the left mouse button fires.
+Use **F1** for the live control guide. The new defaults replace untouched pages from Daily 47. A page with custom assignments keeps all of its keys.
+
+### Activities on PC
+
+- **Cooking** — browse recipes and adjust heat with A/D or the wheel. Left click or Space performs the main action. Hold to pour and release in the green band. Drag circles around the bowl with the left button or hold A or D to stir. Point and click to cut or plate. Right click or R switches the pantry or finishes seasoning.
+- **Fishing** — aim with the mouse or A/D. Hold left click or Space and release to cast. Right click or R at the bite. Reel with left click or Space. After landing, left click keeps the fish, right click reserves a fillet and X releases the fish.
+- **Gathering** — click an open flower or use A/D or the wheel to select one. Click or press Space when the moving cutter reaches the seam.
+- **Bazaar** — aim the ring throw and gallery with the pointer or WASD. Click a target or press Space to play. The existing practice and ticket rules apply.
 
 Display settings, bindings and stick calibration stay on the machine. The other settings
 use the pilot's local preference file, shared with the pause menu. Changes

@@ -12,6 +12,9 @@ func press(button:int) -> void:
   var e:=InputEventJoypadButton.new();e.button_index=button;e.pressed=down;root.push_input(e,true)
 func trigger(axis:int,value:float) -> void:
  var e:=InputEventJoypadMotion.new();e.axis=axis;e.axis_value=value;root.push_input(e,true)
+func mouse(button:int,down:bool):
+ var e:=InputEventMouseButton.new()
+ e.button_index=button;e.pressed=down;root.push_input(e,true)
 func frames(n:int) -> void:
  for i in n:await physics_frame
 func shot(label:String) -> void:
@@ -38,14 +41,23 @@ func walk_and_land(site:int) -> bool:
  Input.action_press("walk_right",.9);game.tick(.25)
  check(game.aim>.4,"LS aims the rod")
  Input.action_release("walk_right");game.tick(1.)
- trigger(JOY_AXIS_TRIGGER_RIGHT,1);game.tick(0.72 if site!=1 else 0.14);trigger(JOY_AXIS_TRIGGER_RIGHT,0)
+ if site==3:
+  var motion:=InputEventMouseMotion.new()
+  motion.relative=Vector2(-105,0);root.push_input(motion,true);game.tick(.2)
+  check(game.aim<-.1,"Move mouse to aim the rod")
+  mouse(MOUSE_BUTTON_LEFT,true);game.tick(.72);mouse(MOUSE_BUTTON_LEFT,false)
+ else:
+  trigger(JOY_AXIS_TRIGGER_RIGHT,1);game.tick(0.72 if site!=1 else 0.14);trigger(JOY_AXIS_TRIGGER_RIGHT,0)
  check(game.phase==game.Phase.CAST,"Release trigger to cast")
  for i in 350:
   if game.phase==game.Phase.BITE:break
   game.tick(1.0/60)
  check(game.phase==game.Phase.BITE,"Float dips for a bite")
- trigger(JOY_AXIS_TRIGGER_LEFT,1);trigger(JOY_AXIS_TRIGGER_LEFT,0)
- check(game.phase==game.Phase.FIGHT,"LT hooks the fish")
+ if site==3:
+  mouse(MOUSE_BUTTON_RIGHT,true);mouse(MOUSE_BUTTON_RIGHT,false)
+ else:
+  trigger(JOY_AXIS_TRIGGER_LEFT,1);trigger(JOY_AXIS_TRIGGER_LEFT,0)
+ check(game.phase==game.Phase.FIGHT,"Hook the fish with trigger or mouse")
  if site==1:await shot("pier")
  elif site==9:await shot("delta-pier")
  for i in 4500:

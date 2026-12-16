@@ -42,6 +42,14 @@ func run():
   tap(JOY_BUTTON_A if layout=="Switch" else JOY_BUTTON_B)
   check(menu.page=="root" and h.paused,layout+" back")
   tap(JOY_BUTTON_START)
+  h.avatar_client.supported=false
+  h._open_galley(false)
+  var confirm:=JOY_BUTTON_B if layout=="Switch" else JOY_BUTTON_A
+  var back:=JOY_BUTTON_A if layout=="Switch" else JOY_BUTTON_B
+  tap(confirm);tap(confirm)
+  check(h.galley.step==h.galley.Step.CRACK and h.galley.opened,layout+" same confirm in recipe and cooking")
+  tap(back);tap(back)
+  check(not h.galley.visible,layout+" cancel dish")
  video.values["Controller layout"]=before
  h.queue_free();await process_frame
  print("PAD MENUS: ","PASS" if errors.is_empty() else str(errors));quit(int(not errors.is_empty()))
