@@ -1,5 +1,13 @@
 # Egregore for Windows and Linux
 
+## Bazaar Island
+
+In development after Daily 46. Walk from pad A to the lanterns and follow **Market** to the shops and festival games. **Exchange** is on the left before the plaza. Take the opposite fork for the sky wheel. Pier C offers local services for visitors. Clan bazaars still use a separate course.
+
+With your ship docked here, you can trade dispatch earnings from completed deliveries and ship assistance for account Sparks. The initial rate is 100 carrier credits for 10 Sparks, up to ten lots per order. Campaign credits stay in the local save. The counter shows both balances before confirmation. See [screenshots and test notes](../../docs/evidence/egregore-boardwalk/README.md).
+
+Build from the pinned Crates revision via `OCTOFOX_CRATES_SOURCE` or regenerate `OCTOFOX_BAZAAR_BUNDLE` in a fresh folder using [bundle_bazaar.py](../ship-home/bundle_bazaar.py). The standalone bundle needs the new `plaza/` directory alongside the clan pack. Apply backend migration 0040 before enabling the updated API. Clients without a server quote leave the exchange disabled.
+
 ## Flying in Daily 43
 
 A pirate can interrupt cruise on exposed routes. Keep the escape ring in your sights or hold the brake to drop early with a shorter cooldown. Check the shield ripple before switching fire groups. Kite pilots can switch between pulse and lance with the top face button or G.

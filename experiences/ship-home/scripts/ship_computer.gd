@@ -199,7 +199,7 @@ func open_terminal() -> void:
  open(SERVICES,0)
 
 func bazaar_installed() -> bool:
- return FileAccess.file_exists("res://market/bazaar.pck")
+ return not ship.flight.market and FileAccess.file_exists("res://market/bazaar.pck")
 
 func tailor_stock() -> void:
  var store:Dictionary=workshop.tailor_page
@@ -598,6 +598,8 @@ var credit_second:=-1
 func local_credit_report(world,site:int) -> Dictionary:
  credit_second=world.now
  var account:="Income from freight and passenger flights in this campaign."
+ if ship.flight.market and not captain_freight.exchange_quote.is_empty():
+  account+="\nOnly carrier credits from dispatch can be exchanged for Sparks at Bazaar Island."
  if site>=0:
   var held:int=world.freight_held(site)
   account+="\n%s · %d cr available · %d cr reserved"%[world.R.CONTACTS[site].name,world.ports[str(site)].credits-held,held+world.Service.held_at(world,site)]

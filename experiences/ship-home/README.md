@@ -16,9 +16,9 @@ The checked-in plans for named islands are permanent. Edit them deliberately in 
 
 ## Bazaar Island and station shops
 
-Land at **Bazaar Island** in Lantern Reach (formerly Twin Spurs) and choose **Enter Bazaar**. The plaza runs in its own Godot process using the same SDK endpoint. **Return to ship** resumes the parked ship. A local terminal also provides entry to visitors. Use **Local services → Clothing shop** at any port for complete outfits and individual items. Purchases need an online account and confirmation of the quoted price in Sparks. Change into owned clothing at the ship wardrobe.
+Land at **Bazaar Island** in Lantern Reach. No station permit is needed. In [standalone Egregore](../egregore-linux/README.md#bazaar-island) walk straight to the market. In the OctoFox OS build follow the pier east and choose **Enter Bazaar**. The OS plaza runs in its own Godot process using the same SDK endpoint. **Return to ship** resumes the parked ship. Clan visits remain separate in both builds.
 
-The existing island landing pad is west of the new harbor. Select Bazaar Island in Lantern Reach, fly within the island approach window and use the landing action. No station permit is needed. From the pad follow the settlement boardwalk east. The market stalls, entrance arch and wheel each open the corresponding part of the square. From the square, **Sky wheel** and **Market stalls** are two-way shortcuts. The wheel takes one passenger locally. The passing mail ships are scenery.
+Use **Local services → Clothing shop** at any port for complete outfits and individual items. Purchases need an online account and confirmation of the quoted price in Sparks. Change into owned clothing at the ship wardrobe.
 
 For integrated development builds and standalone desktop packaging, place a Crates checkout next to the OS checkout or set `OCTOFOX_CRATES_SOURCE` to its path. The builder exports the pinned source revision without touching that working tree. Keep the Crates pack and its companion `skyport.gd` together. The flight scene uses that script for the same pier geometry, boats and wheel. To reuse a prebuilt pack on another machine, run the following in this directory and pass the output folder to the installer or packager.
 

@@ -5,6 +5,10 @@ const SEGMENTS := 112
 const MEADOW := 30
 const SEA_RADIUS := 2.85
 const SEA_Y := -0.95
+# Keep the natural bluffs between districts. Use the same footprints for
+# vegetation exclusion, triangulated ground and flight collision queries.
+const MARKET_PLOTS:=[Rect2(-18,-25,36,55),Rect2(12,-39,54,47),Rect2(-52,-37,40,44),Rect2(12,13,21,18),Rect2(-11,25,22,36),Rect2(-29,38,29,11)]
+var market_district:=false
 const PAD_FROM_CENTER := Vector2(-30,48)
 # Offsets from the original Echo Orchard berth, in the island's local metres.
 const MEADOW_PAD:=Vector3(-12,0.8,-23)
@@ -159,6 +163,9 @@ func relief(pos: Vector2, radius: float, seed_angle: float, fraction: float, for
   h+=radius*smoothstep(.062,.22,h/radius)*uplift
  var corridor := Vector2(PAD_FROM_CENTER.x,maxf(pos.y,PAD_FROM_CENTER.y))
  h *= smoothstep(17.0,34.0,pos.distance_to(corridor))
+ if market_district and form=="spurs" and is_equal_approx(seed_angle,6.8) and radius==86.:
+  for rect:Rect2 in MARKET_PLOTS:
+   h*=smoothstep(5.,11.,pos.distance_to(pos.clamp(rect.position,rect.end)))
  if form=="mesa" and is_equal_approx(seed_angle,1.7) and radius==94.:
   h=preload("res://scripts/table_plan.gd").foundation(pos,h)
  if form=="rift" and is_equal_approx(seed_angle,13.6) and radius==148.:

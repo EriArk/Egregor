@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends "echo_rift.gd"
+## Run from a staged standalone game with the pinned Crates plaza.
+func button(code:int):
+ for press in [true,false]:
+  var e:=InputEventJoypadButton.new()
+  e.button_index=code;e.pressed=press
+  root.push_input(e,true)
+
+func test_wallet(market):
+ var feed=h.computer.captain_freight
+ var client=h.avatar_client
+ client.set_process(false);client.active=true;client.profile_id=h.profile
+ client.boarding_authorized=true;client.dispatch_enabled=true;client.dispatch_player="pilot"
+ client.inventory={"sparks":12};client.pending.clear()
+ feed.account_id="pilot";feed.profile=h.profile;feed.ready_manifest=true
+ feed.exchange_quote={"cost":100,"sparks":10,"limit":10,"cursor":0,"policy":"carrier-v1"}
+ feed.site=h.flight.Regions.BAZAAR_CONTACT;feed.berth={"port":feed.site,"departed":null};feed.balance=260
+ var booth=market.desk.exchange
+ var row:Dictionary=market.destinations.filter(func(d):return d.has("exchange"))[0]
+ var video=root.get_node("GameDisplay")
+ for family in ["Switch","Xbox","PlayStation"]:
+  video.values["Controller layout"]=family
+  var south:bool=family!="Switch"
+  market.desk.open(row)
+  check(not booth.trade.disabled and booth.rate.text=="100 cr   →   10 Sparks",family+" quote")
+  booth.more.grab_focus()
+  button(JOY_BUTTON_A if south else JOY_BUTTON_B)
+  check(booth.lots==2,family+" increase amount")
+  button(JOY_BUTTON_B if south else JOY_BUTTON_A)
+  check(not market.modal and client.pending.is_empty(),family+" back without exchange")
+ market.desk.open(row)
+ booth.trade.grab_focus();button(JOY_BUTTON_A)
+ var sent:String=feed.ticket
+ check(sent!="" and client.pending.get(sent,{}).get("method")=="workshop.exchange","One dispatch order")
+ booth.confirm()
+ check(client.pending.size()==1,"Duplicate submission blocked")
+ client._packet({"id":sent,"result":{"player_id":"pilot","balance":160,"received":10,"sparks":22,"cursor":100}})
+ check(feed.balance==160 and "22 Sparks" in booth.wallet.text and booth.trade.disabled,"Both balances update on receipt")
+ booth.close();client.disconnect_host()
+
+func run():
+ h=load("res://main.tscn").instantiate();root.add_child(h)
+ h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
+ h.store.directory="user://test-"+str(Time.get_ticks_usec());h._load_profile("trial");h._pause(false)
+ await frames(5)
+ var f=h.flight
+ f.reset(f.Regions.CONTACTS[f.Regions.BAZAAR_CONTACT].site)
+ w=h.walker
+ var market=f.market
+ check(market!=null and not market.on_foot,"Market is present before landing")
+ h.computer.open_terminal()
+ check(not "bazaar" in h.computer.portal.keys,"No gateway in local services")
+ h.computer.close();h._outside(true)
+ await frames(5)
+ check(market.on_foot and market.counter_names.size()==12,"Public island has 12 stalls")
+ # Check actual physics on the walking route from the pad to the wheel.
+ var points:=[Vector3(-22,0,43),Vector3(0,0,43),Vector3(0,0,14),Vector3(0,0,59),Vector3(0,0,73)]
+ var last_height:=0.
+ for i in range(1,points.size()):
+  var n:=ceili(points[i-1].distance_to(points[i])/.35)
+  for step in range(n+1):
+   var at:Vector3=market.to_global(points[i-1].lerp(points[i],float(step)/n))
+   var query:=PhysicsRayQueryParameters3D.create(at+Vector3.UP*1.5,at-Vector3.UP,f.WALK_LAYER)
+   var hit:=w.get_world_3d().direct_space_state.intersect_ray(query)
+   if hit.is_empty():check(false,"Gap in promenade "+str(market.to_local(at)));break
+   var height:float=hit.position.y-at.y
+   if absf(height-last_height)>.22:check(false,"Step in promenade "+str(market.to_local(at)));break
+   last_height=height
+ var count:={}
+ for row:Dictionary in market.destinations:
+  var kind:String=row.get("service",row.get("festival",""))
+  if row.has("exchange"):kind="exchange"
+  if row.has("ride"):kind="ride"
+  if row.has("seat"):kind="seat"
+  if kind=="" or count.has(kind):continue
+  w.global_position=market.to_global(row.position+Vector3.UP*.04)
+  w.velocity=Vector3.ZERO
+  await frames(3)
+  check(h._station()=="boardwalk","Context "+kind+" · "+h._station())
+  if h._station()!="boardwalk":continue
+  h._interact()
+  await frames(3)
+  if kind in ["ride","seat"]:
+   check(h.leisure==market.seat_anchor,"Sitting at "+kind)
+   h._end_leisure()
+  else:
+   check(market.modal and (market.desk.services.visible or market.desk.festival.visible or market.desk.exchange.visible),"Open "+kind)
+   if kind in ["rings","gallery","arena"]:
+    check(market.desk.service_camera.global_position.distance_to(w.global_position)<8,"Camera follows island at "+kind)
+   market.desk.cancel()
+  await frames(2)
+  check(not market.modal and w.walking and w.camera.current and h.bazaar_pid<0,"Back on foot "+kind)
+  count[kind]=1
+ for kind in ["stall","office","tea","tailor","curios","rings","gallery","arena","exchange","ride","seat"]:
+  check(kind in count,"Missing "+kind)
+ w.global_position=f.harbor.to_global(f.harbor.DESKS.quay_shuttle+Vector3.LEFT)
+ w.velocity=Vector3.ZERO
+ await frames(3)
+ check(h._station()=="island_depot","Pier C has local services in place of a second entrance")
+ test_wallet(market)
+ h._outside(false)
+ await frames(3)
+ check(market.desk==null and not market.on_foot,"Leave shops on boarding")
+ print("Boardwalk: ",count.keys()," failures ",errors.size())
+ quit(int(not errors.is_empty()))

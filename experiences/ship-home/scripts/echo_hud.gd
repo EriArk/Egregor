@@ -75,6 +75,7 @@ func _draw() -> void:
  if not rift.started:
   if rift.rest>0 or home.kit.slot in [1,2] or home.foot.visible:return
   var distance:float=home.walker.global_position.distance_to(rift.global_position)
+  if home.flight.market and home.flight.market.on_foot and distance>14:return
   if distance<3.6 or distance>68:return
   var here:=point_to(rift.global_position+Vector3.UP*2.63,FX.VIOLET)
   if here.is_finite():

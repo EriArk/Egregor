@@ -1,0 +1,222 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends "res://market/plaza/scripts/square.gd"
+## The flight world owns the coast, landing, camera, lighting and player.
+## Only the architecture and activities belong to the public square.
+const People=preload("merchants.gd")
+const Counter=preload("counter.gd")
+const PLAZA:=Vector3(30,0,-48)
+var counters:Dictionary={}
+var people:Node3D
+var desk
+var ship
+var on_foot:=false
+var selected:Dictionary={}
+var riding_wheel:=false
+var seat_anchor:=Node3D.new()
+var before_seat:Vector3
+var modal:bool:
+ get:return desk!=null and desk.modal
+
+func _ready() -> void:
+ # The Crates prop batcher runs once, at local origin, before sector placement.
+ lantern_halo.size=Vector2(1.44,1.52)
+ var glow:=ShaderMaterial.new()
+ glow.shader=preload("res://market/plaza/shaders/lantern_halo.gdshader")
+ lantern_halo.material=glow
+ lantern_mesh.radius=.22;lantern_mesh.height=.60;lantern_mesh.radial_segments=12;lantern_mesh.rings=6
+ paving=ShaderMaterial.new();paving.shader=preload("res://market/plaza/shaders/festival_paving.gdshader")
+ add_child(dressing);dressing.setup(self)
+ add_child(landscape)
+ park_market();dressing.park()
+ path(Vector3(25,0,0),Vector3(30,0,6));path(Vector3(38,0,-9),Vector3(6,0,22))
+ path(Vector3(-25,0,0),Vector3(30,0,6));path(Vector3(-39,0,-11),Vector3(6,0,25))
+ town_square()
+ # Connect pad A to the north/south festival avenue, with a fork for the pier.
+ path(Vector3(-11,0,43),Vector3(28,0,5))
+ path(Vector3(0,0,40),Vector3(6,0,40))
+ path(GARDEN,Vector3(20,0,20))
+ for side in [-1,1]:
+  seat(GARDEN+Vector3(side*6,0,0),side*PI/2,true)
+  for z in [-7,7]:flowerbed(GARDEN+Vector3(side*6,0,z),Vector2(5,2.5))
+  for z in [-12,0,12]:tree(GARDEN+Vector3(side*13,0,z),3.,"d3a2a2" if z==0 else "669779")
+  for z in [31,38,48,55]:
+   tree(Vector3(side*(12 if z==31 else 8),0,z),2.9,"dba499" if z==38 else "73a57b")
+   lantern(Vector3(side*3.2,1.9,z),"f6c285")
+   block(Vector3(side*3.2,.86,z),Vector3(.09,1.72,.09),"725448")
+  for x in [-17,-11]:
+   dressing.standard(Vector3(x,0,43+side*2.45),PI/2,"b35342" if side==1 else "418988")
+ signpost(Vector3(-18,0,45),-PI/2,"BAZAAR   ›")
+ signpost(Vector3(-3.5,0,40),0,"MARKET   ↑")
+ signpost(Vector3(3.5,0,43),-PI/2,"‹   MARKET    ·    PIER   ›")
+ signpost(Vector3(-3.5,0,46),PI,"PORT   ›")
+ signpost(Vector3(7.8,0,3.2),0,"SHOPS   ›")
+ signpost(Vector3(-7.8,0,16.5),PI,"PORT   ↑")
+ path(Vector3(-4,0,28.4),Vector3(5,0,3))
+ for z in [-11.,11.,29.,43.]:
+  lamp(Vector3(0,3.4,z),9.5)
+ for x in [-5.,5.]:
+  for z in [-10.,10.]:lamp(Vector3(x,2.3,z),5.1)
+ add_child(festival);festival.build(self)
+ exchange()
+ # The wheel's pier meets the same boardwalk, with no duplicate inland hall.
+ add_child(port);port.position=Vector3(0,.10,67);port.build(false,8)
+ port.arrived.connect(stand_up)
+ var boarding:Vector3=port.position+port.BOARD
+ destinations.append({"title":"Ride sky wheel","position":boarding,"ride":true,"attention":boarding+Vector3.UP})
+ for side in [-1,1]:
+  for z in [64,70]:dressing.table(Vector3(side*10.4,.105,z))
+  seat(Vector3(side*4.75,.105,94),-side*PI/2,true)
+ block(Vector3(0,-.19,57),Vector3(6,.39,5),"b47a54")
+ destinations=destinations.filter(func(row):return row.has("service") or row.has("seat") or row.has("festival") or row.has("ride") or row.has("exchange"))
+ batch_static_props()
+ for body:StaticBody3D in find_children("*","StaticBody3D",true,false):
+  body.collision_layer=8;body.collision_mask=0
+ seat_anchor.set_meta("rest","bench");seat_anchor.set_meta("approach",Vector3.BACK)
+ add_child(seat_anchor)
+ life.set_sound(false)
+
+func lamp(at:Vector3,reach:float) -> void:
+ var light:=OmniLight3D.new()
+ light.position=at;light.light_color=Color("ffe0aa");light.light_energy=1.12
+ light.omni_range=reach;light.omni_attenuation=.64
+ light.distance_fade_enabled=true;light.distance_fade_begin=16.;light.distance_fade_length=12.
+ add_child(light)
+
+func signpost(at:Vector3,yaw:float,title:String) -> void:
+ block(at+Vector3.UP*.96,Vector3(.12,1.92,.12),"795645")
+ var board:=block(at+Vector3.UP*1.77,Vector3(4.3 if "PIER" in title else 2.72,.59,.14),"25585a",false)
+ board.rotation.y=yaw
+ text3d(title,Vector3(0,0,.078),.007,board)
+ var reverse:="PORT   ›" if "BAZAAR" in title else "‹   PORT" if "MARKET" in title else "MARKET" if "PORT" in title else "BAZAAR"
+ text3d(reverse,Vector3(0,0,-.078),.007,board,PI)
+
+# Replace Crates’ directions (which refer to interiors and a second island
+# controller) with the signs at the real junctions.
+func spot(_title:String,_detail:String,_at:Vector3) -> void:
+ pass
+
+func shop(title:String,at:Vector3,yaw:float,index:int) -> void:
+ house(at,4,3,2,yaw,["468377","ad6152","586887","b38658"][index])
+ dressing.storefront(at,yaw,index)
+ var front:=Vector3.BACK.rotated(Vector3.UP,yaw)
+ var stand:=at+front*3.67
+ block(stand+Vector3.UP*.42,Vector3(3.6,.84,.61),"905e42").rotation.y=yaw
+ block(stand+Vector3.UP*.86,Vector3(3.76,.09,.65),"edc78e",false).rotation.y=yaw
+ var board:=block(at+front*2.74+Vector3.UP*2.64,Vector3(4.45,.63,.16),"28585b",false)
+ board.rotation.y=yaw;text3d(title,Vector3(0,0,.1),.008,board)
+ var clerk:String=["Moss","Wisp","Rook","Vale"][index]
+ lamp(at+front*4.2+Vector3.UP*2.18,5.6)
+ var seller:=at+front*3.06
+ var row:={"title":title,"position":stand+front*1.15,"seller":seller,"yaw":yaw,"attention":seller+Vector3.UP*1.14,"service":["tea","tailor","curios","office"][index]}
+ counters[clerk]=row;destinations.append(row)
+ if index==1:
+  fitting_booth=preload("res://market/plaza/scripts/fitting_booth.gd").new()
+  fitting_booth.position=at+Vector3(-3.25,0,3.38)
+  add_child(fitting_booth)
+  destinations.append({"title":"Try on outfits","position":fitting_booth.position+Vector3.BACK*1.35,"service":"tailor"})
+
+func exchange() -> void:
+ var at:=Vector3(-7.7,0,28.4)
+ model("stall-green",at,Vector3(1.8,1.8,2.8))
+ block(at+Vector3.UP*.40,Vector3(1.55,.80,2.64),"43635e")
+ block(at+Vector3.UP*.84,Vector3(1.71,.09,2.75),"c48753")
+ for y in [.12,.65]:block(at+Vector3(.78,y,0),Vector3(.04,.04,2.59),"ffc770",false)
+ for side in [-1,1]:lantern(at+Vector3(.93,2.17,side*1.05),"ffd281")
+ lamp(at+Vector3(1.41,1.96,0),4.8)
+ block(at+Vector3(.49,1.16,0),Vector3(.17,.55,.84),"1c373c",false)
+ text3d("cr   →   ✦",at+Vector3(.59,1.16,0),.004,self,PI/2)
+ for i in 3:
+  dressing.piece("round",at+Vector3(.47,.918+.027*i,.64),Vector3(.22,.052,.22),"edbd52")
+ var board:=block(at+Vector3(.94,1.8,0),Vector3(.08,.41,2.72),"26555a",false)
+ text3d("✦   EXCHANGE",Vector3(.06,0,0),.006,board,PI/2)
+ dressing.jar(at+Vector3(.55,.89,-.8),"f4bf62")
+ destinations.append({"title":"Exchange credits for Sparks","position":at+Vector3.RIGHT*1.88,"attention":at+Vector3(.86,2.28,0),"exchange":true})
+
+func mount(flight,harbor) -> void:
+ ship=flight.get_parent()
+ top_level=true;harbor.add_child(self);top_level=false
+ position=PLAZA
+ var apron:Vector3=flight.BERTHS[flight.building_berth]+Vector3.UP*flight.GROUND_Y
+ # Visitors arriving by ferry still need the services desk to call their ship.
+ flight.island_depots[flight.building_berth]=apron+harbor.DESKS.quay_shuttle
+ var center:Vector3=apron+position
+ for bounds:AABB in port.hulls:flight.solid(center+port.position+bounds.get_center(),bounds.size)
+ for bounds:AABB in [AABB(Vector3(-18,0,-24),Vector3(36,6,49)),AABB(Vector3(33,0,-38),Vector3(32,6,37)),AABB(Vector3(14,0,14),Vector3(18,4,15)),AABB(Vector3(-11,0,23),Vector3(5,4,8))]:
+  flight.solid(center+bounds.get_center(),bounds.size)
+ process_mode=Node.PROCESS_MODE_DISABLED
+
+func visit(present:bool) -> void:
+ if present==on_foot:return
+ on_foot=present
+ if present:
+  process_mode=Node.PROCESS_MODE_INHERIT
+  if not people:
+   people=People.new();add_child(people);people.setup(self,ship.walker)
+  desk=Counter.new()
+  desk.square=self;add_child(desk)
+ else:
+  stand_up()
+  desk.hide_menu();desk.queue_free();desk=null
+  update_counters([])
+  selected={}
+  process_mode=Node.PROCESS_MODE_DISABLED
+ life.set_sound(present)
+
+func update_counters(places:Array) -> void:
+ update_showcases(places)
+ people.apply_stall_sellers(places)
+
+func nearby(at:Vector3) -> bool:
+ selected={}
+ if not on_foot or modal:return false
+ var foot:=to_local(at)
+ var best:=2.12
+ for spot in destinations:
+  var distance:float=foot.distance_to(spot.position)
+  if distance>=best or (spot.has("seat") and distance>1.25):continue
+  if spot.has("greeting") and spot.actor.get("covered_by_seller",false):continue
+  best=distance;selected=spot
+ if selected.is_empty():
+  for actor in people.residents:
+   if actor.route.is_empty() or not actor.active:continue
+   var distance:=foot.distance_to(actor.node.position)
+   if distance>=best:continue
+   best=distance
+   selected={"greeting":true,"title":actor.speaker,"actor":actor,"position":actor.node.position}
+ return not selected.is_empty()
+
+func focus_point() -> Vector3:
+ return to_global(selected.get("attention",selected.position+Vector3.UP))
+
+func caption() -> String:
+ if selected.has("greeting"):return "Talk to "+str(selected.actor.speaker)
+ if selected.has("service"):
+  if selected.service=="stall":return "Browse · "+counter_names[selected.slot].text
+  return {"office":"Rent a stall","tea":"Buy food","curios":"Browse curios","tailor":"Try on clothes"}[selected.service]
+ return selected.title
+
+func interact() -> void:
+ var w=ship.walker
+ if not nearby(w.global_position):return
+ if selected.has("seat") or selected.has("ride"):
+  riding_wheel=selected.has("ride")
+  before_seat=w.global_position
+  if riding_wheel:
+   port.board();seat_anchor.global_position=port.seat();seat_anchor.rotation.y=PI
+  else:
+   seat_anchor.position=selected.seat;seat_anchor.rotation.y=selected.yaw
+  ship.leisure=seat_anchor;w.rest_at(seat_anchor)
+ else:desk.open(selected)
+
+func _physics_process(_dt:float) -> void:
+ if riding_wheel and port.riding>=0:
+  var shift:Vector3=port.seat()-seat_anchor.global_position
+  seat_anchor.global_position+=shift
+  ship.walker.global_position+=shift
+
+func stand_up() -> void:
+ if ship.leisure!=seat_anchor:return
+ if riding_wheel:
+  port.leave();riding_wheel=false
+  ship.walker.global_position=before_seat
+ ship.leisure=null;ship.walker.finish_rest()

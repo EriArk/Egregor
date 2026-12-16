@@ -479,6 +479,7 @@ func _appearance(descriptor:Dictionary) -> void:
  if not arrival_identity_resolved:notify("Your character could not be loaded.")
 
 func _identity_lost(reason:String) -> void:
+ if flight.market:flight.market.visit(false)
  if comms.visible:comms.close()
  comms.clear_session()
  if eva.active:eva.finish()
@@ -980,6 +981,10 @@ func _capture_gameplay() -> void:
 
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused or suspended_for_focus:return
+ if flight.market and flight.market.modal:
+  if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause_ship"):
+   flight.market.desk.cancel();get_viewport().set_input_as_handled()
+  return
  if computer.visible:return
  if crew.seat and not event.is_action("pause_ship"):
   crew.panel.handle(event);get_viewport().set_input_as_handled();return
@@ -1090,6 +1095,7 @@ func _input(event:InputEvent) -> void:
  get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent) -> void:
+ if flight.market and flight.market.modal:return
  if picture_picker.visible:return
  if mine.active and not paused:
   mine.control(event);get_viewport().set_input_as_handled();return
@@ -1176,6 +1182,8 @@ func _deck_visibility() -> void:
 func _process(delta:float) -> void:
  _deck_visibility()
  computer.captain_freight.observe()
+ if flight.market and flight.market.modal:
+  suit_hud.hide();station_key.hide();status.hide();dot.hide();return
  suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
  var services_here:bool=walker.seated and not flight.remote_helm and not dock.visible and not computer.visible and not fighter.active and instruments.page=="" and computer.freight_port()>=0
@@ -1246,6 +1254,7 @@ func _process(delta:float) -> void:
   return
  var station = _station()
  var target=STATION_TARGETS.get(station)
+ if station=="boardwalk":target=flight.market.focus_point()
  if station in ["crew_nav","crew_engine"]:target=crew.seats[int(station=="crew_engine")].position+Vector3.UP
  if station=="fold_in":target=island_trail().frame.to_global(Fold.APERTURE+Vector3(1.12,1.1,0))
  elif station.begins_with("axis/"):target=fold_space.frame.to_global(fold_space.nodes[station.get_slice("/",1).to_int()].p+Vector3.UP*1.32)
@@ -1311,7 +1320,8 @@ func _process(delta:float) -> void:
  var exploring:bool=not (paused or editing or fitting.active or riding or walker.seated)
  if exploring and target!=null and not watching:
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
-  if station=="fold_in":caption="Enter gravity vault"
+  if station=="boardwalk":caption=flight.market.caption()
+  elif station=="fold_in":caption="Enter gravity vault"
   elif station.begins_with("axis/"):caption=fold_space.caption(station.get_slice("/",1).to_int())
   elif station.begins_with("machine/"):
    var machine:=island_trail() as Machine
@@ -1629,6 +1639,7 @@ func _station() -> String:
    if local.z>13.5 and local.distance_to(flight.lab.BIOLOGIST)<2.25:return "biologist"
    if local.distance_to(flight.lab.SCOPE)<2.04:return "microscope"
   if passage_site()==flight.Regions.BAZAAR_CONTACT and flight.harbor:
+   if flight.market and flight.market.nearby(walker.global_position):return "boardwalk"
    var counter:String=flight.harbor.nearby(walker.global_position)
    if counter=="quay_shuttle" and not computer.bazaar_installed():counter=""
    if counter!="":return counter
@@ -1709,6 +1720,8 @@ func _rest_place(distance:float=1.18) -> Node3D:
 func _end_leisure() -> void:
  if crew.seat:crew.leave();return
  if not is_instance_valid(leisure):return
+ if flight.market and leisure==flight.market.seat_anchor:
+  flight.market.stand_up();return
  walker.finish_rest();leisure=null
 
 # Both cockpits sample the same calibrated inputs, including desktop rebindings.
@@ -1925,6 +1938,7 @@ func _outside(value:bool) -> void:
   for trail in flight.trails.values():trail.destination=-1
  if not value and flight.station_rooms.has(0):flight.station_rooms[0].concourse.track("")
  outside=value
+ if flight.market:flight.market.visit(value and passage_site()==flight.Regions.BAZAAR_CONTACT)
  if echoes.pilot:echoes.enter(visit_berth() if value else -1)
  field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
  flight.fishery.duty(false)
@@ -1987,6 +2001,8 @@ func _interact() -> void:
   if station=="fighter-bay" and crew.roster.size()!=4:notify("Fighter requires four crew");return
   if outside and station in ["ferry_pier","skyport","quay_shuttle","field_buggy","fold_in","port_service","departures","island_depot","loading_bay"]:
    notify("Return to your ship before starting a separate trip");return
+ if station=="boardwalk":
+  flight.market.interact();return
  if not outside and station!="" and kit.slot==kit.WAND:kit.stow()
  if station in ["crew_nav","crew_engine"]:
   crew.take(1+int(station=="crew_engine"));return
@@ -2333,7 +2349,7 @@ func _quit(update:=false) -> void:
 var bazaar_pid:=-1
 
 func enter_bazaar(arrival:="market") -> void:
- if bazaar_pid>0 or not computer.visible or computer.terminal!=flight.Regions.BAZAAR_CONTACT or computer.local_port()!=computer.terminal:return
+ if flight.market or bazaar_pid>0 or not computer.visible or computer.terminal!=flight.Regions.BAZAAR_CONTACT or computer.local_port()!=computer.terminal:return
  _launch_square(["--world=official","--from-ship","--arrival="+arrival],false)
 
 # A private transit parks the simulation at the point of departure. It has

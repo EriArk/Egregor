@@ -123,6 +123,9 @@ func find_clearing() -> void:
   var radius:float=27+turn%3*3 if i<16 else (21 if i<32 else (17 if i<48 else 15.5))
   var offset:=Vector3(sin(angle),0,-cos(angle))*radius
   var here:=floor_at(berth+offset)
+  if ship.flight.market and ship.flight.Regions.BERTH_CONTACT[site]==ship.flight.Regions.BAZAAR_CONTACT:
+   var point:Vector2=Vector2(offset.x,offset.z)+ship.flight.coast.PAD_FROM_CENTER
+   if ship.flight.coast.MARKET_PLOTS.any(func(area:Rect2):return area.grow(7.).has_point(point)):continue
   if not here.is_finite() or here.y<berth.y-.42 or here.y>berth.y+4:continue
   if ship.flight.island_depots.has(site) and here.distance_to(ship.flight.island_depots[site])<12:continue
   spots.clear()

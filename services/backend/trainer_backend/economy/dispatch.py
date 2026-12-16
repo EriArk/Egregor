@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Request
 from pydantic import Field
@@ -83,11 +84,31 @@ class FlightSample(StrictBody):
     frame: FlightFrame
 
 
+# This is the contact ID in the native dispatch manifest, not the scene's berth index.
+BAZAAR = 10
+LOT_COST, LOT_SPARKS, MAX_LOTS = 100, 10, 10
+
+
+class Exchange(StrictBody):
+    cursor: int = Field(ge=0, le=2**63-1)
+    lots: int = Field(ge=1, le=MAX_LOTS)
+    policy: Literal['carrier-v1']
+
+
+def redeemed(conn, player):
+    row = conn.execute("""SELECT COALESCE(SUM(carrier_debit),0) AS spent
+        FROM trainer_backend.reward_ledger WHERE player_id=%s AND source='egregore.exchange'""",
+        (player,)).fetchone()
+    return int(row['spent'])
+
+
 def forward(request, route, order=None):
     api = service(request)
     with api.db.transaction() as conn:
         session = api.accounts.authenticate(conn, bearer(request))
         player = str(session.player_id)
+        if route == 'freight' and order is None:
+            cursor = redeemed(conn, player)
     if not configured():
         raise AuthError('dispatch_unavailable', 503)
     try:
@@ -108,6 +129,14 @@ def forward(request, route, order=None):
                 raise AuthError(data.get('error', 'Dispatch order changed'), 409)
             if response.status != 200:
                 raise AuthError('dispatch_unavailable', 503)
+            if route == 'freight' and order is None:
+                # Only the private dispatcher supplies completed fees. Local
+                # saves, cargo quotes and the game never supply this balance.
+                if type(data.get('balance')) is not int or data['balance'] < 0:
+                    raise AuthError('dispatch_unavailable', 503)
+                data['balance'] = max(0, data['balance'] - cursor)
+                data['exchange'] = {'cursor': cursor, 'cost': LOT_COST, 'sparks': LOT_SPARKS,
+                                    'limit': MAX_LOTS, 'policy': 'carrier-v1'}
             return {**data, 'player_id': player}
         finally:
             conn.close()
@@ -118,6 +147,48 @@ def forward(request, route, order=None):
 @router.get('/v1/me/dispatch')
 def manifest(request: Request):
     return forward(request, 'freight')
+
+
+@router.post('/v1/me/dispatch/exchange')
+def exchange(request: Request, order: Exchange):
+    # No wallet lock is held during the private HTTP round trip.
+    report = forward(request, 'freight')
+    berth = report.get('berth')
+    if not isinstance(berth, dict) or berth.get('port') != BAZAAR or berth.get('departed', True) is not None:
+        raise AuthError('dock_at_bazaar', 409)
+    api = service(request)
+    debit = order.lots * LOT_COST
+    award = order.lots * LOT_SPARKS
+    with api.db.transaction() as conn:
+        player = api.account(conn, bearer(request)).player_id
+        if str(player) != report['player_id']:
+            raise AuthError('identity_changed', 409)
+        wallet = conn.execute('''SELECT balance FROM trainer_backend.progression_accounts
+            WHERE player_id=%s FOR UPDATE''', (player,)).fetchone()
+        cursor = redeemed(conn, player)
+        lifetime = report['balance'] + report['exchange']['cursor']
+        balance = wallet['balance']
+        if order.cursor != cursor:
+            # Retries from another device or a lost reply can read the same
+            # receipt but never spend the next lot without a fresh quote.
+            prior = conn.execute('''SELECT carrier_debit FROM trainer_backend.reward_ledger
+                WHERE player_id=%s AND source='egregore.exchange' AND event_id=%s''',
+                (player, str(order.cursor))).fetchone()
+            if not prior or prior['carrier_debit'] != debit:
+                raise AuthError('exchange_quote_changed', 409)
+        else:
+            if cursor + debit > lifetime:
+                raise AuthError('insufficient_carrier_credits', 409)
+            conn.execute('''INSERT INTO trainer_backend.reward_ledger
+                (id,player_id,source,event_id,title,xp,sparks,base_sparks,policy,earned_at,carrier_debit)
+                VALUES(%s,%s,'egregore.exchange',%s,'Egregore · Carrier exchange',0,%s,0,%s,clock_timestamp(),%s)''',
+                (uuid4(), player, str(cursor), award, order.policy, debit))
+            conn.execute('''UPDATE trainer_backend.progression_accounts SET balance=balance+%s,
+                revision=revision+1 WHERE player_id=%s''', (award, player))
+            balance += award
+            cursor += debit
+        return {'player_id': str(player), 'balance': max(0, lifetime - cursor),
+                'sparks': balance, 'received': award, 'cursor': cursor}
 
 
 @router.post('/v1/me/dispatch/service')

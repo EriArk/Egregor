@@ -47,6 +47,7 @@ func _context()->String:
   if menu.page=="photo":return ""
   if menu.page=="desktop" and is_instance_valid(menu.desktop_settings) and menu.desktop_settings.listening>=0:return ""
   return "pause/"+menu.page
+ if ship.flight.market and ship.flight.market.modal:return "market"
  if ship.dock.visible:return "dock"
  if ship.computer.visible:return "terminal"
  if ship.fabricator.visible:return "fabricator"
@@ -68,6 +69,9 @@ func _reset():
  held=-1;axes=Vector2.ZERO;device=-1;digital=false
 
 func _send(button:int,down:bool,id:int):
+ if context=="market" and button in [JOY_BUTTON_A,JOY_BUTTON_B] and _context()=="market":
+  if down:ship.flight.market.desk.face(button==JOY_BUTTON_B,id)
+  return
  var e:=InputEventJoypadButton.new()
  e.button_index=button;e.device=id;e.pressed=down
  dispatching=true

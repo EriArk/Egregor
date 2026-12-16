@@ -42,6 +42,8 @@ var settlement_catalog:=Settlement.catalog()
 const Harbor=preload("res://scripts/bazaar_harbor.gd")
 var harbor:Harbor
 var skyport:Node3D
+var market
+const MARKET_SCRIPT:="res://market/boardwalk/district.gd"
 const SKYPORT_SCRIPT:="res://market/skyport.gd"
 const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
@@ -104,6 +106,7 @@ var shafts:=preload("res://scripts/solar_shafts.gd").new()
 
 func build(interior:ShipInterior,staged:=false) -> void:
  art=interior
+ coast.market_district=ProjectSettings.get_setting("application/egregore/desktop",false) and FileAccess.file_exists(MARKET_SCRIPT)
  add_child(shafts);shafts.configure(art.sun)
  for label:String in Regions.NAMES:
   var cluster:=Node3D.new();cluster.name=label.replace(" ","");add_child(cluster);sector_nodes.append(cluster)
@@ -190,7 +193,12 @@ func build(interior:ShipInterior,staged:=false) -> void:
    harbor=Harbor.new();site.add_child(harbor);harbor.position=Vector3.DOWN*3.9
    harbor.build(self)
   await art.batch_static(site,staged)
-  if id==Regions.BAZAAR_CONTACT:await harbor.open()
+  if id==Regions.BAZAAR_CONTACT:
+   await harbor.open()
+   if coast.market_district:
+    market=load(MARKET_SCRIPT).new()
+    market.mount(self,harbor)
+    skyport=market.port
  # Keep each station in its own render bounds, including its dockside equipment.
  for i in preload("res://scripts/station_rooms.gd").PORTS:
   building_berth=i
@@ -346,6 +354,8 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  var layout:Dictionary=settlement_catalog.get(key,{}) if walkable else {}
  var climate:=Biome.new(key,form)
  climates[contact]=climate
+ var public_square:=walkable and contact==Regions.BAZAAR_CONTACT and coast.market_district
+ if public_square:layout={}
  if not layout.is_empty():
   var district:Dictionary=avionics.Director.districts[contact]
   var anchor:=Settlement.new().build(crown.get_parent(),layout,art,WALK_LAYER,district)
@@ -423,7 +433,9 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  if walkable and contact==Regions.BAZAAR_CONTACT:
   layout=layout.duplicate()
   layout["waterfront"]=[Rect2(-52,27,30,30),Rect2(-36,57,18,18),Rect2(-22,51,9,10)]
- if walkable and contact==Regions.BAZAAR_CONTACT and FileAccess.file_exists(SKYPORT_SCRIPT):
+ if public_square:
+  layout.waterfront.append_array(coast.MARKET_PLOTS)
+ elif walkable and contact==Regions.BAZAAR_CONTACT and FileAccess.file_exists(SKYPORT_SCRIPT):
   skyport=load(SKYPORT_SCRIPT).new()
   crown.get_parent().add_child(skyport)
   skyport.position=Vector3(44,2,60);skyport.rotation.y=PI/2

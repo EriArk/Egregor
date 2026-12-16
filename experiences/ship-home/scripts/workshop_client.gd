@@ -115,7 +115,7 @@ var dispatch_capable:=false
 var service_capable:=false
 var radio_capable:=false
 var flight_capable:=false
-const DISPATCH_METHODS:=["workshop.manifest","workshop.berth","workshop.freight","workshop.flight","workshop.hail","workshop.service"]
+const DISPATCH_METHODS:=["workshop.manifest","workshop.berth","workshop.freight","workshop.flight","workshop.hail","workshop.service","workshop.exchange"]
 
 func send_dispatch(method:String,args:Dictionary) -> String:
  _request("workshop."+method,args)

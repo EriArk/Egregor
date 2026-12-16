@@ -11,6 +11,8 @@ var ticket := ""
 var read_required := true
 var last_course := -1
 var queued:Dictionary = {}
+var exchange_quote:Dictionary={}
+signal exchanged(receipt:Dictionary,issue:String)
 
 func configure(home,client) -> void:
  ship=home
@@ -21,7 +23,7 @@ func account_enabled() -> bool:
  return is_instance_valid(host) and ship.computer.shared_dispatch.port==0 and host.dispatch_enabled and host.boarding_authorized and host.profile_id==ship.profile and not ship.profile.is_empty()
 
 func reset_account() -> void:
- transit.clear(ship.flight);has_flight=false
+ transit.clear(ship.flight);has_flight=false;exchange_quote={}
  profile="";account_id="";berth={};ticket="";last_course=-1;queued={};read_required=true
  active={};service={};industry={};offers=[];nearby=[];balance=0;ready_manifest=false;writing=false;next_poll=0;status=""
  if busy:cancel_request();busy=false
@@ -81,9 +83,27 @@ func submit(row:Dictionary,local_site:int) -> void:
   queued=order;writing=true
  status="Sending to dispatch…";changed.emit()
 
+func exchange(lots:int,cursor:int) -> bool:
+ if not account_enabled() or not ready_manifest or not ticket.is_empty() or not host.pending.is_empty():return false
+ if site!=ship.flight.Regions.BAZAAR_CONTACT or berth.get("port")!=site or berth.get("departed")!=null:return false
+ if exchange_quote.get("policy")!="carrier-v1" or exchange_quote.cursor!=cursor:return false
+ if lots<1 or lots>exchange_quote.limit or lots*exchange_quote.cost>balance:return false
+ _send("exchange",{"lots":lots,"cursor":cursor,"policy":exchange_quote.policy})
+ return true
+
 func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
  if ticket!=id or not account_enabled() or account_id!=host.dispatch_player:return
  ticket="";writing=false
+ if method=="exchange":
+  read_required=true;ready_manifest=false;next_poll=0;exchange_quote={}
+  if issue=="" and (data.get("player_id","")!=account_id or not data.has_all(["balance","received","sparks"])):
+   issue="invalid_exchange_receipt"
+  if issue=="":
+   balance=int(data.balance)
+   host.refresh_workshop()
+  exchanged.emit(data if issue=="" else {},issue)
+  changed.emit()
+  return
  if issue!="" or data.get("player_id","")!=account_id:
   ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+1000
   status=issue.replace("_"," ").capitalize() if issue!="" else "Dispatch identity changed."
@@ -101,6 +121,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
    industry=data.industry if data.get("industry") is Dictionary else {}
    berth=position;active=data.active if data.get("active") is Dictionary else {}
    nearby=data.nearby if data.get("nearby") is Array else []
+   exchange_quote=data.get("exchange",{})
    balance=int(data.balance);offers=data.offers;read_required=false
    ready_manifest=site==int(berth.port) if berth.departed==null else site<0
    next_poll=Time.get_ticks_msec()+5000 if ready_manifest else 0
