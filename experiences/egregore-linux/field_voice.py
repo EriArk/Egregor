@@ -17,7 +17,8 @@ if __name__ == '__main__':
 import miniaudio as ma
 from livekit import rtc
 import numpy as np
-from voice_presence import presence
+from voice_presence import presence, account
+from voice_audio import VoiceMix
 
 RATE = 48000
 FRAMES = 960
@@ -35,6 +36,8 @@ class Audio:
     def __init__(self):
         self.output = self.input = None
         self.streams = {}
+        self.controls = VoiceMix()
+        self.owners = {}
         self.source = rtc.AudioSource(RATE, 1, queue_size_ms=100)
         self.track = rtc.LocalAudioTrack.create_audio_track('microphone', self.source)
         self.pump = None
@@ -42,20 +45,22 @@ class Audio:
     def mix(self):
         n = yield b''
         while True:
-            mix = np.zeros(n, dtype=np.int32)
-            for buf in tuple(self.streams.values()):
+            mix = np.zeros(n, dtype=np.float32)
+            for remote, buf in tuple(self.streams.items()):
+                gain = self.controls.gains.get(self.owners.get(remote), 100) / 100
                 pos = 0
                 while buf and pos < n:
                     chunk = buf.popleft()
                     take = min(n-pos, len(chunk)//2)
-                    mix[pos:pos+take] += np.frombuffer(chunk, dtype='<i2', count=take)
+                    mix[pos:pos+take] += np.frombuffer(chunk, dtype='<i2', count=take) * np.float32(gain)
                     if take*2 < len(chunk):
                         buf.appendleft(chunk[take*2:])
                     pos += take
             n = yield np.clip(mix, -32768, 32767).astype('<i2').tobytes()
 
-    async def listen(self, remote):
+    async def listen(self, remote, peer):
         stream = rtc.AudioStream(remote, sample_rate=RATE, num_channels=1, capacity=8)
+        self.owners[remote] = peer
         packets = self.streams[remote] = deque(maxlen=12)
         try:
             if self.output is None:
@@ -74,6 +79,7 @@ class Audio:
                 packets.append(bytes(packet.frame.data))
         finally:
             self.streams.pop(remote, None)
+            self.owners.pop(remote, None)
             await stream.aclose()
 
     async def mute(self):
@@ -108,7 +114,8 @@ class Audio:
                     while len(buf) >= FRAMES*2:
                         pcm = buf[:FRAMES*2]
                         del buf[:FRAMES*2]
-                        await self.source.capture_frame(rtc.AudioFrame(pcm, RATE, 1, FRAMES))
+                        for frame in self.controls.capture(pcm):
+                            await self.source.capture_frame(frame)
             except Exception:
                 self.pump = None
                 await self.mute()
@@ -131,6 +138,7 @@ class Audio:
 async def call(grant, commands):
     room = rtc.Room()
     audio = Audio()
+    audio.controls.configure(grant.pop("mix", {}))
     playing = {}
     mic = rtc.TrackSource.SOURCE_MICROPHONE
 
@@ -165,7 +173,7 @@ async def call(grant, commands):
     @room.on('track_subscribed')
     def start(remote, pub, _peer):
         if pub.source == mic and pub.sid not in playing:
-            playing[pub.sid] = asyncio.create_task(audio.listen(remote))
+            playing[pub.sid] = asyncio.create_task(audio.listen(remote, account(_peer.identity)))
 
     @room.on('track_unsubscribed')
     def stop(_track, pub, _peer):
@@ -197,6 +205,8 @@ async def call(grant, commands):
             cmd = await asyncio.wait_for(commands.get(), 15)
             if cmd.get('op') == 'leave':
                 break
+            if cmd.get('op') == 'voice-mix':
+                audio.controls.configure(cmd)
             if cmd.get('op') == 'mute':
                 try:
                     if cmd.get('value') is False:

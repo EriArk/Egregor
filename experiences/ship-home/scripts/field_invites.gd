@@ -76,8 +76,8 @@ func _roster():
 func _fresh():
  var radio=desk.link.radio
  desk.radio_button.visible=desk.link.state=="linked" and not radio.teams.is_empty()
- desk.account.position.x=650 if desk.radio_button.visible else 522
- desk.account.size.x=124 if desk.radio_button.visible else 252
+ desk.account.position.x=516;desk.account.size.x=121
+ desk.account.visible=not desk.radio_button.visible
  directory.watching=visible or not radio.active.is_empty()
  var count=0
  var first=""
@@ -126,7 +126,7 @@ func toggle():
   hide();confirm="";directory.watching=not desk.link.radio.active.is_empty()
   if desk.link.radio.pending:desk.link.radio.cancel()
   desk._update();desk._focus_contact();return
- desk.people.dismiss();desk.message_scroll.show();desk.keys.hide();show();desk.devices.hide()
+ desk.audio_panel.dismiss();desk.people.dismiss();desk.message_scroll.show();desk.keys.hide();show();desk.devices.hide()
  desk.face.empty_text="";desk.face.queue_redraw()
  directory.watching=true;entry.text="Chats"
  page(section);directory.refresh()
@@ -181,6 +181,8 @@ func _controls(kind:String):
   icon="mic_off" if link.muted else "mic"
   tune.disabled=link.audio_state!="Connected"
   tune.text=("%s   ·   %s"%[title,desk._voice_state()]) if tune.disabled else "%s   ·   %d in call   ·   %s"%[kind.capitalize(),link.listeners,"Unmute" if link.muted else "Mute"]
+  if link.prefs.push and not tune.disabled:
+   tune.text=title+"   ·   Hold "+desk.talk_hint()+" to talk";tune.disabled=true
  elif radio.pending:tune.text="Checking "+radio.pending+" voice…"
  elif not link.online:tune.text="Reconnecting to Fluxer…"
  elif not radio.fresh():tune.text="Waiting for team roster…"

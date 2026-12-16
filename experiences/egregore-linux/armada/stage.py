@@ -30,6 +30,10 @@ def stage(daily, host, dest):
     if config.count(renderer) != 1 or 'config/custom_user_dir_name="egregore-game"' not in config:
         raise ValueError('Expected the standalone desktop project')
     dest.mkdir(parents=True, exist_ok=False)
+    # Use the existing ARM interpreter and RTC runtime with matching game helpers.
+    (dest/'voice').mkdir()
+    for script in ('fluxer-voice.py', 'voice_presence.py', 'voice_audio.py', 'fluxer_streams.py'):
+        shutil.copy2(HERE.parents[2]/'packaging/integrations'/script, dest/'voice')
     for folder in ('game', 'avatar'):
         shutil.copytree(daily / folder, dest / folder)
     for name in ('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md', 'egregore.svg', '.egregore-bundle'):

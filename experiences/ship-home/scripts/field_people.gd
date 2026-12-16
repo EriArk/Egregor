@@ -46,6 +46,7 @@ func setup(parent):
 func toggle():
  if visible:back();return
  if desk.link.state!="linked":return
+ desk.audio_panel.dismiss()
  if desk.invitations.visible:desk.invitations.toggle()
  desk.keys.hide();desk.message_scroll.show();desk.confirming=""
  desk.devices.hide();show();desk._update()

@@ -23,6 +23,32 @@ async def check(worker):
         assert mixer.send(2) == struct.pack("<2h", 32767, -32768)
         assert mixer.send(2) == struct.pack("<2h", 130, 0)
         assert mixer.send(2) == bytes(4)
+        # Gains are per account, before clipping the sum of all streams.
+        audio.owners = {1: "11", 2: "22"}
+        audio.controls.configure({"gains": {"11": 50, "22": 200}})
+        audio.streams[1].append(struct.pack("<2h", 2000, -2000))
+        audio.streams[2].append(struct.pack("<2h", 3000, 2000))
+        assert mixer.send(2) == struct.pack("<2h", 7000, 3000)
+        assert audio.controls.playback(struct.pack("<2h", 25000, -24000), "22", 100) == struct.pack("<2h", 32767, -32768)
+        audio.controls.configure({"gains": {"11": 0}, "suppress": True})
+        audio.streams[1].append(struct.pack("<h", 8000))
+        audio.streams[2].append(struct.pack("<h", 234))
+        assert mixer.send(1) == struct.pack("<h", 234)
+        np = worker.np
+        pcm = np.random.default_rng(23).integers(-1400, 1400, 48000, dtype="<i2")
+        frames = [bytes(f.data) for i in range(0, len(pcm), 960)
+                  for f in audio.controls.capture(pcm[i:i+960].tobytes())]
+        out = np.frombuffer(b"".join(frames), dtype="<i2")
+        assert len(out) == len(pcm)
+        ratio = out[-24000:].std()/pcm[-24000:].std()
+        assert 0 < ratio < .7, ratio
+        print(f"Noise RMS ratio: {ratio:.3f}")
+        pending = audio.controls.capture(pcm[:960].tobytes())
+        assert next(pending).samples_per_channel == 480
+        audio.controls.configure({"suppress": False})
+        assert next(pending).samples_per_channel == 480
+        assert bytes(next(audio.controls.capture(pcm[:960].tobytes())).data) == pcm[:960].tobytes()
+        audio.controls.configure({"suppress": True})
         audio.output = worker.ma.PlaybackDevice(**worker.DEVICE)
         audio.output.start(mixer)
         await audio.mute()

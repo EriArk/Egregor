@@ -263,6 +263,20 @@ The directory must return the linked Fluxer ID for each accepted member.
 Deploy the matching API when rolling out this client. No database migration
 is needed. Existing private calls remain available with an older directory.
 
+### Field link audio (in development)
+
+Choose **Audio** to switch from manual mute to **Push to talk**. Hold F8
+(or the free function key shown) or hold Select for 280 ms. Tapping Select
+keeps its normal action. L1 + Select still controls the jump. Losing focus
+or disconnecting the controller releases push-to-talk.
+
+**Noise filter** is on by default and processes your microphone locally.
+In a call, set each person's listening volume from 0 to 200%. Confirm a
+focused slider to reset it. These controls stay on this device, separately
+for each pilot's Fluxer account. The standalone Armada package carries its
+own Python audio scripts alongside the game and uses the installed voice
+interpreter, LiveKit and PipeWire utilities.
+
 ### Invitations and crew (Daily 38)
 
 Open **Field link → Invites**. Pick a Fluxer friend, choose **Party** for a

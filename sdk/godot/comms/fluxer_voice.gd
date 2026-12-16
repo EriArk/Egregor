@@ -39,7 +39,11 @@ func _executable()->String:
  return _python()
 
 func _script()->String:
- return _records().path_join("field_voice.py") if _desktop() else WORKER
+ if _desktop():return _records().path_join("field_voice.py")
+ if OS.get_name()=="Linux" and OS.has_environment("EGREGORE_TITLE"):
+  var path=ProjectSettings.globalize_path("res://").path_join("../voice/fluxer-voice.py").simplify_path()
+  if FileAccess.file_exists(path):return path
+ return WORKER
 
 func native()->bool:
  return (_desktop() or OS.get_name()=="Linux") and FileAccess.file_exists(_script()) and FileAccess.file_exists(_executable())
@@ -63,11 +67,12 @@ func grant(d:Dictionary):
  if confirmed:
   data.op="grant";write(data);return
  if not native():fail();return
+ if d.get("mix") is Dictionary:data.mix=d.mix
  _start_native(data)
 
 func _start_native(data:Dictionary):
  _close_pipe()
- proc=OS.execute_with_pipe(_executable(),["-I","-B",_script()] if _desktop() else [WORKER],false)
+ proc=OS.execute_with_pipe(_executable(),["-I","-B",_script()] if _desktop() else [_script()],false)
  if not proc:fail();return
  write(data);heartbeat=3
 

@@ -5,7 +5,6 @@ Requires livekit==1.1.19 and PulseAudio-compatible parec/pacat (PipeWire on Arma
 The parent owns Fluxer placement/consent; this child owns only its audio streams.
 """
 import asyncio
-from array import array
 import ctypes
 import json
 import os
@@ -13,6 +12,7 @@ import signal
 import sys
 from livekit import rtc
 from voice_presence import presence, account
+from voice_audio import VoiceMix
 from fluxer_streams import ScreenStreams
 
 
@@ -34,6 +34,8 @@ async def main():
     output_name = str(audio.get('output', ''))
     volume = max(0, min(100, int(audio.get('volume', 100))))
     output_revision = 0
+    mix = VoiceMix()
+    mix.configure(grant.pop("mix", {}))
     room = rtc.Room()
     source = rtc.AudioSource(48000, 1, queue_size_ms=200)
     track = rtc.LocalAudioTrack.create_audio_track('microphone', source)
@@ -93,10 +95,7 @@ async def main():
                             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, preexec_fn=die_with_parent)
                         outputs.add(process)
                     pcm = bytes(event.frame.data)
-                    if volume != 100:
-                        samples = array('h', pcm)
-                        pcm = array('h', (int(value * volume / 100) for value in samples)).tobytes()
-                    process.stdin.write(pcm)
+                    process.stdin.write(mix.playback(pcm, account(identity), volume))
                     await process.stdin.drain()
                     if recovering: emit('output-restored'); recovering = False
                 except (OSError, ConnectionError):
@@ -173,7 +172,8 @@ async def main():
         try:
             while True:
                 pcm = await capture.stdout.readexactly(960*2)
-                await source.capture_frame(rtc.AudioFrame(pcm,48000,1,960))
+                for frame in mix.capture(pcm):
+                    await source.capture_frame(frame)
         except asyncio.IncompleteReadError:
             track.mute()
             source.clear_queue()
@@ -221,6 +221,7 @@ async def main():
                 screens.watch(str(command.get('identity', '')), str(command.get('socket', '')))
             if command['op'] == 'blocked':
                 screens.blocked = set(command.get('accounts', [])); screens.catalogue()
+            if command['op'] == 'voice-mix': mix.configure(command)
             if command['op'] == 'mute':
                 await set_muted(bool(command['value']))
             if command['op'] == 'local-mute':

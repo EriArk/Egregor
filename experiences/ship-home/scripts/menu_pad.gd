@@ -26,12 +26,14 @@ func _ready():
 func _connection(id:int,connected:bool):
  if connected:return
  if device==id:_reset()
+ if talk_pad==id:_release_talk()
  for key in faces.keys():
   if key.x==id:faces.erase(key)
 
 func _notification(what):
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
   _reset();faces.clear()
+  if talk_pad>=0 or talk_key:_release_talk()
 
 func _context()->String:
  if not ship:
@@ -88,7 +90,63 @@ func _axis(axis:int,value:float)->int:
  if absf(axes[dominant])<PRESS:return -1
  return dominant*2+int(axes[dominant]>0)
 
+# Intercept Select before the different on-foot, EVA and cockpit handlers.
+# A tap is replayed once. L1+Select goes straight to flight controls.
+const HOLD_MS:=280
+var talk_pad:=-1
+var talk_at:=0
+var talk_key:=false
+var talk_started:=false
+var talk_epoch:=-1
+
+func _release_talk():
+ talk_at=0;talk_pad=-1;talk_key=false;talk_started=false;talk_epoch=-1
+ if is_instance_valid(ship) and is_instance_valid(ship.comms):
+  ship.comms.link.push_talk(false)
+
+func _can_talk()->bool:
+ var link=ship.comms.link
+ return link.prefs.push and link.audio_state=="Connected" and not link.voice.is_empty() and not ship.suspended_for_focus and (not ship.paused or ship.comms.visible)
+
+func _talk_input(e:InputEvent)->bool:
+ var link=ship.comms.link
+ if not link.prefs.push and not talk_key and talk_pad<0:return false
+ if e is InputEventKey and (e.physical_keycode or e.keycode) and (e.physical_keycode if e.physical_keycode else e.keycode)==ship.comms.talk_key():
+  if not e.pressed:
+   if not talk_key:return false
+   talk_key=false
+   if not talk_started:link.push_talk(false)
+   return true
+  if not _can_talk() or e.ctrl_pressed or e.alt_pressed or e.meta_pressed:return false
+  if not e.echo:
+   talk_epoch=link._voice_epoch;talk_key=true;link.push_talk(true)
+  return true
+ if not e is InputEventJoypadButton or e.button_index!=JOY_BUTTON_BACK:return false
+ if e.pressed:
+  if not _can_talk() or ship.modifier or Input.is_joy_button_pressed(e.device,JOY_BUTTON_LEFT_SHOULDER):return false
+  if talk_pad<0:
+   talk_pad=e.device;talk_at=Time.get_ticks_msec();talk_epoch=link._voice_epoch
+  return true
+ if talk_pad<0 or e.device!=talk_pad:return false
+ var tap=not talk_started and Time.get_ticks_msec()-talk_at<HOLD_MS and talk_epoch==link._voice_epoch and _can_talk()
+ talk_pad=-1;talk_started=false
+ if not talk_key:link.push_talk(false)
+ if tap and not ship.comms.visible:
+  _send(JOY_BUTTON_BACK,true,e.device)
+  _send(JOY_BUTTON_BACK,false,e.device)
+ return true
+
+func _talk_tick():
+ if talk_pad<0 and not talk_key:return
+ var link=ship.comms.link
+ if talk_epoch!=link._voice_epoch or not _can_talk():
+  _release_talk();return
+ if talk_pad>=0 and not talk_started and Time.get_ticks_msec()-talk_at>=HOLD_MS:
+  talk_started=true;link.push_talk(true)
+
 func _input(e:InputEvent):
+ if not dispatching and ship and (e is InputEventKey or e is InputEventJoypadButton) and _talk_input(e):
+  get_viewport().set_input_as_handled();return
  if dispatching or not (e is InputEventJoypadButton or e is InputEventJoypadMotion):return
  # Route releases according to the original press even if that press changed
  # the layout or closed a menu. Never send a stray release to the new page.
@@ -134,6 +192,7 @@ func _input(e:InputEvent):
   elif digital and device==e.device and held==dir:_reset()
 
 func _process(_dt:float):
+ _talk_tick()
  if held<0:return
  if context!=_context():_reset();return
  var now:=Time.get_ticks_msec()

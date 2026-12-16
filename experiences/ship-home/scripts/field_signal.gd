@@ -13,7 +13,7 @@ func _ready():
  offset_top=12;offset_bottom=50
  mouse_entered.connect(queue_redraw);mouse_exited.connect(queue_redraw)
 
-func update_call(link,state:String):
+func update_call(link,state:String,key:=""):
  var names=link.speaker_names()
  talking=not names.is_empty()
  channel=link.radio.active.capitalize() if link.radio.active else "Call"
@@ -21,6 +21,7 @@ func update_call(link,state:String):
  if talking:
   caption=" + ".join(names.slice(0,2))
   if names.size()>2:caption+="  +%d"%(names.size()-2)
+ elif key and muted and link.audio_state=="Connected":caption="Hold "+key+" to talk"
  else:caption=state
  tooltip_text=channel+"   /   "+caption+"   /   "+("Mic off" if muted else "Mic live")
  var width=clampf(get_theme_font("font").get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+176,260,452)
