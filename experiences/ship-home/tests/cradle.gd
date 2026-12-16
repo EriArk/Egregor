@@ -42,6 +42,9 @@ func run() -> void:
  var video=root.get_node("GameDisplay")
  await process_frame
  check(streams.has_meta(video.DETAILS),"Quality tracking")
+ var belt:Mesh=art.cradle_belt.mesh
+ check(belt.get_surface_count()==1,"Single shared belt")
+ if graphics:check(is_equal_approx(streams.ink.get_shader_parameter("current_rate"),streams.CURRENT_RATE),"Crest and reflection clocks agree")
  for i in R.CENTRES.size():
   var start:Vector3=R.ORIGINS[i]
   var first:=field.update(art,i,start)
@@ -49,9 +52,23 @@ func run() -> void:
   check(geometry.get_surface_count()==1,"Batched paths")
   var points:PackedVector3Array=geometry.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
   for path in streams.PATHS.size():
-   var start_km:=points[path*points.size()/streams.PATHS.size()]
+   var start_km:=points[path*streams.SAMPLES*streams.ACROSS]
    check((start_km*streams.KM*R.MAP_SCALE+R.CENTRES[i]).length()<.001,"Source anchor")
-  var crossing:Vector3=start+points[64*streams.ACROSS]*streams.KM
+  var crossing:Vector3=start+points[streams.SAMPLES/2*streams.ACROSS]*streams.KM
+  # One second of lateral cruise. The nearest thread should move visibly
+  # while the Source stays at essentially the same bearing.
+  var fibre_start:int=streams.PATHS.size()*streams.SAMPLES*streams.ACROSS
+  var near:=Vector3.INF
+  for j in range(fibre_start,points.size(),2):
+   var delta:Vector3=points[j]*streams.KM-(crossing-start)
+   if delta.length_squared()<near.length_squared():near=delta
+  var offset:=first.cross(Vector3.UP).normalized()*R.CRUISE_SPEED
+  var far:Vector3=-R.atlas_position(i,crossing)/R.MAP_SCALE
+  var shift:=near.angle_to(near-offset)
+  check(near.is_finite() and shift>far.angle_to(far-offset)*10.,"Close strand parallax %d"%i)
+  for band in streams.bands[i]:
+   var period:float=TAU/(2.6*streams.CURRENT_RATE*(.48+.12*sin(band.phase*2.)))
+   check(period>16. and period<29.,"Slow crest %d"%i)
   streams.sample(i,crossing,0.)
   var ray:Vector3=streams.direction
   var power:float=streams.energy
@@ -68,6 +85,7 @@ func run() -> void:
   check(src.is_equal_approx(-eye.normalized()) and not src.is_equal_approx(first),"In-lane bearing %d"%i)
   check(is_equal_approx(field.scatter,1.),"Inside the bank %d"%i)
   if graphics:
+   check(art.cradle_belt.mesh==belt and art.cradle_belt.ink.get_shader_parameter("atlas_eye").is_equal_approx(eye),"Belt follows atlas %d"%i)
    var dots:PackedVector4Array=sky.get_shader_parameter("cluster_positions")
    check(dots.size()==3,"Cluster uniforms %d"%i)
    for j in mini(dots.size(),field.neighbours.size()):

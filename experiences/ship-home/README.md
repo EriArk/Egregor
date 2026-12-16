@@ -6,7 +6,7 @@ For the standalone edition, see [PC controls and activities](../egregore-linux/R
 
 Open the regional atlas to locate the luminous Source. Its bearing from the cockpit follows your actual position in the cluster. The three closest clusters appear in their atlas colours. Distant stars stay fixed as you travel, nearer lights shift with your position, and flying through a local cloud changes the light on the ship.
 
-Six soft currents flow from the Source through the cluster. Watch a crest drift overhead at zero throttle or turn away from the core to follow the stream. Dark gaps reveal the distant stars. When your ship crosses a current, its moving light catches the hull and cockpit trim. **Nearby field fibres** switches off the currents and their light together, leaving the core in view. **Field brightness** affects both. [Watch the sky, controls and hull](../../docs/evidence/egregore-cradle/glints.mp4).
+Six soft currents flow from the Source through the cluster. An individual crest takes about 17 to 28 seconds to pass at zero throttle. The light in the cockpit follows that same rhythm. [Hold a steady heading in cruise](../../docs/evidence/egregore-cradle/passage.mp4) and close strands slip past the canopy while the distant core and its broken belt barely shift. Dark gaps reveal the distant stars. When your ship crosses a current, its moving light catches the hull and cockpit trim. **Nearby field fibres** switches off the currents and their light together, leaving the core in view. **Field brightness** affects both.
 
 **Lighting → Basic** simplifies the filaments and dust. **Particles** adjusts star density. The boarding scene follows the current render scale. See [cockpit and map captures](../../docs/evidence/egregore-cradle/README.md).
 

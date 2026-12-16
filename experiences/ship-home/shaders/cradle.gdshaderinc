@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Apparent coordinates in the tangent plane of the Source. The arms rise
 // around the poles, then fold back into the field as they do in the atlas.
-vec3 cradle(vec3 ray,vec3 source,float t,float seed,float size,bool simple){
+vec3 cradle(vec3 ray,vec3 source,float seconds,float seed,float size,bool simple){
+ float t=seconds*.16;
  float front=dot(ray,source);
  if(front<.64)return vec3(0.);
  vec3 right=normalize(vec3(-source.z,0.,source.x));
@@ -18,27 +19,50 @@ vec3 cradle(vec3 ray,vec3 source,float t,float seed,float size,bool simple){
  float h=abs(q.y);
  float x=abs(q.x);
  float angle=atan(q.y,q.x+.000001);
- float lace=sin(angle*4.+r*55.-t*.16+3.*grain.x);
- float radius=r*(1.+.025*lace+.058*grain.y);
  vec3 amber=vec3(1.,.39,.086);
  vec3 pearl=vec3(1.,.91,.76);
- // A luminous, translucent heart with threads visible under the surface.
- float envelope=1.-smoothstep(.056,.081,radius);
- float shine=exp(-19.*r);
- float lobe=.5+.5*sin(angle*3.-radius*127.+t*.27+grain.x*4.);
- vec3 glow=amber*(.26*exp(-8.5*r)+.37*shine);
- glow+=mix(vec3(.99,.32,.105),pearl,.10+.68*silk)*envelope*(.35+.52*lobe);
- glow+=pearl*(2.5*exp(-1300.*radius*radius)+.8*exp(-abs(radius-.067)*300.)*(.6+lace*.33));
- // Open strands through the equator. No opaque disk or dark central mask.
+ // Resolve the luminous shell separately from the long loops. Foreshorten
+ // the turbulence towards the limb and leave room for a hot, small nucleus.
+ float radius=.128;
+ float edge=r-radius;
+ float z=sqrt(max(0.,1.-r*r/(radius*radius)));
+ float face=1.-smoothstep(-.006,.004,edge);
+ vec3 glow=amber*(.17*exp(-7.*r)+.22*exp(-28.*abs(edge)));
+ if(r<.21){
+  vec2 shell=p/(radius*(1.+z))*.68;
+  vec2 spin=vec2(cos(t*.021),sin(t*.021));
+  shell=mat2(spin,vec2(-spin.y,spin.x))*shell;
+  float eddy=textureLod(eddies,shell+grain*.19,1.2).r;
+  float fire=textureLod(eddies,shell*2.25+vec2(eddy*.27,-t*.005),.7).r;
+  float swirl=angle*4.-r*63.+eddy*4.7+.17*t;
+  float lace=pow(.5+.5*cos(swirl),6.);
+  float knots=smoothstep(.35,.78,.43*eddy+.57*fire);
+  float veins=exp(-abs(fire-.59)*31.);
+  vec3 plasma=mix(vec3(1.,.16,.026),pearl,.06+knots*.56+lace*.14);
+  glow+=plasma*face*(.14+knots*.63+veins*.32+lace*.30);
+  glow+=pearl*1.55*exp(-710.*r*r);
+  float fringe=abs(edge+.019*grain.y+.007*(fire-.5));
+  glow+=(pearl*.98+amber*.5)*exp(-fringe*247.)*(.48+knots);
+  glow+=amber*exp(-abs(edge)*58.)*(.14+silk*silk)*(.5+fire*1.5);
+ }
+ // Long, inclined strands pass behind the far limb and across the near
+ // one. Break them into separate streams instead of a solid equatorial disc.
  float mid=abs(q.y+.037*sin(13.*q.x+.06*t)*sin(7.*q.x)+grain.y*r*.09);
  glow+=mix(pearl,amber,smoothstep(.008,.19,r))*exp(-x*5.7)*
-       (exp(-mid*206.)*1.0+.24*exp(-mid*31.))*(.48+silk);
- // Spiral filigree winds across the face and leaves the heart at both poles.
- float weave=angle*4.-75.*radius+.175*t+1.2*grain.y;
- float whorl=pow(.5+.5*cos(weave),9.);
- glow+=mix(vec3(.24,.65,1.),pearl,silk)*whorl*.48*(1.-smoothstep(.066,.103,r));
+       (exp(-mid*206.)+.24*exp(-mid*31.))*(.48+silk)*(1.-.78*face);
+ if(h<.22){
+  vec2 sheet=vec2(q.x,(q.y+.103*q.x+.006*grain.x)/.21);
+  float rho=length(sheet);
+  float a=atan(sheet.y,sheet.x+.00001);
+  float spiral=rho+.008*sin(3.*a+.28*t)+.008*grain.y;
+  float ridges=exp(-abs(spiral-.217)*208.)+.49*exp(-abs(spiral-.28)*174.);
+  ridges+=.26*exp(-abs(spiral-.398)*214.)+.21*exp(-abs(spiral-.544)*170.);
+  float clusters=textureLod(eddies,vec2(q.x*2.-.008*t,sheet.y+grain.y*.16),1.).r;
+  float belt=ridges*(.11+1.18*clusters*clusters)+.07*smoothstep(.44,.76,clusters)*exp(-abs(rho-.3)*8.);
+  glow+=mix(amber,pearl,clusters)*belt*(1.-face*step(0.,sheet.y));
+ }
  float up=abs(q.x+.009*sin(27.*q.y-.17*t));
- glow+=mix(pearl,amber,.63)*exp(-up/(.006+.024*h)-h*6.)*(.75+silk);
+ glow+=mix(pearl,amber,.63)*exp(-up/(.006+.024*h)-h*6.)*(.75+silk)*(1.-face*.83);
  // Offset the two halves independently to avoid a reflected pattern.
  float side=sin(seed+1.8+2.9*q.x+4.6*q.y);
  float light=sin(11.*q.x-6.*q.y+t*.08+2.*grain.x);
@@ -70,6 +94,6 @@ vec3 cradle(vec3 ray,vec3 source,float t,float seed,float size,bool simple){
   gleam=mix(gleam,vec3(1.,.58,.17),.74*smoothstep(.24,.52,r)*smoothstep(.0,.41,q.x));
   stream+=gleam*wave*(.40+1.2*run)*(.44+silk*silk*1.5);
  }
- glow+=stream*smoothstep(.008,.085,h+.08*x);
+ glow+=stream*smoothstep(.008,.085,h+.08*x)*(1.-face);
  return glow*(1.-smoothstep(.68,.78,r))*smoothstep(.64,.83,front);
 }

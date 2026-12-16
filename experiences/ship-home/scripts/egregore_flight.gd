@@ -644,6 +644,7 @@ func update_air(observer:=location,observer_region:=-1) -> void:
  var visibility:float=(1.0-air)*(1.0-cover)
  stars.set_shader_parameter("visibility",visibility)
  art.field_streams.ink.set_shader_parameter("visibility",visibility)
+ art.cradle_belt.ink.set_shader_parameter("visibility",visibility)
  art.field_stars.visible=avionics.transit<=0. and visibility>0.001
  var mix_air:=maxf(air,cover*.63)
  var mist:=0.

@@ -96,6 +96,7 @@ func update(art:ShipInterior,region:int,location:Vector3) -> Vector3:
  stars_mat.set_shader_parameter("local_angle",region*2.399963)
  sky.set_shader_parameter("sector_eye",offset)
  sky.set_shader_parameter("atlas_eye",eye)
+ art.cradle_belt.ink.set_shader_parameter("atlas_eye",eye)
  sky.set_shader_parameter("source_bearing",bearing)
  var centres:=PackedVector4Array()
  centres.resize(3)

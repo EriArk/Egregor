@@ -23,7 +23,7 @@ vec3 panorama(vec3 d){
  base+=vec3(0.10,0.04,0.15)*haze*(1.0-cloud);
  // Long, overlapping luminous streams trace the Egregore around the distant Source.
  float longitude=atan(d.x,d.z);
- float t=field_time*0.045;
+ float t=field_time*0.011;
  float band=d.y+mix(0.34,-0.45,sector_shift)*d.x+0.12+0.08*sin(3.0*longitude+t*0.13);
  vec3 source=normalize(source_bearing);
  float towards=max(0.0,dot(source,d));

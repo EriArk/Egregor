@@ -5,6 +5,9 @@ extends MeshInstance3D
 const R:=preload("res://scripts/egregore_regions.gd")
 const KM:=1000.
 const ACROSS:=5
+const SAMPLES:=129
+const FIBRES:=5
+const CURRENT_RATE:=.24
 # Offset at departure (fraction of the distance to the Source), local crossing
 # and tangent, direction on the far side, half width in km, light, density.
 const PATHS:=[
@@ -67,7 +70,7 @@ func sample(region:int,position_m:Vector3,time:float) -> void:
   if band.weight<=0.:continue
   # Follow the same travelling crest as field_streams.gdshader, averaging
   # fine turbulence across the canopy so the controls never flicker.
-  var run:=band.along-time*(.48+.12*sin(band.phase*2.))
+  var run:=band.along-time*CURRENT_RATE*(.48+.12*sin(band.phase*2.))
   var angle:=2.6*run+band.phase+.8
   var glow:=band.weight*(.63+.37*sin(angle))
   var c:=band.dye
@@ -87,6 +90,7 @@ func _init() -> void:
  cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  ink.shader=preload("res://shaders/field_streams.gdshader")
  ink.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
+ ink.set_shader_parameter("current_rate",CURRENT_RATE)
  ink.render_priority=-9
  material_override=ink
 
@@ -103,7 +107,7 @@ func _build(region:int) -> ArrayMesh:
  var depth:=centre.length()
  var st:=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
- st.set_custom_format(0,SurfaceTool.CUSTOM_RGB_FLOAT)
+ st.set_custom_format(0,SurfaceTool.CUSTOM_RGBA_FLOAT)
  bands[region]=[]
  for i in PATHS.size():
   var path:Array=PATHS[i]
@@ -121,8 +125,8 @@ func _build(region:int) -> ArrayMesh:
   var handle:=Vector3(slope.x,slope.y,1.)*61.
   var arch:=Vector3(start.x,start.y,-depth*.88)
   var tail:=Vector3(.8*slope.x+.56*exit_dir.x,.8*slope.y+.56*exit_dir.y,1.)*138.
-  for k in range(-64,65):
-   var u:=absf(k/64.)
+  for k in range(-SAMPLES/2,SAMPLES/2+1):
+   var u:=absf(2.*k/(SAMPLES-1))
    u*=.52+.48*u
    var p:=anchor.bezier_interpolate(anchor-handle,arch,Vector3(0,0,-depth),u) if k<0 else anchor.bezier_interpolate(anchor+handle,tail,Vector3(exit_dir.x,exit_dir.y,.26)*255.,u)
    centreline.append(frame*p)
@@ -131,6 +135,11 @@ func _build(region:int) -> ArrayMesh:
   band.dye=colour
   bands[region].append(band)
   _ribbon(st,centreline,ACROSS*i*centreline.size(),path[4],band)
+ # The thin strands share the draw call but occupy separate paths in 3D.
+ var first:=PATHS.size()*ACROSS*SAMPLES
+ for band:Band in bands[region]:
+  for j in FIBRES:
+   first+=_fibre(st,band,frame,j,first)
  return st.commit()
 
 func _ribbon(st:SurfaceTool,line:PackedVector3Array,first:int,width:float,band:Band) -> void:
@@ -153,7 +162,7 @@ func _ribbon(st:SurfaceTool,line:PackedVector3Array,first:int,width:float,band:B
   for j in ACROSS:
    st.set_color(colour)
    st.set_normal(tangent)
-   st.set_custom(0,Color(bend.x,bend.y,bend.z))
+   st.set_custom(0,Color(bend.x,bend.y,bend.z,0.))
    st.set_uv(Vector2(along,2.*j/(ACROSS-1)-1.))
    st.set_uv2(Vector2(spread,phase))
    st.add_vertex(p)
@@ -161,3 +170,40 @@ func _ribbon(st:SurfaceTool,line:PackedVector3Array,first:int,width:float,band:B
     var index:=first+ACROSS*i+j
     st.add_index(index-ACROSS-1);st.add_index(index-1);st.add_index(index)
     st.add_index(index-ACROSS-1);st.add_index(index);st.add_index(index-ACROSS)
+
+# Braid the offsets around the fixed sector axis. The centre lines never
+# face the camera. Only the very narrow luminous cross sections do.
+func _fibre(st:SurfaceTool,band:Band,frame:Basis,j:int,first:int) -> int:
+ var path:=band.points
+ var phase:=band.phase+2.4*j
+ var line:=PackedVector3Array()
+ const STEPS:=4
+ for i in range(1,path.size()-2):
+  for step in STEPS:
+   var f:=float(step)/STEPS
+   var p:=path[i].cubic_interpolate(path[i+1],path[i-1],path[i+2],f)
+   var profile:=band.profile[i].lerp(band.profile[i+1],f)
+   var angle:=phase+.94*sin(.46*profile.x+phase)+.39*profile.x
+   var offset:=profile.y*(.15+.146*j+.092*sin(1.37*profile.x+phase))
+   line.append(p+(frame.x*cos(angle)+frame.y*sin(angle))*offset)
+ var along:=0.
+ var width:=.19+.074*sin(phase*3.)
+ for i in line.size():
+  var p:=line[i]
+  var before:=p-line[maxi(0,i-1)]
+  var after:=line[mini(i+1,line.size()-1)]-p
+  along+=before.length()
+  var tangent:=(after+before).normalized()
+  var bend:=(after.normalized()-before.normalized())*2./(after.length()+before.length())
+  for edge in 2:
+   st.set_color(band.dye)
+   st.set_normal(tangent)
+   st.set_custom(0,Color(bend.x,bend.y,bend.z,j+1.))
+   st.set_uv(Vector2(along,2.*edge-1.))
+   st.set_uv2(Vector2(width,phase))
+   st.add_vertex(p)
+  if i==0:continue
+  var index:=first+2*i
+  st.add_index(index-2);st.add_index(index-1);st.add_index(index+1)
+  st.add_index(index-2);st.add_index(index+1);st.add_index(index)
+ return line.size()*2

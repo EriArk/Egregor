@@ -645,6 +645,8 @@ var radar:Node3D
 var field_stars:MultiMeshInstance3D
 const Streams:=preload("res://scripts/field_streams.gd")
 var field_streams:Streams
+const Belt:=preload("res://scripts/cradle_belt.gd")
+var cradle_belt:Belt
 var sky_environment:Environment
 var sun:DirectionalLight3D
 
@@ -919,6 +921,9 @@ func build_sky(space:Node3D) -> void:
  sky_mat.set_shader_parameter("coast",preload("res://assets/islands/archipelago.jpg"))
  sky_mat.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
  field_stars=preload("res://scripts/field_sky.gd").stars()
+ cradle_belt=Belt.new()
+ cradle_belt.custom_aabb=field_stars.custom_aabb
+ field_stars.add_child(cradle_belt)
  field_streams=Streams.new()
  field_streams.custom_aabb=field_stars.custom_aabb
  field_stars.add_child(field_streams)

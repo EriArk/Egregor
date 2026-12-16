@@ -87,7 +87,7 @@ vec3 distant_field(vec3 ray,vec3 source,float clock){
       (.08+.72*mist)*exp(-abs(arc+.21*fold.y+.095*fold.x+.022*(brush-.5))*34.)*(.12+.57*cut);
  sky+=vec3(.13,.053,.15)*smoothstep(.51,.74,n)*smoothstep(.51,.76,dust)*(.026+.36*ribbon);
  sky*=1.-.76*smoothstep(.50,.78,.45*n+.55*brush)*exp(-abs(lane-.07)*7.);
- float phase=6.*rim.x-5.*rim.z+.024*clock;
+ float phase=6.*rim.x-5.*rim.z+.006*clock;
  float centre=rim.y+.074*sin(4.*rim.z+3.*rim.x)+.014*fold.x+.048*sin(phase);
  float filaments=.65*exp(-abs(centre)*196.)+.32*exp(-abs(centre+.023+.021*sin(phase*2.))*236.);
  float gold=pow(max(0.,dot(ray,source)),11.);
