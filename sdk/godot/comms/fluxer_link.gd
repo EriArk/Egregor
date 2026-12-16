@@ -2,6 +2,7 @@
 extends Node
 ## An opt-in, process-local Fluxer client. Never forward this object to peers.
 signal changed
+signal speakers_changed
 signal incoming(title:String,call:bool)
 signal delivered(target:String,body:String)
 const API="https://fluxer.com/api/v1"
@@ -17,6 +18,9 @@ var code:=""
 var address_book:Dictionary={}
 var people=preload("fluxer_people.gd").new()
 var groups:Dictionary={}
+var radio=preload("field_radio.gd").new()
+var speakers:=PackedStringArray()
+var present:=PackedStringArray()
 var unread:Dictionary={}
 var calls:Dictionary={}
 var last_incoming:=""
@@ -55,7 +59,7 @@ var _messages_during_load:Dictionary={}
 
 func _ready():
  process_mode=Node.PROCESS_MODE_ALWAYS
- people.link=self
+ people.link=self;radio.link=self
  add_child(media)
  media.event.connect(_audio)
 
@@ -200,7 +204,7 @@ func reset():
  if _token:_request(HTTPClient.METHOD_POST,"/auth/logout")
  if not code.is_empty() and not _poll_secret.is_empty():
   _request(HTTPClient.METHOD_DELETE,"/auth/handoff/"+code,{"poll_secret":_poll_secret},true)
- hang_up()
+ hang_up();radio.clear()
  if _gateway:_gateway.close()
  _gateway=null;_retry=0;online=false;_backoff=2
  last_incoming=""
@@ -227,7 +231,7 @@ func roster(relationships:Array,channels:Array):
   if not peers is Array:continue
   if c.get("type")==1 and peers.size()==1 and peers[0] is Dictionary and next.has(peers[0].get("id")):
    next[peers[0].id].channel=c.id
-  elif c.get("type")==3:
+  elif c.get("type")==3 and c.get("name") not in radio.NAMES.values():
    var title=str(c.name).left(46) if c.get("name") else ""
    if title.is_empty():
     var names:PackedStringArray=[]
@@ -236,7 +240,7 @@ func roster(relationships:Array,channels:Array):
     title=", ".join(names).left(46)
    rooms[c.id]={"name":title if title else "Group","channel":c.id,"group":true}
  people.index(relationships,channels)
- address_book=next;groups=rooms
+ address_book=next;groups=rooms;radio.sync(channels)
  for call_info in _incoming_ready:_dispatch("CALL_CREATE",call_info)
  _incoming_ready.clear()
  if not entry(voice) and not voice.is_empty():hang_up()
@@ -260,11 +264,11 @@ func refresh():
  detail="";roster(rel[1],rooms[1])
 
 func entry(key:String)->Dictionary:
- return address_book.get(key,groups.get(key,{}))
+ return address_book.get(key,groups.get(key,radio.rooms.get(key,{})))
 
 func _find(channel:String)->String:
  if channel.is_empty():return ""
- if groups.has(channel):return channel
+ if groups.has(channel) or radio.rooms.has(channel):return channel
  for id in address_book:
   if address_book[id].channel==channel:return id
  return ""
@@ -342,6 +346,7 @@ func _connect_gateway():
 
 func _lost():
  if _gateway:_gateway.close()
+ radio.cancel()
  _gateway=null;online=false;_retry=_backoff;_backoff=minf(60,_backoff*2)
  calls.clear()
  if voice:hang_up("Signal lost. Call ended.")
@@ -352,6 +357,7 @@ func _write(op:int,data):
   _gateway.send_text(JSON.stringify({"op":op,"d":data}))
 
 func _process(delta):
+ if radio.active and not radio.fresh():hang_up("Voice paused. Refresh your team to rejoin.")
  if not voice.is_empty() and _timeout>0:
   _timeout-=delta
   if _timeout<=0:hang_up("Call timed out.")
@@ -402,15 +408,18 @@ func _dispatch(kind:String,d:Dictionary):
    _was_live=true
    if target:select(target)
    changed.emit()
+  "CHANNEL_RECIPIENT_ADD","CHANNEL_RECIPIENT_REMOVE":
+   radio.membership_event(kind,d);refresh()
   "CHANNEL_CREATE","CHANNEL_DELETE","CHANNEL_UPDATE","RELATIONSHIP_ADD","RELATIONSHIP_UPDATE","RELATIONSHIP_REMOVE":
+   radio.membership_event(kind,d)
    if kind.begins_with("RELATIONSHIP") and d.get("type")!=1 and address_book.has(d.get("id")):
     if voice==d.id:hang_up()
     address_book.erase(d.id)
     if target==d.id:select("")
     changed.emit()
-   if kind.begins_with("RELATIONSHIP") or d.get("type") in [1,3]:refresh()
+   if kind.begins_with("RELATIONSHIP") or d.get("type") in [1,3] or radio.rooms.has(d.get("id")):refresh()
   "MESSAGE_CREATE","MESSAGE_UPDATE","MESSAGE_DELETE":
-   if not key or not snowflake(d.get("id")):return
+   if not key or radio.rooms.has(key) or not snowflake(d.get("id")):return
    if d.get("content") and control_frame(str(d.content)):return
    if key==target:
     if loading:_messages_during_load[d.id]=null if kind=="MESSAGE_DELETE" else d
@@ -427,20 +436,23 @@ func _dispatch(kind:String,d:Dictionary):
     if voice==key:hang_up("Call ended.")
    else:
     calls[key]=true
-    if d.get("ringing") is Array and account in d.ringing and key!=voice:
+    if not radio.rooms.has(key) and d.get("ringing") is Array and account in d.ringing and key!=voice:
      last_incoming=d.channel_id;incoming.emit(entry(key).name,true)
    changed.emit()
   "VOICE_SERVER_UPDATE":
    if _placed and voice and entry(voice).get("channel")==d.get("channel_id") and d.get("connection_id"):
     if _connection==d.connection_id and audio_state=="Connected":return
-    _connection=d.connection_id;muted=true;audio_state="Connecting";_timeout=25
+    _connection=d.connection_id;muted=true;audio_state="Connecting";_timeout=25;_audience({})
     media.grant(d);changed.emit()
   "VOICE_STATE_UPDATE":
    if _connection and d.get("connection_id")==_connection and d.get("user_id")==account and d.get("channel_id")==null:hang_up("Call disconnected.")
 
 func call_peer():
- if not online or voice or not entry(target):return
- voice=target;muted=true;audio_state="Preparing audio";_timeout=65;detail=""
+ if not online or voice or radio.pending or radio.rooms.has(target) or not entry(target):return
+ _start_call(target)
+
+func _start_call(key:String):
+ voice=key;muted=true;audio_state="Preparing audio";_timeout=65;detail=""
  changed.emit()
  media.prepare()
 
@@ -453,14 +465,14 @@ func _join():
  if not id or not entry(key):hang_up("Cannot open this conversation.");return
  entry(key).channel=id
  if target==key:_channel=id
- if not calls.has(key):
+ if not radio.active and not calls.has(key):
   var r=await _request(HTTPClient.METHOD_POST,"/channels/"+id+"/call/ring")
   if epoch!=_voice_epoch:return
   if r[0]<200 or r[0]>=300:hang_up("Fluxer could not start the call.");return
  _placement()
 
 func _placement(leave:=false):
- var channel=entry(voice).get("channel","")
+ var channel=voice if radio.active else entry(voice).get("channel","")
  if not channel and not _connection:return
  var frame={"guild_id":null,"channel_id":null if leave else channel,"self_mute":muted,"self_deaf":false,"self_video":false,"self_stream":false}
  if _connection:frame.connection_id=_connection
@@ -470,22 +482,51 @@ func _placement(leave:=false):
 func toggle_mic():
  if audio_state=="Connected":media.mic(not muted)
 
+func _audience(event:Dictionary):
+ present.clear();speakers.clear()
+ var ids=event.get("people",[])
+ var talking=event.get("speakers",[])
+ if not ids is Array or not talking is Array:return
+ var team=radio.teams.get(radio.active,{})
+ for id in ids.slice(0,100):
+  if not snowflake(id) or id in present:continue
+  if team and id not in team.ids:
+   hang_up("Unexpected listener. Voice disconnected.");return
+  present.append(id)
+  if id in talking and (id!=account or not muted):speakers.append(id)
+ speakers_changed.emit()
+
+func speaker_names()->PackedStringArray:
+ var names:=PackedStringArray()
+ var labels=radio.teams.get(radio.active,{}).get("labels",{})
+ for id in speakers:
+  var name="You" if id==account else labels.get(id,people.contacts.get(id,{}).get("name","Pilot"))
+  names.append(str(name).replace("\n"," ").left(18))
+ return names
+
 func _audio(event:Dictionary):
  if not voice:return
  match event.get("event",""):
   "ready":_join()
   "connected","reconnected":audio_state="Connected";_timeout=0;_placement()
-  "reconnecting":audio_state="Reconnecting";_timeout=25
-  "participants":listeners=clampi(int(event.get("count",1)),1,100)
+  "reconnecting":audio_state="Reconnecting";_timeout=25;_audience({})
+  "participants":
+   var count=clampi(int(event.get("count",1)),1,100)
+   var same=count==listeners
+   listeners=count;_audience(event)
+   if same:return
   "muted":muted=event.get("value",true);detail="";_placement()
   "input-error":muted=true;_placement();detail="Microphone unavailable. Check permissions."
   "missing-worker":hang_up("Voice files missing. Repair or update Egregore.");return
   "output-error":detail="Check the system playback device." if media.native() else "Enable audio in the voice tab."
   "ended","failed":hang_up("Voice disconnected. Check audio and connection.");return
+ if muted and account in speakers:
+  speakers.remove_at(speakers.find(account));speakers_changed.emit()
  changed.emit()
 
 func hang_up(message:=""):
  _voice_epoch+=1
  if voice and _placed:_placement(true)
+ radio.cancel();radio.active="";speakers.clear();present.clear()
  _placed=false;voice="";_connection="";audio_state="";_timeout=0;muted=true;listeners=0
- media.stop();_note(message)
+ media.stop();speakers_changed.emit();_note(message)

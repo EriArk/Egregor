@@ -250,6 +250,19 @@ module handles audio. Choose **Unmute** when ready to talk. Closing the panel
 keeps the call active. Use **Hang up** to leave. Party, Crew and World
 invitations do not activate voice. Chat history and drafts stay out of your game saves. [Network design and remaining checks](../../docs/EGREGORE_FLUXER_RU.md).
 
+### Team voice (in development)
+
+With at least two accepted pilots, open **Field link → Voice** and select
+**Party** or **Crew**. The leader can confirm **Set up** to create a private
+Fluxer group for that exact roster. This leaves a group in Fluxer. Players
+join individually, always muted. Joining never rings the rest of the team.
+Switching leaves the previous call. The HUD shows the channel, active speakers
+and microphone state. **Leave voice** keeps your seat and group membership.
+
+The directory must return the linked Fluxer ID for each accepted member.
+Deploy the matching API when rolling out this client. No database migration
+is needed. Existing private calls remain available with an older directory.
+
 ### Invitations and crew (Daily 38)
 
 Open **Field link → Invites**. Pick a Fluxer friend, choose **Party** for a

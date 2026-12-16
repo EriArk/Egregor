@@ -17,6 +17,7 @@ if __name__ == '__main__':
 import miniaudio as ma
 from livekit import rtc
 import numpy as np
+from voice_presence import presence
 
 RATE = 48000
 FRAMES = 960
@@ -133,8 +134,29 @@ async def call(grant, commands):
     playing = {}
     mic = rtc.TrackSource.SOURCE_MICROPHONE
 
+    active = set()
+
     def participants(*_):
-        emit('participants', count=1+len(room.remote_participants))
+        local = room.local_participant
+        state = presence([local, *room.remote_participants.values()], active, mic,
+                         local.identity, audio.input is None)
+        emit('participants', count=max(1, len(state['people'])), **state)
+
+    @room.on('active_speakers_changed')
+    def speaking(peers):
+        active.clear()
+        active.update(peer.identity for peer in peers)
+        participants()
+
+    @room.on('reconnecting')
+    def reconnecting(*_):
+        active.clear()
+        emit('reconnecting')
+
+    @room.on('reconnected')
+    def reconnected(*_):
+        emit('reconnected')
+        participants()
 
     def subscribe(pub, *_):
         if pub.source == mic and pub.kind == rtc.TrackKind.KIND_AUDIO:
@@ -155,8 +177,8 @@ async def call(grant, commands):
     room.on('participant_connected', participants)
     room.on('participant_disconnected', participants)
     room.on('disconnected', lambda *_: commands.put_nowait({'op':'leave'}))
-    room.on('reconnecting', lambda *_: emit('reconnecting'))
-    room.on('reconnected', lambda *_: emit('reconnected'))
+    room.on('track_muted', participants)
+    room.on('track_unmuted', participants)
     options = rtc.RoomOptions(auto_subscribe=False, connect_timeout=15)
     if grant.get('e2ee_key'):
         options.encryption = rtc.E2EEOptions(key_provider_options=rtc.KeyProviderOptions(
@@ -182,6 +204,7 @@ async def call(grant, commands):
                     else:
                         await audio.mute()
                     emit('muted', value=audio.input is None)
+                    participants()
                 except Exception:
                     await audio.mute()
                     emit('input-error')

@@ -122,10 +122,13 @@ def directory(conn, instance, actor, request):
         else:
             respond(conn, actor, signal)
     roster = conn.execute("""SELECT m.kind, p.display_name AS name, m.pilot=m.leader AS captain, m.leader AS group_id,
-        m.pilot=%s AS me FROM trainer_backend.field_members mine
+        m.pilot=%s AS me, x.subject AS peer FROM trainer_backend.field_members mine
         JOIN trainer_backend.field_members m USING(kind,leader)
-        JOIN trainer_backend.public_profiles p ON p.player_id=m.pilot WHERE mine.pilot=%s
-        ORDER BY m.kind,captain DESC,m.joined,m.pilot""", (pilot,pilot)).fetchall()
+        JOIN trainer_backend.public_profiles p ON p.player_id=m.pilot
+        LEFT JOIN trainer_backend.external_identities x ON x.player_id=m.pilot
+            AND x.provider='fluxer' AND x.instance=%s
+        WHERE mine.pilot=%s
+        ORDER BY m.kind,captain DESC,m.joined,m.pilot""", (pilot,instance,pilot)).fetchall()
     tickets = conn.execute("""SELECT i.ticket,i.kind,i.sender=%s AS sent,x.subject AS peer,
         i.world,i.visibility,p.display_name AS name,
         ceil(extract(epoch FROM i.expires-clock_timestamp()))::int AS seconds

@@ -50,6 +50,21 @@ def test_independent_crews_and_parties(call):
     assert not call(1,'list')['tickets']
 
 
+def test_voice_peers_only_in_accepted_roster(call):
+    party = offer(call, 0, 1)
+    crew = offer(call, 2, 1, 'crew')
+    assert not call(1, 'list')['roster']
+    call(1, 'accept', ticket=party)
+    both = call(1, 'accept', 'crew', ticket=crew)['roster']
+    assert {(r['kind'],r['peer'],r['me'],r['captain']) for r in both} == {
+        ('party','10000',False,True), ('party','10001',True,False),
+        ('crew','10002',False,True), ('crew','10001',True,False)}
+    assert not call(3, 'list')['roster']
+    assert {r['peer'] for r in call(0,'list')['roster']} == {'10000','10001'}
+    assert {r['peer'] for r in call(1,'leave')['roster']} == {'10001','10002'}
+    assert '10001' not in {r['peer'] for r in call(0,'list')['roster']}
+
+
 def test_party_capacity(call):
     invitations=[offer(call,0,i) for i in range(1,7)]
     def accept(i):

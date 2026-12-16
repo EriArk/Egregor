@@ -63,5 +63,7 @@ def bundle(out, platform):
     shutil.copy2(HERE/'field_voice.py',dest)
     for entry in locks['wheels'] + json.loads(voice.read_text())[platform]:
         with zipfile.ZipFile(fetch(entry)) as z:z.extractall(packages)
+    # Keep Fluxer account and microphone attribution identical to Armada.
+    shutil.copy2(HERE.parents[1]/'packaging/integrations/voice_presence.py',packages)
     if win:
         for lib in (packages/'pywin32_system32').glob('*.dll'):shutil.copy2(lib,dest)

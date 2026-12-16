@@ -17,6 +17,8 @@ var people=preload("res://scripts/field_people.gd").new()
 var invitations=preload("res://scripts/field_invites.gd").new()
 var face:=Display.new()
 var indicator:=Button.new()
+var signal_strip=preload("res://scripts/field_signal.gd").new()
+var radio_button:=Button.new()
 var column:=VBoxContainer.new()
 var feed:=VBoxContainer.new()
 var contact_scroll:=ScrollContainer.new()
@@ -65,11 +67,13 @@ func _ready():
   if view is Dictionary:link.expected_owner=str(view.get("commsOwner",""))
  link.changed.connect(_update)
  link.incoming.connect(_incoming)
+ link.speakers_changed.connect(_speakers)
  link.delivered.connect(_sent)
  add_child(face);face.size=Vector2(982,556)
  face.add_child(thread);thread.size=face.size
  _label(title,face,103,44,201,44,27,INK)
- _label(account,face,522,45,251,40,19,AQUA);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ _button(radio_button,face,516,46,125,"Voice","radio",_radio)
+ _label(account,face,650,45,124,40,19,AQUA);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  _button(back_button,face,790,46,126,"Close","back",close)
  _label(info,face,65,445,845,36,17,GOLD)
  _label(status,face,70,484,842,34,16,MUTED)
@@ -109,6 +113,7 @@ func _ready():
  indicator.text="Fluxer";indicator.focus_mode=FOCUS_NONE;Deck.button(indicator,"radio",AQUA)
  indicator.add_theme_font_size_override("font_size",17);indicator.hide()
  get_parent().add_child(indicator)
+ get_parent().add_child(signal_strip);signal_strip.hide();signal_strip.pressed.connect(_open_signal)
  indicator.set_anchors_preset(PRESET_CENTER_TOP);indicator.offset_top=15;indicator.offset_bottom=54
  indicator.pressed.connect(func():if not ship.paused:open(false))
  thread.add_child(invitations);invitations.setup(self)
@@ -187,6 +192,7 @@ func close():
  if is_instance_valid(cuff):cuff.queue_free()
  cuff=null;hide();people.dismiss()
  if link.state in ["pairing","verifying"]:link.reset()
+ if link.radio.pending:link.radio.cancel()
  if invitations.visible:invitations.toggle()
  if in_menu:
   ship.menu.show()
@@ -273,12 +279,30 @@ func _voice_state()->String:
   return "Waiting for others" if link.listeners==1 else str(link.listeners)+" in call"
  return link.audio_state
 
+func _open_signal():
+ if ship.paused:return
+ open(false)
+ if not visible:return
+ if link.radio.active:_radio()
+ elif link.voice:_pick(link.voice);dial.grab_focus()
+
+func _radio():
+ var kind=link.radio.active
+ if not kind:kind="party" if link.radio.teams.has("party") else "crew"
+ if not invitations.visible:invitations.toggle()
+ invitations.page(invitations.KINDS.find(kind))
+ invitations.focus_radio()
+
+func _speakers():
+ if not is_node_ready():return
+ if link.voice:signal_strip.update_call(link,_voice_state())
+ invitations.mark_speakers()
+
 func _update_indicator():
  if not is_instance_valid(indicator):return
  var text=unread_notice if Time.get_ticks_msec()<notice_until else ""
- if link.voice:
-  text=_voice_state()+"   •   "+("Mic off" if link.muted else "Mic live")
- indicator.visible=not visible and not ship.paused and not text.is_empty()
+ signal_strip.visible=not visible and not ship.paused and not link.voice.is_empty()
+ indicator.visible=not visible and not ship.paused and not text.is_empty() and not link.voice
  if indicator.visible:
   indicator.text=text;indicator.offset_left=-184;indicator.offset_right=184
 
@@ -290,6 +314,7 @@ func _process(_delta):
 func _update():
  if not is_node_ready() and not face.is_inside_tree():return
  _update_indicator()
+ if link.voice:signal_strip.update_call(link,_voice_state())
  var linked=link.state=="linked"
  var arrived=linked and not thread.visible
  title.text="Field link"

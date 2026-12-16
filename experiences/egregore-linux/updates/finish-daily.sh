@@ -42,12 +42,14 @@ check() {
 check "$here/../tests/title.gd"
 check "$here/../tests/field_link.gd"
 check "$here/../../ship-home/tests/field_people.gd"
+check "$here/../../ship-home/tests/field_radio.gd"
+check "$here/../../ship-home/tests/field_invites.gd"
 timeout 40 "$game/records/python3" -I -B "$here/../tests/voice_worker.py" "$game/records/field_voice.py"
 check "$here/../tests/options.gd"
 check "$here/../../ship-home/tests/island_settlements.gd"
 check "$here/../../ship-home/tests/daily.gd" 73
-if ((${#publish[@]})); then systemctl --user is-active --quiet egregore-daily.path; fi
 if ((${#publish[@]})); then
+    systemctl --user is-active --quiet egregore-daily.path
     python3 "$here/daily.py" --ready "$out"
 else
     echo "Verified locally. Nothing queued for publication."

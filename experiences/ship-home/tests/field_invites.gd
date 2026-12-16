@@ -23,8 +23,29 @@ func run():
  inv.directory.apply({"roster":team.slice(0,2),"tickets":[]})
  check(c.seats.size()==1,"One guest unfolds nav")
  inv.directory.apply({"roster":team,"tickets":[]})
+ check(not p.radio_button.visible,"Legacy directory cannot guess IDs from names")
+ for i in 4:team[i].peer=["17","2","41","55"][i]
+ inv.directory.apply({"roster":team,"tickets":[]})
+ p.link.roster([{"type":1,"id":"17","user":{"username":"Blue"}}],[{"type":3,"owner_id":"17","name":"Egregore · Crew","id":"700","recipients":[{"id":"17"},{"id":"41"},{"id":"55"}]}])
+ p.radio_button.grab_focus();tap(JOY_BUTTON_B)
+ check(inv.visible and inv.section==1 and inv.tune.has_focus() and inv.tune.text.begins_with("Join Crew"),"Pad opens the crew radio")
+ p.link.voice="700";p.link.radio.active="crew"
+ p.link._audio({"event":"connected"})
+ p.link._audio({"event":"participants","people":["2","17"],"speakers":["17"],"count":2})
+ check(inv.hang.visible and inv.markers["17"].get_meta("deck_mark")[0]=="speaking","Roster shows who is speaking")
+ inv.hang.grab_focus();tap(JOY_BUTTON_B)
+ check(not p.link.voice and c.seats.size()==2,"Hang up leaves crew intact")
+ check(inv.markers["17"].get_meta("deck_mark")[0]=="user","Hang up clears the last speaker")
+ p.link.voice="700";p.link.radio.active="crew"
+ p.link._audio({"event":"connected"})
+ p.link._audio({"event":"participants","people":["2","17"],"speakers":["17"],"count":2})
  check(c.seats.size()==2,"Fourth uses lower bay")
  p.close();await frames(58)
+ check(p.signal_strip.visible and p.signal_strip.caption=="Pilot 0" and p.signal_strip.muted,"HUD follows roster while playing")
+ p.link._audio({"event":"participants","people":["2","17"],"speakers":[],"count":2})
+ check(not p.signal_strip.talking,"Silence clears speaker without rebuilding contacts")
+ p.link.hang_up()
+ check(not p.signal_strip.visible,"HUD closes with voice")
  var n=c.net
  n.visit="capt";n.host="capt";n.members={"capt":"Captain","a":"Blue","b":"Mika","d":"Rin"}
  var left=c.NONE.duplicate();left[0]=1
