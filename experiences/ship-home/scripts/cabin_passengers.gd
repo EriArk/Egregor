@@ -173,7 +173,8 @@ func chat(g:Dictionary) -> void:
   "water":line="Just filling my cup. Want some?"
   "meal":line="I brought this from home. It only needs warming up."
   _:
-   if g.label=="Lark engineer":line="My arm’s holding up. How far to the clinic?"
+   if g.label==preload("orchard_passage.gd").NAME:line="The little one needs shade. Nila loves the red apples."
+   elif g.label=="Lark engineer":line="My arm’s holding up. How far to the clinic?"
    elif g.label=="Lark crewmate":line="Glad we caught your signal, Captain."
    elif home.flight.autopilot.active():line="Is that our stop on the chart, Captain?"
    else:line="Good to see you, Captain."

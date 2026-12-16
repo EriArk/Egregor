@@ -47,6 +47,7 @@ func run() -> void:
   await physics_frame
  check(f.mode==f.Mode.BERTH and a.world.rescue_story=="delivered","Normal clearance and touchdown deliver the passengers")
  home._load_profile("captain");check(a.world.rescue_story=="delivered" and not a.story_action("land"),"Completion persists exactly once")
+ check(a.world.record.count("rescue")==1 and a.world.record.totals.rescue.units==2,"Lark has one permanent rescue receipt")
  home.computer.open(home.computer.LOGBOOK)
  var has_log:=false
  for row:Dictionary in home.computer.items:

@@ -15,8 +15,11 @@ const RESEARCH:=15
 const CONTACTS:=16
 const TAILOR:=17
 const FLEET:=18
+const THROUGH:=19
+const RECORD:=20
+const PassageDesk=preload("orchard_desk.gd")
 const Ships=preload("fleet_desk.gd")
-const TITLES_BY_PAGE={FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
+const TITLES_BY_PAGE={THROUGH:"A through ticket",RECORD:"Service record",FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
 var portal:=preload("dock_panel.gd").new()
 var desk:=preload("mission_desk.gd").new()
 var terminal:=-1
@@ -410,7 +413,7 @@ func refresh() -> void:
  var freight:=page>=SHARED_FREIGHT
  nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
  if page==LOCAL and a.world.districts.has(local_port()):nameplate.text="Trade directory"
- var stamp:String={FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
+ var stamp:String={THROUGH:"chat",RECORD:"list",FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if freight or journal or (warehouse and not warehouse_walk_in) else "Close"
  account.visible=not journal and not warehouse and not map and not passage and not freight;atlas_header.visible=journal or warehouse or map or passage or freight
@@ -428,6 +431,8 @@ func refresh() -> void:
  entry_count+=a.world.survey.reports.size()
  if journal:atlas_count.text="%d records"%entry_count
  match page:
+  THROUGH:PassageDesk.story(self,a.world)
+  RECORD:PassageDesk.history(self,a.world)
   FLEET:Ships.list(self)
   TAILOR:tailor_stock()
   0:
@@ -474,6 +479,7 @@ func refresh() -> void:
     add_expedition(a.world)
    else:
     add_public_passage(a.world);add_expedition(a.world);add_ship_recall()
+    if ship.passage_site()==a.world.Ticket.ORCHARD and not ship.crew.bridge.guest:PassageDesk.offer(self,a.world)
   LOGBOOK:desk.logbook()
   SIGNALS:desk.signals()
   BOARD,LOUNGE,LOCAL,RESEARCH,CONTACTS:
@@ -855,6 +861,12 @@ func update_dispatch() -> void:
   return
  if engineering.visible or items.is_empty():return
  var world=ship.flight.avionics.world
+ if page==THROUGH and world.now!=ticket_second:
+  ticket_second=world.now
+  if world.record.memories.has("arranged") and items[0].measure!=PassageDesk.summary(world):
+   var message:=notice.text
+   refresh();notice.text=message
+  return
  if page==SIGNALS:
   if world.now==ticket_second:return
   ticket_second=world.now
@@ -1301,6 +1313,9 @@ func draw_selection() -> void:
  if page==TAILOR:
   reference_slide.hide();slide_caption.hide()
   tailor_selection(row);return
+ if row.has("orchard"):
+  PassageDesk.select(self,row,ship.flight.avionics.world)
+  return
  if page==BOARD and visiting() and not row.has("field_op"):
   reference_slide.hide();slide_caption.hide()
   if row.id=="orbit-job":DriftBoard.select(self,row)
@@ -1722,6 +1737,7 @@ func complete_parts() -> void:
 func activate() -> void:
  if not action.visible or action.disabled or items.is_empty():return
  if terminal>=0 and terminal!=local_port():close();return
+ if items[index].has("orchard"):PassageDesk.activate(self,items[index]);return
  if page==BOARD and visiting() and not items[index].has("field_op"):return
  var row:Dictionary=items[index]
  if page==FLEET:Ships.activate(self,row.id);return

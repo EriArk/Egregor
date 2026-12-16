@@ -6,7 +6,8 @@ const Service=preload("res://scripts/passenger_service.gd")
 const Resident=preload("res://scripts/port_resident.gd")
 const Target=preload("res://scripts/scan_target.gd")
 const DESK:=Vector3(0,0.72,0.65)
-const SITES:=[Vector3(-1.8,0,7.4),Vector3(1.55,0,2.45),Vector3(-4.7,0,-1.5)]
+# Sand must be on the camp side of the district quay railing, clear of its scan ray.
+const SITES:=[Vector3(-1.8,0,7.4),Vector3(2.38,0,.51),Vector3(-4.7,0,-1.5)]
 const HUES:=[Color("#56bbb7"),Color("#de9760"),Color("#eed06e")]
 var markers:Array[Node3D]=[]
 var people:Node3D

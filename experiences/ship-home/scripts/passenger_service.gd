@@ -150,11 +150,10 @@ static func arrive(world,site:int) -> String:
   var text:="%s from %s · %d arrived %s."%[party.title,R.CONTACTS[int(ticket.origin)].name,party.seats,status]
   if ticket.get("shift",false):
    world.duty[str(site)]={"origin":int(ticket.origin),"slot":int(ticket.slot),"seats":int(party.seats),"until":world.now+SHIFT}
-  world.record_delivery(id,"passengers",int(ticket.origin),site,int(party.seats),status)
+  world.record_delivery(id,"passengers",int(ticket.origin),site,int(party.seats),status,int(ticket.get("fare",0)))
   if ticket.has("fare"):
    var payment:=int(ticket.fare)
    world.captain_credits+=payment
-   world.deliveries.back().paid=payment
    text+=" +%d credits."%payment
    ticket.erase("fare")
   world.disembark_party(id)

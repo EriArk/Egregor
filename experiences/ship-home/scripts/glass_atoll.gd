@@ -450,4 +450,10 @@ func chat(home,action:String) -> void:
  var speaker:=neighbours[action.get_slice("/",1).to_int()]
  speaker.speak(parent.to_local(home.walker.global_position))
  home.walker.acknowledge(target(action))
+ if speaker.title=="Nila" and not home.crew.bridge.guest:
+  var m:Dictionary=home.flight.avionics.world.record.memories
+  if m.has("arrived"):
+   home.notify("Nila · Mum came with two apple trees! We planted them just south of the bakery.");return
+  if m.has("met"):
+   home.notify("Nila · Mum lives on Echo Orchard. I keep a spot by the canal for her saplings.");return
  home.notify(speaker.title+" · "+speaker.greeting(not supplied))

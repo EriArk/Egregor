@@ -81,6 +81,7 @@ func _initialize() -> void:
    check(JSON.stringify(copy.snapshot())==JSON.stringify(resumed.snapshot()),"Deterministic continuation from JSON")
  for id:int in Director.FLEET:check(resumed.ships[str(id)].runs>0 and resumed.ships[str(id)].credits>0,"Paid deliveries for vessel "+str(id))
  check(tender_worked and piracy,"Station lifeboat reaches distress scene and a real laden hauler encounters Ash Jackal")
+ check(resumed.record.count("aid")==1,"Only the captain’s successful restart counts, not tender work or a replay")
  check(finished and phases.has("flight") and phases.has("queue") and phases.has("service"),"Flight, queue, service and rescue all exercised")
  check(resumed.news.size()<=Director.HISTORY and JSON.stringify(resumed.snapshot()).length()<24000,"Bounded history and save size")
  var inflated:=resumed.snapshot();inflated.captain_credits+=1

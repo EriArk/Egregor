@@ -405,8 +405,11 @@ func story_action(action:String) -> bool:
  var old:=world.rescue_story
  var new_state:=Rescue.transition(old,action)
  if old==new_state:return false
+ var history:=world.record.snapshot() if action=="land" else {}
  world.rescue_story=new_state
+ if action=="land":world.record.lark(world.now)
  if save_campaign.is_valid() and not save_campaign.call():
+  if action=="land":world.record.restore(world,{"record":history})
   world.rescue_story=old;say("Could not save the captain's log");return false
  if not contact_present(Rescue.POD) and target==Rescue.POD:select(Rescue.INFIRMARY)
  if action=="board":say("Crew aboard · Course set for Lantern Biostation")

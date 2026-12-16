@@ -119,6 +119,7 @@ func run() -> void:
  check(w.passengers()==0 and w.bulletin(a.sector).contains("late"),"Late group automatically received on normal touchdown")
  check(w.valid_save(JSON.parse_string(JSON.stringify(w.snapshot()))),"Valid serialized timetable")
  check(w.captain_credits==fee+s.fare(return_run),"Late delivery honours the published fare")
+ check(w.record.count("passengers")==2 and w.record.totals.passengers.paid==w.captain_credits,"Actual fares survive a retry and a late arrival")
  check_funding(a.Director)
  home._load_profile("visitor")
  check(a.world.departures.is_empty() and a.world.passengers()==0,"Separate captain's timetable")

@@ -77,6 +77,8 @@ func populate(site:int) -> void:
  if w.Service.station(site) and not pc.visiting():
   pc.add_entry("Passenger lounge","Departures","Review groups waiting for a flight at this station.","lounge")
  label_rows(start,3,"cargo")
+ if not pc.ship.crew.bridge.guest and site in [w.Ticket.ORCHARD,w.Ticket.COUNCIL]:
+  pc.PassageDesk.offer(pc,w)
  var offered:Array=pc.items.duplicate()
  counts.fill(0);counts[0]=offered.size()
  for row in offered:counts[row.office]+=1
@@ -96,7 +98,7 @@ func populate(site:int) -> void:
   for receipt in book.receipts.values():
    var office:=2 if receipt.family in ["assay","recorder"] else 1
    if office==selected and receipt.port==site:known=true
-  if selected==3:known=w.deliveries.any(func(r):return r.dest==site or r.source==site)
+  if selected==3:known=known or w.record.worked_at(site) or w.deliveries.any(func(r):return r.dest==site or r.source==site)
   pc.latest_label.text+="   ·   "+("Returning pilot" if known else "First contract")
 
 func logbook() -> void:
@@ -111,6 +113,7 @@ func logbook() -> void:
  if not w.expedition.is_empty():pc.add_expedition(w)
  if w.rescue_story!="silent":pc.add_entry("The Lark",w.Rescue.LABEL[w.rescue_story],w.Rescue.JOURNAL[w.rescue_story],"lark")
  if w.cat_story!="silent":pc.add_entry("Black Cat",w.Cat.LABEL[w.cat_story],w.Cat.JOURNAL[w.cat_story],"black-cat")
+ pc.PassageDesk.logbook(pc,w)
  Board.history(pc)
  pc.add_delivery_log(w)
  if pc.items.is_empty():pc.add_entry("No assignments","Log empty","Open local services after docking to find work.","log-empty")

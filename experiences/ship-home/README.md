@@ -855,6 +855,10 @@ The ship computer keeps **Captain’s log** for commitments and receipts and
 
 ## Regional traffic and captain’s log
 
+The local campaign shares a **Service record** across hulls. Completed jobs update totals once. The last 12 entries and the 24 delivery receipts can roll over without dropping lifetime totals or important encounters. Loading an older home recovers only surviving evidence and never pays again.
+
+At Echo Orchard pier 03, talk to Sella to start [A through ticket](../../docs/evidence/2026-12-16-orchard/README.md). Fly her to Glass Atoll or arrange a private lift. The three clues can be found in any order. The two ferry networks still operate independently.
+
 The local terminal shows dispatches and freight available at the current berth. Load a consignment, track its destination and unload it there. Five working vessels share port stock and queue at the commercial moorings. Hailing a vessel gives its current destination. A ship with a damaged drive can request assistance. Its region's lifeboat responds, or the captain can close to 90 m and transfer power for five seconds using Contacts.
 
 Contacts also operates the life scanner and opens encounters. Investigate the Lark capsule in Lantern Reach or the drifting freight case in Cinder Drift. The ship computer keeps the objective, tracking action and outcome of each encounter. Touchdown at Lantern Biostation delivers passengers automatically. Save and exit resumes traffic, cargo and stories for this local profile. Time advances while the world is open and unpaused.

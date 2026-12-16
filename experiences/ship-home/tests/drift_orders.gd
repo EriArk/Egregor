@@ -175,6 +175,7 @@ func run() -> void:
  check(a.world.orbital.receipts.is_empty() and a.world.captain_credits==0,"No cross-profile claims")
  h._load_profile(captain);h._pause(false);await frames(4)
  check(a.world.orbital.receipts.size()==4 and a.world.captain_credits==credits,"Receipts persist")
+ for family in Orders.TYPES:check(a.world.record.count(family)==1,"One confirmed result per family · "+family)
  await open_dispatch(h.computer);await shot("paid");h.computer.close()
  if errors.is_empty():print("PASS: four generated orbital contracts, repairs, passengers, escrow and receipts")
  h.queue_free();await process_frame;quit(int(not errors.is_empty()))

@@ -116,6 +116,7 @@ static func file(w) -> bool:
  for i in KEYS.size():
   if int(e.samples)&(1<<i):e.archive[i]+=1
  w.captain_credits+=reward(e);e.phase="done"
+ w.record.expedition(e,w.now)
  w.report(LAB,"Echo Orchard field case received: "+brief(e.need)+".")
  return true
 

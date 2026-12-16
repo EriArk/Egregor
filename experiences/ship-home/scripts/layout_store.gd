@@ -205,6 +205,8 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  if not recall.is_empty():payload.recall=recall
  if not region_state.is_empty():payload.region_state=region_state
  var content:=JSON.stringify(payload,"\t")
+ # Preserve space for existing full homes when the permanent log is added.
+ if content.to_utf8_buffer().size()>MAX_HOME_BYTES:content=JSON.stringify(payload)
  if content.to_utf8_buffer().size()>MAX_HOME_BYTES:error="Home storage is full.";return false
  var temp=path()+".tmp";var f=FileAccess.open(temp,FileAccess.WRITE)
  if f==null:error="Could not write your home. Your previous layout is safe.";return false

@@ -52,6 +52,10 @@ const SERVICE_DISPATCH_DELAY:=180
 const PUMP_PRICE:=1
 const Line:=preload("res://scripts/public_line.gd")
 var passage:Dictionary={}
+const Record=preload("captain_record.gd")
+const Ticket=preload("orchard_passage.gd")
+var record:=Record.new()
+var courier_notice:=false
 const Trip=preload("res://scripts/field_expedition.gd")
 var expedition:Dictionary={}
 const Orders=preload("drift_orders.gd")
@@ -378,6 +382,7 @@ func advance(dt:float,observer:int) -> void:
   if now%Service.SHIFT==0:Service.release_offers(self)
   if not duty.is_empty():expire_shifts()
   Service.tick_public(self)
+  Ticket.tick(self)
   calls.expire(self)
   if now%30==0:
    for site:int in PORTS:
@@ -489,6 +494,8 @@ func dispatch_leg(tender:Dictionary,site:int,phase:String) -> void:
 func rescue(id:int,by_player:bool) -> bool:
  var s:Dictionary=ships.get(str(id),{})
  if s.get("phase")!="distress":return false
+ if by_player:
+  record.record("aid/"+str(id),s.start,"aid","engineer","drive/%d/%d"%[id,s.start],id,s.site,1,0,now,"Drive restarted")
  report(id,("%s restarted with captain's assistance." if by_player else "%s recovered by station service.")%R.CONTACTS[id].name)
  next_step(id,s)
  return true
@@ -568,7 +575,7 @@ func travellers() -> Array[Dictionary]:
  parties.sort()
  for party:String in parties:
   for i in int(guest_parties[party].seats):
-   roster.append(Service.member(party,guest_parties[party].title,i))
+   roster.append(Ticket.passenger() if party==Ticket.PARTY else Service.member(party,guest_parties[party].title,i))
  return roster
 
 func embark_party(id:String,title:String,seats:int) -> bool:
@@ -588,7 +595,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"record":record.snapshot(),"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -643,8 +650,7 @@ func unload_freight(key:String,site:int) -> bool:
  if not jobs.has(key) or not ports.has(str(site)):return false
  var job:Dictionary=jobs[key]
  if not settle_freight(job,CAPTAIN,site):return false
- record_delivery(Board.freight_id(job),"freight",job.source,site,job.units,"Delivered")
- deliveries.back().paid=job.fee
+ record_delivery(Board.freight_id(job),"freight",job.source,site,job.units,"Delivered",job.fee)
  deliveries.back().goods_value=job.goods_value
  report(site,"Captain delivered %s to %s."%[GOODS[job.good],R.CONTACTS[site].name])
  jobs.erase(key)
@@ -654,8 +660,10 @@ const LOG_SIZE:=24
 var deliveries:Array=[]
 var freight_receipts:Array=[]
 const RECEIPT_LIMIT:=16
-func record_delivery(id:String,family:String,source:int,dest:int,units:int,outcome:String) -> void:
+func record_delivery(id:String,family:String,source:int,dest:int,units:int,outcome:String,paid:=0) -> void:
  deliveries.append({"id":id,"family":family,"source":source,"dest":dest,"units":units,"outcome":outcome,"at":now})
+ if paid>0:deliveries.back().paid=paid
+ record.delivery(deliveries.back())
  if deliveries.size()>LOG_SIZE:deliveries.pop_front()
 
 static func whole(value:Variant,low:int,high:int) -> bool:
@@ -775,6 +783,8 @@ static func valid_save(v:Variant) -> bool:
  if v.get("rescue_story") not in Rescue.STATES or v.get("cat_story") not in Cat.STATES:return false
  var parties:Variant=v.get("guest_parties",{})
  if not parties is Dictionary or parties.size()>Deck.SEATS:return false
+ if v.has("record") and not Record.valid(v.record,int(v.now)):return false
+ if not Ticket.valid(v,parties):return false
  if not Calls.valid(v.get("heard",{}),int(v.now)):return false
  var escrow:=Orders.escrow(v.get("orbital",{}),int(v.now),parties)
  if escrow<0:return false
@@ -1038,3 +1048,5 @@ func restore(v:Dictionary) -> void:
   j.units=int(j.units);j.fee=int(j.fee);j.goods_value=int(j.goods_value)
   for key in ["source","dest","good","owner","born"]:j[key]=int(j[key])
  for n:Dictionary in news:n.at=int(n.at);n.sector=int(n.sector)
+ courier_notice=false
+ record.restore(self,v)

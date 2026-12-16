@@ -122,6 +122,7 @@ func prove(w,id:String,target:int,i:int) -> bool:
 func land(w,port:int) -> String:
  if not ready() or port!=job.port:return ""
  if job.seats>0 and not w.disembark_party(CREW):return ""
+ w.record.orbit(job,w.now)
  w.captain_credits+=job.fee
  receipts[str(port)+"/"+job.family]={"port":port,"slot":job.slot,"family":job.family,"paid":job.fee,"at":w.now}
  var message:="%s  ·  +%d credits"%[job.title,job.fee]

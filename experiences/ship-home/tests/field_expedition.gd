@@ -156,6 +156,7 @@ func run() -> void:
   check(w.expedition.archive.count(1)==2,"Lab keeps both samples for future commissions")
   valid("Completed "+role)
   reopen(role);check(w.expedition.phase=="done","Filed commission survives restart")
+  check(w.record.count("field")==1 and w.record.recent.back().role==w.expedition.role,"Field role retained without double credit")
   w.advance(w.Trip.SHIFT,0)
   var next:int=w.Trip.requested(w)
   check((next&~samples)!=0,"Next commission requests an underrepresented sample")

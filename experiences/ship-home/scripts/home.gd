@@ -119,6 +119,7 @@ var recall_retry_at:=-1
 const Ferry=preload("res://scripts/passenger_ferry.gd")
 const Camp=preload("res://scripts/field_camp.gd")
 var field_camp:=Camp.new()
+var orchard:=preload("orchard_encounter.gd").new()
 var eva:=preload("res://scripts/eva.gd").new()
 var fighter:=preload("res://scripts/support_fighter.gd").new()
 var rover:=preload("res://scripts/surface_buggy.gd").new()
@@ -474,6 +475,7 @@ func _sync_service_deck() -> void:
  field_case.visible=world.Trip.aboard(world.expedition) and world.expedition.carrier=="private"
  field_case.position=Vector3(0.43,0.82 if studio.mission_deck.cases.visible else 0.16,0.30)
  field_camp.sync(self);rover.sync()
+ orchard.sync(self)
  if outside and flight.station_rooms.has(visit_berth()):flight.station_rooms[visit_berth()].sync_teams(world,true)
  shelf_choices=facilities.results("specimen-shelf")
  var selected:=shelf_choices.find_custom(func(row):return row.id==store.shelf_id)
@@ -661,6 +663,7 @@ func tick_recall() -> void:
  if walker.stationary or riding or fishing.phase!=fishing.Phase.AWAY or mine.active or garden.active:return
  var order:Dictionary=store.recall;var old_berth:int=store.berth;var before:Dictionary=w.snapshot()
  w.Trip.recall(w)
+ w.Ticket.land(w,flight.Regions.BERTH_CONTACT[destination])
  var refund:int=w.Line.escrow(w.passage)
  store.berth=destination;store.recall={};w.passage={};w.captain_credits+=refund
  if not store.save(rows):
@@ -1261,6 +1264,15 @@ func _process(delta:float) -> void:
   art.field_streams.ink.set_shader_parameter("field_time",flight.coast.clock)
   _field_reflections()
   if not walker.seated and not fighter.active and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)
+  var local_world=flight.avionics.world
+  if local_world.courier_notice and not crew.bridge.guest:
+   local_world.courier_notice=false
+   var mail:="Sella · We made it! Nila is planting both trees by the canal."
+   if not store.save(rows):mail+=" · Could not save"
+   if computer.visible:
+    if computer.page in [computer.LOGBOOK,computer.THROUGH]:computer.refresh()
+    computer.notice.text=mail
+   else:notify(mail)
  # Keep the physical readouts and sound in sync while a workshop panel is open.
  if not paused and not viewing_exterior and not outside:
   studio.machines.update_in-=delta
@@ -1322,6 +1334,7 @@ func _process(delta:float) -> void:
   target=machine.frame.to_global(machine.nodes[machine.point(station)].p+Vector3.UP*1.35)
  elif station=="rift":target=echoes.gate.global_position
  elif station=="field_buggy":target=rover.to_global(Vector3.UP)
+ elif station.begins_with("orchard/"):target=orchard.focus(station.get_slice("/",1))
  elif station=="field_desk":target=field_camp.to_global(field_camp.DESK)
  elif station=="field_office":target=flight.lab.to_global(flight.lab.FIELD_OFFICE)
  elif station=="ferry_pier":target=lines[nearby_pier()].gate_world(passage_site())
@@ -1380,7 +1393,8 @@ func _process(delta:float) -> void:
  var exploring:bool=not (paused or editing or fitting.active or riding or walker.seated)
  if exploring and target!=null and not watching:
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
-  if station=="boardwalk":caption=flight.market.caption()
+  if station.begins_with("orchard/"):caption=orchard.ACTIONS[station.get_slice("/",1)]
+  elif station=="boardwalk":caption=flight.market.caption()
   elif station=="fold_in":caption="Enter gravity vault"
   elif station.begins_with("axis/"):caption=fold_space.caption(station.get_slice("/",1).to_int())
   elif station.begins_with("machine/"):
@@ -1645,6 +1659,7 @@ func receive_arrivals() -> String:
  var site:int=a.Regions.BERTH_CONTACT[flight.berth]
  var before:Dictionary=a.world.snapshot()
  var receipt:String=a.world.Service.arrive(a.world,site)
+ if a.world.Ticket.land(a.world,site):receipt+=("\n" if receipt!="" else "")+"Sella met Nila · Glass Atoll"
  var reward:String=a.world.orbital.land(a.world,site)
  if reward!="":receipt+=("\n" if not receipt.is_empty() else "")+reward
  if a.world.Trip.land(a.world,site,"private"):
@@ -1676,7 +1691,13 @@ func _station() -> String:
   return "ferry_ticket"
  if field_camp.at_desk(self):return "field_desk"
  if rover.visible and rover.global_position.distance_to(walker.global_position)<2.4:return "field_buggy"
- if nearby_pier()>=0:return "ferry_pier"
+ if outside:
+  var pier:=nearby_pier()
+  var contact:=orchard.nearby(self)
+  if contact!="":
+   var at:Vector3=orchard.objects[contact.get_slice("/",1)].global_position
+   if pier<0 or at.distance_squared_to(walker.global_position)<lines[pier].gate_world(passage_site()).distance_squared_to(walker.global_position):return contact
+  if pier>=0:return "ferry_pier"
  if crew.bridge.guest and not crew.bridge.docked and walker.position.y< -0.4 and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09:return ""
  if ((not outside and eva.in_space()) or (visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH)) and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09 and absf(walker.position.y-studio.exit_lift.position.y)<0.3:return "dock_lift"
  if machine:
@@ -1846,6 +1867,7 @@ func _physics_process(delta:float) -> void:
  for machine in flight.machines:machine.advance(delta)
  walker.field_gravity=1.;walker.field_current=Vector3.ZERO
  if outside and flight.mode==flight.Mode.BERTH:
+  orchard.sync(self)
   var trail=island_trail()
   var ark:=trail as Ark
   if trail is Dig and not riding:trail.tick(self,delta)
@@ -2006,6 +2028,7 @@ func _outside(value:bool) -> void:
   for trail in flight.trails.values():trail.destination=-1
  if not value and flight.station_rooms.has(0):flight.station_rooms[0].concourse.track("")
  outside=value
+ orchard.sync(self)
  if flight.market:flight.market.visit(value and passage_site()==flight.Regions.BAZAAR_CONTACT)
  if echoes.pilot:echoes.enter(visit_berth() if value else -1)
  field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
@@ -2070,6 +2093,8 @@ func _interact() -> void:
   if station=="fighter-bay" and crew.roster.size()!=4:notify("Fighter requires four crew");return
   if outside and station in ["ferry_pier","skyport","quay_shuttle","field_buggy","fold_in","port_service","departures","island_depot","loading_bay"]:
    notify("Return to your ship before starting a separate trip");return
+ if station.begins_with("orchard/"):
+  orchard.interact(self,station.get_slice("/",1));return
  if station=="boardwalk":
   flight.market.interact();return
  if not outside and station!="" and kit.slot==kit.WAND:kit.stow()
