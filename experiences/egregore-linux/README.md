@@ -1,5 +1,11 @@
 # Egregore for Windows and Linux
 
+## Daily 48
+
+Open Egregore from its regular shortcut to update before sign-in. Press **F1** for your current controls. Use **E** to interact on foot and the mouse wheel to change tools. At the helm, **W** applies thrust and **S** brakes. Custom binding pages keep your choices.
+
+Try the new [mouse controls for cooking, fishing and Bazaar games](#activities-on-pc). The pilot editor previews your latest selection, with a retry option if the model takes too long to load.
+
 ## Daily 47
 
 Open the regular Egregore shortcut to check for updates before signing in. Click the Fluxer code, choose **Copy code** or press **Ctrl+C**. Select **Open Fluxer** and paste only into your own sign-in session. The code expires in five minutes.
@@ -192,7 +198,7 @@ The diagram and quick reference follow changes to the bindings. **Reset tab** on
   **Performance meter** shows fps, average frame time and active scale.
   Both options are off by default.
 
-### Mouse and keyboard defaults in main (after Daily 47)
+### Mouse and keyboard defaults in Daily 48
 
 | Context | Controls |
 | --- | --- |
