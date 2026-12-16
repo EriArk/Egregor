@@ -98,24 +98,49 @@ func roll_landing(intent:Vector3,threshold:=8.8) -> bool:
 	if actual_speed<walk_speed or intent.dot(ground_velocity.normalized())<.55:return false
 	var heading:=ground_velocity.normalized()
 	var runout:=(walk_speed+run_speed*1.28)*.5*ROLL_TIME+radius
+	if not _clear_runout(heading,runout):return false
+	_heading=heading
+	_remaining=ROLL_TIME
+	_mobility=&"roll";gait="roll";coyote=0;jump_buffer=0
+	return true
+
+## Intentional landing slide. Reuse normal slope steering and drag.
+## Preserve the impact speed for the caller's damage calculation.
+func slide_landing(intent:Vector3) -> bool:
+	if not landed or gliding or actual_speed<run_threshold:return false
+	var heading:=ground_velocity.normalized()
+	if intent.dot(heading)<.5:return false
+	var carry:=clampf(actual_speed,slide_speed,maxf(slide_speed,sprint_speed))
+	if not _clear_runout(heading,carry*slide_duration+radius):return false
+	_heading=heading;_slide_velocity=carry;_remaining=slide_duration
+	_mobility=&"slide";gait="slide";coyote=0.;jump_buffer=0.
+	_set_height(true)
+	return true
+
+func _clear_runout(heading:Vector3,runout:float) -> bool:
 	var space:=body.get_world_3d().direct_space_state
 	var ray:=PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,body.collision_mask,[body.get_rid()])
 	var at:=body.global_position
-	for i in 4:
-		var ahead:=at+heading*(runout*.25)
+	var samples:=maxi(4,ceili(runout/.48))
+	for i in samples:
+		var ahead:=at+heading*(runout/samples)
 		ray.from=ahead+Vector3.UP*.32
 		ray.to=ahead-Vector3.UP*.32
 		var hit:=space.intersect_ray(ray)
 		if hit.is_empty() or hit.normal.y<.8:return false
 		at=hit.position
-	# An obstruction at shoulder height must not trigger a diving roll.
+	# An obstruction at shoulder height must not trigger a recovery.
 	ray.from=body.global_position+Vector3.UP*crouch_height*.6
 	ray.to=at+Vector3.UP*crouch_height*.6
 	if not space.intersect_ray(ray).is_empty():return false
-	_heading=heading
-	_remaining=ROLL_TIME
-	_mobility=&"roll";gait="roll";coyote=0;jump_buffer=0
 	return true
+
+func _set_height(low:bool) -> void:
+	crouched=low
+	var height:=crouch_height if low else standing_height
+	var capsule:=collider.shape as CapsuleShape3D
+	if not is_equal_approx(capsule.height,height):
+		capsule.height=height;collider.position.y=height*.5
 
 ## Optional guided movement (e.g. parkour) takes the place of step for one
 ## tick. Keep the same swept capsule and platform-relative speed accounting.
@@ -146,7 +171,7 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 		air_step_used=true;started_mobility=&"air_step"
 		_mobility=&"";jump_buffer=0;coyote=0;jump_pressed=false
 		body.velocity.y=jump_speed
-	elif mobility == &"bullet_jump" and on_floor and not direction.is_zero_approx() and (not crouched or can_stand()):
+	elif ((mobility == &"bullet_jump" and on_floor) or (mobility == &"ledge_jump" and not on_floor)) and not direction.is_zero_approx() and (not crouched or can_stand()):
 		started_mobility = &"bullet_jump"
 		_mobility = &"bullet_jump"
 		_remaining = LEAP_TIME
@@ -162,12 +187,8 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 		_mobility = &"jetpack"
 	elif _mobility == &"jetpack" or _remaining <= 0.0 or (_mobility in [&"slide",&"roll"] and not on_floor):
 		_mobility = &""
-	if _mobility in [&"slide",&"roll"] or (wants_crouch and _mobility == &""):crouched=true
-	elif crouched and can_stand():crouched=false
-	var height := crouch_height if crouched else standing_height
-	var capsule:=collider.shape as CapsuleShape3D
-	if not is_equal_approx(capsule.height,height):
-		capsule.height=height;collider.position.y=height*0.5
+	if _mobility in [&"slide",&"roll"] or (wants_crouch and _mobility == &""):_set_height(true)
+	elif crouched and can_stand():_set_height(false)
 	if _mobility != &"":
 		_step_mobility(delta, direction, on_floor)
 		return

@@ -82,7 +82,8 @@ func streak(index:int,at:Vector3,axis:Vector3):
 func step(dt:float,at:Vector3,velocity:Vector3,gait:String,ground:bool,outdoors:bool):
  var leap:=gait=="bullet_jump" and not ground
  var dash:=gait=="sprint" and ground
- var powered:bool=(dash or leap) and velocity.length_squared()>12.
+ var burst:=gait in ["wall_kick","air_dash"] and not ground
+ var powered:bool=(dash or leap or burst) and velocity.length_squared()>12.
  if not visible and not powered:return
  var camera:=get_viewport().get_camera_3d()
  if not camera or camera.global_position.distance_squared_to(at)>42.*42.:

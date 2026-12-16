@@ -134,7 +134,11 @@ func actions(rows:Array) -> void:
   for node in commands.get_children():commands.remove_child(node);node.queue_free()
   for row in rows:
    var pair:=HBoxContainer.new();pair.mouse_filter=MOUSE_FILTER_IGNORE;pair.add_theme_constant_override("separation",6)
-   var key:=Label.new();badge(key,row[0]);pair.add_child(key)
+   var keys:Array=row[0] if row[0] is Array else [row[0]]
+   for action in keys:
+    if pair.get_child_count():
+     var plus:=Label.new();plus.text="+";plus.add_theme_color_override("font_color",PAPER);pair.add_child(plus)
+    var key:=Label.new();badge(key,action);pair.add_child(key)
    var caption:=Label.new();caption.text=row[1];caption.add_theme_font_size_override("font_size",17);caption.add_theme_color_override("font_color",PAPER);pair.add_child(caption)
    commands.add_child(pair)
   strip.reset_size()

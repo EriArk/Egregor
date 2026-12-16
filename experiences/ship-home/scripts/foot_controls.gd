@@ -30,7 +30,7 @@ func reset() -> void:
  wheel=false;ability_held=false;ability_used=false;swap_time=-1;mark_time=-1
  if is_instance_valid(ship) and is_instance_valid(ship.walker):
   ship.walker.gear_open=false;ship.walker.pad_overlay=false;ship.walker.pad_jet=false;ship.walker.pad_crouch_time=-1
-  ship.walker.pad_roll=false;ship.walker.field_sprinting=false
+  ship.walker.pad_roll=false;ship.walker.pad_dash=false;ship.walker.pad_drop=false;ship.walker.field_sprinting=false
  hide()
 
 func clear_marker() -> void:
@@ -130,7 +130,9 @@ func route(e:InputEvent) -> bool:
   return key!=JOY_BUTTON_START
  match key:
   JOY_BUTTON_LEFT_STICK:
-   if e.pressed:w.field_sprinting=not w.field_sprinting
+   if e.pressed:
+    if w.field_controls and not w.is_on_floor():w.pad_dash=true
+    else:w.field_sprinting=not w.field_sprinting
   JOY_BUTTON_LEFT_SHOULDER:
    if e.pressed:w.pad_crouch_time=0;w.pad_crouch_moving=w.motor.actual_speed>.15
    else:

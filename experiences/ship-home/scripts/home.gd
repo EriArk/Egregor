@@ -1444,7 +1444,9 @@ func _process(delta:float) -> void:
 
 func _action_hints() -> Array:
  if paused or riding:return []
- if walker.parkour.mode=="hang":return [["field_jump","Climb up"],["field_crouch","Drop"]]
+ if walker.parkour.mode=="hang":
+  return [["field_jump","Climb up"],["field_crouch","Drop"],[["field_crouch","field_jump"],"Bullet jump"]]
+ if walker.parkour.mode=="wall_run":return [["field_jump","Press again to kick off"]]
  if fitting.active:
   if fitting.returning:return []
   if parts.visible:return parts.action_hints()

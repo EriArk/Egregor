@@ -161,6 +161,11 @@ static func fish_pose(actor,a,h,dt):
   actor.line.quaternion=Quaternion(Vector3.UP,(end-tip).normalized())
   actor.line.scale.y=tip.distance_to(end)
 
+static func movement(a) -> String:
+ if a.size()==16 and a[13]<0 and a[13]>=-Parkour.GAITS.size() and a[14]>=0 and absi(a[15])<=1:
+  return Parkour.GAITS[-1-int(a[13])]
+ return GAITS[int(a[0])]
+
 static func animate(actor,a,speed:float,dt:float,airborne:bool,h):
  var fx=h.echoes.fx
  var gear=actor.gear
@@ -170,9 +175,8 @@ static func animate(actor,a,speed:float,dt:float,airborne:bool,h):
   if slot==0:gear.unequip()
   elif not gear.equip(Kit.IDS[slot],Kit.ITEMS[slot],actor.rig):return
   actor.slot=slot;actor.tone=-1
- var gait=GAITS[int(a[0])]
- var guided:bool=not fishing and a[13]<0 and a[13]>=-Parkour.GAITS.size() and a[14]>=0 and absi(a[15])<=1
- if guided:gait=Parkour.GAITS[-1-int(a[13])]
+ var gait=movement(a)
+ var guided:bool=gait in Parkour.GAITS
  var wall:bool=gait=="wall_run"
  var dir=Vector2.DOWN if guided else Vector2(sin(a[6]*.01),cos(a[6]*.01))
  play(actor,a,fx)

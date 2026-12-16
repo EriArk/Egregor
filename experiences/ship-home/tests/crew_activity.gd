@@ -20,10 +20,11 @@ func run():
  var traversal:=[]
  for move in b.Activity.Parkour.GAITS:
   h.walker.motor.gait=move;h.walker.parkour.phase=.73
-  h.walker.parkour.side=-1. if move=="wall_run" else 0.
+  h.walker.parkour.side=-1. if move in ["wall_run","wall_kick"] else 0.
   var state=b.activity.capture(h,0.)
   check(b.Activity.valid(state) and state.size()==16 and state[14]==73,"Compact "+move)
   check(state[13]==-1-b.Activity.Parkour.GAITS.find(move),"Encode "+move)
+  check(b.Activity.movement(state)==move,"Decode "+move)
   traversal.append(state)
  h.walker.stop_maneuvers()
  var peer="one"
@@ -69,7 +70,7 @@ func run():
    for state in traversal:
     state[2]=1
     for j in 5:db._animate(actor,0,4.35,.025,true,state)
-    check(actor.motion.current==("Jog_Fwd" if state[15] else "Jump"),"Remote traversal clip")
+    check(actor.motion.current==("Jog_Fwd" if b.Activity.movement(state)=="wall_run" else "Jump"),"Remote traversal clip")
     check(not actor.gear.equipped_model().is_visible_in_tree(),"Free hands for remote grip")
    var restored=b.Activity.EMPTY.duplicate()
    restored[2]=1

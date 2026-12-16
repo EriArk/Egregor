@@ -115,9 +115,16 @@ func _draw() -> void:
  if (group==0 and picked==5) or (group==2 and picked==0):
   var jump:=k(picked)
   var down:=k(7) if group==0 else "LB / L1"
-  rows=[[jump,"Jump near a rail to vault"],["Hold","Catch a ledge while moving"],
+  rows=[[jump,"Jump near a rail to vault"],["Hold","Catch an edge or run on a wall"],
         [jump,"Press again to climb up"],[down,"Let go of the ledge"],
-        ["Hold","Run alongside a wall in midair"],[down+" + "+jump,"Bullet jump from the ground"]]
+        [jump,"Kick off a wall · hold to transfer"],[down+" + "+jump,"Bullet jump from ground or grip"]]
+ elif (group==0 and picked==4) or (group==2 and picked==4):
+  var sprint:=k(4)
+  var crouch:=k(7) if group==0 else "LB / L1"
+  rows=[[sprint,"Hold to sprint" if group==0 else "Toggle sprint on the ground"],
+        [sprint,"Tap in the air to dash once"],["Move","Steer before the dash"],
+        [crouch,"Hold on landing to slide"],["Move","Steer the slide"],
+        [k(5) if group==0 else k(0),"Jump again for an air step"]]
  elif group==0:
   rows=[["Mouse","Look around"],[k(4),"Sprint while moving"],[k(7)+" + "+k(5),"Slide into a bullet jump"],
         [k(6),"Interact at the prompt"],["Wheel · "+k(12)+" / "+k(13),"Cycle tools"],[k(16),"Stations or field atlas"]]

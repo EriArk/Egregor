@@ -89,9 +89,21 @@ Reset both objects on teleport or loss of character control.
 
 The helper tests the face, lip, standing room and landing. A jump at
 a low rail can vault it. Holding jump can catch a ledge or start one
-wall run per airborne interval. A fresh jump pulls up. Moving away
-or pressing drop releases the grip. The wall run lasts up to 0.86 s.
-Moving platforms and dynamic props are excluded.
+wall run. A fresh jump pulls up. Moving away or tapping drop releases
+the grip. Static walls support runs of up to 0.86 s each.
+
+The optional final request to `parkour.step` enables combinations.
+Use `wall_kick` while `can_kick()` is true, including the 0.18 s window
+after release. Keep jump held to transfer once to a facing wall. Use
+`air_dash` with a horizontal direction for one burst per airborne interval.
+Charge only on `motor.started_mobility`. The game owns stamina and bindings.
+
+For crouch + jump while hanging, call `parkour.launch_direction(intent)`
+and pass the result and `ledge_jump` request to the regular motor. This
+uses the existing bullet jump and its start signal. If the player cannot
+pay the cost, send `hold_grip` to parkour instead. On touchdown, resolve
+damage first, then try `motor.slide_landing(intent)` before the automatic
+roll when crouch is held. See [combination tests](../experiences/ship-home/tests/parkour_chains.gd).
 
 For an SDK avatar, sample the running cycle for `wall_run` and the airborne
 cycle for `vault`, `hang` and `mantle`. Apply `Parkour.pose` after behavior

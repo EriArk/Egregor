@@ -187,7 +187,7 @@ func _air_clip(delta:float,vertical:float,speed:float,enabled:bool,gait:String) 
 	if not enabled or is_nan(vertical):
 		reset_air()
 		return ""
-	var special:=gait in ["roll","slide","jetpack","bullet_jump"]
+	var special:=gait in ["roll","slide","jetpack","bullet_jump","wall_kick","air_dash"]
 	if not grounded:
 		_landing=0
 		if _air_time==0 and vertical>1.0 and not special:

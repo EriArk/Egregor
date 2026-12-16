@@ -3,7 +3,10 @@ extends RefCounted
 ## Optional Y-up traversal for CharacterMotor. Call before step(). A true
 ## result means the motor has already moved once this physics tick.
 ## The game maps the buttons and owns resets, equipment and presentation.
-const GAITS := ["vault","hang","mantle","wall_run"]
+const GAITS := ["vault","hang","mantle","wall_run","wall_kick","air_dash"]
+const REGRIP_TIME:=.18
+const KICK_TIME:=.46
+const DASH_TIME:=.21
 const WALL_TIME := .86
 const CATCH_TIME := .14
 const PULL_TIME := .58
@@ -18,6 +21,12 @@ var _end := Vector3.ZERO
 var _normal := Vector3.ZERO
 var _duration := 0.
 var _wall_used := false
+var _transferred:=false
+var _kick_window:=0.
+var _drop_age:=0.
+var _keep_grip:=false
+var _launch:=Vector3.ZERO
+var dash_used:=false
 var _released := false
 var _pull_queued := false
 var _cooldown := 0.
@@ -28,10 +37,26 @@ var _ray := PhysicsRayQueryParameters3D.new()
 
 func reset() -> void:
 	mode="";phase=0.;side=0.;_support=null
-	_wall_used=false;_released=false;_pull_queued=false;_cooldown=0.
+	_reset_air()
+	_released=false;_pull_queued=false;_drop_age=0.;_keep_grip=false;_cooldown=0.
+
+func _reset_air() -> void:
+	_wall_used=false;_transferred=false;dash_used=false
+	_kick_window=0.
+
+func can_kick() -> bool:
+	return mode=="wall_run" or (mode=="" and _kick_window>0.)
+
+## Resolve a crouch + jump chord even when drop arrived a few ticks
+## earlier. Strip the inward component so the leap clears the lip.
+func launch_direction(intent:Vector3) -> Vector3:
+	var away:=-facing
+	var lateral:=intent.slide(U).slide(away)
+	_detach()
+	return (lateral+away*maxf(.34,intent.dot(away))).normalized()
 
 func _detach() -> void:
-	mode="";_support=null;_released=false;_pull_queued=false;_cooldown=.22
+	mode="";_support=null;_released=false;_pull_queued=false;_drop_age=0.;_keep_grip=false;_cooldown=.22
 
 func _cast(body:CharacterBody3D,origin:Vector3,offset:Vector3) -> Dictionary:
 	_ray.from=origin;_ray.to=origin+offset
@@ -126,16 +151,23 @@ func _over(m,dt:float,began:bool) -> void:
 	elif phase>=1. and mode!="hang":
 		_detach();b.velocity=facing*minf(m.run_speed,2.6)
 
-func _wall(m,dir:Vector3) -> bool:
+func _wall(m,dir:Vector3,transfer:=false) -> bool:
 	var b:CharacterBody3D=m.body
 	for sign_x in [-1.,1.]:
 		var toward:Vector3=U.cross(dir)*sign_x
 		var cast:=_cast(b,b.global_position+U*m.standing_height*.54,toward*m.radius*1.68)
 		if not _fixed(cast) or absf(cast.normal.y)>.1 or cast.normal.dot(toward)>-.94:continue
 		var normal:Vector3=cast.normal.slide(U).normalized()
+		# Only accept a facing wall across the gap. Adjacent collision
+		# shapes on one long facade must not renew the run.
+		if transfer and normal.dot(_normal)>-.8:continue
 		var tangent:=dir.slide(normal).normalized()
 		if m.ground_velocity.dot(tangent)<m.walk_speed:continue
+		var check:=_cast(b,b.global_position+U*m.standing_height*.53+tangent*m.radius,-normal*m.radius*1.8)
+		if not _fixed(check) or check.normal.dot(normal)<.94:continue
 		facing=tangent;side=sign_x;_normal=normal
+		_kick_window=0.
+		if transfer:_transferred=true
 		mode="wall_run";phase=0.;_wall_used=true
 		return true
 	return false
@@ -159,22 +191,64 @@ func _run(m,dt:float,dir:Vector3,held:bool,begin:bool) -> bool:
 	if b.is_on_floor() or b.is_on_ceiling() or m.ground_velocity.dot(facing)<speed*.6:_detach()
 	return true
 
+func _kick(m,dt:float,held:bool,dir:Vector3,begin:bool) -> bool:
+	var b:CharacterBody3D=m.body
+	if begin:
+		_kick_window=0.;phase=0.;mode="wall_kick"
+		m.air_step_used=true
+		_launch=facing*clampf(m.ground_velocity.dot(facing),m.run_speed,m.sprint_speed)+_normal*4.85
+		b.velocity.y=m.jump_speed*1.08
+	elif held and not _transferred and dir.dot(facing)>.45 and _wall(m,facing,true):
+		return _run(m,dt,facing,true,true)
+	phase=minf(1.,phase+dt/KICK_TIME)
+	var vertical:float=b.velocity.y-m.gravity*dt
+	m.traverse(_launch+U*vertical,mode,begin)
+	if b.is_on_floor() or b.is_on_ceiling() or b.is_on_wall() or phase>=1.:
+		_detach()
+	return true
+
+func _dash(m,dt:float,dir:Vector3,begin:bool) -> bool:
+	var b:CharacterBody3D=m.body
+	if begin:
+		mode="air_dash";phase=0.;side=0.;dash_used=true
+		facing=dir.normalized();_kick_window=0.
+	phase=minf(1.,phase+dt/DASH_TIME)
+	# Horizontal burst only. A late dodge cannot cancel fall damage.
+	var speed:=lerpf(15.,5.2,smoothstep(.18,1.,phase))
+	m.traverse(facing*speed+U*(b.velocity.y-m.gravity*dt),mode,begin)
+	if phase>=1. or b.is_on_wall() or b.is_on_floor() or b.is_on_ceiling():_detach()
+	return true
+
 func _present(body:CharacterBody3D) -> bool:
 	if not is_instance_valid(_support) or not _support.is_inside_tree():return false
 	if not (_support.collision_layer & body.collision_mask):return false
 	return _support.global_transform.is_equal_approx(_anchor)
 
-func step(m,dt:float,intent:Vector3,held:bool,pressed:bool,drop:bool,enabled:bool) -> bool:
+func step(m,dt:float,intent:Vector3,held:bool,pressed:bool,drop:bool,enabled:bool,request:StringName=&"") -> bool:
 	if not enabled or dt<=0:
+		# Don't save a wall contact through a menu, jet thrust or aiming.
+		_kick_window=0.
+		if m.body.is_on_floor():_reset_air()
 		if mode!="":
-			if mode!="wall_run":m.body.velocity=Vector3.ZERO
+			if mode in ["vault","hang","mantle"]:m.body.velocity=Vector3.ZERO
 			_detach()
 		return false
 	var b:CharacterBody3D=m.body
 	_cooldown=maxf(0.,_cooldown-dt)
-	if b.is_on_floor():_wall_used=false
+	if b.is_on_floor():_reset_air()
 	var dir:=intent.slide(U)
+	if request==&"wall_kick" and can_kick() and not b.is_on_floor():
+		return _kick(m,dt,held,dir,true)
+	_kick_window=maxf(0.,_kick_window-dt)
+	if request==&"air_dash" and mode=="" and not dash_used and not b.is_on_floor() and not dir.is_zero_approx():
+		return _dash(m,dt,dir,true)
+	if mode=="air_dash":
+		if request==&"air_step":
+			_detach();return false
+		return _dash(m,dt,dir,false)
+	if mode=="wall_kick":return _kick(m,dt,held,dir,false)
 	if mode=="wall_run":
+		if not held and not drop and phase<1.:_kick_window=REGRIP_TIME
 		if drop or pressed:
 			_detach();return false
 		return _run(m,dt,dir,held,false)
@@ -183,7 +257,15 @@ func step(m,dt:float,intent:Vector3,held:bool,pressed:bool,drop:bool,enabled:boo
 			_detach();b.velocity=Vector3.ZERO;return false
 		var pull:=false
 		if mode=="hang":
-			if drop or dir.dot(facing)<-.5:
+			# A tap drops on release. Give the player a short time to add
+			# jump while both hands are still physically on the lip.
+			if request==&"hold_grip":
+				_keep_grip=true;_drop_age=0.;_pull_queued=false
+			if not drop:_keep_grip=false
+			if _keep_grip:
+				pressed=false;drop=false
+			if drop:_drop_age+=dt
+			if (_drop_age>0. and not drop) or _drop_age>=REGRIP_TIME or (not drop and not _keep_grip and dir.dot(facing)<-.5):
 				_detach();b.velocity=-facing*.8;return false
 			if not held:_released=true
 			if pressed and _released:_pull_queued=true
@@ -219,6 +301,24 @@ func step(m,dt:float,intent:Vector3,held:bool,pressed:bool,drop:bool,enabled:boo
 static func pose(a,gait:String,t:float,wall_side:float,lip:Variant=null) -> void:
 	var frame:Basis=a.avatar.global_basis.orthonormalized()
 	var origin:Vector3=a.avatar.global_position
+	if gait in ["wall_kick","air_dash"]:
+		var dash:=gait=="air_dash"
+		var drive:=smoothstep(0.,.18,t)*(1.-smoothstep(.6,1.,t))
+		var bank:=wall_side*drive if not dash else 0.
+		a._rotate(a.bones.pelvis,Vector3(.44*drive if dash else .07*drive,0.,bank*.36))
+		a._rotate(a.bones.spine,Vector3(.29*drive,-.35*bank,0.))
+		a._rotate(a.bones.head,Vector3(-.48*drive if dash else -.17*drive,.18*bank,-.16*bank))
+		for limb in ["L","R"]:
+			var x:=1. if limb=="L" else -1.
+			var pushing:=x==wall_side
+			var goal:=Vector3(.22*x,.70,-.22) if dash else Vector3(.31*x,.79,-.15 if pushing else .25)
+			a.reach_arm(limb,origin+frame*goal,frame*Vector3(x,-1,-.4),drive)
+			var ankle:int=a.bones["foot."+limb]
+			var now:Vector3=a.rig.to_global(a.point(ankle))
+			var aim:=Vector3(x*.12,.24,-.29 if x>0 else -.14)
+			if not dash:aim=Vector3(x*.16,.15,-.1) if pushing else Vector3(x*.09,.45,.24)
+			a.reach(a.bones["thigh."+limb],a.bones["shin."+limb],ankle,now.lerp(origin+frame*aim,drive),frame*Vector3(x*.22,.36,1.))
+		return
 	if gait=="wall_run":
 		var lean:=wall_side*smoothstep(0.,.16,t)*(1.-smoothstep(.8,1.,t))
 		a._rotate(a.bones.pelvis,Vector3(0,0,.59*lean))

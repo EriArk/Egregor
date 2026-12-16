@@ -814,6 +814,10 @@ The suit uses the SDK character motor, vitals and avatar clips in the cabin, on 
 | Vault / catch an edge outdoors | Jump near a rail / hold jump toward a ledge | Space / hold Space |
 | Climb up / drop from a ledge | Jump again / left shoulder | Space again / Ctrl |
 | Run along a wall | Hold jump while moving alongside | Hold Space while moving alongside |
+| Kick off the wall / cross the gap | Press jump again / keep holding | Tap Space again / keep holding |
+| Bullet jump from a ledge | Left shoulder + jump | Ctrl + Space |
+| Air dash in the movement direction | Click L3 in midair | Tap Shift in midair |
+| Slide on touchdown | Hold left shoulder while moving | Hold Ctrl while moving |
 | Roll / crouch or slide | Tap / hold left shoulder | Ctrl to crouch or slide |
 | Bullet jump | Left shoulder + south | Ctrl + Space |
 | Glide while descending | Aim with Pulse, Prism or the scanner | Right mouse button |
@@ -831,6 +835,16 @@ vault it. Keep jump held to catch a higher ledge. Once hanging, release
 both controls, then jump again to pull up or move away to drop. A wall
 run ends when you release jump, turn away or reach the end of the wall.
 [Movement captures](../../docs/evidence/2026-12-16-parkour/README.md).
+
+Press jump again within 0.18 s of releasing it on a wall to kick off
+for 10 energy. Keep moving forward and hold jump to catch the opposite
+wall once before landing. From a hang, press crouch and jump together
+to launch away for 18 energy. Steer sideways to angle the launch.
+
+Press sprint in the air to dash once for 12 energy. Holding sprint
+from takeoff won't trigger it. Keep moving and hold crouch to slide
+on touchdown if there is room ahead. Fall damage still applies.
+[See the three combinations](../../docs/evidence/2026-12-16-parkour-chains/README.md).
 
 Full stick runs at 3.45 m/s. Toggle L3 or hold Shift to sprint at 7.4 m/s.
 Sprinting drains 16 energy per second while moving under power on the ground.

@@ -20,6 +20,8 @@ var pad_crouch_time:=-1.0
 var pad_crouch_moving:=false
 var pad_roll:=false
 var pad_drop:=false
+var pad_dash:=false
+var _sprint_was_down:=false
 var air_time:=0.0
 var footing:=preload("res://addons/avatar/avatar_footing.gd").new()
 var behavior:=preload("res://addons/avatar/avatar_behavior.gd").new()
@@ -44,6 +46,8 @@ var look_y_sign:=1.0
 const Motor=preload("res://addons/avatar/character_motor.gd")
 const Vitals=preload("res://addons/avatar/character_vitals.gd")
 const LEAP_COST:=18.0
+const DASH_COST:=12.0
+const STEP_COST:=10.0
 const THRUST_RATE:=16.0
 const SPRINT_RATE:=16.0
 const SPRINT_RESTART:=20.0
@@ -409,7 +413,8 @@ func _process(_delta:float) -> void:
  # Wall retraction must not turn the screen into the inside of the avatar's head.
  # Hide only our own presentation near the camera, with hysteresis at the boundary.
  var distance=arm.get_hit_length()
- if distance<0.85:camera_occludes_avatar=true
+ if not camera.current:camera_occludes_avatar=false
+ elif distance<0.85:camera_occludes_avatar=true
  elif distance>1.05:camera_occludes_avatar=false
  if is_instance_valid(visual):visual.visible=seated or stationary or not camera_occludes_avatar
 
@@ -460,7 +465,7 @@ func stop_maneuvers() -> void:
  behavior.reset();equipment.finish_switch()
  footing.reset();air_time=0
  if is_instance_valid(motion):motion.reset_air()
- pad_drop=false
+ pad_drop=false;pad_dash=false;_sprint_was_down=true
  parkour.reset()
  motor.reset()
  wait_for_release=true
@@ -550,17 +555,38 @@ func _physics_process(delta:float) -> void:
  elif wait_for_release and not (jet or crouch or Input.is_action_pressed(jump_action) or Input.is_action_pressed("suit_ward")):
   wait_for_release=false
  var active:=exploring and not wait_for_release and vitals.health>0
+ var run_key:=Input.is_action_pressed("run_key") if InputMap.has_action("run_key") else Input.is_physical_key_pressed(KEY_SHIFT)
+ var drop:=crouch or pad_drop or (not pad_overlay and Input.is_action_just_pressed(crouch_action))
+ var dash_press:=pad_dash or (run_key and not _sprint_was_down)
+ _sprint_was_down=run_key;pad_dash=false
  var request:StringName=&""
  melee_time=maxf(0,melee_time-delta)
+ var free:=active and field_controls and not (diving or jet or pad_overlay or gear_open or field_aiming or pad_roll or melee_time>0.)
+ var airborne:=field_controls and not is_on_floor() and not diving
  if active:
-  if field_controls and jump and parkour.mode=="" and not is_on_floor() and motor.coyote<=0 and not motor.air_step_used and not diving:
-   if vitals.energy>=10:request=&"air_step"
+  if free and airborne and jump and drop and parkour.mode=="hang":
+   if vitals.energy>=LEAP_COST:
+    direction=parkour.launch_direction(direction)
+    request=&"ledge_jump"
+   else:
+    request=&"hold_grip"
+    suit_notice.emit("Bullet jump needs 18 energy")
+  elif free and airborne and jump and parkour.can_kick():
+   if vitals.energy>=STEP_COST:request=&"wall_kick"
+   else:suit_notice.emit("Wall kick needs 10 energy")
+  elif airborne and jump and parkour.mode in ["","air_dash"] and motor.coyote<=0 and not motor.air_step_used:
+   if vitals.energy>=STEP_COST:request=&"air_step"
    else:suit_notice.emit("Air step needs 10 energy")
-  elif jump and crouch and parkour.mode=="":
+  elif jump and crouch and parkour.mode=="" and not airborne:
    if vitals.energy>=LEAP_COST:
     request=&"bullet_jump"
     if direction.is_zero_approx():direction=Vector3(sin(visual.rotation.y),0,cos(visual.rotation.y))
    else:suit_notice.emit("Bullet jump needs 18 energy")
+  elif free and airborne and dash_press and parkour.mode=="" and not parkour.dash_used and not jump:
+   if vitals.energy>=DASH_COST:
+    request=&"air_dash"
+    if direction.is_zero_approx():direction=visual.global_basis.z.slide(Vector3.UP).normalized()
+   else:suit_notice.emit("Air dash needs 12 energy")
   elif pad_roll:request=&"roll"
   elif begin_slide or (pad_crouch_time<0 and Input.is_action_just_pressed(crouch_action)):request=&"slide"
   elif jet and vitals.energy>=THRUST_RATE*delta:request=&"jetpack"
@@ -572,7 +598,7 @@ func _physics_process(delta:float) -> void:
  pad_roll=false
  if not active:field_sprinting=false
  if winded and vitals.energy>=minf(SPRINT_RESTART,vitals.max_energy):winded=false
- var wants_sprint:=field_sprinting or (Input.is_action_pressed("run_key") if InputMap.has_action("run_key") else Input.is_physical_key_pressed(KEY_SHIFT))
+ var wants_sprint:=field_sprinting or run_key
  var sprint:=active and wants_sprint and not field_aiming and not winded and vitals.energy>=SPRINT_RATE*delta
  if field_aiming:direction*=0.65
  # Fields never push a stationary pilot or change stick dead zones.
@@ -583,19 +609,20 @@ func _physics_process(delta:float) -> void:
   motor.gravity*=field_gravity
   var boost:=1.+.54*maxf(0.,field_current.dot(direction))
   motor.run_speed*=boost;motor.sprint_speed*=boost
- var free:=active and field_controls and not (diving or jet or pad_overlay or gear_open or field_aiming or pad_roll or melee_time>0.)
- var guided:=parkour.step(motor,delta,direction,Input.is_action_pressed(jump_action),jump,crouch or pad_drop,free)
+ var guided:=parkour.step(motor,delta,direction,Input.is_action_pressed(jump_action),jump,drop,free,request)
  pad_drop=false
  if guided:
   if pad_crouch_time>=0:pad_crouch_moving=false
  else:
-  motor.step(delta,direction,sprint,active and crouch and (not pad_crouch_moving or pad_crouch_time<0 or pad_crouch_time>=.18),active and jump and not crouch and not diving and request!=&"air_step",
+  motor.step(delta,direction,sprint,active and crouch and not airborne and (not pad_crouch_moving or pad_crouch_time<0 or pad_crouch_time>=.18),active and jump and not crouch and not diving and request!=&"air_step",
      walking and (not require_neutral) and vitals.health>0,false,request,glide)
  motor.gravity=gravity;motor.run_speed=jog;motor.sprint_speed=dash
  if motor.gliding:
   vitals.try_spend(&"energy",delta*6);energy_delay=1.5
- if motor.started_mobility==&"air_step":
-  vitals.try_spend(&"energy",10);energy_delay=1.5
+ if motor.started_mobility==&"air_dash":
+  vitals.try_spend(&"energy",DASH_COST);energy_delay=1.5
+ elif motor.started_mobility in [&"air_step",&"wall_kick"]:
+  vitals.try_spend(&"energy",STEP_COST);energy_delay=1.5
   if is_instance_valid(motion):motion.reset_air()
  if motor.started_mobility==&"bullet_jump":
   vitals.try_spend(&"energy",LEAP_COST);energy_delay=1.5
@@ -612,9 +639,12 @@ func _physics_process(delta:float) -> void:
   if energy_delay==0 and not jet:vitals.restore(&"energy",10*delta)
   if shield_delay==0:vitals.restore(&"shield",5*delta)
   vitals.restore(&"mana",1.5*delta)
- if not guided and motor.landed and impact>10 and exploring and not diving:damage((impact-10)*8)
- if not guided and active and not diving and not field_aiming and motor.landed and vitals.health>0:
-  motor.roll_landing(direction)
+ if motor.landed and motor.gait not in ["vault","mantle","hang"]:
+  if impact>10 and exploring and not diving:damage((impact-10)*8)
+  if active and not diving and not field_aiming and vitals.health>0:
+   if field_controls and crouch and motor.slide_landing(direction):
+    pad_crouch_moving=false;guided=false
+   elif not guided:motor.roll_landing(direction)
  is_moving=motor.actual_speed>0.1
  var facing_tool:bool=equipment.definition!=null and equipment.definition.action in [&"scan",&"attack",&"channel"] and exploring
  var maneuver:=guided or motor.gait in ["roll","slide","bullet_jump","jetpack"]

@@ -144,8 +144,8 @@ func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
   actor.helm.apply(h.art);actor.behavior.correctives.apply()
  if sitting:return
  Activity.animate(actor,a,speed,dt,airborne,h)
- var gait:String=Activity.GAITS[int(a[0])]
- if actor.wake.visible or gait in ["bullet_jump","sprint"]:
+ var gait:=Activity.movement(a)
+ if actor.wake.visible or gait in ["bullet_jump","sprint","wall_kick","air_dash"]:
   var velocity:Vector3=actor.root.global_basis*Vector3(sin(a[6]*.01),0.,cos(a[6]*.01))*speed
   actor.wake.step(dt,actor.root.global_position,velocity,gait,not airborne,actor.shore)
 
