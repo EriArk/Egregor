@@ -3,6 +3,7 @@ extends RefCounted
 ## One simulation per captain. Stores only IDs, quantities and simulation deadlines.
 const R:=preload("res://scripts/egregore_regions.gd")
 const Deck:=preload("res://scripts/mission_deck.gd")
+const Fleet=preload("fleet.gd")
 const YardParts=preload("res://scripts/yard_catalog.gd")
 const Yard:=preload("res://scripts/yard_production.gd")
 const Board:=preload("res://scripts/contract_board.gd")
@@ -551,6 +552,8 @@ func bulletin(sector:int) -> String:
 
 # The existing rescue log already records the Lark party. Deriving its seats
 # here keeps old campaigns valid and makes boarding/disembarkation atomic.
+var seat_limit:=Deck.SEATS
+
 func passengers() -> int:
  var count:=Deck.LARK_CREW if rescue_story=="aboard" else 0
  for party:Dictionary in guest_parties.values():count+=int(party.seats)
@@ -570,7 +573,7 @@ func travellers() -> Array[Dictionary]:
 
 func embark_party(id:String,title:String,seats:int) -> bool:
  if id.is_empty() or id.length()>64 or id=="lark" or guest_parties.has(id):return false
- if title.strip_edges().is_empty() or title.length()>80 or seats<1 or seats>Deck.SEATS-passengers():return false
+ if title.strip_edges().is_empty() or title.length()>80 or seats<1 or seats>seat_limit-passengers():return false
  guest_parties[id]={"title":title,"seats":seats}
  return true
 
@@ -754,7 +757,7 @@ static func valid_debit(order:Variant) -> bool:
  if not whole(order.get("cursor"),0,9007199254740991):return false
  if not order.get("pilot") is String or order.pilot.is_empty():return false
  if not order.get("operation_id") is String or order.operation_id.length()!=32 or not order.operation_id.is_valid_hex_number():return false
- return order.get("purpose") in ["ticket","service"] or order.get("purpose") in YardParts.KITS
+ return order.get("purpose") in ["ticket","service"] or order.get("purpose") in YardParts.KITS or order.get("purpose") in Fleet.SELLABLE
 
 static func valid_save(v:Variant) -> bool:
  if not v is Dictionary or v.get("schema")!=10 or not whole(v.get("now"),0,2147483647):return false

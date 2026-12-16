@@ -185,6 +185,12 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  world=Director.new()
  if not regional.is_empty():world.restore(regional)
  assisting=-1;transfer_time=0;line_target=-2
+ debris.clear()
+ load_systems(saved)
+ shield_by_region.fill(100.0);recovery_by_region.fill(0.0);orbit_time=world.now+world.fraction
+ reply="";reply_time=0
+
+func load_systems(saved:Dictionary) -> void:
  fittings=[]
  if saved.get("fittings") is Array:
   for slot in saved.fittings:
@@ -195,15 +201,15 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  pips.assign(saved.get("pips",[2,2,2]));enabled.assign(saved.get("modules",[true,true,true,true,true,true]))
  group=clampi(int(saved.get("fireGroup",Group.PULSE)),Group.PULSE,Group.MISSILES)
  gimballed=bool(saved.get("gimballed",true));missiles=clampi(int(saved.get("missiles",RACK_SIZE)),0,RACK_SIZE)
- debris.clear()
  plant.restore(saved.plant if saved.get("plant") is Dictionary else {})
  hull=maxf(1.,plant.percent(saved,"hull"))
  shield=minf(plant.percent(saved,"shield"),shield_capacity()) if enabled[1] else 0.
- engine=100;weapon=100;shield_by_region.fill(100.0);recovery_by_region.fill(0.0);orbit_time=world.now+world.fraction
- reply="";reply_time=0
+ engine=plant.percent(saved,"drive_charge");weapon=plant.percent(saved,"tool_charge")
+ heat=plant.percent(saved,"heat",0.);shield_delay=plant.percent(saved,"delay",0.)
+ boost=0.;deployed=false;cruise=false;charge=0.;transit=0.
 
 func snapshot() -> Dictionary:
- return {"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fittings":fittings.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
+ return {"drive_charge":engine,"tool_charge":weapon,"heat":heat,"delay":shield_delay,"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fittings":fittings.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
 
 func docked(site:int) -> void:
  raid.pulling=false;raid.cooldown=0.;raid.leg=-1;raid.pending=0.;raid.previous=-1
@@ -630,7 +636,7 @@ func equipment_blocker(action:String) -> String:
    if target!=Rescue.POD or world.rescue_story!="answered":return "Hail the capsule"
    if not enabled[3]:return "Power comms"
    if action=="decline":return "Approach within 850 m" if range_to(target)>HAIL_RANGE else ""
-   if world.Deck.SEATS-world.passengers()<world.Deck.LARK_CREW:return "Two free passenger seats required"
+   if world.seat_limit-world.passengers()<world.Deck.LARK_CREW:return "Two free passenger seats required"
    if f.mode!=f.Mode.FLYING or cruise or transit>0 or charge>0:return "Normal flight required"
    if range_to(target)>50:return "Approach within 50 m"
    if f.velocity.length()>5:return "Match speed below 5 m/s"

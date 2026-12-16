@@ -130,7 +130,7 @@ static func held_at(world,site:int) -> int:
 
 static func board(world,site:int,advert:String) -> bool:
  var scheduled:=candidate(world,site)
- if scheduled.is_empty() or scheduled.id!=advert or scheduled.seats>world.Deck.SEATS-world.passengers():return false
+ if scheduled.is_empty() or scheduled.id!=advert or scheduled.seats>world.seat_limit-world.passengers():return false
  var run:=offer(world,site)
  if run.is_empty():return false
  if not world.embark_party(run.id,run.title,run.seats):return false

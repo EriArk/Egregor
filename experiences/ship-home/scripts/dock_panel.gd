@@ -8,13 +8,13 @@ const SYMBOLS={
  "exit":["exit","Disembark"],"launch":["launch","Launch"],
  "jobs":["list","Mission board"],"riders":["user","Passenger lounge"],
  "stock":["cargo","Freight exchange"],"gear":["modules","Outfitting"],
- "yard":["work","Shipyard"],"science":["scan","Research"],
+ "fleet":["ship","Shipyard"],"yard":["work","Production"],"science":["scan","Research"],
  "people":["chat","Contacts"],"news":["radio","Local information"],
  "recall":["ship","My ship"],"transit":["ticket","Public transit"],"production":["work","Production"],"back":["back","Back"]}
 const SUBTITLES={
  "tailor":"Outfits & individual pieces","bazaar":"Shops, stalls & festivals",
  "jobs":"Contracts & routes","riders":"Charter flights","stock":"Cargo & consignments",
- "gear":"Kits & upgrades","yard":"Parts & supply orders","production":"Supply & demand",
+ "gear":"Kits & upgrades","fleet":"Buy or change ships","yard":"Parts & supply orders","production":"Supply & demand",
  "science":"Surveys & samples","people":"Local representatives","news":"Economy & traffic",
  "recall":"Call to this landing pad","transit":"Tickets & boarding","atlas":"Scans & discoveries"}
 signal chosen(key:String)
@@ -72,7 +72,7 @@ func present(computer,expanded:bool,preferred:="") -> void:
    if berth in w.Line.ROUTES[w.Line.IRIS] and pc.ship.outside:keys.append("transit")
    if w.Service.station(berth):keys.append("riders")
    keys.append("stock")
-   if w.is_yard(berth):keys.append_array(["gear","yard"])
+   if w.is_yard(berth):keys.append_array(["fleet","gear","yard"])
    elif not trade.is_empty():keys.append("production")
   if berth==w.Trip.LAB or location.get("industry","") in ["life_sciences","mineral_assay","cartography"] or w.survey.BRIEFS.values().any(func(b):return b[0]==berth):
    keys.append("science")

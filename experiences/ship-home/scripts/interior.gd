@@ -1065,6 +1065,9 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=n
    var below:=bounds.end.y<-.14
    if below:target=service
    elif salon and bounds.position.y>=0.:target=salon
+   # Keep the convertible passenger compartment as one independent batch.
+   var port:=node.find_parent("PortCabin")
+   if port:target=port
    var contacts:=service_contacts if below else cabin_contacts
    contacts.stamp(contacts.fixed,bounds,LOWER_Y if below else 0.)
   var id:=[node.material_override.get_instance_id(),target]
@@ -1077,13 +1080,14 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=n
   var indices=source.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
   if indices==null or indices.is_empty():
    var indexed=SurfaceTool.new();indexed.create_from(source,0);indexed.index();source=indexed.commit()
-  groups[id][0].append_from(source,0,local)
+  var placement:Transform3D=target.global_transform.affine_inverse()*node.global_transform if target!=parent and target!=service and target!=salon else local
+  groups[id][0].append_from(source,0,placement)
   originals.append(node)
  if service:
   cabin_contacts.refresh(deck_finish)
   service_contacts.refresh(service_finish)
  for node in originals:
-  for child in node.get_children():child.reparent(parent,true)
+  for child in node.get_children():child.reparent(node.find_parent("PortCabin") if service and node.find_parent("PortCabin") else parent,true)
   node.get_parent().remove_child(node);node.queue_free()
  for group in groups.values():
   if staged and Time.get_ticks_usec()>=deadline:

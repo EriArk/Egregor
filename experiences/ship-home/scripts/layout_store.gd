@@ -17,7 +17,10 @@ var shore_berth:=-1
 var recall:Dictionary={}
 var region_state:Dictionary={}
 const Director:=preload("res://scripts/region_director.gd")
-const MAX_HOME_BYTES:=131072
+const MAX_HOME_BYTES:=196608
+const Fleet=preload("fleet.gd")
+var model:=Fleet.HOME
+var parked:Dictionary={}
 var systems:Dictionary={}
 var suit:Dictionary={}
 var eva_kit:="Dawn"
@@ -69,7 +72,29 @@ static func valid(rows: Variant) -> bool:
   if abs(r.angle)>TAU*2:return false
  return true
 
+func valid_fleet(book:Variant) -> bool:
+ if not book is Dictionary or book.get("model") not in Fleet.MODELS or not book.get("parked") is Dictionary:return false
+ if book.parked.has(book.model) or (book.model!=Fleet.HOME and not book.parked.has(Fleet.HOME)):return false
+ var check_hold:=Fleet.Hold.new()
+ for id in book.parked:
+  var row:Variant=book.parked[id]
+  if id not in Fleet.MODELS or not row is Dictionary or not valid(row.get("items")):return false
+  var bay:=BERTH_KEYS.find(row.get("berth"))
+  if bay<0 or not Director.is_yard(Director.R.BERTH_CONTACT[bay]):return false
+  if not check_hold.restore({"stock":row.get("stock")}):return false
+  var state:Variant=row.get("flight")
+  if not state is Dictionary or (not state.is_empty() and not valid_systems(state)):return false
+ return true
+
+static func valid_systems(state:Dictionary) -> bool:
+ var buses:Variant=state.get("pips")
+ var modules:Variant=state.get("modules")
+ if not buses is Array or buses.size()!=3 or not buses.all(func(v):return Director.whole(v,0,4)) or buses[0]+buses[1]+buses[2]!=6:return false
+ if not modules is Array or modules.size()!=6 or not modules.all(func(v):return v is bool):return false
+ return finite_number(state.get("fuel"))
+
 func load_home(profile: String) -> Array:
+ model=Fleet.HOME;parked={}
  drift.reset()
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
  shelf_id="";trophy_key="";suit={};eva_kit="Dawn";last_meal=""
@@ -153,22 +178,28 @@ func load_home(profile: String) -> Array:
    error="The captain’s landing place does not match the ticket.";writable=false;return value.items
  shore_berth=int(shore)
  var state:Variant=value.get("flight",{})
- if state is Dictionary and not state.is_empty():
-  var buses:Variant=state.get("pips");var modules:Variant=state.get("modules")
-  if buses is Array and buses.size()==3 and buses.all(func(v):return (v is float or v is int) and float(v)==int(v) and v>=0 and v<=4) and buses[0]+buses[1]+buses[2]==6 and modules is Array and modules.size()==6 and modules.all(func(v):return v is bool) and (state.get("fuel") is float or state.get("fuel") is int):
-   systems=state
+ if state is Dictionary and valid_systems(state):systems=state
+ if value.has("fleet"):
+  if not valid_fleet(value.fleet) or (not state is Dictionary) or (not state.is_empty() and systems.is_empty()):
+   error="Fleet records could not be read. Your saved ships have been kept.";writable=false;return value.items
+  model=value.fleet.model;parked=value.fleet.parked
  # Homes are saved on exit even if the owner never moved a thing.
  if int(value.get("layoutRevision",0))<3:
   if _original_furnishings(value.items,previous_defaults()) or (not value.has("layoutRevision") and _original_furnishings(value.items,ORIGINAL_FURNISHINGS)):return defaults()
  return value.items
 
-func save(rows: Array) -> bool:
+func save(rows: Array,change:Dictionary={}) -> bool:
  if not writable:return false
  if not valid(rows):error="Could not save this furniture arrangement.";return false
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
  var payload:Dictionary={"suit":suit,"eva_kit":eva_kit,"last_meal":last_meal,"schema":1,"layoutRevision":3,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
- if not drift.stock.is_empty() or not drift.deadlines.is_empty():payload.drift=drift.snapshot(region_state.get("now",0))
+ if not parked.is_empty() or not change.is_empty():
+  payload.fleet={"model":change.get("model",model),"parked":change.get("parked",parked)}
+ if not change.is_empty():
+  payload.flight=change.flight
+  payload.drift={"stock":change.stock,"due":drift.deadlines}
+ elif not drift.stock.is_empty() or not drift.deadlines.is_empty():payload.drift=drift.snapshot(region_state.get("now",0))
  if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
  if shore_berth>=0:payload.shore_berth=shore_berth
  if not recall.is_empty():payload.recall=recall

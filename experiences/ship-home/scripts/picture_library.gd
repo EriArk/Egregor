@@ -124,6 +124,9 @@ func persist(store:ShipLayoutStore, picture:Dictionary) -> bool:
 
 func discard_unused(store:ShipLayoutStore, discarded:Array, kept:Array) -> void:
  var used:Dictionary={}
+ for bay in store.parked.values():
+  for r in bay.items:
+   if r.has("picture"):used[r.picture]=true
  for r in kept:
   if r.has("picture"):used[r.picture]=true
  for r in discarded:

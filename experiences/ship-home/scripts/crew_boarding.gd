@@ -87,6 +87,7 @@ func return_home(reason:=""):
  else:h._set_ship_view(false)
  field.reset()
  guest=false;epoch="";docked=false
+ h.show_hull(h.store.model)
  visitors.clear()
  if is_instance_valid(layout):
   h.cabin.remove_child(layout);layout.queue_free()
@@ -250,6 +251,7 @@ func _valid_plan(rows)->bool:
 
 func _furnish():
  if not guest or not details.has(net.host) or not details[net.host].has("layout"):return
+ h.show_hull(details[net.host].get("vessel",h.store.Fleet.HOME))
  var rows=details[net.host].layout
  if plan_ready and rows==current_plan:return
  current_plan=rows;plan_ready=true

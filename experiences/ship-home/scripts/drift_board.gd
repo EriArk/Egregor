@@ -50,7 +50,7 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
   body+="\nStand and choose Stations → Spacewalk."
   cta=""
  var blocked:=""
- if job.seats and not finished and w.passengers()+job.seats>w.Deck.SEATS:blocked="Free %d seats first"%job.seats
+ if job.seats and not finished and w.passengers()+job.seats>w.seat_limit:blocked="Free %d seats first"%job.seats
  if not pc.ship.flight.avionics.enabled[2] and not finished:blocked="Power up sensors first"
  var title:String=job.title
  if not packet.is_empty():

@@ -6,8 +6,9 @@ const Suit=preload("res://addons/avatar/items/pressure_suit.gd")
 const Mender=preload("res://addons/avatar/items/repair_wand.tres")
 const Field=preload("eva_field.gd")
 const HATCH:=Vector3(.56,-3.85,1.14)
-var ports:={"hull":Vector3(0,-2.63,2.18),"shield-core":Vector3(0,-.67,-6.36),
+const BASE_PORTS:={"hull":Vector3(0,-2.63,2.18),"shield-core":Vector3(0,-.67,-6.36),
  "switchboard":Vector3(0,1.54,-1.54),"shift-core":Vector3(0,-.65,6.76)}
+var ports:Dictionary=BASE_PORTS.duplicate()
 const LIMIT:=128.
 const MASK:=16|8|32
 const REACH:=2.5
@@ -47,12 +48,21 @@ var pickup:MeshInstance3D
 var source:=Vector3.ZERO
 var targets:Array=[]
 
-func setup(ship) -> void:
- home=ship
+func ship_ports() -> void:
+ ports=BASE_PORTS.duplicate()
+ if home.exterior.industrial:
+  ports["switchboard"]=Vector3(0,2.,-2.57)
+  ports["shift-core"]=Vector3(0,-.25,6.46)
+  for i in 2:ports["port-drive" if i==0 else "starboard-drive"]=Vector3((2*i-1)*3.68,.22,6.08)
+  return
  var hull=home.exterior.get_node("Hull")
  for i in 2:
   var nozzle:Node3D=hull.find_child("ExhaustPort" if i==0 else "ExhaustStarboard",true,false)
-  ports["port-drive" if i==0 else "starboard-drive"]=nozzle.global_position+Vector3.BACK*.08
+  ports["port-drive" if i==0 else "starboard-drive"]=home.exterior.to_local(nozzle.global_position)+Vector3.BACK*.08
+
+func setup(ship) -> void:
+ home=ship
+ ship_ports()
  home.game_hud.add_child(hud);hud.setup(ship)
  add_child(equipment)
  camera=Camera3D.new();add_child(camera);camera.far=14000;camera.near=.035
@@ -129,7 +139,7 @@ func launch() -> bool:
  field.add_child(guard)
  for id in ["port-drive","starboard-drive"]:
   var shape:=CollisionShape3D.new();var size:=CylinderShape3D.new()
-  size.radius=.6;size.height=3.1;shape.shape=size
+  size.radius=1.4 if home.exterior.industrial else .6;size.height=3.1;shape.shape=size
   guard.add_child(shape);shape.rotation.x=PI*.5;shape.position=ports[id]+Vector3.FORWARD*1.68
  for id in ports:
   var lamp:=Node3D.new();add_child(lamp);lamp.position=ports[id];marks[id]=lamp
@@ -274,7 +284,8 @@ func interact() -> void:
  speed=Vector3.ZERO;reaching=.62
  source=task.at+(at-task.at).normalized()*task.radius;pickup.show()
  field.last_clock=-1
- message="+1  "+str(home.store.drift.GOODS[sku][0])+("   ·   Cargo" if home.store.drift.stock.get(sku,0)>before else "   ·   Inventory")
+ var gained:=maxi(1,home.store.drift.stock.get(sku,0)-before)
+ message="+%d  "%gained+str(home.store.drift.GOODS[sku][0])+("   ·   Cargo" if home.store.drift.stock.get(sku,0)>before else "   ·   Inventory")
  refresh()
 
 func mend(dt:float) -> void:

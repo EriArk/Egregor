@@ -13,6 +13,7 @@ var last_course := -1
 var queued:Dictionary = {}
 var spending:=false
 var outfitting:=false
+var vessels:=false
 var exchange_quote:Dictionary={}
 var income:Dictionary={}
 const ACTIVITIES:={"fishing":"Fishing","botany":"Botany","mining":"Mining","hunting":"Hunting",
@@ -28,7 +29,7 @@ func account_enabled() -> bool:
  return is_instance_valid(host) and ship.computer.shared_dispatch.port==0 and host.dispatch_enabled and host.boarding_authorized and host.profile_id==ship.profile and not ship.profile.is_empty()
 
 func reset_account() -> void:
- transit.clear(ship.flight);has_flight=false;spending=false;outfitting=false;exchange_quote={};income={}
+ transit.clear(ship.flight);has_flight=false;spending=false;outfitting=false;vessels=false;exchange_quote={};income={}
  profile="";account_id="";berth={};ticket="";last_course=-1;queued={};read_required=true
  active={};service={};industry={};offers=[];nearby=[];balance=0;ready_manifest=false;writing=false;next_poll=0;status=""
  if busy:cancel_request();busy=false
@@ -135,6 +136,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
    nearby=data.nearby if data.get("nearby") is Array else []
    spending=data.get("spending",false)==true
    outfitting=data.get("outfitting",false)==true
+   vessels=data.get("vessels",false)==true
    exchange_quote=data.get("exchange",{})
    balance=int(data.balance);offers=data.offers;read_required=false
    record_income(data.get("income",{}))

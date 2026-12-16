@@ -140,6 +140,7 @@ func receive_detail(peer:String,packet:Dictionary):
  if bridge and actor==net.host and item.has("layout"):
   if not bridge._valid_plan(item.layout):return
   safe.layout=item.layout
+ if item.get("vessel") in h.store.Fleet.MODELS:safe.vessel=item.vessel
  details[actor]=safe
 
 func exchange(share:bool):
@@ -149,8 +150,9 @@ func exchange(share:bool):
  var recipe=h.fitting.live_descriptor.get("recipe",{}) if share else {}
  if not public_recipe(recipe):recipe={}
  var mine={"recipe":recipe}
+ if not bridge and h.store.model!="saucer":mine.vessel=h.store.model
  if share and h.fitting.equipped_set in FlightSet.IDS:mine.kit=h.fitting.equipped_set
- if bridge and bridge.crew.captain:mine.layout=bridge._plan()
+ if bridge and bridge.crew.captain:mine.layout=bridge._plan();mine.vessel=h.store.model
  var senders=details.duplicate() if net.is_host() else {}
  senders[net.visit]=mine
  for peer in net.records.links.keys():

@@ -53,7 +53,11 @@ func collect(ship,site:Dictionary) -> String:
  if daily:
   error=ship.keep_sample(sku,ship.garden.today())
  else:
-  stock[sku]=before+1
+  var count:=1
+  if sku in ship.store.Fleet.MINERALS and not site.get("ambient",false):
+   count=ship.store.Fleet.MODELS[ship.store.model].yield_ore
+  if before>2147483647-count:deadlines.erase(site.key);return "Hold full"
+  stock[sku]=before+count
   if not ship.store.save(ship.rows):error="Could not save cargo"
  if error!="":
   deadlines.erase(site.key)

@@ -101,7 +101,7 @@ func offers(w,port:int) -> Array:
 func accept(w,port:int,id:String) -> bool:
  for offer in offers(w,port):
   if offer.id!=id:continue
-  if offer.seats>w.Deck.SEATS-w.passengers():return false
+  if offer.seats>w.seat_limit-w.passengers():return false
   w.ports[str(port)].credits-=offer.fee
   job=offer;done=0
   return true

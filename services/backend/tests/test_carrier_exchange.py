@@ -170,3 +170,15 @@ def test_ship_fitting_is_a_debit_only(exchange_session):
     for _ in range(2):
         assert client.post(path+'/spend', headers=auth, json=order).json()['balance'] == 85
     assert client.get('/v1/me/progression', headers=auth).json()['balance'] == 0
+
+
+def test_vessel_shortfall_is_idempotent_and_distinct_from_equipment(exchange_session):
+    client, auth, _, _ = exchange_session
+    path = '/v1/me/dispatch'
+    assert client.get(path, headers=auth).json()['vessels'] is True
+    order = dict(cursor=0, purpose='vessel', operation_id=uuid4().hex, amount=260)
+    for _ in range(2):
+        assert client.post(path+'/spend', headers=auth, json=order).json()['balance'] == 15
+    order['purpose'] = 'outfitting'
+    assert client.post(path+'/spend', headers=auth, json=order).status_code == 409
+    assert client.get(path, headers=auth).json()['balance'] == 15

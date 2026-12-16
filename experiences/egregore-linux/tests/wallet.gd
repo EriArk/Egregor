@@ -116,5 +116,17 @@ func run():
  check(feed.balance==10 and not feed.ready_manifest,"Receipt updates balance and invalidates the old spending quote")
  quote(10,250)
  check("radiator" in a.installed and not wallet.pending() and wallet.total()==10 and a.world.valid_save(a.world.snapshot()),"Fit from confirmed account credits once")
+ check(a.world.pay_local(0,450)==450,"Save toward the Bison")
+ feed.vessels=true
+ check(wallet.pay("bison",0)==wallet.PENDING,"Shipyard uses both balances")
+ order=a.world.pending_debit
+ if order.is_empty():quit(1);return
+ client._packet({"id":feed.ticket,"error":{"code":"dispatch_timeout"}})
+ saved=JSON.parse_string(FileAccess.get_file_as_string(h.store.path()))
+ a.world.restore(saved.region_state)
+ wallet.retry_at=0
+ check(wallet.retry() and a.world.pending_debit.operation_id==order.operation_id,"Resume the same vessel purchase")
+ receipt(order,0)
+ check(h.store.parked.has("bison") and not wallet.pending() and a.world.captain_credits==0,"Reserve a single hull on receipt")
  client.disconnect_host()
  print("Wallet failures ",errors.size());quit(int(not errors.is_empty()))

@@ -14,7 +14,9 @@ const LOCAL:=14
 const RESEARCH:=15
 const CONTACTS:=16
 const TAILOR:=17
-const TITLES_BY_PAGE={TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
+const FLEET:=18
+const Ships=preload("fleet_desk.gd")
+const TITLES_BY_PAGE={FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
 var portal:=preload("dock_panel.gd").new()
 var desk:=preload("mission_desk.gd").new()
 var terminal:=-1
@@ -247,6 +249,7 @@ func open_service(key:String) -> void:
   "riders":open_departures()
   "transit":ship.ferry_menu()
   "recall":ship.ferry_menu("recall")
+  "fleet":open(FLEET,1 if ship.store.model==Ships.Fleet.HOME else 0)
   "gear":open(2,0)
   "science":open(RESEARCH,0)
   "atlas":open(JOURNAL,0)
@@ -264,6 +267,10 @@ func open(start_page:=-1,start_index:=-1) -> void:
  scroll.scroll_vertical=0;trigger_down=[false,false];confirmation.clear()
  workshop.notice="";show();refresh()
  if not portable and page<4:workshop.refresh_workshop()
+
+func open_sorter() -> void:
+ cargo_filter="Space salvage";open(1,0)
+ if cargo_filter!="Space salvage":notice.text="Sorter empty · Collect ore in an asteroid belt."
 
 func open_engineering(id:String) -> void:
  if id!="computer":open(0)
@@ -293,8 +300,8 @@ func deck_manifest(world) -> void:
  if world.rescue_story=="aboard":parties.append("Lark crew   ·   %d seats"%world.Deck.LARK_CREW)
  for party:Dictionary in world.guest_parties.values():parties.append("%s   ·   %d seats"%[party.title,party.seats])
  var seats:int=world.passengers()
- add_entry("Passenger cabin","%d / %d seats occupied"%[seats,world.Deck.SEATS],
-  "Upper deck · Port and starboard. Four seats around each table." if parties.is_empty() else "\n".join(parties),"guest-seats")
+ add_entry("Passenger cabin","%d / %d seats occupied"%[seats,world.seat_limit],
+  ("Upper deck · Four seats at the starboard table." if world.seat_limit==4 else "Upper deck · Port and starboard. Four seats around each table.") if parties.is_empty() else "\n".join(parties),"guest-seats")
  var key:String=world.cargo_contract()
  if use_shared_freight():
   var lot=captain_freight.active
@@ -403,7 +410,7 @@ func refresh() -> void:
  var freight:=page>=SHARED_FREIGHT
  nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
  if page==LOCAL and a.world.districts.has(local_port()):nameplate.text="Trade directory"
- var stamp:String={JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
+ var stamp:String={FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if freight or journal or (warehouse and not warehouse_walk_in) else "Close"
  account.visible=not journal and not warehouse and not map and not passage and not freight;atlas_header.visible=journal or warehouse or map or passage or freight
@@ -421,6 +428,7 @@ func refresh() -> void:
  entry_count+=a.world.survey.reports.size()
  if journal:atlas_count.text="%d records"%entry_count
  match page:
+  FLEET:Ships.list(self)
   TAILOR:tailor_stock()
   0:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
@@ -580,6 +588,7 @@ func refresh() -> void:
  for i in items.size():
   var row:=items[i]
   var b:=button(row.name,select.bind(i));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  if page==FLEET:b.custom_minimum_size.y=78
   if page==BOARD:b.add_theme_font_size_override("font_size",19)
   b.custom_minimum_size=Vector2(213 if entries.columns==2 else 0,70 if entries.columns==2 else 52)
   if entries.columns==2 and not str(row.id).is_empty():item_card(b,row)
@@ -922,7 +931,7 @@ func add_passenger_runs(world,run:Dictionary) -> void:
  var port:=freight_port()
  departure_minute=floori(world.now/60.0)
  if not run.is_empty():
-  var free:int=world.Deck.SEATS-world.passengers()
+  var free:int=world.seat_limit-world.passengers()
   var detail:="%d cabin seats available. Allow %d min from boarding to docking."%[free,ceili(run.duration/60.0)]
   var public_run:Dictionary=world.Service.regular_crossing(world,run)
   if not public_run.is_empty():detail+="\nWillow has %d free crew seats. The group needs %d together."%[world.Line.CAPACITY-1-public_run.riders,run.seats]
@@ -1017,7 +1026,7 @@ func add_expedition(w) -> void:
   var sponsored:bool=funds>=w.Trip.RESEARCH_FEE+2*(1+w.Trip.PEOPLE)*w.Line.FARE
   var wanted:String=w.Trip.brief(w.Trip.requested(w))
   expedition_row("Field expedition · Researcher","%d cr   /   Reed shuttle"%w.Trip.RESEARCH_FEE,wanted+"\nJoin two researchers at Pier 03. The lab covers all three return fares.","field-research","researcher","Join field team" if sponsored else "Awaiting lab funding",sponsored)
-  var seats:bool=ship.visit_berth()==ship.flight.berth and w.passage.is_empty() and w.Deck.SEATS-w.passengers()>=w.Trip.PEOPLE
+  var seats:bool=ship.visit_berth()==ship.flight.berth and w.passage.is_empty() and w.seat_limit-w.passengers()>=w.Trip.PEOPLE
   expedition_row("Field expedition · Pilot","%d cr   /   Your ship"%w.Trip.PILOT_FEE,wanted+"\nTake two researchers to Echo Orchard and bring their field case back.","field-pilot","pilot","Awaiting lab funding" if funds<w.Trip.PILOT_FEE else "Take charter" if seats else "Own ship · two free seats required",seats and funds>=w.Trip.PILOT_FEE)
   expedition_row("Overland survey · Buggy","%d cr   /   Your ship"%w.Trip.TRAVERSE_FEE,wanted+"\nFerry two researchers to Echo Orchard, drive their instruments inland and bring the sealed case back.","field-traverse","traverse","Take survey charter" if seats and funds>=w.Trip.TRAVERSE_FEE else "Lab funding and two seats required",seats and funds>=w.Trip.TRAVERSE_FEE)
   return
@@ -1034,7 +1043,7 @@ func add_expedition(w) -> void:
     detail="Two researchers and their field case travel together. All seats paid.\n"+("Reed boards in %d s."%wait if wait else "Reed is alongside.")
    else:
     detail="Bring the ship to Echo Orchard, then collect the field team at the camp desk."
-    op="load";cta="Embark team and case";enabled=ship.field_camp.at_desk(ship) and ship.flight.berth==1 and w.Deck.SEATS-w.passengers()>=w.Trip.PEOPLE
+    op="load";cta="Embark team and case";enabled=ship.field_camp.at_desk(ship) and ship.flight.berth==1 and w.seat_limit-w.passengers()>=w.Trip.PEOPLE
   "out","back":
    detail="Destination · "+("Echo Orchard. Meet at the camp just inland of Pier 03." if e.phase=="out" else "Lantern Biostation. File the sealed case ashore.")
    if e.carrier=="private" and site==(w.Trip.ISLAND if e.phase=="out" else w.Trip.LAB) and ship.flight.berth==ship.visit_berth():
@@ -1266,17 +1275,23 @@ func draw_selection() -> void:
  var overview:bool=row.id=="flight-status" and page==0
  parts_button.hide();parts_offer={};parts_button.disabled=false
  var recipe:bool=page==2 and row.id not in ship.flight.avionics.installed and workshop.units("upgrade",row.id)==0
+ figures.show()
+ ship_art.texture=Ships.PLATES[ship.store.model] if ship.store.model!=Ships.Fleet.HOME else SHIP_PLATE
  ship_art.visible=overview or (page==2 and not recipe);gauges.visible=overview;description.visible=not overview
- previews.visible=recipe or page in [1,3] or (page==TAILOR and row.has("offer")) or (page==JOURNAL and row.id.begins_with("scan-") and row.id.trim_prefix("scan-") in Plate.SAMPLE_KEYS)
+ previews.visible=page==FLEET or recipe or page in [1,3] or (page==TAILOR and row.has("offer")) or (page==JOURNAL and row.id.begins_with("scan-") and row.id.trim_prefix("scan-") in Plate.SAMPLE_KEYS)
  material_lines.text="";material_lines.visible=page==3
  if recipe:previews.add_child(SalvageArt.new("",YardParts.FITTINGS[row.id].parts,ship.store.drift.stock))
  elif page==3:market_preview(row.id)
- elif previews.visible:
+ elif previews.visible and page!=FLEET:
   var visual:=item_art(row)
   if visual:visual.custom_minimum_size=Vector2(286,179);previews.add_child(visual)
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if page==FLEET:
+  reference_slide.hide();slide_caption.hide()
+  var card:=Ships.new();previews.add_child(card);card.present(self,row.id)
+  return
  if row.id=="clan-course":
   reference_slide.hide();slide_caption.hide();action.show()
   var reason:String=ship.clan_interlock()
@@ -1390,7 +1405,7 @@ func draw_selection() -> void:
   action.disabled=false;action.show()
   if row.has("advert"):
    var world=ship.flight.avionics.world
-   action.disabled=world.Deck.SEATS-world.passengers()<row.seats
+   action.disabled=world.seat_limit-world.passengers()<row.seats
    action.text="Cabin full for this group" if action.disabled else "Board and plot course"
   elif row.has("dest"):action.text="Disembark passengers" if freight_port()==row.dest else "Track destination"
   else:action.text="Refresh departures"
@@ -1427,9 +1442,12 @@ func draw_selection() -> void:
    notice.text="One account sample per mineral per day." if row.salvage in ["bauxite","magnetite"] else "Uses one unit from the hold."
    if view:notice.text="Dock at a shipyard to sell or fit parts."
    if YardParts.eligible(self):
-    var bid:=YardParts.bid(self,row.salvage)
-    if bid>0:offer_parts({"sale":row.salvage,"site":freight_port(),"cr":bid},"Sell one · %d cr"%bid)
-    if view:notice.text="No yard orders for this cargo." if bid==0 else "Sell one or keep it for an upgrade."
+    var lot:=YardParts.lot(self,row.salvage)
+    var bid:int=lot.cr
+    if bid>0:
+     var caption:="Sell one · %d cr"%bid if lot.units==1 else "Sell ×%d · %d cr"%[lot.units,bid]
+     offer_parts(lot,caption)
+    if view:notice.text="No yard orders for this cargo." if bid==0 else "Sell to the yard or keep for upgrades."
   elif workshop.inventory.is_empty():notice.text="Profile inventory is offline."
   if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
    action.show();action.text="Open in Refinery";action.disabled=false
@@ -1473,7 +1491,7 @@ func draw_selection() -> void:
  if parts_button.visible and confirmation.get("yard")==parts_offer:
   action.disabled=parts_button.disabled;action.text="Confirm sale" if parts_offer.has("sale") else "Confirm fitting"
   parts_button.hide();notice.size.x=800
-  notice.text=("Sell one "+row.name+" for %d cr?"%parts_offer.cr) if parts_offer.has("sale") else "Use the parts shown to fit "+row.name+"?   ·   0 cr"
+  notice.text=("Sell %d × %s for %d cr?"%[parts_offer.units,row.name,parts_offer.cr]) if parts_offer.has("sale") else "Use the parts shown to fit "+row.name+"?   ·   0 cr"
  elif confirmation.has("yard"):
   confirmation.clear();notice.text="Yard offer changed · Review again"
  elif confirmation.is_empty() and not workshop.notice.is_empty():notice.text=workshop.notice
@@ -1532,7 +1550,7 @@ func payment_notice(result:String) -> void:
  for panel in [portal,ship.dock,engineering]:
   if panel.visible:
    panel.note=result;panel.queue_redraw()
- if visible and not engineering.visible and page in [0,2,PASSAGE]:
+ if visible and not engineering.visible and page in [0,2,PASSAGE,FLEET]:
   refresh();notice.text=result
  if ship.walker.seated:ship.flight.avionics.say(result)
 
@@ -1544,7 +1562,7 @@ func refresh_freight() -> void:
   var loaded:bool=world.manifest()!="" or captain_freight.active.get("stage",0)==2 or captain_freight.service_cargo()
   var rescue:bool=captain_freight.service.get("kind")=="evacuate" and captain_freight.service.get("phase")=="deliver"
   if loaded!=ship.studio.mission_deck.cases.visible or rescue!=ship.studio.mission_deck.rescue_seat.visible:ship._sync_service_deck()
- if visible and not engineering.visible and page in [0,2,PASSAGE,LOCAL,BOARD,LOGBOOK,LOUNGE]:
+ if visible and not engineering.visible and page in [0,2,PASSAGE,FLEET,LOCAL,BOARD,LOGBOOK,LOUNGE]:
   if (account.text if page in [0,2] else atlas_count.text)!=wallet.caption():refresh()
  if not visible or page!=SHARED_FREIGHT:return
  var selected:String=items[index].id if index<items.size() else ""
@@ -1697,7 +1715,7 @@ func complete_parts() -> void:
  confirmation.clear()
  var result:="Yard offer changed · Review again"
  if offer==parts_offer and freight_port()==offer.site:
-  if offer.has("sale"):result=YardParts.sell(self,offer.sale,offer.site,offer.cr)
+  if offer.has("sale"):result=YardParts.sell(self,offer.sale,offer.site,offer.cr,offer.units)
   else:result=YardParts.fit(self,offer.module)
  refresh();notice.text=result
 
@@ -1706,6 +1724,7 @@ func activate() -> void:
  if terminal>=0 and terminal!=local_port():close();return
  if page==BOARD and visiting() and not items[index].has("field_op"):return
  var row:Dictionary=items[index]
+ if page==FLEET:Ships.activate(self,row.id);return
  if confirmation.has("yard"):complete_parts();return
  if row.id=="basket":
   var w=ship.flight.avionics.world
@@ -1887,7 +1906,7 @@ func action_hints() -> Array:
  if items.size()>1:hints.append(["vertical","Select"])
  if page in [1,3,JOURNAL] and not filter_button.disabled:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
- if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Sell one" if parts_offer.has("sale") else "Use parts"])
+ if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Sell ×%d"%parts_offer.units if parts_offer.has("sale") else "Use parts"])
  if action.visible and not action.disabled:hints.append(["interact",action.text])
  hints.append(["cancel_ship","Back"]);return hints
 

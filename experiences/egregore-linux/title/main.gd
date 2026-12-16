@@ -25,6 +25,26 @@ var quiet_time:=0.0
 
 const Link=preload("res://addons/avatar/comms/fluxer_link.gd")
 var access
+var pair_code:Label
+var copy_button:Button
+var feedback_until:=0
+const COPY_ACTION="Copy code     ·     Ctrl+C"
+
+func _copy_code() -> void:
+ if mode!="pair" or not access or access.state!="pairing" or not pair_code.visible:return
+ if access.code.is_empty() or access.code!=pair_code.text:return
+ var copied:=false
+ if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+  DisplayServer.clipboard_set(access.code)
+  copied=DisplayServer.clipboard_get()==access.code
+ copy_button.text="Code copied" if copied else "Copy failed · Enter manually"
+ feedback_until=Time.get_ticks_msec()+2000
+
+func _code_pressed(event:InputEvent) -> void:
+ if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+  _copy_code()
+  pair_code.accept_event()
+
 func _start_login():
  if not Link.native_field():_send("login");return
  if not access:
@@ -35,9 +55,19 @@ func _start_login():
 
 func _login_status():
  if mode!="pair":return
- heading.text="FLUXER   ·   "+access.code if access.code else "FLUXER"
- detail.text=access.detail if not access.code else "Enter this code at fluxer.com/login?handoff=1 on your phone. Approve only your own device."
- if access.state=="offline":_menu("welcome")
+ if access.state=="offline":
+  _menu("welcome")
+  detail.text=access.detail
+  return
+ var ready:bool=access.state=="pairing" and not access.code.is_empty()
+ pair_code.text=access.code if ready else ""
+ pair_code.visible=ready
+ copy_button.visible=ready
+ detail.position.y=346 if ready else 273
+ menu.position.y=435 if ready else 373
+ detail.text="Paste at fluxer.com/login?handoff=1 within five minutes. Approve only your own device." if ready else access.detail
+ if not menu.get_children().has(get_viewport().gui_get_focus_owner()) or (not ready and copy_button.has_focus()):
+  menu.get_child(0 if ready else 1).grab_focus()
 
 func _stop_login():
  _menu("welcome")
@@ -74,6 +104,14 @@ func _ready() -> void:
  heading=_label("PILOT ACCESS",110,242,17,Deck.GOLD)
  detail=_label("",82,273,17,Deck.INK);detail.size=Vector2(410,82)
  detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ pair_code=_label("",82,272,39,Deck.INK)
+ pair_code.size=Vector2(368,62)
+ pair_code.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ pair_code.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ pair_code.add_theme_stylebox_override("normal",Deck.frame(Color("092037"),Deck.AQUA,8,2,10,2))
+ pair_code.mouse_filter=MOUSE_FILTER_STOP
+ pair_code.mouse_default_cursor_shape=CURSOR_POINTING_HAND
+ pair_code.gui_input.connect(_code_pressed)
  canvas.add_child(menu);menu.position=Vector2(82,373);menu.size.x=368;menu.add_theme_constant_override("separation",10)
  footer=_label("",82,666,14,Deck.MUTED)
  canvas.add_child(news)
@@ -162,6 +200,8 @@ func _ask_signout() -> void:
 func _menu(next:String) -> void:
  if next==mode:return
  if news.overlay.visible:news.toggle()
+ pair_code.hide();pair_code.text="";feedback_until=0
+ detail.position.y=273
  mode=next
  news.tile.visible=news.available and mode in ["welcome","profile","new","retry","login_error","error"]
  if mode=="loading":quiet_time=0.
@@ -177,6 +217,10 @@ func _menu(next:String) -> void:
    _action("Sign in with Fluxer","user",_start_login,true)
    if Link.native_field():_action("Pilot only · Browser","next",_send.bind("login"))
   "pair":
+   heading.text="FLUXER   /   SIGN-IN CODE"
+   _action(COPY_ACTION,"copy",_copy_code,true)
+   copy_button=menu.get_child(-1)
+   copy_button.hide()
    _action("Open Fluxer","next",func():OS.shell_open(Link.APPROVE))
    _action("Cancel","back",_stop_login)
   "retry":
@@ -218,7 +262,7 @@ func _menu(next:String) -> void:
   if mode in ["new","profile"]:menu.move_child(settings_button,menu.get_child_count()-2)
  if mode not in ["confirm","signout","pair"]:_action("Quit game","back",get_tree().quit)
  _update_offer()
- if mode!="loading" and not settings.visible:menu.get_child(0).grab_focus()
+ if mode!="loading" and not settings.visible:menu.get_child(1 if mode=="pair" else 0).grab_focus()
 
 func _update_offer() -> void:
  if daily.build<=0 or mode not in ["welcome","profile","new","login_error","retry"]:return
@@ -292,6 +336,9 @@ func _read() -> void:
  else:_menu(next)
 
 func _process(delta:float) -> void:
+ if feedback_until and Time.get_ticks_msec()>=feedback_until:
+  feedback_until=0
+  copy_button.text=COPY_ACTION
  quiet_time+=delta
  if mode=="loading" and quiet_time>25:
   detail.text="Sync is taking longer than expected. Check your connection or restart the game."
@@ -314,6 +361,8 @@ func _toggle_news() -> void:
  news.toggle()
 
 func _input(event:InputEvent) -> void:
+ if mode=="pair" and event is InputEventKey and event.pressed and not event.echo and (event.ctrl_pressed or event.meta_pressed) and (event.keycode==KEY_C or event.physical_keycode==KEY_C):
+  _copy_code();get_viewport().set_input_as_handled();return
  if news.tile.is_visible_in_tree():
   var shortcut:bool=(event is InputEventKey and event.keycode==KEY_F2 and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_Y and event.pressed)
   if shortcut or (news.overlay.visible and event.is_action_pressed("ui_cancel")):

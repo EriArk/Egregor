@@ -83,7 +83,7 @@ func _process(dt:float) -> void:
  for peer in visitors.keys():
   if not visible_ids.has(peer):_remove(peer)
  if not in_space.is_empty() or not flight.traffic.live_ids.is_empty():
-  flight.traffic.sync_pilots(in_space,link.members,link.last_seen)
+  flight.traffic.sync_pilots(in_space,link.members,link.last_seen,people.details)
 
 func reset_garden() -> void:
  garden=Bloom.new();room=""

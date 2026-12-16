@@ -78,7 +78,7 @@ func _local_hull() -> void:
   mesh.layers=OWNER_HULL_LAYER
   mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  # A coarse hull follows the belly and leaves the lift shaft open for its camera.
- var body:=StaticBody3D.new();body.collision_layer=HULL_COLLISION;body.collision_mask=0;add_child(body)
+ var body:=StaticBody3D.new();dry_body=body;body.collision_layer=HULL_COLLISION;body.collision_mask=0;add_child(body)
  var rings:=[Vector4(0.56,1.14,-2.69,0.86),Vector4(0,0.66,-2.45,2.70),
   Vector4(0,0.26,-1.42,4.60),Vector4(0,0.26,-0.68,6.38),Vector4(0,0.26,-0.42,6.38),
   Vector4(0,0.26,0.36,3.25),Vector4(0,-1.55,1.48,1.8),Vector4(0,-1.55,1.5,0.001)]
@@ -96,3 +96,48 @@ func _local_hull() -> void:
 func _point(row:Vector4,index:int) -> Vector3:
  var angle:=TAU*index/40
  return Vector3(row.x+row.w*sin(angle),row.z,row.y-row.w*1.025*cos(angle))
+
+const Bison=preload("bison.gd")
+var industrial:=false
+var freighter:Node3D
+var dry_body:StaticBody3D
+var hauler_body:StaticBody3D
+var saved_ports:Array[Transform3D]=[]
+var saved_loops:Array[Transform3D]=[]
+
+func switch_model(heavy:bool,art) -> void:
+ if industrial==heavy:return
+ industrial=heavy
+ if not freighter:
+  freighter=Node3D.new();freighter.name="Bison";add_child(freighter)
+  Bison.new().build(freighter,art)
+  if local_ship:
+   for mesh in freighter.find_children("*","GeometryInstance3D",true,false):
+    mesh.layers=OWNER_HULL_LAYER;mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   hauler_body=StaticBody3D.new();hauler_body.collision_mask=0;add_child(hauler_body)
+   # The collar opens below this spine. Stay clear of the lift and EVA hatch.
+   _bounds(Vector3(0,-.28,-.12),Vector3(4.5,2.36,11.77))
+   _bounds(Vector3(0,1.04,-3.54),Vector3(3.78,1.54,4.17))
+   _bounds(Vector3(0,-1.91,0),Vector3(2.54,.95,6.56))
+   for side in [-1,1]:_bounds(Vector3(side*3.93,.02,.18),Vector3(3.61,2.32,10.63))
+  for i in 2:saved_ports.append(exhaust.multimesh.get_instance_transform(i))
+  for i in EMITTERS.size():saved_loops.append(gravity.multimesh.get_instance_transform(i*RINGS_PER_EMITTER))
+ $Hull.visible=not heavy;freighter.visible=heavy
+ if local_ship:
+  dry_body.collision_layer=0 if heavy else HULL_COLLISION
+  hauler_body.collision_layer=HULL_COLLISION if heavy else 0
+ for i in 2:
+  var nozzle:=saved_ports[i]
+  if heavy:nozzle.origin=Vector3((i*2-1)*Bison.POD.x,Bison.POD.y,5.96)
+  exhaust.multimesh.set_instance_transform(i,nozzle)
+ exhaust.multimesh.custom_aabb=AABB(Vector3(-5,-1,5),Vector3(10,4,9))
+ for i in EMITTERS.size():
+  var port:=saved_loops[i]
+  if heavy:port.origin=Bison.FOOT*Vector3(-1 if i%2==0 else 1,1,-1 if i<2 else 1)
+  for j in RINGS_PER_EMITTER:gravity.multimesh.set_instance_transform(i*RINGS_PER_EMITTER+j,port)
+
+func _bounds(at:Vector3,extent:Vector3) -> void:
+ var collider:=CollisionShape3D.new()
+ var box:=BoxShape3D.new();box.size=extent
+ collider.shape=box;collider.position=at
+ hauler_body.add_child(collider)

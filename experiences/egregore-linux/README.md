@@ -1,8 +1,14 @@
 # Egregore for Windows and Linux
 
+## Daily 47
+
+Open the regular Egregore shortcut to check for updates before signing in. Click the Fluxer code, choose **Copy code** or press **Ctrl+C**. Select **Open Fluxer** and paste only into your own sign-in session. The code expires in five minutes.
+
+Visit **Shipyard** at Lantern Station, Prism Anchorage or Cinder Anchorage. The Bison C6 costs 460 credits. It carries four passengers, sorts orbital ore and trades larger lots. Choose **Board** to switch hulls. The Wayfarer stays parked with its cargo and fittings.
+
 ## Bazaar Island
 
-In development after Daily 46. Walk from pad A to the lanterns and follow **Market** to the shops and festival games. **Exchange** is on the left before the plaza. Take the opposite fork for the sky wheel. Pier C offers local services for visitors. Clan bazaars still use a separate course.
+Walk from pad A to the lanterns and follow **Market** to the shops and festival games. **Exchange** is on the left before the plaza. Take the opposite fork for the sky wheel. Pier C offers local services for visitors. Clan bazaars still use a separate course.
 
 Open **Local services** or **Ship computer** to see how many credits you can spend. The game uses campaign earnings first and asks the account for any shortfall. Offline, only credits in this save are available. All rates are provisional.
 
@@ -11,7 +17,7 @@ Open **Local services** or **Ship computer** to see how many credits you can spe
 - **Spending** covers shuttle fares, station service and [permanent equipment](../ship-home/README.md#ship-computer-and-refinery). A cancelled ticket returns its remaining value to the campaign. If the game closes during payment, reopen the same save with the same account to finish the order. If the location or quote changed, the paid amount stays available in that save.
 - **Sparks** require a separate exchange. Dock your ship at Bazaar Island and take confirmed account earnings to the counter. The kiosk shows the eligible amount and the total left after the exchange. The initial rate is 100 cr for 10 Sparks, up to ten lots per order. The counter displays the projected balances before confirmation. See [screenshots and test notes](../../docs/evidence/egregore-boardwalk/README.md).
 
-Build from the pinned Crates revision via `OCTOFOX_CRATES_SOURCE` or regenerate `OCTOFOX_BAZAAR_BUNDLE` in a fresh folder using [bundle_bazaar.py](../ship-home/bundle_bazaar.py). The standalone bundle needs the new `plaza/` directory alongside the clan pack. Apply backend migrations 0040 through 0043 and run `grant-runtime` for the API role before enabling the updated API. Clients without a server quote leave the exchange disabled.
+Build from the pinned Crates revision via `OCTOFOX_CRATES_SOURCE` or regenerate `OCTOFOX_BAZAAR_BUNDLE` in a fresh folder using [bundle_bazaar.py](../ship-home/bundle_bazaar.py). The standalone bundle needs the new `plaza/` directory alongside the clan pack. Apply backend migrations 0040 through 0044 and run `grant-runtime` for the API role before enabling the updated API. Clients without a server quote leave the exchange disabled.
 
 ## Flying in Daily 43
 

@@ -35,7 +35,7 @@ var saloons:Array[Node3D]=[]
 func manifest_point(at:Vector3) -> Vector3:
  var closest:=saloon
  for booth in saloons:
-  if booth.global_position.distance_squared_to(at)<closest.global_position.distance_squared_to(at):closest=booth
+  if booth.visible and booth.global_position.distance_squared_to(at)<closest.global_position.distance_squared_to(at):closest=booth
  return closest.to_global(Vector3(-0.63,0.63,0))
 
 func build_saloon(room:Node3D,builder:ShipInterior,twin:=true) -> void:
@@ -43,6 +43,7 @@ func build_saloon(room:Node3D,builder:ShipInterior,twin:=true) -> void:
  saloon=mount(room,Vector3(4.08,0,-1.76),0.38)
  saloons.append(saloon)
  if twin:saloons.append(mount(room,Vector3(-4.08,0,-1.76),PI-.38))
+ if twin:saloons[1].name="PortCabin"
  for booth in saloons:_compartment(booth,booth!=saloon)
 
 func _compartment(booth:Node3D,port:bool) -> void:

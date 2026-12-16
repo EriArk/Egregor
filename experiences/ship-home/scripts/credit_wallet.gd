@@ -3,6 +3,7 @@ extends RefCounted
 ## Campaign earnings are spent first. Only the shortfall crosses the account
 ## boundary. No amount read from a campaign can become Sparks or a tradeable kit.
 const YardParts=preload("res://scripts/yard_catalog.gd")
+const Fleet=preload("fleet.gd")
 const PENDING:="Confirming payment…"
 var pc
 var retry_at:=0
@@ -49,16 +50,19 @@ func blocked(kind:String,site:int,dest:=-1) -> String:
    return "Check your passage and departure point."
  elif kind=="service":
   return a.blocker("service")
+ elif kind in Fleet.SELLABLE:return Fleet.purchase_block(pc,kind)
  elif kind not in YardParts.FITTINGS or kind in a.installed:return "Module unavailable."
  return ""
 
 func price(kind:String,site:int,dest:int) -> int:
+ if kind in Fleet.SELLABLE:return Fleet.MODELS[kind].price
  if kind=="service":return service_price()
  if kind=="ticket":return ticket_price(site,dest)
  return YardParts.FITTINGS[kind].cr
 
 # Keep the original operation names for pre-existing receipts.
 static func purpose_for(kind:String) -> String:
+ if kind in Fleet.SELLABLE:return "vessel"
  if kind in ["scanner","economiser","capacitor"]:return kind
  return "outfitting" if kind in YardParts.KITS else kind
 
@@ -74,7 +78,7 @@ func pay(kind:String,site:int,dest:=-1) -> String:
  var order:={"purpose":kind,"site":site,"dest":dest,"price":cost,"amount":maxi(0,cost-w.captain_credits)}
  if order.amount==0:return deliver(order)
  var feed=pc.captain_freight
- if purpose_for(kind)=="outfitting" and not feed.outfitting:return "Update the station service to use account credits."
+ if (kind in Fleet.SELLABLE and not feed.vessels) or (purpose_for(kind)=="outfitting" and not feed.outfitting):return "Update the station service to use account credits."
  if not feed.exchange_quote.has("cursor"):return "Checking balance…"
  order.merge({"cursor":int(feed.exchange_quote.cursor),"pilot":feed.account_id,
   "operation_id":Crypto.new().generate_random_bytes(16).hex_encode()})
@@ -149,6 +153,9 @@ func deliver(order:Dictionary) -> String:
     serviced=true
     a.restore_plant()
     result="Service complete · Tank full"
+   elif kind in Fleet.SELLABLE:
+    ship.store.parked[kind]=Fleet.build_order(ship.store,ship.flight.berth)
+    result=Fleet.MODELS[kind].title+" ready · Select Board to change ships"
    else:
     a.fittings.append(kind);a.installed.append(kind)
     result=YardParts.FITTINGS[kind].name+" fitted"
@@ -162,6 +169,7 @@ func deliver(order:Dictionary) -> String:
  w.passage=old_passage;w.pending_debit=old_pending
  ship.store.shore_berth=shore
  if fulfilled:
+  if kind in Fleet.SELLABLE:ship.store.parked.erase(kind)
   ship.store.systems=before
   a.fittings=before.fittings;a.installed=before.installed
  if serviced:

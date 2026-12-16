@@ -38,6 +38,37 @@ func run() -> void:
  present()
  await process_frame
  if not check(scene.menu.get_child(0).text=="Sign in with Fluxer","sign in"):return
+ scene.access=scene.Link.new()
+ scene.add_child(scene.access)
+ scene._menu("pair")
+ scene.access.state="pairing"
+ scene._login_status()
+ if not check(not scene.copy_button.visible and not scene.pair_code.visible,"pending handoff"):return
+ scene.access.code="DEMO47-TEST47"
+ scene._login_status()
+ await process_frame
+ await process_frame
+ if not check(scene.pair_code.visible and scene.pair_code.text==scene.access.code and scene.copy_button.visible and not scene.heading.text.contains(scene.access.code),"dedicated sign-in code"):return
+ if not check(scene.pair_code.get_rect().end.y<=scene.detail.position.y and scene.detail.get_rect().end.y<=scene.menu.position.y and scene.menu.get_rect().end.y<scene.footer.position.y,"code, instructions, actions and hints fit"):return
+ scene.copy_button.grab_focus()
+ if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) and OS.has_environment("EGREGORE_TEST_CLIPBOARD"):
+  # Only in a disposable desktop session.
+  DisplayServer.clipboard_set("test")
+  await key(KEY_ENTER)
+  if not check(DisplayServer.clipboard_get()==scene.access.code and scene.copy_button.text=="Code copied","copy with button"):return
+  DisplayServer.clipboard_set("test")
+  var shortcut:=InputEventKey.new()
+  shortcut.keycode=KEY_C;shortcut.ctrl_pressed=true;shortcut.pressed=true
+  Input.parse_input_event(shortcut)
+  await process_frame
+  shortcut=shortcut.duplicate();shortcut.pressed=false;Input.parse_input_event(shortcut)
+  await process_frame
+  if not check(DisplayServer.clipboard_get()==scene.access.code,"copy via Ctrl+C"):return
+ scene.access.state="verifying"
+ scene._login_status()
+ if not check(scene.pair_code.text.is_empty() and not scene.copy_button.visible,"retire code on approval"):return
+ scene._stop_login()
+ if not check(scene.mode=="welcome" and scene.detail.position.y==273,"restore welcome screen"):return
  await key(KEY_F2)
  if not check(scene.news.overlay.visible and scene.news.close.has_focus(),"read installed release card"):return
  await key(KEY_DOWN)

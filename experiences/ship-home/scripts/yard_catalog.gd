@@ -65,14 +65,14 @@ static func fit(pc,id:String) -> String:
 
 # A yard buys one assay unit per item. Existing and incoming freight take
 # precedence. The price follows the yard's current input coverage.
-static func bid(pc,sku:String) -> int:
+static func bid(pc,sku:String,extra:=0) -> int:
  if not eligible(pc) or not NAMES.has(sku):return 0
  var site:int=pc.freight_port()
  var w=pc.ship.flight.avionics.world
  var port:Dictionary=w.ports[str(site)]
  var lot:Dictionary=w.jobs.get(str(site),{})
  var booked:=int(lot.units) if lot.get("good",-1)==2 else 0
- var stock:int=port.stock[2]+booked
+ var stock:int=port.stock[2]+booked+extra
  var target:int=w.Yard.INPUTS[2]*w.Yard.BUFFER_BATCHES
  if stock>=mini(w.MAX_STOCK,target):return 0
  var premium:=6 if sku in SALVAGE or sku=="spares" else (3 if sku in VEINS else 0)
@@ -80,15 +80,31 @@ static func bid(pc,sku:String) -> int:
  if port.credits-fee<(0 if lot.is_empty() else w.purchase_total(lot)):return 0
  return fee
 
-static func sell(pc,sku:String,site:int,amount:int) -> String:
- if amount<=0 or site!=pc.freight_port() or bid(pc,sku)!=amount:return "Yard demand changed · Check price"
+static func lot(pc,sku:String) -> Dictionary:
+ var store=pc.ship.store
+ var cap:=mini(store.drift.stock.get(sku,0),store.Fleet.MODELS[store.model].lot)
+ var site:int=pc.freight_port()
+ var offer:={"sale":sku,"site":site,"cr":0,"units":0}
+ if not eligible(pc):return offer
+ var w=pc.ship.flight.avionics.world
+ var money:int=w.ports[str(site)].credits
+ if w.jobs.has(str(site)):money-=w.purchase_total(w.jobs[str(site)])
+ for offset in cap:
+  var price:=bid(pc,sku,offset)
+  if price==0 or offer.cr+price>money:break
+  offer.cr+=price;offer.units+=1
+ return offer
+
+static func sell(pc,sku:String,site:int,amount:int,units:=1) -> String:
+ var current:=lot(pc,sku)
+ if amount<=0 or current.site!=site or current.units!=units or current.cr!=amount:return "Yard demand changed · Check price"
  var ship=pc.ship
  var stock:Dictionary=ship.store.drift.stock
  var w=ship.flight.avionics.world
  if stock.get(sku,0)<1 or pc.wallet.pending():return "Cargo unavailable."
  if w.pay_local(site,amount)!=amount:return "Yard budget unavailable."
- stock[sku]-=1;w.ports[str(site)].stock[2]+=1
+ stock[sku]-=units;w.ports[str(site)].stock[2]+=units
  if not ship.store.save(ship.rows):
-  stock[sku]+=1;w.ports[str(site)].stock[2]-=1;w.undo_local_payment(site,amount)
+  stock[sku]+=units;w.ports[str(site)].stock[2]-=units;w.undo_local_payment(site,amount)
   return "Save failed · Cargo returned"
- return "%s sold · +%d cr"%[NAMES[sku],amount]
+ return "%d × %s sold · +%d cr"%[units,NAMES[sku],amount]

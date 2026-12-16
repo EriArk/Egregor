@@ -669,6 +669,12 @@ func landing_point(site:int) -> Vector3:
  if site==1 and e.get("rover",{}).get("pad")=="meadow" and e.phase!="done":return BERTHS[site]+coast.MEADOW_PAD
  return BERTHS[site]
 
+const Fleet=preload("fleet.gd")
+var hull_type:=Fleet.HOME
+func set_model(id:String) -> void:
+ hull_type=id
+ avionics.world.seat_limit=Fleet.MODELS[id].seats
+
 func reset(site:int) -> void:
  autopilot.forget(self)
  avionics.world.survey.reset_pass()
@@ -830,8 +836,9 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
    else:mode=Mode.FLYING
  else:
   stick=stick.move_toward(axes.limit_length(),dt*5)
+  var model:Dictionary=Fleet.MODELS[hull_type]
   throttle=0 if brake else clampf(throttle+power*dt*0.8,-0.32,1)
-  turn_rate=turn_cmd(turn_rate,stick,roll,avionics.drive_output(),dt)
+  turn_rate=turn_cmd(turn_rate,stick*model.turn,roll*model.turn,avionics.drive_output(),dt)
   attitude=(attitude*Basis(Quaternion.from_euler(turn_rate*dt))).orthonormalized()
   if guidance.simple and is_zero_approx(roll):guidance.level_roll(self,dt)
   var speed:=22.0
@@ -842,7 +849,7 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
   var command:=Vector3(strafe.x*8,strafe.y*8,-drive*speed) if avionics.enabled[0] else Vector3.ZERO
   command=attitude*command*avionics.drive_output()
   if guidance.simple and not brake:command=guidance.approach(self,command,dt)
-  velocity=velocity.move_toward(Vector3.ZERO if brake else command,dt*(maxf(15,velocity.length()*1.5) if brake else (55 if avionics.cruise else 8)))
+  velocity=velocity.move_toward(Vector3.ZERO if brake else command,dt*(maxf(15,velocity.length()*1.5) if brake else (55 if avionics.cruise else 8.0*model.thrust)))
   var next:=location+velocity*dt
   if next.distance_to(avionics.ORIGINS[avionics.sector])>Regions.FLIGHT_RADIUS and next.distance_squared_to(avionics.ORIGINS[avionics.sector])>location.distance_squared_to(avionics.ORIGINS[avionics.sector]):
    next=location;throttle=0;velocity=Vector3.ZERO;avionics.say("Sector boundary · Use the shift drive")

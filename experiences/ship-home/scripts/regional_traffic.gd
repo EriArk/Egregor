@@ -11,6 +11,25 @@ const TTL_MS:=9000
 var flight
 var session_managed:=false
 var live_ids:Dictionary={}
+var industrial_template:Node3D
+
+func _industrial_model() -> Node3D:
+ # Build the batched mesh once for all nearby pilots.
+ if not industrial_template:
+  industrial_template=Node3D.new()
+  industrial_template.hide()
+  add_child(industrial_template)
+  var bison=preload("bison.gd")
+  bison.new().build(industrial_template,flight.art)
+  for i in 2:
+   var nozzle:=Node3D.new()
+   nozzle.name=preload("drive_plumes.gd").PORTS[i]
+   nozzle.position=Vector3((i*2-1)*bison.POD.x,bison.POD.y,5.96)
+   industrial_template.add_child(nozzle)
+ var body:=industrial_template.duplicate() as Node3D
+ body.show()
+ return body
+
 var tracks:Dictionary={}
 var ports:Dictionary={}
 var models:Dictionary={}
@@ -181,7 +200,7 @@ func clear_pilots() -> void:
  live_ids.clear()
  update_models()
 
-func sync_pilots(poses:Dictionary,roster:Dictionary,stamps:Dictionary) -> void:
+func sync_pilots(poses:Dictionary,roster:Dictionary,stamps:Dictionary,details:Dictionary={}) -> void:
  for id:String in live_ids.keys():
   if not poses.has(id.trim_prefix("pilot/")):
    tracks.erase(id);live_ids.erase(id)
@@ -190,9 +209,10 @@ func sync_pilots(poses:Dictionary,roster:Dictionary,stamps:Dictionary) -> void:
   var row:Array=poses[peer]
   var p:Vector3=Regions.ORIGINS[flight.avionics.sector]+Vector3(row[1],row[2],row[3])
   var v:=Vector3(row[8],row[9],row[10])
-  if live_ids.get(id)==stamps[peer]:continue
+  var heavy:bool=details.get(peer,{}).get("vessel")=="bison"
+  if live_ids.get(id)==stamps[peer] and tracks[id].industrial==heavy:continue
   live_ids[id]=stamps[peer]
-  tracks[id]={"name":roster[peer],"role":"Captain","kind":"captain","from":p,"end":p+v*.25,
+  tracks[id]={"industrial":heavy,"name":roster[peer],"role":"Captain","kind":"captain","from":p,"end":p+v*.25,
    "rotation":Basis(Quaternion(row[4],row[5],row[6],row[7]).normalized()),"duration":.25,"status":"In flight","port":-1}
  set_process(true)
 
@@ -215,11 +235,15 @@ func update_models() -> void:
    var position:=interpolate(row,(now-int(live_ids[id]))*.001 if live_ids.has(id) else age)
    if position.distance_squared_to(flight.location)>RANGE*RANGE:continue
    visible_ids[id]=true
+   var heavy:bool=row.get("industrial",false)
+   if models.has(id) and models[id].get_meta("industrial",false)!=heavy:
+    models[id].hide();models[id].queue_free();models.erase(id)
    if not models.has(id):
     var hull:=Node3D.new()
     add_child(hull)
     if row.kind=="captain":
-     hull.add_child(Saucer.instantiate())
+     hull.set_meta("industrial",heavy)
+     hull.add_child(_industrial_model() if heavy else Saucer.instantiate())
      var jets=preload("drive_plumes.gd").new()
      jets.name="Jets";hull.add_child(jets);jets.mount(hull)
     else:Hulls.vessel(hull,flight.art,row.role)
