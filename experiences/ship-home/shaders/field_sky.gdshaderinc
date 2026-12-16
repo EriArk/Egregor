@@ -28,7 +28,7 @@ vec3 tidal_bank(vec3 ray,float clock){
  vec3 b=ray*(entry+.72*span)-bank_center;
  float n=texture(eddies,a.xy*.56+a.z*.36+vec2(.002*clock,0.)).r;
  float m=texture(eddies,b.zy*.87-b.x*.63+vec2(.13*n,.002*clock)).r;
- return bank_colour.rgb*smoothstep(.18,.8,.56*n+.44*m)*span*span*.044;
+ return bank_colour.rgb*smoothstep(.38,.79,.56*n+.44*m)*span*span*.017;
 }
 
 vec3 neighbours(vec3 ray,vec3 tangent,float noise){
@@ -76,13 +76,13 @@ vec3 distant_field(vec3 ray,vec3 source,float clock){
  float arc=rim.y+.074*sin(4.*rim.z+3.*rim.x)+.12*fold.x;
  float lane=abs(arc+.24*fold.y);
  float window=smoothstep(.24,.66,textureLod(eddies,vec2(near_ray.x,near_ray.y+.31*near_ray.z)*.25+drift,2.).r);
- float ribbon=exp(-lane*7.8)*(.10+window);
+ float ribbon=exp(-lane*12.)*(.08+window);
  float mist=pow(clamp((wisps-.22)*1.8,0.,1.),2.);
  float cut=smoothstep(.37,.73,.48*m+.28*brush+.24*dust);
  vec3 pigment=mix(mist_colour.rgb,cluster_tint.rgb,.49*cut);
- vec3 sky=vec3(.001,.002,.008)+vec3(.003,.004,.012)*n;
- sky+=mix(vec3(.062,.036,.15),pigment,.68)*(.012+.44*ribbon)*mist;
- sky+=pigment*cut*cut*(.015+.39*ribbon)*(.45+.88*dust);
+ vec3 sky=vec3(0.);
+ sky+=mix(vec3(.062,.036,.15),pigment,.68)*(.002+.28*ribbon)*mist;
+ sky+=pigment*cut*cut*(.002+.22*ribbon)*(.45+.88*dust);
  sky+=mix(mist_colour.rgb,thread_colour.rgb,.55+.41*fold.x)*
       (.08+.72*mist)*exp(-abs(arc+.21*fold.y+.095*fold.x+.022*(brush-.5))*34.)*(.12+.57*cut);
  sky+=vec3(.13,.053,.15)*smoothstep(.51,.74,n)*smoothstep(.51,.76,dust)*(.026+.36*ribbon);
@@ -92,7 +92,12 @@ vec3 distant_field(vec3 ray,vec3 source,float clock){
  float filaments=.65*exp(-abs(centre)*196.)+.32*exp(-abs(centre+.023+.021*sin(phase*2.))*236.);
  float gold=pow(max(0.,dot(ray,source)),11.);
  sky+=mix(cluster_tint.rgb,thread_colour.rgb,.21+.68*gold)*filaments*(.025+.28*mist);
- sky*=.34+.63*window;
+ // Large clear pockets between wisps. Use the broad noise for coverage
+ // and confine bright dust to the spine so it cannot fill the gaps.
+ float coverage=smoothstep(.49,.74,.62*n+.38*m);
+ float spine=exp(-lane*6.)*window;
+ sky*=.009+coverage*coverage*(.14+.84*spine);
+ sky+=vec3(.00039,.00068,.00225)*(.42+.58*n);
  sky*=1.-.88*smoothstep(.67,1.,dot(ray,source));
  return sky*density+neighbours(ray,tangent,brush)+tidal_bank(ray,clock);
 }

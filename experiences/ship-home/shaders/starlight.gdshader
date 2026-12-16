@@ -29,8 +29,8 @@ void fragment(){
  vec2 p=abs(UV*2.-1.);
  float r=dot(p,p);
  float rays=max(0.,1.-min(p.x,p.y)*18.)*pow(max(0.,1.-r),3.);
- float bloom=.071*exp2(-7.*r)+.24*rays*smoothstep(.78,.97,brightness);
- float energy=(.081+.36*scatter+1.22*brightness*brightness);
+ float bloom=.045*exp2(-7.*r)+.24*rays*smoothstep(.78,.97,brightness);
+ float energy=.039+.32*scatter*scatter+1.34*brightness*brightness;
  ALBEDO=COLOR.rgb*energy*(1.46*exp2(-53.*r)+bloom);
  ALPHA=visibility;
 }

@@ -73,6 +73,20 @@ func _process(delta:float) -> void:
  cycle=fmod(cycle+delta*0.46,1.0)
  ring_material.set_shader_parameter("cycle",cycle)
 
+var field_rim:OmniLight3D
+var hull_key:DirectionalLight3D
+const HULL_FILL:=.87
+
+func light_from_field(amount:float,tint:Color,bearing:Vector3) -> void:
+ if not field_rim:return
+ if amount<=0. and not field_rim.visible:return
+ field_rim.visible=amount>0.
+ hull_key.light_energy=HULL_FILL*(1.-.42*amount)
+ field_rim.light_energy=4.8*amount
+ if amount>0.:
+  field_rim.light_color=tint
+  field_rim.position=Vector3(bearing.x*7.,3.7+bearing.y*2.,bearing.z*6.)
+
 func _local_hull() -> void:
  for mesh:GeometryInstance3D in find_children("*","GeometryInstance3D",true,false):
   mesh.layers=OWNER_HULL_LAYER
@@ -91,7 +105,16 @@ func _local_hull() -> void:
  var bounds:=ConcavePolygonShape3D.new();bounds.backface_collision=true;bounds.set_faces(faces)
  var shape:=CollisionShape3D.new();shape.shape=bounds;body.add_child(shape)
  var key:=DirectionalLight3D.new();key.rotation_degrees=Vector3(-38,32,-12)
- key.light_color=Color("fff0d0");key.light_energy=0.87;key.layers=OWNER_HULL_LAYER;key.light_cull_mask=OWNER_HULL_LAYER;add_child(key)
+ key.light_color=Color("fff0d0");key.light_energy=HULL_FILL;key.layers=OWNER_HULL_LAYER;key.light_cull_mask=OWNER_HULL_LAYER;add_child(key)
+ hull_key=key
+ field_rim=OmniLight3D.new()
+ field_rim.layers=OWNER_HULL_LAYER
+ field_rim.light_cull_mask=OWNER_HULL_LAYER
+ field_rim.omni_range=13.
+ field_rim.light_specular=1.35
+ field_rim.light_energy=0.
+ field_rim.hide()
+ add_child(field_rim)
 
 func _point(row:Vector4,index:int) -> Vector3:
  var angle:=TAU*index/40

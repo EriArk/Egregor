@@ -120,7 +120,42 @@ func run() -> void:
  exercise_island_approaches(f)
  await exercise_triggers()
  exercise_cluster_flight(f)
+ exercise_field_lights(f)
  print("SHIP FLIGHT: ","PASSED" if failures.is_empty() else failures);quit(0 if failures.is_empty() else 1)
+
+func exercise_field_lights(f) -> void:
+ var streams=home.art.field_streams
+ var rim=home.exterior.field_rim
+ var lamp=home.art.field_lamp
+ f.reset(0)
+ f.mode=f.Mode.FLYING
+ var points:PackedVector3Array=streams.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+ f.location=points[64*streams.ACROSS]*streams.KM+Vector3.DOWN*1350.
+ f.sync_view()
+ home._field_reflections()
+ check(rim.visible and lamp.visible and lamp.light_color==rim.light_color,"Paired reflections at crossing")
+ check(lamp.light_cull_mask==home.Exterior.CABIN_LAYER and rim.light_cull_mask==home.Exterior.OWNER_HULL_LAYER,"Reflections confined to ship")
+ var pos:Vector3=rim.position
+ f.attitude=f.attitude.rotated(Vector3.UP,PI)
+ home._field_reflections()
+ check(not rim.position.is_equal_approx(pos),"Turning moves the highlight")
+ f.avionics.transit=.5
+ home._field_reflections()
+ check(not lamp.visible and not rim.visible,"No old crest during jump")
+ f.avionics.transit=0.
+ f.local_air=1.
+ home._field_reflections()
+ check(not lamp.visible and not rim.visible,"Atmosphere blocks the light")
+ f.local_air=0.
+ home._field_reflections()
+ check(lamp.visible and rim.visible,"Reacquire crest")
+ streams.hide()
+ home._field_reflections()
+ check(not lamp.visible and not rim.visible and is_equal_approx(home.exterior.hull_key.light_energy,home.Exterior.HULL_FILL),"Nearby fibres off resets both views")
+ streams.show()
+ f.mode=f.Mode.BERTH
+ home._field_reflections()
+ check(not lamp.visible and not rim.visible,"No field lamp while berthed")
 
 func exercise_cluster_flight(f) -> void:
  var a=f.avionics

@@ -168,7 +168,7 @@ func _ready() -> void:
  studio.build_moving(self);art.moving_controls()
  preload("res://scripts/fittings.gd").new().install(art,studio.machines,service_meshes,salon_meshes)
  for lamp:Light3D in cabin.find_children("*","Light3D",true,false):
-  if not studio.service_lights.has(lamp):salon_lights.append(lamp)
+  if lamp!=art.field_lamp and not studio.service_lights.has(lamp):salon_lights.append(lamp)
  if staged_start and art.build_slice_due():await art.yield_build(get_tree())
  exterior.local_ship=true;add_child(exterior)
  boarding_stage="Preparing navigation"
@@ -299,6 +299,17 @@ func _ready() -> void:
  process_mode=Node.PROCESS_MODE_INHERIT
  get_tree().auto_accept_quit=false
  if DisplayServer.get_name()!="headless":Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+
+func _field_reflections() -> void:
+ var streams:Art.Streams=art.field_streams
+ var amount:=0.
+ if flight.mode!=flight.Mode.BERTH and flight.avionics.transit<=0. and streams.is_visible_in_tree():
+  streams.sample(flight.avionics.sector,flight.location,flight.coast.clock)
+  var clear:float=(1.-clampf(flight.local_air,0.,1.))*(1.-clampf(flight.cloud_cover,0.,1.))
+  amount=streams.energy*flight.shafts.field_gain*clear
+ var bearing:Vector3=flight.attitude.transposed()*streams.direction
+ art.light_from_field(amount if salon_meshes.visible else 0.,streams.tint,bearing,instruments.pilot_dim)
+ exterior.light_from_field(amount,streams.tint,bearing)
 
 func _ship_visual_added(node:Node) -> void:
  if node is Camera3D and node.get_world_3d()==get_world_3d():
@@ -1206,6 +1217,7 @@ func _salon_visible(open:bool) -> void:
  if walker.camera.get_cull_mask_value(1)!=open:walker.camera.set_cull_mask_value(1,open)
  if salon_meshes.visible==open:return
  salon_meshes.visible=open
+ if not open:art.field_lamp.hide()
  cabin.get_node("HullRoof").visible=open
  for light in salon_lights:light.visible=open
 
@@ -1240,6 +1252,7 @@ func _process(delta:float) -> void:
   var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
   sky.set_shader_parameter("field_time",flight.coast.clock)
   art.field_streams.ink.set_shader_parameter("field_time",flight.coast.clock)
+  _field_reflections()
   if not walker.seated and not fighter.active and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)
  # Keep the physical readouts and sound in sync while a workshop panel is open.
  if not paused and not viewing_exterior and not outside:

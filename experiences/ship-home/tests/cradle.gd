@@ -51,6 +51,15 @@ func run() -> void:
   for path in streams.PATHS.size():
    var start_km:=points[path*points.size()/streams.PATHS.size()]
    check((start_km*streams.KM*R.MAP_SCALE+R.CENTRES[i]).length()<.001,"Source anchor")
+  var crossing:Vector3=start+points[64*streams.ACROSS]*streams.KM
+  streams.sample(i,crossing,0.)
+  var ray:Vector3=streams.direction
+  var power:float=streams.energy
+  check(power>.1 and ray.is_finite() and streams.tint.b>streams.tint.r,"First cyan crest %d"%i)
+  streams.sample(i,crossing,1.5)
+  check(not is_equal_approx(power,streams.energy) and not ray.is_equal_approx(streams.direction),"Moving light at rest %d"%i)
+  streams.sample(i,start+Vector3.UP*37000.,2.)
+  check(is_zero_approx(streams.energy),"Dark outside ribbons %d"%i)
   check(first.is_equal_approx(-R.CENTRES[i].normalized()),"Origin bearing %d"%i)
   check(field.radius>0. and field.scatter==0.,"Clear starting point %d"%i)
   var at:=field.cloud
@@ -90,6 +99,12 @@ func run() -> void:
    camera.basis=Basis.looking_at(direction,Vector3.UP)
    var still:=await exposure(streams.ink,3.)
    var later:=await exposure(streams.ink,5.)
+   if direction==-first:
+    var dark:=0
+    for y in still.get_height():
+     for x in still.get_width():
+      if still.get_pixel(x,y).get_luminance()<.10:dark+=1
+    check(dark>still.get_width()*still.get_height()*.35,"Clear sky between currents %d"%i)
    var changed:=coverage(still,later)
    print("FIELD ",i," facing source=",direction==first," changed=",changed)
    check(changed>50,"Visible motion on both sides of region %d"%i)

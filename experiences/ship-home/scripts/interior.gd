@@ -639,6 +639,7 @@ var return_light:SpotLight3D
 var work_lamps:Array[OmniLight3D]=[]
 var diffusers:Array[StandardMaterial3D]=[]
 var helm_light:SpotLight3D
+var field_lamp:SpotLight3D
 var foot_light:SpotLight3D
 var radar:Node3D
 var field_stars:MultiMeshInstance3D
@@ -954,6 +955,20 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  var rim:=fixture_light(parent,Vector3(0,2.22,-3.24),Vector3(0,.78,-.45),Color("86d8ec"),1.60,5.4,58)
  return_light=rim
  rim.light_specular=.52
+ field_lamp=fixture_light(parent,Vector3(0,1.62,-4.05),Vector3(0,.82,-4.67),Color.WHITE,0.,2.3,48.)
+ field_lamp.light_specular=1.15
+ field_lamp.hide()
+
+func light_from_field(amount:float,tint:Color,bearing:Vector3,dim:float) -> void:
+ if amount<=0. and not field_lamp.visible:return
+ field_lamp.visible=amount>0.
+ field_lamp.light_energy=amount*lerpf(.85,3.1,dim)
+ if amount<=0.:return
+ field_lamp.light_color=tint
+ # Cast the colour on physical trim and controls through the forward glass.
+ field_lamp.position=Vector3(1.24*bearing.x,1.55+.21*bearing.y,-4.05+.20*bearing.z)
+ var aim:=Vector3(.48*bearing.x,.82,-4.67)
+ field_lamp.basis=Basis.looking_at(aim-field_lamp.position,Vector3.UP)
 
 func footprint(id: String) -> Vector2:
  return {"armchair":Vector2(1.02,1.02),"low-table":Vector2(1.6,1.0),"plant":Vector2(0.7,0.7),"lamp":Vector2(0.5,0.5),"stool":Vector2(0.48,0.48),"books":Vector2(0.5,0.38),"rug":Vector2(2.8,2.0)}.get(id,Vector2.ONE)

@@ -26,7 +26,7 @@ void vertex(){
  float cap=min(dist*.72,.70*radius);
  float half_span=cap*width/sqrt(width*width+cap*cap);
  weight=smoothstep(.095,.41,aspect)*smoothstep(.065,.64,half_span/width)*COLOR.a;
- point+=side*UV.y*half_span;
+ point+=side*UV.y*half_span*.74;
  // Match the depth of nearby objects. Extend the outer reaches of each
  // arch beyond the normal cockpit far plane without changing its near clip.
  vec3 view=mat3(MODELVIEW_MATRIX)*point*1000.;
@@ -58,11 +58,14 @@ void fragment(){
   float ripple=sin(32.*v+8.*n+3.2*dust+1.4*run);
   fine+=exp2(-8.*v*v)*(.5+.5*ripple)*smoothstep(.36,.84,dust);
  }
- float energy=(.24*veil+.15*body+.082*fine)*(.34+.95*wave+.23*dust);
+ // Keep moving highlights, leave space between the layers transparent.
+ float opening=smoothstep(.25,.76,.52*n+.29*m+.19*dust);
+ float energy=(.018*veil+.075*body+.045*fine)*(.22+1.13*wave+.25*dust);
+ energy*=.15+.85*opening;
  float crest=v+.084*sin(1.77*run+phase+2.4*dust);
  float streak=exp2(-580.*crest*crest)+.65*exp2(-330.*wisp*wisp);
- energy+=.125*streak*(.25+.75*wave)*(.30+.95*dust);
- vec3 tint=mix(COLOR.rgb,vec3(.89,.95,1.),smoothstep(.61,1.,wave)*.19);
+ energy+=.126*streak*(.16+.84*wave)*(.22+.97*dust);
+ vec3 tint=mix(COLOR.rgb,vec3(.89,.95,1.),smoothstep(.61,1.,wave)*.09);
  vec3 light=tint*energy*field_intensity;
  #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
  light=pow(max(light,vec3(0.)),vec3(.72));

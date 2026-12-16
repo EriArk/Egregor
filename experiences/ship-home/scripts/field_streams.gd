@@ -17,6 +17,70 @@ const PATHS:=[
 var ink:=ShaderMaterial.new()
 var sectors:Dictionary[int,ArrayMesh]={}
 
+# The luminous part of each ribbon doubles as a broad moving light. Retain
+# only navigable segments, with the exact widths and arc coordinates sent
+# to the shader. A fighter camera must not move the carrier through a band.
+class Band:
+ var points:=PackedVector3Array()
+ var profile:=PackedVector2Array()
+ var phase:float
+ var dye:Color
+ var offset:Vector3
+ var tangent:Vector3
+ var along:float
+ var weight:=0.
+
+ func locate(at:Vector3) -> void:
+  var best:=INF
+  for i in range(1,points.size()):
+   var a:=points[i-1]
+   var segment:=points[i]-a
+   var t:=clampf((at-a).dot(segment)/segment.length_squared(),0.,1.)
+   var delta:=a+segment*t-at
+   var distance:=delta.length_squared()
+   if distance>=best:continue
+   best=distance
+   var uv:=profile[i-1].lerp(profile[i],t)
+   along=uv.x
+   offset=delta/uv.y
+   tangent=segment.normalized()
+  weight=dye.a*(1.-smoothstep(.12,1.64,offset.length())) if best<INF else 0.
+
+var bands:Dictionary[int,Array]={}
+var last_region:=-1
+var last_sample:=Vector3.INF
+var tint:=Color.WHITE
+var direction:=Vector3.UP
+var energy:=0.
+
+func sample(region:int,position_m:Vector3,time:float) -> void:
+ energy=0.
+ if not bands.has(region):return
+ if region!=last_region or last_sample.distance_squared_to(position_m)>16.*16.:
+  last_region=region
+  last_sample=position_m
+  var at:Vector3=(position_m-R.ORIGINS[region])/KM
+  for band:Band in bands[region]:band.locate(at)
+ var rgb:=Vector3.ZERO
+ var ray:=Vector3.ZERO
+ for band:Band in bands[region]:
+  if band.weight<=0.:continue
+  # Follow the same travelling crest as field_streams.gdshader, averaging
+  # fine turbulence across the canopy so the controls never flicker.
+  var run:=band.along-time*(.48+.12*sin(band.phase*2.))
+  var angle:=2.6*run+band.phase+.8
+  var glow:=band.weight*(.63+.37*sin(angle))
+  var c:=band.dye
+  rgb+=Vector3(c.r,c.g,c.b)*glow
+  ray+=(band.offset+Vector3.UP*.52+band.tangent.cross(Vector3.UP)*(.68*cos(angle)))*glow
+  energy+=glow
+ if energy<=0.:return
+ energy=minf(energy,1.)
+ rgb/=maxf(rgb.x,maxf(rgb.y,rgb.z))
+ tint=Color(rgb.x,rgb.y,rgb.z).linear_to_srgb()
+ # Soften the bearing as the centreline passes directly over the ship.
+ direction=ray/sqrt(ray.length_squared()+.16*energy*energy)
+
 func _init() -> void:
  name="FieldStreams"
  add_to_group("field_streams")
@@ -40,6 +104,7 @@ func _build(region:int) -> ArrayMesh:
  var st:=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
  st.set_custom_format(0,SurfaceTool.CUSTOM_RGB_FLOAT)
+ bands[region]=[]
  for i in PATHS.size():
   var path:Array=PATHS[i]
   var phase:=region*2.399963+i*1.75488
@@ -61,10 +126,16 @@ func _build(region:int) -> ArrayMesh:
    u*=.52+.48*u
    var p:=anchor.bezier_interpolate(anchor-handle,arch,Vector3(0,0,-depth),u) if k<0 else anchor.bezier_interpolate(anchor+handle,tail,Vector3(exit_dir.x,exit_dir.y,.26)*255.,u)
    centreline.append(frame*p)
-  _ribbon(st,centreline,ACROSS*i*centreline.size(),path[4],phase,colour)
+  var band:=Band.new()
+  band.phase=phase
+  band.dye=colour
+  bands[region].append(band)
+  _ribbon(st,centreline,ACROSS*i*centreline.size(),path[4],band)
  return st.commit()
 
-func _ribbon(st:SurfaceTool,line:PackedVector3Array,first:int,width:float,phase:float,dye:Color) -> void:
+func _ribbon(st:SurfaceTool,line:PackedVector3Array,first:int,width:float,band:Band) -> void:
+ var phase:=band.phase
+ var dye:=band.dye
  var along:=0.
  for i in line.size():
   var p:=line[i]
@@ -74,6 +145,9 @@ func _ribbon(st:SurfaceTool,line:PackedVector3Array,first:int,width:float,phase:
   var bend:=(after.normalized()-before.normalized())*2./(after.length()+before.length())
   var spread:=width*(.9+.17*sin(i*.13+phase))+.092*p.length()
   if i>0:along+=p.distance_to(line[i-1])/spread
+  if p.length()<R.FLIGHT_RADIUS/KM+2.*spread+5.:
+   band.points.append(p)
+   band.profile.append(Vector2(along,spread))
   var colour:=dye.lerp(Color("ffe6b6"),1.-smoothstep(.0,22.,i))
   colour.a=dye.a*smoothstep(.0,6.,i)*(1.-smoothstep(110.,128.,i))
   for j in ACROSS:
