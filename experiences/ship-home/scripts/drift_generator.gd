@@ -117,7 +117,7 @@ static func freighter(plan:Dictionary) -> void:
     rooms[wing]=ROOMS[purpose]
     var pos:=ENTRY+Vector3(wing)*STEP+Vector3(2.55*side,-.3,0)
     var sku:="magnetite" if purpose%2==0 else "spares"
-    plan.nodes.append({"at":pos,"radius":.48,"sku":sku,"key":branch,"title":rooms[wing]+" cache"})
+    plan.nodes.append({"at":pos,"radius":.48,"sku":sku,"key":branch,"plating":true,"title":rooms[wing]+" cache"})
  # Record a shortest path out, using the exact openings cut by the builder.
  var list:=[Vector3i.ZERO]
  plan.route[Vector3i.ZERO]=Vector3i.ZERO

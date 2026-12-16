@@ -26,6 +26,7 @@ const STAFF={
 const STAFF_POST:=Vector3(-1.86,0,15.72)
 var survey_desk:=Vector3.INF
 var resident:Node3D
+var foundry:Node3D
 var workbench:=preload("res://scripts/station_work.gd").new()
 var service_title:=""
 const SERVICE_COUNTER:=Vector3(-1.48,0.89,11.72)
@@ -282,7 +283,10 @@ func fit_port(accent:Color) -> void:
  var bench:=art.fixture_mount(self,BENCH_FLOOR,BENCH_SCALE)
  fixture_block(bench,Vector3(0,0.55,0.0),Vector3(3.8,1.1,1.12),FRAME,true)
  fixture_block(bench,Vector3(0,1.14,0.0),Vector3(4.0,0.10,1.30),Art.WOOD,true)
- if port==2:
+ if R.CONTACTS[R.BERTH_CONTACT[port]].get("shipyard",false):
+  foundry=preload("foundry_bench.gd").new()
+  bench.add_child(foundry);foundry.build(art,accent)
+ elif port==2:
   for i in 3:
    art.scope_arc(bench,Vector3(0,1.28+i*0.09,0.0),0.25+i*0.22,0,TAU,Art.SEA_GLASS,0.018)
  elif port==4:
@@ -452,6 +456,7 @@ func sync_freight(world,site:int) -> void:
  var stock:int=world.ports[str(site)].stock[good]
  var reserved:int=world.reserved_exports(site,good)
  workbench.stock(stock,reserved)
+ if foundry:foundry.sync(world.ports[str(site)],world.now)
  if crate_bodies.is_empty():
   var tint:Color=[Color("ad8261"),Color("748d9d"),Color("67938a")][good]
   for i in 8:

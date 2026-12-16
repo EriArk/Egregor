@@ -30,6 +30,13 @@ func icon(key:String,p:Vector2,r:float) -> void:
  draw_circle(p,r*.96,Color(c,.07))
  draw_set_transform(p,0.,Vector2.ONE*r/32.)
  match key:
+  "hull_scrap":
+   for i in 3:
+    var y:=i*9
+    polygon([[-22,y-13],[-9,y-25],[21,y-18],[8,y-5]],c.darkened(.14*i))
+    polygon([[-22,y-13],[8,y-5],[21,y-18],[21,y-12],[8,y+1],[-22,y-7]],c.darkened(.60))
+    draw_line(Vector2(-16,y-11),Vector2(3,y-6),c.lightened(.28),1.9,true)
+   for x in [-10,0,10]:draw_circle(Vector2(x,-17+x*.24),1.9,Deck.BG)
   "relay","spares":
    for side in [-1,1]:
     for j in 4:draw_rect(Rect2(side*19-4,j*9-15,8,4),Deck.GOLD)

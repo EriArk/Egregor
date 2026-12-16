@@ -429,7 +429,7 @@ func advance(dt:float,observer:int) -> void:
      var relief:=duty.has(str(site))
      if not relief and corridor!="" and site in Line.PORTS and port.batch_due<=now:
       var slots:=Yard.output_slots(port,MAX_STOCK,recipe)
-      if slots>0 and Yard.ready(port.stock,recipe,held) and transit.employ(self,site):
+      if (Yard.cast_ready(port,now) or (slots>0 and Yard.ready(port.stock,recipe,held))) and transit.employ(self,site):
        relief=true
        transit.stats(site).batches+=1
      Yard.tick(port,now,MAX_STOCK,recipe,relief,held);continue
@@ -951,6 +951,14 @@ static func valid_save(v:Variant) -> bool:
   for units in port.stock:
    if not whole(units,0,MAX_STOCK+LOT):return false
   var recipe:=port_service(site)
+  if port.has("melt"):
+   var cast:Variant=port.melt
+   if not is_yard(site) or not cast is Dictionary or cast.size()!=2:return false
+   if cast.get("kind") not in ["spare","parts","assembling"] or not whole(cast.get("due"),Yard.MELT_TIME,int(v.now)+Yard.MELT_TIME):return false
+   if cast.kind=="assembling" and (cast.due>v.now or not port.get("batch_due")):return false
+   if cast.kind=="parts":
+    var slots:=1+int(port.get("batch_due",0)!=0)
+    if int(port.stock[recipe.good])+slots*int(recipe["yield"])>MAX_STOCK:return false
   if not recipe.is_empty():
    var due:Variant=port.get("batch_due")
    if not whole(due,0,int(v.now)+int(recipe.cycle)) or not whole(port.get("batches"),0,v.now):return false
@@ -1092,6 +1100,7 @@ func restore(v:Dictionary) -> void:
   p.credits=int(p.credits);p.fuel=int(p.fuel);p.pump_price=int(p.pump_price)
   if not port_service(site).is_empty():
    p.batch_due=int(p.batch_due);p.batches=int(p.batches)
+   if p.has("melt"):p.melt.due=int(p.melt.due)
   for list:Array in [p.stock,p.queue]:
    for i in list.size():list[i]=int(list[i])
  for j:Dictionary in jobs.values():

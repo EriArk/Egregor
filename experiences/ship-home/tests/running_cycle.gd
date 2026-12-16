@@ -18,9 +18,23 @@ func cycle(sprint:bool) -> void:
  var knee_min:=180.
  var knee_max:=0.
  var heel:=0.
+ var pelvis:=rig.find_bone("pelvis")
+ var neck:=rig.find_bone("neck")
+ var head:=rig.find_bone("head")
+ var lean_min:=90.
+ var lean_max:=-90.
+ var low_hip:=INF
+ var rest_height:=rig.get_bone_global_rest(pelvis).origin.y
  for frame in 120:
   await physics_frame
   check(w.is_on_floor() and w.motion.current==label,label+" must keep capsule grounded")
+  var hip_centre:=rig.get_bone_global_pose(pelvis).origin
+  var trunk:=rig.get_bone_global_pose(neck).origin-hip_centre
+  var pitch:=rad_to_deg(atan2(trunk.z,trunk.y))
+  var face:=rig.get_bone_global_pose(head).basis*rig.get_bone_global_rest(head).basis.inverse()*Vector3.BACK
+  check(face.y>-.36 and face.y<.03,label+" gaze stays on the path")
+  lean_min=minf(lean_min,pitch);lean_max=maxf(lean_max,pitch)
+  low_hip=minf(low_hip,hip_centre.y/rest_height)
   var gap:=INF
   spacing+=absf((foot("L")-foot("R")).dot(w.visual.global_basis.x.normalized()))
   for i in 2:
@@ -44,6 +58,9 @@ func cycle(sprint:bool) -> void:
   lift=maxf(lift,gap)
  spacing/=120.
  print("%s   peak=%.3f m   heel=%.3f m   ankle spacing=%.3f m   flight=%d/120   contacts=%s   knee=%.1f..%.1f   plant drift=%.3f m"%[label,lift,heel,spacing,flight_frames,contacts,knee_min,knee_max,slip])
+ print("%s   lean=%.1f..%.1f degrees   minimum hip height=%.3f of rest"%[label,lean_min,lean_max,low_hip])
+ check(lean_min>(10. if sprint else 3.) and lean_max<(24. if sprint else 18.),label+" upright trunk")
+ check(low_hip>.91,label+" avoid a crouched support pose")
  check(lift>(.089 if sprint else .061) and lift<.13,label+" visible, bounded flight")
  check(contacts.min()>=15 and flight_frames>24,label+" both sides plant and recover")
  check(spacing>.09 and spacing<.16,label+" narrow lanes without crossing")

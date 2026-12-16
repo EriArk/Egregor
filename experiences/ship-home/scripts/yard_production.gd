@@ -8,6 +8,17 @@ const COMPONENTS:=1
 const INPUTS:={0:2,2:2}
 const OUTPUT:=4
 const CYCLE:=60
+const MELT_TIME:=30
+const PLATES:=2
+
+# The two plate mould reserves one real assembly slot. It joins the usual
+# production line once the alloy has set, even if the captain has left.
+static func cast_waiting(port:Dictionary) -> bool:
+ return port.get("melt",{}).get("kind","")=="parts"
+
+static func cast_ready(port:Dictionary,now:int) -> bool:
+ return cast_waiting(port) and now>=port.melt.due
+
 const BUFFER_BATCHES:=5
 const RELIEF_BATCHES:=2
 
@@ -36,7 +47,7 @@ static func ready(stock:Array,recipe:Dictionary=SHIPYARD,held:Dictionary={}) -> 
 # Count future batches. The current batch already owns its inputs and its output space.
 static func output_slots(port:Dictionary,capacity:int,recipe:Dictionary) -> int:
  var free:=capacity-int(port.stock[recipe.good])
- return maxi(0,floori(float(free)/int(recipe["yield"]))-int(port.batch_due>0))
+ return maxi(0,floori(float(free)/int(recipe["yield"]))-int(port.batch_due>0)-int(cast_waiting(port)))
 
 static func queued_batches(port:Dictionary,capacity:int,recipe:Dictionary) -> int:
  var count:=output_slots(port,capacity,recipe)
@@ -51,6 +62,11 @@ static func tick(port:Dictionary,now:int,capacity:int,recipe:Dictionary=SHIPYARD
   if now<port.batch_due:return
   stock[recipe.good]+=int(recipe["yield"])
   port.batches+=1;port.batch_due=0
- if not has_space(stock,capacity,recipe) or not ready(stock,recipe,held):return
- for good:int in recipe.inputs:stock[good]-=int(recipe.inputs[good])
+  if port.get("melt",{}).get("kind")=="assembling":port.erase("melt")
+ if not has_space(stock,capacity,recipe):return
+ if cast_ready(port,now):
+  port.melt.kind="assembling"
+ else:
+  if output_slots(port,capacity,recipe)==0 or not ready(stock,recipe,held):return
+  for good:int in recipe.inputs:stock[good]-=int(recipe.inputs[good])
  port.batch_due=now+maxi(30,int(recipe.cycle)-(30 if relief else 0))

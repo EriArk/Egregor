@@ -286,6 +286,7 @@ func interact() -> void:
  field.last_clock=-1
  var gained:=maxi(1,home.store.drift.stock.get(sku,0)-before)
  message="+%d  "%gained+str(home.store.drift.GOODS[sku][0])+("   ·   Cargo" if home.store.drift.stock.get(sku,0)>before else "   ·   Inventory")
+ if task.get("plating",false):message="+%d %s    ·    +1 Hull scrap"%[gained,home.store.drift.GOODS[sku][0]]
  refresh()
 
 func mend(dt:float) -> void:

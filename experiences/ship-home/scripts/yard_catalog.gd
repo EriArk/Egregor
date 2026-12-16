@@ -7,7 +7,7 @@ const SALVAGE:=["coolant","relay","weave"]
 const NAMES:={"ice":"Volatile ice","spares":"Drive spares","bauxite":"Bauxite","magnetite":"Magnetite",
  "copper":"Native copper","quartz":"Optical quartz","titanium":"Titanium ore",
  "coolant":"Coolant cell","relay":"Signal relay","weave":"Carbon weave"}
-const COLORS:={"ice":Color("75efef"),"bauxite":Color("ffc570"),"magnetite":Color("98aee4"),"spares":Color("87edd8"),
+const COLORS:={"hull_scrap":Color("f3ae76"),"ice":Color("75efef"),"bauxite":Color("ffc570"),"magnetite":Color("98aee4"),"spares":Color("87edd8"),
  "copper":Color("ff9564"),"quartz":Color("deacff"),"titanium":Color("a4cdf3"),"coolant":Color("53dfbb"),
  "relay":Color("ffcf67"),"weave":Color("8da4bb")}
 const KITS:=["economiser","capacitor","scanner","radiator","inductor","regulator"]

@@ -3,7 +3,9 @@ extends RefCounted
 ## Personal ship stores. Timers run on the saved regional simulation clock.
 ## Account samples still use their genuine harvest date and the standard outbox.
 const YardParts=preload("res://scripts/yard_catalog.gd")
-const GOODS:={"copper":[YardParts.NAMES.copper,480,"View fittings","Conductors for the cruise drive, boost and cooling loop."],
+const SCRAP:="hull_scrap"
+const GOODS:={SCRAP:["Hull scrap",0,"Foundry","Recovered hull plates. Recycle two at a shipyard for drive spares or sell them for component production."],
+ "copper":[YardParts.NAMES.copper,480,"View fittings","Conductors for the cruise drive, boost and cooling loop."],
  "quartz":[YardParts.NAMES.quartz,600,"View fittings","Clear crystals for field optics and the shield regulator."],
  "titanium":[YardParts.NAMES.titanium,660,"View fittings","Lightweight metal for drive and shield fittings."],
  "coolant":[YardParts.NAMES.coolant,720,"View fittings","Sealed coolant for the loop radiator."],
@@ -47,6 +49,11 @@ func collect(ship,site:Dictionary) -> String:
  if wait_for(site,now)>0:return "Already collected"
  var sku:String=site.sku
  var before:int=stock.get(sku,0)
+ # Only generated wreck caches carry plating. One pickup, one cooldown,
+ # one save for both the original item and its recoverable casing.
+ var plate:bool=site.get("plating",false) and not site.get("ambient",false)
+ var scraps:int=stock.get(SCRAP,0)
+ if plate and scraps>=2147483647:return "Hold full"
  var daily:bool=sku in ["bauxite","magnetite"] and site.get("ambient",false) and ship.store.ore.get(sku,{}).get("last",-1)!=ship.garden.today()
  deadlines[site.key]=now+GOODS[sku][1]
  var error:=""
@@ -58,9 +65,13 @@ func collect(ship,site:Dictionary) -> String:
    count=ship.store.Fleet.MODELS[ship.store.model].yield_ore
   if before>2147483647-count:deadlines.erase(site.key);return "Hold full"
   stock[sku]=before+count
+  if plate:stock[SCRAP]=scraps+1
   if not ship.store.save(ship.rows):error="Could not save cargo"
  if error!="":
   deadlines.erase(site.key)
+  if plate:
+   if scraps>0:stock[SCRAP]=scraps
+   else:stock.erase(SCRAP)
   if before>0:stock[sku]=before
   else:stock.erase(sku)
  return error
@@ -68,6 +79,7 @@ func collect(ship,site:Dictionary) -> String:
 func blocker(ship,sku:String) -> String:
  var a=ship.flight.avionics
  if stock.get(sku,0)<1:return "Out of stock"
+ if sku==SCRAP:return "Recycle at a shipyard"
  if sku in YardParts.VEINS or sku in YardParts.SALVAGE:return "Fit at a shipyard"
  match sku:
   "ice":

@@ -43,6 +43,7 @@ var _dash:=0.0
 ## Spread baked torso bends and limit roll around the shin's own axis.
 var balance_joints := false
 var _back:=Vector3i()
+var _neck:int
 var _arms:Array[Vector2i]=[]
 var _stride_axis := Vector2.DOWN
 var _swing := 1.0
@@ -101,6 +102,7 @@ func bind(presenter: Node3D) -> bool:
 	if _leg_length<.001:return false
 	_lane=absf(tleft.x-tright.x)*.42
 	_back=Vector3i(target.find_bone("pelvis"),target.find_bone("spine"),target.find_bone("chest"))
+	_neck=target.find_bone("neck")
 	for root in target.get_parentless_bones():visit(root)
 	for bone in order:
 		_reference_local[bone]=target.get_bone_rest(bone).basis.get_rotation_quaternion()
@@ -360,6 +362,23 @@ func _balance_joints(rotations: Dictionary) -> void:
 		var angle:=hand.angle_to(neutral)
 		if angle>1.36:target.set_bone_pose_rotation(arm.y,neutral.slerp(hand,1.36/angle))
 
+# The long-limbed donor leans heavily into a run. Lift the trunk as a
+# unit so the shoulders carry the arm swing. Leave the feet in their
+# original frame and let the eyes look slightly down the path.
+func _running_posture(rotations:Dictionary) -> void:
+	var hips:=_back.x
+	var pitch:=lerpf(.245,.359,_dash)*_run_mix
+	var upright:=Quaternion(Vector3.RIGHT,-pitch)
+	var pelvis:Quaternion=rotations[hips]
+	var parent:Quaternion=rotations.get(target.get_bone_parent(hips),Quaternion.IDENTITY)
+	target.set_bone_pose_rotation(hips,(parent.inverse()*upright*pelvis).normalized())
+	var undo:=pelvis.inverse()*upright.inverse()*pelvis
+	for leg in _legs:
+		target.set_bone_pose_rotation(leg.x,(undo*target.get_bone_pose_rotation(leg.x)).normalized())
+	var chest:Quaternion=rotations[_back.z]
+	var nod:=Quaternion(Vector3.RIGHT,pitch*.53)
+	target.set_bone_pose_rotation(_neck,(chest.inverse()*nod*chest*target.get_bone_pose_rotation(_neck)).normalized())
+
 # Cubic recovery between toe-off and the next plant. Tangents match the
 # ground sweep at both ends. Lengths are fractions of a hip-to-ankle span.
 static func _arc(a:float,b:float,va:float,vb:float,t:float) -> float:
@@ -369,7 +388,7 @@ func _run_leg(i:int,u:float,cycle:float) -> float:
 	var leg:=_legs[i]
 	var side:=1.0 if i==0 else -1.0
 	# A fixed travel distance on support means a shorter contact at sprint.
-	var contact:=clampf(.39/cycle,.081,.158)
+	var contact:=clampf(.349/cycle,.081,.158)
 	var rear:=lerpf(-.59,-.64,_dash)
 	var front:=lerpf(.435,.467,_dash)
 	var sweep:float
@@ -409,7 +428,7 @@ func _run_leg(i:int,u:float,cycle:float) -> float:
 	var hip:=_runner.point(leg.x)
 	var remaining:float=pow(_leg_length*.987,2.)-pow(hip.y-ankle.y,2.)-pow(hip.x-ankle.x,2.)
 	var reach:=sqrt(maxf(0.,remaining))
-	var soft:=minf(reach,.105*_leg_length)
+	var soft:=minf(reach,.078*_leg_length)
 	var excess:=absf(ankle.z-hip.z)-reach+soft
 	if excess>0. and soft>.0001:
 		ankle.z=hip.z+signf(ankle.z-hip.z)*(reach-soft*exp(-excess/soft))
@@ -445,6 +464,7 @@ func apply_pose(delta: float) -> void:
 		target.set_bone_pose_rotation(bone,local);globals[bone]=parent_rotation*local
 	if not _stride_axis.is_equal_approx(Vector2.DOWN):_direct_step(globals)
 	if balance_joints:_balance_joints(globals)
+	if _run_mix>0.:_running_posture(globals)
 	# SDK shoulder cap is a sibling helper, not another upper-arm joint.
 	# Native SDK clips give it half the upper arm's LOCAL rest-relative rotation.
 	for side in ["L","R"]:
@@ -467,7 +487,7 @@ func apply_pose(delta: float) -> void:
 		phase=fposmod(player.current_animation_position/duration-.106,1.0)
 		cycle=clampf(stride_speed[current]*_swing*duration/_leg_length,2.15,4.74)
 		var bounce:=.5-.5*cos(phase*TAU*2.)
-		bob=lerpf(bob,_leg_length*(-.127+lerpf(.122,.166,_dash)*bounce),_run_mix)
+		bob=lerpf(bob,_leg_length*(-.094+lerpf(.098,.142,_dash)*bounce*bounce),_run_mix)
 	# Local parent orientation may be reversed, so convert the vertical offset.
 	var parent := target.get_bone_parent(hips)
 	var parent_rotation: Quaternion=globals.get(parent,Quaternion.IDENTITY)

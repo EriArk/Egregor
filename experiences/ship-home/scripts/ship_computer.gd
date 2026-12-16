@@ -51,6 +51,7 @@ const OFFERS=["case-plan","traveller-plan","merchant-plan","captain-plan","botan
 const TITLES=["Empty cartridge blueprint","Traveller set blueprint","Merchant set blueprint","Captain set blueprint","Botanist set blueprint","Polar set blueprint"]
 const YardParts=preload("res://scripts/yard_catalog.gd")
 const KITS=YardParts.KITS
+const FoundryDesk=preload("foundry_desk.gd")
 const SalvageArt=preload("res://scripts/salvage_plate.gd")
 const Style=preload("res://scripts/terminal_style.gd")
 const Plate=preload("res://scripts/fabricator_plate.gd")
@@ -262,6 +263,7 @@ func open_service(key:String) -> void:
   "science":open(RESEARCH,0)
   "atlas":open(JOURNAL,0)
   "people":open(CONTACTS,0)
+  "foundry":open_deck_station("foundry")
   "yard","production":
    if use_shared_freight():open_shared_freight(false,true)
    else:open_deck_station("yard-production" if key=="yard" else "port-service")
@@ -293,7 +295,7 @@ func leave_engineering() -> void:
 func open_deck_station(id:String) -> void:
  if id=="freight-pallet" and use_shared_freight():open_shared_freight(false,false,true);return
  var target_page:=0
- if id in ["yard-production","port-service","warehouse"] and freight_port()>=0:target_page=LOCAL
+ if id in ["yard-production","port-service","warehouse","foundry"] and freight_port()>=0:target_page=LOCAL
  elif id.begins_with("freight-") and id!="freight-pallet":
   if freight_port()>=0:target_page=BOARD;desk.selected=0
   else:target_page=LOGBOOK
@@ -669,7 +671,8 @@ func service_report(world,site:int) -> Dictionary:
  var port:Dictionary=world.ports[str(site)]
  var recipe:Dictionary=world.port_service(site)
  var state:="Waiting for supplies"
- if port.batch_due>0:state="%s · %d s left"%[recipe.activity,port.batch_due-world.now]
+ if world.Yard.cast_waiting(port):state="Foundry · "+FoundryDesk.F.status(port,world.now)
+ elif port.batch_due>0:state="%s · %d s left"%[recipe.activity,port.batch_due-world.now]
  elif not world.Yard.has_space(port.stock,world.MAX_STOCK,recipe):state="Output storage full"
  elif world.Yard.ready(port.stock,recipe):state="Ready for the next shift"
  var lines:=PackedStringArray()
@@ -736,6 +739,9 @@ func local_information(a,world,site:int) -> void:
  if not world.port_service(site).is_empty():
   if use_shared_freight() and not visiting():add_entry(world.port_service(site).title,"Station warehouse","Check production inputs and finished stock.","industry-board")
   else:items.append(service_report(world,site))
+ if world.is_yard(site) and not visiting() and not ship.crew.bridge.guest:
+  add_entry("Salvage foundry","Hull scrap","", "foundry")
+  items.back().symbol="ore"
  if visiting():items.append(warehouse_rows(world,site)[0])
  else:add_entry("Freight dispatch",a.CATALOG[site].name,"Warehouse stock, buyers, carriers and signed deliveries.","warehouse")
 
@@ -945,6 +951,8 @@ func update_dispatch() -> void:
   description.text=shared_dispatch.bulletin(ship.flight.avionics.sector)
   action.visible=shared_dispatch.page_count>1;action.disabled=false;action.text="Next page"
   return
+ if items[index].id=="foundry" and service_second!=world.now:
+  draw_selection();return
  if items[index].id=="local-credits" and credit_second!=world.now:
   items[index]=local_credit_report(world,freight_port())
   figures.text=items[index].measure;description.text=items[index].body
@@ -1348,6 +1356,8 @@ func draw_selection() -> void:
   return
  if page==COMPANY:
   Business.select(self,row);return
+ if row.id=="foundry":
+  FoundryDesk.display(self);return
  if row.id=="company":
   reference_slide.hide();slide_caption.hide();action.show()
   action.disabled=ship.crew.bridge.guest;action.text="Open business desk";return
@@ -1507,6 +1517,7 @@ func draw_selection() -> void:
  if page==1:
   if row.has("salvage"):
    var hold=ship.store.drift
+   if row.salvage==hold.SCRAP:FoundryDesk.cargo(self);return
    var blocked:String=hold.blocker(ship,row.salvage)
    var view:bool=row.salvage in YardParts.VEINS or row.salvage in YardParts.SALVAGE
    if view:blocked=""
@@ -1803,6 +1814,7 @@ func activate() -> void:
   return_page=page;memory[COMPANY]=0;select_page(COMPANY);return
  if page==COMPANY:Business.activate(self,row);return
  if page==FLEET:Ships.activate(self,row.id);return
+ if row.id=="foundry":FoundryDesk.activate(self);return
  if confirmation.has("yard"):complete_parts();return
  if row.id=="basket":
   var w=ship.flight.avionics.world
@@ -1835,6 +1847,7 @@ func activate() -> void:
   notice.text="Contact marked." if tracked else "Contact unavailable · Check sensors and range."
   return
  if row.has("salvage"):
+  if row.salvage==ship.store.drift.SCRAP:FoundryDesk.locate(self);return
   if row.salvage in YardParts.VEINS or row.salvage in YardParts.SALVAGE:
    var options:=YardParts.uses(row.salvage)
    var current:=options.find_custom(func(id):return id not in ship.flight.avionics.installed)
@@ -1979,12 +1992,12 @@ func action_hints() -> Array:
  if engineering.visible:return engineering.hints()
  var hints:Array=[]
  if page<4 and terminal<0:hints.append(["tab_pair","Pages"])
- if services_button.visible:hints.append(["quick_ship","Services"])
+ if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==BOARD:hints.append(["tab_pair","Offices"])
  if items.size()>1:hints.append(["vertical","Select"])
  if page in [1,3,JOURNAL] and not filter_button.disabled:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
- if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Sell ×%d"%parts_offer.units if parts_offer.has("sale") else "Use parts"])
+ if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Sell ×%d"%parts_offer.units if parts_offer.has("sale") else "Sell scrap" if parts_offer.has("kind") else "Use parts"])
  if action.visible and not action.disabled:hints.append(["interact",action.text])
  hints.append(["cancel_ship","Back"]);return hints
 

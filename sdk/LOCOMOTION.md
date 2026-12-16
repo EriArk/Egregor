@@ -178,6 +178,10 @@ seven states over complete cycles, reference silhouettes, unchanged bind data,
 finite rotations, shoulder helpers, lowered crouch pelvis, support feet and both
 stance/flight phases for jogging and sprinting.
 
+For compact forward runs, the pelvis pitches back relative to the donor pose.
+Counter-rotation at each thigh preserves foot placement. The neck compensates
+part of the change to keep the gaze forward. See the [side views](../docs/evidence/2026-12-16-posture/README.md).
+
 These are controller/pose checks, not physical handheld gamepad acceptance.
 Terrain-specific two-foot IK, stairs, network prediction, swimming, climbing and
 combat are not supplied by this increment. The single support-height correction
