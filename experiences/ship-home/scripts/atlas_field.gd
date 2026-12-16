@@ -1,79 +1,85 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
-const R:=preload("res://scripts/egregore_regions.gd")
+const Catalog:=preload("res://scripts/atlas_catalog.gd")
+const FieldNoise:=preload("res://scripts/field_noise.gd")
 const LAYER:=1<<15
 var field:Node3D
-var ribbons:=SurfaceTool.new()
+var catalog:Catalog
+var dust:=ShaderMaterial.new()
+var fog_ink:=ShaderMaterial.new()
+var point_ink:=ShaderMaterial.new()
+var last_distance:=-1.
 
 func instance(parent:Node3D,geometry:Mesh,ink:Material,at:Vector3) -> void:
  var node:=MeshInstance3D.new();node.mesh=geometry;node.material_override=ink
  node.layers=LAYER;node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(node);node.position=at
 
-func mist(at:Vector3,span:float,color:Color) -> void:
- var cloud:=QuadMesh.new();cloud.size=Vector2.ONE*span
- var ink:=ShaderMaterial.new();ink.shader=preload("res://shaders/atlas_mist.gdshader")
- ink.set_shader_parameter("tint",color)
- instance(field,cloud,ink,at)
+func batch(ink:ShaderMaterial,count:int) -> MultiMesh:
+ var node:=MultiMeshInstance3D.new()
+ node.layers=LAYER;node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ var data:=MultiMesh.new()
+ data.transform_format=MultiMesh.TRANSFORM_3D
+ data.use_custom_data=true
+ data.mesh=QuadMesh.new()
+ data.instance_count=count
+ node.multimesh=data
+ node.material_override=ink
+ field.add_child(node)
+ return data
 
 func ready_field() -> void:
  field=Node3D.new();add_child(field)
- var disc:=PlaneMesh.new();disc.size=Vector2(107,107)
- var dust:=ShaderMaterial.new();dust.shader=preload("res://shaders/atlas_disk.gdshader")
+ catalog=Catalog.new()
+ var disc:=PlaneMesh.new();disc.size=Vector2.ONE*Catalog.RADIUS*2.22
+ dust.shader=preload("res://shaders/atlas_disk.gdshader")
+ dust.set_shader_parameter("eddies",FieldNoise.texture())
  instance(field,disc,dust,Vector3.ZERO)
  var core:=SphereMesh.new();core.radius=2.9;core.height=5.8
  var pearl:=ShaderMaterial.new();pearl.shader=preload("res://shaders/atlas_pearl.gdshader")
  instance(field,core,pearl,Vector3.ZERO)
- mist(Vector3.ZERO,16,Color("ffeabcac"))
- mist(Vector3.ZERO,32,Color("ffbc615a"))
- for side in [-1,1]:
-  mist(Vector3.UP*side*7.2,19,Color("f7986740"))
-  mist(Vector3.UP*side*15,22,Color("9f81d433"))
- ribbons.begin(Mesh.PRIMITIVE_TRIANGLES)
+ # One draw for all catalog positions, including wild space. No contact
+ # models, terrain, population simulation or physics bodies for distant IDs.
+ point_ink.shader=preload("res://shaders/atlas_regions.gdshader")
+ var points:=batch(point_ink,catalog.positions.size())
+ for i in catalog.positions.size():
+  var p:=catalog.positions[i]
+  var hue:=.5+.5*sin(atan2(p.z,p.x)*3.-p.length()*.008+p.y*.01)
+  var power:=fposmod(i*.618034,1.)
+  points.set_instance_transform(i,Transform3D(Basis.IDENTITY,p))
+  points.set_instance_custom_data(i,Color(hue,power,float(catalog.zones[i]>=0),float(catalog.ports.has(i))))
+ # Diffuse concentrations have their own distribution in 3D. In particular
+ # they are not settlement icons or edges in the navigation graph.
+ fog_ink.shader=preload("res://shaders/atlas_mist.gdshader")
+ var fog:=batch(fog_ink,3+2*7*34)
  var rng:=RandomNumberGenerator.new();rng.seed=23118
- # Field lines emerge at the poles and turn back into the equatorial ring.
- for hemisphere in [-1,1]:
-  for strand in 48:
-   var phase:=rng.randf_range(0,TAU)
-   var reach:=rng.randf_range(14,44)
-   var height:=rng.randf_range(11,25)
-   var dye:=Color("7f78dc").lerp(Color("5baebc"),rng.randf())
-   if strand%3==0:dye=Color("e99563")
-   var pts:=PackedVector3Array()
-   for j in 61:
-    var t:=j/60.0
-    var radius:=reach*pow(sin(t*PI*.5),1.8)
-    var angle:=phase+0.72*t+0.13*sin(t*PI)
-    pts.append(Vector3(cos(angle)*radius,hemisphere*(height*sin(PI*t)+2.0*(1-t)),sin(angle)*radius))
-   ribbon(pts,dye,rng.randf_range(.075,.17),true)
- for i in R.CENTRES.size():
-  var at:Vector3=R.CENTRES[i]
-  var tangent:=Vector3(-at.z,0,at.x).normalized()
-  var radial:=tangent.cross(Vector3.UP)
-  mist(at,16,Color(R.TINTS[i],.56))
-  for bend in [-1,1]:mist(at+bend*tangent*4.8,12,Color(R.TINTS[i],.26))
-  for strand in 21:
-   var phase:=rng.randf_range(0,TAU)
-   var shift:=rng.randf_range(-1.5,1.5)
-   var pts:=PackedVector3Array()
-   for j in 51:
-    var t:=j/50.0
-    var spread:=sin(PI*t)
-    var angle:=t*TAU+phase
-    pts.append(at+tangent*(t-.5)*15+radial*(shift+cos(angle)*2.4)*spread+Vector3.UP*sin(angle)*spread*1.7)
-   ribbon(pts,R.TINTS[i],rng.randf_range(.035,.09),false)
- var phosphor:=StandardMaterial3D.new()
- phosphor.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;phosphor.vertex_color_use_as_albedo=true
- phosphor.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;phosphor.blend_mode=BaseMaterial3D.BLEND_MODE_ADD;phosphor.cull_mode=BaseMaterial3D.CULL_DISABLED
- instance(field,ribbons.commit(),phosphor,Vector3.ZERO)
- ribbons.clear()
+ var n:=0
+ for radius in [24.,74.,212.]:
+  fog.set_instance_transform(n,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*radius),Vector3.ZERO))
+  fog.set_instance_custom_data(n,Color(1.,.47,.14,.23/(n+1)))
+  n+=1
+ for side in [-1,1]:
+  for strand in 7:
+   var angle:=rng.randf_range(0,TAU)
+   var reach:=rng.randf_range(245,575)
+   var crest:=rng.randf_range(91,222)
+   var dye:=Color(.16,.53,.76).lerp(Color(.56,.27,.68),rng.randf())
+   for j in 34:
+    var t:=(j+1)/35.
+    var r:=reach*pow(sin(t*PI*.5),1.8)
+    var turn:=angle+1.13*t
+    var p:=Vector3(cos(turn)*r,side*crest*sin(t*PI),sin(turn)*r)
+    var size:=rng.randf_range(49,108)*(.49+t)
+    var glow:=Color(1.,.43,.14).lerp(dye,smoothstep(.06,.64,t))
+    glow.a=rng.randf_range(.007,.027)*smoothstep(0.,.17,t)
+    fog.set_instance_transform(n,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*size),p))
+    fog.set_instance_custom_data(n,glow)
+    n+=1
 
-func ribbon(points:PackedVector3Array,dye:Color,width:float,polar:bool) -> void:
- for i in range(1,points.size()):
-  var a:=points[i-1];var b:=points[i]
-  var t:=i/float(points.size()-1)
-  var axis:=(b-a).cross(Vector3(.2,.94,.28)).normalized()*width
-  var shade:=Color("ffc67b").lerp(dye,smoothstep(.08,.58,t)) if polar else dye
-  shade.a=(.20+.64*sin(PI*t)) if polar else (.14+.78*sin(PI*t))
-  for v in [a-axis,b-axis,b+axis,a-axis,b+axis,a+axis]:
-   ribbons.set_color(shade);ribbons.add_vertex(v)
+func set_zoom(distance:float) -> void:
+ if is_equal_approx(last_distance,distance):return
+ last_distance=distance
+ var fade:=smoothstep(100.,840.,distance)
+ dust.set_shader_parameter("opacity",.13+.87*fade)
+ fog_ink.set_shader_parameter("opacity",.12+.88*fade)
+ point_ink.set_shader_parameter("focus_distance",distance)

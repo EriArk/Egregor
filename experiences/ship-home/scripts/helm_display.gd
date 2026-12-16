@@ -664,6 +664,8 @@ func activate(power_delta:int=1) -> void:
  refresh()
 
 func back() -> void:
+ if page=="Chart" and chart.pointer_pos.is_finite():chart.reset_pointer();return
+ if page=="Chart" and chart.remote>=0:chart.overview();return
  if page=="Local" and chart.editing:chart.discard();return
  if page=="Flight service":open("Contacts" if service_from_log else "Radio");return
  if page=="Radio":open("Transponder");return
@@ -698,6 +700,8 @@ func event(e:InputEvent) -> bool:
  if e.is_action_pressed("cancel_ship"):
   back();return true
  if page in ["Local","Chart"]:
+  if page=="Chart" and e.is_pressed() and not e.is_echo() and ((e is InputEventKey and e.physical_keycode==KEY_HOME) or (e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_STICK)):
+   chart.reset_zoom();return true
   if e.is_action_pressed("previous_item"):chart.browse(a,chart.region-1)
   elif e.is_action_pressed("next_item"):chart.browse(a,chart.region+1)
   elif dir in ["Contacts","Ship"]:

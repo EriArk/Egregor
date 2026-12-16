@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled;
+uniform float opacity=1.;
+uniform sampler2D eddies:repeat_enable,filter_linear_mipmap;
 void fragment(){
- vec2 p=UV*2.0-1.0;
- float r=length(p), a=atan(p.y,p.x);
- float edge=smoothstep(.055,.14,r)*(1.0-smoothstep(.73,.99,r));
- float warp=r+.016*sin(3.0*a+6.0*r)+.007*cos(7.0*a-8.0*r);
- float dust=.5+.5*sin(warp*156.0+2.7*sin(a*4.0-warp*17.0));
- float thread=pow(.5+.5*cos(warp*257.0-3.0*a+.6*sin(a*8.0+TIME*.05)),10.0);
- float lane=exp(-pow((warp-.67)*11.0,2.0))+.55*exp(-pow((warp-.47)*18.0,2.0));
- float inner=exp(-pow((warp-.145)*13.0,2.0));
- vec3 dye=mix(vec3(.14,.19,.65),vec3(.12,.57,.64),.5+.5*cos(2.0*a+warp*7.0));
- dye=mix(dye,vec3(.67,.18,.49),.5+.5*sin(3.0*a-warp*12.0));
- dye=mix(dye,vec3(1.0,.55,.15),(1.0-smoothstep(.06,.42,r)));
- ALBEDO=dye*(.72+thread)+inner*vec3(1.0,.52,.13);
- ALPHA=edge*(.11+.30*lane+.19*dust*lane+.40*thread*lane+.85*inner);
+ vec2 p=UV*2.-1.;
+ float r=length(p);
+ float a=atan(p.y,p.x+.000001);
+ float twist=r*2.2;
+ vec2 q=vec2(p.x*cos(twist)-p.y*sin(twist),p.x*sin(twist)+p.y*cos(twist));
+ vec2 wave=texture(eddies,q*.61).rg-.5;
+ float dust=texture(eddies,2.*q+wave*.32).r;
+ float grain=texture(eddies,q*6.+wave*.43).r;
+ float warp=r+wave.x*.16+sin(a*5.+2.*r)*.024;
+ float ring=smoothstep(.12,.55,warp)*(1.-smoothstep(.64,.95,warp));
+ float cloud=pow(clamp(.08+dust*.77+grain*.29,0.,1.),3.);
+ float current=.5+.5*cos(3.*a-6.*warp);
+ vec3 dye=mix(vec3(.19,.25,.67),vec3(.06,.45,.49),current);
+ dye=mix(dye,vec3(.66,.21,.45),smoothstep(.46,.98,sin(2.*a+warp*9.))*.72);
+ vec3 light=dye*ring*(.009+.20*cloud);
+ light+=vec3(.76,.32,.085)*exp(-r*14.)*(.02+cloud*.22);
+ ALBEDO=OUTPUT_IS_SRGB?sqrt(light)*.85:light;
+ ALPHA=opacity*smoothstep(.008,.06,r)*(1.-smoothstep(.88,.98,r));
 }

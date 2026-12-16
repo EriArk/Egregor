@@ -30,6 +30,62 @@ func capture(name:String) -> void:
  await RenderingServer.frame_post_draw
  check(root.get_texture().get_image().save_jpg(shots.path_join(name+".jpg"),0.92)==OK,"Capture "+name)
 
+func touch(chart,index:int,p:Vector2,pressed:bool) -> void:
+ var event:=InputEventScreenTouch.new()
+ event.index=index;event.pressed=pressed
+ event.position=p*chart.ui_scale()+chart.ui_offset()
+ chart.pointer(event)
+
+func drag(chart,index:int,p:Vector2) -> void:
+ var event:=InputEventScreenDrag.new()
+ event.index=index;event.position=p*chart.ui_scale()+chart.ui_offset()
+ chart.pointer(event)
+
+func explore_field(helm,nav) -> void:
+ var c=helm.chart
+ var atlas=c.scene.catalog
+ check(c.goal==c.OVERVIEW and atlas.ports.size()==4,"Open at the entire field")
+ nav.plot(12)
+ var original:int=nav.target
+ var angle:float=c.yaw
+ Input.action_press("walk_key_right")
+ c.update_view(.03)
+ Input.action_release("walk_key_right")
+ check(c.yaw>angle and c.candidate<0,"Keyboard orbit works without moving the pointer")
+ var yaw:float=c.yaw
+ touch(c,0,Vector2(330,225),true);drag(c,0,Vector2(424,210))
+ touch(c,1,Vector2(554,210),true);drag(c,1,Vector2(610,210))
+ touch(c,0,Vector2(424,210),false);touch(c,1,Vector2(610,210),false)
+ check(c.remote<0 and c.yaw!=yaw and c.goal<c.OVERVIEW,"Touch rotation and pinch do not select a point")
+ c.overview()
+ for i in 32:c.update_view(.025)
+ var id:int=atlas.centres[2]
+ var at:Vector2=c.project(atlas.positions[id])
+ check(c.nearest(at,6.)==id,"Projection picks a settled pocket after rotation")
+ touch(c,0,at,true);touch(c,0,at,false)
+ check(c.remote==id and not c.controls().has("Plot route"),"Survey places outside the active network")
+ c.zoom(-6.)
+ for i in 32:c.update_view(.025)
+ check(helm.page=="Chart" and c.pivot.distance_to(atlas.positions[id])<1.,"Remote zoom stays on that region")
+ press(JOY_BUTTON_LEFT_STICK)
+ check(c.remote<0 and c.goal==c.OVERVIEW,"Recenter without leaving the map")
+ for i in 32:c.update_view(.025)
+ var wild:=452
+ at=c.project(atlas.positions[wild])
+ c.aim((at-c.PLOT.get_center())/405.,1.)
+ check(c.candidate==wild and atlas.zones[wild]<0,"Stick pointer resolves a wild region")
+ press(JOY_BUTTON_B)
+ check(c.remote==wild and nav.target==original and nav.route==1 and nav.arrival_target==12,"Inspect preserves the two-leg course")
+ press(JOY_BUTTON_A)
+ check(c.remote<0 and helm.page=="Chart","Back from a survey returns to the ring")
+ var wheel:=InputEventMouseButton.new()
+ wheel.pressed=true;wheel.button_index=MOUSE_BUTTON_WHEEL_UP
+ c.pointer(wheel)
+ check(c.goal<c.OVERVIEW and c.goal>c.VICINITY,"Mouse wheel can zoom between scales")
+ c.tap(c.HOME.get_center())
+ check(c.goal==c.VICINITY and c.region==nav.sector,"My ship restores the live region")
+ nav.clear_course()
+
 func _initialize() -> void:run.call_deferred()
 
 func run() -> void:
@@ -48,7 +104,9 @@ func run() -> void:
  press(JOY_BUTTON_X);await frames(3)
  check(home.walker.seated,"Take the helm")
  # Set a different active contact before previewing the island.
- press(JOY_BUTTON_DPAD_UP);press(JOY_BUTTON_B)
+ press(JOY_BUTTON_DPAD_UP)
+ explore_field(helm,nav)
+ press(JOY_BUTTON_B)
  check(helm.page=="Local" and nav.route==-1,"First confirm explores the home cluster")
  press(JOY_BUTTON_DPAD_LEFT);press(JOY_BUTTON_B)
  check(nav.target==0,"Track the departure station")
