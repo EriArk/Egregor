@@ -89,9 +89,16 @@ func run() -> void:
  check(home.instruments.chart.visible and home.instruments.chart.is_detail(),"Survey footprint accessible in the flight atlas")
  home.instruments.clear()
  f.reset(16);pc.open_survey_desk();check(pc.action.text=="File chart","Return to the same survey office")
+ var pay_before:int=a.world.captain_credits
+ var office_before:int=a.world.ports["33"].credits
+ home.store.writable=false;pc.activate()
+ check(s.ready() and a.world.captain_credits==pay_before and a.world.ports["33"].credits==office_before,"Save failure rolls back chart and fee")
+ home.store.writable=true
  pc.activate();check(s.active==-1 and s.reports.has(str(id)),"Filed once")
+ check(a.world.captain_credits==pay_before+a.world.CHART_FEE and a.world.ports["33"].credits==office_before-a.world.CHART_FEE,"Chart funded by the issuing office")
  pc.select_page(pc.JOURNAL)
  check(pc.items.any(func(row):return row.id=="chart-34" and row.body.contains("reservoir")),"Field atlas retains geographic finding")
  home._load_profile("scout");check(a.world.survey.reports.has("34") and not a.world.survey.take(34,33),"Filed reports survive relaunch")
+ check(a.world.captain_credits==pay_before+a.world.CHART_FEE,"Chart payment survives reload")
  if issues.is_empty():print("PASS: generated cluster, legacy cargo, gamepad survey desk, flight swaths, report delivery and atlas.")
  quit(0 if issues.is_empty() else 1)

@@ -95,7 +95,7 @@ def grant_runtime(database_url, role):
         'bazaar_worlds': 'SELECT', 'bazaar_world_places': 'SELECT',
         'progression_accounts': 'SELECT,INSERT,UPDATE',
         'reward_links': 'SELECT,INSERT', 'reward_link_challenges': 'SELECT,INSERT,UPDATE',
-        'reward_ledger': 'SELECT,INSERT',
+        'reward_ledger': 'SELECT,INSERT', 'egregore_income': 'SELECT,INSERT',
         'operator_spark_grants': 'SELECT',
         'support_receipts': 'SELECT,INSERT', 'support_memberships': 'SELECT,INSERT,UPDATE',
         'support_links': 'SELECT,INSERT,UPDATE', 'support_link_attempts': 'SELECT,INSERT,UPDATE',

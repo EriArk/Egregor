@@ -33,6 +33,10 @@ static var FLEET:Dictionary={3:[0,0,73],6:[2,2,62],21:[17,1,64],22:[16,2,76],23:
 static var RESPONDERS:Array=[27,28,29]+R.frontier.responders
 # Local campaign policy. A quote is frozen when published, including for short lots.
 const STATION_FLOAT:=4096
+const CHART_FEE:=30
+const RIFT_FEE:=12
+const PATROL_FEE:=24
+const GALLEY_FEE:=10
 # Unit values for provisions, components and samples at a well-stocked supplier.
 const GOODS_BASE_PRICE:=[3,6,4,3]
 const FREIGHT_PER_UNIT:=2
@@ -70,6 +74,24 @@ static func purchase_total(order:Dictionary) -> int:
 func freight_held(site:int) -> int:
  var order:Dictionary=jobs.get(str(site),{})
  return purchase_total(order) if order.get("phase","open")!="open" else 0
+
+# Campaign work draws from the commissioning port. Even an unaccepted
+# consignment needs its quoted goods and freight covered. Never mint money
+# from a local save into the online wallet.
+func pay_local(site:int,amount:int) -> int:
+ var key:=str(site)
+ if not ports.has(key) or amount<=0:return 0
+ var order:Dictionary=jobs.get(key,{})
+ var reserved:=0 if order.is_empty() else purchase_total(order)
+ if int(ports[key].credits)-reserved<amount:return 0
+ ports[key].credits-=amount
+ captain_credits+=amount
+ return amount
+
+func undo_local_payment(site:int,paid:int) -> void:
+ if paid<=0:return
+ ports[str(site)].credits+=paid
+ captain_credits-=paid
 
 const LOT:=4
 const MAX_STOCK:=32

@@ -4,7 +4,7 @@ extends "echo_rift.gd"
 func run():
  h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
- h.store.directory="user://sky-life";h._load_profile("pilot");h._pause(false)
+ h.store.directory="user://sky-life-"+str(Time.get_ticks_usec());h._load_profile("pilot");h._pause(false)
  var f=h.flight
  var a=f.avionics
  var sky=h.region_session.sky
@@ -85,26 +85,38 @@ func run():
  check("Cooling" in a.blocker("fire"),"Overheat")
  a.cooldown(20);check(a.heat==0,"Radiators")
  a.absorb_hit(100,Vector3.UP);check(a.shield_delay>0 and a.shield==0,"Shield reset")
+ var pay_before:int=world.captain_credits
+ a.sector=2;a.disabled_time=0;a.npc_shield=1
+ a.resolve_hostile(25.,true);a.resolve_hostile(25.,true)
+ check(world.captain_credits==pay_before+world.PATROL_FEE,"One local fee for a pirate defeat")
+ a.disabled_time=0;a.npc_shield=1;a.resolve_hostile(25.,false)
+ check(world.captain_credits==pay_before+world.PATROL_FEE,"Remote replay cannot pay a spectator")
  f.reset(1)
  var town=life.town(1)
  var before=town.herd
  life.harvest(1,true,9)
  var shortage=[5,0,0];var healthy=[5,0,10]
- world.now=90;life.shift(world,1,world.districts[1],shortage,0)
+ # Use a separate clock for the simulated shifts. Advancing the actual
+ # ship clock by hand strands production jobs past their deadlines on reload.
+ var shifts=director.new()
+ shifts.now=90;life.shift(shifts,1,world.districts[1],shortage,0)
  var comfort=town.comfort
- world.now=120
- life.shift(world,1,world.districts[1],healthy,0)
+ shifts.now=120
+ life.shift(shifts,1,world.districts[1],healthy,0)
  check(town.comfort>comfort,"Supply recovers resident welfare")
  var ordinary=[2,0,5];var depleted=[2,0,5]
- life.shift(world,1,world.districts[1],ordinary,0)
- town.habitat=25;life.shift(world,1,world.districts[1],depleted,0)
+ life.shift(shifts,1,world.districts[1],ordinary,0)
+ town.habitat=25;life.shift(shifts,1,world.districts[1],depleted,0)
  check(ordinary[0]>depleted[0],"Ecology limits production")
- world.ports["1"].stock[0]=world.MAX_STOCK
- check(life.basket(world,1) and not life.basket(world,1),"Surplus produce once")
- check(h.fillet_catch()=="" and h.store.fish.is_empty(),"Fresh fillet not duplicated as live fish")
+ shifts.ports["1"].stock[0]=world.MAX_STOCK;shifts.now=world.now
+ check(life.basket(shifts,1) and not life.basket(shifts,1),"Surplus produce once")
+ var fillet:String=h.fillet_catch()
+ check(fillet=="" and h.store.fish.is_empty(),"Fresh fillet not duplicated as live fish · "+fillet+" "+h.store.error)
+ if fillet!="":quit(1);return
  var g=h.galley
  g.open(false);g.selected=g.BOOK.data.recipes.size()
  g.step=g.Step.RESULT;g.cook_player=h.profile
+ var prior:int=world.captain_credits
  check(g.use_local(false) and not g.use_local(false) and life.pantry.fillet==0,"Serve once")
  h.walker.vitals.try_spend(&"energy",60)
  h.store.writable=false
@@ -112,6 +124,8 @@ func run():
  h.store.writable=true
  check(g.use_local(true) and life.meals.fillet==0 and h.walker.vitals.energy==55,"Eat from ship stores")
  g.close()
+ check(world.captain_credits==prior+world.GALLEY_FEE,"One fee per cooked field meal, none for eating")
+ check(director.valid_save(JSON.parse_string(JSON.stringify(world.snapshot()))),"Campaign earnings survive strict reload")
  var restored=director.new()
  restored.restore(JSON.parse_string(JSON.stringify(world.snapshot())))
  check(restored.life.town(1).herd==before-1 and restored.life.pantry.greens==1,"Persistent population and pantry")

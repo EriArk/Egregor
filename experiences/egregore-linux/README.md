@@ -4,9 +4,13 @@
 
 In development after Daily 46. Walk from pad A to the lanterns and follow **Market** to the shops and festival games. **Exchange** is on the left before the plaza. Take the opposite fork for the sky wheel. Pier C offers local services for visitors. Clan bazaars still use a separate course.
 
-With your ship docked here, you can trade dispatch earnings from completed deliveries and ship assistance for account Sparks. The initial rate is 100 carrier credits for 10 Sparks, up to ten lots per order. Campaign credits stay in the local save. The counter shows both balances before confirmation. See [screenshots and test notes](../../docs/evidence/egregore-boardwalk/README.md).
+Open local services at a port to see both balances. The initial rates are provisional.
 
-Build from the pinned Crates revision via `OCTOFOX_CRATES_SOURCE` or regenerate `OCTOFOX_BAZAAR_BUNDLE` in a fresh folder using [bundle_bazaar.py](../ship-home/bundle_bazaar.py). The standalone bundle needs the new `plaza/` directory alongside the clan pack. Apply backend migration 0040 before enabling the updated API. Clients without a server quote leave the exchange disabled.
+- **Egregore credits** come from dispatch jobs and completed inventory work. Each new account catch pays 5 cr. A plant sample pays 10, ore 15 and a hunt 20. Preparing a dish pays 10, collecting a refined cartridge pays 10 and a fabricated item pays 20. You keep the output. Transferring or reselling an item does not repeat the payment. Credits appear after the server confirms the corresponding operation and the account balance updates.
+- **Local credits** stay in the campaign. They cover passenger travel. Stations fund passenger runs and expeditions, completed survey charts (30 cr), cleared rifts (12), defeated pirates (24) and field rations (10) from their own budgets.
+- **Sparks** change only on a separate exchange for these earnings. Dock your ship at Bazaar Island and take Egregore credits to the counter. The initial rate is 100 cr for 10 Sparks, up to ten lots per order. The counter displays the projected balances before confirmation. See [screenshots and test notes](../../docs/evidence/egregore-boardwalk/README.md).
+
+Build from the pinned Crates revision via `OCTOFOX_CRATES_SOURCE` or regenerate `OCTOFOX_BAZAAR_BUNDLE` in a fresh folder using [bundle_bazaar.py](../ship-home/bundle_bazaar.py). The standalone bundle needs the new `plaza/` directory alongside the clan pack. Apply backend migrations 0040 and 0041 and run `grant-runtime` for the API role before enabling the updated API. Clients without a server quote leave the exchange disabled.
 
 ## Flying in Daily 43
 

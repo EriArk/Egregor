@@ -167,7 +167,9 @@ func active_here()->bool:
 
 func reward():
  pilot.vitals.refill();fx.veil(pilot,FX.ICE);fx.cue("clear")
- ship.notify("Rift cleared   ·   Suit restored")
+ var world=ship.flight.avionics.world
+ var paid:int=world.pay_local(ship.flight.Regions.BERTH_CONTACT[site],world.RIFT_FEE)
+ ship.notify("Rift cleared   ·   Suit restored"+("   ·   +%d local cr"%paid if paid else ""))
 
 func make_echo(id:int,elder:bool,at:Vector3)->Echo:
  var foe:=Echo.new()

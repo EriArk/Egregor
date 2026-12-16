@@ -597,9 +597,12 @@ const FREIGHT_ACTIONS:={"reserve":"Reserve consignment","load":"Load freight","d
 var credit_second:=-1
 func local_credit_report(world,site:int) -> Dictionary:
  credit_second=world.now
- var account:="Income from freight and passenger flights in this campaign."
- if ship.flight.market and not captain_freight.exchange_quote.is_empty():
-  account+="\nOnly carrier credits from dispatch can be exchanged for Sparks at Bazaar Island."
+ var account:="Local work · Passengers, surveys, field cooking and patrols. Spend local credits on transit."
+ if captain_freight.account_enabled() and captain_freight.ready_manifest:
+  account+="\nEgregore · %d cr available"%captain_freight.balance
+  account+="\nEarn through fishing, gathering, hunting, cooking, production and dispatch jobs."
+  if ship.flight.market and not captain_freight.exchange_quote.is_empty():
+   account+=" Exchange at Bazaar Island."
  if site>=0:
   var held:int=world.freight_held(site)
   account+="\n%s · %d cr available · %d cr reserved"%[world.R.CONTACTS[site].name,world.ports[str(site)].credits-held,held+world.Service.held_at(world,site)]
@@ -1149,6 +1152,7 @@ func add_survey_offers() -> void:
   var status:String=("%d / %d cells"%[survey.surveyed(survey.mask),survey.REQUIRED]) if survey.active==id else "Commission available"
   var detail:String="%s Fly parallel passes at 28–85 m above terrain with sensors powered. Return the chart to %s."%[brief[2],a.CATALOG[brief[0]].name]
   if survey.active==id and survey.ready():status="Ready to file"
+  detail+="\nChart fee   ·   %d local credits"%a.world.CHART_FEE
   add_entry(brief[1]+" · "+a.CATALOG[id].name,status,detail,"sounding-"+str(id))
 
 func open_survey_desk() -> void:
@@ -1478,12 +1482,18 @@ func survey_order(id:int) -> void:
  var submitting:bool=survey.active==id
  var changed:bool=survey.file(at_port) if submitting else survey.take(id,at_port)
  if not changed:refresh();notice.text="Commission unavailable";return
+ var paid:int=a.world.pay_local(issuer,a.world.CHART_FEE) if submitting else 0
+ if submitting and paid==0:
+  survey.restore(old);notice.text="Office short of credits · Chart kept for later";return
  if not ship.store.save(ship.rows):
+  a.world.undo_local_payment(issuer,paid)
   survey.restore(old);refresh();notice.text=ship.store.error;return
  if not submitting:survey.plot_entry(ship.flight)
- refresh();notice.text="Chart filed in the field atlas." if submitting else "Survey accepted · "+a.CATALOG[id].name
+ refresh();notice.text="Chart filed   ·   +%d local credits"%paid if submitting else "Survey accepted · "+a.CATALOG[id].name
 
 func refresh_freight() -> void:
+ if visible and page==SERVICES:portal.queue_redraw()
+ credit_second=-1
  if is_instance_valid(ship) and captain_freight.profile==ship.profile:
   var world=ship.flight.avionics.world
   var loaded:bool=world.manifest()!="" or captain_freight.active.get("stage",0)==2 or captain_freight.service_cargo()
@@ -1506,7 +1516,7 @@ func populate_shared_freight() -> void:
  var feed=captain_freight
  var at:=freight_port()
  latest_label.text=ship.flight.avionics.CATALOG[at].name if at>=0 else "In flight"
- atlas_count.text="%d carrier credits"%feed.balance if feed.ready_manifest else "Connecting"
+ atlas_count.text=("%d Egregore cr" if feed.account_enabled() else "%d carrier credits")%feed.balance if feed.ready_manifest else "Connecting"
  if not feed.ready_manifest:
   add_entry("Carrier manifest","Awaiting dispatch",feed.status if feed.status!="" else "Contacting regional dispatch.","freight-status");return
  var rows:Array=[feed.active] if not feed.active.is_empty() else ([] if manifest_only else feed.offers)

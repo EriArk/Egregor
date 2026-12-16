@@ -47,6 +47,7 @@ func run() -> void:
  print("ISLANDS ",count)
  f.reset(1);h._outside(true);await frames(3)
  if not r.gate:quit(1);return
+ var credits:int=f.avionics.world.captain_credits
  var origin:Vector3=r.global_position
  w.global_position=origin+Vector3(.1,.27,2.25);w.velocity=Vector3.ZERO;w.yaw=0;w.pitch=-.12
  await frames(22)
@@ -143,11 +144,13 @@ func run() -> void:
   if not r.started:break
   tap(JOY_BUTTON_RIGHT_STICK);await frames(40)
  check(not r.started and r.foes.is_empty() and r.rest>0 and w.vitals.shield==50,"Wave cleared and suit restored")
+ check(f.avionics.world.captain_credits==credits+f.avionics.world.RIFT_FEE,"Credit the completed encounter once")
  r.rest=0
  if r.close_to_gate():tap(JOY_BUTTON_X)
  check(r.started,"Rift can be repeated")
  w.damage(600)
  check(not r.started and r.foes.is_empty() and w.vitals.health==100,"Defeat returns to safety")
+ check(f.avionics.world.captain_credits==credits+f.avionics.world.RIFT_FEE,"Defeat earns nothing")
  h._outside(false)
  check(not r.gate and r.site<0 and not w.diving,"No combat state onboard")
  print("RIFT ", "PASS" if errors.is_empty() else str(errors))

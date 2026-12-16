@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from trainer_backend.app import create_app
 from trainer_backend.config import Settings
 from trainer_backend.inventory import read_inventory
-from trainer_backend.economy import workshop
+from trainer_backend.economy import earnings, workshop
 from trainer_backend.accounts.provider import AuthError
 from trainer_backend.bazaar import trading, rentals
 from test_accounts import account, login, CONFIG, Provider
@@ -259,6 +259,8 @@ def test_set_and_bulk_receipts_survive_disconnect(account, postgres):
         assert client.post(path+'/collect', headers=auth, json=command(through=boundary)).status_code == 200
         pieces = client.get(path+'/garments', headers=auth).json()['items']
         assert len(pieces) == 4
+        with account.db.transaction() as conn:
+            assert earnings.totals(conn, player) == {'fabrication': 80}
         outfit = deepcopy(RECIPE)
         outfit['appearance'].update(schema=4, equipment={}, socks='none', socksColor='#ffffff',
                                     shoesColor='#334455', headwearColor='#998877')

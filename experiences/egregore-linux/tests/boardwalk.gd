@@ -16,6 +16,14 @@ func test_wallet(market):
  feed.account_id="pilot";feed.profile=h.profile;feed.ready_manifest=true
  feed.exchange_quote={"cost":100,"sparks":10,"limit":10,"cursor":0,"policy":"carrier-v1"}
  feed.site=h.flight.Regions.BAZAAR_CONTACT;feed.berth={"port":feed.site,"departed":null};feed.balance=260
+ h.message=""
+ feed.record_income({"flight":200,"mining":40})
+ check(h.message.is_empty(),"Existing income at sign-in is silent")
+ feed.record_income({"flight":200,"mining":40,"hunting":20})
+ check("+20 cr" in h.message,"Show newly earned credits")
+ h.message=""
+ feed.record_income({"flight":200,"mining":40,"hunting":20})
+ check(h.message.is_empty(),"Manifest refresh is silent")
  var booth=market.desk.exchange
  var row:Dictionary=market.destinations.filter(func(d):return d.has("exchange"))[0]
  var video=root.get_node("GameDisplay")

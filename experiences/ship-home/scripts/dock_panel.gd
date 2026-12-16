@@ -179,7 +179,11 @@ func dashboard() -> void:
  S.Icons.draw(self,"station" if station else "island",Vector2(69,59),49,S.AQUA)
  ink(Vector2(115,58),location.name,37,S.INK,750)
  ink(Vector2(117,91),region,21,S.AQUA,810)
- ink(Vector2(938,64),"%d local credits"%a.world.captain_credits,23,S.GOLD,296,HORIZONTAL_ALIGNMENT_RIGHT)
+ var feed=pc.captain_freight
+ if feed.account_enabled() and feed.ready_manifest:
+  ink(Vector2(904,56),"%d Egregore cr"%feed.balance,23,S.GOLD,330,HORIZONTAL_ALIGNMENT_RIGHT)
+  ink(Vector2(904,86),"%d local cr"%a.world.captain_credits,19,S.MUTED,330,HORIZONTAL_ALIGNMENT_RIGHT)
+ else:ink(Vector2(938,64),"%d local credits"%a.world.captain_credits,23,S.GOLD,296,HORIZONTAL_ALIGNMENT_RIGHT)
  draw_style_box(S.frame(Color("112b39"),S.LINE,0,0,14),Rect2(43,126,434,523))
  projection()
  ink(Vector2(66,383),headline,24,S.INK,390)

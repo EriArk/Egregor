@@ -9,7 +9,7 @@ from ..accounts.routes import StrictBody, bearer, wire
 from ..commands import Conflict, Outcome, Principal, run_command
 from ..play.service import BoundDatabase
 from .routes import service
-from . import dispatch, prizes, workshop
+from . import dispatch, earnings, prizes, workshop
 
 router = APIRouter()
 Id = Annotated[str, Field(pattern=r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')]
@@ -229,9 +229,16 @@ def collect(request: Request, body: Collect | CollectReady | Harvest | OreBatch 
                 raise AuthError('identity_changed', 409)
             workshop.lock_account(conn, player)
             key = uuid5(UUID(str(player)), f'octofox.{origin}.{sku}.{body.day}')
+
+            def gather(c, _receipt):
+                item = workshop.harvest(c, player, sku, body.day)
+                # Offline batches retain their original day. The existing daily key
+                # prevents a second payment for the same player, species and day.
+                earnings.produced(c, player, origin, item)
+                return Outcome('completed', item)
+
             receipt = run_command(BoundDatabase(conn), Principal(player, 'player'), 'inventory.harvest',
-                                  str(key), body.model_dump(), lambda c, _: Outcome(
-                                      'completed', workshop.harvest(c, player, sku, body.day)))
+                                  str(key), body.model_dump(), gather)
             return wire({'player_id': player, 'item_id': receipt['resource_id']})
     return mutate(request, 'collect', body, lambda c, p: workshop.collect(c, p, body.job))
 
@@ -339,6 +346,7 @@ def land_fish(request: Request, body: ShoreFish):
                                (body.id, player, Jsonb(payload), Jsonb(card))).fetchone()
             if not stored['ok']:
                 raise AuthError('catch_identity_conflict', 409)
+            earnings.produced(c, player, 'fishing', identity)
             return Outcome('completed', identity)
 
         try:

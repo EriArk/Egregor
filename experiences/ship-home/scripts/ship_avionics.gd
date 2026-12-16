@@ -490,7 +490,11 @@ func resolve_hostile(amount:float,local:bool) -> void:
  if npc_shield<=0. and (not raid.active(self) or raid.hull<=0.):
   if hostile_id==Regions.JACKAL:world.pirate_quiet_until=maxi(world.pirate_quiet_until,world.now+30)
   if disabled_time<=0 and hostile_id>=0:debris[sector]=position_of(hostile_id)
-  designation=0.;disabled_time=30;lock_id=-1;seeker=0;retaliation=0;say(CATALOG[hostile_id].name+" disabled")
+  var paid:=0
+  if local and (raid.active(self) or hostile_id==Regions.JACKAL):
+   paid=world.pay_local(Regions.GATE_CONTACT[sector],world.PATROL_FEE)
+  designation=0.;disabled_time=30;lock_id=-1;seeker=0;retaliation=0
+  say(CATALOG[hostile_id].name+" disabled"+("   ·   +%d local cr"%paid if paid else ""))
   if raid.active(self):raid.dead=true;raid.recover_course(self)
  else:
   if local:watch.challenge(sky.pilot() if sky else "solo",amount)

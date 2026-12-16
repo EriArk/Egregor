@@ -12,6 +12,9 @@ var read_required := true
 var last_course := -1
 var queued:Dictionary = {}
 var exchange_quote:Dictionary={}
+var income:Dictionary={}
+const ACTIVITIES:={"fishing":"Fishing","botany":"Botany","mining":"Mining","hunting":"Hunting",
+ "cooking":"Cooking","refining":"Refining","fabrication":"Fabrication"}
 signal exchanged(receipt:Dictionary,issue:String)
 
 func configure(home,client) -> void:
@@ -23,7 +26,7 @@ func account_enabled() -> bool:
  return is_instance_valid(host) and ship.computer.shared_dispatch.port==0 and host.dispatch_enabled and host.boarding_authorized and host.profile_id==ship.profile and not ship.profile.is_empty()
 
 func reset_account() -> void:
- transit.clear(ship.flight);has_flight=false;exchange_quote={}
+ transit.clear(ship.flight);has_flight=false;exchange_quote={};income={}
  profile="";account_id="";berth={};ticket="";last_course=-1;queued={};read_required=true
  active={};service={};industry={};offers=[];nearby=[];balance=0;ready_manifest=false;writing=false;next_poll=0;status=""
  if busy:cancel_request();busy=false
@@ -123,6 +126,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
    nearby=data.nearby if data.get("nearby") is Array else []
    exchange_quote=data.get("exchange",{})
    balance=int(data.balance);offers=data.offers;read_required=false
+   record_income(data.get("income",{}))
    ready_manifest=site==int(berth.port) if berth.departed==null else site<0
    next_poll=Time.get_ticks_msec()+5000 if ready_manifest else 0
    if has_flight and position.departed!=null and transit.control!="mine" and not transit.following:next_poll=0
@@ -142,6 +146,19 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
   if issue=="" and ready_manifest and berth.departed==null and int(berth.revision)==order.revision and site==order.site:
    _send("freight",order)
  changed.emit()
+
+# Compare lifetime totals, not wallet balances. An exchange or a manifest
+# retry cannot trigger an income notice. First sync establishes the baseline.
+func record_income(totals:Dictionary) -> void:
+ if not income.is_empty():
+  var labels:PackedStringArray=[]
+  var earned:=0
+  for key in ACTIVITIES:
+   var gain:=int(totals.get(key,0))-int(income.get(key,0))
+   if gain>0:
+    earned+=gain;labels.append(ACTIVITIES[key])
+  if earned>0:ship.notify("%s   ·   +%d cr"%[labels[0] if labels.size()==1 else "Egregore",earned])
+ income=totals
 
 func _restore_position(position:Dictionary) -> void:
  var flight=ship.flight

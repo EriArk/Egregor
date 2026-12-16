@@ -5,6 +5,7 @@ from uuid import UUID, uuid4, uuid5
 
 from psycopg.types.json import Jsonb
 from ..accounts.provider import AuthError
+from . import earnings
 
 PARTS = ('top', 'bottom', 'boots', 'hat')
 RECIPES = {
@@ -257,7 +258,8 @@ def prepare_meal(conn, player, recipe):
             required -= used
     # The ship grades technique locally. Only the recipe and owned ingredients
     # determine the transferable item, irrespective of a client's score.
-    return write(conn, player, 'food', {'sku': recipe, 'source': 'Ship galley', 'effects': MEALS[recipe][2]})
+    dish = write(conn, player, 'food', {'sku': recipe, 'source': 'Ship galley', 'effects': MEALS[recipe][2]})
+    return earnings.produced(conn, player, 'cooking', dish)
 
 
 def eat(conn, player, sku, item):
@@ -439,7 +441,8 @@ def collect(conn, player, job):
     else:
         item = write(conn, player, 'garment', {'sku': row['sku'], 'colors': {}})
     conn.execute('UPDATE trainer_backend.workshop_prints SET item_id=%s WHERE id=%s', (item, job))
-    return item
+    refined = row['sku'].startswith(('material.', 'pigment.')) and row['sku'] != 'material.Empty'
+    return earnings.produced(conn, player, 'refining' if refined else 'fabrication', item)
 
 
 def collect_ready(conn, player, through):

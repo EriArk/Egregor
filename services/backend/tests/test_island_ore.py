@@ -8,7 +8,7 @@ from test_bazaar_rentals import setup
 from trainer_backend.app import create_app
 from trainer_backend.bazaar import policy, rentals, trading
 from trainer_backend.config import Settings
-from trainer_backend.economy import workshop
+from trainer_backend.economy import earnings, workshop
 
 
 @pytest.mark.parametrize('ore, metal, style, part', [('bauxite', 'Aluminium', 'traveller', 'hat'),
@@ -68,6 +68,9 @@ def test_sell_refine_and_print(account, postgres, monkeypatch, ore, metal, style
         item = command(buyer, 'collect', job=job).json()['item_id']
         assert command(buyer, 'collect', job=job).json()['item_id'] == item
         assert {'kind': 'material', 'sku': metal, 'units': 1} in status(buyer)['stock']
+        with account.db.transaction() as conn:
+            assert earnings.totals(conn, seller['player_id']) == {'mining': 15}
+            assert earnings.totals(conn, buyer['player_id']) == {'refining': 10}
         hours = status(buyer)['print_hours'][style][part]
         assert command(buyer, 'print', style=style, part=part, hours=hours).status_code == 200
         assert all(r['sku'] != metal for r in status(buyer)['stock'])

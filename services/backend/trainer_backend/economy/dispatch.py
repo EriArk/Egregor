@@ -13,6 +13,7 @@ from pydantic import Field
 from ..accounts.provider import AuthError
 from ..accounts.routes import StrictBody, bearer
 from .routes import service
+from . import earnings
 
 router = APIRouter()
 
@@ -109,6 +110,7 @@ def forward(request, route, order=None):
         player = str(session.player_id)
         if route == 'freight' and order is None:
             cursor = redeemed(conn, player)
+            income = earnings.totals(conn, player)
     if not configured():
         raise AuthError('dispatch_unavailable', 503)
     try:
@@ -134,7 +136,8 @@ def forward(request, route, order=None):
                 # saves, cargo quotes and the game never supply this balance.
                 if type(data.get('balance')) is not int or data['balance'] < 0:
                     raise AuthError('dispatch_unavailable', 503)
-                data['balance'] = max(0, data['balance'] - cursor)
+                data['income'] = {**income, 'flight': data['balance']}
+                data['balance'] = max(0, sum(data['income'].values()) - cursor)
                 data['exchange'] = {'cursor': cursor, 'cost': LOT_COST, 'sparks': LOT_SPARKS,
                                     'limit': MAX_LOTS, 'policy': 'carrier-v1'}
             return {**data, 'player_id': player}
@@ -166,7 +169,7 @@ def exchange(request: Request, order: Exchange):
         wallet = conn.execute('''SELECT balance FROM trainer_backend.progression_accounts
             WHERE player_id=%s FOR UPDATE''', (player,)).fetchone()
         cursor = redeemed(conn, player)
-        lifetime = report['balance'] + report['exchange']['cursor']
+        lifetime = sum(report['income'].values())
         balance = wallet['balance']
         if order.cursor != cursor:
             # Retries from another device or a lost reply can read the same
@@ -178,10 +181,10 @@ def exchange(request: Request, order: Exchange):
                 raise AuthError('exchange_quote_changed', 409)
         else:
             if cursor + debit > lifetime:
-                raise AuthError('insufficient_carrier_credits', 409)
+                raise AuthError('insufficient_credits', 409)
             conn.execute('''INSERT INTO trainer_backend.reward_ledger
                 (id,player_id,source,event_id,title,xp,sparks,base_sparks,policy,earned_at,carrier_debit)
-                VALUES(%s,%s,'egregore.exchange',%s,'Egregore · Carrier exchange',0,%s,0,%s,clock_timestamp(),%s)''',
+                VALUES(%s,%s,'egregore.exchange',%s,'Egregore · Credit exchange',0,%s,0,%s,clock_timestamp(),%s)''',
                 (uuid4(), player, str(cursor), award, order.policy, debit))
             conn.execute('''UPDATE trainer_backend.progression_accounts SET balance=balance+%s,
                 revision=revision+1 WHERE player_id=%s''', (award, player))

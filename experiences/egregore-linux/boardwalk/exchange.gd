@@ -27,7 +27,7 @@ func _ready() -> void:
  box.custom_minimum_size.x=424
  box.add_theme_constant_override("separation",12)
  add_child(box)
- title.text="Carrier exchange"
+ title.text="Egregore exchange"
  box.add_child(title);Deck.heading(title,"refresh",Deck.GOLD,23)
  box.add_child(wallet);wallet.add_theme_color_override("font_color",Deck.AQUA)
  var row:=HBoxContainer.new()
@@ -73,7 +73,7 @@ func refresh() -> void:
  var ready:bool=active and docked and feed.ready_manifest and not waiting and quote.get("policy")=="carrier-v1"
  var sparks:int=result_sparks if result_sparks>=0 else int(host.inventory.get("sparks",-1))
  var credits:String=str(feed.balance) if active and (feed.ready_manifest or result_sparks>=0) else "—"
- wallet.text="%s carrier credits     ·     %s Sparks"%[credits,str(sparks) if active and sparks>=0 else "—"]
+ wallet.text="%s credits     ·     %s Sparks"%[credits,str(sparks) if active and sparks>=0 else "—"]
  limit=0;cursor=-1
  if ready:
   cursor=int(quote.cursor)
@@ -86,10 +86,10 @@ func refresh() -> void:
  more.disabled=trade.disabled or lots>=limit
  if waiting:note.text="Checking with dispatch…"
  elif receipt!="":note.text=receipt
- elif not active:note.text="Connect to dispatch to exchange carrier credits."
+ elif not active:note.text="Connect to dispatch to exchange credits."
  elif not docked:note.text="Dock your ship at Bazaar Island to exchange."
  elif not ready:note.text="Exchange unavailable" if feed.ready_manifest else "Checking balance…"
- elif limit==0:note.text="Earn carrier credits with dispatch deliveries or by helping ships. Local credits stay aboard."
+ elif limit==0:note.text="Earn credits by fishing, gathering, cooking, crafting or flying dispatch jobs."
  elif sparks>=0:note.text="After exchange     %d cr    ·    %d Sparks"%[feed.balance-lots*quote.cost,sparks+lots*quote.sparks]
  else:note.text="After exchange     %d cr left"%[feed.balance-lots*quote.cost]
  if trade.disabled and trade.has_focus():leave.grab_focus()

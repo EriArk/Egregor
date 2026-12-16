@@ -47,7 +47,11 @@ func use_local(eat:bool)->bool:
  else:
   if served or step!=Step.RESULT or not stocked() or life.meals.get(key,0)>=Life.CAP:return false
   life.pantry[key]-=1;life.meals[key]=life.meals.get(key,0)+1
+ var world=ship.flight.avionics.world
+ var port:int=world.R.GATE_CONTACT[ship.flight.avionics.sector]
+ var paid:int=0 if eat else world.pay_local(port,world.GALLEY_FEE)
  if not ship.store.save(ship.rows):
+  world.undo_local_payment(port,paid)
   life.restore(previous)
   if eat:
    ship.store.suit=suit
@@ -56,7 +60,7 @@ func use_local(eat:bool)->bool:
   workshop.notice="Could not save · try again"
   return false
  if eat:workshop.notice="Portion eaten";sync_inventory()
- else:served=true
+ else:served=true;field_fee=paid
  return true
 var action:Dictionary:
  get:return recipe.steps[index]
@@ -110,6 +114,7 @@ var cursor:=Vector2.ZERO
 var leaving:=false
 var practice:=false
 var served:=false
+var field_fee:=0
 var cook_player:=""
 var submitting:=""
 var fx:=AudioStreamPlayer.new()
@@ -128,7 +133,7 @@ func _ready() -> void:
 
 func open(field:=false) -> void:
  field_only=field;rations=field;selected=0;index=0
- step=Step.MENU;leaving=false;served=false;submitting="";cook_player="";score.clear()
+ step=Step.MENU;leaving=false;served=false;field_fee=0;submitting="";cook_player="";score.clear()
  workshop.notice="";workshop.retry_on_open=true;workshop.refresh_workshop()
  show();set_process(true);sync_inventory()
 
@@ -556,7 +561,10 @@ func _draw() -> void:
    for i in placed.size():tile("garnish/"+recipe.items[i][0],CENTER+placed[i],0.8)
    draw_arc(CENTER+garnish_target(),20,0,TAU,36,GREEN,3,true)
    tile("garnish/"+recipe.items[placed.size()][0],CENTER+cursor,0.8)
- if served:label_at(Vector2(640,382),"Field ration packed" if local else "Added to inventory",20)
+ if served:
+  var receipt:="Field ration packed" if local else "Added to inventory"
+  if field_fee:receipt+="   ·   +%d local cr"%field_fee
+  label_at(Vector2(640,382),receipt,20)
  elif step not in [Step.MENU,Step.RESULT] and practice:label_at(Vector2(640,382),"Practice",18)
  elif step in [Step.MENU,Step.RESULT] and not workshop.notice.is_empty():
   draw_multiline_string(ThemeDB.fallback_font,Vector2(640,375),workshop.notice,HORIZONTAL_ALIGNMENT_LEFT,273,16,-1,INK)
