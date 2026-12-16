@@ -39,9 +39,9 @@ var warehouse_second:=-1
 const TABS=["Ship","Cargo","Upgrades","Market"]
 const OFFERS=["case-plan","traveller-plan","merchant-plan","captain-plan","botanist-plan","polar-plan"]
 const TITLES=["Empty cartridge blueprint","Traveller set blueprint","Merchant set blueprint","Captain set blueprint","Botanist set blueprint","Polar set blueprint"]
-const KITS=["economiser","capacitor"]
-const KIT_NAMES=["Cruise economiser","Boost capacitor"]
-const EFFECTS=["Cruise uses 20% less fuel.","Boost draws 27 energy instead of 36."]
+const KITS=["economiser","capacitor","scanner"]
+const KIT_NAMES=["Cruise economiser","Boost capacitor","Field scanner lens"]
+const EFFECTS=["Cruise uses 20% less fuel.","Boost draws 27 energy instead of 36.","Scan specimens in 1.10 seconds instead of 1.65."]
 const Style=preload("res://scripts/terminal_style.gd")
 const Plate=preload("res://scripts/fabricator_plate.gd")
 const SHIP_PLATE=preload("res://assets/ship/computer-ship.webp")
@@ -53,6 +53,7 @@ const GOLD=Style.GOLD
 const TEXT=Style.INK
 const MINT=Style.MUTED
 var ship:Node
+var wallet:=preload("res://scripts/credit_wallet.gd").new(self)
 var workshop
 var page:=0
 const FILTERS=["All blueprints","Clothing","Consumables"]
@@ -174,16 +175,7 @@ func fit() -> void:
  engineering.position=sheet.position;engineering.scale=sheet.scale
 
 func service_hull() -> String:
- var a=ship.flight.avionics
- var reason:String=a.blocker("service")
- if reason!="":return reason
- var before:Dictionary=a.snapshot()
- a.service()
- ship.store.systems=a.snapshot()
- if ship.store.save(ship.rows):return a.reply
- a.plant.restore(before.plant);a.hull=before.hull;a.shield=before.shield;a.fuel=before.fuel;a.missiles=before.missiles
- ship.store.systems=before;a.say("Service cancelled · Save failed")
- return a.reply
+ return wallet.pay("service",freight_port())
 
 func local_port() -> int:
  if not ship.outside:return freight_port()
@@ -399,6 +391,7 @@ func refresh() -> void:
  var a=ship.flight.avionics
  var inventory:Dictionary=workshop.inventory
  account.text=("%d Sparks"%inventory.sparks) if online() and inventory.has("sparks") else "Balance unavailable"
+ if page not in [3,TAILOR]:account.text=wallet.caption()
  var journal:=page==JOURNAL
  var warehouse:=page==WAREHOUSE
  var passage:=page==PASSAGE
@@ -417,7 +410,7 @@ func refresh() -> void:
  if page in TITLES_BY_PAGE or (terminal>=0 and page==2):
   var port:=local_port()
   latest_label.text=a.CATALOG[port].name if port>=0 else a.SECTORS[a.sector]
-  atlas_count.text="%d local credits"%a.world.captain_credits
+  atlas_count.text=wallet.caption()
  var entry_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")+ship.store.field_scans.size()
  for species in ship.store.observations:
   if ship.store.field_scans.has(species):entry_count-=1
@@ -465,7 +458,7 @@ func refresh() -> void:
   PASSAGE:
    if field_only:
     nameplate.text="Field expeditions";latest_label.text="Echo Orchard   ·   Field camp" if ship.visit_berth()==1 else "Lantern Biostation   ·   Field collection"
-    atlas_count.text="%d local credits"%a.world.captain_credits;ticket_second=a.world.now
+    atlas_count.text=wallet.caption();ticket_second=a.world.now
     add_expedition(a.world)
    else:
     add_public_passage(a.world);add_expedition(a.world);add_ship_recall()
@@ -566,7 +559,8 @@ func refresh() -> void:
    for i in KITS.size():
     var installed:bool=KITS[i] in a.installed
     var held:int=workshop.units("upgrade",KITS[i])
-    add_entry(KIT_NAMES[i],"Installed" if installed else ("Kit in inventory" if held else "Available through Bazaar"),EFFECTS[i],KITS[i])
+    add_entry(KIT_NAMES[i],"Installed" if installed else ("Kit in inventory" if held else "%d cr"%wallet.PRICES[KITS[i]]),EFFECTS[i],KITS[i])
+    items.back().symbol=["fuel","boost","scan"][i]
   3:
    filter_button.disabled=false
    for i in OFFERS.size():
@@ -597,16 +591,15 @@ const FREIGHT_ACTIONS:={"reserve":"Reserve consignment","load":"Load freight","d
 var credit_second:=-1
 func local_credit_report(world,site:int) -> Dictionary:
  credit_second=world.now
- var account:="Local work · Passengers, surveys, field cooking and patrols. Spend local credits on transit."
+ var account:="Use credits for equipment, repairs, fuel and shuttle tickets."
  if captain_freight.account_enabled() and captain_freight.ready_manifest:
-  account+="\nEgregore · %d cr available"%captain_freight.balance
-  account+="\nEarn through fishing, gathering, hunting, cooking, production and dispatch jobs."
   if ship.flight.market and not captain_freight.exchange_quote.is_empty():
-   account+=" Exchange at Bazaar Island."
+   account+="\n%d cr eligible for exchange at Bazaar Island."%captain_freight.balance
+ else:account+="\nOffline · Showing credits available on this ship."
  if site>=0:
   var held:int=world.freight_held(site)
   account+="\n%s · %d cr available · %d cr reserved"%[world.R.CONTACTS[site].name,world.ports[str(site)].credits-held,held+world.Service.held_at(world,site)]
- return {"name":"Captain’s local credits","measure":"%d cr"%world.captain_credits,"body":account,"id":"local-credits"}
+ return {"name":"Captain’s wallet","measure":"%d cr"%wallet.total(),"body":account,"id":"local-credits"}
 
 var fuel_second:=-1
 func fuel_report(world,site:int) -> Dictionary:
@@ -813,7 +806,7 @@ func add_freight_orders(world) -> void:
    var route:String=world.R.CONTACTS[job.source].name+" → "+world.R.CONTACTS[job.dest].name
    var id:String=world.Board.freight_id(job)
    var cargo:String=world.product_name(job.source,job.good)
-   var terms:="Your pay: %d local credits · %d units"%[job.fee,job.units]
+   var terms:="Your pay: %d credits · %d units"%[job.fee,job.units]
    terms+=" · %.1f km"%[world.distance_between(job.source,job.dest)/1000.0]
    var service:Dictionary=world.port_service(job.dest)
    if not service.is_empty() and service.inputs.has(job.good):terms+="\nRequested by "+str(service.title)
@@ -832,7 +825,7 @@ func add_delivery_log(world) -> void:
   var r:Dictionary=world.deliveries[i]
   var route:String=world.R.CONTACTS[int(r.source)].name+" → "+world.R.CONTACTS[int(r.dest)].name
   var outcome:String=r.outcome
-  if r.has("paid"):outcome+=" · +%d local credits"%r.paid
+  if r.has("paid"):outcome+=" · +%d credits"%r.paid
   if r.get("goods_value",0)>0:outcome+="\nSupplier paid: %d cr"%r.goods_value
   add_entry("Passengers" if r.family=="passengers" else "Freight",route,
    "%d %s · %s\n%s"%[r.units,"passengers" if r.family=="passengers" else "units",outcome,r.id],"receipt-"+r.id)
@@ -945,7 +938,7 @@ func add_passenger_runs(world,run:Dictionary) -> void:
   var minutes:=ceili(absf(ticket.due-world.now)/60.0)
   var timing:="%d min remaining"%minutes if world.now<=ticket.due else "%d min overdue"%minutes
   add_entry("Passengers aboard · "+world.R.CONTACTS[int(ticket.dest)].name,"%s · %d seats"%[party.title,party.seats],
-   "%s. Dock at the destination to disembark."%timing+("\nReserved for arrival: %d local credits."%ticket.fare if ticket.has("fare") else ""),"passenger-run-"+id)
+   "%s. Dock at the destination to disembark."%timing+("\nReserved for arrival: %d credits."%ticket.fare if ticket.has("fare") else ""),"passenger-run-"+id)
   items.back().dest=int(ticket.dest)
 
 func departure_wait(world,port:int) -> Dictionary:
@@ -1078,7 +1071,7 @@ func add_public_passage(world) -> void:
  var ticket:Dictionary=world.passage
  var site:int=ship.passage_site()
  var sailing:bool=line.travelling(ticket)
- latest_label.text=line.network(ticket.get("home",site))+"   ·   Departures";atlas_count.text="%d local credits"%world.captain_credits
+ latest_label.text=line.network(ticket.get("home",site))+"   ·   Departures";atlas_count.text=wallet.caption()
  if sailing:
   var run:Dictionary=line.service(int(ticket.leg)*line.LEG,line.route(ticket))
   var arrived:bool=world.now>=run.arrive
@@ -1121,7 +1114,7 @@ func add_departure(world,origin:int,dest:int,booked:bool) -> void:
  var detail:=" → ".join(names)+"\n"
  if stops.size()>2:detail+="Change to %s at Pier %s · %d s flying\n"%[line.NAMES[line.route_at(stops,1)],line.PIERS[line.route_at(stops,1)],2*line.CROSSING]
  detail+="%s · Pier %s · %d s per crossing\n"%[vessel,pier,line.CROSSING]
- var op:="buy";var cta:="Buy return ticket";var enabled:bool=world.captain_credits>=price
+ var op:="buy";var cta:="Buy return ticket";var enabled:bool=wallet.total()>=price and not wallet.pending()
  if booked:
   op="wait" if wait else "board";cta=("Wait for " if wait else "Board ")+vessel
   enabled=ship.passage_site()==origin and ship.nearby_pier()==route
@@ -1130,7 +1123,7 @@ func add_departure(world,origin:int,dest:int,booked:bool) -> void:
   detail+="Seat 01 reserved · all remaining crossings paid."
  else:
   detail+="%d cr round trip · fully refundable before boarding."%price
-  if not enabled:detail+="\nEarn local credits from passenger or freight work."
+  if not enabled:detail+="\n"+(wallet.PENDING if wallet.pending() else "Earn credits from jobs or field work.")
  add_entry(str(world.R.CONTACTS[dest].name)+"  ·  "+("via Biostation" if stops.size()>2 else vessel),"Boarding now" if wait==0 else "Next boarding in %d s"%wait,detail,"ticket" if booked else "to-%d"%dest)
  items.back().merge({"op":op,"cta":cta,"available":enabled,"leg":run.number,"site":ship.passage_site(),"dest":dest})
 
@@ -1152,7 +1145,7 @@ func add_survey_offers() -> void:
   var status:String=("%d / %d cells"%[survey.surveyed(survey.mask),survey.REQUIRED]) if survey.active==id else "Commission available"
   var detail:String="%s Fly parallel passes at 28–85 m above terrain with sensors powered. Return the chart to %s."%[brief[2],a.CATALOG[brief[0]].name]
   if survey.active==id and survey.ready():status="Ready to file"
-  detail+="\nChart fee   ·   %d local credits"%a.world.CHART_FEE
+  detail+="\nChart fee   ·   %d credits"%a.world.CHART_FEE
   add_entry(brief[1]+" · "+a.CATALOG[id].name,status,detail,"sounding-"+str(id))
 
 func open_survey_desk() -> void:
@@ -1346,8 +1339,12 @@ func draw_selection() -> void:
   for i in bars.size():
    bars[i].max_value=a.TANK if i==2 else 100;bars[i].value=values[i]
    bar_values[i].text="%d / %d"%[values[i],int(a.TANK)] if i==2 else "%d%%"%values[i]
-  var reason:String=a.blocker("service");action.show();action.text="Service ship";action.disabled=not reason.is_empty()
-  notice.text=reason if action.disabled else "Free service · Fuel, repairs and ammunition."
+  var reason:=wallet.blocked("service",freight_port())
+  var fee:=wallet.service_price()
+  if wallet.pending():reason=wallet.PENDING
+  elif reason=="" and fee>wallet.total():reason="Need %d more credits."%(fee-wallet.total())
+  action.show();action.text="Service · %d cr"%fee;action.disabled=not reason.is_empty()
+  notice.text=reason if action.disabled else "Refill fuel, repair damage and restock ammunition."
  var specimen:bool=page==JOURNAL and row.has("site")
  reference_slide.visible=specimen;slide_caption.visible=specimen
  if page==JOURNAL:
@@ -1428,10 +1425,20 @@ func draw_selection() -> void:
    action.show();action.text="Open in Fabricator";action.disabled=not online() or workshop.busy
  if page==2 and row.id not in ship.flight.avionics.installed:
   action.show();var held:int=workshop.units("upgrade",row.id)
-  action.visible=held>0;action.disabled=workshop.busy or not online()
-  if action.disabled or confirmation.get("revision")!=workshop.inventory.get("revision"):confirmation.clear()
-  action.text="Fit module" if confirmation.is_empty() else "Confirm installation"
-  if not confirmation.is_empty():notice.text="Install "+row.name+" using one kit."
+  if held>0:
+   action.disabled=workshop.busy or not online() or wallet.pending()
+   if action.disabled or confirmation.get("revision")!=workshop.inventory.get("revision"):confirmation.clear()
+   action.text="Fit module" if confirmation.is_empty() else "Confirm installation"
+   if not confirmation.is_empty():notice.text="Install "+row.name+" using one kit."
+  else:
+   var cost:int=wallet.PRICES[row.id]
+   var reason:=wallet.blocked(row.id,freight_port())
+   if wallet.pending():reason=wallet.PENDING
+   elif reason=="" and cost>wallet.total():reason="Need %d more credits."%(cost-wallet.total())
+   action.disabled=workshop.busy or reason!=""
+   if action.disabled or confirmation.get("fit")!=row.id:confirmation.clear()
+   action.text=("Fit · %d cr" if confirmation.is_empty() else "Confirm · %d cr")%cost
+   notice.text=reason if reason!="" else "Permanent upgrade for this ship."
  if page==3:
   action.show();var offer:Dictionary=workshop.inventory.get("supplies",{}).get(row.id,{})
   var owned:bool=workshop.units("blueprint",PLAN_STYLE[row.id])>0
@@ -1489,7 +1496,17 @@ func survey_order(id:int) -> void:
   a.world.undo_local_payment(issuer,paid)
   survey.restore(old);refresh();notice.text=ship.store.error;return
  if not submitting:survey.plot_entry(ship.flight)
- refresh();notice.text="Chart filed   ·   +%d local credits"%paid if submitting else "Survey accepted · "+a.CATALOG[id].name
+ refresh();notice.text="Chart filed   ·   +%d credits"%paid if submitting else "Survey accepted · "+a.CATALOG[id].name
+
+func payment_notice(result:String) -> void:
+ # The player can leave the panel before the dispatcher replies.
+ ship.notify(result)
+ for panel in [portal,ship.dock,engineering]:
+  if panel.visible:
+   panel.note=result;panel.queue_redraw()
+ if visible and not engineering.visible and page in [0,2,PASSAGE]:
+  refresh();notice.text=result
+ if ship.walker.seated:ship.flight.avionics.say(result)
 
 func refresh_freight() -> void:
  if visible and page==SERVICES:portal.queue_redraw()
@@ -1499,6 +1516,8 @@ func refresh_freight() -> void:
   var loaded:bool=world.manifest()!="" or captain_freight.active.get("stage",0)==2 or captain_freight.service_cargo()
   var rescue:bool=captain_freight.service.get("kind")=="evacuate" and captain_freight.service.get("phase")=="deliver"
   if loaded!=ship.studio.mission_deck.cases.visible or rescue!=ship.studio.mission_deck.rescue_seat.visible:ship._sync_service_deck()
+ if visible and not engineering.visible and page in [0,2,PASSAGE,LOCAL,BOARD,LOGBOOK,LOUNGE]:
+  if (account.text if page in [0,2] else atlas_count.text)!=wallet.caption():refresh()
  if not visible or page!=SHARED_FREIGHT:return
  var selected:String=items[index].id if index<items.size() else ""
  refresh()
@@ -1516,7 +1535,7 @@ func populate_shared_freight() -> void:
  var feed=captain_freight
  var at:=freight_port()
  latest_label.text=ship.flight.avionics.CATALOG[at].name if at>=0 else "In flight"
- atlas_count.text=("%d Egregore cr" if feed.account_enabled() else "%d carrier credits")%feed.balance if feed.ready_manifest else "Connecting"
+ atlas_count.text=(wallet.caption() if feed.account_enabled() else "%d carrier credits"%feed.balance) if feed.ready_manifest else "Connecting"
  if not feed.ready_manifest:
   add_entry("Carrier manifest","Awaiting dispatch",feed.status if feed.status!="" else "Contacting regional dispatch.","freight-status");return
  var rows:Array=[feed.active] if not feed.active.is_empty() else ([] if manifest_only else feed.offers)
@@ -1620,7 +1639,7 @@ func freight_action(row:Dictionary) -> void:
   "load":
    changed=world.load_freight(row.key,site);result="Freight secured aboard."
   "deliver":
-   changed=world.unload_freight(row.key,site);result="Delivered · +%d local credits"%job.fee
+   changed=world.unload_freight(row.key,site);result="Delivered · +%d credits"%job.fee
  if not changed and row.operation!="collection":result="Dispatch changed. Check this consignment again."
  if changed and not ship.store.save(ship.rows):
   world.restore(before);changed=false;result=ship.store.error
@@ -1782,6 +1801,12 @@ func activate() -> void:
    var quote={"module":row.id,"player_id":workshop.inventory.player_id,"revision":workshop.inventory.revision}
    if confirmation!=quote:confirmation=quote;draw_selection();return
    confirmation.clear();workshop.commit("install",{"module":row.id,"player_id":workshop.inventory.player_id})
+  elif row.id not in ship.flight.avionics.installed:
+   var quote={"fit":row.id,"site":freight_port(),"price":wallet.PRICES[row.id]}
+   if confirmation!=quote:confirmation=quote;draw_selection();return
+   confirmation.clear()
+   var message:=wallet.pay(row.id,quote.site)
+   refresh();notice.text=message
  elif page==3 and online():
   var plan:String=PLAN_STYLE[row.id]
   if workshop.units("blueprint",plan)>0:

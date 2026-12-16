@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Campaign earnings are spent first. Only the shortfall crosses the account
+## boundary. No amount read from a campaign can become Sparks or a tradeable kit.
+const PRICES:={"scanner":90,"economiser":180,"capacitor":220}
+const PENDING:="Confirming payment…"
+var pc
+var retry_at:=0
+
+func _init(computer) -> void:
+ pc=computer
+
+func pending() -> bool:
+ return not pc.ship.flight.avionics.world.pending_debit.is_empty()
+
+func linked() -> bool:
+ var feed=pc.captain_freight
+ return feed.account_enabled() and feed.account_id==feed.host.dispatch_player and feed.profile==pc.ship.profile and not feed.account_id.is_empty()
+
+func total() -> int:
+ var w=pc.ship.flight.avionics.world
+ var feed=pc.captain_freight
+ var available:int=w.captain_credits
+ if linked() and feed.spending and feed.ready_manifest and not pending():available+=feed.balance
+ return available
+
+func caption() -> String:
+ return PENDING if pending() else "%d credits"%total()
+
+func service_price() -> int:
+ var a=pc.ship.flight.avionics
+ var damage:float=100.-a.hull+(100.-a.plant.fighter)*0.5
+ for condition in a.plant.health.values():damage+=(100.-condition)*0.25
+ return ceili(damage*0.4)+ceili((a.TANK-a.fuel)*0.25)+2*(a.RACK_SIZE-a.missiles)
+
+func ticket_price(site:int,dest:int) -> int:
+ var line=pc.ship.flight.avionics.world.Line
+ if site not in line.PORTS:return 0
+ if dest<0:dest=line.other(site,line.pier_for(site))
+ return maxi(0,2*line.FARE*(line.path_between(site,dest).size()-1))
+
+func blocked(kind:String,site:int,dest:=-1) -> String:
+ var ship=pc.ship
+ var a=ship.flight.avionics
+ if ship.crew.bridge.guest or ship.flight.remote_helm:return "Return to your own ship."
+ if site<0 or site!=pc.freight_port() or pc.visiting():return "Dock your ship here first."
+ if kind=="ticket":
+  if not ship.outside or site!=ship.passage_site() or not ship.store.recall.is_empty() or not a.world.passage.is_empty() or ticket_price(site,dest)==0:
+   return "Check your passage and departure point."
+ elif kind=="service":
+  return a.blocker("service")
+ elif kind not in PRICES or kind in a.installed:return "Module unavailable."
+ return ""
+
+func price(kind:String,site:int,dest:int) -> int:
+ if kind=="service":return service_price()
+ if kind=="ticket":return ticket_price(site,dest)
+ return PRICES[kind]
+
+func pay(kind:String,site:int,dest:=-1) -> String:
+ if pending():return PENDING
+ var reason:=blocked(kind,site,dest)
+ if reason!="":return reason
+ var ship=pc.ship
+ var w=ship.flight.avionics.world
+ var cost:=price(kind,site,dest)
+ if not ship.store.writable:return "Save unavailable · No payment taken"
+ if cost>total():return "Need %d more credits."%(cost-total())
+ var order:={"purpose":kind,"site":site,"dest":dest,"price":cost,"amount":maxi(0,cost-w.captain_credits)}
+ if order.amount==0:return deliver(order)
+ var feed=pc.captain_freight
+ if not feed.exchange_quote.has("cursor"):return "Checking balance…"
+ order.merge({"cursor":int(feed.exchange_quote.cursor),"pilot":feed.account_id,
+  "operation_id":Crypto.new().generate_random_bytes(16).hex_encode()})
+ # Durably record the exact order first. The next session can retrieve the
+ # same receipt even if the game closed between the debit and local delivery.
+ w.pending_debit=order
+ if not ship.store.save(ship.rows):
+  w.pending_debit={}
+  return "Save failed · No payment taken"
+ retry_at=0
+ retry()
+ return PENDING
+
+func retry() -> bool:
+ var feed=pc.captain_freight
+ if not pending() or not linked() or Time.get_ticks_msec()<retry_at:return false
+ if not feed.ticket.is_empty() or not feed.host.pending.is_empty() or not pc.ship.store.writable:return false
+ var order:Dictionary=pc.ship.flight.avionics.world.pending_debit
+ if order.pilot!=feed.account_id:return false
+ feed._send("spend",{"cursor":int(order.cursor),"operation_id":order.operation_id,
+  "purpose":order.purpose,"amount":int(order.amount)})
+ return true
+
+func settle(data:Dictionary,issue:String) -> void:
+ var ship=pc.ship
+ var w=ship.flight.avionics.world
+ var order:Dictionary=w.pending_debit
+ if order.is_empty() or not linked() or order.pilot!=pc.captain_freight.account_id:return
+ retry_at=Time.get_ticks_msec()+5000
+ if issue in ["insufficient_credits","credit_quote_changed","payment_changed","unsupported_method"]:
+  w.pending_debit={}
+  if not ship.store.save(ship.rows):w.pending_debit=order
+  pc.payment_notice("Update the game host to use account credits." if issue=="unsupported_method" else "Balance changed · Review the price again.")
+ elif issue=="" and data.get("player_id")==order.pilot and data.get("operation_id")==order.operation_id and data.get("amount")==order.amount and data.has("balance"):
+  pc.captain_freight.balance=int(data.balance)
+  pc.payment_notice(deliver(order))
+ else:pc.payment_notice("Payment pending · Reconnecting to dispatch.")
+
+func deliver(order:Dictionary) -> String:
+ var ship=pc.ship
+ var a=ship.flight.avionics
+ var w=a.world
+ var kind:String=order.purpose
+ var site:=int(order.site)
+ var dest:=int(order.dest)
+ var cost:=int(order.price)
+ var paid:=int(order.amount)
+ var before:Dictionary=a.snapshot()
+ var shore:int=ship.store.shore_berth
+ var transient:=[a.heat,a.shield_delay,a.plant.bypass,a.plant.boost_left,a.plant.cooldown]
+ var old_passage:Dictionary=w.passage
+ var old_pending:Dictionary=w.pending_debit
+ var credits:int=w.captain_credits
+ var reserve:int=w.ports[str(site)].credits
+ w.pending_debit={}
+ w.bank_inflow+=paid
+ w.captain_credits+=paid
+ # If a traveler moved or the quote changed in transit, the confirmed
+ # shortfall remains spendable here. Never force a new ticket or a new price.
+ var result:="Order changed · %d cr kept in wallet"%paid
+ var serviced:=false
+ var fulfilled:bool=blocked(kind,site,dest)=="" and cost==price(kind,site,dest) and w.captain_credits>=cost
+ if fulfilled:
+  if kind=="ticket":
+   if w.Line.buy(w,site,dest):
+    ship.store.shore_berth=-1
+    result="Ticket issued · Pier "+ship.ferry.Line.PIERS[ship.ferry.line_id]
+  else:
+   w.captain_credits-=cost
+   w.ports[str(site)].credits+=cost
+   if kind=="service":
+    serviced=true
+    a.restore_plant()
+    result="Service complete · Tank full"
+   else:
+    a.fittings.append(kind);a.installed.append(kind)
+    result=pc.KIT_NAMES[pc.KITS.find(kind)]+" fitted"
+  if cost>0:result+=" · −%d cr"%cost
+  ship.store.systems=a.snapshot()
+ if ship.store.save(ship.rows):
+  if fulfilled and kind in PRICES:ship._sync_service_deck()
+  return result
+ w.bank_inflow-=paid
+ w.captain_credits=credits;w.ports[str(site)].credits=reserve
+ w.passage=old_passage;w.pending_debit=old_pending
+ ship.store.shore_berth=shore
+ if fulfilled:
+  ship.store.systems=before
+  a.fittings=before.fittings;a.installed=before.installed
+ if serviced:
+  a.plant.restore(before.plant);a.hull=before.hull;a.shield=before.shield
+  a.fuel=before.fuel;a.missiles=before.missiles
+  a.heat=transient[0];a.shield_delay=transient[1];a.plant.bypass=transient[2]
+  a.plant.boost_left=transient[3];a.plant.cooldown=transient[4]
+ return "Save failed · Payment pending" if paid else "Save failed · No payment taken"

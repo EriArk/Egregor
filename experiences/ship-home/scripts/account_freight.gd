@@ -11,6 +11,7 @@ var ticket := ""
 var read_required := true
 var last_course := -1
 var queued:Dictionary = {}
+var spending:=false
 var exchange_quote:Dictionary={}
 var income:Dictionary={}
 const ACTIVITIES:={"fishing":"Fishing","botany":"Botany","mining":"Mining","hunting":"Hunting",
@@ -26,7 +27,7 @@ func account_enabled() -> bool:
  return is_instance_valid(host) and ship.computer.shared_dispatch.port==0 and host.dispatch_enabled and host.boarding_authorized and host.profile_id==ship.profile and not ship.profile.is_empty()
 
 func reset_account() -> void:
- transit.clear(ship.flight);has_flight=false;exchange_quote={};income={}
+ transit.clear(ship.flight);has_flight=false;spending=false;exchange_quote={};income={}
  profile="";account_id="";berth={};ticket="";last_course=-1;queued={};read_required=true
  active={};service={};industry={};offers=[];nearby=[];balance=0;ready_manifest=false;writing=false;next_poll=0;status=""
  if busy:cancel_request();busy=false
@@ -44,6 +45,7 @@ func poll(identity:String,endpoint:int,local_site:int) -> void:
  site=local_site
  if not ticket.is_empty() or not host.pending.is_empty():return
  var now:=Time.get_ticks_msec()
+ if ship.computer.wallet.retry():return
  if now<next_poll:
   var f=ship.flight
   var in_field:bool=f.mode==f.Mode.FLYING or (f.mode==f.Mode.BERTH and f.relic_course()>=0)
@@ -87,6 +89,7 @@ func submit(row:Dictionary,local_site:int) -> void:
  status="Sending to dispatch…";changed.emit()
 
 func exchange(lots:int,cursor:int) -> bool:
+ if ship.computer.wallet.pending():return false
  if not account_enabled() or not ready_manifest or not ticket.is_empty() or not host.pending.is_empty():return false
  if site!=ship.flight.Regions.BAZAAR_CONTACT or berth.get("port")!=site or berth.get("departed")!=null:return false
  if exchange_quote.get("policy")!="carrier-v1" or exchange_quote.cursor!=cursor:return false
@@ -97,6 +100,11 @@ func exchange(lots:int,cursor:int) -> bool:
 func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
  if ticket!=id or not account_enabled() or account_id!=host.dispatch_player:return
  ticket="";writing=false
+ if method=="spend":
+  read_required=true;ready_manifest=false;next_poll=0;exchange_quote={}
+  ship.computer.wallet.settle(data,issue)
+  changed.emit()
+  return
  if method=="exchange":
   read_required=true;ready_manifest=false;next_poll=0;exchange_quote={}
   if issue=="" and (data.get("player_id","")!=account_id or not data.has_all(["balance","received","sparks"])):
@@ -124,6 +132,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
    industry=data.industry if data.get("industry") is Dictionary else {}
    berth=position;active=data.active if data.get("active") is Dictionary else {}
    nearby=data.nearby if data.get("nearby") is Array else []
+   spending=data.get("spending",false)==true
    exchange_quote=data.get("exchange",{})
    balance=int(data.balance);offers=data.offers;read_required=false
    record_income(data.get("income",{}))

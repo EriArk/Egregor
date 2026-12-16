@@ -51,6 +51,13 @@ const FLIGHT_TIME:=1.25
 const WARNING_TIME:=4.0
 var traffic_plumes:Dictionary={}
 var installed:Array=[]
+var fittings:Array=[]
+
+func with_fittings(modules:Array) -> Array:
+ var combined:=modules.duplicate()
+ for slot in fittings:
+  if slot not in combined:combined.append(slot)
+ return combined
 var group:=Group.PULSE
 var gimballed:=true
 var missiles:=RACK_SIZE
@@ -177,7 +184,11 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  world=Director.new()
  if not regional.is_empty():world.restore(regional)
  assisting=-1;transfer_time=0;line_target=-2
- installed=saved.get("installed",[]).duplicate() if saved.get("installed") is Array else []
+ fittings=[]
+ if saved.get("fittings") is Array:
+  for slot in saved.fittings:
+   if slot in ["economiser","capacitor","scanner"] and slot not in fittings:fittings.append(slot)
+ installed=with_fittings(saved.installed if saved.get("installed") is Array else [])
  fuel=clampf(float(saved.get("fuel",TANK)),0,TANK)
  manual_allocation.clear();power_override=false
  pips.assign(saved.get("pips",[2,2,2]));enabled.assign(saved.get("modules",[true,true,true,true,true,true]))
@@ -191,7 +202,7 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  reply="";reply_time=0
 
 func snapshot() -> Dictionary:
- return {"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
+ return {"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fittings":fittings.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
 
 func docked(site:int) -> void:
  raid.pulling=false;raid.cooldown=0.;raid.leg=-1;raid.pending=0.;raid.previous=-1
@@ -494,7 +505,7 @@ func resolve_hostile(amount:float,local:bool) -> void:
   if local and (raid.active(self) or hostile_id==Regions.JACKAL):
    paid=world.pay_local(Regions.GATE_CONTACT[sector],world.PATROL_FEE)
   designation=0.;disabled_time=30;lock_id=-1;seeker=0;retaliation=0
-  say(CATALOG[hostile_id].name+" disabled"+("   ·   +%d local cr"%paid if paid else ""))
+  say(CATALOG[hostile_id].name+" disabled"+("   ·   +%d cr"%paid if paid else ""))
   if raid.active(self):raid.dead=true;raid.recover_course(self)
  else:
   if local:watch.challenge(sky.pilot() if sky else "solo",amount)
@@ -743,8 +754,7 @@ func jump() -> void:
  cruise=false;boost=0;f.velocity=Vector3.ZERO;f.throttle=0;charge=0.001;say("Shift drive charging")
 
 func service() -> void:
- if not permitted("service"):return
- restore_plant();say("Service complete · tank full")
+ say(f.get_parent().computer.service_hull())
 
 func restore_plant() -> void:
  heat=0.;shield_delay=0.

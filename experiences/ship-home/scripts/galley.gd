@@ -563,7 +563,7 @@ func _draw() -> void:
    tile("garnish/"+recipe.items[placed.size()][0],CENTER+cursor,0.8)
  if served:
   var receipt:="Field ration packed" if local else "Added to inventory"
-  if field_fee:receipt+="   ·   +%d local cr"%field_fee
+  if field_fee:receipt+="   ·   +%d cr"%field_fee
   label_at(Vector2(640,382),receipt,20)
  elif step not in [Step.MENU,Step.RESULT] and practice:label_at(Vector2(640,382),"Practice",18)
  elif step in [Step.MENU,Step.RESULT] and not workshop.notice.is_empty():

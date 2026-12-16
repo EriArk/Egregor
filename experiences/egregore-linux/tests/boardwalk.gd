@@ -13,7 +13,7 @@ func test_wallet(market):
  client.set_process(false);client.active=true;client.profile_id=h.profile
  client.boarding_authorized=true;client.dispatch_enabled=true;client.dispatch_player="pilot"
  client.inventory={"sparks":12};client.pending.clear()
- feed.account_id="pilot";feed.profile=h.profile;feed.ready_manifest=true
+ feed.account_id="pilot";feed.profile=h.profile;feed.ready_manifest=true;feed.spending=true
  feed.exchange_quote={"cost":100,"sparks":10,"limit":10,"cursor":0,"policy":"carrier-v1"}
  feed.site=h.flight.Regions.BAZAAR_CONTACT;feed.berth={"port":feed.site,"departed":null};feed.balance=260
  h.message=""
@@ -25,6 +25,7 @@ func test_wallet(market):
  feed.record_income({"flight":200,"mining":40,"hunting":20})
  check(h.message.is_empty(),"Manifest refresh is silent")
  var booth=market.desk.exchange
+ h.flight.avionics.world.pay_local(feed.site,30)
  var row:Dictionary=market.destinations.filter(func(d):return d.has("exchange"))[0]
  var video=root.get_node("GameDisplay")
  for family in ["Switch","Xbox","PlayStation"]:
@@ -32,6 +33,7 @@ func test_wallet(market):
   var south:bool=family!="Switch"
   market.desk.open(row)
   check(not booth.trade.disabled and booth.rate.text=="100 cr   →   10 Sparks",family+" quote")
+  check("290 credits" in booth.wallet.text and "260 cr eligible" in booth.note.text and "190 cr" in booth.note.text,"Exchange shows total, eligible amount and total after conversion")
   booth.more.grab_focus()
   button(JOY_BUTTON_A if south else JOY_BUTTON_B)
   check(booth.lots==2,family+" increase amount")

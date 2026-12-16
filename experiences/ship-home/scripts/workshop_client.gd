@@ -115,7 +115,7 @@ var dispatch_capable:=false
 var service_capable:=false
 var radio_capable:=false
 var flight_capable:=false
-const DISPATCH_METHODS:=["workshop.manifest","workshop.berth","workshop.freight","workshop.flight","workshop.hail","workshop.service","workshop.exchange"]
+const DISPATCH_METHODS:=["workshop.manifest","workshop.berth","workshop.freight","workshop.flight","workshop.hail","workshop.service","workshop.exchange","workshop.spend"]
 
 func send_dispatch(method:String,args:Dictionary) -> String:
  _request("workshop."+method,args)
@@ -364,6 +364,11 @@ func _packet(packet:Dictionary) -> void:
  if method in ["bazaar.store","bazaar.checkout"]:
   tailor_reply(str(packet.id),packet);return
  if method in DISPATCH_METHODS:
+  # A duplicate financial receipt belongs to this completed request, not
+  # to the base avatar protocol (which disconnects on unknown replies).
+  if method in ["workshop.spend","workshop.exchange"]:
+   expired[str(packet.id)]=true
+   if expired.size()>32:expired.erase(expired.keys()[0])
   pending.erase(str(packet.id))
   dispatch_reply.emit(str(packet.id),method.get_slice(".",1),packet.get("result",{}),packet.get("error",{}).get("code",""))
   return

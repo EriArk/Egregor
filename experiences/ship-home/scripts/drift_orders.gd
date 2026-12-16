@@ -124,7 +124,7 @@ func land(w,port:int) -> String:
  if job.seats>0 and not w.disembark_party(CREW):return ""
  w.captain_credits+=job.fee
  receipts[str(port)+"/"+job.family]={"port":port,"slot":job.slot,"family":job.family,"paid":job.fee,"at":w.now}
- var message:="%s  ·  +%d local credits"%[job.title,job.fee]
+ var message:="%s  ·  +%d credits"%[job.title,job.fee]
  job={};done=0
  return message
 

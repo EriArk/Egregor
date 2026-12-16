@@ -38,7 +38,7 @@ func run() -> void:
  press(JOY_BUTTON_B);check(fab.visible and fab.refining() and fab.ore_index==0,"Open the selected ore at the refinery")
  press(JOY_BUTTON_A);check(pc.visible and pc.page==1 and pc.title.text=="Bauxite","Back returns to the same cargo item")
  press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_B)
- check(pc.page==2 and not pc.action.visible,"Missing kit cannot be ordered from upgrades")
+ check(pc.page==2 and pc.action.visible and pc.action.disabled and "cr" in pc.action.text,"Offline fitting quote respects available credits")
  press(JOY_BUTTON_RIGHT_SHOULDER)
  check(pc.page==3 and pc.items.size()==pc.OFFERS.size() and pc.action.disabled,"Offline market only contains blueprints")
  var player:="73987842-2263-4ccc-a980-41f4b6ecfaaa"

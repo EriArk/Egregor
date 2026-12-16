@@ -25,7 +25,7 @@ func run() -> void:
  check(not w.valid_save(short_stock),"Reject oversubscribed freight stock")
  f.reset(w.R.CONTACTS[target].site)
  pc.open_deck_station("freight-"+key)
- check(pc.description.text.contains("%d local credits"%fee),"Firm offer visible before claiming")
+ check(pc.description.text.contains("%d credits"%fee),"Firm offer visible before claiming")
  check(goods>0 and pc.description.text.contains("Supplier: %d cr"%goods),"Price of goods is separate from captain pay")
  check(pc.action.text=="Reserve consignment","Receiver offers pickup contract")
  var initial:int=w.ports[str(origin)].stock[good]
@@ -60,7 +60,7 @@ func run() -> void:
  pc.open_deck_station("delivery-log");press(JOY_BUTTON_B)
  check(pc.items.any(func(row):return row.id=="receipt-"+lot),"Controller shows receipt")
  pc.open_deck_station("receipt-"+lot)
- check(pc.description.text.contains("Supplier paid: %d cr"%goods) and pc.description.text.contains("+%d local credits"%fee),"Receipt identifies amount paid")
+ check(pc.description.text.contains("Supplier paid: %d cr"%goods) and pc.description.text.contains("+%d credits"%fee),"Receipt identifies amount paid")
  pc.open_deck_station("local-credits")
  check(pc.figures.text=="%d cr"%fee and pc.description.text.contains("reserved"),"Separate balance and station reserve visible")
  var damaged:Dictionary=w.snapshot();damaged.deliveries.append(damaged.deliveries[0])

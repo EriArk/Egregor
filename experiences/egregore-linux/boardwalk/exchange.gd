@@ -70,9 +70,11 @@ func refresh() -> void:
  var active:bool=feed.account_enabled()
  var quote:Dictionary=feed.exchange_quote
  var docked:bool=feed.site==feed.ship.flight.Regions.BAZAAR_CONTACT
- var ready:bool=active and docked and feed.ready_manifest and not waiting and quote.get("policy")=="carrier-v1"
+ var paying:bool=feed.ship.computer.wallet.pending()
+ var ready:bool=not paying and active and docked and feed.ready_manifest and not waiting and quote.get("policy")=="carrier-v1"
  var sparks:int=result_sparks if result_sparks>=0 else int(host.inventory.get("sparks",-1))
- var credits:String=str(feed.balance) if active and (feed.ready_manifest or result_sparks>=0) else "—"
+ var total:int=feed.ship.flight.avionics.world.captain_credits+feed.balance
+ var credits:String=str(total) if active and (feed.ready_manifest or result_sparks>=0) else "—"
  wallet.text="%s credits     ·     %s Sparks"%[credits,str(sparks) if active and sparks>=0 else "—"]
  limit=0;cursor=-1
  if ready:
@@ -84,14 +86,16 @@ func refresh() -> void:
  trade.disabled=limit==0 or not receipt.is_empty()
  less.disabled=trade.disabled or lots<=1
  more.disabled=trade.disabled or lots>=limit
- if waiting:note.text="Checking with dispatch…"
+ if paying:note.text="Waiting for the last payment to clear."
+ elif waiting:note.text="Checking with dispatch…"
  elif receipt!="":note.text=receipt
  elif not active:note.text="Connect to dispatch to exchange credits."
  elif not docked:note.text="Dock your ship at Bazaar Island to exchange."
  elif not ready:note.text="Exchange unavailable" if feed.ready_manifest else "Checking balance…"
- elif limit==0:note.text="Earn credits by fishing, gathering, cooking, crafting or flying dispatch jobs."
- elif sparks>=0:note.text="After exchange     %d cr    ·    %d Sparks"%[feed.balance-lots*quote.cost,sparks+lots*quote.sparks]
- else:note.text="After exchange     %d cr left"%[feed.balance-lots*quote.cost]
+ elif limit==0:note.text="%d cr eligible · Earn more from dispatch jobs, fishing or crafting."%feed.balance
+ else:
+  note.text="%d cr eligible for exchange\nAfter exchange     %d cr"%[feed.balance,total-lots*quote.cost]
+  if sparks>=0:note.text+="    ·    %d Sparks"%(sparks+lots*quote.sparks)
  if trade.disabled and trade.has_focus():leave.grab_focus()
 
 func confirm() -> void:

@@ -129,3 +129,34 @@ def test_income_without_freight_or_automatic_sparks(account, exchange_session):
         assert client.post(path + '/exchange', headers=auth, json=order).json()['balance'] == 0
     assert sparks() == before + 10
     assert balance()['balance'] == 0
+
+
+def test_payments_share_the_exchange_cursor(exchange_session):
+    client, auth, _, report = exchange_session
+    path = '/v1/me/dispatch'
+    order = dict(cursor=0, purpose='scanner', operation_id=uuid4().hex, amount=90)
+
+    def buy(**fields):
+        return client.post(path + '/spend', headers=auth, json={**order, **fields})
+
+    assert client.get(path, headers=auth).json()['spending']
+    assert client.post(path + '/spend', json=order).status_code == 401
+    for invalid in ({'balance': 500}, {'amount': -1}, {'amount': True}, {'purpose': 'sparks'},
+                    {'amount': 501}, {'operation_id': 'invalid'}):
+        assert buy(**invalid).status_code == 422
+    assert buy(amount=276).status_code == 409
+    report['berth']['port'] = 1
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda _: buy().json(), range(4)))
+    assert all(r['balance'] == 185 and r['cursor'] == 90 for r in results)
+    assert buy(amount=10).status_code == buy(purpose='ticket').status_code == 409
+    assert buy(operation_id=uuid4().hex).status_code == 409
+    assert client.get('/v1/me/progression', headers=auth).json()['balance'] == 0
+    report['berth']['port'] = 10
+    with ThreadPoolExecutor(2) as pool:
+        payment = pool.submit(buy, cursor=90, operation_id=uuid4().hex, purpose='ticket', amount=20)
+        conversion = pool.submit(client.post, path+'/exchange', headers=auth,
+                                 json=dict(cursor=90, lots=1, policy='carrier-v1'))
+    assert sorted([payment.result().status_code, conversion.result().status_code]) == [200, 409]
+    expected = 165 if payment.result().status_code == 200 else 85
+    assert buy().json()['balance'] == client.get(path, headers=auth).json()['balance'] == expected

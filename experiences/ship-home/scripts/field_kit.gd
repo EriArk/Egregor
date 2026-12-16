@@ -361,7 +361,7 @@ func tick(delta:float) -> void:
  home.walker.camera.fov=lerpf(home.walker.camera.fov,49.0 if home.walker.field_aiming else 68.0,1-exp(-14.0*delta))
  var key:=scan_target() if slot==1 else ""
  var is_track:bool=home.hare.tracks.has(key)
- var duration:=TRACK_SECONDS if is_track else SCAN_SECONDS
+ var duration:=TRACK_SECONDS if is_track else (1.10 if "scanner" in home.flight.avionics.installed else SCAN_SECONDS)
  if key!=locked:locked=key;progress=0
  if held and key!="" and (not known(key) or home.crew.bridge.field.rescan()):
   if progress==0:home.walker.react("concentrate")

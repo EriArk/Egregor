@@ -270,8 +270,8 @@ func _ready() -> void:
  avatar_client.fish_transferred.connect(fish_sent)
  avatar_client.workshop_changed.connect(func():
   var stock:Dictionary=avatar_client.inventory
-  if stock.get("installed") is Array and avatar_client.profile_id==profile and not profile.is_empty() and flight.avionics.installed!=stock.installed:
-   flight.avionics.installed=stock.installed.duplicate()
+  if stock.get("installed") is Array and avatar_client.profile_id==profile and not profile.is_empty() and flight.avionics.installed!=flight.avionics.with_fittings(stock.installed):
+   flight.avionics.installed=flight.avionics.with_fittings(stock.installed)
    store.systems=flight.avionics.snapshot()
    if not store.save(rows):notify(store.error)
   computer.refresh())
@@ -657,7 +657,7 @@ func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
  var changed:=false
  match op:
   "buy":
-   changed=visit_berth()==flight.berth and w.Line.buy(w,site,dest)
+   return computer.wallet.pay("ticket",site,dest)
   "cancel":changed=w.Line.cancel(w,site)
   "wait":
    if at_ferry_gate() and not w.passage.is_empty() and not w.Line.travelling(w.passage):
@@ -674,7 +674,7 @@ func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
     w.Trip.land(w,port,"reed")
     if w.passage.is_empty() and flight.Regions.CONTACTS[port].site!=flight.berth:store.shore_berth=flight.Regions.CONTACTS[port].site
  if not changed:return "Service changed. Check the timetable."
- if op in ["buy","board"]:store.shore_berth=-1
+ if op=="board":store.shore_berth=-1
  if not store.save(rows):
   store.shore_berth=old_shore;w.restore(before);return store.error
  if op=="wait":flight.avionics.orbit_time=w.now+w.fraction
@@ -684,7 +684,7 @@ func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
  elif op=="alight":
   _end_leisure();computer.close();step_onto_pier(current.line_id)
   notify("Change to %s at Pier %s"%[ferry.Line.NAMES[ferry.line_id],ferry.Line.PIERS[ferry.line_id]] if w.passage.get("phase")=="transfer" else flight.NAMES[visit_berth()])
- return {"buy":"Ticket issued · Pier "+ferry.Line.PIERS[ferry.line_id],"cancel":"Ticket refunded.","wait":"Your shuttle is alongside.","board":"","alight":""}[op]
+ return {"cancel":"Ticket refunded.","wait":"Your shuttle is alongside.","board":"","alight":""}[op]
 
 func board_ferry() -> void:
  last_landing_attempt=-1;computer.close();ferry.last_second=-1;ferry.tick(false);_outside(true);ferry.carry_aboard()

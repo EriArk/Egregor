@@ -89,7 +89,7 @@ func populate(site:int) -> void:
   b.add_theme_stylebox_override("normal",S.frame(S.SELECTED if i==selected else S.SURFACE,S.AQUA if i==selected else S.LINE,0,0,10))
   b.add_theme_stylebox_override("disabled",S.frame(S.SURFACE,S.LINE))
   b.add_theme_stylebox_override("hover",S.frame(S.SELECTED,S.GOLD))
- pc.atlas_count.text="%d local credits"%w.captain_credits
+ pc.atlas_count.text=pc.wallet.caption()
  pc.latest_label.text=w.R.CONTACTS[site].name+"   /   "+("All offices" if not selected else DESKS[selected])
  if selected:
   var known:=false

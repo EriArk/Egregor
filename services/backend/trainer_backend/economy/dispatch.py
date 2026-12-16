@@ -96,10 +96,18 @@ class Exchange(StrictBody):
     policy: Literal['carrier-v1']
 
 
+class Spend(StrictBody):
+    cursor: int = Field(ge=0, le=2**63-1)
+    operation_id: str = Field(pattern=r'^[0-9a-f]{32}$')
+    purpose: Literal['ticket', 'service', 'scanner', 'economiser', 'capacitor']
+    amount: int = Field(ge=1, le=500)
+
+
 def redeemed(conn, player):
-    row = conn.execute("""SELECT COALESCE(SUM(carrier_debit),0) AS spent
+    row = conn.execute("""SELECT COALESCE(SUM(carrier_debit),0) +
+        (SELECT COALESCE(SUM(amount),0) FROM trainer_backend.egregore_payments WHERE player_id=%s) AS spent
         FROM trainer_backend.reward_ledger WHERE player_id=%s AND source='egregore.exchange'""",
-        (player,)).fetchone()
+        (player, player)).fetchone()
     return int(row['spent'])
 
 
@@ -138,6 +146,7 @@ def forward(request, route, order=None):
                     raise AuthError('dispatch_unavailable', 503)
                 data['income'] = {**income, 'flight': data['balance']}
                 data['balance'] = max(0, sum(data['income'].values()) - cursor)
+                data['spending'] = True
                 data['exchange'] = {'cursor': cursor, 'cost': LOT_COST, 'sparks': LOT_SPARKS,
                                     'limit': MAX_LOTS, 'policy': 'carrier-v1'}
             return {**data, 'player_id': player}
@@ -152,6 +161,44 @@ def manifest(request: Request):
     return forward(request, 'freight')
 
 
+def lock_wallet(api, conn, request, report):
+    # Both routes serialize on the same player, after the private HTTP call.
+    player = api.account(conn, bearer(request)).player_id
+    if str(player) != report['player_id']:
+        raise AuthError('identity_changed', 409)
+    wallet = conn.execute('''SELECT balance FROM trainer_backend.progression_accounts
+        WHERE player_id=%s FOR UPDATE''', (player,)).fetchone()
+    cursor = redeemed(conn, player)
+    lifetime = sum(report['income'].values())
+    return player, wallet, cursor, lifetime
+
+
+@router.post('/v1/me/dispatch/spend')
+def spend(request: Request, order: Spend):
+    # Only debit the shortfall. No transferable goods, XP or Sparks are
+    # granted from prices, payments or delivery state in a campaign save.
+    report = forward(request, 'freight')
+    api = service(request)
+    with api.db.transaction() as conn:
+        player, _, cursor, lifetime = lock_wallet(api, conn, request, report)
+        prior = conn.execute("""SELECT debit_cursor, purpose, amount FROM trainer_backend.egregore_payments
+            WHERE player_id=%s AND operation_id=%s""", (player, order.operation_id)).fetchone()
+        if prior:
+            if (prior['debit_cursor'], prior['purpose'], prior['amount']) != (order.cursor, order.purpose, order.amount):
+                raise AuthError('payment_changed', 409)
+        else:
+            if order.cursor != cursor:
+                raise AuthError('credit_quote_changed', 409)
+            if cursor + order.amount > lifetime:
+                raise AuthError('insufficient_credits', 409)
+            conn.execute("""INSERT INTO trainer_backend.egregore_payments
+                (player_id,operation_id,debit_cursor,purpose,amount) VALUES(%s,%s,%s,%s,%s)""",
+                (player, order.operation_id, cursor, order.purpose, order.amount))
+            cursor += order.amount
+        return {'player_id': str(player), 'operation_id': order.operation_id, 'amount': order.amount,
+                'cursor': cursor, 'balance': max(0, lifetime - cursor)}
+
+
 @router.post('/v1/me/dispatch/exchange')
 def exchange(request: Request, order: Exchange):
     # No wallet lock is held during the private HTTP round trip.
@@ -163,13 +210,7 @@ def exchange(request: Request, order: Exchange):
     debit = order.lots * LOT_COST
     award = order.lots * LOT_SPARKS
     with api.db.transaction() as conn:
-        player = api.account(conn, bearer(request)).player_id
-        if str(player) != report['player_id']:
-            raise AuthError('identity_changed', 409)
-        wallet = conn.execute('''SELECT balance FROM trainer_backend.progression_accounts
-            WHERE player_id=%s FOR UPDATE''', (player,)).fetchone()
-        cursor = redeemed(conn, player)
-        lifetime = sum(report['income'].values())
+        player, wallet, cursor, lifetime = lock_wallet(api, conn, request, report)
         balance = wallet['balance']
         if order.cursor != cursor:
             # Retries from another device or a lost reply can read the same

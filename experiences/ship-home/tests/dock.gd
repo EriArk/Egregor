@@ -52,6 +52,8 @@ func run() -> void:
  tap(JOY_BUTTON_A);await frames(2)
  check(pc.portal.visible,"Board returns to local terminal")
  a.hull=65;a.fuel=14
+ var budget:int=a.world.pay_local(0,100)
+ var charge:int=pc.wallet.service_price()
  var repair:int=pc.portal.keys.find("repair")
  h.store.writable=false
  pointer(pc.portal.get_global_transform()*pc.portal.boxes[repair].get_center())
@@ -59,6 +61,9 @@ func run() -> void:
  h.store.writable=true
  pointer(pc.portal.get_global_transform()*pc.portal.boxes[repair].get_center())
  check(a.hull==100 and a.fuel==a.TANK,"Pointer service at equipped dock")
+ check(charge>0 and a.world.captain_credits==budget-charge,"Station collects the displayed fee once")
+ pc.service_hull()
+ check(a.world.captain_credits==budget-charge,"No repeated fee on a serviced ship")
  tap(JOY_BUTTON_A);await frames(2)
  check(not pc.visible and dock.visible and w.seated,"Leave terminal in seat")
  tap(JOY_BUTTON_A);await frames(3)

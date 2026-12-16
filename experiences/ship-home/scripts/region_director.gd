@@ -58,6 +58,9 @@ var calls:=Calls.new()
 var orbital:=Orders.new()
 var commuters:Dictionary={}
 var captain_credits:=0
+# Confirmed external payments are the only inflow to the closed port simulation.
+var bank_inflow:=0
+var pending_debit:Dictionary={}
 
 static func freight_quote(units:int,distance:float) -> int:
  return units*(FREIGHT_PER_UNIT+ceili(distance/FREIGHT_DISTANCE_STEP))
@@ -581,7 +584,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -742,10 +745,22 @@ static func add_fares(expanded:Dictionary) -> Dictionary:
  expanded.fare_offers={};expanded.schema=10
  return expanded
 
+static func valid_debit(order:Variant) -> bool:
+ if not order is Dictionary:return false
+ if order.is_empty():return true
+ if not valid_site(order.get("site")) or not whole(order.get("dest"),-1,R.CONTACTS.size()-1):return false
+ if not whole(order.get("price"),1,500) or not whole(order.get("amount"),1,int(order.price)):return false
+ if not whole(order.get("cursor"),0,9007199254740991):return false
+ if not order.get("pilot") is String or order.pilot.is_empty():return false
+ if not order.get("operation_id") is String or order.operation_id.length()!=32 or not order.operation_id.is_valid_hex_number():return false
+ return order.get("purpose") in ["ticket","service","scanner","economiser","capacitor"]
+
 static func valid_save(v:Variant) -> bool:
  if not v is Dictionary or v.get("schema")!=10 or not whole(v.get("now"),0,2147483647):return false
  if v.has("life") and not Life.valid(v.life,PORTS,int(v.now)):return false
- var supply:=PORTS.size()*STATION_FLOAT
+ if not whole(v.get("bank_inflow",0),0,2147483647):return false
+ if not valid_debit(v.get("pending_debit",{})):return false
+ var supply:=PORTS.size()*STATION_FLOAT+int(v.get("bank_inflow",0))
  if not whole(v.get("captain_credits"),0,supply):return false
  if not Line.valid(v.get("passage",{}),int(v.now)):return false
  var balances:=int(v.captain_credits)+Line.escrow(v.get("passage",{}))
@@ -981,6 +996,8 @@ func restore(v:Dictionary) -> void:
  for key in ["home","leg","dest","step"]:
   if passage.has(key):passage[key]=int(passage[key])
  captain_credits=int(v.captain_credits)
+ bank_inflow=int(v.get("bank_inflow",0))
+ pending_debit=v.get("pending_debit",{}).duplicate()
  freight_receipts=v.get("freight_receipts",[]).duplicate(true)
  for receipt:Dictionary in freight_receipts:
   for key:String in receipt:receipt[key]=int(receipt[key])

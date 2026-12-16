@@ -86,9 +86,7 @@ func service() -> void:
   return
  if not can_service():return
  pick(1)
- var a=ship.flight.avionics
- a.service();note=a.reply
- if a.blocker("service")=="":save_settings()
+ note=ship.computer.service_hull()
 
 func cancel() -> void:
  if armed:pick(selected)
@@ -158,7 +156,7 @@ func _draw() -> void:
   var available:=can_service()
   box(SERVICE,INSET if available else BG,AQUA if available else LINE)
   mark("fuel",813,49,AQUA if available else DIM)
-  text(Vector2(842,57),"Station service" if a.blocker("service")=="" else "Station required",22,TEXT if available else DIM)
+  text(Vector2(842,57),"Service · %d cr"%ship.computer.wallet.service_price() if a.blocker("service")=="" else "Station required",22,TEXT if available else DIM)
  elif a.plant.health.has(station):
   var test:=calibration_available()
   var live:=can_patch() or test

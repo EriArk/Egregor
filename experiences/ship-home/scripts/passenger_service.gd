@@ -58,7 +58,7 @@ static func candidate(world,origin:int) -> Dictionary:
  run.title=service.title+" crew";run.shift=true
  return run
 
-# The receiving port hires the whole group. Quote local credits per occupied seat.
+# The receiving port hires the whole group. Quote credits per occupied seat.
 static func fare(run:Dictionary) -> int:
  return int(run.seats)*(4+ceili(float(run.duration)/60.0))
 
@@ -155,7 +155,7 @@ static func arrive(world,site:int) -> String:
    var payment:=int(ticket.fare)
    world.captain_credits+=payment
    world.deliveries.back().paid=payment
-   text+=" +%d local credits."%payment
+   text+=" +%d credits."%payment
    ticket.erase("fare")
   world.disembark_party(id)
   world.report(site,text)

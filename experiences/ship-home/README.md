@@ -338,9 +338,9 @@ pigment cartridges. Ordinary dyes retain the garment surface's authored metal re
 
 Open the ship computer with the interaction button or select it from the cabin station chooser. The shoulders or **[ / ]** switch between Ship, Cargo, Upgrades and Market.
 
-- **Ship** shows the saucer, berth, fuel, hull and shields. Select Ship systems to inspect powered modules. Service ship refuels, repairs and replenishes ammunition together when docked at a station.
+- **Ship** shows the saucer, berth, fuel, hull and shields. Select Ship systems to inspect powered modules. At a station, **Service** shows the price to refuel, repair damage and restock ammunition. The cockpit, engineering panel and station all apply the same quote.
 - **Cargo** groups actual ship samples, livewell fish and available profile items. Use the triggers or **, / .** to filter. A sample opens its matching Refinery recipe. Back returns to Cargo.
-- **Upgrades** shows kit ownership and installed effects. Review and confirm the kit before installation. The cruise economiser reduces cruise fuel use by 20%. The boost capacitor reduces boost energy from 36 to 27.
+- **Upgrades** uses a kit from your inventory first. If you have no kit, dock at a port and confirm a permanent fitting for this ship. The cruise economiser (180 cr) reduces cruise fuel use by 20%. The boost capacitor (220 cr) reduces boost energy from 36 to 27. The field scanner lens (90 cr) shortens a standard scan from 1.65 to 1.10 seconds. Track scans keep their original timing.
 - **Market** sells reusable blueprints. Focus a card for outputs, materials and duration. Confirm the Sparks price to buy. An owned plan opens its recipe in Fabricator. Back returns to the same catalogue selection.
 
 At the refinery, the first batch of each output uses the original recipe. A concurrent batch of the same output also consumes an empty cartridge. Buy the reusable empty cartridge blueprint at the computer and print a shell from one unit of plastic in one hour. When Bazaar purchases are open, the supplies merchant also sells finished shells. Existing pending jobs keep their original timers and can be collected at the refinery.
@@ -933,7 +933,7 @@ position even after it recovers.
 
 Dock at a station and open **Station services → Mission board**. Pick an
 assignment and choose **Accept and plot course**. The card shows the reward in
-local credits and a map of the actual ship or belt. Gold marks the objective.
+credits and a map of the actual ship or belt. Gold marks the objective.
 Launch and use autopilot to reach the holding point. Leave the chair and select
 **Stations → Spacewalk**. Follow the gold task symbol through the wreck.
 
