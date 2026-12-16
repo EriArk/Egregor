@@ -3,6 +3,8 @@
 # Maintainer build target, run in the cross-build environment (Wine + display).
 # Use the three clean staging directories from package.py and windows/stage.py.
 set -euo pipefail
+publish=()
+if [[ ${1:-} == --publish ]]; then publish=(--publish); shift; fi
 here=$(cd "$(dirname "$0")" && pwd)
 linux=$(realpath "${1:?Linux staging directory}")
 windows=$(realpath "${2:?Windows staging directory}")
@@ -11,7 +13,7 @@ out=$(realpath -m "${3:?New output directory}")
 version=$(cat "$here/build.txt")
 test "$(cat "$linux/.egregore-bundle")" = "$version"
 test -z "$(git -C "$here" status --porcelain)"
-systemctl --user is-active --quiet egregore-daily.path
+if ((${#publish[@]})); then systemctl --user is-active --quiet egregore-daily.path; fi
 test "$(cat "$armada/.egregore-bundle")" = "$version"
 for file in egregore egregore-launcher; do
   readelf -h "$armada/$file" | grep -q 'AArch64'
@@ -45,4 +47,4 @@ cp "$here/../../ship-home/tests/"{operations_training,echo_rift}.gd "$WINEPREFIX
   timeout 120 wine ./godot.exe --headless --fixed-fps 60 --path '.\game' \
     --script "$(winepath -w "$WINEPREFIX/operations_training.gd")" | grep 'OPERATIONS TRAINING: PASS'
 )
-bash "$here/finish-daily.sh" "$out"
+bash "$here/finish-daily.sh" "${publish[@]}" "$out"

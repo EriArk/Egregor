@@ -3,6 +3,8 @@
 # Final stage of every local standalone build. Only run on the maintainer's
 # own packages, after the Windows installer smoke and before distributing.
 set -euo pipefail
+publish=()
+if [[ ${1:-} == --publish ]]; then publish=(--publish); shift; fi
 here=$(cd "$(dirname "$0")" && pwd)
 out=$(realpath "${1:?Path to the completed Linux + Windows pair}")
 tmp=$(mktemp -d)
@@ -44,5 +46,9 @@ timeout 40 "$game/records/python3" -I -B "$here/../tests/voice_worker.py" "$game
 check "$here/../tests/options.gd"
 check "$here/../../ship-home/tests/island_settlements.gd"
 check "$here/../../ship-home/tests/daily.gd" 73
-systemctl --user is-active --quiet egregore-daily.path
-python3 "$here/daily.py" --ready "$out"
+if ((${#publish[@]})); then systemctl --user is-active --quiet egregore-daily.path; fi
+if ((${#publish[@]})); then
+    python3 "$here/daily.py" --ready "$out"
+else
+    echo "Verified locally. Nothing queued for publication."
+fi

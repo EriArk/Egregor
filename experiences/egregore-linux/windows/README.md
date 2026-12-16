@@ -39,8 +39,7 @@ Use a dedicated installation directory since updates replace the bundle.
 
 ## Signed Daily channel
 
-Until the first stable release, each completed standalone build goes to
-**Daily**. Old launchers still need the same public key, wire name
+Accumulate changes on main. Publish **Daily** only when the owner asks for a release. Old launchers still need the same public key, wire name
 `testing`, index `updates/testing.json` and tag prefix `egregore-test-`.
 This is separate from OS OTA and Crates. A release is a GitHub prerelease
 and never becomes the repository's default OS download.
@@ -59,11 +58,12 @@ and never becomes the repository's default OS download.
    environment with Wine, a display and NSIS, replace the standalone makensis
    command with the normal release target below. Use a new output directory.
    This builds all three packages, tests the installer and packaged game under
-   disposable profiles, checks their contents, signs locally and queues the
-   release automatically.
+   disposable profiles and checks their contents. Without the explicit
+   `--publish` flag no release is signed or queued. Use the following command
+   only when the owner has requested publication.
 
 ```sh
-bash "$EG/updates/package-daily.sh" "$LINUX" "$PWD/dist" "$PWD/daily-$(cat "$EG/updates/build.txt")" "$ARMADA"
+bash "$EG/updates/package-daily.sh" --publish "$LINUX" "$PWD/dist" "$PWD/daily-$(cat "$EG/updates/build.txt")" "$ARMADA"
 journalctl --user -u egregore-daily.service -n 25
 ```
 
