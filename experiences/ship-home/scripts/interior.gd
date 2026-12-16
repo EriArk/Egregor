@@ -642,6 +642,8 @@ var helm_light:SpotLight3D
 var foot_light:SpotLight3D
 var radar:Node3D
 var field_stars:MultiMeshInstance3D
+const Streams:=preload("res://scripts/field_streams.gd")
+var field_streams:Streams
 var sky_environment:Environment
 var sun:DirectionalLight3D
 
@@ -916,6 +918,9 @@ func build_sky(space:Node3D) -> void:
  sky_mat.set_shader_parameter("coast",preload("res://assets/islands/archipelago.jpg"))
  sky_mat.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
  field_stars=preload("res://scripts/field_sky.gd").stars()
+ field_streams=Streams.new()
+ field_streams.custom_aabb=field_stars.custom_aabb
+ field_stars.add_child(field_streams)
  space.add_child(field_stars);sky_environment=env.environment
  env.environment.sky=sky;env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  env.environment.ambient_light_color=Color("eee5d6");env.environment.ambient_light_energy=0.27

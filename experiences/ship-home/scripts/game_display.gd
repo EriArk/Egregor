@@ -199,7 +199,7 @@ func view_changed(outside:bool) -> void:
 func _track(node:Node) -> void:
  if node is Node3D and node.scene_file_path=="res://main.tscn":
   ship=node;exterior=false
- if node is Light3D or node is WorldEnvironment or node is MultiMeshInstance3D or (node is MeshInstance3D and node.visibility_range_end>=60):
+ if node is Light3D or node is WorldEnvironment or node is MultiMeshInstance3D or (node is MeshInstance3D and (node.visibility_range_end>=60 or node.is_in_group("field_streams"))):
   _remember.call_deferred(weakref(node))
 
 func _remember(ref:WeakRef) -> void:
@@ -209,6 +209,8 @@ func _remember(ref:WeakRef) -> void:
   node.set_meta(DETAILS,[node.shadow_enabled,node.light_specular])
  elif node is WorldEnvironment:
   if not node.environment:return
+  node.set_meta(DETAILS,[])
+ elif node.is_in_group("field_streams"):
   node.set_meta(DETAILS,[])
  elif node.visibility_range_end>=60 or node.is_in_group("sky_particles") or node.is_in_group("ground_cover"):
   node.set_meta(DETAILS,[node.visibility_range_end,node.visibility_range_end_margin,node.visibility_range_begin,node.visibility_range_begin_margin])
@@ -226,6 +228,8 @@ func _detail(node:Node) -> void:
   if forward_plus:
    env.ssao_enabled=values["Ambient occlusion"]
    env.ssr_enabled=values.Reflections
+ elif node.is_in_group("field_streams"):
+  node.material_override.set_shader_parameter("simple_field",values.Lighting=="Basic")
  elif node is Light3D:
   var sun:=node.is_in_group("egregore_sun")
   node.shadow_enabled=(original[0] and values.Shadows!="Off") or (sun and exterior and values.Shadows=="Full")

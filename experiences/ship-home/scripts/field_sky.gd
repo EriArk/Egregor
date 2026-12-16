@@ -44,6 +44,11 @@ static func stars() -> MultiMeshInstance3D:
   batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,point*1600.))
   batch.set_instance_color(i,colours[rng.randi_range(0,colours.size()-1)])
   batch.set_instance_custom_data(i,Color(power,depth,rng.randf()))
+ # The observer is projected in the shaders and can be aboard a fighter or
+ # at a ferry stop several sectors away from the carrier's local origin.
+ var reach:=2.*R.FLIGHT_RADIUS
+ for origin:Vector3 in R.ORIGINS:reach=maxf(reach,2.*(origin.length()+R.FLIGHT_RADIUS))
+ node.custom_aabb=AABB(Vector3.ONE*-reach,Vector3.ONE*2.*reach)
  node.add_to_group("sky_particles");node.multimesh=batch
  return node
 
@@ -79,7 +84,10 @@ func configure(sky:ShaderMaterial,region:int) -> void:
 func update(art:ShipInterior,region:int,location:Vector3) -> Vector3:
  var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
  eye_position=location
- if sector!=region:configure(sky,region)
+ if sector!=region:
+  configure(sky,region)
+  art.field_streams.configure(region)
+ art.field_streams.ink.set_shader_parameter("observer",(location-R.ORIGINS[region])/1000.)
  var eye:=R.atlas_position(region,location)
  var bearing:=-eye.normalized()
  var offset:Vector3=(location-R.ORIGINS[region])/64000.

@@ -32,6 +32,16 @@ func run() -> void:
  tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B)
  await process_frame
  check(s.visible and s.tab==0 and s.lines[0].has_focus(),"Open settings before sign-in")
+ check(not title.flight and title.poster.visible,"The signed-out title has no 3D viewport")
+ # The 3D preview is allocated on entering a connected profile. Keep the
+ # panel open across that transition so the live preview checks use it.
+ file=FileAccess.open(title.status_file,FileAccess.WRITE)
+ file.store_string(JSON.stringify({"state":"connected","ready":true,"detail":"","busy":false,
+  "needsName":false,"needsAvatar":false,"canPlay":true,"name":"Pilot"}));file.close()
+ title._read()
+ await process_frame
+ if not title.flight:
+  push_error("Missing connected pilot preview");quit(1);return
  check(title.flight.stretch_shrink==1 and title.flight.space.msaa_3d==Viewport.MSAA_4X,"Sharp 3D default")
  check(not s.display.values.Advanced and not s.tabs[4].visible,"Start with quick settings")
  s.lines[5].grab_focus();tap(JOY_BUTTON_B)
@@ -112,6 +122,10 @@ func run() -> void:
  check(ship.preferences.values.Music==60 and Engine.max_fps==90,"Ship audio and frame cap")
  var display=root.get_node("GameDisplay")
  check(display.ship==ship,"Monitor gameplay only")
+ for enabled in [false,true]:
+  ship.preferences.values["Nearby field fibres"]=enabled
+  ship.preferences.apply(ship)
+  check(ship.art.field_streams.visible==enabled and ship.flight.field_drift.visible==enabled,"Field visibility in flight")
  var next=display.values.duplicate()
  next["Adaptive resolution"]="60 fps";next["Performance meter"]="On"
  check(display.save(next),"Enable adaptive resolution")

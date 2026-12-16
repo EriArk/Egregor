@@ -11,6 +11,21 @@ func check(ok:bool,why:String) -> void:
 func _initialize() -> void:
  run.call_deferred()
 
+func exposure(ink:ShaderMaterial,time:float) -> Image:
+ ink.set_shader_parameter("field_time",time)
+ await process_frame
+ await RenderingServer.frame_post_draw
+ var image:=root.get_texture().get_image()
+ image.resize(96,54,Image.INTERPOLATE_BILINEAR)
+ return image
+
+func coverage(a:Image,b:Image) -> int:
+ var changed:=0
+ for y in a.get_height():
+  for x in a.get_width():
+   if absf(a.get_pixel(x,y).get_luminance()-b.get_pixel(x,y).get_luminance())>.035:changed+=1
+ return changed
+
 func run() -> void:
  var art=preload("res://scripts/interior.gd").new()
  var scene:=Node3D.new()
@@ -23,9 +38,19 @@ func run() -> void:
  scene.add_child(camera)
  camera.current=true
  var graphics:=DisplayServer.get_name()!="headless"
+ var streams=art.field_streams
+ var video=root.get_node("GameDisplay")
+ await process_frame
+ check(streams.has_meta(video.DETAILS),"Quality tracking")
  for i in R.CENTRES.size():
   var start:Vector3=R.ORIGINS[i]
   var first:=field.update(art,i,start)
+  var geometry:ArrayMesh=streams.mesh
+  check(geometry.get_surface_count()==1,"Batched paths")
+  var points:PackedVector3Array=geometry.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+  for path in streams.PATHS.size():
+   var start_km:=points[path*points.size()/streams.PATHS.size()]
+   check((start_km*streams.KM*R.MAP_SCALE+R.CENTRES[i]).length()<.001,"Source anchor")
   check(first.is_equal_approx(-R.CENTRES[i].normalized()),"Origin bearing %d"%i)
   check(field.radius>0. and field.scatter==0.,"Clear starting point %d"%i)
   var at:=field.cloud
@@ -43,6 +68,7 @@ func run() -> void:
   field.update(art,i,at+Vector3.UP*field.radius*1.1)
   check(field.scatter==0.,"Beyond bank %d"%i)
   check(field.update(art,i,start).is_equal_approx(first),"Return bearing %d"%i)
+  check(streams.mesh==geometry,"No path rebuild in flight")
   if not graphics:continue
   art.field_stars.hide() # No chance alignment of a star with a dark centre.
   camera.basis=Basis.looking_at(first,Vector3.UP)
@@ -55,5 +81,17 @@ func run() -> void:
    var luma:=frame.get_pixelv(middle).get_luminance()
    print("CORE ",i," basic=",simple," Y=",luma)
    check(luma>.6,"Unlit heart %d/%s"%[i,simple])
+  # Keep the camera, sky clock and ship fixed. Only the stream clock advances.
+  art.field_stars.show()
+  video.values.Lighting="Basic" if i%2==0 else "Full"
+  video.apply()
+  check(streams.ink.get_shader_parameter("simple_field")== (i%2==0),"Live lighting preset %d"%i)
+  for direction in [first,-first]:
+   camera.basis=Basis.looking_at(direction,Vector3.UP)
+   var still:=await exposure(streams.ink,3.)
+   var later:=await exposure(streams.ink,5.)
+   var changed:=coverage(still,later)
+   print("FIELD ",i," facing source=",direction==first," changed=",changed)
+   check(changed>50,"Visible motion on both sides of region %d"%i)
  print("CRADLE: ","PASS" if errors.is_empty() else str(errors))
  quit(0 if errors.is_empty() else 1)

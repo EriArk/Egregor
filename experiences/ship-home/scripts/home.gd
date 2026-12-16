@@ -1239,6 +1239,7 @@ func _process(delta:float) -> void:
   motes.update_view(self,delta)
   var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
   sky.set_shader_parameter("field_time",flight.coast.clock)
+  art.field_streams.ink.set_shader_parameter("field_time",flight.coast.clock)
   if not walker.seated and not fighter.active and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)
  # Keep the physical readouts and sound in sync while a workshop panel is open.
  if not paused and not viewing_exterior and not outside:
@@ -1843,10 +1844,6 @@ func _physics_process(delta:float) -> void:
  tick_recall()
  for boat in lines:boat.tick(true)
  var voyage:Dictionary=flight.avionics.world.passage
- if fighter.active:flight.update_air(fighter.position)
- elif Engine.get_physics_frames()%12==0:
-  if outside:_shore_sky()
-  elif flight.air_contact>=0:flight.update_air()
  if ferry.Line.travelling(voyage) and last_landing_attempt!=int(voyage.leg) and flight.avionics.world.now>=(int(voyage.leg)+1)*ferry.Line.LEG+ferry.Line.DWELL-1:
   last_landing_attempt=int(voyage.leg)
   var result:=passage_action("alight",voyage.leg,-1)
@@ -1932,6 +1929,13 @@ func _physics_process(delta:float) -> void:
    if not receipt.is_empty():
     if dock.visible:dock.note=receipt
     else:notify(receipt)
+ # Updating the carrier can change the sky. Apply the active viewpoint last.
+ if fighter.active:flight.update_air(fighter.position)
+ elif crew.panel.camera_view:flight.update_air(crew.wing.position)
+ elif outside:
+  if Engine.get_physics_frames()%12==0:_shore_sky()
+ elif flight.vista.eye_position!=flight.location or (flight.air_contact>=0 and Engine.get_physics_frames()%12==0):
+  flight.update_air()
  var ground:float=flight.GROUND_Y if visit_berth()<0 else flight.to_global(flight.BERTHS[visit_berth()]+Vector3.UP*flight.GROUND_Y).y
  if outside and not riding and walker.position.y<ground-1.6:
   var hollow=island_trail()

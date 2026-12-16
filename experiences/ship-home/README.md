@@ -6,6 +6,8 @@ For the standalone edition, see [PC controls and activities](../egregore-linux/R
 
 Open the regional atlas to locate the luminous Source. Its bearing from the cockpit follows your actual position in the cluster. The three closest clusters appear in their atlas colours. Distant stars stay fixed as you travel, nearer lights shift with your position, and flying through a local cloud changes the light on the ship.
 
+Six soft currents flow from the Source through the cluster. Watch a crest drift overhead at zero throttle or turn away from the core to follow the stream. **Nearby field fibres** toggles the near layer, leaving the distant core in view. **Field brightness** affects both. [Watch from the pilot seat](../../docs/evidence/egregore-cradle/streams.mp4).
+
 **Lighting → Basic** simplifies the filaments and dust. **Particles** adjusts star density. The boarding scene follows the current render scale. See [cockpit and map captures](../../docs/evidence/egregore-cradle/README.md).
 
 ## Region travel
