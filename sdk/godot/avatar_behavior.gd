@@ -17,6 +17,10 @@ var _step:=0.0
 var _swing:=0
 var _twist:=[0.0,0.0]
 var _turn:=0.0
+var _last_speed:=0.
+var _brake:=0.
+var _lead:=0
+var _bank:=0.
 var _greeting:=0.0
 var _partner:=Vector3.ZERO
 var _flinch:=0.0
@@ -31,7 +35,7 @@ func setup(presenter:Node3D,skeleton:Skeleton3D) -> void:
  _legs.clear()
  for side in ["L","R"]:
   _legs.append(Vector3i(bones["thigh."+side],bones["shin."+side],bones["foot."+side]))
- _yaw=avatar.rotation.y
+ _yaw=avatar.global_rotation.y
 
 func _end_turn() -> void:
  _turn=0
@@ -41,9 +45,10 @@ func _end_turn() -> void:
 func reset() -> void:
  correctives.reset_fabric()
  _end_turn()
+ _last_speed=0.;_brake=0.;_bank=0.
  _greeting=0;_flinch=0;_interest=0;_idle=0
  if is_instance_valid(avatar):
-  _yaw=avatar.rotation.y
+  _yaw=avatar.global_rotation.y
   avatar.set_attention(Vector2.ZERO)
 
 ## World-space attention. Passing a point behind the shoulders relaxes the gaze.
@@ -85,7 +90,9 @@ func face(delta:float,direction:Vector3,in_place:bool) -> void:
  if direction.x*direction.x+direction.z*direction.z<.000001:return
  var arc:=wrapf(atan2(direction.x,direction.z)-avatar.rotation.y,-PI,PI)
  var change:=arc*(1.0-exp(-delta*14.0))
- avatar.rotation.y+=clampf(change,-5.6*delta,5.6*delta) if in_place else change
+ # An about-face should take a step, even when the new heading is 180° away.
+ var limit:float=(5.6 if in_place else 12.5)*delta
+ avatar.rotation.y+=clampf(change,-limit,limit)
 
 func _rotate(index:int,angles:Vector3) -> void:
  var pose:=rig.get_bone_global_pose(index)
@@ -109,7 +116,7 @@ func _balance(delta:float,arc:float) -> void:
  var shift:=.011*_idle*sin(_clock*.94)*cos(_clock*.35)
  var lift:=sin(_step*PI)
  shift+=(-.008 if _swing==0 else .008)*lift
- var offset:=Vector3(shift,-absf(shift)*.25,0)
+ var offset:=Vector3(shift,-absf(shift)*.25-.018*absf(_turn),0)
  hips.origin+=offset
  rig.set_bone_global_pose(bones.pelvis,hips)
  for i in 2:
@@ -121,16 +128,54 @@ func _balance(delta:float,arc:float) -> void:
   else:
    _twist[i]=move_toward(_twist[i],0.0,delta*5)
   var yaw:=Basis(Vector3.UP,_twist[i])
-  var goal:=yaw*(foot.origin-offset)+Vector3.UP*.033*height
+  var goal:=yaw*(foot.origin-offset)+Vector3.UP*(.033+.025*absf(_turn))*height
+  if i==_swing:goal.z-=signf(goal.x)*_turn*height*.038
   var pole:=rig.global_basis*Vector3(.09 if i==0 else -.09,0,1)
   reach(leg.x,leg.y,leg.z,rig.to_global(goal),pole)
   var parent:=rig.get_bone_global_pose(leg.y).basis
   rig.set_bone_pose_rotation(leg.z,(parent.inverse()*yaw*foot.basis).get_rotation_quaternion())
 
-func advance(delta:float,motion:Node) -> void:
+# Bring the centre of mass down without shortening the legs or lifting
+# both feet. Preserve the foot orientations already sampled from the floor.
+func _plant(offset:Vector3,step:float,lead:int) -> void:
+ var hip:=rig.get_bone_global_pose(bones.pelvis)
+ hip.origin+=offset
+ rig.set_bone_global_pose(bones.pelvis,hip)
+ for i in 2:
+  var leg:=_legs[i]
+  var foot:=rig.get_bone_global_pose(leg.z)
+  var goal:=foot.origin-offset
+  goal.z+=step*(1. if i==lead else -.48)
+  var pole:=rig.global_basis*Vector3(.18 if i==0 else -.18,0,1)
+  reach(leg.x,leg.y,leg.z,rig.to_global(goal),pole)
+  rig.set_bone_pose_rotation(leg.z,(rig.get_bone_global_pose(leg.y).basis.inverse()*foot.basis).get_rotation_quaternion())
+
+# The measured ground speed also works for interpolated crew. Omit it
+# for presenters that don't have a motor (portraits and stationary NPCs).
+func _momentum(dt:float,motion:Node,speed:float,arc:float) -> void:
+ if speed<0. or not motion.grounded or motion.one_shot!="" or motion.current not in ["Walk","Jog_Fwd","Sprint","Idle"]:
+  _last_speed=0.;_brake=0.;_bank=0.
+  return
+ var stopping:=_last_speed>1.85 and _last_speed-speed>dt*11.
+ if stopping and _brake<.01:
+  _lead=0 if point(_legs[0].z).z>point(_legs[1].z).z else 1
+ if stopping:_brake=minf(1.,_brake+dt*7.)
+ else:_brake=move_toward(_brake,0.,dt*(6. if speed>1.8 else 3.7))
+ _last_speed=speed
+ var rate:=arc/maxf(dt,.001) if absf(arc)<.8 else 0.
+ var bank:=clampf(rate/8.,-1.,1.)*smoothstep(.25,1.9,speed)
+ _bank=lerpf(_bank,bank,1.-exp(-dt*15.))
+ if absf(_bank)<.002 and _brake<=0.:return
+ var load:=_brake*(1.-smoothstep(2.,6.,speed))
+ var plant:=smoothstep(.0,1.,load)
+ _plant(Vector3(.017*_bank,-.065*plant-.024*absf(_bank),-.034*plant),.074*plant,_lead)
+ _rotate(bones.spine,Vector3(-.20*load,.24*_bank,-.17*_bank))
+ _rotate(bones.head,Vector3(.13*load,.14*_bank,.11*_bank))
+
+func advance(delta:float,motion:Node,speed:float=-1.) -> void:
  if not is_instance_valid(avatar) or not is_instance_valid(rig):return
- var arc:=wrapf(avatar.rotation.y-_yaw,-PI,PI)
- _yaw=avatar.rotation.y
+ var arc:=wrapf(avatar.global_rotation.y-_yaw,-PI,PI)
+ _yaw=avatar.global_rotation.y
  _clock+=delta
  _next_blink-=delta
  if _next_blink<=0:
@@ -145,6 +190,7 @@ func advance(delta:float,motion:Node) -> void:
   _balance(delta,arc if absf(arc)<.8 else 0.0)
  else:
   _end_turn()
+ _momentum(delta,motion,speed,arc)
  if shoulder_motion:
   for side in ["L","R"]:
    guide_shoulder(side)
@@ -165,7 +211,7 @@ func advance(delta:float,motion:Node) -> void:
  var tilt:=sin(PI*_interest/.62)
  if idle or _flinch>0:
   _rotate(bones.chest,Vector3(-.034*breath+.10*flinch,.16*_turn,.032*flinch))
-  _rotate(bones.head,Vector3(.021*breath+.16*nod-.09*tilt,0,.06*tilt))
+  _rotate(bones.head,Vector3(.021*breath+.16*nod-.09*tilt,.13*_turn,.06*tilt))
 
 ## Solve one hand against a world target, preserving the animated wrist at rest.
 func _hand(side:String,goal:Vector3,weight:float) -> void:
@@ -206,14 +252,24 @@ func palm_offset(side:String) -> Vector3:
  return (wrist.affine_inverse()*point(middle))*.76
 
 ## Keep the clip's approach/recovery, correcting only its contact window.
-func interact(motion:Node,target:Vector3,prop:Node3D=null) -> void:
+func interact(motion:Node,target:Vector3,prop:Node3D=null,ground_sample:=false) -> void:
  if not is_instance_valid(rig) or not motion.gesturing():return
  var phase:float=motion.player.current_animation_position/maxf(.001,motion.player.current_animation_length)
  var pickup:bool=motion.one_shot=="PickUp_Table"
  var contact:=smoothstep(.08,.32,phase)*(1-smoothstep(.38 if pickup else .56,.75,phase))
  var local:=rig.to_local(target)
- if local.z>0:
+ if pickup and ground_sample:
+  # Only the upper-body timing comes from the table clip. Settle over
+  # staggered feet, reach down and bring the sample up to eye level.
+  var kneel:=smoothstep(.01,.31,phase)*(1.-smoothstep(.37,.76,phase))
+  _plant(Vector3(-.015,-.196,-.038)*kneel,.084*kneel,1)
+  _rotate(bones.spine,Vector3(.58,-.14,0)*kneel)
+  _rotate(bones.head,Vector3(-.20,0,0)*kneel)
+  local=Vector3(.09,.061,clampf(local.z,.21,.31))
+  contact=smoothstep(.10,.30,phase)*(1.-smoothstep(.36,.63,phase))
+ elif local.z>0:
   local.y=clampf(local.y,.31,.72)
+ if local.z>0:
   _hand("L",rig.to_global(local),contact)
  if is_instance_valid(prop):
   prop.visible=pickup and phase>=.30 and phase<.93

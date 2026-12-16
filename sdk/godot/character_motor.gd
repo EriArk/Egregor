@@ -32,6 +32,7 @@ const LEAP_TIME := .64
 @export var jet_climb_speed := 4.5
 ## An edge accepted this tick, for one-shot costs and effects.
 var started_mobility: StringName
+const ROLL_TIME:=.46
 var _mobility: StringName
 var _remaining := 0.0
 var _heading := Vector3.ZERO
@@ -86,6 +87,33 @@ func reset() -> void:
 	ground_velocity=Vector3.ZERO;surface_speed=0.0;landed=false;landing_speed=0.0
 	body.velocity=Vector3.ZERO;actual_speed=0.0;gait="idle";coyote=0.0;jump_buffer=0.0
 
+# Optional post-step recovery. Require continued input, momentum and
+# a clear runout before committing to the same roll as a dodge. Damage
+# is resolved by the caller before this presentation/movement choice.
+func roll_landing(intent:Vector3,threshold:=8.8) -> bool:
+	if not landed or landing_speed<threshold or crouched or gliding or _mobility!=&"":return false
+	if actual_speed<walk_speed or intent.dot(ground_velocity.normalized())<.55:return false
+	var heading:=ground_velocity.normalized()
+	var runout:=(walk_speed+run_speed*1.28)*.5*ROLL_TIME+radius
+	var space:=body.get_world_3d().direct_space_state
+	var ray:=PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,body.collision_mask,[body.get_rid()])
+	var at:=body.global_position
+	for i in 4:
+		var ahead:=at+heading*(runout*.25)
+		ray.from=ahead+Vector3.UP*.32
+		ray.to=ahead-Vector3.UP*.32
+		var hit:=space.intersect_ray(ray)
+		if hit.is_empty() or hit.normal.y<.8:return false
+		at=hit.position
+	# An obstruction at shoulder height must not trigger a diving roll.
+	ray.from=body.global_position+Vector3.UP*crouch_height*.6
+	ray.to=at+Vector3.UP*crouch_height*.6
+	if not space.intersect_ray(ray).is_empty():return false
+	_heading=heading
+	_remaining=ROLL_TIME
+	_mobility=&"roll";gait="roll";coyote=0;jump_buffer=0
+	return true
+
 func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch := false, jump_pressed := false, enabled := true, wants_walk := false, mobility: StringName = &"", aim_glide := false) -> void:
 	started_mobility = &""
 	if not is_instance_valid(body) or delta<=0:return
@@ -111,12 +139,12 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 	elif mobility in [&"slide",&"roll"] and on_floor and actual_speed > (0.1 if mobility==&"roll" else walk_speed):
 		started_mobility = mobility
 		_mobility = mobility
-		_remaining = 0.46 if mobility==&"roll" else slide_duration
+		_remaining = ROLL_TIME if mobility==&"roll" else slide_duration
 		_heading = ground_velocity.normalized()
 		_slide_velocity = maxf(slide_speed,surface_speed)
 	elif mobility == &"jetpack" and (not crouched or can_stand()):
 		_mobility = &"jetpack"
-	elif _mobility == &"jetpack" or _remaining <= 0.0 or (_mobility == &"slide" and not on_floor):
+	elif _mobility == &"jetpack" or _remaining <= 0.0 or (_mobility in [&"slide",&"roll"] and not on_floor):
 		_mobility = &""
 	if _mobility in [&"slide",&"roll"] or (wants_crouch and _mobility == &""):crouched=true
 	elif crouched and can_stand():crouched=false
@@ -158,7 +186,7 @@ func _step_mobility(delta: float, direction: Vector3, was_on_floor: bool) -> voi
 	var horizontal := Vector3(body.velocity.x, 0, body.velocity.z)
 	match _mobility:
 		&"roll":
-			horizontal=_heading*lerpf(walk_speed,run_speed*1.28,clampf(_remaining/.46,0,1))
+			horizontal=_heading*lerpf(walk_speed,run_speed*1.28,clampf(_remaining/ROLL_TIME,0,1))
 			body.velocity.y=-0.1
 		&"slide":
 			var progress := clampf(_remaining / maxf(slide_duration, 0.001), 0.0, 1.0)
@@ -197,7 +225,7 @@ func _step_mobility(delta: float, direction: Vector3, was_on_floor: bool) -> voi
 		# impulse when the head brushes a low ceiling.
 		var exit_velocity:=Vector2(body.velocity.x,body.velocity.z).limit_length(bullet_exit_speed)
 		body.velocity.x=exit_velocity.x;body.velocity.z=exit_velocity.y
-	if (_mobility == &"slide" and actual_speed < 0.08) or (_mobility == &"bullet_jump" and (landed or body.is_on_wall() or body.is_on_ceiling())):
+	if (_mobility in [&"slide",&"roll"] and actual_speed < 0.08) or (_mobility == &"bullet_jump" and (landed or body.is_on_wall() or body.is_on_ceiling())):
 		_remaining = 0.0
 
 func _move_and_measure(was_on_floor: bool) -> void:

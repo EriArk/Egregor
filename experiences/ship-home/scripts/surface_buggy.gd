@@ -54,6 +54,8 @@ var payload:Node3D
 var flag:Node3D
 var loading_mark:Node3D
 var rider_pose:=Transform3D.IDENTITY
+var rails:Dictionary={}
+var open_side:=0
 
 func setup(owner_ship) -> void:
  home=owner_ship
@@ -78,6 +80,7 @@ func build() -> void:
  home.studio.mission_deck.buggy(chassis,false,wheels)
  for wheel in wheels:chassis.remove_child(wheel)
  home.art.batch_static(chassis)
+ for side in [-1,1]:rails[side]=home.studio.mission_deck.side_rail(self,side,.67)
  for wheel in wheels:
   chassis.add_child(wheel);home.art.batch_static(wheel)
  payload=home.Camp.field_case(home.art,self,Vector3(0,0.82,-0.8))
@@ -134,20 +137,74 @@ func dispatch() -> String:
   cart.merge({"cargo":"sampling" if cart.cargo=="camped" else "instruments","x":start.x,"y":start.y,"z":start.z,"yaw":PI},true)
   if not home.store.save(home.rows):
    cart.merge(before,true);return home.store.error
- home.computer.close();home._outside(true);sync();mount()
+ home.computer.close();home._outside(true);sync();mount(false)
  return ""
 
-func mount() -> void:
+func _tread(side:int) -> Vector3:
+ return to_global(Vector3(side*.72,.42,0.))
+
+func _physics_process(_dt:float):
+ if not open_side:return
+ var transfer=home.walker.transfer
+ var t:=1.
+ if visible and transfer.active and transfer.stepping:
+  t=transfer.progress
+ rails[open_side].rotation.x=-1.32*smoothstep(0.,.18,t)*(1.-smoothstep(.79,1.,t))
+ if t>=1.:open_side=0
+
+func _side(side:int):
+ if open_side:rails[open_side].rotation.x=0.
+ open_side=side
+
+func mount(animate:=true) -> void:
  if driving or not visible:return
  home.kit.stow();var walker=home.walker
- walker.global_position=global_position;walker.rest_at(seat)
- rider_pose=global_transform.affine_inverse()*walker.visual.global_transform
+ walker._settle_pose()
+ var from:Transform3D=walker.visual.global_transform
+ var side:=1 if to_local(walker.global_position).x>=0 else -1
+ walker.global_position=global_position
+ if animate:walker.visual.global_transform=from
+ walker.rest_at(seat,_tread(side) if animate else null)
+ if not animate:walker._settle_pose()
+ # Store the fitted end pose. During boarding, the SDK owns the model.
+ var fitted:Transform3D=walker.global_transform*walker.transfer.goal if walker.transfer.active else walker.visual.global_transform
+ rider_pose=global_transform.affine_inverse()*fitted
+ walker.rest_visual.origin=Vector3.ZERO
+ _side(side if animate and walker.transfer.active else 0)
  driving=true;speed=0;velocity=Vector3.ZERO;camera.make_current()
 
-func leave() -> void:
+# Probe both running boards before committing a save or changing seats.
+func exit_spot() -> Variant:
+ var walker=home.walker
+ var space:=get_world_3d().direct_space_state
+ var shape:=CapsuleShape3D.new()
+ shape.height=walker.motor.standing_height;shape.radius=walker.motor.radius
+ var query:=PhysicsShapeQueryParameters3D.new()
+ query.shape=shape;query.collision_mask=walker.collision_mask;query.exclude=[walker.get_rid(),get_rid()]
+ for side in [1,-1]:
+  var centre:=to_global(Vector3(1.42*side,0.,0.))
+  var ray:=PhysicsRayQueryParameters3D.create(centre+Vector3.UP*.53,centre-Vector3.UP*.55,home.flight.WALK_LAYER,query.exclude)
+  var hit:=space.intersect_ray(ray)
+  if hit.is_empty() or hit.normal.y<.79:continue
+  var at:Vector3=hit.position+Vector3.UP*.085
+  query.transform=Transform3D(Basis.IDENTITY,at+Vector3.UP*(shape.height*.5))
+  if not space.intersect_shape(query,1).is_empty():continue
+  ray.from=_tread(side)+Vector3.UP*.46;ray.to=at+Vector3.UP*.58;ray.collision_mask=query.collision_mask
+  if space.intersect_ray(ray).is_empty():return at
+ return null
+
+func leave(exit_at:Variant=null) -> void:
  if not driving:return
  remember();driving=false;speed=0;velocity=Vector3.ZERO
- var walker=home.walker;walker.finish_rest(false);walker.global_position=to_global(Vector3(1.52,0.25,0))
+ var walker=home.walker
+ walker._settle_pose()
+ if exit_at is Vector3:
+  var side:=1 if to_local(exit_at).x>0 else -1
+  _side(side)
+  walker.finish_rest(true,exit_at,_tread(side))
+ else:
+  _side(0)
+  walker.finish_rest(false);walker.global_position=to_global(Vector3(1.52,0.25,0))
  walker.camera.make_current();walker.velocity=Vector3.ZERO;walker.reset_physics_interpolation()
 
 func step(dt:float) -> void:
@@ -166,7 +223,9 @@ func step(dt:float) -> void:
  velocity=Vector3(travel.x,minf(0,velocity.y)-16*dt,travel.z);move_and_slide()
  wheel_angle=wrapf(wheel_angle+get_position_delta().dot(global_basis.z)/.39,-PI,PI)
  for wheel in wheels:wheel.rotation=Vector3(wheel_angle,-last_steer*.4 if wheel.position.z>0 else 0.,0.)
- home.walker.global_position=global_position;home.walker.visual.global_transform=global_transform*rider_pose
+ home.walker.global_position=global_position
+ if absf(speed)>.01 and home.walker.transfer.active:home.walker._settle_pose()
+ if not home.walker.transfer.active:home.walker.visual.global_transform=global_transform*rider_pose
 
 func prompt() -> String:
  var cargo:String=data().cargo
@@ -181,11 +240,18 @@ func route_vector() -> Vector3:
  return to_local(get_parent_node_3d().to_global(origin()+target))
 
 func interact() -> void:
+ var unload:bool=not touring() and data().cargo=="instruments" and distance(clearing())<=5
+ var exit_at:Variant=null
+ if unload or distance(garage())>5:
+  exit_at=exit_spot()
+  if exit_at==null:
+   home.notify("Both sides blocked · Move the buggy to level ground")
+   return
  if touring():
-  if distance(garage())<=5:recover()
-  else:leave()
+  if exit_at==null:recover()
+  else:leave(exit_at)
   return
- if data().cargo=="instruments" and distance(clearing())<=5:
+ if unload:
   data().cargo="sampling"
   if not home.store.save(home.rows):
    data().cargo="instruments";home.notify(home.store.error);return
@@ -201,4 +267,4 @@ func interact() -> void:
  else:
   remember()
   if not home.store.save(home.rows):home.notify(home.store.error);return
- leave()
+ leave(exit_at)

@@ -51,6 +51,50 @@ func bay() -> void:
  press(JOY_BUTTON_B)
  if not pc.visible:home._interact()
 
+func obstacle(side:int) -> StaticBody3D:
+ var block:=StaticBody3D.new()
+ block.collision_layer=home.flight.WALK_LAYER
+ var hit:=CollisionShape3D.new()
+ var shape:=BoxShape3D.new()
+ shape.size=Vector3(.62,2.,.62)
+ hit.shape=shape;block.add_child(hit)
+ root.add_child(block)
+ block.global_position=rover.to_global(Vector3(1.42*side,.85,0))
+ return block
+
+func dismount() -> void:
+ # The two blockers must remain beside the buggy during the retry.
+ rover.speed=0.;rover.velocity=Vector3.ZERO
+ var driver=home.walker
+ var right:=obstacle(1)
+ var left:=obstacle(-1)
+ for i in 4:await physics_frame
+ press(JOY_BUTTON_X)
+ check(rover.driving and rover.data().cargo=="instruments","Blocked sides keep driver and cargo aboard")
+ left.queue_free()
+ for i in 3:await physics_frame
+ var spot=rover.exit_spot()
+ check(spot is Vector3 and rover.to_local(spot).x<0.,"Use opposite running board when blocked")
+ home.store.writable=false;press(JOY_BUTTON_X)
+ check(rover.driving and rover.data().cargo=="instruments","Failed unloading keeps equipment aboard")
+ home.store.writable=true;press(JOY_BUTTON_X)
+ right.queue_free()
+ if not check(not rover.driving,"Exit when side clears"):return
+ if not driver.motion:return
+ check(driver.transfer.active and driver.transfer.stepping,"Moving down from the seat")
+ check(rover.to_local(driver.global_position).x<0.,"Safe exit side")
+ for i in 23:await physics_frame
+ check(rover.rails[-1].rotation.x< -1. and rover.rails[1].rotation.x==0,"Only the exit side opens")
+ for i in 35:await physics_frame
+ check(not driver.transfer.active and driver.is_on_floor() and rover.open_side==0,"On foot beside the parked buggy")
+ rover.mount()
+ check(driver.transfer.active and driver.transfer.entering,"Climb back aboard")
+ for i in 56:await physics_frame
+ check(driver.visual.global_transform.is_equal_approx(rover.global_transform*rover.rider_pose),"Ride in the fitted end pose")
+ rover.interact()
+ for i in 58:await physics_frame
+ check(not rover.driving and driver.camera.current,"Walk after second exit")
+
 func run() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
@@ -58,6 +102,8 @@ func run() -> void:
  home._load_profile("sample");home._pause(false)
  var descriptor:=OS.get_environment("BUGGY_AVATAR")
  if descriptor!="":home._appearance(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
+ elif OS.has_environment("SHIP_TEST_DESCRIPTOR"):
+  check(home.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(OS.get_environment("SHIP_TEST_DESCRIPTOR")))),"Test driver rig")
  rover=home.rover;w=home.flight.avionics.world;pc=home.computer
  if shots!="":RenderingServer.render_loop_enabled=false
  await process_frame
@@ -91,9 +137,7 @@ func run() -> void:
  check(rover.speed<0,"Left trigger reverses buggy");axis(JOY_AXIS_TRIGGER_LEFT,0)
  if not await drive(rover.clearing()):quit(1);return
  await photo("survey-drive")
- home.store.writable=false;press(JOY_BUTTON_X)
- check(rover.driving and rover.data().cargo=="instruments","Failed unloading keeps equipment aboard")
- home.store.writable=true;press(JOY_BUTTON_X)
+ await dismount()
  if not check(not rover.driving and home.field_camp.visible and rover.data().cargo=="sampling","Set up inland camp"):quit(1);return
  var camp=home.field_camp
  for i in w.Trip.KEYS.size():
@@ -105,6 +149,9 @@ func run() -> void:
   home.kit.tick(2);trigger.axis_value=0;root.push_input(trigger,true)
  home.walker.global_position=camp.to_global(camp.DESK+Vector3(0,-0.6,0.95))
  press(JOY_BUTTON_X)
+ for i in 24:
+  if pc.visible:break
+  await physics_frame
  if not choose("field-status") or not check(w.expedition.phase=="packed","Seal both samples"):quit(1);return
  pc.close();home.expedition_action("load");check(w.expedition.phase=="packed","No remote loading")
  if shots!="":

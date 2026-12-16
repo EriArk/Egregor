@@ -271,8 +271,8 @@ func _settle_pose() -> void:
  if not transfer.active:return
  transfer.finish();pivot.transform=pivot_goal
 
-func _begin_transfer(sitting:bool,bed:bool) -> void:
- transfer.begin(sitting,bed)
+func _begin_transfer(sitting:bool,bed:bool,tread:Variant=null) -> void:
+ transfer.begin(sitting,bed,tread)
  if transfer.active:
   pivot_goal=pivot.transform;pivot.transform=pivot_from
 
@@ -282,7 +282,7 @@ func _move_to_anchor(dt:float) -> void:
  pivot.transform=pivot_from.interpolate_with(pivot_goal,smoothstep(0.,1.,transfer.progress))
  behavior.correctives.apply(dt)
 
-func rest_at(anchor:Node3D) -> void:
+func rest_at(anchor:Node3D,tread:Variant=null) -> void:
  _settle_pose()
  transfer.capture(visual,motion);pivot_from=pivot.transform
  resting_in_bed=anchor.get_meta("rest")=="bed"
@@ -324,18 +324,24 @@ func rest_at(anchor:Node3D) -> void:
  if is_instance_valid(skeleton):behavior.correctives.apply()
  pivot.global_position=anchor.global_position+Vector3.UP*0.30
  pivot.rotation=Vector3(-0.18,atan2(approach.x,approach.z),0)
- _begin_transfer(true,resting_in_bed)
+ _begin_transfer(true,resting_in_bed,tread)
  reset_physics_interpolation()
 
-func finish_rest(animate:=true) -> void:
+func finish_rest(animate:=true,exit_at:Variant=null,tread:Variant=null) -> void:
  var bed:=resting_in_bed
  transfer.capture(visual,motion);pivot_from=pivot.transform
+ if exit_at is Vector3 and tread is Vector3:
+  var old_pivot:=pivot.global_transform
+  var outward:Vector3=exit_at-global_position
+  global_position=exit_at
+  pivot_from=global_transform.affine_inverse()*old_pivot
+  rest_visual.basis=Basis(Vector3.UP,atan2(outward.x,outward.z)).scaled_local(rest_visual.basis.get_scale())
  resting_in_bed=false;stationary=false;require_neutral=true;pivot.transform=rest_pivot;visual.transform=rest_visual
  if is_instance_valid(skeleton):
   skeleton.reset_bone_poses()
   if motion:motion.pose_at_rest()
  else:anonymous()
- if animate:_begin_transfer(false,bed)
+ if animate:_begin_transfer(false,bed,tread)
  reset_physics_interpolation()
 
 func safe_deck(at:Vector3) -> bool:
@@ -596,6 +602,8 @@ func _physics_process(delta:float) -> void:
   if shield_delay==0:vitals.restore(&"shield",5*delta)
   vitals.restore(&"mana",1.5*delta)
  if motor.landed and impact>10 and exploring and not diving:damage((impact-10)*8)
+ if active and not diving and not field_aiming and motor.landed and vitals.health>0:
+  motor.roll_landing(direction)
  is_moving=motor.actual_speed>0.1
  var facing_tool:bool=equipment.definition!=null and equipment.definition.action in [&"scan",&"attack",&"channel"] and exploring
  var maneuver:=motor.gait in ["roll","slide","bullet_jump","jetpack"]
@@ -616,7 +624,7 @@ func _physics_process(delta:float) -> void:
    local_travel=Vector2(relative.x,relative.z)
  _locomotion(delta,motor.surface_speed,local_travel)
  if exploring:wake.step(delta,global_position,motor.ground_velocity,motor.gait,is_on_floor(),field_controls)
- if gesturing and motion.gesturing():behavior.interact(motion,gesture_target,sample_model)
+ if gesturing and motion.gesturing():behavior.interact(motion,gesture_target,sample_model,sample_model!=null)
  elif is_instance_valid(sample_model):clear_gesture()
  if visual.visible and (field_controls or can_explore()):shadow.follow(self,motor.radius)
  else:shadow.hide()
@@ -647,6 +655,6 @@ func _locomotion(delta:float,travel:float,local_travel:=Vector2.DOWN) -> void:
   var grounded:=is_on_floor() or (air_time<.085 and velocity.y<=0.0 and velocity.y> -2.0)
   var vertical:float=-motor.landing_speed if motor.landed else velocity.y
   motion.advance(delta,travel,walking,motor.crouched,grounded,motor.gait,local_travel,vertical)
-  if can_explore():behavior.advance(delta,motion)
+  if can_explore():behavior.advance(delta,motion,travel)
   else:behavior.reset()
   footing.apply(self,delta,motion.current,motor.radius)

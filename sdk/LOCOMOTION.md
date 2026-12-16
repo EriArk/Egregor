@@ -190,6 +190,16 @@ The transition affects presentation only. The motor's optional `bullet_exit_spee
 enables deceleration during a leap. Leaving it at zero preserves constant speed.
 [Motion samples](../docs/evidence/2026-12-16-movement/README.md).
 
+For [ground transitions](../docs/evidence/2026-12-16-transitions/README.md),
+pass measured speed as the optional third argument to `behavior.advance`.
+The added braking and turn poses never steer the capsule. A ground sample
+uses `behavior.interact(motion, target, prop, true)` after foot contact.
+For a vehicle, pass the world position of the running board as the third
+argument to `transition.begin` after choosing a safe dismount point.
+Call `motor.roll_landing(intent)` on the landing tick after resolving damage
+to opt into a moving recovery. A failed clearance check preserves the normal
+landing. It uses the existing roll gait and requires no additional network event.
+
 These are controller/pose checks, not physical handheld gamepad acceptance.
 Terrain-specific two-foot IK, stairs, network prediction, swimming, climbing and
 combat are not supplied by this increment. The single support-height correction

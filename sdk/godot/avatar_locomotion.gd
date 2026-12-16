@@ -243,6 +243,7 @@ func advance(delta: float, speed: float, enabled: bool, crouched := false, on_gr
 			elif current=="Walk" and clip in ["Jog_Fwd","Sprint"]:cycle=fposmod(cycle-.135,1.0)
 		var blend:=.12
 		if clip=="mobility/bullet_jump":blend=.035
+		elif clip=="Roll":blend=.045
 		elif clip in ["Jump_Start","Jump_Land"]:blend=.055
 		elif current in ["Jump_Land","Jump_Start","mobility/slide"]:blend=.08
 		player.play(clip,0.0 if current.is_empty() else blend);current=clip
@@ -476,6 +477,24 @@ func _run_leg(i:int,u:float,cycle:float) -> float:
 	target.set_bone_pose_rotation(leg.z,(parent.inverse()*aligned).normalized())
 	return lift*_leg_length
 
+# The long-legged donor dives with straight legs. Fold the knees as
+# the weight transfers from the hands to the back on compact avatars.
+func _tuck_roll(phase:float) -> void:
+	var tuck:=smoothstep(.065,.26,phase)*(1.-smoothstep(.34,.48,phase))
+	if tuck<=0.:return
+	var frame:=target.get_bone_global_pose(_back.x).basis*Basis(rest[_back.x]).inverse()
+	for leg in _legs:
+		var hip:=_runner.point(leg.x)
+		var ankle:=_runner.point(leg.z)
+		var inward:=frame*Vector3(0.,-.43,.17)
+		var knee:=(_runner.point(leg.y)-hip).slide((ankle-hip).normalized()).normalized()
+		var goal:=ankle.lerp(hip+inward*_leg_length,tuck*.77)
+		var pole:=knee.lerp(frame.z,tuck)
+		_runner.reach(leg.x,leg.y,leg.z,target.to_global(goal),target.global_basis*pole)
+	var parent:=target.get_bone_global_pose(target.get_bone_parent(_neck)).basis
+	var nod:=parent.inverse()*Basis(Vector3.RIGHT,.29*tuck)*parent
+	target.set_bone_pose_rotation(_neck,nod.get_rotation_quaternion()*target.get_bone_pose_rotation(_neck))
+
 func apply_pose(delta: float) -> void:
 	source.force_update_all_bone_transforms()
 	var globals: Dictionary = {}
@@ -536,6 +555,8 @@ func apply_pose(delta: float) -> void:
 			var right:=_run_leg(1,fposmod(phase+.5,1.),cycle)
 			flight=minf(left,right)
 			target.force_update_all_bone_transforms()
+		if compact_stride and current=="Roll":
+			_tuck_roll(player.current_animation_position/player.current_animation_length)
 		var low := INF
 		for name in ["foot.L","foot.R","toes.L","toes.R"]:
 			low=minf(low,target.get_bone_global_pose(target.find_bone(name)).origin.y)
@@ -543,6 +564,20 @@ func apply_pose(delta: float) -> void:
 		# ground. Pinning the lowest foot here erased take-off and sank the hips.
 		var clearance := 0.0
 		var clip := str(player.current_animation)
+		if clip=="Roll":
+			# Support travels from soles to shoulders/back and returns via
+			# the heels. Foot-only grounding buries the upper body mid-roll.
+			var head:=target.find_bone("head")
+			var skull:=target.get_bone_global_pose(head)
+			var centre:Vector3=skull.origin+skull.basis*Basis(rest[head]).inverse()*Vector3.UP*(_leg_length*.189)
+			low=minf(low,centre.y-_leg_length*.34+sole_height)
+			for bone in [_back.x,_back.z]:
+				low=minf(low,target.get_bone_global_pose(bone).origin.y-_leg_length*.17+sole_height)
+			for pair in _arms:
+				low=minf(low,target.get_bone_global_pose(pair.x).origin.y-_leg_length*.07+sole_height)
+				low=minf(low,target.get_bone_global_pose(pair.y).origin.y-_leg_length*.07+sole_height)
+			for leg in _legs:
+				low=minf(low,target.get_bone_global_pose(leg.y).origin.y-_leg_length*.09+sole_height)
 		if clip in ["Jog_Fwd","Sprint"]:
 			var raw:=flight
 			if _run_mix<1.:

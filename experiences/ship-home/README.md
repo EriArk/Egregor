@@ -830,6 +830,11 @@ the pilot jogs until energy reaches 20. Toggle L3 again to resume sprinting.
 The bullet jump starts at 18.4 m/s and tapers toward 8.6 m/s before touchdown.
 See [movement captures](../../docs/evidence/2026-12-16-movement/README.md).
 
+Keep moving into a hard landing to roll if the ground ahead is clear.
+Release the stick or movement keys before touchdown to land in place.
+Fall damage still applies. The pilot braces when braking and bends down
+for samples after successful harvesting or mining. [Captures and checks](../../docs/evidence/2026-12-16-transitions/README.md).
+
 A bullet jump costs 18 energy, jet thrust uses 16 per second and a shield pulse costs 10 mana for up to 25 shield. Hard landings and falling off an island damage shields first, then armored HP. Energy, shields and mana recharge on foot. The bunk restores HP and mana. Defeat returns the character to safety. Suit pools are stored with the local pilot's ship save.
 
 ## Galley and field rations
@@ -936,6 +941,10 @@ sockets under both controls. [Compare the equipment before and after](../../docs
 **Lower deck.** The two drives, reactor, shield generator and shift core have separate condition readouts. Hits that penetrate the shield can damage these units. Drive damage limits thrust, a damaged bus limits supply, shield damage limits charge capacity and regeneration, and a damaged shift core increases charge time. The 25% emergency output floor applies to damaged units. Switching off a circuit cuts it out. At a damaged unit, choose **Repair to 75%** with the right bumper or E, then hold the right trigger or left mouse button for two seconds. Releasing the trigger interrupts the repair. For full service, make a spacewalk or dock at a station and choose **Station service** at the fuel manifold or in the Ship panel.
 
 **Surface buggy.** Land on an island and use **Surface buggy → Deploy buggy** at the lower hangar. The ship computer also has a shortcut to each vehicle. Drive and reverse with the triggers, steer with the left stick. Use the interaction button to park or stow at the marked bay. In free drive the top face button recovers the buggy and driver. Free trips end on boarding. During a survey at Echo Orchard the persistent buggy carries real instruments and samples instead. Follow the flag, then return to the pad to load the team.
+
+For a field stop the buggy checks both running boards. If both exits are
+blocked, move to level ground and try again. Cargo stays aboard until there
+is room for the pilot to get out. Stowing at the hangar stays immediate.
 
 **Kite.** From the cockpit open **Ship → Launch Kite** (D-pad right), or visit the fighter cradle. Fly locally from a berth or in normal space, including while the carrier is moving. Leave autopilot and cruise first. Keep communications powered. The pilot controls the fighter remotely, with no extra crew required. The second cradle remains empty.
 

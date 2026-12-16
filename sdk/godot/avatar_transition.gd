@@ -15,6 +15,8 @@ var bed:=false
 var progress:=0.
 var duration:=.6
 var clip:=""
+var stepping:=false
+var tread:Vector3
 
 func capture(body:Node3D,driver:Node) -> void:
  active=false
@@ -28,16 +30,19 @@ func _record(poses:Array[Transform3D]):
  poses.resize(rig.get_bone_count())
  for i in poses.size():poses[i]=rig.get_bone_pose(i)
 
-func begin(sitting:bool,lying:=false) -> void:
+func begin(sitting:bool,lying:=false,step_world:Variant=null) -> void:
  if not is_instance_valid(motion) or not is_instance_valid(rig):return
  # Source and destination use the current parent even after a remote
  # character's logical root has already snapped to the seat.
  start=model.get_parent_node_3d().global_transform.affine_inverse()*start
  goal=model.transform
+ stepping=step_world is Vector3
+ if stepping:tread=model.get_parent_node_3d().to_local(step_world)
  if start.origin.distance_to(goal.origin)>3.2:return
  _record(last)
  entering=sitting;bed=lying
  duration=(.82 if sitting else .62) if bed else (.68 if sitting else .48)
+ if stepping:duration=.86
  clip="Sitting_Enter" if sitting else "Sitting_Exit"
  if bed or not motion.player.has_animation(clip):clip=""
  progress=0.;active=true
@@ -88,8 +93,31 @@ func advance(dt:float) -> void:
  var edge:=seated.origin+seated.basis.z.normalized()*.145
  pose.origin=standing.origin.lerp(edge,near_seat).lerp(seated.origin,down)
  pose.origin.y=lerpf(standing.origin.y,seated.origin.y,down)
+ var frame:=progress
+ if stepping:
+  # Turn towards the open side while rising, clear the sill and step
+  # down from the running board. The capsule already owns the safe exit.
+  var out:=1.-phase
+  var lift:=smoothstep(.08,.53,out)
+  var drop:=smoothstep(.53,.96,out)
+  var feet:=seated.origin.lerp(tread,lift).lerp(standing.origin,drop)
+  feet.y=lerpf(seated.origin.y,tread.y,lift)+.11*sin(lift*PI)
+  feet.y=lerpf(feet.y,standing.origin.y,drop)
+  pose=seated.interpolate_with(standing,smoothstep(.02,.47,out))
+  pose.origin=feet
+  frame=lerpf(0.,.8,lift)+.2*drop
+  if entering:frame=1.-frame
  model.transform=pose
- motion.player.seek(motion.player.current_animation_length*progress,true)
+ motion.player.seek(motion.player.current_animation_length*frame,true)
  motion.apply_pose(0.)
+ if stepping:
+  var gait:=sin(PI*smoothstep(.44,.98,1.-phase))
+  for i in 2:
+   var leg:Vector3i=motion._legs[i]
+   var ankle:=rig.get_bone_global_pose(leg.z)
+   var direction:=1. if i==0 else -1.
+   var goal_foot:=ankle.origin+Vector3(0.,.047,direction*.117)*gait
+   motion._runner.reach(leg.x,leg.y,leg.z,rig.to_global(goal_foot),rig.global_basis*Vector3(0,0,1))
+   rig.set_bone_pose_rotation(leg.z,(rig.get_bone_global_pose(leg.y).basis.inverse()*ankle.basis).get_rotation_quaternion())
  _blend(first,1.-smoothstep(0.,.26,progress))
  _blend(last,smoothstep(.78,1.,progress))

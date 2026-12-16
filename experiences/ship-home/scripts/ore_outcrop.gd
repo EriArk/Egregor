@@ -17,6 +17,8 @@ const SEAM = [Vector2(-1.09,0.30),Vector2(-0.73,0.46),Vector2(-0.46,0.43),
 const CUTS = [1, 4, 5]
 const TOLERANCE = 0.13
 const OFFSET = Vector3(3.5,-5.35,12.0)
+# Keep the walk from the pad clear of the packing shed and its raised walkway.
+const PAD_SHOULDER = Vector3(10.5,-5.35,5.6)
 
 var home:Node
 var scan_point
@@ -116,7 +118,15 @@ func set_site(site:int) -> void:
  scan_point.key=ORES[next]
  if site==home.flight.kiln_berth and home.flight.kiln:
   global_transform=home.flight.kiln.parent.global_transform.translated_local(home.flight.kiln.SEAM)
- else:global_transform=home.flight.global_transform*Transform3D(Basis(Vector3.UP,2.8),home.flight.BERTHS[site]+OFFSET)
+ else:
+  var pad:Vector3=home.flight.to_global(home.flight.BERTHS[site])
+  var offset:=OFFSET
+  if home.flight.workrooms.has(site):
+   var quay:Node3D=home.flight.workrooms[site].parent.get_parent_node_3d()
+   var local:=quay.to_local(pad)
+   if local.z>=-OFFSET.z-5.6 and local.z<=0.:offset=PAD_SHOULDER
+  var yaw:=atan2(-offset.x,-offset.z) if offset==PAD_SHOULDER else 2.8
+  global_transform=home.flight.global_transform*Transform3D(Basis(Vector3.UP,yaw),home.flight.BERTHS[site]+offset)
  if index!=next:
   index=next
   for child in geology.get_children():child.free()

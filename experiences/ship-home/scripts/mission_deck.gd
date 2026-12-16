@@ -132,6 +132,11 @@ func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
   for section in 4:
    art.box(room,Vector3((section-1.5)*1.34,0.012,side*0.45-0.36),Vector3(0.94,0.018,0.035),Art.SEA_GLASS,false,true)
 
+func side_rail(base:Node3D,side:int,height:float) -> Node3D:
+ var hinge:=mount(base,Vector3(side*.56,height,-.80),0)
+ art.tube(hinge,[Vector3.ZERO,Vector3(0,.73,.30),Vector3(0,.73,.98),Vector3(0,0,1.41)],.045,Art.BRASS)
+ return hinge
+
 func buggy(base:Node3D,solid:=false,wheels:Array=[]) -> void:
  art.box(base,Vector3(0,0.75,0),Vector3(1.20,0.46,1.99),Art.ENAMEL,solid)
  art.box(base,Vector3(0,.64,-1.035),Vector3(1.37,.12,.13),Art.TRIM)
@@ -159,7 +164,7 @@ func buggy(base:Node3D,solid:=false,wheels:Array=[]) -> void:
     var angle:=i*TAU/12.0
     var tread=art.box(pivot,Vector3(0,0.385*cos(angle),0.385*sin(angle)),Vector3(0.275,0.025,0.075),Art.TRIM)
     tread.rotation.x=angle
-  art.tube(base,[Vector3(side*0.56,0.85,-0.8),Vector3(side*0.56,1.58,-0.50),Vector3(side*0.56,1.58,0.18),Vector3(side*0.56,0.85,0.61)],0.045,Art.BRASS)
+  if solid:side_rail(base,side,.85)
   art.box(base,Vector3(side*0.47,0.94,1.045),Vector3(0.25,0.09,0.035),Art.LAMP,false,true)
 
 func aerofoil(base:Node3D,outline:Array[Vector3],thickness:float,color:Color) -> void:

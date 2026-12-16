@@ -170,7 +170,9 @@ static func animate(actor,a,speed:float,dt:float,airborne:bool,h):
   actor.motion.gesture(a[3]==3);actor.repeat=1.7
  actor.motion.advance(dt,speed,true,bool(a[1]),not airborne,gait,dir,a[5]*.1)
  var behavior=actor.behavior
- behavior.advance(dt,actor.motion)
+ behavior.advance(dt,actor.motion,speed)
+ if actor.motion.gesturing() and actor.motion.one_shot=="PickUp_Table":
+  behavior.interact(actor.motion,actor.rig.to_global(Vector3(.09,.06,.28)),null,true)
  var belt=gear.advance_switch(dt)
  var item=gear.presented_item
  if fishing:fish_pose(actor,a,h,dt)
