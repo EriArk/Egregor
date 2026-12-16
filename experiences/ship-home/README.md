@@ -869,6 +869,13 @@ their shift. Sealed freight changes boats without entering the transfer warehous
 At either end of an eligible local shipment, **View order** opens the job without
 claiming it. [Timetable comparison and screenshots](../../docs/evidence/2026-12-16-linden-shifts/README.md).
 
+After Daily 49, **My business** on the ship computer opens a
+[local workroom](../../docs/evidence/2026-12-16-artel/README.md).
+Dock at a food producer, pack your first order and carry it to a customer.
+You can hire a packer and lend a spare hull to a pilot for one round trip.
+**Contacts → Company run** opens the recall desk in the same region.
+The company uses local campaign credits. Crew guests have no spending rights.
+
 The local terminal shows dispatches and freight available at the current berth. Load a consignment, track its destination and unload it there. Five working vessels share port stock and queue at the commercial moorings. Hailing a vessel gives its current destination. A ship with a damaged drive can request assistance. Its region's lifeboat responds, or the captain can close to 90 m and transfer power for five seconds using Contacts.
 
 Contacts also operates the life scanner and opens encounters. Investigate the Lark capsule in Lantern Reach or the drifting freight case in Cinder Drift. The ship computer keeps the objective, tracking action and outcome of each encounter. Touchdown at Lantern Biostation delivers passengers automatically. Save and exit resumes traffic, cargo and stories for this local profile. Time advances while the world is open and unpaused.

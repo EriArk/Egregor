@@ -3,6 +3,7 @@ extends Control
 ## One set of selectable panel rows serves touch, keyboard and the pilot's pad.
 const Symbols:=preload("res://scripts/bridge_symbols.gd")
 signal fighter_requested
+signal business_requested
 signal operate
 signal setting_requested(key:String)
 signal page_changed
@@ -495,6 +496,7 @@ func raw_rows() -> Array:
    var entries:Array=[["Show on scope","LOCATOR","show_traffic"]]
    var ship:Dictionary=f.traffic.tracks.get(traffic_id,{})
    if int(ship.get("port",-1))>=0:entries.append(["Plot port","NAVIGATION","traffic_port"])
+   if traffic_id==f.traffic.COMPANY_ID:entries.append(["Company run","DISPATCH","company_run"])
    if ship.get("radio",false) and radio.available():entries.append(["Hail vessel","COMMS" if a.enabled[3] else "Power comms","traffic_hail"])
    return entries
   "Radio":
@@ -631,6 +633,8 @@ func activate(power_delta:int=1) -> void:
     "radio_pickup":
      var site:int=f.traffic.port_id(str(radio.report.offer.source))
      if site>=0 and a.navigate_to(site):open("")
+    "company_run":
+     if radio.linked(traffic_id):open("");business_requested.emit()
     "show_traffic":open("Scope")
     "traffic_port":
      if radio.linked(traffic_id) and a.navigate_to(int(f.traffic.tracks[traffic_id].port)):open("")
@@ -803,7 +807,7 @@ func label(c:Control,x:float,y:float,value:String,col:Color,px:int=23) -> void:
  c.draw_string(ThemeDB.fallback_font,Vector2(x,y),value,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
 
 const ROW_SYMBOLS:={
- "service_log":"list","show_traffic":"radar","service_track":"radar","traffic_port":"course",
+ "company_run":"market","service_log":"list","show_traffic":"radar","service_track":"radar","traffic_port":"course",
  "service_port":"course","radio_pickup":"pin","fix":"course","service_cancel":"clear",
  "traffic_hail":"radio","hail":"radio","answer_caller":"radio","service_offer":"list",
  "service_accept":"assigned","radio_reserve":"cargo","collect":"cargo","deliver":"cargo",

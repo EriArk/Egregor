@@ -570,6 +570,9 @@ func _ui() -> void:
   var why:String=fighter.deploy()
   if why!="":flight.avionics.say(why))
  instruments.operate.connect(_pilot_interact)
+ instruments.business_requested.connect(func():
+  if not crew.bridge.guest and flight.avionics.world.company.assigned()!="":
+   computer.open(computer.COMPANY,0))
  instruments.setting_requested.connect(func(key:String):
   if preferences.change(self,key,1)!=OK:flight.avionics.say("Could not save "+key)
   else:flight.avionics.say(key+" · "+preferences.display(self,key)))
@@ -1294,6 +1297,7 @@ func _deck_visibility() -> void:
 func _process(delta:float) -> void:
  _deck_visibility()
  computer.captain_freight.observe()
+ if not flight.traffic.is_processing() and flight.avionics.world.company.assigned()!="":flight.traffic.set_process(true)
  if flight.market and flight.market.modal:
   suit_hud.hide();station_key.hide();status.hide();dot.hide();return
  suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)

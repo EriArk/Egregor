@@ -30,6 +30,7 @@ func _industrial_model() -> Node3D:
  body.show()
  return body
 
+const COMPANY_ID:="local/company"
 var tracks:Dictionary={}
 var ports:Dictionary={}
 var models:Dictionary={}
@@ -187,6 +188,7 @@ func priority(id:String) -> int:
 
 func contact_position(id:String) -> Vector3:
  if models.has(id):return models[id].position
+ if id==COMPANY_ID:return tracks[id].from
  var row:Dictionary=tracks[id]
  return interpolate(row,maxf(0,(Time.get_ticks_msec()-received)*.001))
 
@@ -223,16 +225,22 @@ func update_models() -> void:
   for id in tracks.keys():
    if not live_ids.has(id):tracks.erase(id)
   ports.clear()
-  if port==0 and live_ids.is_empty():set_process(false)
+  if port==0 and live_ids.is_empty() and flight.avionics.world.company.assigned()=="":set_process(false)
+ # Reconstruct the owner's registered ship from simulation time. It is not
+ # a network pilot and must survive both snapshot expiry and a host change.
+ var w=flight.avionics.world
+ var local:Dictionary=w.company.track(w,flight.avionics.sector)
+ if local.is_empty():tracks.erase(COMPANY_ID)
+ else:tracks[COMPANY_ID]=local
  var current:bool=sector==Regions.NAMES[flight.avionics.sector] and now-received<TTL_MS
- if current or not live_ids.is_empty():
+ if current or not live_ids.is_empty() or not local.is_empty():
   var age:=maxf(0,(now-received)*0.001)
   for id:String in tracks:
    var row:Dictionary=tracks[id]
    var from:Vector3=row.from
    var end:Vector3=row.end
-   if not current and not live_ids.has(id):continue
-   var position:=interpolate(row,(now-int(live_ids[id]))*.001 if live_ids.has(id) else age)
+   if not current and not live_ids.has(id) and id!=COMPANY_ID:continue
+   var position:Vector3=from if id==COMPANY_ID else interpolate(row,(now-int(live_ids[id]))*.001 if live_ids.has(id) else age)
    if position.distance_squared_to(flight.location)>RANGE*RANGE:continue
    visible_ids[id]=true
    var heavy:bool=row.get("industrial",false)

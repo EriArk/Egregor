@@ -53,6 +53,8 @@ const PUMP_PRICE:=1
 const Line:=preload("res://scripts/public_line.gd")
 const Exchange=preload("transit_exchange.gd")
 var transit:=Exchange.new()
+const Artel=preload("artel.gd")
+var company:=Artel.new()
 var passage:Dictionary={}
 var corridor:="" # Published timetable only. Contributions and ballots live on the server.
 const Record=preload("captain_record.gd")
@@ -70,6 +72,10 @@ var captain_credits:=0
 # Confirmed external payments are the only inflow to the closed port simulation.
 var bank_inflow:=0
 var pending_debit:Dictionary={}
+
+static func company_fee(home:int,dest:int,units:int) -> int:
+ var distance:float=R.CONTACTS[home].p.distance_to(R.CONTACTS[dest].p)
+ return 8*units+freight_quote(units,distance)
 
 static func freight_quote(units:int,distance:float) -> int:
  return units*(FREIGHT_PER_UNIT+ceili(distance/FREIGHT_DISTANCE_STEP))
@@ -163,6 +169,7 @@ func supply_gap(site:int,good:int) -> int:
  var booked:=int(incoming.units) if incoming.get("good",-1)==good else 0
  if good==Board.FUEL:
   return maxi(0,floori(float(DEPOT_CAPACITY-port.fuel)/Board.CANISTER)-booked) if port.fuel<=REORDER_FUEL else 0
+ if good==0:booked+=company.incoming(site)
  if corridor!="" and site in Line.PORTS:booked+=transit.incoming(site,good)
  var target:=int(districts.get(site,{}).get("reserve",10))
  var recipe:=port_service(site)
@@ -408,6 +415,7 @@ func advance(dt:float,observer:int) -> void:
   if not duty.is_empty():expire_shifts()
   Service.tick_public(self)
   Ticket.tick(self)
+  company.tick(self)
   if corridor!="":transit.tick(self)
   calls.expire(self)
   if now%30==0:
@@ -627,7 +635,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"corridor":corridor,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"corridor":corridor,"company":company.book,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -811,7 +819,11 @@ static func valid_save(v:Variant) -> bool:
  if not plan is String or (plan!="" and plan not in Line.PLANS):return false
  if v.get("passage",{}).get("plan",plan)!=plan:return false
  if not Exchange.valid(v.get("transit",{}),int(v.now),plan,PORTS,districts):return false
- var balances:=int(v.captain_credits)+Line.escrow(v.get("passage",{}))
+ var shop:Variant=v.get("company",{})
+ if not Artel.valid(shop,int(v.now),PORTS,districts):return false
+ var order:Dictionary=shop.get("order",{})
+ if not order.is_empty() and order.pay!=company_fee(int(shop.home),int(order.dest),int(order.units)):return false
+ var balances:=int(v.captain_credits)+Line.escrow(v.get("passage",{}))+int(shop.get("cash",0))+int(order.get("pay",0))
  if not Survey.new().valid(v.get("survey")):return false
  # JSON from existing homes may round the remainder up to one second.
  # advance() carries that second into the simulation on its next tick.
@@ -1029,6 +1041,7 @@ func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
  life.restore(v.get("life",{}));cooperative=[]
  transit.restore(v.get("transit",{}))
+ company.restore(v.get("company",{}))
  fare_offers=v.fare_offers.duplicate(true)
  for hold:Dictionary in fare_offers.values():
   hold.dest=int(hold.dest);hold.fare=int(hold.fare)

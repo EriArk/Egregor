@@ -135,7 +135,7 @@ func _choose(f) -> void:
   if not track.get("underway",true) or track.duration<=0 or Vector3(track.from).is_equal_approx(track.end):continue
   # A silent disconnected pilot should not keep revving on the last packet.
   var age:int=now-traffic.live_ids.get(id,traffic.received)
-  if age>track.duration*1000.+750.:continue
+  if id!=traffic.COMPANY_ID and age>track.duration*1000.+750.:continue
   _consider(traffic.models[id],selected,cost)
  for i in SLOTS:
   if not is_instance_valid(nearby[i]) or nearby[i] not in selected:nearby[i]=null

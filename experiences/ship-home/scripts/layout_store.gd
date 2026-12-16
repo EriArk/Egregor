@@ -72,6 +72,12 @@ static func valid(rows: Variant) -> bool:
   if abs(r.angle)>TAU*2:return false
  return true
 
+func valid_assignment(fleet:Dictionary) -> bool:
+ var flight:Dictionary=region_state.get("company",{}).get("flight",{})
+ if flight.is_empty():return true
+ var bay:int=BERTH_KEYS.find(fleet.get(flight.hull,{}).get("berth",""))
+ return bay>=0 and Director.R.BERTH_CONTACT[bay]==flight.yard
+
 func valid_fleet(book:Variant) -> bool:
  if not book is Dictionary or book.get("model") not in Fleet.MODELS or not book.get("parked") is Dictionary:return false
  if book.parked.has(book.model) or (book.model!=Fleet.HOME and not book.parked.has(Fleet.HOME)):return false
@@ -183,6 +189,8 @@ func load_home(profile: String) -> Array:
   if not valid_fleet(value.fleet) or (not state is Dictionary) or (not state.is_empty() and systems.is_empty()):
    error="Fleet records could not be read. Your saved ships have been kept.";writable=false;return value.items
   model=value.fleet.model;parked=value.fleet.parked
+ if not valid_assignment(parked):
+  error="The dispatched ship is missing from the fleet. Your save has been kept.";writable=false;return value.items
  # Homes are saved on exit even if the owner never moved a thing.
  if int(value.get("layoutRevision",0))<3:
   if _original_furnishings(value.items,previous_defaults()) or (not value.has("layoutRevision") and _original_furnishings(value.items,ORIGINAL_FURNISHINGS)):return defaults()
@@ -193,6 +201,10 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  if not valid(rows):error="Could not save this furniture arrangement.";return false
  if DirAccess.make_dir_recursive_absolute(directory)!=OK:error="Could not create the home save folder.";return false
  saving.emit()
+ if not valid_assignment(change.get("parked",parked)):
+  error="A dispatched ship must keep its home berth.";return false
+ if not change.is_empty() and region_state.get("company",{}).get("order",{}).get("stage")=="aboard":
+  error="Unload the company cold locker before changing ships.";return false
  var payload:Dictionary={"suit":suit,"eva_kit":eva_kit,"last_meal":last_meal,"schema":1,"layoutRevision":3,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
  if not parked.is_empty() or not change.is_empty():
   payload.fleet={"model":change.get("model",model),"parked":change.get("parked",parked)}

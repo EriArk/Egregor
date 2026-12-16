@@ -13,7 +13,7 @@ static func list(pc) -> void:
  var s=pc.ship.store
  for key in Fleet.MODELS:
   var model:Dictionary=Fleet.MODELS[key]
-  var state:String="Current ship" if s.model==key else "Parked" if s.parked.has(key) else "%d cr"%model.price
+  var state:String="On delivery" if pc.ship.flight.avionics.world.company.assigned()==key else "Current ship" if s.model==key else "Parked" if s.parked.has(key) else "%d cr"%model.price
   pc.add_entry(model.title+"   ·   "+state,model.role,"",key)
   pc.items.back().symbol="cargo" if key==Fleet.INDUSTRIAL else "ship"
 
@@ -52,7 +52,8 @@ func present(pc,id:String) -> void:
   if owned:pc.notice.text="Cargo and furnishings stay on each ship. Your wallet and journal follow you."
   else:pc.notice.text="Purchase only · Your current ship stays active." if not review else "Park the new ship here for %d cr? You can board it later."%next.price
  for key in [current,selected]:
-  if key==current:states[key]="Flying now"
+  if key==pc.ship.flight.avionics.world.company.assigned():states[key]="On delivery"
+  elif key==current:states[key]="Flying now"
   elif owned:states[key]=pc.ship.flight.NAMES[s.BERTH_KEYS.find(s.parked[key].berth)]
   else:states[key]="%d credits"%next.price
  queue_redraw()
