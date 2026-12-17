@@ -614,7 +614,10 @@ func _ui() -> void:
  survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);hare.configure(self);kit.configure(self,layer);fabricator.ship=self
  prompts.used.connect(func(id:String):
   if id.begins_with("eva/"):
-   if not paused and eva.phase==eva.Phase.SPACE and id==eva.loot_id():eva.interact(id)
+   if not paused and id==eva.cue_id():eva.interact(id)
+   return
+  if id=="field/reload":
+   if kit.available() and kit.slot==3 and _station()=="":kit.reload_pulse()
    return
   if id=="stand" and is_instance_valid(leisure):_end_leisure();return
   if not paused and not riding and not editing and not fitting.active and not fabricator.visible and not computer.visible and not walker.seated and id==_station():_use_nearby())
@@ -1012,7 +1015,7 @@ func _pause(value:bool) -> void:
   # Photo mode can cross decks while the regular visibility pass is paused.
   _service_visible(true);_salon_visible(true)
  if value:
-  eva.ready_tool=false;eva.neutral=true
+  prompts.clear_world();eva.ready_tool=false;eva.neutral=true
   foot.reset();kit.cancel_use()
   if desktop_input:desktop_input.mouse_delta=Vector2.ZERO
   saved_mouse=Input.mouse_mode;saved_focus=get_viewport().gui_get_focus_owner()
@@ -1135,6 +1138,8 @@ func _input(event:InputEvent) -> void:
    if event.pressed:stand_timer=0
    elif stand_timer>=0:_dock_action("back")
   else:dock.handle(event)
+  get_viewport().set_input_as_handled();return
+ if prompts.pointer(event):
   get_viewport().set_input_as_handled();return
  if eva.active:
   if not event.is_action("pause_ship"):
@@ -1420,7 +1425,8 @@ func _process(delta:float) -> void:
  walker.attend(null if paused or editing or fitting.active or riding or walker.seated else gaze)
  message_time=max(0.0,message_time-delta)
  var exploring:bool=not (paused or editing or fitting.active or riding or walker.seated)
- if exploring and target!=null and not watching:
+ var tool_prompt:bool=exploring and kit.visible and kit.present_action(station)
+ if exploring and not tool_prompt and target!=null and (not watching or station=="hare_catch"):
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
   if station.begins_with("orchard/"):caption=orchard.ACTIONS[station.get_slice("/",1)]
   elif station=="boardwalk":caption=flight.market.caption()
@@ -1457,11 +1463,24 @@ func _process(delta:float) -> void:
   elif station=="route_desk":
    var room=flight.station_rooms[visit_berth()]
    caption="Plot course to "+flight.Regions.CONTACTS[room.ROUTES[visit_berth()]].name
-  elif station=="dock_lift":caption="Spacewalk" if eva.in_space() else ("Board ship" if outside else "Exit to "+flight.NAMES[visit_berth()])
+  elif station=="mine":caption="Mine "+mine.ORES[mine.index].capitalize()+"  ·  "+mine.METALS[mine.index]
+  elif station=="garden":caption="Pick "+garden.NAMES[garden.plant]+"  ·  "+garden.COLORS[garden.plant]+" dye"
+  elif station=="dock_lift":
+   if crew.bridge.guest:caption="Return to own ship"
+   elif eva.in_space():
+    var reason:=eva.blocker()
+    caption="Choose EVA suit" if reason=="" else reason
+   else:caption="Board ship" if outside else "Exit to "+flight.NAMES[visit_berth()]
+  elif flight.avionics.plant.health.has(station):
+   var plant=flight.avionics.plant
+   var integrity:float=plant.health[station]
+   if integrity<plant.FIELD_LIMIT and not (crew.bridge.guest or flight.remote_helm or flight.autopilot.active()):
+    caption="Repair options  ·  %s %d%%"%[plant.TITLES[plant.PARTS.find(station)],roundi(integrity)]
+   elif integrity<100.:caption+="  ·  %d%%"%roundi(integrity)
   elif station=="lift":caption="Go below" if lift_destination_is_below() else "Go upstairs"
   if station=="hare_observe" and kit.slot==1:prompts.clear_world()
   else:prompts.show_world(station,caption,walker.camera,target+Vector3.UP*0.44,walker.position+Vector3.UP*1.48,"field_interact" if prompts.gamepad or outside else "interact")
- else:prompts.clear_world()
+ elif not tool_prompt:prompts.clear_world()
  dot.visible=editing and not paused
  status.position=Vector2(24,233) if echoes.on_crown() else Vector2(24,20)
  status.text=message if message_time>0 else ""
@@ -2714,7 +2733,7 @@ func _notification(what:int) -> void:
   # Home and Quick Apps can cover any station or the helm. Freeze that exact
   # activity rather than opening the local Start menu and closing the station.
   foot.reset();kit.cancel_use()
-  eva.ready_tool=false;eva.neutral=true
+  prompts.clear_world();eva.ready_tool=false;eva.neutral=true
   restore_pointer_capture=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
   if restore_pointer_capture:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   suspended_for_focus=true; sound.suspend(true)

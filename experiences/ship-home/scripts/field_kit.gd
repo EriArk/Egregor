@@ -35,6 +35,7 @@ var animal_focus:Variant
 var locked:=""
 var progress:=0.0
 var held:=false
+var finger_scan:=""
 const CELL_CAPACITY:=12
 var pulses:=CELL_CAPACITY
 var recharge:=0.0
@@ -131,7 +132,7 @@ func available() -> bool:
 
 func cancel_use() -> void:
  cancel_cast()
- held=false;locked="";progress=0
+ held=false;finger_scan="";locked="";progress=0
  if home!=null and slot in [1,3,4,WAND]:
   home.walker.field_aiming=false;home.walker.camera.fov=68
 
@@ -350,6 +351,19 @@ func record(key:String,region:int=-1) -> void:
  if index>=0:home.notify("Sample recorded · "+str(entry[1])+(" · Return to the field desk" if e.samples==e.need else ""))
  else:home.notify("Field atlas   ·   "+str(entry[1]))
 
+# Only advertise reload if the same interaction will not activate a station.
+func present_action(station:String) -> bool:
+ if home.foot.wheel or home.foot.ability_held:return false
+ if slot==1 and locked!="" and (not known(locked) or home.crew.bridge.field.rescan()):
+  var caption:="Hold to read tracks" if home.hare.tracks.has(locked) else "Hold to scan"
+  if known(locked):caption="Hold to scan for crew"
+  home.prompts.show_focus("field/scan/"+locked,caption,"tool_primary",true)
+  return true
+ if slot==3 and station=="" and recharge<=0 and pulses<=3:
+  home.prompts.show_focus("field/reload","Reload Pulse","field_interact" if home.prompts.gamepad else "tune_tool")
+  return true
+ return false
+
 func tick(delta:float) -> void:
  if recharge>0:
   recharge=maxf(0,recharge-delta)
@@ -367,6 +381,10 @@ func tick(delta:float) -> void:
  var is_track:bool=home.hare.tracks.has(key)
  var duration:=TRACK_SECONDS if is_track else (1.10 if "scanner" in home.flight.avionics.installed else SCAN_SECONDS)
  if key!=locked:locked=key;progress=0
+ if finger_scan!="" and (finger_scan!=key or not home.prompts.holding("field/scan/"+key)):
+  finger_scan="";held=false
+ if key!="" and finger_scan=="" and home.prompts.holding("field/scan/"+key):
+  if home.walker.equipment.use_item():finger_scan=key
  if held and key!="" and (not known(key) or home.crew.bridge.field.rescan()):
   if progress==0:home.walker.react("concentrate")
   progress+=delta
@@ -377,18 +395,16 @@ func tick(delta:float) -> void:
     team.record(team.SCAN);home.notify("Crew survey  ·  Scan logged")
    progress=0;held=false
  else:progress=0
- var use:String=home.prompts.glyph("field_use")
  match slot:
   1:
    if key=="":readout.text="Aim at an object"
    elif is_track:
     if known(key):readout.text=home.hare.track_reading(home.hare.tracks[key],home.walker.camera)
     elif held:readout.text="Reading tracks   %d%%"%roundi(100*progress/duration)
-    else:readout.text="Tracks   ·   Hold "+use
+    else:readout.text=""
    elif known(key):readout.text=str(Catalogue.entry(key)[1])+" · "+("Recorded" if observation.is_empty() else observation)
    elif held:readout.text="Scanning   %d%%"%roundi(100*progress/duration)
-   else:readout.text="Unidentified   ·   Hold "+use
-  2:readout.text=use+"   Fish" if home._station()=="fish" else ""
+   else:readout.text=""
   3:readout.text="Recharging…" if recharge>0 else "%d / %d"%[pulses,CELL_CAPACITY]
   4:readout.text="Low energy" if home.walker.vitals.energy<5 else ""
   WAND:
@@ -419,6 +435,13 @@ func tick(delta:float) -> void:
  if next_reticle!=reticle or percent!=display_progress:
   reticle=next_reticle;display_progress=percent;queue_redraw()
 
+func wand_keys() -> Array:
+ var keys:=[]
+ for action in ["tune_tool","heavy_tool","tool_primary"]:
+  var label:String=home.prompts.glyph(action)
+  keys.append({"Middle":"MMB","Mouse 4":"M4","Mouse 5":"M5"}.get(label,label))
+ return keys
+
 func _draw() -> void:
  if not reticle:return
  var c:=size/2
@@ -427,8 +450,7 @@ func _draw() -> void:
   var kind:=affinity()
   var ink:Color=Spell.Fields.COLORS[kind]
   var at:=Vector2(c.x,size.y-76)
-  var pad:bool=home.prompts.gamepad
-  var keys:=["↔",home.prompts.button_name(JOY_BUTTON_RIGHT_STICK),home.prompts.trigger(false)] if pad else ["R","H","LMB"]
+  var keys:=wand_keys()
   var style:=Deck.frame(Color("0a202ae9"),Color(ink,.46),10,3,1)
   style.skew=Vector2(-.15,0)
   var width_bar:=438 if charging else 372

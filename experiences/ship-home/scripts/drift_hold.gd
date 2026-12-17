@@ -44,6 +44,25 @@ func snapshot(now:int) -> Dictionary:
 func wait_for(site:Dictionary,now:int) -> int:
  return maxi(0,deadlines.get(site.key,0)-now)
 
+# The preview and collection take the same path, including the first daily
+# sample, industrial yields and the casing on a generated wreck cache.
+func daily_sample(ship,site:Dictionary) -> bool:
+ return site.get("ambient",false) and site.sku in ["bauxite","magnetite"] and ship.store.ore.get(site.sku,{}).get("last",-1)!=ship.garden.today()
+
+func amount(ship,site:Dictionary) -> int:
+ if not site.get("ambient",false) and site.sku in ship.store.Fleet.MINERALS:
+  return ship.store.Fleet.MODELS[ship.store.model].yield_ore
+ return 1
+
+func casing(site:Dictionary) -> bool:
+ return site.get("plating",false) and not site.get("ambient",false)
+
+func destination(ship,site:Dictionary) -> String:
+ if daily_sample(ship,site):return "Inventory   ·   Daily sample"
+ var result:="Cargo   ·   ×%d"%amount(ship,site)
+ if casing(site):return result+"   +   Hull scrap"
+ return result+"   ·   "+str(GOODS[site.sku][2])
+
 func collect(ship,site:Dictionary) -> String:
  var now:int=ship.flight.avionics.world.now
  if wait_for(site,now)>0:return "Already collected"
@@ -51,18 +70,16 @@ func collect(ship,site:Dictionary) -> String:
  var before:int=stock.get(sku,0)
  # Only generated wreck caches carry plating. One pickup, one cooldown,
  # one save for both the original item and its recoverable casing.
- var plate:bool=site.get("plating",false) and not site.get("ambient",false)
+ var plate:=casing(site)
  var scraps:int=stock.get(SCRAP,0)
  if plate and scraps>=2147483647:return "Hold full"
- var daily:bool=sku in ["bauxite","magnetite"] and site.get("ambient",false) and ship.store.ore.get(sku,{}).get("last",-1)!=ship.garden.today()
+ var daily:=daily_sample(ship,site)
  deadlines[site.key]=now+GOODS[sku][1]
  var error:=""
  if daily:
   error=ship.keep_sample(sku,ship.garden.today())
  else:
-  var count:=1
-  if sku in ship.store.Fleet.MINERALS and not site.get("ambient",false):
-   count=ship.store.Fleet.MODELS[ship.store.model].yield_ore
+  var count:=amount(ship,site)
   if before>2147483647-count:deadlines.erase(site.key);return "Hold full"
   stock[sku]=before+count
   if plate:stock[SCRAP]=scraps+1

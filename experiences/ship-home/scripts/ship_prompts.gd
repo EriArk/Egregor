@@ -37,6 +37,18 @@ func action_symbol() -> String:
  return button_name(bindings.physical(2,USE_BUTTON)) if gamepad else bindings.caption(0,6)
 
 func glyph(action:String) -> String:
+ if action=="field_interact":return action_symbol()
+ if action=="tool_primary":
+  if gamepad:return trigger(false)
+  return bindings.caption(0,10) if bindings else "LMB"
+ if action=="tune_tool":return "↔" if gamepad else (bindings.caption(0,20) if bindings else "R")
+ if action=="heavy_tool":
+  if gamepad:return button_name(bindings.physical(2,JOY_BUTTON_RIGHT_STICK) if bindings else JOY_BUTTON_RIGHT_STICK)
+  return bindings.caption(0,19) if bindings else "H"
+ if action=="eva_boost":
+  if gamepad:return button_name(bindings.physical(2,JOY_BUTTON_LEFT_STICK) if bindings else JOY_BUTTON_LEFT_STICK)
+  return bindings.caption(0,4) if bindings else "Shift"
+ if action=="eva_back":return button_name(JOY_BUTTON_A) if gamepad else glyph("cancel_ship")
  if action in ["field_jump","field_crouch"]:
   var jump:=action=="field_jump"
   if gamepad:
@@ -54,6 +66,7 @@ func glyph(action:String) -> String:
   if action in ["ui_accept","interact","confirm_place"]:return menu_key(true)
   if action in ["ui_cancel","cancel_ship"]:return menu_key(false)
  if bindings and not gamepad:
+  if action=="quick_ship":return bindings.caption(0,16)
   if action=="kite_power":return bindings.caption(1,12)
   if action=="kite_brake":return bindings.caption(1,13)
   if action=="field_aim":return bindings.caption(0,11)
@@ -124,6 +137,7 @@ func button_hint(b:Button,action:String) -> void:
  update.call()
 
 func show_world(id:String,caption:String,camera:Camera3D,at:Vector3,character:Vector3,action:="interact") -> void:
+ if focus_id!="":clear_world()
  present(id,caption,camera,at,character,glyph(action))
 
 func actions(rows:Array) -> void:
@@ -145,3 +159,77 @@ func actions(rows:Array) -> void:
  var factor:=minf(1.0,maxf(1.0,size.x-24)/strip.size.x)
  strip.scale=Vector2.ONE*factor
  strip.position=(size-strip.size*factor-Vector2(18,12)).round()
+
+# A steady target above the controls for actions performed while aiming.
+# The world bubble already owns the current input family and face icons.
+var focus_id:=""
+var hold_required:=false
+var pointer_id:=-1
+var pointer_target:=""
+const MOUSE_POINTER:=-2
+
+func cancel_pointer() -> void:
+ pointer_id=-1;pointer_target=""
+
+func clear_world() -> void:
+ focus_id=""
+ cancel_pointer()
+ super()
+
+func show_focus(id:String,caption:String,action:String,hold:=false) -> void:
+ if focus_id!=id or hold_required!=hold:
+  cancel_pointer();pressed_station=""
+ focus_id=id;station=id;hold_required=hold
+ var symbol:=glyph(action)
+ # Wide custom bindings must never get clipped in a 26 px keycap.
+ if not gamepad and not touch and symbol.length()>3:
+  caption=symbol+"   ·   "+caption
+  symbol="·"
+ if bubble.text!=caption:
+  bubble.text=caption;bubble.reset_size()
+ footprint=bubble.size
+ tail.hide();secondary.hide()
+ mark.update_icon(symbol,gamepad,touch)
+ var factor:=minf(1.,maxf(1.,size.x-32.)/bubble.size.x)
+ bubble.scale=Vector2.ONE*factor
+ bubble.position=Vector2((size.x-bubble.size.x*factor)*.5,size.y-70.-bubble.size.y*factor).round()
+ bubble.show()
+
+func holding(id:String) -> bool:
+ return hold_required and id!="" and pointer_target==id and focus_id==id and bubble.is_visible_in_tree()
+
+# Gameplay consumes input before GUI dispatch (including touch on EVA).
+# Capture a single contact. Releasing over a new object cannot activate it.
+func pointer(event:InputEvent) -> bool:
+ if focus_id=="" or not bubble.is_visible_in_tree():return false
+ var finger:=event is InputEventScreenTouch or event is InputEventScreenDrag
+ var mouse:=event is InputEventMouseButton or event is InputEventMouseMotion
+ if not finger and not mouse:return false
+ if mouse and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or event.device==InputEvent.DEVICE_ID_EMULATION):return false
+ if event is InputEventMouseButton and event.button_index!=MOUSE_BUTTON_LEFT:return false
+ var index:int=event.index if finger else MOUSE_POINTER
+ var inside:=bubble.get_global_rect().has_point(event.position)
+ if event is InputEventScreenDrag or event is InputEventMouseMotion:
+  if index!=pointer_id:return false
+  if not inside:cancel_pointer()
+  return true
+ if event.pressed:
+  if not inside or pointer_id!=-1:return false
+  pointer_target=focus_id;pointer_id=index
+  return true
+ if index!=pointer_id:return false
+ var commit:bool=inside and not event.canceled and not hold_required and pointer_target==focus_id
+ cancel_pointer()
+ if commit:used.emit(focus_id)
+ return true
+
+func show_pickup(id:String,caption:String,camera:Camera3D,at:Vector3,character:Vector3) -> void:
+ if focus_id!=id:cancel_pointer()
+ # A close-up may put both world anchors behind the helmet. Keep the
+ # fallback still while the finger is down, even if the camera pans.
+ if (pointer_target==id and not tail.visible) or (not gamepad and action_symbol().length()>3):
+  show_focus(id,caption,"field_interact");return
+ present(id,caption,camera,at,character,action_symbol())
+ if bubble.visible:
+  focus_id=id;hold_required=false
+ else:show_focus(id,caption,"field_interact")

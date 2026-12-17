@@ -85,13 +85,15 @@ func play(family:String) -> void:
   port.clear_departure();port.concourse.track("")
  roundtrip(world)
  if family=="rescue":
+  # Keep the rescue route reproducible. interdiction.gd covers pirate encounters.
+  a.raid.rng.seed=1
   w.sit();f.interact()
   for i in 20:f.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
   check(f.autopilot.resume(f),"Resume the plotted course on launch")
   for i in 4500:
    if not f.autopilot.active():break
    f.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
-  check(a.range_to(job.target)<1.1 and h._leave_pilot(),"Fly out from actual station")
+  check(a.range_to(job.target)<1.1 and h._leave_pilot(),"Fly out from actual station · "+a.reply)
  else:position_ship(job.target)
  await frames(4)
  await suit_up()
@@ -112,6 +114,10 @@ func play(family:String) -> void:
    pose(site.at-site.at.normalized()*(site.radius+1.86),site.at)
   await frames(5)
   check(e.task.get("step")==i,"Can reach "+family+" "+str(i))
+  var cue=h.prompts
+  check(cue.focus_id==e.cue_id() and cue.focus_id.begins_with("eva/job/"),"Offer current "+family+" objective")
+  check(cue.hold_required==(family=="power"),"Only power requires holding the repair tool")
+  check(cue.mark.text==cue.glyph("tool_primary" if family=="power" else "field_interact"),"Task binding "+family)
   if family=="power":
    trigger(JOY_AXIS_TRIGGER_RIGHT,1.);await frames(58);await shot("service")
    trigger(JOY_AXIS_TRIGGER_RIGHT,0.);await frames(3)

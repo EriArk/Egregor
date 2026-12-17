@@ -26,6 +26,13 @@ func settle() -> void:
  for i in 5:await physics_frame
  for i in 2:await process_frame
 
+func use_panel() -> void:
+ pad(JOY_BUTTON_X)
+ for i in 45:
+  await physics_frame
+  if home.pressing=="":break
+ await settle()
+
 func _initialize() -> void:run.call_deferred()
 
 func run() -> void:
@@ -58,7 +65,7 @@ func run() -> void:
  legend.free()
  check(hud.glyph("fish_hook")==hud.trigger(true) and hud.glyph("fish_reel")==hud.trigger(false),"Fishing trigger labels follow the active pad")
  await capture("interaction")
- pad(JOY_BUTTON_X);await settle()
+ await use_panel()
  check(home.fabricator.visible and not hud.bubble.visible and hud.strip.visible,"Replace bubble with station actions")
  check(["horizontal","Part"] in hud.last_actions and home.fabricator.print_button.disabled,"Preview parts directly while offline")
  pad(JOY_BUTTON_B);await settle()
@@ -77,7 +84,7 @@ func run() -> void:
  key(KEY_ESCAPE);await settle()
  home.walker.position=ShipInterior.BOOTH+Vector3(-0.65,0.08,-0.65);await settle()
  check(hud.station=="wardrobe","Wardrobe prompt from any camera heading")
- pad(JOY_BUTTON_X);await settle()
+ await use_panel()
  check(home.cards.visible and not hud.bubble.visible and ["cancel_ship","Leave"] in hud.last_actions,"Wardrobe actions")
  home.avatar_client.garments=[{"id":"test-cloak","sku":"traveller.top","colors":{}}]
  pad(JOY_BUTTON_X);await settle()

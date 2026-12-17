@@ -47,6 +47,8 @@ var marks:Dictionary={}
 var pickup:MeshInstance3D
 var source:=Vector3.ZERO
 var targets:Array=[]
+var approach:={}
+const APPROACH:=10.
 
 func ship_ports() -> void:
  ports=BASE_PORTS.duplicate()
@@ -92,7 +94,7 @@ func begin(mode:Phase) -> void:
  shoulder=0.;neutral=true;message_time=0.;task={}
  var w=home.walker
  w.stationary=true;w.attend(null);home.foot.reset();home.prompts.clear_world()
- home._reset_helm_input();home.status.hide();show()
+ home._reset_helm_input();home.message_time=0.;home.status.hide();show()
 
 func open() -> void:
  if active or home._station()!="dock_lift":return
@@ -176,7 +178,7 @@ func finish() -> void:
   if field:field.queue_free();field=null
   for n in marks.values():n.queue_free()
   marks.clear();path.clear()
- pickup.hide();targets.clear()
+ pickup.hide();targets.clear();approach={}
  calibrating=false;phase=Phase.OFF;work_id="";progress=0.;task={};beam.hide();hide()
  w.show();w.camera.make_current();w.stationary=false;w.require_neutral=true
  home.wait_neutral=true;home.prompts.clear_world();home.prompts.actions([]);home.status.hide()
@@ -204,7 +206,7 @@ func input(event:InputEvent) -> void:
   elif event.is_action_pressed("field_interact") or event.is_action_pressed("confirm_place") or event.is_action_pressed("interact"):launch()
   elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") or event.is_action_pressed("previous_item") or event.is_action_pressed("next_item"):change_suit(1-style)
  elif phase==Phase.WORK:
-  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("field_interact"):finish()
+  if event.is_action_pressed(locker_back(event is InputEventJoypadButton)) or event.is_action_pressed("field_interact"):finish()
  elif phase==Phase.SPACE:
   if event.is_action_pressed("quick_ship"):recall()
   elif event.is_action_pressed("field_interact"):interact()
@@ -233,7 +235,7 @@ func options() -> Array:
   marks[id].visible=health(id)<100.
   if marks[id].visible:list.append(repair_site(id,ports[id]))
  for target in field.detail.targets:
-  if home.flight.avionics.world.orbital.pending(target.step) and at.distance_to(target.at)<=target.radius+REACH:list.append(target)
+  if home.flight.avionics.world.orbital.pending(target.step) and at.distance_to(target.at)<=target.radius+APPROACH:list.append(target)
  for site in field.sites:
   if not field.available(site):continue
   if field.room!="":
@@ -245,13 +247,15 @@ func options() -> Array:
 
 func refresh() -> void:
  var score:=-INF;var next:Dictionary={}
+ var best:=-INF;approach={}
  field.update(at)
  targets=options()
  for entry in targets:
   var offset:Vector3=entry.at-at
   var d:float=offset.length()-entry.radius
-  if d>REACH:continue
+  if d>APPROACH:continue
   var alignment:float=-camera.basis.z.dot(offset.normalized())
+  if d>REACH and alignment<.85:continue
   if (entry.has("sku") or entry.has("contract")) and alignment<.18:continue
   if entry.has("id") and alignment<.22:continue
   if entry.has("id") or entry.has("sku") or entry.has("contract"):
@@ -260,6 +264,9 @@ func refresh() -> void:
    if not hit.is_empty() and hit.position.distance_to(end)>.25:continue
   var priority:=alignment-.15*d+(1.8 if entry.has("id") or entry.has("sku") else 0.)
   if entry.has("contract"):priority+=3.
+  if d>REACH:
+   if priority>best:best=priority;approach=entry
+   continue
   if priority>score:score=priority;next=entry
  if task.get("id","")!=next.get("id",""):
   progress=0.;beam.hide();ready_tool=false
@@ -270,10 +277,29 @@ func refresh() -> void:
 func loot_id() -> String:
  return "eva/"+str(task.key) if task.has("sku") else ""
 
+# Keep each mission target, repair socket and deposit distinct.
+# A release after a camera turn must not board the ship or take someone else.
+func cue_id() -> String:
+ if phase==Phase.LOCKER:return "eva/launch"
+ if phase not in [Phase.SPACE,Phase.WORK] or task.is_empty():return ""
+ if task.has("contract"):return "eva/job/%s/%s"%[task.contract,task.step]
+ if task.has("id"):return "eva/mend/"+task.id
+ if task.has("sku"):return loot_id()
+ return "eva/board"
+
+func cue_label() -> String:
+ if phase==Phase.LOCKER:return "Seal & exit"
+ if task.has("contract"):
+  return {"power":"Hold to restore power","rescue":"Evacuate crew","recorder":"Download flight log","assay":"Extract crystal"}[task.family]
+ if task.has("id"):return "Hold to test tool" if calibrating else "Hold to repair"
+ if task.has("sku"):return "Collect "+home.store.drift.GOODS[task.sku][0]
+ return "Board ship"
+
 func interact(expected:="") -> void:
+ if phase==Phase.LOCKER and expected=="eva/launch":launch();return
  if phase!=Phase.SPACE:return
  refresh()
- if expected!="" and loot_id()!=expected:return
+ if expected!="" and (cue_id()!=expected or task.has("id")):return
  if task.is_empty():return
  if task.has("id"):
   if at.distance_to(HATCH)<1.4:_board()
@@ -290,7 +316,7 @@ func interact(expected:="") -> void:
  field.last_clock=-1
  var gained:=maxi(1,home.store.drift.stock.get(sku,0)-before)
  message="+%d  "%gained+str(home.store.drift.GOODS[sku][0])+("   ·   Cargo" if home.store.drift.stock.get(sku,0)>before else "   ·   Inventory")
- if task.get("plating",false):message="+%d %s    ·    +1 Hull scrap"%[gained,home.store.drift.GOODS[sku][0]]
+ if home.store.drift.casing(task):message="+%d %s    ·    +1 Hull scrap"%[gained,home.store.drift.GOODS[sku][0]]
  refresh()
 
 func mend(dt:float) -> void:
@@ -306,7 +332,7 @@ func mend(dt:float) -> void:
   aim=behavior.carry_device("R",aim,0.)
   gear.orient_model(aim,1.,behavior.palm_offset("R"))
  else:model.global_basis=aim
- var hold:=Input.is_action_pressed("field_use")
+ var hold:bool=Input.is_action_pressed("field_use") or home.prompts.holding(cue_id())
  if not hold:ready_tool=true
  if not ready_tool or not hold:
   progress=0.;beam.hide();return
@@ -356,7 +382,13 @@ func steer(dt:float) -> void:
  stick+=Vector2(Input.get_axis("walk_key_left","walk_key_right"),Input.get_axis("walk_key_back","walk_key_forward"))
  var heading:=Basis.from_euler(Vector3(turn.y,turn.x,0))
  var wish:=heading*Vector3(stick.x,0,-stick.y)+Vector3.UP*lift
- var top:=17. if Input.is_action_pressed("walk_run") else 6.
+ var boost:=Input.is_action_pressed("walk_run")
+ if home.desktop_input:
+  boost=Input.is_action_pressed("run_key")
+  var button:int=home.desktop_input.physical(2,JOY_BUTTON_LEFT_STICK)
+  for device in Input.get_connected_joypads():
+   if Input.is_joy_button_pressed(device,button):boost=true;break
+ var top:=17. if boost else 6.
  speed=speed.move_toward(wish.limit_length()*top,dt*(32. if wish.is_zero_approx() else 21.))
  if speed.length()<.001:return
  var next:=at+speed*dt
@@ -439,19 +471,20 @@ func step(dt:float) -> void:
 
 func present() -> void:
  var p=home.prompts
- if phase==Phase.SPACE and task.has("sku"):
-  var caption:String="Collect "+home.store.drift.GOODS[task.sku][0]
-  p.show_world(loot_id(),caption,camera,task.at+Vector3.UP*(task.radius+.18),at+Vector3.UP*1.1,"field_interact")
- else:p.clear_world()
+ var id:=cue_id()
+ if id=="":
+  p.clear_world()
+ elif task.has("sku"):
+  p.show_pickup(id,cue_label(),camera,task.at+Vector3.UP*(task.radius+.18),at+Vector3.UP*1.1)
+ else:
+  var tool:bool=task.has("id")
+  p.show_focus(id,cue_label(),"tool_primary" if tool else "field_interact",tool)
+ var back:="field_jump" if locker_back(p.gamepad)=="field_jump" else "eva_back"
  match phase:
-  Phase.LOCKER:p.actions([["tab_pair","Suit"],["field_interact","Seal & exit"],[locker_back(p.gamepad),"Back"]])
-  Phase.WORK:p.actions([["field_use","Hold to test" if calibrating else "Hold to repair"],["cancel_ship","Stow"]])
+  Phase.LOCKER:p.actions([["tab_pair","Suit"],[back,"Back"]])
+  Phase.WORK:p.actions([[back,"Stow"]])
   Phase.REEL:p.actions([])
   Phase.SPACE:
-   var actions:=[["field_jump","Up"],["field_aim","Down"],["walk_run","Boost"],["quick_ship","Reel in"]]
-   if task.has("id"):
-    if at.distance_to(HATCH)<1.4:actions.push_front(["field_interact","Board"])
-    actions.push_front(["field_use","Hold to repair"])
-   elif task.has("contract"):actions.push_front(["field_interact",{"rescue":"Evacuate","recorder":"Download","assay":"Extract"}[task.family]])
-   elif not task.is_empty() and not p.bubble.visible:actions.push_front(["field_interact","Collect" if task.has("sku") else "Board"])
+   var actions:=[["field_jump","Up"],["field_aim","Down"],["eva_boost","Boost"],["quick_ship","Reel in"]]
+   if task.has("id") and at.distance_to(HATCH)<1.4:actions.push_front(["field_interact","Board"])
    p.actions(actions)

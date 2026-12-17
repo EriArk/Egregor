@@ -117,6 +117,7 @@ func run() -> void:
  check(home.store.hare_note=="seen" and home.store.hunts.is_empty(),"Completed scan enters journal")
  trigger(0,JOY_AXIS_TRIGGER_LEFT);press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Pulse,"North button draws sidearm")
  press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Prism,"North cycles to Prism")
+ press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Wand,"North cycles from Prism to wand")
  press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Scanner,"North button returns to scanner")
  press(JOY_BUTTON_DPAD_RIGHT);check(home.foot.ability==1 and home.kit.slot==1,"Power selection preserves scanner")
  await pick_slot(home,2);check(walker.equipment.definition==home.kit.Rod,"Rod replaces scanner")

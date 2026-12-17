@@ -24,6 +24,10 @@ func locker() -> void:
   label(Vector2(117,y),["Pressure helmet","Twin flight pack","Repair tool"][i],20)
  label(Vector2(76,458),e.message if e.message_time>0 else "Quick change   ·   For this spacewalk",17,ALERT if e.message_time>0 else ICE)
 
+func info_height(unit:float) -> float:
+ var fixed:bool=home.prompts.bubble.visible and not home.prompts.tail.visible
+ return maxf(146.,126./unit+48.) if fixed else maxf(105.,60./unit+48.)
+
 func beacon(site:Dictionary,used:Array[Vector2]) -> void:
  var pos:Vector3=site.at
  var distance:float=pos.distance_to(e.at)
@@ -37,7 +41,17 @@ func beacon(site:Dictionary,used:Array[Vector2]) -> void:
  if vec.length()<.001:vec=Vector2.DOWN
  var xy:Vector2=e.camera.unproject_position(pos) if direction.z<-.05 else size*.5+vec.normalized()*size.x
  var p:=xy.clamp(Vector2(66,108),size-Vector2(66,128))
- if site.has("sku") and (absf(p.x-size.x*.399)<size.x*.119 and absf(p.y-size.y*.52)<size.y*.28):return
+ # Do not draw the ship marker through a resource or over a working tool.
+ if not site.has("gate") and absf(p.x-size.x*.425)<size.x*.15 and absf(p.y-size.y*.52)<size.y*.28:
+  if site.has("sku") or e.task.has("sku") or e.task.has("id") or not e.approach.is_empty():return
+ # Keep background contacts clear of the progress rail and active cue.
+ # A doorway remains visible even when it needs to move above the rail.
+ var unit:=minf(size.x/1152.,size.y/648.)
+ var below:float=size.y-info_height(unit)*unit
+ if not e.task.is_empty() or not e.approach.is_empty() or e.message_time>0:
+  if absf(p.x-size.x*.5)<231.*unit+56. and p.y+48.>below:
+   if not site.has("gate"):return
+   p.y=maxf(108.,below-48.)
  if xy!=p:
   var arrow:=(xy-p).normalized()
   draw_line(p+arrow*21,p+arrow*29,tint,3,true)
@@ -112,7 +126,7 @@ func _draw() -> void:
  var caption:=""
  var color:=JADE
  if e.phase==e.Phase.REEL:caption="Returning to airlock"
- elif e.message_time>0:caption=e.message
+ elif e.message_time>0 and e.progress<=0.:caption=e.message
  elif e.task.has("contract"):
   color=SUN
   caption=e.task.title+("   ·   %d%%"%roundi(e.progress*100) if e.task.family=="power" else "")
@@ -120,11 +134,16 @@ func _draw() -> void:
   caption="Tool test   ·   No change to integrity"
  elif e.task.has("id"):
   color=SUN
-  caption="%s   %d%%    ›    %d%%"%[e.task.title,roundi(e.health(e.task.id)),75 if e.phase==e.Phase.WORK else 100]
- elif e.task.has("sku"):caption=e.task.title+"    ·    "+YardParts.NAMES[e.task.sku]
- elif not e.task.is_empty():caption="Airlock    ·    Return aboard"
+  caption="%s   %d%%    ›    %d%%"%[e.task.title,roundi(e.health(e.task.id)),int(home.flight.avionics.plant.FIELD_LIMIT) if e.phase==e.Phase.WORK else 100]
+ elif e.task.has("sku"):caption=home.store.drift.destination(home,e.task)
+ elif not e.approach.is_empty() and e.task.is_empty():
+  var target:Dictionary=e.approach
+  var title:String=home.store.drift.GOODS[target.sku][0] if target.has("sku") else target.title
+  var remaining:float=e.at.distance_to(target.at)-target.radius-e.REACH
+  caption=title+"   ·   Move %.1f m closer"%maxf(.1,remaining)
+  color=ICE
  if caption!="":
-  var p:=Vector2(dim.x*.5-231,dim.y-148)
+  var p:=Vector2(dim.x*.5-231,dim.y-info_height(unit))
   rail(p.x,p.y,462,color)
   label(p+Vector2(12,30),caption,20,color,HORIZONTAL_ALIGNMENT_CENTER,438)
   if e.progress>0.:draw_line(p+Vector2(14,44),p+Vector2(14+434*e.progress,44),JADE,6,true)
