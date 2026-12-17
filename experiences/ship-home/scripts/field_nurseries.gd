@@ -47,7 +47,7 @@ func nearby(land,visitor:Vector3)->void:
    lodge.set_meta("aim",Marker.attach(lodge,key,lodge.anchor))
    lodges[i]=lodge
   var mark=lodges[i].get_meta("aim")
-  mark.observation=("Burrow" if f.kind==Family.BURROW else "Nest")+" · "+label(f)
+  mark.observation=("Burrow" if f.kind==Family.BURROW else "Nest")+" · "+("Stand guard nearby" if m.hunt.raid and m.hunt.danger(m,i) else label(f))
  if close and visitor.distance_squared_to(m.shelters[close[0]])<32.*32.:active=close[0]
 
 func member(land,f:Dictionary,id:int,mate:int):
@@ -68,7 +68,8 @@ func at_home(land,dt:float,visitor:Vector3)->void:
  var f:Dictionary=m.families.homes[active]
  var lodge:Lodge=lodges[active]
  var near:=visitor.distance_to(lodge.position)<3.6
- var warn:=near or m.risk(active)>.4
+ var attack:=m.hunt.raid and m.hunt.danger(m,active)
+ var warn:=attack or near or m.risk(active)>.4
  var time:float=land.clock*.68+f.parent
  var rearing:bool=f.young and f.to<0
  for n in 2:
@@ -83,6 +84,9 @@ func at_home(land,dt:float,visitor:Vector3)->void:
    offset=Vector3(.75*side,0.,1.29+.1*sin(phase))
    var delta:=visitor-(lodge.transform*offset)
    yaw=atan2(delta.x,delta.z) if near else lodge.rotation.y+.45*sin(phase)
+   if attack:
+    offset=Vector3(.51*side,0.,1.65)
+    yaw=lodge.rotation.y
    behaviour="Guarding" if warn else label(f)
   land.align_animal(adult,lodge.transform*offset,dt,2.2,yaw,behaviour)
  if not rearing or lodge.stage:return

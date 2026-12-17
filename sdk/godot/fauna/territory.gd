@@ -9,7 +9,8 @@ const NONE:=0
 const SILK:=1
 const HIVE:=2
 const DEN:=3
-const VERSION:=3
+const VERSION:=4
+var hunt:=preload("pursuit.gd").new()
 var families:=preload("families.gd").new()
 var migration:=preload("migration.gd").new()
 var key:String
@@ -99,7 +100,13 @@ func begin(wooded:bool)->void:
   if not links[i].is_empty() and shelters[i].is_finite():eligible.append(i)
  if wooded:found(SILK,maxi(1,eligible.size()/13),eligible)
  found(HIVE,maxi(1,eligible.size()/12),eligible)
- found(DEN,maxi(1,eligible.size()/18),eligible)
+ # Prefer the same connected ground as the herd for the first hunter.
+ # Existing islands restore their original colony cells from the snapshot.
+ var native:Array[int]=[]
+ for i in best:
+  if families.sites.has(i) and not cells[i].kind:native.append(i)
+ if native:found(DEN,1,native)
+ found(DEN,maxi(1,eligible.size()/18)-int(not native.is_empty()),eligible)
  var shape:=key
  for i in points.size():
   shape+=str(links[i].keys())+str(points[i].snappedf(.01))+str(shelters[i].is_finite())
@@ -141,7 +148,7 @@ func march(dt:float)->void:
  if source==destination:
   var danger:=risk(source)
   grazing=maxf(0.,grazing-dt)
-  cells[source].food=maxf(0.,cells[source].food-dt*.047*appetite)
+  cells[source].food=maxf(0.,cells[source].food-dt*.047*appetite*(.5+.125*hunt.size()))
   if danger>.6:flight=4.
   if grazing<=0. or flight>0. or cells[source].food<.18:depart()
  else:
@@ -198,6 +205,8 @@ func pulse()->void:
    HIVE:change=.063*c.food-.13*web-.012
    DEN:change=.084*web+.005-.01*maxi(0,sibling-1)
   c.pressure=clampf(c.pressure+change,0.,1.)
+  # The patrol rotates over fixed den addresses, even in a lean season.
+  if c.kind==DEN:c.pressure=maxf(.08,c.pressure)
   if c.pressure<.06:
    c.kind=NONE;c.rest=8;c.pressure=0.;continue
   if c.pressure<.9 or c.kind==DEN or counts[c.kind]*3>=cells.size():continue
@@ -213,6 +222,7 @@ func pulse()->void:
  for j in arrivals:
   cells[j].kind=arrivals[j];cells[j].pressure=.36
 
+ hunt.turn(self)
  migration.turn(self)
  families.turn(self)
 
@@ -237,6 +247,7 @@ func snapshot()->String:
   row.append((int(c.kind)<<6)|(roundi(c.pressure*63.) if c.kind else int(c.rest)))
   row.append(roundi(c.food*255.))
  row.append_array(families.pack())
+ row.append_array(hunt.pack())
  return Marshalls.raw_to_base64(row)
 
 func accept(data:String)->bool:
@@ -247,12 +258,12 @@ func accept(data:String)->bool:
   if ch!=43 and ch!=47 and (ch<48 or ch>57) and (ch<65 or ch>90) and (ch<97 or ch>122):return false
  var row:=Marshalls.base64_to_raw(data)
  if Marshalls.raw_to_base64(row)!=data:return false
- if row.size()<12 or row[0] not in [1,2,VERSION] or row[1]+256*row[2]!=signature:return false
+ if row.size()<12 or row[0] not in [1,2,3,VERSION] or row[1]+256*row[2]!=signature:return false
  var legacy:=row[0]==1
  var offset:=12 if legacy else 16
  var stride:=3 if legacy else 2
  var end:=offset+cells.size()*stride
- if row.size()<end or (row[0]!=VERSION and row.size()!=end):return false
+ if row.size()<end or (row[0]<3 and row.size()!=end):return false
  var season:=PackedByteArray([0,0,0,0]) if legacy else row.slice(12,16)
  if not migration.valid(self,season):return false
  var a:=row[5]-1
@@ -268,7 +279,11 @@ func accept(data:String)->bool:
   if kind and not shelters[i].is_finite():return false
   if legacy and row[start+2]>18 or not legacy and not kind and row[start]>18:return false
   if season[3]==migration.CAUGHT and i==season[1]-1 and kind!=SILK:return false
- if row[0]==VERSION and not families.restore(self,row,end):return false
+ var households:=row
+ if row[0]==VERSION:
+  if row.size()<end+4 or not hunt.valid(self,row):return false
+  households=row.slice(0,row.size()-2)
+ if row[0]>=3 and not families.restore(self,households,end):return false
  migration.restore(season)
  beat=row[3]+256*row[4];previous=old;grazing=row[8]*.1;flight=row[9]*.1;since=row[10]*.1
  source=a;destination=b;route=PackedVector3Array();length=0.;travelled=0.
@@ -279,5 +294,6 @@ func accept(data:String)->bool:
   var start:=offset+stride*i
   c.kind=row[start]>>6;c.pressure=(row[start]&63)/63. if c.kind else 0.
   c.food=row[start+1]/255.;c.rest=row[start+2] if legacy else (0 if c.kind else row[start])
- if row[0]!=VERSION:families.settle(self)
+ if row[0]<3:families.settle(self)
+ hunt.restore(self,row)
  return true

@@ -94,7 +94,11 @@ func run()->void:
     land.tick(.03,at,null,null)
     check(flow.fate==Tide.SAVED and land.prey.behavior=="Escaped" and not flock.members[2].visible,"Shot frees a single juvenile")
     for j in 24:land.tick(.1,at,null,null)
-    check(flock.members[2].visible and not land.prey,"Young rejoins parents")
+    # Another nearby web may now hold a local insect. Verify identity,
+    # location and release instead of assuming the whole forest is empty.
+    check(flock.members[2].visible and flock.members[2].genes==young and land.escape<=0.,"Young rejoins parents")
+    if land.prey:
+     check(land.trapped_at!=flow.first and m.snared(land.trapped_at) and land.prey.genes.key==Ranges.FAUNA[land.biome][1],"Only an unrelated snare may remain")
     saved+=1
    m.advance((15-flow.phase())*4.)
    check(flow.roost()==flow.second,"Second stop")

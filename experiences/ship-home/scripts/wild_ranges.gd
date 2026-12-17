@@ -4,6 +4,7 @@ extends Node3D
 ## the graph even when the players stand in different detailed meadows.
 const Flock=preload("current_flock.gd")
 var flock:=Flock.new()
+var tracks:=preload("field_tracks.gd").new()
 var families:=preload("field_nurseries.gd").new()
 var season_time:=0.
 const Planner=preload("range_planner.gd")
@@ -56,6 +57,9 @@ func enter(f,id:int,archive:Dictionary,now:float)->void:
  season_time=f.avionics.world.now+f.avionics.world.fraction
  var climate=f.climates[id]
  biome=climate.id;tint=Color(climate.recipe.leaf)
+ var predator:String=FAUNA[biome][2]
+ if predator=="duskbrush":model.hunt.strategy=model.hunt.Strategy.RAIDER
+ elif predator.ends_with("-owl"):model.hunt.strategy=model.hunt.Strategy.SWOOP
  position=f.BERTHS[f.Regions.CONTACTS[id].site]+f.ISLAND_CENTER
  plan.setup(f,id)
  if archive.has(model.key):
@@ -101,12 +105,23 @@ func motion(dt:float,visitor:Vector3)->void:
  var at:=model.along(model.travelled)
  if visitor.distance_squared_to(at)>pow(54. if herd.is_empty() else 64.,2.):
   retire(herd);return
- if herd.size()<4:
-  var n:=herd.size()
-  var calf:=n==2 or n==3
+ var count:=model.hunt.size()
+ while herd.size()>count:
+  var removed:Animal=herd.pop_at(1) if herd[1].get_meta("adult") else herd.pop_back()
+  removed.free()
+ if herd.size()>1 and count<4 and herd[1].get_meta("adult"):
+  var extra:Animal=herd.pop_at(1)
+  extra.free()
+ if herd.size()<count:
+  var slot:=1 if count==4 and herd.size()>1 and not herd[1].get_meta("adult") else herd.size()
+  var calf:=slot>0 and (slot!=1 or count!=4)
+  var n:=slot+int(calf and count<4)
   var body:=animal(FAUNA[biome][0],model.key+"/herd",n,model.cells[model.natal].flux,.65 if calf else 1.)
-  body.hide();herd.append(body)
+  body.set_meta("adult",not calf)
+  body.hide();herd.insert(slot,body)
  var running:=model.flight>0.
+ var threat:=Vector3.INF
+ if model.hunt.den>=0:threat=model.hunt.along(model.hunt.distance_at(model.hunt.time(model)))-at
  var walking:=model.source!=model.destination
  var heading:=(model.along(model.travelled+.48)-model.along(model.travelled-.48)).normalized()
  for i in herd.size():
@@ -119,7 +134,13 @@ func motion(dt:float,visitor:Vector3)->void:
    yaw=atan2(heading.x,heading.z)
   else:
    p+=Vector3.BACK.rotated(Vector3.UP,yaw)*(1.27 if i!=3 else .65)
-  align_animal(herd[i],p,dt,3.54 if running else 1.48,yaw,"Fleeing" if running and walking else "Migrating" if walking else "Feeding")
+  var state:="Fleeing" if running and walking else "Migrating" if walking else "Feeding"
+  if not walking and threat.length_squared()<49.:
+   yaw=atan2(threat.x,threat.z)
+   var adult:bool=herd[i].get_meta("adult")
+   p=at+Vector3(.51 if i%2 else -.51,0.,.94 if adult else -.62).rotated(Vector3.UP,yaw)
+   state="Guarding" if adult else "Sheltering"
+  align_animal(herd[i],p,dt,3.54 if running else 1.48,yaw,state)
 
 func retire(actors:Array)->void:
  for a in actors:a.free()
@@ -132,6 +153,9 @@ func spawn(i:int)->void:
  var nest:=Colony.new()
  nest.position=anchor
  nest.rotation.y=state.fate*TAU
+ if state.kind==T.DEN:
+  var opening:=model.points[i]-anchor
+  nest.rotation.y=atan2(opening.x,opening.z)
  add_child(nest)
  var trees:=PackedVector3Array()
  if state.kind==T.SILK:
@@ -231,6 +255,9 @@ func catch_or_release(dt:float)->void:
 func inhabitants(dt:float)->void:
  if den<0 or not built.has(den):return
  var nest:Colony=built[den]
+ if den==model.hunt.den:
+  retire(residents)
+  return
  var c:=model.cells[den]
  var home:=model.key+"/nest/"+str(den)
  var count:=3 if nest.kind==T.HIVE else 2 if nest.kind==T.SILK else 1
@@ -308,6 +335,14 @@ func tick(dt:float,at:Vector3,group,shore)->void:
  if pending:
   if not lead and model.accept(pending):refresh=0.;families.refresh=0.
   pending=""
+ model.hunt.guard=false
+ if lead:
+  tracks.sense(self,visitor)
+  if shore:
+   for id in shore.actors:
+    if id==shore.me:continue
+    var who:Vector3=shore.point(id)
+    if who.is_finite():tracks.sense(self,to_local(who))
  model.advance(dt)
  clock=model.beat*T.PERIOD+model.since
  if lead:
@@ -330,6 +365,7 @@ func tick(dt:float,at:Vector3,group,shore)->void:
  inhabitants(dt)
  catch_or_release(dt)
  flock.island(dt,self,visitor)
+ tracks.step(self,dt,visitor)
  families.step(self,dt,visitor)
 
 func signal_point()->Vector3:

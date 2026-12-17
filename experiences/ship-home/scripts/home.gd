@@ -622,6 +622,9 @@ func _ui() -> void:
   if id.begins_with("eva/"):
    if not paused and id==eva.cue_id():eva.interact(id)
    return
+  if id=="field/hunt":
+   if kit.available() and kit.slot==3 and walker.field_aiming:kit.fire_pulse()
+   return
   if id=="field/reload":
    if kit.available() and kit.slot==3 and _station()=="":kit.reload_pulse()
    return

@@ -408,6 +408,8 @@ func move_paws(rig:Skeleton3D,cycle:float,bounce:float):
 
 func animate(dt:float,distance:float,behavior:String,time:float,rig:Skeleton3D)->void:
  var fleeing:=behavior=="Fleeing"
+ var ambush:=behavior=="Ambushing"
+ var pounce:=behavior=="Pouncing"
  var active:=distance>.00001
  var feeding:=behavior=="Feeding"
  eating=move_toward(eating,1. if feeding else 0.,dt*3.7)
@@ -471,6 +473,17 @@ func animate(dt:float,distance:float,behavior:String,time:float,rig:Skeleton3D)-
    fringe[j].rotation.x=.23*sin(t+j*.79)+.37*speed
    fringe[j].rotation.z=.34*cos(t+j*.79)
   if kind=="bell":head.scale=Vector3(.92,.93,.91)*(1.+.066*sway)
+ if ambush or pounce:
+  head.rotation.y*=.09
+  if kind=="fox":
+   head.position.y-=.097 if ambush else .036
+   head.position.z+=.062
+   tail.rotation.x+=.34 if ambush else -.31
+  elif kind in SNAKES:
+   head.position.y+=.06 if ambush else -.025
+   head.position.z+=.082 if pounce else -.037
+  elif kind=="owl":
+   head.rotation.x+=.42 if ambush else .25
  if neck:
   var base:=Vector3(0,.42,.12) if kind=="stag" else Vector3(0,0,.065)
   var delta:=head.position-base
@@ -483,6 +496,8 @@ func animate(dt:float,distance:float,behavior:String,time:float,rig:Skeleton3D)-
   var rate:=(4. if kind=="kite" else (10. if kind=="moth" else 24.))*variant
   var swing:float=sin(rate*time)*.64
   if kind in BIRDS:swing=1.39+swing if air else .16+.05*sway+(.87+.62*sin(time*18.) if fleeing else 0.)
+  if kind=="owl" and behavior in ["Stalking","Returning","Pouncing","Ambushing"]:
+   swing=1.45+.08*sway if ambush or pounce else 1.13+.63*sin(10.*time)
   wings[i].rotation.z=swing*(1. if i==0 else -1.)
  for i in feet.size():
   var foot:=feet[i]

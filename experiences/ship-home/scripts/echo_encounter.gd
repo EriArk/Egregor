@@ -375,7 +375,9 @@ func ranged(move:StringName,endpoint:Vector3) -> bool:
  else:
   var hit:Dictionary=ship.kit.obstruction(start,endpoint)
   if not hit.is_empty():endpoint=hit.position
- if move in [&"pulse",&"surge",&"prism"]:ship.wildlife.shoot(start,endpoint)
+ var game:Vector3=ship.kit.hunt.shoot(ship) if not foe and move in [&"pulse",&"surge"] else Vector3.INF
+ if game.is_finite():endpoint=game
+ elif move in [&"pulse",&"surge",&"prism"]:ship.wildlife.shoot(start,endpoint)
  ship.crew.bridge.activity.event(move,endpoint-pilot.global_position)
  fx.thread(start,endpoint,tone,move==&"prism")
  return true

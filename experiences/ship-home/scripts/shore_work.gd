@@ -8,6 +8,7 @@ const Mine=preload("ore_outcrop.gd")
 const PLANT=1
 const ORE=2
 const HUNT=3
+const GAME=4
 const REGROW_MS=45000
 const LEASE_MS=1800
 const IDLE_MS=90000
@@ -23,15 +24,18 @@ var done:=false
 var progress:=0
 
 static func valid(row)->bool:
- return B.integers(row,3) and row[0]>=0 and row[1]>=0 and row[1]<=3 and row[2]>=-1 and row[2]<=5
+ return B.integers(row,3) and row[0]>=0 and row[1]>=0 and (row[1]<=3 or (row[1]==GAME and row[2]<=0)) and row[2]>=-1 and row[2]<=5
 
 static func valid_result(rows)->bool:
- if not rows is Array or rows.size()>3:return false
+ if not rows is Array or rows.size()>4:return false
  for v in rows:
   if not v is Array or v.size()!=4 or not v[0] is String or v[0].length()>40 or not valid(v.slice(1)):return false
  return true
 
 static func allowed(berth:int,slot:int)->bool:
+ if slot==GAME:
+  var region=preload("egregore_regions.gd")
+  return berth>=0 and berth<region.BERTH_CONTACT.size() and region.ISLANDS.has(region.BERTH_CONTACT[berth])
  return (slot==PLANT and berth in Garden.SITES) or (slot==ORE and berth in Mine.SITES) or (slot==HUNT and berth==1)
 
 func reset():
@@ -59,12 +63,16 @@ func assign(berth:int,rows:Dictionary,now:int)->Array:
   if lock[0]!=id or lock[1]!=w[0]:continue
   if w[2]==-1:
    locks[key]=["",lock[1],slot,-1,now+REGROW_MS]
+   if slot==GAME:locks[key].append(id)
   else:
    if lock[3]!=int(w[2]):lock[5]=now+IDLE_MS
    lock[3]=int(w[2]);lock[4]=now+LEASE_MS
  var result=[]
  for key in locks:
-  if key.x==berth:result.append(locks[key].slice(0,4))
+  if key.x!=berth:continue
+  var row=locks[key].slice(0,4)
+  if key.y==GAME and row[3]<0:row[0]=locks[key][5]
+  result.append(row)
  return result
 
 func leave():
@@ -103,6 +111,8 @@ func apply(rows:Array):
  for row in rows:next[int(row[2])]=row
  var old=reserved;reserved=next
  if old!=next:
+  if blocked(GAME) and (not old.has(GAME) or old[GAME]!=next[GAME]):
+   h.kit.hunt.mirror(h,next[GAME][0])
   if h.mine.visible and not h.mine.active:
    h.mine.sync_deposit()
    var count=next.get(ORE,["",0,0,0])[3]
@@ -115,7 +125,7 @@ func apply(rows:Array):
   if h.hare.visible and blocked(HUNT)!=(HUNT in old and old[HUNT][3]<0):h.hare.reset_trail()
  if not kind:return
  var entry=next.get(kind,[])
- if entry and entry[0]==h.region_session.shore.me and entry[1]==serial:
+ if entry and entry[3]>=0 and entry[0]==h.region_session.shore.me and entry[1]==serial:
   until=Time.get_ticks_msec()+LEASE_MS
   if granted:return
   if not h.kit.available():kind=0;return
@@ -123,6 +133,7 @@ func apply(rows:Array):
   var at=h.walker.global_position
   if kind==PLANT and h.garden.visible and at.distance_to(h.garden.global_position)<2.6:h.garden.open(true)
   elif kind==ORE and h.mine.visible and at.distance_to(h.mine.global_position)<3.:h.mine.open(true)
+  elif kind==GAME:h.kit.hunt.collect(h)
   elif kind==HUNT and h.hare.prompt()=="hare_catch":h.hare.interact(true)
   else:kind=0;granted=false
  elif entry or granted:

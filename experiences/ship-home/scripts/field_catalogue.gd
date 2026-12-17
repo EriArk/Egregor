@@ -67,6 +67,8 @@ const ENTRIES={
  "veil-ray":["Wildlife","Veil ray","Prism Shoal's large field glider transmits a low, paired harmonic call."],
  "lantern-calf":["Wildlife","Lantern calf","A small field glider near Lantern Biostation. Its paired call is higher than the adult ray's."],
  "reedhare":["Wildlife","Reedhare","Grazes between feeding patches and seeks cover in reeds when startled."],
+ "herd-trail":["Field signs","Herd tracks","Follow fresh prints in the direction shown. Aim Pulse at an extra adult for wild steak. Guardians and calves are protected. The herd recovers while feeding."],
+ "hunter-trail":["Field signs","Hunting trail","A trail from a den may end in an ambush. Stand by a threatened nest or burrow until the hunter retreats to protect its food stores."],
  "reedhare-prints":["Field signs","Reedhare tracks","Look for paired prints. Scan an individual track to read its freshness and the animal's heading."],
  "microscope":["Technology","Field microscope","The biostation keeps reference slides here. Compare scale impressions from the orchard fish survey."],
  "core-scanner":["Technology","Core scanner","Cinder Exchange uses this station to examine ore cores from Kiln Caldera."],

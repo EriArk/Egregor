@@ -21,6 +21,8 @@ const Catalogue=preload("res://scripts/field_catalogue.gd")
 const Target=preload("res://scripts/scan_target.gd")
 const WildAnimal=preload("res://addons/avatar/fauna/animal.gd")
 const RANGE=6.0
+const Tracks=preload("field_tracks.gd")
+var hunt:=preload("field_hunt.gd").new()
 var home
 var slot:=0
 var last_device:=1
@@ -291,6 +293,10 @@ func scan_target() -> String:
    closest=offset;best=marker.key
    var animal:=marker.get_parent() as WildAnimal
    observation=animal.behavior if animal else marker.observation
+   if marker.key in Tracks.SIGNS:
+    observation=marker.get_parent().bearing(camera)+" "+observation
+   elif animal and animal.has_meta("adult"):
+    observation="Young · protected" if not animal.get_meta("adult") else ("Adult · Aim Pulse" if home.wildlife.ranges and home.wildlife.ranges.herd.find(animal)==1 else "Herd guardian")
    if animal and animal.genes.has("strain"):observation=animal.genes.strain+" · "+observation
    animal_focus=at if animal or not observation.is_empty() else null
  var hare=home.hare
@@ -360,9 +366,12 @@ func record(key:String,region:int=-1) -> void:
 func present_action(station:String) -> bool:
  if home.foot.wheel or home.foot.ability_held:return false
  if slot==1 and locked!="" and (not known(locked) or home.crew.bridge.field.rescan()):
-  var caption:="Hold to read tracks" if home.hare.tracks.has(locked) else "Hold to scan"
+  var caption:="Hold to read tracks" if home.hare.tracks.has(locked) or locked in Tracks.SIGNS else "Hold to scan"
   if known(locked):caption="Hold to scan for crew"
   home.prompts.show_focus("field/scan/"+locked,caption,"tool_primary",true)
+  return true
+ if slot==3 and not station and hunt.action and not current_warning:
+  home.prompts.show_focus("field/hunt",hunt.caption,hunt.action)
   return true
  if slot==3 and station=="" and recharge<=0 and pulses<=3:
   home.prompts.show_focus("field/reload","Reload Pulse","field_interact" if home.prompts.gamepad else "tune_tool")
@@ -382,6 +391,18 @@ func current_bearing(focused:String)->void:
  if slot==3 and not current_warning:return
  if focused and not current_warning:return
  var point:Vector3=land.signal_point()
+ var patrol=land.model.hunt
+ var notice:=""
+ if not current_warning and slot==1:
+  var sign=land.tracks.nearest
+  if patrol.raid and patrol.target in land.model.families.homes and patrol.danger(land.model,patrol.target):
+   var nest:Vector3=land.to_global(patrol.path[-1])
+   if home.walker.global_position.distance_to(nest)<42.:
+    point=nest
+    notice="Stand guard" if patrol.time(land.model)<36. else ("Cache raided" if patrol.fed else "Nest safe")
+  if notice=="" and sign and sign.visible:
+   point=sign.global_position
+   notice="Herd tracks" if sign.mark.key=="herd-trail" else "Hunter tracks"
  if not point.is_finite():return
  var cam:Camera3D=home.walker.camera
  var d:float=home.walker.global_position.distance_to(point)
@@ -400,6 +421,10 @@ func current_bearing(focused:String)->void:
   else:
    current_action="field_swap" if slot==1 else "tool_primary"
    current_text=("Equip Pulse" if slot==1 else "Cut web")+"   ·   %d s"%seconds
+ elif notice:
+  if notice=="Stand guard":
+   current_text=("Guarding" if d<5. else "Guard young · %d m"%roundi(d))+" · %d s"%ceili(36.-patrol.time(land.model))
+  else:current_text=notice+"   %d m"%roundi(d)
  else:
   current_text=("Lumi flock" if home.flight.avionics.world.lumi else "Light trail")+"   %d m"%roundi(d)
  queue_redraw()
@@ -445,8 +470,10 @@ func tick(delta:float) -> void:
  home.walker.camera.fov=lerpf(home.walker.camera.fov,49.0 if home.walker.field_aiming else 68.0,1-exp(-14.0*delta))
  var key:=scan_target() if slot==1 else ""
  current_bearing(key)
+ if slot==1:survey_spoor(home.wildlife.ranges)
  var is_track:bool=home.hare.tracks.has(key)
- var duration:=TRACK_SECONDS if is_track else (1.10 if "scanner" in home.flight.avionics.installed else SCAN_SECONDS)
+ if slot==3:hunt.cue(home)
+ var duration:=TRACK_SECONDS if is_track or key in Tracks.SIGNS else (1.10 if "scanner" in home.flight.avionics.installed else SCAN_SECONDS)
  if key!=locked:locked=key;progress=0
  if finger_scan!="" and (finger_scan!=key or not home.prompts.holding("field/scan/"+key)):
   finger_scan="";held=false
@@ -469,10 +496,13 @@ func tick(delta:float) -> void:
     if known(key):readout.text=home.hare.track_reading(home.hare.tracks[key],home.walker.camera)
     elif held:readout.text="Reading tracks   %d%%"%roundi(100*progress/duration)
     else:readout.text=""
+   elif key in Tracks.SIGNS and known(key):readout.text=observation
    elif known(key):readout.text=str(Catalogue.entry(key)[1])+" · "+("Recorded" if observation.is_empty() else observation)
    elif held:readout.text="Scanning   %d%%"%roundi(100*progress/duration)
    else:readout.text=""
-  3:readout.text="Recharging…" if recharge>0 else "%d / %d"%[pulses,CELL_CAPACITY]
+  3:
+   readout.text="Recharging…" if recharge>0 else "%d / %d"%[pulses,CELL_CAPACITY]
+   if hunt.caption and not hunt.action and not current_warning:readout.text=hunt.caption
   4:readout.text="Low energy" if home.walker.vitals.energy<5 else ""
   WAND:
    if charging:windup=minf(Spell.MAX_HOLD,windup+delta)
@@ -509,8 +539,40 @@ func wand_keys() -> Array:
   keys.append({"Middle":"MMB","Mouse 4":"M4","Mouse 5":"M5"}.get(label,label))
  return keys
 
+# A few chevrons on nearby tracks remain visible above the grass. Keep
+# the middle of the scanner clear and do not project through a ridge.
+var signs:=[]
+func survey_spoor(land)->void:
+ var had_signs:=not signs.is_empty()
+ signs.clear()
+ if not land:
+  if had_signs:queue_redraw()
+  return
+ var cam:Camera3D=home.walker.camera
+ for k in 2:
+  var line:Array=land.tracks.lines[k]
+  for sign in line:
+   if not sign.visible:continue
+   var pos:Vector3=sign.mark.global_position
+   var d:=pos.distance_to(home.walker.global_position)
+   if d>9. or cam.is_position_behind(pos):continue
+   var screen:=cam.unproject_position(pos)
+   if screen.distance_to(size*.5)<35. or not Rect2(Vector2.ZERO,size).has_point(screen):continue
+   var front:=cam.unproject_position(pos+sign.global_basis.z*.26)-screen
+   if front.length_squared()<1. or not obstruction(cam.global_position,pos,true).is_empty():continue
+   var ink:=Color("ffd591" if k else "8afada",.88-.6*smoothstep(4.,9.,d))
+   var arrow:=front.normalized()*6.
+   var side:=arrow.orthogonal()
+   var shape:=PackedVector2Array([screen-side,screen+arrow,screen+side])
+   signs.append([shape,ink])
+ if signs or had_signs:queue_redraw()
+
 func _draw() -> void:
  if not reticle:return
+ if slot==1:
+  for sign in signs:
+   draw_polyline(sign[0],Color(Deck.BG,sign[1].a),4.,true)
+   draw_polyline(sign[0],sign[1],1.8,true)
  if current_mark.is_finite() and slot in [1,3]:draw_current()
  var c:=size/2
  draw_arc(c,12,0,TAU,36,Color("#12282edd"),4,true)

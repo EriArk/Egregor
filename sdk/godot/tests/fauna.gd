@@ -152,7 +152,63 @@ func households()->void:
  var packet:=full.snapshot()
  check(packet.length()<=336 and peer.accept(packet) and peer.snapshot()==packet,"Full island fits the existing shore packet")
 
+func pursuits()->void:
+ var m:=meadow(4)
+ var hunt:=m.hunt
+ m.cells[0].kind=T.DEN;m.cells[0].pressure=.83
+ var clan:=m.families
+ var f:=clan.pair(clan.NEST,clan.next_id())
+ f.young=clan.next_id();f.age=3;f.stores=6
+ clan.homes[1]=f
+ m.source=3;m.destination=3;m.beat=1
+ hunt.choose(m)
+ check(hunt.den==0 and hunt.target==1 and hunt.raid,"Survey an occupied nursery")
+ var a:=hunt.along(hunt.distance_at(26.))
+ check(a==hunt.along(hunt.distance_at(31.)) and hunt.length-hunt.distance_at(31.)>4. and a.distance_to(hunt.path[-1])>2.,"Hold the ambush before lunging")
+ check(hunt.along(hunt.distance_at(64.)).is_equal_approx(hunt.path[0]),"Return by the same safe trail")
+ m.beat=8
+ var encoded:=m.snapshot()
+ var data:=Marshalls.base64_to_raw(encoded)
+ for edit in [[-1,255],[-1,128],[-2,128],[-2,4],[16,0]]:
+  var bad:=data.duplicate()
+  bad[edit[0]]=edit[1]
+  check(not m.accept(Marshalls.raw_to_base64(bad)) and m.snapshot()==encoded,"Invalid hunter update rejected before touching homes")
+ var prior:=data.slice(0,data.size()-2)
+ prior[0]=3
+ var peer:=meadow(4)
+ check(peer.accept(Marshalls.raw_to_base64(prior)) and peer.families.homes==clan.homes and peer.hunt.den==-1,"Version three homes survive")
+ check(peer.accept(encoded) and peer.snapshot()==encoded and peer.hunt.path==hunt.path,"Rebuild active hunt from a single link")
+ hunt.guard=true
+ m.pulse();peer.pulse()
+ check(not hunt.fed and peer.hunt.fed and peer.families.homes[1].stores<f.stores,"Protect the family reserve")
+ check(m.accept(encoded),"Return to unguarded den")
+ f=clan.homes[1];f.stores=10
+ m.pulse()
+ check(not hunt.fed and f.young and f.stores==9,"Fed parents resist a raid")
+ clan.homes.clear()
+ m.source=1;m.destination=1;m.flight=2.
+ hunt.trace(m,0,1,false)
+ hunt.resolve(m)
+ check(not hunt.fed and hunt.size()==4,"Running herd escapes")
+ m.flight=0.
+ hunt.resolve(m)
+ check(hunt.fed and hunt.size()==3 and not hunt.harvest(m),"Predation depletes the same herd as a player hunt")
+ m.source=3;m.destination=3;m.flight=0.
+ m.cells[3].food=.1
+ for i in 60:hunt.turn(m)
+ check(hunt.size()==3,"Depleted pasture delays recovery")
+ m.cells[3].food=1.
+ for i in 60:hunt.turn(m)
+ check(hunt.harvest(m) and hunt.size()==3 and not hunt.harvest(m),"Recover on good pasture, spare the breeding group")
+ m.cells[1].kind=T.HIVE;m.cells[1].pressure=.65
+ hunt.resolve(m)
+ check(hunt.fed and m.cells[1].pressure<.65,"Hunting workers reduces colony strength")
+ m.cells[1].kind=T.SILK;m.cells[1].pressure=.8
+ hunt.resolve(m)
+ check(hunt.fed and m.cells[1].pressure<.8,"Patrol removes a web")
+
 func test()->void:
+ pursuits()
  outcomes()
  households()
  var lhs:={"arm":{"length":.8},"fin":true}

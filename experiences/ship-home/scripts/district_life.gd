@@ -5,7 +5,8 @@ const PRODUCE={"nursery":"greens","range":"milk","fishery":"fillet"}
 const MENU=[
  ["fillet","Line-caught fish","steak",{"health":30,"energy":15},"Reserve a fresh catch"],
  ["greens","Garden salad","salad",{"mana":20,"energy":25},"Visit a plant nursery"],
- ["milk","Pasture pancakes","pancakes",{"health":20,"energy":25},"Visit a pasture"]]
+ ["milk","Pasture pancakes","pancakes",{"health":20,"energy":25},"Visit a pasture"],
+ ["game","Wild steak","steak",{"health":20,"energy":35},"Track a herd · Aim Pulse"]]
 const CAP=8
 var towns:={}
 var pantry:={}
@@ -33,7 +34,7 @@ static func valid(d,sites:Dictionary,now:int)->bool:
  for bag in [d.get("pantry"),d.get("meals")]:
   if not bag is Dictionary:return false
   for sku in bag:
-   if sku not in PRODUCE.values() or not bounded(bag[sku],0,CAP):return false
+   if (sku!="game" and sku not in PRODUCE.values()) or not bounded(bag[sku],0,CAP):return false
  return true
 
 func restore(d:Dictionary):
