@@ -149,7 +149,9 @@ func settle(w,delegated:bool) -> void:
  w.ports[str(order.dest)].stock[good(w)]+=order.units
  book.cash+=order.pay
  book.sold+=order.units
- if delegated:book.runs+=1
+ if delegated:
+  book.runs+=1
+  w.record.Post.occasion(w.record.post,"company","company/"+str(book.runs),order.dest,w.now,person("pilot").name)
  note(w,"%s · %s +%d cr"%[person("pilot").name if delegated else "You",R.CONTACTS[order.dest].name,order.pay])
  w.report(order.dest,"%s delivered %s × %d to %s."%[MARKS[book.mark],product(w),order.units,R.CONTACTS[order.dest].name])
  book.order={}

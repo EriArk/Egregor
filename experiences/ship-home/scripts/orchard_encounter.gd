@@ -6,7 +6,7 @@ const Desk=preload("orchard_desk.gd")
 const Resident=preload("port_resident.gd")
 const Court=preload("meridian_plan.gd")
 const U:=Vector3.UP
-const ACTIONS:={"met":"Talk to Sella","recorder":"Read flight recorder","mechanic":"Ask about the trial run",
+const ACTIONS:={"letters":"Port letters","met":"Talk to Sella","recorder":"Read flight recorder","mechanic":"Ask about the trial run",
  "archive":"Read trial timetable","thanks":"Visit Sella"}
 var objects:Dictionary={}
 var last_site:=-1
@@ -86,8 +86,64 @@ func build(h,key:String,where:Vector3) -> void:
    for i in 3:art.box(kit,Vector3(0,1.045-.074*i,.125),Vector3(.73 if i!=1 else .135,.019,.019),art.BRASS if i==1 else Color("74ddcb"),false,true)
  art.batch_static(kit)
 
+# One local visitor beside the island workroom. Keep the sales counter and
+# landing lane clear. Release the model when switching piers or boarding.
+const Post=preload("personal_post.gd")
+const STOOP:=Vector3(2.43,.02,-2.27)
+var visitor_key:=""
+var visitor_state:=""
+
+func sync_visitor(h,site:int) -> void:
+ var key:=""
+ var room
+ if site<0 and visitor_key=="":return
+ var record=h.flight.avionics.world.record
+ if site>=0 and h.flight.workrooms.has(h.visit_berth()):
+  room=h.flight.workrooms[h.visit_berth()]
+  if room.parent.to_global(STOOP).distance_squared_to(h.walker.global_position)<32.*32.:
+   for id in Post.Stories.TALES:
+    if Post.Stories.TALES[id][2]==site and Post.ready(record,id):
+     key=id;break
+ if key=="" and visitor_key=="":return
+ var progress:Dictionary=record.post.get(key,{})
+ var stamp:="%s/%d/%d"%[key,progress.get("step",0),progress.get("path",-1)]
+ if visitor_state==stamp and (key=="" or (is_instance_valid(objects.get("letters")) and objects.letters.get_parent()==room.parent)):return
+ visitor_key=key;visitor_state=stamp
+ if is_instance_valid(objects.get("letters")):
+  objects.letters.hide();objects.letters.queue_free()
+ objects.erase("letters")
+ if key=="":return
+ var actor_node:=Node3D.new()
+ room.parent.add_child(actor_node);actor_node.position=STOOP
+ objects.letters=actor_node
+ var person:=Node3D.new();actor_node.add_child(person)
+ person.rotation.y=-PI*.5
+ var model:String={"shoal":"Casual_Female","hem":"OldClassy_Male","margin":"Kimono_Female"}.get(key,"Casual_Female")
+ var art=h.art
+ var t:Array=Post.Stories.TALES[key]
+ var coat:=Color.from_hsv(fposmod(.328*site,1.),.56,.76)
+ Resident.dress(person,model,coat,Resident.PASSENGER_HEIGHT)
+ var box:=Node3D.new();actor_node.add_child(box)
+ box.position=Vector3(0,0,-.51);box.rotation.y=-PI*.5
+ art.box(box,U*.263,Vector3(.67,.526,.26),art.WALNUT)
+ art.box(box,U*.54,Vector3(.72,.035,.29),art.BRASS)
+ art.label(box,str(t[1]).to_upper(),Vector3(0,.405,.138),0,27,art.PAPER)
+ var caption:="PORT LETTERS"
+ if progress.get("step",0)>=3:
+  caption=t[6+int(progress.path)][4]
+  # The two versions leave different pennants by the mail slot.
+  var flag:=Color("efa14e") if progress.path==0 else Color("65dbce")
+  art.beam(box,Vector3(.24,.55,0),Vector3(.24,1.14,0),.015,art.BRASS)
+  for j in 4:
+   art.box(box,Vector3(.134-.047*j,1.044-.04*j,0),Vector3(.19+.094*j,.04,.018),flag)
+ else:
+  art.box(box,Vector3(0,.58,0),Vector3(.29,.04,.15),art.PAPER)
+  art.box(box,Vector3(0,.605,0),Vector3(.054,.023,.054),coat)
+ art.label(box,caption,Vector3(0,.24,.14),0,13,art.PAPER)
+
 func sync(h) -> void:
  var site:int=h.passage_site() if h.outside and not h.crew.bridge.guest else -1
+ sync_visitor(h,site)
  var m:Dictionary=h.flight.avionics.world.record.memories
  var status:String="home" if m.has("arrived") else ("away" if m.has("boarded") or m.has("arranged") else "waiting")
  if site==last_site and phase==status:return
@@ -102,6 +158,7 @@ func sync(h) -> void:
   build(h,"thanks",h.lines[2].gate(site)-Court.QUAY+Vector3(-55.41,0,36.37))
  for key in objects:
   var node:Node3D=objects[key]
+  if key=="letters":continue
   node.visible=T.STOPS[key]==site and (key!="met" or status=="waiting") and (key!="thanks" or status=="home")
   node.process_mode=Node.PROCESS_MODE_INHERIT if node.visible else Node.PROCESS_MODE_DISABLED
 
@@ -122,6 +179,14 @@ func interact(h,key:String) -> void:
  h.walker.walking=false;h.walker.velocity=Vector3.ZERO
  h.walker.acknowledge(focus(key))
  var w=h.flight.avionics.world
+ if key=="letters":
+  var desk=h.computer
+  desk.portable=true;desk.open(desk.LETTERS,0)
+  desk.mail_back=-1
+  var choice:int=desk.items.find_custom(func(row):return row.get("key")==visitor_key)
+  if choice>=0:desk.select(choice);desk.activate()
+  h.get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  return
  var msg:="" if w.record.memories.has(key) else Desk.submit(h,key)
  if not w.record.memories.has(key):h.notify(msg);return
  var pc=h.computer
