@@ -148,6 +148,7 @@ func cancel_use() -> void:
 
 func stow() -> void:
  cancel_use()
+ guided_sample=""
  slot=0;last_device=1;bound_visual=null
  if home!=null:home.walker.camera.h_offset=0.0;home.walker.camera.v_offset=0.
  if home!=null and home.walker.equipment.definition in [Scanner,Pulse,Rod,Prism,Wand]:home.walker.equipment.unequip()
@@ -178,6 +179,7 @@ func select_slot(index:int) -> void:
  walker.camera.h_offset=1.12 if field and index==WAND else (.62 if index in [1,3,4] else 0.)
  walker.camera.v_offset=.3 if field and index==WAND else 0.
  if index in [1,2]:last_device=index
+ if index!=1:guided_sample=""
  slot=index;bound_visual=walker.visual;queue_redraw()
  if index==WAND:tint_wand()
  reaction_left=0.
@@ -282,7 +284,28 @@ func aim(key:String,at:Vector3,owner:Node3D) -> String:
  if not hit.is_empty() and not owner.is_ancestor_of(hit.collider) and at.distance_to(hit.position)>0.18:return ""
  return key
 
+# Local guidance lasts only for the equipped scanner on this shore.
+var guided_sample:=""
+func local_sample(key:String)->Target:
+ if key.is_empty() or not home.outside:return null
+ var source=home.mine if key in Catalogue.Mine.ORES else home.garden
+ if not source.is_visible_in_tree() or not source.scan_point or source.scan_point.key!=key:return null
+ return source.scan_point
+
+func exhausted(key:String)->bool:
+ return home.mine.depleted(home.mine.mining_day) if key in Catalogue.Mine.ORES else home.garden.harvested()
+
+func guide_to(key:String):
+ if not local_sample(key) or exhausted(key):return
+ if slot!=1:select_slot(1)
+ if slot==1:guided_sample=key
+
+var nearby:Vector3=Vector3.INF
+var nearby_group:=""
+
 func scan_target() -> String:
+ nearby=Vector3.INF;nearby_group=""
+ var nearest:=24.*24.
  observation="";animal_focus=null
  var best:=""
  var closest:=INF
@@ -290,7 +313,13 @@ func scan_target() -> String:
  for marker:Target in get_tree().get_nodes_in_group(Target.GROUP):
   if not marker.is_visible_in_tree() or not home.is_ancestor_of(marker):continue
   var at:=marker.global_position
-  if home.walker.global_position.distance_squared_to(at)>RANGE*RANGE or camera.is_position_behind(at):continue
+  var distance:float=home.walker.global_position.distance_squared_to(at)
+  # One local hint, sharing the reticle pass. The sample stays unidentified
+  # until the usual range, sight line and hold checks all succeed.
+  if distance<nearest and (marker.key in Catalogue.Mine.ORES or marker.key in Catalogue.Garden.PLANTS) and not known(marker.key):
+   nearby=at;nearest=distance
+   nearby_group="Ore vein" if marker.key in Catalogue.Mine.ORES else "Flowers"
+  if distance>RANGE*RANGE or camera.is_position_behind(at):continue
   var offset:=camera.unproject_position(at).distance_squared_to(size/2)
   if offset<=closest and aim(marker.key,at,marker.surface if marker.surface!=null else marker)!="":
    closest=offset;best=marker.key
@@ -340,14 +369,23 @@ func record(key:String,region:int=-1) -> void:
   if not home.field_camp.visible or e.get("phase")!="field" or not (int(e.need)&(1<<index)):return
   if home.walker.global_position.distance_to(home.field_camp.markers[index].global_position)>RANGE:return
   e.samples=previous_samples|(1<<index)
+ var previous_port:String=stock.scan_ports.get(identity,"")
  var previous:=stock.last_scan
  stock.last_scan=identity
  if identity==home.hare.SKU:stock.hare_note="seen"
  else:
-  var contact:int=home.flight.Regions.BERTH_CONTACT[home.visit_berth()]
-  stock.field_scans[identity]=region if region>=0 else home.flight.Regions.CONTACTS[contact].sector
+  var site:int=home.visit_berth()
+  var valid_site:bool=site>=0 and site<stock.BERTH_KEYS.size() and site<home.flight.Regions.BERTH_CONTACT.size()
+  var sector:int=home.flight.avionics.sector
+  if valid_site:sector=home.flight.Regions.CONTACTS[home.flight.Regions.BERTH_CONTACT[site]].sector
+  stock.field_scans[identity]=region if region>=0 else sector
+  if valid_site and home.outside and sector==stock.field_scans[identity]:
+   stock.scan_ports[identity]=stock.BERTH_KEYS[site]
+  else:stock.scan_ports.erase(identity)
  if not stock.save(home.rows):
   stock.last_scan=previous
+  if previous_port.is_empty():stock.scan_ports.erase(identity)
+  else:stock.scan_ports[identity]=previous_port
   if identity==home.hare.SKU:stock.hare_note=""
   elif previous_region>=0:stock.field_scans[identity]=previous_region
   else:stock.field_scans.erase(identity)
@@ -365,6 +403,7 @@ func record(key:String,region:int=-1) -> void:
    home.notify("Fold online  ·  Cross to pier" if site.complete() else site.title)
    return
  if index>=0:home.notify("Sample recorded · "+str(entry[1])+(" · Return to the field desk" if e.samples==e.need else ""))
+ elif Catalogue.product(identity)!="":home.notify("Field atlas   ·   "+str(entry[1])+"   →   "+Catalogue.product(identity)+" cartridge")
  else:home.notify("Field atlas   ·   "+str(entry[1]))
 
 # Only advertise reload if the same interaction will not activate a station.
@@ -390,7 +429,16 @@ func current_bearing(focused:String)->void:
  current_mark=Vector2.INF;current_action="";current_warning=false
  if slot!=1 and slot!=3:return
  var land=home.wildlife.ranges
- if not land or not land.initialized:return
+ if slot==1 and guided_sample!="" and not (land and land.initialized and land.model.migration.fate==land.model.migration.CAUGHT):
+  var marker:=local_sample(guided_sample)
+  if not marker or exhausted(guided_sample):guided_sample=""
+  elif focused.is_empty() or focused==guided_sample:
+   if home.walker.global_position.distance_to(marker.global_position)>2.0:
+    show_bearing(marker.global_position,guided_sample.capitalize())
+   return
+ if not land or not land.initialized:
+  if slot==1 and focused.is_empty() and nearby.is_finite():show_bearing(nearby,nearby_group)
+  return
  var tide=land.model.migration
  current_warning=tide.fate==tide.CAUGHT
  if slot==3 and not current_warning:return
@@ -414,7 +462,11 @@ func current_bearing(focused:String)->void:
    if site>=0:
     point=land.to_global(land.model.points[site]+Vector3.UP)
     notice="Spring" if spring else "Rain bower"
- if not point.is_finite():return
+ if not current_warning and nearby.is_finite() and (not point.is_finite() or (notice.is_empty() and home.walker.global_position.distance_squared_to(nearby)<home.walker.global_position.distance_squared_to(point))):
+  show_bearing(nearby,nearby_group);return
+ if point.is_finite():show_bearing(point,notice,land)
+
+func show_bearing(point:Vector3,notice:String,land=null)->void:
  var cam:Camera3D=home.walker.camera
  var d:float=home.walker.global_position.distance_to(point)
  if d>300.:return
@@ -426,6 +478,7 @@ func current_bearing(focused:String)->void:
  var radius:=minf(119.,size.y*.21)
  current_mark=size*.5+dir.normalized()*radius
  if current_warning:
+  var tide=land.model.migration
   var seconds:=ceili((9-tide.phase())*4.-float(land.model.since))
   if d>17.:
    current_text="Trapped   ·   %d m   ·   %d s"%[roundi(d),seconds]
@@ -434,6 +487,7 @@ func current_bearing(focused:String)->void:
    current_text=("Equip Pulse" if slot==1 else "Cut web")+"   ·   %d s"%seconds
  elif notice:
   if notice=="Stand guard":
+   var patrol=land.model.hunt
    current_text=("Guarding" if d<5. else "Guard young · %d m"%roundi(d))+" · %d s"%ceili(36.-patrol.time(land.model))
   else:current_text=notice+"   %d m"%roundi(d)
  else:
@@ -515,6 +569,8 @@ func tick(delta:float) -> void:
     elif held:readout.text="Reading tracks   %d%%"%roundi(100*progress/duration)
     else:readout.text=""
    elif key in Tracks.SIGNS and known(key):readout.text=observation
+   elif known(key) and (key in Catalogue.Mine.ORES or key in Catalogue.Garden.PLANTS):
+    readout.text=str(Catalogue.entry(key)[1])+"  ·  "+("Mine" if key in Catalogue.Mine.ORES else "Pick")+" for "+Catalogue.product(key)
    elif known(key):readout.text=str(Catalogue.entry(key)[1])+" · "+("Recorded" if observation.is_empty() else observation)
    elif held:readout.text="Scanning   %d%%"%roundi(100*progress/duration)
    else:readout.text=""

@@ -155,7 +155,15 @@ func run() -> void:
   walker.global_position=target+Vector3(0,0.25,-3.5);await frames(40)
   await pick_slot(home,1);face(walker,target);await frames(8)
   trigger(1);await frames(115);trigger(0)
-  check(home.store.field_scans.has("sunbell" if site==1 else "bauxite"),"Scan field resource at site "+str(site))
+  var sku:="sunbell" if site==1 else "bauxite"
+  check(home.store.field_scans.has(sku),"Scan field resource at site "+str(site))
+  check(home.store.scan_ports.get(sku)==home.store.BERTH_KEYS[site],"Scan saves the actual shore")
+  if site==3:
+   home.computer.portable=true;home.computer.open(home.computer.JOURNAL,0)
+   check(home.computer.action.text=="Show on scanner","Use a local guide instead of a flight course")
+   press(JOY_BUTTON_B);await frames(4)
+   check(home.kit.guided_sample==sku and home.kit.current_mark.is_finite(),"Scanner follows the selected vein")
+   home.kit.stow();check(home.kit.guided_sample=="","Stowing clears local guidance")
  home.flight.reset(6);home._outside(true)
  var lab=home.flight.lab
  var fish:Node3D=lab.swimmers.back()
@@ -182,6 +190,7 @@ func run() -> void:
   trigger(1);await frames(115);trigger(0)
   check(home.store.field_scans.has(discovery[1]),"Field scan: "+str(discovery[1]))
  home.store.load_home("tracker")
+ check(home.store.scan_ports.get("bauxite")=="table" and home.store.scan_ports.get("sunbell")=="orchard","Discovery ports survive reload")
  check(home.store.field_scans.size()==6 and home.store.hare_note=="filed","Atlas scans survive reload")
  press(JOY_BUTTON_BACK);await frames(2)
  check(home.computer.portable and home.computer.visible,"Select opens the field panel")
@@ -206,6 +215,6 @@ func run() -> void:
  press(JOY_BUTTON_A);await frames(2)
  check(home.outside and walker.walking and not home.computer.visible and home.kit.slot==1,"Back returns to equipped scanner")
  home._load_profile("another-tracker")
- check(home.store.field_scans.is_empty() and home.store.hare_note=="" and walker.equipment.definition==null,"Changing profile clears personal scans and gear")
+ check(home.store.scan_ports.is_empty() and home.store.field_scans.is_empty() and home.store.hare_note=="" and walker.equipment.definition==null,"Changing profile clears personal scans and gear")
  print("PASS: tracking, field tools, wildlife, flora, minerals, technology, landmarks and portable atlas" if errors.is_empty() else str(errors))
  quit(0 if errors.is_empty() else 1)

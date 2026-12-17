@@ -102,3 +102,32 @@ static func entry(key:String) -> Array:
  i=Mine.ORES.find(key)
  if i>=0:return ["Minerals",key.capitalize(),"The refinery processes this ore into "+Mine.METALS[i]+"."]
  return []
+
+# Keep extraction, pickup receipts and hold labels on the same recipe.
+static func product(key:String) -> String:
+ var ore:=Mine.ORES.find(key)
+ if ore>=0:return Mine.METALS[ore]
+ var flower:=Garden.PLANTS.find(key)
+ return str(Garden.COLORS[flower]).capitalize() if flower>=0 else ""
+
+static func use_note(key:String) -> String:
+ var result:=product(key)
+ if key in Mine.ORES:return "Make %s at the refinery. Load the cartridge into the fabricator."%result
+ if key in Garden.PLANTS:return "Extract %s dye at the refinery. Use the cartridge in the fitting room."%result
+ return ""
+
+static func technique(key:String) -> String:
+ if key in Mine.ORES:return "Approach the vein. Fire the cutter as it crosses each of the three rings."
+ if key in Garden.PLANTS:return "Approach the patch. Pick two open flowers with pollen and leave the closed buds."
+ return ""
+
+static func cargo_note(group:String,key:String) -> String:
+ match group:
+  "Samples":return use_note(key)
+  "Cartridges":return "Load this material in the fabricator to make items from your blueprints."
+  "Colours":return "Choose a piece of clothing and apply this colour in the fitting room."
+  "Blueprints":return "Select this plan in the fabricator to see the materials and print time."
+  "Clothing":return "Change into this piece at the fitting room on the upper deck."
+  "Ingredients":return "Check the galley for recipes that use this ingredient."
+  "Equipment":return "Check Upgrades at the ship computer to fit this kit."
+ return ""

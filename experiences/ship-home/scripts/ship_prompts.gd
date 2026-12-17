@@ -88,6 +88,7 @@ func glyph(action:String) -> String:
   "vertical":return "↕"
   "ui_up":return "↑"
   "horizontal":return "↔"
+  "grid":return "↔ ↕"
   "turn":return "RS"
   "throttle":return trigger(true)+" "+button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "[ ]"
   "next_item":return button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "]"

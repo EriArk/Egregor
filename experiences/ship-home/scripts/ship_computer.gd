@@ -71,10 +71,11 @@ var workshop
 var page:=0
 const FILTERS=["All blueprints","Clothing","Consumables"]
 var category:=0
-var filter_button:Button
 var index:=0
 var confirmation:Dictionary={}
 var sheet:=Control.new()
+var details_frame:=Panel.new()
+var collection:=preload("field_collection.gd").new()
 var engineering=preload("res://scripts/engineering_console.gd").new()
 var nameplate:=Label.new()
 var close_button:Button
@@ -96,7 +97,6 @@ var gauges:=VBoxContainer.new()
 var bars:Array[ProgressBar]=[]
 var bar_values:Array[Label]=[]
 var trigger_down:=[false,false]
-var material_lines:=Label.new()
 
 var previews:=HBoxContainer.new()
 var detail:=VBoxContainer.new()
@@ -145,10 +145,9 @@ func _ready() -> void:
  typeface(latest_label,23,TEXT)
  latest_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;summary.add_child(latest_label)
  typeface(atlas_count,22,MINT);summary.add_child(atlas_count)
- filter_button=button("",cycle_category.bind(1));place(filter_button,Rect2(42,164,483,45));Style.button(filter_button,"list")
  place(scroll,Rect2(42,173,483,438));scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  scroll.add_child(entries);entries.size_flags_horizontal=Control.SIZE_EXPAND_FILL;entries.add_theme_constant_override("v_separation",8);entries.add_theme_constant_override("h_separation",8)
- var panel:=Panel.new();panel.add_theme_stylebox_override("panel",style(PANEL,LINE));place(panel,Rect2(550,173,686,438))
+ details_frame.add_theme_stylebox_override("panel",style(PANEL,LINE));place(details_frame,Rect2(550,173,686,438))
  place(detail,Rect2(580,203,625,365));detail.add_theme_constant_override("separation",8)
  for label in [title,figures,description]:
   label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.add_child(label)
@@ -171,8 +170,8 @@ func _ready() -> void:
   bar.custom_minimum_size.y=14;bar.show_percentage=false;line.add_child(bar);bars.append(bar)
   Style.meter(bar,accent)
   var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.custom_minimum_size.x=105;typeface(value,21,INK);line.add_child(value);bar_values.append(value)
- material_lines.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;typeface(material_lines,21,MINT);detail.add_child(material_lines)
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
+ place(collection,Rect2(0,0,1280,720));collection.setup(self)
  typeface(notice,20,MINT);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;place(notice,Rect2(44,615,800,61))
  collection_button=button("Call a local hauler",call_hauler);place(collection_button,Rect2(550,608,310,49));collection_button.hide();Style.button(collection_button,"cargo",Style.GOLD)
  parts_button=button("",review_parts);place(parts_button,Rect2(550,608,310,49));parts_button.hide();Style.button(parts_button,"work",Style.GOLD)
@@ -422,10 +421,11 @@ func refresh() -> void:
   portal.present(self,true,desk_key);return
  desk.visible=page==BOARD
  scroll.position.x=193 if desk.visible else 42;scroll.size.x=332 if desk.visible else 483
- entries.columns=2 if page in [1,3,TAILOR] else 1
- var filtered:=page in [1,3,JOURNAL]
- filter_button.visible=filtered;filter_button.text="‹    "+FILTERS[category]+"    ›"
- scroll.position.y=224 if filtered else 173;scroll.size.y=387 if filtered else 438
+ collection.visible=page in [1,3,JOURNAL]
+ scroll.visible=not collection.visible;details_frame.visible=scroll.visible;detail.visible=scroll.visible
+ entries.columns=collection.COLUMNS if page==1 else (2 if page==TAILOR else 1)
+ action.position=Vector2(879,608);action.size=Vector2(357,49)
+ scroll.position.y=173;scroll.size.y=438
  var a=ship.flight.avionics
  var inventory:Dictionary=workshop.inventory
  account.text=("%d Sparks"%inventory.sparks) if online() and inventory.has("sparks") else "Balance unavailable"
@@ -549,8 +549,6 @@ func refresh() -> void:
    latest_label.text=a.CATALOG[site].name;atlas_count.text="Port logistics"
   JOURNAL:
    populate_atlas()
-   if portable:
-    add_expedition(a.world);add_ship_recall()
 
   1:
    cargo_filters.assign(["All"])
@@ -570,10 +568,8 @@ func refresh() -> void:
     for sku in group:
      var units:int=group[sku].days.size()
      if units>0:
-      var ore:int=ship.fabricator.Mine.ORES.find(sku)
-      var plant:int=ship.fabricator.Garden.PLANTS.find(sku)
-      var source:String=ship.fabricator.Mine.SHORES[ore] if ore>=0 else (ship.fabricator.Garden.SHORES[plant] if plant>=0 else "")
-      add_cargo(str(sku).capitalize(),"On ship   × %d"%units,"Gathered at "+source+". Saved aboard until inventory sync.","Samples",sku)
+      add_cargo(str(sku).capitalize(),"On ship   × %d"%units,Catalogue.use_note(sku),"Samples",sku)
+      items.back().pending_sample=true
    for i in 3:
     var amount:int=ship.store.bloom_pack[i]
     if amount>0:
@@ -598,11 +594,11 @@ func refresh() -> void:
      else:sku_name+=" cartridge"
     if row.kind=="ingredient":group="Ingredients"
     if row.kind=="blueprint":sku_name+=" blueprint"
-    add_cargo(sku_name,"Inventory   × %d"%int(row.units),"Available in your profile inventory.",group,row.sku)
+    var note:=Catalogue.cargo_note(group,row.sku)
+    add_cargo(sku_name,"Inventory   × %d"%int(row.units),note if note!="" else "Available in your profile inventory.",group,row.sku)
    if cargo_filter not in cargo_filters:cargo_filter="All"
    if cargo_filter!="All":items.assign(items.filter(func(row):return row.group==cargo_filter))
-   filter_button.text="‹    "+cargo_filter+"    ›";filter_button.disabled=cargo_filters.size()<2
-   if items.is_empty():add_entry("Cargo hold","Empty","Gather flowers, mine a vein or fish from an island pier.")
+   if items.is_empty():add_entry("Cargo hold","Empty","Gather flowers, mine a vein or fish from an island pier.","empty-hold")
   2:
    for i in KITS.size():
     var installed:bool=KITS[i] in a.installed
@@ -611,7 +607,6 @@ func refresh() -> void:
     add_entry(module.name,"Installed" if installed else ("Kit in inventory" if held else "%d cr"%module.cr),module.effect,KITS[i])
     items.back().symbol=module.icon
   3:
-   filter_button.disabled=false
    for i in OFFERS.size():
     if category==1 and i==0 or category==2 and i!=0:continue
     var offer:Dictionary=inventory.get("supplies",{}).get(OFFERS[i],{})
@@ -622,6 +617,8 @@ func refresh() -> void:
  freight.show_result()
  for child in entries.get_children():entries.remove_child(child);child.queue_free()
  index=clampi(index,0,items.size()-1)
+ if collection.visible:
+  draw_selection();return
  for i in items.size():
   var row:=items[i]
   var b:=button(row.name,select.bind(i));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -1267,6 +1264,14 @@ func populate_atlas() -> void:
   if key in Catalogue.Species.ARRIVALS:entry[2]=Catalogue.Species.report(key,ship.flight.avionics.world.lumi)
   add_entry(entry[1],entry[0]+"   ·   "+ship.flight.Regions.NAMES[int(ship.store.field_scans[key])],entry[2],"scan-"+key)
   items.back()["group"]=entry[0]
+  var site:int=ship.store.BERTH_KEYS.find(ship.store.scan_ports[key]) if ship.store.scan_ports.has(key) else -1
+  if site>=0 and site<ship.flight.Regions.BERTH_CONTACT.size():
+   var contact:int=ship.flight.Regions.BERTH_CONTACT[site]
+   var region:int=ship.store.field_scans[key]
+   var nav=ship.flight.avionics
+   if nav.CATALOG[contact].sector==region and nav.contact_present(contact):
+    items.back().pin=contact
+    items.back().measure=nav.CATALOG[contact].name+"   ·   "+ship.flight.Regions.NAMES[region]
  var campaign=ship.flight.avionics.world.survey
  for key:String in campaign.reports:
   var id:=int(key)
@@ -1283,21 +1288,22 @@ func populate_atlas() -> void:
  if new_scan or atlas_group not in atlas_groups:atlas_group="All entries"
  if atlas_group!="All entries":items.assign(items.filter(func(row):return row.group==atlas_group))
  var latest_id:="hare-note" if latest=="reedhare" else (latest if ship.store.observations.has(latest) else "scan-"+latest)
+ if portable and atlas_group=="All entries":
+  add_expedition(ship.flight.avionics.world);add_ship_recall()
  if new_scan:
   var found:=items.find_custom(func(row):return row.id==latest_id)
   if found>=0:index=found
   last_opened_scan=latest
- filter_button.disabled=atlas_groups.size()<2;filter_button.text="‹    "+atlas_group+"    ›"
 
 func item_card(b:Button,row:Dictionary) -> void:
  var visual:=item_art(row)
- b.text="";b.custom_minimum_size.y=122 if page==1 else 138
+ b.text="";b.custom_minimum_size.y=138
  var content:=VBoxContainer.new();b.add_child(content);content.mouse_filter=Control.MOUSE_FILTER_IGNORE
  content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  content.offset_left=8;content.offset_right=-8;content.offset_top=5;content.offset_bottom=-5;content.alignment=BoxContainer.ALIGNMENT_CENTER
  content.add_theme_constant_override("separation",0)
  if visual:
-  visual.custom_minimum_size=Vector2(95,46 if page==1 else 56);visual.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(visual)
+  visual.custom_minimum_size=Vector2(95,56);visual.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(visual)
  var name_label:=Label.new();name_label.text=str(row.name).trim_suffix(" blueprint");typeface(name_label,21,TEXT)
  name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;content.add_child(name_label)
  var measure:=Label.new();measure.text=row.measure;measure.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;typeface(measure,18,MINT);content.add_child(measure)
@@ -1343,6 +1349,10 @@ func garment_name(sku:String) -> String:
 
 func draw_selection() -> void:
  if items.is_empty():return
+ fill_selection()
+ if collection.visible:collection.present()
+
+func fill_selection() -> void:
  for i in tabs.size():
   Style.tab(tabs[i],i,i==page);tabs[i].size.y=58 if i==page else 50
  for i in entries.get_child_count():
@@ -1360,10 +1370,8 @@ func draw_selection() -> void:
  figures.show()
  ship_art.texture=Ships.PLATES[ship.store.model] if ship.store.model!=Ships.Fleet.HOME else SHIP_PLATE
  ship_art.visible=overview or (page==2 and not recipe);gauges.visible=overview;description.visible=not overview
- previews.visible=page==FLEET or recipe or page in [1,3] or (page==TAILOR and row.has("offer")) or (page==JOURNAL and row.id.begins_with("scan-") and row.id.trim_prefix("scan-") in Plate.SAMPLE_KEYS)
- material_lines.text="";material_lines.visible=page==3
+ previews.visible=page==FLEET or recipe or (page==TAILOR and row.has("offer"))
  if recipe:previews.add_child(SalvageArt.new("",YardParts.FITTINGS[row.id].parts,ship.store.drift.stock))
- elif page==3:market_preview(row.id)
  elif previews.visible and page!=FLEET:
   var visual:=item_art(row)
   if visual:visual.custom_minimum_size=Vector2(286,179);previews.add_child(visual)
@@ -1488,7 +1496,18 @@ func draw_selection() -> void:
  if page==JOURNAL:
   if row.id.begins_with("chart-"):
    action.text="Track surveyed island";action.disabled=false;action.show();return
-  if row.id.begins_with("scan-"):return
+  if row.id.begins_with("scan-"):
+   var sample:String=row.id.trim_prefix("scan-")
+   if portable and ship.kit.local_sample(sample):
+    if ship.kit.exhausted(sample):notice.text="Already gathered here · Try again tomorrow"
+    else:action.show();action.text="Show on scanner";action.disabled=false
+   elif row.has("pin"):
+    var nav=ship.flight.avionics
+    if ship.flight.mode==ship.flight.Mode.BERTH and ship.flight.Regions.BERTH_CONTACT[ship.flight.berth]==row.pin:
+     notice.text="Docked at "+nav.CATALOG[row.pin].name
+    else:
+     action.show();action.disabled=false;action.text="Track "+nav.CATALOG[row.pin].name
+   return
   if row.id=="hare-note":
    if ship.store.hare_note=="seen":
     action.text="Track Lantern Biostation";action.disabled=false;action.show()
@@ -1546,6 +1565,8 @@ func draw_selection() -> void:
   action.text="Open journal";action.disabled=false;action.show()
  if page==3 and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
  if page==1:
+  if row.id=="empty-hold":
+   action.show();action.text="Open field atlas";action.disabled=false;return
   if row.has("salvage"):
    var hold=ship.store.drift
    if row.salvage==hold.SCRAP:FoundryDesk.cargo(self);return
@@ -1563,6 +1584,7 @@ func draw_selection() -> void:
      var caption:="Sell one · %d cr"%bid if lot.units==1 else "Sell ×%d · %d cr"%[lot.units,bid]
      offer_parts(lot,caption)
     if view:notice.text="No yard orders for this cargo." if bid==0 else "Sell to the yard or keep for upgrades."
+  elif row.has("pending_sample"):notice.text="Saved aboard until inventory sync."
   elif workshop.inventory.is_empty():notice.text="Profile inventory is offline."
   if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
    action.show();action.text="Open in Refinery";action.disabled=false
@@ -1611,28 +1633,6 @@ func draw_selection() -> void:
   confirmation.clear();notice.text="Yard offer changed · Review again"
  elif confirmation.is_empty() and not workshop.notice.is_empty():notice.text=workshop.notice
  if workshop.busy:notice.text="Updating inventory…"
-
-func add_plate(style_id:String,slot:int) -> void:
- var plate:=Plate.new();plate.custom_minimum_size=Vector2(240,135) if style_id=="empty" else Vector2(122,95);previews.add_child(plate)
- if style_id=="empty":plate.pigment(Color("#b6b9aa"))
- else:plate.present(ship.fabricator.Garment.STYLES.find(style_id),slot,false)
-
-func market_preview(offer_id:String) -> void:
- var plan:String=PLAN_STYLE[offer_id]
- if plan=="empty":
-  add_plate(plan,0)
-  material_lines.text="Plastic cartridge   %s / 1   ·   %d h"%[str(workshop.units("material","Plastic")) if online() else "—",workshop.inventory.get("case_hours",1)]
-  return
- var lines:Array[String]=[]
- for slot in 4:
-  add_plate(plan,slot+1)
-  var part:String=ship.fabricator.Garment.SLOTS[slot].to_lower()
-  var costs:Dictionary=workshop.inventory.get("recipes",{}).get(plan,{}).get(part,ship.fabricator.REQUIREMENTS[plan][slot])
-  var duration=workshop.inventory.get("print_hours",{}).get(plan,{}).get(part)
-  var materials:Array[String]=[]
-  for material in costs:materials.append("%s %s/%d"%[material,str(workshop.units("material",material)) if online() else "—",costs[material]])
-  lines.append("%s%s   ·   %s"%[ship.fabricator.Garment.NAMES[plan][slot],(" · %d h"%duration) if duration!=null else "",", ".join(materials)])
- material_lines.text="Held / needed\n"+"\n".join(lines)
 
 func reveal_selection() -> void:
  if visible and index<entries.get_child_count():scroll.ensure_control_visible(entries.get_child(index))
@@ -1999,11 +1999,20 @@ func activate() -> void:
  elif row.id=="field-atlas":
   if page in [RESEARCH,LOGBOOK]:return_page=page;memory[page]=index
   select_page(JOURNAL)
+ elif page==JOURNAL and row.id.begins_with("scan-"):
+  var sample:String=row.id.trim_prefix("scan-")
+  if portable and ship.kit.local_sample(sample):
+   close();ship.kit.guide_to(sample)
+  elif row.has("pin"):
+   var nav=ship.flight.avionics
+   notice.text=nav.reply if nav.navigate_to(row.pin) else "Route unavailable · Check the flight map"
  elif page==JOURNAL:
   var site:int=ship.flight.lab.SITE if row.id=="hare-note" else (row.site if row.has("site") else ship.survey.next_site())
   ship.flight.avionics.navigate_to(ship.flight.Regions.BERTH_CONTACT[site]);notice.text=ship.flight.avionics.reply
  elif page==1:
-  if row.get("group")=="Blueprints":open_plan(row.id)
+  if row.id=="empty-hold":
+   return_page=1;select_page(JOURNAL)
+  elif row.get("group")=="Blueprints":open_plan(row.id)
   elif row.id==ship.hare.HIDE:
    return_to_computer=true;hide();ship.fabricator.open(false,row.id)
   elif row.get("group")=="Cartridges":
@@ -2049,8 +2058,11 @@ func action_hints() -> Array:
  if page<4 and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==BOARD:hints.append(["tab_pair","Offices"])
- if items.size()>1:hints.append(["vertical","Select"])
- if page in [1,3,JOURNAL] and not filter_button.disabled:hints.append(["category_pair","Category"])
+ if items.size()>1:
+  var axis:="horizontal" if collection.visible else "vertical"
+  if page==1 and items.size()>entries.columns:axis="grid"
+  hints.append([axis,"Select"])
+ if collection.visible and collection.groups.size()>1:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
  if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Sell ×%d"%parts_offer.units if parts_offer.has("sale") else "Sell scrap" if parts_offer.has("kind") else "Use parts"])
  if action.visible and not action.disabled:hints.append(["interact",action.text])
@@ -2085,14 +2097,17 @@ func _input(event:InputEvent) -> void:
   cycle_category(-1 if event.keycode==KEY_COMMA else 1)
  elif event.is_action_pressed("ui_down",true):step(entries.columns)
  elif event.is_action_pressed("ui_up",true):step(-entries.columns)
- elif entries.columns>1 and event.is_action_pressed("ui_left",true):step(-1)
- elif entries.columns>1 and event.is_action_pressed("ui_right",true):step(1)
+ elif (entries.columns>1 or page in [JOURNAL,3]) and event.is_action_pressed("ui_left",true):step(-1)
+ elif (entries.columns>1 or page in [JOURNAL,3]) and event.is_action_pressed("ui_right",true):step(1)
  elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):activate()
  get_viewport().set_input_as_handled()
 
 
 func step(delta:int) -> void:
- if not items.is_empty():select(clampi(index+delta,0,items.size()-1))
+ if items.is_empty():return
+ if page==1 and items.size()<=entries.columns:delta=signi(delta)
+ var next:=clampi(index+delta,0,items.size()-1)
+ if next!=index:select(next)
 
 func port_entries(a) -> void:
  var district=ship.flight.station_rooms[0].concourse

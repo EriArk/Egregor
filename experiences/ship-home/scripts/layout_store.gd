@@ -33,6 +33,7 @@ var territories:Dictionary={}
 var hunts:Dictionary={}
 var last_scan:=""
 var field_scans:Dictionary={}
+var scan_ports:Dictionary={}
 var hare_note:=""
 var botany:Dictionary={}
 var drift:=preload("drift_hold.gd").new()
@@ -107,7 +108,7 @@ func load_home(profile: String) -> Array:
  drift.reset()
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
  shelf_id="";trophy_key="";suit={};eva_kit="Dawn";last_meal=""
- owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};relics={};last_scan=""
+ owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};scan_ports={};relics={};last_scan=""
  if not FileAccess.file_exists(path()):return defaults()
  var f=FileAccess.open(path(),FileAccess.READ)
  if f==null or f.get_length()>MAX_HOME_BYTES:
@@ -157,6 +158,11 @@ func load_home(profile: String) -> Array:
   error="Could not read the relic circuits.";writable=false;return value.items
  relics=machines
  field_scans=scans
+ # Old logs only know a region. Discard stale optional pins independently.
+ var pins:Variant=value.get("scan_ports",{})
+ if pins is Dictionary:
+  for key in pins:
+   if scans.has(key) and pins[key] is String and pins[key] in BERTH_KEYS:scan_ports[key]=pins[key]
  territories=preload("field_fauna.gd").valid_ranges(value.get("territories",{}))
  meadows=preload("field_fauna.gd").validated(value.get("meadows",{}))
  hunts=saved_hunts;hare_note=value.get("hare_note","")
@@ -210,7 +216,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
   error="A dispatched ship must keep its home berth.";return false
  if not change.is_empty() and region_state.get("company",{}).get("order",{}).get("stage")=="aboard":
   error="Unload the company cold locker before changing ships.";return false
- var payload:Dictionary={"suit":suit,"eva_kit":eva_kit,"last_meal":last_meal,"schema":1,"layoutRevision":3,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
+ var payload:Dictionary={"suit":suit,"eva_kit":eva_kit,"last_meal":last_meal,"schema":1,"layoutRevision":3,"owner":owner,"items":rows,"berth":BERTH_KEYS[berth],"flight":systems,"survey_started":survey_started,"observations":observations,"fish":fish,"botany":botany,"ore":ore,"hunts":hunts,"hare_note":hare_note,"relics":relics,"field_scans":field_scans,"scan_ports":scan_ports,"last_scan":last_scan,"shelf":shelf_id,"trophy":trophy_key}
  if not parked.is_empty() or not change.is_empty():
   payload.fleet={"model":change.get("model",model),"parked":change.get("parked",parked)}
  if not change.is_empty():

@@ -3,6 +3,7 @@ extends Control
 ## A receipt is queued only after the owning system has persisted the change.
 ## Mark a find as explained only when the card actually reaches the HUD.
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Catalogue=preload("field_catalogue.gd")
 const Hold=preload("drift_hold.gd")
 const Bloom=preload("crown_bloom.gd")
 var ship
@@ -33,9 +34,9 @@ func sample(sku:String):
  if sku=="reedhare":
   add(sku,"bag","Reedhare hide & steak","Cargo  /  Field harvest","Use hide for clothing and cook the steak in the galley.")
  elif sku in ship.mine.ORES:
-  add("sample/"+sku,"ore",sku.capitalize(),"Cargo  /  Samples","Send this sample to the refinery for a material cartridge.")
+  add("sample/"+sku,"ore",sku.capitalize(),"Cargo  /  Samples",Catalogue.use_note(sku))
  else:
-  add("sample/"+sku,"paint",sku.capitalize(),"Cargo  /  Samples","Process the flower at the refinery for a colour cartridge.")
+  add("sample/"+sku,"paint",sku.capitalize(),"Cargo  /  Samples",Catalogue.use_note(sku))
 
 func cargo(sku:String,count:int):
  var item:Array=Hold.GOODS[sku]
