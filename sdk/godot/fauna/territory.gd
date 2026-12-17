@@ -9,7 +9,8 @@ const NONE:=0
 const SILK:=1
 const HIVE:=2
 const DEN:=3
-const VERSION:=2
+const VERSION:=3
+var families:=preload("families.gd").new()
 var migration:=preload("migration.gd").new()
 var key:String
 var points:=PackedVector3Array()
@@ -204,7 +205,7 @@ func pulse()->void:
   var high:=-INF
   for j in links[i]:
    var target:Dictionary=before[j]
-   if not shelters[j].is_finite() or target.rest or target.kind or arrivals.has(j):continue
+   if not shelters[j].is_finite() or target.rest or target.kind or arrivals.has(j) or families.occupied(j):continue
    var rank:float=(target.shade if c.kind==SILK else target.food)+.21*target.fate
    if rank>high:high=rank;best=j
   if best>=0:
@@ -213,6 +214,7 @@ func pulse()->void:
   cells[j].kind=arrivals[j];cells[j].pressure=.36
 
  migration.turn(self)
+ families.turn(self)
 
 func advance(dt:float)->void:
  # Catch up at most three minutes of active island time. No per-animal
@@ -230,10 +232,11 @@ func snapshot()->String:
   roundi(250.*travelled/maxf(.001,length))])
  row.append_array(migration.pack())
  # Rest applies to empty sites only. Occupied sites use the same six
- # low bits for pressure. Even 80 cells now fit into 236 base64 bytes.
+ # low bits for pressure. 80 cells and 9 lineages fit in 336 base64 bytes.
  for c in cells:
   row.append((int(c.kind)<<6)|(roundi(c.pressure*63.) if c.kind else int(c.rest)))
   row.append(roundi(c.food*255.))
+ row.append_array(families.pack())
  return Marshalls.raw_to_base64(row)
 
 func accept(data:String)->bool:
@@ -244,11 +247,12 @@ func accept(data:String)->bool:
   if ch!=43 and ch!=47 and (ch<48 or ch>57) and (ch<65 or ch>90) and (ch<97 or ch>122):return false
  var row:=Marshalls.base64_to_raw(data)
  if Marshalls.raw_to_base64(row)!=data:return false
- if row.size()<12 or row[0] not in [1,VERSION] or row[1]+256*row[2]!=signature:return false
+ if row.size()<12 or row[0] not in [1,2,VERSION] or row[1]+256*row[2]!=signature:return false
  var legacy:=row[0]==1
  var offset:=12 if legacy else 16
  var stride:=3 if legacy else 2
- if row.size()!=offset+cells.size()*stride:return false
+ var end:=offset+cells.size()*stride
+ if row.size()<end or (row[0]!=VERSION and row.size()!=end):return false
  var season:=PackedByteArray([0,0,0,0]) if legacy else row.slice(12,16)
  if not migration.valid(self,season):return false
  var a:=row[5]-1
@@ -264,6 +268,7 @@ func accept(data:String)->bool:
   if kind and not shelters[i].is_finite():return false
   if legacy and row[start+2]>18 or not legacy and not kind and row[start]>18:return false
   if season[3]==migration.CAUGHT and i==season[1]-1 and kind!=SILK:return false
+ if row[0]==VERSION and not families.restore(self,row,end):return false
  migration.restore(season)
  beat=row[3]+256*row[4];previous=old;grazing=row[8]*.1;flight=row[9]*.1;since=row[10]*.1
  source=a;destination=b;route=PackedVector3Array();length=0.;travelled=0.
@@ -274,4 +279,5 @@ func accept(data:String)->bool:
   var start:=offset+stride*i
   c.kind=row[start]>>6;c.pressure=(row[start]&63)/63. if c.kind else 0.
   c.food=row[start+1]/255.;c.rest=row[start+2] if legacy else (0 if c.kind else row[start])
+ if row[0]!=VERSION:families.settle(self)
  return true

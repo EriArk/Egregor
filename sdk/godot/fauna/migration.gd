@@ -109,7 +109,7 @@ func feed(map,at:int)->void:
    if at==first:c.food=maxf(0.,c.food-.12)
    else:
     c.food=minf(1.,c.food+.36*share)
-    if c.kind==map.NONE and c.rest==0 and c.food>.65 and map.shelters[at].is_finite() and fate!=LOST:
+    if c.kind==map.NONE and c.rest==0 and not map.families.occupied(at) and c.food>.65 and map.shelters[at].is_finite() and fate!=LOST:
      for j in map.links[at]:
       if map.cells[j].kind==map.HIVE and map.cells[j].pressure>.6:
        c.kind=map.HIVE;c.pressure=.24;map.cells[j].pressure-=.12

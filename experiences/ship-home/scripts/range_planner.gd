@@ -163,6 +163,21 @@ func shelter(i:int)->Vector3:
    if best>3.85:break
  return result
 
+# Survey the short leg between a doorway and the existing walking track.
+# Do not move any old shelter or change its save signature.
+func approach(i:int)->bool:
+ var start:=map.points[i]
+ var end:=map.shelters[i]
+ if not end.is_finite():return false
+ var last:=start.y
+ for k in range(1,6):
+  var at:=start.lerp(end,k*.2)
+  var p:=Vector2(at.x,at.z)
+  var y:=elevation(p)
+  if not is_finite(y) or y<-.18 or absf(y-last)>.53 or not safe(p,.74):return false
+  last=y
+ return true
+
 func work(budget_us:=875)->void:
  var stop:=Time.get_ticks_usec()+budget_us
  while not ready:
@@ -171,8 +186,11 @@ func work(budget_us:=875)->void:
   elif edges<slots.size():
    link(slots.keys()[edges]);edges+=1
   elif homes<map.points.size():
-   map.shelters[homes]=shelter(homes);homes+=1
+   map.shelters[homes]=shelter(homes)
+   if approach(homes):map.families.sites[homes]=true
+   homes+=1
   else:
    map.begin(biome in ["fen","autumn","orchard","reed"])
+   map.families.settle(map)
    ready=true
   if Time.get_ticks_usec()>=stop:break

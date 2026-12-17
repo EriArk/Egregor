@@ -109,12 +109,19 @@ static func near(a:String,b:String)->bool:
  var right:=b.get_slice("/land/",1)
  return maxi(absi(int(left.get_slice("/",0))-int(right.get_slice("/",0))),absi(int(left.get_slice("/",1))-int(right.get_slice("/",1))))<=2
 
-func disperse()->void:
+func disperse(authority:=false)->void:
  var eco=group.ecology
  if not grid_id.contains("/land/"):return
  for index in eco.departures:
+  var species_key:String=group.animals[index].genes.key
+  if authority and ranges and ranges.initialized:
+   var kind:int=Species.SETTLERS[ranges.biome].find(species_key)
+   if kind>=0:
+    var m:=ranges.model
+    var i:=m.closest(ranges.to_local(group.global_position),ranges.plan.pitch*1.24)
+    if m.families.recruit(m,kind,i):continue
   if journeys.size()>=12:journeys.pop_front()
-  journeys.append([grid_id,group.animals[index].genes.key,clock+150.])
+  journeys.append([grid_id,species_key,clock+150.])
  eco.departures.clear()
 
 func settle()->void:
@@ -345,7 +352,7 @@ func tick(home,dt:float,ark:Ark,dig:Dig=null)->void:
       group.ecology.cut(int(cut[1]))
     if pos.is_finite():visitors.append([group.to_local(pos),bool(int(shore.actors[key].p[0])&4)])
   group.step(dt,point,home.walker.velocity.length_squared()>5.,bonus,visitors)
-  disperse()
+  disperse(shore.site!=site or not shore.lead or shore.me==shore.lead)
  for child in [group.young,group.sibling]:
   if not is_instance_valid(child) or not child.visible:continue
   if not child.has_meta("juvenile_scan"):

@@ -74,8 +74,12 @@ const RANGES={
  "orchard":["bloom-frill"],"autumn":["fern-plate"],"reed":["vine-loop","tide-swift"],
  "prism":["pearl-scarab","coral-skate"],"canopy":["pearpuff","applecrest","silk-lantern"],
  "reef":["pool-frill","rain-darner","mirror-hood"]}
-# Select a second silhouette within each body plan. This is inherited
-# by the species. Size, coat and disposition still vary by individual.
+const SETTLERS={
+ "orchard":["pearpuff","applecrest"],"autumn":["copper-sail","applecrest"],
+ "reed":["rushback","shell-stilt"],"steppe":["sun-bib","dust-runner"],
+ "ember":["basalt-sail","ash-diver"],"prism":["opal-skink","tide-swift"],
+ "fen":["bog-puff","lantern-stilt"]}
+# A second silhouette for selected species within a body plan.
 const DISTINCT=[
  "bog-puff","quartz-prong","kiln-ram","fern-plate",
  "opal-skink","basalt-sail","bloom-frill","mire-bib",
@@ -101,7 +105,13 @@ static func entry(key:String)->Array:
  var homes:PackedStringArray=[PLACES[data[0]]]
  for region in RANGES:
   if key in RANGES[region]:homes.append(PLACES[region])
- return ["Wildlife",key.capitalize(),data[5]+" "+habits(data[1])+" Look in "+" and ".join(homes)+"."]
+ var note:=""
+ for region in SETTLERS:
+  var kind:int=SETTLERS[region].find(key)
+  if kind<0:continue
+  if not homes.has(PLACES[region]):homes.append(PLACES[region])
+  note=" Follow the young to a new "+("nest." if kind else "burrow.")
+ return ["Wildlife",key.capitalize(),data[5]+" "+habits(data[1])+" Look in "+" and ".join(homes)+"."+note]
 
 static func local_keys(biome:String)->Array:
  var keys:=[]

@@ -4,6 +4,7 @@ extends Node3D
 ## the graph even when the players stand in different detailed meadows.
 const Flock=preload("current_flock.gd")
 var flock:=Flock.new()
+var families:=preload("field_nurseries.gd").new()
 var season_time:=0.
 const Planner=preload("range_planner.gd")
 const T=Planner.Territory
@@ -282,7 +283,7 @@ func couple(group,lead:bool)->void:
  for patch in group.food.patches:
   patch.stock=clampf(patch.stock+(cell.food-.52)*.092,0.,1.)
  cell.food=clampf(cell.food+eco.pollen*.06+eco.humus*.04,0.,1.)
- if cell.kind==T.NONE and model.shelters[active].is_finite() and cell.rest==0 and eco.webs()>=3:
+ if cell.kind==T.NONE and not model.families.occupied(active) and model.shelters[active].is_finite() and cell.rest==0 and eco.webs()>=3:
   cell.kind=T.SILK;cell.pressure=.45
  elif cell.kind==T.SILK and eco.spider>=0 and eco.colony[eco.spider].away>0.:
   model.disturb(active)
@@ -305,7 +306,7 @@ func tick(dt:float,at:Vector3,group,shore)->void:
  var visitor:=to_local(at)
  var lead:bool=not shore or not shore.lead or shore.lead==shore.me
  if pending:
-  if not lead and model.accept(pending):refresh=0.
+  if not lead and model.accept(pending):refresh=0.;families.refresh=0.
   pending=""
  model.advance(dt)
  clock=model.beat*T.PERIOD+model.since
@@ -329,6 +330,7 @@ func tick(dt:float,at:Vector3,group,shore)->void:
  inhabitants(dt)
  catch_or_release(dt)
  flock.island(dt,self,visitor)
+ families.step(self,dt,visitor)
 
 func signal_point()->Vector3:
  var route:=model.migration

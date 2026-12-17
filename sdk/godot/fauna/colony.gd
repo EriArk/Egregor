@@ -177,6 +177,9 @@ func build(id:String,type:int,level:int,tint:Color,anchors:PackedVector3Array)->
   T.SILK:silk(anchors)
   T.HIVE:hive()
   T.DEN:burrow()
+ assemble()
+
+func assemble()->void:
  if not shell:
   shell=SphereMesh.new()
   shell.radius=1.;shell.height=2.;shell.radial_segments=12;shell.rings=7

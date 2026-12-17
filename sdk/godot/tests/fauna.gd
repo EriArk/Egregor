@@ -98,8 +98,63 @@ func outcomes()->void:
   if i==2:check(c.food>.45 and meadow.cells[1].food>.27,"Dew reaches neighbours")
   if i==3:check(c.food>.44,"Spore deposition")
 
+func meadow(n:=3)->T:
+ var m:=T.new()
+ m.key="meadow"
+ for i in n:
+  var p:=Vector3.RIGHT*i*16.
+  m.add(p,.5,.5)
+  m.shelters[i]=p+Vector3.BACK*4.85
+  m.families.sites[i]=true
+  if i:m.join(i-1,i,PackedVector3Array([m.points[i-1],p]))
+ m.begin(false)
+ for c in m.cells:c.kind=T.NONE;c.food=1.;c.pressure=0.
+ return m
+
+func households()->void:
+ var m:=meadow()
+ var clan:=m.families
+ # One vacant plot, equal habitats. The older pair has larger food stores.
+ for i in [0,2]:
+  var f:=clan.pair(i/2,clan.next_id())
+  f.age=14;f.young=clan.next_id();f.stores=14-i*4
+  clan.homes[i]=f
+ clan.turn(m)
+ check(clan.bound=={1:0} and clan.homes[2].steps==1,"Only one claim wins")
+ check(not clan.recruit(m,clan.NEST,2),"A passer-by cannot occupy a reserved plot")
+ var child:int=clan.homes[0].young
+ var other:=meadow()
+ var snap:=m.snapshot()
+ check(other.accept(snap) and other.snapshot()==snap,"Restore an active crossing")
+ var data:=Marshalls.base64_to_raw(snap)
+ var base:=16+2*m.cells.size()+2
+ for edit in [[base,127],[base+5,0],[base+6,3],[base+7,255],[base+8,1],[18,64]]:
+  var bad:=data.duplicate()
+  bad[edit[0]]=edit[1]
+  check(not other.accept(Marshalls.raw_to_base64(bad)) and other.snapshot()==snap,"Atomic rejection of invalid family or route")
+ for k in clan.duration(m,0,1):clan.turn(m)
+ check(clan.homes[1].parent==child and clan.bound.is_empty() and clan.homes[0].young==0,"Young founds one new family")
+ for k in clan.INHERIT:clan.turn(m)
+ check(clan.homes[2].parent==4,"No free land, next generation inherits")
+ m.cells[1].food=0.;clan.homes[1].stores=1
+ clan.turn(m)
+ check(not clan.homes.has(1) and m.cells[1].rest==8,"Hungry family vacates the site")
+ m.cells[1].food=.96
+ check(not clan.recruit(m,clan.BURROW,1),"Fallow site cannot be taken early")
+ m.cells[1].rest=0
+ check(clan.recruit(m,clan.BURROW,1),"Recovered meadow can be recolonised")
+ var old:=data.slice(0,base-2)
+ old[0]=2
+ check(other.accept(Marshalls.raw_to_base64(old)) and other.families.homes.size()==2,"Seed families on pre-family save")
+ var full:=meadow(T.LIMIT)
+ for i in clan.MAX_PAIRS:full.families.homes[i]=clan.pair(i%2,full.families.next_id())
+ var peer:=meadow(T.LIMIT)
+ var packet:=full.snapshot()
+ check(packet.length()<=336 and peer.accept(packet) and peer.snapshot()==packet,"Full island fits the existing shore packet")
+
 func test()->void:
  outcomes()
+ households()
  var lhs:={"arm":{"length":.8},"fin":true}
  var rhs:={"arm":{"length":1.2},"ears":2}
  check(Gene.inherit(lhs,rhs,.25).has("fin") and Gene.inherit(lhs,rhs,.75).has("ears"),"Matched parts")
