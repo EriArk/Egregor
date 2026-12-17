@@ -2,6 +2,7 @@
 class_name ShipWalker
 extends CharacterBody3D
 signal performed(move:StringName)
+var sight:=preload("res://scripts/pilot_sight.gd").new()
 var equipment=preload("res://addons/avatar/character_equipment.gd").new()
 const AirSeal=preload("res://addons/avatar/air_seal.gd")
 var wake:=preload("res://scripts/ground_motion_fx.gd").new()
@@ -139,6 +140,7 @@ func _ready() -> void:
  arm=SpringArm3D.new();arm.spring_length=2.1;arm.margin=0.2;arm.collision_mask=3
  var probe=SphereShape3D.new();probe.radius=0.14;arm.shape=probe;arm.add_excluded_object(get_rid());pivot.add_child(arm)
  camera=Camera3D.new();camera.fov=68;camera.near=0.06;camera.far=2400;arm.add_child(camera);camera.current=true
+ sight.configure(self)
  pilot_pivot=Node3D.new();pilot_pivot.position=PILOT_EYE;add_child(pilot_pivot)
  pilot_camera=Camera3D.new();pilot_camera.fov=78;pilot_camera.near=0.20;pilot_camera.far=2400;pilot_pivot.add_child(pilot_camera)
  anonymous()
@@ -430,6 +432,7 @@ func fitting_copy()->Node3D:
  return model
 
 func _process(_delta:float) -> void:
+ sight.sync(self,_delta)
  # Wall retraction must not turn the screen into the inside of the avatar's head.
  # Hide only our own presentation near the camera, with hysteresis at the boundary.
  var distance=arm.get_hit_length()
@@ -438,11 +441,11 @@ func _process(_delta:float) -> void:
  elif distance>1.05:camera_occludes_avatar=false
  if is_instance_valid(visual):
   var at_counter:=is_instance_valid(counter_camera) and counter_camera.current
-  visual.visible=not at_counter and (seated or stationary or not camera_occludes_avatar)
+  visual.visible=not sight.active and not at_counter and (seated or stationary or not camera_occludes_avatar)
 
 func update_camera_distance(distance:float) -> void:
  chase_distance=distance
- arm.spring_length=0.18 if decor_look else chase_distance
+ if not sight.active:arm.spring_length=0.18 if decor_look else chase_distance
 
 func decoration_view(active:bool) -> void:
  if active:stop_maneuvers()
@@ -451,7 +454,7 @@ func decoration_view(active:bool) -> void:
  if not active:pitch=clampf(pitch,-0.75,0.45)
 
 func look_pitch(value:float) -> float:
- if decor_look:return clampf(value,-1.4,1.4)
+ if decor_look or (sight.enabled and not seated):return clampf(value,-1.4,1.4)
  return clampf(value,-1.10 if seated else -0.75,0.45)
 
 func mouse_look(motion_px:Vector2) -> void:
@@ -675,7 +678,7 @@ func _physics_process(delta:float) -> void:
  is_moving=motor.actual_speed>0.1
  var facing_tool:bool=equipment.definition!=null and equipment.definition.action in [&"scan",&"attack",&"channel"] and exploring
  var maneuver:=guided or motor.gait in ["roll","slide","bullet_jump","jetpack"]
- var locked:bool=(facing_tool or melee_time>0) and not maneuver
+ var locked:bool=(facing_tool or melee_time>0 or (sight.active and exploring)) and not maneuver
  var local_travel:=Vector2.DOWN
  var gesturing:bool=is_instance_valid(motion) and motion.gesturing()
  if gesturing and (is_moving or not exploring or equipment.definition!=null or maneuver or not is_on_floor()):

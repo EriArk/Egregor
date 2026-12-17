@@ -150,7 +150,9 @@ func stow() -> void:
  cancel_use()
  guided_sample=""
  slot=0;last_device=1;bound_visual=null
- if home!=null:home.walker.camera.h_offset=0.0;home.walker.camera.v_offset=0.
+ if home!=null:
+  home.walker.sight.shoulder=Vector2.ZERO
+  home.walker.sight.offset_camera(home.walker)
  if home!=null and home.walker.equipment.definition in [Scanner,Pulse,Rod,Prism,Wand]:home.walker.equipment.unequip()
  if home!=null:home.walker.equipment.finish_switch()
  hide()
@@ -176,8 +178,8 @@ func select_slot(index:int) -> void:
  if item==null:walker.equipment.unequip()
  elif not walker.equipment.equip(IDS[index],item,walker.skeleton,walker.guest_hand):
   home.notify("Tool unavailable on this avatar");return
- walker.camera.h_offset=1.12 if field and index==WAND else (.62 if index in [1,3,4] else 0.)
- walker.camera.v_offset=.3 if field and index==WAND else 0.
+ walker.sight.shoulder=Vector2(1.12,.3) if field and index==WAND else Vector2(.62 if index in [1,3,4] else 0.,0.)
+ walker.sight.offset_camera(walker)
  if index in [1,2]:last_device=index
  if index!=1:guided_sample=""
  slot=index;bound_visual=walker.visual;queue_redraw()
@@ -603,6 +605,8 @@ func tick(delta:float) -> void:
   _:readout.text=""
  var next_reticle:=slot in [1,3,4,WAND]
  var percent:=roundi(100*windup/Spell.MAX_HOLD) if charging else roundi(100*progress/duration)
+ if slot==1:home.walker.sight.level=progress/duration
+ elif slot==3:home.walker.sight.level=float(pulses)/CELL_CAPACITY
  if icon!=weather_icon or (icon and weather_caption!=readout.text):
   weather_icon=icon;weather_caption=readout.text
   readout.offset_left=-166 if icon else -180

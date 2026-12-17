@@ -5,7 +5,7 @@ const Cue=preload("res://addons/avatar/interaction_cue.gd")
 ## Context for the character only. Stations, editors and the cockpit own their own pad.
 var ship
 var wheel:=false
-const ICONS={"Wand":"wand","Hands":"user","Scanner":"scan","Rod":"fish","Pulse":"charge","Prism":"modules","Decorate":"modules","Rations":"tea"}
+const ICONS={"View":"camera","Wand":"wand","Hands":"user","Scanner":"scan","Rod":"fish","Pulse":"charge","Prism":"modules","Decorate":"modules","Rations":"tea"}
 var choices:Array[String]=[]
 var selection:=-1
 var ability:=0
@@ -67,13 +67,14 @@ func open_gear() -> void:
  ship.kit.cancel_cast()
  swap_time=-1;mark_time=-1;ship.walker.pad_crouch_time=-1
  choices.assign(ship.kit.NAMES if ship.outside else ["Decorate","Wand","Hands"])
- choices.append("Rations");wheel=true;selection=-1;ship.walker.gear_open=true;ship.walker.pad_overlay=true
+ choices.append("Rations");choices.append("View");wheel=true;selection=-1;ship.walker.gear_open=true;ship.walker.pad_overlay=true
  show();queue_redraw()
 
 func finish_gear() -> void:
  var entry:="" if selection<0 else choices[selection]
  wheel=false;ship.walker.gear_open=false;ship.walker.pad_overlay=false;hide()
- if entry=="Rations":ship._open_galley(true)
+ if entry=="View":toggle_view()
+ elif entry=="Rations":ship._open_galley(true)
  elif entry=="Decorate":ship._edit(true)
  elif selection>=0:ship.kit.select_slot(ship.kit.NAMES.find(entry))
 
@@ -98,12 +99,21 @@ static func movement(w:ShipWalker,key:int,down:bool) -> bool:
   _:return false
  return true
 
+func toggle_view():
+ if ship.preferences.change(ship,"On-foot view",1)!=OK:
+  ship.notify("Could not save camera preference")
+  return
+ ship.notify(ship.preferences.values["On-foot view"])
+
 func route(e:InputEvent) -> bool:
  # The field kit is unavailable while the hands support the body.
  # Still accept the physical crouch shoulder, including its release.
  if ship.walker.parkour.mode!="":
   return e is InputEventJoypadButton and movement(ship.walker,e.button_index,e.pressed)
  if not available():return false
+ if not wheel and not ability_held and e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode==KEY_F2 or e.keycode==KEY_F2):
+  if not e.get_modifiers_mask() and (not ship.desktop_input or KEY_F2 not in ship.desktop_input.slots[0]):
+   toggle_view();return true
  if ship.desktop_input and not wheel and not ability_held:
   if e.is_action_pressed("foot_strike") or e.is_action_pressed("foot_heavy"):
    strike(e.is_action_pressed("foot_heavy"));return true
@@ -196,15 +206,15 @@ func _draw() -> void:
  var font:=ThemeDB.fallback_font
  var center:=size*.5
  if wheel:
-  draw_circle(center,153,Color(Deck.BG,.96),true,-1,true)
-  draw_arc(center,152,0,TAU,80,Deck.LINE,2,true)
+  draw_circle(center,177,Color(Deck.BG,.96),true,-1,true)
+  draw_arc(center,176,0,TAU,80,Deck.LINE,2,true)
   for i in choices.size():
    var angle:=TAU*i/choices.size()
    var offset:=Vector2.UP.rotated(angle)
-   var p:=center+offset*95
+   var p:=center+offset*119
    if i==selection:
     draw_circle(p,44,Deck.SELECTED,true,-1,true)
-    draw_arc(center,149,angle-PI*.5-.24,angle-PI*.5+.24,16,Deck.GOLD,4,true)
+    draw_arc(center,173,angle-PI*.5-.24,angle-PI*.5+.24,16,Deck.GOLD,4,true)
    Deck.Icons.draw(self,ICONS.get(choices[i],"bag"),p-Vector2(0,11),27,Deck.GOLD if i==selection else Deck.AQUA)
    draw_string(font,p+Vector2(-50,24),choices[i],HORIZONTAL_ALIGNMENT_CENTER,100,17,Deck.GOLD if i==selection else Deck.INK)
   Deck.Icons.pad_button(self,ship.prompts.button_name(JOY_BUTTON_Y),center-Vector2(0,11),Deck.AQUA,Deck.BG)

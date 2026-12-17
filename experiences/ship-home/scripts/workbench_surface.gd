@@ -2,6 +2,7 @@
 extends "instrument_panel.gd"
 ## The machine owns state, prices and native input. Lay out its controls from
 ## the selected recipe rather than maintaining a second virtual inventory.
+const Hardware=preload("instrument_hardware.gd")
 const Plate=preload("fabricator_plate.gd")
 var m
 var sample:=Plate.new()
@@ -14,10 +15,21 @@ var plan_buttons:Array[Button]=[]
 var casing:=Plate.new()
 var input_units:=-1
 var running:=false
+var actuator:=Control.new()
+var shell_key:Button
+var turns:Array[Button]=[]
+var active_job:=""
+var phase:=0.
+var elapsed:=0.
 var tint:=S.AQUA
 
 func setup(machine):
  m=machine
+ m.place(self,actuator,Rect2(0,0,1280,720))
+ actuator.draw.connect(motion)
+ shell_key=hit(Rect2(237,300,148,232),"Open empty cartridge blueprint",m.use_shortcut)
+ for side:int in [-1,1]:
+  turns.append(hit(Rect2(),"",m.navigate.bind(Vector2i(side,0))))
  m.place(self,sample,Rect2(101,291,244,167))
  m.place(self,casing,Rect2(249,331,124,115))
  casing.pigment(Color("b6b9aa"))
@@ -54,7 +66,9 @@ func present():
  sample.hide();casing.hide()
  for b in ore_buttons:b.hide()
  for b in plan_buttons:b.hide()
- running=false
+ running=false;active_job=""
+ actuator.hide();set_process(false);shell_key.hide()
+ for b in turns:b.hide()
  m.note.position=Vector2(45,609);m.note.size=Vector2(1187,53)
  m.note.add_theme_color_override("font_color",S.MUTED if m.print_quote.is_empty() else S.GOLD)
  place(m.print_button,Rect2(1020,615,216,46))
@@ -89,6 +103,14 @@ func decorate_action():
   var fill:=ink if state=="normal" else (ink.lightened(.19) if state=="hover" else ink.darkened(.15))
   var skin:=S.frame(fill,ink,12,4,12,2)
   skin.content_margin_left=44
+  if visible:
+   var down:bool=state in ["pressed","hover_pressed"]
+   skin.border_width_bottom=2 if down else 5
+   skin.border_color=ink.darkened(.35)
+   skin.shadow_size=2 if down else 4
+   skin.shadow_color=Color("030d16")
+   skin.shadow_offset=Vector2(0,1 if down else 3)
+   skin.content_margin_top=7 if down else 3
   m.print_button.add_theme_stylebox_override(state,skin)
   m.print_button.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",WELL)
  m.note.add_theme_color_override("font_color",S.GOLD if confirm else S.MUTED)
@@ -149,7 +171,12 @@ func printer():
   var px:=16 if compact else 17
   while region.visible and px>12 and region.get_theme_font("font").get_string_size(region.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>r.size.x-8:px-=1
   label(region,Rect2(x+3,r.end.y-(44 if compact else 63),r.size.x-6,24),px,S.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
- if m.case_recipe():return
+ if m.case_recipe():
+  watch("material.Empty")
+  return
+ if m.part!=m.SET_PART:
+  watch(m.Garment.STYLES[m.blueprint]+"."+m.Garment.SLOTS[m.part].to_lower())
+ if m.available_parts.size()>1:selectors(541,292,202,"part")
  for k in m.available_parts.size():
   var i:int=m.available_parts[k]
   var b:Button=m.parts[i]
@@ -203,7 +230,6 @@ func materials():
   label(m.amounts[i],Rect2(x,563,pitch,25),16,S.AQUA if b.visible else S.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 
 func refine():
- var i:int=m.ore_index if m.refining() else m.pigment_index
  carousel(m.Mine.ORES.size() if m.refining() else m.Garden.PLANTS.size())
  tint=ICE if m.refining() else m.art.ink.lightened(.32)
  var capability:="refining_hours" if m.refining() else "extraction_hours"
@@ -214,10 +240,71 @@ func refine():
  label(m.heading,Rect2(890,457,332,48),23,S.INK,HORIZONTAL_ALIGNMENT_CENTER)
  label(m.part_label,Rect2(417,451,446,40),19,tint,HORIZONTAL_ALIGNMENT_CENTER)
  place(m.print_button,Rect2(469,492,342,51))
- var job:Dictionary=m.workshop.inventory.get("prints",{}).get(m.job_key(),{})
- running=not job.is_empty() and m.seconds_left(job)>0
+ watch(m.job_key())
+ selectors(640,421,161,"sample")
+ shell_key.visible=m.can_make_shell() and m.shortcut_button.visible and not m.shortcut_button.disabled
  casing.visible=running and not m.rows[3].text.is_empty()
  place(sample,Rect2(66,323,138,126) if casing.visible else Rect2(101,291,244,167))
+
+func selectors(x:int,y:int,offset:int,kind:String):
+ for i in 2:
+  var b:=turns[i]
+  b.show();place(b,Rect2(x+(2*i-1)*offset-24,y-26,48,52))
+  b.accessibility_name=("Next " if i else "Previous ")+kind
+
+func draw_keys():
+ for i in 2:
+  var b:=turns[i]
+  if not b.visible:continue
+  var r:=b.get_rect()
+  Hardware.plate(self,r,11,Color("08121a"),Hardware.STEEL)
+  Hardware.plate(self,r.grow(-3),8,Color("48616a"),Color("203844"))
+  var d:=Vector2.RIGHT*(2*i-1)
+  var c:=r.get_center()
+  draw_polyline(PackedVector2Array([c-d*4+Vector2.UP*8,c+d*5,c-d*4+Vector2.DOWN*8]),S.INK,3,true)
+
+func watch(key:String):
+ if not is_instance_valid(m.workshop):return
+ var job:Dictionary=m.workshop.inventory.get("prints",{}).get(key,{})
+ if job.is_empty():return
+ var seconds:int=m.seconds_left(job)
+ active_job=key;running=seconds>0
+ actuator.visible=running
+ set_process(running)
+ actuator.queue_redraw()
+
+func completion()->float:
+ if active_job.is_empty() or not is_instance_valid(m.workshop):return -1.
+ var job:Dictionary=m.workshop.inventory.get("prints",{}).get(active_job,{})
+ var duration:float=m.queue.duration(active_job)
+ if job.is_empty() or duration<=0.:return -1.
+ return clampf(1.-m.seconds_left(job)/duration,0.,1.)
+
+# The machine already refreshes its timer once per second. Only animate
+# the moving part, leaving the catalogue, pictures and metalwork cached.
+func _process(delta:float):
+ if not is_visible_in_tree():return
+ elapsed+=delta
+ if elapsed<.066:return
+ phase=fposmod(phase+elapsed*.54,1.);elapsed=0.
+ actuator.queue_redraw()
+
+func motion():
+ if not running:return
+ if m.processor:
+  for x in [400.,739.]:
+   for i in 3:
+    var pos:=Vector2(x+10.+fposmod(phase+i/3.,1.)*116.,358.)
+    actuator.draw_circle(pos,7.,Color(tint,.2),true,-1,true)
+    actuator.draw_circle(pos,3.,tint,true,-1,true)
+ else:
+  var y:=290.-cos(phase*TAU)*74.
+  for side:int in [-1,1]:
+   var x:=541+side*156
+   Hardware.plate(actuator,Rect2(x-12,y-10,24,20),4,Color("ffdda9"),Color("81482a"))
+   actuator.draw_line(Vector2(x,y),Vector2(x-side*80,y),Color(S.AQUA,.18),9,true)
+   actuator.draw_line(Vector2(x,y),Vector2(x-side*80,y),S.AQUA,2,true)
+   Hardware.lamp(actuator,Vector2(x-side*9,y),S.AQUA)
 
 func _draw():
  if not m or not visible or m.page>=2:return
@@ -236,6 +323,7 @@ func _draw():
    box(r,FACE if b.visible else WELL,S.BG.lerp(S.AQUA,.53) if b.visible else S.LINE,13)
    if b.visible:S.Icons.draw(self,"next",r.end-Vector2(21,121),20,S.AQUA)
  else:draw_printer()
+ draw_keys()
 
 func ring(c:Vector2,rx:float,ry:float,tone:Color,weight:float):
  var arc:=PackedVector2Array()
@@ -244,21 +332,33 @@ func ring(c:Vector2,rx:float,ry:float,tone:Color,weight:float):
 
 func draw_printer():
  var tone:=S.AQUA if m.print_quote.is_empty() else S.GOLD
- box(Rect2(286,110,511,313),WELL,S.LINE,19)
- dots(Rect2(308,188,478,219),tone,18)
+ Hardware.bezel(self,Rect2(286,110,511,313),21,Hardware.COPPER)
+ dots(Rect2(390,211,313,155),tone,17)
  var origin:=Vector2(541,381)
- for i in 6:
-  var span:=173.-i*20.
-  ring(origin,span,span*.155,Color(tone,.17+i*.044),1.5)
+ for i in range(14,-1,-1):
+  ring(origin+Vector2(0,i),150.,17.,Color("3a5a65") if i==0 else Color("172932"),2.)
+ ring(origin+Vector2(0,7),150.,17.,Color(tone,.57),2.)
+ for i in 5:ring(origin,140.-i*25.,15.-i*2.6,Color(tone,.32),1.3)
  for side:int in [-1,1]:
-  var x:=541+side*198
-  draw_line(Vector2(x,215),Vector2(x,351),S.LINE,2)
-  for i in 14:
-   var y:=218+i*10
-   draw_line(Vector2(x,y),Vector2(x-side*(14 if i%3==0 else 6),y),Color(tone,.56),1.5)
-  for i in 3:
-   draw_line(Vector2(541+side*(70+i*33),208),Vector2(541+side*(70+i*33),379),Color(tone,.065),15)
-  draw_line(Vector2(541+side*146,205),Vector2(541+side*69,205),tone,2.3,true)
+  var x:=541+side*156
+  Hardware.screw(self,Vector2(541+side*231,134),side*.72)
+  Hardware.screw(self,Vector2(541+side*231,399),side*1.97)
+  Hardware.vents(self,Vector2(541+side*201-16,165),5)
+  Hardware.plate(self,Rect2(x-9,201,18,186),7,Color("7b9697"),Color("304455"))
+  draw_line(Vector2(x,209),Vector2(x,383),Hardware.SHADOW,9)
+  for i in 20:
+   var y:=213+i*8
+   draw_line(Vector2(x-5,y+1),Vector2(x+5,y-1),Hardware.STEEL,2,true)
+   if i%2==0:draw_line(Vector2(x-side*16,y),Vector2(x-side*(28 if i%6==0 else 21),y),Color(tone,.57),1.5)
+  for y in [198,369]:
+   Hardware.plate(self,Rect2(x-16,y,32,17),4,Color("d9a571"),Color("6a3c2c"))
+   draw_line(Vector2(x-12,y+7),Vector2(x+12,y+7),Hardware.SHADOW,2)
+  var cx:=541+side*201
+  Hardware.lamp(self,Vector2(cx,226),tone,not m.print_button.disabled or running)
+  Hardware.vents(self,Vector2(cx-16,357),5)
+  draw_line(Vector2(x-side*18,204),Vector2(x-side*81,204),tone,2,true)
+ var cycle:=completion()
+ if cycle>=0.:Hardware.meter(self,Rect2(411,403,260,6),cycle,32,S.AQUA)
  for i in slots.size():
   var r:=slots[i]
   var pigment:=ready_color[i]
@@ -266,7 +366,13 @@ func draw_printer():
   if i%2==0:
    var y:=r.get_center().y
    lead(PackedVector2Array([Vector2(838,y),Vector2(818,y),Vector2(797,clampf(y,196,404))]),pigment,ready)
-  box(r,WELL.lerp(pigment,.075 if ready else .045),Color(pigment,.53))
+  Hardware.plate(self,r,15,Hardware.STEEL if ready else pigment,Hardware.SHADOW)
+  Hardware.plate(self,r.grow(-2),13,Color("213842"),Hardware.SHADOW)
+  Hardware.plate(self,r.grow(-6),10,WELL,WELL.lerp(pigment,.1))
+  for x in [r.position.x+22,r.end.x-52]:
+   Hardware.plate(self,Rect2(x,r.position.y+2,30,8),2,Color("bcbbb0"),Color("445258"))
+  if r.size.y>120:
+   Hardware.lamp(self,Vector2(r.get_center().x,r.position.y+16),pigment,pigment!=S.MUTED)
   var plate:Control=m.ingredients[i]
   var pivot:=plate.get_rect().get_center()
   var radius:=plate.size.y*.44
@@ -276,10 +382,7 @@ func draw_printer():
    var status:="In stock" if ready else ("Short by %d"%(int(m.recipe_costs[m.rows[i].text])-m.workshop.units("material",m.rows[i].text)) if pigment==S.GOLD else "Offline")
    center(Vector2(r.get_center().x,r.end.y-(26 if slots.size()>2 else 46)),status,r.size.x-12,16,pigment)
   var n:int=mini(20,m.recipe_costs[m.rows[i].text])
-  var step:float=(r.size.x-25.)/maxi(n,1)
-  for j in n:
-   var shade:=pigment if j+.5<levels[i]*n else S.LINE
-   box(Rect2(r.position.x+14+j*step,r.end.y-15,maxf(1.,step-3),5),shade,shade,2)
+  Hardware.meter(self,Rect2(r.position.x+15,r.end.y-16,r.size.x-28,6),levels[i],maxi(n,1),pigment)
 
 func draw_processor():
  var metal:bool=m.refining()
@@ -288,15 +391,28 @@ func draw_processor():
  var collecting:bool=m.print_button.text.begins_with("Collect")
  for side:int in [-1,1]:
   var x:=640+side*417
-  box(Rect2(x-178,239,356,313),WELL,S.LINE,18)
-  dots(Rect2(x-158,296,332,156),tone)
-  var p:=Vector2(640,361)
-  var d:=Vector2(side,0)
-  draw_line(p+d*104,p+d*248,FACE,16)
-  draw_line(p+d*104,p+d*248,Color(tone,.63),2)
-  for i in 3:
-   var ax:=p.x+side*(142+i*22)
-   draw_polyline(PackedVector2Array([Vector2(ax-6,353),Vector2(ax+2,361),Vector2(ax-6,369)]),tone,2.5,true)
+  Hardware.bezel(self,Rect2(x-178,239,356,313),20)
+  dots(Rect2(x-150,303,303,133),tone)
+  for k in [-1,1]:
+   Hardware.screw(self,Vector2(x+k*154,264),side*.7)
+   Hardware.plate(self,Rect2(x+k*152-8,305,16,132),6,Color("557078"),Color("1b343e"))
+   draw_line(Vector2(x+k*152,320),Vector2(x+k*152,421),Color(tone,.44),3.)
+  draw_line(Vector2(x-127,289),Vector2(x+127,289),S.LINE,1.5)
+  if not extra or side>0:
+   for k in 3:ring(Vector2(x,439+k*4),124.,12.,Color(tone,.3-k*.08),2.)
+  var left:=393. if side<0 else 733.
+  Hardware.plate(self,Rect2(left,341,154,34),7,Hardware.STEEL,Hardware.SHADOW)
+  Hardware.plate(self,Rect2(left,346,154,24),6,Hardware.SHADOW,Color(tone,.22))
+  draw_line(Vector2(left+10,350),Vector2(left+144,350),Color(tone,.42),2.)
+  for dx in [6,133]:
+   Hardware.plate(self,Rect2(left+dx,335,15,46),3,Color("edc18d"),Color("79492d"))
+   draw_line(Vector2(left+dx+5,336),Vector2(left+dx+5,379),Color("734822"),2)
+  if not running:
+   for i in 3:
+    var ax:=left+57+i*20
+    draw_polyline(PackedVector2Array([Vector2(ax-5,352),Vector2(ax+1,358),Vector2(ax-5,364)]),tone,2.5,true)
+  var live:=input_units>0 if side<0 else collecting
+  Hardware.lamp(self,Vector2(x-87,271),S.AQUA if live else S.GOLD,live or (side<0 and input_units==0 and not collecting))
  center(Vector2(223,278),"INPUT",284,17,S.MUTED)
  center(Vector2(1057,278),"OUTPUT",284,17,S.MUTED)
  if extra:
@@ -305,7 +421,9 @@ func draw_processor():
    var x:=135+i*176
    var count:=input_units if i==0 else shells
    var c:=S.AQUA if count>0 else S.GOLD
-   box(Rect2(x-72,300,144,230),FACE,Color(c,.45))
+   box(Rect2(x-72,300,144,230),FACE,Color(c,.65))
+   if i==1 and shell_key.visible:
+    S.Icons.draw(self,"next",Vector2(x+48,320),22,S.GOLD)
    center(Vector2(x,474),m.sample_sku().capitalize() if i==0 else "Empty shell",135,20,S.INK)
    center(Vector2(x,508),"%d / 1"%count,132,21,c)
   center(Vector2(223,402),"+",34,27,S.INK)
@@ -314,25 +432,24 @@ func draw_processor():
   var supply:="1 sample" if input_units<0 else "Need 1   ·   In stock  %d"%input_units
   center(Vector2(223,523),"Processed" if collecting else supply,323,18,S.GOLD if input_units==0 and not collecting else S.MUTED)
  center(Vector2(1057,523),"1 cartridge   ·   "+("Metal" if metal else m.amounts[2].text),318,18,tone)
- var p:=Vector2(640,349)
- for i in 3:
-  var r:=106.-i*8
-  draw_circle(p,r,Color(tone,.036))
-  draw_arc(p,r,.17,TAU-.17,100,Color(tone,.31),1.5,true)
- for side:int in [-1,1]:
-  var start:=.24 if side==1 else PI+.24
-  draw_arc(p,99.,start,start+PI-.48,64,tone,3,true)
- if running:
-  var job:Dictionary=m.workshop.inventory.get("prints",{}).get(m.job_key(),{})
-  var duration:float=m.queue.duration(m.job_key())
-  if not job.is_empty() and duration>0.:
-   var ratio:=clampf(1.-m.seconds_left(job)/duration,0.,1.)
-   draw_arc(p,92.,0,TAU,112,S.LINE,5,true)
-   if ratio>0.:draw_arc(p,92.,-PI*.5,ratio*TAU-PI*.5,112,S.AQUA,5,true)
- for i in 40:
-  var d:=Vector2.UP.rotated(i*TAU/40.)
-  draw_line(p+d*79,p+d*(89 if i%5==0 else 84),Color(tone,.62),1.6,true)
- S.Icons.draw(self,"ore" if metal else "paint",Vector2(640,327),48,tone)
- center(Vector2(640,386),m.amounts[1].text,149,30,S.INK)
- box(Rect2(499,228,282,36),FACE,S.LINE,18)
- center(Vector2(640,253),m.section.text,264,19,tone)
+ var p:=Vector2(640,351)
+ var cycle:=completion()
+ for layer in [[107,Hardware.SHADOW],[103,Color("91a3a1")],[101,Color("324955")],[92,Color("b18862")],[89,Hardware.SHADOW],[84,FACE]]:
+  draw_circle(p,layer[0],layer[1],true,-1,true)
+ for i in 54:
+  var d:=Vector2.UP.rotated(i*TAU/54.)
+  draw_line(p+d*94,p+d*100,Color("071721"),2.3,true)
+ var start:=-PI*1.23
+ var span:=PI*1.46
+ for i in 41:
+  var d:=Vector2.from_angle(start+span*i/40.)
+  draw_line(p+d*(65 if i%5==0 else 73),p+d*80,tone if i<=cycle*40 else Hardware.STEEL,2.4,true)
+ if cycle>=0.:
+  var d:=Vector2.from_angle(start+span*cycle)
+  draw_colored_polygon(PackedVector2Array([p+d*83,p+d*58+d.orthogonal()*7,p+d*58-d.orthogonal()*7]),S.GOLD)
+  center(Vector2(640,373),"%d%%"%floori(cycle*100),123,33,S.INK)
+  center(Vector2(640,404),m.amounts[1].text+" cycle",118,16,S.MUTED)
+ else:center(Vector2(640,385),m.amounts[1].text,149,30,S.INK)
+ S.Icons.draw(self,"ore" if metal else "paint",Vector2(640,321),37,tone)
+ Hardware.plate(self,Rect2(507,228,266,36),11,Color("476372"),Color("162b36"))
+ center(Vector2(640,253),m.section.text,255,19,S.INK)

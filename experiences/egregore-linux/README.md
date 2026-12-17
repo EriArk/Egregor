@@ -209,6 +209,12 @@ the game open for a minute. The same appearance will be submitted again.
 If pilot sync takes over 25 seconds, you can restart the game or leave it
 open to finish syncing.
 
+## On-foot camera · in development after Daily 52
+
+Press **F2** while exploring or hold **D-pad down**, select **View** with the stick and release. You can also change **Settings → Controls → On-foot view**. If you have assigned F2 to another on-foot action, that binding takes priority. Each pilot starts in third person and the game remembers changes locally.
+
+The [first-person view](../../docs/evidence/2026-12-18-machine-instruments/README.md) shows the equipped wand, scanner, fishing rod, Pulse, Prism or repair tool. The helm and vehicles keep their own cameras.
+
 ## Settings
 
 When the graphics driver needs a new cache, the boarding screen covers

@@ -44,6 +44,14 @@ var emitter_hubs:Array[Node3D]=[]
 var switches:Array[Node3D]=[]
 var rotor_mesh:ArrayMesh
 
+# Contact points on the built panels, in the local frame of each bay.
+# Respect the raised drive cap, coil radius and the depth of the bus cover.
+func repair_socket(key:String)->Vector3:
+ var panel:Node3D=panels[key]
+ if key.ends_with("-drive"):return panel.to_global(Vector3(0,1.17,.744))
+ if key=="switchboard":return panel.to_global(Vector3(0,1.30,.37))
+ return panel.to_global(Vector3(0,1.15,.77 if key=="shield-core" else .684))
+
 func mount(parent:Node3D,at:Vector3,yaw:=0.0) -> Node3D:
  var node:=Node3D.new();parent.add_child(node);node.position=at;node.rotation.y=yaw
  return node

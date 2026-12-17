@@ -2,6 +2,8 @@
 extends Control
 ## Local instrument on the ship computer and the physical maintenance stations.
 ## Everything shown here is read from the current flight, including idle state.
+const H=preload("instrument_hardware.gd")
+const Instrument=preload("repair_instrument.gd")
 const Symbols=preload("res://scripts/bridge_symbols.gd")
 const BG=Color("0e202b")
 const INSET=Color("142e3a")
@@ -17,6 +19,10 @@ const COLOR=[AQUA,HONEY,Color("b6bdf5")]
 const SERVICE=Rect2(780,24,282,51)
 const CLOSE=Rect2(1092,24,144,51)
 const STEP_WIDTH:=70
+const READOUT=Rect2(44,156,572,240)
+const TOOL=Rect2(279,317,305,51)
+const STRIP_START:=949
+const SEGMENT:=46
 signal back
 var ship
 var station:=""
@@ -24,6 +30,7 @@ var selected:=0
 var armed:=false
 var note:=""
 var tick:=0.0
+var spin:=0.
 
 func start(home,id:String) -> void:
  ship=home;station=id
@@ -34,7 +41,9 @@ func start(home,id:String) -> void:
 func _process(delta:float) -> void:
  if not is_visible_in_tree():return
  tick+=delta
- if tick>=0.12:tick=0;queue_redraw()
+ if tick<.12:return
+ if ship.flight.avionics.enabled[0]:spin=fposmod(spin+tick*ship.exterior.drive_power*3.,TAU)
+ tick=0.;queue_redraw()
 
 func locked() -> String:
  var f=ship.flight
@@ -113,18 +122,33 @@ func bounds(i:int) -> Rect2:
  if i<3:return Rect2(644,156+i*84,592,72)
  return Rect2(44+(i-3)*201,485,187,102)
 
+# One tap, one save. Go through the flight distributor for every unit so
+# donor selection, assist override and the six-unit total match the helm.
+func set_level(target:int) -> void:
+ if selected>=3:return
+ var a=ship.flight.avionics
+ var delta:int=clampi(target,0,4)-a.pips[selected]
+ if not delta:return
+ note=locked();queue_redraw()
+ if not note.is_empty():return
+ for i in absi(delta):a.distribute(selected,signi(delta))
+ note="%s   ·   %d / 4"%[BUS[selected],a.pips[selected]]
+ save_settings()
+
 func _gui_input(event:InputEvent) -> void:
  if not (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT):return
  var p:Vector2=event.position
  accept_event()
  if CLOSE.has_point(p):cancel();return
  if SERVICE.has_point(p):service();return
+ if TOOL.has_point(p) and diagnostic() and (can_patch() or calibration_available()):service();return
  for i in 9:
   if not bounds(i).has_point(p):continue
   if i!=selected:pick(i)
   if i>=3:change()
   elif p.x<bounds(i).position.x+STEP_WIDTH:change(-1)
   elif p.x>bounds(i).end.x-STEP_WIDTH:change()
+  elif p.x>=STRIP_START and p.x<STRIP_START+SEGMENT*4:set_level(1+floori((p.x-STRIP_START)/SEGMENT))
   return
 
 func box(rect:Rect2,fill:Color,edge:Color,r:=12) -> void:
@@ -142,8 +166,98 @@ func gauge(x:int,y:int,key:String,title:String,val:float,ink:Color) -> void:
  mark(key,x+12,y,ink)
  text(Vector2(x+36,y+7),title,19,DIM)
  text(Vector2(x+169,y+7),"%d%%"%roundi(val),20,TEXT)
- draw_rect(Rect2(x,y+22,225,6),LINE)
- draw_rect(Rect2(x,y+22,225*clampf(val/100.0,0,1),6),ink)
+ H.meter(self,Rect2(x,y+21,221,8),val/100.,22,ink)
+
+func diagnostic()->bool:
+ var plant=ship.flight.avionics.plant
+ return plant.health.get(station,100.)<100. or calibration_available()
+
+func draw_diagnostic(a):
+ var plant=a.plant
+ var integrity:float=plant.health[station]
+ var test:=calibration_available()
+ var low:bool=integrity<plant.FIELD_LIMIT
+ var ink:=HONEY if low else AQUA
+ Instrument.dial(self,station,Vector2(163,276),integrity,plant.FIELD_LIMIT,ink,AQUA)
+ text(Vector2(279,204),plant.TITLES[plant.PARTS.find(station)],24)
+ text(Vector2(279,241),"Integrity    %d%%"%floori(integrity),22,ink)
+ H.meter(self,Rect2(280,255,302,9),integrity/100.,20,ink)
+ var stop:float=280+plant.FIELD_LIMIT*3.02
+ draw_line(Vector2(stop,248),Vector2(stop,270),TEXT,2)
+ text(Vector2(279,298),"Output factor   %d%%"%roundi(plant.factor(station)*100.),18,DIM)
+ if low or test:
+  var live:=can_patch() or test
+  box(TOOL,Color("194346") if live else BG,AQUA if live else LINE,9)
+  mark("work",308,342,AQUA if live else DIM)
+  text(Vector2(334,350),"Calibrate tool" if test else "Patch to %d%%"%plant.FIELD_LIMIT,21,TEXT if live else DIM)
+ else:
+  text(Vector2(279,338),"Full repair",19,AQUA)
+  text(Vector2(279,364),"Spacewalk or station service",18,TEXT)
+
+func draw_readout(a):
+ H.bezel(self,READOUT,18,H.COPPER)
+ for x in [64,596]:
+  for y in [176,376]:H.screw(self,Vector2(x,y),x*.01+y*.07)
+ if diagnostic():
+  draw_diagnostic(a);return
+ gauge(78,199,"fuel","Fuel",a.fuel,AQUA if a.fuel>=20 else ROSE)
+ gauge(350,199,"shield","Shield",a.shield,AQUA)
+ gauge(78,272,"ship","Hull",a.hull,HONEY)
+ gauge(350,272,"boost","Capacitor",a.engine,HONEY)
+ var drive:float=clampf(ship.exterior.drive_power,0,1) if a.enabled[0] else 0
+ for i in 2:
+  var x:=104+272*i
+  var key:String=a.plant.PARTS[i]
+  var accent:=AQUA if a.enabled[0] else ROSE
+  var power:float=drive*a.plant.factor(key)*a.supply()
+  Instrument.rotor(self,Vector2(x,349),26.,accent,spin if i==0 else -spin)
+  text(Vector2(x+39,344),"%s   %d%%"%["Port" if i==0 else "Starboard",floori(a.plant.health[key])],19,HONEY if a.plant.health[key]<100. else DIM)
+  text(Vector2(x+39,370),("Thrust  %d%%"%roundi(100*power) if drive>0 else "Standby") if a.enabled[0] else "Offline",20,accent)
+
+func draw_bus(a,i:int):
+ var y:=192+i*84
+ var ink:Color=COLOR[i]
+ var r:=bounds(i)
+ H.plate(self,r,14,ink if i==selected else H.STEEL,ink.darkened(.45) if i==selected else H.SHADOW)
+ H.plate(self,r.grow(-2),12,Color("2c4a54") if i==selected else Color("203b47"),Color("122530"))
+ for side:int in [-1,1]:
+  var x:=940+side*262
+  H.plate(self,Rect2(x-27,y-27,54,54),10,H.SHADOW,H.STEEL)
+  H.plate(self,Rect2(x-24,y-24,48,47),8,Color("496573"),Color("213442"))
+  mark("minus" if side<0 else "plus",x,y,ink,30)
+ mark(ICON[i],741,y,ink,30);text(Vector2(768,y+8),BUS[i],23)
+ box(Rect2(946,y-22,190,44),H.SHADOW,LINE,7)
+ for k in 4:
+  var x:=STRIP_START+k*SEGMENT
+  var active:bool=k<a.pips[i]
+  H.plate(self,Rect2(x+3,y-16,40,32),5,ink.lightened(.23) if active else Color("31434d"),ink.darkened(.28) if active else Color("15242e"))
+  for j in 3:
+   draw_line(Vector2(x+17+6*j,y-8),Vector2(x+17+6*j,y+8),Color(H.SHADOW,.27),2.)
+
+func breaker(a,i:int):
+ var r:=bounds(i+3)
+ var pos:=r.position
+ var on:bool=a.enabled[i]
+ var focus:=selected==i+3
+ var guard:=focus and armed
+ var ink:=HONEY if guard else (AQUA if on else ROSE)
+ H.plate(self,r,13,HONEY if focus else H.STEEL,H.COPPER if focus else H.SHADOW)
+ H.plate(self,r.grow(-3 if focus else -2),10,Color("514338") if guard else Color("2b4651"),Color("112532"))
+ mark(ICON[i+3],pos.x+30,513,ink,27)
+ text(pos+Vector2(51,35),str(a.MODULE_MW[i])+" MW" if on else "OFF",19,ink)
+ var track:=Rect2(pos+Vector2(128,11),Vector2(46,56))
+ box(track,H.SHADOW,LINE,8)
+ var y:=track.position.y+(3 if on else 23)
+ H.plate(self,Rect2(track.position.x+3,y,40,30),6,ink.lightened(.21),ink.darkened(.51))
+ for j in 3:
+  var p:=Vector2(track.position.x+10,y+9+j*6)
+  draw_line(p,p+Vector2(26,0),Color("15323c99"),2)
+ var led:=Vector2(pos.x+28,541)
+ H.lamp(self,led,ink)
+ for j in 7:
+  var start:=led+Vector2(15+j*10,4)
+  draw_line(start,start+Vector2(5,-8),HONEY if guard else LINE,5,true)
+ text(pos+Vector2(15,88),a.MODULES[i],20)
 
 func _draw() -> void:
  if ship==null:return
@@ -161,57 +275,34 @@ func _draw() -> void:
   var test:=calibration_available()
   var live:=can_patch() or test
   box(SERVICE,INSET, AQUA if live else LINE)
-  var title:="Test tool" if test else ("Repair to 75%" if live else "Integrity")
-  text(Vector2(796,57),"%s   ·   %d%%"%[title,roundi(a.plant.health[station])],20,AQUA if live else TEXT)
+  var title:="Tool test" if test else ("Repair tool" if live else "Integrity")
+  text(Vector2(801,57),"%s   ·   %d%%"%[title,floori(a.plant.health[station])],20,AQUA if live else TEXT)
  box(CLOSE,INSET,LINE);mark("back",1122,49,TEXT);text(Vector2(1151,57),"Cancel" if armed else "Back",22)
  draw_line(Vector2(44,94),Vector2(1236,94),LINE,2)
  text(Vector2(44,133),"SHIP   /   "+("DOCKED" if f.mode==f.Mode.BERTH else "IN FLIGHT"),18,DIM)
  text(Vector2(644,133),"DISTRIBUTION",18,DIM)
  text(Vector2(1100,133),"%d / %d MW"%[a.reactor_draw(),roundi(a.REACTOR_MW*a.plant.factor(a.plant.BUS))],21,ROSE if a.supply()<1 else AQUA)
- box(Rect2(44,156,572,240),INSET,LINE)
- gauge(78,199,"fuel","Fuel",a.fuel,AQUA if a.fuel>=20 else ROSE)
- gauge(350,199,"shield","Shield",a.shield,AQUA)
- gauge(78,272,"ship","Hull",a.hull,HONEY)
- gauge(350,272,"boost","Capacitor",a.engine,HONEY)
- var drive:float=clampf(ship.exterior.drive_power,0,1) if a.enabled[0] else 0
- for i in 2:
-  var x:=100+272*i
-  var accent:=AQUA if a.enabled[0] else ROSE
-  draw_circle(Vector2(x,352),23,accent,false,2,true)
-  for j in 8:
-   var ray:=Vector2.RIGHT.rotated(j*PI/4+0.28)
-   draw_line(Vector2(x,352)+ray*6,Vector2(x,352)+ray.rotated(0.38)*17,accent,3,true)
-  text(Vector2(x+39,348),"%s   %d%%"%["Port" if i==0 else "Starboard",roundi(a.plant.health[a.plant.PARTS[i]])],19,DIM)
-  text(Vector2(x+39,374),("Thrust  %d%%"%roundi(drive*100*a.plant.factor(a.plant.PARTS[i])*a.supply()) if drive>0 else "Standby") if a.enabled[0] else "Offline",20,accent)
- for i in 3:
-  var y:=192+i*84
-  var ink:Color=COLOR[i]
-  box(bounds(i),Color("22424b") if i==selected else INSET,ink if i==selected else LINE)
-  mark("minus",677,y,ink);mark("plus",1203,y,ink)
-  mark(ICON[i],747,y,ink,30);text(Vector2(778,y+8),BUS[i],24)
-  for k in 4:box(Rect2(955+k*45,y-10,36,20),ink if k<a.pips[i] else BG,ink if k<a.pips[i] else LINE,5)
+ H.meter(self,Rect2(851,119,222,11),float(a.reactor_draw())/(a.REACTOR_MW*a.plant.factor(a.plant.BUS)),a.REACTOR_MW,ROSE if a.supply()<1 else AQUA)
+ draw_readout(a)
+ for i in 3:draw_bus(a,i)
  var thermal:=ROSE if a.heat>=80 else AQUA
- text(Vector2(280,461),"Heat   %d%%"%roundi(a.heat),18,thermal)
- draw_rect(Rect2(410,449,135,8),LINE)
- draw_rect(Rect2(410,449,1.35*a.heat,8),thermal)
- text(Vector2(575,461),"Shield reset   %.1f s"%a.shield_delay if a.shield_delay>0 else "Cooling   %.1f / s"%a.radiators(),18,DIM)
- text(Vector2(44,461),"CIRCUIT BREAKERS",18,DIM)
- text(Vector2(1030,461),"%d / 6   ONLINE"%a.enabled.count(true),18,DIM)
- for i in 6:
-  var pos:=bounds(i+3).position
-  var ink:=AQUA if a.enabled[i] else ROSE
-  box(bounds(i+3),Color("22424b") if i+3==selected else INSET,HONEY if selected==i+3 else LINE)
-  mark(ICON[i+3],pos.x+32,517,ink,31)
-  text(pos+Vector2(63,39),str(a.MODULE_MW[i])+" MW" if a.enabled[i] else "OFF",20,ink)
-  text(pos+Vector2(17,83),a.MODULES[i],21)
+ text(Vector2(280,453),"Heat   %d%%"%roundi(a.heat),18,thermal)
+ H.meter(self,Rect2(410,441,135,8),a.heat*.01,14,thermal)
+ text(Vector2(575,453),"Shield reset   %.1f s"%a.shield_delay if a.shield_delay>0 else "Cooling   %.1f / s"%a.radiators(),18,DIM)
+ text(Vector2(44,453),"CIRCUIT BREAKERS",18,DIM)
+ text(Vector2(1064,453),"%d / 6   ONLINE"%a.enabled.count(true),18,DIM)
+ H.vents(self,Vector2(886,441),14)
+ for i in 6:breaker(a,i)
  var hint:=locked()
  if hint=="":
   if note!="":hint=note
   elif station=="fuel-loop" and a.blocker("service")!="":hint="Dock at a station to refill the tank."
+ if hint=="" and can_patch():hint="Equip the repair tool and hold to weld. For full repair, use a spacewalk or a station."
+ if hint=="" and calibration_available():hint="Test the repair tool here. Calibration leaves integrity unchanged."
  if hint=="" and a.plant.weakest()!="":
   var key:String=a.plant.weakest()
-  hint="%s at %d%%   ·   %s"%[a.plant.TITLES[a.plant.PARTS.find(key)],roundi(a.plant.health[key]),"Visit the unit below deck to bypass the fault." if a.plant.health[key]<75 else "Full repair by spacewalk or at a station."]
- if hint=="":hint="Left / right moves power. Down past Emitters selects the circuits." if selected<3 else ("Switch off "+a.MODULES[selected-3]+"   ·   Confirmation required" if a.enabled[selected-3] else "Reconnect "+a.MODULES[selected-3])
+  hint="%s at %d%%   ·   %s"%[a.plant.TITLES[a.plant.PARTS.find(key)],roundi(a.plant.health[key]),"Visit the unit below deck to bypass the fault." if a.plant.health[key]<a.plant.FIELD_LIMIT else "Full repair by spacewalk or at a station."]
+ if hint=="":hint="Tap a segment or use left / right to allocate. Move down to the breakers." if selected<3 else ("Switch off "+a.MODULES[selected-3]+"   ·   Confirmation required" if a.enabled[selected-3] else "Reconnect "+a.MODULES[selected-3])
  text(Vector2(46,635),hint,21,HONEY if armed else DIM)
 
 func hints() -> Array:

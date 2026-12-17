@@ -23,6 +23,7 @@ var equipment:=preload("res://addons/avatar/character_equipment.gd").new()
 var hud:=preload("eva_hud.gd").new()
 var field:Field
 var beam:MeshInstance3D
+var contact:OmniLight3D
 var anchor:Node3D
 var at:=HATCH
 var speed:=Vector3.ZERO
@@ -72,7 +73,9 @@ func setup(ship) -> void:
  var fill:=OmniLight3D.new();anchor.add_child(fill);fill.light_color=Color("d8edff")
  fill.position=Vector3(.68,.92,1.3);fill.omni_range=3.4;fill.light_energy=1.12
  pickup=home.art.cylinder(self,Vector3.ZERO,.076,.17,home.art.BRASS,.049);pickup.hide()
- beam=home.art.box(self,Vector3.ZERO,Vector3(.019,.019,1.),Color("65ffcb"),false,true);beam.hide()
+ contact=OmniLight3D.new();contact.hide();add_child(contact)
+ contact.light_color=Color("74ffdf");contact.omni_range=.69;contact.shadow_enabled=false
+ beam=home.art.box(self,Vector3.ZERO,Vector3(.019,.019,1.),Color("65ffcb"),false,true);beam.hide();contact.hide()
  hide()
 
 func in_space() -> bool:
@@ -90,6 +93,8 @@ func blocker() -> String:
  return ""
 
 func begin(mode:Phase) -> void:
+ beam.layers=home.Exterior.CABIN_LAYER if mode==Phase.WORK else 1
+ contact.layers=beam.layers
  phase=mode;clock=0.;progress=0.;reaching=0.;turn=Vector2.ZERO;ready_tool=false
  shoulder=0.;neutral=true;message_time=0.;task={}
  var w=home.walker
@@ -163,12 +168,27 @@ func work(id:String) -> void:
  if not w.equipment.equip("mender",Mender,w.skeleton,w.guest_hand):
   finish();return
  w.equipment.finish_switch()
- task=repair_site(id,home.studio.machines.panels[id].global_position)
+ var machines=home.studio.machines
+ var socket_panel:Node3D=machines.panels[id]
+ task=repair_site(id,machines.repair_socket(id))
+ if w.sight.enabled:
+  w.sight.level=0.
+  w.sight.socket=task.at
+  w.sight.sync(w,0.)
+  return
+ # Free the line from the right hand to the socket, even at a wall.
+ home.Exterior.configure_camera(camera,true)
+ camera.fov=58
+ camera.global_position=socket_panel.to_global(Vector3(.99,1.54,2.38))
+ camera.look_at(task.at.lerp(w.global_position+Vector3.UP*.95,.42))
+ camera.reset_physics_interpolation();camera.make_current()
 
 func finish() -> void:
  if not active:return
  var w=home.walker
  if phase==Phase.WORK:
+  w.sight.socket=Vector3.INF
+  w.pivot.rotation=Vector3(w.pitch,w.yaw,0)
   w.equipment.unequip();w.equipment.finish_switch();w.behavior.reset()
  else:
   home.flight.avionics.airlock_busy=false
@@ -179,7 +199,7 @@ func finish() -> void:
   for n in marks.values():n.queue_free()
   marks.clear();path.clear()
  pickup.hide();targets.clear();approach={}
- calibrating=false;phase=Phase.OFF;work_id="";progress=0.;task={};beam.hide();hide()
+ calibrating=false;phase=Phase.OFF;work_id="";progress=0.;task={};beam.hide();contact.hide();hide()
  w.show();w.camera.make_current();w.stationary=false;w.require_neutral=true
  home.wait_neutral=true;home.prompts.clear_world();home.prompts.actions([]);home.status.hide()
  home._capture_gameplay()
@@ -191,7 +211,7 @@ func _board() -> void:
 func recall() -> void:
  if phase!=Phase.SPACE:return
  phase=Phase.REEL;speed=Vector3.ZERO;task={};reaching=0.;message_time=0.;progress=0.
- pickup.hide();beam.hide();equipment.unequip()
+ pickup.hide();beam.hide();contact.hide();equipment.unequip()
 
 # Navigation keeps its normal back button, unless the pilot has rebound
 # Use to that exact button. Then offer the distinct Jump binding as Back.
@@ -269,7 +289,7 @@ func refresh() -> void:
    continue
   if priority>score:score=priority;next=entry
  if task.get("id","")!=next.get("id",""):
-  progress=0.;beam.hide();ready_tool=false
+  progress=0.;beam.hide();contact.hide();ready_tool=false
   if next.has("id"):equipment.equip("mender",Mender,null,suit.hands[0])
   else:equipment.unequip()
  task=next
@@ -335,16 +355,23 @@ func mend(dt:float) -> void:
  var hold:bool=Input.is_action_pressed("field_use") or home.prompts.holding(cue_id())
  if not hold:ready_tool=true
  if not ready_tool or not hold:
-  progress=0.;beam.hide();return
+  if inside:home.walker.sight.level=0.
+  progress=0.;beam.hide();contact.hide();return
  progress=minf(1.,progress+dt/2.)
+ if inside:home.walker.sight.level=progress
  beam.show()
+ contact.global_position=task.at-delta.normalized()*.09
+ contact.light_cull_mask=home.Exterior.CABIN_LAYER if inside else 1|home.Exterior.OWNER_HULL_LAYER
+ contact.light_energy=.86+.12*sin(clock*31.);contact.show()
  var origin:=model.to_global(Vector3(0,.098,-.242))
+ if inside:origin=home.walker.sight.emitter(origin)
  beam.position=origin.lerp(task.at,.5)
  if beam.position.distance_squared_to(task.at)>.00001:
   beam.look_at(task.at,Vector3.RIGHT if absf(aim.z.y)>.97 else Vector3.UP,true)
- beam.scale=Vector3(1.9+sin(clock*47.)*.5,1.7,maxf(.01,origin.distance_to(task.at)))
+ var width:=.25 if inside and home.walker.sight.active else 1.
+ beam.scale=Vector3((1.9+sin(clock*47.)*.5)*width,1.7*width,maxf(.01,origin.distance_to(task.at)))
  if progress<1.:return
- beam.hide();ready_tool=false;progress=0.
+ beam.hide();contact.hide();ready_tool=false;progress=0.
  if task.has("contract"):field.detail.complete(self,task);return
  var id:String=task.id
  if inside and calibrating:

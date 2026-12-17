@@ -373,6 +373,14 @@ When docked, move up from the first row or down from the last to **Disembark**. 
 
 From the pilot seat, the glass shows the next step for the selected landing pad. Follow the offset and height cues. A station requires radio clearance, an island only needs a clear approach. **Enter** or the right face button starts or cancels automatic landing. Hold the bottom face button until the bar fills to leave the seat, or press **Esc**. Back inside a panel returns one level. [Screens and checks](../../docs/evidence/2026-12-13-ship-ux/README.md).
 
+### On-foot view and ship instruments · in development after Daily 52
+
+Press **F2** while walking or hold **D-pad down**, point the stick at **View** and release the button. **Game settings → On-foot view** stores your choice locally per pilot. Third person is the default. Your selected item and chase distance survive the switch. The helm, vehicles, spacewalks and decoration mode keep their own cameras.
+
+Check the scanner, Pulse and repair tool directly on their housings. The wand crystal follows the active spell. At a damaged unit, choose **Repair tool** and hold Use until the weld finishes. Releasing early interrupts the repair. Inside the ship the limit is 75%. For a complete repair use a spacewalk or station service.
+
+Select a segment on the engineering panel to set the power level. The distributor keeps the total at six. On a garment blueprint, choose a missing metal to open the refinery. If another batch needs an empty cartridge, use its socket to open the casing blueprint. **Back** retraces the route to the sample and the garment. [Instrument gallery](../../docs/evidence/2026-12-18-machine-instruments/README.md).
+
 ### Engineering and workshop · 13 December 2026
 
 Open Ship stations and choose **Engineering** or **Fuel system**. You can also walk up to either aft drive, the centre switchboard or the starboard manifold on the lower deck. Upstairs, open **Ship computer → Ship → Ship systems → Open engineering**. On foot, the left face button interacts with the station. Inside, use up/down to select a bus, left/right to transfer one of six units, then down from Emitters to reach the breakers. Choose a breaker twice to isolate it while docked. Back cancels a pending shutdown. The active pilot owns control, and automatic flight locks changes. At the fuel manifold the right shoulder requests the same service as the helm at a station.

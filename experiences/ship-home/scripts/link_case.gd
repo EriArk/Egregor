@@ -2,6 +2,7 @@
 extends Control
 ## Field link shell. The case is a separate cached canvas so typing, voice
 ## activity and contact updates do not redraw all the metal and rubber trim.
+const Hardware=preload("instrument_hardware.gd")
 const D=preload("res://addons/avatar/deck_ui.gd")
 const BOUNDS=Vector2(1066,572)
 const BRASS=Color("d69957")
@@ -68,23 +69,11 @@ func rocker(b:Button,n:int):
   b.draw_line(p+Vector2.DOWN,p+Vector2(22,1),Color("fff9cf56"),1)
  b.draw_polyline(PackedVector2Array([c+Vector2(-8,-dir*3),c+Vector2(0,dir*4),c+Vector2(8,-dir*3)]),Color.WHITE if down else Color("ffefca") if n>=2 else D.AQUA,2.6,true)
 
-# Vertical light falloff across a radiused panel. No offscreen render target.
 func plate(r:Rect2,radius:float,top:Color,bottom:Color):
- var points:=PackedVector2Array()
- var colors:=PackedColorArray()
- for corner in 4:
-  var center:=Vector2(r.end.x-radius if corner in [0,1] else r.position.x+radius,r.position.y+radius if corner in [0,3] else r.end.y-radius)
-  for j in 9:
-   var p:=center+Vector2.from_angle((corner-1+j/8.)*PI*.5)*radius
-   points.append(p);colors.append(top.lerp(bottom,(p.y-r.position.y)/r.size.y))
- draw_polygon(points,colors)
+ Hardware.plate(self,r,radius,top,bottom)
 
 func screw(p:Vector2,angle:float):
- draw_set_transform(p,angle)
- for layer in [[6.8,"102129"],[5.1,"818987"],[4.1,"b6afa0"],[2.7,"343f40"]]:
-  draw_circle(Vector2.ZERO,layer[0],Color(layer[1]),true,-1,true)
- draw_line(Vector2(-3.8,0),Vector2(3.8,0),Color("1e292b"),1.5,true)
- draw_set_transform(Vector2.ZERO)
+ Hardware.screw(self,p,angle)
 
 func _draw():
  var case_rect:=Rect2(-31,2,1044,548)

@@ -39,6 +39,7 @@ var queue_product:=""
 var material_filter:=""
 var refinery_return_page:=-1
 var return_recipe:=Vector2i(-1,-1)
+var shell_origin:=Vector2i(-1,-1)
 var missing_ore:=-1
 var back_button:Button
 var available_parts:Array[int]=[]
@@ -174,7 +175,7 @@ func fit_screen() -> void:
 
 func open(use_processor:=false,material:String="") -> void:
  print_quote.clear();queue_product="";processor=use_processor
- material_filter=material;refinery_return_page=-1;return_recipe=Vector2i(-1,-1)
+ material_filter=material;refinery_return_page=-1;return_recipe=Vector2i(-1,-1);shell_origin=Vector2i(-1,-1)
  station_title.text="Refinery" if processor else "Fabricator"
  Style.heading(station_title,"ore" if processor else "work",Style.AQUA,36)
  tabs[0].set_meta("tab_symbol","ore" if processor else "work")
@@ -331,9 +332,12 @@ func back() -> void:
  if refinery_return_page<0:close();return
  var previous_page:=refinery_return_page
  var previous_ore:=ore_index
+ var previous_plant:=pigment_index
  var product:=queue_product
+ var recipe:=shell_origin
  open(true)
- ore_index=previous_ore;queue_product=product;select_page(previous_page)
+ ore_index=previous_ore;pigment_index=previous_plant;queue_product=product
+ return_recipe=recipe;select_page(previous_page)
 
 func select_page(index:int) -> void:
  print_quote.clear();material_filter="";page=index;on_parts=false;refresh()
@@ -628,6 +632,7 @@ func refresh_processing(connected:bool, purpose:String) -> void:
   note.text="Additional batch needs 1 empty cartridge   ·   Held %d"%shells
   print_button.text="Start extra batch"
   print_button.disabled=workshop.busy or held==0 or shells==0
+  if shells==0 and not can_make_shell():note.text+="   ·   Get the blueprint at Market."
   if held==0:note.text="Need 1 "+sku.capitalize()+" sample   ·   Empty cartridges held  "+str(shells)
  if not samples.is_empty() and not available:note.text="Sample dated in the future. Check the system clock."
  if connected:
@@ -646,8 +651,23 @@ func holds_material(key:String) -> bool:
 func holds_metal(key:String) -> bool:
  return key in Mine.METALS and holds_material(key)
 
+# A second batch can need an empty shell even when we came here from a
+# missing metal on a garment. Keep that return path across the casing detour.
+func needs_shell() -> bool:
+ if not processor or page>=2 or not is_instance_valid(workshop) or ship.sample_player()=="":return false
+ var jobs:Dictionary=workshop.inventory.get("prints",{})
+ return jobs.has(job_key()) and seconds_left(jobs[job_key()])>0 and workshop.units("material","Empty")==0
+
+func can_make_shell() -> bool:
+ return needs_shell() and workshop.inventory.has("case_hours") and (workshop.units("blueprint","empty")>0 or workshop.inventory.prints.has("material.Empty"))
+
 func update_shortcut_button() -> void:
- if not print_quote.is_empty() or return_recipe.x>=0:return
+ if not print_quote.is_empty():return
+ if can_make_shell():
+  shortcut_button.text="Empty shell blueprint"
+  shortcut_button.show();shortcut_button.disabled=workshop.busy
+  return
+ if return_recipe.x>=0:return
  var product:=refinery_product()
  var key:=product.get_slice(".",1)
  if product.begins_with("pigment.") and ship.can_try_pigment(key):
@@ -672,6 +692,15 @@ func open_ore(ore:int) -> void:
 
 func use_shortcut() -> void:
  if not shortcut_button.visible or shortcut_button.disabled:return
+ if can_make_shell():
+  var index:=page
+  var ore:=ore_index
+  var plant:=pigment_index
+  var recipe:=return_recipe
+  open()
+  refinery_return_page=index;ore_index=ore;pigment_index=plant;shell_origin=recipe
+  select_entry(Garment.STYLES.size())
+  return
  if material_filter!="":select_page(0);return
  if missing_ore>=0:
   open_ore(missing_ore)

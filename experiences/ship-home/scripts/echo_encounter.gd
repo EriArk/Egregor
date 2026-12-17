@@ -379,7 +379,8 @@ func ranged(move:StringName,endpoint:Vector3) -> bool:
  if game.is_finite():endpoint=game
  elif move in [&"pulse",&"surge",&"prism"]:ship.wildlife.shoot(start,endpoint)
  ship.crew.bridge.activity.event(move,endpoint-pilot.global_position)
- fx.thread(start,endpoint,tone,move==&"prism")
+ pilot.sight.kick=1.
+ fx.thread(pilot.sight.emitter(start),endpoint,tone,move==&"prism")
  return true
 
 func area(effect:Dictionary,radius:float,tone:Color) -> void:
@@ -451,6 +452,7 @@ func cast_wand(form:int,element:int,charge:int) -> void:
  channeled.emit(form,charge)
  var wand:=pilot.equipment.equipped_model()
  if wand and wand.has_method("resonate"):
+  pilot.sight.kick=.6
   wand.resonate()
   wand.tint(Spell.Fields.COLORS[element])
 
@@ -514,7 +516,7 @@ func display_spells(active:Dictionary,dt:float) -> void:
   if local:
    var wand:=pilot.equipment.equipped_model()
    if wand and wand.has_method("resonate") and (cast.form==Spell.Form.LINK or cast.start.distance_to(to_local(wand.global_position))<1.9):
-    origin=to_local(wand.to_global(wand.CORE))
+    origin=to_local(pilot.sight.emitter(wand.to_global(wand.CORE)))
   spell_views[key].update(cast,dt,origin)
 
 func magic(index:int) -> void:

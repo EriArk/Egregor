@@ -10,7 +10,7 @@ const SYMBOLS:=["terminal","radio","controller","ship","tune","ship"]
 var fields:=[
  ["Graphics preset","Display mode","Frame limit","Adaptive resolution","Performance meter","Advanced"],
  ["Game volume","Music","Ambience","Effects"],
- ["Look sensitivity","Invert look Y","Camera distance","Left stick","Right stick","Bindings","Controller layout"],
+ ["Look sensitivity","Invert look Y","Camera distance","Left stick","Right stick","Bindings","Controller layout","On-foot view"],
  ["Flight mode","Landing assist","Full flight hints","Field brightness","Nearby field fibres","World"],
  ["Render scale","Anti-aliasing","Texture filtering","Vertical sync","Shadows","Lighting"],
  ["Scenery distance","Ground cover","Particles","Effect intensity","Glow","Ambient occlusion","Reflections"]]
@@ -39,7 +39,8 @@ const HELP:={
  "Effect intensity":"Adjusts engine trails and flight effects.",
  "Look sensitivity":"Changes how quickly the camera turns.",
  "Invert look Y":"Reverse the up and down directions when looking around.",
- "Camera distance":"Sets the distance behind your pilot when walking.",
+ "Camera distance":"Third-person distance behind the pilot.",
+ "On-foot view":"On foot, use F2 or choose View on the gear wheel. The helm and vehicle cameras stay independent.",
  "Landing assist":"Helps the ship settle on approach.",
  "Full flight hints":"Show the full list of helm commands on the glass.",
  "Field brightness":"Sets the brightness of the Egregore sky.",
@@ -105,7 +106,7 @@ func _ready() -> void:
   var b:=_button(TABS[i],SYMBOLS[i],Vector2(77+i*117,122),Vector2(113,43),_page.bind(i))
   b.add_theme_font_size_override("font_size",16)
   tabs.append(b)
- for i in 7:_make_row(i)
+ for i in 8:_make_row(i)
  help.position=Vector2(82,515);help.size=Vector2(574,61)
  help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  help.add_theme_color_override("font_color",Deck.MUTED);add_child(help)
@@ -264,12 +265,15 @@ func _page(index:int) -> void:
  sample.visible=tab==1
  gauge.visible=false;help.position.y=515
  var compact:bool=fields[tab].size()>6
+ var dense:bool=fields[tab].size()==8
  for i in lines.size():
   lines[i].visible=i<fields[tab].size()
-  lines[i].position.y=181+i*(47 if compact else 55)
-  lines[i].size.y=44 if compact else 49
+  lines[i].position.y=181+i*(42 if dense else (47 if compact else 55))
+  lines[i].size.y=40 if dense else (44 if compact else 49)
   captions[i].size.y=lines[i].size.y
-  for j in 2:arrows[i*2+j].position.y=1 if compact else 4
+  for j in 2:
+   arrows[i*2+j].position.y=0 if dense else (1 if compact else 4)
+   arrows[i*2+j].size.y=40 if dense else 41
  selection=0
  _refresh();lines[0].grab_focus()
 
@@ -313,6 +317,8 @@ func _explain() -> void:
    "Solo":help.text="Fly alone. Your region stays private. Field link chat and calls stay available."
  elif key=="Graphics preset":help.text="Recommended for this device   ·   "+display.recommended+"\nAdvanced opens manual image and world settings."
  elif key=="Render scale" and display.values[key]==display.AUTO_SCALE:help.text="Starts at 75%. Adaptive resolution can raise it to 100% or lower it to 60%. Text stays sharp."
+ elif key=="On-foot view" and KEY_F2 in mapping.slots[0]:
+  help.text="Choose View on the gear wheel. F2 is assigned to another action."
  elif key in STICKS:help.text="Stick travel for full input. At 60%, moving the stick 60% gives full speed."
  elif key in SAMPLES:help.text="Adjust a channel to hear it. Preview plays the selected channel for a few seconds."
  elif key=="Flight mode":
@@ -468,7 +474,7 @@ func _turn(step:int) -> void:
  _rows();lines[0].grab_focus()
 
 func _rows() -> void:
- lines[6].hide()
+ lines[6].hide();lines[7].hide()
  for i in 6:
   var index:=page*6+i
   lines[i].show();meters[i].hide()

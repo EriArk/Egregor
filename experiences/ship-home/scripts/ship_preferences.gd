@@ -15,8 +15,9 @@ const OPTIONS={
  "World":preload("res://addons/avatar/world_session.gd").MODES,
  "Music":[0,10,25,40,50,60,75,90,100],
  "Ambience":[0,10,25,40,50,60,75,90,100],
- "Effects":[0,10,25,40,50,60,75,90,100]}
-const DEFAULTS=["Assisted",true,1.0,false,2.1,60,100,false,100,true,100,"Public",75,90,90]
+ "Effects":[0,10,25,40,50,60,75,90,100],
+ "On-foot view":["Third person","First person"]}
+const DEFAULTS=["Assisted",true,1.0,false,2.1,60,100,false,100,true,100,"Public",75,90,90,"Third person"]
 var values:Dictionary={}
 var path:=""
 
@@ -81,6 +82,7 @@ func apply(ship) -> void:
  ship.flight.assisted=values["Landing assist"]
  ship.walker.look_sensitivity=values["Look sensitivity"]
  ship.walker.look_y_sign=-1.0 if values["Invert look Y"] else 1.0
+ ship.walker.sight.enabled=values["On-foot view"]=="First person"
  ship.walker.update_camera_distance(values["Camera distance"])
  if not ship.suspended_for_focus:Engine.max_fps=values["Frame limit"]
  ship.sound.configure(values)
@@ -90,7 +92,7 @@ func display(ship,key:String) -> String:
 
 static func describe(key:String,v:Variant) -> String:
  match key:
-  "World","Flight mode":return str(v)
+  "World","Flight mode","On-foot view":return str(v)
   "Landing assist","Invert look Y","Nearby field fibres","Full flight hints":return "On" if v else "Off"
   "Look sensitivity":return "%d%%"%roundi(v*100)
   "Camera distance":return "%.1f m"%v

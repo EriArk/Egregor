@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "vehicle_hud.gd"
 ## Use the vehicle glass, scale and glyphs without the cabin or flight HUD.
+const Hardware=preload("instrument_hardware.gd")
+const Instrument=preload("repair_instrument.gd")
 const YardParts=preload("res://scripts/yard_catalog.gd")
 var e
 func _process(_dt:float) -> void:
@@ -23,6 +25,31 @@ func locker() -> void:
   Icons.draw(self,["user","ship","work"][i],Vector2(89,y-6),24,JADE)
   label(Vector2(117,y),["Pressure helmet","Twin flight pack","Repair tool"][i],20)
  label(Vector2(76,458),e.message if e.message_time>0 else "Quick change   ·   For this spacewalk",17,ALERT if e.message_time>0 else ICE)
+
+func on_socket()->bool:
+ return e.phase in [e.Phase.WORK,e.Phase.SPACE] and e.task.has("id") and not e.task.has("contract")
+
+func draw_tool(at:Vector2):
+ var id:String=e.task.id
+ var inside:bool=e.phase==e.Phase.WORK
+ var target:int=int(home.flight.avionics.plant.FIELD_LIMIT) if inside else 100
+ var title:String="Tool calibration" if e.calibrating else e.task.title
+ var value:String="No wear" if e.calibrating else "%d%%   →   %d%%"%[floori(e.health(id)),target]
+ var tone:=JADE if e.progress>0. else SUN
+ Hardware.bezel(self,Rect2(at,Vector2(462,80)),16,Hardware.COPPER)
+ Instrument.component(self,id,at+Vector2(44,40),24.,tone)
+ label(at+Vector2(80,36),title,20,INK)
+ label(at+Vector2(295,36),value,20,tone,HORIZONTAL_ALIGNMENT_RIGHT,145)
+ Hardware.meter(self,Rect2(at+Vector2(81,50),Vector2(290,10)),e.progress,20,JADE)
+ label(at+Vector2(375,61),"%d%%"%floori(e.progress*100),17,JADE,HORIZONTAL_ALIGNMENT_RIGHT,65)
+ var lens:Camera3D=get_viewport().get_camera_3d()
+ if inside and lens and not lens.is_position_behind(e.task.at):
+  var p:Vector2=lens.unproject_position(e.task.at)/minf(size.x/1152.,size.y/648.)
+  for i in 4:
+   var a:=PI*.5*i+.3
+   draw_arc(p,25,a,a+.96,16,GLASS,6,true)
+   draw_arc(p,25,a,a+.96,16,tone,2,true)
+  if e.progress>0.:draw_arc(p,31,-PI*.5,-PI*.5+TAU*e.progress,64,JADE,3,true)
 
 func info_height(unit:float) -> float:
  var fixed:bool=home.prompts.bubble.visible and not home.prompts.tail.visible
@@ -47,7 +74,7 @@ func beacon(site:Dictionary,used:Array[Vector2]) -> void:
  # Keep background contacts clear of the progress rail and active cue.
  # A doorway remains visible even when it needs to move above the rail.
  var unit:=minf(size.x/1152.,size.y/648.)
- var below:float=size.y-info_height(unit)*unit
+ var below:float=size.y-(info_height(unit)+(35 if on_socket() else 0))*unit
  if not e.task.is_empty() or not e.approach.is_empty() or e.message_time>0:
   if absf(p.x-size.x*.5)<231.*unit+56. and p.y+48.>below:
    if not site.has("gate"):return
@@ -130,11 +157,8 @@ func _draw() -> void:
  elif e.task.has("contract"):
   color=SUN
   caption=e.task.title+("   ·   %d%%"%roundi(e.progress*100) if e.task.family=="power" else "")
- elif e.calibrating:
-  caption="Tool test   ·   No change to integrity"
- elif e.task.has("id"):
-  color=SUN
-  caption="%s   %d%%    ›    %d%%"%[e.task.title,roundi(e.health(e.task.id)),int(home.flight.avionics.plant.FIELD_LIMIT) if e.phase==e.Phase.WORK else 100]
+ elif on_socket():
+  draw_tool(Vector2(dim.x*.5-231,dim.y-info_height(unit)-35))
  elif e.task.has("sku"):caption=home.store.drift.destination(home,e.task)
  elif not e.approach.is_empty() and e.task.is_empty():
   var target:Dictionary=e.approach
