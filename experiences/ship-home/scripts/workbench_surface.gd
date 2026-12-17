@@ -8,13 +8,25 @@ var sample:=Plate.new()
 var swatches:Array[Control]=[]
 var levels:Array[float]=[]
 var ready_color:Array[Color]=[]
-var filled:=0
+var slots:Array[Rect2]=[]
+var ore_buttons:Array[Button]=[]
+var plan_buttons:Array[Button]=[]
+var casing:=Plate.new()
+var input_units:=-1
 var running:=false
 var tint:=S.AQUA
 
 func setup(machine):
  m=machine
  m.place(self,sample,Rect2(101,291,244,167))
+ m.place(self,casing,Rect2(249,331,124,115))
+ casing.pigment(Color("b6b9aa"))
+ for i in m.Mine.ORES.size():
+  var b:=hit(Rect2(),"Refine "+m.Mine.ORES[i].capitalize(),m.open_ore.bind(i))
+  b.tooltip_text=b.accessibility_name
+  ore_buttons.append(b)
+ for i in m.Garment.STYLES.size()+1:
+  plan_buttons.append(hit(Rect2(),"",m.preview_plan.bind(i)))
  for b in m.parts:
   var picture:=Plate.new()
   m.place(b,picture,Rect2(20,3,54,51))
@@ -39,7 +51,9 @@ func label(node:Label,r:Rect2,px:int,tone:Color,align:=HORIZONTAL_ALIGNMENT_LEFT
 
 func present():
  visible=m.page<2
- sample.visible=false
+ sample.hide();casing.hide()
+ for b in ore_buttons:b.hide()
+ for b in plan_buttons:b.hide()
  running=false
  m.note.position=Vector2(45,609);m.note.size=Vector2(1187,53)
  m.note.add_theme_color_override("font_color",S.MUTED if m.print_quote.is_empty() else S.GOLD)
@@ -70,10 +84,13 @@ func decorate_action():
  var confirm:bool=not m.print_quote.is_empty()
  var ink:=S.GOLD if confirm else S.AQUA
  var glyph:="bag" if collect else ("assigned" if confirm else "work")
- S.mark(m.print_button,glyph,ink,22,13)
- var skin:=S.frame(Color("62472d") if confirm else S.SELECTED,ink,12,4,12,2)
- skin.content_margin_left=44
- m.print_button.add_theme_stylebox_override("normal",skin)
+ S.mark(m.print_button,glyph,WELL,22,13)
+ for state in ["normal","hover","pressed","hover_pressed"]:
+  var fill:=ink if state=="normal" else (ink.lightened(.19) if state=="hover" else ink.darkened(.15))
+  var skin:=S.frame(fill,ink,12,4,12,2)
+  skin.content_margin_left=44
+  m.print_button.add_theme_stylebox_override(state,skin)
+  m.print_button.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",WELL)
  m.note.add_theme_color_override("font_color",S.GOLD if confirm else S.MUTED)
  if confirm and not m.shortcut_button.visible:m.note.size.x=1187
  queue_redraw()
@@ -99,22 +116,39 @@ func printer():
  var step:=minf(86.,floorf(434./m.available_plans.size()))
  for k in m.available_plans.size():
   card(m.available_plans[k],Rect2(43,156+k*step,226,step-6),mini(69,int(step)-10))
- levels.clear();ready_color.clear();filled=0
- for i in m.ingredients.size():
-  var name_value:String=m.rows[i].text
-  if name_value.is_empty():continue
-  filled+=1
-  var y:int=161+i*74
-  var held:int=m.workshop.units("material",name_value) if is_instance_valid(m.workshop) else 0
-  var cost:int=m.recipe_costs.get(name_value,0)
-  var tone:=S.MUTED if not is_instance_valid(m.workshop) or m.workshop.inventory.is_empty() else (S.AQUA if held>=cost else S.GOLD)
+ levels.clear();ready_color.clear();slots.clear()
+ var count:int=m.recipe_costs.size()
+ var height:=360./maxi(1,ceili(count/2.))
+ for i in count:
+  var key:String=m.rows[i].text
+  var known:bool=is_instance_valid(m.workshop) and not m.workshop.inventory.is_empty()
+  var held:int=m.workshop.units("material",key) if known else 0
+  var cost:int=m.recipe_costs[key]
+  var tone:=S.MUTED if not known else (S.AQUA if held>=cost else S.GOLD)
   ready_color.append(tone);levels.append(clampf(float(held)/maxi(cost,1),0.,1.))
+  var r:=Rect2(838+(i%2)*204,158+floori(i/2.)*height,397 if count==1 else 193,height-12)
+  slots.append(r)
   m.rows[i].show();m.amounts[i].show();m.ingredients[i].show()
-  place(m.ingredients[i],Rect2(848,y+3,63,56))
-  var tag:bool=m.sources[i].visible
-  label(m.rows[i],Rect2(921,y+(0 if tag else 8),199,31),19,S.INK)
-  label(m.sources[i],Rect2(921,y+26,292,23),16,S.MUTED)
-  label(m.amounts[i],Rect2(1116,y+4,102,30),19,tone,HORIZONTAL_ALIGNMENT_RIGHT)
+  var x:=r.position.x;var y:=r.position.y
+  var compact:=count>2
+  var side:=minf(90.,r.size.y-38.) if compact else 180.
+  var dy:=y+(r.size.y-side)*.5-14.
+  if compact:
+   place(m.ingredients[i],Rect2(x+3,dy,side,side))
+   label(m.rows[i],Rect2(x+side+3,dy+side*.5-30,185-side,26),17,S.INK)
+   label(m.amounts[i],Rect2(x+side+3,dy+side*.5-3,185-side,32),21,tone)
+  else:
+   place(m.ingredients[i],Rect2(r.get_center().x-side*.5,dy-26,side,side))
+   label(m.rows[i],Rect2(x,y+26,r.size.x,36),24,S.INK,HORIZONTAL_ALIGNMENT_CENTER)
+   label(m.amounts[i],Rect2(x,r.end.y-117,r.size.x,48),30,tone,HORIZONTAL_ALIGNMENT_CENTER)
+  var ore:int=m.Mine.METALS.find(key)
+  if ore>=0 and m.missing_ore>=0 and held<cost and m.shortcut_button.visible and not m.shortcut_button.disabled:
+   place(ore_buttons[ore],r);ore_buttons[ore].show()
+  var region:Label=m.sources[i]
+  region.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+  var px:=16 if compact else 17
+  while region.visible and px>12 and region.get_theme_font("font").get_string_size(region.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>r.size.x-8:px-=1
+  label(region,Rect2(x+3,r.end.y-(44 if compact else 63),r.size.x-6,24),px,S.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
  if m.case_recipe():return
  for k in m.available_parts.size():
   var i:int=m.available_parts[k]
@@ -151,25 +185,29 @@ func materials():
  label(m.caption,Rect2(64,245,1150,32),19,ICE,HORIZONTAL_ALIGNMENT_CENTER)
  label(m.heading,Rect2(64,271,1150,47),32,S.INK,HORIZONTAL_ALIGNMENT_CENTER)
  place(m.art,Rect2(524,313,230,120))
- var count:=0
- for r in m.rows:
-  if not r.text.is_empty():count+=1
+ var count:int=m.uses_plans.size()
  if not count:return
  var pitch:=minf(232.,1195./count)
  for i in count:
   var x:=640.-pitch*count*.5+i*pitch
-  var idx:int=m.Garment.STYLES.find(m.rows[i].text.to_lower())
-  m.ingredients[i].present(idx,0,false);m.ingredients[i].show()
-  place(m.ingredients[i],Rect2(x+(pitch-99)*.5,440,99,94))
+  var plan:int=m.uses_plans[i]
+  var b:=plan_buttons[plan]
+  place(b,Rect2(x+5,454,pitch-10,143))
+  b.accessibility_name="Show "+m.rows[i].text+" recipes"
+  b.visible=m.can_preview(plan)
+  if plan==m.Garment.STYLES.size():m.ingredients[i].pigment(Color("b6b9aa"))
+  else:m.ingredients[i].present(plan,0,false)
+  m.ingredients[i].show();place(m.ingredients[i],Rect2(x+(pitch-86)*.5,456,86,80))
   m.rows[i].show();m.amounts[i].show()
-  label(m.rows[i],Rect2(x,530,pitch,28),19,S.INK,HORIZONTAL_ALIGNMENT_CENTER)
-  label(m.amounts[i],Rect2(x,558,pitch,26),17,S.AQUA,HORIZONTAL_ALIGNMENT_CENTER)
-  m.amounts[i].text+=" part" if m.amounts[i].text=="1" else " parts"
+  label(m.rows[i],Rect2(x,536,pitch,28),17,S.INK,HORIZONTAL_ALIGNMENT_CENTER)
+  label(m.amounts[i],Rect2(x,563,pitch,25),16,S.AQUA if b.visible else S.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 
 func refine():
  var i:int=m.ore_index if m.refining() else m.pigment_index
  carousel(m.Mine.ORES.size() if m.refining() else m.Garden.PLANTS.size())
- tint=ICE if m.refining() else Color(m.Garden.SWATCHES[i]).lightened(.34)
+ tint=ICE if m.refining() else m.art.ink.lightened(.32)
+ var capability:="refining_hours" if m.refining() else "extraction_hours"
+ input_units=m.workshop.units("ore" if m.refining() else "botanical",m.sample_sku()) if m.workshop.inventory.has(capability) else -1
  sample.show();sample.specimen(m.sample_sku())
  place(m.art,Rect2(938,288,235,174))
  label(m.caption,Rect2(44,560,1192,43),18,S.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
@@ -178,6 +216,8 @@ func refine():
  place(m.print_button,Rect2(469,492,342,51))
  var job:Dictionary=m.workshop.inventory.get("prints",{}).get(m.job_key(),{})
  running=not job.is_empty() and m.seconds_left(job)>0
+ casing.visible=running and not m.rows[3].text.is_empty()
+ place(sample,Rect2(66,323,138,126) if casing.visible else Rect2(101,291,244,167))
 
 func _draw():
  if not m or not visible or m.page>=2:return
@@ -190,6 +230,11 @@ func _draw():
   for side:int in [-1,1]:
    lead(PackedVector2Array([Vector2(640+side*414,367),Vector2(640+side*205,367),Vector2(640+side*177,389),Vector2(640+side*99,389)]),S.LINE,false)
   center(Vector2(640,444),"USED IN",180,16,S.MUTED)
+  for plan in m.uses_plans:
+   var b:=plan_buttons[plan]
+   var r:=b.get_rect()
+   box(r,FACE if b.visible else WELL,S.BG.lerp(S.AQUA,.53) if b.visible else S.LINE,13)
+   if b.visible:S.Icons.draw(self,"next",r.end-Vector2(21,121),20,S.AQUA)
  else:draw_printer()
 
 func ring(c:Vector2,rx:float,ry:float,tone:Color,weight:float):
@@ -214,18 +259,33 @@ func draw_printer():
   for i in 3:
    draw_line(Vector2(541+side*(70+i*33),208),Vector2(541+side*(70+i*33),379),Color(tone,.065),15)
   draw_line(Vector2(541+side*146,205),Vector2(541+side*69,205),tone,2.3,true)
- for i in filled:
-  var y:=161+i*74
-  var tone_i:=ready_color[i]
-  lead(PackedVector2Array([Vector2(840,y+32),Vector2(819,y+32),Vector2(797,clampf(y+32,196,404))]),tone_i,levels[i]>=1.)
-  box(Rect2(838,y,397,65),FACE,Color(tone_i,.38))
-  box(Rect2(921,y+53,293,4),S.LINE,S.LINE,2)
-  if levels[i]>0:box(Rect2(921,y+53,maxf(4,293*levels[i]),4),tone_i,tone_i,2)
+ for i in slots.size():
+  var r:=slots[i]
+  var pigment:=ready_color[i]
+  var ready:=levels[i]>=1.
+  if i%2==0:
+   var y:=r.get_center().y
+   lead(PackedVector2Array([Vector2(838,y),Vector2(818,y),Vector2(797,clampf(y,196,404))]),pigment,ready)
+  box(r,WELL.lerp(pigment,.075 if ready else .045),Color(pigment,.53))
+  var plate:Control=m.ingredients[i]
+  var pivot:=plate.get_rect().get_center()
+  var radius:=plate.size.y*.44
+  for level in 3:
+   draw_circle(pivot,radius-level*5,Color(pigment,.045))
+  if not m.sources[i].visible:
+   var status:="In stock" if ready else ("Short by %d"%(int(m.recipe_costs[m.rows[i].text])-m.workshop.units("material",m.rows[i].text)) if pigment==S.GOLD else "Offline")
+   center(Vector2(r.get_center().x,r.end.y-(26 if slots.size()>2 else 46)),status,r.size.x-12,16,pigment)
+  var n:int=mini(20,m.recipe_costs[m.rows[i].text])
+  var step:float=(r.size.x-25.)/maxi(n,1)
+  for j in n:
+   var shade:=pigment if j+.5<levels[i]*n else S.LINE
+   box(Rect2(r.position.x+14+j*step,r.end.y-15,maxf(1.,step-3),5),shade,shade,2)
 
 func draw_processor():
  var metal:bool=m.refining()
  var tone:=tint
- var extra:bool=running and not m.rows[3].text.is_empty()
+ var extra:=casing.visible
+ var collecting:bool=m.print_button.text.begins_with("Collect")
  for side:int in [-1,1]:
   var x:=640+side*417
   box(Rect2(x-178,239,356,313),WELL,S.LINE,18)
@@ -239,10 +299,20 @@ func draw_processor():
    draw_polyline(PackedVector2Array([Vector2(ax-6,353),Vector2(ax+2,361),Vector2(ax-6,369)]),tone,2.5,true)
  center(Vector2(223,278),"INPUT",284,17,S.MUTED)
  center(Vector2(1057,278),"OUTPUT",284,17,S.MUTED)
- center(Vector2(223,489),m.sample_sku().capitalize(),298,24,S.INK)
- var supply:="1 sample  +  1 empty cartridge" if extra else "1 sample"
- if m.print_button.text.begins_with("Collect"):supply="Processed"
- center(Vector2(223,523),supply,323,18,S.GOLD if extra else S.MUTED)
+ if extra:
+  var shells:int=m.workshop.units("material","Empty")
+  for i in 2:
+   var x:=135+i*176
+   var count:=input_units if i==0 else shells
+   var c:=S.AQUA if count>0 else S.GOLD
+   box(Rect2(x-72,300,144,230),FACE,Color(c,.45))
+   center(Vector2(x,474),m.sample_sku().capitalize() if i==0 else "Empty shell",135,20,S.INK)
+   center(Vector2(x,508),"%d / 1"%count,132,21,c)
+  center(Vector2(223,402),"+",34,27,S.INK)
+ else:
+  center(Vector2(223,489),m.sample_sku().capitalize(),298,24,S.INK)
+  var supply:="1 sample" if input_units<0 else "Need 1   ·   In stock  %d"%input_units
+  center(Vector2(223,523),"Processed" if collecting else supply,323,18,S.GOLD if input_units==0 and not collecting else S.MUTED)
  center(Vector2(1057,523),"1 cartridge   ·   "+("Metal" if metal else m.amounts[2].text),318,18,tone)
  var p:=Vector2(640,349)
  for i in 3:
@@ -252,6 +322,13 @@ func draw_processor():
  for side:int in [-1,1]:
   var start:=.24 if side==1 else PI+.24
   draw_arc(p,99.,start,start+PI-.48,64,tone,3,true)
+ if running:
+  var job:Dictionary=m.workshop.inventory.get("prints",{}).get(m.job_key(),{})
+  var duration:float=m.queue.duration(m.job_key())
+  if not job.is_empty() and duration>0.:
+   var ratio:=clampf(1.-m.seconds_left(job)/duration,0.,1.)
+   draw_arc(p,92.,0,TAU,112,S.LINE,5,true)
+   if ratio>0.:draw_arc(p,92.,-PI*.5,ratio*TAU-PI*.5,112,S.AQUA,5,true)
  for i in 40:
   var d:=Vector2.UP.rotated(i*TAU/40.)
   draw_line(p+d*79,p+d*(89 if i%5==0 else 84),Color(tone,.62),1.6,true)

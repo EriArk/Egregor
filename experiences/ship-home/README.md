@@ -455,11 +455,15 @@ In progress and Ready show the orders for the current machine across recipes. Ea
 
 When you walk within reach of a station, a small bubble shows its action and button. Inside the station the lower-right legend follows the selected item, available actions and last input device. The fabricator, for example, offers collection when the selected print is ready.
 
+From **Ship computer → Cargo → Contracts**, choose **View manifest** to check a sealed load. A clock marks a sample waiting for inventory sync. Choose a sample and use **Open in Refinery** or click the sample and cartridge diagram. A second input slot appears when starting another batch while the first one is still processing. It requires one empty cartridge. Back out of the confirmation to keep your materials.
+
 Approach the fabricator and press **Interact** to open its catalogue. Up/down selects
 a reusable set blueprint. Left/right selects a piece or **Full set**. The slots show how many cartridges
 you have and how many you need. If a recipe in the main catalogue lacks metal, the
 refinery shortcut opens the corresponding ore. Back returns to the selected piece.
 On the Cartridges tab the recipes shortcut filters your owned plans by material.
+You can also select a specific missing metal slot or an owned plan marked with an arrow under **Used in**. Plastic can be made into an empty cartridge with the shell blueprint.
+See the [updated recipe screens](../../docs/evidence/2026-12-17-port-terminals/README.md) for examples.
 See the [workshop screens](../../docs/evidence/2026-12-17-workbench/README.md). Confirming a set reserves all four recipes together. Each
 piece keeps its own timer, and the longest timer gives the full-set completion time.
 The shoulders or **[ / ]** switch between Craft, Cartridges, In progress and Ready.
@@ -1117,6 +1121,8 @@ The last disabled contact per sector leaves a temporary wreck at its last
 position even after it recovers.
 
 ### Space contracts
+
+The [mission board](../../docs/evidence/2026-12-17-port-terminals/README.md) shows up to six offers at once. Use the shoulders to switch offices, left and right to browse offers, and up and down to change rows. Select a card to inspect the route or objective without booking it.
 
 Dock at a station and open **Station services → Mission board**. Pick an
 assignment and choose **Accept and plot course**. The card shows the reward in

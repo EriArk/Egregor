@@ -1,30 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends Control
+extends "mission_tickets.gd"
 ## The three offices route existing jobs. No extra ledger or reward currency.
-const S=preload("terminal_style.gd")
 const Rooms=preload("station_rooms.gd")
 const Board=preload("drift_board.gd")
 const DESKS=["All","Operations","Research","Logistics"]
 const CAST=[null,preload("res://assets/residents/Kimono_Female.png"),preload("res://assets/residents/Casual_Female.png"),preload("res://assets/residents/OldClassy_Male.png")]
-var pc
 var selected:=0
 var counts:=[0,0,0,0]
-var buttons:Array[Button]=[]
-
-func setup(computer) -> void:
- pc=computer
- for i in DESKS.size():
-  var b:=Button.new();add_child(b);b.focus_mode=Control.FOCUS_NONE
-  b.pressed.connect(filter.bind(i));buttons.append(b)
-  b.position=Vector2(0,0 if i==0 else 55+(i-1)*125)
-  b.size=Vector2(136,47 if i==0 else 117)
-  var label:=Label.new();label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-  label.position=Vector2(0,8 if i==0 else 82);label.size=Vector2(136,28)
-  pc.typeface(label,17,S.INK);label.mouse_filter=MOUSE_FILTER_IGNORE;b.add_child(label)
-  if i>0:
-   var portrait:=TextureRect.new();portrait.texture=CAST[i];portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-   portrait.mouse_filter=MOUSE_FILTER_IGNORE;portrait.size=Vector2(76,76);portrait.position=Vector2(30,6)
-   b.add_child(portrait)
 
 func filter(group:int) -> void:
  if counts[group]==0:return
@@ -83,6 +65,7 @@ func populate(site:int) -> void:
  elif not pc.use_shared_freight() and (not pc.visiting() or w.cargo_contract()==""):pc.add_freight_orders(w)
  if w.Service.station(site) and not pc.visiting():
   pc.add_entry("Passenger lounge","Departures","Review groups waiting for a flight at this station.","lounge")
+  pc.items.back().symbol="user"
  label_rows(start,3,"cargo")
  if not pc.ship.crew.bridge.guest and site in [w.Ticket.ORCHARD,w.Ticket.COUNCIL]:
   pc.PassageDesk.offer(pc,w)
@@ -93,13 +76,6 @@ func populate(site:int) -> void:
  for row in offered:counts[row.office]+=1
  if counts[selected]==0:selected=0
  if selected:pc.items.assign(offered.filter(func(row):return row.office==selected))
- for i in buttons.size():
-  var b:=buttons[i];b.disabled=counts[i]==0
-  b.get_child(0).text=DESKS[i]+"  "+str(counts[i])
-  b.modulate.a=.44 if b.disabled else 1.
-  b.add_theme_stylebox_override("normal",S.frame(S.SELECTED if i==selected else S.SURFACE,S.AQUA if i==selected else S.LINE,0,0,10))
-  b.add_theme_stylebox_override("disabled",S.frame(S.SURFACE,S.LINE))
-  b.add_theme_stylebox_override("hover",S.frame(S.SELECTED,S.GOLD))
  pc.atlas_count.text=pc.wallet.caption()
  pc.latest_label.text=w.R.CONTACTS[site].name+"   /   "+("All offices" if not selected else DESKS[selected])
  if selected:

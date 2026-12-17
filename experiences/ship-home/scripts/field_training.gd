@@ -145,7 +145,7 @@ func _contracts() -> void:
    _hint(n,"…","Review freight requirements","Check the terms and the status shown on the board.");return
   _hint(n if cargo else 2,coach._accept(),pc.action.text,why if stage else "Check the route and fee first. This books a real load.");return
  if not choice.is_empty():
-  _hint(n,"↑  ↓","Choose "+str(choice.name),why);return
+  _hint(n,_arrows() if pc.page==pc.BOARD else "↑  ↓","Choose "+str(choice.name),why);return
  if coach.voyage:
   _hint(n,coach._pause_key(),"No short haul here","Training → Survey without cargo starts a field trip. You can also try another port.");return
  _hint(n,coach._back(),"No suitable freight here","Check another port or return after the next dispatch.")

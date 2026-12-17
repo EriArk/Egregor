@@ -32,6 +32,8 @@ func run()->void:
  client.inventory=data;client.stock_received_ms=Time.get_ticks_msec()
  client.stock={"blueprint/captain":1,"material/Cotton":6,"material/Steel":1,"ore/magnetite":2,"material/Empty":1}
  fab.refresh();await frames(3)
+ # HUD visibility changes in _process. Multiple physics ticks can share one rendered frame.
+ await process_frame;await process_frame
  check(not ship._free_look(),"Never capture the mouse on a machine panel")
  check(not ship.suit_hud.visible and fab.surface.visible,"HUD leaves machine tabs unobstructed")
  check(fab.surface.levels==[1.,.5] and fab.sources[1].visible,"Use held amounts and show missing ore source")

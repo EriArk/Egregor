@@ -95,6 +95,7 @@ var scroll:=ScrollContainer.new()
 var entries:=GridContainer.new()
 var memory:Dictionary={}
 var memory_owner:=""
+var cargo_pallet:={}
 var cargo_filter:="All"
 var cargo_filters:Array[String]=[]
 var return_to_computer:=false
@@ -185,7 +186,7 @@ func _ready() -> void:
  parts_button.add_theme_font_size_override("font_size",20)
  action=button("",activate);place(action,Rect2(879,608,357,49));Style.button(action,"next",Style.AQUA)
  action.add_theme_font_size_override("font_size",20)
- place(desk,Rect2(42,173,136,438));desk.setup(self);freight.setup(self)
+ place(desk,Rect2(Vector2.ZERO,sheet.size));sheet.move_child(desk,0);desk.setup(self);freight.setup(self)
  add_child(portal);portal.chosen.connect(open_service)
  add_child(engineering);engineering.size=sheet.size;engineering.hide()
  engineering.back.connect(leave_engineering)
@@ -433,12 +434,12 @@ func refresh() -> void:
  if page==SERVICES:
   portal.present(self,true,desk_key);return
  desk.visible=page==BOARD
- scroll.position.x=193 if desk.visible else 42;scroll.size.x=332 if desk.visible else 483
+ detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
  collection.visible=page in [1,3,JOURNAL]
  fittings.visible=page==2
  parts_button.position=Vector2(550,608);parts_button.size=Vector2(310,49)
- scroll.visible=not collection.visible and not fittings.visible;details_frame.visible=scroll.visible;detail.visible=scroll.visible
- entries.columns=collection.COLUMNS if page==1 else (2 if page==TAILOR else 1)
+ scroll.visible=not collection.visible and not fittings.visible and not desk.visible;details_frame.visible=scroll.visible;detail.visible=scroll.visible
+ entries.columns=collection.COLUMNS if page==1 else (desk.COLUMNS if desk.visible else (2 if page==TAILOR else 1))
  action.position=Vector2(879,608);action.size=Vector2(357,49)
  scroll.position.y=173;scroll.size.y=438
  var a=ship.flight.avionics
@@ -572,6 +573,13 @@ func refresh() -> void:
 
   1:
    cargo_filters.assign(["All"])
+   var pallet:=freight.manifest()
+   cargo_pallet=pallet
+   if pallet.get("stage")==2:
+    add_cargo(pallet.cargo,"Sealed   × %d"%pallet.units,
+     "%s → %s   ·   %d credits on delivery"%[a.CATALOG[pallet.source].name,a.CATALOG[pallet.dest].name,pallet.fee],
+     "Contracts","sealed-freight")
+    items.back().pallet=pallet
    var book=a.world.orbital
    if book.collected()>0 and book.job.family in ["assay","recorder"]:
     var job:Dictionary=book.job
@@ -637,13 +645,13 @@ func refresh() -> void:
  freight.show_result()
  for child in entries.get_children():entries.remove_child(child);child.queue_free()
  index=clampi(index,0,items.size()-1)
- if collection.visible or fittings.visible:
+ if desk.visible:atlas_header.hide()
+ if collection.visible or fittings.visible or desk.visible:
   draw_selection();return
  for i in items.size():
   var row:=items[i]
   var b:=button(row.name,select.bind(i));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   if page==FLEET:b.custom_minimum_size.y=78
-  if page==BOARD:b.add_theme_font_size_override("font_size",19)
   b.custom_minimum_size=Vector2(213 if entries.columns==2 else 0,70 if entries.columns==2 else 52)
   if entries.columns==2 and not str(row.id).is_empty():item_card(b,row)
   elif entries.columns==1:
@@ -1352,7 +1360,13 @@ func item_art(row:Dictionary) -> Control:
   var fields:=sku.split(".");var slot:=["top","bottom","boots","hat"].find(fields[1])
   if fields[0] in ship.fabricator.Garment.STYLES and slot>=0:plate.present(ship.fabricator.Garment.STYLES.find(fields[0]),slot+1,false)
   else:plate.free();return null
- elif row.get("group")=="Colours" and sku in ship.fabricator.Garden.COLORS:plate.pigment(ship.fabricator.Garden.SWATCHES[ship.fabricator.Garden.COLORS.find(sku)])
+ elif row.get("group")=="Colours":
+  var fallback:=Color.TRANSPARENT
+  var palette=ship.fabricator.Garden
+  if sku in palette.COLORS:fallback=palette.SWATCHES[palette.COLORS.find(sku)]
+  var ink:=Color.from_string(workshop.inventory.get("colors",{}).get(sku,{}).get("hex",""),fallback)
+  if ink.a<=0:plate.free();return null
+  plate.pigment(ink)
  else:plate.free();return null
  return plate
 
@@ -1370,7 +1384,8 @@ func garment_name(sku:String) -> String:
 func draw_selection() -> void:
  if items.is_empty():return
  fill_selection()
- if fittings.visible:fittings.present()
+ if desk.visible:desk.present()
+ elif fittings.visible:fittings.present()
  elif collection.visible:collection.present()
 
 func fill_selection() -> void:
@@ -1586,6 +1601,8 @@ func fill_selection() -> void:
   action.text="Open journal";action.disabled=false;action.show()
  if page==3 and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
  if page==1:
+  if row.has("pallet"):
+   action.show();action.disabled=false;action.text="View manifest";return
   if row.id=="empty-hold":
    action.show();action.text="Open field atlas";action.disabled=false;return
   if row.has("salvage"):
@@ -1609,7 +1626,7 @@ func fill_selection() -> void:
   elif workshop.inventory.is_empty():notice.text="Profile inventory is offline."
   if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
    action.show();action.text="Open in Refinery";action.disabled=false
-  elif row.id==ship.hare.HIDE or (row.get("group")=="Cartridges" and ship.fabricator.holds_metal(row.id)):
+  elif row.id==ship.hare.HIDE or (row.get("group")=="Cartridges" and ship.fabricator.holds_material(row.id)):
    action.show();action.text=row.id+" recipes";action.disabled=workshop.busy
   elif row.get("group")=="Colours" and ship.can_try_pigment(row.id):
    action.show();action.text="Try on clothing";action.disabled=workshop.busy
@@ -1701,6 +1718,13 @@ func refresh_freight() -> void:
   if loaded!=ship.studio.mission_deck.cases.visible or rescue!=ship.studio.mission_deck.rescue_seat.visible:ship._sync_service_deck()
  if visible and not engineering.visible and page in [0,2,PASSAGE,FLEET,MAINTENANCE,LOCAL,BOARD,LOGBOOK,LOUNGE]:
   if (account.text if page in [0,2] else atlas_count.text)!=wallet.caption():refresh()
+ # A dispatcher update can add/remove the Contracts filter even while another
+ # category is selected. Preserve the item, not its old index in the hold.
+ if visible and page==1 and not items.is_empty() and cargo_pallet!=freight.manifest():
+  var previous:Dictionary=items[index]
+  refresh()
+  var slot:=items.find_custom(func(row):return row.id==previous.id and row.get("group")==previous.get("group"))
+  if slot>=0 and slot!=index:select(slot)
  if not visible or page!=SHARED_FREIGHT:return
  var selected:String=items[index].id if index<items.size() else ""
  if not freight.paid.is_empty() and not items.is_empty() and items[0].id!="freight-result":selected="freight-result"
@@ -2032,13 +2056,23 @@ func activate() -> void:
   var site:int=ship.flight.lab.SITE if row.id=="hare-note" else (row.site if row.has("site") else ship.survey.next_site())
   ship.flight.avionics.navigate_to(ship.flight.Regions.BERTH_CONTACT[site]);notice.text=ship.flight.avionics.reply
  elif page==1:
-  if row.id=="empty-hold":
+  if row.has("pallet"):
+   var pallet:=freight.manifest()
+   if pallet!=row.pallet or pallet.get("stage")!=2:
+    refresh();notice.text="Cargo changed. Check your current manifest.";return
+   return_page=1
+   if pallet.shared:
+    memory[page]=index;open_shared_freight(false,false,true);return
+   select_page(LOGBOOK)
+   var loaded:=items.find_custom(func(r):return r.get("shipment",{}).get("id")==pallet.id)
+   if loaded>=0:select(loaded)
+  elif row.id=="empty-hold":
    return_page=1;select_page(JOURNAL)
   elif row.get("group")=="Blueprints":open_plan(row.id)
   elif row.id==ship.hare.HIDE:
    return_to_computer=true;hide();ship.fabricator.open(false,row.id)
   elif row.get("group")=="Cartridges":
-   if ship.fabricator.holds_metal(row.id):
+   if ship.fabricator.holds_material(row.id):
     return_to_computer=true;hide();ship.fabricator.open(false,row.id)
   elif row.get("group")=="Colours":ship.try_pigment(row.id)
   else:
@@ -2082,7 +2116,7 @@ func action_hints() -> Array:
  if page==BOARD:hints.append(["tab_pair","Offices"])
  if items.size()>1:
   var axis:="horizontal" if collection.visible else "vertical"
-  if page==2 or (page==1 and items.size()>entries.columns):axis="grid"
+  if page in [2,BOARD] or (page==1 and items.size()>entries.columns):axis="grid"
   hints.append([axis,"Select"])
  if collection.visible and collection.groups.size()>1:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
@@ -2129,7 +2163,7 @@ func _input(event:InputEvent) -> void:
 
 func step(delta:int) -> void:
  if items.is_empty():return
- if page==1 and items.size()<=entries.columns:delta=signi(delta)
+ if page in [1,BOARD] and items.size()<=entries.columns:delta=signi(delta)
  var next:=clampi(index+delta,0,items.size()-1)
  if next!=index:select(next)
 

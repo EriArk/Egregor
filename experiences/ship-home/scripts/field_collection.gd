@@ -24,6 +24,9 @@ var group:=""
 var start_group:=0
 var hero:Control
 var hover:=-1
+var recipe_hit:Button
+var hold_start:=0
+var hold_filter:=""
 
 func setup(computer):
  pc=computer;mouse_filter=MOUSE_FILTER_IGNORE
@@ -47,7 +50,7 @@ func change_group(key:String):
  else:pc.cargo_filter=key
  pc.index=0;pc.confirmation.clear();pc.refresh()
 
-func hit(rect:Rect2,callback:Callable,label:String,slot:=-1):
+func hit(rect:Rect2,callback:Callable,label:String,slot:=-1) -> Button:
  var b:=Button.new();add_child(b)
  b.position=rect.position;b.size=rect.size;b.focus_mode=FOCUS_NONE
  b.accessibility_name=label;b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
@@ -58,6 +61,7 @@ func hit(rect:Rect2,callback:Callable,label:String,slot:=-1):
  if slot>=0:
   b.mouse_entered.connect(func():hover=slot;queue_redraw())
   b.mouse_exited.connect(func():if hover==slot:hover=-1;queue_redraw())
+ return b
 
 func wheel(event:InputEvent):
  if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
@@ -81,7 +85,7 @@ func illustration(row:Dictionary,at:Rect2)->Control:
 
 func present():
  for child in get_children():remove_child(child);child.queue_free()
- cells.clear();chips.clear();art_slots.clear();hero=null;hover=-1
+ cells.clear();chips.clear();art_slots.clear();hero=null;hover=-1;recipe_hit=null
  journal=pc.page==pc.JOURNAL
  group=pc.atlas_group if journal else pc.cargo_filter
  groups.assign(pc.atlas_groups if journal else pc.cargo_filters)
@@ -119,7 +123,11 @@ func present():
    hit(Rect2(42,495,44,114),pc.step.bind(-1),"Previous entry")
    hit(Rect2(1192,495,44,114),pc.step.bind(1),"Next entry")
  else:
-  first=maxi(0,(floori(float(pc.index)/COLUMNS)-1)*COLUMNS)
+  # Keep the top row under the pointer while choosing items in a scrolled hold.
+  var line_start:=floori(float(pc.index)/COLUMNS)*COLUMNS
+  if group!=hold_filter:hold_start=0;hold_filter=group
+  hold_start=clampi(hold_start,maxi(0,line_start-COLUMNS),line_start)
+  first=mini(hold_start,maxi(0,floori((total-1.)/COLUMNS)-1)*COLUMNS)
   if pc.parts_button.visible:
    pc.action.position=Vector2(879,608);pc.action.size=Vector2(357,49)
   else:
@@ -127,8 +135,11 @@ func present():
   if row.get("group")=="Samples" and Book.product(row.id)!="":
    var key:String=row.id
    var pigment:int=Book.Garden.PLANTS.find(key)
-   if pigment>=0:illustration({"id":Book.Garden.COLORS[pigment],"group":"Colours"},Rect2(70,488,92,110))
-   else:illustration({"id":Book.product(key)},Rect2(70,488,92,110))
+   illustration(row,Rect2(57,497,91,91))
+   var product:={"id":Book.Garden.COLORS[pigment],"group":"Colours"} if pigment>=0 else {"id":Book.product(key)}
+   illustration(product,Rect2(184,497,113,91))
+   if pc.action.visible and not pc.action.disabled:
+    recipe_hit=hit(Rect2(54,494,250,98),pc.activate,"Preview "+Book.product(key)+" cartridge")
   if row.id=="empty-hold":
    for i in 3:illustration({"id":["sunbell","bauxite","glassfin"][i]},Rect2(247+i*300,243,165,155))
    queue_redraw();return
@@ -196,6 +207,9 @@ func _draw():
   var item:Dictionary=pc.items[idx]
   var active:bool=pc.index==idx
   var tint:=color_of(item)
+  if not market and not journal:
+   hold_slot(card,item,tint,active,hover==idx,art_slots.has(i))
+   continue
   var fill:=S.SELECTED if active else (Color("203e4a") if hover==idx else S.SURFACE)
   box(card,fill,S.GOLD if active else S.LINE,13,2 if active else 1)
   if active:box(Rect2(card.get_center().x-21,card.position.y-2,42,5),S.GOLD,S.GOLD,2)
@@ -264,6 +278,35 @@ func folio(row:Dictionary,tone:Color):
   S.Icons.draw(self,"back",Vector2(61,550),25,S.LINE if pc.index==0 else S.AQUA)
   S.Icons.draw(self,"next",Vector2(1214,550),25,S.LINE if pc.index+1==pc.items.size() else S.AQUA)
 
+func hold_slot(card:Rect2,item:Dictionary,tint:Color,active:bool,over:bool,illustrated:bool):
+ var large:=card.size.y>200
+ var area:=card.position
+ var middle:=card.get_center()
+ var fill:=S.BG.lerp(tint,.2 if active else (.145 if over else .068))
+ var rim:=S.GOLD if active else (tint if over else S.BG.lerp(tint,.27))
+ box(card,fill,rim,15,3 if active else 1)
+ var icon_pos:=Vector2(middle.x,area.y+(109 if large else 39))
+ var radius:=75 if large else 33
+ draw_circle(icon_pos,radius,Color(tint,.07),true,-1,true)
+ draw_arc(icon_pos,radius,.23,PI-.23,36,Color(tint,.27),2,true)
+ if not illustrated:S.Icons.draw(self,symbol(item),icon_pos,84 if large else 44,tint)
+ var stamp:=area+Vector2(23,23)
+ draw_circle(stamp,15,Color(S.BG,.82))
+ S.Icons.draw(self,symbol(item),stamp,20,tint)
+ if item.measure.contains("×"):
+  var qty:String="×"+item.measure.get_slice("×",1).strip_edges()
+  var width:=clampf(20.+qty.length()*11,44,84)
+  var badge:=Rect2(card.end.x-9-width,area.y+9,width,27)
+  box(badge,tint if active else S.BG,Color(tint,.3),13)
+  line(badge.position+Vector2(2,20),qty,width-4,17,S.BG if active else S.INK,HORIZONTAL_ALIGNMENT_CENTER)
+ if item.has("pending_sample"):
+  S.Icons.draw(self,"clock",area+Vector2(23,55),18,S.GOLD)
+ var name_value:=str(item.name).trim_suffix(" blueprint").trim_suffix(" cartridge")
+ var px:=21 if large else 17
+ var wrapped:=ThemeDB.fallback_font.get_string_size(name_value,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>card.size.x-16
+ var h:=(52 if wrapped else 39) if large else (43 if wrapped else 34)
+ paragraph(Vector2(area.x+8,card.end.y-h),name_value,card.size.x-16,px,S.GOLD if active else S.INK,h-2,HORIZONTAL_ALIGNMENT_CENTER)
+
 func hold(row:Dictionary,tone:Color):
  if row.id=="empty-hold":
   for i in 3:
@@ -278,9 +321,13 @@ func hold(row:Dictionary,tone:Color):
  box(Rect2(42,482,1193,122),Color("112a36"),S.LINE,15)
  box(Rect2(42,502,5,82),tone,tone,2)
  if row.get("group")=="Samples" and Book.product(row.id)!="":
-  line(Vector2(182,524),row.name+"    →    "+Book.product(row.id)+" cartridge",466,24,S.INK)
-  line(Vector2(656,524),row.measure,157,18,tone,HORIZONTAL_ALIGNMENT_RIGHT)
-  paragraph(Vector2(182,538),row.body,638,20,S.MUTED,59)
+  for x in [55,185]:
+   box(Rect2(x,495,99 if x==55 else 114,96),Color(tone,.065),Color(tone,.47),15)
+  S.Icons.draw(self,"next",Vector2(169,543),26,tone)
+  line(Vector2(322,517),row.measure,487,18,tone)
+  line(Vector2(322,551),row.name+"   →   "+Book.product(row.id)+" cartridge",512,23,S.INK)
+  var use:="Fabricator  ·  Craft equipment" if row.id in Book.Mine.ORES else "Fitting room  ·  Dye clothing"
+  line(Vector2(322,580),use,510,18,S.MUTED)
   return
  S.Icons.draw(self,symbol(row),Vector2(82,518),31,tone)
  var span:=741 if pc.action.visible and not pc.parts_button.visible else 1107

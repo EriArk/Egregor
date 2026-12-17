@@ -37,6 +37,7 @@ func hit(at:Rect2,title:String,callback:Callable)->Button:
  button.focus_mode=FOCUS_NONE;button.mouse_default_cursor_shape=CURSOR_POINTING_HAND
  button.accessibility_name=title;button.position=at.position;button.size=at.size
  var hover:=S.frame(Color(S.INK,.06),Color(S.INK,.34),0,0,13)
+ button.add_theme_stylebox_override("disabled",StyleBoxEmpty.new())
  for state in ["normal","pressed","hover","hover_pressed","focus"]:
   button.add_theme_stylebox_override(state,StyleBoxEmpty.new() if state=="normal" else hover)
  button.pressed.connect(callback)
