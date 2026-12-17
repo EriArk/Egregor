@@ -9,14 +9,14 @@ func check(ok:bool,why:String) -> void:
 
 func _initialize() -> void:run.call_deferred()
 
-func run() -> void:
+func staged_ship():
  var start:=Time.get_ticks_msec()
  check(Transit.prepare()==OK and Transit.prepare()==OK,"One shared cabin load")
  while Transit.loader.is_alive():
   await process_frame
  var loaded:=Time.get_ticks_msec()
  var scene:=Transit.take_scene() as PackedScene
- if not scene:quit(1);return
+ if not scene:quit(1);return null
  var h=scene.instantiate()
  h.staged_start=true;h.hide();root.add_child(h)
  while not h.cabin_ready:await process_frame
@@ -25,7 +25,12 @@ func run() -> void:
  h.avatar_client.disconnect_host()
  h.store.directory="user://region-stream-"+str(Time.get_ticks_usec())
  h._load_profile("test");h._pause(false)
- h.set_physics_process(false) # advance the pilot explicitly, two ticks per draw
+ h.set_physics_process(false) # advance the pilot explicitly
+ return h
+
+func run() -> void:
+ var h=await staged_ship()
+ if not h:return
  var f=h.flight
  var a=f.avionics
  var coast=f.chart_islands[f.Regions.BERTH_CONTACT[10]][0]

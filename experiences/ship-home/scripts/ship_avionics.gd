@@ -176,6 +176,8 @@ func _prepare_arrival() -> void:
  if not f.stream_on_jump and not f.pending_regions.has(route):return
  arrival_sector=route
  f.streaming_region=route
+ # A profile reset may interrupt weaving even before the first scene step.
+ f.residency.begin(f,route)
  arrivals=_traffic_ids(route)
  f.art.field_streams.prepare(route)
 

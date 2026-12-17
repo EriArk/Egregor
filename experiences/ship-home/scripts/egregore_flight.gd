@@ -107,8 +107,9 @@ var lab:=preload("res://scripts/biostation.gd").new()
 var art:ShipInterior
 var shafts:=preload("res://scripts/solar_shafts.gd").new()
 
-# Keep flight data, map meshes, quest anchors and collision in every sector.
-# The expensive local dressing runs once on the scene thread, in travel order.
+# The hub provides the shared Bazaar, mission lab and concourse. Outlying
+# sectors keep their atlas and quest anchors while heavy visits can expire.
+var residency:=preload("region_residency.gd").new()
 const Cover=preload("region_foliage.gd")
 class RegionStep:
  var work:Callable
@@ -143,8 +144,26 @@ func stage_region(region:int,work:Callable,after:Cover=null) -> void:
  if not pending_regions.has(region):pending_regions[region]=[]
  pending_regions[region].append(RegionStep.new(work,after))
 
+func _process(delta:float) -> void:
+ if stream_on_jump and sky_sector>=0:residency.update(self,delta)
+
+func forget_berth(site:int) -> void:
+ station_rooms.erase(site)
+ quay_workers.erase(site);workrooms.erase(site)
+ quay_desks.erase(site);island_depots.erase(site)
+ var contact:int=Regions.BERTH_CONTACT[site]
+ if climates.has(contact):
+  climates[contact].foliage=null
+  climates[contact].vapour=null
+ if council_berth==site:council=null;council_berth=-1
+ if atoll_berth==site:atoll=null;atoll_berth=-1
+ if ranch_berth==site:ranch=null;ranch_berth=-1
+ if kiln_berth==site:kiln=null;kiln_berth=-1
+ if terrace_berth==site:terraces=null;terrace_berth=-1
+
 func advance_region(region:int,blocking:=true) -> bool:
  if not pending_regions.has(region):return true
+ residency.begin(self,region)
  var jobs:Array=pending_regions[region]
  # Unrelated rooms can advance while an island survey is still running.
  var index:=0
@@ -183,6 +202,7 @@ func build(interior:ShipInterior,staged:=false) -> void:
   var cluster:=Node3D.new();cluster.name=label.replace(" ","");add_child(cluster);sector_nodes.append(cluster)
  for id in Regions.BERTH_CONTACT:
   var item:Dictionary=Regions.CONTACTS[id]
+  residency.index_berth(item.sector,BERTHS.size())
   BERTHS.append(Regions.ORIGINS[item.sector]+item.p);NAMES.append(item.name)
  for i in BERTHS.size():
   if staged and art.build_slice_due():await art.yield_build(get_tree())
@@ -262,7 +282,7 @@ func build(interior:ShipInterior,staged:=false) -> void:
    island(site,ISLAND_CENTER-Vector3.UP*(GROUND_Y+3.9),terrain[0],64,contact,true,defer_site)
    if Regions.frontier.terrain.has(contact):build_survey_marker(site,contact)
    if i in [1,3]:build_fishing_pier(site,i)
-   if defer_site:continue
+
   if id==Regions.BAZAAR_CONTACT:
    harbor=Harbor.new();site.add_child(harbor);harbor.position=Vector3.DOWN*3.9
    harbor.build(self)
@@ -278,7 +298,7 @@ func build(interior:ShipInterior,staged:=false) -> void:
  for i in preload("res://scripts/station_rooms.gd").PORTS:
   var sector:int=Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector
   if sector==0 or i==lab.SITE or not staged:await build_rooms(i,staged)
-  else:stage_region(sector,build_rooms.bind(i,false,true))
+  else:residency.register(self,sector,build_rooms.bind(i,false,true))
  add_child(traffic)
  traffic.bind(self)
  avionics.configure(self)
@@ -286,19 +306,21 @@ func build(interior:ShipInterior,staged:=false) -> void:
  for region in Regions.NAMES.size():
   var group:=Node3D.new();field_drift.add_child(group);drift_regions.append(group)
   var sites:Array[Vector3]=[]
-  for site in BERTHS.size():
-   if Regions.CONTACTS[Regions.BERTH_CONTACT[site]].sector==region:sites.append(BERTHS[site])
-  stage_region(region,build_drift.bind(group,sites,region))
+  for site:int in residency.berths.get(region,[]):sites.append(BERTHS[site])
+  if staged and region!=0:residency.register(self,region,build_drift.bind(group,sites,region))
+  else:stage_region(region,build_drift.bind(group,sites,region))
   if not staged:enter_region(region)
  reset(0)
 
 func build_drift(group:Node3D,sites:Array[Vector3],region:int) -> void:
+ if residency.live.has(region):group=residency.live[region].current
  preload("res://scripts/field_drift.gd").build(group,sites,region,Regions.TINTS[region])
 
 func build_rooms(i:int,staged:bool,in_passage:=false) -> void:
  var sector:int=Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector
  var rooms:=preload("res://scripts/station_rooms.gd").new()
- sector_nodes[sector].add_child(rooms)
+ var root:Node3D=residency.live[sector].scenery if in_passage else sector_nodes[sector]
+ root.add_child(rooms)
  rooms.position=BERTHS[i]+Vector3.UP*GROUND_Y
  rooms.pressure_hull(self,i)
  # Release the berth index after every phase. Other islands and station
@@ -492,19 +514,25 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    var a:=j*TAU/16.0;var b:=a+0.22
    art.beam(parent,pad+Vector3(7*cos(a),0.07,7*sin(a)),pad+Vector3(7*cos(b),0.07,7*sin(b)),0.05,art.BRASS)
  var region:int=Regions.CONTACTS[contact].sector
- var populate:=populate_island.bind(building_berth,crown,sector_center,contact,key,walkable)
- var woodland:=finish_island.bind(building_berth,parent,crown,center,contact,walkable,cut,region)
  if defer_site:
-  # These jobs share only this berth's layout. Other sectors may load in between.
-  var plot:Dictionary={}
-  stage_region(region,func():plot.layout=populate.call())
-  stage_region(region,func():woodland.call(plot.layout))
-  stage_region(region,art.batch_static.bind(parent))
+  residency.register(self,region,visit_island.bind(building_berth,crown,sector_center,contact,key,cut,region))
  else:
-  var layout:Dictionary=populate.call()
-  woodland.call(layout)
+  var shore:=crown.get_parent() as Node3D
+  var layout:=populate_island(building_berth,shore,sector_center,contact,key,walkable)
+  finish_island(layout,building_berth,shore,crown,contact,walkable,cut,region)
 
-func populate_island(index:int,crown:MeshInstance3D,sector_center:Vector3,contact:int,key:String,walkable:bool) -> Dictionary:
+func visit_island(index:int,crown:MeshInstance3D,sector_center:Vector3,contact:int,key:String,cut:Rect2,region:int) -> void:
+ # Replicate the two coordinate frames without placing temporary meshes or
+ # collisions under the permanent map. The shore origin seeds all generators.
+ var site:=Node3D.new();residency.live[region].scenery.add_child(site)
+ var shore:=Node3D.new();site.add_child(shore)
+ shore.position=crown.get_parent().position
+ site.position=crown.get_parent().get_parent().position
+ var layout:=populate_island(index,shore,sector_center,contact,key,true)
+ stage_region(region,finish_island.bind(layout,index,shore,crown,contact,true,cut,region))
+ stage_region(region,art.batch_static.bind(site))
+
+func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,key:String,walkable:bool) -> Dictionary:
  var previous:=building_berth
  building_berth=index
  var terrain:Array=Regions.ISLANDS[contact]
@@ -516,14 +544,14 @@ func populate_island(index:int,crown:MeshInstance3D,sector_center:Vector3,contac
  if public_square:layout={}
  if not layout.is_empty():
   var district:Dictionary=avionics.Director.districts[contact]
-  var anchor:=Settlement.new().build(crown.get_parent(),layout,art,WALK_LAYER,district)
+  var anchor:=Settlement.new().build(shore,layout,art,WALK_LAYER,district)
   if contact!=Regions.BAZAAR_CONTACT:
    var wharf:=Quay.new()
    wharf.linked_boardwalk=key=="reedwater-delta"
    var legacy:=building_berth in [1,3]
    var run:=0. if legacy else Quay.offshore(coast,radius,seed_angle,district.id)
    var quay_pos:=Vector3(-30,.112,48.+Quay.coast_z(coast,radius,seed_angle)+run)
-   var desk:=wharf.build(crown.get_parent(),quay_pos,art,WALK_LAYER,district,legacy,run)
+   var desk:=wharf.build(shore,quay_pos,art,WALK_LAYER,district,legacy,run)
    quay_desks[building_berth]=sector_center+desk
    var worker:=preload("res://scripts/shift_worker.gd").new()
    var clothes:=["OldClassy_Male","Casual_Female","Kimono_Female"]
@@ -543,14 +571,14 @@ func populate_island(index:int,crown:MeshInstance3D,sector_center:Vector3,contac
     lodge=preload("res://scripts/crown_lodge.gd").new()
     layout.waterfront.append(lodge.Plan.CLEARING)
     lodge.climate=climate
-    lodge.construct(crown.get_parent(),art,WALK_LAYER)
+    lodge.construct(shore,art,WALK_LAYER)
     for hull:AABB in lodge.bounds:solid(sector_center+hull.get_center(),hull.size)
    if key=="table":
     research_berth=building_berth
     research=preload("res://scripts/table_research.gd").new()
     layout.waterfront.append(research.Plan.AREA)
     research.climate=climate
-    research.construct(crown.get_parent(),art,WALK_LAYER)
+    research.construct(shore,art,WALK_LAYER)
     for hull:AABB in research.bounds:solid(sector_center+hull.get_center(),hull.size)
     trails[building_berth]=research.trail
    if key=="meridian-rift":
@@ -558,36 +586,36 @@ func populate_island(index:int,crown:MeshInstance3D,sector_center:Vector3,contac
     council=preload("res://scripts/meridian_council.gd").new()
     layout.waterfront.append(council.Plan.AREA)
     council.climate=climate
-    council.construct(crown.get_parent(),art,WALK_LAYER)
+    council.construct(shore,art,WALK_LAYER)
     for hull:AABB in council.bounds:solid(sector_center+hull.get_center(),hull.size)
    if key=="glass-atoll":
     atoll_berth=building_berth
     atoll=preload("res://scripts/glass_atoll.gd").new()
     layout.waterfront.append(atoll.Plan.AREA)
-    atoll.construct(crown.get_parent(),art,WALK_LAYER)
+    atoll.construct(shore,art,WALK_LAYER)
     for hull:AABB in atoll.bounds:solid(sector_center+hull.get_center(),hull.size)
    if key=="ember-isle":
     ranch_berth=building_berth
     ranch=preload("res://scripts/ember_ranch.gd").new()
     layout.waterfront.append(ranch.Plan.AREA)
-    works=ranch.assembly(crown.get_parent(),art,WALK_LAYER)
+    works=ranch.assembly(shore,art,WALK_LAYER)
     works.append(register_site.bind(index,sector_center,ranch.bounds,layout))
    if key=="kiln-caldera":
     kiln_berth=building_berth
     kiln=preload("res://scripts/kiln_works.gd").new()
     layout.waterfront.append(kiln.Plan.PARCEL)
-    works=kiln.assembly(crown.get_parent(),art,WALK_LAYER)
+    works=kiln.assembly(shore,art,WALK_LAYER)
     works.append(register_site.bind(index,sector_center,kiln.bounds,layout))
    if key=="cinder-garden":
     terrace_berth=building_berth
     terraces=preload("res://scripts/cinder_garden.gd").new()
     layout.waterfront.append(terraces.PARCEL)
-    works=terraces.assembly(crown.get_parent(),art,WALK_LAYER)
+    works=terraces.assembly(shore,art,WALK_LAYER)
     works.append(register_site.bind(index,sector_center,terraces.bounds,layout))
    if key=="reedwater-delta":
     fishery_berth=building_berth
     layout.waterfront.append_array([Rect2(-38.,62.,18.,19.),Rect2(-43.,80.,25.,26.)])
-    fishery.construct(crown.get_parent(),art,WALK_LAYER,quay_pos.z,run)
+    fishery.construct(shore,art,WALK_LAYER,quay_pos.z,run)
     for hull:AABB in fishery.bounds:solid(sector_center+hull.get_center(),hull.size)
     fishing_spots[building_berth]=sector_center+quay_pos+Vector3(0,0,4.39)
   if anchor.is_finite():island_depots[building_berth]=sector_center+anchor
@@ -606,7 +634,7 @@ func populate_island(index:int,crown:MeshInstance3D,sector_center:Vector3,contac
   layout.waterfront.append_array(coast.MARKET_PLOTS)
  elif walkable and contact==Regions.BAZAAR_CONTACT and FileAccess.file_exists(SKYPORT_SCRIPT):
   skyport=load(SKYPORT_SCRIPT).new()
-  crown.get_parent().add_child(skyport)
+  shore.add_child(skyport)
   skyport.position=Vector3(44,2,60);skyport.rotation.y=PI/2
   skyport.build(true,WALK_LAYER)
   for box:AABB in skyport.hulls:
@@ -626,40 +654,44 @@ func register_site(index:int,center:Vector3,hulls:Array,layout:Dictionary) -> vo
   solid(center+Plan.point(lot.center)+Vector3.UP,Vector3(c*lot.width+s*lot.depth,3.2,s*lot.width+c*lot.depth))
  building_berth=previous
 
-func finish_island(layout:Dictionary,index:int,parent:Node3D,crown:MeshInstance3D,center:Vector3,contact:int,walkable:bool,cut:Rect2,region:int) -> void:
+func finish_island(layout:Dictionary,index:int,shore:Node3D,crown:MeshInstance3D,contact:int,walkable:bool,cut:Rect2,region:int) -> void:
  var previous:=building_berth
  building_berth=index
  var terrain:Array=Regions.ISLANDS[contact]
  var radius:float=terrain[0];var seed_angle:float=terrain[1];var form:String=terrain[2]
  var climate:=climates[contact]
+ var parent:=shore.get_parent() as Node3D
  var trees:Array[Transform3D]
  var leaves:ShaderMaterial
  if form=="crown":
   # The fen generator owns the walkable trunks and navigation cells.
   var forest:=Groves.new()
-  trees=forest.thicket(crown.get_parent(),coast,terrain,WALK_LAYER)
+  trees=forest.thicket(shore,coast,terrain,WALK_LAYER)
   leaves=forest.material
  else:
-  trees=plant_groves(parent,center,radius,seed_angle,walkable,form,layout,cut)
+  trees=plant_groves(parent,shore.position,radius,seed_angle,walkable,form,layout,cut)
  if climate.id in ["fen","reed"]:Groves.new().vapour_banks(parent,trees,climate)
- if walkable:coast.bake_canopy(crown,trees,radius,layout)
+ if walkable and not crown.has_meta(&"canopy_baked"):
+  coast.bake_canopy(crown,trees,radius,layout)
+  crown.set_meta(&"canopy_baked",true)
  climate.foliage=leaves
  var cover:Cover
  if form!="crown":
   if walkable and streaming_region==region:
    cover=Cover.new()
    cover.start(crown,coast,terrain,trees,climate,layout,cut)
-  stage_region(region,dress_groves.bind(crown,terrain,trees,climate,layout,cut,cover),cover)
-  if walkable:stage_region(region,dress_banks.bind(crown,terrain,trees,climate,layout,cut,cover),cover)
- if walkable:stage_region(region,dress_meadow.bind(crown,climate,layout,cut,cover),cover)
+  stage_region(region,dress_groves.bind(shore,terrain,trees,climate,layout,cut,cover),cover)
+  if walkable:stage_region(region,dress_banks.bind(shore,terrain,trees,climate,layout,cut,cover),cover)
+ if walkable:stage_region(region,dress_meadow.bind(shore,crown.mesh,climate,layout,cut,cover),cover)
  building_berth=previous
 
-func dress_groves(crown:MeshInstance3D,terrain:Array,trees:Array,climate:Biome,layout:Dictionary,cut:Rect2,cover:Cover) -> void:
- var parent:=crown.get_parent().get_parent()
+func dress_groves(shore:Node3D,terrain:Array,trees:Array,climate:Biome,layout:Dictionary,cut:Rect2,cover:Cover) -> void:
+ var parent:=shore.get_parent()
  if cover:
-  for model:String in cover.patches:coast.plant_batch(crown.get_parent(),model,cover.patches[model])
+  for model:String in cover.patches:coast.plant_batch(shore,model,cover.patches[model])
  elif climate.recipe.trees in ["orchard","willow"]:
-  coast.plant_shore(crown,terrain[0],terrain[1],terrain[2],func(p:Vector2):return Plan.occupied(layout,p,.65))
+  var patches:=coast.shore_patches(terrain[0],terrain[1],terrain[2],func(p:Vector2):return Plan.occupied(layout,p,.65))
+  for model:String in patches:coast.plant_batch(shore,model,patches[model])
  if climate.recipe.trees=="orchard":
   climate.foliage=coast.plant_batch(parent,"tree_detailed",trees)
   if climate.foliage:climate.foliage.set_shader_parameter("canopy",Color(climate.recipe.leaf))
@@ -667,17 +699,17 @@ func dress_groves(crown:MeshInstance3D,terrain:Array,trees:Array,climate:Biome,l
   var outcrop:=Groves.new()
   outcrop.outcrops(parent,trees,climate.recipe.trees)
   var frames:=cover.scatter if cover else Groves.scatter_plan(coast,terrain,climate,layout,cut)
-  outcrop.batch(crown.get_parent(),outcrop.shape("reeds" if climate.id=="reed" else climate.recipe.trees),frames,210.,0.,true)
+  outcrop.batch(shore,outcrop.shape("reeds" if climate.id=="reed" else climate.recipe.trees),frames,210.,0.,true)
   climate.foliage=outcrop.material
 
-func dress_banks(crown:MeshInstance3D,terrain:Array,trees:Array,climate:Biome,layout:Dictionary,cut:Rect2,cover:Cover) -> void:
+func dress_banks(shore:Node3D,terrain:Array,trees:Array,climate:Biome,layout:Dictionary,cut:Rect2,cover:Cover) -> void:
  var banks:=cover.banks if cover else Cover.Banks.new()
- if not cover:banks.plan(crown.get_parent().position,coast,terrain,climate,layout,cut,trees)
- banks.flush(crown.get_parent())
+ if not cover:banks.plan(shore.position,coast,terrain,climate,layout,cut,trees)
+ banks.flush(shore)
 
-func dress_meadow(crown:MeshInstance3D,climate:Biome,layout:Dictionary,cut:Rect2,cover:Cover) -> void:
- var cells:=cover.meadow if cover else Cover.Meadow.plan(crown.mesh.get_faces(),climate,layout,cut)
- Cover.Meadow.mount(crown.get_parent(),cells)
+func dress_meadow(shore:Node3D,mesh:Mesh,climate:Biome,layout:Dictionary,cut:Rect2,cover:Cover) -> void:
+ var cells:=cover.meadow if cover else Cover.Meadow.plan(mesh.get_faces(),climate,layout,cut)
+ Cover.Meadow.mount(shore,cells)
 
 func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary,cut:=Rect2()) -> Array[Transform3D]:
  var trees: Array[Transform3D] = []

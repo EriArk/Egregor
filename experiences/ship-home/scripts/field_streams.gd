@@ -121,6 +121,15 @@ func prepare(region:int) -> bool:
  _store(region,_weave(region,R.CENTRES[region],R.TINTS[region]))
  return true
 
+func release_region(region:int) -> bool:
+ if weaving_region==region:
+  if weaving.is_alive():return false
+  weaving.wait_to_finish();weaving_region=-1
+ if sectors.has(region) and sectors[region]==mesh:return false
+ sectors.erase(region);bands.erase(region)
+ if last_region==region:last_region=-1
+ return true
+
 func _exit_tree() -> void:
  if weaving.is_started():
   weaving.wait_to_finish()
