@@ -29,6 +29,11 @@ var boughs:ShaderMaterial
 var vapour:ShaderMaterial
 var ground:ShaderMaterial
 var foliage:ShaderMaterial
+const Weather=preload("island_weather.gd")
+var weather:Weather
+const Shafts=preload("canopy_shafts.gd")
+var shafts:Shafts
+var sward:ShaderMaterial
 var tile_seed:int
 var porches:Dictionary[OmniLight3D,float]={}
 var canopies:Array[ShaderMaterial]=[]
@@ -46,6 +51,7 @@ func clear_lights() -> void:
  porches.clear()
  windows.clear()
  canopies.clear()
+ shafts=null;sward=null
 
 
 static func describe(place:String,form:String) -> Dictionary:
@@ -59,6 +65,7 @@ func _init(place:String,form:String) -> void:
  var plan:=describe(place,form)
  key=place;id=plan.biome;recipe=PALETTES[id]
  tile_seed=plan.seed;phase=plan.offset;period=plan.cycle
+ weather=Weather.new(tile_seed,id)
 
 func hour(clock:float) -> float:return fposmod(phase+fposmod(clock,period)*24./period,24.)
 
@@ -92,12 +99,21 @@ func lighting(clock:float) -> Dictionary:
   ambient=Color("79aaca").lerp(Color("b5ddcf"),day)
   key_light=Color("89f6f3").lerp(Color("d2ffd2"),day)
   intensity=Vector3(.28,.42,.62).lerp(Vector3(.58,.78,.66),day)
- return {"day":day,"edge":edge,"haze":haze,"ambient":ambient,"sun":key_light,
+ var light:={"day":day,"edge":edge,"haze":haze,"ambient":ambient,"sun":key_light,
   "ray":Vector3(-cos(a),absf(height)*.82+.08,-.45).normalized(),"light":intensity,
   "power":lerpf(.32,.68 if haunted else 1.09,day),"fill":lerpf(.155,.22 if haunted else .265,day),
   "mist":recipe.mist,"reach":recipe.reach,"haunted":haunted}
+ weather.advance(clock)
+ weather.temper(light)
+ return light
 
-func shade(s:Dictionary,amount:float) -> void:
+func shade(s:Dictionary,amount:float,detail:=0,axes:=Basis.IDENTITY,ceiling:=120.) -> void:
+ var wind:=axes*Vector3(weather.wind.x,0.,weather.wind.y)*amount
+ if shafts:shafts.illuminate(s,detail,amount,weather.cloud)
+ if sward:sward.set_shader_parameter("airflow",wind)
+ if foliage:foliage.set_shader_parameter("airflow",wind)
+ if vapour:vapour.set_shader_parameter("airflow",wind)
+ for tree in canopies:tree.set_shader_parameter("airflow",wind)
  var evening:float=amount*(1.-smoothstep(.19,.97,s.day))
  for lamp:OmniLight3D in porches:
   lamp.visible=evening>.005
@@ -107,6 +123,10 @@ func shade(s:Dictionary,amount:float) -> void:
  if ground:
   ground.set_shader_parameter("light_filter",tone)
   ground.set_shader_parameter("key_direction",s.ray)
+  if amount>.001:weather.bind(ground,ceiling)
+  else:
+   ground.set_shader_parameter("weather_front",Vector4.ZERO)
+   ground.set_shader_parameter("shower",0.)
  if vapour:
   vapour.set_shader_parameter("presence",amount)
   vapour.set_shader_parameter("mist",s.haze)

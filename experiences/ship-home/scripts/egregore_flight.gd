@@ -88,6 +88,10 @@ var climates:Dictionary[int,Biome]={}
 var air_contact:=-1
 var last_height:=0.
 var light_tick:=-1
+var cloud_sheet:=MeshInstance3D.new()
+var cloud_ink:=ShaderMaterial.new()
+var air_detail:=-1
+var cloud_eye:=Vector3.INF
 var space_sun:=Basis.from_euler(Vector3(deg_to_rad(-25.),deg_to_rad(-28.),0.))
 var sunlight:=space_sun
 var island_ids:Array[int]=[]
@@ -226,6 +230,14 @@ func build(interior:ShipInterior,staged:=false) -> void:
  get_parent().add_child(passage)
  coast.market_district=ProjectSettings.get_setting("application/egregore/desktop",false) and FileAccess.file_exists(MARKET_SCRIPT)
  add_child(shafts);shafts.configure(art.sun)
+ cloud_sheet.name="CloudOverflight"
+ cloud_sheet.mesh=PlaneMesh.new()
+ cloud_sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ cloud_ink.shader=preload("res://shaders/cloud_overflight.gdshader")
+ cloud_ink.set_shader_parameter("eddies",preload("field_noise.gd").texture())
+ cloud_sheet.material_override=cloud_ink
+ cloud_sheet.hide()
+ add_child(cloud_sheet)
  for label:String in Regions.NAMES:
   var cluster:=Node3D.new();cluster.name=label.replace(" ","");add_child(cluster);sector_nodes.append(cluster)
  for id in Regions.BERTH_CONTACT:
@@ -721,6 +733,9 @@ func finish_island(layout:Dictionary,index:int,shore:Node3D,crown:MeshInstance3D
  if walkable and not crown.has_meta(&"canopy_baked"):
   coast.bake_canopy(crown,trees,radius,layout)
   crown.set_meta(&"canopy_baked",true)
+ if walkable and not trees.is_empty() and (form=="crown" or climate.recipe.trees=="orchard"):
+  climate.shafts=Biome.Shafts.new()
+  climate.shafts.plant(shore,trees,form=="crown")
  climate.foliage=leaves
  climate.bind_lights(parent)
  light_tick=-2
@@ -758,7 +773,7 @@ func dress_banks(shore:Node3D,terrain:Array,trees:Array,climate:Biome,layout:Dic
 
 func dress_meadow(shore:Node3D,mesh:Mesh,climate:Biome,layout:Dictionary,cut:Rect2,cover:Cover) -> void:
  var cells:=cover.meadow if cover else Cover.Meadow.plan(mesh.get_faces(),climate,layout,cut)
- Cover.Meadow.mount(shore,cells)
+ climate.sward=Cover.Meadow.mount(shore,cells)
 
 func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary,cut:=Rect2()) -> Array[Transform3D]:
  var trees: Array[Transform3D] = []
@@ -841,7 +856,15 @@ func update_air(observer:=location,observer_region:=-1) -> void:
   var planar:=flat/Vector2(1,.90)
   var fraction:float=planar.length()/(landform[0]*coast.headland(planar.angle(),landform[1]))
   clearance=local.y-(coast.relief(flat,landform[0],landform[1],fraction,landform[2]) if fraction<1. else 0.)
- if not changed_sector and is_equal_approx(vista.scatter,before) and light_tick==tick and air_contact==contact and is_equal_approx(air,local_air) and is_equal_approx(cover,cloud_cover) and absf(clearance-last_height)<.5:return
+ var detail:int=shafts.detail
+ var crossing:=contact>=0 and local.y>60. and local.distance_squared_to(cloud_eye)>.25
+ # Camera parallax must not be quantized by the slower weather clock.
+ if contact>=0 and (contact!=air_contact or local.distance_squared_to(cloud_eye)>.0625):
+  cloud_eye=local
+  art.sky_environment.sky.sky_material.set_shader_parameter("island_eye",local)
+  cloud_ink.set_shader_parameter("island_eye",local)
+ if not crossing and air_detail==detail and not changed_sector and is_equal_approx(vista.scatter,before) and light_tick==tick and air_contact==contact and is_equal_approx(air,local_air) and is_equal_approx(cover,cloud_cover) and absf(clearance-last_height)<.5:return
+ air_detail=detail
  last_height=clearance
  if air_contact>=0 and contact!=air_contact:
   var old:=climates[air_contact]
@@ -873,16 +896,34 @@ func update_air(observer:=location,observer_region:=-1) -> void:
  if contact>=0:
   var climate:=climates[contact]
   var s:=climate.lighting(avionics.orbit_time)
-  climate.shade(s,mix_air)
+  var weather:=climate.weather
+  var ceiling:=Biome.Weather.base_height(Regions.ISLANDS[contact][0])
+  climate.shade(s,mix_air,detail,global_basis,ceiling)
+  sky_material.set_shader_parameter("cloud_steps",detail*4)
+  cloud_sheet.visible=local.y>ceiling and air>.001
+  if cloud_sheet.visible:
+   var span:=ceiling*10.
+   cloud_sheet.position=observer-local+Vector3.UP*ceiling
+   cloud_sheet.scale=Vector3(span,span,span)
+   cloud_ink.set_shader_parameter("cloud_steps",detail*4)
+   cloud_ink.set_shader_parameter("local_air",air)
+   cloud_ink.set_shader_parameter("field_time",coast.clock)
+  Biome.Weather.reflect_lamps(coast.water,climate.porches,local,to_global(observer),global_basis,detail)
   var above:=smoothstep(6.,50.,clearance)
-  mist=s.mist*air*lerpf(1.,.48,above)
+  var immersion:=weather.density_at(local,ceiling)*air
+  mist=maxf(s.mist*air*lerpf(1.,.48,above),immersion*.88)
   reach=lerpf(s.reach,maxf(460.,Regions.ISLANDS[contact][0]*2.4),above)
+  reach=lerpf(reach,66.,immersion)
   haze=s.haze
   fill=s.fill;ambient=s.ambient;sun=s.sun;energy=s.power
   sunset=s.edge;haunted=s.haunted
   tint=tint.lerp(s.light,mix_air)
   sunlight=space_sun.slerp(Basis.looking_at(-s.ray,Vector3.UP),mix_air)
-  for surface in [sky_material,coast.water]:
+  var surfaces:Array[ShaderMaterial]=[sky_material,coast.water]
+  if cloud_sheet.visible:surfaces.append(cloud_ink)
+  for surface in surfaces:
+   weather.bind(surface,ceiling)
+   weather.drift(surface,coast.clock)
    surface.set_shader_parameter("day_factor",s.day)
    surface.set_shader_parameter("twilight",s.edge)
    surface.set_shader_parameter("vault_light",s.ray)
@@ -891,6 +932,9 @@ func update_air(observer:=location,observer_region:=-1) -> void:
   coast.water.set_shader_parameter("shallows",Color("78d9c7").lerp(Color(climate.recipe.water),mix_air))
   coast.water.set_shader_parameter("channel",Color("1a829c").lerp(Color(climate.recipe.water).darkened(.38),mix_air))
  else:
+  cloud_sheet.hide()
+  coast.water.set_shader_parameter("lamp_count",0)
+  coast.water.set_shader_parameter("shower",0.)
   coast.water.set_shader_parameter("shallows",Color("78d9c7"))
   coast.water.set_shader_parameter("channel",Color("1a829c"))
  for material in [coast.water,coast.falls]:material.set_shader_parameter("light_filter",tint)

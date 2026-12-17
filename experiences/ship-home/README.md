@@ -12,6 +12,10 @@ Six soft currents flow from the Source through the cluster. An individual crest 
 
 ## Scenery and local lighting
 
+Island weather follows the habitat seed and world clock. Clouds move above the coast, cast shadows and obscure the shore during descent. Wind bends leafy crowns and grass, and rain changes visibility and the sheen of wet rock and water. The dry steppe and caldera stay dry. Local weather has no effect on controls or landing clearance.
+
+**Lighting** sets the cost of the cloud layer. Basic takes a single sample. Standard and Full integrate up to four and eight samples, with shafts under tree crowns and reflections of up to three and six nearby lamps respectively. See the [weather test](tests/island_weather.gd) and [comparison captures](../../docs/evidence/2026-12-17-egregore-weather/README.md).
+
 **Settings → Graphics → Advanced → Scenery distance** adjusts where the coast, groves and towns switch detail. Near, Normal and Far use the same island, paths and landing pads. Close to the ground the game uses the original surface. Farther up it keeps the roofs and lit windows while dropping trim and simplifying the forest in patches. Workers on distant streets can skip drawing their animated models. Their shifts and deliveries keep the same world clock.
 
 Island light follows the local day. The coast, foliage and seawater share its direction and colour. Street lamps and windows brighten towards dusk. In open space the direction of the Cradle lights the hull, rock faces and wreckage. The pilot's dimmer still controls the cockpit.

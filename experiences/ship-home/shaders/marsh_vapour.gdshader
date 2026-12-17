@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, fog_disabled;
 uniform sampler2D eddies : repeat_enable, filter_linear_mipmap;
 uniform vec4 mist : source_color;
+uniform vec3 airflow;
 uniform float presence = 0.;
 varying float seed;
 varying float weight;
@@ -16,7 +17,8 @@ void vertex(){
     weight=presence*smoothstep(3.5,11.,depth)*(1.-smoothstep(28.,56.,depth));
     float swing=sin(seed*18.+TIME*.13);
     vec2 size=vec2(11.5+seed*6.,2.6+seed*1.6);
-    center.xy+=vec2(1.25*swing,.23*swing);
+    center.xyz+=mat3(VIEW_MATRIX)*airflow*(2.3*swing);
+    center.y+=.23*swing;
     center.xy+=VERTEX.xy*size*smoothstep(.0,.02,weight);
     POSITION=PROJECTION_MATRIX*center;
 }

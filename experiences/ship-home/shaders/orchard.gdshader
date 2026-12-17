@@ -7,7 +7,9 @@ uniform vec4 canopy : source_color=vec4(.63,.8,.4,1.);
 varying vec3 dye;
 varying vec2 fibre;
 varying float crown;
+#include "res://shaders/leaf_wind.gdshaderinc"
 void vertex(){
+ vec2 wind=local_wind(MODEL_MATRIX);
  vec3 base=MODEL_MATRIX[3].xyz;
  float gust=base.x*.42+base.z*.28;
  float h=smoothstep(.42,1.25,VERTEX.y);
@@ -18,7 +20,7 @@ void vertex(){
  green*=mix(vec3(1.08,1.,.85),vec3(.74,.93,1.08),.5+.5*sin(gust));
  dye=mix(bark,green*(.54+.69*COLOR.rgb),crown);
  fibre=vec2(VERTEX.x+.56*VERTEX.z,VERTEX.y-.24*VERTEX.z)*mix(vec2(3.7,.23),vec2(1.18,1.45),crown);
- VERTEX.x+=.018*h*sin(TIME*1.15+gust)+crown*UV.x*.006*sin(TIME*2.3+gust+VERTEX.z*25.);
+ VERTEX.xz+=wind*(.024*h*(.72+sin(TIME*1.15+gust))+crown*UV.x*.009*sin(TIME*2.3+gust+VERTEX.z*25.));
 }
 void fragment(){
  float speck=texture(eddies,fibre).r;

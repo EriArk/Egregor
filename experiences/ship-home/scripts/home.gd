@@ -1348,6 +1348,7 @@ func _process(delta:float) -> void:
   motes.update_view(self,delta)
   var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
   sky.set_shader_parameter("field_time",flight.coast.clock)
+  if flight.cloud_sheet.visible:flight.cloud_ink.set_shader_parameter("field_time",flight.coast.clock)
   art.field_streams.ink.set_shader_parameter("field_time",flight.coast.clock)
   _field_reflections()
   if not walker.seated and not fighter.active and flight.mode==flight.Mode.BERTH:flight.avionics.update_traffic(delta)

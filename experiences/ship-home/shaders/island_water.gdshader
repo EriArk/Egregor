@@ -4,6 +4,8 @@ shader_type spatial;
 uniform int light_detail = 1;
 #include "res://shaders/coast_light.gdshaderinc"
 uniform sampler2D eddies : repeat_enable, filter_linear_mipmap;
+#include "res://shaders/coast_volume.gdshaderinc"
+#include "res://shaders/shore_glints.gdshaderinc"
 uniform float local_air = 0.;
 uniform vec3 light_filter=vec3(1.);
 render_mode unshaded, cull_disabled;
@@ -48,11 +50,21 @@ void fragment() {
     float chop=sin(p.x*1.22-p.y*2.78+current*8.+flow_time*1.51);
     vec2 swell=vec2(wave*.064+chop*.021,comb*.044+chop*.029);
     float detail=1.-smoothstep(.045,.85,fwidth(p.x)+fwidth(p.y));
+    vec2 travel=drift_since_tick(flow_time);
+    float wind_wave=sin(dot(p,vec2(.87,-1.92))-flow_time*1.8+comb);
+    swell+=breeze*(.037*wind_wave);
+    float glitter=wave+.67*chop;
     if (light_detail>1) {
-        vec2 drift=flow_time*vec2(.014,-.009);
+        vec2 drift=flow_time*vec2(.014,-.009)-(weather_front.xy+travel)*.025;
         float cross_wave=texture(eddies,p*vec2(.042,.17)+drift).r;
         float ripples=texture(eddies,p.yx*vec2(.073,.28)-drift*.71).r;
         swell+=vec2(cross_wave-.5,ripples-.5)*.23;
+        glitter=.45*glitter+2.85*(ripples-.47)+2.2*(cross_wave-.47);
+    }
+    if(shower>.001 && detail>.1){
+        float ring=drop_ring(p*1.67,flow_time);
+        swell+=ring*shower*vec2(.073,-.04);
+        surface+=shower*ring*vec3(.18,.29,.36)*light_filter*detail;
     }
     vec3 normal=normalize(vec3(swell.x*detail,1.,swell.y*detail));
     vec3 ray=reflect(-eye,normal);
@@ -61,6 +73,15 @@ void fragment() {
     vec3 sky=coastal_sky(coastal_clouds(ray),1.-smoothstep(0.,.54,ray.y));
     sky=mix(sky,mist_tint.rgb,hollow?.84:.21);
     if (hollow) sky*=.42+.18*day_factor;
+    float shade=0.;
+    if(light_detail>1){
+        vec2 projected=p-travel+ray.xz*weather_front.w/max(.063,ray.y);
+        float bank=cloud_mask(projected)*smoothstep(.13,.32,ray.y);
+        sky=mix(sky,cloud_tint(.57,.0),bank*.8);
+        sky=mix(sky,cloud_tint(.18,.0),shower*.54);
+        shade=cloud_shade(vec3(p.x,-.95,p.y),vault_light);
+        surface*=1.-shade*.16;
+    }
     float mirror=local_air*(1.-.66*lip);
     surface=mix(surface,sky,mirror*fresnel*.86);
     float key=clamp(dot(ray,vault_light),0.,1.);
@@ -69,7 +90,10 @@ void fragment() {
     vec3 sun=hollow?vec3(.21,.87,.79):mix(vec3(.35,.59,1.),vec3(1.,.89,.62),day_factor);
     if (!hollow) sun=mix(sun,vec3(1.,.52,.24),twilight);
     float trail=exp2(-34.*(1.-key))*detail*smoothstep(.31,.90,wave+.44*chop);
-    surface+=mirror*sun*(.28*lobe+2.22*hot+.88*trail)*(.5+.5*day_factor);
+    if(lamp_count>0 && dot(to_eye,to_eye)<2500.){
+        surface+=mirror*reflected_lamps(p,to_eye,swell,glitter)*detail;
+    }
+    surface+=mirror*(1.-.84*shade)*(1.-.69*shower)*sun*(.28*lobe+2.22*hot+.88*trail)*(.5+.5*day_factor);
  }
  ALBEDO=mix(surface,crest.rgb*light_filter,clamp(foam,0.,1.));
 }

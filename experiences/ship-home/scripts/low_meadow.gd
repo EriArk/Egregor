@@ -70,7 +70,8 @@ static func plan(faces:PackedVector3Array,habitat,layout:Dictionary,cut:Rect2) -
    var row=rows[swap];rows[swap]=rows[j];rows[j]=row
  return cells.values()
 
-static func mount(parent:Node3D,cells:Array) -> void:
+static func mount(parent:Node3D,cells:Array) -> ShaderMaterial:
+ var material:=blades().surface_get_material(0).duplicate() as ShaderMaterial
  for rows:Array in cells:
   var batch:=MultiMesh.new()
   batch.transform_format=MultiMesh.TRANSFORM_3D
@@ -82,4 +83,6 @@ static func mount(parent:Node3D,cells:Array) -> void:
   clump.multimesh=batch;clump.visibility_range_end=53.
   clump.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   clump.add_to_group("ground_cover")
+  clump.material_override=material
   parent.add_child(clump)
+ return material

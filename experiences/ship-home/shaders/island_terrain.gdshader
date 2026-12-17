@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled;
 uniform sampler2D eddies : filter_linear_mipmap, repeat_enable;
+#include "res://shaders/cloud_deck.gdshaderinc"
 uniform sampler2D occlusion : hint_default_white, filter_linear_mipmap, repeat_disable;
 uniform float shade_scale=0.;
 uniform vec3 light_filter=vec3(1.);
@@ -118,7 +119,7 @@ void fragment(){
     detail=mix(detail,clamp(.47*detail+chips*1.37,0.,1.),crust);
    }
    float seep=bog ? slope*(1.-smoothstep(.38,.65,grain))*.81 : 0.;
-   float film_mask=max(seep,salt)*smoothstep(-.36,.15,n.y)*proximity;
+   float film_mask=max(max(seep,salt),shower*.69)*smoothstep(-.36,.15,n.y)*proximity;
    if(film_mask>.001){
     // Work in view space until a wet surface actually needs an island-space
     // reflection. Interpolating a second eye vector streaks on GL terrain.
@@ -148,6 +149,11 @@ void fragment(){
  }
  // Bounce follows the local sky. Preserve the colour of lamps and windows
  // near the ground, even under blue moonlight or a warm evening sky.
+ if(weather_front.z>.001 && light_detail>0){
+  float dim=cloud_shade(stone_pos,key_direction);
+  rock*=1.-.21*dim-.11*shower;
+  film*=1.-.54*dim;
+ }
  ALBEDO=max(rock,vec3(.0))+mix(vec3(.032,.044,.071),vec3(.021,.023,.017),sun)*(bog?.54:1.);
  EMISSION=ALBEDO*light_filter*vec3(.24,.29,.38)+glint;
 }

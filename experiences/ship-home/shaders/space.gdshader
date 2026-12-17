@@ -3,6 +3,8 @@ shader_type sky;
 render_mode use_debanding;
 #include "res://shaders/coast_light.gdshaderinc"
 uniform sampler2D eddies : repeat_enable, filter_linear_mipmap;
+#include "res://shaders/coast_volume.gdshaderinc"
+#include "res://shaders/cloud_sky.gdshaderinc"
 uniform float local_air = 0.0;
 uniform vec3 source_bearing=vec3(0.7,0.0,-0.7);
 uniform vec4 cluster_tint : source_color=vec4(0.45,0.86,0.81,1.0);
@@ -61,7 +63,24 @@ vec3 daylight(vec3 d) {
    dome+=mix(vec3(.045,.105,.26),vec3(.35,.19,.085),day_factor)*pow(sun,22.);
    dome+=mix(vec3(.67,.84,1.2),vec3(1.6,1.23,.8),day_factor)*smoothstep(.9991,.99955,sun);
   }
-  return mix(dome,mist_tint.rgb,low*low*.27);
+  if(shower>.001){
+   // Distant curtains of rain lean with the wind. They only occupy sky
+   // pixels, never the cabin, an interior or the pilot's instruments.
+   vec2 edge=d.xz-breeze*d.y*.44;
+   vec2 uv=(island_eye.xz-weather_front.xy-drift_since_tick(field_time))/720.;
+   float bands=textureLod(eddies,uv+edge*.76,.72).r;
+   float trails=textureLod(eddies,uv+edge*6.,.55).r;
+   vec3 storm=cloud_tint(.18,.0);
+   float sheets=smoothstep(.24,.78,.81*bands+.19*trails)*low;
+   dome=mix(dome,storm,shower*(.42+.49*sheets));
+  }
+  // From above the shelf, depth-test the downward rays at the cloud
+  // base so the same bank covers both the sky and the terrain.
+  if(d.y>=0. || island_eye.y<=weather_front.w){
+   vec4 bank=cloud_layer(d,sun,field_time);
+   dome=mix(dome,bank.rgb,bank.a);
+  }
+  return mix(dome,mist_tint.rgb,low*low*(.27+.41*shower));
 }
 void sky() {
  vec3 d=normalize(EYEDIR);
