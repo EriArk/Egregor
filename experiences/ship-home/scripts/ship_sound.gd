@@ -238,13 +238,13 @@ func _process(dt:float) -> void:
    motor.pitch_scale=move_toward(motor.pitch_scale,.75+.49*force+(.18 if a.cruise else 0.),dt*.65)
    wanted.drive=(.075+.13*force)*(1. if home.walker.seated else .62)*(.72 if a.cruise else 1.)
  if opening>0. and soft:
-  var hour:float=climate.hour(a.orbit_time)
-  var daylight:=smoothstep(5.,8.,hour)*(1.-smoothstep(17.,20.,hour))
+  var daylight:=preload("island_biome.gd").Rhythm.light_at(climate.hour(a.orbit_time))
+  var wet:float=climate.weather.rain
   var grove:bool=climate.id in ["orchard","autumn","reed"]
   if not aboard:place="grove" if grove else "wild"
-  wanted.windscape=.075 if grove else .15
-  if grove:wanted.birds=.14*daylight
-  if climate.id in ["fen","reed"]:wanted.marsh=.16
+  wanted.windscape=(.075 if grove else .15)+.076*climate.weather.wind.length()+.055*wet
+  if grove:wanted.birds=.14*daylight*(1.-.89*wet)
+  if climate.id in ["fen","reed"]:wanted.marsh=.11+.055*(1.-daylight)+.041*wet
   var here:int=home.visit_berth()
   if f.fishing_spots.has(here):
    var dist:float=home.walker.global_position.distance_to(f.to_global(f.fishing_spots[here]))

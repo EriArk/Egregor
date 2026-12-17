@@ -25,11 +25,26 @@ func _init(seed_id:int,biome:String) -> void:
 static func base_height(radius:float) -> float:
  return clampf(radius*1.24,65.,224.)
 
+# The scanner samples ahead on the same wave. Looking ahead must never
+# move the actual rain, clouds, wind or foliage to the forecast time.
+func cloud_at(clock:float)->float:
+ return clampf(.44+humidity+.31*sin(clock*.018+phase)+.19*sin(clock*.0367+phase*4.),.06,1.)
+
+func shower_at(cover:float)->float:
+ return 0. if dry else smoothstep(.74,.96,cover)
+
+func change_in(clock:float)->int:
+ if dry:return 0
+ var wet:=rain>.08
+ for ahead in range(1,91):
+  if (shower_at(cloud_at(clock+ahead))>.08)!=wet:return ahead
+ return 0
+
 func advance(clock:float) -> void:
  var front:=clock*.018+phase
  var gust:=clock*.081+phase*3.
- cloud=clampf(.44+humidity+.31*sin(front)+.19*sin(clock*.0367+phase*4.),.06,1.)
- rain=0. if dry else smoothstep(.74,.96,cloud)
+ cloud=cloud_at(clock)
+ rain=shower_at(cloud)
  wind=axis*(.48+.32*cloud+.19*cos(gust))+.16*axis.orthogonal()*cos(front)
  # Integrate gusts, don't multiply the current velocity by elapsed time.
  velocity=axis*(.72+.19*cos(gust))+.16*axis.orthogonal()*cos(front)

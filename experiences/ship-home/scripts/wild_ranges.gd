@@ -4,9 +4,18 @@ extends Node3D
 ## the graph even when the players stand in different detailed meadows.
 const Flock=preload("current_flock.gd")
 var flock:=Flock.new()
+var shower:=preload("field_rain.gd").new()
+var refuges:=preload("field_refuges.gd").new()
 var tracks:=preload("field_tracks.gd").new()
 var families:=preload("field_nurseries.gd").new()
 var season_time:=0.
+const Biome=preload("island_biome.gd")
+var climate:Biome
+var weather:Biome.Weather
+var next_front:=0
+var forecast_at:=-INF
+var raining:=false
+var rhythm:=Biome.Rhythm.new()
 const Planner=preload("range_planner.gd")
 const T=Planner.Territory
 const Colony=preload("res://addons/avatar/fauna/colony.gd")
@@ -54,10 +63,16 @@ var initialized:=false
 func enter(f,id:int,archive:Dictionary,now:float)->void:
  contact=id
  add_child(flock)
+ add_child(shower);shower.hide()
  season_time=f.avionics.world.now+f.avionics.world.fraction
- var climate=f.climates[id]
+ climate=f.climates[id]
+ weather=Biome.Weather.new(climate.tile_seed,climate.id)
+ climate.observe(rhythm,f.avionics.orbit_time,weather)
+ model.rhythm=rhythm
  biome=climate.id;tint=Color(climate.recipe.leaf)
  var predator:String=FAUNA[biome][2]
+ rhythm.worker=Species.KINDS[FAUNA[biome][1]][1]
+ rhythm.hunter="fox" if predator=="duskbrush" else Species.KINDS[predator][1]
  if predator=="duskbrush":model.hunt.strategy=model.hunt.Strategy.RAIDER
  elif predator.ends_with("-owl"):model.hunt.strategy=model.hunt.Strategy.SWOOP
  position=f.BERTHS[f.Regions.CONTACTS[id].site]+f.ISLAND_CENTER
@@ -123,6 +138,7 @@ func motion(dt:float,visitor:Vector3)->void:
  var threat:=Vector3.INF
  if model.hunt.den>=0:threat=model.hunt.along(model.hunt.distance_at(model.hunt.time(model)))-at
  var walking:=model.source!=model.destination
+ var stop:=rhythm.pause(model)
  var heading:=(model.along(model.travelled+.48)-model.along(model.travelled-.48)).normalized()
  for i in herd.size():
   var p:=at
@@ -135,6 +151,17 @@ func motion(dt:float,visitor:Vector3)->void:
   else:
    p+=Vector3.BACK.rotated(Vector3.UP,yaw)*(1.27 if i!=3 else .65)
   var state:="Fleeing" if running and walking else "Migrating" if walking else "Feeding"
+  if stop!="":
+   state=stop
+   if stop in ["Sleeping","Sheltering"]:
+    # A close family group under the centre of the leaves.
+    var angle:float=[.17,3.53,1.98,5.11][i]
+    p=at+Vector3.BACK.rotated(Vector3.UP,angle)*(.84 if herd[i].get_meta("adult") else .59)
+    yaw=angle+(.38 if i%2 else -.45)
+   if stop=="Drinking":
+    yaw=.67+i*PI*.5
+    p=at+Vector3.BACK.rotated(Vector3.UP,yaw)*(1.21 if herd[i].get_meta("adult") else 1.09)
+    yaw+=PI
   if not walking and threat.length_squared()<49.:
    yaw=atan2(threat.x,threat.z)
    var adult:bool=herd[i].get_meta("adult")
@@ -279,6 +306,10 @@ func inhabitants(dt:float)->void:
     var dist:=1.93 if flyer else 1.73
     offset=Vector3(sin(time)*dist,0.,cos(time)*dist)
     state="Pollinating" if flyer else "Recycling"
+    var resting:=rhythm.rest(body.genes.rig)
+    if resting!="":
+     state=resting;yaw=PI+(i-1)*.84
+     offset=Vector3(-sin(yaw),0.,-cos(yaw))*1.16
    T.SILK:
     if i==0:
      cling(body,nest,0,dt,true)
@@ -287,7 +318,9 @@ func inhabitants(dt:float)->void:
     state="Weaving"
    T.DEN:
     offset=nest.gate;yaw=.47*sin(time);state="Resting"
-    if model.source>=0:
+    if rhythm.rest(rhythm.hunter)!="":
+     state="Sleeping";yaw=.24
+    elif model.source>=0:
      var to:=nest.basis.inverse()*(model.along(model.travelled)-nest.position)
      if to.length()<9.:
       state="Hunting";offset=to.limit_length(2.18);yaw=atan2(to.x,to.z)
@@ -305,17 +338,27 @@ func couple(group,lead:bool)->void:
  if model.migration.roost()==active:model.migration.influence(eco)
  if cell.kind==T.SILK and eco.spider>=0 and eco.pause<=0. and eco.colony[eco.spider].away<=0.:
   eco.silk=maxf(eco.silk,cell.pressure*2.6)
- if cell.kind==T.HIVE:eco.pollen=minf(1.,eco.pollen+cell.pressure*.29)
+ if cell.kind==T.HIVE:eco.pollen=minf(1.,eco.pollen+cell.pressure*.29*rhythm.workers())
  if cell.kind==T.DEN and eco.webs()>0:eco.cut(eco.webs()-1)
  for patch in group.food.patches:
   patch.stock=clampf(patch.stock+(cell.food-.52)*.092,0.,1.)
  cell.food=clampf(cell.food+eco.pollen*.06+eco.humus*.04,0.,1.)
- if cell.kind==T.NONE and not model.families.occupied(active) and model.shelters[active].is_finite() and cell.rest==0 and eco.webs()>=3:
+ if cell.kind==T.NONE and active not in [rhythm.spring,rhythm.bower] and not model.families.occupied(active) and model.shelters[active].is_finite() and cell.rest==0 and eco.webs()>=3:
   cell.kind=T.SILK;cell.pressure=.45
  elif cell.kind==T.SILK and eco.spider>=0 and eco.colony[eco.spider].away>0.:
   model.disturb(active)
 
+func forecast()->int:
+ var now:float=get_parent().avionics.orbit_time
+ if now<forecast_at or now-forecast_at>=1. or raining!=(rhythm.rain>.08):
+  forecast_at=now;raining=rhythm.rain>.08
+  next_front=weather.change_in(now)
+ return next_front
+
 func tick(dt:float,at:Vector3,group,shore)->void:
+ var now:float=get_parent().avionics.orbit_time
+ climate.observe(rhythm,now,weather)
+ if group:group.ecology.rhythm=rhythm
  if not initialized:
   plan.work()
   if not plan.ready:return
@@ -327,7 +370,15 @@ func tick(dt:float,at:Vector3,group,shore)->void:
     match genes.get("strain",""):
      "Aurora":model.alert_distance=6.1
      "Comet":model.appetite-=.0625
-  if seed_state and model.accept(seed_state):model.advance(return_time)
+  if seed_state and model.accept(seed_state):
+   # Sample the last three minutes in weather order, even across midnight.
+   var left:=minf(180.,return_time)
+   while left>.00001:
+    var step:=minf(T.PERIOD,left)
+    climate.observe(rhythm,now-left+step*.5,weather)
+    model.advance(step)
+    left-=step
+   climate.observe(rhythm,now,weather)
   model.migration.seed(model,season_time)
   initialized=true
  var visitor:=to_local(at)
@@ -361,6 +412,8 @@ func tick(dt:float,at:Vector3,group,shore)->void:
  refresh-=dt
  if render_queue or refresh<=0.:
   nearby(visitor);refresh=.38
+ shower.follow(self,get_parent().shafts.detail,now)
+ refuges.step(self,dt,visitor)
  motion(dt,visitor)
  inhabitants(dt)
  catch_or_release(dt)

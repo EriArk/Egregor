@@ -14,7 +14,9 @@ const ROLES={
  "chick":"sower","wader":"raider","swift":"interceptor","owl":"stalker",
  "spore":"mycelium","orb":"condenser","bell":"nurse","kite":"disperser"}
 const HUNTERS=["stalker","ambush","burrower","pouncer","interceptor","raider"]
-const STATES=["Foraging","Resting","Feeding","Fleeing","Weaving","Snared","Hunting","Ambushing","Nesting","Migrating","Away","Escaped"]
+const STATES=["Foraging","Resting","Feeding","Fleeing","Weaving","Snared","Hunting","Ambushing","Nesting","Migrating","Away","Escaped","Sleeping","Sheltering"]
+const Rhythm=preload("rhythm.gd")
+var rhythm:Rhythm
 const LANES=[[2,5],[0,4],[1,3],[4,6]]
 const REFUGE=24.
 var food:Food
@@ -55,7 +57,7 @@ func webs()->int:
  return mini(lanes.size(),floori(silk))
 
 func rate()->float:
- return clampf(1.+pollen*.65+humus*.46-silk*.115,.42,2.)
+ return clampf(1.+pollen*.65+humus*.46-silk*.115,.42,2.)*(rhythm.moisture if rhythm else 1.)
 
 func tick(dt:float)->void:
  age+=dt
@@ -82,7 +84,9 @@ func tick(dt:float)->void:
   m.ready=maxf(0.,m.ready-dt)
   m.rest=maxf(0.,m.rest-dt)
   m.safe=maxf(0.,m.safe-dt)
-  if m.away<=0.:m.hunger+=dt
+  if m.away<=0.:
+   if resting(i)!="":m.hunger=maxf(0.,m.hunger-.4*dt)
+   else:m.hunger+=dt
   if m.target>=0 and m.role!="weaver" and m.hunger>12.:
    m.target=-1;m.ready=6.
   if m.net>=0:
@@ -173,6 +177,10 @@ func depart(i:int,seconds:float)->void:
  for member in colony:
   if member.target==i:member.target=-1
 
+func resting(i:int)->String:
+ if not rhythm or not clusters or age<12.:return ""
+ return rhythm.rest(food.consumers[i].genes.rig)
+
 func decide(actors:Array)->void:
  if next_decision>0.:return
  next_decision=.12
@@ -187,6 +195,7 @@ func decide(actors:Array)->void:
   if m.away>0. or m.net>=0:continue
   var c:=food.consumers[i]
   if c.state in ["Fleeing","Escaped"] and c.wait>0.:m.target=-1;continue
+  if resting(i)!="":m.target=-1;continue
   var at:Vector3=actors[i].position
   if m.role in HUNTERS and m.ready<=0. and m.net<0 and m.hunger>2.:
    var best:=3.9 if m.role not in ["ambush","burrower"] else 1.6
@@ -239,6 +248,13 @@ func steer(i:int,actors:Array)->Vector3:
  if m.away>0.:c.state="Away";return at
  if m.net>=0:c.state="Snared";return at
  if not clusters or age<12. or (c.state in ["Fleeing","Escaped"] and c.wait>0.):return Vector3.INF
+ var shelter:=resting(i)
+ if shelter!="":
+  m.target=-1;food.release(i);c.wait=0.
+  var goal:Vector3=food.patches[m.den].point
+  c.state=shelter if at.distance_squared_to(goal)<.04 else "Migrating"
+  return goal
+ if c.state in ["Sleeping","Sheltering"]:c.state="Foraging"
  if m.target>=0:
   food.release(i);c.state="Hunting";c.wait=0.
   return actors[m.target].position

@@ -40,6 +40,10 @@ func claims()->void:
 func survey(land:Ranges)->void:
  var m:=land.model
  var hunt:=m.hunt
+ # Exercise every hunter on shift. Day/night gating is tested in field_cycles.
+ var c:=land.climate
+ var hour:=1. if land.rhythm.hunter in land.rhythm.NOCTURNAL else 10.
+ f.avionics.orbit_time=fposmod(hour-c.phase,24.)*c.period/24.
  visited+=1
  var start:=m.snapshot()
  var at:=land.to_global(m.along(m.travelled)+Vector3.UP*8.)

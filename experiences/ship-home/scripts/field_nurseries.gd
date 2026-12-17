@@ -88,6 +88,10 @@ func at_home(land,dt:float,visitor:Vector3)->void:
     offset=Vector3(.51*side,0.,1.65)
     yaw=lodge.rotation.y
    behaviour="Guarding" if warn else label(f)
+  elif land.rhythm.rest(adult.genes.rig)!="":
+   behaviour=land.rhythm.rest(adult.genes.rig)
+   offset=Vector3(.64*side,0.,.98)
+   yaw=lodge.rotation.y-side*.35
   land.align_animal(adult,lodge.transform*offset,dt,2.2,yaw,behaviour)
  if not rearing or lodge.stage:return
  var child=member(land,f,f.young,0)
@@ -96,6 +100,7 @@ func at_home(land,dt:float,visitor:Vector3)->void:
  var p:=lodge.gate
  var state:="Growing"
  if warn:state="Sheltering"
+ elif land.rhythm.rest(child.genes.rig)!="":state=land.rhythm.rest(child.genes.rig)
  elif f.age==Family.GROWN:state=label(f)
  if f.kind==Family.NEST and f.age<10:
   var local:=p+Vector3(.15*sin(time),0.,.045*cos(time))
@@ -105,7 +110,7 @@ func at_home(land,dt:float,visitor:Vector3)->void:
   child.get_meta("aim").position=child.focus_point()
  else:
   p=Vector3(.39*sin(time),0.,1.67+.32*cos(time))
-  if warn:p=Vector3(0.,0.,1.05)
+  if warn or state in ["Sleeping","Sheltering"]:p=Vector3(0.,0.,1.05)
   if f.kind==Family.NEST and f.age==10 and m.since<.9:
    var u:=smoothstep(0.,.9,m.since)
    var start:=lodge.transform*lodge.gate

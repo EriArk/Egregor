@@ -10,6 +10,8 @@ const SILK:=1
 const HIVE:=2
 const DEN:=3
 const VERSION:=4
+const Rhythm=preload("rhythm.gd")
+var rhythm:Rhythm
 var hunt:=preload("pursuit.gd").new()
 var families:=preload("families.gd").new()
 var migration:=preload("migration.gd").new()
@@ -107,6 +109,7 @@ func begin(wooded:bool)->void:
   if families.sites.has(i) and not cells[i].kind:native.append(i)
  if native:found(DEN,1,native)
  found(DEN,maxi(1,eligible.size()/18)-int(not native.is_empty()),eligible)
+ if rhythm:rhythm.survey(self)
  var shape:=key
  for i in points.size():
   shape+=str(links[i].keys())+str(points[i].snappedf(.01))+str(shelters[i].is_finite())
@@ -134,6 +137,9 @@ func risk(i:int)->float:
  return danger
 
 func depart()->void:
+ if rhythm:
+  var next:=rhythm.travel(self)
+  if next>=0:transit(source,next);return
  var best:=-1
  var score:=-INF
  for j in links[source]:
@@ -148,8 +154,9 @@ func march(dt:float)->void:
  if source==destination:
   var danger:=risk(source)
   grazing=maxf(0.,grazing-dt)
-  cells[source].food=maxf(0.,cells[source].food-dt*.047*appetite*(.5+.125*hunt.size()))
   if danger>.6:flight=4.
+  if rhythm and rhythm.pause(self)!="":return
+  cells[source].food=maxf(0.,cells[source].food-dt*.047*appetite*(.5+.125*hunt.size()))
   if grazing<=0. or flight>0. or cells[source].food<.18:depart()
  else:
   if length-travelled<6. and cells[destination].kind==DEN:flight=4.
@@ -175,8 +182,17 @@ func disturb(i:int)->void:
  migration.release(i)
  cells[i].kind=NONE;cells[i].pressure=0.;cells[i].rest=18
 
+func pollinating()->bool:
+ if not rhythm or rhythm.worker=="beetle" or rhythm.rest(rhythm.worker)!="":return false
+ for c in cells:
+  if c.kind==HIVE and c.pressure>=.12:return true
+ return false
+
 func pulse()->void:
  beat=(beat+1)%65536
+ var growth:=rhythm.moisture if rhythm else 1.
+ var flights:=rhythm.workers() if rhythm else 1.
+ var pollinated:=pollinating()
  var arrivals:={}
  # All neighbours see the same occupants, independent of iteration order.
  var before:=cells.duplicate(true)
@@ -196,13 +212,16 @@ func pulse()->void:
    if adj.kind==c.kind:sibling+=1
   # Litter, pollination, shadow and competition. Only empty adjoining
   # sites can be colonised, and a new site cannot spread on this turn.
-  c.food=clampf(c.food+.024+.042*workers-.025*web+(.029 if c.kind==HIVE else -.039 if c.kind==SILK else 0.),0.,1.)
+  var nectar:=0.
+  if pollinated and i in [rhythm.spring,rhythm.bower]:
+   nectar=.031*maxf(rhythm.blooms.x,rhythm.blooms.y)
+  c.food=clampf(c.food+nectar+.024*growth+.042*workers*flights-.025*web+(.029 if c.kind==HIVE else -.039 if c.kind==SILK else 0.),0.,1.)
   if c.rest>0:c.rest-=1
   if c.kind==NONE:continue
   var change:=0.
   match c.kind:
    SILK:change=.015+.068*c.shade+.047*workers-.14*predator-.058*(1.-c.food)
-   HIVE:change=.063*c.food-.13*web-.012
+   HIVE:change=.063*c.food*flights-.13*web-.012
    DEN:change=.084*web+.005-.01*maxi(0,sibling-1)
   c.pressure=clampf(c.pressure+change,0.,1.)
   # The patrol rotates over fixed den addresses, even in a lean season.
@@ -214,6 +233,8 @@ func pulse()->void:
   var high:=-INF
   for j in links[i]:
    var target:Dictionary=before[j]
+   # Hooves keep the approaches to watering and resting sites clear of webs.
+   if rhythm and c.kind==SILK and j in [rhythm.spring,rhythm.bower]:continue
    if not shelters[j].is_finite() or target.rest or target.kind or arrivals.has(j) or families.occupied(j):continue
    var rank:float=(target.shade if c.kind==SILK else target.food)+.21*target.fate
    if rank>high:high=rank;best=j

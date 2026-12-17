@@ -29,6 +29,7 @@ var boughs:ShaderMaterial
 var vapour:ShaderMaterial
 var ground:ShaderMaterial
 var foliage:ShaderMaterial
+const Rhythm=preload("res://addons/avatar/fauna/rhythm.gd")
 const Weather=preload("island_weather.gd")
 var weather:Weather
 const Shafts=preload("canopy_shafts.gd")
@@ -74,6 +75,10 @@ func _init(place:String,form:String) -> void:
 
 func hour(clock:float) -> float:return fposmod(phase+fposmod(clock,period)*24./period,24.)
 
+func observe(state:Rhythm,clock:float,front:Weather)->void:
+ front.advance(clock)
+ state.observe(hour(clock),front.cloud,front.rain,front.wind,front.dry)
+
 func title(clock:float) -> String:
  var t:=floori(hour(clock)*60.+.000001)%1440
  return "%s  ·  %02d:%02d"%[recipe.name,floori(t/60.),t%60]
@@ -92,7 +97,7 @@ func lighting(clock:float) -> Dictionary:
  # A local echo in the sky, independent of the one Source in open space.
  var a:float=(hour(clock)-6.)*TAU/24.
  var height:=sin(a)
- var day:=smoothstep(-.24,.27,height)
+ var day:=Rhythm.light_at(hour(clock))
  var edge:=(1.-smoothstep(.04,.51,absf(height)))
  var haunted:=id=="fen"
  var haze:=Color("263860").lerp(Color(recipe.haze),day)

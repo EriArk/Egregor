@@ -7,6 +7,11 @@ const Fish=preload("res://scripts/shore_catch.gd")
 const Survey=preload("res://scripts/orchard_survey.gd")
 const CATEGORIES=["All entries","Wildlife","Flora","Minerals","Field signs","Technology","Places"]
 const ENTRIES={
+ "herd-spring":["Places","Herd spring","Look for circles in the shallow water. On hot afternoons the herd follows the low trails here to drink. Stand back to watch them approach."],
+ "rain-bower":["Flora","Rain bower","A broad canopy of overlapping fans. Herds shelter here in downpours and sleep under the leaves at night. A fleeing herd will leave cover."],
+ "sun-cup":["Flora","Sun cup","Coral petals spread in bright daylight. Watch the flowers near a spring for visiting insects. Dense clouds close the cups."],
+ "moon-lace":["Flora","Moon lace","Violet petals unfold at dusk. Nocturnal lantern moths work the open blooms while the bees sleep."],
+ "rain-bell":["Flora","Rain bell","The blue bud opens in showers. Heavy rain sends delicate insects back to the hive, but moist soil helps the next crop grow."],
  "crown-raven":["Wildlife","Canopy raven","Look for a pair of amber eyes above the brass perches. These birds watch the bridges from the guild, the lookout and the supply roost."],
  "crown-guild":["Places","Raven lodge","The carved raven faces the landing lights. Hunters pick up local work here before heading north into the fen."],
  "crown-beacon":["Technology","Bloom finder","Defeat five moths to grow a bloom. The hanging lamps show the current count. The lens points to the nearest unopened bloom."],

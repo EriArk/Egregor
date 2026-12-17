@@ -130,7 +130,7 @@ func turn(m)->void:
    stock+=1
  var phase:int=m.beat%PERIOD
  if phase==0:trace(m,-1,-1,false)
- elif phase==1:choose(m)
+ elif phase==1 and (not m.rhythm or m.rhythm.rest(m.rhythm.hunter)==""):choose(m)
  elif phase==9 and den>=0:resolve(m)
 
 func pack()->PackedByteArray:

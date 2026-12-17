@@ -207,7 +207,39 @@ func pursuits()->void:
  hunt.resolve(m)
  check(hunt.fed and m.cells[1].pressure<.8,"Patrol removes a web")
 
+func circadian()->void:
+ var r:=T.Rhythm.new()
+ r.worker="bee";r.hunter="owl"
+ r.observe(12.,.09,0.,Vector2.RIGHT,false)
+ check(r.activity()=="Drinking" and r.rest("owl")=="Sleeping" and r.rest("moth")=="Sleeping","Midday heat")
+ var day:=r.workers()
+ var dry:=r.moisture
+ var area:=Habitat.new()
+ var points:Array[Vector3]=[]
+ for i in 7:points.append(Vector3.RIGHT.rotated(Vector3.UP,i*TAU/7.)*2.5)
+ area.populate("dew",[species("bee")],"seed",3.,points,1,.05,true)
+ area.ecology.rhythm=r
+ var bee:=area.animals[0]
+ var far:=Vector3.ONE*16.
+ for j in 130:area.step(.1,far,false)
+ check(area.food.meals>0,"Day shift feeds")
+ r.observe(13.,.96,1.,Vector2.RIGHT,false)
+ check(r.moisture>dry and r.workers()<day and r.blooms.z>.98,"Rain suppresses visits and waters soil")
+ for j in 140:area.step(.1,far,false)
+ check(bee.behavior=="Sheltering" and bee.form.settled>.96 and area.food.consumers[0].meal<0,"Wet wings fold at shelter")
+ r.observe(23.,.22,0.,Vector2.ZERO,false)
+ for j in 70:area.step(.1,far,false)
+ check(bee.behavior=="Sleeping" and bee.form.sleeping>.96 and r.rest("owl")=="" and r.rest("moth")=="","Night shift change")
+ area.step(.1,bee.position,true)
+ check(bee.behavior=="Fleeing","Alarm interrupts sleep")
+ var meals:=area.food.meals
+ r.observe(8.,.14,0.,Vector2.ZERO,false)
+ for j in 180:area.step(.1,far,false)
+ check(area.food.meals>meals and bee.form.sleeping==0.,"Wake and forage")
+ area.free()
+
 func test()->void:
+ circadian()
  pursuits()
  outcomes()
  households()

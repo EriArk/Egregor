@@ -109,12 +109,14 @@ func place(tile:Vector2i)->void:
   var p:=(Vector2(tile)+Vector2.from_angle(Gene.unit(id,str(attempt))*TAU)*(.083+.093*attempt))*pitch
   var y:=elevation(p)
   if not is_finite(y) or y<-.18 or not safe(p,2.4):continue
-  var even:=true
+  var grade:=0.
   for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
-   if absf(y-elevation(p+axis*2.2))>.81:even=false;break
-  if not even:continue
+   grade=maxf(grade,absf(y-elevation(p+axis*2.2)))
+   if grade>.81:break
+  if grade>.81:continue
   var forest:=clampf(trees(p,18.).size()*.17,0.,1.)
   slots[tile]=map.add(Vector3(p.x,y,p.y),forest,exposure(p,id))
+  map.cells[slots[tile]].grade=grade
   return
 
 func link(tile:Vector2i)->void:

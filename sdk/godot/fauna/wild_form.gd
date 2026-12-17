@@ -35,6 +35,9 @@ var fringe:Array[Node3D]=[]
 var home:Vector3
 var crown:Vector3
 var stride:=0.
+var leg_scale:=1.
+var sleeping:=0.
+var settled:=0.
 var eating:=0.
 var speed:=0.
 var variant:=1.
@@ -182,6 +185,7 @@ func grazer():
  if kind=="ram":shape=Vector3(1.26,1.12,1.1)
  if kind=="shell":shape=Vector3(1.22,.64,1.06)
  if kind=="hare":shape=Vector3(.94,.96,.82)
+ leg_scale=shape.y
  piece(body,BODY,Vector3.ZERO,shape,paint(1))
  var at:=Vector3(0,.515,.247)*shape
  if kind=="stag":
@@ -402,6 +406,10 @@ func move_paws(rig:Skeleton3D,cycle:float,bounce:float):
   else:
    reach[i]=cos(cycle)*signum*speed*.084
    lift[i]=maxf(0.,-sin(cycle)*signum)*speed*.074
+ var tuck:=sleeping*(1.-speed)
+ if tuck>0.:
+  reach+=Vector4(.071,.071,.035,.035)*tuck
+  lift+=Vector4.ONE*.097*tuck
  var mat:ShaderMaterial=paints[1]
  mat.set_shader_parameter("reach",reach)
  mat.set_shader_parameter("lift",lift)
@@ -411,7 +419,9 @@ func animate(dt:float,distance:float,behavior:String,time:float,rig:Skeleton3D)-
  var ambush:=behavior=="Ambushing"
  var pounce:=behavior=="Pouncing"
  var active:=distance>.00001
- var feeding:=behavior=="Feeding"
+ var feeding:=behavior in ["Feeding","Drinking"]
+ sleeping=move_toward(sleeping,1. if behavior=="Sleeping" and not active else 0.,dt*2.)
+ settled=move_toward(settled,1. if behavior in ["Sleeping","Sheltering"] and not active else 0.,dt*2.6)
  eating=move_toward(eating,1. if feeding else 0.,dt*3.7)
  speed=move_toward(speed,1. if active else 0.,dt*11.)
  var step_size:=(.68 if kind=="hare" else .494)*variant
@@ -420,6 +430,7 @@ func animate(dt:float,distance:float,behavior:String,time:float,rig:Skeleton3D)-
  var nod:=sin(time*7.4)*eating
  var bounce:=maxf(0.,sin(stride))*speed
  var listen:=maxf(0.,sin(time*1.57))*(1.-eating)*(1.-speed)
+ listen*=1.-settled
  var t:=time*2.2
  var sway:=sin(t+pattern)
  var air:=kind in AIR
@@ -427,7 +438,8 @@ func animate(dt:float,distance:float,behavior:String,time:float,rig:Skeleton3D)-
  if air:
   var floor_y:=.57 if kind=="bell" else .32
   body.position.y+=.066*breath-eating*(home.y-floor_y)+.023*nod
-  body.rotation.z=sway*.101
+  body.position.y=lerpf(body.position.y,floor_y+.009*breath,settled)
+  body.rotation.z=sway*.101*(1.-settled)
   body.rotation.x=speed*.18+.055*breath
  head.position=crown
  head.rotation.y=.41*listen*sway
@@ -435,7 +447,7 @@ func animate(dt:float,distance:float,behavior:String,time:float,rig:Skeleton3D)-
  head.rotation.x=.038*breath+.096*nod
  if kind=="fox" or kind in GRAZERS:
   var hop:=.138*bounce if kind=="hare" else 0.
-  body.position.y+=hop
+  body.position.y+=hop-.097*sleeping*(1.-speed)*leg_scale
   move_paws(rig,stride,bounce)
   var low:=.193 if kind=="shell" else (.48 if kind=="stag" else .255)
   head.position+=Vector3(0,.007*breath-eating*(crown.y-low)+.018*nod+.015*speed*sin(2.*stride),.105*eating)
@@ -443,10 +455,10 @@ func animate(dt:float,distance:float,behavior:String,time:float,rig:Skeleton3D)-
   for j in ears.size():
    var tilt:=(1.32 if alternate else .24) if kind=="hare" else (.43 if kind=="fox" else 1.26)
    ears[j].rotation.z=(1. if j==0 else -1.)*(tilt+.23*eating+.16*bounce+.17*listen*sin(time*13.+j))
-   ears[j].rotation.x=-.37*speed
+   ears[j].rotation.x=-.37*speed-sleeping*(1.04 if kind=="hare" else .47)
   if tail:
    tail.rotation.x=-.061-.224*eating+.029*breath
-   tail.rotation.y=.19*sin(t)+.13*speed*cos(stride)
+   tail.rotation.y=lerpf(.19*sin(t)+.13*speed*cos(stride),1.14,sleeping)
  elif kind in LIZARDS:
   tail.rotation.y=.26*sin(t)+.48*sin(stride)*speed
   head.rotation.x+=.316*eating
@@ -484,6 +496,10 @@ func animate(dt:float,distance:float,behavior:String,time:float,rig:Skeleton3D)-
    head.position.z+=.082 if pounce else -.037
   elif kind=="owl":
    head.rotation.x+=.42 if ambush else .25
+ if settled>0.:
+  head.rotation.y+=sleeping*(.85 if kind in BIRDS else .28)
+  head.rotation.x+=settled*.26
+  head.position.y-=settled*minf(.102,absf(crown.y)*.22)
  if neck:
   var base:=Vector3(0,.42,.12) if kind=="stag" else Vector3(0,0,.065)
   var delta:=head.position-base
@@ -491,13 +507,14 @@ func animate(dt:float,distance:float,behavior:String,time:float,rig:Skeleton3D)-
   neck.scale.y=delta.length()*.61
   neck.quaternion=Quaternion(Vector3.UP,delta.normalized())
  var blink:=maxf(0.,1.-absf(fposmod(time,4.4)-2.1)*11.)
- paints[0].set_shader_parameter("blink",blink)
+ paints[0].set_shader_parameter("blink",maxf(blink,sleeping))
  for i in wings.size():
   var rate:=(4. if kind=="kite" else (10. if kind=="moth" else 24.))*variant
   var swing:float=sin(rate*time)*.64
   if kind in BIRDS:swing=1.39+swing if air else .16+.05*sway+(.87+.62*sin(time*18.) if fleeing else 0.)
   if kind=="owl" and behavior in ["Stalking","Returning","Pouncing","Ambushing"]:
    swing=1.45+.08*sway if ambush or pounce else 1.13+.63*sin(10.*time)
+  swing=lerpf(swing,.12 if kind in BIRDS else 1.21,settled)
   wings[i].rotation.z=swing*(1. if i==0 else -1.)
  for i in feet.size():
   var foot:=feet[i]

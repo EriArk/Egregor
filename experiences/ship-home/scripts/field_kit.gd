@@ -19,6 +19,7 @@ const SCAN_SECONDS=1.65
 const TRACK_SECONDS=0.55
 const Catalogue=preload("res://scripts/field_catalogue.gd")
 const Target=preload("res://scripts/scan_target.gd")
+const FieldRhythm=preload("res://addons/avatar/fauna/rhythm.gd")
 const WildAnimal=preload("res://addons/avatar/fauna/animal.gd")
 const RANGE=6.0
 const Tracks=preload("field_tracks.gd")
@@ -31,6 +32,8 @@ var bar:=HBoxContainer.new()
 var slots:Array[Button]=[]
 var previous:=Button.new()
 var following:=Button.new()
+var weather_icon:=""
+var weather_caption:=""
 var readout:=Label.new()
 var observation:=""
 var current_mark:=Vector2.INF
@@ -295,6 +298,8 @@ func scan_target() -> String:
    observation=animal.behavior if animal else marker.observation
    if marker.key in Tracks.SIGNS:
     observation=marker.get_parent().bearing(camera)+" "+observation
+   elif animal and animal.has_meta("adult") and animal.behavior in ["Sleeping","Sheltering","Drinking"]:
+    observation=("Adult" if animal.get_meta("adult") else "Young")+" · "+animal.behavior
    elif animal and animal.has_meta("adult"):
     observation="Young · protected" if not animal.get_meta("adult") else ("Adult · Aim Pulse" if home.wildlife.ranges and home.wildlife.ranges.herd.find(animal)==1 else "Herd guardian")
    if animal and animal.genes.has("strain"):observation=animal.genes.strain+" · "+observation
@@ -403,6 +408,12 @@ func current_bearing(focused:String)->void:
   if notice=="" and sign and sign.visible:
    point=sign.global_position
    notice="Herd tracks" if sign.mark.key=="herd-trail" else "Hunter tracks"
+  if not point.is_finite() and land.rhythm.activity()!="":
+   var spring:bool=land.rhythm.activity()=="Drinking"
+   var site:int=land.rhythm.spring if spring else land.rhythm.bower
+   if site>=0:
+    point=land.to_global(land.model.points[site]+Vector3.UP)
+    notice="Spring" if spring else "Rain bower"
  if not point.is_finite():return
  var cam:Camera3D=home.walker.camera
  var d:float=home.walker.global_position.distance_to(point)
@@ -470,6 +481,7 @@ func tick(delta:float) -> void:
  home.walker.camera.fov=lerpf(home.walker.camera.fov,49.0 if home.walker.field_aiming else 68.0,1-exp(-14.0*delta))
  var key:=scan_target() if slot==1 else ""
  current_bearing(key)
+ var icon:=""
  if slot==1:survey_spoor(home.wildlife.ranges)
  var is_track:bool=home.hare.tracks.has(key)
  if slot==3:hunt.cue(home)
@@ -491,7 +503,13 @@ func tick(delta:float) -> void:
  else:progress=0
  match slot:
   1:
-   if key=="":readout.text="Aim at an object"
+   if key=="":
+    var land=home.wildlife.ranges
+    if land and land.initialized:
+     var r:FieldRhythm=land.rhythm
+     icon="rain" if r.rain>.08 else ("moon" if r.day<.18 else "sun")
+     readout.text=conditions(r,land.forecast())
+    else:readout.text="Aim at an object"
    elif is_track:
     if known(key):readout.text=home.hare.track_reading(home.hare.tracks[key],home.walker.camera)
     elif held:readout.text="Reading tracks   %d%%"%roundi(100*progress/duration)
@@ -529,8 +547,19 @@ func tick(delta:float) -> void:
   _:readout.text=""
  var next_reticle:=slot in [1,3,4,WAND]
  var percent:=roundi(100*windup/Spell.MAX_HOLD) if charging else roundi(100*progress/duration)
+ if icon!=weather_icon or (icon and weather_caption!=readout.text):
+  weather_icon=icon;weather_caption=readout.text
+  readout.offset_left=-166 if icon else -180
+  queue_redraw()
  if next_reticle!=reticle or percent!=display_progress:
   reticle=next_reticle;display_progress=percent;queue_redraw()
+
+static func conditions(r:FieldRhythm,ahead:=0)->String:
+ var minutes:=floori(r.hour*60.+.000001)%1440
+ var sky:="Rain" if r.rain>.08 else ("Cloudy" if r.cloud>.58 else ("Hot" if r.heat>.67 else "Clear"))
+ if ahead>0:sky=("Dry in %d s" if r.rain>.08 else "Rain in %d s")%ahead
+ var phase:="Night" if r.day<.18 else ("Day" if r.day>.76 else ("Dawn" if r.hour<12. else "Dusk"))
+ return "%02d:%02d   ·   %s   ·   %s"%[minutes/60,minutes%60,phase,sky]
 
 func wand_keys() -> Array:
  var keys:=[]
@@ -567,9 +596,31 @@ func survey_spoor(land)->void:
    signs.append([shape,ink])
  if signs or had_signs:queue_redraw()
 
+func draw_sky()->void:
+ var font:=readout.get_theme_font("font")
+ var width:=font.get_string_size(readout.text,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
+ var at:=size*.5+Vector2(-width*.5-9.,41.)
+ for outline in [true,false]:
+  var tone:=Deck.BG if outline else (Color("ffde8b") if weather_icon=="sun" else Deck.AQUA)
+  var line:=4. if outline else 1.75
+  match weather_icon:
+   "sun":
+    draw_arc(at,4.,0,TAU,20,tone,line,true)
+    for j in 8:
+     var dir:=Vector2.from_angle(TAU*j/8.)
+     draw_line(at+dir*6.,at+dir*9.,tone,line,true)
+   "moon":
+    draw_arc(at,8.,-.25,4.21,24,tone,line,true)
+    draw_arc(at+Vector2(4.,-5.),5.9,.65,3.59,18,tone,line,true)
+   "rain":
+    for j in [-1,0,1]:
+     var p:=at+Vector2(6*j,3*abs(j)-2)
+     draw_line(p+Vector2(2.,-5.),p+Vector2(-2.,5.),tone,line,true)
+
 func _draw() -> void:
  if not reticle:return
  if slot==1:
+  if weather_icon:draw_sky()
   for sign in signs:
    draw_polyline(sign[0],Color(Deck.BG,sign[1].a),4.,true)
    draw_polyline(sign[0],sign[1],1.8,true)
