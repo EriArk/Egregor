@@ -126,9 +126,7 @@ func _gui_input(event:InputEvent) -> void:
 func choose(key:String) -> void:
  if key not in keys:return
  if berth!=pc.local_port() or visitor!=pc.visiting():chosen.emit("back");return
- if key=="repair":
-  note=pc.service_hull();queue_redraw()
- else:chosen.emit(key)
+ chosen.emit(key)
 
 func hints() -> Array:
  return [["vertical","Choose"],["interact","Select"],["cancel_ship","Back"]]
@@ -152,7 +150,7 @@ func _draw() -> void:
   var key:=keys[i];var data:Array=SYMBOLS[key]
   var directory:=key=="news" and not district.is_empty()
   if directory:data=["chart","Trade directory"]
-  if key=="repair":data=["tune","Service · %d cr"%pc.wallet.service_price()]
+  if key=="repair":data=["tune","Ship service"]
   var box:=boxes[i];var focus:=cursor==i
   var tone:Color=S.TONES[i%4]
   var large:=full and key in SUBTITLES

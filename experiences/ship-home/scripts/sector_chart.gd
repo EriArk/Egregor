@@ -571,6 +571,14 @@ func draw_scale() -> void:
  draw_string_outline(ThemeDB.fallback_font,Vector2(810.-w,544),text,HORIZONTAL_ALIGNMENT_LEFT,-1,15,4,PANEL)
  label(Vector2(810.-w,544),text,DIM,15)
 
+func fuel_line(y:int,need:int) -> void:
+ var a=helm.a
+ var warning:bool=need>a.fuel
+ var message:="Fuel stop" if need>a.TANK else ("Refuel" if warning else "Autopilot")
+ var shade:=Color("ffaaa2") if warning else SEA
+ Symbols.draw(self,"fuel",Vector2(879,y-5),16,shade)
+ draw_string(ThemeDB.fallback_font,Vector2(895,y),"%s · %d / %d fuel"%[message,floori(a.fuel),need],HORIZONTAL_ALIGNMENT_LEFT,213,14,shade)
+
 func preview_destination() -> int:
  var a=helm.a
  return a.CATALOG[a.arrival_target].sector if region==a.sector and a.route>=0 else region
@@ -729,6 +737,9 @@ func _draw() -> void:
   var zone:=scene.catalog.zones[selected]
   contact_label(310,Field.Catalog.SECTORS[zone]+" sector" if zone>=0 else "Wild   ·   Distortion %d%%"%roundi(scene.catalog.distortion[selected]*100.),DIM,16)
   contact_label(343,"Via Prism Shoal beacon" if is_fragment(selected) else "On jump network" if scene.catalog.ports.has(selected) else "Outside jump network",SEA,17)
+  if is_fragment(selected):
+   var ap=helm.f.autopilot
+   fuel_line(368,ap.fuel_needed(helm.f,a.CATALOG[R.BEACON].sector,ap.contact_goal(helm.f,R.BEACON)))
  elif pointer_pos.is_finite():
   contact_label(240,"Point at a region",DIM,18)
  elif is_detail() and editing:
@@ -740,10 +751,14 @@ func _draw() -> void:
   label(Vector2(898,300),R.range_text(metres)+"   ·   "+R.cruise_time(metres)+" cruise",SEA,16)
   button(LOWER,"−");button(RAISE,"+")
   label(Vector2(927,340),"Alt %+.0f m"%draft.y,INK,16)
-  if issue!="":label(Vector2(870,375),issue,Color("ffaaa2"),15)
+  if issue!="":contact_label(373,issue,Color("ffaaa2"),15)
+  else:fuel_line(371,helm.f.autopilot.fuel_needed(helm.f,region,R.ORIGINS[region]+draft))
  elif is_detail():
   var item:Dictionary=a.CATALOG[focus]
-  contact_label(280,item.name,INK,23)
+  if item.has("site") or item.has("stand_off") or item.has("drift"):
+   var ap=helm.f.autopilot
+   fuel_line(258,ap.fuel_needed(helm.f,region,ap.contact_goal(helm.f,focus)))
+  contact_label(282,item.name,INK,22)
   var kind:String=str(item.get("role",item.kind)).to_upper()
   if item.kind=="belt":kind="BELT   /   %d ASTEROIDS"%item.plan.rocks.size()
   if item.kind=="wreck":kind="WRECK   /   %d DECKS   /   %d ROOMS"%[item.plan.decks,item.plan.rooms.size()]
@@ -786,7 +801,12 @@ func _draw() -> void:
   label(Vector2(870,282),summary,INK,22)
   if path.size()>0:
    label(Vector2(870,315),"Next   "+R.NAMES[path[0]],GOLD,17)
-   label(Vector2(870,342),"Next leg  %d   /   tank  %d"%[int(a.JUMP_COST),floori(a.fuel)],DIM,17)
+   var port:int=a.arrival_target if reviewing_course() else R.GATE_CONTACT[dest]
+   var entry:Dictionary=a.CATALOG[port]
+   var ap=helm.f.autopilot
+   if ap.mark_sector==dest or entry.has("site") or entry.has("drift") or entry.has("stand_off"):
+    fuel_line(342,ap.route_fuel(helm.f,dest,port))
+   else:contact_label(342,"Tank  %d / 100"%floori(a.fuel),DIM,17)
   else:label(Vector2(870,315),"Choose a local destination",DIM,17)
  if selected<0 and not pointer_pos.is_finite() and not is_detail() and a.route>=0:
   var issues:PackedStringArray=a.drive_blockers("jump")

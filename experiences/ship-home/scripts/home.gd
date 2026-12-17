@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Voyage=preload("voyage_checkpoint.gd")
 const Studio=preload("res://scripts/studio.gd")
 const Art=preload("res://scripts/interior.gd")
 const Exterior=preload("res://scripts/ship_exterior.gd")
@@ -200,10 +201,7 @@ func _ready() -> void:
  walker.vitals.defeated.connect(_rescue_character)
  store.saving.connect(func():
   rover.remember();store.suit=walker.suit_state();store.meadows=wildlife.archive();store.territories=wildlife.range_archive()
-  if not flight.remote_helm:
-   var a=flight.avionics
-   if store.systems.is_empty():store.systems=a.snapshot()
-   store.systems.merge({"plant":a.plant.snapshot(),"hull":a.hull,"shield":a.shield},true)
+  remember_voyage()
   store.region_state=flight.avionics.world.snapshot())
  flight.avionics.save_campaign=func():return store.save(rows)
  flight.avionics.contact_scanned.connect(func(key:String,region:int):
@@ -281,7 +279,6 @@ func _ready() -> void:
   var stock:Dictionary=avatar_client.inventory
   if stock.get("installed") is Array and avatar_client.profile_id==profile and not profile.is_empty() and flight.avionics.installed!=flight.avionics.with_fittings(stock.installed):
    flight.avionics.installed=flight.avionics.with_fittings(stock.installed)
-   store.systems=flight.avionics.snapshot()
    if not store.save(rows):notify(store.error)
   computer.refresh())
  avatar_client.workshop_changed.connect(fabricator.refresh)
@@ -382,6 +379,11 @@ func _inputs() -> void:
   axis.axis_value=1;InputMap.action_add_event(action,axis)
   var key:=InputEventKey.new();key.physical_keycode=KEY_SPACE if reeling else KEY_R;InputMap.action_add_event(action,key)
 
+func remember_voyage() -> void:
+ if flight.remote_helm or crew.bridge.guest:return
+ store.systems=flight.avionics.snapshot()
+ store.systems.navigation=Voyage.capture(flight,computer.saving_target)
+
 func _load_profile(id:String) -> void:
  if harbour.active:harbour.finish()
  crew.bridge.return_home()
@@ -438,9 +440,7 @@ func _load_profile(id:String) -> void:
  apply_hull()
  _sync_service_deck()
  flight.reset(store.berth)
- var dispatch=flight.avionics.world.orbital
- if dispatch.destination()>=0 and dispatch.destination()!=flight.Regions.BERTH_CONTACT[store.berth]:
-  flight.avionics.navigate_to(dispatch.destination())
+ Voyage.restore(flight,store.systems,store.shore_berth>=0 or not store.recall.is_empty())
  if not id.is_empty():call_deferred("_restore_shared_pallet",id)
  restore_passage()
  if is_instance_valid(avatar_client):
@@ -1077,10 +1077,10 @@ func _show_dock(preferred:="services") -> void:
 
 func _dock_action(key:String) -> void:
  dock.hide();_reset_helm_input()
- if key in ["services","bazaar"]:
+ if key in ["services","bazaar","repair"]:
   return_to_dock=true;walker.walking=false
   computer.open_terminal();get_viewport().disable_3d=true
-  if key=="bazaar":computer.open_service("bazaar")
+  if key!="services":computer.open_service(key)
   return
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
  if key=="launch":_pilot_interact()
@@ -2634,7 +2634,6 @@ func _finish_exit(code:=0) -> void:
 
 func _quit(update:=false) -> void:
  if closing:return
- if flight.mode==flight.Mode.BERTH:store.systems=flight.avionics.snapshot()
  if store.save(rows):
   _finish_exit(menu.daily.RESTART if update and menu.daily.build>0 else 0)
   return
@@ -2718,7 +2717,6 @@ func square_notice(clan:bool,message:String) -> void:
 
 func _launch_square(options:Array,clan:bool) -> void:
  if bazaar_pid>0:return
- if flight.mode==flight.Mode.BERTH:store.systems=flight.avionics.snapshot()
  if not store.save(rows):
   square_notice(clan,"Could not save ship");return
  var pack:=ProjectSettings.globalize_path("res://market/bazaar.pck")

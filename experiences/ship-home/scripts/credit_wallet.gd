@@ -28,11 +28,89 @@ func total() -> int:
 func caption() -> String:
  return PENDING if pending() else "%d credits"%total()
 
-func service_price() -> int:
+const SERVICES:=["service","fuel","repair","rearm"]
+const FUEL_PER_CREDIT:=4.
+const SERVICE_NAMES:=["Full service","Refuel","Repair","Restock missiles"]
+const ICONS:=["tune","fuel","modules","launch"]
+
+func service_price(kind:="service") -> int:
  var a=pc.ship.flight.avionics
  var damage:float=100.-a.hull+(100.-a.plant.fighter)*0.5
  for condition in a.plant.health.values():damage+=(100.-condition)*0.25
- return ceili(damage*0.4)+ceili((a.TANK-a.fuel)*0.25)+2*(a.RACK_SIZE-a.missiles)
+ var repair:=ceili(damage*.4)
+ var fuel:=ceili((a.TANK-a.fuel)/FUEL_PER_CREDIT)
+ var rack:int=2*(a.RACK_SIZE-a.missiles)
+ match kind:
+  "fuel":return fuel
+  "repair":return repair
+  "rearm":return rack
+ return repair+fuel+rack
+
+# With a small balance, sell just the fuel the pilot can afford. Keep the
+# quoted quantity on the order while waiting for an account receipt.
+func quote(kind:String) -> int:
+ var cost:=service_price(kind)
+ return mini(cost,maxi(1,total())) if kind=="fuel" else cost
+
+func list_services() -> void:
+ var a=pc.ship.flight.avionics
+ var fuel:int=quote("fuel")
+ var units:float=minf(a.TANK-a.fuel,fuel*FUEL_PER_CREDIT)
+ var summaries:=[
+  "Fuel  %d cr      Repairs  %d cr      Missiles  %d cr"%[service_price("fuel"),service_price("repair"),service_price("rearm")],
+  "Tank  %.1f / %d     →     %.1f / %d"%[a.fuel,a.TANK,a.fuel+units,a.TANK],
+  "Hull  %d%%      Fighter  %d%%"%[floori(a.hull),floori(a.plant.fighter)],
+  "Rack  %d / %d     →     %d / %d"%[a.missiles,a.RACK_SIZE,a.RACK_SIZE,a.RACK_SIZE]]
+ var notes:=[
+  "Fill the tank, restore the ship and fighter, and replace missing missiles.",
+  "Buy %.1f fuel with your available credits. Up to 4 units per credit. No repairs or ammunition."%units,
+  "Restore the hull, onboard systems and fighter. Keep the fuel and missiles you have.",
+  "Replace missing missiles for 2 credits each. Keep current fuel and damage."]
+ for i in SERVICES.size():
+  var cost:=quote(SERVICES[i])
+  var label:String=SERVICE_NAMES[i]
+  if i==1 and fuel<service_price("fuel"):label="Partial refuel"
+  pc.add_entry(label+("    ·    %d cr"%cost if cost else "    ·    Ready"),summaries[i],notes[i],SERVICES[i])
+  pc.items.back().merge({"symbol":ICONS[i],"price":cost,"verb":label})
+
+class ServiceMeters extends Control:
+ const S=preload("terminal_style.gd")
+ var values:Array
+ func _init(a,kind:String,cost:int):
+  custom_minimum_size=Vector2(616,159)
+  mouse_filter=MOUSE_FILTER_IGNORE
+  var fill:float=minf(a.TANK,a.fuel+cost*FUEL_PER_CREDIT) if kind=="fuel" else a.TANK
+  values=[
+   ["fuel","Fuel",a.fuel,fill if kind in ["fuel","service"] else a.fuel,a.TANK],
+   ["ship","Hull",a.hull,100. if kind in ["repair","service"] else a.hull,100.],
+   ["modules","Fighter",a.plant.fighter,100. if kind in ["repair","service"] else a.plant.fighter,100.],
+   ["launch","Missiles",a.missiles,a.RACK_SIZE if kind in ["service","rearm"] else a.missiles,a.RACK_SIZE]]
+ func _draw():
+  var font:=get_theme_default_font()
+  for i in values.size():
+   var v:Array=values[i]
+   var y:=21.+39.*i
+   var changed:bool=v[3]>v[2]
+   var ink:=S.AQUA if changed else S.MUTED
+   S.Icons.draw(self,v[0],Vector2(13,y),22,ink)
+   draw_string(font,Vector2(36,y+7),v[1],HORIZONTAL_ALIGNMENT_LEFT,108,19,ink)
+   var width:=304.
+   draw_rect(Rect2(152,y-5,width,10),S.LINE)
+   if changed:draw_rect(Rect2(152,y-5,width*v[3]/v[4],10),S.AQUA)
+   draw_rect(Rect2(152,y-5,width*v[2]/v[4],10),S.GOLD if changed else S.MUTED)
+   var units:="%d → %d"%[floori(v[2]),floori(v[3])] if changed else "%d / %d"%[floori(v[2]),v[4]]
+   draw_string(font,Vector2(467,y+7),units,HORIZONTAL_ALIGNMENT_RIGHT,140,19,ink)
+
+func select_service(row:Dictionary) -> void:
+ pc.previews.show()
+ pc.previews.add_child(ServiceMeters.new(pc.ship.flight.avionics,row.id,row.price))
+ var reason:=blocked(row.id,pc.freight_port())
+ if pending():reason=PENDING
+ elif reason=="" and row.price==0:reason="Already serviced."
+ elif reason=="" and row.price>total():reason="Need %d more credits."%(row.price-total())
+ pc.action.show();pc.action.text=row.verb+" · %d cr"%row.price
+ pc.action.disabled=reason!=""
+ pc.notice.text=reason if reason!="" else "Balance after service · %d cr"%(total()-row.price)
 
 func ticket_price(site:int,dest:int) -> int:
  var line=pc.ship.flight.avionics.world.Line
@@ -48,7 +126,7 @@ func blocked(kind:String,site:int,dest:=-1) -> String:
  if kind=="ticket":
   if not ship.outside or site!=ship.passage_site() or not ship.store.recall.is_empty() or not a.world.passage.is_empty() or ticket_price(site,dest)==0:
    return "Check your passage and departure point."
- elif kind=="service":
+ elif kind in SERVICES:
   return a.blocker("service")
  elif kind in Fleet.SELLABLE:return Fleet.purchase_block(pc,kind)
  elif kind not in YardParts.FITTINGS or kind in a.installed:return "Module unavailable."
@@ -56,12 +134,13 @@ func blocked(kind:String,site:int,dest:=-1) -> String:
 
 func price(kind:String,site:int,dest:int) -> int:
  if kind in Fleet.SELLABLE:return Fleet.MODELS[kind].price
- if kind=="service":return service_price()
+ if kind in SERVICES:return service_price(kind)
  if kind=="ticket":return ticket_price(site,dest)
  return YardParts.FITTINGS[kind].cr
 
 # Keep the original operation names for pre-existing receipts.
 static func purpose_for(kind:String) -> String:
+ if kind in SERVICES:return "service"
  if kind in Fleet.SELLABLE:return "vessel"
  if kind in ["scanner","economiser","capacitor"]:return kind
  return "outfitting" if kind in YardParts.KITS else kind
@@ -72,7 +151,7 @@ func pay(kind:String,site:int,dest:=-1) -> String:
  if reason!="":return reason
  var ship=pc.ship
  var w=ship.flight.avionics.world
- var cost:=price(kind,site,dest)
+ var cost:=quote(kind) if kind in SERVICES else price(kind,site,dest)
  if not ship.store.writable:return "Save unavailable · No payment taken"
  if cost>total():return "Need %d more credits."%(cost-total())
  var order:={"purpose":kind,"site":site,"dest":dest,"price":cost,"amount":maxi(0,cost-w.captain_credits)}
@@ -140,7 +219,8 @@ func deliver(order:Dictionary) -> String:
  # shortfall remains spendable here. Never force a new ticket or a new price.
  var result:="Order changed · %d cr kept in wallet"%paid
  var serviced:=false
- var fulfilled:bool=blocked(kind,site,dest)=="" and cost==price(kind,site,dest) and w.captain_credits>=cost
+ var valid_price:bool=cost<=service_price("fuel") if kind=="fuel" else cost==price(kind,site,dest)
+ var fulfilled:bool=blocked(kind,site,dest)=="" and valid_price and w.captain_credits>=cost
  if fulfilled:
   if kind=="ticket":
    if w.Line.buy(w,site,dest):
@@ -149,10 +229,21 @@ func deliver(order:Dictionary) -> String:
   else:
    w.captain_credits-=cost
    w.ports[str(site)].credits+=cost
-   if kind=="service":
+   if kind in SERVICES:
     serviced=true
-    a.restore_plant()
-    result="Service complete · Tank full"
+    match kind:
+     "fuel":
+      a.fuel=minf(a.TANK,a.fuel+cost*FUEL_PER_CREDIT)
+      result="Tank  %.1f / %d"%[a.fuel,a.TANK]
+     "repair":
+      a.repair_plant()
+      result="Ship and fighter repaired"
+     "rearm":
+      a.missiles=a.RACK_SIZE
+      result="Missiles restocked"
+     _:
+      a.restore_plant()
+      result="Service complete · Tank full"
    elif kind in Fleet.SELLABLE:
     ship.store.parked[kind]=Fleet.build_order(ship.store,ship.flight.berth)
     result=Fleet.MODELS[kind].title+" ready · Select Board to change ships"

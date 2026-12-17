@@ -85,6 +85,20 @@ func apply_manifest(ship, berth:Dictionary, data:Dictionary, restore:bool) -> vo
   restore_frame(flight, berth, data.frame)
   if flight.mode==flight.Mode.BERTH:ship.store.berth=flight.berth
 
+# A device taking the helm may have less fuel or a disabled module. Keep the
+# plotted destination without inheriting thrust from an unattended pilot.
+func resume_contact(flight,id:int) -> void:
+ if flight.autopilot.engage(flight,id):return
+ var a=flight.avionics
+ var reason:String=a.reply
+ if id>=0 and id<a.CATALOG.size():a.navigate_to(id)
+ hold_position(flight,reason)
+
+func hold_position(flight,reason:String) -> void:
+ flight.velocity=Vector3.ZERO;flight.throttle=0;flight.turn_rate=Vector3.ZERO
+ flight.avionics.cruise=false
+ flight.avionics.say(reason)
+
 func restore_frame(flight, berth:Dictionary, frame:Dictionary) -> void:
  var avionics = flight.avionics
  var sector:int = avionics.SECTORS.find(frame.sector)
@@ -116,24 +130,23 @@ func restore_frame(flight, berth:Dictionary, frame:Dictionary) -> void:
     if item.kind=="relic" and item.sector==dest and pos.distance_to(item.p+Vector3.UP*70.)<.01:
      relic=id;break
   if fix.kind=="mark" and dest==sector and sector==flight.Regions.Optical.REGION and pos.distance_to(flight.Regions.Optical.MOOR)<.01:
-   if not flight.remote_helm and fix.engaged and not following:ap.engage(flight,flight.Regions.BEACON)
+   if not flight.remote_helm and fix.engaged and not following:resume_contact(flight,flight.Regions.BEACON)
    else:avionics.select(flight.Regions.BEACON)
   elif relic>=0:
    var pad:int=avionics.CATALOG[relic].site
    if not fix.engaged and flight.velocity.is_zero_approx() and flight.location.distance_to(flight.BERTHS[pad])<.01:
     flight.reset(pad);return
-   if fix.engaged and not following:ap.engage(flight,relic)
+   if fix.engaged and not following:resume_contact(flight,relic)
    else:avionics.navigate_to(relic)
   elif not flight.remote_helm:
    var engage:bool=fix.engaged and not following
    if not ap.set_mark(flight,dest,pos,fix.kind=="survey",engage) and engage:
     var reason:String=avionics.reply
     ap.set_mark(flight,dest,pos,fix.kind=="survey")
-    flight.velocity=Vector3.ZERO;flight.throttle=0;avionics.cruise=false
-    avionics.say(reason)
+    hold_position(flight,reason)
  elif berth.target != null:
   var target := int(berth.target)
-  if frame.pilot and not following:ap.engage(flight,target)
+  if frame.pilot and not following:resume_contact(flight,target)
   else:avionics.navigate_to(target)
  if ap.active() and frame.cruise_to is Array:
   ap.phase="Cruising";ap.last_sector=sector

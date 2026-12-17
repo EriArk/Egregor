@@ -1,5 +1,12 @@
 # Egregore for Windows and Linux
 
+## In development after Daily 51
+
+The atlas estimates fuel to the destination, including cruise and reserve.
+**Ship service** offers fuel, repairs and missiles separately. A saved flight
+keeps the selected destination. After an interrupted landing, request fresh
+clearance at the station. [Screens and local checks](../../docs/evidence/2026-12-17-captain-voyage/README.md).
+
 ## Daily 51 · Flight Academy & Faster Boarding
 
 Open **Training → Academy** from the pause menu to practise a route,

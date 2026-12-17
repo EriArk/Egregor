@@ -53,6 +53,7 @@ func request_board()->String:
 func _embark():
  var f=h.flight
  h._close_quick();crew.leave();h._end_leisure()
+ h.remember_voyage()
  parked={"shields":f.avionics.shield_by_region.duplicate(),"recovery":f.avionics.recovery_by_region.duplicate(),"clock":f.avionics.orbit_time,"berth":f.berth,"sector":f.avionics.sector,"location":f.location,"basis":f.attitude,
   "position":h.walker.position,"lift":h.studio.lift.position.y,"exit":h.studio.exit_lift.position.y,
   "yaw":h.walker.yaw,"pitch":h.walker.pitch}

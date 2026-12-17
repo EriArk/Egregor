@@ -19,12 +19,13 @@ const THROUGH:=19
 const RECORD:=20
 const WORKS:=21
 const COMPANY:=22
+const MAINTENANCE:=23
 const Business=preload("artel_desk.gd")
 const TransitDesk=preload("transit_desk.gd")
 var works_back:=-1
 const PassageDesk=preload("orchard_desk.gd")
 const Ships=preload("fleet_desk.gd")
-const TITLES_BY_PAGE={COMPANY:"My business",WORKS:"Linden interchange",THROUGH:"A through ticket",RECORD:"Service record",FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
+const TITLES_BY_PAGE={MAINTENANCE:"Ship service",COMPANY:"My business",WORKS:"Linden interchange",THROUGH:"A through ticket",RECORD:"Service record",FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
 var portal:=preload("dock_panel.gd").new()
 var desk:=preload("mission_desk.gd").new()
 var terminal:=-1
@@ -189,6 +190,15 @@ func fit() -> void:
  portal.position=sheet.position;portal.scale=sheet.scale
  engineering.position=sheet.position;engineering.scale=sheet.scale
 
+# Publish the next destination in the same disk transaction as the job.
+# Actual helm selection happens only after the write has succeeded.
+var saving_target:=-1
+func save_order(target:int)->bool:
+ saving_target=target
+ var ok:bool=ship.store.save(ship.rows)
+ saving_target=-1
+ return ok
+
 func service_hull() -> String:
  return wallet.pay("service",freight_port())
 
@@ -260,6 +270,7 @@ func open_service(key:String) -> void:
   "recall":ship.ferry_menu("recall")
   "fleet":open(FLEET,1 if ship.store.model==Ships.Fleet.HOME else 0)
   "gear":open(2,0)
+  "repair":open(MAINTENANCE,0)
   "science":open(RESEARCH,0)
   "atlas":open(JOURNAL,0)
   "people":open(CONTACTS,0)
@@ -422,7 +433,7 @@ func refresh() -> void:
  var freight:=page>=SHARED_FREIGHT
  nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
  if page==LOCAL and a.world.districts.has(local_port()):nameplate.text="Trade directory"
- var stamp:String={COMPANY:"market",WORKS:"course",THROUGH:"chat",RECORD:"list",FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
+ var stamp:String={MAINTENANCE:"tune",COMPANY:"market",WORKS:"course",THROUGH:"chat",RECORD:"list",FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if freight or journal or (warehouse and not warehouse_walk_in) else "Close"
  account.visible=not journal and not warehouse and not map and not passage and not freight;atlas_header.visible=journal or warehouse or map or passage or freight
@@ -440,6 +451,7 @@ func refresh() -> void:
  entry_count+=a.world.survey.reports.size()
  if journal:atlas_count.text="%d records"%entry_count
  match page:
+  MAINTENANCE:wallet.list_services()
   COMPANY:Business.populate(self)
   WORKS:TransitDesk.populate(self)
   THROUGH:PassageDesk.story(self,a.world)
@@ -1351,6 +1363,9 @@ func draw_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
+ if page==MAINTENANCE:
+  reference_slide.hide();slide_caption.hide()
+  wallet.select_service(row);return
  if page==FLEET:
   reference_slide.hide();slide_caption.hide()
   var card:=Ships.new();previews.add_child(card);card.present(self,row.id)
@@ -1448,11 +1463,8 @@ func draw_selection() -> void:
    bars[i].max_value=a.TANK if i==2 else 100;bars[i].value=values[i]
    bar_values[i].text="%d / %d"%[values[i],int(a.TANK)] if i==2 else "%d%%"%values[i]
   var reason:=wallet.blocked("service",freight_port())
-  var fee:=wallet.service_price()
-  if wallet.pending():reason=wallet.PENDING
-  elif reason=="" and fee>wallet.total():reason="Need %d more credits."%(fee-wallet.total())
-  action.show();action.text="Service · %d cr"%fee;action.disabled=not reason.is_empty()
-  notice.text=reason if action.disabled else "Refill fuel, repair damage and restock ammunition."
+  action.show();action.text="Ship service";action.disabled=not reason.is_empty()
+  notice.text=reason if action.disabled else "Choose fuel, repairs or missiles at this station."
  var specimen:bool=page==JOURNAL and row.has("site")
  reference_slide.visible=specimen;slide_caption.visible=specimen
  if page==JOURNAL:
@@ -1635,7 +1647,7 @@ func payment_notice(result:String) -> void:
  for panel in [portal,ship.dock,engineering]:
   if panel.visible:
    panel.note=result;panel.queue_redraw()
- if visible and not engineering.visible and page in [0,2,PASSAGE,FLEET]:
+ if visible and not engineering.visible and page in [0,2,PASSAGE,FLEET,MAINTENANCE]:
   refresh();notice.text=result
  if ship.walker.seated:ship.flight.avionics.say(result)
 
@@ -1647,7 +1659,7 @@ func refresh_freight() -> void:
   var loaded:bool=world.manifest()!="" or captain_freight.active.get("stage",0)==2 or captain_freight.service_cargo()
   var rescue:bool=captain_freight.service.get("kind")=="evacuate" and captain_freight.service.get("phase")=="deliver"
   if loaded!=ship.studio.mission_deck.cases.visible or rescue!=ship.studio.mission_deck.rescue_seat.visible:ship._sync_service_deck()
- if visible and not engineering.visible and page in [0,2,PASSAGE,FLEET,LOCAL,BOARD,LOGBOOK,LOUNGE]:
+ if visible and not engineering.visible and page in [0,2,PASSAGE,FLEET,MAINTENANCE,LOCAL,BOARD,LOGBOOK,LOUNGE]:
   if (account.text if page in [0,2] else atlas_count.text)!=wallet.caption():refresh()
  if not visible or page!=SHARED_FREIGHT:return
  var selected:String=items[index].id if index<items.size() else ""
@@ -1772,7 +1784,8 @@ func freight_action(row:Dictionary) -> void:
   "deliver":
    changed=world.unload_freight(row.key,site);result="Delivered · +%d credits"%job.fee
  if not changed and row.operation!="collection":result="Dispatch changed. Check this consignment again."
- if changed and not ship.store.save(ship.rows):
+ var next:int=job.dest if row.operation=="load" else (job.source if row.operation=="reserve" else -1)
+ if changed and not save_order(next):
   world.restore(before);changed=false;result=ship.store.error
  if changed and row.operation in ["reserve","load","deliver","release"]:
   captain_freight.confirmed.emit(ship.profile,row.lot,{"reserve":1,"load":2,"deliver":3,"release":0}[row.operation])
@@ -1814,6 +1827,11 @@ func activate() -> void:
  if row.id=="company":
   return_page=page;memory[COMPANY]=0;select_page(COMPANY);return
  if page==COMPANY:Business.activate(self,row);return
+ if page==MAINTENANCE:
+  if row.price!=wallet.quote(row.id):
+   refresh();notice.text="Price changed · Review the new quote.";return
+  var invoice:=wallet.pay(row.id,freight_port())
+  refresh();notice.text=invoice;return
  if page==FLEET:Ships.activate(self,row.id);return
  if row.id=="foundry":FoundryDesk.activate(self);return
  if confirmation.has("yard"):complete_parts();return
@@ -1912,7 +1930,7 @@ func activate() -> void:
   var district=ship.flight.station_rooms[0].concourse
   district.track("" if district.destination==row.id else row.id);close();return
  if row.id=="flight-status" and page==0:
-  var result:=service_hull();refresh();notice.text=result
+  return_page=page;open(MAINTENANCE,0);return
  elif row.id.begins_with("sounding-"):survey_order(int(row.id.trim_prefix("sounding-")))
  elif row.id.begins_with("chart-"):
   var a=ship.flight.avionics

@@ -112,7 +112,7 @@ static func activate(pc,row:Dictionary) -> void:
   else:
    status="Course plotted" if a.navigate_to(book.destination()) else "Helm unavailable"
  if changed:
-  if not pc.ship.store.save(pc.ship.rows):
+  if not pc.save_order(book.destination()):
    w.restore(before);pc.ship.store.region_state=before;changed=false;status="Could not save assignment"
   elif not book.job.is_empty():
    status="Accepted   ·   Course plotted" if a.navigate_to(book.destination()) else "Accepted   ·   Plot course when the helm is available"

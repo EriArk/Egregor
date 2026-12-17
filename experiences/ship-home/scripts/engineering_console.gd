@@ -86,7 +86,7 @@ func service() -> void:
   return
  if not can_service():return
  pick(1)
- note=ship.computer.service_hull()
+ note=ship.computer.wallet.pay("fuel",ship.computer.freight_port())
 
 func cancel() -> void:
  if armed:pick(selected)
@@ -156,7 +156,7 @@ func _draw() -> void:
   var available:=can_service()
   box(SERVICE,INSET if available else BG,AQUA if available else LINE)
   mark("fuel",813,49,AQUA if available else DIM)
-  text(Vector2(842,57),"Service · %d cr"%ship.computer.wallet.service_price() if a.blocker("service")=="" else "Station required",22,TEXT if available else DIM)
+  text(Vector2(842,57),"Refuel · %d cr"%ship.computer.wallet.quote("fuel") if a.blocker("service")=="" else "Station required",22,TEXT if available else DIM)
  elif a.plant.health.has(station):
   var test:=calibration_available()
   var live:=can_patch() or test
@@ -219,7 +219,7 @@ func hints() -> Array:
  if selected>=3 or locked()=="":rows.append(["horizontal","Allocate" if selected<3 else "Circuit"])
  if locked()=="":
   rows.append(["interact","Confirm" if armed else ("Increase" if selected<3 else "Switch")])
-  if can_service():rows.append(["next_item","Service"])
+  if can_service():rows.append(["next_item","Refuel"])
  if can_patch():rows.append(["next_item","Repair tool"])
  elif calibration_available():rows.append(["next_item","Test tool"])
  rows.append(["cancel_ship","Cancel" if armed else "Back"])

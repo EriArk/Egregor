@@ -114,13 +114,15 @@ func run() -> void:
    var last:int=f.berth
    a.fuel=55;f.mode=f.Mode.FLYING
    press(JOY_BUTTON_RIGHT_SHOULDER)
-   check(a.fuel==55 and not ["next_item","Service"] in console.hints(),"In-flight refuel blocked and shortcut hidden")
+   check(a.fuel==55 and not ["next_item","Refuel"] in console.hints(),"In-flight refuel blocked and shortcut hidden")
    f.mode=f.Mode.BERTH
    for i in f.BERTHS.size():
     if a.CATALOG[f.Regions.BERTH_CONTACT[i]].kind=="station":f.berth=i;break
-   check(["next_item","Service"] in console.hints(),"Offer service at station")
+   check(["next_item","Refuel"] in console.hints(),"Offer fuel at station")
+   a.world.pay_local(0,pc.wallet.service_price("fuel"))
+   a.missiles=1
    press(JOY_BUTTON_RIGHT_SHOULDER)
-   check(a.fuel==a.TANK and home.store.systems.fuel==a.TANK,"Same station service as helm")
+   check(a.fuel==a.TANK and home.store.systems.fuel==a.TANK and a.missiles==1,"Buy fuel without buying missiles")
    f.berth=last
   if station=="switchboard":
    press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_DPAD_RIGHT)

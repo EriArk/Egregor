@@ -20,6 +20,7 @@ func run():
  n.host="host";n.visit="guest";n.admitted=true;n.linked=true
  n.last_snapshot=Time.get_ticks_msec()+60000;n.generation="crew"
  n.members={"host":"Captain","guest":"Me","second":"Engineer","third":"Wing"}
+ h.flight.avionics.navigate_to(15)
  var original=h.rows.duplicate(true)
  var personal=h.flight.location
  var plan=[[2,.8,0,1,0,0,1,0]]
@@ -39,6 +40,7 @@ func run():
  tap(JOY_BUTTON_B);await frames(58)
  check(b.guest and not h.paused and h.flight.berth==1 and h.store.berth==0,"Board via controller")
  check(c._valid(c._pose()) and b.visitors.actors.has("second"),"Render crew")
+ check(h.store.save(h.rows) and h.store.systems.navigation.target==15 and not h.store.systems.navigation.has("region"),"Guest saves retain the personal course at home")
  n.poses.second=c.NONE+[[1,1.3,0,-2.8,1,-1.5,2,0,1]]
  await frames(3)
  check(is_equal_approx(b.visitors.actors.second.root.rotation.y,-1.5),"Heading independent of jump")

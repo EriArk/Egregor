@@ -51,8 +51,11 @@ func step(dt:float):
  boost_left=maxf(0.,boost_left-dt)
  if boost_left<=0.:bypass=""
 
+func sustained(key:String) -> float:
+ return .25+.0075*float(health[key])
+
 func factor(key:String) -> float:
- return 1. if bypass==key else .25+.0075*float(health[key])
+ return 1. if bypass==key else sustained(key)
 
 func supply(draw:int,capacity:int) -> float:
  return minf(1.,capacity*factor(BUS)/maxi(1,draw))

@@ -355,6 +355,13 @@ func jump_axis() -> Vector3:
  return (Regions.CENTRES[route]-Regions.CENTRES[sector]).normalized() if route>=0 else Vector3.FORWARD
 
 func supply() -> float:return plant.supply(reactor_draw(),REACTOR_MW)
+func cruise_burn(thrust:float) -> float:
+ return (0.025+0.065*absf(thrust))*(0.8 if "economiser" in installed else 1.0)
+
+func sustained_drive() -> float:
+ var power:=minf(1.,REACTOR_MW*plant.sustained(plant.BUS)/maxi(1,reactor_draw()))
+ return power*(plant.sustained(plant.PORT)+plant.sustained(plant.STARBOARD))*.5
+
 func drive_output() -> float:
  return supply()*(plant.factor(plant.PORT)+plant.factor(plant.STARBOARD))*.5 if enabled[0] else 0.
 func shield_capacity() -> float:return 100.*plant.factor(plant.SHIELD)
@@ -846,9 +853,12 @@ func jump() -> void:
 func service() -> void:
  say(f.get_parent().computer.service_hull())
 
-func restore_plant() -> void:
+func repair_plant() -> void:
  heat=0.;shield_delay=0.
- plant.restore({});fuel=TANK;missiles=RACK_SIZE;hull=100;shield=100 if enabled[1] else 0
+ plant.restore({});hull=100;shield=100 if enabled[1] else 0
+
+func restore_plant() -> void:
+ repair_plant();fuel=TANK;missiles=RACK_SIZE
 
 func impact(speed:float) -> void:
  if speed<5:return
@@ -885,7 +895,7 @@ func advance(dt:float) -> void:
  if hull<=0:
   f.reset(f.berth);restore_plant();say("Recovery tow · last berth");return
  if cruise:
-  fuel=maxf(0,fuel-dt*(0.025+0.065*absf(f.throttle))*(0.8 if "economiser" in installed else 1.0))
+  fuel=maxf(0,fuel-dt*cruise_burn(f.throttle))
   if fuel<1:cruise=false;say("Cruise reserve reached")
  if transit>0:
   _advance_shift(dt)

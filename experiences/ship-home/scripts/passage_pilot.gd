@@ -12,6 +12,9 @@ var cruise_height:=0.0
 var last_sector:=-1
 var jumps:=0
 var leg:=0
+var warned:=false
+const RESERVE:=1.
+const CRUISE_END:=120.
 signal finished(report:String)
 
 func active() -> bool:return destination>=0 or guiding
@@ -23,10 +26,39 @@ func title(a) -> String:
 func endpoint(f) -> Vector3:
  var a=f.avionics
  if mark_sector>=0:return a.ORIGINS[mark_sector]+mark
- if a.CATALOG[destination].has("stand_off"):
-  return a.ORIGINS[a.sector]+a.CATALOG[destination].stand_off
- if a.CATALOG[destination].has("drift"):return a.position_of(destination)
- return f.landing_point(a.CATALOG[destination].site)+Vector3.UP*70
+ return contact_goal(f,destination)
+
+static func contact_goal(f,id:int) -> Vector3:
+ var a=f.avionics
+ var entry:Dictionary=a.CATALOG[id]
+ if entry.has("stand_off"):return a.ORIGINS[entry.sector]+entry.stand_off
+ if entry.has("drift"):return a.position_of(id)
+ return f.landing_point(entry.site)+Vector3.UP*70
+
+# The drive pays each jump once. Only the last horizontal leg uses cruise.
+# Estimate the slow approach using the same braking law as steer(). Keep the
+# one-unit reserve even on a completely local flight. Never count a bypass
+# that may expire during the trip as permanent engine power.
+static func fuel_needed(f,sector:int,goal:Vector3) -> int:
+ var a=f.avionics
+ var jumps:int=a.Regions.passage(a.sector,sector).size()
+ var start:Vector3=f.location if jumps==0 else a.ORIGINS[sector]+a.ENTRY_OFFSET
+ var span:=Vector2(goal.x-start.x,goal.z-start.z).length()
+ var fuel:float=jumps*a.JUMP_COST+RESERVE
+ if span>CRUISE_END and (start.distance_to(goal)>=180. or f.hits_structure(start,goal)):
+  var top:float=a.Regions.CRUISE_SPEED
+  var output:float=maxf(.01,a.sustained_drive())
+  var slow:=minf(span,top*top/28.)
+  var seconds:=(span-slow)/top+(sqrt(slow)-sqrt(CRUISE_END))*2./sqrt(28.)
+  var drift:float=f.velocity.length() if jumps==0 else 0.
+  # Acceleration, cancelling existing momentum and one simulation tick.
+  seconds=seconds/output+(top*output+drift)/55.+.1
+  fuel+=seconds*a.cruise_burn(1.)
+ return ceili(fuel)
+
+func route_fuel(f,sector:int,id:int) -> int:
+ if mark_sector==sector:return fuel_needed(f,sector,f.avionics.ORIGINS[sector]+mark)
+ return fuel_needed(f,sector,contact_goal(f,id))
 
 func forget(f) -> void:
  stop(f,"")
@@ -44,7 +76,7 @@ func set_mark(f,sector:int,local:Vector3,survey:bool=false,fly:bool=false) -> bo
  var a=f.avionics
  var issue:=problem(f,sector,local)
  if issue!="":a.say(issue);return false
- if not available(f,sector,fly):return false
+ if not available(f,sector,fly,a.ORIGINS[sector]+local):return false
  forget(f)
  mark_sector=sector;mark=local;survey_entry=survey
  if sector!=a.sector:a.plot(a.Regions.GATE_CONTACT[sector],true)
@@ -73,7 +105,7 @@ func stop(f,report:String,brake:bool=true) -> void:
  if not report.is_empty():
   f.avionics.say(report);finished.emit(report)
 
-func available(f,sector:int,fly:bool) -> bool:
+func available(f,sector:int,fly:bool,goal:Vector3) -> bool:
  var a=f.avionics
  if a.raid.block()!="":a.say(a.raid.block());return false
  if a.airlock_busy:a.say("Recover the spacewalker first");return false
@@ -87,21 +119,23 @@ func available(f,sector:int,fly:bool) -> bool:
   a.say("No shift corridor to this region");return false
  if not a.enabled[0] or not a.enabled[4] or a.deployed:
   a.say("Power thrusters and shift drive; stow hardpoints");return false
- if a.fuel<1+legs.size()*a.JUMP_COST:
-  a.say("Not enough fuel for the plotted passage");return false
+ var need:=fuel_needed(f,sector,goal)
+ if a.fuel<need:
+  a.say("Need %d fuel · Stop en route" % need if need>a.TANK else "Need %d fuel · Station or cargo ice" % need)
+  return false
  return true
 
 func engage(f,id:int) -> bool:
  var a=f.avionics
  if id<0 or id>=a.CATALOG.size() or not (a.CATALOG[id].has("site") or a.CATALOG[id].has("drift") or a.CATALOG[id].has("stand_off")):
   a.say("Select a port or spacewalk site in the atlas");return false
- if not available(f,a.CATALOG[id].sector,true) or not a.navigate_to(id):return false
+ if not available(f,a.CATALOG[id].sector,true,contact_goal(f,id)) or not a.navigate_to(id):return false
  destination=id
  start(f)
  return true
 
 func start(f) -> void:
- phase="Routing";last_sector=-1
+ phase="Routing";last_sector=-1;warned=false
  var a=f.avionics
  jumps=a.Regions.passage(a.sector,mark_sector if guiding else a.CATALOG[destination].sector).size()
  leg=0
@@ -164,12 +198,14 @@ func departure(f,goal:Vector3) -> void:
 
 func steer(f,dt:float) -> void:
  var a=f.avionics
- if not a.enabled[0] or not a.enabled[4] or a.deployed or a.fuel<1:
+ if not a.enabled[0] or not a.enabled[4] or a.deployed or a.fuel<RESERVE:
   stop(f,"Autopilot disengaged · check drive and fuel");return
  var sector:int=mark_sector if guiding else a.CATALOG[destination].sector
  if (a.route<0 and a.sector!=sector) or (a.route>=0 and a.arrival_target!=(a.Regions.GATE_CONTACT[sector] if guiding else destination)):
   stop(f,"Course changed · manual helm");return
  var goal:=endpoint(f)
+ if not warned and a.fuel<3. and phase=="Cruising" and a.fuel<fuel_needed(f,sector,goal)-1:
+  warned=true;a.say("Low fuel · Check cargo ice or take manual control")
  if a.sector!=last_sector:
   if last_sector>=0:leg+=1
   last_sector=a.sector
@@ -212,7 +248,7 @@ func steer(f,dt:float) -> void:
  if offset.length_squared()<0.000001:return
  # Long atmospheric exits use powered ascent, without publishing a false
  # horizontal cruise segment. Alignment is checked every simulation step.
- var cruise:bool=phase=="Cruising" and offset.length()>120
+ var cruise:bool=phase=="Cruising" and offset.length()>CRUISE_END
  a.cruise=cruise
  var limit:float=a.Regions.CRUISE_SPEED if cruise else 22.0
  if phase in ["Clearing","Climbing"] or (phase=="Approaching" and absf(offset.y)>100.):

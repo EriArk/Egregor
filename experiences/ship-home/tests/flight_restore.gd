@@ -37,7 +37,14 @@ func run() -> void:
  shared.apply_manifest(home,berth,manifest,false)
  if flight.remote_helm or flight.autopilot.destination!=2 or flight.autopilot.phase!="Cruising":
   push_error("Reclaimed helm did not resume the plotted leg");quit(1);return
- print("PASS: manual cross-region pose, displaced helm and explicit cockpit takeover")
+ avionics.fuel=0.
+ berth.target=14
+ shared.apply_manifest(home,berth,manifest,true)
+ if flight.autopilot.active() or not flight.velocity.is_zero_approx() or flight.throttle!=0 or avionics.cruise:
+  push_error("Unaffordable resumed autopilot inherited thrust");quit(1);return
+ if avionics.target!=14 or not avionics.reply.contains("fuel"):
+  push_error("Missing destination or fuel warning after handover");quit(1);return
+ print("PASS: manual cross-region pose, displaced helm, takeover and safe fuel refusal")
  home.queue_free()
  await process_frame
  quit()
