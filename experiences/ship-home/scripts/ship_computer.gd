@@ -88,6 +88,8 @@ var ledger:=preload("captain_log.gd").new()
 var science:=preload("research_panel.gd").new()
 var business:=preload("company_panel.gd").new()
 var exchange:=preload("trade_panel.gd").new()
+var bridge=preload("bridge_home.gd").new()
+var boutique=preload("boutique.gd").new()
 var instruments_by_page:={}
 var instrument
 var fittings:=preload("outfit_diagram.gd").new()
@@ -110,9 +112,6 @@ var cargo_filter:="All"
 var cargo_filters:Array[String]=[]
 var return_to_computer:=false
 var ship_art:=TextureRect.new()
-var gauges:=VBoxContainer.new()
-var bars:Array[ProgressBar]=[]
-var bar_values:Array[Label]=[]
 var trigger_down:=[false,false]
 
 var previews:=HBoxContainer.new()
@@ -177,18 +176,8 @@ func _ready() -> void:
  slide_caption.text="Reference scale impression   ·   40×";typeface(slide_caption,19,MINT);detail.add_child(slide_caption)
  ship_art.texture=SHIP_PLATE;ship_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;ship_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
  ship_art.custom_minimum_size=Vector2(0,139);detail.add_child(ship_art)
- detail.add_child(gauges)
- for metric in ["Hull","Shields","Fuel"]:
-  var line:=HBoxContainer.new();gauges.add_child(line)
-  var key:=Label.new();key.text=metric;key.custom_minimum_size.x=133;typeface(key,21,INK);line.add_child(key)
-  var accent:Color=[Style.AQUA,Style.LILAC,Style.GOLD][bars.size()]
-  Style.heading(key,["ship","shield","fuel"][bars.size()],accent,22)
-  var bar:=ProgressBar.new();bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-  bar.custom_minimum_size.y=14;bar.show_percentage=false;line.add_child(bar);bars.append(bar)
-  Style.meter(bar,accent)
-  var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.custom_minimum_size.x=105;typeface(value,21,INK);line.add_child(value);bar_values.append(value)
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
- instruments_by_page={RESEARCH:science,COMPANY:business,WAREHOUSE:exchange,FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
+ instruments_by_page={0:bridge,TAILOR:boutique,RESEARCH:science,COMPANY:business,WAREHOUSE:exchange,FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
  for panel in instruments_by_page.values():
   place(panel,Rect2(Vector2.ZERO,sheet.size));sheet.move_child(panel,0);panel.setup(self)
  place(fittings,Rect2(0,0,1280,720));fittings.setup(self)
@@ -418,6 +407,12 @@ func select_page(value:int) -> void:
  confirmation.clear();scroll.scroll_vertical=0;workshop.notice="";refresh()
 
 func cycle_category(direction:int) -> void:
+ if page==TAILOR:
+  var idx:int=boutique.SLOTS.find(boutique.group)
+  for step in range(1,boutique.SLOTS.size()+1):
+   var next:int=posmod(idx+step*direction,boutique.SLOTS.size())
+   if not boutique.filters[next].disabled:boutique.filter_by(boutique.SLOTS[next]);break
+  return
  if page==3:category=posmod(category+direction,FILTERS.size())
  elif page==JOURNAL and atlas_groups.size()>1:atlas_group=atlas_groups[posmod(atlas_groups.find(atlas_group)+direction,atlas_groups.size())]
  elif page==1 and cargo_filters.size()>1:cargo_filter=cargo_filters[posmod(cargo_filters.find(cargo_filter)+direction,cargo_filters.size())]
@@ -962,6 +957,7 @@ func update_dispatch() -> void:
   return
  if engineering.visible or items.is_empty():return
  var world=ship.flight.avionics.world
+ if page==0:bridge.tick(world.now)
  if page==COMPANY and world.now!=ticket_second:
   ticket_second=world.now
   var b:Dictionary=world.company.book
@@ -1035,11 +1031,11 @@ func update_dispatch() -> void:
  if items[index].id=="local-credits" and credit_second!=world.now:
   items[index]=local_credit_report(world,freight_port())
   figures.text=items[index].measure;description.text=items[index].body
-  if instrument==exchange:exchange.queue_redraw()
+  if instrument:instrument.queue_redraw()
  if items[index].id=="fuel-supply" and fuel_second!=world.now:
   items[index]=fuel_report(world,freight_port())
   figures.text=items[index].measure;description.text=items[index].body
-  if instrument==exchange:exchange.queue_redraw()
+  if instrument:instrument.queue_redraw()
  if items[index].id in ["yard-production","port-service"] and service_second!=world.now:
   var site:=freight_port()
   if site<0 or world.port_service(site).is_empty():refresh();return
@@ -1456,7 +1452,7 @@ func fill_selection() -> void:
  parts_button.hide();parts_offer={};parts_button.disabled=false
  figures.show()
  ship_art.texture=Ships.PLATES[ship.store.model] if ship.store.model!=Ships.Fleet.HOME else SHIP_PLATE
- ship_art.visible=overview;gauges.visible=overview;description.visible=not overview
+ ship_art.hide();description.visible=not overview
  previews.visible=page==TAILOR and row.has("offer")
  if previews.visible:
   var visual:=item_art(row)
@@ -1566,11 +1562,6 @@ func fill_selection() -> void:
   action.text="Open field atlas" if row.id=="journal" else ("Clear walking route" if room.concourse.destination==row.id else "Guide me there")
   action.disabled=false;action.show();return
  if overview:
-  var a=ship.flight.avionics
-  var values:=[roundi(a.hull),roundi(a.shield),floori(a.fuel)]
-  for i in bars.size():
-   bars[i].max_value=a.TANK if i==2 else 100;bars[i].value=values[i]
-   bar_values[i].text="%d / %d"%[values[i],int(a.TANK)] if i==2 else "%d%%"%values[i]
   var reason:=wallet.blocked("service",freight_port())
   action.show();action.text="Ship service";action.disabled=not reason.is_empty()
   notice.text=reason if action.disabled else "Choose fuel, repairs or missiles at this station."
@@ -2169,8 +2160,11 @@ func action_hints() -> Array:
  if items.size()>1:
   var axis:="horizontal" if collection.visible or instrument else "vertical"
   if page==FLEET and yard.selected==ship.store.model:axis="grid"
-  if page in [2,BOARD] or (page==1 and items.size()>entries.columns):axis="grid"
+  if page in [2,BOARD,TAILOR] or (page==1 and items.size()>entries.columns):axis="grid"
   hints.append([axis,"Select"])
+ if page==TAILOR:
+  hints.append(["category_pair","Category"])
+  if boutique.mirror.visible:hints.append(["tab_pair","Turn"])
  if collection.visible and collection.groups.size()>1:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
  if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Sell ×%d"%parts_offer.units if parts_offer.has("sale") else "Sell scrap" if parts_offer.has("kind") else "Use parts"])
@@ -2193,6 +2187,8 @@ func _input(event:InputEvent) -> void:
   else:leave_page()
  elif parts_button.visible and event.is_action_pressed("quick_ship"):review_parts()
  elif services_button.visible and event.is_action_pressed("quick_ship"):open_terminal()
+ elif page==TAILOR and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
+  boutique.rotate_model(1 if event.is_action_pressed("previous_item") else -1)
  elif page==BOARD and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   desk.cycle(1 if event.is_action_pressed("next_item") else -1)
  elif page==COMPANY and not ship.flight.avionics.world.company.book.is_empty() and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
@@ -2223,7 +2219,8 @@ func handle_strip(event:InputEvent) -> bool:
   if event.is_action_pressed(key,true):
    dir={"ui_left":Vector2i.LEFT,"ui_right":Vector2i.RIGHT,"ui_up":Vector2i.UP,"ui_down":Vector2i.DOWN}[key];break
  if dir==Vector2i.ZERO:return false
- if page!=FLEET or not yard.select_module(dir):step(dir.x+dir.y)
+ if page==TAILOR:boutique.navigate(dir.x+dir.y*3)
+ elif page!=FLEET or not yard.select_module(dir):step(dir.x+dir.y)
  return true
 
 func step(delta:int) -> void:

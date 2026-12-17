@@ -36,6 +36,8 @@ The [region streaming test](tests/region_stream.gd) covers a delayed exit, a ret
 
 ## Clan construction
 
+The [ship dashboard](../../docs/evidence/2026-12-17-ship-shopping/README.md) opens live systems, passenger capacity and the freight pallet. Select **Clan Bazaar** to preview the route, then engage autopilot. Once there, open **Members** for roles and **Territory** for the four bridge directions. Only owners can change permissions.
+
 Use **Ship computer → Ship → Clan Bazaar** on your own ship. Finish the current flight manoeuvre first. Cancel during the countdown to stay on board. The computer saves the ship before opening the private world. A captain without a clan can create one or enter an invitation code. On a connection failure choose Retry or Return to ship.
 
 The island and orbital station share membership, territory, building, staff, research and storage rules. In the grounds press **Start**, **Tab** or **Esc** to open the clan menu. Open **Crew & projects** to see workers, production and capacity. **Clan storage** shows the inputs and yield before a transfer. Choose **Return to ship** to resume at the same computer with the previous navigation target. The private world has its own camera, collision space and peer session inside Egregore. The ship stays in memory and the existing SDK account remains connected.
@@ -53,6 +55,8 @@ The local director runs district shifts using unreserved imports. The trade dire
 The checked-in plans for named islands are permanent. Edit them deliberately in `data/island-settlements-v1.json`. The catalog command in `tools/bake_islands.gd` copies those plans and rebuilds only the frontier outposts. Use an absolute output path and compare before replacing the catalog. The separate offline batch command still generates terrain candidates. Run `tests/confederation.gd` and `tests/island_settlements.gd` with the prepared game assets to exercise both kinds of port.
 
 ## Bazaar Island and station shops
+
+At port clothing counters, select a set or a single item. Change categories with the triggers or comma and period, rotate the pilot with the shoulders or the turn buttons. The model is a temporary copy of the local pilot. Browsing does not equip clothes. Confirm the selected offer separately. Without a pilot rig, the shop uses the garment illustration.
 
 Land at **Bazaar Island** in Lantern Reach. No station permit is needed. In both [standalone Egregore](../egregore-linux/README.md#bazaar-island) and Ship Home walk from pad A to the market along the lanterns. Visit the stalls, tailor, festival games, exchange and wheel on foot. Clan spaces are private and reachable only through the ship computer.
 

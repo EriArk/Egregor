@@ -49,10 +49,10 @@ func arrange(y:float,h:float):
   b.size=Vector2(44,h);b.position=Vector2(42 if i==0 else 1192,y)
  queue_redraw()
 
-func chrome():
+func chrome(header:=true):
  var x:=837. if pc.services_button.visible else 1078.
- text(Vector2(431,42),pc.latest_label.text,x-431,20,S.INK,HORIZONTAL_ALIGNMENT_RIGHT)
- text(Vector2(431,68),pc.atlas_count.text,x-431,17,S.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+ if header:text(Vector2(431,42),pc.latest_label.text,x-431,20,S.INK,HORIZONTAL_ALIGNMENT_RIGHT)
+ if header:text(Vector2(431,68),pc.atlas_count.text,x-431,17,S.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
  for i in 2:
   var b:=arrows[i]
   if b.visible:

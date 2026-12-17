@@ -73,6 +73,6 @@ func run():
  view.change_group("Clothing")
  check(pc.items.size()==5 and pc.action.disabled,"Offline clothing prices never enable a purchase")
  pc.select_page(0)
- check(pc.detail.visible and pc.scroll.visible and not view.visible and pc.action.position==Vector2(879,608),"Ship page restored")
+ check(pc.bridge.visible and not pc.scroll.visible and not view.visible and pc.action.position==Vector2(879,608),"Ship page restored")
  print("FIELD GUIDE: ","PASSED" if failures.is_empty() else failures)
  quit(0 if failures.is_empty() else 1)

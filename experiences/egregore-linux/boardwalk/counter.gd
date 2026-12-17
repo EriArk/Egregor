@@ -120,8 +120,8 @@ func open(row:Dictionary) -> void:
   if row.service=="tailor":
    anchor.show()
    worn_items=ship.walker.worn_items
-   visual=ship.walker.visual.duplicate(0)
-   anchor.add_child(visual);visual.show();visual.rotation=Vector3.ZERO
+   visual=ship.walker.fitting_copy()
+   anchor.add_child(visual)
    anchor.rotation=Vector3.ZERO
    square.fitting_booth.enter(self)
    at=square.fitting_booth.global_position+Vector3.UP*.97
@@ -137,6 +137,7 @@ func open(row:Dictionary) -> void:
   var visit:int=visits.get(person,0)
   visits[person]=visit+1
   dialogue.begin(person,Lines.pages(person,visit),1.)
+ ship.walker.counter_camera=service_camera
  var target:=at+Vector3.UP.cross(front)*offset
  service_camera.global_position=target+front*3.3+Vector3.UP*.39
  service_camera.look_at(target);service_camera.fov=42;service_camera.make_current()

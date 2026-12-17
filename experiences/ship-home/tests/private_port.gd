@@ -41,7 +41,10 @@ func run()->void:
   space.receive("status",{"clan":{"id":"trial","name":"Wayfarers","terrain":kind,"revision":1,"layout":[["shop",6,4,0,0],["lab",-6,4,0,0]],"sites":[1,0,0,0],
    "projects":1,"capacity":20,"industry":{"shop":1330,"lab":850,"per_unit":240,"cap":4800},
    "supplies":{"bauxite":7,"magnetite":3,"sunbell":2,"tideflower":0,"starbloom":5,"frame":2,"biogel":1}},
-   "role":"builder","player_id":"captain","members":[]})
+   "role":"owner" if kind=="station" else "builder","player_id":"captain","members":[
+   {"name":"Pilot","player_id":"captain","role":"owner" if kind=="station" else "builder"},
+   {"name":"Alba","player_id":"navigator","role":"builder" if kind=="station" else "owner"},
+   {"name":"Mori","player_id":"surveyor","role":"member"}]})
   await frames(6)
   check(space.page=="menu" and space.walker!=null,"Enter clan "+kind)
   if not space.walker:quit(1);return
@@ -58,6 +61,24 @@ func run()->void:
   press(JOY_BUTTON_START);await frames(2)
   check(space.page=="menu" and not ship.paused,"Start opens only the clan menu · "+space.page+" paused "+str(ship.paused)+" locked "+str(space.locked))
   check(space.workers.residents.size()==2,"Workers appear at both workstations")
+  await frame(kind+"-hub")
+  check(space.panel.size.y<=gate.viewport.size_2d_override.y,"Clan menu fits")
+  space.roster()
+  await frame(kind+"-members")
+  var crew=space.stack.find_children("*","Button",true,false)
+  check(crew.size()>=4,"Three members and back")
+  crew[1].pressed.emit()
+  check(space.page==("manage" if kind=="station" else "member"),"Member actions respect role")
+  if kind=="station":
+   await frame("access")
+   space.confirm_change("transfer","navigator","Alba")
+   await frames(2)
+   check(space.page=="confirm" and space.client.action=="","Inspect access without writing")
+  space.menu()
+  space.settlement.districts()
+  await frame(kind+"-territory")
+  check(space.panel.size.y<=gate.viewport.size_2d_override.y,"Territory map fits")
+  space.menu()
   space.build()
   await frame(kind+"-build")
   check(space.page=="build" and space.editor!=null,"Edit the current territory")

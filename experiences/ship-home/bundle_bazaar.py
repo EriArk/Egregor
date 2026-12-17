@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-REVISION = '9aafe09efaad1b644cade52df75deebcd7a54b2c'
+REVISION = 'f20f8c1c951e637b796ac0f73b2dfe4fbe0d532e'
 
 
 # One namespaced set of sources and art. The walkable public market lives on
@@ -18,7 +18,7 @@ festival_ground festival_panel festival_plush festival_trim festival_wallet
 fitting_booth fitting_garment island_life item_mount landscape market_cue
 market_goods population rental_map resident_lines service_menu services_client
 skyport square toy_gallery tree_crown
-clan_space clan_client clan_builder clan_district clan_workers clan_lift
+clan_space clan_client clan_hub clan_builder clan_district clan_workers clan_lift
 clan_storage clan_settlement clan_goods ground_plan ground_kit ground_lagoon
 ground_layouts ground_loft personal_world walker island_visit
 """.split()
@@ -71,7 +71,7 @@ def stage_market(game: Path, *, standalone: bool = False) -> None:
     supplied = os.environ.get('OCTOFOX_BAZAAR_BUNDLE')
     if supplied:
         bundle = Path(supplied)
-        required = ('square', 'clan_space', 'clan_builder', 'clan_storage', 'island_visit')
+        required = ('square', 'clan_space', 'clan_hub', 'clan_builder', 'clan_storage', 'island_visit')
         if ((bundle/'SOURCE').read_text().strip() != f'Crates games/bazaar {REVISION}'
                 or not all((bundle/'plaza/scripts'/f'{item}.gd').is_file() for item in required)):
             raise ValueError('Rebuild the Bazaar bundle with the plaza and clan destination')

@@ -18,8 +18,8 @@ func display(y:int,h:int,preview_at:=Vector2.ZERO):
 func card(row:Dictionary)->Array:
  return [row.get("symbol","cargo"),S.AQUA,row.name,row.measure]
 
-func ribbon():
- chrome()
+func ribbon(header:=true):
+ chrome(header)
  for i in buttons.size():
   if not buttons[i].visible:continue
   var r:=buttons[i].get_rect()

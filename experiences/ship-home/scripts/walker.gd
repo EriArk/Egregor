@@ -103,6 +103,7 @@ var is_moving=false
 var motion:Node
 var skeleton:Skeleton3D
 var camera_occludes_avatar=false
+var counter_camera:Camera3D
 var stationary:=false:
  set(value):
   if not stationary and value and motor.body!=null:stop_maneuvers()
@@ -412,6 +413,22 @@ func set_segment(limb:Node3D,start:Vector3,end:Vector3,length:float) -> void:
  limb.quaternion=Quaternion(Vector3.UP,(end-start).normalized())
  limb.scale.y=start.distance_to(end)/length
 
+# Freeze the fitting double in the authored garment pose. Avoid copying
+# animation scripts, a moving stride or the live pilot's equipment state.
+func fitting_copy()->Node3D:
+ var model:Node3D=visual.duplicate(0)
+ model.position=Vector3.ZERO;model.rotation=Vector3.ZERO;model.show()
+ for rig:Skeleton3D in model.find_children("*","Skeleton3D",true,false):
+  rig.reset_bone_poses()
+  var suit:=rig.get_node_or_null("FlightOutfit")
+  if not suit:continue
+  for mesh in suit.get_meta("covered",[]):
+   if is_instance_valid(mesh) and visual.is_ancestor_of(mesh):
+    var part=model.get_node_or_null(visual.get_path_to(mesh))
+    if part:part.show()
+  suit.free()
+ return model
+
 func _process(_delta:float) -> void:
  # Wall retraction must not turn the screen into the inside of the avatar's head.
  # Hide only our own presentation near the camera, with hysteresis at the boundary.
@@ -419,7 +436,9 @@ func _process(_delta:float) -> void:
  if not camera.current:camera_occludes_avatar=false
  elif distance<0.85:camera_occludes_avatar=true
  elif distance>1.05:camera_occludes_avatar=false
- if is_instance_valid(visual):visual.visible=seated or stationary or not camera_occludes_avatar
+ if is_instance_valid(visual):
+  var at_counter:=is_instance_valid(counter_camera) and counter_camera.current
+  visual.visible=not at_counter and (seated or stationary or not camera_occludes_avatar)
 
 func update_camera_distance(distance:float) -> void:
  chase_distance=distance

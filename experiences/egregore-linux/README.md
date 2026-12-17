@@ -66,6 +66,8 @@ Visit **Shipyard** at Lantern Station, Prism Anchorage or Cinder Anchorage. The 
 
 ## Bazaar Island
 
+Browse the [market shelves and fitting stands](../../docs/evidence/2026-12-17-ship-shopping/README.md) on foot. Select an offer to inspect it or open **My goods** to manage your listings. The office shows the combined stall and keeper cost. Resolve any pending payment before placing another order.
+
 Walk from pad A to the lanterns and follow **Market** to the shops and festival games. **Exchange** is on the left before the plaza. Take the opposite fork for the sky wheel. Pier C offers local services for visitors. Use **Ship computer → Ship → Clan Bazaar** to visit a private island or station inside the game. Press **Start** or **Tab** on the grounds and choose **Return to ship** to resume at the computer. See the [clan and market screens](../../docs/evidence/2026-12-17-port-offices/README.md).
 
 Open **Local services** or **Ship computer** to see how many credits you can spend. The game uses campaign earnings first and asks the account for any shortfall. Offline, only credits in this save are available. All rates are provisional.

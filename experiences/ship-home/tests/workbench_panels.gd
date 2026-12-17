@@ -22,7 +22,7 @@ func run()->void:
  press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_DPAD_LEFT)
  check(pc.index==1,"Keep row when switching columns")
  pc.select_page(0)
- check(not pc.fittings.visible and pc.scroll.visible and pc.action.position.y==608,"Restore ordinary controls outside fitting")
+ check(not pc.fittings.visible and pc.bridge.visible and not pc.scroll.visible and pc.action.position.y==608,"Restore bridge controls outside fitting")
  pc.close()
  var fab=ship.fabricator
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE

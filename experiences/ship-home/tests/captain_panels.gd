@@ -106,7 +106,9 @@ func run()->void:
  await frame("receipt")
  pc.close()
  pc.open(0,0)
- check(pc.detail.visible and pc.title.visible and pc.scroll.visible and not pc.ledger.visible,"Generic computer still works")
+ check(pc.bridge.visible and not pc.scroll.visible and not pc.ledger.visible,"Bridge replaces the log")
+ pc.select_page(pc.SIGNALS)
+ check(pc.detail.visible and pc.title.visible and pc.scroll.visible and not pc.ledger.visible and not pc.bridge.visible,"Generic computer still works")
  pc.close()
  w.corridor="local"
  ship.studio.set_exit_height(f.GROUND_Y);ship._outside(true)
