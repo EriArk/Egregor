@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
+const Species=preload("field_species.gd")
 const Garden=preload("res://scripts/botanical_garden.gd")
 const Mine=preload("res://scripts/ore_outcrop.gd")
 const Fish=preload("res://scripts/shore_catch.gd")
@@ -76,6 +77,7 @@ const ENTRIES={
 
 static func entry(key:String) -> Array:
  if ENTRIES.has(key):return ENTRIES[key]
+ if Species.KINDS.has(key):return Species.entry(key)
  if key.begins_with("dig-"):return preload("res://scripts/egregore_regions.gd").clusters.entries.get(key,[])
  if key.begins_with("instrument-"):
   for marker:Dictionary in preload("res://scripts/egregore_regions.gd").frontier.markers.values():

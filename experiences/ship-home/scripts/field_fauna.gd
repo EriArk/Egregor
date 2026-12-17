@@ -3,6 +3,7 @@ extends RefCounted
 ## Only the nearest foraging ground needs animated bodies. Ship Home supplies
 ## climate, terrain and scan markers. The SDK owns appearance and behaviour.
 const Habitat=preload("res://addons/avatar/fauna/habitat.gd")
+const Species=preload("field_species.gd")
 const Genome=preload("res://addons/avatar/fauna/genome.gd")
 const Target=preload("scan_target.gd")
 const Dig=preload("cluster_fields.gd")
@@ -11,7 +12,7 @@ const LABELS={
  "fox":"duskbrush","crow":"goldwing","snake":"glass-ribbon",
  "spider":"dew-weaver","fish":"veilfin"}
 const RANGES={
- "orchard":["fox","crow"],"autumn":["crow","fox"],
+ "fen":["spider","snake"],"orchard":["fox","crow"],"autumn":["crow","fox"],
  "reed":["snake","crow"],"prism":["spider","snake"],
  "steppe":["crow","snake"],"ember":["spider","crow"],
  "canopy":["fox","crow"],"reef":["fish","spider"]}
@@ -27,6 +28,7 @@ var grid_id:=""
 var unavailable_sites:={}
 var stocks:={}
 var clock:=0.
+var markers:Array[Marker3D]=[]
 var pods:Array[MeshInstance3D]=[]
 
 func clear()->void:
@@ -34,12 +36,12 @@ func clear()->void:
   if stocks.size()>=48:stocks.erase(stocks.keys()[0])
   stocks[grid_id]=group.food.sample(clock,visits)
   group.free()
- targets.clear();group=null;pods.clear();tier=-1;wait=0.;visits=0;grid_id=""
+ targets.clear();markers.clear();group=null;pods.clear();tier=-1;wait=0.;visits=0;grid_id=""
 
 func leave()->void:
  clear();berth=-1;unavailable_sites.clear();stocks.clear();clock=0.
 
-static func species(biome:String,diet:String)->Array:
+static func species(biome:String,diet:String,site:="")->Array:
  var result:=[]
  for kind:String in RANGES[biome]:
   var hue:=Color(COLORS[kind][0])
@@ -48,7 +50,14 @@ static func species(biome:String,diet:String)->Array:
   result.append({"key":LABELS[kind],"rig":kind,"diet":diet,"cap":2,
    "pigment":hue,"light":Color(COLORS[kind][1]),"shy":1.85 if kind=="fox" else 1.44,
    "fitness":1.3 if result.is_empty() else 1.,"basal":.76,"motion":.32})
- return result
+ if site.is_empty():return result
+ # Keep a familiar resident at the dock. Farther afield choose a native
+ # deterministically. Other slots go to different local body plans.
+ var native:Dictionary=result[0 if site.ends_with("/0/0") or site.ends_with("/tier/0") else int(Genome.unit(site,"native")*2.)]
+ var pool:=Species.residents(biome,site,diet)
+ native.fitness=1.31
+ native.cap=1
+ return [native]+pool
 
 func make(parent:Node3D,origin:Vector3,points:Array[Vector3],key:String,biome:String,powered:bool)->void:
  group=Habitat.new()
@@ -57,13 +66,13 @@ func make(parent:Node3D,origin:Vector3,points:Array[Vector3],key:String,biome:St
  grid_id=key
  var diet:="nectar" if powered else "seeds"
  var budget:=2.25+Genome.unit(key,"yield")*1.26
- group.populate(key,species(biome,diet),diet,budget,points,3,0. if powered else .062)
+ group.populate(key,species(biome,diet,key),diet,budget,points,3,0. if powered else .062)
  if stocks.has(key):
   var prior:Dictionary=stocks[key]
   group.food.resume(prior,clock,maxi(0,visits-prior.visits)*.044)
   stocks.erase(key)
  for actor in group.animals:
-  Target.attach(actor,actor.genes.key,Vector3.UP*actor.eye_level)
+  markers.append(Target.attach(actor,actor.genes.key,actor.focus_point()))
  var crop:=preload("forage_mesh.gd").plant(Color(COLORS[RANGES[biome][0]][1]),biome=="reef")
  for p in points:
   var pod:=MeshInstance3D.new()
@@ -118,34 +127,46 @@ func island(flight,dt:float,visitor:Vector3)->void:
  if not RANGES.has(climate.id):return
  var dock:Vector3=flight.BERTHS[berth]+Vector3.UP*flight.GROUND_Y
  var local:Vector3=flight.to_local(visitor)-dock
- var tile:=Vector2i(roundi(local.x/30.),roundi(local.z/30.))
+ # The winding orchard ridge has narrow shelves between its streams.
+ var pitch:=20. if climate.id=="orchard" else 30.
+ var tile:=Vector2i(roundi(local.x/pitch),roundi(local.z/pitch))
  var key:String=climate.key+"/land/%d/%d"%[tile.x,tile.y]
  if unavailable_sites.has(key):return
- var anchor:=dock+Vector3(30.*tile.x,0.,30.*tile.y)
+ var anchor:=dock+Vector3(pitch*tile.x,0.,pitch*tile.y)
  var plan:Dictionary=flight.settlement_catalog.get(climate.key,{})
  var center:=Vector3.INF
  var points:Array[Vector3]=[]
+ var normal:=Vector3.UP
  var angle:=TAU*Genome.unit(key,"meadow")
  # The landing pad and road network own the ground first. Probe a few
  # alternatives near the pad to find a connected patch with room for a visitor.
- var tries:=5 if tile==Vector2i.ZERO else 2
+ var tries:=5 if tile==Vector2i.ZERO else (7 if pitch<30. else 3)
  for attempt in tries:
   var axis:=Vector3.LEFT.rotated(Vector3.UP,-.73+1.16*attempt)
-  var candidate:=anchor+axis*(13.4 if tile==Vector2i.ZERO else 5.)
+  var candidate:=anchor+axis*(13.4 if tile==Vector2i.ZERO else (5. if attempt<3 else 8.))
   var flat:Vector2=Vector2(candidate.x-dock.x,candidate.z-dock.z)+flight.coast.PAD_FROM_CENTER
   if flight.Plan.occupied(plan,flat,4.):continue
   center=ground(flight,candidate)
   if not center.is_finite():continue
+  # Accept gently sloping meadows, but reject steps, holes and ridges.
+  # Check departures from the local ground plane, not sea-level height.
   points.clear()
   for j in 7:
    var ray:=Vector3.RIGHT.rotated(Vector3.UP,angle+j*TAU/7.)
    var p:=ground(flight,center+ray*2.85)
-   if not p.is_finite() or absf(p.y-center.y)>.105:break
+   if not p.is_finite() or absf(p.y-center.y)>.52:break
    points.append(p-center)
-  if points.size()==7:break
+  if points.size()!=7:continue
+  normal=Vector3.ZERO
+  for j in 7:normal+=points[j].cross(points[(j+1)%7])
+  normal=normal.normalized()
+  if absf(normal.y)>.965 and points.all(func(q):return absf(q.dot(normal))<=.105):break
+  points.clear()
  if not center.is_finite() or points.size()!=7:unavailable_sites[key]=true;return
  if center.distance_to(flight.to_local(visitor))>27.:return
  make(flight,center,points,key,climate.id,false)
+ for actor in group.animals:
+  actor.floor_up=normal if normal.y>0. else -normal
 
 func excavation(dig:Dig,visitor:Vector3,dt:float)->float:
  var origin:Vector3=dig.nodes[dig.habitat].p
@@ -178,6 +199,8 @@ func tick(home,dt:float,ark:Ark,dig:Dig=null)->void:
     var pos:Vector3=shore.point(key)
     if pos.is_finite():visitors.append([group.to_local(pos),bool(int(shore.actors[key].p[0])&4)])
   group.step(dt,point,home.walker.velocity.length_squared()>5.,bonus,visitors)
+ for i in markers.size():
+  markers[i].position=group.animals[i].focus_point()
  for i in pods.size():
   var stock:float=group.food.patches[i].stock
   pods[i].scale=Vector3.ONE*(.43+.57*stock)
@@ -193,7 +216,7 @@ func snapshot()->Array:
  for i in group.animals.size():
   var a=group.animals[i]
   var c=group.food.consumers[i]
-  result.append(B.pack(a.position)+[roundi(a.rotation.y*1000),STATES.find(c.state),c.meal,c.last,c.retreat,roundi(c.wait*100)])
+  result.append(B.pack(a.position)+[roundi(wrapf(a.rotation.y,-PI,PI)*1000),STATES.find(c.state),c.meal,c.last,c.retreat,roundi(c.wait*100)])
  return result
 
 func follow(data:Array):

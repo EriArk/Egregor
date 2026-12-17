@@ -46,7 +46,9 @@ func run()->void:
   place(p);wild.tick(h,.016,ark)
   check(wild.group!=null and wild.group.food.patches[0].stock<=last.stock[0]+.001,"No replenishment on reentry")
   h._outside(false)
- check(observed.size()==5,"Five distinct rigs "+str(observed))
+ for kind in Fauna.LABELS:
+  check(observed.has(kind),"Original rig missing "+kind)
+ check(observed.size()>Fauna.LABELS.size(),"New wildlife reached the scanner")
  print("FAUNA ", "PASS" if errors.is_empty() else str(errors).left(650))
  h.queue_free();await process_frame
  quit(0 if errors.is_empty() else 1)
@@ -80,7 +82,13 @@ func visit(wild,site:int)->void:
    await frames(3)
    check(not h.prompts.bubble.visible,"Looking at a creature must not offer a seat")
    await shot(kind+"-known");h.kit.select_slot(0)
-  check(actor.gait.is_playing() and actor.rig.get_bone_count()>=20,"Articulated gait "+kind)
+  if kind in Fauna.LABELS:
+   check(actor.gait.is_playing() and actor.rig.get_bone_count()>=20,"Articulated gait "+kind)
+  if actor.form:
+   var pose:Transform3D=actor.form.head.global_transform
+   actor.animate(.17,.06)
+   check(not pose.is_equal_approx(actor.form.head.global_transform),"Moving head "+kind)
+  else:check(kind in Fauna.LABELS,"Missing procedural form "+kind)
  var first=area.animals[0]
  area.step(.02,first.position,true)
  check(first.behavior=="Fleeing","Alarm response")

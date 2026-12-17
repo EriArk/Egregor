@@ -77,7 +77,7 @@ func update():
  if net.is_host():route(now)
 
 func grid()->String:
- return h.wildlife.grid_id.sha256_text().left(16) if h.wildlife.group and h.wildlife.berth==site else ""
+ return ("fauna2/"+h.wildlife.grid_id).sha256_text().left(16) if h.wildlife.group and h.wildlife.berth==site else ""
 
 func sample()->Dictionary:
  var playing=h.kit.available() and h.walker.vitals.health>0

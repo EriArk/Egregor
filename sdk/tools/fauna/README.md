@@ -43,3 +43,28 @@ Skeleton3D и AnimationPlayer. Кости хранят независимые т
 моделей в pack.gd, список тел и высоту сканирования в animal.gd, затем
 проверьте клипы, веса, ориентацию, масштабы и точки опоры. Не кладите
 node_modules или промежуточные буферы в игру.
+
+## Процедурные формы островов
+
+Общие поверхности головы, туловища и уха
+уже входят в SDK. Для добавления нового окраса или изменения ареала
+достаточно правки [справочника видов](../../../experiences/ship-home/scripts/field_species.gd).
+Сохраните старые ключи, по ним читаются записи сканера. Форму и движение
+задаёт [WildForm](../../godot/fauna/wild_form.gd). Заново собрать поверхности
+после изменения геометрии можно из корня репозитория на Linux x86-64.
+
+```bash
+set -eu
+root="$PWD"
+work=$(mktemp -d)
+printf 'config_version=5\n' > "$work/project.godot"
+g++ -std=c++17 -O2 sdk/tools/fauna/sculpt.cpp -o "$work/sculpt"
+(cd "$work" && ./sculpt)
+godot --headless --path "$work" -s "$root/sdk/tools/fauna/shapes.gd" -- "$work" "$root/sdk/godot/fauna/shapes"
+godot --headless --path sdk/godot -s tests/fauna.gd
+```
+
+Сборщик записывает промежуточные буферы вершин, нормалей и индексов
+только во временный каталог. В игре общие сетки загружаются из трёх
+ресурсов Godot. Хвосты, рога и тело змеи строятся один раз для каждой
+формы и переиспользуются.

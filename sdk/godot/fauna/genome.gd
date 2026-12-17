@@ -37,6 +37,7 @@ static func create(spec:Dictionary,site:String,ordinal:int)->Dictionary:
  genes.key=spec.key
  genes.identity=key
  genes.rig=spec.rig
+ if spec.get("alternate",false):genes.alternate=true
  genes.body.growth=float(spec.get("size",1.))*(.85+.28*unit(key,"size"))
  genes.coat.phase=unit(key,"pattern")*TAU
  genes.flight_distance=float(spec.get("shy",2.))*genes.timid
