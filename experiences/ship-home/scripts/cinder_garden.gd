@@ -26,8 +26,8 @@ var stocks:Array[Node3D]=[]
 var display:Label3D
 var shift:Label3D
 var active:=false
-var rotor:=Node3D.new()
-var mill:=Node3D.new()
+var rotor:Node3D
+var mill:Node3D
 var plants:=Ecology.new()
 var seed_rng:=RandomNumberGenerator.new()
 var glazing:Array[Transform3D]=[]
@@ -294,7 +294,7 @@ func wheels(art:ShipInterior) -> void:
   pipe(post+U*.18,post+U*.29,.143,TRIM)
  pipe(p-Vector3.RIGHT*.872,p+Vector3.RIGHT*.872,.12,PATINA)
  solid(p,Vector3(1.63,1.85,1.92))
- parent.add_child(rotor);rotor.position=p
+ rotor=Node3D.new();parent.add_child(rotor);rotor.position=p
  kit=Settlement.new();kit.body.free()
  for i in 14:
   var dir:=U.rotated(Vector3.RIGHT,i*TAU/14.)
@@ -335,7 +335,7 @@ func wheels(art:ShipInterior) -> void:
  oval(foot+U*6.978,Vector3.ONE*.176,TRIM)
  var hub:=foot+Vector3(0,height,2.12)
  pipe(hub-Vector3.BACK*2.19,hub+Vector3.BACK*.21,.188,TEAK)
- parent.add_child(mill);mill.position=hub
+ mill=Node3D.new();parent.add_child(mill);mill.position=hub
  kit=Settlement.new();kit.body.free()
  for i in 5:
   var t:=Transform3D(Basis(Vector3.BACK,TAU*i/5.),Vector3.ZERO)
@@ -393,10 +393,13 @@ func packing_house(art:ShipInterior) -> void:
  solid(center+Vector3(0,.134,.092),Vector3(3.66,.268,.742))
  worker(center+Vector3(0,.268,.13),1.4,"Kimono_Female",TERRA)
 
-func construct(node:Node3D,art:ShipInterior,layer:int) -> void:
+func assembly(node:Node3D,art:ShipInterior,layer:int) -> Array[Callable]:
  seed_rng.seed=44712;plants.rng.seed=44713
  parent.name="CinderTerraces";node.add_child(parent);parent.position=OFFSET
  kit.body.collision_layer=layer;kit.body.collision_mask=0;parent.add_child(kit.body)
+ return [build_beds,build_glass.bind(art),sow_rows,build_market.bind(art),finish_terraces.bind(art)]
+
+func build_beds() -> void:
  # Level apron joins all three ramps to the landing ring.
  box(Vector3(2.25,-.14,38.9),Vector3(32.5,.265,1.84),PATH)
  solid(Vector3(2.25,-.13,38.9),Vector3(32.5,.26,1.84))
@@ -404,9 +407,13 @@ func construct(node:Node3D,art:ShipInterior,layer:int) -> void:
   box(Vector3(1.25*i-13.38,-.02,38.9),Vector3(1.23,.048,1.78),PATH if i%3 else "cfa275")
  for row in 3:
   foundation(row);channel(row)
+
+func build_glass(art:ShipInterior) -> void:
  # The first glasshouse straddles the route from the landing ring.
  glasshouse(art,-1.76,STEP,29.27,3.39,3.78,"STARBLOOM")
  glasshouse(art,11.71,STEP*3,12.28,3.52,5.58,"NURSERY")
+
+func sow_rows() -> void:
  for j in 4:
   crop(Vector3(-10.33+2.05*j,STEP,34.37),1.72,5.51,"spike","f7c147")
   crop(Vector3(-10.22+2.13*j,STEP*2,23.25),1.82,5.76,"flower","c392ff" if j%2 else "dd89b7")
@@ -417,6 +424,8 @@ func construct(node:Node3D,art:ShipInterior,layer:int) -> void:
   crop(Vector3(x,STEP*2,23.18),2.43,5.88,"rosette","b1e86a" if x<9. else "76b474")
  for x in [4.48,6.56]:crop(Vector3(x,STEP*3,12.22),1.71,5.78,"spike","fac35b")
  for x in [-10.,-6.9,-3.68]:orchard_tree(Vector3(x,STEP*3,13.51),1.12)
+
+func build_market(art:ShipInterior) -> void:
  for z in [29.,18.,7.]:
   var h:=roundf((40.-z)/11.)*STEP
   var a:=Vector3(-11.,h, z+.78)
@@ -445,6 +454,8 @@ func construct(node:Node3D,art:ShipInterior,layer:int) -> void:
  for x in [-6.76,10.85]:
   box(Vector3(x,STEP*3+.56,5.28),Vector3(14.93,.092,.117),TEAK)
  packing_house(art)
+
+func finish_terraces(art:ShipInterior) -> void:
  wheels(art)
  panes()
  running_water()

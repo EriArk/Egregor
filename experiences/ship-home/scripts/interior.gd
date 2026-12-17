@@ -206,14 +206,19 @@ func tube(parent:Node3D, points:Array[Vector3], radius:float, color:Color, glow:
   across=across.normalized()
   frames.append(Basis(across,axis.cross(across).normalized(),axis))
  var sides:=8 if radius<.024 else 12
+ # Share each ring across both adjoining spans. Keep the endpoint at
+ # TAU and the original winding so bent tubes retain their exact normals.
+ var stride:=sides+1
+ for i in points.size():
+  for j in stride:
+   var angle:=j*TAU/sides
+   var normal:=frames[i].x*cos(angle)+frames[i].y*sin(angle)
+   st.set_normal(normal);st.add_vertex(points[i]+normal*radius)
  for i in range(points.size()-1):
   for j in sides:
-   var normals:Array[Vector3]=[];var vertices:Array[Vector3]=[]
-   for pair in [[i,j],[i,j+1],[i+1,j+1],[i+1,j]]:
-    var frame=frames[pair[0]];var angle=pair[1]*TAU/sides
-    var normal=frame.x*cos(angle)+frame.y*sin(angle)
-    normals.append(normal);vertices.append(points[pair[0]]+normal*radius)
-   for k in [0,2,1,0,3,2]:st.set_normal(normals[k]);st.add_vertex(vertices[k])
+   var start:=i*stride+j
+   st.add_index(start);st.add_index(start+stride+1);st.add_index(start+1)
+   st.add_index(start);st.add_index(start+stride);st.add_index(start+stride+1)
  var mesh=MeshInstance3D.new();mesh.mesh=st.commit();mesh.material_override=material(color,glow);parent.add_child(mesh)
  return mesh
 

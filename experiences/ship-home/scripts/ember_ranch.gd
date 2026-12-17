@@ -29,8 +29,8 @@ var flocks:Array[Herd]=[]
 var bells:Array[Node3D]=[]
 var bales:Array[Node3D]=[]
 var feed:Array[Node3D]=[]
-var blades:=Node3D.new()
-var spindle:=Node3D.new()
+var blades:Node3D
+var spindle:Node3D
 var dispatch:Label3D
 var shift:Label3D
 var active:=false
@@ -68,8 +68,19 @@ func ground(layer:int) -> void:
  var faces:=PackedVector3Array()
  # Surface laid on the shoulder of the west spur. Taper out to the port apron.
  var start:=Plan.AREA.position
- for i in 40:
-  for j in 33:
+ # Adjacent triangles sample the same grade up to six times per corner.
+ var cells:=Vector2i(40,33)
+ var stride:=cells.y+1
+ var points:=PackedVector3Array()
+ var normals:=PackedVector3Array()
+ for i in cells.x+1:
+  for j in stride:
+   var point:=Plan.foot(start.x+i,start.y+j)
+   points.append(point)
+   normals.append(Vector3(Plan.grade(point.x-.5,point.z)-Plan.grade(point.x+.5,point.z),1.,
+    Plan.grade(point.x,point.z-.5)-Plan.grade(point.x,point.z+.5)).normalized())
+ for i in cells.x:
+  for j in cells.y:
    var x:=start.x+i;var z:=start.y+j
    if x>=-38. and (z<44. or z>48.):continue
    var lane:=absf(x+.5-Plan.LANE)
@@ -78,13 +89,10 @@ func ground(layer:int) -> void:
    if (lane<2. and z>=25.) or (x>=Plan.LANE-2. and z>=44. and z<48.):
     turf=Color("cd9a67").lightened(.04*sin(x*z))
    elif lane<3. or (z>=43. and x>Plan.LANE-3.):turf=turf.lerp(Color("d7ac69"),.57)
-   var a:=Plan.foot(x,z);var b:=Plan.foot(x+1,z)
-   var c:=Plan.foot(x+1,z+1);var d:=Plan.foot(x,z+1)
-   for p in [a,b,c,a,c,d]:
-    pen.set_color(turf)
-    pen.set_normal(Vector3(Plan.grade(p.x-.5,p.z)-Plan.grade(p.x+.5,p.z),1.,
-     Plan.grade(p.x,p.z-.5)-Plan.grade(p.x,p.z+.5)).normalized())
-    pen.add_vertex(p);faces.append(p)
+   var k:=i*stride+j
+   for index:int in [k,k+stride,k+stride+1,k,k+stride+1,k+1]:
+    pen.set_color(turf);pen.set_normal(normals[index])
+    pen.add_vertex(points[index]);faces.append(points[index])
  var mat:=StandardMaterial3D.new()
  mat.vertex_color_use_as_albedo=true;mat.roughness=1.
  pen.set_material(mat);pen.index()
@@ -233,7 +241,7 @@ func shelter(art:ShipInterior,index:int) -> void:
    bar(axle-U*.94+Z*s*.48,axle+Z*s*.48,.164,.188,CEDAR)
   pipe(axle-Z*.59,axle+Z*1.035,.121,BRASS)
   var saved:=kit;kit=Settlement.new();kit.body.free()
-  parent.add_child(spindle);spindle.position=axle+Z*.785
+  spindle=Node3D.new();parent.add_child(spindle);spindle.position=axle+Z*.785
   for j in 14:
    var v:=X.rotated(Z,j*TAU/14.)
    pipe(v*.81,v.rotated(Z,TAU/14.)*.81,.067,TEAK)
@@ -358,7 +366,7 @@ func wind_pump(art:ShipInterior) -> void:
  solid(foot+U*1.367,Vector3(2.06,3.52,2.11))
  obstacle(foot+U*4.66,Vector3(5.76,9.4,2.7))
  var saved:=kit;kit=Settlement.new();kit.body.free()
- parent.add_child(blades);blades.position=axle
+ blades=Node3D.new();parent.add_child(blades);blades.position=axle
  for j in 12:
   var angle:=TAU*j/12.
   var arm:=X.rotated(Z,angle)
@@ -391,13 +399,17 @@ func grove(p:Vector3,s:float) -> void:
  solid(p+U*s,Vector3(.38,2.12*s,.38))
  obstacle(p+U*s*2.37,Vector3(4.*s,4.86*s,4.1*s))
 
-func construct(node:Node3D,art:ShipInterior,layer:int) -> void:
+func assembly(node:Node3D,art:ShipInterior,layer:int) -> Array[Callable]:
  parent.name="EmberHill";node.add_child(parent)
  kit.body.collision_layer=layer;kit.body.collision_mask=0;parent.add_child(kit.body)
  rng.seed=292914
- ground(layer);hall(art);wind_pump(art)
- for index in 2:
-  pasture(art,index);shelter(art,index)
+ return [ground.bind(layer),hall.bind(art),wind_pump.bind(art),
+  build_pasture.bind(art,0),build_pasture.bind(art,1),finish_hill.bind(art)]
+
+func build_pasture(art:ShipInterior,index:int) -> void:
+ pasture(art,index);shelter(art,index)
+
+func finish_hill(art:ShipInterior) -> void:
  for x:float in [-71.33,-39.67]:
   for z:float in [21.44,32.,39.,46.7]:grove(Plan.foot(x,z),rng.randf_range(.89,1.26))
  for x:float in [-62.6,-59.72,-48.44,-47.42]:

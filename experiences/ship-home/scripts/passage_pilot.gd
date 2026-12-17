@@ -111,7 +111,7 @@ func progress(f) -> String:
  var a=f.avionics
  if a.route>=0:
   var action:="Aligning"
-  if a.transit>0:action="In transit"
+  if a.transit>0:action=a.shift_phase().capitalize()
   elif a.charge>0:action="Charging %d%%"%roundi(a.charge*100/3)
   elif phase=="Clearing":action="Clearing · "+a.Regions.range_text(maxf(0,cruise_height-f.location.y))
   return "Jump %d/%d  ·  %s  ·  %s"%[leg+1,maxi(1,jumps),a.SECTORS[a.route],action]

@@ -21,7 +21,7 @@ var crew:Array=[]
 var lifts:Array[AnimatableBody3D]=[]
 var carts:Array[Node3D]=[]
 var loads:Array[Node3D]=[]
-var wheel:=Node3D.new()
+var wheel:Node3D
 var ore_label:Label3D
 var shift_label:Label3D
 var shift_tick:=-1
@@ -365,13 +365,15 @@ func refinery(art:ShipInterior) -> void:
  for x in [-.44,.44]:pipe(crane+X*x+U*4.29,crane+X*x+U*2.23,.053,INK)
  drum(crane+U*1.99,.68,.677,GREEN)
 
-func construct(node:Node3D,art:ShipInterior,layer:int) -> void:
+func assembly(node:Node3D,art:ShipInterior,layer:int) -> Array[Callable]:
  dice.seed=81911
  parent.name="KilnWorks";node.add_child(parent)
  kit.body.collision_layer=layer;kit.body.collision_mask=0;parent.add_child(kit.body)
- quarry(layer);drifts(art);refinery(art);excavator(art);yard(art)
- hoist(art,layer,Plan.SHAFT,0.,Plan.LOW,4.)
- hoist(art,layer,Plan.SKY,Plan.RISE*3.,0.,3.56)
+ return [quarry.bind(layer),drifts.bind(art),refinery.bind(art),excavator.bind(art),yard.bind(art),
+  hoist.bind(art,layer,Plan.SHAFT,0.,Plan.LOW,4.),hoist.bind(art,layer,Plan.SKY,Plan.RISE*3.,0.,3.56),
+  finish_works.bind(art)]
+
+func finish_works(art:ShipInterior) -> void:
  kit.flush(parent,art,178.);kit.batches.clear()
 
 func duty(value:bool) -> void:
@@ -445,7 +447,7 @@ func excavator(art:ShipInterior) -> void:
  plaque(art,base+Z*1.66+U*2.47,0.,2.39,"KILN    /    06")
  var saved:=kit
  kit=Settlement.new();kit.body.free()
- parent.add_child(wheel);wheel.position=hub
+ wheel=Node3D.new();parent.add_child(wheel);wheel.position=hub
  for s:float in [-1.,1.]:
   pipe(Z*s*.46,Z*s*.536,.564,BRASS)
   for i in 12:

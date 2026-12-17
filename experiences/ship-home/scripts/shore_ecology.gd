@@ -180,7 +180,7 @@ func patch(p:Vector2,shore:bool) -> void:
    if kind=="spike":color=hue.lerp(Color("ffe096"),.67)
    add(kind,at,Vector3(1.43,1.05 if wet else .65,1.43)*size_m,color,az)
 
-func populate(parent:Node3D,surface,geo:Array,habitat,parcels:Dictionary,opening:Rect2,trees:Array=[]) -> void:
+func plan(origin:Vector3,surface,geo:Array,habitat,parcels:Dictionary,opening:Rect2,trees:Array=[]) -> void:
  coast=surface;terrain=geo;layout=parcels;climate=habitat;cut=opening
  rng.seed=climate.tile_seed+52149
  stone=Color(climate.recipe.rock).lightened(.18)
@@ -215,7 +215,7 @@ func populate(parent:Node3D,surface,geo:Array,habitat,parcels:Dictionary,opening
  # Use the same budgeted batches as the wild shrubs, never the crop layer.
  if climate.id in ["orchard","autumn","reed"]:
   for tree:Transform3D in trees:
-   var local:Vector3=tree.origin-parent.position
+   var local:Vector3=tree.origin-origin
    var start:=Vector2(local.x,local.z)
    var az:=rng.randf()*TAU
    for j in rng.randi_range(2,6):
@@ -225,7 +225,6 @@ func populate(parent:Node3D,surface,geo:Array,habitat,parcels:Dictionary,opening
     var size:=rng.randf_range(.44,.97)
     var shade:=blade.lerp(Color("386358"),rng.randf_range(.16,.48))
     add("leaves",Vector3(q.x,y+.17,q.y),Vector3(.89,.66,.83)*size,shade,az+j)
- flush(parent)
 
 func flush(parent:Node3D,field:=false) -> void:
  var root:=Node3D.new();root.name="Crops" if field else "Banks";parent.add_child(root)

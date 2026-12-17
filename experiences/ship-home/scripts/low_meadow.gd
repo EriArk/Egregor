@@ -28,14 +28,13 @@ static func blades()->Mesh:
  tuft=pen.commit()
  return tuft
 
-static func grow(parent:Node3D,ground:Mesh,habitat,layout:Dictionary,cut:Rect2)->void:
+static func plan(faces:PackedVector3Array,habitat,layout:Dictionary,cut:Rect2) -> Array:
  var rng:=RandomNumberGenerator.new()
  rng.seed=habitat.tile_seed+917
  var meadow:Color=Color(habitat.recipe.ground).lerp(Color(habitat.recipe.leaf),.33)
  var pale:=meadow.lerp(Color("f1d880"),.47)
  if habitat.id in ["prism","fen"]:pale=meadow.lerp(Color("9eddd0"),.39)
  var density:float={"fen":.61,"ember":.14,"steppe":.51,"prism":.42}.get(habitat.id,.91)
- var faces:=ground.get_faces()
  var cells:={}
  var gate:=cut.grow(10.)
  # Keep the coverage uniform even at the narrow inner end of a polar cell.
@@ -66,13 +65,18 @@ static func grow(parent:Node3D,ground:Mesh,habitat,layout:Dictionary,cut:Rect2)-
    var color:=meadow.lerp(pale,rng.randf()*.48+(.99-lush)*.51)
    cells[cell].append([Transform3D(basis.scaled_local(size),at-n*.025),color])
  for rows:Array in cells.values():
+  for j in rows.size():
+   var swap:=rng.randi_range(j,rows.size()-1)
+   var row=rows[swap];rows[swap]=rows[j];rows[j]=row
+ return cells.values()
+
+static func mount(parent:Node3D,cells:Array) -> void:
+ for rows:Array in cells:
   var batch:=MultiMesh.new()
   batch.transform_format=MultiMesh.TRANSFORM_3D
   batch.mesh=blades();batch.use_colors=true;batch.instance_count=rows.size()
   for j in rows.size():
-   var swap:=rng.randi_range(j,rows.size()-1)
-   var row=rows[swap];rows[swap]=rows[j]
-   batch.set_instance_transform(j,row[0]);batch.set_instance_color(j,row[1])
+   batch.set_instance_transform(j,rows[j][0]);batch.set_instance_color(j,rows[j][1])
   var clump:=MultiMeshInstance3D.new()
   clump.name="Sward"
   clump.multimesh=batch;clump.visibility_range_end=53.

@@ -15,10 +15,10 @@ const MEADOW_PAD:=Vector3(-12,0.8,-23)
 const SURVEY_FLAT:=Vector3(-17,2.3,-56)
 const CLOUD_HEIGHT := 0.64
 const FALLS := [Vector2(3,5),Vector2(21,4),Vector2(39,8),Vector2(62,5),Vector2(84,7),Vector2(101,4)]
-var water := ShaderMaterial.new()
-var falls := ShaderMaterial.new()
-var spray := ShaderMaterial.new()
-var land := ShaderMaterial.new()
+var water:ShaderMaterial
+var falls:ShaderMaterial
+var spray:ShaderMaterial
+var land:ShaderMaterial
 var plant_meshes: Dictionary[String, Mesh] = {}
 const BOTANICAL_COLORS := {
  "grass": Color("759c66"), "leafsGreen": Color("72a077"), "woodBark": Color("946e57"),
@@ -26,7 +26,11 @@ const BOTANICAL_COLORS := {
 }
 var clock := 0.0
 
-func _init() -> void:
+func _init(heights_only:=false) -> void:
+ # Each background survey owns its corner cache and needs no render resources.
+ if heights_only:return
+ water=ShaderMaterial.new();falls=ShaderMaterial.new()
+ spray=ShaderMaterial.new();land=ShaderMaterial.new()
  water.shader = preload("res://shaders/island_water.gdshader")
  water.set_shader_parameter("coast",preload("res://assets/islands/archipelago.jpg"))
  water.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
@@ -541,7 +545,11 @@ func bake_canopy(ground:MeshInstance3D,trees:Array[Transform3D],radius:float,lay
 # Cluster small plants in the meadow and leave the landing pad and its lifts clear.
 # Each species draws in one batch per island, including on the mobile renderer.
 func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form: String, reserved:=Callable()) -> void:
- var root := ground.get_parent() as Node3D
+ var plants:=shore_patches(radius,seed_angle,form,reserved)
+ for model:String in plants:plant_batch(ground.get_parent(),model,plants[model])
+
+func shore_patches(radius:float,seed_angle:float,form:String,reserved:=Callable()) -> Dictionary:
+ var batches:={}
  var rng := RandomNumberGenerator.new()
  rng.seed = 15103+roundi(seed_angle*100)
  var species := ["grass_large","plant_bushLarge","flower_yellowA","flower_purpleA"]
@@ -566,7 +574,8 @@ func plant_shore(ground: MeshInstance3D, radius: float, seed_angle: float, form:
      size_m *= 1.55
     if model.begins_with("flower") and (cluster%2==0)!=(model=="flower_yellowA"):continue
     plants.append(Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*size_m),pos-Vector3.UP*0.035))
-  plant_batch(root,model,plants)
+  batches[model]=plants
+ return batches
 
 func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) -> ShaderMaterial:
  if transforms.is_empty():return null

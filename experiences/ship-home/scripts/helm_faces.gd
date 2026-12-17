@@ -273,10 +273,7 @@ func navigation(c:Control) -> void:
   label(c,157,53,"NEXT REGION" if assisted else "SHIFT DRIVE",21,IRIS)
   fitted(c,155,99,place,31,ICE,270)
   if a.transit>0:
-   var phase:="IN TRANSIT"
-   if a.holding_shift:phase="STABILISING EXIT"
-   elif a.route==a.sector:phase="EMERGING"
-   label(c,157,138,phase,19,IRIS)
+   label(c,157,138,a.shift_phase(),19,IRIS)
    meter(c,157,148,231,1.-a.transit/a.SHIFT_TIME,IRIS)
   else:label(c,157,144,"Jump cost    %d"%a.JUMP_COST,25,ICE)
   return

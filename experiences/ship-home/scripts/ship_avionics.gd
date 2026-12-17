@@ -150,38 +150,88 @@ func configure(flight) -> void:
  path_line.material_override=ink
  update_traffic(0)
 
+# Prepare only the next leg. Models stay hidden and outside the active
+# contact and exhaust tables until the destination becomes authoritative.
+var arrival_models:Dictionary={}
+var arrival_plumes:Dictionary={}
+var arrivals:Array[int]=[]
+var arrival_sector:=-1
+var reveal_frame:=-1
+
+func _traffic_ids(region:int) -> Array[int]:
+ var ids:Array[int]=[]
+ for i in range(3,CATALOG.size()):
+  var item:Dictionary=CATALOG[i]
+  if not item.has("site") and item.sector==region:ids.append(i)
+ return ids
+
+func _discard_arrival() -> void:
+ for node in arrival_models.values():node.queue_free()
+ arrival_models.clear();arrival_plumes.clear();arrivals.clear()
+ arrival_sector=-1;reveal_frame=-1;holding_shift=false
+ if f:f.streaming_region=-1
+
+func _prepare_arrival() -> void:
+ _discard_arrival()
+ if not f.stream_on_jump and not f.pending_regions.has(route):return
+ arrival_sector=route
+ f.streaming_region=route
+ arrivals=_traffic_ids(route)
+ f.art.field_streams.prepare(route)
+
+func stage_contact() -> bool:
+ if arrivals.is_empty():return true
+ var id:int=arrivals.pop_front()
+ _build_contact(id,arrival_models,arrival_plumes)
+ arrival_models[id].hide()
+ return arrivals.is_empty()
+
+func shift_phase() -> String:
+ if sector==route:return "EMERGING"
+ if not holding_shift:return "IN TRANSIT"
+ if f.pending_regions.has(route):return "MAPPING LANDMARKS"
+ if not arrivals.is_empty():return "SCANNING TRAFFIC"
+ return "STABILISING EXIT"
+
 func mount_region() -> void:
  if visible_sector==sector:return
  visible_sector=sector
  for node:Node3D in bodies.values():
   node.hide();node.queue_free()
  bodies.clear();traffic_plumes.clear()
- for i in range(3,CATALOG.size()):
-  var item:Dictionary=CATALOG[i]
-  if item.has("site") or item.sector!=sector:continue
-  if item.has("drift"):
-   var region_model=preload("drift_space.gd").new()
-   region_model.art=f.art;region_model.plan=item.plan;region_model.position=position_of(i)
-   f.add_child(region_model);bodies[i]=region_model;continue
-  var node:=Node3D.new();node.name=item.name.replace(" ","");f.add_child(node);bodies[i]=node
-  if item.kind in ["ship","hostile","responder","stranger"]:
-   if i==WARDEN:
-    var hull_scene:=preload("res://assets/ship/saucer.glb").instantiate() as Node3D
-    node.add_child(hull_scene)
-    for side in [-1,1]:f.art.box(node,Vector3(side*3,0.45,-4.3),Vector3(0.48,0.48,3.0),Color("cf715b"),false,true)
-   else:Hulls.vessel(node,f.art,item.role)
-   var plumes:=preload("res://scripts/drive_plumes.gd").new()
-   node.add_child(plumes);plumes.mount(node);traffic_plumes[i]=plumes
-  elif item.kind=="salvage":
-   var crate:=MeshInstance3D.new();crate.mesh=preload("res://assets/story/cargo_container.obj")
-   crate.material_override=f.art.material(Color("99775a"));crate.scale=Vector3.ONE*0.68;node.add_child(crate)
-   f.art.box(node,Vector3(0,2.58,0),Vector3(1.0,0.12,0.6),Color("a0e5dc"),false,true)
-  elif item.kind=="capsule":node.add_child(preload("res://assets/story/escape_pod.dae").instantiate())
-  elif item.kind=="fauna":
-   Hulls.ray(node);node.scale=Vector3.ONE*float(item.get("size",1.0))
-  else:
-   f.art.cylinder(node,Vector3.ZERO,1.7,5.5,Color("586677"),0.4)
-   f.art.cylinder(node,Vector3.UP*2.7,0.65,0.4,Color("74e2d2"),0.4)
+ if arrival_sector==sector:
+  bodies.merge(arrival_models);traffic_plumes.merge(arrival_plumes)
+  arrival_models.clear();arrival_plumes.clear();arrival_sector=-1
+  reveal_frame=Engine.get_process_frames()
+ for i in _traffic_ids(sector):
+  if not bodies.has(i):_build_contact(i,bodies,traffic_plumes)
+
+func _build_contact(i:int,models:Dictionary,jets:Dictionary) -> void:
+ var item:Dictionary=CATALOG[i]
+ if item.has("drift"):
+  var region_model=preload("drift_space.gd").new()
+  region_model.art=f.art;region_model.plan=item.plan;region_model.position=position_of(i)
+  f.add_child(region_model);models[i]=region_model;return
+ var node:=Node3D.new();node.name=item.name.replace(" ","");f.add_child(node);models[i]=node
+ if item.kind in ["ship","hostile","responder","stranger"]:
+  if i==WARDEN:
+   var hull_scene:=preload("res://assets/ship/saucer.glb").instantiate() as Node3D
+   node.add_child(hull_scene)
+   for side in [-1,1]:f.art.box(node,Vector3(side*3,0.45,-4.3),Vector3(0.48,0.48,3.0),Color("cf715b"),false,true)
+  else:Hulls.vessel(node,f.art,item.role)
+  var plumes:=preload("res://scripts/drive_plumes.gd").new()
+  node.add_child(plumes);plumes.mount(node);jets[i]=plumes
+ elif item.kind=="salvage":
+  var crate:=MeshInstance3D.new();crate.mesh=preload("res://assets/story/cargo_container.obj")
+  crate.material_override=f.art.material(Color("99775a"));crate.scale=Vector3.ONE*0.68;node.add_child(crate)
+  f.art.box(node,Vector3(0,2.58,0),Vector3(1.0,0.12,0.6),Color("a0e5dc"),false,true)
+ elif item.kind=="capsule":node.add_child(preload("res://assets/story/escape_pod.dae").instantiate())
+ elif item.kind=="fauna":
+  Hulls.ray(node);node.scale=Vector3.ONE*float(item.get("size",1.0))
+ else:
+  f.art.cylinder(node,Vector3.ZERO,1.7,5.5,Color("586677"),0.4)
+  f.art.cylinder(node,Vector3.UP*2.7,0.65,0.4,Color("74e2d2"),0.4)
+
 
 func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  heat=0.;shield_delay=0.
@@ -197,6 +247,7 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  reply="";reply_time=0
 
 func load_systems(saved:Dictionary) -> void:
+ _discard_arrival()
  fittings=[]
  if saved.get("fittings") is Array:
   for slot in saved.fittings:
@@ -218,6 +269,7 @@ func snapshot() -> Dictionary:
  return {"drive_charge":engine,"tool_charge":weapon,"heat":heat,"delay":shield_delay,"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fittings":fittings.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
 
 func docked(site:int) -> void:
+ _discard_arrival()
  raid.pulling=false;raid.cooldown=0.;raid.leg=-1;raid.pending=0.;raid.previous=-1
  reset_allocation()
  reply="";reply_time=0
@@ -822,9 +874,7 @@ func advance(dt:float) -> void:
   if charge>=3:
    charge=0;transit=SHIFT_TIME;shift_elapsed=0.;holding_shift=false
    fuel-=JUMP_COST;clear_ordnance()
-   if f.pending_regions.has(route):
-    f.streaming_region=route
-    f.art.field_streams.prepare(route)
+   _prepare_arrival()
    say("Shifting · "+SECTORS[route])
 
 func _advance_shift(dt:float) -> void:
@@ -843,6 +893,9 @@ func _advance_shift(dt:float) -> void:
   select(Regions.GATE_CONTACT[sector])
   update_traffic(0)
   return
+ # Several physics ticks can run before a single render. Give the new sky,
+ # stations and traffic one covered draw even when catching up at low FPS.
+ if reveal_frame==Engine.get_process_frames():return
  transit=maxf(0.,transit-dt)
  if transit>0. or route<0:return
  route=-1

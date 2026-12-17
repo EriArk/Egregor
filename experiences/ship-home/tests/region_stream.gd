@@ -49,22 +49,37 @@ func run() -> void:
  var transit_frames:=0
  var switched:=false
  var entering:=false
+ var preview:={}
+ var surveyed:=false
  for step in ceili((9.+a.SHIFT_TIME)*30):
   var left:int=f.pending_regions.get(1,[]).size()
   var elapsed:float=a.shift_elapsed
+  var staged:int=a.arrival_models.size()
   for tick in 2:f.tick(1./60.,Vector2.ZERO,0,0,Vector2.ZERO,false)
   check(left-f.pending_regions.get(1,[]).size()<=1,"At most one scene job per drawn frame")
   if a.transit>0.:
    transit_frames+=1
+   if a.sector==0:
+    check(a.arrival_models.size()-staged<=1,"At most one arriving contact per draw")
+    for id in a.arrival_models:
+     var model:Node3D=a.arrival_models[id]
+     check(not model.visible and not a.bodies.has(id) and not a.traffic_plumes.has(id),"No contact leakage")
+     preview[id]=model
+    for job in f.pending_regions.get(1,[]):
+     if job.dependency and job.dependency.task>=0:surveyed=true
    if not f.passage.covered and a.sector==0:entering=f.visible and f.sector_nodes[0].visible
    if f.pending_regions.has(1):
     check(a.sector==0 and not f.sector_nodes[1].visible,"No early sector switch")
    if a.holding_shift:
     held+=1
+    if f.pending_regions.has(1):check(a.shift_phase()=="MAPPING LANDMARKS","Report the delayed assembly")
     check(f.passage.covered and not f.visible and a.shift_elapsed>elapsed,"Keep moving while awaiting destination")
    if a.sector==1:
     if not switched:
      switched=true
+     check(not preview.is_empty() and a.arrival_models.is_empty(),"Prepared traffic handed over")
+     for id in preview:check(a.bodies.get(id)==preview[id],"Reuse staged contact")
+     check(a.shift_phase()=="EMERGING","Pilot sees actual handover phase")
      check(f.passage.covered and f.visible and not f.pending_regions.has(1),"Switch only under cover")
      check(f.art.field_streams.sectors.has(1) and not f.art.field_streams.weaving.is_started(),"Worker delivered cached field")
     if not f.passage.covered:
@@ -72,6 +87,7 @@ func run() -> void:
      check(f.visible and a.route==1 and f.sector_nodes[1].visible and not f.sector_nodes[0].visible,"Destination visible before unlock")
   elif a.sector==1:break
   await process_frame
+ check(surveyed,"Workers prepared island ground cover")
  check(entering and held>0 and transit_frames>30*a.SHIFT_TIME,"Passage holds between entry and exit")
  check(switched and reveal>30 and not f.passage.visible and a.route==-1 and a.sector==1 and f.visible,"Full reveal after delayed assembly")
  check(is_equal_approx(a.fuel,100.-a.JUMP_COST),"One fuel debit")
@@ -82,13 +98,40 @@ func run() -> void:
  f.reset(0);f.reset(2)
  check(f.sector_nodes[1].find_children("*","Node",true,false).size()==before,"Return does not duplicate scenery")
  check(f.pending_regions.has(2),"Unvisited region still queued")
+ if "autopilot" in OS.get_cmdline_user_args():await two_legs(f)
  f.reset(5)
  check(a.sector==2 and not f.pending_regions.has(2),"Direct berth restore prepares its sector")
  check(f.terraces!=null and f.kiln!=null and f.ranch!=null,"Direct restore also populates the destination islands")
  var port:int=f.Regions.SOUNDING_BERTH
  var visit:int=f.Regions.CONTACTS[f.Regions.BERTH_CONTACT[port]].sector
  check(f.pending_regions.has(visit),"Remote port initially deferred")
+ # Restore a berth while the next destination has both a live survey and
+ # a hidden model. Visiting that aborted leg later must still be safe.
+ a.route=visit;a._prepare_arrival()
+ a.stage_contact()
+ check(not a.arrival_models.is_empty(),"Partial contact ready at reset")
+ var retired:Array=a.arrival_models.values()
+ var pending=null
+ while f.pending_regions.has(visit) and not pending:
+  f.advance_region(visit,false)
+  for job in f.pending_regions.get(visit,[]):
+   if job.dependency and job.dependency.task>=0:
+    pending=job.dependency
+    break
+ check(pending!=null,"Interrupt a real island survey")
+ if "close" in OS.get_cmdline_user_args():
+  h.queue_free()
+  await process_frame;await process_frame
+  if pending:check(pending.task==-1,"Shutdown retires outstanding survey")
+  for model in retired:check(not is_instance_valid(model),"Shutdown frees hidden contacts")
+  finish()
+  return
+ f.reset(5)
+ check(a.arrival_sector==-1 and a.arrivals.is_empty() and a.arrival_models.is_empty() and a.arrival_plumes.is_empty(),"Discard aborted contacts")
+ check(f.streaming_region==-1 and a.sector==2 and a.route==-1,"Restore clears the prepared route")
+ for model in retired:check(model.is_queued_for_deletion(),"Aborted contact retired")
  h.store.shore_berth=port;h._outside(true)
+ if pending:check(pending.task==-1,"Direct shore visit joins the outstanding survey")
  check(a.sector==2 and not f.pending_regions.has(visit) and f.sector_nodes[visit].visible,"Visitor sees the port without moving the ship")
  h.store.shore_berth=-1;h._outside(false)
  check(f.sector_nodes[2].visible and not f.sector_nodes[visit].visible,"Return from the port")
@@ -98,5 +141,37 @@ func run() -> void:
  check(f.pending_regions.is_empty(),"All work drained")
  h.queue_free()
  await process_frame;await process_frame
+ finish()
+
+func finish() -> void:
  print("REGION STREAM: PASS" if failures.is_empty() else str(failures))
  quit(0 if failures.is_empty() else 1)
+
+# Run with -- autopilot for a second route. Without the flag the same berth
+# is restored synchronously, exercising the no-passage save path instead.
+func two_legs(f) -> void:
+ f.reset(0)
+ var a=f.avionics
+ f.mode=f.Mode.FLYING;f.location=Vector3(0,10,165);f.sync_view()
+ a.fuel=100
+ check(f.autopilot.engage(f,17),"Engage two-leg route to Cinder Drift")
+ var hops:=[]
+ var previous:int=a.sector
+ var first_site:int=f.Regions.BERTH_CONTACT[10]
+ var old_mesh:Mesh=f.chart_islands[first_site][0]
+ for frame in 1800:
+  for tick in 4:
+   f.tick(.05,Vector2.ZERO,0,0,Vector2.ZERO,false)
+   if a.sector!=previous:
+    previous=a.sector;hops.append(previous)
+    check(f.passage.covered and f.visible,"Autopilot crosses under cover")
+    check(not f.pending_regions.has(previous) and a.arrivals.is_empty(),"Destination fully assembled")
+    check(a.bodies.size()==a._traffic_ids(previous).size(),"Only destination traffic is live")
+    for id in a.bodies:check(a.CATALOG[id].sector==previous,"Old contact retired")
+    check(f.art.field_streams.sectors.has(previous),"Field prepared for each leg")
+  if not f.autopilot.active():break
+  await process_frame
+ check(hops==[1,2] and f.in_approach(a.CATALOG[17].site),"Autopilot reaches the correct pad")
+ check(f.velocity.is_zero_approx() and a.route<0 and a.transit==0 and not f.passage.visible,"Pilot can land")
+ check(f.chart_islands[first_site][0]==old_mesh,"Preserve original chart on return")
+ check(a.fuel<=100.-2*a.JUMP_COST and a.fuel>100.-3*a.JUMP_COST,"Two paid crossings and cruise")

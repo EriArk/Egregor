@@ -157,7 +157,7 @@ func outcrops(parent:Node3D,trees:Array[Transform3D],kind:String) -> void:
 
 # Short clusters follow the actual triangulated ledges. Tall trunks have
 # their own colliders, these stay below the sight line or off the footpaths.
-func scatter(parent:Node3D,coast,terrain:Array,climate,layout:Dictionary,cut:=Rect2()) -> void:
+static func scatter_plan(coast,terrain:Array,climate,layout:Dictionary,cut:=Rect2()) -> Array[Transform3D]:
  var rand:=RandomNumberGenerator.new()
  rand.seed=climate.tile_seed
  var marsh:bool=climate.id=="reed"
@@ -179,7 +179,7 @@ func scatter(parent:Node3D,coast,terrain:Array,climate,layout:Dictionary,cut:=Re
     var lip:float=coast.shore_height(p+Vector2(.46,.32),terrain[0],terrain[1],terrain[2])
     if not is_finite(lip) or absf(lip-height)>.39:continue
    frames.append(Transform3D(basis,Vector3(p.x,height-.09,p.y)))
- batch(parent,shape("reeds" if marsh else climate.recipe.trees),frames,210.,0.,true)
+ return frames
 
 func thicket(parent:Node3D,coast,terrain:Array,walk_layer:int) -> Array[Transform3D]:
  Fen.generate(coast,terrain)

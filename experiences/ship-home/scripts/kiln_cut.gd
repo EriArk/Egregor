@@ -23,9 +23,7 @@ func face(a:Vector3,b:Vector3,c:Vector3,d:Vector3,tint:Color,up:=false) -> void:
    faces.append(pt)
   first=false
 
-func edge(row:int,r:float,i:int,j:int) -> Vector3:
- var a:=Plan.bench(row,r,i)
- var h:=Plan.bench(row-1,r,i)
+func edge(row:int,a:Vector3,h:Vector3,i:int,j:int) -> Vector3:
  if j==0:return h
  if j==8:return a
  var aspect:=sin(i*.32+row*2.4+j*.36)
@@ -38,6 +36,13 @@ func build(parent:Node3D,layer:int) -> void:
  pen.begin(Mesh.PRIMITIVE_TRIANGLES)
  for row in range(1,4):
   var r:=5.+4.*row
+  # Neighbouring bands share their boundary along the entire spiral.
+  var seams:=PackedVector3Array()
+  var stride:=BEDS.size()+1
+  for i in Plan.STEPS+1:
+   var top:=Plan.bench(row,r,i)
+   var base:=Plan.bench(row-1,r,i)
+   for j in stride:seams.append(edge(row,top,base,i,j))
   for i in Plan.STEPS:
    var a:=Plan.bench(row,r,i)
    var b:=Plan.bench(row,r,i+1)
@@ -47,7 +52,8 @@ func build(parent:Node3D,layer:int) -> void:
    face(a,b,c,d,Color("ae7251").darkened(.035*sin(i*.65)),true)
    for j in 8:
     var color:=Color(BEDS[j]).lightened(.071*sin(row*6.3+i*.32+j*.51))
-    face(edge(row,r,i,j),edge(row,r,i+1,j),edge(row,r,i+1,j+1),edge(row,r,i,j+1),color)
+    var k:=i*stride+j
+    face(seams[k],seams[k+stride],seams[k+stride+1],seams[k+1],color)
    if row==3:
     face(c,d,Vector3(d.x,-1.,d.z),Vector3(c.x,-1.,c.z),Color("653e39"))
    if i==Plan.STEPS-1:

@@ -27,7 +27,8 @@ const STAFF_POST:=Vector3(-1.86,0,15.72)
 var survey_desk:=Vector3.INF
 var resident:Node3D
 var foundry:Node3D
-var workbench:=preload("res://scripts/station_work.gd").new()
+const Workbench=preload("res://scripts/station_work.gd")
+var workbench:Workbench
 var service_title:=""
 const SERVICE_COUNTER:=Vector3(-1.48,0.89,11.72)
 const LOADING_BAY:=Vector3(3.46,0.92,22.38)
@@ -128,7 +129,7 @@ func deck_finish(accent:Color,ceiling:float) -> void:
    for j in 4:
     block(Vector3(side*3.738,.312,z+span*(j-1.5)*.245),Vector3(.052,.286,span*.215),accent.darkened(.31))
 
-func build(flight,index:int) -> void:
+func pressure_hull(flight,index:int) -> void:
  port=index;art=flight.art
  var accent:Color=PORTS[port][3]
  block(Vector3(0,-0.24,17.25),Vector3(8.4,0.48,18.6),FLOOR,true)
@@ -162,6 +163,9 @@ func build(flight,index:int) -> void:
   block(Vector3(side*1.32,0.013,10.35),Vector3(0.052,0.024,4.9),GLOW,false,true)
   for z in [14.2,18.5,23.7]:
    block(Vector3(side*4.23,2.0,z),Vector3(0.23,4.10,0.20),accent)
+
+func fit_deck(flight) -> void:
+ var accent:Color=PORTS[port][3]
  # A service plenum above the occupied deck retains the outer pressure hull.
  # Freight racks need the full receiving-hall clearance.
  var hall_ceiling:=3.30 if port==8 else 2.64
@@ -202,6 +206,9 @@ func build(flight,index:int) -> void:
  art.label(self,PORTS[port][0],Vector3(0,2.24,12.62),PI,38,Art.PAPER)
  flight.solid(position+Vector3(0,1.9,19.8),Vector3(8.42,4.4,13.8))
  flight.solid(position+Vector3(0,1.9,11.15),Vector3(3.68,4.0,3.7))
+
+func fit_hall(flight) -> void:
+ var accent:Color=PORTS[port][3]
  block(DEPARTURES,Vector3(0.22,0.66,1.24),FRAME)
  block(DEPARTURES+Vector3.LEFT*0.12,Vector3(0.04,0.53,1.07),Color("234744"))
  art.label(self,"DEPARTURES",DEPARTURES+Vector3(-0.15,0.06,0),-PI/2,26,Art.PAPER)
@@ -229,6 +236,9 @@ func build(flight,index:int) -> void:
    if R.frontier.rooms.has(port):survey_lab()
    else:fit_port(accent)
 
+func fit_services(flight) -> void:
+ var accent:Color=PORTS[port][3]
+ workbench=Workbench.new()
  add_child(workbench);workbench.build(port,art,accent)
  if port==0:
   concourse=preload("res://scripts/lantern_concourse.gd").new()
