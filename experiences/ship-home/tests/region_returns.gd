@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "region_stream.gd"
 ## Check repeated crossings, ferry visits and reversals during incremental disposal.
+# Explicitly visit every district in this stress test. The measured circuit
+# below uses the normal approach policy with no such preload.
+func tour(f,region:int) -> void:
+ for site:int in f.residency.berths[region]:f.ensure_place(site)
+
 func population(f,region:int) -> Array:
  var result:=[]
  for site:int in f.residency.berths[region]:
@@ -38,6 +43,7 @@ func run() -> void:
  for site:int in sites:
   f.reset(site)
   var region:int=f.avionics.sector
+  tour(f,region)
   extent.append(population(f,region))
   check(f.station_rooms.has(site if site!=5 else 4),"Port opens on first trip")
  var stocks:Dictionary=world.ports["13"]
@@ -60,13 +66,16 @@ func run() -> void:
  var clerk=f.quay_workers[10].person
  cache.update(f,cache.GRACE_SECONDS+1.)
  check(cache.live.has(1) and cache.live.has(2) and not cache.live.has(3),"Ferry and parked hull stay loaded")
- check(f.station_rooms[2]==old and f.ranch.parent==old_farm,"No rebuild for protected visits")
+ for i in cache.places.size():cache.update(f,0.)
+ check(not f.station_rooms.has(2) and not f.ranch and f.terraces,"Only the visited quay and parked destination are protected")
+ check(f.quay_workers[10].person==clerk,"Visitor retains their trader")
  h.store.shore_berth=-1;h._outside(false)
  cache.update(f,cache.GRACE_SECONDS+1.)
  check(not cache.live.has(1) and not cache.retiring.is_empty(),"Hidden sector starts to retire")
  check(not f.station_rooms.has(2) and not f.quay_workers.has(10) and not f.council and not f.atoll,"No stale desks, districts or residents")
  # Return while the old district is still being freed. Never reactivate it.
  f.reset(2)
+ tour(f,1)
  check(f.station_rooms[2]!=old and population(f,1)==extent[0],"Reversal restores the exact scenery and hulls")
  check(sky.sectors.has(1) and sky.bands.has(1),"Return rebuilds field geometry and lighting")
  h.store.shore_berth=10;h._outside(true)
@@ -91,6 +100,7 @@ func run() -> void:
   f.streaming_region=region
   while not f.stream_destination(region):await process_frame
   f.reset(sites[i])
+  tour(f,region)
   check(population(f,region)==extent[i],"Same layout after rebuilding region "+str(region))
   check(f.station_rooms.has(sites[i] if i!=1 else 4),"Rebuilt station opens")
  check(f.ranch.flocks.size()==2 and f.kiln.lifts.size()==2,"Livestock and mine lifts restored")
@@ -136,6 +146,7 @@ func interrupt(f,base:int) -> void:
   var survey=null
   if partial:
    a.stage_contact()
+   f.residency.request(f,5)
    while f.pending_regions.has(2) and not survey:
     f.advance_region(2,false)
     for step in f.pending_regions.get(2,[]):
@@ -151,6 +162,7 @@ func interrupt(f,base:int) -> void:
   check(not sky.weaving.is_started() and not sky.sectors.has(2),"Aborted sky released")
   check(not f.terraces and not f.ranch and not f.kiln and hash(f.obstacles_by_berth)==base,"Aborted district released")
  f.reset(5)
+ tour(f,2)
  check(f.ranch.flocks.size()==2 and f.kiln.lifts.size()==2,"Revisit after interrupted construction")
  f.reset(0)
  await flush(f)

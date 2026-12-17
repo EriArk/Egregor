@@ -190,6 +190,7 @@ func _ready() -> void:
   flight.sector_nodes[region].add_child(lines[i]);lines[i].build(self,i)
  flight.sector_nodes[0].add_child(field_camp);field_camp.hide()
  flight.add_child(fighter);fighter.setup(self)
+ flight.residency.fighter=fighter
  add_child(motes)
  flight.add_child(rover);rover.setup(self)
  field_camp.position=flight.fishing_spots[1]+Vector3(2.4,0,-8)
@@ -848,8 +849,12 @@ func passenger_sector() -> int:
  if visit_berth()>=0:return w.R.CONTACTS[w.R.BERTH_CONTACT[visit_berth()]].sector
  return flight.avionics.sector
 
-func show_sector(sector:int) -> void:
+func show_sector(sector:int,shore:int=-1,aboard:=false) -> void:
+ flight.residency.shore=shore
+ flight.residency.ferry=ferry if aboard else null
+ flight.residency.ferry_region=sector
  flight.enter_region(sector)
+ if shore>=0:flight.ensure_place(shore)
  for i in flight.sector_nodes.size():
   flight.sector_nodes[i].visible=i==sector
   flight.sector_nodes[i].process_mode=Node.PROCESS_MODE_INHERIT if i==sector else Node.PROCESS_MODE_DISABLED
@@ -1776,7 +1781,7 @@ func _station() -> String:
    if works_action!="":return works_action
   if flight.mode==flight.Mode.BERTH and visit_berth()==flight.terrace_berth and flight.terraces:
    if flight.terraces.parent.to_local(walker.global_position).distance_to(flight.terraces.DESK_FRUIT)<1.64:return "fruit_exchange"
-  if flight.mode==flight.Mode.BERTH and visit_berth()==flight.fishery_berth and flight.fishery.parent.to_local(walker.global_position).distance_to(flight.fishery.EXPORT)<1.62:return "catch_exchange"
+  if flight.mode==flight.Mode.BERTH and flight.fishery and visit_berth()==flight.fishery_berth and flight.fishery.parent.to_local(walker.global_position).distance_to(flight.fishery.EXPORT)<1.62:return "catch_exchange"
   if flight.mode==flight.Mode.BERTH and flight.workrooms.has(visit_berth()) and walker.global_position.distance_to(flight.workrooms[visit_berth()].target())<1.72:return "workroom"
   if at_quay():return "island_depot"
   # A passing animal or a print beside the boardwalk must not mask the pier.
@@ -1923,7 +1928,7 @@ func _physics_process(delta:float) -> void:
  var voyage:Dictionary=flight.avionics.world.passage
  if ferry.Line.travelling(voyage) and ferry.line_id==Ferry.Line.LINK:
   var shore:=passenger_sector()
-  if not flight.sector_nodes[shore].visible:show_sector(shore)
+  if not flight.sector_nodes[shore].visible:show_sector(shore,-1,true)
  if ferry.Line.travelling(voyage) and last_landing_attempt!=int(voyage.leg) and flight.avionics.world.now>=ferry.Line.arrival(voyage)+ferry.Line.DWELL-1:
   last_landing_attempt=int(voyage.leg)
   var result:=passage_action("alight",voyage.leg,-1)
@@ -1959,7 +1964,7 @@ func _physics_process(delta:float) -> void:
   var farm=flight.terraces
   var near_farm:bool=farm.parent.to_local(walker.global_position).distance_squared_to(Vector3(0,2,21))<55.*55.
   farm.tick(flight.avionics.world,passage_site(),near_farm)
- if outside and visit_berth()==flight.fishery_berth:
+ if outside and flight.fishery and visit_berth()==flight.fishery_berth:
   var bay=flight.fishery
   var foot:Vector3=bay.parent.to_local(walker.global_position)
   bay.tick(flight.avionics.world,passage_site(),foot.distance_squared_to(Vector3(0,0,84))<54.*54.)
@@ -2065,7 +2070,8 @@ func _outside(value:bool) -> void:
  if not value and foot.ability>1:foot.ability=0
  kit.stow()
  if flight.sector_nodes.size()>0:
-  show_sector(passenger_sector() if value else flight.avionics.sector)
+  var berth:=visit_berth() if value else -1
+  show_sector(passenger_sector() if value else flight.avionics.sector,berth,value and berth<0)
  if not value:
   for trail in flight.trails.values():trail.destination=-1
  if not value:
@@ -2076,7 +2082,7 @@ func _outside(value:bool) -> void:
  if flight.market:flight.market.visit(value and passage_site()==flight.Regions.BAZAAR_CONTACT)
  if echoes.pilot:echoes.enter(visit_berth() if value else -1)
  field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
- flight.fishery.duty(false)
+ if flight.fishery:flight.fishery.duty(false)
  if flight.lodge:flight.lodge.duty(false)
  if flight.research:flight.research.duty(false)
  if flight.council:flight.council.duty(false)

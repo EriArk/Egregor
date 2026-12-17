@@ -35,7 +35,7 @@ func run() -> void:
  var a=f.avionics
  var coast=f.chart_islands[f.Regions.BERTH_CONTACT[10]][0]
  var local_hulls:int=f.obstacles_by_berth[12].size()
- check(f.lodge!=null and local_hulls>0,"Local island populated before departure")
+ check(f.lodge==null and local_hulls>0 and f.quay_desks.has(1),"Distant terrain and home services ready")
  check(f.council==null and f.kiln==null and f.terraces==null and not f.quay_desks.has(10),"Remote buildings deferred")
  check(f.chart_islands.size()>=f.Regions.ISLANDS.size(),"All distant terrain in the atlas before jumping")
  check(not f.pending_regions.has(0) and f.pending_regions.has(1),"Startup builds only local dressing")
@@ -92,7 +92,15 @@ func run() -> void:
      check(f.visible and a.route==1 and f.sector_nodes[1].visible and not f.sector_nodes[0].visible,"Destination visible before unlock")
   elif a.sector==1:break
   await process_frame
- check(surveyed,"Workers prepared island ground cover")
+ check(not surveyed and not f.council and not f.atoll and f.station_rooms.has(2),"Only gate scenery prepared during passage")
+ f.location=f.BERTHS[10]+Vector3.BACK*1900.
+ f.sync_view()
+ for draw in 240:
+  await process_frame
+  for job in f.pending_regions.get(1,[]):
+   if job.site==10 and job.dependency and job.dependency.task>=0:surveyed=true
+  if f.residency.places.has(10) and f.residency.places[10].root.visible:break
+ check(surveyed,"Approach starts a real island survey")
  check(entering and held>0 and transit_frames>30*a.SHIFT_TIME,"Passage holds between entry and exit")
  check(switched and reveal>30 and not f.passage.visible and a.route==-1 and a.sector==1 and f.visible,"Full reveal after delayed assembly")
  check(is_equal_approx(a.fuel,100.-a.JUMP_COST),"One fuel debit")
@@ -105,14 +113,17 @@ func run() -> void:
  check(f.pending_regions.has(2),"Unvisited region still queued")
  if "autopilot" in OS.get_cmdline_user_args():await two_legs(f)
  f.reset(5)
- check(a.sector==2 and not f.pending_regions.has(2),"Direct berth restore prepares its sector")
- check(f.terraces!=null and f.kiln!=null and f.ranch!=null,"Direct restore also populates the destination islands")
- var port:int=f.Regions.SOUNDING_BERTH
+ check(a.sector==2 and f.residency.places[5].root.visible,"Direct berth restore prepares its destination")
+ check(f.terraces!=null and not f.kiln and not f.ranch,"Direct restore leaves distant islands dormant")
+ f.reset(14);f.reset(11)
+ check(f.terraces!=null and f.kiln!=null and f.ranch!=null,"Direct stops prepare their own services")
+ var port:int=f.Regions.SOUNDING_BERTH+1
  var visit:int=f.Regions.CONTACTS[f.Regions.BERTH_CONTACT[port]].sector
  check(f.pending_regions.has(visit),"Remote port initially deferred")
  # Restore a berth while the next destination has both a live survey and
  # a hidden model. Visiting that aborted leg later must still be safe.
  a.route=visit;a._prepare_arrival()
+ f.residency.request(f,port)
  a.stage_contact()
  check(not a.arrival_models.is_empty(),"Partial contact ready at reset")
  var retired:Array=a.arrival_models.values()
@@ -141,6 +152,7 @@ func run() -> void:
  h.store.shore_berth=-1;h._outside(false)
  check(f.sector_nodes[2].visible and not f.sector_nodes[visit].visible,"Return from the port")
  for region in f.Regions.NAMES.size():f.enter_region(region)
+ for site:int in f.residency.recipes:f.ensure_place(site)
  for site in preload("res://scripts/station_rooms.gd").PORTS:
   check(f.station_rooms.has(site),"Station interior at "+str(site))
  check(f.pending_regions.is_empty(),"All work drained")

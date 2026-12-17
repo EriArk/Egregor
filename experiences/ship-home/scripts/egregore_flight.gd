@@ -49,7 +49,8 @@ const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
 const Workroom=preload("res://scripts/port_workroom.gd")
 var workrooms:Dictionary[int,Workroom]={}
-var fishery:=preload("res://scripts/reedwater_harbor.gd").new()
+const Fishery=preload("res://scripts/reedwater_harbor.gd")
+var fishery:Fishery
 var fishery_berth:=-1
 var lodge
 var lodge_berth:=-1
@@ -114,10 +115,13 @@ const Cover=preload("region_foliage.gd")
 class RegionStep:
  var work:Callable
  var dependency:Cover
- func _init(action:Callable,after:Cover):
+ var site:int
+ func _init(action:Callable,after:Cover,berth:int):
+  site=berth
   work=action
   dependency=after
 
+var active_site:=-1
 var pending_regions:Dictionary[int,Array]={}
 var assembling:=""
 var chart_ready:=false
@@ -132,6 +136,7 @@ func stream_destination(region:int) -> bool:
  var frame:=Engine.get_process_frames()
  if stream_frame==frame:return false
  stream_frame=frame
+ residency.approach(self,region,Regions.ORIGINS[region]+avionics.ENTRY_OFFSET)
  var sky_ready:=art.field_streams.prepare(region)
  if pending_regions.has(region):
   if not advance_region(region,false) or not avionics.arrivals.is_empty():return false
@@ -140,9 +145,9 @@ func stream_destination(region:int) -> bool:
  streaming_region=-1
  return true
 
-func stage_region(region:int,work:Callable,after:Cover=null) -> void:
+func stage_region(region:int,work:Callable,after:Cover=null,site:=-1) -> void:
  if not pending_regions.has(region):pending_regions[region]=[]
- pending_regions[region].append(RegionStep.new(work,after))
+ pending_regions[region].append(RegionStep.new(work,after,site if site>=0 else active_site))
 
 func _process(delta:float) -> void:
  if stream_on_jump and sky_sector>=0:residency.update(self,delta)
@@ -155,13 +160,19 @@ func forget_berth(site:int) -> void:
  if climates.has(contact):
   climates[contact].foliage=null
   climates[contact].vapour=null
+ if lodge_berth==site:lodge=null;lodge_berth=-1
+ if research_berth==site:research=null;research_berth=-1;trails.erase(site)
+ if fishery_berth==site:fishery=null;fishery_berth=-1
  if council_berth==site:council=null;council_berth=-1
  if atoll_berth==site:atoll=null;atoll_berth=-1
  if ranch_berth==site:ranch=null;ranch_berth=-1
  if kiln_berth==site:kiln=null;kiln_berth=-1
  if terrace_berth==site:terraces=null;terrace_berth=-1
 
-func advance_region(region:int,blocking:=true) -> bool:
+# A site job can append work of its own. Publish the assembled root only
+# once its last dependency has completed. -1 selects sector-wide jobs only.
+const ALL_JOBS:=-2
+func advance_region(region:int,blocking:=true,only:=ALL_JOBS) -> bool:
  if not pending_regions.has(region):return true
  residency.begin(self,region)
  var jobs:Array=pending_regions[region]
@@ -169,16 +180,24 @@ func advance_region(region:int,blocking:=true) -> bool:
  var index:=0
  while index<jobs.size():
   var step:RegionStep=jobs[index]
+  if only!=ALL_JOBS and only!=step.site:
+   index+=1;continue
   if not step.dependency or step.dependency.collect(blocking):break
   # A single survey feeds groves, banks and meadow in that order. Do
   # not pick up a later phase if the worker finishes during this scan.
   while index<jobs.size() and jobs[index].dependency==step.dependency:index+=1
  if index==jobs.size():
   # The scene budget is still unused. Prepare one ship or creature.
-  if not blocking:avionics.stage_contact()
+  if blocking:return true
+  if streaming_region==region:avionics.stage_contact()
   return false
  var job:RegionStep=jobs.pop_at(index)
+ var previous:=active_site
+ active_site=job.site
  job.work.call()
+ active_site=previous
+ if job.site>=0 and not jobs.any(func(step:RegionStep):return step.site==job.site):
+  residency.reveal(job.site)
  if jobs.is_empty():pending_regions.erase(region)
  return jobs.is_empty()
 
@@ -190,7 +209,15 @@ func _exit_tree() -> void:
 
 func enter_region(region:int) -> void:
  # Saved berths, crew transfers and ferries can bypass the shift drive.
- while not advance_region(region):pass
+ while not advance_region(region,true,-1):pass
+
+func ensure_place(site:int) -> void:
+ if not residency.recipes.has(site):return
+ residency.request(self,site)
+ var place:=residency.places[site]
+ place.idle=0.
+ if place.root.visible:return
+ while not advance_region(place.region,true,site):pass
 
 func build(interior:ShipInterior,staged:=false) -> void:
  art=interior
@@ -278,7 +305,8 @@ func build(interior:ShipInterior,staged:=false) -> void:
   else:
    var contact:int=Regions.BERTH_CONTACT[i]
    var terrain:Array=Regions.ISLANDS[contact]
-   var defer_site:=staged and region!=0
+   # The public marketplace and the home orchard supply shared start services.
+   var defer_site:=staged and i!=1 and contact!=Regions.BAZAAR_CONTACT
    island(site,ISLAND_CENTER-Vector3.UP*(GROUND_Y+3.9),terrain[0],64,contact,true,defer_site)
    if Regions.frontier.terrain.has(contact):build_survey_marker(site,contact)
    if i in [1,3]:build_fishing_pier(site,i)
@@ -298,7 +326,7 @@ func build(interior:ShipInterior,staged:=false) -> void:
  for i in preload("res://scripts/station_rooms.gd").PORTS:
   var sector:int=Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector
   if sector==0 or i==lab.SITE or not staged:await build_rooms(i,staged)
-  else:residency.register(self,sector,build_rooms.bind(i,false,true))
+  else:residency.register_place(i,build_rooms.bind(i,false,true))
  add_child(traffic)
  traffic.bind(self)
  avionics.configure(self)
@@ -319,7 +347,7 @@ func build_drift(group:Node3D,sites:Array[Vector3],region:int) -> void:
 func build_rooms(i:int,staged:bool,in_passage:=false) -> void:
  var sector:int=Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector
  var rooms:=preload("res://scripts/station_rooms.gd").new()
- var root:Node3D=residency.live[sector].scenery if in_passage else sector_nodes[sector]
+ var root:Node3D=residency.places[i].root if in_passage else sector_nodes[sector]
  root.add_child(rooms)
  rooms.position=BERTHS[i]+Vector3.UP*GROUND_Y
  rooms.pressure_hull(self,i)
@@ -329,11 +357,12 @@ func build_rooms(i:int,staged:bool,in_passage:=false) -> void:
   if in_passage:stage_region(sector,fit_room.bind(i,phase))
   else:fit_room(i,phase)
  if in_passage:
-  stage_region(sector,open_rooms.bind(i,rooms,false))
+  stage_region(sector,assemble_rooms.bind(i,rooms,sector))
   return
  if i==lab.SITE:
   rooms.add_child(lab);fit_room(i,lab.build)
- await open_rooms(i,rooms,staged)
+ await art.batch_static(rooms,staged)
+ open_rooms(i,rooms)
 
 func fit_room(index:int,phase:Callable) -> void:
  var previous:=building_berth
@@ -341,8 +370,14 @@ func fit_room(index:int,phase:Callable) -> void:
  phase.call(self)
  building_berth=previous
 
-func open_rooms(index:int,rooms,staged:bool) -> void:
- await art.batch_static(rooms,staged)
+func assemble_rooms(index:int,rooms,region:int,batch:ShipInterior.StaticBatch=null) -> void:
+ if not batch:batch=ShipInterior.StaticBatch.new(rooms)
+ if not art.advance_static(batch,3500):
+  stage_region(region,assemble_rooms.bind(index,rooms,region,batch))
+  return
+ open_rooms(index,rooms)
+
+func open_rooms(index:int,rooms) -> void:
  rooms.mount_doors()
  station_rooms[index]=rooms
 
@@ -515,7 +550,11 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
    art.beam(parent,pad+Vector3(7*cos(a),0.07,7*sin(a)),pad+Vector3(7*cos(b),0.07,7*sin(b)),0.05,art.BRASS)
  var region:int=Regions.CONTACTS[contact].sector
  if defer_site:
-  residency.register(self,region,visit_island.bind(building_berth,crown,sector_center,contact,key,cut,region))
+  if key=="reedwater-delta":
+   # Training and navigation can target this pier from any sector.
+   var run:=Quay.offshore(coast,radius,seed_angle,avionics.Director.districts[contact].id)
+   fishing_spots[building_berth]=sector_center+quay_position(radius,seed_angle,run)+Vector3(0,0,4.39)
+  residency.register_place(building_berth,visit_island.bind(building_berth,crown,sector_center,contact,key,cut,region))
  else:
   var shore:=crown.get_parent() as Node3D
   var layout:=populate_island(building_berth,shore,sector_center,contact,key,walkable)
@@ -524,13 +563,16 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
 func visit_island(index:int,crown:MeshInstance3D,sector_center:Vector3,contact:int,key:String,cut:Rect2,region:int) -> void:
  # Replicate the two coordinate frames without placing temporary meshes or
  # collisions under the permanent map. The shore origin seeds all generators.
- var site:=Node3D.new();residency.live[region].scenery.add_child(site)
+ var site:=residency.places[index].root
  var shore:=Node3D.new();site.add_child(shore)
  shore.position=crown.get_parent().position
  site.position=crown.get_parent().get_parent().position
  var layout:=populate_island(index,shore,sector_center,contact,key,true)
  stage_region(region,finish_island.bind(layout,index,shore,crown,contact,true,cut,region))
  stage_region(region,art.batch_static.bind(site))
+
+func quay_position(radius:float,seed_angle:float,run:float) -> Vector3:
+ return Vector3(-30,.112,48.+Quay.coast_z(coast,radius,seed_angle)+run)
 
 func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,key:String,walkable:bool) -> Dictionary:
  var previous:=building_berth
@@ -550,7 +592,7 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
    wharf.linked_boardwalk=key=="reedwater-delta"
    var legacy:=building_berth in [1,3]
    var run:=0. if legacy else Quay.offshore(coast,radius,seed_angle,district.id)
-   var quay_pos:=Vector3(-30,.112,48.+Quay.coast_z(coast,radius,seed_angle)+run)
+   var quay_pos:=quay_position(radius,seed_angle,run)
    var desk:=wharf.build(shore,quay_pos,art,WALK_LAYER,district,legacy,run)
    quay_desks[building_berth]=sector_center+desk
    var worker:=preload("res://scripts/shift_worker.gd").new()
@@ -613,6 +655,7 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
     works=terraces.assembly(shore,art,WALK_LAYER)
     works.append(register_site.bind(index,sector_center,terraces.bounds,layout))
    if key=="reedwater-delta":
+    fishery=Fishery.new()
     fishery_berth=building_berth
     layout.waterfront.append_array([Rect2(-38.,62.,18.,19.),Rect2(-43.,80.,25.,26.)])
     fishery.construct(shore,art,WALK_LAYER,quay_pos.z,run)
@@ -621,10 +664,10 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
   if anchor.is_finite():island_depots[building_berth]=sector_center+anchor
   if works.is_empty():
    register_site(index,sector_center,[],layout)
-  elif streaming_region==Regions.CONTACTS[contact].sector:
+  elif active_site==index:
    # These phases must precede this berth's trees, collision and batching.
    for j in range(works.size()-1,-1,-1):
-    pending_regions[streaming_region].push_front(RegionStep.new(works[j],null))
+    pending_regions[Regions.CONTACTS[contact].sector].push_front(RegionStep.new(works[j],null,index))
   else:
    for phase in works:phase.call()
  if walkable and contact==Regions.BAZAAR_CONTACT:
@@ -677,7 +720,7 @@ func finish_island(layout:Dictionary,index:int,shore:Node3D,crown:MeshInstance3D
  climate.foliage=leaves
  var cover:Cover
  if form!="crown":
-  if walkable and streaming_region==region:
+  if walkable and active_site==index:
    cover=Cover.new()
    cover.start(crown,coast,terrain,trees,climate,layout,cut)
   stage_region(region,dress_groves.bind(shore,terrain,trees,climate,layout,cut,cover),cover)
@@ -1097,6 +1140,7 @@ func sync_view() -> void:
   art.sky_environment.sky_rotation=attitude.transposed().get_euler()
  if moved or sky_sector!=avionics.sector:
   last_location=location
+  if stream_on_jump:residency.close_in(self,avionics.sector,location)
   update_air()
  if sky_sector!=avionics.sector:
   enter_region(avionics.sector)

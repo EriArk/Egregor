@@ -1088,15 +1088,39 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
   body.add_child(c);root.add_child(body)
  return root
 
-func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=null) -> void:
- # One mesh per shared material for fixed room geometry; collision bodies stay.
- # Movable furniture and the host avatar are created afterwards and stay separate.
- if parent.has_node("HullRoof"):await batch_static(parent.get_node("HullRoof"),staged)
- var groups:Dictionary={}
+# Keep the static mesh builder resumable. A ship can turn around halfway
+# through a station build, so the cursor belongs to the current visit.
+class StaticBatch:
+ var parent:Node3D
+ var nodes:Array[Node]
  var originals:Array[MeshInstance3D]=[]
+ var groups:Dictionary={}
  var prepared:Dictionary={}
- for node in parent.find_children("*","MeshInstance3D",true,false):
-  if staged and build_slice_due():await yield_build(parent.get_tree())
+ var surfaces:Array=[]
+ var read:=0
+ var removed:=0
+ var written:=0
+ var collected:=false
+ func _init(branch:Node3D) -> void:
+  parent=branch
+  nodes=parent.find_children("*","MeshInstance3D",true,false)
+
+func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=null) -> void:
+ if parent.has_node("HullRoof"):await batch_static(parent.get_node("HullRoof"),staged)
+ var batch:=StaticBatch.new(parent)
+ while not advance_static(batch,0,staged,service,salon):
+  await yield_build(parent.get_tree())
+
+func advance_static(batch:StaticBatch,budget_us:int,staged:=false,service:Node3D=null,salon:Node3D=null) -> bool:
+ # One mesh per shared material for fixed room geometry. Collision bodies stay.
+ var deadline:=Time.get_ticks_usec()+budget_us
+ var parent:=batch.parent
+ var groups:=batch.groups
+ var prepared:=batch.prepared
+ while batch.read<batch.nodes.size():
+  if (budget_us>0 and Time.get_ticks_usec()>=deadline) or (staged and build_slice_due()):return false
+  var node:=batch.nodes[batch.read] as MeshInstance3D
+  batch.read+=1
   if node.get_meta("collision_only",false) or (parent.name!="HullRoof" and node.find_parent("HullRoof")!=null):continue
   if not node.material_override is StandardMaterial3D and not finishes.owns(node.material_override):continue
   var local:Transform3D=parent.global_transform.affine_inverse()*node.global_transform
@@ -1127,13 +1151,22 @@ func batch_static(parent:Node3D,staged:=false,service:Node3D=null,salon:Node3D=n
    prepared[node.mesh]=source
   var placement:Transform3D=target.global_transform.affine_inverse()*node.global_transform if target!=parent and target!=service and target!=salon else local
   groups[id][0].append_from(source,0,placement)
-  originals.append(node)
- if service:
-  cabin_contacts.refresh(deck_finish)
-  service_contacts.refresh(service_finish)
- for node in originals:
+  batch.originals.append(node)
+ if not batch.collected:
+  batch.surfaces=groups.values()
+  batch.collected=true
+  if service:
+   cabin_contacts.refresh(deck_finish)
+   service_contacts.refresh(service_finish)
+ while batch.removed<batch.originals.size():
+  if budget_us>0 and Time.get_ticks_usec()>=deadline:return false
+  var node:=batch.originals[batch.removed]
+  batch.removed+=1
   for child in node.get_children():child.reparent(node.find_parent("PortCabin") if service and node.find_parent("PortCabin") else parent,true)
   node.get_parent().remove_child(node);node.queue_free()
- for group in groups.values():
-  if staged and build_slice_due():await yield_build(parent.get_tree())
+ while batch.written<batch.surfaces.size():
+  if (budget_us>0 and Time.get_ticks_usec()>=deadline) or (staged and build_slice_due()):return false
+  var group:Array=batch.surfaces[batch.written]
+  batch.written+=1
   var mesh=MeshInstance3D.new();mesh.mesh=group[0].commit();mesh.material_override=group[1];group[2].add_child(mesh)
+ return true
