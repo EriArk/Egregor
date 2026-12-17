@@ -45,35 +45,35 @@ func _draw() -> void:
   draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
  elif cartridge:
   draw_set_transform(size/2,-0.15,Vector2.ONE*side/132)
-  draw_cartridge()
+  draw_cartridge(self,row,ink)
   draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
  else:
   var cell:=ATLAS.get_width()/5
   draw_texture_rect_region(ATLAS,Rect2((size-Vector2.ONE*side)/2,Vector2.ONE*side),Rect2(column*cell,row*cell,cell,cell))
 
-func draw_cartridge() -> void:
+static func draw_cartridge(canvas:Control,row:int,ink:Color) -> void:
  var tint:Color=ink if ink.a>0 else TINTS[row]
  var body:=PackedVector2Array([Vector2(-53,-18),Vector2(-43,-28),Vector2(36,-28),Vector2(51,-18),Vector2(51,19),Vector2(41,27),Vector2(-44,27),Vector2(-53,17)])
- draw_colored_polygon(body,Color("#9bb1aa"))
- draw_rect(Rect2(-50,-16,99,34),Color("#415c60"))
- draw_rect(Rect2(-35,-14,69,29),tint.darkened(0.35))
+ canvas.draw_colored_polygon(body,Color("#9bb1aa"))
+ canvas.draw_rect(Rect2(-50,-16,99,34),Color("#415c60"))
+ canvas.draw_rect(Rect2(-35,-14,69,29),tint.darkened(0.35))
  # The inspection window shows the feedstock: fibre, filament, or metal strips.
  if ink.a>0:
-  draw_rect(Rect2(-32,-7,64,20),tint)
-  draw_line(Vector2(-32,-7),Vector2(32,-7),tint.lightened(0.5),2,true)
+  canvas.draw_rect(Rect2(-32,-7,64,20),tint)
+  canvas.draw_line(Vector2(-32,-7),Vector2(32,-7),tint.lightened(0.5),2,true)
  elif row<2:
   for i in 9:
    var px:float=-28+i*7
    if row==0:
-    draw_line(Vector2(px-4,-11),Vector2(px+4,11),tint,3,true)
-    draw_line(Vector2(px+4,-11),Vector2(px-4,11),tint.lightened(0.12),1,true)
-   else:draw_arc(Vector2(px,0),9,-PI*0.5,PI*0.5,13,tint,2,true)
+    canvas.draw_line(Vector2(px-4,-11),Vector2(px+4,11),tint,3,true)
+    canvas.draw_line(Vector2(px+4,-11),Vector2(px-4,11),tint.lightened(0.12),1,true)
+   else:canvas.draw_arc(Vector2(px,0),9,-PI*0.5,PI*0.5,13,tint,2,true)
  else:
   for i in 4:
    var y:float=-10+i*6
-   draw_line(Vector2(-29,y),Vector2(30,y),tint,3,true)
+   canvas.draw_line(Vector2(-29,y),Vector2(30,y),tint,3,true)
  for px in [-49,35]:
-  draw_rect(Rect2(px,-21,12,43),Color("#263f44"))
-  for y in [-15,-7,1,9]:draw_line(Vector2(px+2,y),Vector2(px+10,y),Color("#879f9a"),1.5,true)
- draw_rect(Rect2(50,-8,7,16),Color("#d1af75"))
- draw_line(Vector2(-36,-24),Vector2(32,-24),Color("#e2e7d5"),1.5,true)
+  canvas.draw_rect(Rect2(px,-21,12,43),Color("#263f44"))
+  for y in [-15,-7,1,9]:canvas.draw_line(Vector2(px+2,y),Vector2(px+10,y),Color("#879f9a"),1.5,true)
+ canvas.draw_rect(Rect2(50,-8,7,16),Color("#d1af75"))
+ canvas.draw_line(Vector2(-36,-24),Vector2(32,-24),Color("#e2e7d5"),1.5,true)

@@ -17,8 +17,10 @@ func run() -> void:
  t._process(.1)
  home._pause(true);menu.open_training()
  check(menu.training_tab==0 and t.section(0).size()==7,"Preserve the flight lessons")
- for down in [true,false]:
-  var e:=InputEventJoypadButton.new();e.button_index=JOY_BUTTON_DPAD_RIGHT;e.pressed=down;root.push_input(e,true)
+ for i in 4:
+  for down in [true,false]:
+   var e:=InputEventJoypadButton.new();e.button_index=JOY_BUTTON_DPAD_RIGHT;e.pressed=down;root.push_input(e,true)
+  if i<3:check(menu.training_tab==0 and menu.highlighted==i+1,"Move through adjacent cards before changing tab")
  check(menu.training_tab==1 and t.section(1).size()==7 and menu.items[0].text.contains("First contract"),"Switch to work lessons via D-pad")
  menu.begin_lesson("contract")
  var f=home.flight;var w=f.avionics.world;var pc=home.computer

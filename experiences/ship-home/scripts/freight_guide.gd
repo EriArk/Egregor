@@ -3,6 +3,7 @@ extends RefCounted
 ## One reading of the real pallet for the mission desk, training and landing.
 ## Never reserves stock, advances a stage or awards credits.
 const S=preload("terminal_style.gd")
+signal delivered(pilot:String,shipment:Dictionary)
 var pc
 var paid:Dictionary={}
 var result_page:=-1
@@ -134,6 +135,7 @@ func clear_result() -> void:
  paid={};result_page=-1
 
 func complete(lot:Dictionary) -> void:
+ delivered.emit(pc.ship.profile,lot)
  if not pc.visible or pc.page not in [0,pc.BOARD,pc.SHARED_FREIGHT,pc.LOGBOOK,pc.WAREHOUSE]:return
  paid=lot.duplicate();paid.stage=3;result_page=pc.page
  pc.index=0;pc.scroll.scroll_vertical=0

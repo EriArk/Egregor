@@ -115,7 +115,8 @@ var dispatch_capable:=false
 var service_capable:=false
 var radio_capable:=false
 var flight_capable:=false
-const DISPATCH_METHODS:=["workshop.corridor","workshop.manifest","workshop.berth","workshop.freight","workshop.flight","workshop.hail","workshop.service","workshop.exchange","workshop.spend"]
+var voyage_capable:=false
+const DISPATCH_METHODS:=["workshop.voyage","workshop.corridor","workshop.manifest","workshop.berth","workshop.freight","workshop.flight","workshop.hail","workshop.service","workshop.exchange","workshop.spend"]
 
 func send_dispatch(method:String,args:Dictionary) -> String:
  _request("workshop."+method,args)
@@ -200,7 +201,7 @@ func disconnect_host() -> void:
  cooperative_request="";cooperative_after=0;cooperative_changed.emit([])
  receipt_pending=false;tailor_available=false;tailor_checkout=false;tailor_page={};tailor_request="";tailor_status="Shop offline"
  tailor_changed.emit()
- dispatch_enabled=false;dispatch_player="";dispatch_capable=false;flight_capable=false;radio_capable=false;service_capable=false
+ voyage_capable=false;dispatch_enabled=false;dispatch_player="";dispatch_capable=false;flight_capable=false;radio_capable=false;service_capable=false
  world_capable=false
  boarding_authorized=false
  photos_supported=false;finish_photo(false)
@@ -435,6 +436,7 @@ func _packet(packet:Dictionary) -> void:
   service_capable=packet.get("result",{}).get("capabilities",{}).get("ship.service")==1
   radio_capable=packet.get("result",{}).get("capabilities",{}).get("ship.radio")==1
   flight_capable=packet.get("result",{}).get("capabilities",{}).get("ship.flight")==1
+  voyage_capable=packet.get("result",{}).get("capabilities",{}).get("ship.voyage")==2
   dispatch_capable=packet.get("result",{}).get("capabilities",{}).get("ship.dispatch")==1
   world_capable=packet.get("result",{}).get("capabilities",{}).get("world.visit")==1
   dispatch_player=str(account.get("player_id",""));dispatch_enabled=false

@@ -36,7 +36,7 @@ var reference:=Vector3.ZERO
 var allocation:Array=[]
 var timer:=0.0
 var elapsed:=0.0
-const VOYAGE:=["walk","deck","flight","local"]
+var trip:=preload("first_voyage.gd").new()
 var voyage:=false
 var intro:=false
 var helm_seen:=false
@@ -64,11 +64,14 @@ func _ready() -> void:
 func _switch_pilot() -> void:
  stop()
  pilot=ship.profile;done.clear();record=0.;helm_seen=false
+ trip.reset({})
  ship.finds.reset([])
  if pilot=="":return
  var file:=ConfigFile.new()
  var path:=_file()
  if file.load(path)==OK:
+  var progress=file.get_value("training","voyage",{})
+  if progress is Dictionary:trip.reset(progress)
   helm_seen=file.get_value("training","helm",false)==true
   ship.finds.reset(file.get_value("training","finds",[]))
   record=maxf(0.,float(file.get_value("training","trial",0.)))
@@ -83,6 +86,7 @@ func _file() -> String:
 func _save() -> void:
  if pilot=="" or pilot!=ship.profile:return
  var file:=ConfigFile.new()
+ trip.save(file)
  file.set_value("training","seen",true)
  file.set_value("training","helm",helm_seen)
  file.set_value("training","finds",ship.finds.known.keys())
@@ -101,6 +105,7 @@ func section(tab:int) -> Array:
  return TABS[tab][2].keys()
 
 func active_tab() -> int:
+ if voyage or (lesson=="" and trip.progress.decision in ["started","later"]):return 0
  if lesson in GOALS:return 0
  for i in TABS.size():
   if lesson in TABS[i][2]:return i
@@ -114,16 +119,8 @@ func suggested(tab:=0) -> int:
   if id!="sandbox" and id not in done:return ids.find(id)
  return 0
 
-func first_port() -> int:
- for i in VOYAGE.size():
-  if VOYAGE[i] not in done:return i
- return 0
-
-func begin_voyage():
- if voyage:return
- stop()
- begin(VOYAGE[first_port()])
- voyage=true
+func begin_voyage() -> void:
+ trip.start()
 
 func stop() -> void:
  voyage=false
@@ -139,7 +136,10 @@ func certify(id:String,seconds:=0.) -> void:
 func begin(id:String) -> void:
  if id not in LESSONS or id in DRILLS or id in SCHOOL:return
  dismiss_intro()
- if id==lesson:return
+ if id==lesson:
+  # Keep the current motion reference and step when taking this drill on its own.
+  voyage=false
+  return
  stop();lesson=id;origin=ship.flight.avionics.sector
  if id in WORK:practice.begin()
  elif id in OPERATIONS:operations.begin()
@@ -155,19 +155,11 @@ func _checkpoint() -> void:
 
 func _next() -> void:
  step+=1
+ if voyage:trip.next();return
  if step<LESSONS[lesson][3]:
   _checkpoint();return
  if lesson not in done:done.append(lesson)
  var finished:String=LESSONS[lesson][0]
- if voyage:
-  var at:=VOYAGE.find(lesson)+1
-  if at<VOYAGE.size():
-   _save()
-   begin(VOYAGE[at]);voyage=true
-   return
-  stop();_save();timer=8.
-  _hint(_pause_key(),"First voyage complete","Try Training → Missions to find a local job, or explore on foot. You can come back at any time.")
-  return
  stop();_save();timer=6.0
  _hint(_pause_key(),"Training complete","%s   ·   %d / %d complete. Open Training for another lesson."%[finished,done.size(),LESSONS.size()-1])
 
@@ -214,12 +206,12 @@ func _position() -> void:
 
 func _hint(key:String,action:String,why:String) -> void:
  var heading:String="Pilot training"
- if lesson!="":heading=LESSONS[lesson][0]
- if voyage:heading="%d / %d   ·   "%[VOYAGE.find(lesson)+1,VOYAGE.size()]+heading
+ if voyage:heading="%d / %d   ·   "%[trip.Progress.STAGES.find(lesson)+1,trip.Progress.STAGES.size()]+trip.TITLES[lesson][0]
+ elif lesson!="":heading=LESSONS[lesson][0]
  if ship.quick.visible and lesson not in OPERATIONS and lesson not in GOALS and lesson not in MISSIONS:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
  var next:=[key,action,why,heading,step,ship.quick.visible,_compact(),ship.instruments.page,pad,display!=null and display.meter.visible,ship.eva.phase,ship.fighter.active,ship.rover.driving]
  if next==cue and visible:return
- cue=next;title=heading;badge=LESSONS[lesson][1] if lesson!="" else "assigned"
+ cue=next;title=heading;badge=trip.TITLES[lesson][1] if voyage else (LESSONS[lesson][1] if lesson!="" else "assigned")
  tone=Deck.AQUA if lesson!="" else Deck.GOLD
  _position();show();queue_redraw()
 
@@ -254,7 +246,7 @@ func _draw() -> void:
  Deck.Icons.draw(self,badge,Vector2(24,21),20,tone)
  draw_string(font,Vector2(43,27),title.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,249,15,tone)
  if lesson!="":
-  var count:int=LESSONS[lesson][3]
+  var count:int=trip.Progress.STEPS[trip.Progress.STAGES.find(lesson)] if voyage else LESSONS[lesson][3]
   for i in count:
    draw_rect(Rect2(size.x-17-(count-i)*17,19,13,4),Deck.AQUA if i<step else (Deck.GOLD if i==step else Deck.LINE))
  var key:String=cue[0]
@@ -284,6 +276,8 @@ func _process(dt:float) -> void:
  if pilot!=ship.profile:_switch_pilot()
  if display and display.request_training and pilot!="":
   display.request_training=false;ship._pause(true);ship.menu.open_training();return
+ if pilot!="":trip.poll()
+ if ship.paused:return
  if not helm_seen and pilot!="" and ship.walker.seated and not ship.flight.remote_helm and not ship.dock.visible and not ship.computer.visible and ship.instruments.page=="":
   helm_seen=true;_save()
   if lesson=="" and "flight" not in done:
@@ -300,7 +294,7 @@ func _process(dt:float) -> void:
   timer=maxf(0,timer-dt)
   if intro:
    if ship.walker.seated:_hint(_pause_key(),"First time at the helm?","Training → Flight → First takeoff covers steering and braking. The Flight academy uses a practice ship.")
-   else:_hint(_pause_key(),"Start with one short trip","Choose Training → First voyage. Learn to move, take the helm, plan a route and land. Stop at any time.")
+   else:_hint(_pause_key(),"Start with one short trip","Choose Training → First voyage. Deliver freight, explore an island and gather a sample. Stop at any time.")
   if timer==0:
    if intro:dismiss_intro()
    hide()
@@ -310,6 +304,7 @@ func _process(dt:float) -> void:
  elapsed+=dt
  if elapsed<.066:return
  var span:=elapsed;elapsed=0
+ if voyage:trip.update(span);return
  if lesson in GOALS:tasks.update();return
  if lesson in MISSIONS:research.update();return
  if lesson in OPERATIONS:
@@ -442,6 +437,7 @@ func _valid(id:int) -> bool:
  return data.sector==a.sector
 
 func _course(id:int) -> void:
+ if voyage and ship.profile==pilot:trip.course_selected(id);return
  if lesson not in ["local","region"] or ship.profile!=pilot:return
  if destination==id:return
  if _valid(id):destination=id

@@ -67,18 +67,23 @@ Without either source or bundle, clothing shops remain available and the separat
 
 ## Pilot training
 
-Open **Pause → Training** with Start or P. The first visit offers a short
-invitation. Pick any lesson, return to it through pause or select **Stop
-training**. Completed lessons can be repeated. Completion is local to this
-pilot and device. A new session starts a fresh attempt.
+Open **Pause → Training** with Start or P. Move between cards with the
+D-pad or arrows, switch tabs with the shoulders or at the ends of a row,
+or click a tab and an activity. Each card starts its lesson directly.
+The simulator runs separately from your captain's actual contracts.
 
-Choose **Flight → First voyage** for a guided trip from walking and
-finding the computer to takeoff, plotting a local course and landing.
-On return, the trip picks up at the first unfinished lesson. You can
-still take each lesson independently.
+Choose **Flight → First voyage** for a guided trip. Find the computer,
+take a job in port, check the atlas and fuel, practise flying and docking,
+then land on an island and use the lift. Scan a specimen and bring a sample
+back to Cargo to check its recipe. Previewing a recipe costs nothing.
+With a free pallet you can choose **Survey without cargo** during booking.
+The debrief offers another job, island research, flight school, the
+encyclopedia, or a return to play.
 
-Use left/right, the D-pad or the shoulder buttons to switch between six tabs.
-You can also select a tab with a mouse or touch.
+**Stop training** keeps the voyage checkpoint for this pilot. Lesson badges
+and personal records remain local. An updated account host can also sync the
+voyage choice and step. Automatic invitations are off by default pending
+[acceptance](../../docs/EGREGORE_FIRST_VOYAGE_RU.md).
 
 ### Encyclopedia
 

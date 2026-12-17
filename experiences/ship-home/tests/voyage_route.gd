@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends "pilot_training.gd"
+## No chapter setters or completion callbacks. The regular deck, board, controls,
+## flight physics, scanner, flower picker and cargo actions drive the guide.
+var out:=OS.get_environment("VOYAGE_SHOTS")
+
+func capture(label:String) -> void:
+ if out.is_empty() or DisplayServer.get_name()=="headless":return
+ for i in 4:await process_frame
+ await RenderingServer.frame_post_draw
+ check(root.get_texture().get_image().save_jpg(out.path_join(label+".jpg"),.95)==OK,label)
+
+func stage(label:String) -> void:
+ tick();tick()
+ check(coach.lesson==label,"Expected %s, got %s %s"%[label,coach.lesson,str(coach.cue.slice(0,3))])
+
+func run() -> void:
+ ship=load("res://main.tscn").instantiate();root.add_child(ship)
+ var host=ship.avatar_client
+ host.appearance_changed.disconnect(ship._appearance)
+ host.unavailable.disconnect(ship._identity_lost);host.disconnect_host()
+ ship.store.directory="user://first-flight-"+str(Time.get_ticks_usec())
+ ship._load_profile("pilot");ship._pause(false);ship.set_physics_process(false)
+ var avatar:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
+ if not avatar.is_empty():
+  var descriptor:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(avatar))
+  descriptor.profile=ship.profile;ship._appearance(descriptor)
+ coach=ship.training
+ var w=ship.walker
+ var f=ship.flight
+ var a=f.avionics
+ var pc=ship.computer
+ var menu=ship.menu
+ tick()
+ check(not paused and not coach.voyage,"Offline profile does not auto-start")
+ ship._pause(true);menu.open_training()
+ await capture("training")
+ if not out.is_empty() and DisplayServer.get_name()!="headless":
+  for tab in coach.TABS.size():
+   menu.switch_training(tab)
+   for i in coach.section(tab).size():
+    var slot:int=i+int(tab==0)
+    menu.items[slot].grab_focus()
+    await process_frame
+    await RenderingServer.frame_post_draw
+    check(menu.highlighted==slot and menu.training_tab==tab,"Each lesson can be selected")
+    var id:String=coach.section(tab)[i]
+    if id in ["meal","scanner","dash"]:await capture(id)
+  menu.switch_training(1);await capture("work")
+  menu.items[4].grab_focus();await capture("refinery")
+  menu.switch_training(5);await capture("academy")
+  menu.items[2].grab_focus();await capture("docking")
+  menu.switch_training(0)
+ pad(JOY_BUTTON_B);stage("walk")
+ w.yaw+=.6;tick();w.is_moving=true;w.position.x+=1.3;tick()
+ w.is_moving=false;w.velocity.y=2.0;tick();w.velocity=Vector3.ZERO
+ stage("deck")
+ ship._open_quick();ship._visit("computer");tick();pc.close()
+ ship._open_quick();ship._visit("pilot");stage("booking")
+ ship._show_dock();ship.dock.choose("services");pc.portal.choose("jobs");tick()
+ check(pc.items[0].id=="freight-15" and coach.cue[6],"Live board suggests a local consignment")
+ await capture("board")
+ pc.activate();tick()
+ check(a.target==15 and pc.freight.manifest().stage==2,"Real course and onboard cargo")
+ pc.activate();ship.dock.choose("back");stage("chart")
+ check(coach.cue[2].contains("fuel"),"Flight plan reports fuel")
+ if not out.is_empty():
+  ship._pause(true);menu.open_training();await capture("manifest");ship._pause(false)
+ a.navigate_to(8)
+ coach._switch_pilot();coach.begin_voyage();stage("chart")
+ check(a.target==8 and pc.freight.manifest().dest==15,"Resume preserves a diversion and shipment")
+ pad(JOY_BUTTON_DPAD_UP);pad(JOY_BUTTON_B)
+ ship.instruments.chart.focus=15;tick()
+ pad(JOY_BUTTON_B);tick()
+ check(a.target==15,"Pilot explicitly replots the destination")
+ if coach.lesson=="chart":
+  pad(JOY_BUTTON_DPAD_UP);pad(JOY_BUTTON_B);ship.instruments.chart.focus=15;tick()
+ ship.instruments.clear();stage("flight")
+ pad(JOY_BUTTON_B);advance(2)
+ for i in 20:f.tick(.05,Vector2(.9,0),0,0,Vector2.ZERO,false)
+ tick();f.throttle=.25;advance(.45)
+ Input.action_press("pilot_brake")
+ for i in 35:f.tick(.05,Vector2.ZERO,0,0,Vector2.ZERO,true)
+ tick();Input.action_release("pilot_brake")
+ stage("approach")
+ pad(JOY_BUTTON_B);advance(2)
+ check(f.autopilot.active() and coach.step==1,"Guide explains how to take over")
+ pad(JOY_BUTTON_B);tick()
+ check(not f.autopilot.active() and coach.step==2 and a.target==15,"Manual takeover preserves destination")
+ pad(JOY_BUTTON_B);arrive()
+ pad(JOY_BUTTON_B);tick();pad(JOY_BUTTON_B);advance(12)
+ check(f.mode==f.Mode.BERTH and f.berth==6,"Docked with clearance")
+ stage("receipt")
+ ship._show_dock()
+ var balance:int=a.world.captain_credits
+ ship.store.writable=false;ship.dock.choose("freight");tick()
+ check(coach.lesson=="receipt" and coach.trip.paid=="" and a.world.captain_credits==balance,"Failed save gives no receipt")
+ ship.store.writable=true;pc.activate();stage("shore")
+ check(a.world.captain_credits>balance and not coach.trip.paid.is_empty(),"Only a real delivery advances the guide")
+ await capture("paid")
+ pc.close();ship.dock.hide();tick()
+ var receipt:String=coach.trip.paid
+ coach._switch_pilot();coach.begin_voyage();stage("shore")
+ check(coach.trip.paid==receipt and a.world.captain_credits>balance,"Restore the display receipt without issuing credits")
+ check(coach.trip.target==1 and a.target!=1,"Suggest a nearby island without taking the helm")
+ a.navigate_to(1);pad(JOY_BUTTON_B);advance(2);pad(JOY_BUTTON_B);arrive()
+ pad(JOY_BUTTON_B);advance(12)
+ check(f.berth==1,"Island arrival without pad request")
+ stage("scanner")
+ ship._leave_pilot();ship._open_quick();ship._visit("dock_lift");tick()
+ for i in 20:ship._physics_process(.1)
+ tick()
+ check(ship.outside and ship.garden.visible,"Take the real lift")
+ if avatar!="":
+  ship.kit.select_slot(1);tick();w.field_aiming=true;tick()
+  ship.kit.locked="sunbell";ship.kit.held=true;tick()
+ ship.kit.record("sunbell");ship.kit.held=false;stage("sample")
+ check(ship.store.field_scans.has("sunbell") and ship.store.botany.is_empty(),"Reading cannot award materials")
+ ship.garden.open()
+ var e:=InputEventKey.new();e.pressed=true;e.physical_keycode=KEY_ENTER
+ for i in ship.garden.ripe.duplicate():
+  if ship.garden.active:ship.garden.selected=i;ship.garden.control(e)
+ stage("hold")
+ ship._interact()
+ for i in 20:ship._physics_process(.1)
+ check(not ship.outside,"Board through the same lift")
+ ship._open_quick();ship._visit("cargo");tick()
+ check(pc.visible and pc.page==1 and coach.step==2,"Sample in cargo")
+ pc.activate();stage("finish")
+ check(ship.fabricator.visible and ship.store.botany.get("sunbell",{}).get("days",[]).size()==1,"Preview costs nothing")
+ ship.fabricator.close();pc.close()
+ for i in 5:tick()
+ check(paused and menu.page=="voyage_end" and not coach.voyage,"Guide offers next activities")
+ check(coach.trip.results().size()==3 and coach.trip.results()[1][2]=="Sunbell","Show only real delivery, inspected sample and matching recipe")
+ await capture("next")
+ menu.back()
+ coach._switch_pilot()
+ check(coach.trip.progress.decision=="complete" and coach.trip.caption().contains("Replay"),"Replay is optional")
+ var after:int=a.world.captain_credits
+ coach.begin_voyage();coach.stop()
+ check(a.world.captain_credits==after and ship.store.botany.get("sunbell",{}).get("days",[]).size()==1,"Replay does not mint or spend")
+ print("VOYAGE ROUTE: ","PASS" if failures.is_empty() else str(failures))
+ ship.queue_free();await process_frame;quit(int(not failures.is_empty()))

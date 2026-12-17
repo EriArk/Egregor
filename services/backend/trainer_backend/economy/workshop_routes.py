@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import os
 from typing import Annotated, Literal
 from uuid import UUID, uuid5
 from psycopg.types.json import Jsonb
@@ -419,3 +420,58 @@ def play(request: Request, body: PlayPulse):
         if row['eligible'] and workshop.reward(conn, player, event):
             prizes.grant(conn, player, event, 'workshop', 'Daily play supplies', row['earned'])
         return wire({'player_id': player})
+
+
+class VoyageCheckpoint(StrictBody):
+    course: Literal[2]
+    version: int = Field(ge=0, lt=2147483647)
+    decision: Literal['later', 'skip', 'started', 'complete']
+    chapter: Literal['walk', 'deck', 'booking', 'chart', 'flight', 'approach',
+                     'receipt', 'shore', 'scanner', 'sample', 'hold', 'finish']
+    step: int = Field(ge=0, le=3)
+    field_only: bool
+
+
+def voyage_state(conn, player):
+    saved = conn.execute('''SELECT version,decision,chapter,step,field_only
+        FROM trainer_backend.first_voyage WHERE player_id=%s AND course=2''', (player,)).fetchone()
+    welcome = 'manual'
+    if not saved and os.environ.get('OCTOFOX_FIRST_VOYAGE_INVITES') == '2':
+        # Only a newly issued identity with no prior workshop session can auto-start.
+        # A returning pilot on a clean installation must still get a choice.
+        new = conn.execute('''SELECT created_at > clock_timestamp()-interval '10 minutes'
+            AND NOT EXISTS (SELECT 1 FROM trainer_backend.workshop_play WHERE player_id=p.id)
+            AS fresh FROM trainer_backend.principals p WHERE p.id=%s''', (player,)).fetchone()
+        welcome = 'new' if new['fresh'] else 'returning'
+    return wire({'player_id': player, 'course': 2, 'welcome': welcome,
+                 **(saved or {'version': 0, 'decision': 'unset'})})
+
+
+@router.get('/v1/me/workshop/voyage')
+def read_voyage(request: Request):
+    api = service(request)
+    with api.db.transaction() as conn:
+        player = api.accounts.authenticate(conn, bearer(request)).player_id
+        return voyage_state(conn, player)
+
+
+@router.post('/v1/me/workshop/voyage')
+def save_voyage(request: Request, body: VoyageCheckpoint):
+    api = service(request)
+    with api.db.transaction() as conn:
+        player = api.accounts.authenticate(conn, bearer(request)).player_id
+        # A late reply or an offline device cannot rewind another session.
+        args = {**body.model_dump(), 'player': player}
+        if body.version == 0:
+            changed = conn.execute('''INSERT INTO trainer_backend.first_voyage
+                (player_id,course,version,decision,chapter,step,field_only)
+                VALUES (%(player)s,%(course)s,1,%(decision)s,%(chapter)s,%(step)s,%(field_only)s)
+                ON CONFLICT DO NOTHING''', args)
+        else:
+            changed = conn.execute('''UPDATE trainer_backend.first_voyage
+                SET version=version+1, decision=%(decision)s, chapter=%(chapter)s,
+                    step=%(step)s, field_only=%(field_only)s
+                WHERE player_id=%(player)s AND course=%(course)s AND version=%(version)s''', args)
+        if not changed.rowcount:
+            raise AuthError('voyage_changed', 409)
+        return voyage_state(conn, player)

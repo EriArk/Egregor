@@ -56,6 +56,7 @@ private:
         bool photoPending = false;
         bool shipWorkshop = false;
         bool playBusy = false;
+        bool voyageBusy = false;
         bool dispatchBusy = false;
         bool trophyBusy = false;
         QString playChannel;

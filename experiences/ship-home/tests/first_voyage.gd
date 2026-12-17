@@ -15,13 +15,16 @@ func run():
  h._pause(true);menu.open_training()
  menu.begin_voyage()
  check(coach.voyage and coach.lesson=="walk" and not paused,"Start guided trip")
- for id in coach.VOYAGE:
-  check(coach.lesson==id,"Voyage enters "+id)
-  if id=="deck":
-   coach._switch_pilot();coach.begin_voyage()
-   check(coach.lesson=="deck","Resume first unfinished lesson")
-  for i in coach.LESSONS[id][3]:coach._next()
- check(not coach.voyage and coach.lesson=="" and coach.done.size()==coach.VOYAGE.size(),"Trip hands control back")
+ w.yaw+=.5;coach._process(.1)
+ coach._switch_pilot();coach.begin_voyage()
+ check(coach.lesson=="walk" and coach.step==1,"Resume the actual step after a profile reload")
+ coach.stop()
+ for id in ["walk","deck","flight","local"]:coach.certify(id)
+ coach._switch_pilot()
+ check(coach.trip.progress.decision=="started","Legacy badges do not finish the new trip")
+ coach.begin_voyage()
+ check(coach.lesson=="walk" and coach.step==1,"Legacy badges do not change the checkpoint")
+ coach.stop()
  h.store.writable=false
  check(h.keep_sample("bauxite",1)!="" and h.finds.waiting.is_empty(),"No receipt on storage failure")
  h.store.writable=true
@@ -36,6 +39,6 @@ func run():
  h.finds._process(.1)
  check(h.finds.visible and not h.finds.current.get("fresh",true),"Later receipts are compact")
  h._load_profile("other");coach._switch_pilot()
- check(h.finds.known.is_empty() and h.finds.current.is_empty() and coach.done.is_empty(),"Pilot isolation")
+ check(coach.trip.progress.decision=="unset" and h.finds.known.is_empty() and h.finds.current.is_empty() and coach.done.is_empty(),"Pilot isolation")
  print("FIRST VOYAGE: ","PASS" if errors.is_empty() else str(errors))
  h.queue_free();await process_frame;quit(int(not errors.is_empty()))

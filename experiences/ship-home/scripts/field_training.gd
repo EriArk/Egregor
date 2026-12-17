@@ -79,7 +79,7 @@ func _contracts() -> void:
  var pc=ship.computer
  var feed=pc.captain_freight
  var manifest:Dictionary=pc.freight.manifest()
- var cargo:bool=coach.lesson=="cargo"
+ var cargo:bool=coach.lesson=="cargo" or coach.voyage
  var stage:=int(manifest.get("stage",0))
  var port:int=pc.freight_port()
  if pc.use_shared_freight() and feed.writing:
@@ -146,6 +146,8 @@ func _contracts() -> void:
   _hint(n if cargo else 2,coach._accept(),pc.action.text,why if stage else "Check the route and fee first. This books a real load.");return
  if not choice.is_empty():
   _hint(n,"↑  ↓","Choose "+str(choice.name),why);return
+ if coach.voyage:
+  _hint(n,coach._pause_key(),"No short haul here","Training → Survey without cargo starts a field trip. You can also try another port.");return
  _hint(n,coach._back(),"No suitable freight here","Check another port or return after the next dispatch.")
 
 func _field() -> void:

@@ -252,6 +252,7 @@ func _ready() -> void:
  avatar_client.tailor_changed.connect(func():
   if computer.visible and computer.page==computer.TAILOR:computer.refresh())
  computer.captain_freight.configure(self,avatar_client)
+ training.trip.setup(training)
  instruments.add_child(instruments.radio)
  instruments.radio.configure(computer.captain_freight)
  instruments.radio.changed.connect(instruments.refresh)

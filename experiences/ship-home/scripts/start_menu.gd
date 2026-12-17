@@ -28,6 +28,7 @@ var hud_hidden:=false
 var setting_buttons:Dictionary={}
 var desktop_settings
 var training_tab:=0
+var courses:Control
 var course
 var wiki
 var wiki_from:=""
@@ -73,6 +74,8 @@ func footer(value:String) -> void:
  layout_card.call_deferred()
 
 func build(section:String) -> void:
+ if is_instance_valid(courses):
+  remove_child(courses);courses.queue_free();courses=null
  page=section
  if is_instance_valid(desktop_settings):desktop_settings.hide()
  for node in body.get_children():
@@ -81,6 +84,7 @@ func build(section:String) -> void:
  items.clear();setting_buttons.clear();highlighted=0
  modifier_held=false
  board.visible=page!="photo"
+ board.color=Color("071421ed") if page in ["training","voyage_invite","voyage_end"] else Color("102a334a")
  card.show();hud_hidden=false
  card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
  card.offset_left=32
@@ -101,36 +105,11 @@ func build(section:String) -> void:
    elif OS.get_environment("OCTOFOX_DESKTOP_SESSION")=="1":button("Save and return to OctoFox",ship._quit,COLORS[0])
    if ship.save_problem.visible:
     body.add_child(ship.save_problem);body.add_child(ship.discard_exit);items.append(ship.discard_exit)
-  "training":
-   var coach=ship.training
-   var tabs:=HBoxContainer.new();body.add_child(tabs)
-   for i in coach.TABS.size():
-    var tab:=Button.new();tabs.add_child(tab);tab.text=coach.TABS[i][0]
-    tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tab.custom_minimum_size.y=43
-    tab.focus_mode=Control.FOCUS_NONE;tab.add_theme_font_size_override("font_size",17)
-    Deck.button(tab,coach.TABS[i][1],Deck.AQUA)
-    Deck.selection(tab,training_tab==i,Deck.AQUA)
-    tab.pressed.connect(switch_training.bind(i))
-   if training_tab==0:
-    var step:int=coach.VOYAGE.find(coach.lesson) if coach.voyage else coach.first_port()
-    var launch:=button(("Resume voyage" if coach.voyage else "First voyage")+"    ·    "+coach.FLIGHT[coach.VOYAGE[step]][0],begin_voyage,Deck.GOLD)
-    Deck.button(launch,"course",Deck.GOLD)
-    var explain:=func():footer("Live guidance    ·    Walk, visit the computer, take off and land at another port. Stop anytime from Training.")
-    launch.focus_entered.connect(explain);launch.mouse_entered.connect(explain)
-   for id in coach.section(training_tab):
-    var info:Array=coach.LESSONS[id]
-    var row:=button(info[0],begin_lesson.bind(id),COLORS[0])
-    Deck.button(row,info[1],Deck.AQUA if id in coach.done else Deck.GOLD)
-    if id==coach.lesson:row.text+="    ·    Resume"
-    elif id in coach.done:row.text+="    ·    Done"
-    row.focus_entered.connect(describe.bind(id))
-    row.mouse_entered.connect(describe.bind(id))
-   if coach.lesson in coach.GOALS:
-    button("Resume · "+coach.GOALS[coach.lesson][0],begin_lesson.bind(coach.lesson),Deck.GOLD)
-   button("Encyclopedia",open_wiki,Deck.LILAC)
-   if coach.lesson!="":button("Stop training",stop_training,Deck.ROSE)
-   button("Back",back,COLORS[3])
-   footer("")
+  "training","voyage_invite","voyage_end":
+   card.hide()
+   courses=load("res://scripts/training_board.gd").new()
+   add_child(courses);courses.open(self)
+   return
   "settings","optics","audio":
    var optics:=["Frame limit","Full flight hints","Field brightness","Nearby field fibres","Effect intensity"]
    heading({"settings":"Game settings","optics":"Flight display","audio":"Audio"}[page])
@@ -168,11 +147,6 @@ func build(section:String) -> void:
  layout_card.call_deferred()
  if not items.is_empty():
   var focus_index:=return_index if page=="root" else 0
-  if page=="training":
-   focus_index=ship.training.suggested(training_tab)
-   if training_tab==0:
-    var t=ship.training
-    focus_index=0 if t.voyage or (t.lesson=="" and t.VOYAGE.any(func(id):return id not in t.done)) else focus_index+1
   items[clampi(focus_index,0,items.size()-1)].grab_focus()
 
 func open_wiki() -> void:
@@ -182,6 +156,7 @@ func open_wiki() -> void:
  if not is_instance_valid(wiki):
   wiki=preload("academy_wiki.gd").new()
   wiki.menu=self;add_child(wiki)
+ if is_instance_valid(courses):courses.hide()
  page="wiki";card.hide();wiki.open()
 
 func close_wiki() -> void:
@@ -201,16 +176,6 @@ func switch_training(tab:int) -> void:
  if page!="training" or training_tab==tab:return
  training_tab=posmod(tab,ship.training.TABS.size());build("training")
 
-func describe(id:String) -> void:
- if page=="training":
-  var coach=ship.training
-  var ids:Array=coach.section(training_tab)
-  if id in coach.DRILLS or id in coach.SCHOOL:
-   var best:="    ·    Best %.2f s"%coach.record if id=="trial" and coach.record>0 else ""
-   footer("Simulator    ·    No real costs"+best+"\n"+coach.LESSONS[id][2]);return
-  var total:int=ids.filter(func(item):return item in coach.done).size()
-  footer("%d / %d complete    ·    Live world    ·    ←  →   Switch tab\n%s"%[total,ids.size(),coach.LESSONS[id][2]])
-
 func close_course(return_to_list:=true) -> void:
  if not is_instance_valid(course):return
  var id:String=course.choice
@@ -222,12 +187,29 @@ func close_course(return_to_list:=true) -> void:
   build("training")
   items[ship.training.section(training_tab).find(id)].grab_focus()
 
+func decline_voyage(answer:String) -> void:
+ ship.training.trip.progress.mark(answer)
+ ship._pause(false)
+
+func survey() -> void:
+ ship.training.trip.survey_only()
+ ship._pause(false)
+
+func finish_scan() -> void:
+ if ship.training.trip.can_finish_scan():ship.training.trip.enter("finish")
+ ship._pause(false)
+
+func academy() -> void:
+ training_tab=ship.training.SCHOOL_TAB
+ build("training")
+
 func begin_voyage() -> void:
  ship.training.begin_voyage()
  ship._pause(false)
 
 func begin_lesson(id:String) -> void:
  if id in ship.training.DRILLS or id in ship.training.SCHOOL:
+  if is_instance_valid(courses):courses.hide()
   page="course";card.hide();board.hide();get_viewport().disable_3d=true
   if id in ship.training.SCHOOL:
    training_tab=ship.training.SCHOOL_TAB
@@ -255,7 +237,7 @@ func emergency_return() -> void:
 func layout_card() -> void:
  if not visible:return
  var extent:=card.get_combined_minimum_size()
- extent.x=maxf(extent.x,462.0 if page in ["controls","audio","training"] else 392.0)
+ extent.x=maxf(extent.x,462.0 if page in ["controls","audio"] else 392.0)
  var factor:=minf(1.0,minf((size.y-34)/extent.y,(size.x-56)/extent.x))
  card.pivot_offset=Vector2(0,extent.y*.5)
  card.scale=Vector2.ONE*factor
@@ -358,7 +340,8 @@ func update_guide() -> void:
 
 func back() -> void:
  if photo.rendering:return
- if page=="root":ship._pause(false);return
+ if page=="voyage_invite":decline_voyage("later");return
+ if page in ["root","voyage_end"]:ship._pause(false);return
  if page=="photo":photo.leave(ship)
  if page in ["travel","optics","audio"]:
   var slot:=["travel","optics","audio"].find(page)
@@ -408,10 +391,12 @@ func _input(e:InputEvent) -> void:
   if not (e is InputEventKey and e.keycode==KEY_F11):get_viewport().set_input_as_handled()
   return
  if e.is_action_pressed("pause_ship"):
-  if not photo.rendering:ship._pause(not ship.paused)
+  if page=="voyage_invite":decline_voyage("later")
+  elif not photo.rendering:ship._pause(not ship.paused)
  elif not ship.paused or page=="desktop":return
  elif photo.rendering:pass
  elif e.is_action_pressed("cancel_ship") or e.is_action_pressed("ui_cancel"):back()
+ elif is_instance_valid(courses) and courses.visible and courses.navigate(e):pass
  elif page=="training" and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right") or e.is_action_pressed("next_item") or e.is_action_pressed("previous_item")):
   switch_training(training_tab+(-1 if e.is_action_pressed("ui_left") or e.is_action_pressed("previous_item") else 1))
  elif page=="controls" and e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_SHOULDER:
@@ -437,7 +422,7 @@ func _input(e:InputEvent) -> void:
  get_viewport().set_input_as_handled()
 
 func _process(delta:float) -> void:
- if page!="course" and ship.paused and not ship.suspended_for_focus and ship.training.lesson in ship.training.GOALS:ship.training.tasks.update()
+ if page!="course" and ship.paused and not ship.suspended_for_focus and not ship.training.voyage and ship.training.lesson in ship.training.GOALS:ship.training.tasks.update()
  if daily.poll(delta):
   if visible and page=="root" and not ship.save_problem.visible:
    if not items.is_empty() and items[-1].text.begins_with("Save and update"):

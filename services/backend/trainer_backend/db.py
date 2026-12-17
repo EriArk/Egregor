@@ -82,6 +82,7 @@ def grant_runtime(database_url, role):
         'players': 'SELECT,UPDATE', 'external_identities': 'SELECT',
         'public_profiles': 'SELECT,INSERT,UPDATE',
         'profile_sharing': 'SELECT,INSERT,UPDATE',
+        'first_voyage': 'SELECT,INSERT,UPDATE',
         'workshop_rewards': 'SELECT,INSERT', 'workshop_palette': 'SELECT,INSERT',
         'workshop_prints': 'SELECT,INSERT,UPDATE(item_id)', 'workshop_play': 'SELECT,INSERT,UPDATE', 'loot_items': 'SELECT', 'loot_revisions': 'SELECT',
         'bazaar_sellers': 'SELECT,INSERT', 'bazaar_listings': 'SELECT,INSERT,UPDATE',
