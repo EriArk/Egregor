@@ -1122,7 +1122,7 @@ func _pilot_interact() -> void:
  flight.guidance.operate(flight)
 
 func _free_look() -> bool:
- if dock.visible or computer.visible or not cabin_ready or paused or suspended_for_focus or transit_locked:return false
+ if dock.visible or computer.visible or fabricator.visible or not cabin_ready or paused or suspended_for_focus or transit_locked:return false
  if eva.active:return eva.phase==eva.Phase.SPACE
  if fighter.active or crew.panel.camera_view:return true
  if fitting.active or picture_picker.visible or rover.driving or survey.visible:return false
@@ -1355,7 +1355,7 @@ func _process(delta:float) -> void:
  if not flight.traffic.is_processing() and flight.avionics.world.company.assigned()!="":flight.traffic.set_process(true)
  if flight.market and flight.market.modal:
   suit_hud.hide();station_key.hide();status.hide();dot.hide();return
- suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible) and (walker.can_explore() or walker.resting_in_bed)
+ suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible or fabricator.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
  var services_here:bool=walker.seated and not flight.remote_helm and not dock.visible and not computer.visible and not fighter.active and instruments.page=="" and computer.freight_port()>=0
  station_key.visible=services_here or _on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)

@@ -75,6 +75,7 @@ var index:=0
 var confirmation:Dictionary={}
 var sheet:=Control.new()
 var details_frame:=Panel.new()
+var fittings:=preload("outfit_diagram.gd").new()
 var collection:=preload("field_collection.gd").new()
 var engineering=preload("res://scripts/engineering_console.gd").new()
 var nameplate:=Label.new()
@@ -171,6 +172,7 @@ func _ready() -> void:
   Style.meter(bar,accent)
   var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.custom_minimum_size.x=105;typeface(value,21,INK);line.add_child(value);bar_values.append(value)
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
+ place(fittings,Rect2(0,0,1280,720));fittings.setup(self)
  place(collection,Rect2(0,0,1280,720));collection.setup(self)
  typeface(notice,20,MINT);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;place(notice,Rect2(44,615,800,61))
  collection_button=button("Call a local hauler",call_hauler);place(collection_button,Rect2(550,608,310,49));collection_button.hide();Style.button(collection_button,"cargo",Style.GOLD)
@@ -422,7 +424,9 @@ func refresh() -> void:
  desk.visible=page==BOARD
  scroll.position.x=193 if desk.visible else 42;scroll.size.x=332 if desk.visible else 483
  collection.visible=page in [1,3,JOURNAL]
- scroll.visible=not collection.visible;details_frame.visible=scroll.visible;detail.visible=scroll.visible
+ fittings.visible=page==2
+ parts_button.position=Vector2(550,608);parts_button.size=Vector2(310,49)
+ scroll.visible=not collection.visible and not fittings.visible;details_frame.visible=scroll.visible;detail.visible=scroll.visible
  entries.columns=collection.COLUMNS if page==1 else (2 if page==TAILOR else 1)
  action.position=Vector2(879,608);action.size=Vector2(357,49)
  scroll.position.y=173;scroll.size.y=438
@@ -617,7 +621,7 @@ func refresh() -> void:
  freight.show_result()
  for child in entries.get_children():entries.remove_child(child);child.queue_free()
  index=clampi(index,0,items.size()-1)
- if collection.visible:
+ if collection.visible or fittings.visible:
   draw_selection();return
  for i in items.size():
   var row:=items[i]
@@ -1350,7 +1354,8 @@ func garment_name(sku:String) -> String:
 func draw_selection() -> void:
  if items.is_empty():return
  fill_selection()
- if collection.visible:collection.present()
+ if fittings.visible:fittings.present()
+ elif collection.visible:collection.present()
 
 func fill_selection() -> void:
  for i in tabs.size():
@@ -1366,13 +1371,11 @@ func fill_selection() -> void:
  port_chart.visible=page==PORT_MAP
  var overview:bool=row.id=="flight-status" and page==0
  parts_button.hide();parts_offer={};parts_button.disabled=false
- var recipe:bool=page==2 and row.id not in ship.flight.avionics.installed and workshop.units("upgrade",row.id)==0
  figures.show()
  ship_art.texture=Ships.PLATES[ship.store.model] if ship.store.model!=Ships.Fleet.HOME else SHIP_PLATE
- ship_art.visible=overview or (page==2 and not recipe);gauges.visible=overview;description.visible=not overview
- previews.visible=page==FLEET or recipe or (page==TAILOR and row.has("offer"))
- if recipe:previews.add_child(SalvageArt.new("",YardParts.FITTINGS[row.id].parts,ship.store.drift.stock))
- elif previews.visible and page!=FLEET:
+ ship_art.visible=overview;gauges.visible=overview;description.visible=not overview
+ previews.visible=page==FLEET or (page==TAILOR and row.has("offer"))
+ if previews.visible and page!=FLEET:
   var visual:=item_art(row)
   if visual:visual.custom_minimum_size=Vector2(286,179);previews.add_child(visual)
  collection_button.visible=row.get("call_hauler",false)
@@ -2060,7 +2063,7 @@ func action_hints() -> Array:
  if page==BOARD:hints.append(["tab_pair","Offices"])
  if items.size()>1:
   var axis:="horizontal" if collection.visible else "vertical"
-  if page==1 and items.size()>entries.columns:axis="grid"
+  if page==2 or (page==1 and items.size()>entries.columns):axis="grid"
   hints.append([axis,"Select"])
  if collection.visible and collection.groups.size()>1:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
@@ -2095,6 +2098,8 @@ func _input(event:InputEvent) -> void:
   elif event.axis_value<0.3:trigger_down[t]=false
  elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_COMMA,KEY_PERIOD]:
   cycle_category(-1 if event.keycode==KEY_COMMA else 1)
+ elif page==2 and (event.is_action_pressed("ui_left",true) or event.is_action_pressed("ui_right",true)):
+  select(index%3+(3 if event.is_action_pressed("ui_right",true) else 0))
  elif event.is_action_pressed("ui_down",true):step(entries.columns)
  elif event.is_action_pressed("ui_up",true):step(-entries.columns)
  elif (entries.columns>1 or page in [JOURNAL,3]) and event.is_action_pressed("ui_left",true):step(-1)

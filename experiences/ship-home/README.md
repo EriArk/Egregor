@@ -437,27 +437,30 @@ Open the ship computer with the interaction button or select it from the cabin s
 - **Ship** shows the saucer, berth, fuel, hull and shields. Select Ship systems to inspect powered modules. At a station, **Service** shows the price to refuel, repair damage and restock ammunition. The cockpit, engineering panel and station all apply the same quote.
 - **Salvage foundry** at a shipyard takes two hull plates from derelict caches. Cast one drive spare in 30 seconds and collect it at the same yard, or sell both plates for local credits to supply the next assembly shift. Open **Hull scrap** in cargo to find a yard.
 - **Cargo** groups actual ship samples, livewell fish and available profile items. Use the triggers or **, / .** to filter. A sample opens its matching Refinery recipe. Back returns to Cargo.
-- **Upgrades** uses a kit from your inventory first. If you have no kit, dock at a port and confirm a permanent fitting for this ship. The cruise economiser (180 cr) reduces cruise fuel use by 20%. The boost capacitor (220 cr) reduces boost energy from 36 to 27. The field scanner lens (90 cr) shortens a standard scan from 1.65 to 1.10 seconds. Track scans keep their original timing.
+- **Upgrades** places the six modules around the current hull. Select a module to see its effect, stock and salvage sources. Fitting uses a kit from your inventory first. If you have no kit, dock at a port and confirm a permanent fitting for this ship. The cruise economiser (180 cr) reduces cruise fuel use by 20%. The boost capacitor (220 cr) reduces boost energy from 36 to 27. The field scanner lens (90 cr) shortens a standard scan from 1.65 to 1.10 seconds. Track scans keep their original timing.
 - The loop radiator (160 cr), drive inductor (190 cr) and shield regulator (240 cr) improve cooling, engine recharge and shield recharge respectively by 25%. The shield recovery delay still applies. All six fittings appear on the lower deck rack.
 - At Lantern Station, Prism Anchorage and Cinder Anchorage, **Use parts** fits a module from the displayed recipe at no credit cost. Check the quantities in **Upgrades** and confirm once. The recipe lists each source. See the [screens and recipes](../../docs/evidence/egregore-shipyards/README.md).
 - **Market** sells reusable blueprints. Focus a card for outputs, materials and duration. Confirm the Sparks price to buy. An owned plan opens its recipe in Fabricator. Back returns to the same catalogue selection.
 
 At the refinery, the first batch of each output uses the original recipe. A concurrent batch of the same output also consumes an empty cartridge. Buy the reusable empty cartridge blueprint at the computer and print a shell from one unit of plastic in one hour. When Bazaar purchases are open, the supplies merchant also sells finished shells. Existing pending jobs keep their original timers and can be collected at the refinery.
 
-In progress and Ready show the orders for the current machine across recipes. Each row shows the next item of that type, its remaining time and how many are queued. Collect item takes one finished item and refreshes the queue. Leaving either screen has no effect on the server timer.
+In progress and Ready show the orders for the current machine across recipes. Each card shows the product, quantity and time until the next unit is ready. Navigate the grid with the D-pad, or use the pointer and page arrows. Collect item takes one finished item and refreshes the queue. Leaving either screen has no effect on the server timer.
 
 ### Using the fabricator and fitting booth
 
 When you walk within reach of a station, a small bubble shows its action and button. Inside the station the lower-right legend follows the selected item, available actions and last input device. The fabricator, for example, offers collection when the selected print is ready.
 
-Approach the fabricator and press **Interact / F** to open its catalogue. Up/down selects
-a reusable set blueprint. Left/right selects a piece or **Full set**. The table shows the total cartridges
-needed for the selection. Confirming a set reserves all four recipes together. Each
+Approach the fabricator and press **Interact** to open its catalogue. Up/down selects
+a reusable set blueprint. Left/right selects a piece or **Full set**. The slots show how many cartridges
+you have and how many you need. If a recipe in the main catalogue lacks metal, the
+refinery shortcut opens the corresponding ore. Back returns to the selected piece.
+On the Cartridges tab the recipes shortcut filters your owned plans by material.
+See the [workshop screens](../../docs/evidence/2026-12-17-workbench/README.md). Confirming a set reserves all four recipes together. Each
 piece keeps its own timer, and the longest timer gives the full-set completion time.
 The shoulders or **[ / ]** switch between Craft, Cartridges, In progress and Ready.
 In Ready, choose **Collect item** or **Collect all** for this station. After a lost reply,
 reopening the station recovers the original order for the same account.
-Buttons also support pointer selection. **B / Esc** returns to the ship.
+Buttons also support pointer selection. **Back / Esc** cancels a quote before leaving the screen.
 
 On a connected shell the fabricator displays the profile's stored inventory lots
 and the current server recipe. Select a piece to see its print time, then review and confirm the cartridges and duration to start. Materials are charged at start. The server records the deadline, including time spent offline. Return to the part and select **Collect part** to put the finished item in your profile inventory. Different parts and additional copies can print in parallel.

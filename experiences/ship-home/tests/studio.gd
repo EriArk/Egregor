@@ -75,7 +75,13 @@ func run() -> void:
  check(home.walker.position.distance_to(approach)<0.14,"Return to booth entrance")
  for part in original_meshes:check(part.visible,"Original clothing restored")
  # Rapid selection and an appearance change must not strand the curtain or the camera.
- press(JOY_BUTTON_X);press(JOY_BUTTON_RIGHT_SHOULDER)
+ press(JOY_BUTTON_X)
+ # On re-entry the walker is grounded and may reach for the panel first.
+ for tick in 45:
+  if home.fitting.active:break
+  await physics_frame
+ check(home.fitting.active and home.pressing.is_empty(),"Reach the wardrobe before cycling outfits")
+ press(JOY_BUTTON_RIGHT_SHOULDER)
  for i in 29:await physics_frame
  press(JOY_BUTTON_RIGHT_SHOULDER)
  for i in 110:await physics_frame
