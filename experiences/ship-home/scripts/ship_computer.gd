@@ -1245,6 +1245,7 @@ func populate_atlas() -> void:
  for key:String in ship.store.field_scans:
   if ship.store.observations.has(key):continue
   var entry:=Catalogue.entry(key)
+  if key in Catalogue.Species.ARRIVALS:entry[2]=Catalogue.Species.report(key,ship.flight.avionics.world.lumi)
   add_entry(entry[1],entry[0]+"   ·   "+ship.flight.Regions.NAMES[int(ship.store.field_scans[key])],entry[2],"scan-"+key)
   items.back()["group"]=entry[0]
  var campaign=ship.flight.avionics.world.survey

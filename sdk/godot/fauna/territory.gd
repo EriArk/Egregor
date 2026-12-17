@@ -9,7 +9,8 @@ const NONE:=0
 const SILK:=1
 const HIVE:=2
 const DEN:=3
-const VERSION:=1
+const VERSION:=2
+var migration:=preload("migration.gd").new()
 var key:String
 var points:=PackedVector3Array()
 var shelters:=PackedVector3Array()
@@ -153,7 +154,7 @@ func march(dt:float)->void:
 # Each forest has a staggered hunting cycle. The model pays for trapped
 # workers even if neither end of the link is in rendering distance.
 func snared(i:int)->bool:
- return holding(cells[i])
+ return (i==migration.first and migration.fate==migration.CAUGHT) or holding(cells[i])
 
 func holding(c:Dictionary)->bool:
  return c.kind==SILK and c.pressure>=.46 and (beat+int(7*c.fate))%7<4
@@ -163,6 +164,7 @@ func disturb(i:int)->void:
  if snared(i):
   for j in links[i]:
    if cells[j].kind==HIVE:cells[j].pressure=minf(1.,cells[j].pressure+.12)
+ migration.release(i)
  cells[i].kind=NONE;cells[i].pressure=0.;cells[i].rest=18
 
 func pulse()->void:
@@ -210,6 +212,8 @@ func pulse()->void:
  for j in arrivals:
   cells[j].kind=arrivals[j];cells[j].pressure=.36
 
+ migration.turn(self)
+
 func advance(dt:float)->void:
  # Catch up at most three minutes of active island time. No per-animal
  # physics or wall-clock progression for unloaded islands.
@@ -224,20 +228,29 @@ func snapshot()->String:
  var row:=PackedByteArray([VERSION,signature&255,signature>>8,beat&255,beat>>8,
   source+1,destination+1,previous+1,roundi(grazing*10),roundi(flight*10),roundi(since*10),
   roundi(250.*travelled/maxf(.001,length))])
+ row.append_array(migration.pack())
+ # Rest applies to empty sites only. Occupied sites use the same six
+ # low bits for pressure. Even 80 cells now fit into 236 base64 bytes.
  for c in cells:
-  row.append((int(c.kind)<<6)|roundi(c.pressure*63.))
+  row.append((int(c.kind)<<6)|(roundi(c.pressure*63.) if c.kind else int(c.rest)))
   row.append(roundi(c.food*255.))
-  row.append(c.rest)
  return Marshalls.raw_to_base64(row)
 
 func accept(data:String)->bool:
- var size:=12+cells.size()*3
- if data.length()!=4*ceili(size/3.):return false
+ if data.is_empty() or data.length()>336 or data.length()%4:return false
  for i in data.length():
   var ch:=data.unicode_at(i)
+  if ch==61 and i>=data.length()-2:continue
   if ch!=43 and ch!=47 and (ch<48 or ch>57) and (ch<65 or ch>90) and (ch<97 or ch>122):return false
  var row:=Marshalls.base64_to_raw(data)
- if row.size()!=size or row[0]!=VERSION or row[1]+256*row[2]!=signature:return false
+ if Marshalls.raw_to_base64(row)!=data:return false
+ if row.size()<12 or row[0] not in [1,VERSION] or row[1]+256*row[2]!=signature:return false
+ var legacy:=row[0]==1
+ var offset:=12 if legacy else 16
+ var stride:=3 if legacy else 2
+ if row.size()!=offset+cells.size()*stride:return false
+ var season:=PackedByteArray([0,0,0,0]) if legacy else row.slice(12,16)
+ if not migration.valid(self,season):return false
  var a:=row[5]-1
  var b:=row[6]-1
  var old:=row[7]-1
@@ -246,13 +259,19 @@ func accept(data:String)->bool:
  if a>=0 and (links[a].is_empty() or (a!=b and not links[a].has(b))):return false
  if row[8]>120 or row[9]>40 or row[10]>40 or row[11]>250:return false
  for i in cells.size():
-  if row[14+3*i]>18 or (row[12+3*i]>=64 and not shelters[i].is_finite()):return false
+  var start:=offset+stride*i
+  var kind:=row[start]>>6
+  if kind and not shelters[i].is_finite():return false
+  if legacy and row[start+2]>18 or not legacy and not kind and row[start]>18:return false
+  if season[3]==migration.CAUGHT and i==season[1]-1 and kind!=SILK:return false
+ migration.restore(season)
  beat=row[3]+256*row[4];previous=old;grazing=row[8]*.1;flight=row[9]*.1;since=row[10]*.1
  source=a;destination=b;route=PackedVector3Array();length=0.;travelled=0.
  if a!=b:
   transit(a,b);travelled=length*row[11]/250.
  for i in cells.size():
   var c:=cells[i]
-  c.kind=row[12+3*i]>>6;c.pressure=(row[12+3*i]&63)/63.
-  c.food=row[13+3*i]/255.;c.rest=row[14+3*i]
+  var start:=offset+stride*i
+  c.kind=row[start]>>6;c.pressure=(row[start]&63)/63. if c.kind else 0.
+  c.food=row[start+1]/255.;c.rest=row[start+2] if legacy else (0 if c.kind else row[start])
  return true

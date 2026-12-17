@@ -31,6 +31,11 @@ var previous:=Button.new()
 var following:=Button.new()
 var readout:=Label.new()
 var observation:=""
+var current_mark:=Vector2.INF
+var current_text:=""
+var current_warning:=false
+var current_action:=""
+var current_ahead:=false
 var animal_focus:Variant
 var locked:=""
 var progress:=0.0
@@ -364,6 +369,67 @@ func present_action(station:String) -> bool:
   return true
  return false
 
+# A bearing appears only while using the scanner or trying to free prey.
+# Keep the actual scan reticle clear and never disclose an undiscovered port.
+func current_bearing(focused:String)->void:
+ if current_mark.is_finite():queue_redraw()
+ current_mark=Vector2.INF;current_action="";current_warning=false
+ if slot!=1 and slot!=3:return
+ var land=home.wildlife.ranges
+ if not land or not land.initialized:return
+ var tide=land.model.migration
+ current_warning=tide.fate==tide.CAUGHT
+ if slot==3 and not current_warning:return
+ if focused and not current_warning:return
+ var point:Vector3=land.signal_point()
+ if not point.is_finite():return
+ var cam:Camera3D=home.walker.camera
+ var d:float=home.walker.global_position.distance_to(point)
+ if d>300.:return
+ var relative:=cam.get_camera_transform().affine_inverse()*point
+ var dir:=Vector2(relative.x,-relative.y)
+ if relative.z>0.:dir=Vector2(-1. if relative.x<0. else 1.,0.)
+ current_ahead=relative.z<0. and dir.length()<-relative.z*.085
+ if current_ahead or dir.length_squared()<.0001:dir=Vector2.UP
+ var radius:=minf(119.,size.y*.21)
+ current_mark=size*.5+dir.normalized()*radius
+ if current_warning:
+  var seconds:=ceili((9-tide.phase())*4.-float(land.model.since))
+  if d>17.:
+   current_text="Trapped   ·   %d m   ·   %d s"%[roundi(d),seconds]
+  else:
+   current_action="field_swap" if slot==1 else "tool_primary"
+   current_text=("Equip Pulse" if slot==1 else "Cut web")+"   ·   %d s"%seconds
+ else:
+  current_text=("Lumi flock" if home.flight.avionics.world.lumi else "Light trail")+"   %d m"%roundi(d)
+ queue_redraw()
+
+func draw_current()->void:
+ var ink:=Color("ffba80") if current_warning else Color("89ffe0")
+ var front:=(current_mark-size*.5).normalized()
+ var side:=front.orthogonal()
+ var path:=PackedVector2Array([current_mark+side*9.,current_mark+front*6.,current_mark-side*9.])
+ if not current_ahead:
+  draw_polyline(path,Deck.BG,5.,true);draw_polyline(path,ink,2.,true)
+ var font:=ThemeDB.fallback_font
+ var width:=font.get_string_size(current_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+ var label:String=home.prompts.glyph(current_action) if current_action else ""
+ var span:=maxf(27.,font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+10.) if label else 0.
+ var badge:=span+8. if label else 0.
+ var mid:=current_mark+Vector2(0.,29. if front.y>=0 else -29.)
+ var at:=(mid+Vector2((badge-width)*.5,6.)).round()
+ if current_warning:
+  var extent:=Vector2(width+badge+21.,36.)
+  draw_style_box(Deck.frame(Color("0a202aeb"),Color(ink,.52),8,3,10),Rect2(mid-extent*.5,extent))
+ if label:
+  var center:=at-Vector2(8.+span*.5,6.)
+  if home.prompts.gamepad:Deck.Icons.pad_button(self,label,center,ink,Deck.BG)
+  else:
+   draw_style_box(Deck.frame(ink,Deck.BG,6,1,1),Rect2(center-Vector2(span*.5,13),Vector2(span,26)))
+   draw_string(font,center+Vector2(-span*.5,5),label,HORIZONTAL_ALIGNMENT_CENTER,span,15,Deck.BG)
+ draw_string_outline(font,at,current_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16,5,Deck.BG)
+ draw_string(font,at,current_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16,ink)
+
 func tick(delta:float) -> void:
  if recharge>0:
   recharge=maxf(0,recharge-delta)
@@ -378,6 +444,7 @@ func tick(delta:float) -> void:
  following.text=home.desktop_input.caption(0,13) if home.desktop_input else "E"
  home.walker.camera.fov=lerpf(home.walker.camera.fov,49.0 if home.walker.field_aiming else 68.0,1-exp(-14.0*delta))
  var key:=scan_target() if slot==1 else ""
+ current_bearing(key)
  var is_track:bool=home.hare.tracks.has(key)
  var duration:=TRACK_SECONDS if is_track else (1.10 if "scanner" in home.flight.avionics.installed else SCAN_SECONDS)
  if key!=locked:locked=key;progress=0
@@ -444,6 +511,7 @@ func wand_keys() -> Array:
 
 func _draw() -> void:
  if not reticle:return
+ if current_mark.is_finite() and slot in [1,3]:draw_current()
  var c:=size/2
  draw_arc(c,12,0,TAU,36,Color("#12282edd"),4,true)
  if slot==WAND:

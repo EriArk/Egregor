@@ -27,6 +27,7 @@ const LIFT:=Vector3(0,0,8.1)
 const SPAWN:=Vector3(0,.05,4.)
 const TRADERS:=[Vector3(.68,0,.4),Vector3(-21.,0,-14.),Vector3(21.,0,-14.)]
 const MOORS:=[Vector3(0,6,-17),Vector3(-34,3,-13),Vector3(34,3,-13)]
+var flock:=preload("current_flock.gd").new()
 var citizens:Array[Node3D]=[]
 var runners:Array[Node3D]=[]
 var boats:Array[Node3D]=[]
@@ -250,7 +251,7 @@ func scenery()->void:
  surface(form);form=null
 
 func build(ship)->void:
- add_child(base)
+ add_child(base);add_child(flock)
  sky.shader=preload("res://shaders/lumi_stream.gdshader")
  environment.background_mode=Environment.BG_COLOR
  environment.background_color=INK
@@ -286,6 +287,7 @@ func build(ship)->void:
 
 func convoy(world,dt:float)->void:
  var now:float=world.now+world.fraction
+ flock.harbour(dt,now,LAYER)
  for i in 3:
   var t:=Trade.phase(now,i)
   if i:

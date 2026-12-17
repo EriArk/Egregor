@@ -8,7 +8,7 @@ const ORIGIN:=Vector3(0.,1500.,0.)
 const ARRIVAL:=8.
 const LINES:=[
  "Our boats follow the lights. Will you take a spool across?",
- "Our seeds once rode a current to your shore. Some grew wings.",
+ "Watch the hoops. On the islands, use your scanner to find the flock.",
  "A light sail needs no wind. It opens when it hears the beacon."
 ]
 var active:=false

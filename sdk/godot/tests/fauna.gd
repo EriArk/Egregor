@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends SceneTree
+const T=preload("../fauna/territory.gd")
+const Tide=preload("../fauna/migration.gd")
 const Web=preload("../fauna/food_web.gd")
 const Gene=preload("../fauna/genome.gd")
 const Habitat=preload("../fauna/habitat.gd")
@@ -45,7 +47,59 @@ func check_clips(kind:String,player:AnimationPlayer)->void:
     check(motion.get(part,0.)>.035,kind+" frozen "+part)
   if action=="feed":check(motion.get("head",0.)>.08,kind+" head stays still during feeding")
 
+func orchard()->T:
+ var m:=T.new()
+ m.key="route"
+ for i in 3:
+  m.add(Vector3.RIGHT*i*13.,1.,1. if i==0 else 0.)
+  if i>0:m.join(i-1,i,PackedVector3Array([m.points[i-1],m.points[i]]))
+ m.begin(false)
+ for c in m.cells:c.kind=T.NONE;c.pressure=0.;c.food=.2
+ m.cells[0].kind=T.SILK;m.cells[0].pressure=.91;m.cells[0].food=.94
+ m.migration.seed(m,Tide.travel(m.key))
+ return m
+
+func outcomes()->void:
+ var m:=orchard()
+ var tide:=m.migration
+ m.advance(12.)
+ check(tide.fate==Tide.CAUGHT and tide.first==0 and tide.second==1,"Strong web holds the young")
+ var other:=orchard()
+ var snapshot:=m.snapshot()
+ check(other.accept(snapshot) and other.snapshot()==snapshot,"Snare survives saving")
+ for i in [12,13,14,15]:
+  var bad:=Marshalls.base64_to_raw(snapshot)
+  bad[i]=255
+  check(not other.accept(Marshalls.raw_to_base64(bad)) and other.snapshot()==snapshot,"Bad crossing rejected atomically")
+ m.disturb(0)
+ tide.seed(m,Tide.travel(m.key)+11.9)
+ check(tide.fate==Tide.SAVED and tide.phase()==3,"Resuming does not rewind a rescue")
+ for test in [m,other]:
+  test.advance(44.)
+  test.cells[1].food=.32
+  test.cells[2].kind=T.HIVE;test.cells[2].pressure=.78
+  test.advance(4.)
+ check(tide.fate==Tide.SAVED and other.migration.fate==Tide.LOST,"Different fates")
+ check(m.cells[1].food>other.cells[1].food+.15 and m.cells[1].kind==T.HIVE and other.cells[1].kind==T.NONE,"Full delivery creates a hive, half does not")
+ var once:=m.snapshot()
+ tide.seed(m,Tide.travel(m.key)+60.)
+ check(once==m.snapshot(),"Delivery only once")
+ var legacy:=Marshalls.base64_to_raw(snapshot).slice(0,12)
+ legacy[0]=1
+ for i in 3:legacy.append_array(PackedByteArray([64+31,123,0]))
+ check(other.accept(Marshalls.raw_to_base64(legacy)) and other.migration.index==-1 and other.cells[0].kind==T.SILK,"Previous save version")
+ for i in [1,2,3]:
+  var meadow:=orchard()
+  var c:=meadow.cells[0]
+  c.kind=T.HIVE if i==1 else T.NONE;c.pressure=.28;c.food=.18
+  meadow.migration.seed(meadow,Tide.travel(meadow.key)+Tide.PERIOD*i)
+  for j in 5:meadow.migration.turn(meadow)
+  if i==1:check(c.pressure>.5,"Bells strengthen the hive")
+  if i==2:check(c.food>.45 and meadow.cells[1].food>.27,"Dew reaches neighbours")
+  if i==3:check(c.food>.44,"Spore deposition")
+
 func test()->void:
+ outcomes()
  var lhs:={"arm":{"length":.8},"fin":true}
  var rhs:={"arm":{"length":1.2},"ears":2}
  check(Gene.inherit(lhs,rhs,.25).has("fin") and Gene.inherit(lhs,rhs,.75).has("ears"),"Matched parts")

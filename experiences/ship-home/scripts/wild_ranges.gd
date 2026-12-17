@@ -2,6 +2,9 @@
 extends Node3D
 ## Local renderer for a connected island. A single island leader advances
 ## the graph even when the players stand in different detailed meadows.
+const Flock=preload("current_flock.gd")
+var flock:=Flock.new()
+var season_time:=0.
 const Planner=preload("range_planner.gd")
 const T=Planner.Territory
 const Colony=preload("res://addons/avatar/fauna/colony.gd")
@@ -33,7 +36,9 @@ var herd:Array[Animal]=[]
 var residents:Array[Animal]=[]
 var prey:Animal
 var trapped_at:=-1
+const RETURN_TIME:=2.1
 var escape:=0.
+var freed_at:=Vector3.ZERO
 var den:=-1
 var contact:=-1
 var struck:=[]
@@ -46,6 +51,8 @@ var initialized:=false
 
 func enter(f,id:int,archive:Dictionary,now:float)->void:
  contact=id
+ add_child(flock)
+ season_time=f.avionics.world.now+f.avionics.world.fraction
  var climate=f.climates[id]
  biome=climate.id;tint=Color(climate.recipe.leaf)
  position=f.BERTHS[f.Regions.CONTACTS[id].site]+f.ISLAND_CENTER
@@ -144,7 +151,11 @@ func nearby(visitor:Vector3)->void:
  for i in model.cells.size():
   if model.cells[i].kind and model.shelters[i].distance_squared_to(visitor)<58.*58.:candidates.append(i)
  candidates.sort_custom(func(a,b):return visitor.distance_squared_to(model.shelters[a])<visitor.distance_squared_to(model.shelters[b]))
- if candidates.size()>6:candidates.resize(6)
+ if candidates.size()>6:
+  var snare:=model.migration
+  if snare.fate==snare.CAUGHT and snare.first in candidates and candidates.find(snare.first)>=6:
+   candidates[5]=snare.first
+  candidates.resize(6)
  for i in built.keys():
   var c:=model.cells[int(i)]
   var old:Colony=built[i]
@@ -156,6 +167,10 @@ func nearby(visitor:Vector3)->void:
   if not built.has(i):
    spawn(i);render_queue=true;break
  var closest:int=candidates[0] if candidates and visitor.distance_squared_to(model.shelters[candidates[0]])<31.*31. else -1
+ # A rescue takes priority over a closer decorative colony.
+ var crossing:=model.migration
+ if crossing.fate==crossing.CAUGHT and crossing.first in candidates and visitor.distance_to(model.shelters[crossing.first])<31.:
+  closest=crossing.first
  if closest!=den:
   retire(residents);den=closest
 
@@ -187,7 +202,7 @@ func cling(body:Animal,nest:Colony,lane:int,dt:float,spider:bool)->void:
 func catch_or_release(dt:float)->void:
  if prey:
   if trapped_at>=0 and model.cells[trapped_at].kind==T.NONE and model.cells[trapped_at].rest>8:
-   trapped_at=-1;escape=2.1
+   trapped_at=-1;escape=RETURN_TIME;freed_at=prey.position
   if escape>0.:
    escape-=dt
    prey.behavior="Escaped"
@@ -199,9 +214,17 @@ func catch_or_release(dt:float)->void:
   if trapped_at!=den or not built.has(den) or not model.snared(den):
    prey.free();prey=null;trapped_at=-1
  if den<0 or not built.has(den) or not model.snared(den):return
+ var flow:=model.migration
+ var rare:=flow.fate==flow.CAUGHT and flow.first==den
+ var expected:String=Species.ARRIVALS[flow.family()] if rare else FAUNA[biome][1]
+ if prey and prey.genes.key!=expected:
+  prey.free();prey=null
  if not prey:
   trapped_at=den
-  prey=animal(FAUNA[biome][1],model.key+"/silk",den,model.cells[den].flux,.91)
+  if rare:
+   prey=Flock.migrant(flow.family(),2)
+   add_child(prey)
+  else:prey=animal(FAUNA[biome][1],model.key+"/silk",den,model.cells[den].flux,.91)
  cling(prey,built[den],1,dt,false)
 
 func inhabitants(dt:float)->void:
@@ -251,6 +274,7 @@ func couple(group,lead:bool)->void:
  if active<0:return
  var cell:=model.cells[active]
  var eco=group.ecology
+ if model.migration.roost()==active:model.migration.influence(eco)
  if cell.kind==T.SILK and eco.spider>=0 and eco.pause<=0. and eco.colony[eco.spider].away<=0.:
   eco.silk=maxf(eco.silk,cell.pressure*2.6)
  if cell.kind==T.HIVE:eco.pollen=minf(1.,eco.pollen+cell.pressure*.29)
@@ -276,6 +300,7 @@ func tick(dt:float,at:Vector3,group,shore)->void:
      "Aurora":model.alert_distance=6.1
      "Comet":model.appetite-=.0625
   if seed_state and model.accept(seed_state):model.advance(return_time)
+  model.migration.seed(model,season_time)
   initialized=true
  var visitor:=to_local(at)
  var lead:bool=not shore or not shore.lead or shore.lead==shore.me
@@ -303,6 +328,14 @@ func tick(dt:float,at:Vector3,group,shore)->void:
  motion(dt,visitor)
  inhabitants(dt)
  catch_or_release(dt)
+ flock.island(dt,self,visitor)
+
+func signal_point()->Vector3:
+ var route:=model.migration
+ if route.fate==route.CAUGHT:
+  if prey and trapped_at==route.first:return prey.get_meta("aim").global_position
+  return to_global(model.shelters[route.first]+Vector3.UP)
+ return to_global(flock.nearby) if flock.nearby.is_finite() else Vector3.INF
 
 func shoot(start:Vector3,end:Vector3)->bool:
  var hit:=-1

@@ -38,6 +38,8 @@ func action_symbol() -> String:
 
 func glyph(action:String) -> String:
  if action=="field_interact":return action_symbol()
+ if action=="field_swap" and bindings:
+  return button_name(bindings.physical(2,JOY_BUTTON_Y)) if gamepad else bindings.caption(0,14)
  if action=="tool_primary":
   if gamepad:return trigger(false)
   return bindings.caption(0,10) if bindings else "LMB"

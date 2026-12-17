@@ -83,6 +83,19 @@ const DISTINCT=[
  "forge-bee","ghost-silk","shard-darner","pearl-scarab",
  "dust-runner","lens-owl","lantern-stilt","tide-swift",
  "cinder-cap","wake-bell","coral-skate","split-halo"]
+# A single flight order at both ends of the stream. Existing native colonies
+# keep their keys, ancestry and ecology even before the first contact.
+const ARRIVALS:=["coral-skate","wake-bell","split-halo","orchard-wisp","reed-skipper","sun-orbit","cinder-cap","dapple-drift"]
+const CURRENT_NOTES:={
+ "kite":"Carries seeds to a second clearing. Cut the silk before its young are lost.",
+ "bell":"Moves through webs to shelter young and strengthen hives.",
+ "orb":"Condenses mist. Look for new forage along neighbouring trails.",
+ "spore":"Leaves rich soil and feeds nearby hives. Young can get caught in webs."}
+
+static func report(key:String,discovered:bool)->String:
+ var origin:="Lumi · Pale Harbour" if discovered else "Unknown current"
+ return origin+"   ·   "+CURRENT_NOTES[KINDS[key][1]]+" "+entry(key)[2]
+
 static func entry(key:String)->Array:
  var data:Array=KINDS[key]
  var homes:PackedStringArray=[PLACES[data[0]]]
