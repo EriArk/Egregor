@@ -198,7 +198,7 @@ func _ready() -> void:
  walker.suit_notice.connect(notify)
  walker.vitals.defeated.connect(_rescue_character)
  store.saving.connect(func():
-  rover.remember();store.suit=walker.suit_state();store.meadows=wildlife.archive()
+  rover.remember();store.suit=walker.suit_state();store.meadows=wildlife.archive();store.territories=wildlife.range_archive()
   if not flight.remote_helm:
    var a=flight.avionics
    if store.systems.is_empty():store.systems=a.snapshot()
@@ -422,7 +422,7 @@ func _load_profile(id:String) -> void:
  fitting.selected_pieces.clear()
  trophies.reset()
  fitting.load_set(id)
- profile=id;rows=store.load_home(id);wildlife.load_archive(store.meadows);preferences.load_for(self);undo_rows=[];has_undo=false;moving_index=-1
+ profile=id;rows=store.load_home(id);wildlife.load_archive(store.meadows,store.territories);preferences.load_for(self);undo_rows=[];has_undo=false;moving_index=-1
  for site in flight.digs:
   site.leave();site.destination=-1;site.sync(store.field_scans)
  for ark in flight.arks:

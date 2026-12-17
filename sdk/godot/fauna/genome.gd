@@ -42,4 +42,19 @@ static func create(spec:Dictionary,site:String,ordinal:int)->Dictionary:
  genes.coat.phase=unit(key,"pattern")*TAU
  genes.flight_distance=float(spec.get("shy",2.))*genes.timid
  genes.meal=float(spec.get("meal",.5))*(.85+.3*genes.activity)
+ express(genes,float(spec.get("exposure",0.)))
  return genes
+
+# The genome keeps its catalogue key. Elevated field exposure changes the
+# phenotype of a lineage, never a per-frame dice roll or a new loot ID.
+static func express(dna:Dictionary,power:float)->void:
+ if power<.47 or unit(dna.identity,"exposure")>smoothstep(.47,.84,power)*.89:return
+ var branch:=floori(unit(dna.identity,"strain")*3.)
+ dna.strain=["Aurora","Briar","Comet"][branch]
+ var jewel:Color=[Color("76ffec"),Color("ffb77c"),Color("dba3ff")][branch]
+ dna.coat.tone=dna.coat.tone.lerp([Color("237e91"),Color("a3485d"),Color("68509a")][branch],.48)
+ dna.coat.shine=jewel
+ match branch:
+  0:dna.flight_distance*=1.42
+  1:dna.body.growth*=1.12
+  2:dna.meal*=.75

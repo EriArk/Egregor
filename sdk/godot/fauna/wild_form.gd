@@ -168,6 +168,7 @@ func build(g:Dictionary)->void:
  elif kind in BIRDS:bird()
  else:anomaly()
  if alternate:regional_traits()
+ if g.has("strain"):field_crest(g.strain)
  home=body.position
  crown=head.position
  eye_height=home.y+crown.y
@@ -531,3 +532,26 @@ func regional_traits()->void:
      var root_at:=Vector3(s*.161,.037-.036*j,-.052)
      var tip:=root_at+Vector3(s*(.172-.023*j),.219-j*.058,-.088)
      stroke(head,root_at,tip,.03,flash if j==0 else pigment)
+
+func field_crest(strain:String)->void:
+ for sign_x in [-1.,1.]:
+  var base:=Vector3(.118*sign_x,.12,-.057)
+  match strain:
+   "Aurora":
+    for j in 3:
+     var ray:=Vector3(sign_x*(.115+.036*j),.064+.067*j,-.093)
+     sprig_glow(base,base+ray,.021)
+   "Briar":
+    var tip:=base+Vector3(.079*sign_x,.145,-.1)
+    stroke(head,base,tip,.031,dark)
+    for side in [-1.,1.]:
+     sprig_glow(tip,tip+Vector3(.061*side,.12,-.022),.025)
+   "Comet":
+    for j in 4:
+     var origin:=base+Vector3(sign_x*(.043*j),.104+.067*sin(j*.88),-.095*j)
+     var gem:=oval(head,origin,Vector3(.024,.057,.025)*(1.-j*.118),flash)
+     gem.rotation.z=-sign_x*(.5+j*.185)
+
+func sprig_glow(a:Vector3,b:Vector3,r:float)->void:
+ stroke(head,a,b,r,flash)
+ bead(head,b,r*.83,MILK)

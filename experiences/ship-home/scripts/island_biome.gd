@@ -35,6 +35,10 @@ const Shafts=preload("canopy_shafts.gd")
 var shafts:Shafts
 var sward:ShaderMaterial
 var tile_seed:int
+var habitat_ready:=false
+var habitat_cut:=Rect2()
+var habitat_layout:={}
+var trunks:=PackedVector3Array()
 var porches:Dictionary[OmniLight3D,float]={}
 var canopies:Array[ShaderMaterial]=[]
 var windows:Array[StandardMaterial3D]=[]
@@ -48,6 +52,7 @@ func bind_lights(place:Node) -> void:
    windows.append(batch.material_override)
 
 func clear_lights() -> void:
+ habitat_ready=false;trunks.clear();habitat_layout={}
  porches.clear()
  windows.clear()
  canopies.clear()

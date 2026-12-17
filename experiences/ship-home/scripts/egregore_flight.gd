@@ -32,7 +32,8 @@ var from:=Transform3D.IDENTITY
 var obstacles_by_berth:Array[Array]=[]
 var obstacle_bounds:Array[AABB]=[]
 var building_berth:=0
-var coast := preload("res://scripts/island_coast.gd").new()
+const Shoreline=preload("res://scripts/island_coast.gd")
+var coast := Shoreline.new()
 var air_zones: Array[Vector4] = []
 var cloud_banks:Array[MultiMeshInstance3D]=[]
 var cloud_densities: Array[float] = []
@@ -590,6 +591,12 @@ func visit_island(index:int,crown:MeshInstance3D,sector_center:Vector3,contact:i
 func quay_position(radius:float,seed_angle:float,run:float) -> Vector3:
  return Vector3(-30,.112,48.+Quay.coast_z(coast,radius,seed_angle)+run)
 
+static func port_plots(square:bool,skyport:bool)->Array:
+ var lots:=[Rect2(-52,27,30,30),Rect2(-36,57,18,18),Rect2(-22,51,9,10)]
+ if square:lots.append_array(Shoreline.MARKET_PLOTS)
+ elif skyport:lots.append_array([Rect2(7,57,12,6),Rect2(17,37,20,46),Rect2(35,44,30,32)])
+ return lots
+
 func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,key:String,walkable:bool) -> Dictionary:
  var previous:=building_berth
  building_berth=index
@@ -688,10 +695,8 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
    for phase in works:phase.call()
  if walkable and contact==Regions.BAZAAR_CONTACT:
   layout=layout.duplicate()
-  layout["waterfront"]=[Rect2(-52,27,30,30),Rect2(-36,57,18,18),Rect2(-22,51,9,10)]
- if public_square:
-  layout.waterfront.append_array(coast.MARKET_PLOTS)
- elif walkable and contact==Regions.BAZAAR_CONTACT and FileAccess.file_exists(SKYPORT_SCRIPT):
+  layout["waterfront"]=port_plots(public_square,FileAccess.file_exists(SKYPORT_SCRIPT))
+ if not public_square and walkable and contact==Regions.BAZAAR_CONTACT and FileAccess.file_exists(SKYPORT_SCRIPT):
   skyport=load(SKYPORT_SCRIPT).new()
   shore.add_child(skyport)
   skyport.position=Vector3(44,2,60);skyport.rotation.y=PI/2
@@ -699,8 +704,6 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
   for box:AABB in skyport.hulls:
    var bounds:AABB=skyport.transform*box
    solid(sector_center+bounds.get_center(),bounds.size)
-  # Reserve only the built waterfront, after generating the settlement.
-  layout.waterfront.append_array([Rect2(7,57,12,6),Rect2(17,37,20,46),Rect2(35,44,30,32)])
  building_berth=previous
  return layout
 
@@ -729,6 +732,10 @@ func finish_island(layout:Dictionary,index:int,shore:Node3D,crown:MeshInstance3D
   leaves=forest.material
  else:
   trees=plant_groves(parent,shore.position,radius,seed_angle,walkable,form,layout,cut)
+ if walkable:
+  climate.trunks.clear()
+  for tree in trees:climate.trunks.append(tree.origin-shore.position)
+  climate.habitat_cut=cut;climate.habitat_layout=layout;climate.habitat_ready=true
  if climate.id in ["fen","reed"]:Groves.new().vapour_banks(parent,trees,climate)
  if walkable and not crown.has_meta(&"canopy_baked"):
   coast.bake_canopy(crown,trees,radius,layout)
@@ -775,26 +782,34 @@ func dress_meadow(shore:Node3D,mesh:Mesh,climate:Biome,layout:Dictionary,cut:Rec
  var cells:=cover.meadow if cover else Cover.Meadow.plan(mesh.get_faces(),climate,layout,cut)
  climate.sward=Cover.Meadow.mount(shore,cells)
 
-func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary,cut:=Rect2()) -> Array[Transform3D]:
+# Pure layout is also used to plan wildlife routes for mixed clients.
+static func grove_layout(surface:Shoreline,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary,cut:Rect2) -> Array[Transform3D]:
  var trees: Array[Transform3D] = []
  var rng:=RandomNumberGenerator.new();rng.seed=3412+roundi(seed_angle*100)
  for i in (96 if walkable else 44):
   var a:=float(i%10)*TAU/10+seed_angle+rng.randf_range(-0.23,0.23)
   var fraction:=rng.randf_range(0.37,0.80)
-  var flat:=coast.polar(a,radius*coast.headland(a,seed_angle)*fraction)
+  var flat:Vector2=surface.polar(a,radius*surface.headland(a,seed_angle)*fraction)
   if cut.has_area() and cut.grow(12.).has_point(flat):continue
   if Plan.occupied(layout,flat,1.5):continue
-  if walkable and absf(flat.x-coast.PAD_FROM_CENTER.x)<13 and flat.y>coast.PAD_FROM_CENTER.y-14:continue
+  if walkable and absf(flat.x-surface.PAD_FROM_CENTER.x)<13 and flat.y>surface.PAD_FROM_CENTER.y-14:continue
   if walkable and seed_angle==0.0 and form=="ridge":
-   var relative:=flat-coast.PAD_FROM_CENTER
-   var track:=coast.track_point(relative)
+   var relative:=flat-surface.PAD_FROM_CENTER
+   var track:Vector3=surface.track_point(relative)
    if relative.distance_to(Vector2(track.x,track.z))<4.2:continue
-   if relative.distance_to(Vector2(coast.MEADOW_PAD.x,coast.MEADOW_PAD.z))<10 or relative.distance_to(Vector2(coast.SURVEY_FLAT.x,coast.SURVEY_FLAT.z))<10:continue
-  var ground:=coast.shore_height(flat,radius,seed_angle,form)
+   if relative.distance_to(Vector2(surface.MEADOW_PAD.x,surface.MEADOW_PAD.z))<10 or relative.distance_to(Vector2(surface.SURVEY_FLAT.x,surface.SURVEY_FLAT.z))<10:continue
+  var ground:float=surface.shore_height(flat,radius,seed_angle,form)
   if not is_finite(ground) or ground<0.10 or ground>radius*0.22:continue
   var p:=center+Vector3(flat.x,ground-0.10,flat.y)
   var height:=rng.randf_range(3.1,6.8)
   trees.append(Transform3D(Basis(Vector3.UP,a+sin(i*13.87)*PI).scaled(Vector3.ONE*height),p))
+ return trees
+
+func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary,cut:=Rect2()) -> Array[Transform3D]:
+ var trees:=grove_layout(coast,center,radius,seed_angle,walkable,form,layout,cut)
+ for tree in trees:
+  var p:=tree.origin
+  var height:=tree.basis.y.length()
   var sector_p:=p if parent==self else p+parent.position
   solid(sector_p+Vector3.UP*height*0.65,Vector3(height*0.64,height*1.3,height*0.64))
   if walkable:

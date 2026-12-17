@@ -285,6 +285,7 @@ func scan_target() -> String:
    closest=offset;best=marker.key
    var animal:=marker.get_parent() as WildAnimal
    observation=animal.behavior if animal else marker.observation
+   if animal and animal.genes.has("strain"):observation=animal.genes.strain+" · "+observation
    animal_focus=at if animal or not observation.is_empty() else null
  var hare=home.hare
  if not hare.is_visible_in_tree() or not hare.trail.visible:return best

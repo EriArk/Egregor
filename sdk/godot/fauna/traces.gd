@@ -119,6 +119,9 @@ func update(eco:Eco)->void:
     if id[2] or id[3]:
      bud(tip,Vector3(.08,.047,.08),Color("ffb483") if id[2] else Color("8cd8ca"))
      bud(tip+Vector3.UP*.035,Vector3(.031,.034,.031),Color("ffeda8"))
+ finish()
+
+func finish()->void:
  if verts.is_empty():mesh=null;return
  var arrays:=[]
  arrays.resize(Mesh.ARRAY_MAX)

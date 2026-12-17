@@ -85,6 +85,10 @@ func sample()->Dictionary:
  var area=grid()
  var packet={"b":site,"n":round_id,"g":area,"p":[flags,fright,rift.open_id]+bell,"i":rift.input(playing),"w":work.input()}
  if area and h.wildlife.cut_lane>=0 and Time.get_ticks_msec()<h.wildlife.cut_until:packet.cut=[h.wildlife.cut_serial,h.wildlife.cut_lane]
+ var land=h.wildlife.ranges
+ if land and land.initialized and h.wildlife.berth==site:
+  if land.struck and Time.get_ticks_msec()<land.strike_until:packet.silk=land.struck
+  if me==lead and actors.size()>1 and round_id%8==0:packet.bio=land.model.snapshot()
  if me==lead and actors.size()>1:
   if h.hare.visible:packet.h=h.hare.snapshot()
   if h.echoes.gate and not h.echoes.stage_pending:packet.r=rift.frame()
@@ -125,7 +129,7 @@ func send_packet(id:String,packet:Dictionary):
  var raw=JSON.stringify(packet).to_utf8_buffer()
  # Drop cosmetic details before an input, claim or combat acknowledgement.
  var body=packet.get("land",packet.get("shore"))
- for key in ["f","y","h","r"]:
+ for key in ["bio","f","y","h","r"]:
   if raw.size()<=8192:break
   if body.erase(key):raw=JSON.stringify(packet).to_utf8_buffer()
  if raw.size()<=8192:net.records.send(id,Marshalls.raw_to_base64(raw))
@@ -141,6 +145,7 @@ func receive(id:String,packet:Dictionary,channel):
 static func valid_input(a)->bool:
  if not a is Dictionary or not B.integers(a.get("p"),5) or a.p[3]<0 or a.p[4]<0 or a.p[4]>1 or a.p[0]<0 or a.p[0]>15 or a.p[1]<0 or a.p[2]<0:return false
  if not B.valid_input(a.get("i")) or not Work.valid(a.get("w")):return false
+ if a.has("silk") and (not B.integers(a.silk,2) or a.silk[0]<1 or a.silk[0]>60000 or a.silk[1]<0 or a.silk[1]>=80):return false
  if a.has("cut") and (not B.integers(a.cut,2) or a.cut[0]<1 or a.cut[0]>60000 or a.cut[1]<0 or a.cut[1]>3):return false
  return a.get("g") is String and a.g.length()<=16
 
@@ -151,6 +156,8 @@ func register_peer(id:String,a:Dictionary,now:int):
  # Only forward bounded pieces, and only from the elected driver.
  var row={"b":int(a.b),"n":int(a.n),"at":now,"i":a.i,"p":a.p,"g":a.g,"w":a.w}
  if a.has("cut"):row.cut=a.cut
+ if a.has("silk"):row.silk=a.silk
+ if a.get("bio") is String and a.bio.length()<=336:row.bio=a.bio
  const LIMITS={"h":1800,"r":3900,"f":600,"y":800}
  for k in LIMITS:
   var chunk=a.get(k)
@@ -187,6 +194,7 @@ func route(now:int):
   for id in ids:
    var row=members[id]
    actor_rows[id]={"p":row.p,"i":row.i,"g":row.g,"w":row.w}
+   if row.has("silk"):actor_rows[id].silk=row.silk
    if row.has("cut"):actor_rows[id].cut=row.cut
    if row.g:
     if not cells.has(row.g):cells[row.g]=[]
@@ -199,7 +207,7 @@ func route(now:int):
    var animal=flock.get(key,"")
    var down={"b":berth,"t":routed,"l":owner,"a":actor_rows,"w":tasks,"g":animal}
    if owner!=id:
-    for tag in ["r","h","y"]:
+    for tag in ["r","h","y","bio"]:
      if members[owner].has(tag):down[tag]=members[owner][tag]
    if animal and animal!=id and members[animal].has("f"):down.f=members[animal].f
    if id==me:accept(down)
@@ -227,6 +235,7 @@ func physics():
  if pending:
   var d=pending;pending={}
   if me!=lead:
+   if d.get("bio") is String and d.bio.length()<=336 and h.wildlife.ranges:h.wildlife.ranges.pending=d.bio
    if h.hare.visible and d.get("h") is Array:h.hare.follow(d.h)
    if h.echoes.gate and d.get("r") is Dictionary:rift.follow(d.r)
    if h.flight.ranch and site==h.flight.ranch_berth and d.get("y") is Array and d.y.size()==2:

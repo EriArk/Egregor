@@ -105,10 +105,13 @@ func _wild(p:Vector3) -> bool:
  _next+=1
  return true
 
-func _weave() -> void:
+# Used when an island is entered before the chart has ever been opened.
+# Build just the 18 field lines, without populating the 2,062-region atlas.
+static var local_lines:Array[Curve3D]=[]
+static func lines(rng:RandomNumberGenerator)->Array[Curve3D]:
+ var result:Array[Curve3D]=[]
  # Field lines leave the nucleus in two lobes and fold back into the rim.
  # These very same curves feed the chart renderer and the anomaly generator.
- var rng:=RandomNumberGenerator.new()
  rng.seed=SEED
  for arm in 9:
   var phase:=TAU*arm/9.+.13*sin(arm*2.)
@@ -123,11 +126,17 @@ func _weave() -> void:
     var turn:=phase+sign_y*(1.-t)*(.51+.18*sin(PI*t))
     var at:=Vector3(cos(turn)*r,sign_y*crest*sin(t*PI)+27.*t*sin(phase*3.),sin(turn)*r)
     curve.add_point(at)
-   currents.append(curve)
-   var span:=curve.get_baked_length()
-   var steps:=ceili(span/23.)
-   for j in range(1,steps+1):
-    _wild(curve.sample_baked(span*j/steps).snappedf(.125))
+   result.append(curve)
+ return result
+
+func _weave() -> void:
+ var rng:=RandomNumberGenerator.new()
+ currents=lines(rng)
+ for curve in currents:
+  var span:=curve.get_baked_length()
+  var steps:=ceili(span/23.)
+  for j in range(1,steps+1):
+   _wild(curve.sample_baked(span*j/steps).snappedf(.125))
  # Small offshoots introduce quiet gaps between the concentrations.
  for i in 16000:
   if _next==positions.size():return
@@ -141,9 +150,16 @@ func _weave() -> void:
    if not _wild(p):break
  push_error("Incomplete atlas")
 
+static func surface_strength(p:Vector3)->float:
+ if local_lines.is_empty():local_lines=lines(RandomNumberGenerator.new())
+ return measure(p,local_lines)
+
 func field_strength(p:Vector3) -> float:
+ return measure(p,currents)
+
+static func measure(p:Vector3,paths:Array[Curve3D])->float:
  var separation:=INF
- for line in currents:separation=minf(separation,p.distance_squared_to(line.get_closest_point(p)))
+ for line in paths:separation=minf(separation,p.distance_squared_to(line.get_closest_point(p)))
  var depth:=1.-smoothstep(34.,RADIUS,p.length())
  var current:=1.-smoothstep(0.,110.,sqrt(separation))
  return .52*depth+.48*current

@@ -17,6 +17,10 @@ const RANGES={
 const COLORS={
  "fox":["e45739","ffda75"],"crow":["4b5092","ffe089"],
  "spider":["854976","83fff5"],"snake":["267972","ddff84"],"fish":["399bd6","ffa7de"]}
+const Ranges=preload("wild_ranges.gd")
+const RANGE_LIMIT=16
+var ranges:Ranges
+var territories:={}
 var group:Habitat
 var berth:=-1
 var tier:=-1
@@ -69,8 +73,28 @@ static func validated(source:Variant)->Dictionary:
   if Habitat.Ecology.valid(row[1],2,7) or Habitat.Ecology.valid(row[1],3,7):result[key]=row
  return result
 
-func load_archive(source:Dictionary)->void:
- leave();stocks.clear();clock=0.;journeys.clear()
+func range_archive()->Dictionary:
+ var records:=territories.duplicate()
+ if ranges and ranges.initialized:records[ranges.model.key]=[ranges.model.snapshot(),clock]
+ while records.size()>RANGE_LIMIT:records.erase(records.keys()[0])
+ var result:={}
+ for key in records:
+  result[key]=[records[key][0],clampi(roundi(clock-records[key][1]),0,180)]
+ return result
+
+static func valid_ranges(source:Variant)->Dictionary:
+ var result:={}
+ if not source is Dictionary or source.size()>RANGE_LIMIT:return result
+ for key in source:
+  var row:Variant=source[key]
+  if not key is String or key.length()>128 or not row is Array or row.size()!=2:continue
+  if not row[0] is String or row[0].length()>336 or not B.integers([row[1]],1) or row[1]<0 or row[1]>180:continue
+  result[key]=row
+ return result
+
+func load_archive(source:Dictionary,land:Dictionary={})->void:
+ leave();stocks.clear();clock=0.;journeys.clear();territories.clear()
+ for key in valid_ranges(land):territories[key]=[land[key][0],-float(land[key][1])]
  for key in validated(source):
   var row:Array=source[key]
   var stock:=PackedFloat32Array()
@@ -121,6 +145,13 @@ func clear()->void:
 
 func leave()->void:
  clear();berth=-1;unavailable_sites.clear()
+ if is_instance_valid(ranges):
+  if ranges.initialized:
+   territories.erase(ranges.model.key)
+   while territories.size()>=RANGE_LIMIT:territories.erase(territories.keys()[0])
+   territories[ranges.model.key]=[ranges.model.snapshot(),clock]
+  ranges.free()
+ ranges=null
 
 static func species(biome:String,diet:String,site:="")->Array:
  var result:=[]
@@ -143,14 +174,16 @@ static func species(biome:String,diet:String,site:="")->Array:
  native.cap=1
  return [native]+pool
 
-func make(parent:Node3D,origin:Vector3,points:Array[Vector3],key:String,biome:String,powered:bool)->void:
+func make(parent:Node3D,origin:Vector3,points:Array[Vector3],key:String,biome:String,powered:bool,power:=0.)->void:
  group=Habitat.new()
  parent.add_child(group)
  group.position=origin
  grid_id=key
  var diet:="nectar" if powered else "seeds"
  var budget:=2.25+Genome.unit(key,"yield")*1.26
- group.populate(key,species(biome,diet,key),diet,budget,points,3,0. if powered else .062,key.contains("/land/"))
+ var pool:=species(biome,diet,key)
+ for spec in pool:spec.exposure=power
+ group.populate(key,pool,diet,budget,points,3,0. if powered else .062,key.contains("/land/"))
  if stocks.has(key):
   var prior:Dictionary=stocks[key]
   if not prior.has("rates"):
@@ -259,7 +292,11 @@ func island(flight,dt:float,visitor:Vector3)->void:
   points.clear()
  if not center.is_finite() or points.size()!=7:unavailable_sites[key]=true;return
  if center.distance_to(flight.to_local(visitor))>27.:return
- make(flight,center,points,key,climate.id,false)
+ var power:=0.
+ if ranges:
+  var p:=center-ranges.position
+  power=ranges.plan.exposure(Vector2(p.x,p.z),key)
+ make(flight,center,points,key,climate.id,false,power)
  for actor in group.animals:
   actor.floor_up=normal if normal.y>0. else -normal
 
@@ -278,12 +315,20 @@ func tick(home,dt:float,ark:Ark,dig:Dig=null)->void:
  clock+=dt
  var visitor:Vector3=home.walker.global_position
  var bonus:=0.
+ var shore=home.region_session.shore
  if dig:bonus=excavation(dig,visitor,dt)
  elif ark:bonus=nursery(ark,visitor)
- else:island(home.flight,dt,visitor)
+ else:
+  var f=home.flight
+  var id:int=f.Regions.BERTH_CONTACT[site]
+  if not ranges and f.climates.has(id) and f.climates[id].habitat_ready and Ranges.FAUNA.has(f.climates[id].id):
+   ranges=Ranges.new()
+   f.add_child(ranges)
+   ranges.enter(f,id,territories,clock)
+  island(f,dt,visitor)
+  if ranges:ranges.tick(dt,visitor,group,shore if shore.site==site else null)
  if not group:return
  var point:=group.to_local(visitor)
- var shore=home.region_session.shore
  if shore.site==site and shore.grid_lead and shore.grid_lead!=shore.me and targets.size()==group.animals.size():
   smooth(dt)
  else:
@@ -317,6 +362,7 @@ const STATES=Habitat.Ecology.STATES
 var targets:=[]
 
 func shoot(start:Vector3,end:Vector3)->void:
+ if ranges and ranges.shoot(start,end):return
  if not group:return
  var k:=group.ecology.intercept(group.to_local(start),group.to_local(end))
  if k<0:return

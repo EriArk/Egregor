@@ -1,0 +1,318 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Node3D
+## Local renderer for a connected island. A single island leader advances
+## the graph even when the players stand in different detailed meadows.
+const Planner=preload("range_planner.gd")
+const T=Planner.Territory
+const Colony=preload("res://addons/avatar/fauna/colony.gd")
+const Animal=preload("res://addons/avatar/fauna/animal.gd")
+const Species=preload("field_species.gd")
+const Marker=preload("scan_target.gd")
+const Gene=preload("res://addons/avatar/fauna/genome.gd")
+const FAUNA={
+ # Herd, insect colony and den owner.
+ "orchard":["pearpuff","petal-bee","duskbrush"],
+ "autumn":["bracken-fawn","silk-lantern","acorn-owl"],
+ "reed":["rushback","rain-darner","rush-knot"],
+ "steppe":["crag-curl","drum-scarab","sand-crown"],
+ "ember":["kiln-ram","forge-bee","coal-knot"],
+ "prism":["quartz-prong","shard-darner","lens-owl"],
+ "fen":["bog-puff","ghost-silk","thorn-knot"]}
+const HOMES=["","Web forest","Brood hive","Hunter den"]
+var plan:=Planner.new()
+var model:T=plan.map
+var biome:String
+var tint:Color
+var clock:=0.
+var refresh:=0.
+var seed_state:=""
+var pending:=""
+var return_time:=0.
+var built:={}
+var herd:Array[Animal]=[]
+var residents:Array[Animal]=[]
+var prey:Animal
+var trapped_at:=-1
+var escape:=0.
+var den:=-1
+var contact:=-1
+var struck:=[]
+var last_hit:=0
+var strike_until:=0
+var applied:={}
+var last_beat:=-1
+var render_queue:=true
+var initialized:=false
+
+func enter(f,id:int,archive:Dictionary,now:float)->void:
+ contact=id
+ var climate=f.climates[id]
+ biome=climate.id;tint=Color(climate.recipe.leaf)
+ position=f.BERTHS[f.Regions.CONTACTS[id].site]+f.ISLAND_CENTER
+ plan.setup(f,id)
+ if archive.has(model.key):
+  var data:Array=archive[model.key]
+  seed_state=data[0]
+  return_time=maxf(0.,now-data[1])
+
+func animal(key:String,home:String,index:int,power:float,size:float)->Animal:
+ var spec:Dictionary
+ var scene:PackedScene
+ if key in ["duskbrush","dew-weaver"]:
+  var fox:=key=="duskbrush"
+  var rig:="fox" if fox else "spider"
+  spec={"key":key,"rig":rig,"pigment":Color("df5638" if fox else "7d4779"),
+   "light":Color("ffd984" if fox else "84fae2"),"diet":"insects"}
+  scene=load("res://addons/avatar/fauna/models/"+rig+".scn")
+ else:spec=Species.specimen(key,"seeds")
+ spec.exposure=power
+ var dna:=Gene.create(spec,home,index)
+ dna.body.growth*=size
+ var body:=Animal.new()
+ add_child(body)
+ body.configure(dna,scene)
+ body.set_meta("aim",Marker.attach(body,key,body.focus_point()))
+ return body
+
+func align_animal(body:Animal,p:Vector3,delta:float,speed:float,yaw:float,state:String)->void:
+ var before:=body.position
+ var flat:=Vector2(p.x,p.z)
+ var current:=Vector2(before.x,before.z)
+ var fresh:=not body.visible or current.distance_squared_to(flat)>9.
+ if not fresh:flat=current.move_toward(flat,delta*speed)
+ var ground:=plan.floor_height(flat)
+ if not is_finite(ground):body.hide();return
+ body.position=Vector3(flat.x,ground,flat.y)
+ body.rotation.y=yaw if fresh else rotate_toward(body.rotation.y,yaw,delta*5.)
+ body.show();body.behavior=state
+ body.animate(delta,0. if fresh else before.distance_to(body.position))
+ body.get_meta("aim").position=body.focus_point()
+
+func motion(dt:float,visitor:Vector3)->void:
+ if model.source<0:return
+ var at:=model.along(model.travelled)
+ if visitor.distance_squared_to(at)>pow(54. if herd.is_empty() else 64.,2.):
+  retire(herd);return
+ if herd.size()<4:
+  var n:=herd.size()
+  var calf:=n==2 or n==3
+  var body:=animal(FAUNA[biome][0],model.key+"/herd",n,model.cells[model.natal].flux,.65 if calf else 1.)
+  body.hide();herd.append(body)
+ var running:=model.flight>0.
+ var walking:=model.source!=model.destination
+ var heading:=(model.along(model.travelled+.48)-model.along(model.travelled-.48)).normalized()
+ for i in herd.size():
+  var p:=at
+  var yaw:=float(i)*1.9
+  if walking:
+   var gap:=model.travelled-(i/2)*1.14+(.19 if i%2 else 0.)
+   p=model.along(gap)+heading*minf(gap,0.)
+   p+=heading.cross(Vector3.UP)*(.39 if i%2 else -.39)
+   yaw=atan2(heading.x,heading.z)
+  else:
+   p+=Vector3.BACK.rotated(Vector3.UP,yaw)*(1.27 if i!=3 else .65)
+  align_animal(herd[i],p,dt,3.54 if running else 1.48,yaw,"Fleeing" if running and walking else "Migrating" if walking else "Feeding")
+
+func retire(actors:Array)->void:
+ for a in actors:a.free()
+ actors.clear()
+
+func spawn(i:int)->void:
+ var state:=model.cells[i]
+ var anchor:=model.shelters[i]
+ anchor.y=plan.floor_height(Vector2(anchor.x,anchor.z))
+ var nest:=Colony.new()
+ nest.position=anchor
+ nest.rotation.y=state.fate*TAU
+ add_child(nest)
+ var trees:=PackedVector3Array()
+ if state.kind==T.SILK:
+  var nearby_trees=plan.trees(Vector2(anchor.x,anchor.z),9.)
+  if plan.square:nearby_trees=get_parent().climates[contact].trunks
+  for trunk:Vector3 in nearby_trees:
+   trees.append(nest.basis.inverse()*(trunk-anchor))
+ var stage:=2 if state.pressure>=.69 else 1
+ nest.build(model.key+str(i),state.kind,stage,tint,trees)
+ var id:String="dew-weaver" if state.kind==T.SILK else FAUNA[biome][state.kind-1]
+ var mark=Marker.attach(nest,id,nest.anchor)
+ mark.observation=HOMES[state.kind]
+ nest.set_meta("scan",mark)
+ built[i]=nest
+
+func nearby(visitor:Vector3)->void:
+ var candidates:=[]
+ for i in model.cells.size():
+  if model.cells[i].kind and model.shelters[i].distance_squared_to(visitor)<58.*58.:candidates.append(i)
+ candidates.sort_custom(func(a,b):return visitor.distance_squared_to(model.shelters[a])<visitor.distance_squared_to(model.shelters[b]))
+ if candidates.size()>6:candidates.resize(6)
+ for i in built.keys():
+  var c:=model.cells[int(i)]
+  var old:Colony=built[i]
+  if i not in candidates or old.kind!=c.kind or (old.kind!=T.DEN and old.stage!=(2 if c.pressure>=.69 else 1)):
+   old.free();built.erase(i)
+   if i==den:den=-1;retire(residents)
+ render_queue=false
+ for i in candidates:
+  if not built.has(i):
+   spawn(i);render_queue=true;break
+ var closest:int=candidates[0] if candidates and visitor.distance_squared_to(model.shelters[candidates[0]])<31.*31. else -1
+ if closest!=den:
+  retire(residents);den=closest
+
+# The first weaver travels along a radial thread. A live catch hangs in
+# the next web. Both use the very same plane that pulse shots intersect.
+func cling(body:Animal,nest:Colony,lane:int,dt:float,spider:bool)->void:
+ var line:=nest.lanes[lane]
+ var side:Vector3=(line[1]-line[0]).normalized()
+ var out:=side.cross(Vector3.UP).normalized()
+ var at:=nest.hubs[lane]
+ if out.dot(at)<0.:out=-out
+ if spider:
+  var old:=body.position
+  at=at.lerp(line[0],.34+.28*sin(clock*.94))
+  body.position=nest.transform*at
+  var up:=out.cross(side).normalized()
+  var forward:=up.rotated(out,clock*.75)
+  body.basis=nest.basis*Basis(out.cross(forward),out,forward)
+  body.animate(dt,old.distance_to(body.position) if body.visible else 0.)
+  body.behavior="Weaving"
+ else:
+  var d:=nest.basis*out
+  body.rotation=Vector3(.12*sin(7.*clock),atan2(d.x,d.z),.33*sin(clock*5.))
+  body.behavior="Snared";body.animate(dt,0.)
+  body.position=nest.transform*(at+out*.104)-body.basis*body.focus_point()
+ body.ground.hide();body.show()
+ body.get_meta("aim").position=body.focus_point()
+
+func catch_or_release(dt:float)->void:
+ if prey:
+  if trapped_at>=0 and model.cells[trapped_at].kind==T.NONE and model.cells[trapped_at].rest>8:
+   trapped_at=-1;escape=2.1
+  if escape>0.:
+   escape-=dt
+   prey.behavior="Escaped"
+   prey.position+=(prey.basis.z*2.15+Vector3.UP*1.16)*dt
+   prey.animate(dt,dt*2.)
+   prey.scale=Vector3.ONE*clampf(escape*2.,.01,1.)
+   if escape<=0.:prey.free();prey=null
+   return
+  if trapped_at!=den or not built.has(den) or not model.snared(den):
+   prey.free();prey=null;trapped_at=-1
+ if den<0 or not built.has(den) or not model.snared(den):return
+ if not prey:
+  trapped_at=den
+  prey=animal(FAUNA[biome][1],model.key+"/silk",den,model.cells[den].flux,.91)
+ cling(prey,built[den],1,dt,false)
+
+func inhabitants(dt:float)->void:
+ if den<0 or not built.has(den):return
+ var nest:Colony=built[den]
+ var c:=model.cells[den]
+ var home:=model.key+"/nest/"+str(den)
+ var count:=3 if nest.kind==T.HIVE else 2 if nest.kind==T.SILK else 1
+ if residents.size()<count:
+  var i:=residents.size()
+  var size:float=[1.,1.46,1.95,1.25][nest.kind]
+  var key:String="dew-weaver" if nest.kind==T.SILK else FAUNA[biome][nest.kind-1]
+  var body:=animal(key,home,i,c.flux,size*(1.-.14*i))
+  body.hide();residents.append(body)
+ for i in residents.size():
+  var body:=residents[i]
+  var time:=clock*.74+i*TAU/count+.14*sin(clock*(.3+.1*i))
+  var state:="Foraging"
+  var offset:=Vector3.ZERO
+  var yaw:=time+PI*.5
+  match nest.kind:
+   T.HIVE:
+    var flyer:bool=body.genes.rig in Animal.Form.AIR
+    var dist:=1.93 if flyer else 1.73
+    offset=Vector3(sin(time)*dist,0.,cos(time)*dist)
+    state="Pollinating" if flyer else "Recycling"
+   T.SILK:
+    if i==0:
+     cling(body,nest,0,dt,true)
+     continue
+    offset=Vector3(sin(time),0.,cos(time))*(1.13+.18*sin(time*2.))
+    state="Weaving"
+   T.DEN:
+    offset=nest.gate;yaw=.47*sin(time);state="Resting"
+    if model.source>=0:
+     var to:=nest.basis.inverse()*(model.along(model.travelled)-nest.position)
+     if to.length()<9.:
+      state="Hunting";offset=to.limit_length(2.18);yaw=atan2(to.x,to.z)
+  var p:=nest.position+nest.basis*offset
+  align_animal(body,p,dt,2.22 if state=="Hunting" else 1.84,yaw+nest.rotation.y,state)
+
+# Exchange matter and population pressure with the existing 7-site close-up.
+func couple(group,lead:bool)->void:
+ if not lead or not group or model.beat==last_beat:return
+ last_beat=model.beat
+ var active:=model.closest(to_local(group.global_position),plan.pitch*1.24)
+ if active<0:return
+ var cell:=model.cells[active]
+ var eco=group.ecology
+ if cell.kind==T.SILK and eco.spider>=0 and eco.pause<=0. and eco.colony[eco.spider].away<=0.:
+  eco.silk=maxf(eco.silk,cell.pressure*2.6)
+ if cell.kind==T.HIVE:eco.pollen=minf(1.,eco.pollen+cell.pressure*.29)
+ if cell.kind==T.DEN and eco.webs()>0:eco.cut(eco.webs()-1)
+ for patch in group.food.patches:
+  patch.stock=clampf(patch.stock+(cell.food-.52)*.092,0.,1.)
+ cell.food=clampf(cell.food+eco.pollen*.06+eco.humus*.04,0.,1.)
+ if cell.kind==T.NONE and model.shelters[active].is_finite() and cell.rest==0 and eco.webs()>=3:
+  cell.kind=T.SILK;cell.pressure=.45
+ elif cell.kind==T.SILK and eco.spider>=0 and eco.colony[eco.spider].away>0.:
+  model.disturb(active)
+
+func tick(dt:float,at:Vector3,group,shore)->void:
+ if not initialized:
+  plan.work()
+  if not plan.ready:return
+  if model.natal>=0:
+   var spec:=Species.specimen(FAUNA[biome][0],"seeds")
+   spec.exposure=model.cells[model.natal].flux
+   for i in 4:
+    var genes:=Gene.create(spec,model.key+"/herd",i)
+    match genes.get("strain",""):
+     "Aurora":model.alert_distance=6.1
+     "Comet":model.appetite-=.0625
+  if seed_state and model.accept(seed_state):model.advance(return_time)
+  initialized=true
+ var visitor:=to_local(at)
+ var lead:bool=not shore or not shore.lead or shore.lead==shore.me
+ if pending:
+  if not lead and model.accept(pending):refresh=0.
+  pending=""
+ model.advance(dt)
+ clock=model.beat*T.PERIOD+model.since
+ if lead:
+  if model.source>=0 and visitor.distance_squared_to(model.along(model.travelled))<model.alert_distance*model.alert_distance:model.flight=3.4
+  if shore:
+   for id in shore.actors:
+    if id==shore.me:continue
+    var point:Vector3=shore.point(id)
+    if not point.is_finite():continue
+    if model.source>=0 and to_local(point).distance_to(model.along(model.travelled))<model.alert_distance:model.flight=3.4
+    var event:Array=shore.actors[id].get("silk",[])
+    if event.is_empty() or applied.get(id,0)==event[0] or event[1]>=model.cells.size():continue
+    applied[id]=event[0]
+    if to_local(point).distance_to(model.shelters[int(event[1])])<35.:model.disturb(int(event[1]))
+ couple(group,lead)
+ refresh-=dt
+ if render_queue or refresh<=0.:
+  nearby(visitor);refresh=.38
+ motion(dt,visitor)
+ inhabitants(dt)
+ catch_or_release(dt)
+
+func shoot(start:Vector3,end:Vector3)->bool:
+ var hit:=-1
+ var distance:=INF
+ for id in built:
+  var nest:Colony=built[id]
+  if nest.kind!=T.SILK or model.cells[id].kind!=T.SILK:continue
+  var d:=nest.hit(nest.to_local(start),nest.to_local(end))
+  if d<distance:distance=d;hit=id
+ if hit<0:return false
+ model.disturb(hit);refresh=0.
+ last_hit=last_hit%60000+1;struck=[last_hit,hit];strike_until=Time.get_ticks_msec()+550
+ return true
