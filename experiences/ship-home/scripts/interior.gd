@@ -934,6 +934,7 @@ func fittings(parent:Node3D) -> void:
   cylinder(hob,Vector3(0,0.006,0),0.081,0.008,TRIM)
  box(galley,Vector3(-0.41,0.944,0.10),Vector3(0.41,0.018,0.30),TRIM)
  tube(galley,[Vector3(-0.58,0.94,-0.08),Vector3(-0.58,1.18,-0.08),Vector3(-0.55,1.22,0.07),Vector3(-0.52,1.18,0.10)],0.018,BRASS)
+ preload("galley_tools.gd").mount(self,galley)
 
 func build_sky(space:Node3D) -> void:
  var env=WorldEnvironment.new();env.environment=Environment.new()

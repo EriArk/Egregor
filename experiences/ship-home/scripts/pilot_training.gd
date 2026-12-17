@@ -289,7 +289,7 @@ func _process(dt:float) -> void:
   if lesson=="" and "flight" not in done:
    intro=true;timer=10.
  if timer>0:
-  if ship.quick.visible or ship.galley.visible or (_compact() and intro) or ship.dock.visible or ship.fitting.active or ship.instruments.page!="":
+  if ship.quick.visible or ship.galley.visible or ship.fishing.phase==ship.fishing.Phase.AQUARIUM or (_compact() and intro) or ship.dock.visible or ship.fitting.active or ship.instruments.page!="":
    hide()
    if intro:dismiss_intro()
    return

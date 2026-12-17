@@ -153,7 +153,7 @@ func miss(reason:String) -> void:
 
 func tick(dt:float) -> void:
  if phase==Phase.AWAY:return
- if phase==Phase.AQUARIUM:aquarium.track_swimmer();return
+ if phase==Phase.AQUARIUM:aquarium.track_swimmer(dt);return
  elapsed+=dt
  if phase==Phase.WAIT:timer-=dt
  else:timer+=dt

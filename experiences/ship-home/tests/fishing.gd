@@ -108,6 +108,9 @@ func run() -> void:
   w.yaw=atan2(-toward.x,-toward.z);w.pitch=-0.08
   await frames(4);check(home._station()=="tank","Aquarium station reaches front glass")
   press(JOY_BUTTON_X)
+  for tick in 50:
+   if game.phase==game.Phase.AQUARIUM:break
+   await physics_frame # Wait for the hand to make contact with the panel.
   check(game.phase==game.Phase.AQUARIUM,"West opens the tank, east moves a specimen")
   var first:String=home.store.fish[0].id
   press(JOY_BUTTON_B);press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_B)
@@ -121,7 +124,20 @@ func run() -> void:
   root.push_input(touch,true);touch.pressed=false;root.push_input(touch,true)
   await frames(1)
   check(game.aquarium.selected_id==first and game.aquarium.marker.visible,"Tap a swimming fish to select it without moving it")
-  await shot("aquarium");press(JOY_BUTTON_A)
+  await shot("aquarium")
+  var focus=game.aquarium
+  var original_view:Transform3D=game.view.global_transform
+  var original_fov:float=game.view.fov
+  press(JOY_BUTTON_BACK)
+  await frames(48)
+  check(focus.watching and not focus.visible and not focus.marker.visible and game.view.fov<45,"Observe follows a fish without overlays")
+  press(JOY_BUTTON_A)
+  check(not focus.watching and focus.visible and focus.selected_id==first and game.view.global_transform.is_equal_approx(original_view) and is_equal_approx(game.view.fov,original_fov),"Back restores the tank, selected fish and camera")
+  var pointer:=InputEventMouseButton.new()
+  pointer.button_index=MOUSE_BUTTON_LEFT;pointer.position=focus.slots[1].get_global_rect().get_center()
+  pointer.pressed=true;root.push_input(pointer,true);pointer.pressed=false;root.push_input(pointer,true)
+  check(focus.selected_id==home.store.fish[1].id and home.studio.fish.size()==2,"Choosing a portrait never transfers the fish")
+  press(JOY_BUTTON_A)
   home._load_profile("other");check(home.studio.fish.is_empty(),"Other profile has its own tank")
   home._load_profile("angler")
   check(home.studio.fish.size()==2 and home.store.fish[0].id==first,"Tank persists across profile change")

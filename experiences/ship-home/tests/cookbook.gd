@@ -22,6 +22,14 @@ func capture(name:String) -> void:
  await process_frame;await RenderingServer.frame_post_draw
  check(root.get_texture().get_image().save_jpg(destination.path_join(name+".jpg"),0.90)==OK,"Capture "+name)
 
+func click(board:Vector2) -> void:
+ var event:=InputEventMouseButton.new()
+ var fit:=minf(g.size.x/960.,g.size.y/540.)
+ event.position=g.get_global_transform()*(g.size*.5+(board-Vector2(480,270))*fit)
+ event.button_index=MOUSE_BUTTON_LEFT
+ event.pressed=true;root.push_input(event,true)
+ event.pressed=false;root.push_input(event,true)
+
 func cook_stage() -> void:
  match g.step:
   g.Step.CRACK:
@@ -39,6 +47,10 @@ func cook_stage() -> void:
    button(JOY_BUTTON_B,false)
    for i in 13:g.tick(1.0/60,Vector2.ZERO)
   g.Step.FRY:
+   var before:float=g.level
+   click(g.tech.heat_rect(2).get_center())
+   check(g.heat==2 and g.level==before and g.parts.is_empty() and g.step==g.Step.FRY,"Burner selection does not flip food")
+   click(g.tech.heat_rect(1).get_center())
    for i in int(g.action.sides):
     while g.level<0.75:g.tick(1.0/60,Vector2.ZERO)
     press(JOY_BUTTON_B)
@@ -62,10 +74,19 @@ func run() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home);home._pause(false)
  g=home.galley;c=home.avatar_client;c.disconnect_host()
  home.store.directory="user://cookbook-test";home._load_profile("pilot")
+ home._open_galley(false)
+ var count:int=g.table.recipes().size()
+ click(g.table.cell(count-1,count).get_center())
+ check(g.step==g.Step.MENU and g.selected==count-1 and g.local,"Dish strip previews the last local dish without starting it")
+ click(g.table.cell(0,count).get_center())
+ check(g.step==g.Step.MENU and g.selected==0 and not g.local,"Return directly to the first Mise dish")
+ g.close()
+ var pilot_camera:=root.get_camera_3d()
  for idx in g.BOOK.data.recipes.size():
   home._open_galley(false)
   for i in idx:press(JOY_BUTTON_DPAD_RIGHT)
   press(JOY_BUTTON_B)
+  check(g.counter and g.counter.eye.current and not root.disable_3d and not home.galley_knife.visible,"Enter the real worktop")
   check(g.practice and g.selected==idx,"Select offline recipe %d"%idx)
   for action in g.recipe.steps:
    if g.step!=g.ACTIONS[action.type]:
@@ -74,7 +95,9 @@ func run() -> void:
   check(g.step==g.Step.RESULT and g.score.size()==g.recipe.steps.size(),"Complete "+g.recipe.name)
   check(g.average(g.score)>0.85,"Technique scoring for "+g.recipe.name)
   if g.recipe.id=="tomato_soup":await capture("soup")
+  check(g.counter.servings.size()==g.recipe.items.size(),"Every recipe component is on the plate")
   g.close()
+  check(root.get_camera_3d()==pilot_camera and home.galley_knife.visible and home.walker.visible,"Leave the table and restore pilot camera")
  # Exercise the local recipes through the same cookbook actions.
  for pos in g.Life.MENU.size():
   var sku=g.Life.MENU[pos][0]

@@ -285,32 +285,11 @@ func tank() -> void:
   art.box(aquarium,Vector3(side*1.34,1.23,0),Vector3(0.07,1.07,0.73),Art.TRIM)
  art.box(aquarium,Vector3(0,1.72,0),Vector3(2.52,0.027,0.48),MINT,false,true)
  art.box(aquarium,Vector3(0,0.78,0),Vector3(2.59,0.09,0.65),Color("ba9e70"))
- for i in 16:
-  var x:float=-1.17+0.153*i
-  var h:float=0.18+0.22*(0.5+0.5*cos(i*1.81))
-  var base:=Vector3(x,0.80,-0.16+0.05*sin(i))
-  oval(aquarium,base,Vector3(0.16,0.12,0.14),Color("76867c"))
-  art.tube(aquarium,[base,base+Vector3(-0.04,h*0.45,0.02),base+Vector3(0.055,h,0)],0.021,Color("5ab89b"))
- for i in 7:
-  var x:float=-1.11+i*0.39
-  var rock=oval(aquarium,Vector3(x,0.83+0.025*cos(i),0.12*sin(i)),Vector3(0.23+0.07*sin(i),0.20,0.24),Color("727d80"))
-  rock.rotation.z=i*0.43
- for i in 9:
-  var x:float=0.78+0.09*(i%3)-1.62*(i/6)
-  var y:float=0.91+0.075*(i%4)
-  var leaf=oval(aquarium,Vector3(x+0.10*sin(i),y,-0.08),Vector3(0.060,0.30+0.06*(i%3),0.038),Color("7eac74"))
-  leaf.rotation.z=0.62*cos(i*2.1)
+ preload("res://scripts/aquarium_garden.gd").new().plant(aquarium)
  # An opaque underwater backdrop catches light behind the existing swimmers.
  var backdrop:=MeshInstance3D.new();var water_panel:=QuadMesh.new();water_panel.size=Vector2(2.64,1.03)
  water.shader=preload("res://shaders/aquarium_water.gdshader");backdrop.material_override=water
  backdrop.mesh=water_panel;backdrop.position=Vector3(0,1.23,-0.263);aquarium.add_child(backdrop)
- for i in 3:
-  for j in 5:
-   var x:float=[-1.03,0.49,1.04][i]+(j-2)*0.057
-   var tip:=Vector3(x+(j-2)*0.075,0.98+0.48*sin(0.4+j*0.66+i*0.2),-0.18)
-   var base:=Vector3(x,0.79,-0.15)
-   var middle:=base.lerp(tip,0.54)+Vector3(0.035,0,0.034)
-   art.panel(aquarium,[base,middle+Vector3.RIGHT*0.042,tip,middle-Vector3.RIGHT*0.039],Color("559a80") if j%2 else Color("376f63"))
  var pane:=MeshInstance3D.new()
  var sheet:=QuadMesh.new();sheet.size=Vector2(2.62,1.04)
  pane.mesh=sheet;pane.position=Vector3(0,1.24,.359)
@@ -583,33 +562,20 @@ func make_fish(parent:Node3D,record:Dictionary) -> Node3D:
  preload("res://scripts/scan_target.gd").attach(swimmer,record.species)
  swimmer.name="Fish_"+str(record.id)
  swimmer.scale=Vector3.ONE*(0.55+0.018*catch_data.length_cm(record))
- if record.species=="ribbon":swimmer.scale*=Vector3(1.1,0.65,1.65)
- elif record.species=="loach":swimmer.scale*=Vector3(1.28,0.84,0.9)
- oval(swimmer,Vector3.ZERO,Vector3(0.23,0.11,0.065),color)
- var tail=art.panel(swimmer,[Vector3(-0.08,0,0),Vector3(-0.19,0.076,0),Vector3(-0.17,-0.068,0)],color)
- tail.material_override=art.material(color).duplicate();tail.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
- oval(swimmer,Vector3(-0.018,0.052,0),Vector3(0.085,0.05,0.018),color)
- if record.species=="ribbon":
-  for side in [-1,1]:
-   var fin=art.panel(swimmer,[Vector3(0.084,0,0),Vector3(-0.075,0.004,0.135*side),Vector3(-0.060,-0.01,0)],color.lightened(0.16))
-   fin.material_override=tail.material_override
-  art.beam(swimmer,Vector3(-0.09,0,0),Vector3(-0.29,-0.025,0),0.008,color)
- elif record.species=="loach":
-  for i in 4:
-   oval(swimmer,Vector3(-0.065+i*0.033,0.008,0),Vector3(0.016,0.099,0.068),color.darkened(0.34))
- else:
-  oval(swimmer,Vector3(0,0,0),Vector3(0.19,0.018,0.070),color.lightened(0.6))
- for side in [-1,1]:
-  oval(swimmer,Vector3(0.070,0.018,0.027*side),Vector3.ONE*0.027,INK)
+ preload("res://scripts/reef_fish.gd").mount(swimmer,record.species,color)
  return swimmer
 
 func animate(delta: float) -> void:
  time+=delta
  water.set_shader_parameter("phase",fmod(time*0.38,TAU))
  for i in fish.size():
-  var phase:float=time*(0.38+0.025*i)+i*1.07
-  fish[i].position=Vector3(sin(phase)*(0.73+0.06*(i%4)),1.09+0.09*(i%4)+0.034*sin(phase*2+i),0.05+0.092*cos(phase))
-  fish[i].rotation.y=atan2(0.092*sin(phase),(0.73+0.06*(i%4))*cos(phase))
+  # Pair opposite swimmers in each lane, keeping the two crossings at different depths.
+  var lane:=i%4
+  var phase:float=time*(.31+.022*lane)+lane*1.57+PI*(i/4)
+  var span:float=.86-.035*lane
+  fish[i].position=Vector3(sin(phase)*span,1.047+.135*lane+.017*sin(phase*2+i),.049+.114*cos(phase))
+  fish[i].rotation.y=atan2(.114*sin(phase),span*cos(phase))
+  fish[i].rotation.z=.046*cos(phase*2+i)
  toolhead.get_node("ScanBeam").visible=scan>0 or machines.printing
  if scan>0:
   scan=maxf(0,scan-delta)

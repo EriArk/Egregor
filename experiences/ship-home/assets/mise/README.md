@@ -1,1 +1,7 @@
 The utensil and recipe atlases, ingredient sounds and cooking loops were rendered from the procedural Canvas artwork and audio synthesizer in Mise. Ship Home adapts all eight recipes and their techniques for Godot and gamepad input. The original MIT license accompanies these assets. [Mise source revision](https://github.com/juw12/mise/tree/7d31574493f5c70eba6bd4561969819417b277d5)
+
+Rechecked against [upstream ebe0342](https://github.com/juw12/mise/tree/ebe0342b6475f5942b51b7e4c58fd62dae64be9c) on 17 December 2026. The artwork is procedural Canvas drawing, including the first-person view. The cooking JavaScript is unchanged from the pinned revision. There is no upstream 3D mesh pack.
+
+[Art.dish and its components](https://github.com/juw12/mise/blob/7d31574493f5c70eba6bd4561969819417b277d5/js/art.js) render the illustrated cookbook in plates.png. The last row uses local arrangements. From experiences/ship-home, run `node tools/bake_galley.mjs /path/to/mise` with Chromium installed to regenerate the atlas, then import it in Godot. The game does not run a browser. Cooking cues, slice spacing, steam and flipping in mise_techniques.gd and galley_counter.gd also adapt the [Mise minigames](https://github.com/juw12/mise/blob/7d31574493f5c70eba6bd4561969819417b277d5/js/minigames.js). The included MIT notice applies to the source artwork and adaptations.
+
+The models for the wall tools, working cookware, ingredients, food and utensils are original Godot geometry for Ship Home.

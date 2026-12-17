@@ -416,7 +416,7 @@ Land at Echo Orchard or Table Isle, leave by the lower lift and follow the fishi
 
 A short cast finds glassfins. Casting farther reaches copper loaches at Echo Orchard and ribbon rays at Table Isle. A running fish takes line. Sustained overload snaps it, and slack lets the hook slip. The model adapts the MIT-licensed [Tidewater fight](https://github.com/dgreenheck/tidewater/blob/4811ba48d795197de5621985f404e765c0b7c0ef/src/game/CatchMinigame.js).
 
-The livewell holds 24 fish. At the cabin aquarium, select a fish with the D-pad, shoulders or on-screen arrows. You can also tap a swimmer to select it. A marker follows the selected swimmer, and the card shows where the specimen is now. Confirm **Add to aquarium** or **Return** to move it in one press. Local catches return to the livewell and profile fish return to inventory. The display holds eight fish. **X** offers to release a livewell specimen. The ship saves its ID, species and shore with the current local profile. Length and colour follow the same ID.
+The livewell holds 24 fish. At the cabin aquarium, select a fish with the D-pad, shoulders or on-screen arrows. Tap a swimmer or its portrait to select it. Choose **Observe** to follow a tank resident without panels. Back restores your previous view and selection. A marker follows the selected swimmer, and the card shows where the specimen is now. Confirm **Add to aquarium** or **Return** to move it in one press. Local catches return to the livewell and profile fish return to inventory. The display holds eight fish. **Release** asks for confirmation before releasing a livewell specimen. The ship saves its ID, species and shore with the current local profile. Length and colour follow the same ID.
 
 Choosing **Keep** saves the specimen immediately. The ship automatically adds it to **Profile → Inventory → Fishing** when the profile is connected. The livewell keeps offline catches and retries interrupted deliveries with the same specimen ID. Aquarium fish stay on display until returned. The backend accepts up to 24 specimens per account per rolling 24 hours. Excess catches stay aboard for a later sync.
 
@@ -943,7 +943,9 @@ A bullet jump costs 18 energy, jet thrust uses 16 per second and a shield pulse 
 
 ## Galley and field rations
 
-Use Select to go straight to the kitchen. Browse eight recipes with the D-pad, choose one and follow its stick and button prompts. The daily provision pack supplies the selected recipe once per account per UTC day. Offline practice uses the same techniques. Serving a meal with ingredients puts a portion in the shared inventory.
+Use the station shortcut or walk to the ship’s counter or the Lantern canteen. Browse eight Mise recipes and four local dishes with the D-pad, A and D, the mouse wheel or a click on the illustrated strip. Start cooking to bring the camera to the worktop. Follow the cutting guides, adjust the burner with the three buttons or keys 1–3, and place the toppings on the plate. Back lets you leave a dish unfinished. [Gameplay captures](../../docs/evidence/2026-12-17-galley/README.md).
+
+For the eight pantry recipes, follow the ingredient counts in the cookbook. The daily provision pack supplies the selected recipe once per account per UTC day. Offline practice uses the same techniques. Serving a meal with ingredients puts a portion in the shared inventory.
 
 While exploring on foot, hold D-pad Down, select Rations and release (keyboard I). The inventory shows the portion count, its effect and the suit’s current levels. Eating consumes one portion and restores the listed pools up to their caps. A full suit keeps the portion. Reopening after a lost reply resumes the original operation for the same pilot.
 

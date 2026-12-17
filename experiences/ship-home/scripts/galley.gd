@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Cooking mechanics and art adapted from Mise (see assets/mise).
-extends Control
+extends "instrument_panel.gd"
+const Counter=preload("galley_counter.gd")
+var counter:Counter
+var table:=preload("galley_table.gd").new()
+var tech:=preload("mise_techniques.gd").new()
 const Activity=preload("res://scripts/activity_controls.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 signal dismissed
@@ -27,6 +31,7 @@ var special:Array:
  get:return Life.MENU[selected-BOOK.data.recipes.size()]
 var recipe:Dictionary:
  get:return local_dishes[selected-BOOK.data.recipes.size()] if local else BOOK.data.recipes[selected]
+
 
 func prepare_local():
  for row in Life.MENU:
@@ -126,6 +131,7 @@ var turn_rate:=0.0
 var mouse_stir:=false
 
 func _ready() -> void:
+ table.g=self;tech.g=self
  prepare_local()
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  process_mode=Node.PROCESS_MODE_PAUSABLE
@@ -153,6 +159,7 @@ func sync_inventory() -> void:
  queue_redraw()
 
 func close() -> void:
+ if counter:counter.finish();counter=null
  hide();set_process(false);held=false;bed.stop();fx.stop();dismissed.emit()
 
 func _notification(what:int) -> void:
@@ -206,10 +213,16 @@ func ambience(key:String) -> void:
 
 func begin_stage(next:int) -> void:
  mouse_stir=false;drag=Vector2.ZERO;turn_rate=0.
+ tech.flip=0.
  step=next;level=0;tilt=0;stage_time=0;opened=false;held=false;stirring=false
  good_turn=0;moving_time=0;heat=1;parts.clear();marks.clear();cursor=Vector2.ZERO
  if next==Step.BOIL:opened=action.item=="soup"
  if next==Step.PLATE:placed.clear();cursor=Vector2(-105,62)
+ if not counter:
+  counter=Counter.new()
+  counter.start(self)
+ counter.stage()
+ queue_redraw()
  ambience("fry" if next==Step.FRY else ("boil" if next==Step.BOIL else ""))
 
 func finish_stage(value:float) -> void:
@@ -246,7 +259,9 @@ func _process(delta:float) -> void:
    turn_rate=move_toward(turn_rate,signf(side)*5.8,delta*12.)
    stick=Vector2.from_angle(last_angle+turn_rate*delta)
   else:turn_rate=0.
- tick(delta,stick);queue_redraw()
+ tick(delta,stick)
+ if counter:counter.update_food()
+ queue_redraw()
 
 func tick(delta:float,stick:Vector2) -> void:
  if leaving:return
@@ -271,6 +286,7 @@ func tick(delta:float,stick:Vector2) -> void:
    ambience("pour" if tilt>0.15 else "")
    if level>=1 or (not held and tilt==0 and level>=action.target[0]):finish_stage(band(level,action.target[0],action.target[1]))
   Step.FRY:
+   tech.flip=maxf(0.,tech.flip-delta)
    level+=delta*1.25*FRY_RATE[action.item]*[0.55,1.0,1.6][heat]
    if level>=1.2:turn_roll()
   Step.BOIL:
@@ -282,6 +298,8 @@ func tick(delta:float,stick:Vector2) -> void:
    cursor=(cursor+stick*150*delta).clamp(Vector2(-163,-94),Vector2(163,94))
 
 func turn_roll() -> void:
+ if tech.flip>0.:return
+ tech.flip=tech.FLIP;tech.previous=level
  var distance:=absf(level-0.75)
  parts.append(maxf(0.1,1-distance*(0.8 if level>=0.62 and level<=0.88 else 2.6)))
  sound("flip");level=0
@@ -305,6 +323,13 @@ func control(e:InputEvent) -> void:
  var secondary:=Activity.secondary(e)
  var back:=e.is_action_pressed("cancel_ship")
  var move:=Activity.step(e)
+ if e is InputEventScreenTouch or e is InputEventScreenDrag:
+  # Godot also sends an emulated mouse in the standard touch configuration.
+  if ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch",true):return
+  var pointer:InputEventMouse=InputEventMouseMotion.new() if e is InputEventScreenDrag else InputEventMouseButton.new()
+  pointer.position=e.position
+  if pointer is InputEventMouseButton:pointer.button_index=MOUSE_BUTTON_LEFT;pointer.pressed=e.pressed
+  control(pointer);return
  if e is InputEventMouse:
   var at:=_board_point(e.position)
   if e is InputEventMouseMotion:
@@ -318,10 +343,19 @@ func control(e:InputEvent) -> void:
     back=Rect2(497,263,220,58).has_point(at)
    elif Rect2(792,461,146,57).has_point(at):
     back=true
-   elif step==Step.MENU and Rect2(620,82,291,44).has_point(at):
-    move=-1 if at.x<766 else 1;primary=false
-   elif step==Step.MENU and not field_only and Rect2(295,387,310,57).has_point(at):
-    secondary=true;primary=false
+   elif step==Step.MENU:
+    if not field_only and table.MODE.has_point(at):secondary=true;primary=false
+    elif table.PREV.has_point(at) or table.NEXT.has_point(at):
+     move=-1 if table.PREV.has_point(at) else 1;primary=false
+    elif table.TRAY.has_point(at):
+     var choice:=table.pick(at)
+     if choice>=0:selected=choice;index=0;workshop.notice=""
+     return
+    elif at.y<461 and not Rect2(64,81,447,251).has_point(at):return
+   elif step==Step.FRY and at.y<461:
+    for i in 3:
+     if tech.heat_rect(i).has_point(at):heat=i;return
+    if at.x>=611:return
    elif at.x>=611 and at.y<461:return
    elif step==Step.STIR:
     mouse_stir=true;stirring=false;_point(at)
@@ -338,6 +372,7 @@ func control(e:InputEvent) -> void:
   return
  if step==Step.MENU:
   if move:
+   if rations and table.recipes().is_empty():return
    var choices:Array=BOOK.data.recipes+local_dishes
    for attempt in choices.size():
     selected=posmod(selected+move,choices.size())
@@ -346,6 +381,8 @@ func control(e:InputEvent) -> void:
   if not field_only and secondary:
    rations=not rations;workshop.notice="";sync_inventory();return
  if step==Step.FRY:
+  if e is InputEventKey and e.pressed and Activity.key(e) in [KEY_1,KEY_2,KEY_3]:
+   heat=Activity.key(e)-KEY_1;return
   if move<0:heat=maxi(0,heat-1)
   if move>0:heat=mini(2,heat+1)
  if step==Step.SALT and secondary:finish_stage(band(level,action.target[0],action.target[1]));return
@@ -448,23 +485,9 @@ func draw_fillet(point:Vector2,zoom:float,cooked:float):
    draw_arc(lemon,13.*zoom,angle+.12,angle+.92,9,Color("eeba44"),13.*zoom,true)
 
 func tile(key:String,point:Vector2,zoom:=1.0) -> void:
- if local and special[0]=="fillet":
-  if key=="steak":
-   tile("vessel/steak",point,zoom)
-   tile("garnish/greens",point+Vector2(-72,0)*zoom,zoom*.95)
-   draw_fillet(point+Vector2(17,2)*zoom,zoom*.7,1.);return
-  if key=="cut/steak" or key=="garnish/steak_slices" or key.begins_with("fry/steak/"):
-   var size_factor:=.56 if key.begins_with("garnish") else .95
-   draw_fillet(point,zoom*size_factor,clampf(level,0,1) if step==Step.FRY else (0. if step==Step.SALT else 1.));return
  var id:int=BOOK.data.tiles[key]
  var extent:=Vector2(400,256)*zoom
  draw_texture_rect_region(DISHES,Rect2(point-extent/2,extent),Rect2((id%8)*256,floori(id/8.0)*164,256,164))
-
-func vessel(point:Vector2) -> void:
- match action.get("vessel","pot"):
-  "pan":sprite(6,point)
-  "bowl":sprite(19,point)
-  _:tile("pot",point)
 
 func hint(action:String) -> String:
  return str(glyph.call(action)) if glyph.is_valid() else action
@@ -522,117 +545,49 @@ func hint_line(at:Vector2,words:String,px:int) -> void:
    pen.x+=ThemeDB.fallback_font.get_string_size(token+" ",HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
 
 func meter(value:float,low:float,high:float) -> void:
+ box(Rect2(61,404,498,35),Color("0d202eea"),Deck.LINE,14)
  draw_rect(Rect2(80,417,460,9),Deck.LINE)
  draw_rect(Rect2(80+460*low,417,460*(high-low),9),Deck.AQUA)
  draw_circle(Vector2(80+460*clampf(value,0,1),421),8,INK,true,-1,true)
 
-func _draw() -> void:
- draw_rect(Rect2(Vector2.ZERO,size),Color("08151e"))
+func canvas_transform_reset():
  var fit:=minf(size.x/960,size.y/540)
  draw_set_transform((size-Vector2(960,540)*fit)/2,0,Vector2.ONE*fit)
- draw_rect(Rect2(22,22,916,496),PAPER)
- draw_rect(Rect2(611,22,327,439),Deck.SURFACE)
- Deck.Icons.draw(self,"bag" if rations else "tea",Vector2(59,54),25,Deck.AQUA)
- label_at(Vector2(84,60),"FIELD RATIONS" if rations else "SHIP GALLEY",18,Deck.AQUA)
- var title:String=recipe.name if step in [Step.MENU,Step.RESULT] else action.label
- label_at(Vector2(48,106),title,27 if title.length()>25 else 33)
- Deck.Icons.draw(self,"list",Vector2(655,60),28,Deck.GOLD)
- label_at(Vector2(686,68),"Inventory" if rations else "Recipe",26)
+
+func _draw() -> void:
  if step==Step.MENU:
-  label_at(Vector2(644,111),"‹",25,Deck.AQUA)
-  label_at(Vector2(696,111),"Ready to eat" if rations else "%d / %d"%[selected+1,BOOK.data.recipes.size()+Life.MENU.size()],20)
-  label_at(Vector2(878,111),"›",25,Deck.AQUA)
-  if local:
-   Deck.Icons.draw(self,"bag" if rations else "tea",Vector2(660,155),25,Deck.AQUA)
-   var qty:int=life.meals.get(special[0],0) if rations else life.pantry.get(special[0],0)
-   label_at(Vector2(686,162),("Portions" if rations else str(special[0]).capitalize())+"   %d / 8"%qty,21)
-   for i in 8:draw_rect(Rect2(644+i*31,184,25,6),Deck.AQUA if i<qty else Color(Deck.INK,.16))
-   label_at(Vector2(644,230),"Ship stores",18,Deck.GOLD)
-   label_at(Vector2(644,260),special[4],17)
-  elif rations:
-   label_at(Vector2(642,159),"Portions    %d"%workshop.units("food",recipe.id),21)
-  else:
-   var needs:=ingredients()
-   var line:=157
-   for sku in needs:
-    label_at(Vector2(642,line),str(sku).capitalize(),19)
-    label_at(Vector2(836,line),"%d / %d"%[workshop.units("ingredient",sku),needs[sku]],19)
-    line+=30
-   if needs.is_empty():label_at(Vector2(642,line),"Practice kitchen",19)
-   if connected():label_at(Vector2(642,346),"Cooked   %d"%int(workshop.inventory.galley.get("cooked",{}).get(recipe.id,0)),17)
-  var effects:Dictionary=special[3] if local else portion.get("effects",workshop.inventory.get("galley",{}).get("effects",{}).get(recipe.id,{}))
-  var effect_text:=PackedStringArray()
-  for pool in effects:effect_text.append("+%d %s"%[effects[pool],"HP" if pool=="health" else str(pool).capitalize()])
-  label_at(Vector2(642,315),"   ".join(effect_text),19)
-  if rations and not effects.is_empty():
-   var vitals:=PackedStringArray()
-   for pool in effects:vitals.append("%s %d/%d"%["HP" if pool=="health" else str(pool).capitalize(),floori(ship.walker.vitals.get(pool)),int(ship.walker.vitals.get("max_"+pool))])
-   label_at(Vector2(642,347),"   ".join(vitals),17)
+  draw_rect(Rect2(Vector2.ZERO,size),Color("08151e"))
+  canvas_transform_reset()
+  box(Rect2(6,6,948,528),PAPER,Deck.LINE,22)
+  table.header();table.courses()
  else:
-  for i in recipe.steps.size():
-   var y:int=110+i*34
-   draw_circle(Vector2(652,y-6),6,GREEN if score.size()>i else (INK if i==index else Color("#c9bca7")),true,-1,true)
-   var label:String=recipe.steps[i].type.capitalize()
-   label_at(Vector2(672,y),label,18)
-   if score.size()>i:label_at(Vector2(854,y),"%d%%"%roundi(score[i]*100),16)
+  canvas_transform_reset()
+  var glass:=Color("091d29f2")
+  box(Rect2(22,9,915,57),glass,Deck.LINE,17)
+  var extra:=49 if step==Step.RESULT and (served or practice or workshop.notice!="") else 4
+  box(Rect2(612,77,333,43+41*recipe.steps.size()+extra),glass,Deck.LINE,18)
+  box(Rect2(68,81,490,52),glass,Deck.LINE,19)
+  table.header();table.steps()
+  var result:="Practice complete" if practice else ("Packed" if served else "Ready to serve")
+  center(Vector2(313,116),result if step==Step.RESULT else action.label,470,23,INK)
  match step:
-  Step.MENU,Step.RESULT:
-   tile(recipe.id,CENTER,1.22)
-   if step==Step.RESULT:label_at(Vector2(64,416),"Technique   %d / 100"%roundi(average(score)*100),22)
-   else:
-    hint_line(Vector2(64,416),"← →   Browse dishes" if ship.prompts.gamepad else "A D / Wheel   Browse",18)
-    if not field_only:hint_line(Vector2(306,416),(hint("pick_item") if ship.prompts.gamepad else "RMB / R")+("   Cookbook" if rations else "   Food inventory"),18)
   Step.CRACK:
-   sprite(0,CENTER+Vector2(0,48));sprite(2 if opened else 1,CENTER+Vector2(0,-53))
-   label_at(Vector2(65,390),"Egg %d / %d"%[mini(int(action.count),parts.size()+(0 if opened else 1)),int(action.count)],20)
-   for i in parts.size()-(1 if opened else 0):sprite(3,CENTER+Vector2(-34+i*30,47),0.44)
-   meter(crack_meter(),0.42,0.68)
-  Step.SALT:
-   if recipe.id=="steak":tile("cut/steak",CENTER+Vector2(0,34))
-   elif recipe.id=="salad":tile("vessel/salad",CENTER+Vector2(0,34));tile("garnish/lettuce",CENTER+Vector2(0,26))
-   else:sprite(19,CENTER+Vector2(0,34))
-   tile("spice/"+action.spice,CENTER+Vector2(25,-65));meter(level,action.target[0],action.target[1])
-  Step.STIR:
-   vessel(CENTER+Vector2(0,32));tile("tool/"+action.tool,CENTER+Vector2(cos(last_angle)*30,-24+sin(last_angle)*13))
-   meter(level/(action.turns*TAU),0,1)
-  Step.POUR:
-   vessel(CENTER+Vector2(0,42));tile("pour/"+action.liquid,CENTER+Vector2(-44,-58))
-   if held:draw_line(CENTER+Vector2(-36,-30),CENTER+Vector2(-16,34),AMBER,5,true)
-   meter(level,action.target[0],action.target[1])
-  Step.FRY:
-   sprite(6,CENTER,1.25);tile("fry/%s/%d"%[action.item,clampi(roundi(level/0.52),0,2)],CENTER+Vector2(-24,2),0.72)
-   label_at(Vector2(63,390),"Side %d / %d   ·   %s heat"%[parts.size()+1,int(action.sides),["Low","Medium","High"][heat]],19)
-   meter(level,0.62,0.88)
-  Step.BOIL:
-   tile("pot",CENTER)
-   if opened:
-    for bubble in 6:
-     var phase:=fmod(stage_time*0.9+bubble*0.31,1.0)
-     draw_arc(CENTER+Vector2(cos(bubble*2.4)*53,8-phase*27),2+phase*4,0,TAU,16,Color(1,0.98,0.85,1-phase),1.5,true)
-   meter(level/1.4,0.78/1.4,1/1.4)
+   box(Rect2(80,352,178,42),PAPER,Deck.LINE,15)
+   label_at(Vector2(97,381),"Egg %d / %d"%[clampi(parts.size()+(0 if opened else 1),1,int(action.count)),int(action.count)],20)
+   meter(crack_meter(),.42,.68)
+  Step.SALT,Step.POUR:meter(level,action.target[0],action.target[1])
+  Step.STIR:meter(level/(action.turns*TAU),0,1)
+  Step.FRY:tech.pan()
+  Step.BOIL:tech.boil()
   Step.CUT:
-   tile("cut/"+action.ing,CENTER)
-   for cut in marks:
-    var x:=CENTER.x+(cut-0.5)*260
-    draw_line(Vector2(x,246),Vector2(x-4,284),INK,2,true)
-   sprite(8,CENTER+Vector2(cursor.x,-50),0.86)
-   draw_line(CENTER+Vector2(cursor.x,-19),CENTER+Vector2(cursor.x,30),AMBER,2)
-   label_at(Vector2(64,412),"%d / %d cuts"%[marks.size(),int(action.cuts)],20)
+   tech.cuts()
+   box(Rect2(216,375,194,47),PAPER,Deck.LINE,16)
+   center(Vector2(313,406),"%d / %d cuts"%[marks.size(),int(action.cuts)],172,20,INK)
   Step.PLATE:
-   tile("vessel/"+recipe.id,CENTER,1.18)
-   for i in placed.size():tile("garnish/"+recipe.items[i][0],CENTER+placed[i],0.8)
-   draw_arc(CENTER+garnish_target(),20,0,TAU,36,GREEN,3,true)
-   tile("garnish/"+recipe.items[placed.size()][0],CENTER+cursor,0.8)
- if served:
-  var receipt:="Field ration packed" if local else "Added to inventory"
-  if field_fee:receipt+="   ·   +%d cr"%field_fee
-  label_at(Vector2(640,382),receipt,20)
- elif step not in [Step.MENU,Step.RESULT] and practice:label_at(Vector2(640,382),"Practice",18)
- elif step in [Step.MENU,Step.RESULT] and not workshop.notice.is_empty():
-  draw_multiline_string(ThemeDB.fallback_font,Vector2(640,375),workshop.notice,HORIZONTAL_ALIGNMENT_LEFT,273,16,-1,INK)
- draw_rect(Rect2(22,461,916,57),Deck.SELECTED)
- hint_line(Vector2(43,498),instruction(),21)
- hint_line(Vector2(815,498),hint("cancel_ship")+"   Back",17)
+   draw_arc(CENTER+garnish_target(),22,0,TAU,40,Color("0b4547"),6,true)
+   draw_arc(CENTER+garnish_target(),22,0,TAU,40,GREEN,3,true)
+   draw_circle(CENTER+cursor,4,AMBER,true,-1,true)
+ table.footer()
  if leaving:
   draw_rect(Rect2(22,22,916,496),Color(0.09,0.14,0.13,0.86))
   label_at(Vector2(270,253),"Leave this dish unfinished?",30,INK)

@@ -35,6 +35,7 @@ var dock:=preload("dock_panel.gd").new()
 var arrival_menu:=-1
 var return_to_dock:=false
 var computer=preload("res://scripts/ship_computer.gd").new()
+var galley_knife:Node3D
 var galley=preload("res://scripts/galley.gd").new()
 var fabricator=preload("res://scripts/fabricator.gd").new()
 var fitting=preload("res://scripts/fitting_station.gd").new()
@@ -169,6 +170,9 @@ func _ready() -> void:
  cabin.add_child(service_meshes);cabin.add_child(salon_meshes)
  await art.batch_static(cabin,staged_start,service_meshes,salon_meshes)
  if staged_start and art.build_slice_due():await art.yield_build(get_tree())
+ var utensils:=Node3D.new()
+ cabin.add_child(utensils);utensils.transform=ShipInterior.galley_frame
+ galley_knife=preload("galley_tools.gd").resting_knife(art,utensils)
  cabin.add_child(passengers);passengers.setup(self)
  studio.build_moving(self);art.moving_controls()
  preload("res://scripts/fittings.gd").new().install(art,studio.machines,service_meshes,salon_meshes)
@@ -1122,7 +1126,7 @@ func _pilot_interact() -> void:
  flight.guidance.operate(flight)
 
 func _free_look() -> bool:
- if dock.visible or computer.visible or fabricator.visible or not cabin_ready or paused or suspended_for_focus or transit_locked:return false
+ if dock.visible or computer.visible or fabricator.visible or galley.visible or not cabin_ready or paused or suspended_for_focus or transit_locked:return false
  if eva.active:return eva.phase==eva.Phase.SPACE
  if fighter.active or crew.panel.camera_view:return true
  if fitting.active or picture_picker.visible or rover.driving or survey.visible:return false
@@ -1355,7 +1359,7 @@ func _process(delta:float) -> void:
  if not flight.traffic.is_processing() and flight.avionics.world.company.assigned()!="":flight.traffic.set_process(true)
  if flight.market and flight.market.modal:
   suit_hud.hide();station_key.hide();status.hide();dot.hide();return
- suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible or fabricator.visible) and (walker.can_explore() or walker.resting_in_bed)
+ suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible or fabricator.visible or galley.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
  var services_here:bool=walker.seated and not flight.remote_helm and not dock.visible and not computer.visible and not fighter.active and instruments.page=="" and computer.freight_port()>=0
  station_key.visible=services_here or _on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
