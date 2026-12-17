@@ -163,6 +163,7 @@ func anonymous() -> void:
  if is_instance_valid(motion):motion.free()
  behavior=preload("res://addons/avatar/avatar_behavior.gd").new()
  motion=null;skeleton=null
+ shadow.bind(null)
  if is_instance_valid(visual):visual.queue_free()
  visual=Node3D.new();visual.rotation.y=PI;add_child(visual)
  var art=ShipInterior.new()
@@ -231,6 +232,7 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  var rigs=presenter.find_children("*","Skeleton3D",true,false)
  guest_hand=null
  skeleton=rigs[0] if not rigs.is_empty() else null
+ shadow.bind(skeleton)
  motion=load("res://addons/avatar/avatar_locomotion.gd").new();add_child(motion)
  motion.compact_stride=true;motion.balance_joints=true
  if not motion.bind(presenter):
@@ -674,7 +676,7 @@ func _physics_process(delta:float) -> void:
  if exploring:wake.step(delta,global_position,motor.ground_velocity,motor.gait,is_on_floor(),field_controls)
  if gesturing and motion.gesturing():behavior.interact(motion,gesture_target,sample_model,sample_model!=null)
  elif is_instance_valid(sample_model):clear_gesture()
- if visual.visible and (field_controls or can_explore()):shadow.follow(self,motor.radius)
+ if visual.visible and (field_controls or can_explore()):shadow.follow(self,motor.radius,helm.sun if field_controls and helm else null)
  else:shadow.hide()
  if is_instance_valid(skeleton):
   if guided:

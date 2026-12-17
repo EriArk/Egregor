@@ -1,12 +1,15 @@
 # Egregore material and light study
 
-This offline camera test is excluded from the shipped game. It applies temporary
-instance overrides to the loaded SDK pilot and matte scenery, including eligible
-MultiMesh props. Custom shaders, transparent materials, instruments, eye paint,
-emissive surfaces and metal keep their original finishes. Both the eyelid and
-the face use the same skin response. Foot contacts sample the current skeleton
-at the frozen pose. Continuous tracking, runtime material caching, garment changes
-and device budgets still need evaluation before enabling a style for play.
+The game now uses treatment C for SDK pilots, including preview and crew
+presenters. The presenter keeps its original rig, meshes and expressions.
+Instance overrides cover eligible cloth, hair and skin, including the shared
+eyelid transition. Matte scenery and residents use a less pronounced ramp.
+Custom finishes, emissive materials, eye paint, glass and metal stay intact.
+The contact patch follows the two soles after locomotion and foot IK.
+
+Desktop High and Ultra use exterior sunlight shadows and Forward+ ambient
+occlusion. Portable profiles and custom settings retain their own budgets.
+Only the comparison scripts in this directory are excluded from builds.
 
 Use a disposable copy of the staged standalone desktop Godot project with its
 import cache, bundled market and SDK. Run from experiences/ship-home with an
@@ -27,17 +30,27 @@ env -u TRAINEROS_SDK_ENDPOINT -u OCTOFOX_SHIP_LAUNCH -u EGREGORE_TITLE \
   -s res://tests/look/gallery.gd
 ```
 
-Each of eight fixed cameras captures four PNGs with the same actor pose, clock
-and view. Compare A with S to isolate the shadow changes. Compare S, B and C to
-judge the material response independently of the shadow changes.
+Each of eight cameras captures **C directly from the game** before applying
+test overrides. The pose, time and scenery materials stay fixed. A and S
+isolate the pilot on the current world palette. The original whole-scene
+study is available at commit `4a31ad35`.
 
 | File suffix | Treatment |
 | --- | --- |
-| A | Desktop High, unchanged |
-| S | Original materials, paired sole contacts, outdoor directional shadows and Forward+ ambient occlusion |
-| B | S with the soft diffuse ramp |
-| C | S with narrower transitions, softened separately for skin |
+| A | Imported pilot materials, original contact patch, no sun shadows or SSAO |
+| S | Imported pilot materials with game shadows |
+| B | Game shadows and softer pilot ramp |
+| C | Production materials and lighting, including the softer skin transition |
 
-After each camera the test restores the previous settings and material overrides,
-then checks the rendered pixels against A. No profile or graphic preference needs
-to be changed in an installed client.
+Each camera checks that restoring C reproduces the original pixels exactly.
+For a headless wardrobe check, add a second distinct SDK pilot with painted
+eyes in `SHIP_TEST_ALTERNATE`, keep `SHIP_TEST_DESCRIPTOR` set, and run:
+
+```bash
+XDG_DATA_HOME="$review/state" XDG_CONFIG_HOME="$review/state" \
+  XDG_CACHE_HOME="$review/cache" "$GODOT" --headless --path "$GAME" \
+  -s res://tests/look/wardrobe.gd
+```
+
+The check swaps both outfits, returns to the cached first pilot, and verifies
+that the guest fallback drops the animated contact patch.

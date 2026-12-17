@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-shader_type spatial;
-render_mode cull_disabled;
 
 // One family of diffuse responses for the pilot, residents and scenery.
 // role 0 = scenery, 1 = fabric, 2 = skin, 3 = hair.
@@ -10,7 +8,7 @@ uniform sampler2D paint : source_color, hint_default_white, filter_linear_mipmap
 uniform sampler2D detail : hint_normal, filter_linear_mipmap;
 uniform float normal_strength;
 uniform bool painted;
-uniform float strength : hint_range(0., 1.) = .5;
+uniform float strength : hint_range(0., 1.) = .96;
 varying float top;
 varying float contour;
 

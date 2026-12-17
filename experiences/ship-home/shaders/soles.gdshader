@@ -4,11 +4,10 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec4 left_sole;
 uniform vec4 right_sole;
 uniform vec2 sun;
-uniform float pavement;
+uniform vec2 weight = vec2(1.);
 varying vec2 local;
 void vertex() {
     local = VERTEX.xz;
-    VERTEX.y += pavement;
 }
 float footprint(vec2 p, vec4 sole) {
     vec2 segment = sole.zw - sole.xy;
@@ -24,7 +23,7 @@ void fragment() {
     float cover = .26*exp(-8.*dot(offset,offset));
     vec2 tail = offset - sun;
     cover += .17*exp(-10.*dot(tail,tail));
-    float contact = max(footprint(p,left_sole),footprint(p,right_sole));
+    float contact = max(weight.x*footprint(p,left_sole),weight.y*footprint(p,right_sole));
     float border = max(abs(p.x),abs(p.y));
     ALPHA = min(.86,cover+contact)*(1.-smoothstep(.49,.67,border));
     ALBEDO = vec3(.010,.014,.031);

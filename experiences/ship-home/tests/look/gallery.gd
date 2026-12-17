@@ -22,24 +22,24 @@ func capture(label:String,eye:Vector3,at:Vector3,angle:float) -> void:
  var speed:=Engine.time_scale
  Engine.time_scale=0.
  var look:=Study.new()
- look.stage(h,w,cam)
+ look.stage(h,w)
+ check(not look.surfaces.is_empty(),"Missing game materials in "+label)
+ check(look.contacts!=null and w.shadow.rig==w.skeleton,"Contact rig in "+label)
+ check(look.shadows==h.outside,"Exterior shadow state in "+label)
+ if root.get_node("GameDisplay").forward_plus:check(look.ao,"Missing ambient occlusion in "+label)
  var original:PackedByteArray
  var shadowed:PackedByteArray
- for code in ["A","S","B","C","restore"]:
-  match code:
-   "S":look.apply(0.)
-   "B":look.apply(.36)
-   "C":look.apply(.96)
-   "restore":look.apply(-1.)
+ for code in ["C","A","S","B","restore"]:
+  if code!="C":look.apply(code)
   for j in 7:await RenderingServer.frame_post_draw
   var im:=root.get_texture().get_image()
   var pixels:=im.get_data()
   if code=="restore":
    check(original==pixels,label+" did not return to the original frame")
    break
-  if code=="A":original=pixels
+  if code=="C":original=pixels
   if code=="S":shadowed=pixels
-  if code in ["B","C"]:check(pixels!=shadowed,"Inactive shading in "+label)
+  if code=="B":check(pixels!=shadowed and pixels!=original and original!=shadowed,"Inactive shading in "+label)
   var written:=im.save_png(dest.path_join(label+"-"+code+".png"))==OK
   check(written,"Save "+label+"-"+code)
   if written:count+=1

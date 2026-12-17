@@ -677,6 +677,7 @@ var sun:DirectionalLight3D
 
 # Keep one cockpit copy per finish so fixed geometry still batches. The salon
 # and station meshes continue to use the originals, including their emission.
+var story:=preload("story_finish.gd").new()
 var helm_finishes:Dictionary[StandardMaterial3D,StandardMaterial3D]={}
 
 func register_helm_body(branch:Node3D) -> void:
@@ -958,7 +959,7 @@ func build_sky(space:Node3D) -> void:
  env.environment.ambient_light_color=SPACE_AMBIENT;env.environment.ambient_light_energy=SPACE_FILL
  env.environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC;space.add_child(env)
  sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-25,-28,0);sun.light_color=SPACE_TINT;sun.light_energy=SPACE_KEY
- sun.add_to_group("egregore_sun");sun.shadow_enabled=false;sun.directional_shadow_max_distance=38;space.add_child(sun)
+ sun.add_to_group("egregore_sun");sun.shadow_opacity=.72;sun.shadow_enabled=false;sun.directional_shadow_max_distance=38;space.add_child(sun)
 
 func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  build_sky(space)
@@ -1177,5 +1178,11 @@ func advance_static(batch:StaticBatch,budget_us:int,staged:=false,service:Node3D
   if (budget_us>0 and Time.get_ticks_usec()>=deadline) or (staged and build_slice_due()):return false
   var group:Array=batch.surfaces[batch.written]
   batch.written+=1
-  var mesh=MeshInstance3D.new();mesh.mesh=group[0].commit();mesh.material_override=group[1];group[2].add_child(mesh)
+  var mesh:=MeshInstance3D.new()
+  mesh.mesh=group[0].commit()
+  # Finish only baked geometry. The helm dimmer still owns its live copies.
+  var source:Material=group[1]
+  if source is StandardMaterial3D and not helm_finishes.find_key(source):source=story.finish(source)
+  mesh.material_override=source
+  group[2].add_child(mesh)
  return true

@@ -2133,6 +2133,7 @@ func _outside(value:bool) -> void:
  outside=value
  orchard.sync(self)
  if flight.market:flight.market.visit(value and passage_site()==flight.Regions.BAZAAR_CONTACT)
+ walker.shadow.plaza=flight.market if flight.market and flight.market.on_foot else null
  if echoes.pilot:echoes.enter(visit_berth() if value else -1)
  field_camp.sync(self);rover.sync();walker.field_controls=value;walker.field_sprinting=false
  if flight.fishery:flight.fishery.duty(false)

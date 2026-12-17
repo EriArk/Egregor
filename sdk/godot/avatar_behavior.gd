@@ -48,7 +48,8 @@ func reset() -> void:
  _last_speed=0.;_brake=0.;_bank=0.
  _greeting=0;_flinch=0;_interest=0;_idle=0
  if is_instance_valid(avatar):
-  _yaw=avatar.global_rotation.y
+  # Wardrobe swaps cache the outgoing model outside the scene tree.
+  if avatar.is_inside_tree():_yaw=avatar.global_rotation.y
   avatar.set_attention(Vector2.ZERO)
 
 ## World-space attention. Passing a point behind the shoulders relaxes the gaze.

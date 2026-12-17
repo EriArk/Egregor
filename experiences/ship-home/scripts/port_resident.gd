@@ -9,6 +9,7 @@ const PASSENGER_HEIGHT := STAFF_HEIGHT * (0.46 / 0.48)
 
 # A ferry roster may be replaced before the renderer has consumed the
 # previous frame. Share the small, fixed cast palette across those lifetimes.
+static var story:=preload("story_finish.gd").new()
 static var outfits:Dictionary[String,StandardMaterial3D]={}
 
 # Cull only the rig. The worker's world clock, interaction anchor and
@@ -41,7 +42,9 @@ static func dress(keeper:Node3D,model:String,uniform:Color,height:float=STAFF_HE
      var material:StandardMaterial3D=base.duplicate()
      material.albedo_color=color;material.roughness=.83
      outfits[key]=material
-    part.set_surface_override_material(surface,outfits[key])
+    base=outfits[key]
+   var mat:=story.finish(base)
+   if mat!=part.get_active_material(surface):part.set_surface_override_material(surface,mat)
  var factor:=height/maxf(bounds.size.y,0.01)
  visual.scale=Vector3.ONE*factor;visual.position.y=-bounds.position.y*factor
  var animator:AnimationPlayer=visual.find_child("AnimationPlayer",true,false)

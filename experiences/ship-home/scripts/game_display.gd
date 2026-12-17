@@ -25,10 +25,11 @@ var OPTIONS:={
  "Ambient occlusion":[false,true],
  "Reflections":[false,true]}
 const QUALITY:=["Render scale","Anti-aliasing","Shadows","Lighting","Scenery distance","Texture filtering","Ground cover","Particles","Glow","Ambient occlusion","Reflections"]
+const PREVIOUS_HIGH:=[100,"4× MSAA","Cabin","Full","Far","8×","Dense","Full",true,false,false]
 const DESKTOP:={
  "Low":[75,"Off","Off","Basic","Near","2×","Sparse","Reduced",false,false,false],
  "Medium":[85,"2× MSAA","Cabin","Standard","Normal","4×","Normal","Normal",false,false,false],
- "High":[100,"4× MSAA","Cabin","Full","Far","8×","Dense","Full",true,false,false],
+ "High":[100,"4× MSAA","Full","Full","Far","8×","Dense","Full",true,true,false],
  "Ultra":[125,"8× MSAA","Full","Full","Far","16×","Dense","Full",true,true,true]}
 const PORTABLE:={
  "Low":[AUTO_SCALE,"Off","Cabin","Standard","Normal","2×","Sparse","Reduced",false,false,false],
@@ -89,8 +90,9 @@ func _ready() -> void:
  forward_plus=RenderingServer.get_current_rendering_method()=="forward_plus" and not compatibility
  recommended=tier if handheld else ("Low" if compatibility else "High")
  profiles=(PORTABLE if handheld else DESKTOP).duplicate(true)
- if not forward_plus and profiles.has("Ultra"):
-  for feature in ["Ambient occlusion","Reflections"]:profiles.Ultra[QUALITY.find(feature)]=false
+ if not forward_plus:
+  for profile in profiles.values():
+   for feature in ["Ambient occlusion","Reflections"]:profile[QUALITY.find(feature)]=false
  values=defaults()
  overlay.layer=65
  add_child(overlay);overlay.add_child(meter)
@@ -109,6 +111,9 @@ func _ready() -> void:
    var value=config.get_value("video",key,values[key])
    if key=="Vertical sync" and value is bool:value="On" if value else "Off"
    if value in OPTIONS[key]:values[key]=value
+  # A saved stock High should still be High. Respect Advanced and custom mixes.
+  if not handheld and not values.Advanced and _matches(PREVIOUS_HIGH):
+   for i in QUALITY.size():values[QUALITY[i]]=profiles.High[i]
  apply()
 
 func apply() -> void:
@@ -174,12 +179,14 @@ func _input(event:InputEvent) -> void:
   save(next)
   get_viewport().set_input_as_handled()
 
+func _matches(profile:Array) -> bool:
+ for i in QUALITY.size():
+  if values[QUALITY[i]]!=profile[i]:return false
+ return true
+
 func preset() -> String:
  for name in profiles:
-  var match_all:=true
-  for i in QUALITY.size():
-   if values[QUALITY[i]]!=profiles[name][i]:match_all=false;break
-  if match_all:return name
+  if _matches(profiles[name]):return name
  return "Custom"
 
 func choose(name:String,reset:=false) -> bool:
@@ -197,7 +204,17 @@ func view_changed(outside:bool) -> void:
  for node in get_tree().get_nodes_in_group("egregore_sun"):
   if node.has_meta(DETAILS):_detail(node)
 
+const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
+const Story=preload("story_finish.gd")
+
 func _track(node:Node) -> void:
+ # The loader finishes glTF assembly on a worker. Apply only on the main
+ # thread when the presenter enters play, the editor or a crew member's seat.
+ if node is Presenter:
+  if not node.has_meta(&"story_pilot"):
+   Story.new().pilot(node)
+   node.set_meta(&"story_pilot",true)
+  return
  if node is Node3D and node.scene_file_path=="res://main.tscn":
   ship=node;exterior=false
  if node is Light3D or node is WorldEnvironment or node is MultiMeshInstance3D or (node is MeshInstance3D and (node.visibility_range_end>=60 or node.is_in_group("scenery_lod") or node.is_in_group("field_streams"))):
@@ -206,6 +223,8 @@ func _track(node:Node) -> void:
 func _remember(ref:WeakRef) -> void:
  var node=ref.get_ref()
  if not is_instance_valid(node) or not node.is_inside_tree() or node.has_meta(DETAILS):return
+ if node is MultiMeshInstance3D and is_instance_valid(ship) and (node.visibility_range_end>=60 or node.is_in_group("scenery_lod") or node.is_in_group("ground_cover")):
+  ship.art.story.props(node)
  if node is Light3D:
   node.set_meta(DETAILS,[node.shadow_enabled,node.light_specular])
  elif node is WorldEnvironment:
@@ -229,6 +248,9 @@ func _detail(node:Node) -> void:
   env.glow_enabled=values.Glow
   if node.is_in_group("egregore_vault"):
    env.sky.sky_material.set_shader_parameter("simple_field",values.Lighting=="Basic")
+   if forward_plus and values["Ambient occlusion"]:
+    env.ssao_radius=.48;env.ssao_intensity=2.3;env.ssao_power=1.53
+    env.ssao_light_affect=.41;env.ssao_detail=.73;env.ssao_sharpness=.74
   if forward_plus:
    env.ssao_enabled=values["Ambient occlusion"]
    env.ssr_enabled=values.Reflections
