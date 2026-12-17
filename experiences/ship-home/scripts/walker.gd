@@ -3,6 +3,7 @@ class_name ShipWalker
 extends CharacterBody3D
 signal performed(move:StringName)
 var equipment=preload("res://addons/avatar/character_equipment.gd").new()
+const AirSeal=preload("res://addons/avatar/air_seal.gd")
 var wake:=preload("res://scripts/ground_motion_fx.gd").new()
 var shadow:=preload("res://scripts/ground_shadow.gd").new()
 var field_controls:=false:
@@ -574,9 +575,8 @@ func _physics_process(delta:float) -> void:
   elif free and airborne and jump and parkour.can_kick():
    if vitals.energy>=STEP_COST:request=&"wall_kick"
    else:suit_notice.emit("Wall kick needs 10 energy")
-  elif airborne and jump and parkour.mode in ["","air_dash"] and motor.coyote<=0 and not motor.air_step_used:
-   if vitals.energy>=STEP_COST:request=&"air_step"
-   else:suit_notice.emit("Air step needs 10 energy")
+  elif jump and not diving and not jet and not gear_open and parkour.mode in ["","air_dash"] and motor.can_double_jump():
+   request=&"air_step"
   elif jump and crouch and parkour.mode=="" and not airborne:
    if vitals.energy>=LEAP_COST:
     request=&"bullet_jump"
@@ -609,6 +609,7 @@ func _physics_process(delta:float) -> void:
   motor.gravity*=field_gravity
   var boost:=1.+.54*maxf(0.,field_current.dot(direction))
   motor.run_speed*=boost;motor.sprint_speed*=boost
+ var takeoff:=AirSeal.sole(skeleton,global_position) if request==&"air_step" else Vector3.ZERO
  var guided:=parkour.step(motor,delta,direction,Input.is_action_pressed(jump_action),jump,drop,free,request)
  pad_drop=false
  if guided:
@@ -622,7 +623,12 @@ func _physics_process(delta:float) -> void:
  if motor.started_mobility==&"air_dash":
   vitals.try_spend(&"energy",DASH_COST);energy_delay=1.5
  elif motor.started_mobility in [&"air_step",&"wall_kick"]:
-  vitals.try_spend(&"energy",STEP_COST);energy_delay=1.5
+  if motor.started_mobility==&"wall_kick":
+   vitals.try_spend(&"energy",STEP_COST);energy_delay=1.5
+  else:
+   var seal:=AirSeal.new()
+   add_child(seal);seal.ignite(takeoff)
+   performed.emit(&"air_step")
   if is_instance_valid(motion):motion.reset_air()
  if motor.started_mobility==&"bullet_jump":
   vitals.try_spend(&"energy",LEAP_COST);energy_delay=1.5

@@ -68,7 +68,7 @@ func air() -> void:
  Input.action_press("run_key");await frames(3)
  check(w.vitals.energy==88 and w.parkour.mode=="","One dash per flight")
  Input.action_release("run_key");Input.action_press("field_jump");await frames(3)
- check(w.velocity.y>2. and w.vitals.energy==78,"Preserve second jump")
+ check(w.velocity.y>2. and w.vitals.energy==88 and w.motor.air_step_used,"Preserve free second jump after dash")
  fresh()
  await approach(88,78);await frames(4)
  w.vitals.energy=4;w.energy_delay=2;Input.action_press("run_key");await frames(3)

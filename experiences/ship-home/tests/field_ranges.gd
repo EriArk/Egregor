@@ -34,7 +34,20 @@ func run()->void:
     patches+=1
     var group=wild.group
     check(group.animals.size()>=2 and group.animals.size()<=3,"Energy cap "+wild.grid_id)
+    # Observe all first sightings on the same clock. Advancing 11 seconds
+    # per resident meant later subjects could already have been eaten.
+    var checks:={}
     for actor in group.animals:
+     var id:String=actor.genes.key
+     if Species.KINDS.has(id) and not found.has(id):checks[actor]=[actor.position,actor.form.head.global_transform,false,false]
+    if checks.is_empty():continue
+    for j in 330:
+     group.step(1./30.,Vector3.ONE*99.,false)
+     for subject in checks:
+      var stats:Array=checks[subject]
+      if subject.position.distance_to(stats[0])>.4:stats[2]=true
+      if subject.behavior=="Feeding":stats[3]=true
+    for actor in checks:
      var key:String=actor.genes.key
      if not Species.KINDS.has(key):continue
      check(key in native,"Range "+key)
@@ -43,17 +56,9 @@ func run()->void:
      var record:=Guide.entry(key)
      check(record.size()==3 and record[0]=="Wildlife" and record[1]==key.capitalize(),"Field guide "+key)
      check(actor.form!=null and actor.eye_level>.05 and actor.pace>.0,"Active form "+key)
-     var at:Vector3=actor.position
-     var kind:String=actor.genes.rig
-     forms[kind]=true
-     var fed:=false
-     var walked:=false
-     var first:Transform3D=actor.form.head.global_transform
-     for j in 330:
-      group.step(1./30.,Vector3.ONE*99.,false)
-      if actor.position.distance_to(at)>.4:walked=true
-      if actor.behavior=="Feeding":fed=true
-     check(fed and walked,"Movement and feeding "+key)
+     forms[actor.genes.rig]=true
+     var first:Transform3D=checks[actor][1]
+     check(checks[actor][2] and checks[actor][3],"Movement and feeding "+key)
      check(actor.form.head.global_transform.is_finite() and not first.is_equal_approx(actor.form.head.global_transform),"Pose "+key)
      group.step(.05,actor.position,true)
      check(actor.behavior=="Fleeing","Flee "+key)

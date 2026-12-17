@@ -155,6 +155,11 @@ func traverse(velocity:Vector3,mode:String,begin:bool) -> void:
 	body.floor_snap_length=snap
 	gait=mode
 
+## Call on a fresh jump edge after checking wall/ledge actions. Preserve
+## coyote time for a normal first jump off a drop.
+func can_double_jump() -> bool:
+	return is_instance_valid(body) and not body.is_on_floor() and not air_step_used and coyote<=0. and (not crouched or can_stand())
+
 func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch := false, jump_pressed := false, enabled := true, wants_walk := false, mobility: StringName = &"", aim_glide := false) -> void:
 	started_mobility = &""
 	if not is_instance_valid(body) or delta<=0:return
@@ -167,7 +172,7 @@ func step(delta: float, direction: Vector3, wants_sprint := false, wants_crouch 
 		direction=Vector3.ZERO;jump_pressed=false;wants_sprint=false
 		jump_buffer=0.0
 		_mobility = &""
-	elif mobility==&"air_step" and not on_floor and not air_step_used and (not crouched or can_stand()):
+	elif mobility==&"air_step" and can_double_jump():
 		air_step_used=true;started_mobility=&"air_step"
 		_mobility=&"";jump_buffer=0;coyote=0;jump_pressed=false
 		body.velocity.y=jump_speed

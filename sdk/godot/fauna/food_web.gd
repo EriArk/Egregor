@@ -39,31 +39,33 @@ static func population(site:String,species:Array,energy:Dictionary,limit:int)->A
  return plan
 
 func add_food(pos:Vector3,kind:String,growth:float,stock:=1.)->void:
- patches.append({"point":pos,"kind":kind,"growth":growth,"stock":stock,"claim":-1})
+ patches.append({"point":pos,"insects":.86,"kind":kind,"growth":growth,"stock":stock,"claim":-1})
 
 func seed_population(site:String,species:Array,energy:Dictionary,limit:int)->void:
  consumers.clear();meals=0
  for patch in patches:patch.claim=-1
  for genes in population(site,species,energy,limit):
   if not patches.any(func(p):return p.kind==genes.diet):continue
-  consumers.append({"genes":genes,"meal":-1,"wait":0.,"state":"Foraging","last":-1,"visits":0})
+  consumers.append({"genes":genes,"resource":"stock","meal":-1,"wait":0.,"state":"Foraging","last":-1,"visits":0})
 
 func grow(seconds:float,boost:=0.)->void:
- for p in patches:p.stock=clampf(p.stock+seconds*p.growth+boost,0.,1.)
+ for p in patches:
+  p.stock=clampf(p.stock+seconds*p.growth+boost,0.,1.)
+  p.insects=clampf(p.insects+seconds*p.growth*(.22+.91*p.stock)+boost,0.,1.)
 
 func release(i:int)->void:
  var c:=consumers[i]
  if c.meal>=0:patches[c.meal].claim=-1
  c.meal=-1
 
-func choose(i:int,from:Vector3)->int:
+func choose(i:int,from:Vector3,roam:=false)->int:
  var c:=consumers[i]
  if c.meal>=0:return c.meal
  var score:=-INF
  for j in patches.size():
   var p:=patches[j]
-  if p.claim>=0 or p.kind!=c.genes.diet or p.stock<c.genes.meal:continue
-  var rank:float=p.stock-.045*from.distance_to(p.point)-(.8 if c.last==j else 0.)
+  if p.claim>=0 or p.kind!=c.genes.diet or p[c.resource]<c.genes.meal:continue
+  var rank:float=p[c.resource]+(.132 if roam else -.045)*from.distance_to(p.point)-(.8 if c.last==j else 0.)
   if rank>score:c.meal=j;score=rank
  if c.meal>=0:patches[c.meal].claim=i
  return c.meal
@@ -72,8 +74,8 @@ func feed(i:int,position:Vector3)->bool:
  var c:=consumers[i]
  if c.meal<0:return false
  var p:=patches[c.meal]
- if p.claim!=i or p.point.distance_squared_to(position)>.09 or p.stock<c.genes.meal:return false
- p.stock-=c.genes.meal;c.last=c.meal;c.visits+=1;meals+=1
+ if p.claim!=i or p.point.distance_squared_to(position)>.09 or p[c.resource]<c.genes.meal:return false
+ p[c.resource]-=c.genes.meal;c.last=c.meal;c.visits+=1;meals+=1
  release(i)
  c.state="Feeding";c.wait=4.2-1.4*c.genes.activity
  return true
@@ -83,21 +85,29 @@ func feed(i:int,position:Vector3)->bool:
 # absent animals or creating any loot. Production from visits is discrete.
 func sample(time:float,visits:int)->Dictionary:
  var demand:={}
+ var hunters:={}
  var count:={}
  for p in patches:count[p.kind]=int(count.get(p.kind,0))+1
  for c in consumers:
   var g:Dictionary=c.genes
   var rate:float=g.meal/(4.2-1.4*g.activity+3./g.activity)
-  demand[g.diet]=float(demand.get(g.diet,0.))+rate
+  var pool:=hunters if c.resource=="insects" else demand
+  pool[g.diet]=float(pool.get(g.diet,0.))+rate
+ var insects:=PackedFloat32Array()
+ var hatch:=PackedFloat32Array()
  var stock:=PackedFloat32Array()
  var rates:=PackedFloat32Array()
  for p in patches:
+  insects.append(p.insects)
+  hatch.append(p.growth*(.22+.91*p.stock)-float(hunters.get(p.kind,0.))/count[p.kind])
   stock.append(p.stock)
   rates.append(p.growth-float(demand.get(p.kind,0.))/count[p.kind])
- return {"stock":stock,"rates":rates,"time":time,"visits":visits}
+ return {"insects":insects,"hatch":hatch,"stock":stock,"rates":rates,"time":time,"visits":visits}
 
 func resume(sampled:Dictionary,time:float,bonus:float)->void:
  if sampled.stock.size()!=patches.size():return
  var seconds:=maxf(0.,time-sampled.time)
  for j in patches.size():
+  if sampled.has("insects"):
+   patches[j].insects=clampf(sampled.insects[j]+seconds*sampled.hatch[j]+bonus,0.,1.)
   patches[j].stock=clampf(sampled.stock[j]+seconds*sampled.rates[j]+bonus,0.,1.)

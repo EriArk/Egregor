@@ -10,7 +10,7 @@ const FX=preload("res://scripts/echo_fx.gd")
 const Bloom=preload("res://scripts/crown_bloom.gd")
 const GAITS=["idle","walk","run","sprint","crouch","roll","slide","bullet_jump","jetpack"]
 const TASKS=["","Fishing","Mining","Harvesting","Scanning","Charging","Wardrobe","Printing","Terminal","Field link","Map","Interacting","Resting","Aiming","Reading","Decorating","Lift","Survey","Helm","Navigation","Systems","Fighter","Aquarium"]
-const EVENTS=[&"",&"pulse",&"surge",&"prism",&"crescent",&"breaker",&"fall",&"arc",&"frost",&"channel",&"pickup",&"interact",&"shield",&"hurt",&"greet",&"succeed"]
+const EVENTS=[&"",&"pulse",&"surge",&"prism",&"crescent",&"breaker",&"fall",&"arc",&"frost",&"channel",&"pickup",&"interact",&"shield",&"hurt",&"greet",&"succeed",&"air_step"]
 const EMPTY=[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 var serial:=0
 var until:=0
@@ -116,6 +116,11 @@ static func play(actor,a,fx):
   &"hurt":actor.behavior.hurt();fx.veil(actor.root,FX.HOT)
   &"greet":actor.behavior.greet(at+actor.root.global_basis.z*1.5+Vector3.UP)
   &"succeed":actor.behavior.discover()
+  &"air_step":
+   var seal:=preload("res://addons/avatar/air_seal.gd").new()
+   actor.root.add_child(seal)
+   seal.ignite(seal.sole(actor.rig,at))
+   motion.reset_air()
 
 static func stow(actor):
  if not actor.rod:return

@@ -25,6 +25,7 @@ FILES = (
     'deck_ui.gd',
     'held_item.gd',
     'character_motor.gd',
+    'air_seal.gd',
     'character_vitals.gd',
     'character_combat.gd',
     'character_equipment.gd',

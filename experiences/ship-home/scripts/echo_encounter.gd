@@ -304,7 +304,6 @@ func movement(dt:float) -> void:
  if motor.started_mobility==&"roll":moves.evade=.34
  var gait:String="glide" if motor.gliding else motor.gait
  var feet:=pilot.global_position+Vector3.UP*.13
- if motor.started_mobility==&"air_step":fx.ripple(feet,.93,FX.ICE)
  if gait in ["slide","roll","glide","jetpack"]:
   next_trail-=dt
   if next_trail<=0:
@@ -376,6 +375,7 @@ func ranged(move:StringName,endpoint:Vector3) -> bool:
  else:
   var hit:Dictionary=ship.kit.obstruction(start,endpoint)
   if not hit.is_empty():endpoint=hit.position
+ if move in [&"pulse",&"surge",&"prism"]:ship.wildlife.shoot(start,endpoint)
  ship.crew.bridge.activity.event(move,endpoint-pilot.global_position)
  fx.thread(start,endpoint,tone,move==&"prism")
  return true

@@ -8,9 +8,7 @@ const Genome=preload("res://addons/avatar/fauna/genome.gd")
 const Target=preload("scan_target.gd")
 const Dig=preload("cluster_fields.gd")
 const Ark=preload("ruin_ark.gd")
-const LABELS={
- "fox":"duskbrush","crow":"goldwing","snake":"glass-ribbon",
- "spider":"dew-weaver","fish":"veilfin"}
+const LABELS=Species.LABELS
 const RANGES={
  "fen":["spider","snake"],"orchard":["fox","crow"],"autumn":["crow","fox"],
  "reed":["snake","crow"],"prism":["spider","snake"],
@@ -30,20 +28,106 @@ var stocks:={}
 var clock:=0.
 var markers:Array[Marker3D]=[]
 var pods:Array[MeshInstance3D]=[]
+const LIMIT=36
+var cut_serial:=0
+var cut_lane:=-1
+var cut_until:=0
+var cut_events:={}
+var journeys:=[]
+
+func remember()->Dictionary:
+ var data:=group.food.sample(clock,visits)
+ data.life=group.ecology.pack()
+ return data
+
+# Save a bounded set of visited meadows with the character. No wall-clock
+# offline rewards or touching untrusted paths from save keys.
+func archive()->Dictionary:
+ var records:=stocks.duplicate()
+ if group:records[grid_id]=remember()
+ while records.size()>LIMIT:records.erase(records.keys()[0])
+ var result:={}
+ for key:String in records:
+  if not key.contains("/land/"):continue
+  var data:Dictionary=records[key]
+  var percent:=[]
+  for n in data.stock:percent.append(roundi(100.*n))
+  var bugs:=[]
+  for n in data.insects:bugs.append(roundi(100.*n))
+  result[key]=[percent,data.life,clampi(roundi(clock-data.time),0,300),bugs]
+ return result
+
+static func validated(source:Variant)->Dictionary:
+ var result:={}
+ if not source is Dictionary or source.size()>LIMIT:return result
+ for key in source:
+  var row:Variant=source[key]
+  if not key is String or key.length()>128 or not key.contains("/land/"):continue
+  if not row is Array or row.size()!=4 or not B.integers(row[0],7) or row[0].min()<0 or row[0].max()>100:continue
+  if not B.integers(row[3],7) or row[3].min()<0 or row[3].max()>100:continue
+  if not B.integers([row[2]],1) or row[2]<0 or row[2]>300:continue
+  if Habitat.Ecology.valid(row[1],2,7) or Habitat.Ecology.valid(row[1],3,7):result[key]=row
+ return result
+
+func load_archive(source:Dictionary)->void:
+ leave();stocks.clear();clock=0.;journeys.clear()
+ for key in validated(source):
+  var row:Array=source[key]
+  var stock:=PackedFloat32Array()
+  for n in row[0]:stock.append(n*.01)
+  var bugs:=PackedFloat32Array()
+  for n in row[3]:bugs.append(n*.01)
+  stocks[key]={"insects":bugs,"stock":stock,"life":row[1],"visits":0,"time":-float(row[2])}
+
+static func near(a:String,b:String)->bool:
+ if a==b or not a.contains("/land/") or a.get_slice("/land/",0)!=b.get_slice("/land/",0):return false
+ var left:=a.get_slice("/land/",1)
+ var right:=b.get_slice("/land/",1)
+ return maxi(absi(int(left.get_slice("/",0))-int(right.get_slice("/",0))),absi(int(left.get_slice("/",1))-int(right.get_slice("/",1))))<=2
+
+func disperse()->void:
+ var eco=group.ecology
+ if not grid_id.contains("/land/"):return
+ for index in eco.departures:
+  if journeys.size()>=12:journeys.pop_front()
+  journeys.append([grid_id,group.animals[index].genes.key,clock+150.])
+ eco.departures.clear()
+
+func settle()->void:
+ var eco=group.ecology
+ for row in journeys.duplicate():
+  if row[2]<clock:journeys.erase(row);continue
+  if eco.brood>=0 or not near(grid_id,row[0]):continue
+  for i in group.animals.size():
+   if group.animals[i].genes.key!=row[1] or eco.colony[i].away>0.:continue
+   # A dispersing yearling joins a compatible family at the greenest site.
+   var best:=0
+   for k in group.sites.size():
+    if group.food.patches[k].stock>group.food.patches[best].stock:best=k
+   if group.food.patches[best].stock<.58:continue
+   eco.brood=i;eco.growing=28.;eco.colony[i].den=best
+   eco.colony[i].rest=60.
+   journeys.erase(row)
+   return
 
 func clear()->void:
  if is_instance_valid(group):
-  if stocks.size()>=48:stocks.erase(stocks.keys()[0])
-  stocks[grid_id]=group.food.sample(clock,visits)
+  disperse()
+  while stocks.size()>=LIMIT:stocks.erase(stocks.keys()[0])
+  stocks[grid_id]=remember()
   group.free()
+ cut_lane=-1;cut_events.clear()
  targets.clear();markers.clear();group=null;pods.clear();tier=-1;wait=0.;visits=0;grid_id=""
 
 func leave()->void:
- clear();berth=-1;unavailable_sites.clear();stocks.clear();clock=0.
+ clear();berth=-1;unavailable_sites.clear()
 
 static func species(biome:String,diet:String,site:="")->Array:
  var result:=[]
- for kind:String in RANGES[biome]:
+ var choices:Array=RANGES[biome]
+ if biome in ["orchard","autumn","canopy"] and site.contains("/land/") and not site.ends_with("/0/0") and Genome.unit(site,"web")<.24:
+  choices=["spider"]
+ for kind:String in choices:
   var hue:=Color(COLORS[kind][0])
   if biome in ["ember","autumn"]:hue=hue.lerp(Color("fd8439"),.29)
   if biome in ["reef","prism"]:hue=hue.lerp(Color("22c5bd"),.29)
@@ -53,7 +137,7 @@ static func species(biome:String,diet:String,site:="")->Array:
  if site.is_empty():return result
  # Keep a familiar resident at the dock. Farther afield choose a native
  # deterministically. Other slots go to different local body plans.
- var native:Dictionary=result[0 if site.ends_with("/0/0") or site.ends_with("/tier/0") else int(Genome.unit(site,"native")*2.)]
+ var native:Dictionary=result[0 if site.ends_with("/0/0") or site.ends_with("/tier/0") else int(Genome.unit(site,"native")*result.size())]
  var pool:=Species.residents(biome,site,diet)
  native.fitness=1.31
  native.cap=1
@@ -66,11 +150,22 @@ func make(parent:Node3D,origin:Vector3,points:Array[Vector3],key:String,biome:St
  grid_id=key
  var diet:="nectar" if powered else "seeds"
  var budget:=2.25+Genome.unit(key,"yield")*1.26
- group.populate(key,species(biome,diet,key),diet,budget,points,3,0. if powered else .062)
+ group.populate(key,species(biome,diet,key),diet,budget,points,3,0. if powered else .062,key.contains("/land/"))
  if stocks.has(key):
   var prior:Dictionary=stocks[key]
+  if not prior.has("rates"):
+   var sample:=group.food.sample(clock,visits)
+   prior.rates=sample.rates;prior.hatch=sample.hatch
   group.food.resume(prior,clock,maxi(0,visits-prior.visits)*.044)
+  if group.ecology.restore(prior.life):group.ecology.resume(clock-prior.time)
   stocks.erase(key)
+ elif group.ecology.spider>=0 and key.contains("/land/"):
+  for other:String in stocks:
+   if near(key,other) and stocks[other].life[1]>=300:
+    group.ecology.silk=1.2
+    break
+ settle()
+ group.present(0.)
  for actor in group.animals:
   markers.append(Target.attach(actor,actor.genes.key,actor.focus_point()))
  var crop:=preload("forage_mesh.gd").plant(Color(COLORS[RANGES[biome][0]][1]),biome=="reef")
@@ -197,8 +292,20 @@ func tick(home,dt:float,ark:Ark,dig:Dig=null)->void:
    for key in shore.actors:
     if key==shore.me:continue
     var pos:Vector3=shore.point(key)
+    var row:Dictionary=shore.actors[key]
+    var cut:Array=row.get("cut",[])
+    if not cut.is_empty() and row.g==shore.grid() and pos.is_finite() and pos.distance_to(group.global_position)<29.:
+     if cut_events.get(key,0)!=cut[0]:
+      cut_events[key]=cut[0]
+      group.ecology.cut(int(cut[1]))
     if pos.is_finite():visitors.append([group.to_local(pos),bool(int(shore.actors[key].p[0])&4)])
   group.step(dt,point,home.walker.velocity.length_squared()>5.,bonus,visitors)
+  disperse()
+ for child in [group.young,group.sibling]:
+  if not is_instance_valid(child) or not child.visible:continue
+  if not child.has_meta("juvenile_scan"):
+   child.set_meta("juvenile_scan",Target.attach(child,child.genes.key,child.focus_point()))
+  child.get_meta("juvenile_scan").position=child.focus_point()
  for i in markers.size():
   markers[i].position=group.animals[i].focus_point()
  for i in pods.size():
@@ -206,39 +313,51 @@ func tick(home,dt:float,ark:Ark,dig:Dig=null)->void:
   pods[i].scale=Vector3.ONE*(.43+.57*stock)
 
 const B=preload("crown_bloom.gd")
-const STATES=["Foraging","Resting","Feeding","Fleeing"]
+const STATES=Habitat.Ecology.STATES
 var targets:=[]
+
+func shoot(start:Vector3,end:Vector3)->void:
+ if not group:return
+ var k:=group.ecology.intercept(group.to_local(start),group.to_local(end))
+ if k<0:return
+ cut_serial=1+cut_serial%60000;cut_lane=k;cut_until=Time.get_ticks_msec()+550
+ group.ecology.cut(k)
+ group.present(0.)
 
 func snapshot()->Array:
  if not group:return []
  var result=[[]]
  for p in group.food.patches:result[0].append(roundi(p.stock*100))
+ for p in group.food.patches:result[0].append(roundi(p.insects*100))
  for i in group.animals.size():
   var a=group.animals[i]
   var c=group.food.consumers[i]
   result.append(B.pack(a.position)+[roundi(wrapf(a.rotation.y,-PI,PI)*1000),STATES.find(c.state),c.meal,c.last,c.retreat,roundi(c.wait*100)])
+ result.append(group.ecology.pack())
  return result
 
 func follow(data:Array):
- if not group or data.size()!=1+group.animals.size():return
+ if not group or data.size()!=2+group.animals.size():return
  var count=group.food.patches.size()
- if not B.integers(data[0],count):return
+ if not B.integers(data[0],2*count):return
  for stock in data[0]:
   if stock<0 or stock>100:return
- for row in data.slice(1):
+ for row in data.slice(1,-1):
   if not B.integers(row,9) or not B.Session.numbers(row.slice(0,4),4,6400):return
   if row[4]<0 or row[4]>=STATES.size() or row[8]<0 or row[8]>500:return
   if row[5]<-1 or row[6]<0 or row[7]<0 or row.slice(5,8).max()>=count:return
+ if not group.ecology.restore(data[-1]):return
  targets.clear()
  for j in count:
   var p=group.food.patches[j]
-  p.stock=data[0][j]*.01;p.claim=-1
+  p.stock=data[0][j]*.01;p.insects=data[0][count+j]*.01;p.claim=-1
  for i in group.animals.size():
   var row=data[i+1]
   var a=group.animals[i]
   var c=group.food.consumers[i]
   c.state=STATES[int(row[4])];c.meal=int(row[5]);c.last=int(row[6]);c.retreat=int(row[7]);c.wait=row[8]*.01
   if c.meal>=0:group.food.patches[c.meal].claim=i
+  a.visible=c.state!="Away"
   a.behavior=c.state
   targets.append([B.unpack(row),row[3]*.001])
 
@@ -251,3 +370,4 @@ func smooth(dt:float):
   a.position=from.lerp(to,t) if from.distance_to(to)<1.75 else to
   a.rotation.y=lerp_angle(a.rotation.y,targets[i][1],t)
   a.animate(dt,from.distance_to(a.position))
+ group.present(dt)

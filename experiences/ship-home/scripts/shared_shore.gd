@@ -77,13 +77,14 @@ func update():
  if net.is_host():route(now)
 
 func grid()->String:
- return ("fauna2/"+h.wildlife.grid_id).sha256_text().left(16) if h.wildlife.group and h.wildlife.berth==site else ""
+ return ("fauna3/"+h.wildlife.grid_id).sha256_text().left(16) if h.wildlife.group and h.wildlife.berth==site else ""
 
 func sample()->Dictionary:
  var playing=h.kit.available() and h.walker.vitals.health>0
  var flags=int(playing)+2*int(h.walker.is_on_floor())+4*int(h.walker.velocity.length_squared()>4.62)+8*int(h.paused)
  var area=grid()
  var packet={"b":site,"n":round_id,"g":area,"p":[flags,fright,rift.open_id]+bell,"i":rift.input(playing),"w":work.input()}
+ if area and h.wildlife.cut_lane>=0 and Time.get_ticks_msec()<h.wildlife.cut_until:packet.cut=[h.wildlife.cut_serial,h.wildlife.cut_lane]
  if me==lead and actors.size()>1:
   if h.hare.visible:packet.h=h.hare.snapshot()
   if h.echoes.gate and not h.echoes.stage_pending:packet.r=rift.frame()
@@ -140,6 +141,7 @@ func receive(id:String,packet:Dictionary,channel):
 static func valid_input(a)->bool:
  if not a is Dictionary or not B.integers(a.get("p"),5) or a.p[3]<0 or a.p[4]<0 or a.p[4]>1 or a.p[0]<0 or a.p[0]>15 or a.p[1]<0 or a.p[2]<0:return false
  if not B.valid_input(a.get("i")) or not Work.valid(a.get("w")):return false
+ if a.has("cut") and (not B.integers(a.cut,2) or a.cut[0]<1 or a.cut[0]>60000 or a.cut[1]<0 or a.cut[1]>3):return false
  return a.get("g") is String and a.g.length()<=16
 
 func register_peer(id:String,a:Dictionary,now:int):
@@ -148,6 +150,7 @@ func register_peer(id:String,a:Dictionary,now:int):
  if members.has(id) and members[id].n>=a.n:return
  # Only forward bounded pieces, and only from the elected driver.
  var row={"b":int(a.b),"n":int(a.n),"at":now,"i":a.i,"p":a.p,"g":a.g,"w":a.w}
+ if a.has("cut"):row.cut=a.cut
  const LIMITS={"h":1800,"r":3900,"f":600,"y":800}
  for k in LIMITS:
   var chunk=a.get(k)
@@ -184,6 +187,7 @@ func route(now:int):
   for id in ids:
    var row=members[id]
    actor_rows[id]={"p":row.p,"i":row.i,"g":row.g,"w":row.w}
+   if row.has("cut"):actor_rows[id].cut=row.cut
    if row.g:
     if not cells.has(row.g):cells[row.g]=[]
     cells[row.g].append(id)

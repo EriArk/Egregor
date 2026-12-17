@@ -29,8 +29,8 @@ const ENTRIES={
  "ember-dairy":["Places","Ember Hill Dairy","The herders pack milk and wool together. Laboratory supplies from the port keep the dairy running at full capacity."],
  "duskbrush":["Wildlife","Duskbrush","A russet brush-tail of the orchards. Walk slowly to watch it feed. In Vesper it follows lantern moths to newly pollinated flowers."],
  "goldwing":["Wildlife","Goldwing","A ground bird with gold markings. Flocks gather around fresh seed. When the orchard stirs they also visit the conservatory."],
- "glass-ribbon":["Wildlife","Glass ribbon","A sinuous grazer from the marshes, mesas and glass reefs. Its bands break up its outline as it moves."],
- "dew-weaver":["Wildlife","Dew weaver","An eight-legged scavenger. Look near crystals and volcanic soil, or by the bell coral when the tide locks open."],
+ "glass-ribbon":["Wildlife","Glass ribbon","A sinuous hunter from the marshes, mesas and glass reefs. Its bands break up its outline as it moves."],
+ "dew-weaver":["Wildlife","Dew weaver","Look in forests, volcanic soil and reefs."],
  "veilfin":["Wildlife","Veilfin","A hovering reef fish of Brine Cathedral. Sailfins loosen the rich coral spores that sustain it."],
  "vesper-ark":["Places","Vesper Conservatory","An empty orchard suspended in Cinder Drift. Its three garden levels face independent solar vanes."],
  "vesper-ark-flora":["Flora","Sundrop","The flowers unfurl as light returns to the gallery. Nectar collects at the tips of their luminous petals."],
@@ -76,7 +76,13 @@ const ENTRIES={
 }
 
 static func entry(key:String) -> Array:
- if ENTRIES.has(key):return ENTRIES[key]
+ if ENTRIES.has(key):
+  var rig=Species.LABELS.find_key(key)
+  if rig!=null:
+   var row:Array=ENTRIES[key].duplicate()
+   row[2]+=" "+Species.habits(rig)
+   return row
+  return ENTRIES[key]
  if Species.KINDS.has(key):return Species.entry(key)
  if key.begins_with("dig-"):return preload("res://scripts/egregore_regions.gd").clusters.entries.get(key,[])
  if key.begins_with("instrument-"):

@@ -3,6 +3,9 @@ extends RefCounted
 ## Field guide and habitat generator share stable, save-safe keys. Each row
 ## describes a local population, not an individual coat or a quest reward.
 const Gene=preload("res://addons/avatar/fauna/genome.gd")
+const LABELS={
+ "fox":"duskbrush","crow":"goldwing","snake":"glass-ribbon",
+ "spider":"dew-weaver","fish":"veilfin"}
 const PLACES={
  "orchard":"orchards","autumn":"amber groves","reed":"reed marshes",
  "steppe":"ochre mesas","ember":"ash calderas","prism":"glass reefs",
@@ -85,7 +88,7 @@ static func entry(key:String)->Array:
  var homes:PackedStringArray=[PLACES[data[0]]]
  for region in RANGES:
   if key in RANGES[region]:homes.append(PLACES[region])
- return ["Wildlife",key.capitalize(),data[5]+" Look in "+" and ".join(homes)+"."]
+ return ["Wildlife",key.capitalize(),data[5]+" "+habits(data[1])+" Look in "+" and ".join(homes)+"."]
 
 static func local_keys(biome:String)->Array:
  var keys:=[]
@@ -105,3 +108,27 @@ static func residents(biome:String,site:String,diet:String)->Array:
  var keys:=local_keys(biome)
  keys.sort_custom(func(a,b):return Gene.unit(site,a)<Gene.unit(site,b))
  return [specimen(keys[0],diet),specimen(keys[1],diet)]
+
+const NOTES={
+ "grazer":"Grazes a patch down and fertilises the soil. Heavy grazers can tear a web.",
+ "browser":"Browses shoots and carries seeds to another feeding spot, creating cover.",
+ "gardener":"Ferries seeds under its shell. The next patch grows a little denser.",
+ "stalker":"Chases smaller ground prey. Thick cover gives prey more time to react.",
+ "ambush":"Waits for passing prey after a meal. Can catch a web weaver.",
+ "burrower":"Hunts from cover at short range, including near spider colonies.",
+ "pouncer":"Pounces on insects and spiders. Weaver colonies shrink when it hunts.",
+ "basker":"Strips tender growth and leaves rich soil behind.",
+ "raider":"Picks through webs without sticking and hunts the weavers.",
+ "filter":"Filters spores and returns nutrients to the meadow.",
+ "pollinator":"Crosses between blooms, speeding regrowth and attracting small insects.",
+ "recycler":"Breaks down litter, restoring even depleted feeding sites.",
+ "interceptor":"Intercepts pollinators and floating spores. Can be caught in silk.",
+ "sower":"Drops seeds between feeding sites and helps prey find shelter.",
+ "disperser":"Carries seeds on the wind, adding food and shelter.",
+ "mycelium":"Spreads a living carpet that feeds new growth and hides prey.",
+ "condenser":"Returns moisture to every feeding site in the clearing.",
+ "nurse":"Moves freely through webs and helps young grow under thicker cover.",
+ "weaver":"Catches fliers and ground prey. Each catch thickens the nest. Shoot through silk to free prey."}
+
+static func habits(rig:String)->String:
+ return NOTES[preload("res://addons/avatar/fauna/ecology.gd").ROLES[rig]]
