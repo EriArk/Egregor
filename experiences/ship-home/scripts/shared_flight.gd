@@ -42,7 +42,12 @@ func sample(f, paused:bool) -> Dictionary:
  if private_samples:frame.session_only=true
  # Keep pilot=false for a free fix. Older clients must never fly to an unrelated berth.
  var relic:int=f.relic_course()
- if relic>=0:
+ if pilot.destination==f.Regions.BEACON:
+  # A free optical rendezvous has no commercial berth or new wire ID.
+  frame.pilot=false
+  if not waypoints:return frame
+  frame.waypoint={"sector":frame.sector,"position":coords(f.Regions.Optical.MOOR),"engaged":true,"kind":"mark"}
+ elif relic>=0:
   # The dispatch registry owns commercial ports only. Checkpoint a relic
   # using the same approach fix that the local pilot flies to.
   frame.pilot=false
@@ -110,7 +115,10 @@ func restore_frame(flight, berth:Dictionary, frame:Dictionary) -> void:
     var item:Dictionary=avionics.CATALOG[id]
     if item.kind=="relic" and item.sector==dest and pos.distance_to(item.p+Vector3.UP*70.)<.01:
      relic=id;break
-  if relic>=0:
+  if fix.kind=="mark" and dest==sector and sector==flight.Regions.Optical.REGION and pos.distance_to(flight.Regions.Optical.MOOR)<.01:
+   if not flight.remote_helm and fix.engaged and not following:ap.engage(flight,flight.Regions.BEACON)
+   else:avionics.select(flight.Regions.BEACON)
+  elif relic>=0:
    var pad:int=avionics.CATALOG[relic].site
    if not fix.engaged and flight.velocity.is_zero_approx() and flight.location.distance_to(flight.BERTHS[pad])<.01:
     flight.reset(pad);return

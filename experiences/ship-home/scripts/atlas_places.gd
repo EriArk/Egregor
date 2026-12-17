@@ -23,6 +23,7 @@ var repeat:=0.
 var held:=0
 var by_zone:Array[PackedInt32Array]=[]
 var contacts:Dictionary={}
+var fragment:=false
 
 func enter(c) -> void:
  var atlas:Map=c.scene.catalog
@@ -30,6 +31,7 @@ func enter(c) -> void:
   for zone in Map.START.size():by_zone.append(PackedInt32Array())
   for i in atlas.zones.size():
    if atlas.zones[i]>=0:by_zone[atlas.zones[i]].append(i)
+ fragment=c.helm.a.world.lumi
  contacts.clear()
  for id:int in atlas.ports:
   var known:=PackedInt32Array()
@@ -47,6 +49,7 @@ func enter(c) -> void:
   chosen="r%d"%current
   last_map=current
  if local:chosen="p%d"%c.focus
+ if fragment and c.remote==Map.R.Optical.FRAGMENT:chosen="fragment"
  down=-1;held=0;repeat=0.
  rebuild(atlas)
 
@@ -58,6 +61,7 @@ func add(key:String,name:String,level:int,parent:int,id:int,zone:int,icon:String
 
 func rebuild(atlas:Map) -> void:
  rows.clear();index=0
+ if fragment:add("fragment",Map.R.Optical.TITLE,0,-1,Map.R.Optical.FRAGMENT,-1,"chart",0)
  for group in Map.COALITIONS.size():
   var key:="c%d"%group
   var first:=Map.ALLEGIANCE.find(group)
@@ -104,6 +108,7 @@ func reveal(c) -> void:
   c.helm.open("Local")
   c.discard()
   c.focus=row.contact
+ elif row.key=="fragment":c.goal=115.
  elif row.level==0:c.goal=525.
  elif row.level==1:c.goal=275.
 
@@ -170,8 +175,8 @@ static func departures(contact:int,now:int,plan:="") -> PackedStringArray:
 func draw(c) -> void:
  var row:=rows[index]
  var zone:int=row.zone
- var bloc:int=Map.ALLEGIANCE[zone]
- var tint:Color=Map.COLOURS[bloc]
+ var bloc:int=Map.ALLEGIANCE[zone] if zone>=0 else -1
+ var tint:Color=Map.COLOURS[bloc] if bloc>=0 else c.GOLD
  var atlas:Map=c.scene.catalog
  c.draw_rect(Rect2(24,90,550,488),c.PANEL)
  c.label(Vector2(46,126),"Known places",c.INK,24)
@@ -180,7 +185,7 @@ func draw(c) -> void:
   var item:=rows[i]
   var y:=TREE.position.y+(i-top)*STEP
   var x:float=54.+26.*item.level
-  var color:Color=Map.COLOURS[Map.ALLEGIANCE[item.zone]]
+  var color:Color=Map.COLOURS[Map.ALLEGIANCE[item.zone]] if item.zone>=0 else c.GOLD
   if i==index:
    c.draw_rect(Rect2(38,y,512,43),Color(color,.14))
    c.draw_rect(Rect2(38,y,3,43),color)
@@ -198,6 +203,15 @@ func draw(c) -> void:
  c.draw_rect(Rect2(596,90,532,3),tint)
  Symbols.draw(c,row.icon,Vector2(649,146),32.,tint)
  c.draw_string(ThemeDB.fallback_font,Vector2(684,155),row.title,HORIZONTAL_ALIGNMENT_LEFT,417.,27,c.INK)
+ if row.key=="fragment":
+  var pos:=atlas.positions[row.id]
+  c.label(Vector2(637,209),"LIGHT RETURN    /    PRISM SHOAL",tint,17)
+  c.label(Vector2(637,258),"A harbour on the opposite rim.",c.INK,22)
+  c.label(Vector2(637,295),"Three vessels answered the beacon.",c.INK,20)
+  c.label(Vector2(637,350),"%s     X %+.0f    Y %+.0f    Z %+.0f"%[atlas.title(row.id),pos.x,pos.y,pos.z],c.DIM,18)
+  c.label(Vector2(637,394),"No known jump corridor",tint,19)
+  c.button(SHOW,"Show on map",true)
+  return
  # Miniature from the same territory polygons and point IDs as the 3D view.
  for z in atlas.sectors.size():
   var outline:=PackedVector2Array()

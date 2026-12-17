@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Navigation, sensors and cockpit panels all read the same sector catalogue.
+signal show_fragment
+signal contact_options
 signal course_set(contact:int)
 signal impact_received(direction:Vector3,hull_hit:bool)
 signal contact_scanned(key:String,region:int)
@@ -18,6 +20,7 @@ var line_leg:=-1
 var assisting:=-1
 var transfer_time:=0.0
 const Regions:=preload("res://scripts/egregore_regions.gd")
+var optical:=Regions.Optical.new()
 static var SECTORS:=Regions.NAMES
 static var ORIGINS:=Regions.ORIGINS
 const ENTRY_OFFSET:=Vector3(0,6,700)
@@ -44,6 +47,7 @@ var recovery_by_region:Array[float]=[]
 var pirate_warning:=false
 var received_from:=-1
 var received_waypoint:=-1
+var observed:=-1
 var receiver:=AudioStreamPlayer.new()
 const RACK_SIZE:=3
 const SEEK_TIME:=1.4
@@ -215,7 +219,10 @@ func _build_contact(i:int,models:Dictionary,jets:Dictionary) -> void:
   region_model.art=f.art;region_model.plan=item.plan;region_model.position=position_of(i)
   f.add_child(region_model);models[i]=region_model;return
  var node:=Node3D.new();node.name=item.name.replace(" ","");f.add_child(node);models[i]=node
- if item.kind in ["ship","hostile","responder","stranger"]:
+ if item.has("visitor"):
+  var craft:=preload("lumi_vessels.gd").new()
+  node.add_child(craft);craft.build(item.visitor)
+ elif item.kind in ["ship","hostile","responder","stranger"]:
   if i==WARDEN:
    var hull_scene:=preload("res://assets/ship/saucer.glb").instantiate() as Node3D
    node.add_child(hull_scene)
@@ -237,6 +244,7 @@ func _build_contact(i:int,models:Dictionary,jets:Dictionary) -> void:
 
 func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
  heat=0.;shield_delay=0.
+ optical=Regions.Optical.new();observed=-1
  raid=Snare.new()
  watch.reset();designation=0.;evade_point=Vector3.INF
  if sky:sky.reset()
@@ -323,7 +331,7 @@ func contacts() -> Array[int]:
 
 func select(id:int) -> void:
  if not id in contacts():return
- if target!=id:received_from=-1;received_waypoint=-1
+ if target!=id:received_from=-1;received_waypoint=-1;observed=-1
  if lock_id!=id:lock_id=-1;seeker=0
  target=id
  if CATALOG[id].has("site") and f.mode!=f.Mode.LANDING and f.autopilot.destination in [-1,id]:
@@ -415,7 +423,13 @@ func module_switch(index:int) -> void:
    5:deployed=false;lock_id=-1
 
 func hail() -> void:
+ if target==Regions.BEACON:
+  if world.lumi:show_fragment.emit()
+  else:optical.answer(self)
+  return
  if not permitted("hail"):return
+ if CATALOG[target].has("visitor"):
+  say(Regions.Optical.REPLIES[CATALOG[target].visitor]);return
  if sky and sky.has(target):
   var leg=sky.lanes[target]
   received_from=target;received_waypoint=int(leg[2]) if leg[3]==1 else int(leg[1])
@@ -445,6 +459,7 @@ func local_distress(id:int)->bool:
  return Director.FLEET.has(id) and not (sky and sky.has(id)) and world.phase_of(id)=="distress"
 
 func contact_present(id:int) -> bool:
+ if id>=Regions.BEACON:return optical.visible(self,id)
  if id>=Regions.RAID_START:return id==hostile_id
  if Director.FLEET.has(id) and f!=null and f.traffic.native_fleet:return false
  match id:
@@ -493,6 +508,7 @@ func start_assistance() -> void:
 
 func scan_contact() -> void:
  if not permitted("scan_contact"):return
+ observed=target
  contact_scanned.emit("veil-ray" if target==Regions.VEIL_RAY else "lantern-calf",sector)
 
 func track_transmission() -> void:
@@ -680,7 +696,9 @@ func drive_blockers(action:String) -> PackedStringArray:
 
 func equipment_blocker(action:String) -> String:
  match action:
+  "blink":return optical.blocker(self)
   "hail":
+   if target==Regions.BEACON:return "" if world.lumi else optical.blocker(self)
    if not enabled[3]:return "Power comms"
    if range_to(target)>HAIL_RANGE:return "Approach within 850 m"
    if CATALOG[target].kind=="station":
@@ -922,6 +940,7 @@ func update_traffic(dt:float) -> void:
   var signal_text:String=world.calls.receive(self)
   if signal_text!="":say(signal_text)
  orbit_time+=dt
+ optical.tick(self,dt)
  if assisting>=0:
   if target!=assisting or blocker("rescue")!="":
    assisting=-1;say("Power transfer interrupted")
@@ -939,6 +958,9 @@ func refresh_bodies():
   if not node.visible:continue
   if CATALOG[id].has("drift"):
    node.track(node.position.distance_to(f.location));continue
+  if CATALOG[id].has("visitor"):
+   var kind:int=CATALOG[id].visitor
+   node.get_child(0).shine(optical.light(self,kind),orbit_time)
   if CATALOG[id].kind=="fauna":node.get_child(0).material_override.set_shader_parameter("tide",fposmod(orbit_time,TAU*20.))
   if traffic_plumes.has(id):traffic_plumes[id].set_power(0.0 if (id==hostile_id and disabled_time>0) or ((Director.FLEET.has(id) or id in Director.RESPONDERS) and not (sky.lanes[id][3]==1 if sky and sky.has(id) else world.underway(id))) else 0.62)
   var pos:=position_of(id)

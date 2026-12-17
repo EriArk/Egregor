@@ -120,7 +120,14 @@ func bind(flight,walker) -> void:
  f.add_child(ordnance)
  a.impact_received.connect(ordnance.on_impact)
  add_child(chart);chart.setup(self)
+ a.contact_options.connect(func():open("Contact"))
+ a.show_fragment.connect(show_fragment)
  hide()
+
+func show_fragment()->void:
+ if not a.world.lumi or a.raid.pulling:return
+ open("Chart")
+ chart.inspect(a.Regions.Optical.FRAGMENT)
 
 func _pilot_button(index:int) -> String:
  return prompts.button_name(prompts.bindings.physical(3,index) if prompts.bindings else index)
@@ -386,6 +393,12 @@ func next_action() -> String:
  if f.mode==f.Mode.LANDING:return operate+"  Cancel landing"
  if a.transit>0:return "In transit · "+a.SECTORS[a.route]
  if f.autopilot.active():return "Auto · "+f.autopilot.phase+" · "+f.autopilot.title(a)+"    "+operate+"  Manual"
+ if a.optical.time>=0.:return "Flashing navigation lights"
+ var contact:String=f.guidance.contact_intent(f)
+ if contact!="":
+  var block:String=f.guidance.reason(f,contact)
+  if block=="Exit cruise":return shortcut("cruise")+"  "+block
+  return block if block!="" else operate+"  "+f.guidance.LABELS[contact]
  if f.guidance.simple:
   var intent:String=f.guidance.action(f)
   if intent!="":return operate+"  "+intent
@@ -526,6 +539,10 @@ func raw_rows() -> Array:
    return [["Fly escort" if j.kind=="escort" else "Transfer port fuel","ACCEPT","service_accept"]]
   "Contact":
    var id:int=a.target;var kind:String=a.CATALOG[id].kind
+   if id==a.Regions.BEACON:
+    if a.world.lumi:return [["View chart fragment","ATLAS","fragment"]]
+    if a.range_to(id)>a.Regions.Optical.REACH:return [["Approach beacon","AUTOPILOT","approach_lamp"]]
+    return [["Flash lights back","OPTICAL","blink"]]
    if kind=="hostile":return [["Target lock","TRACKING" if a.lock_id==id else "ACQUIRE","lock"],[a.GROUP_NAMES[a.group],"%d LEFT"%a.missiles if a.group==a.Group.MISSILES else "%d%%"%roundi(a.weapon),"fire"],["Hail ship","COMMS","hail"]]
    if id==a.Cat.CACHE:
     if a.world.cat_story=="found":return [["Take cat aboard","AIRLOCK","take_cat"],["Leave the case","LOG","leave_cat"]]
@@ -647,6 +664,11 @@ func activate(power_delta:int=1) -> void:
     "boost":a.boost_drive()
     "fighter":fighter_requested.emit()
     "service":a.service()
+    "approach_lamp":
+     if f.autopilot.engage(f,a.target):open("")
+    "blink":
+     if a.optical.answer(a):open("")
+    "fragment":show_fragment()
     "hail":a.hail()
     "inspect_case","take_cat","leave_cat","answer_caller","return_cat":
      a.cat_action(action)
@@ -811,7 +833,7 @@ const ROW_SYMBOLS:={
  "service_port":"course","radio_pickup":"pin","fix":"course","service_cancel":"clear",
  "traffic_hail":"radio","hail":"radio","answer_caller":"radio","service_offer":"list",
  "service_accept":"assigned","radio_reserve":"cargo","collect":"cargo","deliver":"cargo",
- "scan_contact":"scan","inspect_case":"scan","modules":"modules","fighter":"ship","service":"fuel",
+ "blink":"scan","fragment":"chart","scan_contact":"scan","inspect_case":"scan","modules":"modules","fighter":"ship","service":"fuel",
  "drive":"list","cruise":"cruise","jump":"jump","boost":"boost","assist":"pad",
  "fire_control":"focus","lock":"focus","defend":"shield","designate":"focus","bypass":"power","board":"ship","rescue":"charge",
  "arms":"extend","mount":"modules","cycle":"list","return":"back","decline":"clear"

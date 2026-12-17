@@ -11,9 +11,7 @@ const IK=preload("../limb_ik.gd")
 enum Lineage { ASTRA, MARE, LUMEN }
 enum Work { NAVIGATOR, MERCHANT, KEEPER }
 enum Phrase { CALL, REPLY }
-# A short pair and a sustained note. The inverse cadence confirms reception.
-const FLASHES=[[Vector2(0.,.19),Vector2(.32,.51),Vector2(.66,1.11)],
- [Vector2(0.,.45),Vector2(.6,.79),Vector2(.92,1.11)]]
+const LightPhrase=preload("light_phrase.gd")
 static var wardrobe:={}
 static var shadow_mesh:PlaneMesh
 var ground:=MeshInstance3D.new()
@@ -122,13 +120,9 @@ func signal_light(message:Phrase)->void:
  elapsed=0.
 
 func tick_light(dt:float)->void:
- pulse=0.
- if phrase<0 or phrase>=FLASHES.size():return
  elapsed+=dt
- for window:Vector2 in FLASHES[phrase]:
-  if elapsed>=window.x and elapsed<=window.y:
-   pulse=smoothstep(0.,.075,minf(elapsed-window.x,window.y-elapsed))
- if elapsed>=1.11:phrase=-1
+ pulse=LightPhrase.intensity(phrase,elapsed)
+ if elapsed>=LightPhrase.END:phrase=-1
 
 func attend(point:Vector3=Vector3.INF)->void:
  watch=point

@@ -23,6 +23,8 @@ func title(a) -> String:
 func endpoint(f) -> Vector3:
  var a=f.avionics
  if mark_sector>=0:return a.ORIGINS[mark_sector]+mark
+ if a.CATALOG[destination].has("stand_off"):
+  return a.ORIGINS[a.sector]+a.CATALOG[destination].stand_off
  if a.CATALOG[destination].has("drift"):return a.position_of(destination)
  return f.landing_point(a.CATALOG[destination].site)+Vector3.UP*70
 
@@ -91,7 +93,7 @@ func available(f,sector:int,fly:bool) -> bool:
 
 func engage(f,id:int) -> bool:
  var a=f.avionics
- if id<0 or id>=a.CATALOG.size() or not (a.CATALOG[id].has("site") or a.CATALOG[id].has("drift")):
+ if id<0 or id>=a.CATALOG.size() or not (a.CATALOG[id].has("site") or a.CATALOG[id].has("drift") or a.CATALOG[id].has("stand_off")):
   a.say("Select a port or spacewalk site in the atlas");return false
  if not available(f,a.CATALOG[id].sector,true) or not a.navigate_to(id):return false
  destination=id
@@ -199,6 +201,9 @@ func steer(f,dt:float) -> void:
     if survey_entry:f.attitude=Basis.looking_at(a.world.survey.entry_heading(sector,mark))
     stop(f,"Survey entry · Take manual control" if survey_entry else "Waypoint reached · Holding position");return
    a.select(destination)
+   if a.CATALOG[destination].has("stand_off"):
+    f.attitude=Basis.looking_at(f.location.direction_to(a.position_of(destination)),Vector3.UP)
+    stop(f,"Holding position  ·  "+a.CATALOG[destination].name);return
    if a.CATALOG[destination].has("drift"):
     f.attitude=Basis.IDENTITY
     stop(f,"Holding position · Stand and choose Spacewalk");return

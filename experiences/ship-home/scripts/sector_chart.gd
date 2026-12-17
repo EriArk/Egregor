@@ -483,6 +483,12 @@ func caption_fits(box:Rect2,taken:Array[Rect2],legs:Array[Vector2]) -> bool:
    if Geometry2D.segment_intersects_segment(legs[i-1],legs[i],corners[j],corners[(j+1)%4])!=null:return false
  return true
 
+func is_fragment(id:int)->bool:
+ return id==R.Optical.FRAGMENT and helm.a.world.lumi
+
+func catalogue_title(id:int)->String:
+ return R.Optical.TITLE if is_fragment(id) else scene.catalog.title(id)
+
 func regional_plot() -> void:
  var a=helm.a
  region_pins.clear()
@@ -490,7 +496,7 @@ func regional_plot() -> void:
   if candidate>=0:
    var at:=project(scene.catalog.positions[candidate])
    marker_ring(at,8.,GOLD)
-   field_caption(at,scene.catalog.title(candidate),GOLD,16,-19. if at.y>112 else 32.)
+   field_caption(at,catalogue_title(candidate),GOLD,16,-19. if at.y>112 else 32.)
   for dir in [Vector2.UP,Vector2.DOWN,Vector2.RIGHT,Vector2.LEFT]:
    draw_line(pointer_pos+dir*4.,pointer_pos+dir*12.,INK,1.5,true)
   if candidate>=0:return
@@ -509,6 +515,7 @@ func regional_plot() -> void:
  if distance>395.:taken.append(Rect2(25,86,218,97))
  var main:=remote if remote>=0 else region
  var ids:Array[int]=[main]
+ if a.world.lumi and main!=R.Optical.FRAGMENT:ids.append(R.Optical.FRAGMENT)
  if not far:
   for id:int in scene.catalog.ports:
    if id!=main:ids.append(id)
@@ -519,7 +526,8 @@ func regional_plot() -> void:
   var p:=project(pos)
   if not PLOT.has_point(p):continue
   var ink:Color=scene.catalog.colour(id)
-  if scene.catalog.ports.has(id):region_pins[id]=p
+  if is_fragment(id):ink=GOLD
+  if scene.catalog.ports.has(id) or is_fragment(id):region_pins[id]=p
   var radius:float=(10. if far else 13.) if id==main else 7.
   marker_ring(p,radius,ink)
   if id==main:draw_circle(p,2.7,ink,true,-1.,true)
@@ -535,7 +543,7 @@ func regional_plot() -> void:
  # where neither side of the marker leaves enough space at this angle.
  for id:int in anchors:
   var p:=anchors[id]
-  var title:="Cradle of Worlds" if id<0 else scene.catalog.title(id)
+  var title:="Cradle of Worlds" if id<0 else catalogue_title(id)
   var px:=18 if id==main else 16
   var color:=GOLD if id<0 else (INK if id==main else DIM)
   var width:=ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
@@ -583,7 +591,7 @@ func controls() -> Array[String]:
    if same:point_actions.append("Clear waypoint")
    point_actions.append("Back to contacts")
    return point_actions
-  var flyable:bool=a.CATALOG[focus].has("site") or a.CATALOG[focus].has("drift")
+  var flyable:bool=a.CATALOG[focus].has("site") or a.CATALOG[focus].has("drift") or a.CATALOG[focus].has("stand_off")
   var actions:Array[String]=["Plot route" if region!=a.sector else ("Set course" if flyable else "Track contact")]
   if helm.f.mode==helm.f.Mode.FLYING and flyable:
    actions.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
@@ -682,9 +690,10 @@ func _draw() -> void:
   var settled:=scene.catalog.zones[selected]>=0
   var color:=scene.catalog.colour(selected)
   draw_rect(Rect2(846,91,283,3),color)
-  contact_label(131,scene.catalog.title(selected),INK,28)
+  contact_label(131,catalogue_title(selected),INK,28)
   var description:String=Field.Catalog.SIGNATURES[scene.catalog.signatures[selected]]
-  if settled:description=Field.Catalog.COALITIONS[Field.Catalog.ALLEGIANCE[scene.catalog.zones[selected]]]
+  if is_fragment(selected):description="Lumi chart fragment"
+  elif settled:description=Field.Catalog.COALITIONS[Field.Catalog.ALLEGIANCE[scene.catalog.zones[selected]]]
   contact_label(164,description.to_upper(),color,16)
  else:
   draw_rect(Rect2(846,91,283,3),scene.catalog.colour(region))

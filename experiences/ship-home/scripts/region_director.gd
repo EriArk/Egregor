@@ -20,6 +20,7 @@ var eaten:Dictionary={}
 const Rescue:=preload("res://scripts/derelict_rescue.gd")
 const Cat:=preload("res://scripts/black_cat.gd")
 var rescue_story:="silent"
+var lumi:=false
 var cat_story:="silent"
 const Survey:=preload("res://scripts/surface_survey.gd")
 var survey:=Survey.new()
@@ -634,7 +635,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"corridor":corridor,"company":company.book,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story}.duplicate(true)
+ return {"schema":10,"corridor":corridor,"company":company.book,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.heard,"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story,"lumi":lumi}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -827,6 +828,7 @@ static func valid_save(v:Variant) -> bool:
  # JSON from existing homes may round the remainder up to one second.
  # advance() carries that second into the simulation on its next tick.
  if typeof(v.get("fraction")) not in [TYPE_INT,TYPE_FLOAT] or not (v.fraction>=0 and v.fraction<=1):return false
+ if typeof(v.get("lumi",false))!=TYPE_BOOL:return false
  if v.get("rescue_story") not in Rescue.STATES or v.get("cat_story") not in Cat.STATES:return false
  var parties:Variant=v.get("guest_parties",{})
  if not parties is Dictionary or parties.size()>Deck.SEATS:return false
@@ -1081,6 +1083,7 @@ func restore(v:Dictionary) -> void:
  eaten=v.get("eaten",{}).duplicate()
  guest_parties=v.get("guest_parties",{}).duplicate(true)
  survey.restore(v.survey)
+ lumi=v.get("lumi",false)
  cat_story=v.cat_story;rescue_story=v.rescue_story
  now=int(v.now);fraction=v.fraction
  ships=v.ships.duplicate(true);ports=v.ports.duplicate(true)

@@ -151,6 +151,8 @@ func _draw() -> void:
  else:
   if f.mode==f.Mode.FLYING and a.transit<=0:scales(self)
   if landing:alignment(self)
+  elif command!="" and f.guidance.contact_intent(f)!="":
+   draw_command(self,BLUE,444.)
  var status:=""
  if a.incoming>0:status="INBOUND  ·  %d s   ·   "%ceili(a.incoming)+helm.next_action()
  elif a.retaliation>0 and a.retaliation<3.:status="Patrol focused on you  ·  %d s"%ceili(a.retaliation)
@@ -163,7 +165,10 @@ func _draw() -> void:
  elif a.fuel<a.JUMP_COST:status="Low fuel"
  elif a.cruise:status="Cruise"
  if status!="":fitted(self,640,87,status,18,ICE,710,true,4)
- if a.transit<=0 and (not assisted or command==""):
+ if a.optical.time>=0.:
+  for x in [592,688]:
+   draw_circle(Vector2(x,108),3.+5.*a.optical.reply,Color(GREEN,.27+.73*a.optical.reply),true,-1,true)
+ if a.transit<=0 and not button.has_area():
   var hint:String=helm.next_action()
   if jumping and a.charge==0 and a.transit==0 and f.mode==f.Mode.FLYING and a.blocker("jump")=="" and not f.autopilot.active():hint=helm.shortcut("jump")+"   Jump"
   if hint!=status:
@@ -403,6 +408,12 @@ func marker(c:Control) -> void:
    path(c,[p-Vector2(signf(corner.x)*19,0),p,p-Vector2(0,signf(corner.y)*12)],tint,2,true)
   orbit(c,target,Vector2(39,16),GREEN)
   if a.CATALOG[a.target].kind=="station":label(c,target.x,target.y+5,"01",16,ICE,true,4)
+ elif a.CATALOG[a.target].has("visitor") and offset.length()<135.:
+  # Leave the actual pulsing lens clear even at close range.
+  var span:=clampf(2150./maxf(offset.length(),1.),34.,91.)
+  for s in [-1.,1.]:
+   var tip:=target+Vector2(s*span,0)
+   path(c,[tip+Vector2(7*s,-10),tip,tip+Vector2(7*s,10)],tint,2.,true)
  else:
   for i in 4:
    var rot:=i*PI/2
@@ -420,7 +431,7 @@ func cue(c:Control) -> void:
  var p:=Vector2(640,461)
  var delta:=target-p
  var angle:=delta.angle()+PI/2
- for i in range(0 if jumping or command=="" or f.mode!=f.Mode.FLYING else 3):
+ for i in range(0 if jumping or command=="" or f.mode!=f.Mode.FLYING or a.CATALOG[a.target].has("visitor") else 3):
   var v:=p+delta*(.11+.15*i)
   var half:=13-i*2.0
   path(c,[v+Vector2(-half,6).rotated(angle),v+Vector2(0,-2).rotated(angle),v+Vector2(half,6).rotated(angle)],GREEN if landing else BLUE,3,true)
@@ -435,24 +446,31 @@ func cue(c:Control) -> void:
   path(c,[o+radial*87,o+radial*(77 if i%3==0 else 82)],tint)
  var caret:=o+Vector2.UP.rotated(clampf(steering,-1,1))*89
  c.draw_colored_polygon([caret+Vector2(-7,-6),caret+Vector2(7,-6),caret+Vector2(0,5)],ICE)
- if command=="":return
+ if command!="":draw_command(c,tint,528.)
+
+func draw_command(c:Control,tint:Color,y:float)->void:
  var tag:String=helm.shortcut("land")
  var keypad:bool=helm.prompts.gamepad
  var finger:bool=helm.prompts.touch
- button=Rect2(544,505,192,46)
+ var extra:=clampf(ThemeDB.fallback_font.get_string_size(command,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x-110.,0.,154.)
+ button=Rect2(544-extra*.5,y-23.,192+extra,46)
  if action_box.border_color!=Color(tint,.75):
   action_box.border_color=Color(tint,.75)
   action_box.shadow_color=Color(tint,.16)
   action_box.shadow_size=8
  c.draw_style_box(action_box,button)
+ var icon:=Vector2(571-extra*.5,y)
  if finger:
-  Symbols.draw(c,helm.canopy.flight_symbol(a),Vector2(571,528),26,tint)
+  var glyph:String=helm.canopy.flight_symbol(a)
+  if command=="Flash lights back":glyph="scan"
+  if command=="View chart fragment":glyph="chart"
+  Symbols.draw(c,glyph,icon,26,tint)
  elif keypad:
-  c.draw_circle(Vector2(571,528),16,tint,true,-1,true)
-  if tag in Symbols.FACE_DIRECTIONS:Symbols.face(c,tag,Vector2(571,528),14,DEEP)
-  else:label(c,571,535,tag,20,DEEP,true)
- else:label(c,578,534,tag,16,tint,true)
- fitted(c,658 if keypad or finger else 667,535,command,21,ICE,132 if keypad or finger else 116,true)
+  c.draw_circle(icon,16,tint,true,-1,true)
+  if tag in Symbols.FACE_DIRECTIONS:Symbols.face(c,tag,icon,14,DEEP)
+  else:label(c,icon.x,y+7,tag,20,DEEP,true)
+ else:fitted(c,icon.x+7,y+6,tag,16,tint,58,true)
+ fitted(c,658 if keypad or finger else 667,y+7,command,21,ICE,(132 if keypad or finger else 116)+extra,true)
 
 func corridor(c:Control) -> void:
  for i in 4:

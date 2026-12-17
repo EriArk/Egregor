@@ -69,7 +69,9 @@ static var settled:Array=fixed_contacts+clusters.contacts
 static var BERTH_CONTACT:Array=PORT_CONTACT+range(relic_start,settled.size())
 static var fields:=Drift.build(settled,NAMES)
 static var RAID_START:int=settled.size()+fields.size()
-static var CONTACTS:Array=settled+fields+reserve_raiders()
+const Optical=preload("lumi_contact.gd")
+static var BEACON:int=RAID_START+NAMES.size()
+static var CONTACTS:Array=settled+fields+reserve_raiders()+Optical.entries()
 
 # Append transient contacts so all persisted ports, survey and drift IDs remain stable.
 static func reserve_raiders()->Array:

@@ -2005,6 +2005,7 @@ func _physics_process(delta:float) -> void:
    flight.tick(delta,stick,0,0,Vector2.ZERO,false)
   elif flight.mode==flight.Mode.FLYING:stick=_fly_manual(delta)
   else:flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,false)
+  exterior.answer_lights(flight.avionics.optical.reply)
   exterior.hardpoints_out=flight.avionics.deployed
   match flight.mode:
    flight.Mode.DEPARTING:exterior.set_propulsion(1.0-flight.transition,flight.transition*0.30)

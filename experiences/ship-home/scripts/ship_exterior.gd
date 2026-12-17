@@ -52,6 +52,29 @@ func _ready() -> void:
  emitters.multimesh=pods;emitters.visible=false;add_child(emitters)
  if local_ship:_local_hull()
 
+var reply_lamps:MeshInstance3D
+var glass:StandardMaterial3D
+
+func answer_lights(pulse:float)->void:
+ if pulse<=0.:
+  if reply_lamps:reply_lamps.hide()
+  return
+ if not reply_lamps:
+  reply_lamps=MeshInstance3D.new()
+  var glass_shape:=preload("res://addons/avatar/lumi/form.gd").new()
+  for s in [-1.,1.]:
+   glass_shape.oval(Vector3(3.7*s,.16,-5.22),Vector3(.34,.18,.26),Color.WHITE)
+  reply_lamps.mesh=glass_shape.bake()
+  glass=StandardMaterial3D.new()
+  glass.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  glass.emission_enabled=true;glass.emission=Color("81fff2")
+  reply_lamps.material_override=glass
+  reply_lamps.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  reply_lamps.layers=OWNER_HULL_LAYER
+  add_child(reply_lamps)
+ glass.emission_energy_multiplier=pulse*5.
+ reply_lamps.show()
+
 func set_propulsion(hover:float,forward_thrust:float,plume_scale:=1.0) -> void:
  var strength:=clampf(hover,0,1)
  if hover_amount!=strength:

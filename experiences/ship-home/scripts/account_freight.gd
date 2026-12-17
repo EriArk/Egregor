@@ -204,7 +204,7 @@ func course() -> int:
  if not ship.store.recall.is_empty():return flight.Regions.BERTH_CONTACT[ship.visit_berth()]
  if site>=0:return site
  # Free-space navigation has no dock transaction. Keep the last real berth target.
- if flight.relic_course()>=0 or flight.autopilot.mark_sector>=0:
+ if flight.relic_course()>=0 or flight.autopilot.mark_sector>=0 or flight.autopilot.destination==flight.Regions.BEACON:
   if berth.get("target")!=null:return int(berth.target)
   return int(berth.get("port",0))
  if flight.autopilot.destination>=0:return flight.autopilot.destination
