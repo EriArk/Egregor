@@ -23,6 +23,7 @@ const AvatarClient=preload("res://scripts/workshop_client.gd")
 var art=Art.new()
 var flight=preload("res://scripts/egregore_flight.gd").new()
 var motes:=preload("res://scripts/flight_motes.gd").new()
+var harbour=preload("res://scripts/lumi_harbour.gd").new()
 var suit_hud=preload("res://scripts/suit_hud.gd").new()
 var studio=Studio.new()
 var passengers=preload("res://scripts/cabin_passengers.gd").new()
@@ -382,6 +383,7 @@ func _inputs() -> void:
   var key:=InputEventKey.new();key.physical_keycode=KEY_SPACE if reeling else KEY_R;InputMap.action_add_event(action,key)
 
 func _load_profile(id:String) -> void:
+ if harbour.active:harbour.finish()
  crew.bridge.return_home()
  arrival_menu=-1;return_to_dock=false;dock.hide()
  if eva.active:eva.finish()
@@ -548,6 +550,7 @@ func _appearance(descriptor:Dictionary) -> void:
  if not arrival_identity_resolved:notify("Your character could not be loaded.")
 
 func _identity_lost(reason:String) -> void:
+ if harbour.active:harbour.finish()
  var loader=get_node_or_null("/root/GameDisplay/BoardingModel")
  if loader:loader.retire()
  if flight.market:flight.market.visit(false)
@@ -613,6 +616,9 @@ func _ui() -> void:
  layer.add_child(quick);quick.chosen.connect(_visit);quick.dismissed.connect(_close_quick)
  survey.configure(self,layer);fishing.configure(self,layer);garden.configure(self,layer);mine.configure(self,layer);hare.configure(self);kit.configure(self,layer);fabricator.ship=self
  prompts.used.connect(func(id:String):
+  if id.begins_with("lumi/"):
+   if harbour.active and not paused:harbour.use(id)
+   return
   if id.begins_with("eva/"):
    if not paused and id==eva.cue_id():eva.interact(id)
    return
@@ -629,7 +635,7 @@ func _ui() -> void:
  training.ship=self;layer.add_child(training)
 
 func _on_deck() -> bool:
- return cabin_ready and walker.walking and not (paused or outside or editing or riding or walker.stationary or walker.seated or fitting.active or computer.visible or fabricator.visible or survey.visible or mine.active or garden.active or fishing.phase!=fishing.Phase.AWAY)
+ return not harbour.active and cabin_ready and walker.walking and not (paused or outside or editing or riding or walker.stationary or walker.seated or fitting.active or computer.visible or fabricator.visible or survey.visible or mine.active or garden.active or fishing.phase!=fishing.Phase.AWAY)
 
 func visit_berth() -> int:
  var w=flight.avionics.world
@@ -1125,6 +1131,10 @@ func _capture_gameplay() -> void:
 
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused or suspended_for_focus:return
+ if harbour.active:
+  if not event.is_action("pause_ship"):
+   harbour.input(event);get_viewport().set_input_as_handled()
+  return
  if flight.market and flight.market.modal:
   if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause_ship"):
    flight.market.desk.cancel();get_viewport().set_input_as_handled()
@@ -1249,6 +1259,7 @@ func _input(event:InputEvent) -> void:
  get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent) -> void:
+ if harbour.active:return
  if flight.market and flight.market.modal:return
  if picture_picker.visible:return
  if not paused and fishing.phase==fishing.Phase.AQUARIUM:
@@ -1331,6 +1342,9 @@ func _deck_visibility() -> void:
  _salon_visible(not sealed)
 
 func _process(delta:float) -> void:
+ if harbour.active:
+  if not paused:harbour.present()
+  return
  _deck_visibility()
  computer.captain_freight.observe()
  if not flight.traffic.is_processing() and flight.avionics.world.company.assigned()!="":flight.traffic.set_process(true)
@@ -1911,6 +1925,9 @@ func _fly_manual(delta:float) -> Vector2:
  return pad.grip
 
 func _physics_process(delta:float) -> void:
+ if harbour.active:
+  if not paused:harbour.step(delta)
+  return
  _panel_contact()
  if paused:return
  if clan_course>0:tick_clan_course(delta)

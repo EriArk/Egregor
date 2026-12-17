@@ -350,6 +350,7 @@ func contact_label(y:int,value:String,ink:Color,px:int)->void:
  draw_string(font,Vector2(870,y),value,HORIZONTAL_ALIGNMENT_LEFT,235.,px,ink)
 
 const ACTION_SYMBOLS:={
+ "Ride lightstream":"course","Fly to beacon":"auto","Plot to beacon":"course",
  "Map":"chart","Places":"list","Show on map":"pin",
  "Region signals":"scan","Region map":"chart","All signals":"radar","Inspect shape":"scan",
  "Overview":"globe","My ship":"ship","Inspect":"scan",
@@ -597,6 +598,11 @@ func controls() -> Array[String]:
    actions.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
   return actions
  if pointer_pos.is_finite():return ["Inspect"]
+ if is_fragment(remote):
+  var route:="Fly to beacon" if helm.f.mode==helm.f.Mode.FLYING else "Plot to beacon"
+  if helm.f.autopilot.active():route="Disengage autopilot"
+  elif a.optical.in_range(a):route="Ride lightstream"
+  return [route,"Region signals","My ship","Overview"]
  if remote>=0:return ["Region signals","My ship","Overview"]
  var options:Array[String]=["Explore cluster"]
  if reviewing_course():options.append("Clear course")
@@ -629,6 +635,15 @@ func act(index:int) -> void:
  var options:=controls()
  if index<0 or index>=options.size():return
  match options[index]:
+  "Ride lightstream":
+   helm.open("")
+   helm.f.get_parent().harbour.begin(helm.f.get_parent())
+  "Fly to beacon","Plot to beacon":
+   var pilot=helm.f.autopilot
+   var fly:bool=options[index]=="Fly to beacon"
+   var ok:bool=pilot.engage(helm.f,R.BEACON) if fly else a.navigate_to(R.BEACON)
+   if ok:helm.open("")
+   elif not a.enabled[2]:a.say("Power sensors")
   "Inspect":inspect(candidate)
   "Region signals":start_sounding()
   "My ship":browse(a,a.sector)
@@ -692,7 +707,7 @@ func _draw() -> void:
   draw_rect(Rect2(846,91,283,3),color)
   contact_label(131,catalogue_title(selected),INK,28)
   var description:String=Field.Catalog.SIGNATURES[scene.catalog.signatures[selected]]
-  if is_fragment(selected):description="Lumi chart fragment"
+  if is_fragment(selected):description="Lumi  ·  Lightstream"
   elif settled:description=Field.Catalog.COALITIONS[Field.Catalog.ALLEGIANCE[scene.catalog.zones[selected]]]
   contact_label(164,description.to_upper(),color,16)
  else:
@@ -713,7 +728,7 @@ func _draw() -> void:
   contact_label(283,"X %+.0f   Y %+.0f   Z %+.0f"%[pos.x,pos.y,pos.z],DIM,16)
   var zone:=scene.catalog.zones[selected]
   contact_label(310,Field.Catalog.SECTORS[zone]+" sector" if zone>=0 else "Wild   ·   Distortion %d%%"%roundi(scene.catalog.distortion[selected]*100.),DIM,16)
-  contact_label(343,"On jump network" if scene.catalog.ports.has(selected) else "Outside jump network",SEA,17)
+  contact_label(343,"Via Prism Shoal beacon" if is_fragment(selected) else "On jump network" if scene.catalog.ports.has(selected) else "Outside jump network",SEA,17)
  elif pointer_pos.is_finite():
   contact_label(240,"Point at a region",DIM,18)
  elif is_detail() and editing:

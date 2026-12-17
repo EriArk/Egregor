@@ -320,7 +320,8 @@ func chart_contacts(region:int) -> Array[int]:
  var result:Array[int]=[]
  for i in CATALOG.size():
   var entry:Dictionary=CATALOG[i]
-  if not contact_present(i):continue
+  # A discovered beacon is a fixed approach, even across ordinary jumps.
+  if not (world.lumi and i==Regions.BEACON) and not contact_present(i):continue
   if entry.sector!=region or (not enabled[2] and not entry.has("site")):continue
   if region!=sector and Regions.moving(entry):continue
   result.append(i)

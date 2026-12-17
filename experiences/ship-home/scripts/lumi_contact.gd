@@ -34,10 +34,16 @@ func nearby(a)->bool:
 
 func blocker(a)->String:
  if a.world.lumi:return "Chart fragment received"
+ return departure_issue(a)
+
+func in_range(a)->bool:
+ return a.sector==REGION and a.range_to(a.Regions.BEACON)<=REACH
+
+func departure_issue(a)->String:
  if a.f.mode!=a.f.Mode.FLYING or a.f.remote_helm or a.raid.pulling or a.incoming>0 or a.transit>0 or a.charge>0:return "Normal flight required"
  if a.route>=0 or a.f.autopilot.mark_sector>=0 or a.f.autopilot.active():return "Resume manual flight"
  if not a.enabled[2]:return "Power sensors"
- if not nearby(a):return "Approach within 420 m"
+ if not in_range(a):return "Approach within 420 m"
  if a.deployed:return "Stow hardpoints"
  if a.cruise:return "Exit cruise"
  return ""

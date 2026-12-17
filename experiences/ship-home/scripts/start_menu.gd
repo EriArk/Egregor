@@ -88,8 +88,11 @@ func build(section:String) -> void:
   "root":
    heading("Paused")
    for i in ENTRIES.size():button(ENTRIES[i],select_entry.bind(i),COLORS[i])
-   button("Training",open_training,COLORS[0])
-   button("Field link",ship.comms.open,COLORS[0])
+   if ship.harbour.active:
+    button("Return to beacon",func():ship._pause(false);ship.harbour.finish(),COLORS[2])
+   else:
+    button("Training",open_training,COLORS[0])
+    button("Field link",ship.comms.open,COLORS[0])
    button("Encyclopedia",open_wiki,COLORS[2])
    if ship.fold_space:button("Emergency return",emergency_return,COLORS[2])
    if OS.has_environment("EGREGORE_TITLE"):
@@ -394,7 +397,7 @@ func _physics_process(delta:float) -> void:
 
 func _input(e:InputEvent) -> void:
  if ship.comms.visible:return
- if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F4 and not e.alt_pressed and not ship.paused and ship._free_look():
+ if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F4 and not e.alt_pressed and not ship.harbour.active and not ship.paused and ship._free_look():
   ship.comms.open(false);get_viewport().set_input_as_handled();return
  if not ship.cabin_ready or ship.transit_locked or ship.suspended_for_focus:return
  if page=="wiki" and (not e.is_action_pressed("pause_ship") or (e is InputEventKey and wiki.search.has_focus())):
