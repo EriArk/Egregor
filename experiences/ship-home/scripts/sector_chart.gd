@@ -23,6 +23,7 @@ const MAP_TAB:=Rect2(312,14,119,41)
 const PLACES_TAB:=Rect2(439,14,146,41)
 var directory:=preload("res://scripts/atlas_places.gd").new()
 var places:=false
+var archive:=preload("beacon_desk.gd").new()
 const Sounding:=preload("atlas_sounding.gd")
 var sounding:Sounding
 const ALL:=Rect2(653,14,152,41)
@@ -88,6 +89,7 @@ func show_places(value:bool) -> void:
  queue_redraw()
 
 func show_page(fresh:bool) -> void:
+ archive.active=false
  end_sounding()
  places=false
  if scene.get_child_count()==0:
@@ -115,6 +117,7 @@ func show_page(fresh:bool) -> void:
  update_view(0.0);queue_redraw()
 
 func stow() -> void:
+ archive.active=false
  end_sounding()
  places=false
  if visible and camera.current and is_instance_valid(helm.pilot) and helm.pilot.seated:helm.pilot.pilot_camera.make_current()
@@ -266,6 +269,7 @@ func rotate_by(delta:Vector2) -> void:
  elevation=clampf(elevation+delta.y,-1.43,1.43)
 
 func update_view(dt:float) -> void:
+ if archive.active:queue_redraw();return
  if places:
   directory.tick(self,dt)
   queue_redraw()
@@ -350,6 +354,8 @@ func contact_label(y:int,value:String,ink:Color,px:int)->void:
  draw_string(font,Vector2(870,y),value,HORIZONTAL_ALIGNMENT_LEFT,235.,px,ink)
 
 const ACTION_SYMBOLS:={
+ "Beacons":"radio","Scan beacon":"scan","Open fragment":"chart","Show region":"pin",
+ "Recording":"listen","Field notes":"list","Match echo":"scan",
  "Ride lightstream":"course","Fly to beacon":"auto","Plot to beacon":"course",
  "Map":"chart","Places":"list","Show on map":"pin",
  "Region signals":"scan","Region map":"chart","All signals":"radar","Inspect shape":"scan",
@@ -526,6 +532,8 @@ func regional_plot() -> void:
  var main:=remote if remote>=0 else region
  var ids:Array[int]=[main]
  if a.world.lumi and main!=R.Optical.FRAGMENT:ids.append(R.Optical.FRAGMENT)
+ for relay in archive.Lore.FILES:
+  if relay.id!=main and archive.Lore.stage(a,relay)>0:ids.append(relay.id)
  if not far:
   for id:int in scene.catalog.ports:
    if id!=main:ids.append(id)
@@ -536,6 +544,8 @@ func regional_plot() -> void:
   var p:=project(pos)
   if not PLOT.has_point(p):continue
   var ink:Color=scene.catalog.colour(id)
+  var relay:=archive.Lore.lookup(a,id)
+  if not relay.is_empty():ink=archive.Lore.tint(archive.Lore.stage(a,relay))
   if is_fragment(id):ink=GOLD
   if scene.catalog.ports.has(id) or is_fragment(id):region_pins[id]=p
   var radius:float=(10. if far else 13.) if id==main else 7.
@@ -627,6 +637,7 @@ func controls() -> Array[String]:
  if reviewing_course():options.append("Cancel charge" if a.charge>0 else "Charge drive")
  if helm.f.mode==helm.f.Mode.FLYING and (region!=a.sector or reviewing_course() or helm.f.autopilot.active()):
   options.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
+ options.append("Beacons")
  return options
 
 func act(index:int) -> void:
@@ -662,6 +673,7 @@ func act(index:int) -> void:
    if ok:helm.open("")
    elif not a.enabled[2]:a.say("Power sensors")
   "Inspect":inspect(candidate)
+  "Beacons":archive.open(self)
   "Region signals":start_sounding()
   "My ship":browse(a,a.sector)
   "Overview":overview()
@@ -677,12 +689,17 @@ func act(index:int) -> void:
    elif helm.f.autopilot.engage(helm.f,goal):helm.open("");return
  helm.cursor=clampi(helm.cursor,0,controls().size()-1)
 
-func row(i:int) -> Rect2:return Rect2(870,383+i*50,236,45)
+func row(i:int,count:int=4) -> Rect2:
+ # Reviewing a jump adds charge and autopilot. Keep the archive reachable
+ # without covering the fuel warning above or the input legend below.
+ if count>4:return Rect2(870,383+i*40,236,36)
+ return Rect2(870,383+i*50,236,45)
 
 func _draw() -> void:
  if not visible or helm==null:return
  draw_set_transform(ui_offset(),0,Vector2.ONE*ui_scale())
  var pad:bool=helm.prompts!=null and helm.prompts.gamepad
+ if archive.active:archive.draw(self,pad);return
  var tab:String=helm.prompts.button_name(JOY_BUTTON_X) if pad else "Tab"
  var shipment:=freight_goal() if is_detail() and not places and not sounding else {}
  if not places and not sounding:
@@ -827,7 +844,7 @@ func _draw() -> void:
   if a.transit>0:message="In transit"
   label(Vector2(870,370),message,GOLD,16)
  var actions:=controls()
- for i in actions.size():button(row(i),actions[i],helm.cursor==i)
+ for i in actions.size():button(row(i,actions.size()),actions[i],helm.cursor==i)
  button(PLUS,"+");button(MINUS,"−")
  draw_rect(Rect2(0,589,1152,59),PANEL)
  var hints:="LS  Point    RS  Orbit    LT / RT  Zoom    LB / RB  Ports    L3  Recenter" if pad else "Click  Focus    Drag  Orbit    Scroll  Zoom    [ / ]  Ports    Home  Recenter"
@@ -846,6 +863,7 @@ func _draw() -> void:
   draw_string(ThemeDB.fallback_font,Vector2(162,547),a.reply,HORIZONTAL_ALIGNMENT_LEFT,667. if is_detail() else 467.,17,GOLD)
 
 func tap(p:Vector2) -> void:
+ if archive.active:archive.tap(self,p);return
  if PLACES_TAB.has_point(p):show_places(true);return
  if MAP_TAB.has_point(p):show_places(false);return
  if places:
@@ -872,8 +890,9 @@ func tap(p:Vector2) -> void:
   if is_detail():step(helm.a,direction)
   else:browse(helm.a,region+direction)
   return
- for i in controls().size():
-  if row(i).has_point(p):helm.cursor=i;act(i);return
+ var count:=controls().size()
+ for i in count:
+  if row(i,count).has_point(p):helm.cursor=i;act(i);return
  if p.x>844 or p.y<71 or p.y>584:return
  if not is_detail():
   reset_pointer()
@@ -894,6 +913,15 @@ func tap(p:Vector2) -> void:
  else:pick_position(p)
 
 func pointer(e:InputEvent) -> bool:
+ if archive.active:
+  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT):
+   if e.pressed:down[e.index if e is InputEventScreenTouch else -1]=to_ui(e.position)
+   else:
+    var finger:int=e.index if e is InputEventScreenTouch else -1
+    var at:=to_ui(e.position)
+    if down.has(finger) and at.distance_to(down[finger])<18.:tap(at)
+    down.erase(finger)
+  return e is InputEventMouse or e is InputEventScreenTouch or e is InputEventScreenDrag
  if places:return directory.pointer(self,e)
  if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
   reset_pointer()

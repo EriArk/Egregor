@@ -690,6 +690,7 @@ func activate(power_delta:int=1) -> void:
  refresh()
 
 func back() -> void:
+ if page=="Chart" and chart.archive.active:chart.archive.close(chart);return
  if page in ["Chart","Local"] and chart.places:chart.show_places(false);return
  if page=="Chart" and chart.sounding:chart.end_sounding();return
  if page=="Chart" and chart.pointer_pos.is_finite():chart.reset_pointer();return
@@ -703,7 +704,7 @@ func event(e:InputEvent) -> bool:
  if page in ["Chart","Local"] and e.is_pressed() and not e.is_echo():
   var key:int=e.physical_keycode if e is InputEventKey else KEY_NONE
   var pad:int=e.button_index if e is InputEventJoypadButton else -1
-  if key==KEY_TAB or pad==JOY_BUTTON_X:
+  if not chart.archive.active and (key==KEY_TAB or pad==JOY_BUTTON_X):
    chart.show_places(not chart.places);return true
   if chart.places and (key==KEY_M or pad==JOY_BUTTON_Y):
    chart.directory.reveal(chart);return true
@@ -735,6 +736,9 @@ func event(e:InputEvent) -> bool:
  if e.is_action_pressed("cancel_ship"):
   back();return true
  if page in ["Local","Chart"]:
+  if chart.archive.active:
+   chart.archive.navigate(chart,dir,accept)
+   return not e.is_action_pressed("pause_ship")
   if chart.places:
    chart.directory.navigate(chart,dir,accept)
    return not e.is_action_pressed("pause_ship")
@@ -743,7 +747,7 @@ func event(e:InputEvent) -> bool:
   if chart.sounding:
    if dir=="Contacts" or e.is_action_pressed("previous_item"):chart.sounding.choose(chart,chart.sounding.selected-1)
    elif dir=="Ship" or e.is_action_pressed("next_item"):chart.sounding.choose(chart,chart.sounding.selected+1)
-   elif dir in ["Chart","Power"]:cursor=1-cursor
+   elif dir in ["Chart","Power"]:cursor=posmod(cursor+(-1 if dir=="Chart" else 1),chart.sounding.actions(chart).size())
    elif accept:chart.sounding.action(chart,cursor)
    return not e.is_action_pressed("pause_ship")
   if e.is_action_pressed("previous_item"):chart.browse(a,chart.region-1)

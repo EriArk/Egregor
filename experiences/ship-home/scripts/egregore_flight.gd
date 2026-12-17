@@ -241,6 +241,7 @@ func build(interior:ShipInterior,staged:=false) -> void:
  add_child(cloud_sheet)
  for label:String in Regions.NAMES:
   var cluster:=Node3D.new();cluster.name=label.replace(" ","");add_child(cluster);sector_nodes.append(cluster)
+ preload("beacon_model.gd").install(self)
  for id in Regions.BERTH_CONTACT:
   var item:Dictionary=Regions.CONTACTS[id]
   residency.index_berth(item.sector,BERTHS.size())
