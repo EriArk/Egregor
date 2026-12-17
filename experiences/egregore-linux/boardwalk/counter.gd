@@ -35,6 +35,11 @@ func _ready() -> void:
  ship=square.ship;layer=12;cue=ship.prompts
  square.add_child(service_camera);square.add_child(anchor);anchor.add_child(fallback)
  add_child(panel);panel.hide();add_child(effects_toggle);effects_toggle.hide()
+ # A standalone game may supply its own account endpoint. Keep the service
+ # panel, festival tickets and online cup on the same host as the captain.
+ if not ship.avatar_client.endpoint_override.is_empty():
+  for client in [services.client,festival.wallet,festival.cup]:
+   client.endpoint_override=ship.avatar_client.endpoint_override
  services.square=square;services.cue=cue
  services.outfit_selected.connect(square.fitting_booth.select)
  services.turn_model.connect(func(angle:float):if fitting_pose:anchor.rotate_y(angle))

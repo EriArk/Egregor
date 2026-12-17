@@ -168,7 +168,7 @@ func next_step(lot:Dictionary) -> String:
   return "Fly to "+dest+". After landing, choose Unload freight to collect your pay."
  if at!=lot.source:return "Collect at "+source+" first. Bring the pallet back to "+dest+"."
  if lot.shared and lot.stage==0:return "Reserve this pallet, then load it here. You get paid when you unload at "+dest+"."
- return "Load here and fly to "+dest+". Choose Unload freight after landing to get paid."
+ return "Load %d %s here and fly to %s. Unload after landing to collect your pay."%[lot.units,"unit" if lot.units==1 else "units",dest]
 
 func present(row:Dictionary) -> void:
  var lot:Dictionary=row.shipment

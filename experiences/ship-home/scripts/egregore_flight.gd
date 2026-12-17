@@ -45,7 +45,6 @@ var harbor:Harbor
 var skyport:Node3D
 var market
 const MARKET_SCRIPT:="res://market/boardwalk/district.gd"
-const SKYPORT_SCRIPT:="res://market/skyport.gd"
 const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
 const Workroom=preload("res://scripts/port_workroom.gd")
@@ -229,7 +228,7 @@ func build(interior:ShipInterior,staged:=false) -> void:
  art=interior
  stream_on_jump=staged
  get_parent().add_child(passage)
- coast.market_district=ProjectSettings.get_setting("application/egregore/desktop",false) and FileAccess.file_exists(MARKET_SCRIPT)
+ coast.market_district=FileAccess.file_exists(MARKET_SCRIPT)
  add_child(shafts);shafts.configure(art.sun)
  cloud_sheet.name="CloudOverflight"
  cloud_sheet.mesh=PlaneMesh.new()
@@ -696,15 +695,7 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
    for phase in works:phase.call()
  if walkable and contact==Regions.BAZAAR_CONTACT:
   layout=layout.duplicate()
-  layout["waterfront"]=port_plots(public_square,FileAccess.file_exists(SKYPORT_SCRIPT))
- if not public_square and walkable and contact==Regions.BAZAAR_CONTACT and FileAccess.file_exists(SKYPORT_SCRIPT):
-  skyport=load(SKYPORT_SCRIPT).new()
-  shore.add_child(skyport)
-  skyport.position=Vector3(44,2,60);skyport.rotation.y=PI/2
-  skyport.build(true,WALK_LAYER)
-  for box:AABB in skyport.hulls:
-   var bounds:AABB=skyport.transform*box
-   solid(sector_center+bounds.get_center(),bounds.size)
+  layout["waterfront"]=port_plots(public_square,false)
  building_berth=previous
  return layout
 

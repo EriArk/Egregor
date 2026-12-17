@@ -52,6 +52,7 @@ func test_wallet(market):
 func run():
  h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
+ h.avatar_client.endpoint_override="user://missing-boardwalk-endpoint.json"
  h.store.directory="user://test-"+str(Time.get_ticks_usec());h._load_profile("trial");h._pause(false)
  await frames(5)
  var f=h.flight
@@ -64,6 +65,18 @@ func run():
  h.computer.close();h._outside(true)
  await frames(5)
  check(market.on_foot and market.counter_names.size()==12,"Public island has 12 stalls")
+ for client in [market.desk.services.client,market.desk.festival.wallet,market.desk.festival.cup]:
+  check(client.endpoint_override==h.avatar_client.endpoint_override,"Use the captain's SDK connection")
+ if out!="" and DisplayServer.get_name()!="headless":
+  h.training.dismiss_intro();h.message_time=0
+  var fixture:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
+  if not fixture.is_empty():check(w.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(fixture))),"Pilot on promenade")
+  for z in [24,10]:
+   w.global_position=market.to_global(Vector3(0,.04,z))
+   w.velocity=Vector3.ZERO
+   w.yaw=0.;w.pitch=-.19
+   await frames(6)
+   await shot("promenade-"+str(z))
  # Check actual physics on the walking route from the pad to the wheel.
  var points:=[Vector3(-22,0,43),Vector3(0,0,43),Vector3(0,0,14),Vector3(0,0,59),Vector3(0,0,73)]
  var last_height:=0.
@@ -96,6 +109,7 @@ func run():
    h._end_leisure()
   else:
    check(market.modal and (market.desk.services.visible or market.desk.festival.visible or market.desk.exchange.visible),"Open "+kind)
+   if kind in ["rings","gallery"]:await shot("boardwalk-"+kind)
    if kind in ["rings","gallery","arena"]:
     check(market.desk.service_camera.global_position.distance_to(w.global_position)<8,"Camera follows island at "+kind)
    if kind in ["rings","gallery"]:
@@ -115,7 +129,7 @@ func run():
      check(games.tries.size()==1,"Space plays exactly once at the gallery")
    market.desk.cancel()
   await frames(2)
-  check(not market.modal and w.walking and w.camera.current and h.bazaar_pid<0,"Back on foot "+kind)
+  check(not market.modal and w.walking and w.camera.current and not h.clan_visit,"Back on foot "+kind)
   count[kind]=1
  for kind in ["stall","office","tea","tailor","curios","rings","gallery","arena","exchange","ride","seat"]:
   check(kind in count,"Missing "+kind)

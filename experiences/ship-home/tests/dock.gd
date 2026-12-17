@@ -91,7 +91,7 @@ func run() -> void:
   check(pc.portal.visible and pc.portal.berth==site and pc.portal.keys.has("stock"),"Generator connects "+a.CATALOG[site].name)
   check(pc.portal.keys.has("repair")==a.world.Service.station(site),"Infrastructure determines service")
   check("tailor" in pc.portal.keys,"Garments available at every port")
-  check(("bazaar" in pc.portal.keys)==(site==R.BAZAAR_CONTACT and pc.bazaar_installed()),"Plaza only on Bazaar Island")
+  check("bazaar" not in pc.portal.keys,"The plaza is reached on foot")
   var links:Array=pc.portal.keys.duplicate()
   for desk in links:
    if desk in ["repair","back","bazaar"]:continue
@@ -135,21 +135,9 @@ func run() -> void:
   if f.skyport:
    h._outside(true)
    await frames(2)
-   for stop in [[Vector3(0,.1,-4),"skyport"],[Vector3(-4,.1,6),"skywheel"],[Vector3(5,.1,-12),"market_stall"]]:
-    w.global_position=f.skyport.to_global(stop[0])
-    check(h._station()==stop[1],"Harbor action "+stop[1])
-   var floor_query:=PhysicsRayQueryParameters3D.new()
-   floor_query.collision_mask=f.WALK_LAYER
-   var last:=-1.
-   for step in 87:
-    var pos:=Vector3(0,0,-36.+.5*step)
-    floor_query.from=f.skyport.to_global(pos+Vector3.UP*1.5)
-    floor_query.to=f.skyport.to_global(pos-Vector3.UP*2)
-    var hit:Dictionary=w.get_world_3d().direct_space_state.intersect_ray(floor_query)
-    if hit.is_empty():check(false,"Missing ramp floor at "+str(pos));break
-    var height:float=f.skyport.to_local(hit.position).y
-    check(absf(height-last)<.22,"Walkable pier at "+str(pos))
-    last=height
+   check(f.market.on_foot and f.market.port==f.skyport,"Dock feeds the island promenade")
+   w.global_position=f.harbor.to_global(f.harbor.DESKS.quay_shuttle)
+   check(h._station()=="island_depot","Quay services at the old transfer point")
    h._outside(false)
  f.reset(1);pc.open_terminal()
  check(pc.portal.visible and not pc.portal.keys.has("repair") and not pc.portal.keys.has("yard"),"Island depot has no yard or service")

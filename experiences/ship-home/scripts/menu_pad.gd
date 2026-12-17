@@ -41,6 +41,9 @@ func _context()->String:
   if title.settings.visible:return "" if title.settings.listening>=0 else "settings"
   return "title"
  if not ship.cabin_ready or ship.suspended_for_focus or ship.transit_locked:return ""
+ if ship.clan_visit:
+  var phase:String=ship.clan_visit.space.page
+  return "" if phase=="walk" else "clan/"+phase
  if ship.comms.visible:return "comms"
  if ship.paused:
   var menu=ship.menu
@@ -158,6 +161,7 @@ func _menu_key(e:InputEventKey) -> bool:
  var arrow:int={KEY_W:KEY_UP,KEY_S:KEY_DOWN,KEY_A:KEY_LEFT,KEY_D:KEY_RIGHT}.get(key,0)
  if not arrow:return false
  var focus:=get_viewport().gui_get_focus_owner()
+ if ship and ship.clan_visit:focus=ship.clan_visit.viewport.gui_get_focus_owner()
  if focus is LineEdit or focus is TextEdit:return false
  var page:=_context()
  if page in ["","galley","cooking","mining","fishing","garden","waypoint","comms"]:return false
@@ -173,7 +177,7 @@ func _menu_key(e:InputEventKey) -> bool:
  return true
 
 func _input(e:InputEvent):
- if not dispatching and ship and (e is InputEventKey or e is InputEventJoypadButton) and _talk_input(e):
+ if not dispatching and ship and not ship.clan_visit and (e is InputEventKey or e is InputEventJoypadButton) and _talk_input(e):
   get_viewport().set_input_as_handled();return
  if not dispatching and e is InputEventKey and _menu_key(e):
   get_viewport().set_input_as_handled();return

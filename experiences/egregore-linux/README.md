@@ -66,7 +66,7 @@ Visit **Shipyard** at Lantern Station, Prism Anchorage or Cinder Anchorage. The 
 
 ## Bazaar Island
 
-Walk from pad A to the lanterns and follow **Market** to the shops and festival games. **Exchange** is on the left before the plaza. Take the opposite fork for the sky wheel. Pier C offers local services for visitors. Clan bazaars still use a separate course.
+Walk from pad A to the lanterns and follow **Market** to the shops and festival games. **Exchange** is on the left before the plaza. Take the opposite fork for the sky wheel. Pier C offers local services for visitors. Use **Ship computer → Ship → Clan Bazaar** to visit a private island or station inside the game. Press **Start** or **Tab** on the grounds and choose **Return to ship** to resume at the computer. See the [clan and market screens](../../docs/evidence/2026-12-17-port-offices/README.md).
 
 Open **Local services** or **Ship computer** to see how many credits you can spend. The game uses campaign earnings first and asks the account for any shortfall. Offline, only credits in this save are available. All rates are provisional.
 
@@ -75,7 +75,7 @@ Open **Local services** or **Ship computer** to see how many credits you can spe
 - **Spending** covers shuttle fares, station service and [permanent equipment](../ship-home/README.md#ship-computer-and-refinery). A cancelled ticket returns its remaining value to the campaign. If the game closes during payment, reopen the same save with the same account to finish the order. If the location or quote changed, the paid amount stays available in that save.
 - **Sparks** require a separate exchange. Dock your ship at Bazaar Island and take confirmed account earnings to the counter. The kiosk shows the eligible amount and the total left after the exchange. The initial rate is 100 cr for 10 Sparks, up to ten lots per order. The counter displays the projected balances before confirmation. See [screenshots and test notes](../../docs/evidence/egregore-boardwalk/README.md).
 
-Build from the pinned Crates revision via `OCTOFOX_CRATES_SOURCE` or regenerate `OCTOFOX_BAZAAR_BUNDLE` in a fresh folder using [bundle_bazaar.py](../ship-home/bundle_bazaar.py). The standalone bundle needs the new `plaza/` directory alongside the clan pack. Apply backend migrations 0040 through 0044 and run `grant-runtime` for the API role before enabling the updated API. Clients without a server quote leave the exchange disabled.
+Build from the pinned Crates revision via `OCTOFOX_CRATES_SOURCE` or regenerate `OCTOFOX_BAZAAR_BUNDLE` in a fresh folder using [bundle_bazaar.py](../ship-home/bundle_bazaar.py). The bundle must include its matching `SOURCE` file and both public and private scripts in `plaza/`. The game uses one Godot process. Apply backend migrations 0040 through 0044 and run `grant-runtime` for the API role before enabling the updated API. Clients without a server quote leave the exchange disabled.
 
 ## Flying in Daily 43
 

@@ -36,13 +36,17 @@ The [region streaming test](tests/region_stream.gd) covers a delayed exit, a ret
 
 ## Clan construction
 
-At the ship computer, travel to your Clan Bazaar. In Build, place a Two-storey lodge on a clear 12 × 10 plot. Use RT or H to switch between outside, ground floor and upper floor. The building opens to show the selected room. Leave the editor to walk upstairs or use the platform at the side of the room. Move or rotate a building to take its furnishings with it. Remove the furniture before demolishing the building.
+Use **Ship computer → Ship → Clan Bazaar** on your own ship. Finish the current flight manoeuvre first. Cancel during the countdown to stay on board. The computer saves the ship before opening the private world. A captain without a clan can create one or enter an invitation code. On a connection failure choose Retry or Return to ship.
+
+The island and orbital station share membership, territory, building, staff, research and storage rules. In the grounds press **Start**, **Tab** or **Esc** to open the clan menu. Open **Crew & projects** to see workers, production and capacity. **Clan storage** shows the inputs and yield before a transfer. Choose **Return to ship** to resume at the same computer with the previous navigation target. The private world has its own camera, collision space and peer session inside Egregore. The ship stays in memory and the existing SDK account remains connected.
+
+In Build, place a Two-storey lodge on a clear 12 × 10 plot. Use RT or H to switch between outside, ground floor and upper floor. The building opens to show the selected room. Leave the editor to walk upstairs or use the platform at the side of the room. Move or rotate a building to take its furnishings with it. Remove the furniture before demolishing the building.
 
 See the [environment art plan](ART_DIRECTION_RU.md) for the next areas to revisit.
 
 ## Island confederation
 
-At Bazaar Island, land on A. The dispatcher by the tower opens the Trade directory. B serves freight and C connects to the market pier when the Bazaar pack is installed. The local shuttle is visual traffic. Talking to the attendant opens the existing pier transfer. Visiting captains can read trade links and recall their own ship from the depot.
+At Bazaar Island, land on A. The dispatcher by the tower opens the Trade directory. B serves freight and C opens local services, including ship recall for ferry passengers. The local shuttle is visual traffic. Talking to the attendant opens the existing pier transfer. Visiting captains can read trade links and recall their own ship from the depot.
 
 The local director runs district shifts using unreserved imports. The trade directory distinguishes potential partners from posted jobs and plots an in-sector course. Product names still use the original three freight classes. Shared accounts retain the server's ledger. Exporting a fresh regional seed sets the new initial population and market rates for a new server universe.
 
@@ -50,18 +54,18 @@ The checked-in plans for named islands are permanent. Edit them deliberately in 
 
 ## Bazaar Island and station shops
 
-Land at **Bazaar Island** in Lantern Reach. No station permit is needed. In [standalone Egregore](../egregore-linux/README.md#bazaar-island) walk straight to the market. In the OctoFox OS build follow the pier east and choose **Enter Bazaar**. The OS plaza runs in its own Godot process using the same SDK endpoint. **Return to ship** resumes the parked ship. Clan visits remain separate in both builds.
+Land at **Bazaar Island** in Lantern Reach. No station permit is needed. In both [standalone Egregore](../egregore-linux/README.md#bazaar-island) and Ship Home walk from pad A to the market along the lanterns. Visit the stalls, tailor, festival games, exchange and wheel on foot. Clan spaces are private and reachable only through the ship computer.
 
 Use **Local services → Clothing shop** at any port for complete outfits and individual items. Purchases need an online account and confirmation of the quoted price in Sparks. Change into owned clothing at the ship wardrobe.
 
-For integrated development builds and standalone desktop packaging, place a Crates checkout next to the OS checkout or set `OCTOFOX_CRATES_SOURCE` to its path. The builder exports the pinned source revision without touching that working tree. Keep the Crates pack and its companion `skyport.gd` together. The flight scene uses that script for the same pier geometry, boats and wheel. To reuse a prebuilt pack on another machine, run the following in this directory and pass the output folder to the installer or packager.
+For integrated development builds and standalone desktop packaging, place a Crates checkout next to the OS checkout or set `OCTOFOX_CRATES_SOURCE` to its path. The builder exports the pinned source revision without touching that working tree. The game stages the common plaza and clan scripts under `market/plaza` and the promenade under `market/boardwalk`. To reuse a bundle on another machine, create a fresh folder with the following command. The installer checks its `SOURCE` revision and required scripts.
 
 ```sh
-python3 bundle_bazaar.py --godot /path/to/godot --crates /path/to/Crates --output /tmp/octofox-market
+python3 bundle_bazaar.py --crates /path/to/Crates --output /tmp/octofox-market
 export OCTOFOX_BAZAAR_BUNDLE=/tmp/octofox-market
 ```
 
-Without either source or bundle, clothing shops remain available and the separate plaza entry is hidden.
+Standalone packaging requires one of the two sources. A reduced OS development build without either still supports station shops but omits the promenade and private destination. Players with a complete build do not need a separate Crates install.
 
 [Upper deck and plaza captures](../../docs/evidence/2026-12-15-coach/README.md)
 
@@ -959,6 +963,10 @@ For the eight pantry recipes, follow the ingredient counts in the cookbook. The 
 While exploring on foot, hold D-pad Down, select Rations and release (keyboard I). The inventory shows the portion count, its effect and the suit’s current levels. Eating consumes one portion and restores the listed pools up to their caps. A full suit keeps the portion. Reopening after a lost reply resumes the original operation for the same pilot.
 
 ## Docking and local services
+
+[Market, clan, research and trade screens](../../docs/evidence/2026-12-17-port-offices/README.md)
+
+Use the warehouse gauges to inspect a freight lot and its destination. The yard shows ingredients, stock and production. In Research, check the requested samples or the survey grid before taking the job. At your company, use the portraits and accounts at the top or the shoulder buttons to switch sections. Selecting a card only previews the offer. Confirm the action separately to spend credits or assign a ship.
 
 Landing opens a compact panel in the cockpit. Choose **Station services** or
 **Local services**. Repair and refuel at a station, disembark via the lift or

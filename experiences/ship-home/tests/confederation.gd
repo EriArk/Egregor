@@ -57,7 +57,7 @@ func run() -> void:
   if key=="quay_shuttle" and not pc.bazaar_installed():continue
   var approach:Vector3={"harbor_control":Vector3.LEFT*1.27,"quay_freight":Vector3.BACK,"quay_shuttle":Vector3.FORWARD}[key]
   home.walker.global_position=port.to_global(port.DESKS[key]+approach)
-  check(home._station()==key,"Unreachable "+key)
+  check(home._station()==("island_depot" if key=="quay_shuttle" else key),"Unreachable "+key)
   if key=="quay_shuttle":continue
   home._interact()
   if key=="harbor_control":check(pc.visible and pc.page==pc.LOCAL,"Dispatch desk")

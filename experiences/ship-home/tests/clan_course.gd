@@ -17,11 +17,11 @@ func run() -> void:
   var destination:int=h.flight.avionics.target
   terminal.index=slot;terminal.draw_selection()
   check(terminal.action.visible,"Course action")
-  if FileAccess.file_exists("res://market/bazaar.pck"):
+  if FileAccess.file_exists(h.ClanVisit.SOURCE):
    terminal.activate();await frames(12)
    check(h.clan_course>0 and h.crossing_panel.visible,"Engaged autopilot")
    tap(JOY_BUTTON_A);await frames(3)
-   check(h.clan_course==0 and not h.crossing_panel.visible and h.bazaar_pid<0,"Cancel autopilot")
+   check(h.clan_course==0 and not h.crossing_panel.visible and not h.clan_visit,"Cancel autopilot")
    check(h.flight.berth==origin and h.flight.avionics.target==destination,"Unchanged public route")
    h.flight.avionics.charge=1
    check(h.clan_interlock()!="","Shift lock")

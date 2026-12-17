@@ -80,7 +80,6 @@ func present(computer,expanded:bool,preferred:="") -> void:
   elif detail=="No recent arrivals.":
    var stock:Dictionary=pc.warehouse_rows(w,berth)[0]
    headline=stock.name;detail=stock.measure+"\n"+str(stock.body).get_slice("\n",0)
-  if berth==pc.ship.flight.Regions.BAZAAR_CONTACT and pc.bazaar_installed():keys.append("bazaar")
   keys.append("jobs")
   keys.append("tailor")
   if visitor:
@@ -105,7 +104,6 @@ func present(computer,expanded:bool,preferred:="") -> void:
    keys.append("repair");boxes.append(Rect2(504,584,357,65))
   keys.append("back");boxes.append(Rect2(876 if station and not visitor else 504,584,357 if station and not visitor else 729,65))
  else:
-  if berth==pc.ship.flight.Regions.BAZAAR_CONTACT and pc.bazaar_installed():keys.append("bazaar")
   keys.append("services")
   if station:keys.append("repair")
   keys.append_array(["exit","launch"])

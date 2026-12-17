@@ -313,8 +313,7 @@ func _ready() -> void:
    await get_tree().process_frame
  add_child(avatar_client);avatar_client.connect_host()
  add_child(region_session);region_session.setup(self)
- var nav=preload("res://scripts/menu_pad.gd").new()
- nav.ship=self;add_child(nav)
+ menu_nav.ship=self;add_child(menu_nav)
  art.cylinder_sections.clear()
  cabin_ready=true
  process_mode=Node.PROCESS_MODE_INHERIT
@@ -535,6 +534,7 @@ func _appearance(descriptor:Dictionary) -> void:
  if eva.phase==eva.Phase.WORK:eva.finish()
  if rover.driving:rover.leave()
  if id!=profile:
+  if clan_visit:clan_visit.finish(false)
   parts.close()
   if editing:_edit(false)
   fitting.finish()
@@ -555,6 +555,7 @@ func _appearance(descriptor:Dictionary) -> void:
  if not arrival_identity_resolved:notify("Your character could not be loaded.")
 
 func _identity_lost(reason:String) -> void:
+ if clan_visit:clan_visit.finish(false)
  if harbour.active:harbour.finish()
  var loader=get_node_or_null("/root/GameDisplay/BoardingModel")
  if loader:loader.retire()
@@ -1730,7 +1731,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","quay_shuttle":"Visit market pier","skyport":"Enter Bazaar","skywheel":"Visit sky wheel","market_stall":"Browse Bazaar stalls","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","sorter":"Inspect ore sorter","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","scanner":"Inspect ship modules","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","sorter":"Inspect ore sorter","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","scanner":"Inspect ship modules","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -1803,7 +1804,7 @@ func _station() -> String:
   if passage_site()==flight.Regions.BAZAAR_CONTACT and flight.harbor:
    if flight.market and flight.market.nearby(walker.global_position):return "boardwalk"
    var counter:String=flight.harbor.nearby(walker.global_position)
-   if counter=="quay_shuttle" and not computer.bazaar_installed():counter=""
+   if counter=="quay_shuttle":return "island_depot"
    if counter!="":return counter
   if flight.mode==flight.Mode.BERTH and flight.lodge and visit_berth()==flight.lodge_berth:
    var lodge_action:String=flight.lodge.nearby(walker.global_position)
@@ -1835,12 +1836,6 @@ func _station() -> String:
   if hare_action!="":return hare_action
   if flight.mode==flight.Mode.BERTH and mine.visible and walker.global_position.distance_to(mine.global_position)<2.35:return "mine"
   if flight.mode==flight.Mode.BERTH and garden.visible and walker.global_position.distance_to(garden.global_position)<2.3:return "garden"
-  if flight.mode==flight.Mode.BERTH and passage_site()==flight.Regions.BAZAAR_CONTACT and flight.skyport:
-   var here:Vector3=flight.skyport.to_local(walker.global_position)
-   if absf(here.y)<1.8 and computer.bazaar_installed():
-    if absf(here.x)<4.4 and absf(here.z+4)<2.1:return "skyport"
-    if here.distance_to(flight.skyport.BOARD)<2.:return "skywheel"
-    if absf(absf(here.x)-7.7)<3.45 and here.z>=-24.2 and here.z<=-4.8:return "market_stall"
   if flight.mode==flight.Mode.BERTH and flight.island_depots.has(visit_berth()) and walker.global_position.distance_to(flight.to_global(flight.island_depots[visit_berth()]))<1.72:return "island_depot"
   return ""
  if p.distance_to(Art.LIFT)<0.89 and abs(walker.position.y-studio.lift.position.y)<0.4:return "lift"
@@ -2229,12 +2224,7 @@ func _station_target(station:String) -> Variant:
  elif station=="microscope":target=flight.lab.to_global(flight.lab.SCOPE)
  elif station=="biologist":target=flight.lab.keeper.global_position+Vector3.UP*1.28
  elif station=="garden":target=null if garden.harvested() else garden.global_position+Vector3.UP*0.55
- elif station=="skywheel":target=flight.skyport.to_global(flight.skyport.BOARD+Vector3.UP)
- elif station=="market_stall":
-  var point:Vector3=flight.skyport.to_local(walker.global_position)
-  target=flight.skyport.to_global(Vector3(signf(point.x)*6.,1.4,point.z))
  elif flight.harbor and flight.harbor.DESKS.has(station):target=flight.harbor.to_global(flight.harbor.DESKS[station]+Vector3.UP*.87)
- elif station=="skyport":target=flight.skyport.to_global(Vector3(0,1.5,-4))
  elif flight.lodge and station in flight.lodge.counters:target=flight.lodge.parent.to_global(flight.lodge.counters[station])
  elif flight.research and station in flight.research.counters:target=flight.research.parent.to_global(flight.research.counters[station])
  elif flight.council and station in flight.council.counters:target=flight.council.parent.to_global(flight.council.counters[station])
@@ -2297,7 +2287,7 @@ func _interact() -> void:
   if not outside and station not in ["crew_nav","crew_engine","rest","fighter-bay","lift"]:
    notify("Personal station  ·  Return to your ship in Field link");return
   if station=="fighter-bay" and crew.roster.size()!=4:notify("Fighter requires four crew");return
-  if outside and station in ["ferry_pier","skyport","quay_shuttle","field_buggy","fold_in","port_service","departures","foundry","workroom","island_depot","loading_bay"]:
+  if outside and station in ["ferry_pier","field_buggy","fold_in","port_service","departures","foundry","workroom","island_depot","loading_bay"]:
    notify("Return to your ship before starting a separate trip");return
  if station.begins_with("orchard/"):
   orchard.interact(self,station.get_slice("/",1));return
@@ -2385,7 +2375,7 @@ func _interact() -> void:
    _reset_helm_input();walker.sit()
    if arrival_menu==flight.berth and flight.mode==flight.Mode.BERTH:_show_dock()
    arrival_menu=-1
-  "foundry","workroom","harbor_control","quay_freight","quay_shuttle","skyport","skywheel","market_stall","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","sorter","cargo","economiser","capacitor","scanner","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
+  "foundry","workroom","harbor_control","quay_freight","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","sorter","cargo","economiser","capacitor","scanner","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
    if outside and visit_berth()!=flight.berth and station in ["loading_bay","port_service","departures","survey_desk"]:
     ferry_menu("stock" if station=="loading_bay" else "shift" if station=="port_service" else "ticket");return
@@ -2394,10 +2384,6 @@ func _interact() -> void:
    elif station in ["harbor_control","quay_freight"]:
     computer.open_terminal()
     computer.open_service("news" if station=="harbor_control" or computer.visiting() else "stock")
-   elif station in ["skyport","skywheel","market_stall","quay_shuttle"]:
-    computer.open_terminal()
-    await enter_bazaar({"skyport":"skyport","skywheel":"wheel","market_stall":"market","quay_shuttle":"skyport"}[station])
-    if computer.portal.note.is_empty():computer.close()
    elif station=="workroom":
     var b:Dictionary=flight.avionics.world.company.book
     if b.is_empty() or b.home==passage_site():computer.open(computer.COMPANY,0)
@@ -2656,16 +2642,10 @@ func _quit(update:=false) -> void:
  save_problem.show()
  discard_exit.show();menu.build("root")
 
-# The plaza has its own scene tree, viewport and SDK client. Save first, then
-# park this window rather than replacing a live ship or reusing its launch key.
-var bazaar_pid:=-1
+var menu_nav=preload("res://scripts/menu_pad.gd").new()
+var clan_visit
+const ClanVisit=preload("clan_crossing.gd")
 
-func enter_bazaar(arrival:="market") -> void:
- if flight.market or bazaar_pid>0 or not computer.visible or computer.terminal!=flight.Regions.BAZAAR_CONTACT or computer.local_port()!=computer.terminal:return
- _launch_square(["--world=official","--from-ship","--arrival="+arrival],false)
-
-# A private transit parks the simulation at the point of departure. It has
-# no sector, target, public landing permit or persistent flight coordinates.
 const CLAN_CROSSING:=4.0
 var clan_course:=0.
 var crossing_panel:PanelContainer
@@ -2673,13 +2653,14 @@ var crossing_meter:ProgressBar
 var crossing_text:Label
 
 func clan_interlock() -> String:
- if bazaar_pid>0:return "Already visiting a space"
+ if clan_visit:return "Already visiting a space"
+ if flight.remote_helm or crew.bridge.guest:return "Return to your own ship first"
  if outside or riding or walker.seated or eva.active or fighter.active or rover.driving:return "Use the ship computer on board"
  if computer.terminal>=0 or computer.portable:return "Visit the ship computer"
  if flight.mode not in [flight.Mode.BERTH,flight.Mode.FLYING]:return "Wait for landing or departure"
  if flight.avionics.charge>0 or flight.avionics.transit>0:return "Wait for shift drive"
  if flight.autopilot.active():return "Finish or cancel the current route"
- if not FileAccess.file_exists("res://market/bazaar.pck"):return "Install the Bazaar content pack"
+ if not FileAccess.file_exists(ClanVisit.SOURCE):return "Install the Bazaar content pack"
  return ""
 
 func start_clan_course() -> void:
@@ -2723,43 +2704,20 @@ func tick_clan_course(delta:float) -> void:
  crossing_text.text="Plotting private passage…" if clan_course>2 else "Locking return point…"
  if clan_course>0:return
  crossing_panel.hide()
- _launch_square(["--clan","--from-ship"],true)
-
-func square_notice(clan:bool,message:String) -> void:
- if clan:computer.notice.text=message
- else:computer.portal.note=message;computer.portal.queue_redraw()
-
-func _launch_square(options:Array,clan:bool) -> void:
- if bazaar_pid>0:return
  if not store.save(rows):
-  square_notice(clan,"Could not save ship");return
- var pack:=ProjectSettings.globalize_path("res://market/bazaar.pck")
- var launch_key:=OS.get_environment("OCTOFOX_SHIP_LAUNCH")
- OS.unset_environment("OCTOFOX_SHIP_LAUNCH")
- bazaar_pid=OS.create_process(OS.get_executable_path(),["--main-pack",pack,"--fullscreen","--"]+options)
- if launch_key!="":OS.set_environment("OCTOFOX_SHIP_LAUNCH",launch_key)
- if bazaar_pid<=0:
-  square_notice(clan,"Bazaar failed to start");return
- var previous_mode:=DisplayServer.window_get_mode()
- _notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
- DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
- while OS.is_process_running(bazaar_pid):
-  await get_tree().create_timer(.35,true).timeout
- var failed:=OS.get_process_exit_code(bazaar_pid)>0
- bazaar_pid=-1
- DisplayServer.window_set_mode(previous_mode)
- DisplayServer.window_move_to_foreground()
- _notification(NOTIFICATION_APPLICATION_FOCUS_IN)
- avatar_client.refresh_looks()
- if clan:avatar_client.cooperative_after=0
- if computer.visible:
-  computer.refresh()
-  if failed:square_notice(clan,"Bazaar closed unexpectedly")
-  elif clan:computer.notice.text="Return course complete"
+  computer.notice.text="Could not save ship";return
+ var destination=load(ClanVisit.SOURCE)
+ if not destination or not destination.can_instantiate():
+  computer.notice.text="Clan destination unavailable";return
+ clan_visit=ClanVisit.new()
+ add_child(clan_visit)
+ move_child(menu_nav,-1)
+ clan_visit.board(self,destination.new())
 
 func _notification(what:int) -> void:
  if not cabin_ready:return
- if bazaar_pid>0 and what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_FOCUS_IN]:return
+ if clan_visit and what==NOTIFICATION_WM_CLOSE_REQUEST:
+  clan_visit.space.depart();return
  if what==NOTIFICATION_WM_CLOSE_REQUEST:_quit()
  elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and not suspended_for_focus:
   # Home and Quick Apps can cover any station or the helm. Freeze that exact

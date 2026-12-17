@@ -85,6 +85,9 @@ var service_panel:=preload("service_panel.gd").new()
 var lounge:=preload("boarding_panel.gd").new()
 var waybill:=preload("passage_panel.gd").new()
 var ledger:=preload("captain_log.gd").new()
+var science:=preload("research_panel.gd").new()
+var business:=preload("company_panel.gd").new()
+var exchange:=preload("trade_panel.gd").new()
 var instruments_by_page:={}
 var instrument
 var fittings:=preload("outfit_diagram.gd").new()
@@ -185,7 +188,7 @@ func _ready() -> void:
   Style.meter(bar,accent)
   var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.custom_minimum_size.x=105;typeface(value,21,INK);line.add_child(value);bar_values.append(value)
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
- instruments_by_page={FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
+ instruments_by_page={RESEARCH:science,COMPANY:business,WAREHOUSE:exchange,FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
  for panel in instruments_by_page.values():
   place(panel,Rect2(Vector2.ZERO,sheet.size));sheet.move_child(panel,0);panel.setup(self)
  place(fittings,Rect2(0,0,1280,720));fittings.setup(self)
@@ -234,7 +237,7 @@ func open_terminal() -> void:
  open(SERVICES,0)
 
 func bazaar_installed() -> bool:
- return not ship.flight.market and FileAccess.file_exists("res://market/bazaar.pck")
+ return is_instance_valid(ship.flight.market)
 
 func tailor_stock() -> void:
  var store:Dictionary=workshop.tailor_page
@@ -276,8 +279,6 @@ func open_service(key:String) -> void:
  desk_key=key
  match key:
   "back":close()
-  "bazaar":
-   if terminal==ship.flight.Regions.BAZAAR_CONTACT and bazaar_installed():ship.enter_bazaar()
   "tailor":
    workshop.ask_tailor()
    open(TAILOR,0)
@@ -449,7 +450,10 @@ func refresh() -> void:
  sheet.visible=page!=SERVICES;portal.hide()
  if page==SERVICES:
   portal.present(self,true,desk_key);return
- instrument=null if page==PASSAGE and field_only else instruments_by_page.get(page)
+ instrument=instruments_by_page.get(page)
+ if page==PASSAGE and field_only:instrument=null
+ if page==SHARED_FREIGHT:instrument=exchange
+ if page==LOCAL and desk_key!="sky_index" and not desk_key.begins_with("delegation/"):instrument=exchange
  for panel in instruments_by_page.values():panel.visible=panel==instrument
  desk.visible=page==BOARD
  detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
@@ -748,6 +752,15 @@ func service_report(world,site:int) -> Dictionary:
  lines.append("%s: %d stored · %d reserved"%[recipe.product,port.stock[recipe.good],world.reserved_exports(site,recipe.good)])
  lines.append("%d per batch · %d batches completed"%[recipe["yield"],port.batches])
  var row:={"name":recipe.title,"measure":state,"body":"\n".join(lines),"id":"yard-production" if world.is_yard(site) else "port-service"}
+ var materials:=[]
+ for good:int in recipe.inputs:
+  materials.append({"good":world.GOODS[good],"required":recipe.inputs[good],"stock":port.stock[good]})
+ var crewed:bool=not team.is_empty() or not world.transit.present(site).is_empty()
+ var cycle:int=maxi(30,recipe.cycle-30) if crewed else recipe.cycle
+ var note:String=lines[0]+"   ·   %d reserved   ·   %d batches completed"%[world.reserved_exports(site,recipe.good),port.batches]
+ if recipe.inputs.has(incoming.get("good",-1)):
+  note+="   ·   %d %s %s"%[incoming.units,world.GOODS[incoming.good],"in transit" if incoming.phase=="aboard" else "awaiting pickup"]
+ row.production={"inputs":materials,"product":recipe.product,"stock":port.stock[recipe.good],"quantity":recipe["yield"],"capacity":world.MAX_STOCK,"cycle":cycle,"note":note}
  if recipe.inputs.has(incoming.get("good",-1)) and (incoming.owner==world.CAPTAIN or (incoming.phase=="open" and world.cargo_contract()=="")):
   row.work_order=world.Board.freight_id(incoming)
  return row
@@ -816,6 +829,7 @@ func district_directory(world,site:int) -> void:
   else:summary+="\nBase output  %d units every %d s"%[profile.units,profile.period]
  if site==world.R.BAZAAR_CONTACT:summary+="\nA  Captain    B  Freight    C  Local shuttle"
  add_entry(profile.title,profile.tier+"  ·  Confederation",summary,"district" if visiting() else "warehouse")
+ items.back().district_home=true
  var ecology:="Habitat   %d%%"%town.habitat
  if site==1 or profile.id=="lodge":ecology+="   ·   Herd   %d / 12"%town.herd
  var effect:="Short shifts" if town.comfort<35 or town.habitat<45 else "Regular shifts"
@@ -865,6 +879,7 @@ func warehouse_rows(world,site:int) -> Array[Dictionary]:
   var status:String={"open":"Available","claimed":"Awaiting pickup","aboard":"In transit"}[job.phase]
   var terms:="%s  × %d\nCarrier: %s\nGoods: %d cr   ·   Transport: %d cr"%[world.product_name(job.source,job.good),job.units,carrier,job.goods_value,job.fee]
   var row:={"id":"shipment-"+key,"key":key,"lot":world.Board.freight_id(job),"name":("To " if outbound else "From ")+peer,"measure":status,"body":terms}
+  row.freight_preview={"source":job.source,"dest":job.dest,"kind":job.good,"units":job.units,"fee":job.fee,"cargo":world.product_name(job.source,job.good)}
   if job.owner==world.CAPTAIN:
    if job.phase=="aboard":row.operation="delivery-route" if outbound else "deliver"
    else:row.operation="load" if outbound else "pickup-route"
@@ -884,6 +899,7 @@ func warehouse_rows(world,site:int) -> Array[Dictionary]:
   var carrier:String="Your ship" if receipt.carrier==world.CAPTAIN else world.R.CONTACTS[receipt.carrier].name
   rows.append({"id":"signed-%d-%d-%d"%[receipt.at,receipt.source,receipt.dest],"name":("Sent to " if sent else "Received from ")+peer,
    "measure":"Delivery signed","body":"%s  × %d\nDelivered by %s"%[world.product_name(receipt.source,receipt.good),receipt.units,carrier]})
+  rows.back().freight_preview={"source":receipt.source,"dest":receipt.dest,"kind":receipt.good,"units":receipt.units,"cargo":world.product_name(receipt.source,receipt.good)}
  return rows
 
 func add_freight_orders(world) -> void:
@@ -1019,15 +1035,18 @@ func update_dispatch() -> void:
  if items[index].id=="local-credits" and credit_second!=world.now:
   items[index]=local_credit_report(world,freight_port())
   figures.text=items[index].measure;description.text=items[index].body
+  if instrument==exchange:exchange.queue_redraw()
  if items[index].id=="fuel-supply" and fuel_second!=world.now:
   items[index]=fuel_report(world,freight_port())
   figures.text=items[index].measure;description.text=items[index].body
+  if instrument==exchange:exchange.queue_redraw()
  if items[index].id in ["yard-production","port-service"] and service_second!=world.now:
   var site:=freight_port()
   if site<0 or world.port_service(site).is_empty():refresh();return
   items[index]=service_report(world,site)
   figures.text=items[index].measure;description.text=items[index].body
   service_action_button(items[index])
+  if instrument==exchange:exchange.present()
  if not items[index].id.begins_with("passenger-"):return
  var minute:=floori(ship.flight.avionics.world.now/60.0)
  if minute!=departure_minute:
@@ -1152,11 +1171,14 @@ func add_expedition(w) -> void:
    if e.slot==floori(float(w.now)/w.Trip.SHIFT):return
   var funds:int=w.Trip.budget(w)
   var sponsored:bool=funds>=w.Trip.RESEARCH_FEE+2*(1+w.Trip.PEOPLE)*w.Line.FARE
-  var wanted:String=w.Trip.brief(w.Trip.requested(w))
+  var requested:int=w.Trip.requested(w)
+  var wanted:String=w.Trip.brief(requested)
+  var first_offer:=items.size()
   expedition_row("Field expedition · Researcher","%d cr   /   Reed shuttle"%w.Trip.RESEARCH_FEE,wanted+"\nJoin two researchers at Pier 03. The lab covers all three return fares.","field-research","researcher","Join field team" if sponsored else "Awaiting lab funding",sponsored)
   var seats:bool=ship.visit_berth()==ship.flight.berth and w.passage.is_empty() and w.seat_limit-w.passengers()>=w.Trip.PEOPLE
   expedition_row("Field expedition · Pilot","%d cr   /   Your ship"%w.Trip.PILOT_FEE,wanted+"\nTake two researchers to Echo Orchard and bring their field case back.","field-pilot","pilot","Awaiting lab funding" if funds<w.Trip.PILOT_FEE else "Take charter" if seats else "Own ship · two free seats required",seats and funds>=w.Trip.PILOT_FEE)
   expedition_row("Overland survey · Buggy","%d cr   /   Your ship"%w.Trip.TRAVERSE_FEE,wanted+"\nFerry two researchers to Echo Orchard, drive their instruments inland and bring the sealed case back.","field-traverse","traverse","Take survey charter" if seats and funds>=w.Trip.TRAVERSE_FEE else "Lab funding and two seats required",seats and funds>=w.Trip.TRAVERSE_FEE)
+  for i in range(first_offer,items.size()):items[i].samples_needed=requested
   return
  var measure:String=w.Trip.brief(e.need)
  var detail:="";var op:="";var cta:="";var enabled:=true;var leg:=-1
@@ -1819,6 +1841,7 @@ func populate_shared_freight() -> void:
   details.append("%s · %d stored / %d capacity"%[line.product,floori(line.stock),int(line.capacity)])
   details.append("%d per batch · %d s per shift"%[int(line.quantity),int(line.cycle)])
   add_entry(line.title,{"ready":"Ready for next shift","awaiting":"Waiting for supplies","full":"Output storage full","closed":"Facility closed"}.get(line.state,""),"\n".join(details),"station-production")
+  items.back().production=line
  if at>=0 and feed.active.is_empty() and feed.service.get("status")!="active":
   for lot:Dictionary in feed.nearby:
    var src:=shared_dispatch.site_for(lot.source)
@@ -2003,6 +2026,9 @@ func activate() -> void:
   update_dispatch()
   return
  if row.has("field_op"):
+  var region=ship.flight.avionics.world
+  if row.has("samples_needed") and row.samples_needed!=region.Trip.requested(region):
+   refresh();notice.text="Sample request changed · Check the new case.";return
   var result:String=ship.expedition_action(row.field_op,row.leg)
   if visible:
    refresh()
@@ -2139,6 +2165,7 @@ func action_hints() -> Array:
  if page<4 and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==BOARD:hints.append(["tab_pair","Offices"])
+ if page==COMPANY and not ship.flight.avionics.world.company.book.is_empty():hints.append(["tab_pair","Sections"])
  if items.size()>1:
   var axis:="horizontal" if collection.visible or instrument else "vertical"
   if page==FLEET and yard.selected==ship.store.model:axis="grid"
@@ -2168,6 +2195,8 @@ func _input(event:InputEvent) -> void:
  elif services_button.visible and event.is_action_pressed("quick_ship"):open_terminal()
  elif page==BOARD and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   desk.cycle(1 if event.is_action_pressed("next_item") else -1)
+ elif page==COMPANY and not ship.flight.avionics.world.company.book.is_empty() and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
+  business.cycle(1 if event.is_action_pressed("next_item") else -1)
  elif page==WAREHOUSE and event.is_action_pressed("previous_item"):call_hauler()
  elif page<4 and terminal<0 and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
  elif page<4 and terminal<0 and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
