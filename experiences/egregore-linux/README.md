@@ -2,6 +2,12 @@
 
 ## In development after Daily 51
 
+**Station services → Mission board** highlights a short local delivery when one
+is available. Check the pickup, destination, fuel estimate and pay. A reserved
+pallet still needs loading. Once aboard, follow the marked port in the atlas
+and choose **Unload freight** on arrival. The receipt shows your pay and the
+new balance. [First job screenshots](../../docs/evidence/2026-12-17-first-job/README.md).
+
 The atlas estimates fuel to the destination, including cruise and reserve.
 **Ship service** offers fuel, repairs and missiles separately. A saved flight
 keeps the selected destination. After an interrupted landing, request fresh

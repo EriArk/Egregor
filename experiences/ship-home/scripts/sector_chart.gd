@@ -400,7 +400,16 @@ func pin_location(anchor:Vector2,ship:Vector2) -> Vector2:
    if pin_clear(candidate,ship):return candidate
  return anchor
 
-func orbit_plot() -> void:
+# Keep the consignment visible even after a manual diversion.
+func freight_goal() -> Dictionary:
+ var feed=helm.radio.feed
+ if not feed or not is_instance_valid(feed.ship) or feed.ship.crew.bridge.guest:return {}
+ var freight=feed.ship.computer.freight
+ var lot:Dictionary=freight.manifest()
+ if lot.is_empty():return {}
+ return {"id":freight.destination(lot),"verb":"Unload" if lot.stage==2 else "Collect","cargo":lot.cargo}
+
+func orbit_plot(freight:Dictionary={}) -> void:
  var a=helm.a
  # Only the selected moving contact needs an orbital trail.
  var ship:=point(reference())
@@ -429,7 +438,7 @@ func orbit_plot() -> void:
   var key:String=Symbols.contact(item.kind)
   draw_circle(icon_pos,11,PANEL)
   Symbols.draw(self,key,icon_pos,21,color)
-  if id==a.world.orbital.destination():
+  if id==a.world.orbital.destination() or id==freight.get("id",-1):
    draw_arc(icon_pos,15,0,TAU,32,GOLD,1.6,true)
    draw_circle(icon_pos+Vector2(11,-11),4,GOLD)
  if player.is_finite():
@@ -675,8 +684,9 @@ func _draw() -> void:
  draw_set_transform(ui_offset(),0,Vector2.ONE*ui_scale())
  var pad:bool=helm.prompts!=null and helm.prompts.gamepad
  var tab:String=helm.prompts.button_name(JOY_BUTTON_X) if pad else "Tab"
+ var shipment:=freight_goal() if is_detail() and not places and not sounding else {}
  if not places and not sounding:
-  if is_detail():orbit_plot()
+  if is_detail():orbit_plot(shipment)
   else:regional_plot()
  draw_rect(Rect2(0,0,BASE.x,69),PANEL)
  Symbols.draw(self,"chart",Vector2(38,35),30,SEA)
@@ -778,7 +788,9 @@ func _draw() -> void:
    survey.draw_grid(self,Rect2(870,y,64,64),focus,helm.f.location,-helm.f.attitude.z)
    label(Vector2(949,y+26),"N ↑",INK,16)
    label(Vector2(949,y+52),"Survey chart",SEA,17)
-  if a.world.districts.has(focus) and focus!=a.world.orbital.destination():
+  if focus==shipment.get("id",-1):
+   contact_label(362,shipment.verb+"   ·   "+shipment.cargo,GOLD,16)
+  elif a.world.districts.has(focus) and focus!=a.world.orbital.destination():
    var d:Dictionary=a.world.districts[focus]
    var report:String=helm.f.traffic.port_summary(focus) if region==a.sector else ""
    contact_label(362,report if report!="" else d.tier+"   ·   "+d.title,GOLD,16)

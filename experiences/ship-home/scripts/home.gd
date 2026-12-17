@@ -1077,10 +1077,12 @@ func _show_dock(preferred:="services") -> void:
 
 func _dock_action(key:String) -> void:
  dock.hide();_reset_helm_input()
- if key in ["services","bazaar","repair"]:
+ if key in ["services","bazaar","repair","freight"]:
   return_to_dock=true;walker.walking=false
   computer.open_terminal();get_viewport().disable_3d=true
-  if key!="services":computer.open_service(key)
+  if key=="freight":
+   computer.freight.handover(dock.shipment)
+  elif key!="services":computer.open_service(key)
   return
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
  if key=="launch":_pilot_interact()
@@ -2024,8 +2026,14 @@ func _physics_process(delta:float) -> void:
   var rooms:Node3D=flight.station_rooms[visit_berth()]
   rooms.sync_teams(flight.avionics.world)
   var orbital=flight.avionics.world.orbital
-  var depart:bool=not orbital.job.is_empty() and not orbital.ready() and flight.berth==visit_berth() and not crew.bridge.guest
-  rooms.guide_departure(rooms.to_local(walker.global_position),orbital.job.id if depart else "")
+  var departure:=""
+  if flight.berth==visit_berth() and not crew.bridge.guest:
+   if not orbital.job.is_empty() and not orbital.ready():departure=orbital.job.id
+   else:
+    var freight=computer.freight
+    var shipment:Dictionary=freight.manifest()
+    if not shipment.is_empty() and freight.destination(shipment)!=computer.freight_port():departure=shipment.id
+  rooms.guide_departure(rooms.to_local(walker.global_position),departure)
   rooms.staff_round(flight.avionics.world.now+flight.avionics.world.fraction)
   rooms.cycle_lock(delta,rooms.to_local(walker.global_position))
  if fighter.active and flight.mode==flight.Mode.FLYING:

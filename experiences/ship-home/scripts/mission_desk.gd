@@ -28,6 +28,7 @@ func setup(computer) -> void:
 
 func filter(group:int) -> void:
  if counts[group]==0:return
+ pc.freight.clear_result()
  selected=group;pc.index=0;pc.scroll.scroll_vertical=0;pc.confirmation.clear()
  pc.refresh()
 
@@ -72,7 +73,13 @@ func populate(site:int) -> void:
   label_rows(0,2 if book.job.family in ["assay","recorder"] else 1,"radio")
  research(site)
  var start:int=pc.items.size()
- if pc.use_shared_freight() and not pc.visiting():pc.add_entry("Carrier contracts","Regional freight","Check funded lots with the carrier network.","native-freight")
+ if pc.use_shared_freight() and not pc.visiting():
+  pc.add_entry("Carrier contracts","Regional freight","Check funded lots with the carrier network.","native-freight")
+  var cargo:Dictionary=pc.freight.manifest()
+  if cargo.is_empty() and pc.freight.starting():cargo=pc.freight.shared_offer()
+  if not cargo.is_empty():
+   pc.items.back().shipment=cargo
+   pc.items.back().name="Carrier · "+cargo.cargo
  elif not pc.use_shared_freight() and (not pc.visiting() or w.cargo_contract()==""):pc.add_freight_orders(w)
  if w.Service.station(site) and not pc.visiting():
   pc.add_entry("Passenger lounge","Departures","Review groups waiting for a flight at this station.","lounge")
@@ -80,6 +87,7 @@ func populate(site:int) -> void:
  if not pc.ship.crew.bridge.guest and site in [w.Ticket.ORCHARD,w.Ticket.COUNCIL]:
   pc.PassageDesk.offer(pc,w)
  if site in w.Line.PORTS:pc.TransitDesk.offer(pc)
+ if selected in [0,3]:pc.freight.promote(pc.items)
  var offered:Array=pc.items.duplicate()
  counts.fill(0);counts[0]=offered.size()
  for row in offered:counts[row.office]+=1
@@ -109,7 +117,12 @@ func logbook() -> void:
  if pc.ship.store.survey_started:
   pc.add_entry("Echo Orchard · Survey notes","%d / %d species"%[pc.ship.store.observations.size(),pc.ship.survey.NOTES.size()],pc.ship.survey.brief(),"field-atlas")
  if w.cargo_contract()!="":pc.add_freight_orders(w)
- if pc.use_shared_freight():pc.add_entry("Carrier manifest","Reserved freight","View your active consignment.","native-freight")
+ if pc.use_shared_freight():
+  pc.add_entry("Carrier manifest","Reserved freight","View your active consignment.","native-freight")
+  var cargo:Dictionary=pc.freight.manifest()
+  if not cargo.is_empty():
+   pc.items.back().shipment=cargo
+   pc.items.back().symbol="cargo"
  pc.add_passenger_runs(w,{})
  if not w.expedition.is_empty():pc.add_expedition(w)
  if w.rescue_story!="silent":pc.add_entry("The Lark",w.Rescue.LABEL[w.rescue_story],w.Rescue.JOURNAL[w.rescue_story],"lark")

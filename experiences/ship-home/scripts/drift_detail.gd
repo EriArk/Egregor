@@ -153,12 +153,13 @@ func complete(e,action:Dictionary) -> void:
  e.message_time=2.5
  if not book.prove(w,action.contract,contact,i):
   e.message="Check free passenger seats";return
- if not home.store.save(home.rows):
+ var heading_home:bool=book.ready() and a.target==contact
+ if not home.computer.save_order(book.destination() if heading_home else -1):
   w.restore(before);home.store.region_state=before;e.message="Could not save field work";return
  e.message={"power":"System restored","rescue":"Crew safe aboard","recorder":"Flight log copied","assay":"Crystal secured"}[action.family]
  if book.ready() and action.family=="power":
   energize(e.field);e.message="Power restored   ·   Exit lights online"
- if book.ready() and a.target==contact:a.navigate_to(book.destination())
+ if heading_home:a.navigate_to(book.destination())
  e.speed=Vector3.ZERO
  if action.family!="power":e.reaching=.62
  build(fixtures[i],home.art,action,true)

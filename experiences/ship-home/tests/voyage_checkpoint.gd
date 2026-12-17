@@ -24,7 +24,17 @@ func choose_job():
 
 func freight():
  pilot("freight")
- choose_job()
+ h.walker.sit()
+ h._show_dock()
+ check(h.dock.guidance.contains("Mission board"),"Find work from the landing panel")
+ h.dock.choose("services");pc.portal.choose("jobs")
+ check(pc.items[0].get("suggested",false) and pc.items[0].id=="freight-15","Recommend the short stocked local flight")
+ check(pc.action.text=="Load and plot course" and pc.notice.text.contains("fuel") and pc.previews.visible,"Show price, fuel and route")
+ pc.activate()
+ check(pc.action.text=="Back to cockpit" and h.instruments.chart.freight_goal().id==15,"Single return from loaded course")
+ pc.activate()
+ check(not pc.visible and h.dock.visible and h.dock.keys[h.dock.cursor]=="launch" and f.mode==f.Mode.BERTH,"Return without automatic launch")
+ h.dock.choose("back")
  check(a.target==15 and a.world.manifest()=="15","Components loaded")
  pilot("freight")
  check(a.target==15 and f.destination==6,"Restore target from the actual loading transaction")
@@ -37,6 +47,7 @@ func freight():
  check(a.target==15 and a.world.manifest()=="15","Reconstruct course from a legacy cargo record")
  a.navigate_to(8);save();pilot("freight")
  check(a.target==8 and a.world.manifest()=="15","Manual diversion wins over cargo")
+ check(h.instruments.chart.freight_goal().id==15,"Map keeps the receiving port during a diversion")
  choose_job()
  h.walker.sit()
  f.interact()
@@ -58,12 +69,20 @@ func freight():
  check(f.mode==f.Mode.LANDING,"Request clearance, start landing")
  save();pilot("freight")
  check(f.mode==f.Mode.FLYING and f.in_approach(6) and a.target==15 and a.permit<0,"Return above pad without granting a berth")
+ h.walker.sit()
  f.interact();f.interact()
  for i in 130:
   if f.mode==f.Mode.BERTH:break
   h._physics_process(.1)
  check(f.berth==6 and h.store.berth==6,"Finish docking after reconnection")
- choose_job()
+ check(h.dock.visible and h.dock.keys[h.dock.cursor]=="freight","Landing selects the matching handover")
+ var shown:Dictionary=h.dock.shipment
+ h.dock.choose("freight")
+ check(pc.items[pc.index].id=="freight-result" and pc.figures.text.contains("+12") and pc.notice.text.contains("12 credits"),"One press, fee, updated wallet and follow-up")
+ check(h.instruments.chart.freight_goal().is_empty(),"Delivered lot removed from map")
+ pc.freight.handover(shown)
+ pc.activate()
+ check(pc.page==pc.BOARD and pc.items[0].id!="freight-result" and a.world.orbital.job.is_empty(),"Browse again without accepting or repeating payout")
  pilot("freight")
  check(a.world.manifest()=="" and pc.wallet.total()==12 and a.world.record.count("freight")==1,"One handover, one credit entry")
 

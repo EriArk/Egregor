@@ -24,7 +24,7 @@ func setup(owner) -> void:
 func begin() -> void:
  request_after=ship.avatar_client.serial
  lot=""
- if coach.lesson=="cargo":lot=_manifest().get("id","")
+ if coach.lesson=="cargo":lot=ship.computer.freight.manifest().get("id","")
 
 func _finish(id:String) -> void:
  if coach.lesson!=id or coach.pilot=="" or ship.profile!=coach.pilot:return
@@ -61,19 +61,6 @@ func update() -> void:
  elif craft:_production(fab)
  else:_field()
 
-func _manifest() -> Dictionary:
- var pc=ship.computer
- var world=ship.flight.avionics.world
- var key:String=world.cargo_contract()
- if key!="":
-  var job:Dictionary=world.jobs[key]
-  return {"id":world.Board.freight_id(job),"stage":2 if job.phase=="aboard" else 1,"source":job.source,"dest":job.dest}
- var feed=pc.captain_freight
- if pc.use_shared_freight() and feed.profile==ship.profile and not feed.active.is_empty():
-  var row:Dictionary=feed.active
-  return {"id":row.id,"stage":int(row.stage),"source":pc.shared_dispatch.site_for(row.source),"dest":pc.shared_dispatch.site_for(row.dest)}
- return {}
-
 func _inside() -> bool:
  if not ship.outside:return true
  if ship.visit_berth()!=ship.flight.berth:
@@ -91,7 +78,7 @@ func _travel(target:int) -> void:
 func _contracts() -> void:
  var pc=ship.computer
  var feed=pc.captain_freight
- var manifest:=_manifest()
+ var manifest:Dictionary=pc.freight.manifest()
  var cargo:bool=coach.lesson=="cargo"
  var stage:=int(manifest.get("stage",0))
  var port:int=pc.freight_port()
@@ -124,6 +111,8 @@ func _contracts() -> void:
  var n:=3 if stage==2 else (1 if stage or not cargo else 0)
  if ship.dock.visible:
   var dock=ship.dock
+  if stage and "freight" in dock.keys:
+   _hint(n,coach._accept() if dock.keys[dock.cursor]=="freight" else _arrows(),"Unload freight" if stage==2 else "Load freight",why);return
   _hint(0,coach._accept() if dock.keys[dock.cursor]=="services" else _arrows(),"Open port services","Choose "+place+" at this port.");return
  if not pc.visible:
   coach.step=0

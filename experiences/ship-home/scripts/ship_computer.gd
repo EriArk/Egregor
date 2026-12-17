@@ -28,6 +28,7 @@ const Ships=preload("fleet_desk.gd")
 const TITLES_BY_PAGE={MAINTENANCE:"Ship service",COMPANY:"My business",WORKS:"Linden interchange",THROUGH:"A through ticket",RECORD:"Service record",FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
 var portal:=preload("dock_panel.gd").new()
 var desk:=preload("mission_desk.gd").new()
+var freight:=preload("freight_guide.gd").new()
 var terminal:=-1
 var desk_key:=""
 var manifest_only:=false
@@ -178,7 +179,7 @@ func _ready() -> void:
  parts_button.add_theme_font_size_override("font_size",20)
  action=button("",activate);place(action,Rect2(879,608,357,49));Style.button(action,"next",Style.AQUA)
  action.add_theme_font_size_override("font_size",20)
- place(desk,Rect2(42,173,136,438));desk.setup(self)
+ place(desk,Rect2(42,173,136,438));desk.setup(self);freight.setup(self)
  add_child(portal);portal.chosen.connect(open_service)
  add_child(engineering);engineering.size=sheet.size;engineering.hide()
  engineering.back.connect(leave_engineering)
@@ -281,6 +282,7 @@ func open_service(key:String) -> void:
   "news":open(LOCAL,0)
 
 func open(start_page:=-1,start_index:=-1) -> void:
+ freight.clear_result()
  if memory_owner!=ship.profile:
   receipts_expanded=false;memory.clear();atlas_group="All entries";last_opened_scan="";category=0;cargo_filter="All";page=0;memory_owner=ship.profile
  page=start_page if start_page>=0 else page
@@ -359,6 +361,7 @@ func deck_manifest(world) -> void:
  expedition_row("Kite  /  Mini-fighter",status,reason if reason!="" else "Scout within 12 km, scan wildlife and send contacts to the helm. Automatic recovery on low charge.",fighter_id,"fighter" if local else "fighter-bay","Launch fighter" if local else "Visit fighter cradle",reason=="" if local else not ship.outside)
 
 func close() -> void:
+ freight.clear_result()
  if visible:
   engineering.hide();color=Style.PAPER;sheet.show()
   memory[page]=index;confirmation.clear();return_to_computer=false
@@ -386,6 +389,7 @@ func leave_page() -> void:
  else:close()
 
 func select_page(value:int) -> void:
+ freight.clear_result()
  memory[page]=index;page=value;index=int(memory.get(page,0))
  confirmation.clear();scroll.scroll_vertical=0;workshop.notice="";refresh()
 
@@ -430,13 +434,13 @@ func refresh() -> void:
  var warehouse:=page==WAREHOUSE
  var passage:=page==PASSAGE
  var map:=page==PORT_MAP
- var freight:=page>=SHARED_FREIGHT
- nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if freight else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
+ var office_page:=page>=SHARED_FREIGHT
+ nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if office_page else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
  if page==LOCAL and a.world.districts.has(local_port()):nameplate.text="Trade directory"
  var stamp:String={MAINTENANCE:"tune",COMPANY:"market",WORKS:"course",THROUGH:"chat",RECORD:"list",FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
- close_button.text="Back" if freight or journal or (warehouse and not warehouse_walk_in) else "Close"
- account.visible=not journal and not warehouse and not map and not passage and not freight;atlas_header.visible=journal or warehouse or map or passage or freight
+ close_button.text="Back" if office_page or journal or (warehouse and not warehouse_walk_in) else "Close"
+ account.visible=not journal and not warehouse and not map and not passage and not office_page;atlas_header.visible=journal or warehouse or map or passage or office_page
  for tab in tabs:tab.visible=page<4 and terminal<0
  services_button.visible=terminal<0 and ship.outside and local_port()>=0 and page in [PORT_MAP,CONTACTS,LOCAL,LOUNGE,RESEARCH,WAREHOUSE,SHARED_FREIGHT,BOARD,JOURNAL,PASSAGE]
  if terminal>=0 and page==2:
@@ -615,6 +619,7 @@ func refresh() -> void:
     var owned:int=workshop.units("blueprint",plan)
     var summary:="Owned blueprint" if owned and online() else ("%d Sparks"%offer.price if online() and offer.has("price") else "Price unavailable")
     add_entry(offer.get("title",TITLES[i]),summary,"Refinery batch shell" if i==0 else "Reusable set · four individual pieces",OFFERS[i])
+ freight.show_result()
  for child in entries.get_children():entries.remove_child(child);child.queue_free()
  index=clampi(index,0,items.size()-1)
  for i in items.size():
@@ -872,7 +877,9 @@ func add_freight_orders(world) -> void:
    if not service.is_empty() and service.inputs.has(job.good):terms+="\nRequested by "+str(service.title)
    if job.goods_value>0:terms+="\nSupplier: %d cr (%d per unit)"%[job.goods_value,int(job.goods_value)/int(job.units)]
    add_entry(status+" · "+cargo,route,terms+"\nCollect at %s. Deliver to %s."%[world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name],"freight-"+key)
-   items.back().merge({"key":key,"lot":id,"operation":action_id})
+   items.back().merge({"key":key,"lot":id,"operation":action_id,"shipment":freight.local(job),"symbol":"cargo"})
+   if job.phase=="open":
+    items.back().name=("To  "+world.R.CONTACTS[job.dest].name) if origin_page else ("From  "+world.R.CONTACTS[job.source].name)
    if job.phase=="claimed":
     add_entry("Release reservation",route,"Return the uncollected consignment to dispatch.","release-"+key)
     items.back().merge({"key":key,"lot":id,"operation":"release"})
@@ -1377,6 +1384,21 @@ func draw_selection() -> void:
  if row.id=="company":
   reference_slide.hide();slide_caption.hide();action.show()
   action.disabled=ship.crew.bridge.guest;action.text="Open business desk";return
+ if page==BOARD and visiting() and not row.has("field_op"):
+  reference_slide.hide();slide_caption.hide()
+  if row.id=="orbit-job":DriftBoard.select(self,row)
+  action.visible=true;action.text="Call your ship to accept";action.disabled=true;return
+ if row.has("shipment"):
+  if row.id=="native-freight":
+   action.show();action.text="Open freight board";action.disabled=false
+  elif page==SHARED_FREIGHT:
+   action.visible=row.has("freight_op")
+   action.disabled=captain_freight.writing or not captain_freight.ready_manifest or ship.instruments.radio.pending!=""
+   action.text=row.get("cta","")
+   notice.text=captain_freight.status
+  elif row.has("operation"):
+   action.text=FREIGHT_ACTIONS[row.operation];action.disabled=false;action.show()
+  freight.present(row);return
  if row.id=="clan-course":
   reference_slide.hide();slide_caption.hide();action.show()
   var reason:String=ship.clan_interlock()
@@ -1391,10 +1413,6 @@ func draw_selection() -> void:
  if row.has("orchard"):
   PassageDesk.select(self,row,ship.flight.avionics.world)
   return
- if page==BOARD and visiting() and not row.has("field_op"):
-  reference_slide.hide();slide_caption.hide()
-  if row.id=="orbit-job":DriftBoard.select(self,row)
-  action.visible=true;action.text="Call your ship to accept";action.disabled=true;return
  if row.id in ["orbit-job","orbit-release","orbit-paid"]:DriftBoard.select(self,row);return
  if row.id in ["logbook","signals","lounge","staff","transmission","office"]:
   reference_slide.hide();slide_caption.hide();action.show();action.disabled=false
@@ -1652,6 +1670,7 @@ func payment_notice(result:String) -> void:
  if ship.walker.seated:ship.flight.avionics.say(result)
 
 func refresh_freight() -> void:
+ if is_instance_valid(ship) and ship.dock.visible:ship.dock.refresh_assignment()
  if visible and page==SERVICES:portal.queue_redraw()
  credit_second=-1
  if is_instance_valid(ship) and captain_freight.profile==ship.profile:
@@ -1663,6 +1682,7 @@ func refresh_freight() -> void:
   if (account.text if page in [0,2] else atlas_count.text)!=wallet.caption():refresh()
  if not visible or page!=SHARED_FREIGHT:return
  var selected:String=items[index].id if index<items.size() else ""
+ if not freight.paid.is_empty() and not items.is_empty() and items[0].id!="freight-result":selected="freight-result"
  refresh()
  var match_index:=items.find_custom(func(item):return item.id==selected)
  if match_index>=0:select(match_index)
@@ -1713,6 +1733,8 @@ func populate_shared_freight() -> void:
   add_entry("%s × %d"%[str(lot.good).capitalize(),lot.units],["Available","Reserved at supplier","Aboard"][stage],
    "%s\nCarrier fee · %d cr\n%s"%[route,lot.fee,lot.id],lot.id)
   items.back().merge({"freight_op":op,"cta":cta,"target":target,"lot":lot.id,"fee":lot.fee,"attempt":int(lot.get("attempt",0))})
+  items.back().shipment=freight.network(lot)
+  items.back().symbol="cargo"
   if stage==1 and at>=0:
    add_entry("Release reservation",route,"Return the uncollected pallet to the supplier.",lot.id+"-release")
    items.back().merge({"freight_op":"release","cta":"Release reservation","lot":lot.id,"fee":lot.fee,"attempt":int(lot.get("attempt",0))})
@@ -1770,6 +1792,7 @@ func freight_action(row:Dictionary) -> void:
   else:refresh();notice.text="Reservation no longer held."
   return
  var before:Dictionary=world.snapshot()
+ var consignment:=freight.local(job)
  var changed:=false
  var result:String
  match row.operation:
@@ -1787,11 +1810,13 @@ func freight_action(row:Dictionary) -> void:
  var next:int=job.dest if row.operation=="load" else (job.source if row.operation=="reserve" else -1)
  if changed and not save_order(next):
   world.restore(before);changed=false;result=ship.store.error
+ if changed and row.operation=="deliver":freight.complete(consignment)
  if changed and row.operation in ["reserve","load","deliver","release"]:
   captain_freight.confirmed.emit(ship.profile,row.lot,{"reserve":1,"load":2,"deliver":3,"release":0}[row.operation])
  if changed and row.operation in ["load","reserve"]:
   if a.navigate_to(job.dest if row.operation=="load" else job.source):result+=" Course plotted."
  refresh()
+ if changed and row.operation=="deliver" and not freight.paid.is_empty():return
  var updated:=items.find_custom(func(item):return item.id==row.id)
  if updated>=0:select(updated)
  elif page==WAREHOUSE:select(0)
@@ -1824,6 +1849,14 @@ func activate() -> void:
  if items[index].has("orchard"):PassageDesk.activate(self,items[index]);return
  if page==BOARD and visiting() and not items[index].has("field_op"):return
  var row:Dictionary=items[index]
+ if row.has("shipment") and row.id!="native-freight" and freight.ready_to_fly(row.shipment):
+  close()
+  if ship.dock.visible:ship._show_dock("launch")
+  return
+ if row.id=="freight-result":
+  if local_port()<0 or visiting():return
+  if terminal<0:open_terminal()
+  return_page=-1;open_service("jobs");return
  if row.id=="company":
   return_page=page;memory[COMPANY]=0;select_page(COMPANY);return
  if page==COMPANY:Business.activate(self,row);return
@@ -1880,6 +1913,9 @@ func activate() -> void:
  if row.id in ["industry-board","native-freight"] or (row.id=="freight-pallet" and use_shared_freight()):
   if page in [BOARD,LOGBOOK]:return_page=page;memory[page]=index
   open_shared_freight(false,row.id=="industry-board",page in [0,LOGBOOK])
+  if row.has("shipment"):
+   var wanted:=items.find_custom(func(item):return item.get("lot","")==row.shipment.id)
+   if wanted>=0:select(wanted)
   return
  if page==SHARED_FREIGHT:
   if not row.has("freight_op"):return

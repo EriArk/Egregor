@@ -6,7 +6,7 @@ const SYMBOLS={
  "tailor":["wardrobe","Clothing shop"],"bazaar":["bag","Enter Bazaar"],
  "atlas":["chart","Field atlas"],"services":["station","Station services"],"repair":["tune","Repair & refuel"],
  "exit":["exit","Disembark"],"launch":["launch","Launch"],
- "jobs":["list","Mission board"],"riders":["user","Passenger lounge"],
+ "freight":["cargo","Freight"],"jobs":["list","Mission board"],"riders":["user","Passenger lounge"],
  "stock":["cargo","Freight exchange"],"gear":["modules","Outfitting"],
  "foundry":["ore","Salvage foundry"],"fleet":["ship","Shipyard"],"yard":["work","Production"],"science":["scan","Research"],
  "people":["chat","Contacts"],"news":["radio","Local information"],
@@ -35,6 +35,8 @@ var region:=""
 var station:=false
 var visitor:=false
 var columns:=2
+var shipment:Dictionary={}
+var guidance:=""
 
 func _ready() -> void:
  size=Vector2(1280,720);hide()
@@ -43,6 +45,11 @@ func present(computer,expanded:bool,preferred:="") -> void:
  pc=computer;full=expanded
  berth=pc.local_port();visitor=pc.visiting()
  if berth<0:hide();return
+ # The native dispatcher has no account observer. Refresh its manifest once
+ # on reaching a new port so the shortcut need not wait for a visit to stock.
+ var feed=pc.captain_freight
+ if pc.shared_dispatch.port>0 and not visitor and feed.site!=berth and not feed.writing:
+  feed.poll(pc.ship.profile,pc.shared_dispatch.port,berth)
  var a=pc.ship.flight.avionics
  var w=a.world
  location=a.CATALOG[berth];station=location.kind=="station"
@@ -50,6 +57,17 @@ func present(computer,expanded:bool,preferred:="") -> void:
  district=w.districts.get(berth,{})
  region=a.SECTORS[location.sector]+"   /   "+str(trade.get("title","Orbital port" if station else district.get("title","Island depot")))
  keys.clear();boxes.clear();press=-1;note=""
+ shipment=pc.freight.at_desk()
+ guidance=""
+ if not visitor and not pc.ship.crew.bridge.guest:
+  var lot:Dictionary=pc.freight.manifest()
+  if not lot.is_empty() and shipment.is_empty():
+   var dest:int=lot.dest if lot.stage==2 else lot.source
+   guidance=("Deliver to " if lot.stage==2 else "Collect at ")+a.CATALOG[dest].name+"   ·   %d cr"%lot.fee
+  elif not w.orbital.job.is_empty():
+   guidance=w.orbital.job.title+"   ·   "+a.CATALOG[w.orbital.destination()].name
+  elif shipment.is_empty() and pc.freight.starting():
+   guidance=("Find work" if pc.use_shared_freight() else "First job")+"   ·   "+("Station" if station else "Local")+" services   →   Mission board"
  if full:
   headline="Regional bulletin"
   detail=w.bulletin(location.sector).strip_edges().get_slice("\n",0)
@@ -93,12 +111,25 @@ func present(computer,expanded:bool,preferred:="") -> void:
   keys.append_array(["exit","launch"])
   columns=2 if keys.size()==4 else 3
   for i in keys.size():boxes.append(Rect2(340+(i%2)*306,394+i/2*68,294,58) if columns==2 else Rect2(238+i*272,394,258,58))
+  if not shipment.is_empty():
+   keys.push_front("freight")
+   boxes.push_front(Rect2(340 if columns==2 else 238,216,600 if columns==2 else 802,58))
   keys.append("back");boxes.append(Rect2(845 if columns==2 else 950,307,94,42))
  cursor=maxi(0,keys.find(preferred))
+ if not full and not shipment.is_empty() and preferred=="services":cursor=0
  show();queue_redraw()
+
+func refresh_assignment() -> void:
+ if not visible or full or pc.freight.at_desk()==shipment:return
+ var chosen_key:=keys[cursor]
+ var message:=note
+ present(pc,false,chosen_key)
+ note=message
+ if chosen_key in keys:cursor=keys.find(chosen_key)
 
 func turn(x:int,y:int) -> void:
  var next:=cursor+x+y*columns
+ if not full and not shipment.is_empty() and cursor==0 and y>0:next=1
  if y!=0 and next>=keys.size() and cursor<keys.size()-1:next=keys.size()-1
  if x!=0 or y!=0:cursor=clampi(next,0,keys.size()-1);queue_redraw()
 
@@ -126,6 +157,7 @@ func _gui_input(event:InputEvent) -> void:
 func choose(key:String) -> void:
  if key not in keys:return
  if berth!=pc.local_port() or visitor!=pc.visiting():chosen.emit("back");return
+ if key=="freight" and pc.freight.at_desk()!=shipment:refresh_assignment();return
  chosen.emit(key)
 
 func hints() -> Array:
@@ -145,12 +177,16 @@ func _draw() -> void:
   S.Icons.draw(self,"station" if station else "island",t+Vector2(14,0),39,S.AQUA)
   ink(t+Vector2(49,-1),location.name,29,S.INK,b.size.x-196)
   ink(t+Vector2(49,31),region,18,S.MUTED,b.size.x-136)
-  ink(b.end-Vector2(b.size.x-25,16),note if note!="" else "Docked   /   "+ship_state(),18,S.AQUA,b.size.x-50)
+  ink(b.end-Vector2(b.size.x-25,16),note if note!="" else (guidance if guidance!="" else "Docked   /   "+ship_state()),18,S.AQUA,b.size.x-50)
  for i in keys.size():
   var key:=keys[i];var data:Array=SYMBOLS[key]
   var directory:=key=="news" and not district.is_empty()
   if directory:data=["chart","Trade directory"]
   if key=="repair":data=["tune","Ship service"]
+  if key=="freight":
+   var verb:="Unload freight" if shipment.stage==2 else "Load freight"
+   data=["cargo","%s   ·   %s × %d   ·   %d cr"%[verb,shipment.cargo,shipment.units,shipment.fee]]
+  if key=="jobs" and not shipment.is_empty():data=["cargo","Mission board"]
   var box:=boxes[i];var focus:=cursor==i
   var tone:Color=S.TONES[i%4]
   var large:=full and key in SUBTITLES
@@ -164,7 +200,9 @@ func _draw() -> void:
    S.Icons.draw(self,data[0],Vector2(left+(48 if large else 33),centre.y),36 if large else 26,tone)
   if large:
    ink(Vector2(left+94,centre.y-6),data[1],23,S.GOLD if focus else S.INK,box.size.x-99)
-   ink(Vector2(left+94,centre.y+23),"Partners & local news" if directory else SUBTITLES[key],17,S.MUTED,box.size.x-99)
+   var caption:String="Partners & local news" if directory else SUBTITLES[key]
+   if key=="jobs" and not shipment.is_empty():caption="Freight ready to unload" if shipment.stage==2 else "Reserved freight here"
+   ink(Vector2(left+94,centre.y+23),caption,17,S.MUTED,box.size.x-99)
   else:
    ink(Vector2(left+(22 if compact else 60),centre.y+7),("Local services" if key=="services" and not station else data[1]),18 if compact else 21,S.INK if not focus else S.GOLD,box.size.x-32)
 

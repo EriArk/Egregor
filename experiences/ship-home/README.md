@@ -141,7 +141,8 @@ A landing counts only when the ship reaches the chosen berth.
   mission board. Review the route and fee before you reserve a shipment.
   A load accepted directly at its supplier also counts.
 - **Deliver cargo** follows your existing shipment. Pick it up at the
-  supplier and use Freight exchange at the receiving port. The lesson
+  supplier and choose **Unload freight** on landing or visit the receiving
+  port’s freight exchange. The lesson
   finishes when the handover succeeds. If your pallet is empty, the guide
   starts at the board.
 - **Fishing** walks through casting, waiting for a bite, setting the hook,
