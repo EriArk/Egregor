@@ -73,37 +73,7 @@ func list_services() -> void:
   pc.add_entry(label+("    ·    %d cr"%cost if cost else "    ·    Ready"),summaries[i],notes[i],SERVICES[i])
   pc.items.back().merge({"symbol":ICONS[i],"price":cost,"verb":label})
 
-class ServiceMeters extends Control:
- const S=preload("terminal_style.gd")
- var values:Array
- func _init(a,kind:String,cost:int):
-  custom_minimum_size=Vector2(616,159)
-  mouse_filter=MOUSE_FILTER_IGNORE
-  var fill:float=minf(a.TANK,a.fuel+cost*FUEL_PER_CREDIT) if kind=="fuel" else a.TANK
-  values=[
-   ["fuel","Fuel",a.fuel,fill if kind in ["fuel","service"] else a.fuel,a.TANK],
-   ["ship","Hull",a.hull,100. if kind in ["repair","service"] else a.hull,100.],
-   ["modules","Fighter",a.plant.fighter,100. if kind in ["repair","service"] else a.plant.fighter,100.],
-   ["launch","Missiles",a.missiles,a.RACK_SIZE if kind in ["service","rearm"] else a.missiles,a.RACK_SIZE]]
- func _draw():
-  var font:=get_theme_default_font()
-  for i in values.size():
-   var v:Array=values[i]
-   var y:=21.+39.*i
-   var changed:bool=v[3]>v[2]
-   var ink:=S.AQUA if changed else S.MUTED
-   S.Icons.draw(self,v[0],Vector2(13,y),22,ink)
-   draw_string(font,Vector2(36,y+7),v[1],HORIZONTAL_ALIGNMENT_LEFT,108,19,ink)
-   var width:=304.
-   draw_rect(Rect2(152,y-5,width,10),S.LINE)
-   if changed:draw_rect(Rect2(152,y-5,width*v[3]/v[4],10),S.AQUA)
-   draw_rect(Rect2(152,y-5,width*v[2]/v[4],10),S.GOLD if changed else S.MUTED)
-   var units:="%d → %d"%[floori(v[2]),floori(v[3])] if changed else "%d / %d"%[floori(v[2]),v[4]]
-   draw_string(font,Vector2(467,y+7),units,HORIZONTAL_ALIGNMENT_RIGHT,140,19,ink)
-
 func select_service(row:Dictionary) -> void:
- pc.previews.show()
- pc.previews.add_child(ServiceMeters.new(pc.ship.flight.avionics,row.id,row.price))
  var reason:=blocked(row.id,pc.freight_port())
  if pending():reason=PENDING
  elif reason=="" and row.price==0:reason="Already serviced."

@@ -80,6 +80,13 @@ var index:=0
 var confirmation:Dictionary={}
 var sheet:=Control.new()
 var details_frame:=Panel.new()
+var yard:=Ships.new()
+var service_panel:=preload("service_panel.gd").new()
+var lounge:=preload("boarding_panel.gd").new()
+var waybill:=preload("passage_panel.gd").new()
+var ledger:=preload("captain_log.gd").new()
+var instruments_by_page:={}
+var instrument
 var fittings:=preload("outfit_diagram.gd").new()
 var collection:=preload("field_collection.gd").new()
 var engineering=preload("res://scripts/engineering_console.gd").new()
@@ -178,6 +185,9 @@ func _ready() -> void:
   Style.meter(bar,accent)
   var value:=Label.new();value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;value.custom_minimum_size.x=105;typeface(value,21,INK);line.add_child(value);bar_values.append(value)
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
+ instruments_by_page={FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
+ for panel in instruments_by_page.values():
+  place(panel,Rect2(Vector2.ZERO,sheet.size));sheet.move_child(panel,0);panel.setup(self)
  place(fittings,Rect2(0,0,1280,720));fittings.setup(self)
  place(collection,Rect2(0,0,1280,720));collection.setup(self)
  typeface(notice,20,MINT);notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;place(notice,Rect2(44,615,800,61))
@@ -422,6 +432,12 @@ func select(index_value:int) -> void:
 func add_entry(name_value:String,measure:String,body:String,identity:="") -> void:
  items.append({"name":name_value,"measure":measure,"body":body,"id":identity})
 
+func module_row(key:String) -> Dictionary:
+ var part:Dictionary=YardParts.FITTINGS[key]
+ var loaded:bool=key in ship.flight.avionics.installed
+ var status:String="Installed" if loaded else ("Kit in inventory" if workshop.units("upgrade",key)>0 else "%d cr"%part.cr)
+ return {"id":key,"name":part.name,"body":part.effect,"measure":status,"symbol":part.icon}
+
 func online() -> bool:
  return workshop.profile_id==ship.profile and workshop.supplies_supported and not ship.profile.is_empty() and workshop.inventory.has("supplies")
 
@@ -433,12 +449,14 @@ func refresh() -> void:
  sheet.visible=page!=SERVICES;portal.hide()
  if page==SERVICES:
   portal.present(self,true,desk_key);return
+ instrument=null if page==PASSAGE and field_only else instruments_by_page.get(page)
+ for panel in instruments_by_page.values():panel.visible=panel==instrument
  desk.visible=page==BOARD
  detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
  collection.visible=page in [1,3,JOURNAL]
  fittings.visible=page==2
  parts_button.position=Vector2(550,608);parts_button.size=Vector2(310,49)
- scroll.visible=not collection.visible and not fittings.visible and not desk.visible;details_frame.visible=scroll.visible;detail.visible=scroll.visible
+ scroll.visible=not collection.visible and not fittings.visible and not desk.visible and not instrument;details_frame.visible=scroll.visible;detail.visible=scroll.visible
  entries.columns=collection.COLUMNS if page==1 else (desk.COLUMNS if desk.visible else (2 if page==TAILOR else 1))
  action.position=Vector2(879,608);action.size=Vector2(357,49)
  scroll.position.y=173;scroll.size.y=438
@@ -628,12 +646,7 @@ func refresh() -> void:
    if cargo_filter!="All":items.assign(items.filter(func(row):return row.group==cargo_filter))
    if items.is_empty():add_entry("Cargo hold","Empty","Gather flowers, mine a vein or fish from an island pier.","empty-hold")
   2:
-   for i in KITS.size():
-    var installed:bool=KITS[i] in a.installed
-    var held:int=workshop.units("upgrade",KITS[i])
-    var module:Dictionary=YardParts.FITTINGS[KITS[i]]
-    add_entry(module.name,"Installed" if installed else ("Kit in inventory" if held else "%d cr"%module.cr),module.effect,KITS[i])
-    items.back().symbol=module.icon
+   for key in KITS:items.append(module_row(key))
   3:
    for i in OFFERS.size():
     if category==1 and i==0 or category==2 and i!=0:continue
@@ -645,13 +658,12 @@ func refresh() -> void:
  freight.show_result()
  for child in entries.get_children():entries.remove_child(child);child.queue_free()
  index=clampi(index,0,items.size()-1)
- if desk.visible:atlas_header.hide()
- if collection.visible or fittings.visible or desk.visible:
+ if desk.visible or instrument:atlas_header.hide()
+ if collection.visible or fittings.visible or desk.visible or instrument:
   draw_selection();return
  for i in items.size():
   var row:=items[i]
   var b:=button(row.name,select.bind(i));b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-  if page==FLEET:b.custom_minimum_size.y=78
   b.custom_minimum_size=Vector2(213 if entries.columns==2 else 0,70 if entries.columns==2 else 52)
   if entries.columns==2 and not str(row.id).is_empty():item_card(b,row)
   elif entries.columns==1:
@@ -921,6 +933,7 @@ func add_delivery_log(world) -> void:
   if r.get("goods_value",0)>0:outcome+="\nSupplier paid: %d cr"%r.goods_value
   add_entry("Passengers" if r.family=="passengers" else "Freight",route,
    "%d %s · %s\n%s"%[r.units,"passengers" if r.family=="passengers" else "units",outcome,r.id],"receipt-"+r.id)
+  items.back().receipt=r
 
 var field_only:=false
 var departure_minute:=-1
@@ -959,6 +972,12 @@ func update_dispatch() -> void:
   if items.any(func(entry):return entry.get("expires",world.now+1)<=world.now) or items.filter(func(entry):return entry.has("expires")).size()!=world.calls.inbox(world).size():
    refresh()
   elif items[index].has("expires") and notice.text==get_meta("offer_note",""):DriftBoard.update_terms(self,items[index])
+  return
+ if page==LOGBOOK and items[index].has("trip") and departure_minute!=floori(world.now/60.):
+  var selection:String=items[index].id
+  refresh()
+  var found:=items.find_custom(func(r):return r.id==selection)
+  if found>=0:select(found)
   return
  if page==BOARD:
   if items[index].has("plan") and not items[index].active and world.now!=ticket_second and notice.text==get_meta("offer_note",""):
@@ -1012,7 +1031,11 @@ func update_dispatch() -> void:
  if not items[index].id.begins_with("passenger-"):return
  var minute:=floori(ship.flight.avionics.world.now/60.0)
  if minute!=departure_minute:
-  refresh();return
+  var pending:String=items[index].id
+  refresh()
+  var keep:=items.find_custom(func(r):return r.id==pending)
+  if keep>=0:select(keep)
+  return
  if items[index].id=="passenger-wait" and departure_second!=world.now:
   departure_second=world.now
   var port:=freight_port()
@@ -1022,6 +1045,7 @@ func update_dispatch() -> void:
    var wait:=departure_wait(world,port)
    items[index].measure=wait.measure;items[index].body=wait.body
    figures.text=wait.measure;description.text=wait.body
+   if page==LOUNGE:lounge.queue_redraw()
 
 func service_action_button(row:Dictionary) -> void:
  action.visible=row.has("work_order") and not visiting();action.disabled=not action.visible
@@ -1041,7 +1065,7 @@ func add_passenger_runs(world,run:Dictionary) -> void:
    var batches:int=world.Yard.queued_batches(world.ports[str(int(run.dest))],world.MAX_STOCK,recipe)
    detail+="\n10 min relief shift · %s · %d batches ready now."%[recipe.title,batches]
   add_entry("Passengers to "+world.R.CONTACTS[run.dest].name,"%s · %d seats · %d cr"%[run.title,run.seats,run.fare],detail,"passenger-board")
-  items.back().advert=run.id;items.back().seats=run.seats
+  items.back().advert=run.id;items.back().seats=run.seats;items.back().trip=run
  elif page==LOUNGE and world.Service.station(port):
   var wait:=departure_wait(world,port)
   add_entry("Passenger departures",wait.measure,wait.body,"passenger-wait")
@@ -1054,6 +1078,7 @@ func add_passenger_runs(world,run:Dictionary) -> void:
   add_entry("Passengers aboard · "+world.R.CONTACTS[int(ticket.dest)].name,"%s · %d seats"%[party.title,party.seats],
    "%s. Dock at the destination to disembark."%timing+("\nReserved for arrival: %d credits."%ticket.fare if ticket.has("fare") else ""),"passenger-run-"+id)
   items.back().dest=int(ticket.dest)
+  items.back().trip=ticket.merged({"id":id,"title":party.title,"seats":party.seats})
 
 func departure_wait(world,port:int) -> Dictionary:
  var headline:="No group waiting"
@@ -1093,7 +1118,10 @@ func passenger_action(row:Dictionary) -> void:
    a.navigate_to(int(ticket.dest));message="Passengers aboard · "+a.CATALOG[int(ticket.dest)].name
   else:
    a.world.restore(before);message=ship.store.error
- refresh();notice.text=message
+ refresh()
+ var ticket_index:=items.find_custom(func(r):return r.id=="passenger-run-"+row.advert)
+ if ticket_index>=0:select(ticket_index)
+ notice.text=message
 
 func add_ship_recall() -> void:
  if not ship.can_recall():return
@@ -1197,7 +1225,7 @@ func add_public_passage(world) -> void:
    detail+="Change to %s at Pier %s for %s.\n"%[line.NAMES[connection],line.PIERS[connection],world.R.CONTACTS[stops[step+2]].name]
   detail+="Your ship is at "+str(ship.flight.NAMES[ship.flight.berth])+"."
   add_entry("Your passage · "+str(world.R.CONTACTS[run.dest].name),time,detail,"ticket")
-  items.back().merge({"op":"alight","cta":"Disembark","leg":run.number,"site":site,"available":arrived})
+  items.back().merge({"vessel":line.NAMES[line.route(ticket)],"pier":line.PIERS[line.route(ticket)],"op":"alight","cta":"Disembark","leg":run.number,"site":site,"available":arrived})
   return
  if world.Trip.on_reed(world.expedition):return
  if site not in line.PORTS:return
@@ -1245,7 +1273,8 @@ func add_departure(world,origin:int,dest:int,booked:bool) -> void:
   if not enabled:detail+="\n"+(wallet.PENDING if wallet.pending() else "Earn credits from jobs or field work.")
  add_entry(str(world.R.CONTACTS[dest].name)+"  ·  "+("via "+names[1] if stops.size()>2 else vessel),"Boarding now" if wait==0 else "Next boarding in %d s"%wait,detail,"ticket" if booked else "to-%d"%dest)
  items.back().merge({"op":op,"cta":cta,"available":enabled,"leg":run.number,"site":ship.passage_site(),"dest":dest})
- if not booked:items.back().stages=stops
+ items.back().merge({"vessel":vessel,"pier":pier})
+ if not booked:items.back().merge({"stages":stops,"fare":price})
 
 func open_departures() -> void:
  open(LOUNGE,0)
@@ -1384,7 +1413,8 @@ func garment_name(sku:String) -> String:
 func draw_selection() -> void:
  if items.is_empty():return
  fill_selection()
- if desk.visible:desk.present()
+ if instrument:instrument.present()
+ elif desk.visible:desk.present()
  elif fittings.visible:fittings.present()
  elif collection.visible:collection.present()
 
@@ -1405,20 +1435,15 @@ func fill_selection() -> void:
  figures.show()
  ship_art.texture=Ships.PLATES[ship.store.model] if ship.store.model!=Ships.Fleet.HOME else SHIP_PLATE
  ship_art.visible=overview;gauges.visible=overview;description.visible=not overview
- previews.visible=page==FLEET or (page==TAILOR and row.has("offer"))
- if previews.visible and page!=FLEET:
+ previews.visible=page==TAILOR and row.has("offer")
+ if previews.visible:
   var visual:=item_art(row)
   if visual:visual.custom_minimum_size=Vector2(286,179);previews.add_child(visual)
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
- if page==MAINTENANCE:
-  reference_slide.hide();slide_caption.hide()
-  wallet.select_service(row);return
- if page==FLEET:
-  reference_slide.hide();slide_caption.hide()
-  var card:=Ships.new();previews.add_child(card);card.present(self,row.id)
-  return
+ if page in [MAINTENANCE,FLEET]:
+  reference_slide.hide();slide_caption.hide();return
  if page==COMPANY:
   Business.select(self,row);return
  if row.id=="foundry":
@@ -2115,7 +2140,8 @@ func action_hints() -> Array:
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==BOARD:hints.append(["tab_pair","Offices"])
  if items.size()>1:
-  var axis:="horizontal" if collection.visible else "vertical"
+  var axis:="horizontal" if collection.visible or instrument else "vertical"
+  if page==FLEET and yard.selected==ship.store.model:axis="grid"
   if page in [2,BOARD] or (page==1 and items.size()>entries.columns):axis="grid"
   hints.append([axis,"Select"])
  if collection.visible and collection.groups.size()>1:hints.append(["category_pair","Category"])
@@ -2151,6 +2177,7 @@ func _input(event:InputEvent) -> void:
   elif event.axis_value<0.3:trigger_down[t]=false
  elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_COMMA,KEY_PERIOD]:
   cycle_category(-1 if event.keycode==KEY_COMMA else 1)
+ elif instrument and handle_strip(event):pass
  elif page==2 and (event.is_action_pressed("ui_left",true) or event.is_action_pressed("ui_right",true)):
   select(index%3+(3 if event.is_action_pressed("ui_right",true) else 0))
  elif event.is_action_pressed("ui_down",true):step(entries.columns)
@@ -2160,6 +2187,15 @@ func _input(event:InputEvent) -> void:
  elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):activate()
  get_viewport().set_input_as_handled()
 
+
+func handle_strip(event:InputEvent) -> bool:
+ var dir:=Vector2i.ZERO
+ for key in ["ui_left","ui_right","ui_up","ui_down"]:
+  if event.is_action_pressed(key,true):
+   dir={"ui_left":Vector2i.LEFT,"ui_right":Vector2i.RIGHT,"ui_up":Vector2i.UP,"ui_down":Vector2i.DOWN}[key];break
+ if dir==Vector2i.ZERO:return false
+ if page!=FLEET or not yard.select_module(dir):step(dir.x+dir.y)
+ return true
 
 func step(delta:int) -> void:
  if items.is_empty():return

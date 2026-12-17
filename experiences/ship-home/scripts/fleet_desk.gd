@@ -1,13 +1,39 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends Control
+extends "outfit_diagram.gd"
 ## Compare both vessels at pad scale, using stills of the in-game hulls.
 ## Opening the comparison never needs another 3D world or a network request.
 const Fleet=preload("fleet.gd")
-const S=preload("terminal_style.gd")
 const PLATES={"saucer":preload("res://assets/ship/saucer.webp"),"bison":preload("res://assets/ship/bison.webp")}
 var current:String
-var selected:String
-var states:={}
+var selectors:Array[Button]=[]
+var module_buttons:Array[Button]=[]
+var module_rows:Array[Dictionary]=[]
+var focus_slot:=-1
+
+func setup(computer):
+ super.setup(computer)
+ for b in get_children():module_buttons.append(b)
+ for i in Fleet.MODELS.size():
+  var w:=1204./Fleet.MODELS.size()
+  selectors.append(hit(Rect2(42+i*w,87,w-10,71),Fleet.MODELS.values()[i].title,pc.select.bind(i)))
+
+func choose_slot(i:int):
+ if not visible or pc.ship.store.model!=selected or pc.items[pc.index].id!=selected:return
+ focus_slot=i
+ pc.memory[pc.FLEET]=pc.index;pc.return_page=pc.FLEET
+ pc.open(2,i)
+
+func select_module(dir:Vector2i)->bool:
+ if current!=selected:return false
+ if focus_slot<0:
+  if dir.y<=0:return false
+  focus_slot=0
+ elif dir.y<0 and focus_slot%3==0:focus_slot=-1
+ elif dir.x:focus_slot=focus_slot%3+(3 if dir.x>0 else 0)
+ else:focus_slot=clampi(focus_slot+dir.y,0 if focus_slot<3 else 3,2 if focus_slot<3 else 5)
+ pc.draw_selection()
+ return true
+
 
 static func list(pc) -> void:
  var s=pc.ship.store
@@ -15,6 +41,7 @@ static func list(pc) -> void:
   var model:Dictionary=Fleet.MODELS[key]
   var state:String="On contract" if pc.ship.flight.avionics.world.company.reserved()==key else "Current ship" if s.model==key else "Parked" if s.parked.has(key) else "%d cr"%model.price
   pc.add_entry(model.title+"   ·   "+state,model.role,"",key)
+  pc.items.back().status=state
   pc.items.back().symbol="cargo" if key==Fleet.INDUSTRIAL else "ship"
 
 static func quote(pc,id:String) -> Dictionary:
@@ -30,9 +57,10 @@ static func blocked(pc,id:String) -> String:
  if missing>0:return "Need %d more credits."%missing
  return ""
 
-func present(pc,id:String) -> void:
- custom_minimum_size=Vector2(620,300)
- mouse_filter=Control.MOUSE_FILTER_IGNORE
+func present():
+ var id:String=pc.items[pc.index].id
+ if selected!=id:focus_slot=-1
+ for b in module_buttons:b.visible=id==pc.ship.store.model
  var s=pc.ship.store
  current=s.model;selected=id
  var owned:=Fleet.owned(s,id)
@@ -47,18 +75,19 @@ func present(pc,id:String) -> void:
  if owned:pc.action.text=("Confirm change" if review else "Board "+next.title)
  else:pc.action.text=("Confirm · %d cr" if review else "Buy · %d cr")%next.price
  pc.notice.text=reason
- if id==current:pc.notice.text="Select a different ship to compare."
+ if id==current:
+  module_rows.clear()
+  for key in Parts.KITS:module_rows.append(pc.module_row(key))
+  pc.action.show();pc.action.disabled=false;pc.action.text="Open outfitting"
+  pc.notice.text="Choose a module to check its price, parts and installation options."
  elif reason=="":
   if owned:pc.notice.text="Cargo and furnishings stay on each ship. Your wallet and journal follow you."
   else:pc.notice.text="Purchase only · Your current ship stays active." if not review else "Park the new ship here for %d cr? You can board it later."%next.price
- for key in [current,selected]:
-  if key==pc.ship.flight.avionics.world.company.reserved():states[key]="On contract"
-  elif key==current:states[key]="Flying now"
-  elif owned:states[key]=pc.ship.flight.NAMES[s.BERTH_KEYS.find(s.parked[key].berth)]
-  else:states[key]="%d credits"%next.price
  queue_redraw()
 
 static func activate(pc,id:String) -> void:
+ if id==pc.ship.store.model:
+  pc.yard.choose_slot(maxi(pc.yard.focus_slot,0));return
  var why:=blocked(pc,id)
  if why!="":pc.refresh();pc.notice.text=why;return
  var order:=quote(pc,id)
@@ -67,26 +96,54 @@ static func activate(pc,id:String) -> void:
  var result:String=Fleet.change(pc,id) if order.price==0 else pc.wallet.pay(id,order.at)
  pc.refresh();pc.notice.text=result
 
-func ink(x:float,y:float,w:float,text:String,tint:Color,px:int=19,align:=HORIZONTAL_ALIGNMENT_CENTER) -> void:
- draw_string(get_theme_default_font(),Vector2(x,y),text,align,w,px,tint)
-
-func _draw() -> void:
- var same:=current==selected
- var cols:=[current] if same else [current,selected]
- for i in cols.size():
-  var key:String=cols[i]
-  var x:=310. if same else 139.+i*330.
-  var tone:=S.AQUA if key==current else S.GOLD
-  var width:=310. if same else 268.
-  draw_texture_rect(PLATES[key],Rect2(x-width*.5,-9,width,width*6./11.),false)
-  ink(x-145,155,290,states[key] if same else Fleet.MODELS[key].title+" · "+states[key],tone,18)
- draw_line(Vector2(0,169),Vector2(617,169),S.LINE)
- var stats:=[["user","Passengers","seats"],["ore","Ore per deposit","yield_ore"],["cargo","Yard sale limit","lot"],["boost","Acceleration","thrust"],["ship","Turn rate","turn"]]
+func _draw():
+ if not visible or pc.page!=pc.FLEET:return
+ text(Vector2(470,42),pc.latest_label.text,606,20,S.INK,HORIZONTAL_ALIGNMENT_RIGHT)
+ text(Vector2(470,68),pc.atlas_count.text,606,17,S.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+ for i in selectors.size():
+  var row:Dictionary=pc.items[i]
+  var r:=selectors[i].get_rect()
+  var active:bool=i==pc.index
+  var tint:=S.AQUA if row.id==current else S.GOLD
+  box(r,S.BG.lerp(tint,.18 if active else .04),tint if active else S.LINE,15,2 if active else 1)
+  draw_circle(r.position+Vector2(39,35),24,tint)
+  S.Icons.draw(self,row.symbol,r.position+Vector2(39,35),29,WELL)
+  text(r.position+Vector2(80,32),Fleet.MODELS[row.id].title,r.size.x-252,24,S.INK)
+  text(r.position+Vector2(80,56),row.measure,r.size.x-252,17,S.MUTED)
+  text(r.position+Vector2(r.size.x-195,42),row.status,173,19,tint,HORIZONTAL_ALIGNMENT_RIGHT)
+ if selected==current:
+  draw_layout(module_rows,focus_slot,PLATES[current])
+  box(Rect2(42,464,1194,122),WELL,S.LINE,17)
+  var k:String=module_rows[focus_slot].id if focus_slot>=0 else ""
+  S.Icons.draw(self,Parts.FITTINGS[k].icon if k!="" else "modules",Vector2(109,524),64,S.AQUA)
+  text(Vector2(174,515),Parts.FITTINGS[k].name if k!="" else "Hull outfitting",1000,26,S.INK)
+  text(Vector2(174,553),Parts.FITTINGS[k].effect if k!="" else "Open a slot on your ship to see its blueprint and required components.",1000,21,S.MUTED)
+  return
+ for i in 2:
+  var key:String=[current,selected][i]
+  var c:=Vector2(338+602*i,285)
+  var tint:=S.AQUA if i==0 else S.GOLD
+  box(Rect2(c-Vector2(296,112),Vector2(592,224)),WELL,Color(tint,.35),19)
+  dots(Rect2(c-Vector2(271,87),Vector2(542,174)),tint)
+  for radius in [71,94]:draw_circle(c,radius,Color(tint,.13),false,1.5,true)
+  draw_texture_rect(PLATES[key],Rect2(c-Vector2(211,115),Vector2(422,230)),false)
+  var state:="Active ship" if i==0 else "For sale"
+  if i and pc.ship.store.parked.has(key):
+   var s=pc.ship.store
+   state=pc.ship.flight.NAMES[s.BERTH_KEYS.find(s.parked[key].berth)]
+  text(c+Vector2(-275,92),state,235,18,tint)
+  text(c+Vector2(91,-80),Fleet.MODELS[key].title,182,18,S.INK,HORIZONTAL_ALIGNMENT_RIGHT)
+ var stats:=[["user","Passenger seats","seats"],["ore","Ore per deposit","yield_ore"],["cargo","Yard sale limit","lot"],["boost","Acceleration","thrust"],["ship","Turn rate","turn"]]
  for j in stats.size():
   var data:Array=stats[j]
-  var y:=190.+j*26.
-  S.Icons.draw(self,data[0],Vector2(202,y-6),20,S.MUTED)
-  ink(222,y,193,data[1],S.MUTED,18,HORIZONTAL_ALIGNMENT_LEFT)
-  for i in cols.size():
-   var raw:float=Fleet.MODELS[cols[i]][data[2]]
-   ink(52.+i*390.,y,119,"%d%%"%roundi(100*raw) if j>=3 else str(int(raw)),S.AQUA if not i else S.GOLD)
+  var y:=425.+j*38.
+  var peak:=maxf(Fleet.MODELS[current][data[2]],Fleet.MODELS[selected][data[2]])
+  S.Icons.draw(self,data[0],Vector2(544,y),23,S.MUTED)
+  text(Vector2(569,y+7),data[1],188,20,S.INK)
+  for i in 2:
+   var raw:float=Fleet.MODELS[[current,selected][i]][data[2]]
+   var tone:=S.AQUA if i==0 else S.GOLD
+   var span:=361.*raw/peak
+   box(Rect2(140+i*637,y-5,361,10),FACE,FACE,5)
+   box(Rect2(501-span if i==0 else 777.,y-5,span,10),tone,tone,5)
+   center(Vector2(86+i*1107,y+7),"%d%%"%roundi(100*raw) if j>=3 else str(int(raw)),86,21,tone)

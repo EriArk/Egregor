@@ -970,9 +970,25 @@ The board lists work funded at this location. Use **L1 / R1** or **[ / ]**
 to switch offices, up/down to browse and the east button or Enter to confirm.
 Use **Passenger lounge** to take groups, **Freight exchange** for warehouse
 operations and **Research** for local field work. Production, outfitting,
-repair and staff contacts appear where the port supports them. The shipyard
-reports actual production and input needs. The exchange handles consignments.
-They do not sell hulls or arbitrary amounts of commodities.
+repair and staff contacts appear where the port supports them. **Production**
+reports output and missing inputs. **Freight exchange** handles consignments.
+
+[Shipyard, service and passenger screens](../../docs/evidence/2026-12-17-captain-panels/README.md)
+use the captain's current wallet, manifests and flight records.
+
+- **Shipyard** compares the selected hull with your active ship. Purchase and
+  boarding require confirmation. On your own hull, click a module or press
+  down to enter the six slots. Move between columns and confirm to open that
+  module in **Outfitting**. Back returns to the selected slot.
+- **Repair & refuel** shows the effect of each service and the balance after
+  payment. Pick a gauge or system to review the estimate. The payment button
+  performs the work.
+- **Passenger lounge** previews a whole group in the actual boarding order.
+  Select an occupied seat to find the corresponding fare when listed.
+  **Public transit** shows the legs, piers and round-trip fare for your own trip.
+- **Captain’s log** groups commitments, mail and receipts in a strip under
+  the active record. Use left/right, the wheel over a card or the page arrows
+  to browse. The selected task retains its route or deck plan.
 
 On foot, visit a counter or use **Local services** from the port map or field
 atlas. A visitor can inspect local jobs, call their ship or join the research
@@ -1174,7 +1190,7 @@ Dock at the requesting port and use **Reserve consignment** on the local mission
 
 ### Shipyard production
 
-At Lantern Station, Prism Anchorage or Cinder Anchorage, open **Station services → Shipyard**. The report shows each input on hand, freight awaiting pickup or in transit, output reserved for export, and the time left in the current batch. The yard uses two provisions for the shift and two units of samples as feedstock to produce four regional components. Work starts on a 30-second shift boundary when both inputs and output space are available. The active batch completes 60 simulation seconds later, including in an unobserved region. Components enter the same warehouse from which carriers load consignments.
+At Lantern Station, Prism Anchorage or Cinder Anchorage, open **Station services → Production**. The report shows each input on hand, freight awaiting pickup or in transit, output reserved for export, and the time left in the current batch. The yard uses two provisions for the shift and two units of samples as feedstock to produce four regional components. Work starts on a 30-second shift boundary when both inputs and output space are available. The active batch completes 60 simulation seconds later, including in an unobserved region. Components enter the same warehouse from which carriers load consignments.
 
 Each yard orders toward a five-batch input buffer while it has room or outbound demand. The commercial dock handles one incoming consignment at a time. Orders respect the outstanding shortage, the supplier’s unreserved stock and the pallet limit. Old cargo keeps its original four-unit quantity. Production uses the regional simulation clock and the captain’s saved world.
 

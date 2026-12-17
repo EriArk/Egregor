@@ -608,16 +608,20 @@ func passengers() -> int:
  for party:Dictionary in guest_parties.values():count+=int(party.seats)
  return count
 
-func travellers() -> Array[Dictionary]:
+# The lounge may preview one additional party. Use the same sort order and
+# residents as the cabin without putting a booking into the campaign.
+func travellers(proposed:Dictionary={}) -> Array[Dictionary]:
  var roster:Array[Dictionary]=[]
  if rescue_story=="aboard":
   roster.append({"id":"lark/0","label":"Lark engineer","model":"Casual_Female"})
   roster.append({"id":"lark/1","label":"Lark crewmate","model":"OldClassy_Male"})
  var parties:=guest_parties.keys()
+ if not proposed.is_empty() and not guest_parties.has(proposed.id):parties.append(proposed.id)
  parties.sort()
  for party:String in parties:
-  for i in int(guest_parties[party].seats):
-   roster.append(Ticket.passenger() if party==Ticket.PARTY else Service.member(party,guest_parties[party].title,i))
+  var group:Dictionary=guest_parties.get(party,proposed)
+  for i in int(group.seats):
+   roster.append(Ticket.passenger() if party==Ticket.PARTY else Service.member(party,group.title,i))
  return roster
 
 func embark_party(id:String,title:String,seats:int) -> bool:
