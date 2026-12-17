@@ -1,6 +1,17 @@
 # Egregore for Windows and Linux
 
-## In development after Daily 51
+## Daily 52 · Living Islands & Ship Life
+
+Open the standalone launcher with an internet connection to update before sign-in.
+[Downloads and verification](../../docs/evidence/2026-12-17-daily52/README.md).
+
+Cook on the ship’s counter or at Lantern. Choose from twelve illustrated dishes,
+use the cutting guides and control the heat. Select a fish in the aquarium
+and choose **Observe** to follow it. [Gallery](../../docs/evidence/2026-12-17-galley/README.md).
+
+Island wildlife now responds to weather and local time. Look for tracks, nests
+and light signals. Scan field specimens and check the atlas to find material
+sources for the workshop.
 
 **Station services → Mission board** highlights a short local delivery when one
 is available. Check the pickup, destination, fuel estimate and pay. A reserved
