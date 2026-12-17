@@ -13,7 +13,9 @@ func setup(computer) -> void:
 
 func local(job:Dictionary) -> Dictionary:
  var w=pc.ship.flight.avionics.world
- return {"id":w.Board.freight_id(job),"source":job.source,"dest":job.dest,"units":job.units,
+ var service:Dictionary=w.port_service(job.dest)
+ var requester:String=service.title if not service.is_empty() and service.inputs.has(job.good) else ""
+ return {"requester":requester,"id":w.Board.freight_id(job),"source":job.source,"dest":job.dest,"units":job.units,
   "fee":job.fee,"goods":job.goods_value,"cargo":w.product_name(job.source,job.good),"shared":false,
   "stage":{"open":0,"claimed":1,"aboard":2}[job.phase]}
 
@@ -179,6 +181,7 @@ func present(row:Dictionary) -> void:
  pc.description.text=next_step(lot)
  if lot.stage==0 and not lot.shared:
   pc.figures.text=stage+"    ·    "+("Local delivery" if a.CATALOG[lot.source].sector==a.CATALOG[lot.dest].sector else "Regional delivery")
+  if lot.get("requester","")!="":pc.description.text+="\nRequested by "+lot.requester
   pc.description.text+="\nYour pay: %d credits"%lot.fee
   if lot.goods>0:pc.description.text+="    ·    Supplier: %d cr from port"%lot.goods
  pc.reference_slide.hide();pc.slide_caption.hide();pc.previews.show()

@@ -890,11 +890,11 @@ func add_freight_orders(world) -> void:
    var cargo:String=world.product_name(job.source,job.good)
    var terms:="Your pay: %d credits · %d units"%[job.fee,job.units]
    terms+=" · %.1f km"%[world.distance_between(job.source,job.dest)/1000.0]
-   var service:Dictionary=world.port_service(job.dest)
-   if not service.is_empty() and service.inputs.has(job.good):terms+="\nRequested by "+str(service.title)
+   var shipment:=freight.local(job)
+   if shipment.requester!="":terms+="\nRequested by "+shipment.requester
    if job.goods_value>0:terms+="\nSupplier: %d cr (%d per unit)"%[job.goods_value,int(job.goods_value)/int(job.units)]
    add_entry(status+" · "+cargo,route,terms+"\nCollect at %s. Deliver to %s."%[world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name],"freight-"+key)
-   items.back().merge({"key":key,"lot":id,"operation":action_id,"shipment":freight.local(job),"symbol":"cargo"})
+   items.back().merge({"key":key,"lot":id,"operation":action_id,"shipment":shipment,"symbol":"cargo"})
    if job.phase=="open":
     items.back().name=("To  "+world.R.CONTACTS[job.dest].name) if origin_page else ("From  "+world.R.CONTACTS[job.source].name)
    if job.phase=="claimed":
