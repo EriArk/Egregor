@@ -16,6 +16,35 @@ func species(key:String)->Dictionary:
 func _initialize()->void:
  call_deferred("test")
 
+# Compare poses WITHIN each action. Two static clips with different first
+# frames can still pass a check that only looks at a change of state.
+const CONTACTS:={
+ "fox":["fpawL","fpawR","hpawL","hpawR"],"crow":["tarsusL","tarsusR"],
+ "spider":["tarsus1L","tarsus1R","tarsus4L","tarsus4R"],
+ "snake":["spine30"],"fish":["caudal2"]
+}
+
+func check_clips(kind:String,player:AnimationPlayer)->void:
+ var actions:=["rest","move"]
+ if kind in ["fox","crow"]:actions.append("feed")
+ for action in actions:
+  check(player.has_animation(action),kind+" missing "+action)
+  if not player.has_animation(action):continue
+  var clip:=player.get_animation(action)
+  var motion:={}
+  for track in clip.get_track_count():
+   if clip.track_get_type(track)!=Animation.TYPE_POSITION_3D:continue
+   var first:=clip.position_track_interpolate(track,0.)
+   var span:=0.
+   for j in range(1,32):
+    span=maxf(span,first.distance_to(clip.position_track_interpolate(track,clip.length*j/32.)))
+   if span>.002:motion[clip.track_get_path(track).get_subname(0)]=span
+  check(not motion.is_empty(),kind+" is static during "+action)
+  if action=="move":
+   for part in CONTACTS[kind]:
+    check(motion.get(part,0.)>.035,kind+" frozen "+part)
+  if action=="feed":check(motion.get("head",0.)>.08,kind+" head stays still during feeding")
+
 func test()->void:
  var lhs:={"arm":{"length":.8},"fin":true}
  var rhs:={"arm":{"length":1.2},"ears":2}
@@ -55,6 +84,7 @@ func test()->void:
   area.populate("test",[species(kind)],"seed",2.,sites,2,.16)
   var actor=area.animals[0]
   var rig:Skeleton3D=actor.rig
+  check_clips(kind,actor.gait)
   var before:=rig.get_bone_pose(1)
   var surface:MeshInstance3D=rig.get_node("Surface")
   check(surface.mesh==area.animals[1].rig.get_node("Surface").mesh,"Shared geometry")

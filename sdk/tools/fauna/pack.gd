@@ -58,7 +58,7 @@ func surface(d:Dictionary)->ArrayMesh:
  model.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
  return model
 
-func clip_for(d:Dictionary,clip:Dictionary)->Animation:
+func clip_for(d:Dictionary,clip:Dictionary,action:String)->Animation:
  var anim:=Animation.new()
  anim.length=clip.duration
  anim.loop_mode=Animation.LOOP_LINEAR
@@ -75,7 +75,21 @@ func clip_for(d:Dictionary,clip:Dictionary)->Animation:
    anim.position_track_insert_key(pos,t,x.origin)
    anim.rotation_track_insert_key(rot,t,x.basis.get_rotation_quaternion())
    anim.scale_track_insert_key(stretch,t,x.basis.get_scale())
- anim.optimize(.00015,.001,.004)
+ # Godot expects integer decimal precision. Rounding to zero places
+ # previously collapsed sub-metre translations to a single key.
+ anim.optimize(.00015,.001,5)
+ # Validate positions and rotations at the original sample times.
+ for b in d.bones.size():
+  var path:=NodePath(".:"+str(d.bones[b]))
+  var pos:=anim.find_track(path,Animation.TYPE_POSITION_3D)
+  var rot:=anim.find_track(path,Animation.TYPE_ROTATION_3D)
+  for frame in count:
+   var expected:=transform_of(clip.frames[frame][b])
+   var t:=anim.length*frame/count
+   if pos<0 or rot<0 or expected.origin.distance_to(anim.position_track_interpolate(pos,t))>.001 \
+     or expected.basis.get_rotation_quaternion().angle_to(anim.rotation_track_interpolate(rot,t))>.005:
+    push_error("Lost motion for %s/%s/%s at sample %d"%[d.id,action,d.bones[b],frame])
+    return null
  return anim
 
 func save_animal(d:Dictionary,dir:String)->bool:
@@ -102,7 +116,12 @@ func save_animal(d:Dictionary,dir:String)->bool:
  player.name="Gait"
  root_bone.add_child(player);player.owner=root_bone
  var lib:=AnimationLibrary.new()
- for k in d.clips:lib.add_animation(k,clip_for(d,d.clips[k]))
+ for k in d.clips:
+  var clip:=clip_for(d,d.clips[k],k)
+  if not clip:
+   root_bone.free()
+   return false
+  lib.add_animation(k,clip)
  player.add_animation_library("",lib)
  var scene:=PackedScene.new()
  var result:=scene.pack(root_bone)
