@@ -373,6 +373,12 @@ When docked, move up from the first row or down from the last to **Disembark**. 
 
 From the pilot seat, the glass shows the next step for the selected landing pad. Follow the offset and height cues. A station requires radio clearance, an island only needs a clear approach. **Enter** or the right face button starts or cancels automatic landing. Hold the bottom face button until the bar fills to leave the seat, or press **Esc**. Back inside a panel returns one level. [Screens and checks](../../docs/evidence/2026-12-13-ship-ux/README.md).
 
+### Port instruments · in development after Daily 52
+
+[Explore the port screens](../../docs/evidence/2026-12-18-port-instruments/README.md). Open **Signals** to inspect a call and its remaining time. At a station, select a stop on the walking plan and choose **Guide me there**. The observatory and delegation desks show regional destinations. **Port letters** previews the next stop for each reply. **Service record** keeps career totals and the latest receipts.
+
+The field office shows available transport and the samples requested by the lab. At camp the same panel shows the survey path. On **Linden interchange**, inspect a construction task or compare timetables before committing. Once the line opens, select a pier to see its activity.
+
 ### On-foot view and ship instruments · in development after Daily 52
 
 Press **F2** while walking or hold **D-pad down**, point the stick at **View** and release the button. **Game settings → On-foot view** stores your choice locally per pilot. Third person is the default. Your selected item and chase distance survive the switch. The helm, vehicles, spacewalks and decoration mode keep their own cameras.
@@ -773,7 +779,7 @@ The initial preview was host-only; later handheld acceptance is recorded separat
 
 [Current warm handheld deployment and renderer evidence](../../docs/evidence/2026-11-14-ship-warm-devices/README.md).
 
-The second shelf beside the sleeping alcove displays game trophies. Use the interaction to cycle through earned awards and then clear the shelf. The ship restores your pinned trophy after your profile connects and verifies ownership. [SDK trophy contract](../../sdk/TROPHIES.md)
+The second shelf beside the sleeping alcove displays game trophies. Select an earned award in **Trophies** and choose **Display on shelf**. Use the arrows or shoulder buttons to turn pages. Choose the pinned award and **Clear shelf** to remove it from display. The ship restores your pinned trophy after your profile connects and verifies ownership. [SDK trophy contract](../../sdk/TROPHIES.md)
 
 ### City fragments
 

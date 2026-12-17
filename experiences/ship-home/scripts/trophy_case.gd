@@ -18,43 +18,127 @@ func configure(ship:Node,host:Node) -> void:
 func owned() -> Array:
  return [] if shown.is_empty() else [shown]
 
+var shelf:Array[Dictionary]=[]
+var pages:Array[String]=[""]
+var more:=""
+var operation:=""
+var requested:=""
+var message:=""
+
+func browsing()->bool:
+ if not is_instance_valid(home):return false
+ var pc=home.computer
+ return is_instance_valid(pc) and pc.visible and pc.page==pc.TROPHIES
+
+func connected()->bool:
+ return home.profile!="" and home.profile==client.profile_id and client.trophies_supported
+
 func reset() -> void:
- serial+=1;pending=false;render({})
+ serial+=1;pending=false;operation="";requested="";more=""
+ pages.assign([""]);shelf.clear();render({})
+ message="Connect your account to see verified awards."
+ if browsing():home.computer.refresh()
 
 func restore() -> void:
- if not home.store.trophy_key.is_empty() and not pending:read(false)
-
-func read(advance:bool) -> void:
  if pending:return
- if home.profile.is_empty() or client.profile_id!=home.profile or not client.trophies_supported:
-  if advance:home.notify("Game trophies need a connected profile and trophy service.")
-  return
- var args:Dictionary={"limit":1}
- var key:String=home.store.trophy_key
- if key!="":args["after" if advance else "key"]=key
- pending=true;serial+=1
- client.read_trophies(args,serial,advance)
+ if not home.store.trophy_key.is_empty():request("restore",home.store.trophy_key)
+ elif browsing():browse()
 
-func receive(ticket:int,advance:bool,result:Dictionary,error:String) -> void:
+func request(mode:String,key:="") -> void:
+ if pending or not connected():return
+ var args:Dictionary={"limit":4 if mode=="browse" else 1}
+ if key!="":args["after" if mode=="browse" else "key"]=key
+ pending=true;serial+=1;operation=mode;requested=key
+ client.read_trophies(args,serial,false)
+
+func open_gallery():
+ pages.assign([""]);shelf.clear();more="";message=""
+ home.computer.open(home.computer.TROPHIES,0)
+ browse()
+
+func leave_gallery():
+ pages.assign([""]);shelf.clear();more=""
+ if pending and operation in ["pin","browse"]:operation="closed"
+
+func browse(direction:=0):
+ if pending or not browsing():return
+ if not connected():reset();return
+ if direction>0:
+  if more=="" or more in pages:return
+  pages.append(more)
+ elif direction<0:
+  if pages.size()<2:return
+  pages.pop_back()
+ shelf.clear();more="";message=""
+ request("browse",pages.back())
+ home.computer.index=0;home.computer.refresh()
+
+func exhibit(key:String):
+ if pending or not browsing():return
+ if not connected():reset();return
+ if key=="":
+  browse();return
+ if not shelf.any(func(row):return row.key==key):return
+ if key==home.store.trophy_key:
+  if display_award({}):
+   home.computer.draw_selection()
+   home.computer.notice.text="Cabin shelf cleared."
+  return
+ request("pin",key)
+ home.computer.draw_selection()
+
+func valid(row:Variant)->bool:
+ return row is Dictionary and row.get("earned")==true and row.get("shape") in ["cup","medal","plaque"] and row.get("key") is String and row.key!="" and row.get("title") is String
+
+func receive(ticket:int,_advance:bool,result:Dictionary,error:String) -> void:
  if ticket!=serial or not pending:return
  pending=false
- if error!="" or not result.get("items") is Array:
-  render({})
-  if advance:home.notify("Could not load trophies. Check your account and try again.")
+ var mode:=operation
+ operation=""
+ if not connected():reset();return
+ if mode=="closed":
+  if browsing():browse()
   return
- var rows:Array=result.items
- var row:Dictionary={} if rows.is_empty() else rows[0]
- if not row.is_empty() and (row.get("earned")!=true or row.get("shape") not in ["cup","medal","plaque"] or not row.get("key") is String or row.key==""):
-  render({});return
+ var ok:=error=="" and result.get("items") is Array
+ var rows:Array=result.items if ok else []
+ if mode=="browse":
+  if not browsing():return
+  shelf.clear()
+  for row in rows:
+   if valid(row):shelf.append(row)
+  more=result.next if result.get("next") is String and result.next not in pages else ""
+  message="No earned trophies on this shelf." if ok else "Could not load trophies. Try again."
+  home.computer.refresh();return
+ var row:Dictionary=rows[0] if not rows.is_empty() and valid(rows[0]) else {}
+ if mode=="pin" and not browsing():return
+ if not ok or (mode=="pin" and row.get("key")!=requested):
+  if mode=="restore":render({})
+  if browsing():
+   if mode=="pin" and ok:shelf.assign(shelf.filter(func(entry):return entry.key!=requested))
+   message="Award unavailable. Refresh the collection."
+   home.computer.refresh();home.computer.notice.text=message
+  return
  var key:String=row.get("key","")
- if not advance and key!="" and key!=home.store.trophy_key:return
+ if mode=="restore" and (requested!=home.store.trophy_key or (key!="" and key!=requested)):return
+ if not display_award(row):return
+ if browsing():
+  if mode=="restore":browse()
+  else:
+   home.computer.refresh();home.computer.notice.text="Displayed on the cabin shelf."
+
+func display_award(row:Dictionary)->bool:
+ var key:String=row.get("key","")
  if key!=home.store.trophy_key:
   var previous:String=home.store.trophy_key
   home.store.trophy_key=key
   if not home.store.save(home.rows):
-   home.store.trophy_key=previous;render({});home.notify(home.store.error);return
+   home.store.trophy_key=previous
+   if browsing():
+    home.computer.refresh();home.computer.notice.text=home.store.error
+   else:home.notify(home.store.error)
+   return false
  render(row)
- if advance:home.notify(row.get("title","Trophy shelf empty"))
+ return true
 
 func render(row:Dictionary) -> void:
  if row==shown:return

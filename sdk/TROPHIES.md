@@ -39,6 +39,6 @@ Read again after the game's validator confirms or withdraws a result. `play.subm
 
 ## Ship Home
 
-The host exposes `trophies.collection` only to the ship launched with its session key. It returns earned rows across games. An exact `key` lookup restores a saved display reference. Pagination by `after` browses the physical shelf one trophy at a time. The home save stores the key per local profile. The ship rechecks it on entry and once per minute while selected. A disconnected shelf hides the model and keeps its selection for reconnection.
+The host exposes `trophies.collection` only to the ship launched with its session key. It returns earned rows across games. The ship requests four rows at a time and passes the previous page’s opaque `next` cursor as `after`. Browsing leaves the displayed award untouched. An exact `key` lookup validates a new selection and restores a saved display reference. Clearing the display only removes its local reference. The home save stores the key per local profile. The ship rechecks it on entry and once per minute while selected. A disconnected shelf hides the model and keeps its selection for reconnection.
 
 [Three display models on Odin 2, using test awards](../docs/evidence/ship-collections-20261127/trophies.jpg)

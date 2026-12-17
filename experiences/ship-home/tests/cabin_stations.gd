@@ -51,7 +51,9 @@ func run() -> void:
     check(ship.fabricator.visible and ship._station()==id,"Open "+id);ship.fabricator.close()
    "tank":
     check(ship.fishing.phase==ship.fishing.Phase.AQUARIUM,"Open aquarium");ship.fishing.close()
-   "trophies":check(ship._station()==id,"Reach trophy case")
+   "trophies":
+    check(ship._station()==id and ship.computer.visible and ship.computer.gallery.visible,"Reach trophy case and view collection")
+    ship.computer.close()
    "galley":check(ship.galley.visible and ship._station()==id,"Open kitchen");ship.galley.close()
    "decorate":check(ship.editing,"Enter decoration");ship._edit(false)
   await physics_frame

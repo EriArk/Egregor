@@ -1479,7 +1479,7 @@ func _process(delta:float) -> void:
   elif station=="quay_freight" and visit_berth()!=flight.berth:caption="Trade directory"
   if station=="rest" and _rest_place().get_meta("rest")=="bed":caption="Lie down · Recover in 40 s"
   if station=="passenger":caption="Talk  ·  "+passengers.caption(passengers.nearby(walker.position))
-  if station=="trophies" and not trophies.shown.is_empty():caption=str(trophies.shown.title)+" · Next trophy"
+  if station=="trophies" and not trophies.shown.is_empty():caption=str(trophies.shown.title)+" · Browse trophies"
   elif station=="cabin":caption=shelf_action
   elif station=="port_service":caption=flight.station_rooms[visit_berth()].service_title
   elif station=="port_crew":
@@ -2413,7 +2413,11 @@ func _interact() -> void:
    fitting.enter()
    if avatar_client.looks_supported:parts.begin()
    else:cards.refresh()
-  "trophies":trophies.read(true)
+  "trophies":
+   walker.walking=false;walker.attend(null)
+   trophies.open_gallery()
+   status.hide();prompts.actions(computer.action_hints());get_viewport().disable_3d=true
+   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   "cabin":
    if Time.get_ticks_msec()-avatar_client.stock_received_ms>5000:avatar_client.refresh_workshop()
    if shelf_choices.is_empty():

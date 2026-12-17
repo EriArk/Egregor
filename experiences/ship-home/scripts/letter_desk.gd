@@ -52,6 +52,7 @@ static func inbox(pc) -> void:
     var branch:Array=t[6+int(s.path)]
     body=branch[4]+"\n\n"+(branch[5] if step==4 else "A reply is waiting at "+port+".")
    row(pc,prefix+"  ·  "+str(t[0]),str(t[1])+"  /  "+port,body,"open","Read letter",key,step)
+   pc.items.back().rank=rank
 
 static func read_letter(pc) -> void:
  var h=pc.ship

@@ -22,6 +22,7 @@ const COMPANY:=22
 const MAINTENANCE:=23
 const LETTERS:=24
 const REPLY:=25
+const TROPHIES:=26
 const Mail=preload("letter_desk.gd")
 var letter_key:=""
 var mail_back:=LOGBOOK
@@ -30,7 +31,7 @@ const TransitDesk=preload("transit_desk.gd")
 var works_back:=-1
 const PassageDesk=preload("orchard_desk.gd")
 const Ships=preload("fleet_desk.gd")
-const TITLES_BY_PAGE={MAINTENANCE:"Ship service",LETTERS:"Port letters",REPLY:"Correspondence",COMPANY:"My business",WORKS:"Linden interchange",THROUGH:"A through ticket",RECORD:"Service record",FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
+const TITLES_BY_PAGE={TROPHIES:"Trophy cabinet",MAINTENANCE:"Ship service",LETTERS:"Port letters",REPLY:"Correspondence",COMPANY:"My business",WORKS:"Linden interchange",THROUGH:"A through ticket",RECORD:"Service record",FLEET:"Shipyard",TAILOR:"Clothing shop",BOARD:"Mission board",LOGBOOK:"Captain’s log",SIGNALS:"Signals",LOUNGE:"Passenger lounge",LOCAL:"Local information",RESEARCH:"Research",CONTACTS:"Contacts"}
 var portal:=preload("dock_panel.gd").new()
 var desk:=preload("mission_desk.gd").new()
 var freight:=preload("freight_guide.gd").new()
@@ -90,7 +91,16 @@ var business:=preload("company_panel.gd").new()
 var exchange:=preload("trade_panel.gd").new()
 var bridge=preload("bridge_home.gd").new()
 var boutique=preload("boutique.gd").new()
+var gallery=preload("trophy_gallery.gd").new()
+var receiver=preload("receiver_panel.gd").new()
+var album=preload("letter_album.gd").new()
+var interchange=preload("interchange_panel.gd").new()
+var wayfinder=preload("wayfinder.gd").new()
+var field_trip=preload("field_itinerary.gd").new()
+var passage_story=preload("orchard_pass.gd").new()
+var service_album=preload("service_album.gd").new()
 var instruments_by_page:={}
+var stations:Array=[]
 var instrument
 var fittings:=preload("outfit_diagram.gd").new()
 var collection:=preload("field_collection.gd").new()
@@ -164,6 +174,7 @@ func _ready() -> void:
  place(scroll,Rect2(42,173,483,438));scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  scroll.add_child(entries);entries.size_flags_horizontal=Control.SIZE_EXPAND_FILL;entries.add_theme_constant_override("v_separation",8);entries.add_theme_constant_override("h_separation",8)
  details_frame.add_theme_stylebox_override("panel",style(PANEL,LINE));place(details_frame,Rect2(550,173,686,438))
+ detail.mouse_filter=Control.MOUSE_FILTER_IGNORE
  place(detail,Rect2(580,203,625,365));detail.add_theme_constant_override("separation",8)
  for label in [title,figures,description]:
   label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.add_child(label)
@@ -178,7 +189,10 @@ func _ready() -> void:
  ship_art.custom_minimum_size=Vector2(0,139);detail.add_child(ship_art)
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
  instruments_by_page={0:bridge,TAILOR:boutique,RESEARCH:science,COMPANY:business,WAREHOUSE:exchange,FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
- for panel in instruments_by_page.values():
+ instruments_by_page.merge({TROPHIES:gallery,SIGNALS:receiver,CONTACTS:receiver,LETTERS:album,REPLY:album,THROUGH:passage_story,RECORD:service_album,WORKS:interchange,PORT_MAP:wayfinder})
+ for panel in instruments_by_page.values()+[field_trip]:
+  if panel in stations:continue
+  stations.append(panel)
   place(panel,Rect2(Vector2.ZERO,sheet.size));sheet.move_child(panel,0);panel.setup(self)
  place(fittings,Rect2(0,0,1280,720));fittings.setup(self)
  place(collection,Rect2(0,0,1280,720));collection.setup(self)
@@ -371,6 +385,7 @@ func deck_manifest(world) -> void:
 func close() -> void:
  freight.clear_result()
  if visible:
+  if page==TROPHIES:ship.trophies.leave_gallery()
   engineering.hide();color=Style.PAPER;sheet.show()
   memory[page]=index;confirmation.clear();return_to_computer=false
   if page>=BOARD or terminal>=0 or page in [WAREHOUSE,SHARED_FREIGHT]:page=0;index=int(memory.get(0,0))
@@ -446,12 +461,14 @@ func refresh() -> void:
  if page==SERVICES:
   portal.present(self,true,desk_key);return
  instrument=instruments_by_page.get(page)
- if page==PASSAGE and field_only:instrument=null
+ if page==PASSAGE and field_only:instrument=field_trip
  if page==SHARED_FREIGHT:instrument=exchange
- if page==LOCAL and desk_key!="sky_index" and not desk_key.begins_with("delegation/"):instrument=exchange
- for panel in instruments_by_page.values():panel.visible=panel==instrument
+ if page==LOCAL:
+  var directory:bool=(desk_key=="sky_index" and terminal==local_port() and ship.visit_berth()==ship.flight.research_berth) or (desk_key.begins_with("delegation/") and terminal==local_port() and ship.visit_berth()==ship.flight.council_berth)
+  instrument=wayfinder if directory else exchange
+ for panel in stations:panel.visible=panel==instrument
  desk.visible=page==BOARD
- detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
+ detail.scale=Vector2.ONE;detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
  collection.visible=page in [1,3,JOURNAL]
  fittings.visible=page==2
  parts_button.position=Vector2(550,608);parts_button.size=Vector2(310,49)
@@ -470,7 +487,7 @@ func refresh() -> void:
  var office_page:=page>=SHARED_FREIGHT
  nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if office_page else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
  if page==LOCAL and a.world.districts.has(local_port()):nameplate.text="Trade directory"
- var stamp:String={MAINTENANCE:"tune",LETTERS:"chat",REPLY:"chat",COMPANY:"market",WORKS:"course",THROUGH:"chat",RECORD:"list",FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
+ var stamp:String={TROPHIES:"cup",MAINTENANCE:"tune",LETTERS:"chat",REPLY:"chat",COMPANY:"market",WORKS:"course",THROUGH:"chat",RECORD:"list",FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if office_page or journal or (warehouse and not warehouse_walk_in) else "Close"
  account.visible=not journal and not warehouse and not map and not passage and not office_page;atlas_header.visible=journal or warehouse or map or passage or office_page
@@ -488,6 +505,7 @@ func refresh() -> void:
  entry_count+=a.world.survey.reports.size()
  if journal:atlas_count.text="%d records"%entry_count
  match page:
+  TROPHIES:gallery.populate()
   MAINTENANCE:wallet.list_services()
   LETTERS:Mail.inbox(self)
   REPLY:Mail.read_letter(self)
@@ -540,6 +558,8 @@ func refresh() -> void:
     nameplate.text="Field expeditions";latest_label.text="Echo Orchard   ·   Field camp" if ship.visit_berth()==1 else "Lantern Biostation   ·   Field collection"
     atlas_count.text=wallet.caption();ticket_second=a.world.now
     add_expedition(a.world)
+    if items.is_empty():
+     expedition_row("No active expedition","Echo Orchard","Take Reed from Pier 03 to Lantern Biostation. Visit the field office there to join a team or fly a charter.","field-idle")
    else:
     add_public_passage(a.world);add_expedition(a.world);add_ship_recall()
     if ship.passage_site() in a.world.Line.PORTS:TransitDesk.offer(self)
@@ -970,7 +990,8 @@ func update_dispatch() -> void:
   return
  if page==WORKS and world.now!=ticket_second:
   ticket_second=world.now
-  if items[index].has("traffic"):TransitDesk.live(self,items[index].traffic)
+  if items[index].has("traffic"):
+   TransitDesk.live(self,items[index].traffic);interchange.queue_redraw()
   return
  if page==THROUGH and world.now!=ticket_second:
   ticket_second=world.now
@@ -1460,7 +1481,7 @@ func fill_selection() -> void:
  collection_button.visible=row.get("call_hauler",false)
  notice.size.x=488 if collection_button.visible else 800
  action.hide();notice.text=""
- if page in [MAINTENANCE,FLEET]:
+ if page in [MAINTENANCE,FLEET,TROPHIES]:
   reference_slide.hide();slide_caption.hide();return
  if page==COMPANY:
   Business.select(self,row);return
@@ -1473,7 +1494,7 @@ func fill_selection() -> void:
   reference_slide.hide();slide_caption.hide()
   if row.id=="orbit-job":DriftBoard.select(self,row)
   action.visible=true;action.text="Call your ship to accept";action.disabled=true;return
- if row.has("shipment"):
+ if row.has("shipment") and not row.has("works"):
   if row.id=="native-freight":
    action.show();action.text="Open freight board";action.disabled=false
   elif page==SHARED_FREIGHT:
@@ -1929,6 +1950,8 @@ func complete_parts() -> void:
 func activate() -> void:
  if not action.visible or action.disabled or items.is_empty():return
  if terminal>=0 and terminal!=local_port():close();return
+ if page==TROPHIES:
+  ship.trophies.exhibit("" if items[index].id=="empty" else items[index].id);return
  if items[index].has("letter"):Mail.activate(self,items[index]);return
  if items[index].has("works"):TransitDesk.activate(self,items[index]);return
  if items[index].has("orchard"):PassageDesk.activate(self,items[index]);return
@@ -2155,6 +2178,7 @@ func action_hints() -> Array:
  var hints:Array=[]
  if page<4 and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
+ if page==TROPHIES and gallery.arrows[0].visible:hints.append(["tab_pair","Shelves"])
  if page==BOARD:hints.append(["tab_pair","Offices"])
  if page==COMPANY and not ship.flight.avionics.world.company.book.is_empty():hints.append(["tab_pair","Sections"])
  if items.size()>1:
@@ -2187,6 +2211,8 @@ func _input(event:InputEvent) -> void:
   else:leave_page()
  elif parts_button.visible and event.is_action_pressed("quick_ship"):review_parts()
  elif services_button.visible and event.is_action_pressed("quick_ship"):open_terminal()
+ elif page==TROPHIES and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
+  gallery.turn(1 if event.is_action_pressed("next_item") else -1)
  elif page==TAILOR and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   boutique.rotate_model(1 if event.is_action_pressed("previous_item") else -1)
  elif page==BOARD and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):

@@ -71,6 +71,7 @@ func run() -> void:
    formation=f.trails[15]
    place(f.atoll.Plan.BAKERY);await frames(8)
    tap(JOY_BUTTON_X)
+   if h.pressing=="bread_exchange":await frames(20) # Let the pilot reach the counter.
    check(pc.visible and pc.page==pc.LOCAL and pc.local_port()==14,"Visitor sees the local bakery")
    pc.close();place(Court.QUAY);await frames(8)
  check(world.passage.is_empty() and world.captain_credits==0 and f.avionics.fuel==fuel,"One return fare, no fuel")
