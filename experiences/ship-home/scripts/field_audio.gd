@@ -22,7 +22,7 @@ var save_at:=0
 func setup(parent):
  desk=parent;link=desk.link
  size=Vector2(569,346);position=Vector2(349,101);hide()
- desk._button(entry,desk.face,649,46,126,"Audio","tune",toggle)
+ desk._button(entry,desk.face,670,46,125,"Audio","tune",toggle)
  desk._button(mode,self,0,0,278,"","mic",_mode)
  desk._button(noise,self,288,0,279,"","speaking",_noise)
  add_child(devices);devices.updated.connect(_routes)

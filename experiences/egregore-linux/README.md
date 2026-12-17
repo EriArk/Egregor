@@ -326,6 +326,8 @@ EGREGORE_TEST_DIR="$data" XDG_DATA_HOME="$data" "$game/godot" --headless --path 
 
 ### Field link (Daily 44)
 
+In development after Daily 52, the [handset](../../docs/evidence/2026-12-17-field-link/README.md) has two scroll rockers. Select **Routes** for nearby stops, all known ports or places shared in the current chat. Review a location card before sending the route to the helm. The map is also available before connecting chat. The **Crew** diagram shows who covers a vacant post.
+
 Open **Start → Field link** or use **F4** on foot. If you used the old browser
 login, choose **Connect Fluxer** once and approve the code with the
 pilot's account. The game uses secure OS storage to reconnect this pilot.

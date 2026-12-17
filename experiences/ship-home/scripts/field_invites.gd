@@ -3,6 +3,7 @@ extends Control
 ## Directly addressed game invitations. Never interpret private chat as an invitation.
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Session=preload("res://addons/avatar/world_session.gd")
+const Team=preload("link_team.gd")
 const KINDS=["party","crew","world"]
 const TITLES=["Party","Crew","World"]
 const ICONS=["user","ship","chart"]
@@ -41,7 +42,7 @@ func setup(parent):
  directory.updated.connect(_roster);directory.result.connect(_result)
  ship.region_session.link.invitation_result.connect(_joined)
  add_child(directory)
- desk._button(entry,desk.face,308,46,166,"Invites","ticket",toggle)
+ desk._button(entry,desk.face,264,46,140,"Invites","ticket",toggle)
  for i in 3:
   var b=Button.new();tabs.append(b)
   desk._button(b,self,i*191,0,183,TITLES[i],ICONS[i],page.bind(i))
@@ -62,6 +63,7 @@ func sync():
  var online=desk.link.state=="linked"
  entry.visible=online
  if not online:
+  desk.radio_button.hide()
   if visible:hide()
   if directory.player:directory.clear()
   previous_count=0;queued={};latest="";signature=[];confirm=""
@@ -82,8 +84,8 @@ func _roster():
 
 func _fresh():
  var radio=desk.link.radio
- desk.radio_button.visible=desk.link.state=="linked" and not radio.teams.is_empty()
- desk.account.position.x=516;desk.account.size.x=121
+ desk.radio_button.visible=desk.link.state=="linked" and not radio.teams.is_empty() and not desk.routes.visible
+ desk.account.position.x=549;desk.account.size.x=110
  desk.account.visible=not desk.radio_button.visible
  directory.watching=visible or not radio.active.is_empty()
  var count=0
@@ -135,7 +137,7 @@ func toggle():
   desk._update();desk._focus_contact();return
  desk.audio_panel.dismiss();desk.people.dismiss();desk.message_scroll.show();desk.keys.hide();show();desk.devices.hide()
  desk.face.empty_text="";desk.face.queue_redraw()
- directory.watching=true;entry.text="Chats"
+ directory.watching=true;entry.text="Chats";desk._hints()
  page(section);directory.refresh()
 
 func page(i:int):
@@ -147,7 +149,7 @@ func action(text:String,icon:String,callback:Callable,tint:=Deck.AQUA)->Button:
  var b=Button.new();b.text=text;b.alignment=HORIZONTAL_ALIGNMENT_LEFT
  b.clip_text=true;b.custom_minimum_size.y=43;b.add_theme_font_size_override("font_size",18)
  Deck.button(b,icon,tint);b.pressed.connect(callback)
- rows.add_child(b);return b
+ b.set_meta("field_action",text);rows.add_child(b);return b
 
 func note(text:String,tint:=Deck.MUTED):
  var label=Label.new();label.text=text;label.add_theme_font_size_override("font_size",17)
@@ -254,7 +256,7 @@ func mark_speakers():
   var talking=live and not silent and id in desk.link.speakers
   var present=live and id in desk.link.present
   var icon="listen_off" if silent else "speaking" if talking else "radio" if present else "user"
-  Deck.mark(row,icon,Deck.GOLD if talking or silent else Deck.AQUA if present else Deck.MUTED,19,2)
+  Deck.mark(row,icon,Deck.GOLD if talking or silent else Deck.AQUA if present else Deck.MUTED,19,5)
   row.add_theme_color_override("font_color",Deck.GOLD if talking else Deck.AQUA if present else Deck.INK)
 
 func redraw():
@@ -263,7 +265,8 @@ func redraw():
  var active=ship.region_session.link
  var world_ok=active.admitted and not active.releasing and not active.instance.is_empty() and active.visibility==_policy().to_lower() and not ship.region_session.friends_wait
  var place_status=_world_note() if kind=="world" else ""
- var snapshot=[section,desk.link.target,directory.roster,directory.tickets,confirm,world_ok,place_status,_policy(),active.world,ship.crew.roles.duplicate(),ship.crew.bridge.guest,ship.crew.bridge.waiting]
+ var peers=directory.tickets.map(func(row):return desk.link.address_book.get(row.peer,{}).get("name",""))
+ var snapshot=[section,desk.link.target,friend.get("name",""),peers,directory.roster,directory.tickets,confirm,world_ok,place_status,_policy(),active.world,active.members.duplicate(),ship.crew.net.members.duplicate(),ship.crew.roles.duplicate(),ship.crew.bridge.guest,ship.crew.bridge.waiting]
  desk.info.text=latest if latest else "Choose a friend on the left to invite them."
  if section==1 and ship.crew.group and not latest:
   var hint="Centre helm" if ship.crew.captain else ("Take a seat or use Stations" if ship.crew.bridge.guest else "Board from your parked ship")
@@ -277,7 +280,7 @@ func redraw():
  signature=snapshot
  for i in tabs.size():Deck.selection(tabs[i],section==i,Deck.AQUA)
  var focus=get_viewport().gui_get_focus_owner()
- var restore=rows.get_children().find(focus)
+ var restore=focus.get_meta("field_action","") if focus and rows.is_ancestor_of(focus) else ""
  markers.clear();desk._empty(rows)
  var members=[]
  var leader=false
@@ -286,12 +289,16 @@ func redraw():
    members.append(row)
    if row.me:leader=row.captain
  if kind=="world":
+  Team.instance(self,active,world_ok)
   if _policy()=="Friends":
    note("Everyone in the region must be friends on Fluxer.")
    if OS.has_environment("EGREGORE_TITLE") and desk.link.address_book.size()>desk.link.access.LIMIT:
     note("Only %d contacts can be synced at once."%desk.link.access.LIMIT,Deck.GOLD)
   elif _policy()=="Public":note("Any pilot can join. Invite a friend to this instance.")
- elif not members:note(["Keep your group across regions. Each pilot keeps their ship.","Serve on one ship. Take a station to share duties."][section])
+ elif not members:
+  if kind=="crew":Team.bridge(self)
+  else:Team.members(self,[],false)
+  note(["Travel together between regions. Each pilot flies their own ship.","Invite friends to unlock navigation, engineering and the fighter."][section])
  if kind=="crew" and members and not leader:
   var b=ship.crew.bridge
   action("Return to my ship" if b.guest else ("Cancel boarding" if b.waiting else "Board captain’s ship"),"ship",board,Deck.GOLD)
@@ -299,37 +306,46 @@ func redraw():
  for row in directory.tickets:
   if row.kind!=kind or not desk.link.address_book.has(row.peer):continue
   var who=desk.link.address_book[row.peer].name
+  if row.peer==desk.link.target:has_offer=true
   if row.sent:
-   action("Withdraw   ·   "+who,"clear",send.bind("cancel",row),Deck.ROSE)
-   if row.peer==desk.link.target:has_offer=true
+   action("Withdraw   ·   "+who,"clear",send.bind("cancel",row),Deck.ROSE).set_meta("field_action","cancel"+row.ticket)
   else:
    var place="   ·   "+ship.flight.Regions.NAMES[int(row.world.get_slice(".",1))] if kind=="world" else ""
-   var caption=("Join and board   ·   " if kind=="crew" else "Join   ·   ")+who+place
+   var caption="Join & board" if kind=="crew" else "Join"
    if kind=="world":
-    caption+="   ·   "+row.visibility.capitalize()
-    if confirm=="world:"+row.ticket:caption="Confirm "+row.visibility.capitalize()+"   ·   Join "+who
-   action(caption,"next",send.bind("accept",row),Deck.GOLD)
-   action("Decline   ·   "+who,"clear",send.bind("decline",row),Deck.ROSE)
+    place+="   ·   "+row.visibility.capitalize()
+    if confirm=="world:"+row.ticket:caption="Confirm"
+   var ticket:=HBoxContainer.new()
+   ticket.add_theme_constant_override("separation",7);rows.add_child(ticket)
+   var sender:=Label.new();ticket.add_child(sender)
+   sender.size_flags_horizontal=SIZE_EXPAND_FILL;sender.clip_text=true;sender.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+   sender.text=who+place;sender.tooltip_text=sender.text;sender.mouse_filter=MOUSE_FILTER_PASS
+   sender.add_theme_color_override("font_color",Deck.INK);sender.add_theme_font_size_override("font_size",17)
+   Deck.heading(sender,ICONS[section],Deck.LILAC,23)
+   for accept in [true,false]:
+    var op:="accept" if accept else "decline"
+    var button:=Button.new()
+    ticket.add_child(button);button.set_meta("field_action",op+row.ticket)
+    button.text=caption if accept else "Decline"
+    button.custom_minimum_size=Vector2(164 if accept and kind=="crew" else 122,44)
+    button.accessibility_name=button.text+"  "+who+place
+    Deck.button(button,"next" if accept else "clear",Deck.GOLD if accept else Deck.ROSE)
+    button.pressed.connect(send.bind(op,row))
  if friend and not has_offer and (not members or leader) and members.size()<4 and not members.any(func(m):return m.get("peer")==desk.link.target):
   var name=friend.name
-  if kind!="world" or world_ok:action(("Confirm" if confirm==desk.link.target else "Invite "+name)+"   ·   "+TITLES[section],ICONS[section],send.bind("invite",{}))
+  if kind!="world" or world_ok:action(("Confirm" if confirm==desk.link.target else "Invite "+name)+"   ·   "+TITLES[section],ICONS[section],send.bind("invite",{})).set_meta("field_action","invite"+desk.link.target)
  if members:
-  note("%s   /   %d of 4"%[TITLES[section],members.size()],Deck.AQUA)
-  for member in members:
-   var post=("Captain" if kind=="crew" else "Leader") if member.captain else ("Shipmate" if kind=="crew" else "Pilot")
-   note(member.name+("  (you)" if member.me else "")+"   ·   "+post,Deck.INK)
-   if member.get("peer"):
-    var label=rows.get_child(-1)
-    markers[member.peer]=label
-    var margin=StyleBoxEmpty.new();margin.content_margin_left=31;label.add_theme_stylebox_override("normal",margin)
-  mark_speakers()
-  if kind=="crew":note(ship.crew.outline(),Deck.GOLD)
+  if kind=="crew":Team.bridge(self)
+  elif not latest and not confirm and not desk.link.voice and not desk.link.radio.notice and not desk.link.detail:desk.info.text="Party   ·   %d / 4 pilots   ·   Each pilot flies their own ship."%members.size()
+  Team.members(self,members,kind=="crew")
   var caption="Disband" if leader else "Leave"
-  action(("Confirm " if confirm=="leave" else "")+caption+" "+kind,"exit",send.bind("leave",{}),Deck.ROSE)
- if restore>=0 and visible:
-  var next=rows.get_child(restore) if restore<rows.get_child_count() else null
-  if next is Button:next.grab_focus()
-  else:tabs[section].grab_focus()
+  action(("Confirm " if confirm=="leave" else "")+caption+" "+kind,"exit",send.bind("leave",{}),Deck.ROSE).set_meta("field_action","leave")
+ if restore and visible:
+  # A reordered or expired ticket must never move focus onto another pilot.
+  for b in rows.find_children("*","Button",true,false):
+   if b.get_meta("field_action","")==restore:
+    b.grab_focus();return
+  tabs[section].grab_focus()
 
 func _current_offer(row:Dictionary)->bool:
  if not desk.link.address_book.has(row.peer):return false

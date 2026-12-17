@@ -34,6 +34,10 @@ On a first visit, workers prepare the field and island vegetation. The scene thr
 
 The [region streaming test](tests/region_stream.gd) covers a delayed exit, a return trip, a saved berth and a visit without the ship. Pass `-- autopilot` for a two-leg route or `-- close` to shut down with a pending island survey. The [avionics circuit](tests/avionics.gd) exercises the round trip with a service stop.
 
+## Field link
+
+For player groups and shared flights open [Field link](../../docs/evidence/2026-12-17-field-link/README.md) from Start. **Invites → Crew** shows the current watch. **Routes** previews ports and shared chat stops. Plotting a course and starting autopilot are separate actions.
+
 ## Clan construction
 
 The [ship dashboard](../../docs/evidence/2026-12-17-ship-shopping/README.md) opens live systems, passenger capacity and the freight pallet. Select **Clan Bazaar** to preview the route, then engage autopilot. Once there, open **Members** for roles and **Territory** for the four bridge directions. Only owners can change permissions.

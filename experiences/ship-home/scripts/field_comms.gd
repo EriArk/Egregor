@@ -17,6 +17,8 @@ var people=preload("res://scripts/field_people.gd").new()
 var audio_panel=preload("res://scripts/field_audio.gd").new()
 var invitations=preload("res://scripts/field_invites.gd").new()
 var face:=Display.new()
+var routes=preload("link_routes.gd").new()
+var rise:Tween
 var indicator:=Button.new()
 var signal_strip=preload("res://scripts/field_signal.gd").new()
 var radio_button:=Button.new()
@@ -71,13 +73,14 @@ func _ready():
  link.speakers_changed.connect(_speakers)
  link.delivered.connect(_sent)
  add_child(face);face.size=Vector2(982,556)
- face.add_child(thread);thread.size=face.size
- _label(title,face,103,44,201,44,27,INK)
- _button(radio_button,face,516,46,125,"Voice","radio",_radio)
- _label(account,face,650,45,124,40,19,AQUA);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
- _button(back_button,face,790,46,126,"Close","back",close)
+ face.add_child(thread);thread.size=face.size;thread.mouse_filter=MOUSE_FILTER_IGNORE
+ face.hardware.scrolled.connect(_scroll)
+ _label(title,face,109,44,130,44,24,INK)
+ _button(radio_button,face,549,46,110,"Voice","radio",_radio)
+ _label(account,face,549,45,110,40,19,AQUA);account.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ _button(back_button,face,806,46,113,"Close","back",close)
  _label(info,face,65,445,845,36,17,GOLD)
- _label(status,face,70,484,842,34,16,MUTED)
+ _label(status,face,70,484,782,34,16,MUTED)
  status.draw.connect(_badges)
  ship.prompts.device_changed.connect(_hints)
  _label(station,face,449,184,415,47,30,INK)
@@ -96,7 +99,7 @@ func _ready():
  _button(leave,devices,432,0,135,"Hang up","exit",link.hang_up)
  Deck.button(leave,"exit",Deck.ROSE)
  _pos(message_scroll,devices,0,54,569,179)
- message_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ message_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;message_scroll.follow_focus=true
  message_scroll.add_child(feed);feed.size_flags_horizontal=SIZE_EXPAND_FILL
  feed.add_theme_constant_override("separation",7)
  _pos(field,devices,0,246,440,42)
@@ -120,6 +123,7 @@ func _ready():
  thread.add_child(invitations);invitations.setup(self)
  thread.add_child(people);people.setup(self)
  thread.add_child(audio_panel);audio_panel.setup(self)
+ face.add_child(routes);routes.setup(self)
  resized.connect(_layout);_layout()
  if Link.native_field():link.restore.call_deferred()
  _update()
@@ -139,12 +143,34 @@ func _button(b:Button,parent:Control,x:int,y:int,w:int,text:String,icon:String,a
  b.pressed.connect(action)
 
 func _layout():
- var zoom:=minf((size.x-26)/982,(size.y-25)/556)
+ var zoom:=maxf(.1,minf((size.x-22)/face.hardware.BOUNDS.x,(size.y-22)/face.hardware.BOUNDS.y))
  face.scale=Vector2.ONE*zoom
- face.position=((size-face.size*zoom)/2).round()
+ if is_instance_valid(rise):rise.kill()
+ face.rotation=0.;face.pivot_offset=face.size*.5
+ face.position=((size-face.size)/2).round()
 
 func _draw():
- draw_rect(Rect2(Vector2.ZERO,size),Color("06182070"))
+ draw_rect(Rect2(Vector2.ZERO,size),Color("020b15a6"))
+
+func _scroll(channel:int,step:int):
+ var panel:=contact_scroll
+ if routes.visible:panel=routes.scroll
+ elif not thread.visible:return
+ elif channel==1:
+  if keys.visible or people.keyboard.visible:return
+  panel=audio_panel.scroll if audio_panel.visible else people.results if people.visible else invitations.scroll if invitations.visible else message_scroll
+ panel.scroll_vertical+=step*(59 if panel==contact_scroll else 67)
+
+func _lift():
+ if is_instance_valid(rise):rise.kill()
+ face.pivot_offset=Vector2(491,278)
+ # Keep hit boxes and their visual controls on the same transform.
+ var goal:=face.position
+ face.position.y+=size.y*.1;face.rotation=-.038
+ rise=create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel()
+ rise.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+ rise.tween_property(face,"position",goal,.2)
+ rise.tween_property(face,"rotation",0.,.18)
 
 func _refresh_all():
  if audio_panel.visible:audio_panel.scan();return
@@ -166,6 +192,7 @@ func _unlink():
  enter.grab_focus()
 
 func clear_session(unlink:=false):
+ if routes.visible:routes.dismiss()
  audio_panel.dismiss()
  people.dismiss()
  keys.hide();message_scroll.show();confirming="";drafts.clear();last_target="";field.clear()
@@ -183,7 +210,7 @@ func open(via_menu:=true):
  in_menu=via_menu
  back_to=get_viewport().gui_get_focus_owner()
  ship.menu.hide();show()
- _wear();_layout();_update()
+ _wear();_layout();_lift();_update()
  if pending_call and link.calls.has(pending_call):
   _pick(pending_call);pending_call=""
   if not dial.disabled:dial.grab_focus()
@@ -196,6 +223,7 @@ func close():
  confirming=""
  if is_instance_valid(cuff):cuff.queue_free()
  cuff=null;hide();people.dismiss();audio_panel.dismiss()
+ if routes.visible:routes.dismiss()
  if link.state in ["pairing","verifying"]:link.reset()
  if link.radio.pending:link.radio.cancel()
  if invitations.visible:invitations.toggle()
@@ -208,7 +236,7 @@ func close():
 func _wear():
  var rig=ship.walker.skeleton
  if not is_instance_valid(rig) or rig.find_bone("hand.L")<0:return
- cuff=BoneAttachment3D.new();rig.add_child(cuff);cuff.bone_name="hand.L"
+ cuff=BoneAttachment3D.new();rig.add_child(cuff);cuff.bone_name="forearm.L" if rig.find_bone("forearm.L")>=0 else "hand.L"
  Display.wrist(cuff)
 
 func _focus_contact():
@@ -269,10 +297,13 @@ func destination(text:String)->int:
    if text==PING+ship.flight.Regions.CONTACTS[i].name:return i
  return -1
 
-func _navigate(id:int):
- if id not in ship.flight.Regions.BERTH_CONTACT:return
- if ship.flight.avionics.navigate_to(id):info.text="Route set  •  "+ship.flight.Regions.CONTACTS[id].name
- else:info.text="Course unavailable right now."
+func _navigate(id:int)->bool:
+ if id not in ship.flight.Regions.BERTH_CONTACT or ship.crew.bridge.guest:return false
+ if ship.flight.avionics.navigate_to(id):
+  info.text="Route set  •  "+ship.flight.Regions.CONTACTS[id].name
+  return true
+ info.text="Course unavailable right now."
+ return false
 
 func _incoming(who:String,is_call:bool):
  if is_call:pending_call=link._find(link.last_incoming)
@@ -316,8 +347,15 @@ func _radio():
 
 func _speakers():
  if not is_node_ready():return
+ _lights()
  if link.voice:signal_strip.update_call(link,_voice_state(),talk_hint() if link.prefs.push else "")
  invitations.mark_speakers();audio_panel.audience()
+
+func _lights():
+ var talking:bool=not link.voice.is_empty() and not link.speakers.is_empty()
+ var live:bool=link.can_speak() and not link.muted
+ if face.mic_on!=live or face.speaking!=talking:
+  face.mic_on=live;face.speaking=talking;face.queue_redraw()
 
 func _update_indicator():
  if not is_instance_valid(indicator):return
@@ -343,7 +381,7 @@ func _update():
  thread.visible=linked
  for item in [station,banner,enter]:item.visible=not linked
  browser.visible=not link.code.is_empty()
- face.linked=linked;face.active=link.online;face.queue_redraw()
+ face.linked=linked;face.active=link.online;_lights();face.queue_redraw()
  _hints()
  info.text=link.detail
  if not linked:
@@ -354,7 +392,8 @@ func _update():
   if link.code:banner.text="Enter this code in Fluxer on your phone at fluxer.com/login?handoff=1"
   enter.text="Connect Fluxer" if link.state=="offline" else "Cancel"
   contact_state=[];thread_state=[];field.clear();drafts.clear()
-  if visible and not get_viewport().gui_get_focus_owner():enter.grab_focus()
+  if routes.visible:routes.sync()
+  elif visible and not get_viewport().gui_get_focus_owner():enter.grab_focus()
   _empty(column);_empty(feed)
   return
  face.heading.text=link.entry(link.target).get("name","Choose a contact")
@@ -362,6 +401,8 @@ func _update():
  devices.visible=not link.entry(link.target).is_empty()
  if not devices.visible:face.empty_text="Choose a friend or group" if link.address_book or link.groups else "Find a friend by name, tag or ID"
  else:face.empty_text=""
+ dial.position.x=267 if link.voice else 410
+ face.heading.size.x=254 if link.voice else 401
  if not link.voice:
   dial.text="Confirm" if confirming=="call" else ("Join" if link.calls.has(link.target) else "Call")
   dial.disabled=not link.online;leave.visible=false
@@ -381,6 +422,7 @@ func _update():
  ok_send.disabled=link.posting
  face.contacts.disabled=not link.address_book.has(link.target)
  _contacts();_messages();invitations.sync();people.sync();audio_panel.sync()
+ if routes.visible:routes.sync();return
  if linked and visible and not people.visible and (arrived or not get_viewport().gui_get_focus_owner()):_focus_contact()
 
 func _empty(container:Control):
@@ -389,7 +431,7 @@ func _empty(container:Control):
 func _contacts():
  var keys=link.address_book.keys()+link.groups.keys()
  var rows=[]
- for k in keys:rows.append([k,link.entry(k).name,link.unread.has(k),link.calls.has(k),k==link.target])
+ for k in keys:rows.append([k,link.entry(k).name,link.unread.has(k),link.calls.has(k),k==link.target,link.groups.has(k)])
  if rows==contact_state:return
  contact_state=rows
  var focus=get_viewport().gui_get_focus_owner()
@@ -398,12 +440,13 @@ func _contacts():
  for row in rows:
   var key:String=row[0]
   var b:=Button.new();column.add_child(b);b.set_meta("id",key)
-  b.text=("•  " if row[2] else "")+row[1]
-  b.custom_minimum_size=Vector2(220,45);b.clip_text=true;b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-  b.add_theme_font_size_override("font_size",18)
-  Deck.button(b,"radio" if row[3] else ("chat" if link.groups.has(key) else "user"),GOLD if row[3] else AQUA)
-  Deck.selection(b,row[4],AQUA);b.pressed.connect(_pick.bind(key))
- if visible and not people.visible and (restore or (refresh.has_focus() and not link.target)):_focus_contact()
+  var detail:String="Incoming call" if row[3] else "Unread" if row[2] else "Group chat" if row[5] else "Direct message"
+  b.custom_minimum_size=Vector2(220,55);b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
+  b.tooltip_text=row[1];b.accessibility_name=row[1]+", "+detail
+  for part in ["normal","hover","pressed","hover_pressed","focus"]:b.add_theme_stylebox_override(part,StyleBoxEmpty.new())
+  b.draw.connect(Display.contact.bind(b,key,row[1],detail,row[4],row[2],row[3],row[5]))
+  b.pressed.connect(_pick.bind(key))
+ if visible and not routes.visible and not people.visible and (restore or (refresh.has_focus() and not link.target)):_focus_contact()
 
 func _messages():
  var state=[link.target,link.history.duplicate(true),link.loading]
@@ -416,18 +459,26 @@ func _messages():
  for row in link.history:
   var wrap=HBoxContainer.new();feed.add_child(wrap)
   wrap.alignment=BoxContainer.ALIGNMENT_END if row.mine else BoxContainer.ALIGNMENT_BEGIN
+  var id=destination(row.text)
   var bubble=PanelContainer.new();wrap.add_child(bubble)
-  bubble.add_theme_stylebox_override("panel",Deck.frame(Color("214d50") if row.mine else Color("1c3747"),Color.TRANSPARENT,13,7,11,0))
+  bubble.add_theme_stylebox_override("panel",Deck.frame(Color("144c4d") if row.mine else Color("1c3747"),GOLD if id>=0 else Color.TRANSPARENT,13,7,13,1))
   var stack=VBoxContainer.new();bubble.add_child(stack)
   if not row.mine and link.groups.has(link.target):
    var sender=Label.new();stack.add_child(sender);sender.text=row.name.left(28);sender.add_theme_color_override("font_color",AQUA)
+  if id>=0:
+   var port:Dictionary=ship.flight.Regions.CONTACTS[id]
+   var plot:=Button.new();stack.add_child(plot)
+   plot.text=port.name+"    ›";plot.clip_text=true;plot.custom_minimum_size=Vector2(290,38)
+   plot.tooltip_text="Review route   /   "+ship.flight.Regions.NAMES[port.sector]
+   plot.accessibility_name="Review route to "+port.name
+   Deck.button(plot,Deck.Icons.contact(port.kind),GOLD)
+   plot.pressed.connect(routes.open.bind(id))
+   continue
   var msg=Label.new();stack.add_child(msg);msg.text=row.text;msg.add_theme_color_override("font_color",INK)
   msg.add_theme_font_size_override("font_size",17)
   msg.custom_minimum_size.x=clampf(msg.get_theme_font("font").get_string_size(msg.text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+4,16,433)
   msg.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-  var id=destination(row.text)
-  if id>=0 and not row.mine:
-   var plot=Button.new();stack.add_child(plot);plot.text="Plot route";Deck.button(plot,"pin",GOLD);plot.pressed.connect(_navigate.bind(id))
+
  _bottom.call_deferred()
 
 func _bottom():
@@ -439,17 +490,24 @@ func _hints():
  if audio_panel.visible:audio_panel.sync()
  status.text="" if ship.prompts.gamepad else "F4   Field link      /      Ctrl+F   Find      /      Enter   Choose      /      Esc   Back"
  if link.voice and link.prefs.push and not ship.prompts.gamepad:status.text+="      /      Hold "+talk_hint()+" to talk"
+ if routes.visible and not ship.prompts.gamepad:status.text=ship.prompts.glyph("tab_pair")+"   Tabs      /      ↑ ↓   Stop      /      Enter   Choose      /      Esc   Back"
+ if not ship.prompts.gamepad:
+  if invitations.visible:status.text=ship.prompts.glyph("tab_pair")+"    Switch group      /      Enter    Choose      /      Esc    Chats"
+  elif not thread.visible and not routes.visible:status.text="Enter   Choose      /      Esc   Back"
  status.queue_redraw()
 
 func _badges():
  if not ship.prompts.gamepad:return
  var bindings=[[ship.prompts.menu_key(true),"Choose"],[ship.prompts.menu_key(false),"Back"]]
- if keys.visible or people.keyboard.visible:bindings.append_array([[JOY_BUTTON_X,"Erase"],[JOY_BUTTON_Y,"Space"],[JOY_BUTTON_RIGHT_SHOULDER,"Language"]])
+ if routes.visible or invitations.visible:
+  bindings.append([JOY_BUTTON_LEFT_SHOULDER,"Previous"])
+  bindings.append([JOY_BUTTON_RIGHT_SHOULDER,"Next"])
+ elif keys.visible or people.keyboard.visible:bindings.append_array([[JOY_BUTTON_X,"Erase"],[JOY_BUTTON_Y,"Space"],[JOY_BUTTON_RIGHT_SHOULDER,"Language"]])
  else:
-  if link.state=="linked" and not people.visible:bindings.append([JOY_BUTTON_X,"Find"])
-  if link.voice:bindings.append([JOY_BUTTON_BACK,"Hold to talk"] if link.prefs.push else [JOY_BUTTON_Y,"Microphone"])
+  if link.state=="linked" and not people.visible and not routes.visible:bindings.append([JOY_BUTTON_X,"Find"])
+ if link.voice and not (keys.visible or people.keyboard.visible):bindings.append([JOY_BUTTON_BACK,"Hold to talk"] if link.prefs.push else [JOY_BUTTON_Y,"Microphone"])
  for i in bindings.size():
-  var pos=Vector2(18+i*150,18)
+  var pos=Vector2(18+i*(150 if bindings.size()<5 else 148),18)
   var key=bindings[i][0]
   Deck.Icons.pad_button(status,key if key is String else ship.prompts.button_name(key),pos,AQUA,Deck.BG)
   status.draw_string(ThemeDB.fallback_font,pos+Vector2(23,6),bindings[i][1],HORIZONTAL_ALIGNMENT_LEFT,-1,17,MUTED)
@@ -458,7 +516,9 @@ func _input(e:InputEvent):
  if not visible or ship.suspended_for_focus:return
  if audio_panel.visible and audio_panel.handle(e):pass
  elif people.visible and people.handle(e):pass
- elif link.state=="linked" and not keys.visible and ((e is InputEventKey and e.pressed and not e.echo and e.ctrl_pressed and e.keycode==KEY_F) or (not people.visible and e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_X)):
+ elif routes.visible and (e.is_action_pressed("next_item") or e.is_action_pressed("previous_item")):
+  routes.filter(posmod(routes.category+(1 if e.is_action_pressed("next_item") else -1),3))
+ elif not routes.visible and link.state=="linked" and not keys.visible and ((e is InputEventKey and e.pressed and not e.echo and e.ctrl_pressed and e.keycode==KEY_F) or (not people.visible and e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_X)):
   people.toggle()
  elif invitations.visible and (e.is_action_pressed("next_item") or e.is_action_pressed("previous_item")):
   invitations.page(posmod(invitations.section+(1 if e.is_action_pressed("next_item") else -1),3))
@@ -467,14 +527,15 @@ func _input(e:InputEvent):
  elif e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_B and field.has_focus():
   message_scroll.hide();keys.show_keys();_hints()
  elif e.is_action_pressed("ui_cancel") or e.is_action_pressed("cancel_ship") or (e.is_action_pressed("pause_ship") and not (field.has_focus() and e is InputEventKey)) or (e is InputEventKey and e.pressed and e.keycode==KEY_F4):
-  if audio_panel.visible:audio_panel.toggle()
+  if routes.visible:routes.back()
+  elif audio_panel.visible:audio_panel.toggle()
   elif people.visible:people.back()
   elif invitations.visible:invitations.toggle()
   elif confirming:confirming="";_update()
   elif field.has_focus():replies.grab_focus()
   else:close()
  elif e is InputEventJoypadMotion and e.axis==JOY_AXIS_RIGHT_Y:
-  var panel=audio_panel.scroll if audio_panel.visible else invitations.scroll if invitations.visible else message_scroll
+  var panel=routes.scroll if routes.visible else audio_panel.scroll if audio_panel.visible else invitations.scroll if invitations.visible else message_scroll
   panel.scroll_vertical+=int(e.axis_value*29)
  elif e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_Y and link.voice:link.toggle_mic()
  elif e.is_action_pressed("ui_accept") and get_viewport().gui_get_focus_owner() is Button:
