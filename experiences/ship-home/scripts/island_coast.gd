@@ -223,6 +223,7 @@ func finish(root: Node3D, surface: SurfaceTool, label: String) -> MeshInstance3D
 func _attach(root:Node3D,mesh:Mesh,label:String) -> MeshInstance3D:
  var node := MeshInstance3D.new()
  node.name = label
+ if label=="Terrain":node.add_to_group(preload("scenery_lod.gd").GROUP)
  node.mesh = mesh
  node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  root.add_child(node)
@@ -317,7 +318,7 @@ func cut_lip(surface:SurfaceTool,tri:PackedVector3Array,cut:Rect2,tint:Color,sea
 # Standalone packages bake the immutable triangles once. The chart, collision
 # and grass all read these same vertices. Materials belong to this flight.
 func shore_file(radius:float,depth:float,angle:float,form:String,cut:Rect2) -> String:
- var inputs:=[radius,depth,angle,form,cut,market_district]
+ var inputs:=[radius,depth,angle,form,cut,market_district,"relief-v2"]
  return "res://data/coasts/"+var_to_bytes(inputs).hex_encode().sha256_text()+".res"
 
 func _read_shore(root:Node3D,path:String) -> MeshInstance3D:
@@ -451,8 +452,46 @@ func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:
     var distance := radius*lerpf(headland(a,seed_angle),rim(a,seed_angle),band)
     vertex(lagoon,surface_point(a,distance,SEA_Y),Vector2(a/TAU,band),Color.WHITE,Vector3.UP)
  var ground := finish(root,terrain,"Terrain")
+ var levels:Array[ArrayMesh]=[]
+ for stride in [2,4]:
+  levels.append(_relief_level(rows,normals,tints,shores,rings,cut,stride))
+ ground.mesh.set_meta(&"relief_levels",levels)
  finish(root,lagoon,"Water")
  return ground
+
+# Resample the actual coast lattice, including the cave opening. The near
+# mesh remains the sole source for the atlas, collisions and field surveys.
+func _relief_level(rows:Array,normals:Array,tints:Array,shores:Array,rings:int,cut:Rect2,stride:int) -> ArrayMesh:
+ var level:=SurfaceTool.new()
+ level.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var bands:=range(0,rings,stride)
+ # Keep the narrow offshore stacks separate. Connecting their peaks
+ # straight to the rim makes a false spit of land across the lagoon.
+ bands.append_array(range(rings,rows.size()))
+ for j in range(0,SEGMENTS,stride):
+  var k:=(j+stride)%SEGMENTS
+  for b in bands.size()-1:
+   var row:int=bands[b]
+   var outer:int=bands[b+1]
+   var points:=[rows[row][j],rows[outer][j],rows[outer][k],rows[row][k]]
+   var clips:=false
+   if cut.has_area() and row<rings:
+    var rect:=Rect2(Vector2(points[0].x,points[0].z),Vector2.ZERO)
+    for pos:Vector3 in points:rect=rect.expand(Vector2(pos.x,pos.z))
+    clips=rect.intersects(cut)
+   for tri in [[0,1,2],[0,2,3]]:
+    if (row==0 and tri[1]==2) or (outer==rows.size()-1 and tri[1]==1):continue
+    if clips:
+     cut_lip(level,PackedVector3Array([points[0],points[tri[1]],points[tri[2]]]),cut,tints[row][j],false)
+     continue
+    var face:Vector3=(points[tri[2]]-points[0]).cross(points[tri[1]]-points[0]).normalized()
+    for corner:int in tri:
+     var band:=outer if corner==1 or corner==2 else row
+     var spoke:=j if corner<2 else k
+     var normal:Vector3=normals[band][spoke] if row<rings else face
+     vertex(level,points[corner],Vector2(shores[band][spoke],1.),tints[band][spoke],normal)
+ level.index()
+ return level.commit()
 
 func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_angle: float, form: String,cut:=Rect2()) -> MeshInstance3D:
  var root := Node3D.new()
@@ -501,7 +540,7 @@ func build(parent: Node3D, center: Vector3, radius: float, depth: float, seed_an
  return ground
 
 
-# Terrain is unlit in flight. Bake root contact and projected crowns into one
+# Bake root contact and projected crowns into one
 # single-channel map in island space so the same shadows survive frame shifts.
 const SHADE_SIZE:=384
 var stamps:Dictionary={}
@@ -537,10 +576,11 @@ func bake_canopy(ground:MeshInstance3D,trees:Array[Transform3D],radius:float,lay
   var at:=center+Vector2(plot.center[0],plot.center[2])*scale
   _shade(img,at,1.45*scale*maxf(plot.width,plot.depth),true)
  img.convert(Image.FORMAT_R8);img.generate_mipmaps()
- var material:=land.duplicate() as ShaderMaterial
+ var material:=ground.mesh.surface_get_material(0) as ShaderMaterial
+ if material==land:material=land.duplicate()
  material.set_shader_parameter("occlusion",ImageTexture.create_from_image(img))
  material.set_shader_parameter("shade_scale",scale/SHADE_SIZE)
- ground.mesh.surface_set_material(0,material)
+ if ground.mesh.surface_get_material(0)!=material:ground.mesh.surface_set_material(0,material)
 
 # Cluster small plants in the meadow and leave the landing pad and its lifts clear.
 # Each species draws in one batch per island, including on the mobile renderer.
@@ -580,7 +620,9 @@ func shore_patches(radius:float,seed_angle:float,form:String,reserved:=Callable(
 func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) -> ShaderMaterial:
  if transforms.is_empty():return null
  if model=="tree_detailed" and not plant_meshes.has(model):
-  plant_meshes[model]=preload("res://scripts/orchard_tree.gd").new().grow()
+  for level in 3:
+   plant_meshes[model+str(level)]=preload("res://scripts/orchard_tree.gd").new().grow(level)
+  plant_meshes[model]=plant_meshes[model+"0"]
  elif not plant_meshes.has(model):
   var scene := load("res://assets/islands/"+model+".glb") as PackedScene
   var sample := scene.instantiate() as Node3D
@@ -596,27 +638,28 @@ func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) 
    mesh.surface_set_material(i,material)
   plant_meshes[model] = mesh
   sample.free()
+ if model=="tree_detailed":
+  var leaves:ShaderMaterial=plant_meshes[model].surface_get_material(0).duplicate()
+  var levels:=[]
+  for i in 3:
+   var tree:=plant_meshes[model+str(i)].duplicate() as ArrayMesh
+   tree.surface_set_material(0,leaves)
+   levels.append(tree)
+  preload("scenery_lod.gd").grove(parent,levels,transforms,[142.,420.,1720.])
+  return leaves
  var instances := MultiMesh.new()
  instances.transform_format = MultiMesh.TRANSFORM_3D
- var leaves:ShaderMaterial
  instances.mesh = plant_meshes[model]
- if model=="tree_detailed":
-  var tree:=instances.mesh.duplicate() as ArrayMesh
-  var leaf:=tree.get_surface_count()-1
-  leaves=tree.surface_get_material(leaf).duplicate()
-  tree.surface_set_material(leaf,leaves)
-  instances.mesh=tree
  instances.instance_count = transforms.size()
  for i in transforms.size():instances.set_instance_transform(i,transforms[i])
  var grove := MultiMeshInstance3D.new()
  grove.multimesh = instances
- if model!="tree_detailed":
-  # Individual blades, flowers and shrubs are subpixel at orbital distances.
-  grove.visibility_range_end=260.0
-  grove.visibility_range_end_margin=16.0
+ # Flower clumps are smaller than a pixel beyond the grove.
+ grove.visibility_range_end=210.0
+ grove.visibility_range_end_margin=12.0
  grove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(grove)
- return leaves
+ return null
 
 func cloud_boundary(parent: Node3D, center: Vector3, shell: float, seed_angle: float) -> MultiMeshInstance3D:
  var banks := MultiMesh.new()

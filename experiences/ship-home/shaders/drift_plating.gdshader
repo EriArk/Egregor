@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
-render_mode unshaded;
+render_mode ambient_light_disabled, specular_disabled;
 uniform sampler2D grain:repeat_enable,filter_linear_mipmap;
 uniform vec3 paint:source_color;
 varying vec3 point;
@@ -20,7 +20,15 @@ void fragment(){
  float edge=scale*smoothstep(.43,.478,score)*smoothstep(.3,.74,grain_b);
  float age=smoothstep(.56,.82,grain_a*.73+grain_b*.27);
  vec3 surface=mix(paint,vec3(.20,.065,.022),age*.76);
- float key=.28+.8*max(0.,dot(normalize(NORMAL),normalize(vec3(-.6,.71,.27))));
  float glint=pow(1.-abs(dot(normalize(NORMAL),VIEW)),3.);
- ALBEDO=(surface*(.28+.66*grain_a+.27*grain_b)+.046*edge)*key*panel+vec3(.04,.085,.13)*glint+.003;
+ ALBEDO=(surface*(.28+.66*grain_a+.27*grain_b)+.046*edge)*panel;
+ EMISSION=ALBEDO*vec3(.15,.18,.24)+vec3(.04,.085,.13)*glint+.003;
+}
+void light(){
+ // Use the field bearing even during free look or EVA.
+ float incidence=max(0.,dot(NORMAL,LIGHT));
+ float glint=max(0.,dot(reflect(-LIGHT,NORMAL),VIEW));
+ float spec=glint*glint;
+ spec*=spec;spec*=spec;spec*=spec;
+ DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*incidence*(ALBEDO*(LIGHT_IS_DIRECTIONAL?.63:.32)+.096*spec);
 }

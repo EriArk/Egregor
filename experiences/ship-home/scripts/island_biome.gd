@@ -30,6 +30,23 @@ var vapour:ShaderMaterial
 var ground:ShaderMaterial
 var foliage:ShaderMaterial
 var tile_seed:int
+var porches:Dictionary[OmniLight3D,float]={}
+var canopies:Array[ShaderMaterial]=[]
+var windows:Array[StandardMaterial3D]=[]
+
+# Bind at construction, never traverse the town during a clock tick.
+func bind_lights(place:Node) -> void:
+ for lamp:OmniLight3D in place.find_children("*","OmniLight3D",true,false):
+  if lamp.is_in_group("street_lamp") and not porches.has(lamp):porches[lamp]=lamp.light_energy
+ for batch:MultiMeshInstance3D in place.find_children("*","MultiMeshInstance3D",true,false):
+  if batch.is_in_group("lit_windows") and not windows.has(batch.material_override):
+   windows.append(batch.material_override)
+
+func clear_lights() -> void:
+ porches.clear()
+ windows.clear()
+ canopies.clear()
+
 
 static func describe(place:String,form:String) -> Dictionary:
  var stream:=place+"/habitat/v"+str(REV)
@@ -77,10 +94,15 @@ func lighting(clock:float) -> Dictionary:
   intensity=Vector3(.28,.42,.62).lerp(Vector3(.58,.78,.66),day)
  return {"day":day,"edge":edge,"haze":haze,"ambient":ambient,"sun":key_light,
   "ray":Vector3(-cos(a),absf(height)*.82+.08,-.45).normalized(),"light":intensity,
-  "power":lerpf(.26,.64 if haunted else 1.14,day),"fill":lerpf(.21,.31 if haunted else .39,day),
+  "power":lerpf(.32,.68 if haunted else 1.09,day),"fill":lerpf(.155,.22 if haunted else .265,day),
   "mist":recipe.mist,"reach":recipe.reach,"haunted":haunted}
 
 func shade(s:Dictionary,amount:float) -> void:
+ var evening:float=amount*(1.-smoothstep(.19,.97,s.day))
+ for lamp:OmniLight3D in porches:
+  lamp.visible=evening>.005
+  lamp.light_energy=porches[lamp]*evening*1.72
+ for pane in windows:pane.emission_energy_multiplier=lerpf(.09,.98,evening)
  var tone:=Vector3.ONE.lerp(s.light,amount)
  if ground:
   ground.set_shader_parameter("light_filter",tone)
@@ -89,4 +111,5 @@ func shade(s:Dictionary,amount:float) -> void:
   vapour.set_shader_parameter("presence",amount)
   vapour.set_shader_parameter("mist",s.haze)
  if boughs:boughs.set_shader_parameter("light_filter",tone)
+ for tree in canopies:tree.set_shader_parameter("light_filter",tone)
  if foliage:foliage.set_shader_parameter("light_filter",tone)

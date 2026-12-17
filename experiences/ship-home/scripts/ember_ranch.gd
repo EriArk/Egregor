@@ -281,6 +281,7 @@ func hall(art:ShipInterior) -> void:
    box(face+U*1.87+X*1.106*d+Z*.116,Vector3(.112,3.74,.12),CREAM)
   for j in 4:box(face+U*(.277+j*1.125)+Z*.089,Vector3(2.24,.097,.19),FLAX)
   lantern(face+X*s*1.36+U*2.37)
+  Settlement.porch(parent,face+X*s*1.36+U*2.27+Z*.39)
  # Build a curved gambrel roof and a boarded gable from matching sections.
  for i in 19:
   var angle:=i*PI/19.
@@ -424,6 +425,7 @@ func finish_hill(art:ShipInterior) -> void:
   box(base+U*.59,Vector3(.397,1.19,.388),JADE)
   bar(base+U*2.28,base+U*3.18-X*side*.877,.123,.12,OAT)
   lantern(base+U*2.23+Z*.196)
+  Settlement.porch(parent,base+U*2.14+Z*.36)
   solid(base+U*1.68,Vector3(.27,3.36,.28))
   placard(art,base+Vector3(side*1.52,1.51,.024),2.677,"CINDERHORNS" if side>0 else "RILLWOOLS",39)
   box(base+Vector3(side*2.81,.771,0),Vector3(.12,1.55,.12),PINE)
@@ -432,7 +434,7 @@ func finish_hill(art:ShipInterior) -> void:
  obstacle(Plan.GATE+Vector3(0,1.72,-2.48),Vector3(6.5,3.54,.55))
  worker(Plan.foot(-62.69,26.83),1.51,"Casual_Female",IRIS)
  worker(Plan.foot(-46.13,26.66),1.27,"OldClassy_Male",MINT)
- foliage.flush(parent,true);kit.flush(parent,art,165.);kit.batches.clear()
+ foliage.flush(parent,true);kit.flush(parent,art,165.,true);kit.batches.clear()
  for flock in flocks:flock.visible=false
 
 func duty(near:bool) -> void:

@@ -21,7 +21,7 @@ var beams:Array[Array]=[]
 var previous:=Vector4(-1.,-1.,-1.,-1.)
 var sun:DirectionalLight3D
 const BASE_WINDOW:=Color("86d8ec")
-const LAMP_ENERGY:=Vector4(1.6,1.22,1.44,1.44)
+const LAMP_ENERGY:=Vector4(ShipInterior.WINDOW_KEY,ShipInterior.RING_KEY,ShipInterior.WORK_KEY,ShipInterior.WORK_KEY)
 
 func build(service:Node3D,art,flight) -> void:
  video=get_node_or_null("/root/GameDisplay")
@@ -97,7 +97,7 @@ func pilot_dim(value:float) -> void:
 func sync_lamps() -> void:
  var forward:=smoothstep(.0,.83,-sun.global_basis.z.z)*clampf(sun.light_energy,0.,1.) if sun.visible else 0.
  var window:=lights[0]
- var colour:=BASE_WINDOW.lerp(sun.light_color,.65*forward)
+ var colour:=BASE_WINDOW.lerp(sun.light_color,.81*forward)
  if not window.light_color.is_equal_approx(colour):window.light_color=colour
  var gain:=Vector4.ZERO
  for i in lights.size():

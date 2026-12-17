@@ -15,15 +15,11 @@ uniform sampler2D pebbles : filter_linear_mipmap, repeat_enable;
 uniform int light_detail=1;
 uniform bool scoria=false;
 varying vec3 stone_pos;
-varying vec3 local_eye;
 varying vec3 film;
 varying float proximity;
 varying vec3 face;
 void vertex(){
  stone_pos=VERTEX;face=NORMAL;
- // Eye, sun and surface normal must all be in island coordinates, even
- // when the whole sector rotates around the cockpit.
- local_eye=-(MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz*mat3(MODELVIEW_MATRIX);
  proximity=1.-smoothstep(65.,225.,length((MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz));
 }
 void fragment(){
@@ -60,7 +56,7 @@ void fragment(){
   float detail=texture(eddies,rock_uv*vec2(.52,.69)+grain*.057).r;
   float shade=1.-texture(occlusion,p*shade_scale+.5).r;
   float dapple=smoothstep(.31,.8,detail+.24*(grain-.45));
-  float close=1.-smoothstep(9.,52.,length(local_eye));
+  float close=1.-smoothstep(9.,52.,length(VERTEX));
   if(slope>.01){
    vec2 side=vec2(rock_uv3.x,span)*vec2(.022,.046);
    vec2 front=vec2(rock_uv3.z,span)*vec2(.022,.046);
@@ -124,7 +120,9 @@ void fragment(){
    float seep=bog ? slope*(1.-smoothstep(.38,.65,grain))*.81 : 0.;
    float film_mask=max(seep,salt)*smoothstep(-.36,.15,n.y)*proximity;
    if(film_mask>.001){
-    vec3 eye=normalize(local_eye);
+    // Work in view space until a wet surface actually needs an island-space
+    // reflection. Interpolating a second eye vector streaks on GL terrain.
+    vec3 eye=normalize(VIEW*mat3(VIEW_MATRIX*MODEL_MATRIX));
     float broken=smoothstep(.24,.68,.68*detail+.32*grain);
     float water=film_mask*(.45+.55*broken);
     float grazing=1.-clamp(dot(eye,n),0.,1.);
@@ -148,13 +146,16 @@ void fragment(){
   }
   rock*=mix(vec3(1.),vec3(.31,.45,.56),shade*proximity*(1.-.35*dapple));
  }
- // Keep the painted indirect light in shade. Dynamic shadows only cut
- // the direct part. Emissive seams and wet moss keep their own light.
- // Sky bounce keeps shadowed faces readable even without dynamic shadows.
- vec3 diffuse=(max(rock,vec3(.0))+mix(vec3(.065,.087,.131),vec3(.04,.04,.025),sun)*(bog?.54:1.))*light_filter;
- ALBEDO=diffuse*.50;
- EMISSION=diffuse*vec3(.51,.54,.59)+glint;
+ // Bounce follows the local sky. Preserve the colour of lamps and windows
+ // near the ground, even under blue moonlight or a warm evening sky.
+ ALBEDO=max(rock,vec3(.0))+mix(vec3(.032,.044,.071),vec3(.021,.023,.017),sun)*(bog?.54:1.);
+ EMISSION=ALBEDO*light_filter*vec3(.24,.29,.38)+glint;
 }
 void light(){
- if(LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT+=(ALBEDO+film)*ATTENUATION;
+ float incidence=max(0.,dot(NORMAL,LIGHT));
+ if(LIGHT_IS_DIRECTIONAL){
+  DIFFUSE_LIGHT+=(ALBEDO*LIGHT_COLOR*(.043+.198*incidence)+film)*ATTENUATION;
+ }else{
+  DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*incidence/PI;
+ }
 }

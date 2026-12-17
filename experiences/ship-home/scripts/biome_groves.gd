@@ -28,6 +28,7 @@ func sweep(path:Array,radii:Array,a:Color,b:Color,n:=6,shine:=0.,sway:=0.,canopy
    var phi:=j*TAU/n+.17*sin(i*.73)
    var radial:=front*cos(phi)+side*sin(phi)
    var tint:=a.lerp(b,t).darkened(.23+.17*sin(phi+1.)+.055*cos(phi*3.))
+   pen.set_normal(radial)
    pen.set_color(tint.srgb_to_linear())
    pen.set_uv(Vector2(t*sway,1. if canopy else t*shine))
    pen.add_vertex(path[i]+radial*radii[i]*(1.+.09*sin(j*13.+i*.71)))
@@ -120,6 +121,21 @@ func mineral(kind:String) -> void:
    sweep([base-U*.28,base+h*.81,base+h*.96,base+h],[.09,.086,.083,.0],Color("2c2339"),Color("675364"),6)
    sweep([base+h*.69,base+h*.73],[.092,.092],Color("ff5122"),Color("ffd264"),6,1.65)
 
+func distant(kind:String) -> void:
+ if kind=="willow":
+  sweep([-U,U*6.,U*9.],[.91,.49,.12],ROOT,BARK,4)
+  for i in 3:
+   var p:=fan(i*2.1)*1.75+U*(6.6+i*1.6)
+   sweep([p-U*2.,p,p+U*2.4],[.03,3.28,.14],Color("192a39"),Color("95c65d"),5)
+ elif kind=="spire":
+  sweep([-U*.32,U*.55,U*.78,U*.95],[.19,.09,.26,.02],Color("9d5442"),Color("ffcc85"),5)
+ else:
+  for i in 3:
+   var p:=fan(i*2.4)*(.12 if i else 0.)
+   var h:=U*(1. if i==0 else .52)
+   if kind=="crystal":sweep([p-U*.23,p*2.+h*.7,p*2.38+h],[.09,.10,.005],Color("473099"),Color("91fffe"),4,1.)
+   else:sweep([p-U*.28,p+h*.84,p+h],[.102,.09,.005],Color("2c2339"),Color("675364"),4)
+
 func shape(kind:String) -> Mesh:
  count=0
  pen=SurfaceTool.new()
@@ -129,7 +145,12 @@ func shape(kind:String) -> Mesh:
   "tuft":tuft()
   "reeds":reeds()
   "skyline":skyline()
-  _:mineral(kind)
+  "far_fen":
+   sweep([-U,U*10.],[1.08,.42],ROOT,BARK,3)
+   sweep([U*5.4,U*9.5,U*15.4],[.26,7.2,.59],Color("142137"),MOSS,5)
+  _:
+   if kind.begins_with("distant_"):distant(kind.trim_prefix("distant_"))
+   else:mineral(kind)
  pen.set_material(material)
  return pen.commit()
 
@@ -149,11 +170,12 @@ func batch(parent:Node3D,mesh:Mesh,frames:Array,distance:=0.,start:=0.,ground_co
  parent.add_child(node)
 
 func outcrops(parent:Node3D,trees:Array[Transform3D],kind:String) -> void:
+ var frames:=trees
  if kind=="willow":
-  var small:Array[Transform3D]=[]
-  for tree in trees:small.append(Transform3D(tree.basis.scaled(Vector3.ONE*.091),tree.origin))
-  batch(parent,shape("reed"),small)
- else:batch(parent,shape(kind),trees)
+  frames=[]
+  for tree in trees:frames.append(Transform3D(tree.basis.scaled(Vector3.ONE*.091),tree.origin))
+ var high:=shape("reed" if kind=="willow" else kind)
+ preload("scenery_lod.gd").grove(parent,[high,shape("distant_"+kind)],frames,[182.,1450.],96.)
 
 # Short clusters follow the actual triangulated ledges. Tall trunks have
 # their own colliders, these stay below the sight line or off the footpaths.
@@ -190,6 +212,7 @@ func thicket(parent:Node3D,coast,terrain:Array,walk_layer:int) -> Array[Transfor
  var glow:=ShaderMaterial.new();glow.shader=preload("res://shaders/fen_lights.gdshader")
  firefly.material=glow
  var distance_mesh:=shape("skyline")
+ var horizon:=shape("far_fen")
  var assets:=[shape("willow"),shape("dead"),shape("tuft"),firefly]
  var rand:=RandomNumberGenerator.new();rand.seed=Fen.Habitat.describe("crown-isle","crown").seed+1
  var barrier:=StaticBody3D.new()
@@ -216,9 +239,23 @@ func thicket(parent:Node3D,coast,terrain:Array,walk_layer:int) -> Array[Transfor
    if not p.is_finite():continue
    group[2].append(Transform3D(Basis(Vector3.UP,rand.randf()*TAU).scaled(Vector3.ONE*rand.randf_range(.54,1.47)),p))
    group[3].append(Transform3D(Basis.IDENTITY,p+U*rand.randf_range(.39,3.4)))
+ var lod:=preload("scenery_lod.gd")
+ var envelope:=distance_mesh.get_aabb().merge(horizon.get_aabb())
+ for i in 2:envelope=envelope.merge(assets[i].get_aabb())
  for group:Array in tiles.values():
-  for i in assets.size():batch(parent,assets[i],group[i],125. if i<2 else 82.)
-  batch(parent,distance_mesh,group[0]+group[1],1850.,121.)
+  var trees:Array=group[0]+group[1]
+  var bounds:=AABB(trees[0].origin,Vector3.ZERO)
+  for frame:Transform3D in trees:bounds=bounds.merge(frame*envelope)
+  bounds=bounds.grow(.38)
+  # The canopy is dense enough to mask distant twigs. Preserve the closest
+  # tree on Near even when the observer is at a corner of the 60 m tile.
+  var close:=maxf(99.,bounds.size.length()*.93)
+  for i in 2:
+   if not group[i].is_empty():lod.instances(parent,assets[i],group[i],bounds,0.,close)
+  batch(parent,assets[2],group[2],67.) # short undergrowth
+  batch(parent,assets[3],group[3],82.) # keep the fireflies
+  lod.instances(parent,distance_mesh,trees,bounds,close,440.)
+  lod.instances(parent,horizon,trees,bounds,440.,1850.)
  return canopy
 
 # Sample existing roots in a separate sequence so graphics settings can never

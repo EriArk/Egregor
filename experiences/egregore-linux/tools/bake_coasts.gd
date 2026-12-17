@@ -34,6 +34,17 @@ func _initialize() -> void:
   if not restored or restored.mesh.get_faces()!=ground.mesh.get_faces() or copy.get_node("Water").mesh.get_faces()!=water.get_faces():
    push_error("Coast round trip failed for "+key)
    quit(1);return
+  var levels:Array=restored.mesh.get_meta(&"relief_levels",[])
+  if levels.size()!=2:
+   push_error("Missing relief for "+key)
+   quit(1);return
+  var count:=ground.mesh.get_faces().size()
+  for i in levels.size():
+   var faces:PackedVector3Array=levels[i].get_faces()
+   if faces.is_empty() or faces.size()>=count or faces!=ground.mesh.get_meta(&"relief_levels")[i].get_faces():
+    push_error("Invalid relief level "+str(i)+" for "+key)
+    quit(1);return
+   count=faces.size()
   site.free()
   copy.free()
  print("Verified baked shores: ",Regions.ISLANDS.size())

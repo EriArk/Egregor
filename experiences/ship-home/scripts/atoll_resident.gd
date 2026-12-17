@@ -19,6 +19,7 @@ var activity:=""
 var courier:=false
 var basket:Node3D
 var animator:AnimationPlayer
+var display:Node3D
 var paused_at:=-1.
 var delay:=0.
 var visitor:=Vector3.ZERO
@@ -38,11 +39,12 @@ func setup(node:Node3D,id:int,nickname:String,tint:String,working:Vector2,route:
  offset=fposmod(id*21.17+3.62,period)
 
 func load_actor(art:ShipInterior) -> void:
- Resident.dress(self,model,uniform,Resident.PASSENGER_HEIGHT)
+ display=Node3D.new();add_child(display)
+ Resident.dress(display,model,uniform,Resident.PASSENGER_HEIGHT)
  animator=find_child("AnimationPlayer",true,false)
  for clip in ["Walk","Walk_Carry"]:animator.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
  if not courier:return
- basket=Node3D.new();add_child(basket)
+ basket=Node3D.new();display.add_child(basket)
  basket.position=Vector3(0,Resident.PASSENGER_HEIGHT*.52,.266)
  art.box(basket,Vector3.ZERO,Vector3(.493,.22,.304),Color("ba7144"))
  art.box(basket,U*.084,Vector3(.509,.044,.329),Color("ffe1a2"))
@@ -74,7 +76,6 @@ func step(clock:float,climate,art:ShipInterior) -> void:
   if animator:animator.active=false
   return
  if not animator:load_actor(art)
- animator.active=true
  var i:=maxi(0,phases.bsearch(elapsed,false)-1)
  var entry:Array=path[i]
  var start:Vector2=entry[0]
@@ -85,6 +86,7 @@ func step(clock:float,climate,art:ShipInterior) -> void:
  var along:=clampf((age-float(entry[1]))/maxf(.001,until-phases[i]-float(entry[1])),0.,1.)
  var point:=start.lerp(finish,along)
  position=surface.call(point) if surface.is_valid() else Plan.foot(point.x,point.y)
+ Resident.update_pose(display,animator)
  rotation.y=atan2(finish.x-start.x,finish.y-start.y) if walk else float(entry[2])
  activity="Walking" if walk else entry[3]
  if courier:

@@ -295,7 +295,7 @@ func tick(dt:float,active:bool) -> void:
  if next_dim!=pilot_dim:
   pilot_dim=next_dim
   f.art.shade_helm(smoothstep(0.0,1.0,pilot_dim))
- var cockpit_key:=lerpf(1.36,.17,pilot_dim)+ordnance.impact_life*effect_gain*1.2*pilot_dim
+ var cockpit_key:=lerpf(ShipInterior.HELM_KEY,.17,pilot_dim)+ordnance.impact_life*effect_gain*1.2*pilot_dim
  var foot_fill:=lerpf(.68,.11,pilot_dim)
  if not is_equal_approx(f.art.helm_light.light_energy,cockpit_key):f.art.helm_light.light_energy=cockpit_key
  if not is_equal_approx(f.art.foot_light.light_energy,foot_fill):f.art.foot_light.light_energy=foot_fill

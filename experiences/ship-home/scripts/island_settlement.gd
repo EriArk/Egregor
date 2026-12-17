@@ -287,6 +287,15 @@ func industry(parent:Node3D,lot:Dictionary,district:Dictionary) -> void:
    tube(ridge,base+Vector3.UP*(height+.05),base+Vector3.UP*(height+.11),.135,dye)
    tube(ridge,base+Vector3.UP*(height+.11),base+Vector3.UP*(height+.17),.259,DARK)
 
+static func porch(parent:Node3D,point:Vector3,reach:=4.8) -> void:
+ var light:=OmniLight3D.new()
+ light.position=point
+ light.omni_range=reach;light.light_color=Color("ffbc7b");light.light_energy=1.14
+ light.omni_attenuation=.66
+ light.distance_fade_enabled=true;light.distance_fade_begin=reach*3.;light.distance_fade_length=reach*1.75
+ light.add_to_group("street_lamp")
+ parent.add_child(light)
+
 func build(parent:Node3D,layout:Dictionary,art:ShipInterior,walk_layer:int,district:Dictionary={}) -> Vector3:
  body.collision_layer=walk_layer
  body.collision_mask=0
@@ -301,13 +310,9 @@ func build(parent:Node3D,layout:Dictionary,art:ShipInterior,walk_layer:int,distr
   cottage(lot,Plan.point(layout.road[int(lot.road_node)]),i==plot)
   # Only occupied porches cast light, without a shadow map or script per fixture.
   if lot.kind in ["depot","quarters"]:
-   var light:=OmniLight3D.new()
-   light.position=Plan.point(lot.center)+Basis(Vector3.UP,lot.yaw)*Vector3(.54-lot.width*.22,1.17,lot.depth*.5+.48)
-   light.omni_range=2.48;light.light_color=Color("ffbc7b");light.light_energy=1.14
-   light.distance_fade_enabled=true;light.distance_fade_begin=10;light.distance_fade_length=7
-   parent.add_child(light)
+   porch(parent,Plan.point(lot.center)+Basis(Vector3.UP,lot.yaw)*Vector3(.54-lot.width*.22,1.17,lot.depth*.5+.48),2.48)
   if lot.kind=="depot" and not district.is_empty():frontage(parent,lot,district)
- flush(parent,art)
+ flush(parent,art,0.,true)
  return depot
 
 func round_part(frame:Transform3D,tint:String,oval:=false) -> void:
@@ -315,7 +320,7 @@ func round_part(frame:Transform3D,tint:String,oval:=false) -> void:
  if not batches.has(key):batches[key]=[]
  batches[key].append([frame,Color(tint)])
 
-func flush(parent:Node3D,art:ShipInterior,distance:=0.) -> void:
+func flush(parent:Node3D,art:ShipInterior,distance:=0.,town:=false) -> void:
  for key:String in batches:
   var instances:=MultiMesh.new()
   var mesh:PrimitiveMesh=PrismMesh.new() if key.ends_with("/roof") else BoxMesh.new()
@@ -344,6 +349,10 @@ func flush(parent:Node3D,art:ShipInterior,distance:=0.) -> void:
    finish.albedo_texture=art.grain_texture(true);finish.uv1_triplanar=true
    finish.uv1_world_triplanar=true;finish.uv1_scale=Vector3(.63,6,6)
    visible_mesh.material_override=finish
-  else:visible_mesh.material_override=art.material(Color(tint),true)
+  else:
+   # Each district has a different local time. Never dim the shared art cache.
+   visible_mesh.material_override=art.material(Color(tint),true).duplicate()
+   visible_mesh.add_to_group("lit_windows")
   visible_mesh.visibility_range_end=distance
+  if town:preload("scenery_lod.gd").skyline(parent,visible_mesh,batches[key])
   parent.add_child(visible_mesh)

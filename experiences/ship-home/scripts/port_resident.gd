@@ -11,6 +11,18 @@ const PASSENGER_HEIGHT := STAFF_HEIGHT * (0.46 / 0.48)
 # previous frame. Share the small, fixed cast palette across those lifetimes.
 static var outfits:Dictionary[String,StandardMaterial3D]={}
 
+# Cull only the rig. The worker's world clock, interaction anchor and
+# deliveries remain live even if the observer is in a different district.
+static func update_pose(display:Node3D,animator:AnimationPlayer) -> void:
+ var camera:=display.get_viewport().get_camera_3d()
+ if not camera:return
+ var video:=display.get_node_or_null("/root/GameDisplay")
+ var limit:float=112.*video.scenery_scale() if video else 112.
+ if display.visible:limit+=6.
+ var active:=display.global_position.distance_squared_to(camera.global_position)<limit*limit
+ if display.visible!=active:display.visible=active
+ if animator.active!=active:animator.active=active
+
 static func dress(keeper:Node3D,model:String,uniform:Color,height:float=STAFF_HEIGHT) -> void:
  var visual:=(load("res://assets/residents/"+model+".glb") as PackedScene).instantiate() as Node3D
  keeper.add_child(visual)

@@ -17,6 +17,38 @@ var before_seat:Vector3
 var modal:bool:
  get:return desk!=null and desk.modal
 
+var avenues:Dictionary={}
+var canopies:Array[ShaderMaterial]=[]
+
+# Use the island tree renderer in the public harbour. Keep the plaza's
+# transform, space reserved for the trunk and the cherry blossom emitters.
+func tree(at:Vector3,size:=2.6,leaf_dye:="639873") -> void:
+ at.y=landscape.surface_height(at)+.05*size*2.4
+ if leaf_dye in ["e2aaa0","d3a2a2"]:life.scatter_petals(at)
+ var root:=Node3D.new()
+ add_child(root)
+ root.position=at
+ root.scale=Vector3(1.07,.96,1.07)*size*2.4
+ root.rotation.y=fposmod(at.x*.72+at.z*.36,TAU)
+ collider(root,Vector3(0,.7,0),Vector3(.3,1.4,.3))
+ if not avenues.has(leaf_dye):avenues[leaf_dye]=[]
+ avenues[leaf_dye].append(root.transform)
+
+func plant_avenues() -> void:
+ var trees:=[]
+ for i in 3:trees.append(preload("res://scripts/orchard_tree.gd").new().grow(i))
+ for dye:String in avenues:
+  var paint:ShaderMaterial=trees[0].surface_get_material(0).duplicate()
+  paint.set_shader_parameter("canopy",Color(dye))
+  canopies.append(paint)
+  var models:=[]
+  for source:Mesh in trees:
+   var mesh:Mesh=source.duplicate()
+   mesh.surface_set_material(0,paint)
+   models.append(mesh)
+  preload("res://scripts/scenery_lod.gd").grove(self,models,avenues[dye],[59.,125.,460.],40.)
+ avenues.clear()
+
 func _ready() -> void:
  # The Crates prop batcher runs once, at local origin, before sector placement.
  lantern_halo.size=Vector2(1.44,1.52)
@@ -68,6 +100,7 @@ func _ready() -> void:
   seat(Vector3(side*4.75,.105,94),-side*PI/2,true)
  block(Vector3(0,-.19,57),Vector3(6,.39,5),"b47a54")
  destinations=destinations.filter(func(row):return row.has("service") or row.has("seat") or row.has("festival") or row.has("ride") or row.has("exchange"))
+ plant_avenues()
  batch_static_props()
  for body:StaticBody3D in find_children("*","StaticBody3D",true,false):
   body.collision_layer=8;body.collision_mask=0
@@ -80,6 +113,7 @@ func lamp(at:Vector3,reach:float) -> void:
  light.position=at;light.light_color=Color("ffe0aa");light.light_energy=1.12
  light.omni_range=reach;light.omni_attenuation=.64
  light.distance_fade_enabled=true;light.distance_fade_begin=16.;light.distance_fade_length=12.
+ light.add_to_group("street_lamp")
  add_child(light)
 
 func signpost(at:Vector3,yaw:float,title:String) -> void:

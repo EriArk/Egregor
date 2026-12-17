@@ -158,6 +158,7 @@ func forget_berth(site:int) -> void:
  quay_desks.erase(site);island_depots.erase(site)
  var contact:int=Regions.BERTH_CONTACT[site]
  if climates.has(contact):
+  climates[contact].clear_lights()
   climates[contact].foliage=null
   climates[contact].vapour=null
  if lodge_berth==site:lodge=null;lodge_berth=-1
@@ -320,6 +321,8 @@ func build(interior:ShipInterior,staged:=false) -> void:
    if coast.market_district:
     market=load(MARKET_SCRIPT).new()
     market.mount(self,harbor)
+    climates[id].bind_lights(market)
+    climates[id].canopies.assign(market.canopies)
     skyport=market.port
  assembling="";chart_ready=true
  # Keep each station in its own render bounds, including its dockside equipment.
@@ -515,6 +518,7 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  var climate:=Biome.new(key,form)
  climates[contact]=climate
  climate.bind(crown.mesh,null)
+ preload("scenery_lod.gd").terrain(crown,radius)
  # The atlas needs the actual coast, relief and landmark meshes from the start.
  # Keep their identity stable even when the atlas is opened before a jump.
  if hollow:
@@ -718,6 +722,8 @@ func finish_island(layout:Dictionary,index:int,shore:Node3D,crown:MeshInstance3D
   coast.bake_canopy(crown,trees,radius,layout)
   crown.set_meta(&"canopy_baked",true)
  climate.foliage=leaves
+ climate.bind_lights(parent)
+ light_tick=-2
  var cover:Cover
  if form!="crown":
   if walkable and active_site==index:
@@ -791,7 +797,8 @@ func shell_radius(radius:float) -> float:
 func update_air(observer:=location,observer_region:=-1) -> void:
  var region:int=avionics.sector if observer_region<0 else observer_region
  var before:float=vista.scatter
- if vista.sector!=region or observer!=vista.eye_position:
+ var changed_sector:bool=vista.sector!=region
+ if changed_sector or observer!=vista.eye_position:
   var bearing:Vector3=vista.update(art,region,observer)
   space_sun=Basis.looking_at(-bearing,Vector3.UP)
   if air_contact<0:
@@ -834,7 +841,7 @@ func update_air(observer:=location,observer_region:=-1) -> void:
   var planar:=flat/Vector2(1,.90)
   var fraction:float=planar.length()/(landform[0]*coast.headland(planar.angle(),landform[1]))
   clearance=local.y-(coast.relief(flat,landform[0],landform[1],fraction,landform[2]) if fraction<1. else 0.)
- if is_equal_approx(vista.scatter,before) and light_tick==tick and air_contact==contact and is_equal_approx(air,local_air) and is_equal_approx(cover,cloud_cover) and absf(clearance-last_height)<.5:return
+ if not changed_sector and is_equal_approx(vista.scatter,before) and light_tick==tick and air_contact==contact and is_equal_approx(air,local_air) and is_equal_approx(cover,cloud_cover) and absf(clearance-last_height)<.5:return
  last_height=clearance
  if air_contact>=0 and contact!=air_contact:
   var old:=climates[air_contact]
@@ -856,12 +863,12 @@ func update_air(observer:=location,observer_region:=-1) -> void:
  var mist:=0.
  var reach:=165.
  var haze:=Color("c0cfd0")
- var fill:=.27
+ var fill:=ShipInterior.SPACE_FILL
  var sunset:=0.
  var haunted:=false
- var ambient:=Color("eee5d6")
- var sun:=Color("c1d4e8")
- var energy:=.22
+ var ambient:=ShipInterior.SPACE_AMBIENT
+ var sun:=ShipInterior.SPACE_TINT
+ var energy:=ShipInterior.SPACE_KEY
  var tint:=Vector3.ONE
  if contact>=0:
   var climate:=climates[contact]
@@ -888,11 +895,11 @@ func update_air(observer:=location,observer_region:=-1) -> void:
   coast.water.set_shader_parameter("channel",Color("1a829c"))
  for material in [coast.water,coast.falls]:material.set_shader_parameter("light_filter",tint)
  var glow:float=vista.scatter*(1.-mix_air)*shafts.field_gain
- env.ambient_light_energy=lerpf(.27,fill,mix_air)+glow*.12
- env.ambient_light_color=Color("eee5d6").lerp(vista.light,.42*glow).lerp(ambient,mix_air)
+ env.ambient_light_energy=lerpf(ShipInterior.SPACE_FILL,fill,mix_air)+glow*.09
+ env.ambient_light_color=ShipInterior.SPACE_AMBIENT.lerp(vista.light,.38*glow).lerp(ambient,mix_air)
  art.sun.basis=attitude.transposed()*sunlight
- art.sun.light_color=Color("c1d4e8").lerp(vista.light,.5*glow).lerp(sun,mix_air)
- art.sun.light_energy=lerpf(.22,energy,mix_air)
+ art.sun.light_color=ShipInterior.SPACE_TINT.lerp(vista.light,.12+.45*glow).lerp(sun,mix_air)
+ art.sun.light_energy=lerpf(ShipInterior.SPACE_KEY,energy,mix_air)
  shafts.illuminate(air,cover,sunset,haunted)
  env.fog_enabled=maxf(cover,mist)>.001
  env.fog_mode=Environment.FOG_MODE_DEPTH

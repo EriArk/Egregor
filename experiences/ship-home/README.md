@@ -10,6 +10,14 @@ Six soft currents flow from the Source through the cluster. An individual crest 
 
 **Lighting → Basic** simplifies the filaments and dust. **Particles** adjusts the density of distant stars, drift particles, dust and spray. The boarding scene follows the current render scale. See [cockpit and map captures](../../docs/evidence/egregore-cradle/README.md).
 
+## Scenery and local lighting
+
+**Settings → Graphics → Advanced → Scenery distance** adjusts where the coast, groves and towns switch detail. Near, Normal and Far use the same island, paths and landing pads. Close to the ground the game uses the original surface. Farther up it keeps the roofs and lit windows while dropping trim and simplifying the forest in patches. Workers on distant streets can skip drawing their animated models. Their shifts and deliveries keep the same world clock.
+
+Island light follows the local day. The coast, foliage and seawater share its direction and colour. Street lamps and windows brighten towards dusk. In open space the direction of the Cradle lights the hull, rock faces and wreckage. The pilot's dimmer still controls the cockpit.
+
+The [scenery test](tests/scenery_lod.gd) exercises all three distances, five island clocks and a courier crossing a bridge. The [capture report](../../docs/evidence/2026-12-17-egregore-light/README.md) records PC geometry counts and pending handheld checks.
+
 ## Region travel
 
 The drive normally charges for three seconds. Cancel during charging to keep your fuel. Once the ship enters the passage, the navigation panel shows progress toward the next region. Each jump costs fuel once at ignition. The [passage](../../docs/evidence/egregore-cradle/shift.mp4) takes at least four seconds. If the destination needs more time, the flow continues. The panel shows “Mapping landmarks” for scenery, “Scanning traffic” for incoming contacts or “Stabilising exit” while the field finishes. “Emerging” means the new region is in view. The helm unlocks once the passage clears.

@@ -32,6 +32,7 @@ func step(clock:float) -> void:
  var progress:=clampf((fmod(t,11.)-6.)/3.,0.,1.)
  var moving:=progress>0 and progress<1
  person.position.x=direction*span*(2.*progress-1.)
+ Resident.update_pose(person,player)
  var angle:=PI-direction*PI*.5*smoothstep(0.,.13,progress)*(1.-smoothstep(.87,1.,progress))
  person.rotation.y=angle
  var clip:="Walk" if moving else "Idle"

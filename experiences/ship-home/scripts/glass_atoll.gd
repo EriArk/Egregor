@@ -102,7 +102,9 @@ func waterfront() -> void:
      oval(plant,Vector3(.217,.165,.195),MINT if j%2 else "518646")
      oval(plant+U*.124,Vector3.ONE*.099,ROSE if k%2 else LIGHT)
   rail(Vector3(edge,0,18),Vector3(edge+side*5.97,0,18))
-  for z in [18.,29.,36.,44.]:lamp(Vector3(edge,0,z))
+  for z in [18.,29.,36.,44.]:
+   lamp(Vector3(edge,0,z))
+   if z!=36.:Settlement.porch(parent,Vector3(edge+side*.45,2.16,z),6.5)
  rail(Vector3(-67.5,0,44),Vector3(-58.5,0,44))
  for z in Plan.BRIDGES:bridge(z)
  for z in [27.,37.6]:
@@ -350,7 +352,7 @@ func construct(node:Node3D,art:ShipInterior,layer:int) -> void:
     oval(tree+v+U*(2.326+.382*(i%3)),Vector3(.642,.697,.668),[JADE,MINT,"729e45"][i%3])
     oval(tree+v*1.91+U*(2.214+.382*(i%3)),Vector3.ONE*.143,HONEY)
  terrace();clock_house();populate()
- kit.flush(parent,art,165.);kit.batches.clear()
+ kit.flush(parent,art,165.,true);kit.batches.clear()
  parent.add_child(lanterns);lights.body.free()
  lights.flush(lanterns,art,126.);lights.batches.clear()
 

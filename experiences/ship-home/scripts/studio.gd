@@ -445,12 +445,12 @@ func lower_deck() -> void:
   var end:=2.15 if side<0. else 4.21
   art.box(room,Vector3(side*.948,2.486,(end-5.34)*.5),Vector3(.034,.041,5.34+end),INK)
  var light:=OmniLight3D.new();room.add_child(light)
- light.position.y=2.15;light.light_color=Color("abd3df");light.light_energy=0.33;light.omni_range=6.2
+ light.position.y=2.15;light.light_color=Color("a7cde5");light.light_energy=.26;light.omni_range=5.9
  for z in [-3.3,3.5]:
   var task_light:=OmniLight3D.new();room.add_child(task_light)
   task_light.position=Vector3(0,2.26,z);task_light.light_color=MINT if z<0 else AMBER
   art.work_lamps.append(task_light)
-  task_light.light_energy=1.44;task_light.omni_range=4.8
+  task_light.light_energy=ShipInterior.WORK_KEY;task_light.omni_range=4.44
   # Recessed bus bars and a ribbed diffuser over each service pool.
   art.box(room,Vector3(0,2.45,z),Vector3(1.94,.078,.36),INK)
   for side in [-1.,1.]:

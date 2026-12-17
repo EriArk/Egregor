@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
-render_mode unshaded;
+render_mode ambient_light_disabled, specular_disabled;
 uniform sampler2D grain:repeat_enable,filter_linear_mipmap;
 varying vec3 local;
 void vertex(){
@@ -18,10 +18,13 @@ void fragment(){
  vec3 body=mix(vec3(.13,.046,.028),vec3(.048,.096,.154),cold);
  vec3 seam=mix(vec3(1.,.42,.096),vec3(.145,.93,1.),cold);
  vec3 n=normalize(NORMAL);
- float sun=clamp(dot(n,normalize(vec3(-.64,.73,.24))),0.,1.);
  float rim=pow(1.-abs(dot(n,VIEW)),3.);
  vec3 base=body*max(.12,.19+frost+.3*grit+.6*ridges+.16*layer);
- base*=.21+sun*2.15;
- base+=seam*split*(.08+smoothstep(.37,.75,ridges)*.69);
- ALBEDO=base+vec3(.12,.31,.50)*rim*(.3+grit);
+ ALBEDO=base;
+ EMISSION=base*vec3(.13,.17,.23)+seam*split*(.08+smoothstep(.37,.75,ridges)*.69)
+         +vec3(.12,.31,.50)*rim*(.3+grit);
+}
+void light(){
+ float shade=max(.0,dot(NORMAL,LIGHT));
+ DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*(LIGHT_IS_DIRECTIONAL ? 1.29 : .32)*shade;
 }

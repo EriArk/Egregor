@@ -75,14 +75,14 @@ func _process(delta:float) -> void:
 
 var field_rim:OmniLight3D
 var hull_key:DirectionalLight3D
-const HULL_FILL:=.87
+const HULL_FILL:=.74
 
 func light_from_field(amount:float,tint:Color,bearing:Vector3) -> void:
  if not field_rim:return
  if amount<=0. and not field_rim.visible:return
  field_rim.visible=amount>0.
  hull_key.light_energy=HULL_FILL*(1.-.42*amount)
- field_rim.light_energy=4.8*amount
+ field_rim.light_energy=5.46*amount
  if amount>0.:
   field_rim.light_color=tint
   field_rim.position=Vector3(bearing.x*7.,3.7+bearing.y*2.,bearing.z*6.)

@@ -35,6 +35,7 @@ const PORTABLE:={
  "Medium":[100,"2× MSAA","Full","Full","Far","4×","Normal","Normal",false,false,false],
  "High":[100,"4× MSAA","Full","Full","Far","8×","Dense","Full",true,false,false]}
 const DETAILS:="egregore_detail"
+const SCENERY_SCALE:={"Near":.5,"Normal":.75,"Far":1.0}
 var bindings
 var handheld:=false
 var recommended:="High"
@@ -199,7 +200,7 @@ func view_changed(outside:bool) -> void:
 func _track(node:Node) -> void:
  if node is Node3D and node.scene_file_path=="res://main.tscn":
   ship=node;exterior=false
- if node is Light3D or node is WorldEnvironment or node is MultiMeshInstance3D or (node is MeshInstance3D and (node.visibility_range_end>=60 or node.is_in_group("field_streams"))):
+ if node is Light3D or node is WorldEnvironment or node is MultiMeshInstance3D or (node is MeshInstance3D and (node.visibility_range_end>=60 or node.is_in_group("scenery_lod") or node.is_in_group("field_streams"))):
   _remember.call_deferred(weakref(node))
 
 func _remember(ref:WeakRef) -> void:
@@ -212,11 +213,14 @@ func _remember(ref:WeakRef) -> void:
   node.set_meta(DETAILS,[])
  elif node.is_in_group("field_streams"):
   node.set_meta(DETAILS,[])
- elif node.visibility_range_end>=60 or node.is_in_group("sky_particles") or node.is_in_group("ground_cover"):
+ elif node.visibility_range_end>=60 or node.is_in_group("scenery_lod") or node.is_in_group("sky_particles") or node.is_in_group("ground_cover"):
   node.set_meta(DETAILS,[node.visibility_range_end,node.visibility_range_end_margin,node.visibility_range_begin,node.visibility_range_begin_margin])
  else:return
  node.add_to_group(DETAILS)
  _detail(node)
+
+func scenery_scale() -> float:
+ return SCENERY_SCALE[values["Scenery distance"]]
 
 func _detail(node:Node) -> void:
  var original:Array=node.get_meta(DETAILS)
@@ -236,7 +240,7 @@ func _detail(node:Node) -> void:
   if sun and handheld:node.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
   node.light_specular=original[1]*{"Basic":0.0,"Standard":0.55,"Full":1.0}[values.Lighting]
  else:
-  var factor:float={"Near":.5,"Normal":.75,"Far":1.0}[values["Scenery distance"]]
+  var factor:=scenery_scale()
   node.visibility_range_end=original[0]*factor
   node.visibility_range_end_margin=original[1]*factor
   node.visibility_range_begin=original[2]*factor

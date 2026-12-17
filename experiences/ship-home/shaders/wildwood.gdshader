@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode ambient_light_disabled, specular_disabled, cull_disabled;
 uniform vec3 light_filter=vec3(1.);
 uniform sampler2D eddies:repeat_enable,filter_linear_mipmap;
 varying vec2 pos;
@@ -15,5 +15,13 @@ void vertex(){
 void fragment(){
  float wood=texture(eddies,pos*vec2(.53,.31)).r;
  vec3 pigment=mix(dye,sqrt(max(dye,vec3(.0))),.47);
- ALBEDO=pigment*(light_filter*(.68+wood*.62)+UV.y);
+ // Sweep colours were authored in linear space. GL composites in sRGB.
+ if(OUTPUT_IS_SRGB)pigment=sqrt(max(pigment,vec3(.0)));
+ ALBEDO=pigment*(.68+wood*.62);
+ EMISSION=ALBEDO*light_filter*vec3(.31,.39,.48)+pigment*UV.y;
+}
+void light(){
+ float facing=dot(NORMAL,LIGHT);
+ float wrap=LIGHT_IS_DIRECTIONAL ? .035+.215*smoothstep(-.55,.93,facing) : max(facing,.0)/PI;
+ DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*wrap;
 }

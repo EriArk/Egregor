@@ -24,12 +24,14 @@ void fragment(){
  float speck=texture(eddies,fibre).r;
  float tips=smoothstep(.56,.74,texture(eddies,fibre*2.7+speck*.066).r);
  vec3 leaf=dye*(.82+.36*speck+.21*tips);
- ALBEDO=light_filter*leaf;
- EMISSION=ALBEDO*vec3(.41,.48,.58)+light_filter*vec3(.065,.052,.016)*tips*crown;
+ ALBEDO=leaf;
+ EMISSION=leaf*light_filter*vec3(.23,.29,.38)+light_filter*vec3(.065,.052,.016)*tips*crown;
 }
 void light(){
  if(LIGHT_IS_DIRECTIONAL){
   float wrap=smoothstep(-.62,.9,dot(NORMAL,LIGHT));
-  DIFFUSE_LIGHT+=ALBEDO*ATTENUATION*(.13+.62*wrap);
+  DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*(.031+.236*wrap);
+ }else{
+  DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*max(.0,dot(NORMAL,LIGHT))/PI;
  }
 }

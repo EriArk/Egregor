@@ -177,8 +177,9 @@ func fit_deck(flight) -> void:
   var y:=2.51 if z<13 else (hall_ceiling if z<21 else 2.80)
   block(Vector3(0,y-0.10,z),Vector3(1.4,0.12,0.32),FRAME)
   block(Vector3(0,y-0.18,z),Vector3(1.15,0.045,0.21),GLOW,false,true)
- light(Vector3(0,hall_ceiling-0.20,15),Vector3(0,1.0,16),Color("ffe4bf"),2.3,6)
- light(Vector3(0,2.58,24),Vector3(0,0.9,23),Color("cce8e5"),2.3,6)
+ light(Vector3(-.58,hall_ceiling-0.20,15),Vector3(.23,1.0,16),Color("ffdbac"),2.75,6)
+ light(Vector3(.5,2.58,24),Vector3(-.27,0.9,23),Color("a8e8ed"),2.7,6)
+ light(Vector3(2.19,2.54,19.36),Vector3(1.46,.85,19.62),Color("ffbe88"),1.74,3.68)
  # Blast collar at the dock mouth and chamfered shoulders over the pressure doors.
  for side in [-1,1]:
   var jamb:=block(Vector3(side*1.62,1.79,9.1),Vector3(0.38,3.6,0.32),FRAME)

@@ -2,6 +2,14 @@
 class_name ShipInterior
 extends RefCounted
 # Original, editable geometry. Units are metres; +Z runs from lounge to cabins.
+const HELM_KEY:=1.62
+const WINDOW_KEY:=1.92
+const RING_KEY:=1.16
+const WORK_KEY:=1.64
+const SPACE_FILL:=.194
+const SPACE_KEY:=.48
+const SPACE_AMBIENT:=Color("ccd9ee")
+const SPACE_TINT:=Color("d4e7ff")
 const PAPER = Color("e7e0d3")
 const TRIM = Color("354a49")
 const ENAMEL = Color("225b60")
@@ -946,9 +954,9 @@ func build_sky(space:Node3D) -> void:
  field_stars.add_child(field_streams)
  space.add_child(field_stars);sky_environment=env.environment
  env.environment.sky=sky;env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- env.environment.ambient_light_color=Color("eee5d6");env.environment.ambient_light_energy=0.27
+ env.environment.ambient_light_color=SPACE_AMBIENT;env.environment.ambient_light_energy=SPACE_FILL
  env.environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC;space.add_child(env)
- sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-25,-28,0);sun.light_color=Color("c1d4e8");sun.light_energy=0.22
+ sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-25,-28,0);sun.light_color=SPACE_TINT;sun.light_energy=SPACE_KEY
  sun.add_to_group("egregore_sun");sun.shadow_enabled=false;sun.directional_shadow_max_distance=38;space.add_child(sun)
 
 func build(parent:Node3D,space:Node3D,staged:=false) -> void:
@@ -960,7 +968,7 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  fittings(parent);lighting_details(parent)
  # Rake the chair and brass from the overhead optics. A dim cyan return under
  # the coaming separates the controls from the glass at night.
- var key:=fixture_light(parent,Vector3(-0.34,2.48,-3.39),Vector3(0.16,0.79,-4.26),Color("ffd3a4"),1.36,3.7,48)
+ var key:=fixture_light(parent,Vector3(-0.34,2.48,-3.39),Vector3(0.16,0.79,-4.26),Color("ffd3a4"),HELM_KEY,3.7,46)
  helm_light=key
  key.light_specular=0.48
  key.shadow_enabled=true;key.shadow_bias=0.06;key.shadow_normal_bias=1.1
@@ -972,9 +980,9 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  var ceiling:=OmniLight3D.new();parent.add_child(ceiling)
  ceiling.position=Vector3(0,2.65,HULL_CENTER.y)
  ring_lamp=ceiling
- ceiling.light_color=Color("ffdbad");ceiling.light_energy=1.22;ceiling.omni_range=4.2
+ ceiling.light_color=Color("ffdbad");ceiling.light_energy=RING_KEY;ceiling.omni_range=4.2
  # Soft return from the panoramic window, cut off before the pilot's displays.
- var rim:=fixture_light(parent,Vector3(0,2.22,-3.24),Vector3(0,.78,-.45),Color("86d8ec"),1.60,5.4,58)
+ var rim:=fixture_light(parent,Vector3(0,2.22,-3.24),Vector3(0,.78,-.45),Color("86d8ec"),WINDOW_KEY,5.4,55)
  return_light=rim
  rim.light_specular=.52
  field_lamp=fixture_light(parent,Vector3(0,1.62,-4.05),Vector3(0,.82,-4.67),Color.WHITE,0.,2.3,48.)
