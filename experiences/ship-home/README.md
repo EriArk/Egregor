@@ -1034,7 +1034,13 @@ While exploring on foot, hold D-pad Down, select Rations and release (keyboard U
 
 [Market, clan, research and trade screens](../../docs/evidence/2026-12-17-port-offices/README.md)
 
-Use the warehouse gauges to inspect a freight lot and its destination. The yard shows ingredients, stock and production. In Research, check the requested samples or the survey grid before taking the job. At your company, use the portraits and accounts at the top or the shoulder buttons to switch sections. Selecting a card only previews the offer. Confirm the action separately to spend credits or assign a ship.
+[Warehouse, supply orders and salvage sales](../../docs/evidence/2026-12-18-freight-counters/README.md)
+
+Choose a stock gauge or **View shipment** at a trading partner to inspect a lot. **Accept** at the local supplier loads the pallet. At the buyer it reserves the shipment for pickup. Network orders require a separate loading step. Open the journal to track the delivery. Only the carrier fee is yours when you unload. **Call a local hauler** assigns a departing lot to an available carrier instead.
+
+At a shipyard choose **Sell cargo** in the freight exchange (R1 or `]`). Check the quantity and total, then confirm. The buyer checks demand again before taking any materials. Hull scrap goes to **Salvage foundry**. Check **Production** for input stock, batch time and output. **View supply order** opens a matching inbound order for review.
+
+In Research, check the requested samples or the survey grid before taking the job. At your company, use the portraits and accounts at the top or the shoulder buttons to switch sections. Selecting a card only previews the offer. Confirm the action separately to spend credits or assign a ship.
 
 Landing opens a compact panel in the cockpit. Choose **Station services** or
 **Local services**. Repair and refuel at a station, disembark via the lift or
