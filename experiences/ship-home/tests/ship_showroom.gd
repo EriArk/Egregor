@@ -48,6 +48,20 @@ func run()->void:
  check(shop.in_cart and shop.cart.units()==0,"Visible empty basket")
  click_item(shop.payment);click_item(shop.payment)
  check(shop.cart.total()==140 and not shop.in_cart,"Add to basket without committing")
+ # Fill and scroll a basket across pages, then return to the first offer.
+ for i in [6,7]:
+  click_item(shop.adds[i])
+ await frame("shop-grid")
+ click_item(shop.arrows[1])
+ for i in [1,2]:
+  click_item(shop.adds[i])
+ check(shop.paging[0].visible and shop.offset==1 and shop.cart.units()==5,"Four rows per basket page")
+ click_item(shop.alternate)
+ click_item(shop.paging[0])
+ check(shop.in_cart and shop.offset==0 and shop.payment.disabled,"Scroll back and block an unaffordable order")
+ await frame("shop-scroll")
+ for i in 4:click_item(shop.minus[1])
+ check(shop.cart.total()==140 and not shop.paging[0].visible and not shop.payment.disabled,"Row edits keep the set")
  click_item(shop.filters[2])
  check(shop.visible_rows.size()==6 and pc.items[pc.index].offer.sku=="traveller.top","Tops only")
  press(JOY_BUTTON_DPAD_RIGHT)

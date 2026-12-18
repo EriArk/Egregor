@@ -21,14 +21,14 @@ var angle:=-.28
 var slot:=-1
 var style:=-1
 const Order=preload("shop_order.gd")
-const Book=preload("seeker_book.gd")
+const Counter=preload("shop_counter.gd")
 const PLATES=preload("res://assets/mise/plates.png")
-const CREAM=Color("fffae9")
-const PAPER=Color("f3ebd6")
-const TEXT=Color("234f44")
-const SEA=Color("107e6b")
-const SOFT=Color("daeed9")
-const SUN=Color("ffbc50")
+const CREAM=Counter.CREAM
+const PAPER=Counter.PAPER
+const TEXT=Counter.TEXT
+const SEA=Counter.SEA
+const SOFT=Counter.SOFT
+const SUN=Counter.SUN
 const BROWN=Color("91501d")
 const RED=Color("a44031")
 var cart:=Order.new()
@@ -64,28 +64,29 @@ var wallet:
 func setup(computer):
  capacity=9
  super.setup(computer)
+ heading_font=Counter.face()
  mouse_filter=MOUSE_FILTER_STOP
- for i in 3:plan_filters.append(hit(Rect2(323+i*129,104,124,43),"",filter_by.bind(["all","clothes","case"][i])))
+ for i in 3:plan_filters.append(hit(Rect2(320+i*123,136,116,42),"",filter_by.bind(["all","clothes","case"][i])))
  for i in 6:filters.append(hit(Rect2(),"",filter_index.bind(i)))
  for i in capacity:
-  var r:=Rect2(63+215*(i%3),161+153*floori(i/3.),204,143)
+  var r:=Rect2(99+200*(i%3),198+135*floori(i/3.),187,124)
   buttons[i].position=r.position;buttons[i].size=r.size
-  adds.append(hit(Rect2(r.position+Vector2(159,2),Vector2(44,45)),"Add",change_at.bind(i)))
+  adds.append(hit(Rect2(r.position+Vector2(142,0),Vector2(45,44)),"Add",change_at.bind(i)))
  for i in 4:
-  minus.append(hit(Rect2(1123,178+i*75,42,43),"Remove",adjust.bind(i,-1)))
-  plus.append(hit(Rect2(1174,178+i*75,42,43),"Add",adjust.bind(i,1)))
+  minus.append(hit(Rect2(866,210+i*74,42,42),"Remove",adjust.bind(i,-1)))
+  plus.append(hit(Rect2(934,210+i*74,42,42),"Add",adjust.bind(i,1)))
  for i in 2:
-  turns.append(hit(Rect2(804+i*342,305,48,48),"Turn",rotate_model.bind(1 if i==0 else -1)))
-  paging.append(hit(Rect2(1097+i*61,103,52,43),"Scroll",scroll_rows.bind(-1 if i==0 else 1)))
-  arrows[i].position=Vector2(505+133*i,101);arrows[i].size=Vector2(54,48)
+  turns.append(hit(Rect2(785+i*343,298,48,48),"Turn",rotate_model.bind(1 if i==0 else -1)))
+  paging.append(hit(Rect2(1085+i*52,136,44,42),"Scroll",scroll_rows.bind(-1 if i==0 else 1)))
+  arrows[i].position=Vector2(516+125*i,136);arrows[i].size=Vector2(45,42)
  mirror=TextureRect.new();add_child(mirror)
  mirror.mouse_filter=MOUSE_FILTER_IGNORE
  mirror.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
- mirror.position=Vector2(861,151);mirror.size=Vector2(282,333)
- back_button=hit(Rect2(1093,22,147,51),"Back",go_back)
- payment=hit(Rect2(792,546,419,62),"Buy",main_button)
- alternate=hit(Rect2(789,99,288,48),"Basket",toggle)
- discard=hit(Rect2(1119,471,91,40),"Clear",clear)
+ mirror.position=Vector2(855,175);mirror.size=Vector2(251,296)
+ back_button=hit(Rect2(1093,22,120,47),"Back",go_back)
+ payment=hit(Rect2(780,537,401,56),"Buy",main_button)
+ alternate=hit(Rect2(779,132,213,50),"Basket",toggle)
+ discard=hit(Rect2(1093,132,88,45),"Clear",clear)
  cover=Control.new();add_child(cover);cover.size=Vector2(1280,720);cover.hide()
  cancel=hit(Rect2(421,423,199,61),"Back",cancel_review)
  confirm=hit(Rect2(642,423,220,61),"Confirm",approve)
@@ -361,8 +362,8 @@ func present():
  for i in filters.size():
   var btn:=filters[i];btn.visible=i<names.size()
   if not btn.visible:continue
-  btn.position=Vector2(44+i*(168 if kind=="plans" else 118),24)
-  btn.size=Vector2(158 if kind=="plans" else 111,48)
+  btn.position=Vector2(67+i*(170 if kind=="plans" else 120),22)
+  btn.size=Vector2(158 if kind=="plans" else 108,47)
   btn.accessibility_name=names[i]
   btn.disabled=kind!="plans" and i>0 and not slots.has(groups[i])
  var n:int=visible_rows.find(pc.index)
@@ -379,6 +380,9 @@ func present():
  for i in 2:
   var b:=arrows[i];b.visible=visible_rows.size()>capacity
   b.disabled=first==0 if i==0 else first+capacity>=visible_rows.size()
+  # Leave the title row to the secondary filters on the ship's Market tab.
+  b.position.y=22 if kind=="plans" else 136
+  b.position.x=(751 if kind=="plans" else 516)+125*i
   paging[i].visible=not show_model and cart.lines.size()>4
   paging[i].disabled=offset==0 if i==0 else offset+4>=cart.lines.size()
  slot=SLOTS.find(part_of(row))
@@ -387,9 +391,16 @@ func present():
  alternate.visible=row.has("offer") or not cart.lines.is_empty()
  alternate.accessibility_name="Back to items" if in_cart else "Open basket · %d items"%cart.units()
  discard.visible=not show_model and not cart.lines.is_empty()
+ discard.position.x=996 if paging[0].visible else 1093
+ discard.size.x=80 if paging[0].visible else 88
+ # The same rects drive pointer input, touch and controller highlighting.
+ alternate.size.x=211 if paging[0].visible else 286
+ var stride:=cart_stride()
  for i in 4:
   minus[i].visible=not show_model and offset+i<cart.lines.size()
+  for control in [minus[i],plus[i]]:control.position.y=188+stride*(i+.5)-(9 if stride==74 else 2)
   plus[i].visible=minus[i].visible and Order.repeatable(cart.lines.values()[offset+i])
+  minus[i].size.x=42 if plus[i].visible else 119
  cover.visible=cart.phase!="browse"
  cancel.visible=cart.phase in ["quoting","review"];confirm.visible=cart.phase=="review"
  payment.disabled=not open_for_business() or balance()<cart.total()
@@ -459,16 +470,16 @@ func pay_label(row:Dictionary)->String:
  return "Add to basket" if open_for_business() else "Shop unavailable"
 
 func label(at:Vector2,words:String,w:float,px:int,ink:Color,align:=0):
- while px>14 and heading_font.get_string_size(words,0,-1,px).x>w:px-=1
- draw_string(heading_font,at,words,align,w,px,ink)
+ var font:=Counter.face(1000) if px>=30 else heading_font
+ while px>14 and font.get_string_size(words,0,-1,px).x>w:px-=1
+ draw_string(font,at,words,align,w,px,ink)
 
 func pill(r:Rect2,words:String,fill:Color,ink:Color,px:=19,focus:=false):
- box(r,fill,SUN if focus else fill.darkened(.1),int(r.size.y*.44),3 if focus else 1)
+ var radius:=int(r.size.y*.5)
+ var lip:=Color("106451") if fill==SEA else Color("715b353d")
+ box(Rect2(r.position+Vector2(0,3),r.size),lip,lip,radius,0)
+ box(r,fill,CREAM if focus else fill,radius,3 if focus else 0)
  label(r.position+Vector2(6,r.size.y*.5+px*.34),words,r.size.x-12,px,ink,1)
-
-func coin(at:Vector2):
- draw_circle(at,10,Color("ffe4a2"));draw_circle(at,8,Color("b07928"),false,1.5,true)
- draw_colored_polygon(PackedVector2Array([at+Vector2(0,-6),at+Vector2(3,0),at+Vector2(0,6),at+Vector2(-3,0)]),BROWN)
 
 func art(item:Dictionary,at:Vector2,side:float):
  var sku:String=item.get("sku","")
@@ -476,7 +487,10 @@ func art(item:Dictionary,at:Vector2,side:float):
  var column:=0 if item.kind=="blueprint" else SLOTS.find(sku.get_slice(".",1))-1
  if line>=0 and column>=0:
   var cell:=Plate.ATLAS.get_width()/5
-  draw_texture_rect_region(Plate.ATLAS,Rect2(at-Vector2.ONE*side*.5,Vector2.ONE*side),Rect2(column*cell,line*cell,cell,cell))
+  var dst:=Rect2(at-Vector2.ONE*side*.5,Vector2.ONE*side)
+  var src:=Rect2(column*cell,line*cell,cell,cell)
+  draw_texture_rect_region(Plate.ATLAS,Rect2(dst.position+Vector2(0,3),dst.size),src,Color("52422030"))
+  draw_texture_rect_region(Plate.ATLAS,dst,src)
  elif item.kind=="food":
   var i:int=pc.ship.galley.BOOK.data.recipes.find_custom(func(d):return d.id==sku)
   if i>=0:
@@ -501,134 +515,188 @@ func _draw():
  var row:Dictionary=pc.items[pc.index]
  var pad=pc.ship.prompts
  last_pad=pad.gamepad
- # The blurred colour bands belong to the counter itself, without a viewport copy.
- var pic=Book.CABIN if kind=="plans" else Book.MARKET
- draw_texture_rect(pic,Rect2(-8,-5,1296,730),false,Color("7ea292"))
- draw_rect(Rect2(-8,-5,1296,730),Color("0c382fc6"))
+ Counter.backdrop(self,kind=="plans")
  for b in filters:
   if not b.visible:continue
   var i:=filters.find(b)
   var chosen:bool=i==3 if kind=="plans" else groups[i]==group
   pill(b.get_rect(),names[i],SEA if chosen else CREAM,CREAM if chosen else Color("909c93") if b.disabled else TEXT,18,chosen)
  var money:="—" if balance()<0 else "%d Sparks"%balance()
- pill(Rect2(853,22,217,51),"    "+money,Color("75472c"),CREAM,20)
- coin(Vector2(882,48))
- pill(back_button.get_rect(),"‹   Back",CREAM,TEXT,20)
- for r:Rect2 in [Rect2(42,90,681,540),Rect2(749,90,489,540)]:
-  box(Rect2(r.position+Vector2(0,6),r.size),Color("ddcaa3"),Color("ddcaa3"),31)
-  box(r,CREAM,Color("f6e6c0"),31,2)
- draw_circle(Vector2(90,125),22,Color("ffe2a0"))
- S.Icons.draw(self,{"tailor":"wardrobe","tea":"tea","curios":"market","plans":"ticket"}[kind],Vector2(90,125),28,BROWN)
- label(Vector2(124,135),{"tailor":"Clothing shop","tea":"Moss & Tea","curios":"Curio shop","plans":"Blueprints"}[kind],365,29,TEXT)
+ pill(Rect2(932,22,149,48),"",Color("805537"),CREAM,18,true)
+ label(Vector2(974,52),money,96,18,CREAM,1)
+ Counter.coin(self,Vector2(954,46),1.17)
+ pill(back_button.get_rect(),"‹   Back",CREAM,TEXT,19)
+ Counter.draw_sheet(self,Rect2(67,110,651,516))
+ Counter.draw_sheet(self,Rect2(748,110,465,516),true)
+ Counter.badge(self,Vector2(122,158),{"tailor":"wardrobe","tea":"tea","curios":"market","plans":"ticket"}[kind])
+ label(Vector2(156,168),{"tailor":"Clothing shop","tea":"Moss & Tea","curios":"Curio shop","plans":"Blueprints"}[kind],351 if kind!="plans" else 159,31,Counter.HEAD)
  if kind=="plans":
   for j in plan_filters.size():
    var active:bool=groups[j]==group
    pill(plan_filters[j].get_rect(),["All","Clothing","Supplies"][j],SEA if active else PAPER,CREAM if active else TEXT,17)
  if arrows[0].visible:
   for i in 2:pill(arrows[i].get_rect(),"‹" if i==0 else "›",PAPER,Color("abaf9f") if arrows[i].disabled else TEXT,30)
-  center(Vector2(598,132),"%d / %d"%[first/capacity+1,ceili(visible_rows.size()/float(capacity))],75,18,TEXT)
+  var pos:=arrows[0].position+Vector2(46,27)
+  if kind=="plans":pill(Rect2(798,22,77,42),"",PAPER,TEXT)
+  label(pos,"%d / %d"%[first/capacity+1,ceili(visible_rows.size()/float(capacity))],78,18,TEXT,1)
  for i in capacity:
   if not buttons[i].visible:continue
   var entry:Dictionary=pc.items[visible_rows[first+i]]
   var r:=buttons[i].get_rect()
   var selected:bool=pc.index==visible_rows[first+i] and not in_cart
   var chosen:bool=cart.lines.has(entry.id)
-  box(r,SOFT if chosen else Color("fff1c9") if selected else PAPER,SEA if selected else Color("82bd9d") if chosen else Color("e8ddc5"),20,3 if selected else 1)
+  Counter.cell(self,r,chosen,selected)
   var item:Dictionary=entry.get("offer",{})
-  if item.is_empty():S.Icons.draw(self,"ticket" if entry.id=="receipt" else "market",r.get_center()+Vector2(0,-12),54,SEA)
-  else:art(item,r.position+Vector2(102,45),84)
+  if item.is_empty():S.Icons.draw(self,"ticket" if entry.id=="receipt" else "market",r.get_center()+Vector2(0,-21),54,SEA)
+  else:art(item,r.get_center()-Vector2(0,22),72)
   if adds[i].visible:
    var c:=adds[i].get_rect().get_center()
-   draw_circle(c,15,SEA if chosen else Color("fffdf2"))
-   if chosen and not Order.repeatable(item):draw_polyline(PackedVector2Array([c+Vector2(-7,0),c+Vector2(-2,5),c+Vector2(7,-5)]),CREAM,3,true)
-   else:center(c+Vector2(0,7),"+",25,24,CREAM if chosen else TEXT)
-  label(r.position+Vector2(6,106),entry.name.trim_suffix(" (4 pieces)").trim_suffix(" blueprint"),192,19,TEXT,1)
+   draw_circle(c,13,Color("386959") if chosen else Color("fffdf2"),true,-1,true)
+   if chosen and not Order.repeatable(item):draw_polyline(PackedVector2Array([c+Vector2(-6,0),c+Vector2(-2,4),c+Vector2(6,-4)]),CREAM,2.5,true)
+   else:label(c+Vector2(-12,6),"+",24,20,CREAM if chosen else TEXT,1)
+  label(r.position+Vector2(4,91),entry.name.trim_suffix(" (4 pieces)").trim_suffix(" blueprint"),179,17,TEXT,1)
   var cost:String=entry.measure
   if item.get("price",0)>0 and not item.get("owned",false):
-   cost=str(int(item.price));coin(r.position+Vector2(78,127))
-   label(r.position+Vector2(93,133),cost,85,17,BROWN)
-  else:center(r.position+Vector2(102,132),cost,190,17,SEA)
+   cost=str(int(item.price))
+   var x:float=r.get_center().x-heading_font.get_string_size(cost,0,-1,18).x*.5
+   Counter.coin(self,Vector2(x-11,r.position.y+108))
+   label(Vector2(x+3,r.position.y+114),cost,90,18,TEXT)
+  else:label(r.position+Vector2(4,114),cost,179,17,SEA,1)
  if in_cart and cart.lines.is_empty():
-  S.Icons.draw(self,"bag",Vector2(993,277),131,SEA)
-  label(Vector2(790,421),"Your basket is empty",411,25,TEXT,1)
+  S.Icons.draw(self,"bag",Vector2(980,301),131,SEA)
+  label(Vector2(780,421),"Your basket is empty",401,25,TEXT,1)
  elif show_model or cart.lines.is_empty():
   if kind=="plans" and not plans.shell:draw_pieces(row)
   elif mirror.visible:
    for i in 2:pill(turns[i].get_rect(),"‹" if i==0 else "›",PAPER,TEXT,32)
-   draw_set_transform(Vector2(1002,450),0,Vector2(1,.14))
+   draw_set_transform(Vector2(980,441),0,Vector2(1,.14))
    draw_circle(Vector2.ZERO,117,Color("d3dfc8"));draw_set_transform(Vector2.ZERO)
-  elif row.has("offer"):art(row.offer,Vector2(993,307),223.)
-  else:S.Icons.draw(self,"bag",Vector2(993,292),132,Color("c5d7ba"))
-  label(Vector2(792,500),row.name,419,23,TEXT,1)
-  if not alternate.visible:label(Vector2(792,135),"Try on" if kind=="tailor" else "Details",400,26,TEXT)
+  elif row.has("offer"):art(row.offer,Vector2(980,319),223.)
+  else:S.Icons.draw(self,"bag",Vector2(980,316),132,Color("c5d7ba"))
+  label(Vector2(780,488),row.name,401,23,TEXT,1)
+  if not alternate.visible:label(Vector2(780,165),"Try on" if kind=="tailor" else "Details",400,26,TEXT)
  else:draw_cart()
  if alternate.visible:
-  var caption:="‹   Back to items" if in_cart else ""
-  pill(alternate.get_rect(),caption,SUN if not in_cart and cart.units()>0 else SOFT,TEXT,20)
-  if not in_cart:
-   S.Icons.draw(self,"bag",Vector2(817,123),24,TEXT)
-   label(Vector2(841,130),"Basket  ·  %d    /    %d Sparks"%[cart.units(),cart.total()] if cart.units()>0 else "Basket   ·   Empty",218,19,TEXT)
+  var r:=alternate.get_rect()
+  if show_model:
+   pill(r,"",SOFT if cart.units()==0 else SUN,TEXT)
+   Counter.badge(self,r.position+Vector2(26,25),"basket")
+   label(r.position+Vector2(58,32),"Basket  ·  %d  /  %d Sparks"%[cart.units(),cart.total()] if cart.units()>0 else "Basket   ·   Empty",195,19,TEXT)
+   label(r.position+Vector2(259,32),"›",22,26,TEXT)
+  else:
+   Counter.badge(self,Vector2(803,157),"basket")
+   label(Vector2(834,166),"Basket",80 if paging[0].visible else 114,31,Counter.HEAD)
+   var hint:="‹ Items" if in_cart else "Edit  ›"
+   if paging[0].visible:
+    pill(Rect2(917,135,73,41),hint,SOFT,TEXT,16)
+   else:pill(Rect2(959,135,100,41),hint,SOFT,TEXT,17)
  if discard.visible:pill(discard.get_rect(),"Clear",PAPER,RED,17)
  var note:String=cart.message if cart.message!="" else result
  if note=="" and not row.has("offer"):note=row.body
  if note=="" and row.has("offer") and show_model:note=benefits(row.offer)
  if note=="" and kind=="plans" and show_model and plans.shell:note="One extra batch   ·   1 Plastic   ·   %d h"%plans.pieces[0].time
- if note=="" and not cart.lines.is_empty() and not show_model and balance()>=cart.total():note="After purchase     %d Sparks"%(balance()-cart.total())
- label(Vector2(786,529),note,422,17,RED if cart.message!="" else TEXT,1)
- pill(payment.get_rect(),pay_label(row),Color("d8dbc9") if payment.disabled else SEA,TEXT if payment.disabled else CREAM,24)
+ if note=="" and not cart.lines.is_empty() and not show_model and balance()>=cart.total():
+  label(Vector2(782,513),"After purchase",218,19,TEXT)
+  var after:=str(balance()-cart.total())
+  Counter.coin(self,Vector2(1164-heading_font.get_string_size(after,0,-1,19).x,507))
+  label(Vector2(1000,513),after,179,19,TEXT,2)
+ else:label(Vector2(772,515),note,417,17,RED if cart.message!="" else TEXT,1)
+ draw_payment(pad,row)
  if cover.visible:draw_modal()
  else:footer(pad)
 
 func draw_pieces(row:Dictionary):
  for j in plans.pieces.size():
   var part:Dictionary=plans.pieces[j]
-  var y:int=190+j*76
+  var y:int=218+j*68
   art({"kind":"garment","sku":row.offer.sku+"."+SLOTS[j+2]},Vector2(820,y),65.)
   label(Vector2(872,y-4),part.label,260,20,TEXT)
-  if part.time!=null:label(Vector2(1135,y-4),"%d h"%part.time,68,17,SEA,2)
+  if part.time!=null:label(Vector2(1108,y-4),"%d h"%part.time,68,17,SEA,2)
   var costs:=[]
   for key in part.costs:
    costs.append("%s %s/%d"%[key,str(wallet.units("material",key)) if pc.online() else "–",part.costs[key]])
-  label(Vector2(872,y+22),"   ·   ".join(costs),338,17,BROWN)
+  label(Vector2(865,y+22),"   ·   ".join(costs),320,17,BROWN)
+
+func draw_payment(keys,row:Dictionary):
+ var r:=payment.get_rect()
+ var caption:=pay_label(row)
+ if payment.disabled:
+  pill(r,caption,Color("dde1ce"),TEXT,21)
+  return
+ var fill:=Color("14957c")
+ var radius:=int(r.size.y*.5)
+ box(Rect2(r.position+Vector2(0,4),r.size),Color("106451"),Color.TRANSPARENT,radius,0)
+ box(r,fill,Color.TRANSPARENT,radius,0)
+ var highlight:=S.frame(Color.TRANSPARENT,Color("ffffff42"),0,0,radius,0)
+ highlight.border_width_top=3
+ draw_style_box(highlight,r)
+ var key:String=keys.menu_key(true) if keys.gamepad else "Enter"
+ if not show_model and not cart.lines.is_empty():key=keys.glyph("decorate") if keys.gamepad else "C"
+ elif show_model and cart.lines.has(row.id):key=keys.glyph("pick_item") if keys.gamepad else "Tab"
+ var width:=28. if keys.gamepad else maxf(33.,heading_font.get_string_size(key,0,-1,16).x+14)
+ var span:=minf(r.size.x-width-38,heading_font.get_string_size(caption,0,-1,22).x)
+ var at:=r.get_center()-Vector2((width+11+span)*.5,0)
+ if keys.gamepad:S.Icons.pad_button(self,key,at+Vector2(14,0),CREAM,Counter.HEAD)
+ else:
+  box(Rect2(at-Vector2(0,14),Vector2(width,28)),CREAM,CREAM,10,0)
+  label(at+Vector2(0,6),key,width,16,Counter.HEAD,1)
+ label(at+Vector2(width+11,8),caption,span+2,22,CREAM,1)
+
+func cart_stride()->int:
+ return 74 if cart.lines.size()>3 else 98 if cart.lines.size()==3 else 104
 
 func draw_cart():
- if not alternate.visible:label(Vector2(790,135),"Basket  ·  %d"%cart.units(),300,26,TEXT)
  for i in 2:
-  if paging[i].visible:pill(paging[i].get_rect(),"↑" if i==0 else "↓",PAPER,TEXT,20)
+  if paging[i].visible:pill(paging[i].get_rect(),"↑" if i==0 else "↓",PAPER,Color("acae9a") if paging[i].disabled else TEXT,20)
+ var stride:=cart_stride()
  for i in 4:
   if not minus[i].visible:continue
-  var y:=199+75*i
+  var y:=188+stride*i+stride/2
   var item:Dictionary=cart.lines.values()[offset+i]
-  if in_cart and cursor==offset+i:box(Rect2(769,y-35,452,70),SOFT,SEA,15,2)
-  art(item,Vector2(811,y),54.)
-  label(Vector2(854,y-3),item.title.trim_suffix(" (4 pieces)"),262,18,TEXT)
-  coin(Vector2(863,y+17))
-  label(Vector2(879,y+23),str(int(item.price))+("  × %d  =  %d"%[item.count,item.price*item.count] if item.count>1 else ""),200,17,BROWN)
-  pill(minus[i].get_rect(),"−",PAPER,RED,23)
-  if plus[i].visible:pill(plus[i].get_rect(),"+",SOFT,TEXT,23)
-  draw_line(Vector2(790,y+37),Vector2(1205,y+37),Color("d7d9c2"))
- label(Vector2(789,499),"%d item%s"%[cart.units(),"" if cart.units()==1 else "s"],298,20,TEXT)
+  if in_cart and cursor==offset+i:box(Rect2(772,y-stride/2+3,417,stride-6),SOFT,SEA,19,2)
+  art(item,Vector2(818,y),minf(54. if item.kind=="food" else 78.,stride-8))
+  var amount:=str(int(item.price)*int(item.count))
+  var price_x:=1178.-heading_font.get_string_size(amount,0,-1,19).x
+  label(Vector2(871,y-(12 if stride==74 else 7)),item.title.trim_suffix(" (4 pieces)"),price_x-901,20,TEXT)
+  Counter.coin(self,Vector2(price_x-17,y+1))
+  label(Vector2(price_x,y+7),amount,1182-price_x,19,TEXT)
+  if plus[i].visible:
+   pill(minus[i].get_rect().grow(-4),"−",PAPER,TEXT,21)
+   label(Vector2(909,minus[i].get_rect().get_center().y+6),str(item.count),26,18,TEXT,1)
+   pill(plus[i].get_rect().grow(-4),"+",PAPER,TEXT,21)
+  else:pill(minus[i].get_rect().grow(-4),"−  Remove",PAPER,RED,16)
+  draw_dashed_line(Vector2(780,y+stride/2),Vector2(1180,y+stride/2),Color("d6d2ba"),1.,3.)
 
 func draw_modal():
  draw_rect(Rect2(Vector2.ZERO,size),Color("0b2f2b9e"))
- box(Rect2(375,201,530,316),CREAM,SUN,29,3)
+ Counter.draw_sheet(self,Rect2(375,201,530,316),true)
  var review:=cart.phase=="review"
  var sending:=cart.phase=="sending"
  label(Vector2(400,270),"Confirm purchase" if review else "Delivering items" if sending else "Checking prices…",480,30,TEXT,1)
  label(Vector2(400,329),"%d item%s  ·  %d Sparks"%[cart.units(),"" if cart.units()==1 else "s",cart.total()] if not sending else "%d delivered"%cart.received,480,25,BROWN,1)
  var caption:="Each item has its own receipt." if cart.units()>1 else "Your purchase will go to your inventory."
  if not review:caption="Waiting for the shop…" if not sending else "Please wait for the receipt."
- center(Vector2(640,383),caption,478,18,TEXT)
+ label(Vector2(401,383),caption,478,18,TEXT,1)
+ if review:
+  var target:=confirm.get_rect() if confirm_focus else cancel.get_rect()
+  box(target.grow(5),Color.TRANSPARENT,SEA,36,3)
  if cancel.visible:pill(cancel.get_rect(),"Back",PAPER,TEXT,21,not confirm_focus)
  if confirm.visible:pill(confirm.get_rect(),"Buy now",SEA,CREAM,21,confirm_focus)
 
 func footer(keys):
  var pad:bool=keys.gamepad
- var x:=Book.keycap(self,Vector2(50,679),keys.menu_key(true) if pad else "Enter","Return" if in_cart and cart.lines.is_empty() else "Remove" if in_cart else "Choose",pad)
+ var caption:="Add to basket"
+ var row:Dictionary=pc.items[pc.index]
+ if in_cart:caption="Return" if cart.lines.is_empty() else "Remove"
+ elif cart.lines.has(row.id) and not Order.repeatable(row.offer):caption="Remove"
+ elif not row.has("offer") or row.offer.get("owned",false):caption="Choose"
+ var x:=75.
+ if in_cart or (not show_model and not pc.action.disabled):
+  x=Counter.hint(self,Vector2(x,677),keys.menu_key(true) if pad else "Enter",caption,pad)
  if alternate.visible:
-  x=Book.keycap(self,Vector2(x,679),keys.glyph("pick_item") if pad else "Tab","Items" if in_cart else "Basket",pad)
- if not cart.lines.is_empty():
-  x=Book.keycap(self,Vector2(x,679),keys.glyph("decorate") if pad else "C","Buy",pad)
- if kind in ["tailor","curios","plans"]:x=Book.keycap(self,Vector2(x,679),keys.glyph("category_pair"),"Category",false)
- if mirror.visible or kind=="plans":x=Book.keycap(self,Vector2(x,679),keys.glyph("tab_pair"),"Turn" if mirror.visible else "Tabs",false)
- Book.keycap(self,Vector2(1119,679),keys.menu_key(false) if pad else "Esc","Back",pad)
+  x=Counter.hint(self,Vector2(x,677),keys.glyph("pick_item") if pad else "Tab","Items" if in_cart else "Basket",pad)
+ if not cart.lines.is_empty() and show_model:
+  x=Counter.hint(self,Vector2(x,677),keys.glyph("decorate") if pad else "C","Buy",pad)
+ if kind in ["tailor","curios","plans"]:x=Counter.hint(self,Vector2(x,677),keys.glyph("category_pair"),"Category",false)
+ if mirror.visible or kind=="plans":x=Counter.hint(self,Vector2(x,677),keys.glyph("tab_pair"),"Turn" if mirror.visible else "Tabs",false)
+ Counter.hint(self,Vector2(1115,677),keys.menu_key(false) if pad else "Esc","Back",pad)

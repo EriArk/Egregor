@@ -100,6 +100,8 @@ The checked-in plans for named islands are permanent. Edit them deliberately in 
 
 ## Bazaar Island and station shops
 
+The [shop counter and basket](../../docs/evidence/2026-12-18-pockets-shop/README.md) show a checkmark on items in the order and the remaining balance above **Buy**. Open the basket to edit quantities.
+
 At port clothing counters, select a set or a single item. Change categories with the triggers or comma and period. Rotate the temporary pilot with shoulders or the turn buttons. Browsing preserves your outfit. Without a pilot rig the shop uses the garment illustration.
 
 Select **Basket** above the preview, press **Tab** or use the indicated gamepad button to review the order. You can remove items, change quantities for repeatable goods or clear the basket. Use **Buy** or **C** and confirm the total in game. Official clothing shops, ship blueprint offers and the Bazaar promenade shops use this flow. Each unit has its own receipt.

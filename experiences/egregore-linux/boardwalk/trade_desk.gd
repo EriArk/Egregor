@@ -4,6 +4,9 @@ extends "res://market/plaza/scripts/service_menu.gd"
 ## Only public stalls and the rental desk use this presentation.
 const Paper=preload("shop_paper.gd")
 const Order=preload("res://scripts/shop_order.gd")
+const Counter=preload("res://scripts/shop_counter.gd")
+var counter_theme:Theme
+var office_theme:Theme
 const Tile=preload("listing_card.gd")
 var order:=Order.new()
 var in_cart:=false
@@ -24,6 +27,9 @@ var faces:Array[AtlasTexture]=[]
 
 func _ready():
  super()
+ office_theme=theme
+ counter_theme=Theme.new()
+ counter_theme.default_font=Counter.face()
  var header:=title.get_parent()
  subtitle.hide()
  title.hide()
@@ -36,10 +42,8 @@ func _ready():
  var spacer:=Control.new();spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  header.add_child(spacer);header.move_child(spacer,1)
  body.get_parent().get_child(body.get_index()-1).hide()
- add_theme_stylebox_override("panel",Paper.paint(Color("08231ec2"),0,24))
- body.add_theme_constant_override("separation",18)
- for scroll in [shelf,inspector]:
-  scroll.add_theme_stylebox_override("panel",Paper.paint(Paper.PAPER,26,18))
+ basket.hide()
+ dress_stall()
  detail.add_theme_constant_override("separation",12)
  content.add_theme_constant_override("separation",10)
  header.add_theme_constant_override("separation",12)
@@ -59,6 +63,37 @@ func _ready():
  stock_actions.alignment=BoxContainer.ALIGNMENT_CENTER
  stock_actions.add_theme_constant_override("separation",10)
  client.unavailable.connect(func(_reason):reset_cart();if_visible_render())
+
+# A stall and its management screens share this node. Confine the shop skin to buyers.
+func _draw():
+ if basket.visible:Counter.backdrop(self)
+
+func dress_stall():
+ var buyer:=basket.visible
+ theme=counter_theme if buyer else office_theme
+ var panel:=Paper.paint(Color.TRANSPARENT if buyer else Color("08231ec2"),0,24)
+ if buyer:
+  panel.content_margin_left=64;panel.content_margin_right=64
+ add_theme_stylebox_override("panel",panel)
+ body.add_theme_constant_override("separation",29 if buyer else 18)
+ inspector.custom_minimum_size.x=464 if buyer else 412
+ for scroll in [shelf,inspector]:
+  var paper:=Counter.sheet(scroll==inspector,26) if buyer else Paper.paint(Paper.PAPER,26,18)
+  if buyer:
+   paper.border_width_bottom=6
+   paper.border_color=Color("ddcba4")
+   paper.border_width_left=0;paper.border_width_top=0;paper.border_width_right=0
+  scroll.add_theme_stylebox_override("panel",paper)
+ queue_redraw()
+
+func stall_heading(parent:Control,words:String,icon:String):
+ var row:=HBoxContainer.new()
+ row.add_theme_constant_override("separation",10)
+ parent.add_child(row)
+ var mark:=Control.new();row.add_child(mark)
+ mark.custom_minimum_size=Vector2(50,51)
+ mark.draw.connect(func():Counter.badge(mark,Vector2(25,25),icon))
+ Paper.label(row,words,29,Counter.HEAD,HORIZONTAL_ALIGNMENT_LEFT)
 
 func supports_cart()->bool:
  return OS.get_environment(Order.PATH)!="" and square.ship.market_sheet!=null and client.world_key=="festival"
@@ -191,9 +226,10 @@ func draw_keys():
  var buy:String=cue.glyph("decorate") if pad else "C"
  var x:=0.
  if basket.visible:
-  x=Book.keycap(prompt,Vector2(x,16),key,"Items" if in_cart else "Basket",pad)
-  x=Book.keycap(prompt,Vector2(x,16),buy,"Buy",pad)
- Book.keycap(prompt,Vector2(x,16),cue.menu_key(false) if pad else "Esc","Back",pad)
+  x=Counter.hint(prompt,Vector2(x,16),key,"Items" if in_cart else "Basket",pad)
+  x=Counter.hint(prompt,Vector2(x,16),buy,"Buy",pad)
+  Counter.hint(prompt,Vector2(x,16),cue.menu_key(false) if pad else "Esc","Back",pad)
+ else:Book.keycap(prompt,Vector2(x,16),cue.menu_key(false) if pad else "Esc","Back",pad)
 
 func render():
  if not title:return
@@ -205,10 +241,11 @@ func render():
  anchor_left=0;offset_left=0;offset_right=0;offset_top=0;offset_bottom=0
  tabs.visible=service=="office" and page!="goods"
  stock_actions.hide()
- inspector.custom_minimum_size.x=412;inspector.show()
+ inspector.show()
  var amount:=funds();last_funds=amount
  balance.visible=amount>=0;balance.text="  %d Sparks  "%amount
  basket.visible=page=="goods" and supports_cart() and client.has_checkout and place().get("tenant_id")!=world_data.get("player_id")
+ dress_stall()
  basket.text="  ‹  Back to items  " if in_cart else ("  Basket   ·   %d   /   %d Sparks  "%[order.units(),order.total()] if order.units()>0 else "  Basket   ·   Empty  ")
  title.text={"places":"Stall rentals","sellers":"Choose a keeper","mine":"My listings"}.get(page,"Stall %02d"%selected)
  if page=="goods" and place().get("tenant_name"):title.text+="   ·   "+str(place().tenant_name)
@@ -360,7 +397,8 @@ func render_goods():
  var mine:=page=="mine"
  var counter:=place()
  var owns:bool=counter.get("tenant_id")!=null and counter.tenant_id==world_data.get("player_id")
- Paper.label(content,"Your items" if mine else "Market wares",23,Paper.INK,HORIZONTAL_ALIGNMENT_LEFT)
+ if basket.visible:stall_heading(content,"Market wares","market")
+ else:Paper.label(content,"Your items" if mine else "Market wares",23,Paper.INK,HORIZONTAL_ALIGNMENT_LEFT)
  var grid:=GridContainer.new();grid.columns=3
  grid.add_theme_constant_override("v_separation",10);grid.add_theme_constant_override("h_separation",10)
  content.add_child(grid)
@@ -393,7 +431,7 @@ func render_goods():
  for i in server_items.size():
   var item:Dictionary=server_items[i]
   var info:Dictionary=item.get("presentation",{})
-  var tile:=Tile.new()
+  var tile:=Tile.new();tile.storefront=basket.visible
   tile.item_title=info.get("title","Item");tile.game=info.get("game","");tile.face=Goods.illustration(info)
   tile.price=str(int(item.price))
   tile.condition={"sold":"Sold","withdrawn":"Returned"}.get(item.get("state",""),"")
@@ -459,25 +497,30 @@ func inspect_good(index:int,offers:Control):
    b.disabled=loading or resolve_needed or (action=="reprice" and not can_trade())
 
 func draw_order():
- Paper.label(detail,"Basket    ·    %d"%order.units(),23)
+ stall_heading(detail,"Basket","basket")
  if order.lines.is_empty():
   Paper.label(detail,"Your basket is empty",20,Paper.MUTED)
   Paper.button(detail,"Browse items",toggle_cart,Paper.TEAL)
   return
- var scroll:=ScrollContainer.new();scroll.custom_minimum_size.y=234;detail.add_child(scroll)
+ var scroll:=ScrollContainer.new();scroll.custom_minimum_size.y=198;detail.add_child(scroll)
  scroll.follow_focus=true;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  var list:=VBoxContainer.new();list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(list)
  for line in order.lines.values():
   var row:=HBoxContainer.new();list.add_child(row)
-  Paper.art(row,line.info,44)
-  var l:=Paper.label(row,"%s\n%d Sparks"%[line.title,line.price],17,Paper.INK,HORIZONTAL_ALIGNMENT_LEFT)
+  row.add_theme_constant_override("separation",13)
+  row.custom_minimum_size.y=83
+  Paper.art(row,line.info,66)
+  var l:=Paper.label(row,"%s\n%d Sparks"%[line.title,line.price],19,Counter.TEXT,HORIZONTAL_ALIGNMENT_LEFT)
   l.size_flags_stretch_ratio=4.
   var remove:=Paper.button(row,"−",drop.bind(line,-1),Paper.RED)
+  remove.size_flags_vertical=Control.SIZE_SHRINK_CENTER
   remove.accessibility_name="Remove "+line.title;remove.disabled=order.phase!="browse"
  Paper.button(detail,"Clear basket",drop.bind({},0)).disabled=order.phase!="browse"
  var after:=funds()-order.total()
  if funds()>=0:Paper.label(detail,"After purchase   %d Sparks"%after if after>=0 else "Need %d more Sparks"%-after,18)
  var pay:=Paper.button(detail,"Buy for %d Sparks"%order.total(),begin,Paper.TEAL)
+ pay.custom_minimum_size.y=55
+ pay.add_theme_font_size_override("font_size",22)
  pay.name="Purchase";pay.disabled=not can_trade() or order.phase!="browse" or (funds()>=0 and after<0)
 
 func drop(line:Dictionary,amount:int):
