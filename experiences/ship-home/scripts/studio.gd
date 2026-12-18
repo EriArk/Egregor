@@ -7,10 +7,14 @@ const Cut=Art.Finish.Cut
 const INK = Color("283d47")
 const MINT = Color("86e4cf")
 const CERAMIC = Color("e8d4ba")
-# Port workshop, with the computer at the aisle end facing the crew.
+# Port workshop and the two independent instruments on the centreline desk.
 const PRINTER_POS=Vector3(-4.98,0,0.76)
 const REFINERY_POS=Vector3(-4.78,0,1.94)
-const COMPUTER_POS=Vector3(-3.14,0,.25)
+const DESK_POS=Vector3(0,0,-1.52)
+const COMPUTER_POS=DESK_POS+Vector3(-.445,0,0)
+const RECEIVER_POS=DESK_POS+Vector3(.465,0,0)
+var scope:Node3D
+var frequency_cursor:MeshInstance3D
 var machines=preload("res://scripts/machinery.gd").new()
 var refinery:Node3D
 var terminal:Node3D
@@ -112,7 +116,7 @@ func build_fixed(builder: ShipInterior,staged:=false) -> void:
  for i in DYE_SLOTS.size():
   var socket:=dye_socket_position(i)
   art.faceplate(booth,socket,Vector2(0.087,0.10),0.018,INK)
- machines.cabin(self,terminal,refinery)
+ machines.cabin(self,refinery)
  if staged and art.build_slice_due():await art.yield_build(get_tree())
  mission_deck.build_saloon(self,art)
  lower_deck()
@@ -149,39 +153,83 @@ func build_refinery() -> void:
  art.box(unit,Vector3(0,0.49,0.34),Vector3(0.37,0.024,0.014),AMBER,false,true)
 
 func build_computer() -> void:
- var pc:=module(COMPUTER_POS,1.19);terminal=pc
- pc.scale=Vector3.ONE*.84
- art.box(pc,Vector3(0,0.85,-0.42),Vector3(1.47,1.7,0.24),Art.TRIM,true)
- art.box(pc,Vector3(0,1.73,-0.21),Vector3(1.49,0.095,0.73),Art.WALNUT)
- art.box(pc,Vector3(0,1.67,0.059),Vector3(1.03,0.019,0.04),Art.LAMP,false,true)
+ var base:=module(DESK_POS,0)
+ terminal=module(COMPUTER_POS,0)
+ # Both instruments share a pressure casting, a single rolled sill and one
+ # service spine. The narrow waist keeps the floor at either end clear.
+ art.formed_shell(base,[Vector4(.01,.59,-.32,.29),Vector4(.067,.55,-.3,.26),Vector4(.094,.43,-.25,.21)],Art.TRIM)
+ art.formed_shell(base,[Vector4(.094,.43,-.25,.21),Vector4(.109,.39,-.24,.19)],Art.BRASS)
+ art.formed_shell(base,[Vector4(.109,.39,-.24,.19),Vector4(.25,.28,-.21,.14),Vector4(.39,.31,-.21,.14),Vector4(.57,.73,-.27,.235),Vector4(.634,.88,-.31,.31)],Art.ENAMEL)
+ art.box(base,Vector3(0,.36,-.045),Vector3(.55,.68,.338),INK,true)
+ art.vent(base,Vector3(0,.315,.146),Vector2(.448,.169),5,0,Art.COPPER)
  for side in [-1,1]:
-  art.box(pc,Vector3(side*.694,.86,-.206),Vector3(.045,1.66,.32),Art.BRASS)
-  art.box(pc,Vector3(side*.54,.37,0),Vector3(.34,.72,.61),Art.TRIM)
-  for row in 3:
-   art.box(pc,Vector3(side*.54,.15+.22*row,.31),Vector3(.31,.19,.04),Art.WALNUT)
-   art.box(pc,Vector3(side*.54,.19+.22*row,.34),Vector3(.14,.024,.031),Art.BRASS)
- art.finishes.apply(art.box(pc,Vector3(0,0.37,0),Vector3(0.65,0.74,0.58),Art.ENAMEL,true),Surface.ALLOY,Cut.LACQUER)
- art.finishes.apply(art.box(pc,Vector3(0,0.76,0.04),Vector3(1.54,0.085,0.83),Art.WALNUT),Surface.WOOD,Cut.PLAIN,Vector2i(0,2))
- art.box(pc,Vector3(0,0.94,-0.17),Vector3(0.19,0.34,0.16),Art.BRASS)
- var screen:=Node3D.new();pc.add_child(screen);screen.position=Vector3(0,1.23,-0.12);screen.rotation.x=-0.10
- art.box(screen,Vector3.ZERO,Vector3(0.92,0.55,0.132),CERAMIC)
- art.faceplate(screen,Vector3(0,0,0.072),Vector2(0.83,0.46),0.04,INK)
- art.bezel(screen,Vector3(0,0,0.078),Vector2(0.84,0.47),0.04,0.012,Art.COPPER)
- machines.monitor=screen
- art.label(screen,"SHIP SYSTEMS",Vector3(0,0.13,0.083),0,16,MINT)
- for i in 3:
-  art.label(screen,["SYS","ENG","WEP"][i],Vector3(-0.265,0.025-i*0.078,0.084),0,13,Art.PAPER)
-  art.box(screen,Vector3(0.088,0.025-i*0.078,0.086),Vector3(0.47,0.028,0.008),Art.TRIM)
- for i in 6:
-  art.box(screen,Vector3(-0.20+0.08*i,0.098,-0.071),Vector3(0.044,0.109,0.021),Art.TRIM)
- art.bezel(pc,Vector3(0,0.438,0.30),Vector2(0.51,0.43),0.06,0.021,Art.COPPER)
- for i in 3:
-  art.faceplate(pc,Vector3(0,0.31+0.12*i,0.31),Vector2(0.43,0.085),0.021,INK)
-  art.box(pc,Vector3(0.12,0.31+0.12*i,0.32),Vector3(0.07,0.018,0.006),MINT,false,true)
- art.box(pc,Vector3(0,0.82,0.16),Vector3(0.59,0.042,0.19),INK)
+  art.tube(base,[Vector3(.36*side,.112,.149),Vector3(.253*side,.249,.094),Vector3(.279*side,.381,.095),Vector3(.70*side,.57,.182)],.012,Art.BRASS)
+  art.box(base,Vector3(.38*side,.059,.267),Vector3(.17,.009,.008),MINT,false,true)
+ art.box(base,Vector3(0,.642,0),Vector3(1.8,.077,.62),Art.TRIM,true)
+ var ledge:=Node3D.new()
+ base.add_child(ledge);ledge.position.y=.715;ledge.rotation.x=-PI/2
+ art.veneer_case(ledge,Vector3.ZERO,Vector2(1.98,.794),.08,.178)
+ art.bezel(ledge,Vector3.BACK*.002,Vector2(1.946,.759),.16,.011,Art.BRASS)
+ art.faceplate(ledge,Vector3.BACK*.004,Vector2(1.91,.726),.147,Art.TRIM)
+ art.faceplate(ledge,Vector3.BACK*.006,Vector2(1.874,.69),.137,Art.ENAMEL)
+ # The keyboard and radio presets are flush pads on the same palm rest.
+ for side in [-1,1]:
+  var x:float=side*.454
+  art.faceplate(ledge,Vector3(x,-.203,.009),Vector2(.815,.226),.065,Art.NIGHT)
+  art.bezel(ledge,Vector3(x,-.203,.011),Vector2(.82,.231),.061,.008,Art.COPPER)
  for row in 3:
-  for col in 10:
-   art.box(pc,Vector3((col-4.5)*0.054,0.847,0.105+row*0.053),Vector3(0.044,0.011,0.035),CERAMIC if row==2 else Art.BRASS)
+  for col in 11:
+   if row==2 and col in [4,5,6]:continue
+   var wide:=row==2 and col==3
+   var t:=CERAMIC if row<2 else Art.BRASS
+   var x:float=-.776+(col+(1.5 if wide else 0.))*.064
+   art.box(ledge,Vector3(x,-.145-row*.055,.015),Vector3(.244 if wide else .053,.043,.012),t)
+ for i in 6:
+  var x:=.284+i*.06
+  art.box(ledge,Vector3(x,-.191,.016),Vector3(.048,.072,.013),Art.PAPER if i<5 else Art.COPPER)
+  art.box(ledge,Vector3(x,-.251,.012),Vector3(.033,.007,.003),MINT,false,i==0)
+ for x in [.163,.738]:
+  var at:=Vector3(x,-.199,.011)
+  art.faceplate(ledge,at,Vector2(.165,.165),.082,INK)
+  art.bezel(ledge,at+Vector3.BACK*.003,Vector2(.15,.15),.075,.007,Art.BRASS)
+  art.cylinder(ledge,at+Vector3.BACK*.015,.054,.031,Art.TRIM).rotation.x=PI/2
+  art.box(ledge,at+Vector3(0,.035,.031),Vector3(.007,.032,.004),AMBER,false,true)
+  for i in 13:
+   var angle:float=-2.25+i*.375
+   art.box(ledge,at+Vector3(.064*sin(angle),.064*cos(angle),.003),Vector3(.004,.009,.003),MINT,false,i%3==0).rotation.z=-angle
+ # Sloped continuous instrument glass with a layered brass reveal.
+ var fascia:=Node3D.new()
+ base.add_child(fascia);fascia.position=Vector3(0,.928,-.082);fascia.rotation.x=-.56
+ art.veneer_case(fascia,Vector3.ZERO,Vector2(1.92,.55),.13,.136)
+ art.bezel(fascia,Vector3.BACK*.002,Vector2(1.894,.526),.123,.013,Art.BRASS)
+ art.faceplate(fascia,Vector3.BACK*.005,Vector2(1.86,.498),.111,Art.PAPER)
+ art.faceplate(fascia,Vector3.BACK*.008,Vector2(1.812,.453),.093,Art.ENAMEL)
+ for side in [-1,1]:
+  var x:float=side*.441
+  art.faceplate(fascia,Vector3(x,0,.011),Vector2(.846,.412),.079,INK)
+  art.bezel(fascia,Vector3(x,0,.013),Vector2(.846,.412),.079,.009,Art.COPPER)
+  art.faceplate(fascia,Vector3(x,0,.016),Vector2(.812,.378),.064,Color("0b2229"))
+  art.box(fascia,Vector3(.13*side,.174,.02),Vector3(.067,.009,.003),MINT,false,true)
+ machines.monitor=Node3D.new()
+ fascia.add_child(machines.monitor);machines.monitor.position=Vector3(-.441,.011,-.067)
+ var screen:Node3D=machines.monitor
+ art.label(screen,"SHIP SYSTEMS",Vector3(0,.117,.09),0,13,MINT)
+ for i in 3:
+  art.label(screen,["SYS","ENG","WEP"][i],Vector3(-.265,.025-i*.078,.09),0,12,Art.PAPER)
+  art.box(screen,Vector3(.088,.025-i*.078,.088),Vector3(.47,.028,.004),Art.TRIM)
+ scope=Node3D.new();fascia.add_child(scope);scope.position=Vector3(.441,0,.022)
+ art.label(scope,"SIGNALS",Vector3(0,.126,.001),0,13,MINT)
+ for i in 47:
+  var x:float=(i-23)*.015
+  var h:float=.013+.135*exp(-pow((i-16)/2.35,2))+.078*exp(-pow((i-34)/3.,2))+.02*absf(sin(1.7*i))
+  art.box(scope,Vector3(x,-.089+h*.5,0),Vector3(.008,h,.004),AMBER if i in [15,16,17] else MINT,false,true)
+  if i%2==1:art.box(scope,Vector3(x,-.126,0),Vector3(.003,.02 if i%6==5 else .009,.004),Art.BRASS)
+ var back:=Node3D.new()
+ fascia.add_child(back);back.rotation.y=PI;back.position.z=-.133
+ art.faceplate(back,Vector3.ZERO,Vector2(1.869,.5),.113,Art.ENAMEL)
+ for side in [-1,1]:art.vent(back,Vector3(.52*side,0,.005),Vector2(.61,.228),6)
+ art.label(back,"SYS   /   01",Vector3(0,0,.006),0,14,CERAMIC)
+ art.box(base,Vector3(0,.655,.394),Vector3(1.57,.012,.01),MINT,false,true)
 
 func berth() -> void:
  var bay:=module(Vector3(0,0,5.67),PI)
@@ -449,6 +497,7 @@ func set_exit_height(height:float) -> void:
  suspension.scale.y=maxf(0.005,Art.LOWER_Y-height)
 
 func build_moving(dock:Node3D) -> void:
+ frequency_cursor=art.box(scope,Vector3(0,-.021,.005),Vector3(.004,.207,.004),Art.LAMP,false,true)
  machines.moving()
  service.build_payloads()
  mission_deck.build_moving()
@@ -567,6 +616,7 @@ func make_fish(parent:Node3D,record:Dictionary) -> Node3D:
 
 func animate(delta: float) -> void:
  time+=delta
+ if frequency_cursor:frequency_cursor.position.x=.344*sin(time*1.4)
  water.set_shader_parameter("phase",fmod(time*0.38,TAU))
  for i in fish.size():
   # Pair opposite swimmers in each lane, keeping the two crossings at different depths.

@@ -129,5 +129,5 @@ static func cargo_note(group:String,key:String) -> String:
   "Blueprints":return "Select this plan in the fabricator to see the materials and print time."
   "Clothing":return "Change into this piece at the fitting room on the upper deck."
   "Ingredients":return "Check the galley for recipes that use this ingredient."
-  "Equipment":return "Check Upgrades at the ship computer to fit this kit."
+  "Equipment":return "Choose Systems → Outfitting at the ship computer to fit this kit."
  return ""

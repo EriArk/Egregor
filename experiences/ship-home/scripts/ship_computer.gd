@@ -56,7 +56,15 @@ var order_watch:=-1
 var port_chart:=preload("res://scripts/port_chart.gd").new()
 var warehouse_walk_in:=false
 var warehouse_second:=-1
-const TABS=["Ship","Cargo","Upgrades","Market"]
+# IDs are also used by station services and the quick links on the lower deck.
+# Keep those stable, independent of the tab order and the nested fitting screen.
+const CLAN:=28
+const BUSINESS:=29
+const REPORTS:=30
+const DECK:=31
+const TABS=["Systems","Cargo","Market","Clan","Business","Reports"]
+const TAB_PAGES:=[0,1,3,CLAN,BUSINESS,REPORTS]
+const TAB_ICONS:=["ship","cargo","market","friends","work","list"]
 const OFFERS=["case-plan","traveller-plan","merchant-plan","captain-plan","botanist-plan","polar-plan"]
 const TITLES=["Empty cartridge blueprint","Traveller set blueprint","Merchant set blueprint","Captain set blueprint","Botanist set blueprint","Polar set blueprint"]
 const YardParts=preload("res://scripts/yard_catalog.gd")
@@ -164,9 +172,10 @@ func _ready() -> void:
  services_button=button("Local services",open_terminal);Style.button(services_button,"station")
  place(services_button,Rect2(857,23,224,46))
  for i in TABS.size():
-  var tab:=button(TABS[i],select_page.bind(i));tabs.append(tab);place(tab,Rect2(43+i*298,96,284,50))
-  var icon:String=["ship","cargo","boost","market"][i]
-  tab.set_meta("tab_symbol",icon);Style.button(tab,icon,Style.TONES[i],9)
+  var pitch:=1194.0/TABS.size()
+  var tab:=button(TABS[i],choose_tab.bind(i));tabs.append(tab);place(tab,Rect2(47+i*pitch,94,pitch-10,50))
+  var icon:String=TAB_ICONS[i]
+  tab.set_meta("tab_symbol",icon);Style.button(tab,icon,Style.TONES[i%Style.TONES.size()],9)
  atlas_header.add_theme_stylebox_override("panel",style(Style.SELECTED,LINE))
  place(atlas_header,Rect2(43,96,1193,50))
  var summary:=HBoxContainer.new();atlas_header.add_child(summary)
@@ -190,7 +199,7 @@ func _ready() -> void:
  ship_art.texture=SHIP_PLATE;ship_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;ship_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
  ship_art.custom_minimum_size=Vector2(0,139);detail.add_child(ship_art)
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
- instruments_by_page={0:bridge,RESEARCH:science,COMPANY:business,WAREHOUSE:exchange,FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
+ instruments_by_page={0:bridge,CLAN:bridge,BUSINESS:bridge,REPORTS:bridge,DECK:bridge,RESEARCH:science,COMPANY:business,WAREHOUSE:exchange,FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
  instruments_by_page.merge({TROPHIES:gallery,SIGNALS:receiver,CONTACTS:album,LETTERS:album,REPLY:album,THROUGH:passage_story,RECORD:service_album,WORKS:interchange,PORT_MAP:wayfinder})
  for panel in instruments_by_page.values()+[field_trip]:
   if panel in stations:continue
@@ -309,6 +318,21 @@ func open(start_page:=-1,start_index:=-1) -> void:
  workshop.notice="";show();refresh()
  if not portable and page<4:workshop.refresh_workshop()
 
+func choose_tab(slot:int) -> void:
+ if terminal>=0 or portable or slot<0 or slot>=TAB_PAGES.size():return
+ return_page=-1
+ select_page(TAB_PAGES[slot])
+
+func cycle_tab(direction:int) -> void:
+ var slot:=TAB_PAGES.find(page)
+ if slot>=0:choose_tab(posmod(slot+direction,TAB_PAGES.size()))
+
+func open_receiver() -> void:
+ # Tune at the physical receiver. Captured messages are still reachable
+ # with the shoulders but never pre-empt the search for a new signal.
+ open(SIGNALS,0)
+ if items.size()>1:select(items.size()-1)
+
 func open_sorter() -> void:
  cargo_filter="Space salvage";open(1,0)
  if cargo_filter!="Space salvage":notice.text="Sorter empty · Collect ore in an asteroid belt."
@@ -325,8 +349,9 @@ func leave_engineering() -> void:
 
 func open_deck_station(id:String) -> void:
  if id=="freight-pallet" and use_shared_freight():open_shared_freight(false,false,true);return
- var target_page:=0
- if id in ["yard-production","port-service","warehouse","foundry"] and freight_port()>=0:target_page=LOCAL
+ var target_page:=DECK
+ if id in ["dispatch","shared-dispatch","fuel-supply","local-credits","office","logbook","field-atlas"]:target_page=REPORTS
+ elif id in ["yard-production","port-service","warehouse","foundry"] and freight_port()>=0:target_page=LOCAL
  elif id.begins_with("freight-") and id!="freight-pallet":
   if freight_port()>=0:target_page=BOARD;desk.selected=0
   else:target_page=LOGBOOK
@@ -384,7 +409,7 @@ func close() -> void:
   if page==TROPHIES:ship.trophies.leave_gallery()
   engineering.hide();color=Style.PAPER;sheet.show()
   memory[page]=index;confirmation.clear();return_to_computer=false
-  if page>=BOARD or terminal>=0 or page in [WAREHOUSE,SHARED_FREIGHT]:page=0;index=int(memory.get(0,0))
+  if page>=BOARD or terminal>=0 or page in [2,WAREHOUSE,SHARED_FREIGHT]:page=0;index=int(memory.get(0,0))
   terminal=-1;return_page=-1;portal.hide();desk.hide();manifest_only=false
   if portable:portable=false;page=0
   hide();dismissed.emit()
@@ -414,7 +439,8 @@ func leave_page() -> void:
  elif return_page>=0:
   var previous:=return_page;return_page=-1;select_page(previous)
  elif terminal>=0:select_page(SERVICES)
- elif page in [LOGBOOK,SIGNALS]:select_page(0)
+ elif page==SIGNALS:close()
+ elif page==LOGBOOK:select_page(REPORTS)
  elif page==WAREHOUSE:
   if warehouse_walk_in:close()
   else:open_deck_station("warehouse")
@@ -422,7 +448,7 @@ func leave_page() -> void:
   if warehouse_walk_in or manifest_only:close()
   else:open_deck_station("warehouse" if freight_port()>=0 else "native-freight")
  elif page==JOURNAL and portable and (ship.lantern_port() or ship.echoes.on_crown() or ship.island_trail()):open(PORT_MAP,0)
- elif page==JOURNAL and not portable:select_page(0)
+ elif page==JOURNAL and not portable:select_page(REPORTS)
  else:close()
 
 func select_page(value:int) -> void:
@@ -499,14 +525,20 @@ func refresh() -> void:
  var warehouse:=page==WAREHOUSE
  var passage:=page==PASSAGE
  var map:=page==PORT_MAP
- var office_page:=page>=SHARED_FREIGHT
+ var office_page:=page>=SHARED_FREIGHT and not page in TAB_PAGES and page!=DECK
  nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if office_page else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
  if page==LOCAL and a.world.districts.has(local_port()):nameplate.text="Trade directory"
  var stamp:String={TROPHIES:"cup",MAINTENANCE:"tune",LETTERS:"chat",REPLY:"chat",COMPANY:"market",WORKS:"course",THROUGH:"chat",RECORD:"list",FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if office_page or journal or (warehouse and not warehouse_walk_in) else "Close"
  account.visible=not journal and not warehouse and not map and not passage and not office_page;atlas_header.visible=journal or warehouse or map or passage or office_page
- for tab in tabs:tab.visible=page<4 and terminal<0
+ for tab in tabs:tab.visible=page in TAB_PAGES and terminal<0 and not portable
+ if page in [DECK,2] and terminal<0:
+  nameplate.text="Deck equipment" if page==DECK else "Outfitting"
+  close_button.text="Back" if return_page>=0 else "Close"
+ nameplate.visible=not desk.themed and instrument!=bridge
+ if not desk.themed:close_button.position.y=30 if instrument==bridge else 23
+ if instrument==bridge:account.hide()
  services_button.visible=terminal<0 and ship.outside and local_port()>=0 and page in [PORT_MAP,CONTACTS,LOCAL,LOUNGE,RESEARCH,WAREHOUSE,SHARED_FREIGHT,BOARD,JOURNAL,PASSAGE]
  if terminal>=0 and page==2:
   nameplate.text="Outfitting";atlas_header.show();close_button.text="Back"
@@ -533,19 +565,22 @@ func refresh() -> void:
   0:
    add_entry("Flight status",ship.flight.NAMES[ship.flight.berth] if ship.flight.mode==ship.flight.Mode.BERTH else a.SECTORS[a.sector],
     "Hull, shields and fuel", "flight-status")
-   if terminal<0 and not portable and not ship.outside:
-    add_entry("Clan Bazaar","Autopilot   ·   Private space","Travel to your clan’s private grounds, create a clan or join with a code. The return course brings you back to this ship and location.","clan-course")
-    items.back().symbol="course"
-   add_entry("Field atlas","Field journal   ·   %d records"%entry_count,"Explore your discoveries, research notes and survey requests.","field-atlas")
-   add_entry("Captain’s log","Assignments and history","Track accepted work, passengers and completed deliveries.","logbook")
-   items.back().symbol="list"
+   add_entry("Power distribution","","","engineering")
+   add_entry("Outfitting","","","fit-kits")
+   add_entry("Deck equipment","","","deck-equipment")
+   for i in a.MODULES.size():
+    add_entry(a.MODULES[i],"%d MW"%a.MODULE_MW[i] if a.enabled[i] else "Offline","","circuit-"+str(i))
+    items.back().circuit=i
+  DECK:
+   deck_manifest(a.world)
+  CLAN:
+   add_entry("Clan Bazaar","Private space","Visit your clan’s space, create a clan or join with a code. Return here when you leave.","clan-course")
+  BUSINESS:
    Business.entry(self)
-   var caught:int=a.world.calls.heard.size()
-   add_entry("Signals","%d new transmissions"%caught if caught else "Radio scanner","Tune in to nearby transmitters.","signals")
-   items.back().symbol="radio"
-   var modules:Array[String]=[]
-   for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
-   add_entry("Ship systems","%d of %d online"%[a.enabled.count(true),a.MODULES.size()],"\n".join(modules),"engineering")
+   if items.is_empty():add_entry("My business","Owner only","Return to your own ship to manage business.","company")
+  REPORTS:
+   add_entry("Captain’s log","Assignments and history","Track accepted work, passengers and completed deliveries.","logbook")
+   add_entry("Field atlas","%d records"%entry_count,"Explore your discoveries, research notes and survey requests.","field-atlas")
    var world=a.world
    var bulletin:String=ship.flight.traffic.bulletin()
    if bulletin!="":bulletin+="\n"
@@ -567,7 +602,6 @@ func refresh() -> void:
     if pilot.guiding:hold_at="Holding at the selected point on arrival."
     elif a.CATALOG[pilot.destination].has("drift"):hold_at="On arrival, stand and choose Spacewalk."
     add_entry("Autopilot",pilot.title(a),pilot.phase+" · "+hold_at,"passage-status")
-   deck_manifest(world)
   PASSAGE:
    if field_only:
     nameplate.text="Field expeditions";latest_label.text="Echo Orchard   ·   Field camp" if ship.visit_berth()==1 else "Lantern Biostation   ·   Field collection"
@@ -1007,7 +1041,7 @@ func update_dispatch() -> void:
   return
  if engineering.visible or items.is_empty():return
  var world=ship.flight.avionics.world
- if page==0:bridge.tick(world.now)
+ if instrument==bridge:bridge.tick(world.now)
  if page==COMPANY and world.now!=ticket_second:
   ticket_second=world.now
   var b:Dictionary=world.company.book
@@ -1075,7 +1109,7 @@ func update_dispatch() -> void:
    var next:=items.find_custom(func(row):return row.id==selected)
    select(maxi(0,next))
   return
- if page not in [0,LOCAL,LOUNGE] or visiting():return
+ if page not in [0,REPORTS,DECK,LOCAL,LOUNGE] or visiting():return
  if items[index].id=="shared-dispatch":
   shared_dispatch.poll()
   description.text=shared_dispatch.bulletin(ship.flight.avionics.sector)
@@ -1494,7 +1528,7 @@ func draw_selection() -> void:
 
 func fill_selection() -> void:
  for i in tabs.size():
-  Style.tab(tabs[i],i,i==page);tabs[i].size.y=58 if i==page else 50
+  bridge.style_tab(tabs[i],i,TAB_PAGES[i]==page)
  for i in entries.get_child_count():
   var b:Button=entries.get_child(i)
   var box:=style(Style.SELECTED if i==index else PANEL,GOLD if i==index else LINE)
@@ -1565,12 +1599,14 @@ func fill_selection() -> void:
   PassageDesk.select(self,row,ship.flight.avionics.world)
   return
  if row.id in ["orbit-job","orbit-release","orbit-paid"]:DriftBoard.select(self,row);return
- if row.id in ["logbook","signals","lounge","staff","transmission","office"]:
+ if row.id in ["logbook","lounge","staff","transmission","office"]:
   reference_slide.hide();slide_caption.hide();action.show();action.disabled=false
-  action.text={"logbook":"Open log","signals":"Open signals","lounge":"View departures"}.get(row.id,row.get("cta",""))
+  action.text={"logbook":"Open log","lounge":"View departures"}.get(row.id,row.get("cta",""))
   return
- if row.id=="engineering":
-  reference_slide.hide();slide_caption.hide();action.show();action.text="Open engineering";action.disabled=false;return
+ if page==0 and row.id!="flight-status":
+  action.show();action.disabled=false
+  action.text={"engineering":"Adjust power","fit-kits":"Configure modules","deck-equipment":"Inspect bays"}.get(row.id,"Inspect "+row.name)
+  return
  if page==SHARED_FREIGHT:
   reference_slide.hide();slide_caption.hide()
   if row.has("production"):
@@ -1828,7 +1864,7 @@ func refresh_freight() -> void:
   if loaded!=ship.studio.mission_deck.cases.visible or rescue!=ship.studio.mission_deck.rescue_seat.visible:ship._sync_service_deck()
  if visible and page==BOARD and use_shared_freight() and not engineering.visible:
   desk.refresh_carrier()
- elif visible and not engineering.visible and page in [0,2,PASSAGE,FLEET,MAINTENANCE,LOCAL,LOGBOOK,LOUNGE]:
+ elif visible and not engineering.visible and page in [0,DECK,2,PASSAGE,FLEET,MAINTENANCE,LOCAL,LOGBOOK,LOUNGE]:
   if (account.text if page in [0,2] else atlas_count.text)!=wallet.caption():refresh()
  # A dispatcher update can add/remove the Contracts filter even while another
  # category is selected. Preserve the item, not its old index in the hold.
@@ -2059,7 +2095,7 @@ func activate() -> void:
   if row.id in ["lark","black-cat"]:
    ship.menu.desk_journal("call/lark" if row.id=="lark" else "call/cat");return
  if row.id in ["orbit-job","orbit-release"]:DriftBoard.activate(self,row);return
- if row.id in ["logbook","signals"]:select_page(LOGBOOK if row.id=="logbook" else SIGNALS);return
+ if row.id=="logbook":select_page(LOGBOOK);return
  if row.id=="lounge":return_page=page;memory[page]=index;open_departures();return
  if row.id=="trade-link":
   if page!=LOCAL or visiting() or terminal!=local_port():return
@@ -2084,10 +2120,17 @@ func activate() -> void:
   refresh()
   notice.text=error if error!="" else ({"ice":"Fuel replenished","spares":"Kite repaired"}).get(row.salvage,"Sample sent to inventory")
   return
- if row.id=="engineering":open_engineering("computer");return
+ if page==0 and row.id in ["fit-kits","deck-equipment"]:
+  return_page=0
+  select_page(2 if row.id=="fit-kits" else DECK)
+  return
+ if page==0 and (row.id=="engineering" or row.has("circuit")):
+  open_engineering("computer")
+  if row.has("circuit"):engineering.pick(row.circuit+3)
+  return
  if row.id in ["industry-board","native-freight"] or (row.id=="freight-pallet" and use_shared_freight()):
   if page in [BOARD,LOGBOOK]:return_page=page;memory[page]=index
-  open_shared_freight(false,row.id=="industry-board",page in [0,LOGBOOK])
+  open_shared_freight(false,row.id=="industry-board",page in [DECK,LOGBOOK])
   if row.has("shipment"):
    var wanted:=items.find_custom(func(item):return item.get("lot","")==row.shipment.id)
    if wanted>=0:select(wanted)
@@ -2151,7 +2194,7 @@ func activate() -> void:
   var district=ship.flight.station_rooms[0].concourse
   district.track("" if district.destination==row.id else row.id);close();return
  if row.id=="flight-status" and page==0:
-  return_page=page;open(MAINTENANCE,0);return
+  return_page=page;memory[page]=index;open(MAINTENANCE,0);return
  elif row.id.begins_with("sounding-"):survey_order(int(row.id.trim_prefix("sounding-")))
  elif row.id.begins_with("chart-"):
   var a=ship.flight.avionics
@@ -2182,7 +2225,7 @@ func activate() -> void:
  elif row.has("operation"):freight_action(row)
  elif row.id=="delivery-log":receipts_expanded=not receipts_expanded;refresh()
  elif row.id=="field-atlas":
-  if page in [RESEARCH,LOGBOOK]:return_page=page;memory[page]=index
+  if page in [REPORTS,RESEARCH,LOGBOOK]:return_page=page;memory[page]=index
   select_page(JOURNAL)
  elif page==JOURNAL and row.id.begins_with("scan-"):
   var sample:String=row.id.trim_prefix("scan-")
@@ -2235,6 +2278,16 @@ func open_plan(plan:String) -> void:
  ship.fabricator.open(false)
  ship.fabricator.select_entry(ship.fabricator.Garment.STYLES.size() if plan=="empty" else ship.fabricator.Garment.STYLES.find(plan))
 
+func show_hints() -> void:
+ var prompts=ship.prompts
+ prompts.actions(action_hints())
+ if instrument!=bridge or not sheet.visible or not prompts.strip.visible:return
+ # Fit the controls into the instrument bezel even in a letterboxed viewport.
+ var strip:Control=prompts.strip
+ var factor:=minf(1.,sheet.scale.x*minf(1.,1160./strip.size.x))
+ strip.scale=Vector2.ONE*factor
+ strip.position=(sheet.position+Vector2(1236,695)*sheet.scale-strip.size*factor).round()
+
 func action_hints() -> Array:
  if page in [TAILOR,3]:return []
  if ship.clan_course>0:return [["cancel_ship","Cancel autopilot"]]
@@ -2242,7 +2295,7 @@ func action_hints() -> Array:
  if engineering.visible:return engineering.hints()
  if page in [LOUNGE,PASSAGE,RESEARCH,COMPANY] or instrument==exchange or instrument==album:return []
  var hints:Array=[]
- if page<4 and terminal<0:hints.append(["tab_pair","Pages"])
+ if page in TAB_PAGES and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==TROPHIES and gallery.arrows[0].visible:hints.append(["tab_pair","Shelves"])
  if page==SIGNALS and receiver.reviewing():
@@ -2251,7 +2304,7 @@ func action_hints() -> Array:
  if page==SIGNALS and receiver.can_choose():hints.append(["vertical","Target"])
  if items.size()>1:
   var axis:="horizontal" if collection.visible or instrument else "vertical"
-  if page==FLEET and yard.selected==ship.store.model:axis="grid"
+  if page==0 or (page==FLEET and yard.selected==ship.store.model):axis="grid"
   if page in [2,BOARD,TAILOR] or (page==1 and items.size()>entries.columns):axis="grid"
   if page==SIGNALS:hints.append(["tab_pair","Signals"])
   else:hints.append([axis,"Select"])
@@ -2300,8 +2353,8 @@ func _input(event:InputEvent) -> void:
  elif instrument==exchange and exchange.sales.visible and event.is_action_pressed("next_item"):exchange.open_sales()
  elif instrument==exchange and exchange.order.visible and event.is_action_pressed("previous_item"):exchange.view_order()
  elif page==WAREHOUSE and event.is_action_pressed("previous_item"):call_hauler()
- elif page<4 and terminal<0 and event.is_action_pressed("previous_item"):select_page(posmod(page-1,TABS.size()))
- elif page<4 and terminal<0 and event.is_action_pressed("next_item"):select_page(posmod(page+1,TABS.size()))
+ elif page in TAB_PAGES and terminal<0 and event.is_action_pressed("previous_item"):cycle_tab(-1)
+ elif page in TAB_PAGES and terminal<0 and event.is_action_pressed("next_item"):cycle_tab(+1)
  elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
   var t:=int(event.axis==JOY_AXIS_TRIGGER_RIGHT)
   if event.axis_value>0.6 and not trigger_down[t]:trigger_down[t]=true;cycle_category(1 if t else -1)
@@ -2327,6 +2380,7 @@ func handle_strip(event:InputEvent) -> bool:
  if dir==Vector2i.ZERO:return false
  if page==SIGNALS and (receiver.scanning() or receiver.reviewing()):return true
  if page==SIGNALS and dir.y and receiver.can_choose():receiver.choose_target(dir.y>0);return true
+ if page==0:bridge.move_selection(dir);return true
  if page==COMPANY:business.move_selection(dir);return true
  if instrument==album and dir.x and album.arrows[0].visible:album.turn(dir.x);return true
  if page!=FLEET or not yard.select_module(dir):step(dir.x+dir.y)

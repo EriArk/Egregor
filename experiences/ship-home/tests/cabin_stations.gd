@@ -29,6 +29,21 @@ func run() -> void:
  if not descriptor.is_empty():
   check(ship.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor))),"Install SDK rig")
  for i in 5:await physics_frame
+ for id in ["computer","radio-scanner","workbench","refinery","pilot"]:
+  check(ship.approach_station(id) and ship._station()==id,"Reach "+id)
+  check(ship.walker.can_stand(ship.walker.position),"Clear footing at "+id)
+ for side in [-1,1]:
+  for z in [-.52,-1.54,-2.42]:
+   check(ship.walker.safe_deck(Vector3(side*1.44,.08,z)),"Pass the console on either side")
+ check(ship.approach_station("computer"),"Return to computer")
+ pad(JOY_BUTTON_BACK)
+ ship.quick.destinations.computer.grab_focus()
+ pad(JOY_BUTTON_DPAD_UP)
+ check(ship.quick.selected=="radio-scanner","Signal scanner above the computer in Stations")
+ pad(JOY_BUTTON_B)
+ check(ship._station()=="radio-scanner" and ship.computer.receiver.scanning(),"Quick route opens the physical scanner")
+ pad(JOY_BUTTON_A)
+ check(not ship.computer.visible and ship.walker.walking,"Back to deck without passing through the computer")
  var ordered=["pilot","wardrobe","computer","workbench","refinery","tank","cargo","trophies","galley","decorate","switchboard","fuel-loop"]
  for id in ordered:
   pad(JOY_BUTTON_BACK)

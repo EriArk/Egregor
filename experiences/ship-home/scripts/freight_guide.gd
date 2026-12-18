@@ -136,7 +136,7 @@ func clear_result() -> void:
 
 func complete(lot:Dictionary) -> void:
  delivered.emit(pc.ship.profile,lot)
- if not pc.visible or pc.page not in [0,pc.BOARD,pc.SHARED_FREIGHT,pc.LOGBOOK,pc.WAREHOUSE]:return
+ if not pc.visible or pc.page not in [pc.DECK,pc.BOARD,pc.SHARED_FREIGHT,pc.LOGBOOK,pc.WAREHOUSE]:return
  paid=lot.duplicate();paid.stage=3;result_page=pc.page
  pc.index=0;pc.scroll.scroll_vertical=0
 

@@ -416,7 +416,7 @@ func _load_profile(id:String) -> void:
  _close_quick();_end_leisure()
  if is_instance_valid(walker) and walker.seated:
   # Profile changes return to the reserved central approach before replacing furniture.
-  instruments.clear();walker.stand(Vector3(0,0.08,-2.1))
+  instruments.clear();walker.stand(Vector3(0,0.08,-2.56))
  if survey.is_inside_tree():survey.close()
  if mine.active:mine.close()
  if garden.active:garden.close()
@@ -984,7 +984,7 @@ func approach_station(id:String) -> bool:
   "cargo":goal=studio.service.cargo.to_global(Vector3(0,0,1.08))
   "shield-core","shift-core","port-drive","starboard-drive","switchboard","fuel-loop":goal=studio.service.targets[id]+studio.machines.panels[id].basis.z*0.54
   "pilot":goal=Walker.PILOT_ORIGIN+Vector3.BACK
-  "computer":goal=studio.terminal.to_global(Vector3.BACK*1.16)
+  "computer","radio-scanner":goal=STATION_TARGETS[id]+Vector3.BACK*.94
   "workbench":goal=studio.printer.to_global(Vector3.BACK*1.04)
   "refinery":goal=studio.refinery.to_global(Vector3.BACK*1.04)
   "galley":goal=Art.galley_frame*(Vector3.BACK*1.33)
@@ -1206,7 +1206,7 @@ func _input(event:InputEvent) -> void:
   if event.is_action_pressed("cancel_ship") or event.is_action_pressed("quick_ship"):_close_quick()
   elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
    var tile:=get_viewport().gui_get_focus_owner()
-   if (tile in quick.tiles or tile==quick.exit_tile) and not tile.disabled and tile.is_visible_in_tree():tile.pressed.emit()
+   if (tile in quick.tiles or tile==quick.exit_tile or tile==quick.receiver) and not tile.disabled and tile.is_visible_in_tree():tile.pressed.emit()
   elif event is InputEventJoypadButton and event.button_index==JOY_BUTTON_A:pass
   else:return
   get_viewport().set_input_as_handled();return
@@ -1428,7 +1428,7 @@ func _process(delta:float) -> void:
   prompts.clear_world();prompts.actions(dock.hints());status.hide();dot.hide();return
  if computer.visible:
   computer.update_dispatch()
-  prompts.clear_world();prompts.actions(computer.action_hints());status.hide();dot.hide();return
+  prompts.clear_world();computer.show_hints();status.hide();dot.hide();return
  if fabricator.visible:
   prompts.clear_world();prompts.actions(fabricator.action_hints());status.hide();dot.hide();return
  if not paused:
@@ -1723,7 +1723,7 @@ func _near_pilot() -> bool:
 func _leave_pilot() -> bool:
  if not walker.seated:return true
  var previous=walker.standing_position;previous.y=max(previous.y,0.08)
- for at in [previous,Vector3(0,0.08,-2.1),Vector3(-1.5,0.08,-2.5),Vector3(1.5,0.08,-2.5)]:
+ for at in [previous,Vector3(0,0.08,-2.56),Vector3(-1.5,0.08,-2.5),Vector3(1.5,0.08,-2.5)]:
   if walker.can_stand(at):
    if dock.visible:dock.hide();Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
    instruments.clear();walker.stand(at)
@@ -1736,10 +1736,11 @@ func _leave_pilot() -> bool:
 const STATION_TARGETS = {
  "galley":Art.GALLEY_ORIGIN+Vector3.UP*(0.95*Art.GALLEY_SCALE), "pilot": Vector3(0,0.9,-3.4), "workbench": Studio.PRINTER_POS+Vector3.UP*0.72,
  "refinery":Studio.REFINERY_POS+Vector3.UP*0.84,"computer":Studio.COMPUTER_POS+Vector3.UP*0.98,
+ "radio-scanner":Studio.RECEIVER_POS+Vector3.UP,
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","sorter":"Inspect ore sorter","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","scanner":"Inspect ship modules","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","sorter":"Inspect ore sorter","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","scanner":"Inspect ship modules","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","radio-scanner":"Scan signals","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -1865,7 +1866,12 @@ func _station() -> String:
  if _near_pilot():return "pilot"
  var nearest:=""
  var reach:=1.5
- for station in ["workbench","refinery","computer","galley"]:
+ # The controls face aft. Do not prompt through the desk from the pilot aisle.
+ if p.y>Studio.DESK_POS.z+.23 and absf(p.x)<1.23:
+  var device:="computer" if p.x<=.01 else "radio-scanner"
+  var target:Vector3=STATION_TARGETS[device]
+  if p.distance_to(Vector2(target.x,target.z))<1.27:return device
+ for station in ["workbench","refinery","galley"]:
   var at:Vector3=STATION_TARGETS[station]
   var distance:=p.distance_to(Vector2(at.x,at.z))
   if distance<reach:nearest=station;reach=distance
@@ -2256,7 +2262,7 @@ func _station_target(station:String) -> Variant:
 # A direct press at a console reaches the same point as the prompt. The
 # quick-station menu still teleports and opens its destination immediately.
 var pressing:=""
-const TOUCH_PANELS=["computer","workbench","refinery","wardrobe","galley","tank","sorter","cargo",
+const TOUCH_PANELS=["computer","radio-scanner","workbench","refinery","wardrobe","galley","tank","sorter","cargo",
  "foundry","workroom","loading_bay","departures","port_service","survey_desk","island_depot",
  "field_desk","field_office","harbor_control","quay_freight","ferry_ticket","microscope",
  "bread_exchange","dairy_exchange","ore_exchange","fruit_exchange","catch_exchange"]
@@ -2383,7 +2389,7 @@ func _interact() -> void:
    _reset_helm_input();walker.sit()
    if arrival_menu==flight.berth and flight.mode==flight.Mode.BERTH:_show_dock()
    arrival_menu=-1
-  "foundry","workroom","harbor_control","quay_freight","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","sorter","cargo","economiser","capacitor","scanner","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
+  "foundry","workroom","harbor_control","quay_freight","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","radio-scanner","sorter","cargo","economiser","capacitor","scanner","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
    if outside and visit_berth()!=flight.berth and station in ["loading_bay","port_service","departures","survey_desk"]:
     ferry_menu("stock" if station=="loading_bay" else "shift" if station=="port_service" else "ticket");return
@@ -2404,11 +2410,12 @@ func _interact() -> void:
    elif station=="survey_desk":computer.open_survey_desk()
    elif station in ["guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay"]:computer.open_deck_station(station)
    elif station in studio.machines.NAMES:computer.open_engineering(station)
+   elif station=="radio-scanner":computer.open_receiver()
    elif station=="sorter":computer.open_sorter()
    elif station=="cargo":computer.open(1)
    elif station in computer.KITS:computer.open(2,computer.KITS.find(station))
-   else:computer.open()
-   status.hide();prompts.actions(computer.action_hints());get_viewport().disable_3d=true
+   else:computer.open(0,0)
+   status.hide();computer.show_hints();get_viewport().disable_3d=true
    Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   "galley","mess":_open_galley(false)
   "workbench","refinery":
@@ -2424,7 +2431,7 @@ func _interact() -> void:
   "trophies":
    walker.walking=false;walker.attend(null)
    trophies.open_gallery()
-   status.hide();prompts.actions(computer.action_hints());get_viewport().disable_3d=true
+   status.hide();computer.show_hints();get_viewport().disable_3d=true
    Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   "cabin":
    if Time.get_ticks_msec()-avatar_client.stock_received_ms>5000:avatar_client.refresh_workshop()

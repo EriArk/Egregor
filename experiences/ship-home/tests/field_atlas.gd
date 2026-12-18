@@ -28,7 +28,8 @@ func open_computer() -> void:
  ship.walker.position=ship.studio.terminal.to_global(Vector3(0.0,0.1,1.05))
  press(JOY_BUTTON_X)
  check(ship.computer.visible and not ship.walker.walking,"Use the ship computer")
- # Clan travel can precede the journal. Follow the row identity, using the pad.
+ press(JOY_BUTTON_LEFT_SHOULDER)
+ check(ship.computer.page==ship.computer.REPORTS,"Open Reports from Systems")
  for i in ship.computer.items.size():
   if ship.computer.items[ship.computer.index].id=="field-atlas":return
   press(JOY_BUTTON_DPAD_DOWN)
@@ -44,7 +45,7 @@ func run() -> void:
  var pc=ship.computer
  var nav=ship.flight.avionics
  open_computer()
- check(pc.action.text=="Open journal","Field atlas is a readable journal")
+ check(pc.action.text=="Open field atlas","Field atlas is a readable journal")
  var original:int=nav.target
  press(JOY_BUTTON_B);await frames(3)
  check(nav.target==original and pc.page==pc.JOURNAL,"Reading preserves the active course")

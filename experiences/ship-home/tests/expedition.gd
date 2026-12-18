@@ -170,6 +170,7 @@ func run() -> void:
   home.prompts.show();w.show();camera.free();w.camera.make_current()
  w.position=home.studio.terminal.to_global(Vector3(0.0,0.1,1.05));press(JOY_BUTTON_X)
  var pc=home.computer
+ press(JOY_BUTTON_LEFT_SHOULDER)
  for step in pc.items.size():
   if pc.items[pc.index].id=="field-atlas":break
   press(JOY_BUTTON_DPAD_DOWN)

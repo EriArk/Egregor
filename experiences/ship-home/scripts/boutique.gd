@@ -161,7 +161,7 @@ func part_of(row:Dictionary)->String:
  return str(item.get("sku","")).get_slice(".",1)
 
 func select_tab(i:int):
- if kind=="plans":pc.select_page(i)
+ if kind=="plans":pc.choose_tab(i)
  else:filter_by(groups[i])
 
 func filter_index(i:int):
@@ -362,8 +362,8 @@ func present():
  for i in filters.size():
   var btn:=filters[i];btn.visible=i<names.size()
   if not btn.visible:continue
-  btn.position=Counter.HEADER.position+Vector2(i*(170 if kind=="plans" else 120),0)
-  btn.size=Vector2(158 if kind=="plans" else 108,Counter.HEADER.size.y)
+  btn.position=Counter.HEADER.position+Vector2(i*(720./names.size() if kind=="plans" else 120),0)
+  btn.size=Vector2(720./names.size()-8 if kind=="plans" else 108,Counter.HEADER.size.y)
   btn.accessibility_name=names[i]
   btn.disabled=kind!="plans" and i>0 and not slots.has(groups[i])
  var n:int=visible_rows.find(pc.index)
@@ -432,7 +432,7 @@ func handle(e:InputEvent):
  if e.is_action_pressed("pick_item") or (e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_TAB):toggle();return
  if e.is_action_pressed("next_item") or e.is_action_pressed("previous_item"):
   var step:=-1 if e.is_action_pressed("previous_item") else 1
-  if kind=="plans":pc.select_page(posmod(pc.page+step,4))
+  if kind=="plans":pc.cycle_tab(step)
   elif mirror.visible:rotate_model(-step)
   else:turn(step)
   return
@@ -519,7 +519,7 @@ func _draw():
  for b in filters:
   if not b.visible:continue
   var i:=filters.find(b)
-  var chosen:bool=i==3 if kind=="plans" else groups[i]==group
+  var chosen:bool=pc.TAB_PAGES[i]==pc.page if kind=="plans" else groups[i]==group
   pill(b.get_rect(),names[i],SEA if chosen else CREAM,CREAM if chosen else Color("909c93") if b.disabled else TEXT,18,chosen)
  var money:="—" if balance()<0 else "%d Sparks"%balance()
  pill(Counter.WALLET,"",Color("805537"),CREAM,18,true)

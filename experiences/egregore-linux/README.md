@@ -86,7 +86,7 @@ At [player stalls](../../docs/evidence/2026-12-18-player-stalls/README.md) choos
 
 At **Stall rentals**, choose a free stall and keeper. The total covers seven days and the keeper. There is no automatic renewal. At your stall select **List an item**, choose a profile item and enter a price on the keypad or keyboard. In **My listings** use **Change price** or **Take back**. Standalone keeps these decisions in the game. An SDK client cannot submit a decision through the public checkout API.
 
-Walk from pad A to the lanterns and follow **Market** to the shops and festival games. **Exchange** is on the left before the plaza. Take the opposite fork for the sky wheel. Pier C offers local services for visitors. Use **Ship computer → Ship → Clan Bazaar** to visit a private island or station inside the game. Press **Start** or **Tab** on the grounds and choose **Return to ship** to resume at the computer. See the [clan and market screens](../../docs/evidence/2026-12-17-port-offices/README.md).
+Walk from pad A to the lanterns and follow **Market** to the shops and festival games. **Exchange** is on the left before the plaza. Take the opposite fork for the sky wheel. Pier C offers local services for visitors. Use **Ship computer → Clan → Engage autopilot** to visit a private island or station inside the game. Press **Start** or **Tab** on the grounds and choose **Return to ship** to resume at the computer. See the [clan and market screens](../../docs/evidence/2026-12-17-port-offices/README.md).
 
 Open **Local services** or **Ship computer** to see how many credits you can spend. The game uses campaign earnings first and asks the account for any shortfall. Offline, only credits in this save are available. All rates are provisional.
 

@@ -9,7 +9,7 @@ func run() -> void:
  w=h.walker
  await frames(5)
  var terminal=h.computer
- terminal.open(0)
+ terminal.open(terminal.CLAN)
  var slot:int=terminal.items.find_custom(func(row):return row.id=="clan-course")
  check(slot>=0,"Bridge offers private transit")
  if slot>=0:

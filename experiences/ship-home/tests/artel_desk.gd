@@ -43,7 +43,7 @@ func run() -> void:
  var c=w.company
  h.store.parked.bison=Fleet.build_order(h.store,0)
  w.pay_local(0,60)
- pc.open(0,0)
+ pc.open(pc.BUSINESS,0)
  pick("company",true)
  check(pc.page==pc.COMPANY,"Ship computer entry")
  pick("open/0",true)
@@ -84,7 +84,7 @@ func run() -> void:
  check(f.traffic.models.has(f.traffic.COMPANY_ID),"Bison visible next to captain")
  f.location=pos
  pc.leave_page()
- check(pc.page==0,"Back to computer")
+ check(pc.page==pc.BUSINESS,"Back to Business")
  pc.close()
  f.traffic.update_models()
  var helm=h.instruments

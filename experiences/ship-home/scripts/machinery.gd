@@ -243,7 +243,7 @@ func fuel(bay:Node3D) -> void:
  pipe(bay,[Vector3(-0.35,1.75,0.23),Vector3(-0.35,2.14,0.23),Vector3(-0.35,2.32,0)],0.046,Art.COPPER)
  pipe(bay,[Vector3(0.35,1.75,0.23),Vector3(0.35,2.14,0.23),Vector3(0.35,2.32,0)],0.046,STEEL)
 
-func cabin(studio,terminal:Node3D,refinery:Node3D) -> void:
+func cabin(studio,refinery:Node3D) -> void:
  # Shielded paired conduits meet the overhead spar, then split over the berths.
  # They follow the dome curvature rather than cutting through the windows.
  art=studio.art
@@ -274,10 +274,10 @@ func cabin(studio,terminal:Node3D,refinery:Node3D) -> void:
    art.box(rack,Vector3(0.173,y,0.36),Vector3(0.14,0.025,0.013),TEAL if j else GOLD,false,true)
  # A common backplane and two flexible supply hoses connect both work surfaces.
  var printer:Node3D=studio.printer
- for unit:Node3D in [printer,refinery,terminal]:
+ for unit:Node3D in [printer,refinery]:
   var printer_side:=unit==printer
   var w:=0.85 if printer_side else 0.56
-  var z:=0.401 if printer_side else (0.345 if unit==refinery else 0.30)
+  var z:=0.401 if printer_side else 0.345
   art.box(unit,Vector3(0,0.066,0),Vector3(w+0.07,0.13,z*2.02),BLACK)
   for i in 5:
    art.box(unit,Vector3((i-2)*w/6,0.068,z+0.006),Vector3(w*0.119,0.023,0.015),STEEL)

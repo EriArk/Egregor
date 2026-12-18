@@ -18,14 +18,14 @@ const GOALS={
  "kit":["Select a field tool","bag","On an island, use the belt or the gear wheel to equip the scanner."],
  "controls":["Inspect bindings","controller","Open Pause → Controls and check the actions for your device."],
  "photo":["Compose a photo","camera","Open Photo mode from Pause. No capture is required."],
- "record":["Find the log","list","Choose Ship → Captain’s log on the computer."],
+ "record":["Find the log","list","Choose Reports → Captain’s log on the computer."],
  "places":["Find Places","chart","At the helm, open the atlas. Switch from Map to Places."],
  "waypoint":["Draft a waypoint","pin","In Explore cluster, select empty space to place a draft point."],
  "auto":["Engage autopilot","auto","Take off, plot a course and select Fly on autopilot. Leave room to stop."],
- "signals":["Inspect Signals","radio","Find Signals on the Ship tab at the computer. The list may be quiet."],
+ "signals":["Inspect Signals","radio","Use Stations → Signals or walk up to the right side of the desk behind the pilot."],
  "lounge":["Find a charter","friends","At a station open services → Passenger lounge. Inspect departures."],
  "transit":["Open a timetable","ticket","Go to a served pier and inspect Public transit before buying a ticket."],
- "journal":["Locate Field atlas","list","Open Field atlas at the computer or while walking outside."],
+ "journal":["Locate Field atlas","list","Open Reports → Field atlas at the computer or while walking outside."],
  "fold":["Enter a fold","globe","Find a folded ruin and use its entrance bridge. Note the route back."],
  "tank":["Inspect aquarium","fish","Choose Aquarium in Stations and inspect your fish."],
  "garden":["Harvest flowers","paint","Visit a flower patch at Echo Orchard, Table Isle or Cinder Garden. Pick both open flowers."],
@@ -38,9 +38,9 @@ const GOALS={
  "salvage":["Locate salvage","ore","Open Cargo and select the Space salvage filter. If empty, collect a sample on a spacewalk first."],
  "ledger":["Check local credits","market","Open Local information at a port and check its economy."],
  "news":["Read port demand","work","Choose Local information in port services and inspect the district."],
- "business":["Visit a workroom","work","Open My business on the ship computer or visit a workroom on the wharf."],
+ "business":["Visit a workroom","work","Choose Business → Open business desk on the ship computer or visit a workroom on the wharf."],
  "fleet":["Compare hulls","ship","Bring your ship to a yard and open Shipyard in services."],
- "upgrade":["Inspect upgrades","modules","Choose Upgrades at the ship computer. Review the kit before ordering."],
+ "upgrade":["Inspect upgrades","modules","Choose Systems → Outfitting at the ship computer. Review the kit before ordering."],
  "tailor":["Browse clothes","wardrobe","Open Clothing shop from Local services at a settlement."],
  "linden":["Inspect Linden","ticket","Choose Linden interchange at a participating port on the line."],
  "people":["Find a person","search","Open Pause → Field link → Find. No request is sent."],
@@ -49,7 +49,7 @@ const GOALS={
  "crew":["Find crew invitations","ship","Open Field link → Invites and select Crew. No invitation is sent."],
  "bazaar":["Visit Bazaar Island","market","Fly to Bazaar Island in Lantern Reach. Land and disembark."],
  "festival":["Find a festival game","cup","Interact with a festival activity at the Bazaar. Check the rules before entering."],
- "clan":["Find Clan Bazaar","station","Open the ship computer and highlight Clan Bazaar on Ship. Do not depart yet."]}
+ "clan":["Find Clan Bazaar","station","Open the ship computer and select Clan. Do not depart yet."]}
 var coach
 var ship
 func setup(owner):
@@ -106,7 +106,7 @@ func achieved(id:String) -> bool:
    if not ship.flight.market or not ship.flight.market.modal:return false
    var festival=ship.flight.market.desk.festival
    return festival.visible and (id=="festival" or festival.mode.begins_with(id))
-  "clan":return page==0 and pc.index>=0 and pc.index<pc.items.size() and pc.items[pc.index].id=="clan-course"
+  "clan":return page==pc.CLAN and not ship.crew.bridge.guest
  return false
 
 func update():
@@ -115,9 +115,11 @@ func update():
  if achieved(id):
   coach._next();return
  if ship.paused:return
- var stations={"record":"computer","signals":"computer","tank":"tank","hold":"cargo","wear":"wardrobe","colour":"wardrobe","decorate":"decorate","fuel":"fuel-loop","salvage":"cargo","business":"computer","upgrade":"computer","clan":"computer"}
+ var stations={"record":"computer","signals":"radio-scanner","tank":"tank","hold":"cargo","wear":"wardrobe","colour":"wardrobe","decorate":"decorate","fuel":"fuel-loop","salvage":"cargo","business":"computer","upgrade":"computer","clan":"computer"}
  if id in stations and not ship.outside and not ship.computer.visible and not ship.fitting.active:
   if ship.walker.seated:coach._stand_hint();return
+  if id=="signals":
+   coach._visit("radio-scanner","Signals",GOALS[id][2]);return
   if ship.quick.visible:
    for option in ship.quick.DESTINATIONS:
     if option[0]==stations[id]:coach._visit(option[0],option[1],GOALS[id][2]);return

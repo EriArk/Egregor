@@ -8,7 +8,7 @@ const Icons=preload("res://scripts/bridge_symbols.gd")
 const SYMBOLS=preload("res://assets/cabin/station-symbols.svg")
 const DESTINATIONS=[
  ["pilot","Cockpit",0,"Fly the ship or plot a course in the atlas."],
- ["computer","Ship computer",2,"Orders, atlas, upgrades and blueprints."],
+ ["computer","Ship computer",2,"Systems, cargo, market, clan, business and reports."],
  ["wardrobe","Wardrobe",1,"Change outfits, individual pieces and colours."],
  ["workbench","Fabricator",3,"Print clothing and empty cartridges."],
  ["refinery","Refinery",4,"Turn ore and plants into cartridges."],
@@ -30,6 +30,7 @@ const POSTS={
 var tiles:Array[Button]=[]
 var destinations:Dictionary={}
 var exit_tile:=Button.new()
+var receiver:=Button.new()
 var location:Label
 var description:Label
 var accept_key:Label
@@ -75,6 +76,11 @@ func _ready() -> void:
  title.size_flags_horizontal=SIZE_EXPAND_FILL
  label(title,27,Style.PAPER).text="Ship stations"
  location=label(title,18,MINT);location.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ head.add_child(receiver);button_skin(receiver,Color("224145"))
+ receiver.text="    Signals";receiver.custom_minimum_size=Vector2(149,54)
+ receiver.draw.connect(func():Icons.draw(receiver,"radio",Vector2(25,27),25,MINT))
+ receiver.focus_entered.connect(focus_on.bind("radio-scanner"))
+ receiver.pressed.connect(visit.bind("radio-scanner"))
  head.add_child(exit_tile);button_skin(exit_tile,Color("245453"))
  exit_tile.text="    Disembark";exit_tile.custom_minimum_size=Vector2(198,54)
  exit_tile.draw.connect(func():Icons.draw(exit_tile,"exit",Vector2(28,exit_tile.size.y*0.5),26,MINT))
@@ -116,6 +122,7 @@ func _ready() -> void:
  cancel_key=keycap(foot);label(foot,17,Style.PAPER).text="Back"
  for tile:Button in tiles.slice(0,3):tile.focus_neighbor_top=tile.get_path_to(exit_tile)
  for tile:Button in tiles.slice(9):tile.focus_neighbor_bottom=tile.get_path_to(exit_tile)
+ receiver.focus_neighbor_bottom=receiver.get_path_to(destinations.computer)
  exit_tile.focus_neighbor_bottom=exit_tile.get_path_to(destinations.computer)
  exit_tile.focus_neighbor_top=exit_tile.get_path_to(destinations.switchboard)
 
@@ -135,7 +142,8 @@ func point_at(event:InputEvent,tile:Button) -> void:
 func visit(id:String) -> void:
  if not visible:return
  if id=="dock_lift" and not ship.exit_ready():refresh();return
- if id!="dock_lift":last=id
+ if id=="radio-scanner":last="computer"
+ elif id!="dock_lift":last=id
  chosen.emit(id)
 
 func focus_on(id:String) -> void:
@@ -163,6 +171,8 @@ func refresh() -> void:
   if not exit_tile.visible:destinations.pilot.grab_focus();return
   description.text="Choose a pressure suit at the airlock." if ship.eva.in_space() else "Take the lower lift to "+f.NAMES[f.berth]+"."
   if ship.eva.in_space() and ship.eva.blocker()!="":description.text=ship.eva.blocker()
+ elif selected=="radio-scanner":
+  description.text="Tune the scanner beside the computer."
  elif selected in destinations:
   var i:=tiles.find(destinations[selected])
   var info:String=DESTINATIONS[i][3]
@@ -191,6 +201,7 @@ func open(home) -> void:
  ship=home
  if owner_id!=ship.profile:owner_id=ship.profile;last="pilot"
  var visiting=ship.crew.bridge.guest
+ receiver.visible=not visiting
  var grid=tiles[0].get_parent()
  grid.columns=2 if visiting and ship.crew.roster.size()==4 else 3
  var order=POST_ICONS.keys() if visiting else destinations.keys()
@@ -203,6 +214,8 @@ func open(home) -> void:
   var first=(id in ["computer","switchboard"] or ship.crew.roster.size()!=4) if visiting else not lower
   tile.focus_neighbor_top=tile.get_path_to(exit_tile) if first else NodePath()
   tile.focus_neighbor_bottom=tile.get_path_to(exit_tile) if (not first if visiting else lower) else NodePath()
+ if not visiting:
+  for tile in tiles.slice(0,3):tile.focus_neighbor_top=tile.get_path_to(receiver)
  for entry in DESTINATIONS:
   var id=entry[0]
   var tile=destinations[id]

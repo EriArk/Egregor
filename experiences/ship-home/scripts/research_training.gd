@@ -60,10 +60,10 @@ func update():
    if not board:visit_board("Operations or Research")
    elif pc.visible and pc.page==pc.LOGBOOK:finish()
    elif pc.visible and pc.page==pc.BOARD:hint(1,"Review a job","Check the goal, route and fee. No purchase or acceptance required. Exit to your ship.",coach._back())
-   elif pc.visible:hint(2,"Open Captain’s log","Look under Ship. Accepted jobs and payment receipts are kept here.")
+   elif pc.visible:hint(2,"Open Captain’s log","Look under Reports. Accepted jobs and payment receipts are kept here.")
    elif ship.outside:hint(2,"Board your ship","Use the boarding lift, then open the ship computer.")
    elif ship.walker.seated:coach._stand_hint()
-   else:coach._visit("computer","Ship computer","Read Captain’s log on the Ship tab.")
+   else:coach._visit("computer","Ship computer","Read Captain’s log under Reports.")
   "orbital":orbital(w.orbital,a)
   "charting":charting(w.survey,a)
   "biology","tracks":biology()
@@ -118,7 +118,7 @@ func charting(s,a):
    if s.BRIEFS[id][0]==at:break
   if next<0:
    if ship.computer.visible and ship.computer.page==ship.computer.JOURNAL:finish()
-   else:hint(3,"All charts filed","Review your completed research in Computer → Field atlas.")
+   else:hint(3,"All charts filed","Review your completed research in Reports → Field atlas.")
   elif s.BRIEFS[next][0]!=at:hint(0,"Find a survey office","One available commission is at "+a.CATALOG[s.BRIEFS[next][0]].name+". Open Research there.")
   else:hint(0,"Accept a chart commission","Open Research at this port. Accept a survey, then use Journal → Route.")
   return
@@ -139,7 +139,7 @@ func biology():
  if not fish and not filed and ship.store.hare_note=="filed":finish();return
  if (fish and species==ship.survey.NOTES.size()) or (not fish and filed):
   if ship.computer.visible and ship.computer.page==ship.computer.JOURNAL:finish()
-  else:hint(2,"Review your field notes","You filed this report already. Open Field atlas at the computer to revisit it.")
+  else:hint(2,"Review your field notes","You filed this report already. Open Reports → Field atlas at the computer to revisit it.")
   return
  if ship.survey.visible or ship.fishing.phase!=ship.fishing.Phase.AWAY:coach.hide();return
  var field:bool=(ship.store.survey_started and ship.survey.candidate().is_empty()) if fish else ship.store.hare_note!="seen"

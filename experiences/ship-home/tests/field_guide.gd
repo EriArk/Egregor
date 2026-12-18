@@ -22,7 +22,7 @@ func run():
  await capture("empty-hold")
  press(JOY_BUTTON_B)
  check(pc.page==1,"Empty cargo cannot start research")
- pc.open(0,0)
+ pc.open(pc.REPORTS,0)
  pc.select(pc.items.find_custom(func(r):return r.id=="local-credits"))
  check(pc.items[pc.index].body.contains("Station budget") and pc.items[pc.index].measure=="%d cr"%pc.wallet.total(),"Station cash is separate from pilot funds")
  await capture("wallet")
@@ -32,7 +32,7 @@ func run():
  press(JOY_BUTTON_B)
  check(pc.page==pc.JOURNAL and view.visible,"Open on two research requests")
  press(JOY_BUTTON_A)
- check(pc.page==0 and pc.items[pc.index].id=="field-atlas","Back to the atlas card")
+ check(pc.page==pc.REPORTS and pc.items[pc.index].id=="field-atlas","Back to the atlas card")
  var port:int=ship.flight.Regions.BERTH_CONTACT[1]
  var original:int=nav.target
  ship.store.field_scans={"pearpuff":0,"sunbell":0,"tideflower":1,"magnetite":2,"duskbrush":0,"goldwing":0,"herd-trail":0,"microscope":0}

@@ -21,7 +21,7 @@ func run()->void:
  var original:int=ship.flight.berth
  var target:int=ship.flight.avionics.target
  var pos:Vector3=ship.walker.global_position
- pc.open(0)
+ pc.open(pc.CLAN)
  pc.select(pc.items.find_custom(func(r):return r.id=="clan-course"))
  for kind in ["station","island"]:
   pc.activate()

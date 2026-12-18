@@ -16,6 +16,8 @@ func done(id:String) -> void:
 
 func bay(id:String) -> void:
  await station("computer")
+ tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_DPAD_RIGHT);tap(JOY_BUTTON_B);tick()
+ check(pc.page==pc.DECK,"Reach the bay controls from Systems")
  var index:int=pc.items.find_custom(func(row):return row.get("field_op","")==id)
  check(index>=0 and pc.visible,"Bay entry from ship computer")
  if index<0:return

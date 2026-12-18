@@ -199,16 +199,19 @@ func _hangar() -> void:
   if ship._station()==id:_hint(1,_interact(),"Open the bay","Use the local console for "+name+".")
   else:
    coach.step=0
-   coach._visit("computer","Ship computer","Select "+name+" on the Ship tab to visit the bay.")
+   coach._visit("computer","Ship computer","Select Systems → Deck equipment to visit the bay.")
   return
- if pc.engineering.visible or pc.page!=0 or pc.items.is_empty():
-  _back("Return to Ship","The hangar controls are on the Ship tab.");return
+ if not pc.engineering.visible and pc.page==0 and not pc.items.is_empty():
+  var ready:bool=pc.items[pc.index].id=="deck-equipment"
+  _hint(1,coach._accept() if ready else "↓  →","Deck equipment","Choose Deck equipment under Systems to find "+name+".");return
+ if pc.engineering.visible or pc.page!=pc.DECK or pc.items.is_empty():
+  _back("Return to Systems","Choose Deck equipment to find the hangar.");return
  var row:Dictionary=pc.items[pc.index]
  var local:bool=ship._station()==id
  var desired:String=id
  if local:desired="dispatch" if buggy else "fighter"
  if row.get("field_op","")!=desired:
-  _hint(1,"↑  ↓","Choose "+name,"Look for the hangar entry on the Ship tab.");return
+  _hint(1,"←  →","Choose "+name,"Select the vehicle to visit its bay.");return
  if pc.action.disabled:
   _back("Awaiting clearance",ship.fighter.blocker() if not buggy else "Land on an island with a clear exit lane.");return
  _hint(1,coach._accept(),pc.action.text,"Take a short drive near the ship." if buggy else "Fly the scout locally. Keep an eye on its cell and range.")

@@ -85,7 +85,7 @@ For player groups and shared flights open [Field link](../../docs/evidence/2026-
 
 The [ship dashboard](../../docs/evidence/2026-12-17-ship-shopping/README.md) opens live systems, passenger capacity and the freight pallet. Select **Clan Bazaar** to preview the route, then engage autopilot. Once there, open **Members** for roles and **Territory** for the four bridge directions. Only owners can change permissions.
 
-Use **Ship computer → Ship → Clan Bazaar** on your own ship. Finish the current flight manoeuvre first. Cancel during the countdown to stay on board. The computer saves the ship before opening the private world. A captain without a clan can create one or enter an invitation code. On a connection failure choose Retry or Return to ship.
+Use **Ship computer → Clan → Engage autopilot** on your own ship. Finish the current flight manoeuvre first. Cancel during the countdown to stay on board. The computer saves the ship before opening the private world. A captain without a clan can create one or enter an invitation code. On a connection failure choose Retry or Return to ship.
 
 The island and orbital station share membership, territory, building, staff, research and storage rules. In the grounds press **Start**, **Tab** or **Esc** to open the clan menu. Open **Crew & projects** to see workers, production and capacity. **Clan storage** shows the inputs and yield before a transfer. Choose **Return to ship** to resume at the same computer with the previous navigation target. The private world has its own camera, collision space and peer session inside Egregore. The ship stays in memory and the existing SDK account remains connected.
 
@@ -336,7 +336,7 @@ this ship project and the same avatar SDK. The fitting station opens the
 current outfit in a category grid. Use **My looks** for presets. Editing
 facial features belongs to the profile or the separate game's title screen.
 
-**Radio scanner.** Open **Computer → Signals** with sensors powered.
+**Radio scanner.** With sensors powered, use the right half of the central desk behind the pilot or choose **Ship stations → Signals**.
 Tune the dial with the left stick and trim with the triggers, or drag and
 scroll. Shoulders or the bracket keys switch between the tuner and messages.
 Local station music, ship transmissions, fauna and beacons share the band.
@@ -436,7 +436,7 @@ From the pilot seat, the glass shows the next step for the selected landing pad.
 
 ### Port instruments · in development after Daily 52
 
-[Explore the port screens](../../docs/evidence/2026-12-18-port-instruments/README.md). Open **Signals** to inspect a call and its remaining time. At a station, select a stop on the walking plan and choose **Guide me there**. The observatory and delegation desks show regional destinations. **Port stories** previews the next stop for each reply. **Service record** keeps career totals and the latest receipts.
+[Explore the port screens](../../docs/evidence/2026-12-18-port-instruments/README.md). Open **Ship stations → Signals** to inspect a call and its remaining time. At a station, select a stop on the walking plan and choose **Guide me there**. The observatory and delegation desks show regional destinations. **Port stories** previews the next stop for each reply. **Service record** keeps career totals and the latest receipts.
 
 The field office shows available transport and the samples requested by the lab. At camp the same panel shows the survey path. On **Linden interchange**, inspect a construction task or compare timetables before committing. Once the line opens, select a pier to see its activity.
 
@@ -450,9 +450,9 @@ Select a segment on the engineering panel to set the power level. The distributo
 
 ### Engineering and workshop · 13 December 2026
 
-Open Ship stations and choose **Engineering** or **Fuel system**. You can also walk up to either aft drive, the centre switchboard or the starboard manifold on the lower deck. Upstairs, open **Ship computer → Ship → Ship systems → Open engineering**. On foot, the left face button interacts with the station. Inside, use up/down to select a bus, left/right to transfer one of six units, then down from Emitters to reach the breakers. Choose a breaker twice to isolate it while docked. Back cancels a pending shutdown. The active pilot owns control, and automatic flight locks changes. At a station, the fuel manifold shows the tank level before and after the purchase. Press the right shoulder to buy the displayed amount of fuel. An empty wallet or a full tank disables the command.
+Open Ship stations and choose **Engineering** or **Fuel system**. You can also walk up to either aft drive, the centre switchboard or the starboard manifold on the lower deck. Upstairs, open **Ship computer → Systems → Power distribution**. On foot, the left face button interacts with the station. Inside, use up/down to select a bus, left/right to transfer one of six units, then down from Emitters to reach the breakers. Choose a breaker twice to isolate it while docked. Back cancels a pending shutdown. The active pilot owns control, and automatic flight locks changes. At a station, the fuel manifold shows the tank level before and after the purchase. Press the right shoulder to buy the displayed amount of fuel. An empty wallet or a full tank disables the command.
 
-**Ship → Captain’s wallet** labels the station budget separately from the pilot’s credits. **Open field atlas** opens research records. An empty hold points to **Start → Inventory → Select an item → Move to cargo**. [Screens and checks](../../docs/evidence/2026-12-18-ship-controls/README.md).
+**Reports → Captain’s wallet** labels the station budget separately from the pilot’s credits. **Open field atlas** opens research records. An empty hold points to **Start → Inventory → Select an item → Move to cargo**. [Screens and checks](../../docs/evidence/2026-12-18-ship-controls/README.md).
 
 The two impellers reflect the common drive and coast down when isolated. The bridge and both decks share module states and allocations. The two workstations read existing orders, including casing jobs at the fabricator and pigment jobs at the refinery. [Engineering checks and views](../../docs/evidence/2026-12-13-engine-room/README.md).
 
@@ -526,15 +526,18 @@ pigment cartridges. Ordinary dyes retain the garment surface's authored metal re
 
 ### Ship computer and refinery
 
-Open the ship computer with the interaction button or select it from the cabin station chooser. The shoulders or **[ / ]** switch between Ship, Cargo, Upgrades and Market.
+Use the left half of the [central desk](../../docs/evidence/2026-12-18-flight-desk/README.md) behind the pilot or select **Ship computer** from Ship stations. The shoulders or **[ / ]** switch between Systems, Cargo, Market, Clan, Business and Reports.
 
-- **Ship** shows the saucer, berth, fuel, hull and shields. Select Ship systems to inspect powered modules. At a station, **Service** shows the price to refuel, repair damage and restock ammunition. The cockpit, engineering panel and station all apply the same quote.
+- **Systems** shows hull, shields, fuel, reactor load and power distribution. Select a component to inspect its breaker. Select **Deck equipment** for passengers, freight and vehicles. At a station, **Service** shows the price to refuel, repair damage and restock ammunition. The cockpit, engineering panel and station all apply the same quote.
 - **Salvage foundry** at a shipyard takes two hull plates from derelict caches. Cast one drive spare in 30 seconds and collect it at the same yard, or sell both plates for local credits to supply the next assembly shift. Open **Hull scrap** in cargo to find a yard.
 - **Cargo** groups actual ship samples, livewell fish and available profile items. Use the triggers or **, / .** to filter. A sample opens its matching Refinery recipe. Back returns to Cargo.
-- **Upgrades** places the six modules around the current hull. Select a module to see its effect, stock and salvage sources. Fitting uses a kit from your inventory first. If you have no kit, dock at a port and confirm a permanent fitting for this ship. The cruise economiser (180 cr) reduces cruise fuel use by 20%. The boost capacitor (220 cr) reduces boost energy from 36 to 27. The field scanner lens (90 cr) shortens a standard scan from 1.65 to 1.10 seconds. Track scans keep their original timing.
+- **Systems → Outfitting** places the six modules around the current hull. Select a module to see its effect, stock and salvage sources. Fitting uses a kit from your inventory first. If you have no kit, dock at a port and confirm a permanent fitting for this ship. The cruise economiser (180 cr) reduces cruise fuel use by 20%. The boost capacitor (220 cr) reduces boost energy from 36 to 27. The field scanner lens (90 cr) shortens a standard scan from 1.65 to 1.10 seconds. Track scans keep their original timing.
 - The loop radiator (160 cr), drive inductor (190 cr) and shield regulator (240 cr) improve cooling, engine recharge and shield recharge respectively by 25%. The shield recovery delay still applies. All six fittings appear on the lower deck rack.
-- At Lantern Station, Prism Anchorage and Cinder Anchorage, **Use parts** fits a module from the displayed recipe at no credit cost. Check the quantities in **Upgrades** and confirm once. The recipe lists each source. See the [screens and recipes](../../docs/evidence/egregore-shipyards/README.md).
+- At Lantern Station, Prism Anchorage and Cinder Anchorage, **Use parts** fits a module from the displayed recipe at no credit cost. Check the quantities in **Outfitting** and confirm once. The recipe lists each source. See the [screens and recipes](../../docs/evidence/egregore-shipyards/README.md).
 - **Market** sells reusable blueprints. Focus a card for outputs, materials and duration. Confirm the Sparks price to buy. An owned plan opens its recipe in Fabricator. Back returns to the same catalogue selection.
+- **Clan** opens the route to the private Bazaar. Choose **Engage autopilot** to depart.
+- **Business** opens the desk for company orders, staff and deliveries.
+- **Reports** holds the captain’s log, field atlas, regional dispatch, wallet and fuel report. The separate receiver on the right handles radio calls.
 
 At the refinery, the first batch of each output uses the original recipe. A concurrent batch of the same output also consumes an empty cartridge. Buy the reusable empty cartridge blueprint at the computer and print a shell from one unit of plastic in one hour. When Bazaar purchases are open, the supplies merchant also sells finished shells. Existing pending jobs keep their original timers and can be collected at the refinery.
 
@@ -1103,8 +1106,8 @@ use the captain's current wallet, manifests and flight records.
 On foot, visit a counter or use **Local services** from the port map or field
 atlas. A visitor can inspect local jobs, call their ship or join the research
 party by public transport. Ship-dependent work requires that ship at the pad.
-The ship computer keeps **Captain’s log** for commitments and receipts and
-**Signals** for intercepted calls. Open its Field atlas to read discoveries.
+Open **Ship computer → Reports** for the captain’s log and field atlas.
+Use **Ship stations → Signals** for intercepted calls.
 
 [Docking examples, 14 December 2026](../../docs/evidence/2026-12-14-dock/README.md)
 
