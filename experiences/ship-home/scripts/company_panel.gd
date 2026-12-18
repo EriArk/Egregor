@@ -1,88 +1,515 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends "office_strip.gd"
-## The chart comes from ArtelDesk, the same object that quotes and executes
-## work. Shortcuts are selectors, including when the business has no staff.
-const SHORTCUTS:=["hand","pilot","cap","history"]
+extends "station_counter.gd"
+## A buyer has one shelf slot. The packing choices point to the original
+## quotes in pc.items, so neither the pilot nor the view can invent a price.
+const A=preload("artel.gd")
+const Desk=preload("artel_desk.gd")
+const Ships=preload("fleet_desk.gd")
+const SECTIONS:=["Orders","Team","Fleet","Accounts","Log"]
+const SYMBOLS:=["cargo","friends","ship","bag","list"]
+const MODES:=["self","staff","supply"]
+const TINT:=[P.BLUE,P.PEACH,P.SOFT]
+const DYE:=[OCEAN,HONEY,P.HEAD]
+const TEAM:=1
+const FLEET:=2
+const MONEY:=3
+const LOG:=4
+var tabs:Array[Button]=[]
 var links:Array[Button]=[]
-var indices:Array[int]=[]
+var choices:Array[Button]=[]
+var rows:Array[int]=[]
+var variants:Array[int]=[]
+var labels:Array[String]=[]
+var option:=-1
+var group:=0
+var slot:=0
+var remembered:Dictionary={}
+var profile:=""
+var first_slot:=0
+var return_hull:=""
 
 func setup(computer):
  super.setup(computer)
- for i in SHORTCUTS.size():
-  links.append(hit(Rect2(42+i*302,88,288,89),SHORTCUTS[i],jump.bind(i)))
-
-func jump(i:int):
- if indices[i]>=0:pc.select(indices[i])
-
-func present():
- display(493,97,Vector2(596,334))
- indices.clear()
- for i in links.size():
-  var j:int=pc.items.find_custom(func(r):return r.id==SHORTCUTS[i])
-  indices.append(j)
-  links[i].visible=j>=0
-  if j>=0:links[i].accessibility_name=pc.items[j].name
+ pc.dismissed.connect(clear_return)
+ for i in SECTIONS.size():
+  tabs.append(hit(Rect2(67+i*169,22,158,48),SECTIONS[i],open_section.bind(i)))
+ for i in A.LIMITS.size():
+  choices.append(hit(Rect2(),"",change_option.bind(i)))
+ # Existing pointer shortcuts now live in the team list and the top tabs.
+ links=[buttons[0],buttons[1],tabs[MONEY],tabs[LOG]]
 
 func section(id:String)->int:
- if id in ["hand","pilot"]:return 1
- if id in ["Deposit","Withdraw","cap","history"]:return 2
+ if id in A.ROLES:return TEAM
+ if id.begins_with("hull/"):return FLEET
+ if id in ["Deposit","Withdraw","cap"]:return MONEY
+ if id=="history":return LOG
  return 0
 
-func cycle(direction:int):
- var group:=section(pc.items[pc.index].id)
- for i in range(1,4):
-  var target:=posmod(group+i*direction,3)
-  var slot:int=pc.items.find_custom(func(r):return section(r.id)==target)
-  if slot>=0:pc.select(slot);return
+func clear_return():
+ return_hull=""
 
-func card(row:Dictionary)->Array:
- var tint:Color=[S.AQUA,S.LILAC,S.GOLD][section(row.id)]
- var label:String=row.name
- var detail:String=row.measure
- var key:String=row.id.get_slice("/",0)
- if row.data.has("mark"):tint=pc.Business.TONES[row.data.mark]
- if key in ["self","staff","supply"]:
-  label=pc.Business.name_at(row.data.dest)
-  detail={"self":"Self","staff":"Staff","supply":"Repeat"}[key]+"   ·   %d cr"%row.data.pay
-  if key=="supply":detail="Repeat   ·   %d cr net"%(row.data.pay-row.data.ceiling)
- elif key in ["Deposit","Withdraw","cap"]:detail="Company funds"
- return [row.symbol,tint,label,detail]
+func review(id:String,target:int):
+ return_hull=id
+ pc.select(target)
+
+func back_to_fleet()->bool:
+ if return_hull=="":return false
+ var idx:int=pc.items.find_custom(func(r):return r.id==return_hull)
+ clear_return()
+ if idx<0:return false
+ pc.select(idx)
+ return true
+
+func open_section(target:int):
+ if target==group:return
+ clear_return()
+ var fallback:=-1
+ for i in pc.items.size():
+  var id:String=pc.items[i].id
+  if section(id)!=target:continue
+  if id==remembered.get(target):pc.select(i);return
+  if fallback<0:fallback=i
+ if fallback>=0:pc.select(fallback)
+
+func cycle(direction:int):
+ open_section(posmod(group+direction,SECTIONS.size()))
+
+func refresh_selection():
+ var selected:Dictionary=pc.items[pc.index]
+ var amount:int=selected.data.get("amount",-1)
+ var previous:=remembered.duplicate()
+ pc.index=0;pc.refresh()
+ remembered=previous
+ var idx:int=pc.items.find_custom(func(r):return r.id==selected.id)
+ if idx<0 and section(selected.id)==MONEY:idx=pc.items.find_custom(func(r):return r.id=="cap")
+ if idx<0:return
+ var data:Dictionary=pc.items[idx].data
+ if amount in data.get("choices",[]):data.amount=amount
+ pc.select(idx)
+
+func choose(i:int):
+ if first_slot+i<rows.size():pc.select(rows[first_slot+i])
+
+func turn(direction:int):
+ var start:=first_slot+direction*capacity
+ if start>=0 and start<rows.size():pc.select(rows[start])
+
+func move_selection(dir:Vector2i):
+ if dir.x and labels.size()>1:
+  change_option(posmod(option+dir.x,labels.size()));return
+ var idx:=slot+dir.x+dir.y
+ if idx>=0 and idx<rows.size():pc.select(rows[idx])
+
+func wheel(e:InputEvent):
+ if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  move_selection(Vector2i.DOWN if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else Vector2i.UP)
+  get_viewport().set_input_as_handled()
+
+func change_option(i:int):
+ if i<0 or i>=labels.size():return
+ if variants.size()>0:pc.select(variants[i])
+ else:
+  var row:Dictionary=pc.items[pc.index]
+  row.data.amount=row.data.choices[i]
+  pc.draw_selection()
+
+func present():
+ var w=pc.ship.flight.avionics.world
+ var book:Dictionary=w.company.book
+ var current:Dictionary=pc.items[pc.index]
+ group=section(current.id)
+ if profile!=pc.ship.profile or book.is_empty():
+  remembered.clear();clear_return();profile=pc.ship.profile
+ remembered[group]=current.id
+ rows.clear();variants.clear();labels.clear();option=-1
+ slot=0
+ for i in pc.items.size():
+  var row:Dictionary=pc.items[i]
+  if section(row.id)!=group:continue
+  var kind:String=row.id.get_slice("/",0)
+  if kind in MODES:
+   if current.id.get_slice("/",0) in MODES and row.data.dest==current.data.dest:
+    variants.append(i)
+    labels.append(["Myself","Packer","Repeat"][MODES.find(kind)])
+    if i==pc.index:option=variants.size()-1
+   if kind=="self":rows.append(i)
+  elif group!=LOG:rows.append(i)
+  if i==pc.index:slot=maxi(0,rows.size()-1)
+ if current.data.has("choices"):
+  for amount in current.data.choices:labels.append(str(amount))
+  option=current.data.choices.find(current.data.amount)
+ arrange_counter()
+ first_slot=slot-slot%capacity
+ var count:=mini(capacity,rows.size()-first_slot)
+ var pitch:=minf(204.,408./maxi(count,1))
+ for i in buttons.size():
+  var button:=buttons[i]
+  button.visible=i<count
+  if not button.visible:continue
+  var entry:Dictionary=pc.items[rows[first_slot+i]]
+  button.accessibility_name=entry.name+"  "+entry.measure
+  button.position=P.GRID+Vector2(0,i*pitch)
+  button.size=Vector2(P.SHELF.size.x-2*P.INSET,pitch-12)
+ for i in 2:
+  arrows[i].visible=rows.size()>capacity
+  arrows[i].disabled=first_slot==0 if i==0 else first_slot+count>=rows.size()
+  arrows[i].position=Vector2(515+i*125,134)
+  arrows[i].size=Vector2(46,46)
+ for tab in tabs:tab.visible=not book.is_empty()
+ for i in choices.size():
+  var button:=choices[i]
+  button.visible=labels.size()>1 and i<labels.size()
+  if not button.visible:continue
+  var span:=409./labels.size()
+  button.size=Vector2(span-8,48)
+  button.position=Vector2(780+i*span,332 if group==MONEY else 197)
+  button.accessibility_name=labels[i]+(" credits" if group==MONEY else "")
 
 func _draw():
  if not visible or pc.page!=pc.COMPANY or pc.items.is_empty():return
- ribbon()
- var row:Dictionary=pc.items[pc.index]
  var w=pc.ship.flight.avionics.world
  var b:Dictionary=w.company.book
- var ink:Color=card(row)[1]
+ var row:Dictionary=pc.items[pc.index]
+ P.backdrop(self,not pc.ship.outside)
+ if group==LOG:P.draw_sheet(self,P.FRAME)
+ else:P.panels(self)
  if b.is_empty():
-  label_box(Rect2(42,88,375,89),"island","Port",pc.latest_label.text,ICE)
-  label_box(Rect2(430,88,416,89),"market","Registration","One permanent name",S.GOLD)
-  label_box(Rect2(858,88,378,89),"bag","Local wallet","%d credits"%w.captain_credits,S.AQUA)
+  P.pill(self,Rect2(67,22,274,48),P.HEAD,P.CREAM,2)
+  S.Icons.draw(self,"market",Vector2(100,46),24,P.CREAM)
+  centered(221,53,"My business",211,22,P.CREAM)
  else:
-  for i in links.size():
-   if not links[i].visible:continue
-   var r:=links[i].get_rect()
-   var selected:bool=pc.index==indices[i]
-   var tone:Color=S.LILAC if i<2 else S.GOLD
-   box(r,FACE.lerp(tone,.12 if selected else 0.),tone if selected else S.LINE,14,2 if selected else 1)
-   var caption:String
-   var bottom:String
-   if i<2:
-    var p:Dictionary=w.company.person(SHORTCUTS[i])
-    draw_circle(r.position+Vector2(45,44),34,Color(tone,.16))
-    draw_texture_rect(pc.Business.PORTRAITS[p.portrait],Rect2(r.position+Vector2(12,11),Vector2(66,66)),false)
-    caption=p.name+"   ·   "+("Packer" if i==0 else "Pilot")
-    bottom=("Hired" if b[SHORTCUTS[i]] else "Available to hire")
-   else:
-    badge(r.position+Vector2(45,44),"tune" if i==2 else "list",tone)
-    caption="Order limit" if i==2 else "Business log"
-    bottom="%d cr"%b.limit if i==2 else "%d units delivered"%b.sold
-   strong(r.position+Vector2(88,39),caption,188,21,S.INK)
-   text(r.position+Vector2(88,65),bottom,188,18,tone)
- box(Rect2(42,193,1194,284),WELL,S.LINE,18)
- var width:=490 if has_chart else 1095
- text(Vector2(77,235),["ORDERS","CREW","ACCOUNTS"][section(row.id)] if not b.is_empty() else "WORKROOM CHARTER",width,17,ink)
- strong(Vector2(77,277),row.name,width,29,S.INK)
- text(Vector2(77,313),row.measure,width,21,ink)
- prose(Rect2(77,338,width,120),row.body,20,S.INK)
+  for i in tabs.size():
+   var r:=tabs[i].get_rect()
+   var ink:=P.CREAM if group==i else INK
+   P.pill(self,r,P.HEAD if group==i else P.CREAM,P.CREAM,2)
+   S.Icons.draw(self,SYMBOLS[i],r.position+Vector2(28,24),24,ink)
+   P.print_at(self,r.position+Vector2(45,31),SECTIONS[i],102,20,ink,1)
+ P.balance(self,pc.atlas_count.text)
+ var keys=pc.ship.prompts
+ P.footer(self,keys,"Confirm" if pc.action.visible and not pc.action.disabled else "")
+ if not b.is_empty():P.hint(self,Vector2(309,P.FOOTER.get_center().y),keys.glyph("tab_pair"),"Sections",false)
+ if labels.size()>1:
+  P.hint(self,Vector2(615,P.FOOTER.get_center().y),"← →","Amount" if group==MONEY else "Packing",false)
+  for i in labels.size():
+   var r:=choices[i].get_rect()
+   P.pill(self,r,P.SEA if i==option else P.PAPER)
+   P.print_at(self,r.position+Vector2(4,31),labels[i],r.size.x-8,19,P.CREAM if i==option else INK,1)
+ if group==LOG:ledger(b);return
+ shelf(w,b)
+ match group:
+  TEAM:employee(w,row)
+  FLEET:vessel(row)
+  MONEY:finances(w,row)
+  _:
+   var key:String=row.id.get_slice("/",0)
+   if key=="open":charter(row)
+   elif key in MODES:proposal(w,row,key)
+   elif key=="dispatch" or key=="flight":voyage(w,row)
+   elif key=="stop":contract(w,row)
+   elif key in ["packing","carry","deliver"]:locker(w,row)
+   else:information(row)
+
+# The three registered marks use their own silhouettes at both icon sizes.
+func seal(at:Vector2,radius:float,index:int):
+ var ink:Color=DYE[index]
+ draw_circle(at,radius,TINT[index],true,-1,true)
+ draw_set_transform(at,0,Vector2.ONE*radius/48.)
+ if index==0:
+  draw_colored_polygon(PackedVector2Array([Vector2(-35,-13),Vector2(-4,-3),Vector2(19,-20),Vector2(10,3),Vector2(-7,17)]),ink)
+  draw_polyline(PackedVector2Array([Vector2(-17,22),Vector2(14,-3),Vector2(20,-15),Vector2(33,-14)]),ink,4,true)
+  draw_line(Vector2(-23,-5),Vector2(-3,8),P.CREAM,2,true)
+ elif index==1:
+  draw_colored_polygon(PackedVector2Array([Vector2(0,-32),Vector2(25,-10),Vector2(0,21),Vector2(-25,-10)]),ink)
+  draw_line(Vector2(0,-31),Vector2(0,18),P.SUN,3,true)
+  draw_line(Vector2(-22,-10),Vector2(22,-10),P.SUN,3,true)
+  draw_polyline(PackedVector2Array([Vector2(0,18),Vector2(-6,24),Vector2(1,28),Vector2(-8,34)]),ink,3,true)
+ else:
+  draw_line(Vector2(-18,30),Vector2(14,-29),ink,3,true)
+  for i in 4:
+   var p:=Vector2(-13+6*i,20-11*i)
+   for side in [-1,1]:
+    var a:=Vector2(16*side,-6 if side>0 else -18)
+    draw_colored_polygon(PackedVector2Array([p,p+a*.5+Vector2(3,2),p+a,p+a*.5-Vector2(3,4)]),ink)
+ draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+
+func shelf(w,b:Dictionary):
+ var title:String="Choose a name" if pc.items[0].id.begins_with("open/") else "Find a workroom"
+ if b.is_empty():P.badge(self,Vector2(122,157),"market")
+ else:
+  seal(Vector2(122,157),24,b.mark)
+  title=A.MARKS[b.mark]+"   ·   "+Desk.name_at(b.home)
+ P.print_at(self,Vector2(157,166),title,343 if arrows[0].visible else 526,26,P.HEAD,0,1000)
+ if arrows[0].visible:
+  for i in 2:
+   var r:=arrows[i].get_rect()
+   P.pill(self,r,P.PAPER)
+   S.Icons.draw(self,"next" if i else "back",r.get_center(),23,P.RULE if arrows[i].disabled else P.HEAD)
+  centered(600,164,"%d / %d"%[1+first_slot/capacity,ceili(float(rows.size())/capacity)],76,18)
+ for i in buttons.size():
+  if not buttons[i].visible:continue
+  var row:Dictionary=pc.items[rows[first_slot+i]]
+  var r:=buttons[i].get_rect()
+  var selected:=first_slot+i==slot
+  box(r,P.SOFT if selected else P.PAPER,P.SEA if selected else P.RULE,23,3 if selected else 1)
+  var mid:=r.get_center().y
+  var x:=r.position.x
+  var key:String=row.id.get_slice("/",0)
+  var label:String=row.name
+  var sub:String=row.measure
+  var badge:=""
+  var tint:=P.BLUE
+  var ink:=OCEAN
+  if key=="open":
+   seal(Vector2(x+70,mid),43,row.data.mark)
+   label=A.MARKS[row.data.mark];sub="Island supply";x+=130
+  elif group==TEAM:
+   portrait(row.data,Vector2(x+83,mid),65)
+   label=row.data.name;sub="Packer" if row.id=="hand" else "Pilot"
+   badge="Hired" if b[row.id] else "Available";tint=P.LILAC;ink=PLUM;x+=171
+  elif group==FLEET:
+   hull(row.data.hull,Rect2(x+10,mid-69,201,138))
+   x+=227
+  else:
+   var icon:String=row.symbol
+   if key=="self":
+    icon="fish" if w.company.product(w)=="Chilled catch" else ["tea","modules","scan"][w.company.good(w)]
+    label=Desk.name_at(row.data.dest)
+    var distance:float=w.distance_between(b.home,row.data.dest)
+    sub=w.R.range_text(distance)+"   ·   "+w.R.cruise_time(distance)+" cruise"
+    badge="+%d cr"%row.data.pay
+   elif key=="plot":
+    label=Desk.name_at(row.data.dest)
+    sub=w.districts[row.data.dest].product if b.is_empty() and w.districts.has(row.data.dest) else "Set destination"
+   elif key=="info":label="How it works"
+   elif group==MONEY:tint=P.SUN;ink=HONEY
+   elif key=="flight":
+    icon="ship";label=A.Fleet.MODELS[b.flight.hull].title
+    sub=w.company.person("pilot").name+"   ·   "+w.company.product(w) if not b.order.is_empty() else w.company.person("pilot").name+"   ·   Empty hold"
+    if rows.size()>1:sub+="   ·   "+Desk.name_at(b.flight.target)
+   elif key=="packing":icon="work";sub="Payment on delivery   ·   %d cr"%b.order.pay
+   elif key=="dispatch":sub="Fly with "+w.company.person("pilot").name
+   elif key=="stop":label="Repeat trips"
+   var radius:=minf(r.size.y*.34,43.)
+   var c:=Vector2(x+radius+19,mid)
+   draw_circle(c,radius,tint,true,-1,true)
+   S.Icons.draw(self,icon,c,radius*1.17,ink)
+   x=c.x+radius+17
+  var width:=r.end.x-x-18
+  if badge!="":
+   width-=125
+   P.pill(self,Rect2(r.end.x-133,mid-18,116,36),tint)
+   centered(r.end.x-75,mid+7,badge,107,19,ink)
+  P.print_at(self,Vector2(x,mid-2),label,width,25,INK,0,1000)
+  P.print_at(self,Vector2(x,mid+26),sub,width,19,P.HEAD if selected else P.MUTED,0,800)
+
+ if rows.size()==1 and pc.items[pc.index].id in ["flight","packing","stop"]:
+  itinerary(b)
+
+# Show only real stops. A recall changes the route immediately and a
+# settled order no longer has a destination in the workroom's locker.
+func itinerary(b:Dictionary):
+ var stops:=[]
+ var f:Dictionary=b.flight
+ var o:Dictionary=b.order
+ if f.is_empty():
+  stops=[["cargo","Collect",b.home],["market","Deliver",o.get("dest",b.get("agreement",{}).get("dest"))]]
+ else:
+  if f.phase=="pickup":stops.append(["cargo","Collect",b.home])
+  if f.phase in ["pickup","outbound"]:stops.append(["market","Deliver",o.dest])
+  if f.phase=="unload":stops.append(["cargo","Store goods",b.home])
+  stops.append(["ship","Return",f.yard])
+ P.print_at(self,Vector2(111,431),"Upcoming stops",528,21,P.HEAD)
+ var start:=469
+ for i in stops.size():
+  var y:=start+48*i
+  var stop:Array=stops[i]
+  var at:=Vector2(132,y)
+  if i>0:draw_line(at-Vector2(0,28),at,P.RULE,3.)
+  draw_circle(at,20,P.SUN if i==0 else P.PAPER,true,-1,true)
+  S.Icons.draw(self,stop[0],at,24,HONEY if i==0 else P.HEAD)
+  P.print_at(self,Vector2(171,y+7),stop[1],143,18,P.MUTED)
+  P.print_at(self,Vector2(316,y+7),Desk.name_at(stop[2]),359,21,INK,2)
+
+func portrait(person:Dictionary,at:Vector2,radius:float):
+ draw_circle(at,radius,P.LILAC,true,-1,true)
+ draw_texture_rect(Desk.PORTRAITS[person.portrait],Rect2(at-Vector2.ONE*radius,Vector2.ONE*radius*2.),false)
+
+func hull(id:String,r:Rect2):
+ var texture:Texture2D=Ships.PLATES[id]
+ var size_px:=texture.get_size()
+ size_px*=minf(r.size.x/size_px.x,r.size.y/size_px.y)
+ draw_texture_rect(texture,Rect2(r.get_center()-size_px*.5,size_px),false)
+
+func line_item(y:float,label:String,value:String,accent:=INK):
+ P.print_at(self,Vector2(781,y),label,170,19,P.MUTED,0,800)
+ P.print_at(self,Vector2(954,y),value,226,21,accent,2)
+
+func total(y:float,label:String,value:String,accent:=P.HEAD,tint:=P.SOFT):
+ box(Rect2(780,y,401,55),tint,tint,18)
+ P.print_at(self,Vector2(795,y+35),label,187,20,accent)
+ P.print_at(self,Vector2(984,y+35),value,181,23,accent,2,1000)
+
+func charter(row:Dictionary):
+ heading("New workroom","market",P.SUN,HONEY)
+ seal(Vector2(980,256),66,row.data.mark)
+ centered(980,360,row.name,397,30,P.HEAD)
+ line_item(413,"Home port",pc.latest_label.text)
+ line_item(451,"Exports",row.measure.get_slice("   ·   ",0))
+ note("Your name and home port are permanent. No rent or standing wages.")
+
+func employee(w,row:Dictionary):
+ var person:Dictionary=row.data
+ var pilot:bool=row.id=="pilot"
+ var hired:bool=w.company.book[row.id]
+ heading("Pilot" if pilot else "Packer","user",P.LILAC,PLUM)
+ portrait(person,Vector2(850,262),63)
+ P.print_at(self,Vector2(933,253),person.name,246,29,INK)
+ P.print_at(self,Vector2(933,288),count_label(person.experience,"flight" if pilot else "shift"),242,19,P.MUTED)
+ total(346,"Per flight" if pilot else "Per shift","%d cr"%(A.PILOT if pilot else A.SHIFT),PLUM,P.LILAC)
+ P.lines(self,Rect2(780,419,401,53),"Flies a spare ship from a local shipyard." if pilot else "Packs a batch while you travel.",19,INK)
+ var active:bool=w.company.assigned()!="" if pilot else w.company.book.order.get("stage")=="packing"
+ note(("On duty" if active else "On call") if hired else "Hiring is free. Pay only when they work.")
+
+func vessel(row:Dictionary):
+ var model:Dictionary=A.Fleet.MODELS[row.data.hull]
+ heading(model.role,"ship",P.BLUE,OCEAN)
+ hull(row.data.hull,Rect2(794,190,372,190))
+ total(394,"Status",row.measure,OCEAN,P.BLUE)
+ note(row.body)
+
+func proposal(w,row:Dictionary,key:String):
+ var o:Dictionary=row.data
+ var repeat_order:=key=="supply"
+ var units:int=o.get("units",2)
+ var packing:=0 if key=="self" else A.SHIFT
+ var costs:int=o.ceiling if repeat_order else packing
+ heading("%s   × %d"%[w.company.product(w),units],"cargo")
+ if labels.size()<2:total(196,"Pack at",Desk.name_at(w.company.book.home),OCEAN,P.BLUE)
+ line_item(289,"Supplies","Paid by buyer")
+ line_item(328,"Packing",("−%d cr"%packing) if packing else "No charge")
+ if repeat_order:line_item(366,"Pilot & fuel","up to %d cr"%(costs-packing))
+ else:line_item(366,"Delivery","Decide after packing")
+ total(401,"Net per trip" if repeat_order else "If you fly","+%d cr"%(o.pay-costs))
+ if repeat_order:note("Reserve %s for %d trips. Costs are capped at %d cr per trip."%[A.Fleet.MODELS[o.hull].title,A.TRIPS,costs])
+ elif key=="staff":note("%s packs one batch. Choose a ship when it’s ready."%w.company.person("hand").name)
+ else:note("Pack now. Load your ship or send a pilot when the goods are ready.")
+
+func route_bar(origin:String,dest:String,progress:float,y:float):
+ var left:=Vector2(799,y)
+ var right:=Vector2(1163,y)
+ draw_dashed_line(left,right,P.RULE,4.,7.)
+ var pos:=left.lerp(right,clampf(progress,0.,1.))
+ draw_line(left,pos,P.SEA,5,true)
+ for point in [left,right]:draw_circle(point,8,P.HEAD,true,-1,true)
+ draw_circle(pos,21,P.BLUE,true,-1,true)
+ S.Icons.draw(self,"ship",pos,26,OCEAN)
+ P.print_at(self,Vector2(781,y+47),origin,192,18,INK)
+ P.print_at(self,Vector2(984,y+47),dest,196,18,INK,2)
+
+func voyage(w,row:Dictionary):
+ var b:Dictionary=w.company.book
+ var live:bool=row.id=="flight"
+ var f:Dictionary=b.flight if live else row.data
+ var pilot:Dictionary=w.company.person("pilot")
+ heading(Desk.PHASES[f.phase] if live else "Dispatch","ship",P.BLUE,OCEAN)
+ hull(f.hull,Rect2(774,187,201,111))
+ portrait(pilot,Vector2(1010,243),40)
+ P.print_at(self,Vector2(1064,249),pilot.name,117,20,INK)
+ if live:
+  var t:int=clampi(w.now-f.start+f.offset,0,f.duration)
+  route_bar(Desk.name_at(f.origin),Desk.name_at(f.target),float(t)/f.duration,329)
+  var sec:int=f.duration-t
+  total(408,"Next stop in","%d:%02d"%[sec/60,sec%60],OCEAN,P.BLUE)
+  note(row.body)
+ else:
+  line_item(320,"Destination",Desk.name_at(b.order.dest))
+  line_item(356,"Pilot & fuel","%d + %d cr"%[A.PILOT,f.cost-A.PILOT])
+  line_item(390,"Packing paid","%d cr"%b.order.spent)
+  var net:int=b.order.pay-b.order.spent-f.cost
+  total(406,"Net after costs","%+d cr"%net,P.HEAD if net>=0 else RUST,P.SOFT if net>=0 else P.PEACH)
+  note("Recall returns the cargo. Pilot and fuel costs are final.")
+
+func contract(w,row:Dictionary):
+ var deal:Dictionary=row.data
+ var done:int=A.TRIPS-deal.left
+ heading("Supply agreement","course",P.BLUE,OCEAN)
+ hull(deal.hull,Rect2(776,190,214,121))
+ for i in 2:portrait(w.company.person(A.ROLES[i]),Vector2(1024+i*96,245),42)
+ for i in A.TRIPS:
+  var c:=Vector2(839+i*141,353)
+  if i:draw_dashed_line(c-Vector2(114,0),c-Vector2(27,0),P.RULE,3.,5.)
+  draw_circle(c,26,P.SOFT if i<done else P.SUN if i==done else P.PAPER,true,-1,true)
+  S.Icons.draw(self,"cargo" if i<done else "ship",c,31,P.HEAD if i<done else HONEY)
+ line_item(420,"Delivered","%d / %d trips"%[done,A.TRIPS])
+ line_item(453,"Cost limit","%d cr per trip"%deal.ceiling)
+ note(row.body)
+
+func locker(w,row:Dictionary):
+ var shop=w.company
+ var o:Dictionary=shop.book.order
+ var aboard:bool=shop.aboard()
+ heading("%s   × %d"%[shop.product(w),o.units],"cargo")
+ var step:=0 if row.id=="packing" else 2 if aboard else 1
+ for i in 3:
+  var c:=Vector2(844+i*136,251)
+  if i:draw_line(c-Vector2(98,0),c-Vector2(38,0),P.RULE,3.)
+  draw_circle(c,36,P.SUN if step==i else P.SOFT if step>i else P.PAPER,true,-1,true)
+  S.Icons.draw(self,["work","cargo","ship"][i],c,39,HONEY if step==i else P.HEAD)
+  centered(c.x,319,["Packing",shop.storage(w),"Aboard"][i],130,17)
+ line_item(368,"Deliver to",Desk.name_at(o.dest))
+ if step==0:total(395,"Ready in","%d s"%maxi(0,o.due-w.now),HONEY,P.PEACH)
+ else:total(395,"On delivery","+%d cr"%o.pay)
+ note("You can leave the port while packing continues." if step==0 else row.body)
+
+func finances(w,row:Dictionary):
+ var amount:int=row.data.amount
+ var cap:bool=row.id=="cap"
+ var delta:=0 if cap else amount if row.id=="Deposit" else -amount
+ heading(row.name,row.symbol,P.SUN,HONEY)
+ var amounts:=[w.captain_credits,w.company.book.cash]
+ for i in 2:
+  var current:int=amounts[i]
+  var after:int=current+(-delta if i==0 else delta)
+  var x:=780+i*211
+  box(Rect2(x,198,190,113),P.PAPER if i==0 else P.SOFT,Color.TRANSPARENT,20)
+  centered(x+95,232,"Personal" if i==0 else "Company",182,19,P.MUTED)
+  centered(x+95,265,"%d cr"%current,183,24,INK)
+  if not cap:centered(x+95,293,"After   %d cr"%after,182,18,P.HEAD)
+ if not cap:S.Icons.draw(self,"next" if delta>0 else "back",Vector2(980,253),22,P.HEAD)
+ if labels.size()==1:centered(980,363,"1 credit" if amount else "No funds available",395,22)
+ var limit:int=amount if cap else w.company.book.limit
+ var spendable:=mini(limit,w.company.book.cash+delta)
+ total(404,"Order budget","%d cr"%spendable if limit else "Paused",HONEY if cap else P.HEAD,P.PEACH if cap else P.SOFT)
+ note(row.body if cap else "Budget uses the lower of the company balance and the spending cap.")
+
+func count_label(n:int,noun:String)->String:
+ return "%d %s%s"%[n,noun,"" if n==1 else "s"]
+
+func ledger(b:Dictionary):
+ P.badge(self,Vector2(122,157),"list")
+ P.print_at(self,Vector2(159,166),A.MARKS[b.mark]+"   ·   Business log",471,27,P.HEAD,0,1000)
+ for i in 3:
+  var x:=667+i*175
+  P.pill(self,Rect2(x,137,161,40),TINT[i])
+  centered(x+80,163,[count_label(b.shifts,"shift"),count_label(b.runs,"flight"),count_label(b.sold,"unit")+" sold"][i],153,18,DYE[i])
+ for i in b.journal.size():
+  var y:int=198+50*i
+  var entry:String=b.journal[i]
+  if i%2==0:box(Rect2(99,y,1082,46),P.PAPER,P.PAPER,16)
+  P.print_at(self,Vector2(124,y+31),entry.get_slice("  ",0),116,18,P.MUTED)
+  draw_circle(Vector2(259,y+23),6,P.SEA if i==0 else P.RULE,true,-1,true)
+  P.print_at(self,Vector2(289,y+31),entry.get_slice("  ",1),870,21,INK)
+
+func information(row:Dictionary):
+ if row.data.has("dest"):
+  var w=pc.ship.flight.avionics.world
+  var dest:int=row.data.dest
+  heading(Desk.name_at(dest),"course",P.BLUE,OCEAN)
+  if w.districts.has(dest):
+   line_item(232,"Local product",w.districts[dest].product)
+   line_item(284,"Region",w.R.NAMES[w.R.CONTACTS[dest].sector])
+  P.lines(self,Rect2(780,325,401,133),"Land here and visit the workroom to register your business." if w.company.book.is_empty() else "Plot this stop on your ship’s flight plan.",20,INK)
+  note();return
+ heading("Workroom",row.symbol)
+ P.lines(self,Rect2(780,208,401,240),row.body,22,INK)
+ note()

@@ -67,8 +67,13 @@ func transfer(w,amount:int) -> bool:
  return true
 
 func limit_next(w) -> void:
- book.limit=LIMITS[(LIMITS.find(book.limit)+1)%LIMITS.size()]
+ set_limit(w,LIMITS[(LIMITS.find(book.limit)+1)%LIMITS.size()])
+
+func set_limit(w,value:int) -> bool:
+ if book.is_empty() or value not in LIMITS or value==book.limit:return false
+ book.limit=value
  note(w,"Spending cap %d cr"%book.limit)
+ return true
 
 func incoming(site:int,kind:int,ports:Dictionary) -> int:
  if book.is_empty() or book.order.get("dest",-1)!=site or ports[book.home][0]!=kind:return 0

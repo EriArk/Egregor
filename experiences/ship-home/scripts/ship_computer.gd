@@ -389,6 +389,7 @@ func close() -> void:
   hide();dismissed.emit()
 
 func leave_page() -> void:
+ if page==COMPANY and business.back_to_fleet():return
  if page==YARD_SALES:
   if not confirmation.is_empty():confirmation.clear();draw_selection()
   else:select_page(exchange.sales_back)
@@ -470,7 +471,7 @@ func refresh() -> void:
  if page==LOCAL:
   var directory:bool=(desk_key=="sky_index" and terminal==local_port() and ship.visit_berth()==ship.flight.research_berth) or (desk_key.begins_with("delegation/") and terminal==local_port() and ship.visit_berth()==ship.flight.council_berth)
   instrument=wayfinder if directory else exchange
- desk.chrome(page in [BOARD,LOUNGE,PASSAGE,RESEARCH] or instrument==exchange)
+ desk.chrome(page in [BOARD,LOUNGE,PASSAGE,RESEARCH,COMPANY] or instrument==exchange)
  for panel in stations:panel.visible=panel==instrument
  desk.visible=page==BOARD
  detail.scale=Vector2.ONE;detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
@@ -1000,10 +1001,7 @@ func update_dispatch() -> void:
   var b:Dictionary=world.company.book
   if b.is_empty():return
   if items[0].id in ["packing","flight","stop"] or world.now%10==0:
-   var selected:String=items[index].id
-   refresh()
-   var i:=items.find_custom(func(entry):return entry.id==selected)
-   if i>=0 and i!=index:select(i)
+   business.refresh_selection()
   return
  if page==WORKS and world.now!=ticket_second:
   ticket_second=world.now
@@ -2217,12 +2215,11 @@ func action_hints() -> Array:
  if ship.clan_course>0:return [["cancel_ship","Cancel autopilot"]]
  if page in [SERVICES,BOARD]:return []
  if engineering.visible:return engineering.hints()
- if page in [LOUNGE,PASSAGE,RESEARCH] or instrument==exchange:return []
+ if page in [LOUNGE,PASSAGE,RESEARCH,COMPANY] or instrument==exchange:return []
  var hints:Array=[]
  if page<4 and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==TROPHIES and gallery.arrows[0].visible:hints.append(["tab_pair","Shelves"])
- if page==COMPANY and not ship.flight.avionics.world.company.book.is_empty():hints.append(["tab_pair","Sections"])
  if items.size()>1:
   var axis:="horizontal" if collection.visible or instrument else "vertical"
   if page==FLEET and yard.selected==ship.store.model:axis="grid"
@@ -2288,6 +2285,7 @@ func handle_strip(event:InputEvent) -> bool:
   if event.is_action_pressed(key,true):
    dir={"ui_left":Vector2i.LEFT,"ui_right":Vector2i.RIGHT,"ui_up":Vector2i.UP,"ui_down":Vector2i.DOWN}[key];break
  if dir==Vector2i.ZERO:return false
+ if page==COMPANY:business.move_selection(dir);return true
  if page!=FLEET or not yard.select_module(dir):step(dir.x+dir.y)
  return true
 

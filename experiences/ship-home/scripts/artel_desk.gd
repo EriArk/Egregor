@@ -1,16 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends Control
+extends RefCounted
 ## The owner has the same desk in the ship and at the port information office.
 const A=preload("artel.gd")
-const S=preload("terminal_style.gd")
-const Ships=preload("fleet_desk.gd")
 const PORTRAITS={
  "Casual_Female":preload("res://assets/residents/Casual_Female.png"),
  "OldClassy_Male":preload("res://assets/residents/OldClassy_Male.png"),
  "Kimono_Female":preload("res://assets/residents/Kimono_Female.png")}
-const TONES:=[Color("8ad6f4"),S.GOLD,S.AQUA]
 const PHASES={"pickup":"Collecting","outbound":"Delivering","unload":"Returning goods","cancel":"Recalled","return":"Returning"}
-var model:Dictionary
 
 static func name_at(site:int) -> String:
  return A.R.CONTACTS[site].name
@@ -37,7 +33,7 @@ static func populate(pc) -> void:
  var site:int=pc.local_port()
  pc.ticket_second=w.now
  if b.is_empty():
-  pc.atlas_count.text="Local campaign"
+  pc.atlas_count.text="%d cr"%w.captain_credits
   if not shop.office(w,site):
    row(pc,"info","Find a workroom","market","One island · one business","Find a workroom on an island wharf. The buyer covers materials. You can pack and fly your first order yourself.","")
    for port:int in w.districts:
@@ -118,21 +114,66 @@ static func populate(pc) -> void:
    row(pc,"deliver","Deliver to "+name_at(o.dest),"market",label,"Unload the locker to settle this contract.","Deliver goods","Dock your ship at "+name_at(o.dest)+"." if not at_ship or site!=o.dest else "")
    route(pc,o.dest)
    if home and at_ship:row(pc,"carry","Return to "+depot,"cargo",label,"Keep the order and free up this ship.","Store goods")
+ fleet_rows(pc,w,shop)
  for job:String in A.ROLES:
   var person:Dictionary=shop.person(job)
   var role:="Pilot" if job=="pilot" else "Packer"
   row(pc,job,person.name+"   ·   "+role,"user","On call" if b[job] else "Local applicant",
    "Paid %d cr per flight. Hire both workers and park a spare ship in the region to repeat profitable two-unit orders."%A.PILOT if job=="pilot" else "Prepares orders while you travel. Paid %d cr per shift."%A.SHIFT,
    "" if b[job] else "Hire "+person.name,reason if not b[job] else "",person)
- var money:="Company   %d cr      ·      Personal   %d cr"%[b.cash,w.captain_credits]
- var move:="Move local campaign credits only. Online credits and the clan vault are separate."
- for value:int in [mini(20,w.captain_credits),-mini(20,b.cash)]:
-  if value==0:continue
-  var verb:="Deposit" if value>0 else "Withdraw"
-  row(pc,verb,verb+"   ·   %d cr"%abs(value),"bag",money,move,verb+" %d cr"%abs(value),"",{"amount":value})
- row(pc,"cap","Spending cap   ·   %d cr"%b.limit,"tune",money,
-  "Maximum wages and flight costs per order. Zero stops new paid work. Runs already under way finish safely.","Set cap · %d cr"%A.LIMITS[(A.LIMITS.find(b.limit)+1)%A.LIMITS.size()])
+ for verb in ["Deposit","Withdraw"]:
+  var deposit:bool=verb=="Deposit"
+  var amount:=mini(20,w.captain_credits if deposit else b.cash)
+  var why:=""
+  if not amount:why="No local credits in your wallet." if deposit else "No company funds to withdraw."
+  var options:=[]
+  for n in [1,5,10,20]:
+   if n<amount:options.append(n)
+  options.append(amount)
+  row(pc,verb,verb,"bag","Personal → Company" if deposit else "Company → Personal",
+   "Transfers use local credits only.",verb+" %d cr"%amount,why,{"choices":options,"amount":amount})
+ row(pc,"cap","Spending cap","tune","%d cr per order"%b.limit if b.limit else "Paid work paused",
+  "Covers packing, pilot and fuel. Zero pauses new paid work.","Set cap","",
+  {"choices":A.LIMITS,"amount":A.LIMITS[(A.LIMITS.find(b.limit)+1)%A.LIMITS.size()]})
  row(pc,"history","Business log","list","%d units delivered"%b.sold,"","")
+
+# Fleet cards point to the original dispatch or custody action. Previewing
+# a ship must never switch the player's hull, reserve it or pay the pilot.
+static func fleet_rows(pc,w,shop):
+ var store=pc.ship.store
+ var b:Dictionary=shop.book
+ var spare:Dictionary=shop._spare(w,store)
+ for id in A.Fleet.MODELS:
+  var current:bool=store.model==id
+  var owned:bool=A.Fleet.owned(store,id)
+  var label:String=A.Fleet.MODELS[id].title
+  var link:=""
+  var status:=""
+  var detail:=""
+  if current:
+   status="Your ship"
+   detail="Fly the order yourself. Your pilot needs a second ship."
+   if shop.aboard():link="deliver"
+   elif b.order.get("stage")=="ready" and shop.reserved()=="":link="carry"
+  elif shop.reserved()==id:
+   link="flight" if shop.assigned()==id else "stop"
+   status=PHASES[b.flight.phase] if link=="flight" else "Reserved"
+   detail="Assigned to "+shop.person("pilot").name
+  elif not owned:
+   status="Not owned"
+   detail="Buy at a shipyard for %d cr. Park at a yard in your home region."%A.Fleet.MODELS[id].price
+  elif spare.get("hull")==id:
+   status="At "+name_at(spare.yard)
+   if not b.pilot:link="pilot";detail="Hire a pilot to fly this ship."
+   elif b.order.get("stage")=="ready":link="dispatch";detail="Ready to collect at "+name_at(b.home)+"."
+   else:detail="Ready for dispatch once an order is packed."
+  else:
+   status="Parked"
+   var berth:int=store.BERTH_KEYS.find(store.parked[id].berth)
+   if berth>=0:status="At "+str(pc.ship.flight.NAMES[berth])
+   detail="Park this ship at a shipyard in the same region as "+name_at(b.home)+"."
+  var labels:={"flight":"View flight","stop":"View agreement","carry":"Review loading","deliver":"View delivery","dispatch":"Review dispatch","pilot":"View pilot"}
+  row(pc,"hull/"+id,label,"ship",status,detail,labels.get(link,""),"",{"hull":id,"link":link})
 
 static func select(pc,r:Dictionary) -> void:
  pc.reference_slide.hide();pc.slide_caption.hide()
@@ -140,21 +181,13 @@ static func select(pc,r:Dictionary) -> void:
  pc.action.text=r.cta
  pc.action.disabled=r.why!="" or pc.ship.crew.bridge.guest
  pc.notice.text=r.why
- var shop=pc.ship.flight.avionics.world.company
- var b:Dictionary=shop.book
- if b.is_empty() and not r.data.has("mark"):return
- var view:=new()
- view.model={"row":r,"b":b,"mark":r.data.get("mark",b.get("mark",0))}
- if not b.is_empty():
-  view.model.home=name_at(b.home)
-  view.model.dest=name_at(r.data.get("dest",b.order.get("dest",b.home)))
-  view.model.product=shop.product(pc.ship.flight.avionics.world)
-  view.model.depot=shop.storage(pc.ship.flight.avionics.world)
-  view.model.hand=shop.person("hand")
-  view.model.pilot=shop.person("pilot")
- view.custom_minimum_size=Vector2(620,231 if r.id=="history" else 157)
- view.mouse_filter=Control.MOUSE_FILTER_IGNORE
- pc.previews.show();pc.previews.add_child(view)
+ if r.data.has("choices"):
+  var n:int=r.data.amount
+  if r.id=="cap":
+   pc.action.text="Set cap · %d cr"%n if n else "Pause paid work"
+   if n==pc.ship.flight.avionics.world.company.book.limit:
+    pc.action.text="Current cap";pc.action.disabled=true
+  else:pc.action.text=r.id+" %d cr"%n if n else "No funds"
 
 static func activate(pc,r:Dictionary) -> void:
  var h=pc.ship
@@ -164,6 +197,10 @@ static func activate(pc,r:Dictionary) -> void:
  var site:int=pc.local_port()
  if h.crew.bridge.guest:return
  var key:String=r.id.get_slice("/",0)
+ if key=="hull":
+  var target:int=pc.items.find_custom(func(item):return item.id==r.data.link)
+  if target>=0:pc.business.review(r.id,target)
+  return
  if key=="plot":
   pc.notice.text=nav.reply if nav.navigate_to(r.data.dest) else "Route unavailable"
   return
@@ -176,8 +213,8 @@ static func activate(pc,r:Dictionary) -> void:
   "open":changed=shop.register_at(w,site,r.data.mark)
   "hand","pilot":changed=shop.hire(w,site,key)
   "self","staff":changed=shop.book_shift(w,site,r.data,key=="staff")
-  "Deposit","Withdraw":changed=shop.transfer(w,r.data.amount)
-  "cap":shop.limit_next(w);changed=true
+  "Deposit","Withdraw":changed=shop.transfer(w,r.data.amount if key=="Deposit" else -r.data.amount)
+  "cap":changed=shop.set_limit(w,r.data.amount)
   "carry","deliver":
    if not pc.visiting() and site==pc.freight_port():
     changed=shop.carry(w,site) if key=="carry" else shop.deliver(w,site)
@@ -186,77 +223,12 @@ static func activate(pc,r:Dictionary) -> void:
   "dispatch":changed=shop.dispatch(w,h.store,r.data)
   "flight":changed=shop.recall(w)
  if not changed:
-  pc.refresh();pc.notice.text="Availability changed · Check the current offer.";return
+  pc.business.refresh_selection();pc.notice.text="Availability changed · Check the current offer.";return
  if not h.store.save(h.rows):
-  w.restore(before);h.store.region_state=before;pc.refresh();pc.notice.text="Save failed · No changes made.";return
- pc.index=0;pc.refresh()
- if pc.notice.text=="":pc.notice.text=shop.book.journal[0]
-
-func ink(x:float,y:float,width:float,value:String,tone:Color,font_size:=19,align:=HORIZONTAL_ALIGNMENT_LEFT) -> void:
- draw_string(get_theme_default_font(),Vector2(x,y),value,align,width,font_size,tone)
-
-func _draw() -> void:
- var r:Dictionary=model.row
- var b:Dictionary=model.b
- var tint:Color=TONES[model.mark]
- if r.id=="history":
-  for i in b.journal.size():
-   var y:float=22.+i*29.
-   ink(0,y,90,b.journal[i].get_slice("  ",0),tint,17)
-   ink(91,y,522,b.journal[i].get_slice("  ",1),S.INK,18)
-  return
- draw_style_box(S.frame(S.BG,S.LINE,12,4,16,1),Rect2(0,4,614,148))
- if r.id in A.ROLES:
-  draw_circle(Vector2(88,78),64,Color(tint,.12))
-  draw_texture_rect(PORTRAITS[r.data.portrait],Rect2(25,13,129,129),false)
-  ink(188,61,389,name_at(b.home),tint,23)
-  ink(188,98,390,"%s completed    %d"%["Trips" if r.id=="pilot" else "Shifts",r.data.experience],S.INK)
- elif r.id=="stop" or r.id.begins_with("supply/"):
-  var completed:int=A.TRIPS-r.data.get("left",A.TRIPS)
-  draw_texture_rect(Ships.PLATES[r.data.hull],Rect2(-4,4,210,112),false)
-  for i in 2:
-   var center:=Vector2(64+73*i,105)
-   draw_circle(center,35,S.BG)
-   draw_circle(center,32,Color(tint,.17))
-   draw_texture_rect(PORTRAITS[[model.hand,model.pilot][i].portrait],Rect2(center-Vector2(31,31),Vector2(62,62)),false)
-  ink(221,40,380,model.home+"  →  "+model.dest,tint,18)
-  for i in A.TRIPS:
-   var at:=Vector2(245+145*i,81)
-   var done:=i<completed
-   if i>0:draw_dashed_line(at-Vector2.RIGHT*118,at-Vector2.RIGHT*27,S.LINE,2.,6.,true,true)
-   var c:Color=S.AQUA if done else S.GOLD if i==completed else S.MUTED
-   draw_circle(at,22,Color(c,.16))
-   S.Icons.draw(self,"cargo" if done else "ship",at,26,c)
-  ink(221,134,383,"%d of %d delivered   ·   %d cr max per trip"%[completed,A.TRIPS,r.data.ceiling],S.INK,18)
- elif r.id in ["flight","dispatch"]:
-  var f:Dictionary=b.flight if r.id=="flight" else r.data
-  draw_texture_rect(Ships.PLATES[f.hull],Rect2(0,2,266,145),false)
-  draw_texture_rect(PORTRAITS[model.pilot.portrait],Rect2(242,20,108,108),false)
-  ink(361,50,244,model.pilot.name+"  /  Pilot",tint,20)
-  ink(361,84,244,A.Fleet.MODELS[f.hull].title,S.INK,21)
-  ink(361,118,244,name_at(f.yard),S.MUTED,17)
- elif b.is_empty() or r.id in ["cap","Deposit","Withdraw","yard","empty"]:
-  var center:=Vector2(79,78)
-  for i in 3:
-   var angle:=float(i)*PI/3.
-   var path:=PackedVector2Array()
-   for k in 65:
-    var a:=TAU*k/64.
-    path.append(center+Vector2(cos(a)*55,sin(a)*(15.+model.mark*4)).rotated(angle))
-   draw_polyline(path,Color(tint,.7),2.,true)
-  draw_circle(center,11,tint)
-  ink(160,64,434,A.MARKS[model.mark],tint,26)
-  ink(160,104,430,"Port charter   /   Island supply" if b.is_empty() else "%s   ·   %d units sold"%[model.product,b.sold],S.INK)
+  w.restore(before);h.store.region_state=before;pc.business.refresh_selection();pc.notice.text="Save failed · No changes made.";return
+ if key in ["hand","pilot","Deposit","Withdraw","cap"]:
+  pc.business.refresh_selection()
  else:
-  var point:int=2 if r.id=="deliver" else 1 if r.id=="carry" else 0
-  var titles:=[model.home,model.depot,model.dest]
-  for i in 3:
-   var center:=Vector2(104+i*203,58)
-   var c:Color=S.GOLD if i==point else tint
-   if i!=2:
-    draw_line(center+Vector2.RIGHT*41,center+Vector2.RIGHT*154,S.LINE,2.,true)
-    S.Icons.draw(self,"next",center+Vector2.RIGHT*102,20,tint)
-   draw_circle(center,34,Color(c,.12))
-   draw_arc(center,33,0,TAU,48,Color(c,.5),1.5,true)
-   S.Icons.draw(self,["island","cargo","market"][i],center,34,c)
-   ink(center.x-99,126,198,titles[i],c,18,HORIZONTAL_ALIGNMENT_CENTER)
+  pc.business.return_hull=""
+  pc.index=0;pc.refresh()
+ if pc.notice.text=="":pc.notice.text=shop.book.journal[0]

@@ -1113,6 +1113,16 @@ flight finish. **Contacts → Company run → Recall ship** turns the pilot
 around before delivery and cancels future trips.
 The company uses local campaign credits. Crew guests have no spending rights.
 
+[Business desk and sample flight](../../docs/evidence/2026-12-18-business-counter/README.md)
+
+Use the shoulder buttons or `[` and `]` to change sections. Select a row with up/down or the pointer. Left/right changes the highlighted packing method or amount. Confirm on the main button.
+
+- **Orders** shows one card per buyer. Choose **Myself**, **Packer** or **Repeat** when available. The quoted net for a delegated flight includes packing, pilot pay and fuel.
+- **Team** shows applicants at your workroom. Hiring is free. A shift or flight incurs the displayed fee.
+- **Fleet** shows your own ship and the spare hull. Review a dispatch or visit the pilot from a ship card. Back returns to that ship.
+- **Accounts** previews both local balances after a transfer. The available budget per order is the lower of the company balance and the spending cap. Set the cap to zero to pause new paid work.
+- **Log** shows the eight most recent business events, completed shifts, delegated deliveries and units sold.
+
 The local terminal shows dispatches and freight available at the current berth. Load a consignment, track its destination and unload it there. Five working vessels share port stock and queue at the commercial moorings. Hailing a vessel gives its current destination. A ship with a damaged drive can request assistance. Its region's lifeboat responds, or the captain can close to 90 m and transfer power for five seconds using Contacts.
 
 Contacts also operates the life scanner and opens encounters. Investigate the Lark capsule in Lantern Reach or the drifting freight case in Cinder Drift. The ship computer keeps the objective, tracking action and outcome of each encounter. Touchdown at Lantern Biostation delivers passengers automatically. Save and exit resumes traffic, cargo and stories for this local profile. Time advances while the world is open and unpaused.
