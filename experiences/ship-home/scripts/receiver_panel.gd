@@ -8,14 +8,17 @@ var interval:=0.
 var track_point:=true
 var sensors:=false
 var targets:Array[Button]=[]
+var ticket=preload("signal_ticket.gd").new()
 
 func setup(computer):
  super.setup(computer)
  add_child(tuner);tuner.setup(pc)
+ add_child(ticket);ticket.size=size;ticket.setup(pc,decline)
  for i in 2:
   targets.append(hit(Rect2(586,286+i*86,593,74),"",choose_target.bind(i==1)))
 
 func present():
+ ticket.reset()
  display(504,84)
  if pc.items.size()==1:buttons[0].hide()
  var row:Dictionary=pc.items[pc.index]
@@ -26,10 +29,28 @@ func present():
   if targets[i].visible:
    targets[i].accessibility_name=("Fly to " if i else "Track ")+a.CATALOG[row.waypoint if i else row.source].name
  if scanning():tuner.present()
- elif row.has("expires"):tuner.present(row)
  else:tuner.hide()
+ if row.has("expires"):
+  for b in buttons+arrows:b.hide()
+  ticket.present(row)
  if can_choose():choose_target(true)
  queue_redraw()
+
+func reviewing()->bool:
+ return pc.page==pc.SIGNALS and not pc.items.is_empty() and pc.items[pc.index].has("expires")
+
+func decline():
+ if not reviewing():return
+ var w=pc.ship.flight.avionics.world
+ var before:Dictionary=w.snapshot()
+ if not w.calls.answer(w,pc.items[pc.index].id_check,false):
+  pc.refresh();pc.notice.text="Transmission ended.";return
+ if not pc.save_order():
+  w.restore(before);pc.ship.store.region_state=before
+  pc.notice.text="Could not save. Try again.";return
+ pc.refresh()
+ pc.select(pc.items.size()-1)
+ pc.notice.text="Call declined"
 
 func scanning()->bool:
  return pc.page==pc.SIGNALS and not pc.items.is_empty() and pc.items[pc.index].id=="quiet"
@@ -61,7 +82,7 @@ func destination(row:Dictionary)->int:
  return row.waypoint if can_choose() and track_point else row.source
 
 func _process(dt:float):
- if not is_visible_in_tree() or pc.page!=pc.SIGNALS or tuner.visible:return
+ if not is_visible_in_tree() or pc.page!=pc.SIGNALS or tuner.visible or ticket.visible:return
  interval+=dt
  if interval<.1:return
  phase=fposmod(phase+interval*1.5,TAU);interval=0.
@@ -82,9 +103,9 @@ func _draw():
  var a=pc.ship.flight.avionics
  var tone:=colour(row)
  var connected:bool=a.enabled[2]
- ribbon(false)
+ if not ticket.visible:ribbon(false)
  text(Vector2(426,53),pc.latest_label.text,637,21,S.INK,HORIZONTAL_ALIGNMENT_RIGHT)
- if tuner.visible:return
+ if tuner.visible or ticket.visible:return
  var bottom:=482
  H.bezel(self,Rect2(67,92,1146,bottom-92),21)
  for x in [91,1189]:

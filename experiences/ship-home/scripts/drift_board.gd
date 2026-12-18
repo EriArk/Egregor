@@ -24,6 +24,7 @@ static func history(pc) -> void:
   pc.items.back().symbol=order.symbol
 
 static func result(job:Dictionary) -> String:
+ if job.has("outcome"):return job.outcome
  match job.family:
   "rescue":return "Crew transferred   ·   %d survivors"%job.seats
   "power":return "Auxiliary power restored. Exit lights have 30 minutes of backup charge."
@@ -42,6 +43,7 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
   phase="Progress   %d / %d"%[ledger.collected(),job.steps.size()]
  if job.seats:body+="   ·   %d seats"%job.seats
  elif job.family=="assay":body+="   ·   %s × %d"%[job.steps[0].label,job.steps.size()]
+ if job.has("message"):body=job.message
  if finished:
   phase="Ready to deliver"
   body="Dock at "+R.CONTACTS[job.port].name+" for automatic handover."
@@ -57,7 +59,7 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
   title=w.Calls.CALLS[job.family][0]
   phase=R.NAMES[packet.region]
   if not ledger.job.is_empty():blocked="Finish active EVA job first"
-  elif not ledger.offers(w,job.port).any(func(offer):return offer.id==job.id):blocked="Funding unavailable"
+  elif not ledger.funded(w,job):blocked="Funding unavailable"
  pc.add_entry(title,"%s   ·   %d cr"%[phase,job.fee],body,"orbit-job")
  if not packet.is_empty():pc.items.back().merge({"expires":packet.until,"source":packet.source})
  pc.items.back().merge({"symbol":job.symbol,"id_check":job.id,"plan":job,"active":active,"cta":cta,"blocked":blocked})
@@ -86,7 +88,9 @@ static func update_terms(pc,row:Dictionary) -> void:
  if pc.page==pc.SIGNALS:
   pc.notice.text=""
   if pc.items.size()>1:
-   pc.notice.text=("EVA + repair tool" if row.plan.family=="power" else "EVA suit")+"   ·   Return to "+R.CONTACTS[row.plan.port].name
+   var kit:String="EVA + repair tool" if row.plan.family=="power" else "EVA suit"
+   if row.plan.seats:kit+="  ·  %d seat%s"%[row.plan.seats,"s" if row.plan.seats>1 else ""]
+   pc.notice.text=kit+"   ·   Return to "+R.CONTACTS[row.plan.port].name
   return
  var a=pc.ship.flight.avionics
  var job:Dictionary=row.plan

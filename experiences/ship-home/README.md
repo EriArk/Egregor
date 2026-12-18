@@ -337,16 +337,21 @@ facial features belongs to the profile or the separate game's title screen.
 Tune the dial with the left stick and trim with the triggers, or drag and
 scroll. Shoulders or the bracket keys switch between the tuner and messages.
 Local station music, ship transmissions, fauna and beacons share the band.
-Select **Lock signal** to decode a carrier. Choose **Set course** separately.
+For ordinary traffic, choose **Lock signal** to listen and **Set course** to follow it.
 
-A job carrier reaches 2,600 m from the source or incident. A hailed ship can
-also relay it within 850 m. Each sector has a five-minute cycle with four
-minutes on air, measured in simulation time. Locking stores the offer for
-the remaining window. **Accept** books the assignment and selects it in
-the captain’s log. **Open journal** shows its steps and tracking controls.
-The board and the scanner share the same receipts. Received flight plans
-still let you choose the ship or its waypoint.
-[Listen to the radio and see the controls](../../docs/evidence/2026-12-18-radio/README.md).
+**Signal quests.** Turn the white needle to the gold pulse and let go,
+or tap the pulse. The scanner decodes the message automatically. **Accept**
+adds that incident to the log. Choose **Open journal** to track it.
+**Back** keeps the message until the reply window closes. **Decline**
+dismisses this call. Neither tuning nor reading changes your route.
+
+A distress beacon, a private appeal, an echo or an anomaly can reach you
+within 2,600 m of its source, incident or receiving port. A hailed ship can
+relay it within 850 m. Each sector has a five-minute cycle with four
+minutes on air in simulation time. The reply timer stops mattering once
+you accept. These calls have separate objectives and receipts. They share
+the existing single active spacewalk assignment and station payout system.
+[See the scanner and four calls](../../docs/evidence/2026-12-18-signal-quests/README.md).
 
 **Shared regions.** Start → Game settings → World switches between Public,
 Friends and Solo. Up to four pilots can see each other in flight and meet on

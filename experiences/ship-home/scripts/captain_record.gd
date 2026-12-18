@@ -69,8 +69,9 @@ func delivery(row:Dictionary) -> bool:
 func orbit(job:Dictionary,at:int) -> void:
  var units:int=job.seats if job.seats else job.steps.size()
  var role:String={"assay":"prospector","power":"engineer","recorder":"investigator","rescue":"rescuer"}[job.family]
- record("orbit/%d/%s"%[job.port,job.family],job.slot,job.family,role,job.id,job.target,job.port,
-  units,job.fee,at,Orbit.TYPES[job.family][0])
+ var stream:=("signal" if job.slot<0 else "orbit")+"/%d/%s"%[job.port,job.family]
+ record(stream,Orbit.serial(job),job.family,role,job.id,job.target,job.port,
+  units,job.fee,at,job.get("outcome",job.title))
 
 func expedition(e:Dictionary,at:int) -> void:
  record("field",e.slot,"field",e.role,Field.team_id(e),Field.ISLAND,Field.LAB,1,Field.reward(e),at,"Case filed")
@@ -113,7 +114,7 @@ static func valid_stream(key:String) -> bool:
  if parts.size()<2 or str(int(parts[1]))!=parts[1]:return false
  if parts[0]=="aid":return parts.size()==2 and number(int(parts[1]),0,R.CONTACTS.size()-1) and R.CONTACTS[int(parts[1])].kind=="ship"
  if int(parts[1]) not in R.PORT_CONTACT:return false
- if parts[0]=="orbit":return parts.size()==3 and parts[2] in Orbit.TYPES
+ if parts[0] in ["orbit","signal"]:return parts.size()==3 and parts[2] in Orbit.TYPES
  return parts.size()==2 and parts[0] in ["lot","line"]
 
 static func valid(data:Variant,now:int) -> bool:

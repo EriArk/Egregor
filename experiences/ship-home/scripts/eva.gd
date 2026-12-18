@@ -255,7 +255,7 @@ func options() -> Array:
   marks[id].visible=health(id)<100.
   if marks[id].visible:list.append(repair_site(id,ports[id]))
  for target in field.detail.targets:
-  if home.flight.avionics.world.orbital.pending(target.step) and at.distance_to(target.at)<=target.radius+APPROACH:list.append(target)
+  if home.flight.avionics.world.orbital.actionable(target.step) and at.distance_to(target.at)<=target.radius+APPROACH:list.append(target)
  for site in field.sites:
   if not field.available(site):continue
   if field.room!="":
@@ -310,6 +310,7 @@ func cue_id() -> String:
 func cue_label() -> String:
  if phase==Phase.LOCKER:return "Seal & exit"
  if task.has("contract"):
+  if task.has("cue"):return task.cue
   return {"power":"Hold to restore power","rescue":"Evacuate crew","recorder":"Download flight log","assay":"Extract crystal"}[task.family]
  if task.has("id"):return "Hold to test tool" if calibrating else "Hold to repair"
  if task.has("sku"):return "Collect "+home.store.drift.GOODS[task.sku][0]

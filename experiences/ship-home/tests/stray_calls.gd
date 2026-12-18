@@ -43,10 +43,11 @@ func run() -> void:
  check(tuner.visible and channel>=0,"Scanner finds local carrier")
  if channel<0:quit(1);return
  tuner.turn_to(tuner.band.channels[channel].mhz)
- check(pc.action.text=="Lock signal" and world.calls.heard.is_empty(),"Tuning does not decode")
- h.store.writable=false;pc.activate();h.store.writable=true
+ check(pc.action.text=="Decode" and world.calls.heard.is_empty(),"Tuning does not decode")
+ h.store.writable=false;tuner._process(.35);tuner.advance_decode(2.);h.store.writable=true
  check(world.calls.heard.is_empty() and pc.receiver.scanning(),"Failed capture can be retried")
  pc.activate()
+ tuner.advance_decode(2.)
  check(world.calls.inbox(world).size()==1 and book.job.is_empty(),"Lock receives one offer without booking")
  check(world.calls.carrier(a).is_empty(),"No repeat offer")
  pc.close()

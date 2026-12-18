@@ -390,6 +390,7 @@ func close() -> void:
   hide();dismissed.emit()
 
 func leave_page() -> void:
+ if page==SIGNALS and receiver.reviewing():select(items.size()-1);return
  if page==COMPANY and business.back_to_fleet():return
  if page==YARD_SALES:
   if not confirmation.is_empty():confirmation.clear();draw_selection()
@@ -463,6 +464,7 @@ func refresh() -> void:
  if not visible or not is_node_ready():return
  if terminal>=0 and (terminal!=local_port() or (not ship.outside and ship.flight.remote_helm)):
   close();return
+ receiver.ticket.reset()
  items.clear()
  exchange.reset_aux()
  var shopping:=page in [TAILOR,3]
@@ -638,6 +640,7 @@ func refresh() -> void:
    if book.collected()>0 and book.job.family in ["assay","recorder"]:
     var job:Dictionary=book.job
     var consignment:String=job.steps[0].label if job.family=="assay" else "Flight log"
+    if job.has("message"):consignment=job.title
     add_cargo(consignment,"Sealed   ·   %d / %d"%[book.collected(),job.steps.size()],
      "Assignment cargo from %s. Delivered automatically at %s."%[a.CATALOG[job.target].name,a.CATALOG[job.port].name],"Contracts","orbit-case")
    var hold=ship.store.drift
@@ -2245,6 +2248,9 @@ func action_hints() -> Array:
  if page<4 and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==TROPHIES and gallery.arrows[0].visible:hints.append(["tab_pair","Shelves"])
+ if page==SIGNALS and receiver.reviewing():
+  if not action.disabled:hints.append(["interact","Accept"])
+  return hints+[["pick_item","Decline"],["cancel_ship","Scanner"]]
  if page==SIGNALS and receiver.can_choose():hints.append(["vertical","Target"])
  if items.size()>1:
   var axis:="horizontal" if collection.visible or instrument else "vertical"
@@ -2265,6 +2271,8 @@ func _input(event:InputEvent) -> void:
   if not (event is InputEventMouse or event is InputEventScreenTouch):get_viewport().set_input_as_handled()
   return
  if not is_visible_in_tree() or event.is_action_pressed("pause_ship"):return
+ if page==SIGNALS and receiver.reviewing() and event.is_action_pressed("pick_item"):
+  receiver.decline();get_viewport().set_input_as_handled();return
  if page==SIGNALS and receiver.scanning():
   if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:
    if receiver.tuner.pointer(event):get_viewport().set_input_as_handled()
@@ -2320,7 +2328,7 @@ func handle_strip(event:InputEvent) -> bool:
   if event.is_action_pressed(key,true):
    dir={"ui_left":Vector2i.LEFT,"ui_right":Vector2i.RIGHT,"ui_up":Vector2i.UP,"ui_down":Vector2i.DOWN}[key];break
  if dir==Vector2i.ZERO:return false
- if page==SIGNALS and receiver.scanning():return true
+ if page==SIGNALS and (receiver.scanning() or receiver.reviewing()):return true
  if page==SIGNALS and dir.y and receiver.can_choose():receiver.choose_target(dir.y>0);return true
  if page==COMPANY:business.move_selection(dir);return true
  if instrument==album and dir.x and album.arrows[0].visible:album.turn(dir.x);return true

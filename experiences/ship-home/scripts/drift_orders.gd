@@ -4,6 +4,7 @@ extends RefCounted
 ## identity and proofs. The station's escrow is part of the regional money supply.
 const R=preload("egregore_regions.gd")
 const G=preload("drift_generator.gd")
+const Signals=preload("signal_quests.gd")
 const SHIFT:=1800
 const CREW:="drift-rescue"
 const TYPES:={
@@ -23,6 +24,7 @@ static func pick(key:String,count:int) -> int:
  return mini(count-1,int(G.Seed.sample(key)*count))
 
 static func plan(port:int,watch:int,family:String) -> Dictionary:
+ if watch<0:return Signals.plan(port,watch,family)
  var origin:Dictionary=R.CONTACTS[port]
  var key:="orbital/v1/%d/%d/%s"%[port,watch,family]
  var belt:=family=="assay"
@@ -86,26 +88,52 @@ func destination() -> int:
 func pending(i:int) -> bool:
  return not job.is_empty() and i>=0 and i<job.steps.size() and (done & (1<<i))==0
 
+func actionable(i:int) -> bool:
+ return pending(i) and (job.slot>=0 or done==(1<<i)-1)
+
+static func receipt_key(offer:Dictionary) -> String:
+ return ("signal/" if offer.slot<0 else "")+str(offer.port)+"/"+offer.family
+
+static func serial(offer:Dictionary) -> int:
+ return Signals.cycle(offer.slot) if offer.slot<0 else int(offer.slot)
+
+func paid(offer:Dictionary) -> bool:
+ var row:Dictionary=receipts.get(receipt_key(offer),{})
+ return not row.is_empty() and serial(row)>=serial(offer)
+
+func funded(w,offer:Dictionary) -> bool:
+ var key:=str(offer.port)
+ if not w.ports.has(key):return false
+ var freight:Dictionary=w.jobs.get(key,{})
+ var reserve:int=0 if freight.is_empty() else w.purchase_total(freight)
+ return w.ports[key].credits-reserve>=offer.fee
+
 func offers(w,port:int) -> Array:
  if not job.is_empty() or not station(port) or not w.ports.has(str(port)):return []
  var list:=[]
  var watch:=int(w.now/SHIFT)
- var freight:Dictionary=w.jobs.get(str(port),{})
- var remaining:int=w.ports[str(port)].credits-(0 if freight.is_empty() else w.purchase_total(freight))
  for family in TYPES:
   if receipts.get(str(port)+"/"+family,{}).get("slot",-1)>=watch:continue
   var order:=plan(port,watch,family)
-  if not order.is_empty() and remaining>=order.fee:list.append(order)
+  if not order.is_empty() and funded(w,order):list.append(order)
  return list
 
 func accept(w,port:int,id:String) -> bool:
  for offer in offers(w,port):
-  if offer.id!=id:continue
-  if offer.seats>w.seat_limit-w.passengers():return false
-  w.ports[str(port)].credits-=offer.fee
-  job=offer;done=0
-  return true
+  if offer.id==id:return _reserve(w,offer)
  return false
+
+func accept_signal(w,id:String) -> bool:
+ for packet in w.calls.inbox(w):
+  if packet.plan.id==id and packet.plan.slot<0:return _reserve(w,packet.plan)
+ return false
+
+func _reserve(w,offer:Dictionary) -> bool:
+ if not job.is_empty() or paid(offer) or not funded(w,offer):return false
+ if offer.seats>w.seat_limit-w.passengers():return false
+ w.ports[str(offer.port)].credits-=offer.fee
+ job=offer;done=0
+ return true
 
 func release(w,id:String) -> bool:
  if job.is_empty() or job.id!=id or done!=0:return false
@@ -114,8 +142,8 @@ func release(w,id:String) -> bool:
  return true
 
 func prove(w,id:String,target:int,i:int) -> bool:
- if not pending(i) or job.id!=id or job.target!=target:return false
- if job.seats>0 and not w.embark_party(CREW,R.CONTACTS[target].name+" crew",job.seats):return false
+ if not actionable(i) or job.id!=id or job.target!=target:return false
+ if job.seats>0 and i==job.steps.size()-1 and not w.embark_party(CREW,R.CONTACTS[target].name+" crew",job.seats):return false
  done|=1<<i
  return true
 
@@ -124,8 +152,8 @@ func land(w,port:int) -> String:
  if job.seats>0 and not w.disembark_party(CREW):return ""
  w.record.orbit(job,w.now)
  w.captain_credits+=job.fee
- receipts[str(port)+"/"+job.family]={"port":port,"slot":job.slot,"family":job.family,"paid":job.fee,"at":w.now}
- var message:="%s  ·  +%d credits"%[job.title,job.fee]
+ receipts[receipt_key(job)]={"port":port,"slot":job.slot,"family":job.family,"paid":job.fee,"at":w.now}
+ var message:="%s  ·  +%d credits"%[job.get("outcome",job.title),job.fee]
  job={};done=0
  return message
 
@@ -147,26 +175,32 @@ static func integer(value:Variant,limit:int) -> bool:
 
 static func recover(v:Variant,now:int) -> Dictionary:
  if not v is Dictionary or not integer(v.get("port"),R.CONTACTS.size()-1) or not station(int(v.port)):return {}
- if not integer(v.get("slot"),int(now/SHIFT)) or not v.get("family") is String or not TYPES.has(v.family):return {}
+ if not v.get("family") is String or not TYPES.has(v.family):return {}
+ var stamp:Variant=v.get("slot")
+ if not integer(stamp,int(now/SHIFT)):
+  if not (stamp is int or stamp is float) or stamp>=0 or not integer(-1-stamp,int(now/Signals.PERIOD)):return {}
  return plan(int(v.port),int(v.slot),v.family)
 
 # Negative means invalid. Otherwise return the exact amount held for this captain.
 static func escrow(v:Variant,now:int,parties:Dictionary) -> int:
  if not v is Dictionary:return -1
  var rows:Variant=v.get("receipts",{})
- if not rows is Dictionary or rows.size()>R.PORT_CONTACT.size()*TYPES.size():return -1
+ if not rows is Dictionary or rows.size()>2*R.PORT_CONTACT.size()*TYPES.size():return -1
  for key in rows:
   var r:Variant=rows[key]
   var past:=recover(r,now)
-  if past.is_empty() or key!=str(past.port)+"/"+past.family or r.get("paid")!=past.fee:return -1
-  if not integer(r.get("at"),now) or r.at<past.slot*SHIFT:return -1
+  if past.is_empty() or key!=receipt_key(past) or r.get("paid")!=past.fee:return -1
+  if not integer(r.get("at"),now) or r.at<serial(past)*(Signals.PERIOD if past.slot<0 else SHIFT):return -1
  var current:Variant=v.get("active",{})
  if not current is Dictionary:return -1
  if current.is_empty():return -1 if parties.has(CREW) else 0
  var offer:=recover(current,now)
  if offer.is_empty() or current.get("id")!=offer.id or not integer(current.get("done"),(1<<offer.steps.size())-1):return -1
- if rows.get(str(offer.port)+"/"+offer.family,{}).get("slot",-1)>=offer.slot:return -1
- if offer.seats>0 and current.done!=0:
+ var previous:Dictionary=rows.get(receipt_key(offer),{})
+ if not previous.is_empty() and serial(previous)>=serial(offer):return -1
+ var mask:=int(current.done)
+ if offer.slot<0 and (mask & (mask+1))!=0:return -1
+ if offer.seats>0 and mask==(1<<offer.steps.size())-1:
   var party:Variant=parties.get(CREW)
   if not party is Dictionary or party.get("seats")!=offer.seats or party.has("ticket") or party.get("title")!=R.CONTACTS[offer.target].name+" crew":return -1
  elif parties.has(CREW):return -1

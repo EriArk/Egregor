@@ -28,10 +28,17 @@ func mount(field,id:int) -> void:
   var task:={"at":f.to_global(field.centre+spec.point),"radius":spec.radius,"title":spec.label,
    "contract":job.id,"step":i,"symbol":job.symbol,"family":job.family}
   if job.family=="power":task.id="relay-"+str(i)
+  if job.has("message"):
+   task.trace=true
+   task.reply=spec.reply
+   task.cue={"rescue":"Open "+spec.label.to_lower(),"power":"Hold to repair "+spec.label.to_lower(),
+    "assay":"Gather "+spec.label.to_lower(),"recorder":"Copy "+spec.label.to_lower()}[job.family]
+   if job.family=="rescue" and i==0:task.family="override"
   targets.append(task)
   var root:=Node3D.new();field.add_child(root);root.position=task.at;root.basis=f.global_basis
   fixtures.append(root)
   build(root,field.home.art,task,not book.pending(i))
+  root.visible=not book.pending(i) or book.actionable(i)
 
 func energize(field) -> void:
  if lighting:return
@@ -65,6 +72,8 @@ func energize(field) -> void:
 func build(root:Node3D,art,t:Dictionary,spent:bool) -> void:
  for child in root.get_children():root.remove_child(child);child.queue_free()
  var signal_color:=LIVE if spent else SIGNAL
+ if t.has("trace") and not spent:
+  signal_color={"override":Color("ff886b"),"rescue":Color("ff886b"),"power":SIGNAL,"recorder":Color("96e6ff"),"assay":[Color("be93ff"),Color("62cdff"),LIVE][t.step]}[t.family]
  if t.family=="assay":
   if spent:return
   var rng:=RandomNumberGenerator.new()
@@ -74,7 +83,7 @@ func build(root:Node3D,art,t:Dictionary,spent:bool) -> void:
    var r:float=t.radius
    var shard=art.cylinder(root,n*(.82*r),r*.079,r*rng.randf_range(.29,.46),Color("9377bf"),.008)
    shard.quaternion=Quaternion(Vector3.UP,n)
-   var tip=art.box(root,n*(r*.965),Vector3(.046,.14,.046)*r,Color("efabff"),false,true)
+   var tip=art.box(root,n*(r*.965),Vector3(.046,.14,.046)*r,signal_color if t.has("trace") else Color("efabff"),false,true)
    tip.quaternion=shard.quaternion
   art.batch_static(root)
   return
@@ -94,6 +103,12 @@ func build(root:Node3D,art,t:Dictionary,spent:bool) -> void:
   for wh in [Vector2(.47,.12),Vector2(.12,.47)]:
    art.box(root,Vector3(0,-.34,.45),Vector3(wh.x,wh.y,.08),LIVE,false,true)
   for i in 5:art.box(root,Vector3(0,-.71-i*.082,.4),Vector3(.64,.049,.08),STEEL)
+ elif t.family=="override":
+  for i in 12:
+   var angle:=i*TAU/12.
+   var part=art.box(root,Vector3(.37*cos(angle),.37*sin(angle),.46),Vector3(.08,.18,.12),signal_color,false,true)
+   part.rotation.z=angle
+  art.box(root,Vector3(0,0,.55),Vector3(.75,.11,.15),STEEL).rotation.z=PI*.5 if spent else 0.
  elif t.family=="power":
   for i in [-1,0,1]:
    var x:float=.4*i
@@ -122,11 +137,12 @@ func update(field,at:Vector3,cell:Vector3i) -> void:
  for target in targets:
   if not book.pending(target.step):continue
   left+=1
+  if not book.actionable(target.step):continue
   var distance:=at.distance_squared_to(target.at)
   if distance<nearest:nearest=distance;step=target
  if step.is_empty():return
  var spec:Dictionary=book.job.steps[step.step]
- hint="%s    %d / %d"%[book.job.title,targets.size()-left,targets.size()]
+ hint="%s    %d / %d"%[step.title if step.has("trace") else book.job.title,targets.size()-left,targets.size()]
  guide=step.at
  if belt:return
  hint+="    ·    "+spec.room
@@ -156,9 +172,12 @@ func complete(e,action:Dictionary) -> void:
  var heading_home:bool=book.ready() and a.target==contact
  if not home.computer.save_order(book.destination() if heading_home else -1):
   w.restore(before);home.store.region_state=before;e.message="Could not save field work";return
- e.message={"power":"System restored","rescue":"Crew safe aboard","recorder":"Flight log copied","assay":"Crystal secured"}[action.family]
+ e.message={"override":"Unlocked","power":"System restored","rescue":"Crew safe aboard","recorder":"Flight log copied","assay":"Crystal secured"}[action.family]
  if book.ready() and action.family=="power":
   energize(e.field);e.message="Power restored   ·   Exit lights online"
+ if action.has("reply"):
+  e.message=action.reply;e.message_time=4.
+  if i+1<fixtures.size():fixtures[i+1].show()
  if heading_home:a.navigate_to(book.destination())
  e.speed=Vector3.ZERO
  if action.family!="power":e.reaching=.62
