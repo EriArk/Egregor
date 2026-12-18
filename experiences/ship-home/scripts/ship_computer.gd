@@ -451,7 +451,7 @@ func refresh() -> void:
  if terminal>=0 and (terminal!=local_port() or (not ship.outside and ship.flight.remote_helm)):
   close();return
  items.clear()
- desk.chrome(page==BOARD)
+ desk.chrome(page in [BOARD,LOUNGE,PASSAGE,RESEARCH])
  var shopping:=page in [TAILOR,3]
  boutique.visible=shopping
  color=Color("102821cc") if shopping else Style.PAPER
@@ -2185,6 +2185,7 @@ func action_hints() -> Array:
  if ship.clan_course>0:return [["cancel_ship","Cancel autopilot"]]
  if page in [SERVICES,BOARD]:return []
  if engineering.visible:return engineering.hints()
+ if page in [LOUNGE,PASSAGE,RESEARCH]:return []
  var hints:Array=[]
  if page<4 and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])

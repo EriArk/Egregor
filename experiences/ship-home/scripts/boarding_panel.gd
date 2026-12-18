@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends "captain_strip.gd"
+extends "station_counter.gd"
 ## The cabin fills opposite seats first, in groups of four around a table.
 const Deck=preload("mission_deck.gd")
 const FACES={
@@ -11,6 +11,7 @@ var occupants:Dictionary={}
 var proposed:=false
 
 func setup(computer):
+ capacity=3
  super.setup(computer)
  for i in Deck.SEATS:seats.append(hit(Rect2(),"",visit.bind(i)))
 
@@ -21,7 +22,7 @@ func visit(i:int):
  if slot>=0:pc.select(slot)
 
 func present():
- arrange(87,82)
+ arrange_counter(176.)
  var w=pc.ship.flight.avionics.world
  var row:Dictionary=pc.items[pc.index]
  proposed=row.has("advert") and not pc.action.disabled
@@ -32,10 +33,10 @@ func present():
   var b:=seats[i]
   b.hide()
   if i>=w.seat_limit:continue
-  var x:=860 if w.seat_limit==4 else (984 if i<4 else 736)
+  var x:=392 if w.seat_limit==4 else (531 if i<4 else 254)
   var j:=i%4
-  b.position=Vector2(x+(j%2 if j<2 else 1-j%2)*106,248 if j<2 else 420)
-  b.size=Vector2(96,96)
+  b.position=Vector2(x+(-76 if j in [0,3] else 10),428 if j<2 else 534)
+  b.size=Vector2(66,62)
   if occupants.has(i):
    var id:String=occupants[i].id.get_slice("/",0)
    b.accessibility_name=occupants[i].label;b.tooltip_text=b.accessibility_name
@@ -43,68 +44,76 @@ func present():
 
 func _draw():
  if not visible or pc.page!=pc.LOUNGE or pc.items.is_empty():return
- chrome()
  var row:Dictionary=pc.items[pc.index]
  var w=pc.ship.flight.avionics.world
  var trip:Dictionary=row.get("trip",{})
- var ink:=S.GOLD if row.has("advert") else S.AQUA
+ paper("Passenger lounge","user",pc.latest_label.text)
  for i in buttons.size():
   if not buttons[i].visible:continue
   var entry:Dictionary=pc.items[first+i]
-  var r:=buttons[i].get_rect()
-  var active:bool=first+i==pc.index
-  var tone:=S.GOLD if entry.has("advert") else (S.AQUA if entry.has("dest") else ICE)
-  box(r,S.BG.lerp(tone,.16 if active else .04),tone if active else S.LINE,14,2 if active else 1)
-  badge(r.position+Vector2(39,41),"user" if entry.has("trip") else ("ticket" if entry.id=="willow" else "clock"),tone)
-  var caption:String=entry.name
-  var sub:String=entry.measure
   if entry.has("trip"):
-   caption=w.R.CONTACTS[entry.trip.dest].name
-   sub=("Waiting" if entry.has("advert") else "Aboard")+"   ·   %d seats"%entry.trip.seats
-  strong(r.position+Vector2(78,35),caption,r.size.x-92,23,S.INK)
-  text(r.position+Vector2(78,63),sub,r.size.x-94,18,tone)
- # Perforated ticket with separate payment and time fields.
- box(Rect2(42,186,640,408),WELL,Color(ink,.56),21)
- box(Rect2(42,186,640,80),S.BG.lerp(ink,.15),Color(ink,.49),17)
- badge(Vector2(92,226),"ticket",ink)
- strong(Vector2(137,235),trip.get("title",row.name),514,28,S.INK)
- if not trip.is_empty():
-  route(Rect2(64,283,598,78),w.R.CONTACTS[trip.origin].name,w.R.CONTACTS[trip.dest].name,ink)
-  prose(Rect2(71,379,584,115),row.body,19,S.MUTED)
- else:
-  strong(Vector2(74,327),row.measure,564,24,ICE)
-  prose(Rect2(74,357,570,134),row.body,20,S.MUTED)
- draw_dashed_line(Vector2(53,502),Vector2(669,502),Color(ink,.48),1.5,7.)
- for x in [42,682]:draw_circle(Vector2(x,502),13,S.BG)
- var timing:="Check schedule"
- if trip.has("duration"):timing="%d min"%ceili(trip.duration/60.)
- elif trip.has("due"):timing=row.body.get_slice(".",0)
- S.Icons.draw(self,"clock",Vector2(93,549),32,ink)
- text(Vector2(128,557),timing,264,22,S.INK)
+   var waiting:bool=entry.has("advert")
+   tile(i,w.R.CONTACTS[entry.trip.dest].name,"%s   ·   %d seats"%[entry.trip.title,entry.trip.seats],"user",
+    P.SUN if waiting else P.BLUE,HONEY if waiting else OCEAN,"Waiting" if waiting else "Aboard")
+  elif entry.id=="willow":tile(i,"Travel by shuttle",entry.measure,"ticket",P.LILAC,PLUM)
+  else:tile(i,"Departures",entry.measure,"clock",P.PEACH,RUST)
+ cabin(w,trip)
+ if trip.is_empty():
+  var public_trip:bool=row.id=="willow"
+  heading("Public departures" if public_trip else "Next group","ticket" if public_trip else "clock")
+  box(Rect2(780,203,401,121),P.PAPER,P.RULE,24)
+  S.Icons.draw(self,"ship" if public_trip else "clock",Vector2(980,242),44,P.HEAD)
+  centered(980,301,row.measure,373,21,P.HEAD)
+  P.lines(self,Rect2(780,351,401,111),row.body,21)
+  note()
+  return
+ heading(trip.title,"ticket")
+ var waiting:=row.has("advert")
+ var late:bool=not waiting and trip.due<w.now
+ var seconds:int=trip.duration if waiting else absi(trip.due-w.now)
+ var duration:="%d min"%ceili(seconds/60.)
+ box(Rect2(780,197,401,152),P.PAPER,P.RULE,24)
+ draw_dashed_line(Vector2(809,235),Vector2(809,308),P.SEA,2.,5.)
+ for i in 2:
+  var y:=235+73*i
+  draw_circle(Vector2(809,y),11,P.CREAM)
+  draw_circle(Vector2(809,y),7,P.SEA,i==1,-1. if i else 2.,true)
+  P.print_at(self,Vector2(835,y-7),"From" if i==0 else "To",300,17,P.MUTED)
+  P.print_at(self,Vector2(835,y+19),w.R.CONTACTS[trip.origin if i==0 else trip.dest].name,325,23,P.HEAD)
+ divider(371)
+ P.print_at(self,Vector2(781,402),"Time limit" if waiting else ("Overdue" if late else "Time left"),165,18,P.MUTED)
+ P.print_at(self,Vector2(781,438),duration,166,29,RUST if late else INK)
  if trip.has("fare"):
-  text(Vector2(386,536),"ON ARRIVAL",263,16,S.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
-  text(Vector2(386,572),"+%d cr"%trip.fare,263,30,S.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
- # Project all or none of the boarding party. No phantom occupants on a full ship.
- box(Rect2(701,186,535,408),WELL,S.LINE,21)
- strong(Vector2(732,226),"Upper deck",235,24,S.INK)
- text(Vector2(950,225),"%d / %d aboard"%[w.passengers(),w.seat_limit],254,19,S.AQUA,HORIZONTAL_ALIGNMENT_RIGHT)
- for index in range(0,w.seat_limit,4):
-  var p:=seats[index].position+Vector2(101,133)
-  box(Rect2(p-Vector2(100,24),Vector2(200,48)),Color("473734"),Color("936b50"),15)
-  center(p+Vector2(0,7),"Starboard" if index==0 else "Port",185,18,Color("fad9ac"))
+  P.print_at(self,Vector2(961,402),"Pay on arrival",219,18,P.MUTED,2)
+  P.print_at(self,Vector2(961,438),"+%d cr"%trip.fare,219,29,HONEY,2)
+ if waiting and not proposed:
+  var missing:int=w.passengers()+trip.seats-w.seat_limit
+  P.lines(self,Rect2(780,470,401,57),"Free %d more seat%s to take the whole group."%[missing,"" if missing==1 else "s"],19,RUST)
+ else:
+  var hint:="Accept to bring the group aboard." if waiting else "Dock at the destination to drop them off."
+  if waiting and trip.get("shift",false):hint="This crew will work a 10 min shift on arrival."
+  note(hint)
+
+func cabin(w,trip:Dictionary):
+ var left:int=w.seat_limit-occupants.size()
+ var status:="%d seats free"%(w.seat_limit-w.passengers())
+ if proposed:status="%d boarding   ·   %d left"%[trip.seats,left]
+ draw_dashed_line(Vector2(103,384),Vector2(682,384),P.RULE,2.,6.)
+ P.print_at(self,Vector2(100,413),"Upper deck",234,21,P.HEAD)
+ P.print_at(self,Vector2(337,413),status,347,19,P.MUTED,2)
+ for i in range(0,w.seat_limit,4):
+  var p:=seats[i].position+Vector2(76,84)
+  box(Rect2(p-Vector2(113,17),Vector2(226,34)),Color("efcca1"),Color("d8aa79"),13)
+  centered(p.x,p.y+6,"Starboard" if i==0 else "Port",207,17,HONEY)
  for i in w.seat_limit:
   var r:=seats[i].get_rect()
   var guest:Dictionary=occupants.get(i,{})
-  var highlight:bool=not trip.is_empty() and not guest.is_empty() and guest.id.get_slice("/",0)==trip.id
-  var tone:=ink if highlight else (ICE if not guest.is_empty() else S.LINE)
-  box(r,WELL.lerp(tone,.16),tone,20,2)
-  var y:=r.position.y+7 if i%4<2 else r.end.y-7
-  draw_line(Vector2(r.position.x+16,y),Vector2(r.end.x-16,y),tone,4,true)
+  var selected:bool=not trip.is_empty() and not guest.is_empty() and guest.id.get_slice("/",0)==trip.id
+  var fill:=P.SUN if selected and proposed else (P.SOFT if selected else P.BLUE if not guest.is_empty() else P.PAPER)
+  var edge:=HONEY if selected and proposed else (P.SEA if selected else P.RULE)
+  box(r,fill,edge,16,2 if selected else 1)
+  var y:=r.position.y+5 if i%4<2 else r.end.y-5
+  draw_line(Vector2(r.position.x+12,y),Vector2(r.end.x-12,y),edge,3,true)
   if not guest.is_empty() and FACES.has(guest.model):
-   draw_texture_rect(FACES[guest.model],r.grow(-7),false)
-  else:center(r.get_center()+Vector2(0,6),"%02d"%(i+1),70,20,S.MUTED)
- var key:="Seats open   %d"%(w.seat_limit-w.passengers())
- if proposed:key="%d boarding   ·   %d seats left"%[trip.seats,w.seat_limit-occupants.size()]
- elif row.has("advert"):key="Need %d more seats for this group"%(w.passengers()+trip.seats-w.seat_limit)
- elif row.has("dest"):key="%d aboard   ·   %s"%[trip.seats,trip.title]
- center(Vector2(968,565),key,480,21,S.ROSE if row.has("advert") and not proposed else ink)
+   draw_texture_rect(FACES[guest.model],r.grow(-4),false)
+  else:centered(r.get_center().x,r.get_center().y+6,"%02d"%(i+1),52,19,P.MUTED)

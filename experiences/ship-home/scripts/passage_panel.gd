@@ -1,61 +1,96 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-extends "captain_strip.gd"
-## Personal travel has a separate ticket and return leg. Its route strip
-## comes directly from the transit desk, including changes of ferry.
+extends "station_counter.gd"
+## Draw the same itinerary as the ticket office. The current leg comes from
+## the paid ticket, including return journeys and historic single-line tickets.
+const Line=preload("public_line.gd")
+const COLOURS:=[P.SEA,OCEAN,PLUM,HONEY]
 var has_map:=false
+var stops:Array=[]
+var current:=0
 
 func present():
- arrange(89,97)
- pc.title.hide();pc.figures.hide();pc.description.hide()
- pc.reference_slide.hide();pc.slide_caption.hide()
+ arrange_counter()
  has_map=pc.previews.visible and pc.previews.get_child_count()>0
- pc.detail.visible=has_map
  if has_map:
-  pc.detail.position=Vector2(180,319);pc.detail.size=Vector2(598,98)
+  var ticket=pc.previews.get_child(0)
+  stops=ticket.stops;current=ticket.current
+ else:
+  stops=[];current=0
 
 func symbol(row:Dictionary)->String:
  if row.id=="refund":return "back"
  if row.id=="recall":return "ship"
  if row.has("field_op"):return "scan"
+ if row.id=="stock":return "cargo"
  return row.get("symbol","ticket")
 
 func _draw():
- if not visible or pc.page!=pc.PASSAGE or pc.items.is_empty():return
- chrome()
+ if not visible or pc.page!=pc.PASSAGE or pc.field_only or pc.items.is_empty():return
+ var w=pc.ship.flight.avionics.world
+ var row:Dictionary=pc.items[pc.index]
+ var port:int=pc.ship.passage_site()
+ var location:String=w.R.CONTACTS[port].name if port in Line.PORTS else pc.latest_label.text
+ if Line.travelling(w.passage):location="Aboard "+Line.NAMES[Line.route(w.passage)]
+ paper("Shuttle tickets","ticket",location)
  for i in buttons.size():
   if not buttons[i].visible:continue
-  var r:=buttons[i].get_rect()
-  var item:Dictionary=pc.items[first+i]
-  var active:bool=first+i==pc.index
-  var colour:=S.ROSE if item.id=="refund" else (S.GOLD if item.id=="ticket" else ICE)
-  box(r,S.BG.lerp(colour,.18 if active else .05),colour if active else S.LINE,14,2 if active else 1)
-  badge(r.position+Vector2(36,48),symbol(item),colour,21)
-  strong(r.position+Vector2(69,39),item.name.get_slice("  ·  ",0),r.size.x-78,21,S.INK)
-  var status:String=item.measure
-  if item.has("fare"):status="%d cr  ·  "%item.fare+status
-  text(r.position+Vector2(69,70),status,r.size.x-78,18,colour)
- var row:Dictionary=pc.items[pc.index]
- var tint:=S.ROSE if row.id=="refund" else (S.GOLD if row.id=="ticket" else ICE)
- box(Rect2(42,205,1194,389),WELL,tint,22)
- box(Rect2(923,205,313,389),WELL.lerp(tint,.15),tint,22)
- draw_dashed_line(Vector2(923,229),Vector2(923,570),tint,2,7)
- for y in [205,594]:draw_circle(Vector2(923,y),14,S.BG)
- badge(Vector2(104,265),symbol(row),tint,29)
- strong(Vector2(155,260),row.name,724,30,S.INK)
- text(Vector2(155,292),row.measure,724,21,tint)
+  var entry:Dictionary=pc.items[first+i]
+  var title:String=entry.name.get_slice("  ·  ",0)
+  if entry.has("fare"):
+   tile(i,title,entry.measure,"ticket",P.BLUE,OCEAN,"%d cr"%entry.fare)
+  elif entry.id=="ticket":
+   tile(i,title.trim_prefix("Your passage · "),entry.measure,"assigned",P.SUN,HONEY,"Paid")
+  elif entry.id=="refund":tile(i,"Cancel ticket",entry.measure,"back",P.PEACH,RUST)
+  else:tile(i,title,entry.measure,symbol(entry),P.LILAC,PLUM)
  if has_map:
-  box(Rect2(75,309,812,112),FACE,S.LINE,14)
- var start:=443 if has_map else 328
- prose(Rect2(82,start,800,571-start),row.body,21,S.INK)
- if row.has("pier"):
-  center(Vector2(1079,273),row.vessel,253,25,S.INK)
-  center(Vector2(1079,324),"PIER",254,18,tint)
-  center(Vector2(1079,402),row.pier,254,75,S.INK)
-  draw_dashed_line(Vector2(950,438),Vector2(1207,438),S.LINE,2.,6.)
-  center(Vector2(1079,490),"RETURN FARE" if row.has("fare") else "WINDOW SEAT",262,17,tint)
-  center(Vector2(1079,545),"%d cr"%row.fare if row.has("fare") else "01",260,36,S.INK)
+  itinerary(w,row)
  else:
-  dots(Rect2(955,240,254,321),tint,17)
-  draw_circle(Vector2(1080,393),91,WELL)
-  draw_circle(Vector2(1080,393),93,tint,false,2.,true)
-  S.Icons.draw(self,symbol(row),Vector2(1080,393),91,tint)
+  heading(row.name,symbol(row),P.LILAC,PLUM)
+  box(Rect2(780,201,401,102),P.PAPER,P.RULE,21)
+  S.Icons.draw(self,symbol(row),Vector2(820,252),43,PLUM)
+  P.lines(self,Rect2(863,228,299,63),row.measure,21,P.HEAD)
+  P.lines(self,Rect2(780,325,401,140),row.body,20)
+  note()
+
+func itinerary(w,row:Dictionary):
+ var buying:=row.has("fare")
+ var back:bool=not buying and Line.progress(w.passage)>=stops.size()-1
+ heading("Shuttle route" if buying else ("Return trip" if back else "Outbound"),"ticket",P.BLUE,OCEAN)
+ var pitch:=minf(81.,187./(stops.size()-1))
+ var start:=211.+(187.-pitch*(stops.size()-1))*.5
+ var total:=0
+ var plan:String=w.passage.get("plan",w.corridor)
+ for i in stops.size():
+  var at:=Vector2(799,start+i*pitch)
+  if i<stops.size()-1:
+   var line:=Line.route_at(stops,i)
+   var tone:Color=P.RULE if i<current else COLOURS[line]
+   draw_line(at,at+Vector2(0,pitch),tone,5.,true)
+   var duration:=Line.period(line,plan)-Line.DWELL
+   total+=duration
+   var leg:="Pier %s   ·   %s"%[Line.PIERS[line],Line.NAMES[line]]
+   P.print_at(self,at+Vector2(26,pitch*.5+6),leg,217,17,P.MUTED if i<current else tone)
+   P.print_at(self,at+Vector2(248,pitch*.5+6),"%d m %02d s"%[duration/60,duration%60],126,17,P.MUTED,2)
+  draw_circle(at,12,P.CREAM)
+  draw_circle(at,9,P.SEA if i>=current else P.RULE,true,-1,true)
+  draw_circle(at,5,P.SUN if i==current else P.CREAM,true,-1,true)
+  P.print_at(self,at+Vector2(26,7),w.R.CONTACTS[stops[i]].name,348,21,P.MUTED if i<current else INK,0,1000)
+ divider(425)
+ if buying:
+  P.print_at(self,Vector2(780,458),"Return included",227,20,P.HEAD)
+  P.print_at(self,Vector2(1015,458),"%d credits"%row.fare,166,23,HONEY,2)
+  var hint:="Full refund before boarding."
+  if pc.action.disabled:
+   var missing:int=row.fare-pc.wallet.total()
+   hint=pc.wallet.PENDING if pc.wallet.pending() else "You need %d more credits."%missing
+  elif stops.size()>2:hint=("%d transfer%s   ·   %d min %02d s each way.\n"%[stops.size()-2,"" if stops.size()==3 else "s",total/60,total%60])+hint
+  note(hint)
+ else:
+  P.print_at(self,Vector2(780,458),"Pier %s   ·   %s"%[row.pier,row.vessel],400,22,P.HEAD)
+  if Line.travelling(w.passage):
+   if current+2<stops.size():
+    var next:=Line.route_at(stops,current+1)
+    note("Change to %s at Pier %s."%[Line.NAMES[next],Line.PIERS[next]])
+   else:note("Your ship is at %s."%pc.ship.flight.NAMES[pc.ship.flight.berth])
+  elif not pc.action.disabled:note("Seat 01 reserved. All crossings are paid.")
+  else:note()

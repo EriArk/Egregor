@@ -1049,7 +1049,7 @@ operations and **Research** for local field work. Production, outfitting,
 repair and staff contacts appear where the port supports them. **Production**
 reports output and missing inputs. **Freight exchange** handles consignments.
 
-[Shipyard, service and passenger screens](../../docs/evidence/2026-12-17-captain-panels/README.md)
+[Shipyard and service screens](../../docs/evidence/2026-12-17-captain-panels/README.md)
 use the captain's current wallet, manifests and flight records.
 
 - **Shipyard** compares the selected hull with your active ship. Purchase and
@@ -1059,9 +1059,14 @@ use the captain's current wallet, manifests and flight records.
 - **Repair & refuel** shows the effect of each service and the balance after
   payment. Pick a gauge or system to review the estimate. The payment button
   performs the work.
-- **Passenger lounge** previews a whole group in the actual boarding order.
-  Select an occupied seat to find the corresponding fare when listed.
-  **Public transit** shows the legs, piers and round-trip fare for your own trip.
+- [**Passenger lounge**](../../docs/evidence/2026-12-18-station-counters/README.md)
+  previews an entire group in the actual seats. **Accept** brings the group on board.
+  **Open journal** leads to its assignment. Select a seat to inspect a listed group.
+- **Public transit** shows the piers, shuttles and round-trip fare for your own
+  journey. Select a destination to preview the connections. **Buy return ticket**
+  pays for both directions. **Refund ticket** returns the fare before boarding.
+- **Research** shows sample requirements and survey coverage. At the field camp,
+  follow the numbered stops. Collected samples drop out of the route.
 - **Captain’s log** groups commitments, mail and receipts in a strip under
   the active record. Use left/right, the wheel over a card or the page arrows
   to browse. The selected task retains its route or deck plan.
