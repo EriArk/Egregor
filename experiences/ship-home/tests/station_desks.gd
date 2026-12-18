@@ -72,6 +72,8 @@ func run()->void:
  click_item(pc.close_button);await frames(2)
  check(port.visible and port.keys[port.cursor]=="jobs","Return to the selected service")
  port.choose("repair");await frames(2)
+ check(pc.instrument==pc.public_yard and pc.action.get_rect()==Counter.ACTION and pc.close_button.get_rect()==Counter.BACK,"Yard uses port controls")
+ pc.close();pc.open(pc.MAINTENANCE,0)
  check(pc.action.get_rect()==standard and pc.close_button.get_rect()==initial_back,"Unrelated console controls restored")
  check(pc.detail.scale==Vector2.ONE and pc.notice.visible and pc.nameplate.visible and not pc.action.has_theme_font_override("font"),"No board styling beyond the desk")
  print("STATION DESKS: ","PASS" if failures.is_empty() else failures)

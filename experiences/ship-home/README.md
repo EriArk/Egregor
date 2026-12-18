@@ -1086,6 +1086,14 @@ While exploring on foot, hold D-pad Down, select Rations and release (keyboard U
 
 ## Docking and local services
 
+[Shipyard, outfitting and service screens](../../docs/evidence/2026-12-19-station-yard/README.md)
+
+At **Station services → Shipyard**, select a hull to compare it with your ship. Buying a ship parks it at the yard. Board it separately. Select your current hull and move down to a module, or click the slot directly. Back returns to that slot.
+
+In **Outfitting**, check what the module does and compare the parts in your hold with the recipe. A kit takes priority. With enough materials, **Use parts** lets you confirm a zero-credit fitting. If you cannot afford the credit price, the parts option becomes the main button.
+
+In **Repair & refuel**, pick a system or gauge to see the corresponding service. Check the projected levels and balance, then pay using the bottom button. **Partial refuel** shows how much your current balance buys.
+
 [Market, clan, research and trade screens](../../docs/evidence/2026-12-17-port-offices/README.md)
 
 [Warehouse, supply orders and salvage sales](../../docs/evidence/2026-12-18-freight-counters/README.md)

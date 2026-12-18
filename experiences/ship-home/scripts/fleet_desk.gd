@@ -18,7 +18,7 @@ func setup(computer):
   selectors.append(hit(Rect2(42+i*w,87,w-10,71),Fleet.MODELS.values()[i].title,pc.select.bind(i)))
 
 func choose_slot(i:int):
- if not visible or pc.ship.store.model!=selected or pc.items[pc.index].id!=selected:return
+ if pc.page!=pc.FLEET or not pc.visible or pc.ship.store.model!=selected or pc.items[pc.index].id!=selected:return
  focus_slot=i
  pc.memory[pc.FLEET]=pc.index;pc.return_page=pc.FLEET
  pc.open(2,i)

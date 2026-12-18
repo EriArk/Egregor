@@ -46,6 +46,8 @@ func run():
  if paused:press(JOY_BUTTON_B if root.get_node("GameDisplay").south_accept(0) else JOY_BUTTON_A)
  check(pc.visible and pc.page==pc.LOUNGE and pc.items[pc.index].trip.id==party,"Return to the same group")
  pc.leave_page();pc.open_service("repair")
+ layout(pc.public_yard)
+ pc.close();pc.open(pc.MAINTENANCE,0)
  check(pc.action.get_rect()==old_action and pc.close_button.get_rect()==old_back and pc.notice.visible and pc.nameplate.visible,"Ship controls restored")
  pc.close()
  w.corridor="local"
