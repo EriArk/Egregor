@@ -5,6 +5,19 @@ OctoFox sign-in and save directory. It can open from Apps or the KDE desktop
 without starting Ship Home. An existing Godot 4.7.2 runtime and the platform
 record helper are required. Daily 44 adds the signed Egregore-Armada-aarch64.tar.gz update. The desktop Linux tarball is x86-64.
 
+## Local playtests on Odin 2
+
+After each tested batch on main, stage the standalone game in a fresh sibling
+directory named `dev-<short commit>`. Keep the public build number, launcher
+and signed feed unchanged. Rebuild the native binaries whenever their inputs
+change. Verify the staged files, runtime links and libraries before switching
+`current`. If the game is running, wait for the player to close it. Keep the
+previous target for rollback and leave launch to the player.
+
+Open **Apps → Egregore**. The launcher still displays the last Daily number.
+The active directory identifies the test revision until a newer signed Daily
+replaces it. Check the files and build marker before reusing any old target.
+
 ## Stage an update
 
 Build the CMake targets `egregore` and `egregore-launcher` for Linux AArch64 using the matching Qt
