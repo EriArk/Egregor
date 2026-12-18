@@ -4,6 +4,15 @@ extends "terminal_cards.gd"
 var market
 var shop
 
+func check_frame():
+ var skin=shop.Counter
+ check(shop.shelf.get_rect()==skin.SHELF and shop.inspector.get_rect()==skin.DETAILS,"Stable shop panes on "+shop.page)
+ check(shop.title.get_parent().get_rect()==skin.HEADER,"Keep header in place on "+shop.page)
+ check(shop.note.get_parent().get_rect()==skin.FOOTER,"Keep footer in place on "+shop.page)
+ check(shop.balance.position.x+skin.HEADER.position.x==skin.WALLET.position.x,"Wallet stays in the same spot on "+shop.page)
+ check(shop.heading.visible!=shop.tabs.visible,"Avoid a duplicate title on "+shop.page)
+ check(shop.board.size==skin.CANVAS and shop.board.scale.x>0,"Fit the shop to the screen")
+
 func visit(service:String):
  var i:int=market.destinations.find_custom(func(d):return d.get("service","")==service)
  check(i>=0,"Find "+service)
@@ -52,8 +61,17 @@ func run():
   shop.server_items.append({"id":str(n),"revision":"2","price":(n+1)*10,"seller_id":"merchant","presentation":{"title":title,"game":"Pokémon Emerald","icon":"star","facts":[{"label":"Quantity","value":str(n+1)}]}})
  shop.render()
  await frame("bazaar-stock")
+ check_frame()
  var grid=shop.content.get_child(1)
  check(grid.columns>=2,"Multiple wares per row")
+ var first=grid.get_child(0)
+ check(first.size-Vector2.ONE*shop.Counter.RING*2==shop.Counter.TILE,"Use the same card size as clothing")
+ var old_name=shop.world_data.places[0].get("tenant_name")
+ shop.world_data.places[0].tenant_name="A very long name for a seafaring merchant with a stall on the promenade"
+ shop.render();await frames(3);check_frame()
+ shop.world_data.places[0].tenant_name=old_name
+ shop.render();await frames(3)
+ grid=shop.content.get_child(1)
  grid.get_child(1).grab_focus()
  check(shop.focused_row==1 and grid.get_child(1).inspected,"Inspect from focus")
  check(shop.basket.visible,"Visible cart entry even when empty")
@@ -65,6 +83,7 @@ func run():
  shop.toggle_cart()
  check(shop.in_cart and shop.order.total()==30,"Two individual listings")
  await frame("player-basket")
+ check_frame()
  var sheet=ship.market_sheet
  shop.order.stall=shop.selected;shop.order.phase="review"
  sheet.review_order(shop.order,shop.answer_cart)
@@ -88,9 +107,11 @@ func run():
  await visit("office")
  shop.select_place(2)
  await frame("bazaar-rent")
+ check_frame()
  check(shop.detail.find_children("*","Label",true,false).any(func(l):return l.text.contains("260 Sparks total")),"Full weekly fee")
  shop.page="sellers";shop.seller=2;shop.seller_offers=[{"id":"Chef_Female","price":100}];shop.render()
  await frame("stall-keeper")
+ check_frame()
  check(shop.content.get_child(0).get_child_count()==12,"All keepers")
  sheet.present({"ticket":"rent","action":"rent","slot":2,"price":160,"seller_price":100,"keeper":"Chef","ready":true})
  await frame("stall-confirm")
@@ -110,6 +131,7 @@ func run():
  shop.page="mine";shop.server_items=[{"id":"test","revision":"1","price":42,"seller_id":"pilot","state":"listed","presentation":{"title":"Oran Berry","game":"Pokémon Emerald"}}]
  shop.goods_confirmed=true;shop.loading=false;shop.render()
  await frame("my-listings")
+ check_frame()
  check(shop.detail.find_children("*","Button",true,false).any(func(b):return b.text=="Change price" and not b.disabled),"Seller actions")
  sheet.present({"ticket":"page","picker":true,"action":"list","slot":2,"next":true,"items":[{"title":"Pecha Berry","game":"Pokémon Emerald","state":"stored"},{"title":"Oran Berry","game":"Pokémon Emerald","state":"stored"}]})
  await frame("stall-chooser")

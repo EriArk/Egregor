@@ -69,7 +69,7 @@ func setup(computer):
  for i in 3:plan_filters.append(hit(Rect2(320+i*123,136,116,42),"",filter_by.bind(["all","clothes","case"][i])))
  for i in 6:filters.append(hit(Rect2(),"",filter_index.bind(i)))
  for i in capacity:
-  var r:=Rect2(99+200*(i%3),198+135*floori(i/3.),187,124)
+  var r:=Rect2(Counter.GRID+Counter.PITCH*Vector2(i%3,floori(i/3.)),Counter.TILE)
   buttons[i].position=r.position;buttons[i].size=r.size
   adds.append(hit(Rect2(r.position+Vector2(142,0),Vector2(45,44)),"Add",change_at.bind(i)))
  for i in 4:
@@ -83,11 +83,11 @@ func setup(computer):
  mirror.mouse_filter=MOUSE_FILTER_IGNORE
  mirror.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  mirror.position=Vector2(855,175);mirror.size=Vector2(251,296)
- back_button=hit(Rect2(1093,22,120,47),"Back",go_back)
- payment=hit(Rect2(780,537,401,56),"Buy",main_button)
+ back_button=hit(Counter.BACK,"Back",go_back)
+ payment=hit(Counter.ACTION,"Buy",main_button)
  alternate=hit(Rect2(779,132,213,50),"Basket",toggle)
  discard=hit(Rect2(1093,132,88,45),"Clear",clear)
- cover=Control.new();add_child(cover);cover.size=Vector2(1280,720);cover.hide()
+ cover=Control.new();add_child(cover);cover.size=Counter.CANVAS;cover.hide()
  cancel=hit(Rect2(421,423,199,61),"Back",cancel_review)
  confirm=hit(Rect2(642,423,220,61),"Confirm",approve)
  visibility_changed.connect(dispose)
@@ -362,8 +362,8 @@ func present():
  for i in filters.size():
   var btn:=filters[i];btn.visible=i<names.size()
   if not btn.visible:continue
-  btn.position=Vector2(67+i*(170 if kind=="plans" else 120),22)
-  btn.size=Vector2(158 if kind=="plans" else 108,47)
+  btn.position=Counter.HEADER.position+Vector2(i*(170 if kind=="plans" else 120),0)
+  btn.size=Vector2(158 if kind=="plans" else 108,Counter.HEADER.size.y)
   btn.accessibility_name=names[i]
   btn.disabled=kind!="plans" and i>0 and not slots.has(groups[i])
  var n:int=visible_rows.find(pc.index)
@@ -522,12 +522,11 @@ func _draw():
   var chosen:bool=i==3 if kind=="plans" else groups[i]==group
   pill(b.get_rect(),names[i],SEA if chosen else CREAM,CREAM if chosen else Color("909c93") if b.disabled else TEXT,18,chosen)
  var money:="—" if balance()<0 else "%d Sparks"%balance()
- pill(Rect2(932,22,149,48),"",Color("805537"),CREAM,18,true)
+ pill(Counter.WALLET,"",Color("805537"),CREAM,18,true)
  label(Vector2(974,52),money,96,18,CREAM,1)
  Counter.coin(self,Vector2(954,46),1.17)
  pill(back_button.get_rect(),"‹   Back",CREAM,TEXT,19)
- Counter.draw_sheet(self,Rect2(67,110,651,516))
- Counter.draw_sheet(self,Rect2(748,110,465,516),true)
+ Counter.panels(self)
  Counter.badge(self,Vector2(122,158),{"tailor":"wardrobe","tea":"tea","curios":"market","plans":"ticket"}[kind])
  label(Vector2(156,168),{"tailor":"Clothing shop","tea":"Moss & Tea","curios":"Curio shop","plans":"Blueprints"}[kind],351 if kind!="plans" else 159,31,Counter.HEAD)
  if kind=="plans":
@@ -692,11 +691,11 @@ func footer(keys):
  elif not row.has("offer") or row.offer.get("owned",false):caption="Choose"
  var x:=75.
  if in_cart or (not show_model and not pc.action.disabled):
-  x=Counter.hint(self,Vector2(x,677),keys.menu_key(true) if pad else "Enter",caption,pad)
+  x=Counter.hint(self,Vector2(x,Counter.FOOTER.get_center().y),keys.menu_key(true) if pad else "Enter",caption,pad)
  if alternate.visible:
-  x=Counter.hint(self,Vector2(x,677),keys.glyph("pick_item") if pad else "Tab","Items" if in_cart else "Basket",pad)
+  x=Counter.hint(self,Vector2(x,Counter.FOOTER.get_center().y),keys.glyph("pick_item") if pad else "Tab","Items" if in_cart else "Basket",pad)
  if not cart.lines.is_empty() and show_model:
-  x=Counter.hint(self,Vector2(x,677),keys.glyph("decorate") if pad else "C","Buy",pad)
- if kind in ["tailor","curios","plans"]:x=Counter.hint(self,Vector2(x,677),keys.glyph("category_pair"),"Category",false)
- if mirror.visible or kind=="plans":x=Counter.hint(self,Vector2(x,677),keys.glyph("tab_pair"),"Turn" if mirror.visible else "Tabs",false)
- Counter.hint(self,Vector2(1115,677),keys.menu_key(false) if pad else "Esc","Back",pad)
+  x=Counter.hint(self,Vector2(x,Counter.FOOTER.get_center().y),keys.glyph("decorate") if pad else "C","Buy",pad)
+ if kind in ["tailor","curios","plans"]:x=Counter.hint(self,Vector2(x,Counter.FOOTER.get_center().y),keys.glyph("category_pair"),"Category",false)
+ if mirror.visible or kind=="plans":x=Counter.hint(self,Vector2(x,Counter.FOOTER.get_center().y),keys.glyph("tab_pair"),"Turn" if mirror.visible else "Tabs",false)
+ Counter.hint(self,Vector2(1115,Counter.FOOTER.get_center().y),keys.menu_key(false) if pad else "Esc","Back",pad)

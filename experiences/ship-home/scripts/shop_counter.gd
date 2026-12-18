@@ -1,6 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## Buyer-side drawing only. No theme is applied to the containing console.
+## One logical frame for trade, including the boardwalk office. Keep the
+## parent console theme independent. Both game paths scale this canvas to fit.
+const CANVAS:=Vector2(1280,720)
+const SHELF:=Rect2(67,110,651,516)
+const DETAILS:=Rect2(748,110,465,516)
+const FRAME:=Rect2(SHELF.position,Vector2(1146,516))
+const HEADER:=Rect2(67,22,1146,48)
+const FOOTER:=Rect2(67,654,1146,47)
+const INSET:=32
+const TILE:=Vector2(187,124)
+const PITCH:=Vector2(200,135)
+const GRID:=Vector2(99,198)
+const RING:=4
+const BACK:=Rect2(1093,22,120,47)
+const WALLET:=Rect2(932,22,149,48)
+const ACTION:=Rect2(780,537,401,56)
 const Deck=preload("terminal_style.gd")
 const COAST=preload("res://assets/pockets/coast.jpg")
 const CABIN=preload("res://assets/academy/plates/cabin.jpg")
@@ -57,6 +72,15 @@ static func draw_sheet(c:Control,r:Rect2,warm:=false):
  base.corner_detail=14
  c.draw_style_box(base,Rect2(r.position+Vector2(0,6),r.size))
  c.draw_style_box(sheet(warm),r)
+
+static func panels(c:Control,continuous:=false):
+ if continuous:
+  draw_sheet(c,FRAME)
+  var x:=(SHELF.end.x+DETAILS.position.x)*.5
+  c.draw_dashed_line(Vector2(x,FRAME.position.y+INSET),Vector2(x,FRAME.end.y-INSET),Color("dbd1ae"),2.,5.)
+ else:
+  draw_sheet(c,SHELF)
+  draw_sheet(c,DETAILS,true)
 
 static func badge(c:Control,at:Vector2,key:String):
  var basket:=key=="basket"

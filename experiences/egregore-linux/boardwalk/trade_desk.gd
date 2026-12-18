@@ -5,8 +5,7 @@ extends "res://market/plaza/scripts/service_menu.gd"
 const Paper=preload("shop_paper.gd")
 const Order=preload("res://scripts/shop_order.gd")
 const Counter=preload("res://scripts/shop_counter.gd")
-var counter_theme:Theme
-var office_theme:Theme
+var board:=Control.new()
 const Tile=preload("listing_card.gd")
 var order:=Order.new()
 var in_cart:=false
@@ -17,7 +16,6 @@ var balance:=Label.new()
 var basket:=Button.new()
 var prompt:=Control.new()
 var heading:=Label.new()
-const Book=preload("res://scripts/seeker_book.gd")
 var pause_poll:=0.
 var confirm_sheet
 var return_page:=""
@@ -27,73 +25,99 @@ var faces:Array[AtlasTexture]=[]
 
 func _ready():
  super()
- office_theme=theme
- counter_theme=Theme.new()
- counter_theme.default_font=Counter.face()
+ theme=Theme.new()
+ theme.default_font=Counter.face()
  var header:=title.get_parent()
  subtitle.hide()
  title.hide()
  header.add_child(heading);header.move_child(heading,0)
  heading.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
- Paper.typeface(heading,25,Paper.PAPER)
- heading.add_theme_stylebox_override("normal",Paper.paint(Paper.TEAL,24,12))
+ Paper.typeface(heading,20,Paper.PAPER)
+ heading.add_theme_stylebox_override("normal",Paper.paint(Counter.SEA,23,6,Counter.CREAM,3))
  heading.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  heading.clip_text=true
  var spacer:=Control.new();spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  header.add_child(spacer);header.move_child(spacer,1)
- body.get_parent().get_child(body.get_index()-1).hide()
  basket.hide()
- dress_stall()
  detail.add_theme_constant_override("separation",12)
- content.add_theme_constant_override("separation",10)
  header.add_theme_constant_override("separation",12)
- header.add_child(balance);header.add_child(basket)
+ header.add_child(basket);header.add_child(balance)
  header.move_child(close_button,-1)
  balance.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
- balance.add_theme_stylebox_override("normal",Paper.paint(Color("824f28"),22,12))
- Paper.typeface(balance,19,Paper.PAPER)
+ balance.add_theme_stylebox_override("normal",Paper.paint(Color("805537"),24,0,Counter.CREAM,3))
+ balance.custom_minimum_size=Counter.WALLET.size
+ balance.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ balance.clip_text=true
+ balance.draw.connect(func():Counter.coin(balance,Vector2(22,24),1.17))
+ Paper.typeface(balance,18,Paper.PAPER)
  Paper.style(basket,Paper.GOLD);basket.pressed.connect(toggle_cart)
  Paper.style(close_button,Paper.PAPER)
  close_button.pressed.disconnect(close);close_button.pressed.connect(back)
- close_button.custom_minimum_size.x=128
+ close_button.custom_minimum_size=Counter.BACK.size
+ close_button.text="‹   Back"
  for key in ["Retry","Resolve"]:Paper.style(find_child(key,true,false),Paper.GOLD,17)
  Paper.typeface(note,18,Paper.PAPER);Paper.typeface(hint,17,Paper.PAPER)
  note.get_parent().add_child(prompt)
  prompt.custom_minimum_size.y=31;prompt.draw.connect(draw_keys)
  stock_actions.alignment=BoxContainer.ALIGNMENT_CENTER
  stock_actions.add_theme_constant_override("separation",10)
+ arrange_counter(header,note.get_parent())
  client.unavailable.connect(func(_reason):reset_cart();if_visible_render())
 
-# A stall and its management screens share this node. Confine the shop skin to buyers.
-func _draw():
- if basket.visible:Counter.backdrop(self)
-
-func dress_stall():
- var buyer:=basket.visible
- theme=counter_theme if buyer else office_theme
- var panel:=Paper.paint(Color.TRANSPARENT if buyer else Color("08231ec2"),0,24)
- if buyer:
-  panel.content_margin_left=64;panel.content_margin_right=64
- add_theme_stylebox_override("panel",panel)
- body.add_theme_constant_override("separation",29 if buyer else 18)
- inspector.custom_minimum_size.x=464 if buyer else 412
+# The inherited vertical column used to move both panes whenever a tab,
+# error message or listing action appeared. Keep these controls on fixed rails.
+func arrange_counter(header:HBoxContainer,footer:HBoxContainer):
+ add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+ var holder:=Control.new()
+ add_child(holder);holder.add_child(board)
+ board.size=Counter.CANVAS
+ board.draw.connect(func():Counter.panels(board,page=="places"))
+ holder.resized.connect(fit_counter.bind(holder))
+ var column:=body.get_parent()
+ column.hide()
+ header.reparent(board,false)
+ tabs.reparent(header,false);header.move_child(tabs,0)
+ tabs.add_theme_constant_override("separation",12)
+ tabs.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+ header.position=Counter.HEADER.position;header.size=Counter.HEADER.size
+ footer.reparent(board,false)
+ stock_actions.reparent(footer,false);footer.move_child(stock_actions,0)
+ prompt.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+ for message in [note,hint]:
+  message.autowrap_mode=TextServer.AUTOWRAP_OFF
+  message.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+  message.clip_text=true
+ footer.position=Counter.FOOTER.position;footer.size=Counter.FOOTER.size
  for scroll in [shelf,inspector]:
-  var paper:=Counter.sheet(scroll==inspector,26) if buyer else Paper.paint(Paper.PAPER,26,18)
-  if buyer:
-   paper.border_width_bottom=6
-   paper.border_color=Color("ddcba4")
-   paper.border_width_left=0;paper.border_width_top=0;paper.border_width_right=0
-  scroll.add_theme_stylebox_override("panel",paper)
- queue_redraw()
+  scroll.reparent(board,false)
+  var rect:=Counter.SHELF if scroll==shelf else Counter.DETAILS
+  scroll.custom_minimum_size=Vector2.ZERO
+  scroll.position=rect.position;scroll.size=rect.size
+  var pad:=Counter.INSET-Counter.RING if scroll==shelf else Counter.INSET
+  var margins:=Paper.paint(Color.TRANSPARENT,0,pad)
+  margins.content_margin_top=22
+  margins.content_margin_bottom=Counter.INSET if scroll==shelf else int(Counter.DETAILS.end.y-Counter.ACTION.end.y)
+  scroll.add_theme_stylebox_override("panel",margins)
+ detail.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ content.add_theme_constant_override("separation",11)
+ fit_counter(holder)
+
+func fit_counter(holder:Control):
+ var ratio:=minf(holder.size.x/Counter.CANVAS.x,holder.size.y/Counter.CANVAS.y)
+ board.scale=Vector2.ONE*ratio
+ board.position=(holder.size-Counter.CANVAS*ratio)*.5
+
+func _draw():
+ Counter.backdrop(self)
 
 func stall_heading(parent:Control,words:String,icon:String):
  var row:=HBoxContainer.new()
  row.add_theme_constant_override("separation",10)
  parent.add_child(row)
  var mark:=Control.new();row.add_child(mark)
- mark.custom_minimum_size=Vector2(50,51)
+ mark.custom_minimum_size=Vector2(52,51)
  mark.draw.connect(func():Counter.badge(mark,Vector2(25,25),icon))
- Paper.label(row,words,29,Counter.HEAD,HORIZONTAL_ALIGNMENT_LEFT)
+ Paper.label(row,words,31,Counter.HEAD,HORIZONTAL_ALIGNMENT_LEFT)
 
 func supports_cart()->bool:
  return OS.get_environment(Order.PATH)!="" and square.ship.market_sheet!=null and client.world_key=="festival"
@@ -229,7 +253,7 @@ func draw_keys():
   x=Counter.hint(prompt,Vector2(x,16),key,"Items" if in_cart else "Basket",pad)
   x=Counter.hint(prompt,Vector2(x,16),buy,"Buy",pad)
   Counter.hint(prompt,Vector2(x,16),cue.menu_key(false) if pad else "Esc","Back",pad)
- else:Book.keycap(prompt,Vector2(x,16),cue.menu_key(false) if pad else "Esc","Back",pad)
+ else:Counter.hint(prompt,Vector2(x,16),cue.menu_key(false) if pad else "Esc","Back",pad)
 
 func render():
  if not title:return
@@ -243,9 +267,13 @@ func render():
  stock_actions.hide()
  inspector.show()
  var amount:=funds();last_funds=amount
- balance.visible=amount>=0;balance.text="  %d Sparks  "%amount
+ balance.visible=amount>=0;balance.text="     %d Sparks"%amount
+ Paper.typeface(balance,18 if amount<1000 else 16 if amount<100000 else 14,Paper.PAPER)
+ heading.visible=not tabs.visible
+ board.queue_redraw()
+ note.get_parent().size=Counter.FOOTER.size
+ title.get_parent().size=Counter.HEADER.size
  basket.visible=page=="goods" and supports_cart() and client.has_checkout and place().get("tenant_id")!=world_data.get("player_id")
- dress_stall()
  basket.text="  ‹  Back to items  " if in_cart else ("  Basket   ·   %d   /   %d Sparks  "%[order.units(),order.total()] if order.units()>0 else "  Basket   ·   Empty  ")
  title.text={"places":"Stall rentals","sellers":"Choose a keeper","mine":"My listings"}.get(page,"Stall %02d"%selected)
  if page=="goods" and place().get("tenant_name"):title.text+="   ·   "+str(place().tenant_name)
@@ -268,9 +296,10 @@ func render():
  if tabs.visible:
   for entry in [["places","Stalls"],["sellers","Keepers"],["mine","My listings"]]:
    var tab:=Paper.button(tabs,entry[1],switch.bind(entry[0]),Paper.TEAL if page==entry[0] else Paper.PAPER)
+   tab.custom_minimum_size=Vector2(154,Counter.HEADER.size.y)
    tab.set_meta("service_key",entry[0]);tab.toggle_mode=true;tab.set_pressed_no_signal(page==entry[0])
    if page==entry[0]:
-    for state in ["pressed","hover_pressed"]:tab.add_theme_stylebox_override(state,Paper.paint(Paper.TEAL,21))
+    for state in ["pressed","hover_pressed"]:tab.add_theme_stylebox_override(state,Paper.paint(Counter.SEA,23,7,Counter.CREAM,3))
     for state in ["pressed","hover_pressed","focus"]:tab.add_theme_color_override("font_"+state+"_color",Color.WHITE)
  update_guidance()
  match page:
@@ -306,12 +335,13 @@ func select_place(slot:int):
  for marker in content.get_child(0).markers.values():marker.set_pressed_no_signal(int(marker.text)==slot)
  clear(detail)
  var row:=place()
- Paper.label(detail,"Stall %02d    ·    %s row"%[slot,"West" if slot<=6 else "East"],25)
+ stall_heading(detail,"Stall %02d   ·   %s row"%[slot,"West" if slot<=6 else "East"],"market")
  if row.get("tenant_id")!=null:
   var yours:bool=row.tenant_id==world_data.get("player_id")
   Paper.label(detail,"Your stall" if yours else str(row.tenant_name) if row.get("tenant_name") else "Occupied",22,Paper.TEAL)
   if row.get("expires_at")!=null:Paper.label(detail,"Until "+str(row.expires_at).left(10),18,Paper.MUTED)
-  Paper.button(detail,"Manage stall" if yours else "Browse wares",switch.bind("goods"),Paper.TEAL)
+  detail.add_spacer(false)
+  Paper.button(detail,"Manage stall" if yours else "Browse wares",switch.bind("goods"),Paper.TEAL).custom_minimum_size.y=Counter.ACTION.size.y
   return
  if world_data.get("owner_id")!=null and world_data.owner_id==world_data.get("player_id"):
   Paper.label(detail,"You manage this market.");return
@@ -320,13 +350,16 @@ func select_place(slot:int):
  var fee:=int(world_data.seller_price)
  var cost:=int(row.weekly_price)
  Paper.label(detail,"Available",20,Paper.TEAL)
+ detail.add_spacer(false)
  Paper.label(detail,"7 days    ·    %d Sparks"%cost)
  Paper.label(detail,"Keeper    ·    %d Sparks"%fee)
  var total:=Paper.label(detail,"%d Sparks total"%(cost+fee),23)
  total.add_theme_stylebox_override("normal",Paper.paint(Paper.MINT))
  Paper.label(detail,"No automatic renewal",17,Paper.MUTED)
  if funds()>=0 and cost+fee>funds():Paper.label(detail,"Need %d more Sparks"%(cost+fee-funds()),18,Color("963b26"))
- Paper.button(detail,"Choose keeper",switch.bind("sellers"),Paper.TEAL).disabled=not can_trade()
+ detail.add_spacer(false)
+ var choose_keeper:=Paper.button(detail,"Choose keeper",switch.bind("sellers"),Paper.TEAL)
+ choose_keeper.disabled=not can_trade();choose_keeper.custom_minimum_size.y=Counter.ACTION.size.y
 
 # Share a single still render across the twelve buttons. No per-tile viewport
 # or recurring animation cost while choosing a keeper.
@@ -360,9 +393,9 @@ func render_sellers():
  content.add_child(grid)
  for i in SELLERS.size():
   var tile:=Paper.button(grid,NAMES[i],select_seller.bind(i))
-  tile.custom_minimum_size.y=90
+  tile.custom_minimum_size.y=105
   if not faces.is_empty():
-   tile.icon=faces[i];tile.add_theme_constant_override("icon_max_width",72)
+   tile.icon=faces[i];tile.add_theme_constant_override("icon_max_width",62)
    tile.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
    tile.clip_text=true
    tile.add_theme_constant_override("h_separation",1)
@@ -377,30 +410,34 @@ func select_seller(index:int):
  seller=index;destroy_preview();clear(detail)
  Paper.label(detail,NAMES[index],24)
  make_preview(SELLERS[index])
+ preview.get_parent().custom_minimum_size.y=198
  view_camera.position=Vector3(0,1.22,2.82);view_camera.look_at(Vector3(0,.82,0))
  var row:=place()
  var fee:=int(world_data.get("seller_price",0))
  var valid:bool=fee>0 and row.get("weekly_price")!=null and row.has("revision") and row.get("tenant_id")==null and seller_offers.any(func(x):return x.id==SELLERS[index] and x.price!=null and int(x.price)==fee)
  if not valid:
   Paper.label(detail,"Checking availability…" if loading else "Choose a free stall and an available keeper.",18)
-  Paper.button(detail,"View stalls",switch.bind("places"));return
+  detail.add_spacer(false)
+  Paper.button(detail,"View stalls",switch.bind("places")).custom_minimum_size.y=Counter.ACTION.size.y;return
  var cost:=int(row.weekly_price)
  Paper.label(detail,"Stall %02d   ·   7 days"%selected,20)
  Paper.label(detail,"%d rent   +   %d keeper"%[cost,fee],18,Paper.MUTED)
  var args={"action":"rent","slot":selected,"revision":row.revision,"price":cost,"species":SELLERS[index],"seller_price":fee}
- var rent:=Paper.button(detail,"Rent for %d Sparks"%(cost+fee),checkout.bind(args),Paper.TEAL)
  var shortfall:=funds()>=0 and funds()<cost+fee
- rent.disabled=not can_trade() or shortfall or world_data.get("owner_id")==world_data.get("player_id")
  if shortfall:Paper.label(detail,"Need %d more Sparks"%(cost+fee-funds()),18,Color("963b26"))
+ detail.add_spacer(false)
+ var rent:=Paper.button(detail,"Rent for %d Sparks"%(cost+fee),checkout.bind(args),Paper.TEAL)
+ rent.custom_minimum_size.y=Counter.ACTION.size.y
+ rent.disabled=not can_trade() or shortfall or world_data.get("owner_id")==world_data.get("player_id")
 
 func render_goods():
  var mine:=page=="mine"
  var counter:=place()
  var owns:bool=counter.get("tenant_id")!=null and counter.tenant_id==world_data.get("player_id")
- if basket.visible:stall_heading(content,"Market wares","market")
- else:Paper.label(content,"Your items" if mine else "Market wares",23,Paper.INK,HORIZONTAL_ALIGNMENT_LEFT)
+ stall_heading(content,"Your items" if mine else "Market wares","bag" if mine else "market")
  var grid:=GridContainer.new();grid.columns=3
- grid.add_theme_constant_override("v_separation",10);grid.add_theme_constant_override("h_separation",10)
+ var gap:=Counter.PITCH-Counter.TILE-Vector2.ONE*Counter.RING*2
+ grid.add_theme_constant_override("v_separation",int(gap.y));grid.add_theme_constant_override("h_separation",int(gap.x))
  content.add_child(grid)
  if not mine and client.has_checkout:
   stock_actions.show()
@@ -423,15 +460,19 @@ func render_goods():
    Paper.label(detail,"Available for 7 days",23)
    var cost:=int(counter.weekly_price)+int(world_data.seller_price)
    Paper.label(detail,"%d Sparks including keeper"%cost,20)
+   detail.add_spacer(false)
    focus_after=Paper.button(detail,"Rental details",open.bind("office",selected),Paper.TEAL)
+   focus_after.custom_minimum_size.y=Counter.ACTION.size.y
   elif in_cart:draw_order()
-  else:inspector.hide()
+  else:
+   stall_heading(detail,"Listing" if mine else "Item","ticket")
+   Paper.label(detail,"List an item at your stall." if mine else "Select a listing to see its details.",18,Paper.MUTED)
   return
  focused_row=clampi(focused_row,0,server_items.size()-1)
  for i in server_items.size():
   var item:Dictionary=server_items[i]
   var info:Dictionary=item.get("presentation",{})
-  var tile:=Tile.new();tile.storefront=basket.visible
+  var tile:=Tile.new()
   tile.item_title=info.get("title","Item");tile.game=info.get("game","");tile.face=Goods.illustration(info)
   tile.price=str(int(item.price))
   tile.condition={"sold":"Sold","withdrawn":"Returned"}.get(item.get("state",""),"")
@@ -473,7 +514,7 @@ func inspect_good(index:int,offers:Control):
  clear(detail)
  var row:Dictionary=server_items[index]
  var info:Dictionary=row.presentation
- Paper.art(detail,info,138)
+ Paper.art(detail,info,171)
  Paper.label(detail,info.get("title","Item"),24)
  if info.get("game","")!="":Paper.label(detail,info.game,17,Paper.MUTED)
  for fact in info.get("facts",[]):Paper.label(detail,"%s   ·   %s"%[fact.label,fact.value],17)
@@ -482,27 +523,33 @@ func inspect_good(index:int,offers:Control):
   Paper.label(detail,"%d Sparks"%price,23,Color("865021"))
   var added:=order.lines.has(row.id)
   var caption:="Remove from basket" if added else "Add to basket" if supports_cart() else "Buy for %d Sparks"%price
-  Paper.button(detail,caption,buy_good.bind(row),Paper.RED if added else Paper.TEAL)
+  detail.add_spacer(false)
+  var add:=Paper.button(detail,caption,buy_good.bind(row),Paper.RED if added else Paper.TEAL)
+  add.custom_minimum_size.y=Counter.ACTION.size.y
  elif row.get("state") in ["sold","withdrawn"]:
   Paper.label(detail,"Returned to your profile" if row.state=="withdrawn" else "Sold for %d Sparks"%price,21,Paper.TEAL)
  elif page=="mine" or (row.get("seller_id")!=null and row.seller_id==world_data.get("player_id")):
   Paper.label(detail,"%d Sparks"%price,22)
   if not client.has_counter:return
+  detail.add_spacer(false)
   for action in ["reprice","withdraw"]:
    var slot:=selected
    for place_row in world_data.get("places",[]):
     if row.has("place_id") and place_row.get("id")==row.place_id:slot=int(place_row.slot);break
    var args={"action":action,"slot":slot,"listing_id":row.id,"revision":row.revision,"price":price}
    var b:=Paper.button(detail,"Change price" if action=="reprice" else "Take back",checkout.bind(args),Paper.TEAL if action=="reprice" else Paper.RED)
+   b.custom_minimum_size.y=Counter.ACTION.size.y
    b.disabled=loading or resolve_needed or (action=="reprice" and not can_trade())
 
 func draw_order():
  stall_heading(detail,"Basket","basket")
  if order.lines.is_empty():
   Paper.label(detail,"Your basket is empty",20,Paper.MUTED)
-  Paper.button(detail,"Browse items",toggle_cart,Paper.TEAL)
+  detail.add_spacer(false)
+  Paper.button(detail,"Browse items",toggle_cart,Paper.TEAL).custom_minimum_size.y=Counter.ACTION.size.y
   return
- var scroll:=ScrollContainer.new();scroll.custom_minimum_size.y=198;detail.add_child(scroll)
+ var scroll:=ScrollContainer.new();scroll.custom_minimum_size.y=170;detail.add_child(scroll)
+ scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
  scroll.follow_focus=true;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  var list:=VBoxContainer.new();list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(list)
  for line in order.lines.values():
@@ -519,7 +566,7 @@ func draw_order():
  var after:=funds()-order.total()
  if funds()>=0:Paper.label(detail,"After purchase   %d Sparks"%after if after>=0 else "Need %d more Sparks"%-after,18)
  var pay:=Paper.button(detail,"Buy for %d Sparks"%order.total(),begin,Paper.TEAL)
- pay.custom_minimum_size.y=55
+ pay.custom_minimum_size.y=Counter.ACTION.size.y
  pay.add_theme_font_size_override("font_size",22)
  pay.name="Purchase";pay.disabled=not can_trade() or order.phase!="browse" or (funds()>=0 and after<0)
 
