@@ -333,14 +333,20 @@ this ship project and the same avatar SDK. The fitting station opens the
 current outfit in a category grid. Use **My looks** for presets. Editing
 facial features belongs to the profile or the separate game's title screen.
 
-**Radio calls.** Fly with sensors online within 2,600 m of an active source
-or hail a relaying ship. **Computer → Signals** shows intercepted requests
-for the current transmission window. Each sector has a five-minute cycle
-with four minutes on air, measured in simulation time. Distress beacons,
-engineering requests, recorders and mineral traces use the same jobs and
-payment receipts as their issuers. **Accept** selects the assignment in the
-captain’s log. **Open journal** shows its steps and tracking controls. A received
-flight plan lets you choose between the ship and its waypoint before plotting.
+**Radio scanner.** Open **Computer → Signals** with sensors powered.
+Tune the dial with the left stick and trim with the triggers, or drag and
+scroll. Shoulders or the bracket keys switch between the tuner and messages.
+Local station music, ship transmissions, fauna and beacons share the band.
+Select **Lock signal** to decode a carrier. Choose **Set course** separately.
+
+A job carrier reaches 2,600 m from the source or incident. A hailed ship can
+also relay it within 850 m. Each sector has a five-minute cycle with four
+minutes on air, measured in simulation time. Locking stores the offer for
+the remaining window. **Accept** books the assignment and selects it in
+the captain’s log. **Open journal** shows its steps and tracking controls.
+The board and the scanner share the same receipts. Received flight plans
+still let you choose the ship or its waypoint.
+[Listen to the radio and see the controls](../../docs/evidence/2026-12-18-radio/README.md).
 
 **Shared regions.** Start → Game settings → World switches between Public,
 Friends and Solo. Up to four pilots can see each other in flight and meet on

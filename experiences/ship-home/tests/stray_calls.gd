@@ -28,15 +28,28 @@ func run() -> void:
  var book=world.orbital
  world.advance(13,0)
  a.enabled[2]=false
- check(world.calls.receive(a)=="","Sensors required")
+ check(world.calls.carrier(a).is_empty(),"Sensors required")
  a.enabled[2]=true
  f.location+=Vector3.UP*60000
  world.advance(1,0)
- check(world.calls.receive(a)=="","No remote interception")
+ check(world.calls.carrier(a).is_empty(),"No remote interception")
  f.location=a.position_of(job.target)+Vector3.UP*85
  a.reply_time=0;a.update_traffic(1)
- check(world.calls.inbox(world).size()==1,"Passive interception")
- check(world.calls.receive(a)=="","No repeat alarm")
+ check(world.calls.inbox(world).is_empty() and not world.calls.carrier(a).is_empty(),"Flight reveals a carrier without intercepting a job")
+ check(not world.calls.decode(a,"stale") and world.calls.heard.is_empty(),"An unrelated signal cannot be decoded")
+ pc.open(pc.SIGNALS,0)
+ var tuner=pc.receiver.tuner
+ var channel:int=tuner.band.channels.find_custom(func(ch):return ch.kind=="request")
+ check(tuner.visible and channel>=0,"Scanner finds local carrier")
+ if channel<0:quit(1);return
+ tuner.turn_to(tuner.band.channels[channel].mhz)
+ check(pc.action.text=="Lock signal" and world.calls.heard.is_empty(),"Tuning does not decode")
+ h.store.writable=false;pc.activate();h.store.writable=true
+ check(world.calls.heard.is_empty() and pc.receiver.scanning(),"Failed capture can be retried")
+ pc.activate()
+ check(world.calls.inbox(world).size()==1 and book.job.is_empty(),"Lock receives one offer without booking")
+ check(world.calls.carrier(a).is_empty(),"No repeat offer")
+ pc.close()
  var state:Dictionary=JSON.parse_string(JSON.stringify(world.snapshot()))
  check(Director.valid_save(state),"Interception survives JSON")
  var wrong:=state.duplicate(true);wrong.heard["0"]=57
@@ -67,6 +80,8 @@ func run() -> void:
  world.advance(Calls.PERIOD-world.now,0)
  f.location=a.position_of(3)+Vector3.UP*30
  a.select(3);a.hail()
- check(world.calls.inbox(world).size()==1,"Passing freighter relays a call")
+ check(world.calls.inbox(world).is_empty() and a.received_from==3,"Hailing gives the route, not a new quest")
+ var relay:Dictionary=world.calls.carrier(a)
+ check(not relay.is_empty() and world.calls.decode(a,relay.key),"Tune in through a passing freighter")
  if errors.is_empty():print("PASS: regional calls, interception, expiry, log, ship relay, escrow and payment")
  h.queue_free();await frames(5);quit(0 if errors.is_empty() else 1)

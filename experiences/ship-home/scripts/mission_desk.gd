@@ -151,4 +151,4 @@ func signals() -> void:
    "contact":a.received_from if sos else a.received_waypoint,"cta":"Track ship" if sos else "Track destination"})
  if w.rescue_story=="answered":pc.add_entry("Distress call · The Lark",w.Rescue.LABEL[w.rescue_story],w.Rescue.JOURNAL[w.rescue_story],"lark")
  if w.cat_story in ["found","called"]:pc.add_entry("Unknown transmission",w.Cat.LABEL[w.cat_story],w.Cat.JOURNAL[w.cat_story],"black-cat")
- if pc.items.is_empty():pc.add_entry("Listening for signals","No intercepted calls","Fly with sensors powered or hail a passing ship. Nearby transmissions appear here.","quiet")
+ pc.add_entry("Radio scanner","Tune manually","","quiet")

@@ -451,8 +451,7 @@ func hail() -> void:
   "responder":say(world.transmission(target))
   "ship":
    received_from=target;received_waypoint=world.destination(target)
-   var signal_text:String=world.calls.receive(self,target)
-   say(world.transmission(target)+" · "+("Fix sent" if signal_text=="" else signal_text))
+   say(world.transmission(target)+" · Fix sent")
   "hostile":
    if disabled_time>0:say("Transponder only · Drive offline")
    else:say("Ash Jackal · Leave the convoy lane." if target==Regions.JACKAL else "Warden · Restricted patrol. Keep your distance.")
@@ -947,9 +946,6 @@ func impact_arc(start:Vector3,end:Vector3,kind:int,shielded:bool=npc_shield>0.):
 func update_traffic(dt:float) -> void:
  mount_region()
  world.advance(dt,sector)
- if reply_time<=0 and assisting<0:
-  var signal_text:String=world.calls.receive(self)
-  if signal_text!="":say(signal_text)
  orbit_time+=dt
  optical.tick(self,dt)
  if assisting>=0:

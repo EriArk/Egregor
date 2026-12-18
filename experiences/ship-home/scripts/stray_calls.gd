@@ -15,7 +15,6 @@ const CALLS:={
  "assay":["Mineral burst","The short-lived mineral trace dispersed."]}
 var heard:Dictionary={}
 var candidate:Dictionary={}
-var last_tick:=-1
 
 static func broadcast(region:int,cycle:int,fleet:Dictionary) -> Dictionary:
  var ports:=R.PORT_CONTACT.filter(func(id):return Orders.station(id) and R.CONTACTS[id].sector==region)
@@ -39,21 +38,28 @@ static func available(w,packet:Dictionary) -> bool:
  var job:Dictionary=packet.plan
  return w.orbital.job.get("id")!=job.id and w.orbital.receipts.get(str(job.port)+"/"+job.family,{}).get("slot",-1)<job.slot
 
-func receive(a,relay:=-1) -> String:
+# A carrier can be heard from the incident, its sender or a hailed relay.
+# Only a manual lock adds it to the existing save. Never book a job here.
+func carrier(a) -> Dictionary:
  var w=a.world
- if relay<0 and last_tick==w.now:return ""
- last_tick=w.now
- if not a.enabled[2] or a.transit>0 or a.f.mode!=a.f.Mode.FLYING or w.now%PERIOD>=WINDOW:return ""
- var cycle:=int(w.now/PERIOD)
+ if not a.enabled[2] or a.transit>0 or w.now%PERIOD>=WINDOW:return {}
  var region:int=a.sector
- if heard.has(str(region)):return ""
+ if heard.has(str(region)):return {}
+ var cycle:=int(w.now/PERIOD)
  if candidate.get("cycle")!=cycle or candidate.get("region")!=region:candidate=broadcast(region,cycle,w.FLEET)
- if not available(w,candidate):return ""
- if relay<0:
-  if w.now<12 or minf(a.range_to(candidate.source),a.range_to(candidate.plan.target))>RANGE_M:return ""
- elif not w.FLEET.has(relay) or R.CONTACTS[relay].sector!=region or a.range_to(relay)>a.HAIL_RANGE:return ""
- heard[str(region)]=cycle
- return CALLS[candidate.plan.family][0]+"   ·   Computer / Signals"
+ if not available(w,candidate):return {}
+ var distance:float=a.range_to(candidate.plan.target)
+ if a.contact_present(candidate.source):distance=minf(distance,a.range_to(candidate.source))
+ var relay:int=a.received_from
+ if w.FLEET.has(relay) and R.CONTACTS[relay].sector==region and a.contact_present(relay) and a.range_to(relay)<=a.HAIL_RANGE:
+  distance=minf(distance,a.range_to(relay))
+ if distance>RANGE_M:return {}
+ return {"key":candidate.plan.id,"kind":"request","tone":candidate.plan.family,"distance":distance,"reach":RANGE_M}
+
+func decode(a,key:String) -> bool:
+ if carrier(a).get("key")!=key:return false
+ heard[str(a.sector)]=candidate.cycle
+ return true
 
 func expire(w) -> void:
  if w.now%PERIOD!=WINDOW:return
@@ -87,5 +93,5 @@ static func valid(data:Variant,now:int) -> bool:
  return true
 
 func restore(data:Dictionary) -> void:
- heard.clear();candidate={};last_tick=-1
+ heard.clear();candidate={}
  for key in data:heard[key]=int(data[key])

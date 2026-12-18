@@ -539,7 +539,7 @@ func refresh() -> void:
    items.back().symbol="list"
    Business.entry(self)
    var caught:int=a.world.calls.heard.size()
-   add_entry("Signals","%d new transmissions"%caught if caught else "Intercepted transmissions","Distress calls and discoveries from your travels.","signals")
+   add_entry("Signals","%d new transmissions"%caught if caught else "Radio scanner","Tune in to nearby transmitters.","signals")
    items.back().symbol="radio"
    var modules:Array[String]=[]
    for i in a.MODULES.size():modules.append(a.MODULES[i]+"   ·   "+("Online" if a.enabled[i] else "Offline"))
@@ -2051,6 +2051,7 @@ func activate() -> void:
   ship.start_clan_course()
   return
  if page==SIGNALS:
+  if receiver.scanning():receiver.tuner.activate();return
   if receiver.needs_refresh(ship.flight.avionics.world):
    refresh();notice.text="Signal changed. Check the current message.";return
   if row.id in ["lark","black-cat"]:
@@ -2249,7 +2250,8 @@ func action_hints() -> Array:
   var axis:="horizontal" if collection.visible or instrument else "vertical"
   if page==FLEET and yard.selected==ship.store.model:axis="grid"
   if page in [2,BOARD,TAILOR] or (page==1 and items.size()>entries.columns):axis="grid"
-  hints.append([axis,"Select"])
+  if page==SIGNALS:hints.append(["tab_pair","Signals"])
+  else:hints.append([axis,"Select"])
  if collection.visible and collection.groups.size()>1:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
  if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Take one" if parts_offer.has("locker") else "Sell ×%d"%parts_offer.units if parts_offer.has("sale") else "Sell scrap" if parts_offer.has("kind") else "Use parts"])
@@ -2262,7 +2264,13 @@ func _input(event:InputEvent) -> void:
    ship.cancel_clan_course()
   if not (event is InputEventMouse or event is InputEventScreenTouch):get_viewport().set_input_as_handled()
   return
- if not is_visible_in_tree() or event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag or event.is_action_pressed("pause_ship"):return
+ if not is_visible_in_tree() or event.is_action_pressed("pause_ship"):return
+ if page==SIGNALS and receiver.scanning():
+  if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:
+   if receiver.tuner.pointer(event):get_viewport().set_input_as_handled()
+   return
+  if receiver.tuner.input(event):get_viewport().set_input_as_handled();return
+ if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:return
  if page in [TAILOR,3]:
   boutique.handle(event);get_viewport().set_input_as_handled();return
  if page==SERVICES:
@@ -2274,6 +2282,8 @@ func _input(event:InputEvent) -> void:
   else:leave_page()
  elif parts_button.visible and event.is_action_pressed("quick_ship"):review_parts()
  elif services_button.visible and event.is_action_pressed("quick_ship"):open_terminal()
+ elif page==SIGNALS and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
+  if items.size()>1:select(posmod(index+(1 if event.is_action_pressed("next_item") else -1),items.size()))
  elif page==TROPHIES and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   gallery.turn(1 if event.is_action_pressed("next_item") else -1)
  elif page==BOARD and desk.has_shipment and (event.is_action_pressed("pick_item") or (event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_TAB)):
@@ -2310,6 +2320,7 @@ func handle_strip(event:InputEvent) -> bool:
   if event.is_action_pressed(key,true):
    dir={"ui_left":Vector2i.LEFT,"ui_right":Vector2i.RIGHT,"ui_up":Vector2i.UP,"ui_down":Vector2i.DOWN}[key];break
  if dir==Vector2i.ZERO:return false
+ if page==SIGNALS and receiver.scanning():return true
  if page==SIGNALS and dir.y and receiver.can_choose():receiver.choose_target(dir.y>0);return true
  if page==COMPANY:business.move_selection(dir);return true
  if instrument==album and dir.x and album.arrows[0].visible:album.turn(dir.x);return true
