@@ -88,6 +88,7 @@ func run()->void:
  client.stock["blueprint/captain"]=0;fab.select_page(1)
  check(not use_cards[3].visible and client.stock["material/Plastic"]==3,"Unavailable plan is read-only and preview spends nothing")
  data.stock=[{"kind":"material","sku":"Plastic","units":3},{"kind":"material","sku":"Cotton","units":15}]
+ ship.store.locker.held={"material/Plastic":3,"material/Cotton":15,"meal/greens":1,"bloom/0":2,"bloom/1":3}
  fab.close();pc.open(1,0)
  check(pc.items.size()>12,"Multiple rows of cargo")
  pc.select(pc.items.size()-1)

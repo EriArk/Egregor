@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
-## A read-only view of existing supplies. Never move stock or resolve a purchase on pause.
+## Personal supplies, distinct from the ship hold. Use the owning systems for every mutation.
 const Book=preload("seeker_book.gd")
 const Icons=Book.Icons
 const Deck=Book.Deck
@@ -35,6 +35,12 @@ var next:Button
 var portrait:TextureRect
 var pilot_id:=""
 var queued:=false
+var actions:Array[Button]=[]
+var choices:=[]
+var confirming:={}
+var accepting:=false
+var message:=Label.new()
+const VERBS={"eat":"Eat one","stow":"Move to cargo","discard":"Discard one","tank":"Add to aquarium","release":"Release one","wardrobe":"Open wardrobe","workbench":"View blueprint","refinery":"Open refinery","galley":"Open kitchen","dye":"Try colour","recipes":"View recipes"}
 
 func _ready():
  size=Book.BASE
@@ -58,8 +64,18 @@ func _ready():
  title.position=Vector2(820,384);title.size=Vector2(386,48);title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  note.position=Vector2(828,444);note.size=Vector2(370,104);note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  note.max_lines_visible=4;note.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
- action=button("",activate);action.position=Vector2(851,550);action.size=Vector2(323,58)
+ action=button("",action_press.bind(0));action.position=Vector2(851,550);action.size=Vector2(323,58)
  style(action,MINT,CREAM,26)
+ actions.append(action)
+ for i in [1,2]:actions.append(button("",action_press.bind(i)))
+ message.position=Vector2(324,53);message.size=Vector2(733,55)
+ message.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ message.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ message.add_theme_font_override("font",menu.book.heavy)
+ message.add_theme_font_size_override("font_size",21)
+ message.add_theme_color_override("font_color",INK)
+ message.add_theme_stylebox_override("normal",Deck.frame(CREAM,MINT,8,2,19,2))
+ message.hide();add_child(message)
 
 func button(caption:String,callback:Callable)->Button:
  var b:=Button.new();add_child(b);b.text=caption;b.focus_mode=FOCUS_NONE
@@ -83,7 +99,7 @@ func open():
  if not ship.avatar_client.workshop_changed.is_connected(schedule):
   ship.avatar_client.workshop_changed.connect(schedule)
   ship.avatar_client.fish_stock_changed.connect(schedule)
- pilot_id=ship.profile;index=0;group="All"
+ pilot_id=ship.profile;index=0;group="All";confirming={};message.hide()
  portrait=preload("inventory_portrait.gd").new()
  add_child(portrait)
  if not portrait.load_pilot(ship.walker,pilot_id):portrait.free();portrait=null
@@ -91,7 +107,7 @@ func open():
 
 func close():
  if portrait:portrait.queue_free();portrait=null
- hide();pilot_id="";rows.clear();shown.clear()
+ hide();confirming={};pilot_id="";rows.clear();shown.clear()
  if preview:preview.queue_free();preview=null
 
 func schedule():
@@ -106,17 +122,30 @@ func append(sku:String,label:String,kind:String,category:String,units:int,body:S
 func refresh():
  queued=false
  if not visible:return
+ confirming={}
  if pilot_id!=ship.profile:
   menu.back();return
  var previous:Dictionary=shown[index] if index<shown.size() else {}
  groups.assign(["All"]);rows.clear()
  for slot in range(1,ship.kit.ITEMS.size()):
   append(ship.kit.IDS[slot],ship.kit.NAMES[slot],"Tools","Gear",1,NOTES[slot],slot)
+ var locker=ship.store.locker
+ locker.reconcile(ship)
+ for i in 3:
+  if ship.store.bloom_pack[i]<=0:continue
+  var bloom=ship.region_session.garden
+  append("crown-"+str(i),bloom.NAMES[i],"Field harvest","Materials",ship.store.bloom_pack[i],"Automatically restores low %s on Crown Isle."%bloom.SAP[i])
+  rows.back().storage=["bloom",str(i)]
  var fish:={}
+ var first:={}
  for caught in ship._owned_fish():
-  if caught.place=="bag":fish[caught.species]=fish.get(caught.species,0)+1
+  if caught.place in ["bag","inventory"]:
+   fish[caught.species]=fish.get(caught.species,0)+1
+   if not first.has(caught.species):first[caught.species]=caught
  for key in fish:
-  append(key,ship.Catch.SPECIES[key][0],"Fish","Fishing",fish[key],"In your creel. Visit the aquarium aboard your ship to put a fish on display.")
+  append(key,ship.Catch.SPECIES[key][0],"Fish","Fishing",fish[key],"Return to your ship to put this fish on display.")
+  rows.back().catch_id=first[key].id
+  rows.back().account=first[key].get("account",false)
  # Fish have instance IDs. Never add the aggregate stock to their bag count.
  # The drift hold, sealed manifests, aquarium and installed hardware stay out.
  var synced:bool=ship.sample_player()!=""
@@ -133,9 +162,12 @@ func refresh():
     "material":label=sku+" cartridge" if sku!=ship.hare.HIDE else "Reedhare hide"
     "pigment":label=str(data.get("colors",{}).get(sku,{}).get("name",label))+" cartridge"
     "blueprint":label+=" blueprint";category="Plans"
-   append(sku,label,kind,category,int(row.units),Catalogue.cargo_note(kind,sku))
+   var carried:int=int(row.units)-locker.count(row.kind,sku)
+   if carried<=0:continue
+   append(sku,label,kind,category,carried,Catalogue.cargo_note(kind,sku))
+   if row.kind in locker.STOCK:rows.back().storage=[row.kind,sku]
  # The galley can hold both local meals and account portions. Its plate
- # order is also the recipe index, so the action opens the exact dish.
+ # order is also the recipe index used for consuming the exact dish.
  var kitchen=ship.galley
  var count:int=kitchen.BOOK.data.recipes.size()
  for i in count+kitchen.local_dishes.size():
@@ -145,13 +177,18 @@ func refresh():
   var dish:String=kitchen.BOOK.data.recipes[i].name if i<count else kitchen.Life.MENU[i-count][1]
   var units:int=kitchen.workshop.units("food",sku) if i<count else kitchen.life.meals[sku]
   if units>0:
-   append(sku,dish,"Food","Meals",units,"Open Rations while on foot to eat a portion.")
+   var effects:Dictionary=kitchen.Life.MENU[i-count][3] if i>=count else kitchen.workshop.inventory.galley.portions[sku].get("effects",{})
+   var perks:=[]
+   for key in effects:perks.append(str(key).capitalize()+" +"+str(int(effects[key])))
+   append(sku,dish,"Food","Meals",units,"   ·   ".join(perks))
    rows.back().plate=i
+   if i>=count:rows.back().storage=["meal",sku]
  if group not in groups:group="All"
  filter(group,previous)
 
 func filter(key:String,previous:Dictionary={}):
- group=key;shown.clear();index=0
+ if key not in groups:return
+ confirming={};group=key;shown.clear();index=0
  for row in rows:
   if group!="All" and group!=row.category:continue
   if row.id==previous.get("id") and row.group==previous.get("group"):index=shown.size()
@@ -177,6 +214,12 @@ func art(row:Dictionary,at:Rect2,parent:Control)->Control:
  if image:
   var tile:=TextureRect.new();tile.texture=image;tile.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
   tile.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;display=tile
+ elif row.group=="Field harvest":
+  display=Control.new()
+  var i:=int(row.storage[1])
+  display.draw.connect(func():
+   var shade:Color=[Color("aa5238"),Color("7a5289"),MINT][i]
+   Icons.draw(display,["tea","life","shield"][i],display.size*.5,display.size.x*.56,shade))
  else:display=ship.computer.item_art(row)
  if not display:
   display=Control.new()
@@ -206,37 +249,89 @@ func rebuild():
 func choose(j:int):
  var n:=index-index%COUNT+j
  if n>=shown.size():return
- index=n;update_item()
+ index=n;message.hide();update_item()
 
 func update_item():
+ confirming={}
  for j in COUNT:
   if cells[j].visible:style(cells[j],YELLOW if index%COUNT==j else Color("efe8cf"),INK,47,index%COUNT==j)
  if preview:preview.hide();preview.queue_free()
  var row:=shown[index]
- preview=art(row,Rect2(806,513,96,96) if portrait else Rect2(903,153,220,220),self)
- title.position=Vector2(909,516) if portrait else Vector2(820,384)
- title.size=Vector2(303,40) if portrait else Vector2(386,48)
- title.add_theme_font_size_override("font_size",25 if portrait else 29)
- title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT if portrait else HORIZONTAL_ALIGNMENT_CENTER
- note.position=Vector2(805,416) if portrait else Vector2(828,444)
- note.size=Vector2(414,82) if portrait else Vector2(370,104)
- note.max_lines_visible=3 if portrait else 4
- action.position=Vector2(908,560) if portrait else Vector2(851,550)
- action.size=Vector2(290,47) if portrait else Vector2(323,58)
+ choices=options(row)
+ var n:=choices.size()
+ var floor_y:=553-(n-1)*55 if n else 589
+ var icon:=Rect2(804,floor_y-92,91,91) if portrait or n>1 else Rect2(905,148,210,210)
+ preview=art(row,icon,self)
+ var compact:=portrait!=null or n>1
+ title.position=Vector2(898,floor_y-87) if compact else Vector2(820,370)
+ title.size=Vector2(318,42) if compact else Vector2(386,48)
+ title.add_theme_font_size_override("font_size",23 if compact else 28)
+ title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT if compact else HORIZONTAL_ALIGNMENT_CENTER
+ note.horizontal_alignment=title.horizontal_alignment
+ note.position=Vector2(899,floor_y-45) if compact else Vector2(828,432)
+ note.size=Vector2(319,42) if compact else Vector2(370,104)
+ note.add_theme_font_size_override("font_size",16 if compact else 20)
+ note.max_lines_visible=2 if compact else 4
  title.text=row.name;title.tooltip_text=title.text;note.text=row.note
- var usable:bool=can_use(row)
- action.visible=usable
  if portrait:
-  portrait.position=Vector2(846,89)
-  portrait.size=Vector2(326,313 if not usable else 397)
-  note.visible=not usable
-  if not usable:
-   title.position.y=540
- else:note.show()
- if usable and row.has("plate"):action.text="View rations"
- elif usable:action.text="Put away" if row.slot==ship.kit.slot else "Equip"
- elif row.slot>0:note.text+="\n"+("Available on foot." if row.slot==ship.kit.WAND else "Equip while exploring on foot.")
+  portrait.visible=n<=1
+  portrait.position=Vector2(846,91)
+  portrait.size=Vector2(326,345 if n else 390)
+ if n>1:
+  preview.position=Vector2(919,140);preview.size=Vector2(185,185)
+  title.position=Vector2(813,320);title.size=Vector2(402,46);title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  note.position=Vector2(819,370);note.size=Vector2(390,62);note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  note.add_theme_font_size_override("font_size",19)
+ if row.slot>0 and n==0:note.text="Equip while exploring on foot."
+ if row.has("plate") and "eat" not in choices:
+  var reason:="Eat on foot" if not can_use(row) else "Could not save" if not ship.store.writable else "Full"
+  if not row.has("storage") and (not ship.galley.connected() or ship.avatar_client.busy):reason="Checking stock"
+  note.text+="  ·  "+reason
+ note.tooltip_text=note.text
+ for i in actions.size():
+  var b:=actions[i]
+  b.visible=i<n
+  if not b.visible:continue
+  var key:String=choices[i]
+  var label:String=VERBS.get(key,"Put away" if row.slot==ship.kit.slot else "Equip")
+  b.text=label;b.position=Vector2(823,floor_y+i*55);b.size=Vector2(373,48)
+  var risk:=key in ["discard","release"]
+  style(b,Color("fbe3d8") if risk else MINT if i==0 else Color("daeddd"),Book.RUST if risk else CREAM if i==0 else INK,22)
  queue_redraw()
+
+func on_board()->bool:
+ return ship._on_deck(true) and not ship.crew.bridge.guest and not ship.suspended_for_focus and not ship.transit_locked and not ship.quick.visible and not ship.eva.active and not ship.fighter.active and not ship.galley.visible and not ship.rover.driving
+
+func options(row:Dictionary)->Array:
+ var list:=[]
+ if row.slot>0:return ["equip"] if can_use(row) else []
+ var aboard:=on_board()
+ var client=ship.avatar_client
+ if row.has("plate") and can_use(row):
+  var g=ship.galley
+  var old:int=g.selected;g.selected=row.plate
+  if g.can_eat() and (g.local or (not client.busy and client.pending_order(ship.sample_player()).is_empty())):list.append("eat")
+  g.selected=old
+ if row.has("storage") and ship.store.writable:
+  var local:bool=row.storage[0] in ["meal","bloom"]
+  if aboard and (local or not client.busy):list.append("stow")
+  if local:list.append("discard")
+ if row.group=="Fish" and not client.fish_busy:
+  if aboard and not ship.tank_full() and (not row.account or client.fish_ready):list.append("tank")
+  if not row.account and ship.store.writable:list.append("release")
+ if aboard:
+  match row.group:
+   "Blueprints":
+    if row.id=="empty" or row.id in ship.fabricator.Garment.STYLES:list.append("workbench")
+   "Clothing":list.append("wardrobe")
+   "Colours":
+    if ship.can_try_pigment(row.id):list.append("dye")
+   "Samples":
+    if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:list.append("refinery")
+   "Cartridges":
+    if ship.fabricator.holds_material(row.id):list.append("recipes")
+   "Ingredients":list.append("galley")
+ return list
 
 func can_use(row:Dictionary)->bool:
  if not row.has("plate") and row.slot==0:return false
@@ -246,26 +341,102 @@ func can_use(row:Dictionary)->bool:
  return ship.kit.available(true) or (row.slot==ship.kit.WAND and ship._on_deck(true))
 
 func activate():
- if index>=shown.size() or not action.visible:return
+ use(0)
+
+func feedback(text:String):
+ message.text=text;message.show()
+
+func use(i:int):
+ if index>=shown.size() or i>=choices.size() or not visible or not ship.paused or pilot_id!=ship.profile:return
  var row:=shown[index]
- if not can_use(row):return
- ship._pause(false)
- if row.has("plate"):
-  ship._open_galley(true)
-  ship.galley.selected=row.plate
-  ship.galley.sync_inventory()
- else:ship.kit.select_slot(0 if row.slot==ship.kit.slot else row.slot)
+ var key:String=choices[i]
+ if key not in options(row):refresh();return
+ if key in ["discard","release"]:
+  confirming={"row":row,"key":key};accepting=false;confirm_buttons();return
+ execute(row,key)
+
+func confirm_buttons():
+ feedback(("Release one " if confirming.key=="release" else "Discard one ")+confirming.row.name+"?")
+ actions[2].hide()
+ for i in 2:
+  var b:=actions[i];b.show()
+  # Keep the destructive button above the old Discard/Release hit area.
+  b.position=Vector2(822+i*195,485);b.size=Vector2(182,48)
+  b.text="Keep" if i==0 else ("Release" if confirming.key=="release" else "Discard")
+  style(b,Color("dcf1db") if i==0 else Color("ffe4d9"),INK if i==0 else Book.RUST,20,accepting==(i==1))
+ queue_redraw()
+
+func action_press(i:int):
+ if confirming.is_empty():use(i);return
+ var choice:=confirming
+ if i!=1:dismiss();return
+ confirming={};message.hide()
+ if index<shown.size() and shown[index]==choice.row and pilot_id==ship.profile and choice.key in options(choice.row):execute(choice.row,choice.key)
+ else:refresh()
+
+func execute(row:Dictionary,key:String):
+ var issue:=""
+ match key:
+  "equip":
+   ship._pause(false);ship.kit.select_slot(0 if row.slot==ship.kit.slot else row.slot);return
+  "eat":
+   var g=ship.galley
+   var old:int=g.selected;g.selected=row.plate
+   var account:bool=not g.local
+   if not g.eat_portion():issue="Could not use this portion"
+   g.selected=old
+   if account and issue=="":ship._pause(false);return
+  "stow","discard":
+   issue=ship.store.locker.move(ship,row.storage[0],row.storage[1],1 if key=="stow" else 0)
+  "release":issue=ship.release_fish(row.catch_id)
+  "tank":
+   if row.account:
+    ship.avatar_client.display_fish(row.catch_id,true);ship._pause(false);return
+   issue=ship.move_fish(row.catch_id,"tank")
+  _:
+   ship._pause(false)
+   var station:String={"recipes":"workbench","dye":"wardrobe"}.get(key,key)
+   if not ship._on_deck() or not ship.approach_station(station):return
+   if key=="dye":ship.fitting.enter();ship.dye.open(row.id);return
+   if key=="recipes":
+    ship.walker.walking=false;ship.walker.attend(null)
+    ship.fabricator.open(false,row.id)
+    ship.status.hide();ship.prompts.actions(ship.fabricator.action_hints())
+    get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;return
+   ship._interact()
+   var fab=ship.fabricator
+   if not fab.visible:return
+   if key=="workbench":fab.select_entry(fab.Garment.STYLES.size() if row.id=="empty" else fab.Garment.STYLES.find(row.id))
+   elif key=="refinery":
+    var plant:int=fab.Garden.PLANTS.find(row.id)
+    fab.select_page(1 if plant>=0 else 0)
+    fab.select_entry(plant if plant>=0 else fab.Mine.ORES.find(row.id))
+   return
+ refresh()
+ feedback(issue if issue!="" else {"eat":"Eaten","stow":"Moved to cargo","discard":"Discarded","release":"Released","tank":"In aquarium"}[key]+"   ·   "+row.name)
 
 func turn(direction:int):
  var count:=ceili(shown.size()/float(COUNT))
  index=mini(shown.size()-1,posmod(floori(index/float(COUNT))+direction,count)*COUNT+index%COUNT)
  rebuild()
 
+func dismiss()->bool:
+ if confirming.is_empty():return false
+ message.hide();update_item();return true
+
+func cycle(step:int):
+ var ordered:=FILTERS.filter(func(v):return v in groups)
+ filter(ordered[posmod(ordered.find(group)+step,ordered.size())])
+
 func handle(e:InputEvent)->bool:
- if e.is_action_pressed("personal_inventory"):menu.ship._pause(false)
- elif e.is_action_pressed("previous_item") or e.is_action_pressed("next_item"):
-  var ordered:=FILTERS.filter(func(v):return v in groups)
-  filter(ordered[posmod(ordered.find(group)+(-1 if e.is_action_pressed("previous_item") else 1),ordered.size())])
+ if not confirming.is_empty():
+  if e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right"):
+   accepting=e.is_action_pressed("ui_right");confirm_buttons()
+  elif e.is_action_pressed("ui_accept") or e.is_action_pressed("interact"):action_press(int(accepting))
+  return true
+ if e.is_action_pressed("pick_item"):use(1)
+ elif e.is_action_pressed("decorate"):use(2)
+ elif e.is_action_pressed("personal_inventory"):menu.ship._pause(false)
  elif e.is_action_pressed("ui_accept") or e.is_action_pressed("interact"):activate()
  elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
   if shown.size()>COUNT:turn(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
@@ -282,8 +453,8 @@ func handle(e:InputEvent)->bool:
 func _draw():
  if not visible:return
  var panels:=[Rect2(51,126,706,505)]
- if portrait:
-  panels.append(Rect2(782,495 if action.visible else 397,454,136 if action.visible else 234))
+ if portrait and portrait.visible:
+  panels.append(Rect2(782,452 if action.visible else 484,454,179 if action.visible else 147))
  else:panels.append(Rect2(790,126,446,505))
  for panel in panels:
   draw_style_box(Deck.frame(Color("dcc89e"),Color.TRANSPARENT,0,0,43,0),Rect2(panel.position+Vector2(0,6),panel.size))
@@ -291,10 +462,14 @@ func _draw():
  draw_style_box(Deck.frame(MINT,Color.TRANSPARENT,0,0,27,0),Rect2(55,47,248,61))
  Icons.draw(self,"bag",Vector2(94,78),35,YELLOW)
  draw_string(menu.book.heavy,Vector2(125,88),"Inventory",0,166,29,CREAM)
- if not portrait:draw_circle(Vector2(1013,263),110,Color("f1ead0"),true,-1,true)
+ if not portrait and choices.size()<=1:draw_circle(Vector2(1013,263),110,Color("f1ead0"),true,-1,true)
  if prev.visible:draw_string(menu.book.heavy,Vector2(340,586),"%d / %d"%[index/COUNT+1,ceili(shown.size()/float(COUNT))],HORIZONTAL_ALIGNMENT_CENTER,112,20,INK)
  var prompts=ship.prompts
  var pad:bool=prompts.gamepad
- var x:=Book.keycap(self,Vector2(73,683),prompts.glyph("tab_pair"),"Filter",false)
- if action.visible:x=Book.keycap(self,Vector2(x,683),prompts.menu_key(true) if pad else "Enter",action.text,pad)
+ var x:=Book.keycap(self,Vector2(73,683),prompts.glyph("category_pair"),"Filter",false)
+ if confirming.is_empty():
+  for i in choices.size():
+   var cap:String=(prompts.menu_key(true) if pad else "Enter") if i==0 else prompts.glyph("pick_item" if i==1 else "decorate")
+   x=Book.keycap(self,Vector2(x,683),cap,actions[i].text,pad)
+ else:x=Book.keycap(self,Vector2(x,683),prompts.menu_key(true) if pad else "Enter",actions[int(accepting)].text,pad)
  Book.keycap(self,Vector2(x,683),prompts.menu_key(false) if pad else "Esc","Back",pad)

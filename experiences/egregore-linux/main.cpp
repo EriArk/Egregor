@@ -9,6 +9,7 @@
 #include "updates/notice.h"
 #include "fluxer_pass.h"
 #include "title_state.h"
+#include "store_cart.h"
 #include <QApplication>
 #include <cstdio>
 #include <QUrl>
@@ -188,11 +189,15 @@ int main(int argc,char** argv) {
     };
     // The game may request checkout, but only this trusted host may approve
     // a server-priced quote. A stale dialog must never approve a later offer.
+    const auto cartFile=session.filePath("basket.json");
+    Egregore::TitleState cartState(cartFile);
+    Egregore::StoreCart<BackendAccount> cart(account,[&](auto state){cartState.submit(state);});
     bool reviewing=false;
     quint64 reviewGeneration=0;
     auto lastReview=account.marketReview();
     std::function<void()> review=[&]{
         const auto view=account.marketReview();
+        if(cart.ownsReview(view))return;
         if(view!=lastReview){lastReview=view;++reviewGeneration;}
         if(reviewing || !consumed || view.isEmpty() || view.value("loading").toBool())return;
         if(!view.value("picker").toBool() && !view.value("ready").toBool() && !view.value("inventory").toBool())return;
@@ -256,6 +261,8 @@ int main(int argc,char** argv) {
                 continue;
             }
 #endif
+            if(consumed && !granted.isEmpty() && granted==owner() && line.startsWith("egregore/basket ") && line.size()<16384)
+                cart.command(QJsonDocument::fromJson(line.mid(16)).object());
             if(consumed || !granted.isEmpty())continue;
             const auto state=account.loginState();
             if(line=="egregore/retry-avatar" && state=="connected") account.retrySelectedAvatar();
@@ -357,6 +364,7 @@ int main(int argc,char** argv) {
     env.insert("TRAINEROS_SDK_ENDPOINT",endpoint);
     env.insert("OCTOFOX_SHIP_LAUNCH",key);
     env.insert("EGREGORE_TITLE",statusFile);
+    env.insert("EGREGORE_CART",cartFile);
     env.insert("EGREGORE_FIELD",pass.start());
     env.insert("EGREGORE_DAILY",updates.path);
     for(const auto& name:{"LD_LIBRARY_PATH","QT_PLUGIN_PATH","QT_QPA_PLATFORM_PLUGIN_PATH","TRAINEROS_AVATAR_PACK"})env.remove(name);

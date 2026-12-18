@@ -12,6 +12,7 @@ func visit(service:String):
  ship.walker.velocity=Vector3.ZERO
  await frames(3)
  market.desk.open(spot)
+ if service in ["tailor","tea","curios"]:return
  shop.client.has_checkout=true
  shop.client.has_counter=true
  shop.loading=false;shop.status=""
@@ -53,30 +54,32 @@ func run():
  await frame("bazaar-rent")
  check(shop.detail.find_children("*","Label",true,false).any(func(l):return l.text.contains("260 Sparks total")),"Full weekly fee")
  market.desk.cancel()
- await visit("tailor")
- shop.store_open=true;shop.goods_confirmed=true
- for style in shop.Garment.STYLES:
+ client.set_process(false);client.profile_id=ship.profile;client.active=true
+ client.tailor_available=true;client.tailor_checkout=true
+ client.inventory={"sparks":233,"player_id":"local"}
+ var pc=ship.computer
+ var offers:=[]
+ for style in pc.boutique.Garment.STYLES:
   for part in ["set","hat","top","bottom","boots"]:
    var sku:String=style+"."+part
-   shop.server_items.append({"id":sku,"kind":"garment","sku":sku,"price":140 if part=="set" else 35})
- shop.render()
- shop.content.get_child(1).get_child(3).grab_focus()
- await frames(52)
- check(not ship.walker.visual.visible and market.desk.visual.visible,"Only the fitting copy faces the mirror")
- var rigs=market.desk.visual.find_children("*","Skeleton3D",true,false)
- if not rigs.is_empty():
-  var rig:Skeleton3D=rigs[0]
-  var leg:=rig.find_bone("thigh.L")
-  if leg>=0:check(rig.get_bone_pose(leg).is_equal_approx(rig.get_bone_rest(leg)),"Frozen fitting pose")
- await frame("bazaar-tailor")
- check(shop.garment_order("set").sku=="captain.set","Same look on the island")
- market.desk.cancel()
- await visit("tea")
- shop.store_open=true;shop.goods_confirmed=true
- shop.server_items=[{"id":"meal.steak","kind":"food","title":"Seared steak","price":10,"effects":{"health":35}}]
- shop.render()
- await frame("bazaar-tea")
- market.desk.cancel()
+   offers.append({"id":sku,"kind":"garment","sku":sku,"title":style.capitalize()+" "+part,"price":140 if part=="set" else 35})
+ offers.append({"id":"meal.steak","kind":"food","sku":"steak","title":"Seared steak","price":10,"effects":{"health":35}})
+ offers.append({"id":"metal","kind":"material","sku":"Steel","title":"Steel","price":8})
+ for kind in ["tailor","tea","curios"]:
+  await visit(kind)
+  client._packet({"id":client.tailor_request,"result":{"player_id":"local","payments_available":true,"items":offers}})
+  check(pc.boutique.is_visible_in_tree() and pc.shop_kind==kind,"Walk-in "+kind)
+  if kind=="tailor":
+   click_item(pc.boutique.filters[1])
+   click_item(pc.boutique.buttons[3])
+   check(pc.items[pc.index].offer.sku=="captain.set","Same look on the island")
+   if not fixture.is_empty():check(pc.boutique.mannequin!=ship.walker.visual and pc.boutique.mirror.visible,"Fitting uses a copy")
+  else:
+   check(pc.items.size()==1,"Counter filter")
+   pc.activate();pc.activate()
+   check(pc.boutique.cart.units()==2,"Two portions or cartridges")
+  await frame("bazaar-"+kind)
+  pc.leave_page()
  await frames(2)
  check(ship.walker.visual.visible,"Restore player after checkout")
  check(ship.walker.walking and not market.modal,"Leave store on foot")

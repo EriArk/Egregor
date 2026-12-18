@@ -191,6 +191,13 @@ func can_eat() -> bool:
   if pool in ["health","energy","shield","mana"] and v.get(pool)<v.get("max_"+pool):return true
  return false
 
+func eat_portion()->bool:
+ if not can_eat():return false
+ if local:return use_local(true)
+ if workshop.busy or not workshop.inventory.has("revision") or ship.sample_player()=="" or not workshop.pending_order(ship.sample_player()).is_empty():return false
+ workshop.commit("collect",{"player_id":workshop.inventory.player_id,"eat":recipe.id,"item":portion.id},"eat")
+ return workshop.busy
+
 func garnish_target() -> Vector2:
  var item:Array=recipe.items[placed.size()]
  return Vector2(item[1],item[2])
@@ -392,13 +399,13 @@ func control(e:InputEvent) -> void:
  match step:
   Step.MENU:
    if local:
-    if rations:use_local(true);return
+    if rations:eat_portion();return
     if not stocked() or life.meals.get(special[0],0)>=Life.CAP:return
     practice=false;cook_player=ship.profile;score.clear();index=0;workshop.notice=""
     begin_stage(ACTIONS[action.type]);return
    if workshop.busy:return
    if rations:
-    if can_eat():workshop.commit("collect",{"player_id":workshop.inventory.player_id,"eat":recipe.id,"item":portion.id},"eat")
+    if can_eat():eat_portion()
     elif not connected():workshop.retry_on_open=true;workshop.refresh_workshop()
     return
    if connected() and not stocked() and claimable() and not ingredients().is_empty():

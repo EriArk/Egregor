@@ -107,6 +107,14 @@ func cancel() -> void:
 
 func open(row:Dictionary) -> void:
  if modal:return
+ # The promenade uses the same shop, wallet and private fitting model as ports.
+ if row.get("service","") in ["tea","tailor","curios"]:
+  ship.foot.reset();ship.kit.cancel_use();ship.walker.walking=false
+  ship.prompts.clear_world();ship.prompts.actions([])
+  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  ship.computer.terminal=-1
+  ship.computer.open_counter(row.service)
+  return
  show_menu()
  if row.has("festival"):festival.open(row.festival);return
  if row.has("exchange"):
@@ -117,16 +125,7 @@ func open(row:Dictionary) -> void:
  front=front.normalized() if front.length_squared()>.01 else Vector3.BACK
  var offset:=0.
  if row.has("service"):
-  if row.service=="tailor":
-   anchor.show()
-   worn_items=ship.walker.worn_items
-   visual=ship.walker.fitting_copy()
-   anchor.add_child(visual)
-   anchor.rotation=Vector3.ZERO
-   square.fitting_booth.enter(self)
-   at=square.fitting_booth.global_position+Vector3.UP*.97
-   front=Vector3.BACK
-  elif row.has("slot"):
+  if row.has("slot"):
    var stall:Dictionary=square.stall_layout(row.slot)
    front=(stall.approach-stall.seller).normalized()
   elif row.has("yaw"):front=Vector3.BACK.rotated(Vector3.UP,row.yaw)

@@ -8,24 +8,30 @@ const BLUE:=Color("a1d8ff")
 var pieces:Array[Dictionary]=[]
 var shell:=false
 
-func present(view,row:Dictionary):
- var pc=view.pc
+func describe(pc,row:Dictionary):
  var plan:String=pc.PLAN_STYLE[row.id]
  var printer=pc.ship.fabricator
  var stock:Dictionary=pc.workshop.inventory
- pc.action.position=Vector2(901,160);pc.action.size=Vector2(335,49)
  pieces.clear();shell=plan=="empty"
- for i in (1 if shell else 4):
+ if shell:
+  pieces.append({"label":"Empty cartridge","costs":{"Plastic":1},"time":stock.get("case_hours",1)})
+  return
+ for i in 4:
+  var part:String=printer.Garment.SLOTS[i].to_lower()
+  var costs:Dictionary=stock.get("recipes",{}).get(plan,{}).get(part,printer.REQUIREMENTS[plan][i])
+  var hours=stock.get("print_hours",{}).get(plan,{}).get(part)
+  pieces.append({"label":printer.Garment.NAMES[plan][i],"costs":costs,"time":hours})
+
+func present(view,row:Dictionary):
+ var pc=view.pc
+ describe(pc,row)
+ pc.action.position=Vector2(901,160);pc.action.size=Vector2(335,49)
+ for i in pieces.size():
   var img:=Plate.new();view.add_child(img);img.mouse_filter=Control.MOUSE_FILTER_IGNORE
   if shell:
    img.pigment(Color("b6b9aa"));img.position=Vector2(96,409);img.size=Vector2(221,175)
-   pieces.append({"label":"Empty cartridge","costs":{"Plastic":1},"time":stock.get("case_hours",1)})
   else:
-   var part:String=printer.Garment.SLOTS[i].to_lower()
-   var costs:Dictionary=stock.get("recipes",{}).get(plan,{}).get(part,printer.REQUIREMENTS[plan][i])
-   var hours=stock.get("print_hours",{}).get(plan,{}).get(part)
-   pieces.append({"label":printer.Garment.NAMES[plan][i],"costs":costs,"time":hours})
-   img.present(printer.Garment.STYLES.find(plan),i+1,false)
+   img.present(pc.ship.fabricator.Garment.STYLES.find(pc.PLAN_STYLE[row.id]),i+1,false)
    img.position=Vector2(76+i*296,419);img.size=Vector2(101,104)
 
 func paint(v,row:Dictionary):

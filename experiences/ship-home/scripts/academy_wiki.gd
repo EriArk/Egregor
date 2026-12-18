@@ -4,6 +4,11 @@ extends Control
 const Index=preload("academy_index.gd")
 const BOOK=Index.BOOK
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Book=preload("seeker_book.gd")
+const INK=Book.INK
+const TEAL=Color("1c705f")
+const RULE=Color("dfcfad")
+const PEN=Color("547369")
 const PAGE:=7
 const BASE:=Vector2(1080,594)
 var menu
@@ -37,62 +42,86 @@ func button(x:float,y:float,width:float,height:float,title:String,icon:String,to
  var b:=Button.new();b.position=Vector2(x,y);b.size=Vector2(width,height)
  b.text=title;b.alignment=HORIZONTAL_ALIGNMENT_LEFT;b.focus_mode=Control.FOCUS_NONE
  b.add_theme_font_size_override("font_size",18);b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
- Deck.button(b,icon,tone);add_child(b);b.pressed.connect(callback)
+ Deck.mark(b,icon,tone,21,11)
+ b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
+ paint(b,false)
+ add_child(b);b.pressed.connect(callback)
  return b
+
+func paint(b:Button,active:bool):
+ for state in ["normal","pressed","hover"]:
+  var color:=Color("ffdf92") if active else (Color("e0ecda") if b not in rows else Book.PAPER)
+  var box:=Deck.frame(color if state=="normal" else Color("ffebae"),Book.HONEY if active or state!="normal" else color,5,2,12,2)
+  box.content_margin_left=40
+  b.add_theme_stylebox_override(state,box)
+ for k in ["font_color","font_pressed_color","font_hover_color"]:b.add_theme_color_override(k,INK)
 
 func _ready():
  size=BASE
  for section in BOOK:
   for row in BOOK[section]:topics[row[0]]=row
- var nameplate=label(26,16,218,40,23,Deck.INK)
- nameplate.text="Encyclopedia";Deck.heading(nameplate,"globe")
- var library_button=button(248,16,142,42,"Library","search",Deck.GOLD,illustrated)
+ var nameplate=label(26,16,218,40,23,INK)
+ nameplate.text="Encyclopedia";Deck.heading(nameplate,"globe",TEAL);nameplate.add_theme_color_override("font_color",INK)
+ var library_button=button(235,16,137,42,"Library","search",Book.RUST,illustrated)
  library_button.name="Library"
  search.position=Vector2(398,16);search.size=Vector2(473,42)
  search.placeholder_text="Search all topics";search.clear_button_enabled=true;search.max_length=88
  search.add_theme_font_size_override("font_size",18)
- search.add_theme_stylebox_override("normal",Deck.frame(Deck.SURFACE,Deck.LINE))
- search.add_theme_stylebox_override("focus",Deck.frame(Color.TRANSPARENT,Deck.GOLD))
+ search.add_theme_stylebox_override("normal",Deck.frame(Color("fffdf2"),RULE))
+ search.add_theme_stylebox_override("focus",Deck.frame(Color.TRANSPARENT,Book.RUST))
+ for tone in ["font_color","caret_color","font_placeholder_color","font_selected_color","clear_button_color","clear_button_color_pressed"]:search.add_theme_color_override(tone,PEN if tone=="font_placeholder_color" else INK)
+ search.add_theme_color_override("selection_color",Book.HONEY)
  add_child(search);search.text_changed.connect(filter);search.text_submitted.connect(func(_q):finish_search())
- button(877,16,45,42,"","search",Deck.AQUA,type_query)
- back_button=button(930,16,124,42,"Back","back",Deck.AQUA,back)
- button(25,82,44,43,"","back",Deck.AQUA,turn.bind(-1))
- button(327,82,44,43,"","next",Deck.AQUA,turn.bind(1))
- group=label(73,82,250,43,18,Deck.AQUA);group.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ button(877,16,45,42,"","search",TEAL,type_query)
+ back_button=button(930,16,124,42,"Back","back",TEAL,back)
+ button(25,82,44,43,"","back",TEAL,turn.bind(-1))
+ button(327,82,44,43,"","next",TEAL,turn.bind(1))
+ group=label(73,82,250,43,18,TEAL);group.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  for i in PAGE:
-  var b=button(25,138+i*54,346,48,"","list",Deck.AQUA,pick.bind(i))
+  var b=button(25,138+i*54,346,48,"","list",TEAL,pick.bind(i))
   rows.append(b)
- total=label(25,517,346,42,16,Deck.MUTED)
+ total=label(25,517,346,42,16,PEN)
  total.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- tag=label(420,92,608,32,16,Deck.GOLD)
- heading=label(420,125,608,45,26,Deck.INK)
+ tag=label(420,92,608,32,16,Book.RUST)
+ heading=label(420,125,608,45,26,INK)
  for i in 3:
-  var n=label(471,183+i*78,555,70,18,Deck.INK)
+  var n=label(471,183+i*78,555,70,18,INK)
   notes.append(n)
- goal=label(420,421,610,52,17,Deck.AQUA)
- linked=button(418,486,616,44,"","next",Deck.LILAC,follow)
- start=button(418,536,616,42,"","play",Deck.GOLD,practice)
- legend=label(26,555,345,24,15,Deck.MUTED);legend.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ goal=label(420,421,610,52,17,TEAL)
+ linked=button(418,486,616,44,"","next",Color("725282"),follow)
+ start=button(418,536,616,42,"","play",Book.RUST,practice)
+ legend=label(26,555,345,24,15,PEN);legend.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  keyboard.field=search;add_child(keyboard);keyboard.position=Vector2(430,265)
  keyboard.finished.connect(finish_search)
  get_viewport().size_changed.connect(fit)
 
 func _draw():
- draw_style_box(Deck.frame(Color("091b27fd"),Deck.LINE,0,0,18,2),Rect2(Vector2.ZERO,BASE))
- draw_line(Vector2(24,68),Vector2(1055,68),Deck.LINE,1.5)
- draw_style_box(Deck.frame(Deck.SURFACE,Deck.LINE,0,0,13),Rect2(394,81,664,340))
+ draw_style_box(Deck.frame(Book.COVER,Color("93ac88"),0,0,22,2),Rect2(-12,-11,1104,623))
+ for page in [Rect2(0,0,385,594),Rect2(385,0,695,594)]:
+  for layer in [6,3,0]:
+   draw_style_box(Deck.frame(Book.PAPER if not layer else RULE,Color("bfab84"),0,0,13,1),Rect2(page.position+Vector2(0,layer),page.size))
+ for y in range(180,416,26):draw_line(Vector2(422,y),Vector2(1037,y),Color("75562f16"),1)
+ draw_line(Vector2(24,68),Vector2(1055,68),RULE,1.5)
+ for j in 18:
+  for signum in [-1,1]:
+   draw_line(Vector2(385+signum*j,8),Vector2(385+signum*j,585),Color(.35,.2,.05,.14*(1-j/18.)),1)
+ for y in range(101,572,64):
+  for x in [377,393]:draw_circle(Vector2(x,y),5,Color("654931"))
+  draw_line(Vector2(376,y),Vector2(394,y),Color("c69446"),6)
+  draw_line(Vector2(376,y-1),Vector2(394,y-1),Color("ffe8a3"),2)
  if matches.is_empty():return
  for i in 3:
   var pos:=Vector2(438,218+i*78)
-  draw_circle(pos,16,Deck.SELECTED)
-  draw_arc(pos,16,0,TAU,32,Deck.AQUA,1.2,true)
-  draw_string(ThemeDB.fallback_font,pos+Vector2(-16,6),str(i+1),HORIZONTAL_ALIGNMENT_CENTER,32,17,Deck.AQUA)
-  if i<2:draw_line(pos+Vector2(0,17),pos+Vector2(0,61),Deck.LINE,2)
+  draw_circle(pos,16,Color("d3ead7"))
+  draw_arc(pos,16,0,TAU,32,TEAL,1.2,true)
+  draw_string(ThemeDB.fallback_font,pos+Vector2(-16,6),str(i+1),HORIZONTAL_ALIGNMENT_CENTER,32,17,TEAL)
+  if i<2:draw_line(pos+Vector2(0,17),pos+Vector2(0,61),RULE,2)
 
 func fit():
  var extent=get_viewport_rect().size
- var k:=minf((extent.x-40)/BASE.x,(extent.y-32)/BASE.y)
- scale=Vector2.ONE*k;position=(extent-BASE*k)*.5
+ var top:=minf(extent.x/1280.,extent.y/720.)*68 if menu.wiki_from=="root" else 0.
+ var k:=minf((extent.x-40)/(BASE.x+24.),(extent.y-top-16)/(BASE.y+30.))
+ scale=Vector2.ONE*k;position=(extent+Vector2(0,top)-BASE*k)*.5
 
 func open():
  show();fit();history.clear();keyboard.hide()
@@ -141,14 +170,14 @@ func refresh():
  group.text="Search results" if searching else BOOK.keys()[chapter]
  total.text="%d – %d  /  %d   ·   Matches"%[offset+1,mini(offset+PAGE,matches.size()),matches.size()] if valid and searching else ("Chapter %d / %d     ·     %d articles"%[chapter+1,BOOK.size(),topics.size()] if valid else "No matches")
  get_node("Library").text=("L" if not menu.ship.prompts.gamepad else menu.ship.prompts.button_name(JOY_BUTTON_Y))+"   Library"
- legend.text=("Shoulders   Chapter    ·    "+menu.ship.prompts.button_name(JOY_BUTTON_X)+"   Search" if menu.ship.prompts.gamepad else "← →   Browse      ·      Ctrl F   Search")
+ legend.text=((menu.ship.prompts.glyph("category_pair") if menu.wiki_from=="root" else menu.ship.prompts.glyph("tab_pair"))+"   Chapter    ·    "+menu.ship.prompts.button_name(JOY_BUTTON_X)+"   Search" if menu.ship.prompts.gamepad else "← →   Browse      ·      Ctrl F   Search")
  for i in PAGE:
   var b:=rows[i]
   b.visible=offset+i<matches.size()
   if b.visible:
    var row:Array=matches[offset+i];b.text=row[1]
-   Deck.mark(b,row[2],Deck.GOLD if offset+i==cursor else Deck.AQUA,21,11)
-   Deck.selection(b,offset+i==cursor)
+   Deck.mark(b,row[2],Book.RUST if offset+i==cursor else TEAL,21,11)
+   paint(b,offset+i==cursor)
  for n in notes:n.visible=valid
  start.visible=valid;linked.visible=valid
  queue_redraw()
@@ -163,7 +192,7 @@ func refresh():
  for section in BOOK:
   if article in BOOK[section]:
    tag.text="FIELD LIBRARY     /     "+section.to_upper();break
- heading.text=article[1];Deck.heading(heading,article[2],Deck.AQUA,32)
+ heading.text=article[1];Deck.heading(heading,article[2],TEAL,32);heading.add_theme_color_override("font_color",INK)
  for i in notes.size():
   var body:String=article[5+i]
   var px:=18
@@ -173,7 +202,7 @@ func refresh():
  goal.text=info[2]
  linked.text="Related     ·     "+topics[article[4]][1]
  start.text=("Simulator" if sim else "Live practice")+"    /    "+info[0]+("    ·    Done" if id in coach.done else "")
- Deck.selection(start,true)
+ paint(start,true)
  back_button.text="Previous" if not history.is_empty() else "Back"
 
 func follow():

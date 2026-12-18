@@ -263,6 +263,7 @@ func _ready() -> void:
  avatar_client.galley_served.connect(galley._confirmed)
  avatar_client.production_confirmed.connect(training.practice.production)
  avatar_client.workshop_changed.connect(galley.sync_inventory)
+ avatar_client.workshop_changed.connect(store.locker.reconcile.bind(self))
  fabricator.workshop=avatar_client;dye.workshop=avatar_client;dye.fitting=fitting
  avatar_client.shelf_probe=store.shelf_probe
  avatar_client.specimens_received.connect(func(data:Dictionary):

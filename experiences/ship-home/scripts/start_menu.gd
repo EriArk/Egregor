@@ -4,7 +4,7 @@ const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Style=preload("res://scripts/ship_prompts.gd")
 const INK=Deck.INK
 const COLORS=Deck.TONES
-const SYMBOLS={"Journal":"assigned","Encyclopedia":"search","Field link":"radio","Training":"assigned","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
+const SYMBOLS={"Start":"pause","Inventory":"bag","Journal":"assigned","Encyclopedia":"search","Field link":"radio","Training":"assigned","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
  "Save and update":"refresh","Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Graphics":"terminal","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
  "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
@@ -14,6 +14,8 @@ var page:=""
 var book:=preload("seeker_book.gd").new()
 var pockets:=preload("personal_inventory.gd").new()
 var journal=preload("job_journal.gd").new()
+var strip=preload("seeker_book.gd").new()
+var triggers:=[false,false]
 var direct_bag:=false
 var journal_from_desk:=false
 var card:=PanelContainer.new()
@@ -47,8 +49,9 @@ func _ready() -> void:
  ship.discard_exit.focus_entered.connect(func():highlighted=items.find(ship.discard_exit))
  book.menu=self;add_child(book);book.hide()
  pockets.menu=self;add_child(pockets);pockets.hide()
+ strip.menu=self;strip.strip_only=true;add_child(strip);strip.hide()
  journal.menu=self;add_child(journal);journal.hide()
- ship.prompts.device_changed.connect(func():book.queue_redraw();pockets.queue_redraw();journal.queue_redraw())
+ ship.prompts.device_changed.connect(func():book.queue_redraw();strip.queue_redraw();pockets.queue_redraw();journal.queue_redraw())
  Deck.panel(card,22,18)
  add_child(card);card.add_child(body);body.add_theme_constant_override("separation",9)
  guide.prompts=ship.prompts;guide.custom_minimum_size=Vector2(400,330)
@@ -86,10 +89,59 @@ func footer(value:String) -> void:
  hint.add_theme_font_size_override("font_size",17);hint.add_theme_color_override("font_color",INK)
  layout_card.call_deferred()
 
+const PAGES={"Start":"root","Inventory":"inventory","Journal":"journal","Field link":"link","Encyclopedia":"wiki"}
+
+func section_name()->String:
+ return "Field link" if ship.comms.visible and ship.comms.in_menu else str(PAGES.find_key(page))
+
+func sections()->Array:
+ var names:=PAGES.keys()
+ if ship.harbour.active:names.erase("Field link")
+ return names
+
+func draw_strip(bar:Control):
+ bar.reset()
+ for title in sections():
+  var tab:=Button.new()
+  tab.text=title;tab.focus_mode=FOCUS_NONE
+  bar.place(tab,SYMBOLS[title])
+  tab.pressed.connect(change_section.bind(title))
+ bar.arrange();bar.fit(size);bar.show()
+
+func change_section(title:String):
+ if not ship.paused or title not in sections() or title==section_name():return
+ if ship.comms.visible:ship.comms.close()
+ if page=="wiki":wiki.finish_search();wiki.hide()
+ direct_bag=false;journal_from_desk=false
+ if page!="root" or title=="Start":
+  return_index=0
+  build("root")
+ match title:
+  "Field link":ship.comms.open()
+  "Inventory":open_bag()
+  "Journal":open_journal()
+  "Encyclopedia":open_wiki()
+
+func turn_page(e:InputEvent)->bool:
+ if not e.is_action_pressed("previous_item") and not e.is_action_pressed("next_item"):return false
+ var titles:=sections()
+ change_section(titles[posmod(titles.find(section_name())+(1 if e.is_action_pressed("next_item") else -1),titles.size())])
+ return true
+
+func topic_step(e:InputEvent)->int:
+ if e is InputEventJoypadMotion and e.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
+  var i:=int(e.axis==JOY_AXIS_TRIGGER_RIGHT)
+  if e.axis_value<.35:triggers[i]=false
+  if e.axis_value>.6 and not triggers[i]:
+   triggers[i]=true;return 1 if i else -1
+ elif e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_COMMA,KEY_PERIOD]:
+  return -1 if e.keycode==KEY_COMMA else 1
+ return 0
+
 func build(section:String) -> void:
  if is_instance_valid(courses):
   remove_child(courses);courses.queue_free();courses=null
- book.reset();pockets.close();journal.hide()
+ book.reset();pockets.close();journal.hide();strip.hide()
  page=section
  if is_instance_valid(desktop_settings):desktop_settings.hide()
  for node in body.get_children():
@@ -116,6 +168,7 @@ func build(section:String) -> void:
    button("Encyclopedia",open_wiki,COLORS[2])
    button("Inventory",open_bag,COLORS[1])
    button("Journal",open_journal,COLORS[2])
+   button("Start",func():items[0].grab_focus(),COLORS[0])
    if ship.fold_space:button("Emergency return",emergency_return,COLORS[2])
    if OS.has_environment("EGREGORE_TITLE"):
     button("Save and quit",ship._quit,COLORS[0])
@@ -166,6 +219,7 @@ func build(section:String) -> void:
    button("Take photo",shoot,COLORS[0]);button("Zoom in",zoom.bind(-5),COLORS[1]);button("Zoom out",zoom.bind(5),COLORS[1])
    button("Hide controls",toggle_hud,COLORS[2]);button("Back",back,COLORS[3])
    footer("LS Move   RS Look   Triggers Height   ·   WASD / drag")
+ if page in ["inventory","journal"]:draw_strip(strip)
  layout_card()
  layout_card.call_deferred()
  if not items.is_empty():
@@ -197,6 +251,7 @@ func open_wiki() -> void:
   wiki.menu=self;add_child(wiki)
  if is_instance_valid(courses):courses.hide()
  page="wiki";card.hide();book.hide();wiki.open()
+ if wiki_from=="root":draw_strip(strip)
 
 func close_wiki() -> void:
  wiki.hide();build(wiki_from)
@@ -276,8 +331,13 @@ func emergency_return() -> void:
 func layout_card() -> void:
  if not visible:return
  if page=="root":book.fit(size);return
- if page=="inventory":pockets.fit(size);return
- if page=="journal":journal.fit(size);return
+ if strip.visible:strip.fit(size)
+ if page in ["inventory","journal"]:
+  var surface=pockets if page=="inventory" else journal
+  var top:=minf(size.x/1280.,size.y/720.)*59
+  surface.fit(size-Vector2(0,top))
+  surface.position.y+=top
+  return
  var extent:=card.get_combined_minimum_size()
  extent.x=maxf(extent.x,462.0 if page in ["controls","audio"] else 392.0)
  var factor:=minf(1.0,minf((size.y-34)/extent.y,(size.x-56)/extent.x))
@@ -384,6 +444,7 @@ func back() -> void:
  if photo.rendering:return
  if page=="voyage_invite":decline_voyage("later");return
  if page in ["root","voyage_end"] or (page=="inventory" and direct_bag):ship._pause(false);return
+ if page=="inventory" and pockets.dismiss():return
  if page=="journal" and journal.dismiss():return
  if page=="journal" and journal_from_desk:ship._pause(false);return
  if page=="photo":photo.leave(ship)
@@ -427,6 +488,14 @@ func _input(e:InputEvent) -> void:
  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F4 and not e.alt_pressed and not ship.harbour.active and not ship.paused and ship._free_look():
   ship.comms.open(false);get_viewport().set_input_as_handled();return
  if not ship.cabin_ready or ship.transit_locked or ship.suspended_for_focus:return
+ if ship.paused and (page in ["root","inventory","journal"] or (page=="wiki" and wiki_from=="root" and not wiki.keyboard.visible and not (wiki.search.has_focus() and e is InputEventKey))):
+  if turn_page(e):get_viewport().set_input_as_handled();return
+  var step:=topic_step(e)
+  if step and page!="root":
+   if page=="inventory":pockets.cycle(step)
+   elif page=="journal":journal.section(not journal.archive)
+   else:wiki.turn(step)
+   get_viewport().set_input_as_handled();return
  if page=="wiki" and (not e.is_action_pressed("pause_ship") or (e is InputEventKey and wiki.search.has_focus())):
   if wiki.handle(e):get_viewport().set_input_as_handled()
   return

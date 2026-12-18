@@ -47,12 +47,15 @@ func run() -> void:
  for i in pc.OFFERS.size():
   data.supplies[pc.OFFERS[i]]={"title":pc.TITLES[i],"price":30 if i==0 else 100}
  pc.refresh();press(JOY_BUTTON_B)
- check(not pc.confirmation.is_empty() and not client.busy,"Review quote before charging")
- press(JOY_BUTTON_A);check(pc.visible and pc.confirmation.is_empty(),"Cancel quote without leaving PC")
- press(JOY_BUTTON_B);press(JOY_BUTTON_B)
+ var shop=pc.boutique
+ check(shop.cart.units()==1 and not client.busy,"Add before charging")
+ press(JOY_BUTTON_Y)
+ check(shop.cart.phase=="review" and not client.busy,"Review quote before charging")
+ press(JOY_BUTTON_A);check(pc.visible and shop.cart.phase=="browse" and shop.cart.units()==1,"Cancel quote without leaving PC")
+ press(JOY_BUTTON_Y);press(JOY_BUTTON_DPAD_RIGHT);press(JOY_BUTTON_B);shop._process(.2)
  check(client.last_action=="buy" and client.busy,"Buy selected blueprint")
  var receive=func(value):client._packet({"id":str(client.serial),"result":value})
- receive.call({"item_id":player});data.sparks=470;data.stock=[{"kind":"blueprint","sku":"empty","units":1}]
+ receive.call({"player_id":player,"item_id":player});shop._process(.2);data.sparks=470;data.stock=[{"kind":"blueprint","sku":"empty","units":1}]
  receive.call(data);receive.call({"items":[],"next":null})
  check(not pc.action.disabled and pc.action.text=="Open in Fabricator","An owned plan opens without charging again")
  press(JOY_BUTTON_B);check(fab.visible and fab.case_recipe() and not pc.visible,"Market opens exactly the owned plan")
@@ -174,6 +177,7 @@ func run() -> void:
  receive.call(data);receive.call({"items":garments,"next":null})
  check(fab.queue.keys.is_empty() and fab.shortcut_button.visible and fab.shortcut_button.text=="Try Aurora violet","Bulk collection retains its selected swatch after the queue empties")
  press(JOY_BUTTON_A);w.position=home.studio.terminal.to_global(Vector3(0.0,0.1,1.05));press(JOY_BUTTON_X)
+ home.store.locker.held={"material/Steel":1,"pigment/aurora":1}
  receive.call(data);receive.call({"items":garments,"next":null});pc.select_page(1)
  pc.select(pc.items.find_custom(func(row):return row.id=="Steel"))
  check(pc.action.visible and pc.action.text=="Steel recipes","Cargo links metal cartridges to matching recipes")

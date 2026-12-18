@@ -188,7 +188,7 @@ func _ready() -> void:
  ship_art.texture=SHIP_PLATE;ship_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;ship_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
  ship_art.custom_minimum_size=Vector2(0,139);detail.add_child(ship_art)
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
- instruments_by_page={0:bridge,TAILOR:boutique,RESEARCH:science,COMPANY:business,WAREHOUSE:exchange,FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
+ instruments_by_page={0:bridge,RESEARCH:science,COMPANY:business,WAREHOUSE:exchange,FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
  instruments_by_page.merge({TROPHIES:gallery,SIGNALS:receiver,CONTACTS:receiver,LETTERS:album,REPLY:album,THROUGH:passage_story,RECORD:service_album,WORKS:interchange,PORT_MAP:wayfinder})
  for panel in instruments_by_page.values()+[field_trip]:
   if panel in stations:continue
@@ -203,6 +203,7 @@ func _ready() -> void:
  action=button("",activate);place(action,Rect2(879,608,357,49));Style.button(action,"next",Style.AQUA)
  action.add_theme_font_size_override("font_size",20)
  place(desk,Rect2(Vector2.ZERO,sheet.size));sheet.move_child(desk,0);desk.setup(self);freight.setup(self)
+ add_child(boutique);boutique.size=sheet.size;boutique.setup(self)
  add_child(portal);portal.chosen.connect(open_service)
  add_child(engineering);engineering.size=sheet.size;engineering.hide()
  engineering.back.connect(leave_engineering)
@@ -211,6 +212,7 @@ func _ready() -> void:
 func fit() -> void:
  var scale_factor:=minf(size.x/1280,size.y/720)
  sheet.scale=Vector2.ONE*scale_factor;sheet.position=(size-sheet.size*scale_factor)/2
+ boutique.position=sheet.position;boutique.scale=sheet.scale
  portal.position=sheet.position;portal.scale=sheet.scale
  engineering.position=sheet.position;engineering.scale=sheet.scale
 
@@ -246,6 +248,14 @@ func open_terminal() -> void:
 func bazaar_installed() -> bool:
  return is_instance_valid(ship.flight.market)
 
+var shop_kind:="tailor"
+
+func open_counter(kind:String):
+ shop_kind=kind
+ workshop.ask_tailor()
+ open(TAILOR,0)
+ workshop.refresh_workshop()
+
 func tailor_stock() -> void:
  var store:Dictionary=workshop.tailor_page
  var ready:bool=workshop.tailor_request.is_empty()
@@ -254,31 +264,16 @@ func tailor_stock() -> void:
   add_entry("Check last order","Receipt pending","Confirm the previous receipt before placing another order.","receipt")
   items.back().symbol="bag"
  for offer in store.get("items",[]):
-  if offer.get("kind")!="garment" or int(offer.get("price",0))<=0:continue
+  var kind:String=offer.get("kind","")
+  if int(offer.get("price",0))<=0 or str(offer.get("id","")).is_empty():continue
+  if shop_kind=="tailor" and kind!="garment":continue
+  if shop_kind=="tea" and kind!="food":continue
+  if shop_kind=="curios" and kind not in ["upgrade","material","scene"]:continue
   var owned:bool=offer.get("owned",false)
-  var set_item:bool=str(offer.get("sku","")).ends_with(".set")
-  var desc:="Complete outfit" if set_item else "Individual garment"
-  if set_item and int(offer.get("pieces_owned",0))>0:
-   desc+="   ·   %d pieces owned"%int(offer.get("pieces_owned",0))
-  desc+="\n\nWear it at the wardrobe on your ship. Clothing belongs to your OctoFox account."
-  add_entry(offer.title,"Owned" if owned else "%d Sparks"%int(offer.price),desc,offer.id)
+  add_entry(offer.title,"Owned" if owned else "%d Sparks"%int(offer.price),"",offer.id)
   items.back()["offer"]=offer
  if items.is_empty():
-  add_entry("Refresh catalogue" if ready else "Clothing shop","",workshop.tailor_status if not workshop.tailor_status.is_empty() else "No clothing available right now.","catalogue")
-
-func tailor_selection(row:Dictionary) -> void:
- notice.text=workshop.tailor_status
- action.show();action.disabled=not workshop.tailor_request.is_empty()
- if row.id=="catalogue":action.text="Refresh";return
- if row.id=="receipt":action.text="Check receipt";return
- if row.offer.get("owned",false):action.text="Already owned";action.disabled=true;return
- if not workshop.tailor_checkout or not workshop.tailor_page.get("payments_available",false):
-  action.text="Shop offline";action.disabled=true;return
- if workshop.tailor_page.get("checkout_pending",false):
-  action.text="Check last order first";action.disabled=true;return
- if workshop.inventory.has("sparks") and workshop.inventory.sparks<row.offer.price:
-  action.text="Not enough Sparks";action.disabled=true;return
- action.text="Review purchase · %d Sparks"%int(row.offer.price)
+  add_entry("Refresh catalogue" if ready else "Clothing shop","",workshop.tailor_status if not workshop.tailor_status.is_empty() else "No stock available right now.","catalogue")
 
 func open_service(key:String) -> void:
  if terminal<0 or terminal!=local_port() or key not in portal.keys:close();return
@@ -287,8 +282,7 @@ func open_service(key:String) -> void:
  match key:
   "back":close()
   "tailor":
-   workshop.ask_tailor()
-   open(TAILOR,0)
+   open_counter("tailor")
   "jobs":desk.selected=0;open(BOARD,0)
   "stock":open_warehouse(false)
   "riders":open_departures()
@@ -398,6 +392,7 @@ func close() -> void:
   hide();dismissed.emit()
 
 func leave_page() -> void:
+ if page in [3,TAILOR] and boutique.back():return
  if page==REPLY:select_page(LETTERS);return
  if page==LETTERS:
   if mail_back<0:close()
@@ -426,14 +421,13 @@ func select_page(value:int) -> void:
  confirmation.clear();scroll.scroll_vertical=0;workshop.notice="";refresh()
 
 func cycle_category(direction:int) -> void:
- if page==TAILOR:
-  var idx:int=boutique.SLOTS.find(boutique.group)
-  for step in range(1,boutique.SLOTS.size()+1):
-   var next:int=posmod(idx+step*direction,boutique.SLOTS.size())
-   if not boutique.filters[next].disabled:boutique.filter_by(boutique.SLOTS[next]);break
+ if page in [TAILOR,3]:
+  var idx:int=boutique.groups.find(boutique.group)
+  for step in range(1,boutique.groups.size()+1):
+   var next:int=posmod(idx+step*direction,boutique.groups.size())
+   if page==3 or not boutique.filters[next].disabled:boutique.filter_by(boutique.groups[next]);break
   return
- if page==3:category=posmod(category+direction,FILTERS.size())
- elif page==JOURNAL and atlas_groups.size()>1:atlas_group=atlas_groups[posmod(atlas_groups.find(atlas_group)+direction,atlas_groups.size())]
+ if page==JOURNAL and atlas_groups.size()>1:atlas_group=atlas_groups[posmod(atlas_groups.find(atlas_group)+direction,atlas_groups.size())]
  elif page==1 and cargo_filters.size()>1:cargo_filter=cargo_filters[posmod(cargo_filters.find(cargo_filter)+direction,cargo_filters.size())]
  else:return
  index=0;confirmation.clear();refresh()
@@ -461,10 +455,13 @@ func refresh() -> void:
  if terminal>=0 and (terminal!=local_port() or (not ship.outside and ship.flight.remote_helm)):
   close();return
  items.clear()
- sheet.visible=page!=SERVICES;portal.hide()
+ var shopping:=page in [TAILOR,3]
+ boutique.visible=shopping
+ color=Color("102821cc") if shopping else Style.PAPER
+ sheet.visible=page!=SERVICES and not shopping;portal.hide()
  if page==SERVICES:
   portal.present(self,true,desk_key);return
- instrument=instruments_by_page.get(page)
+ instrument=boutique if shopping else instruments_by_page.get(page)
  if page==PASSAGE and field_only:instrument=field_trip
  if page==SHARED_FREIGHT:instrument=exchange
  if page==LOCAL:
@@ -482,7 +479,7 @@ func refresh() -> void:
    face.content_margin_left=41
    action.add_theme_stylebox_override("normal",face)
  detail.scale=Vector2.ONE;detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
- collection.visible=page in [1,3,JOURNAL]
+ collection.visible=page in [1,JOURNAL]
  fittings.visible=page==2
  parts_button.position=Vector2(550,608);parts_button.size=Vector2(310,49)
  scroll.visible=not collection.visible and not fittings.visible and not desk.visible and not instrument;details_frame.visible=scroll.visible;detail.visible=scroll.visible
@@ -648,21 +645,26 @@ func refresh() -> void:
      if units>0:
       add_cargo(str(sku).capitalize(),"On ship   × %d"%units,Catalogue.use_note(sku),"Samples",sku)
       items.back().pending_sample=true
+   var locker=ship.store.locker
+   locker.reconcile(ship)
    for i in 3:
-    var amount:int=ship.store.bloom_pack[i]
+    var amount:int=locker.count("bloom",str(i))
     if amount>0:
      var bloom=ship.region_session.garden
-     add_cargo(bloom.NAMES[i],"Reserve   × %d"%amount,"Automatically restores low %s on Crown Isle."%bloom.SAP[i],"Field harvest","crown-"+str(i))
+     add_cargo(bloom.NAMES[i],"Stored   × %d"%amount,"Carry to restore low %s on Crown Isle."%bloom.SAP[i],"Field harvest","crown-"+str(i))
+     items.back().locker=["bloom",str(i)]
+   for dish in ship.galley.Life.MENU:
+    var amount:int=locker.count("meal",dish[0])
+    if amount>0:
+     add_cargo(dish[1],"Stored   × %d"%amount,"Take a portion to eat on foot.","Meals","dish-"+dish[0])
+     items.back().locker=["meal",dish[0]]
    var pending_hunts:int=ship.store.hunts.get(ship.hare.SKU,{}).get("days",[]).size()
    if pending_hunts>0:
     add_cargo("Reedhare hide + steak","On ship   × %d"%pending_hunts,"Saved aboard until inventory sync.","Field harvest",ship.hare.SKU)
-   var fish:Dictionary={}
-   for catch_data in ship._owned_fish():
-    if catch_data.place!="tank":
-     var species:String=catch_data.species;fish[species]=fish.get(species,0)+1
-   for species in fish:add_cargo(ship.Catch.SPECIES[species][0],"Kept   × %d"%fish[species],"Choose this fish at the aquarium to put it on display.","Fish",species)
    for row in inventory.get("stock",[]):
-    if int(row.units)<=0:continue
+    if ship.sample_player()=="":break
+    var stored:int=int(row.units) if row.kind=="upgrade" else locker.count(row.kind,row.sku)
+    if stored<=0:continue
     var sku_name:String=str(row.sku).capitalize()
     if row.kind=="garment":sku_name=garment_name(row.sku)
     var group:String={"garment":"Clothing","material":"Cartridges","pigment":"Colours","blueprint":"Blueprints","ore":"Samples","botanical":"Samples","upgrade":"Equipment","fish":"Fish"}.get(row.kind,"Other")
@@ -673,20 +675,21 @@ func refresh() -> void:
     if row.kind=="ingredient":group="Ingredients"
     if row.kind=="blueprint":sku_name+=" blueprint"
     var note:=Catalogue.cargo_note(group,row.sku)
-    add_cargo(sku_name,"Inventory   × %d"%int(row.units),note if note!="" else "Available in your profile inventory.",group,row.sku)
+    add_cargo(sku_name,"Stored   × %d"%stored,note if note!="" else "Available on board.",group,row.sku)
+    if row.kind!="upgrade":items.back().locker=[row.kind,row.sku]
    if cargo_filter not in cargo_filters:cargo_filter="All"
    if cargo_filter!="All":items.assign(items.filter(func(row):return row.group==cargo_filter))
-   if items.is_empty():add_entry("Cargo hold","Empty","Gather flowers, mine a vein or fish from an island pier.","empty-hold")
+   if items.is_empty():add_entry("Cargo hold","Empty","Move supplies here from your inventory or recover salvage in space.","empty-hold")
   2:
    for key in KITS:items.append(module_row(key))
   3:
    for i in OFFERS.size():
-    if category==1 and i==0 or category==2 and i!=0:continue
     var offer:Dictionary=inventory.get("supplies",{}).get(OFFERS[i],{})
     var plan:String=PLAN_STYLE[OFFERS[i]]
     var owned:int=workshop.units("blueprint",plan)
     var summary:="Owned blueprint" if owned and online() else ("%d Sparks"%offer.price if online() and offer.has("price") else "Price unavailable")
     add_entry(offer.get("title",TITLES[i]),summary,"Refinery batch shell" if i==0 else "Reusable set · four individual pieces",OFFERS[i])
+    items.back().offer={"kind":"blueprint","sku":plan,"title":items.back().name,"price":int(offer.get("price",0)),"owned":owned>0,"id":OFFERS[i]}
  freight.show_result()
  for child in entries.get_children():entries.remove_child(child);child.queue_free()
  index=clampi(index,0,items.size()-1)
@@ -1526,7 +1529,7 @@ func fill_selection() -> void:
   return
  if page==TAILOR:
   reference_slide.hide();slide_caption.hide()
-  tailor_selection(row);return
+  return
  if row.has("letter"):
   Mail.present(self,row);return
  if row.has("works"):
@@ -1704,6 +1707,11 @@ func fill_selection() -> void:
    action.show();action.text="Try on clothing";action.disabled=workshop.busy
   elif row.get("group")=="Blueprints" and (row.id=="empty" or row.id in ship.fabricator.Garment.STYLES):
    action.show();action.text="Open in Fabricator";action.disabled=not online() or workshop.busy
+  if row.has("locker") and not ship.outside and not ship.crew.bridge.guest:
+   if action.visible and not action.disabled:
+    offer_parts({"locker":row.locker},"Take one to inventory")
+   else:
+    action.show();action.disabled=false;action.text="Take one to inventory"
  if page==2 and row.id not in ship.flight.avionics.installed:
   action.show();var held:int=workshop.units("upgrade",row.id)
   if held>0:
@@ -1726,15 +1734,6 @@ func fill_selection() -> void:
      notice.text="Use parts or pay credits." if reason=="" else "Fit with parts · No credits needed."
     elif reason=="":notice.text="Collect the missing parts or pay credits."
    elif reason=="":notice.text="Pay here or bring the parts to a shipyard."
- if page==3:
-  action.show();var offer:Dictionary=workshop.inventory.get("supplies",{}).get(row.id,{})
-  var owned:bool=workshop.units("blueprint",PLAN_STYLE[row.id])>0
-  action.disabled=not online() or workshop.busy or (not owned and (not offer.has("price") or not workshop.inventory.has("sparks") or int(workshop.inventory.sparks)<int(offer.price)))
-  var quote={"offer":row.id,"price":offer.get("price",-1),"player_id":workshop.inventory.get("player_id","")}
-  if confirmation!=quote or action.disabled or owned:confirmation.clear()
-  action.text=("Confirm · %d Sparks"%offer.price) if not confirmation.is_empty() else ("Open in Fabricator" if owned else "Buy blueprint")
-  if online() and not owned and action.disabled and not workshop.busy:
-   notice.text="Insufficient Sparks" if offer.has("price") and workshop.inventory.has("sparks") else "Price or balance unavailable"
  if parts_button.visible and confirmation.get("yard")==parts_offer:
   action.disabled=parts_button.disabled;action.text="Confirm sale" if parts_offer.has("sale") else "Confirm fitting"
   parts_button.hide();notice.size.x=800
@@ -1951,8 +1950,15 @@ func offer_parts(offer:Dictionary,caption:String) -> void:
  parts_button.disabled=wallet.pending() or workshop.busy
  notice.size.x=488
 
+func retrieve(key:Array):
+ if page!=1 or items.is_empty() or items[index].get("locker")!=key:return
+ var result:String=ship.store.locker.move(ship,key[0],key[1],-1)
+ refresh()
+ notice.text=result if result!="" else "Moved to inventory"
+
 func review_parts() -> void:
  if not parts_button.visible or parts_button.disabled or parts_offer.is_empty():return
+ if parts_offer.has("locker"):retrieve(parts_offer.locker);return
  confirmation={"yard":parts_offer.duplicate()}
  draw_selection()
 
@@ -1966,6 +1972,7 @@ func complete_parts() -> void:
  refresh();notice.text=result
 
 func activate() -> void:
+ if page in [TAILOR,3]:boutique.pick();return
  if not action.visible or action.disabled or items.is_empty():return
  if terminal>=0 and terminal!=local_port():close();return
  if page==TROPHIES:
@@ -2004,12 +2011,6 @@ func activate() -> void:
   refresh();notice.text="Stored in the ship galley";return
  if row.id=="clan-course":
   ship.start_clan_course()
-  return
- if page==TAILOR:
-  if terminal<0 or workshop.profile_id!=ship.profile:return
-  if row.id=="catalogue":workshop.ask_tailor()
-  elif row.id=="receipt":workshop.ask_tailor({"action":"resolve"})
-  elif row.has("offer"):workshop.ask_tailor({"action":"store","offer":row.offer.id,"price":int(row.offer.price)})
   return
  if row.id in ["orbit-job","orbit-release"]:DriftBoard.activate(self,row);return
  if row.id in ["logbook","signals"]:select_page(LOGBOOK if row.id=="logbook" else SIGNALS);return
@@ -2139,6 +2140,7 @@ func activate() -> void:
   var site:int=ship.flight.lab.SITE if row.id=="hare-note" else (row.site if row.has("site") else ship.survey.next_site())
   ship.flight.avionics.navigate_to(ship.flight.Regions.BERTH_CONTACT[site]);notice.text=ship.flight.avionics.reply
  elif page==1:
+  if row.has("locker") and not parts_button.visible:retrieve(row.locker);return
   if row.has("pallet"):
    var pallet:=freight.manifest()
    if pallet!=row.pallet or pallet.get("stage")!=2:
@@ -2174,15 +2176,6 @@ func activate() -> void:
    confirmation.clear()
    var message:=wallet.pay(row.id,quote.site)
    refresh();notice.text=message
- elif page==3 and online():
-  var plan:String=PLAN_STYLE[row.id]
-  if workshop.units("blueprint",plan)>0:
-   open_plan(plan)
-   return
-  var offer:Dictionary=workshop.inventory.supplies[row.id]
-  var quote={"offer":row.id,"price":offer.price,"player_id":workshop.inventory.player_id}
-  if confirmation!=quote:confirmation=quote;draw_selection();return
-  confirmation={};workshop.commit("buy",quote)
 
 func open_plan(plan:String) -> void:
  confirmation.clear();return_to_computer=true;hide()
@@ -2190,6 +2183,7 @@ func open_plan(plan:String) -> void:
  ship.fabricator.select_entry(ship.fabricator.Garment.STYLES.size() if plan=="empty" else ship.fabricator.Garment.STYLES.find(plan))
 
 func action_hints() -> Array:
+ if page in [TAILOR,3]:return []
  if ship.clan_course>0:return [["cancel_ship","Cancel autopilot"]]
  if page==SERVICES:return portal.hints()
  if engineering.visible:return engineering.hints()
@@ -2204,12 +2198,9 @@ func action_hints() -> Array:
   if page==FLEET and yard.selected==ship.store.model:axis="grid"
   if page in [2,BOARD,TAILOR] or (page==1 and items.size()>entries.columns):axis="grid"
   hints.append([axis,"Select"])
- if page==TAILOR:
-  hints.append(["category_pair","Category"])
-  if boutique.mirror.visible:hints.append(["tab_pair","Turn"])
  if collection.visible and collection.groups.size()>1:hints.append(["category_pair","Category"])
  if collection_button.visible:hints.append(["previous_item","Call hauler"])
- if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Sell ×%d"%parts_offer.units if parts_offer.has("sale") else "Sell scrap" if parts_offer.has("kind") else "Use parts"])
+ if parts_button.visible and not parts_button.disabled:hints.append(["quick_ship","Take one" if parts_offer.has("locker") else "Sell ×%d"%parts_offer.units if parts_offer.has("sale") else "Sell scrap" if parts_offer.has("kind") else "Use parts"])
  if action.visible and not action.disabled:hints.append(["interact",action.text])
  hints.append(["cancel_ship","Back"]);return hints
 
@@ -2220,6 +2211,8 @@ func _input(event:InputEvent) -> void:
   if not (event is InputEventMouse or event is InputEventScreenTouch):get_viewport().set_input_as_handled()
   return
  if not is_visible_in_tree() or event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag or event.is_action_pressed("pause_ship"):return
+ if page in [TAILOR,3]:
+  boutique.handle(event);get_viewport().set_input_as_handled();return
  if page==SERVICES:
   portal.handle(event);get_viewport().set_input_as_handled();return
  if engineering.visible:
@@ -2231,8 +2224,6 @@ func _input(event:InputEvent) -> void:
  elif services_button.visible and event.is_action_pressed("quick_ship"):open_terminal()
  elif page==TROPHIES and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   gallery.turn(1 if event.is_action_pressed("next_item") else -1)
- elif page==TAILOR and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
-  boutique.rotate_model(1 if event.is_action_pressed("previous_item") else -1)
  elif page==BOARD and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   desk.cycle(1 if event.is_action_pressed("next_item") else -1)
  elif page==COMPANY and not ship.flight.avionics.world.company.book.is_empty() and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
@@ -2263,8 +2254,7 @@ func handle_strip(event:InputEvent) -> bool:
   if event.is_action_pressed(key,true):
    dir={"ui_left":Vector2i.LEFT,"ui_right":Vector2i.RIGHT,"ui_up":Vector2i.UP,"ui_down":Vector2i.DOWN}[key];break
  if dir==Vector2i.ZERO:return false
- if page==TAILOR:boutique.navigate(dir.x+dir.y*3)
- elif page!=FLEET or not yard.select_module(dir):step(dir.x+dir.y)
+ if page!=FLEET or not yard.select_module(dir):step(dir.x+dir.y)
  return true
 
 func step(delta:int) -> void:

@@ -19,6 +19,7 @@ var invitations=preload("res://scripts/field_invites.gd").new()
 var face:=Display.new()
 var library=preload("seeker_library.gd").new()
 var routes=preload("link_routes.gd").new()
+var strip=preload("seeker_book.gd").new()
 var rise:Tween
 var indicator:=Button.new()
 var signal_strip=preload("res://scripts/field_signal.gd").new()
@@ -126,6 +127,14 @@ func _ready():
  thread.add_child(audio_panel);audio_panel.setup(self)
  face.add_child(routes);routes.setup(self)
  face.add_child(library);library.setup(self)
+ strip.menu=ship.menu;strip.strip_only=true;add_child(strip);strip.hide()
+ var paper=ColorRect.new()
+ paper.position=Vector2(37,29);paper.size=Vector2(908,494)
+ paper.mouse_filter=MOUSE_FILTER_IGNORE;paper.z_index=100
+ var ink:=ShaderMaterial.new()
+ ink.shader=preload("link_ink.gdshader")
+ paper.material=ink;face.add_child(paper)
+ library.visibility_changed.connect(func():paper.visible=not library.visible)
  resized.connect(_layout);_layout()
  if Link.native_field():link.restore.call_deferred()
  _update()
@@ -145,11 +154,14 @@ func _button(b:Button,parent:Control,x:int,y:int,w:int,text:String,icon:String,a
  b.pressed.connect(action)
 
 func _layout():
- var zoom:=maxf(.1,minf((size.x-22)/face.hardware.BOUNDS.x,(size.y-22)/face.hardware.BOUNDS.y))
+ var head:=0.
+ if strip.visible:
+  strip.fit(size);head=strip.position.y+strip.scale.y*71.
+ var zoom:=maxf(.1,minf((size.x-22)/face.hardware.BOUNDS.x,(size.y-head-22)/face.hardware.BOUNDS.y))
  face.scale=Vector2.ONE*zoom
  if is_instance_valid(rise):rise.kill()
  face.rotation=0.;face.pivot_offset=face.size*.5
- face.position=((size-face.size)/2).round()
+ face.position=((size+Vector2(0,head)-face.size)/2).round()
 
 func _draw():
  draw_rect(Rect2(Vector2.ZERO,size),Color("020b15a6"))
@@ -214,6 +226,10 @@ func open(via_menu:=true):
  in_menu=via_menu
  back_to=get_viewport().gui_get_focus_owner()
  ship.menu.hide();show()
+ strip.hide()
+ if via_menu and ship.menu.page=="root":
+  strip.menu=ship.menu
+  ship.menu.draw_strip(strip)
  _wear();_layout();_lift();_update()
  if pending_call and link.calls.has(pending_call):
   _pick(pending_call);pending_call=""
@@ -523,6 +539,8 @@ func _input(e:InputEvent):
  if library.visible:
   if library.handle(e):get_viewport().set_input_as_handled()
   return
+ if strip.visible and not (audio_panel.visible or people.visible or routes.visible or keys.visible or invitations.visible or (e is InputEventKey and field.has_focus())) and ship.menu.turn_page(e):
+  get_viewport().set_input_as_handled();return
  if audio_panel.visible and audio_panel.handle(e):pass
  elif people.visible and people.handle(e):pass
  elif routes.visible and (e.is_action_pressed("next_item") or e.is_action_pressed("previous_item")):

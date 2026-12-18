@@ -8,7 +8,7 @@ const PAPER=Color("fff5da")
 const INK=Color("244b43")
 const RUST=Color("a74631")
 const HONEY=Color("efac42")
-const TABS={"Inventory":Color("266f60"),"Journal":Color("725282"),"Field link":Color("995239"),"Encyclopedia":Color("486985")}
+const TABS={"Start":Color("276081"),"Inventory":Color("266f60"),"Journal":Color("725282"),"Field link":Color("995239"),"Encyclopedia":Color("486985")}
 const SKY=preload("res://assets/academy/cradle.webp")
 const CABIN=preload("res://assets/academy/plates/cabin.jpg")
 const CANAL=preload("res://assets/academy/plates/canal.jpg")
@@ -16,6 +16,7 @@ const MARKET=preload("res://assets/academy/plates/market.jpg")
 const SHIP=preload("res://assets/ship/saucer.webp")
 const BASE=Vector2(1280,720)
 var menu
+var strip_only:=false
 var tabs:Array[Button]=[]
 var commands:Array[Button]=[]
 var heavy:=FontVariation.new()
@@ -44,13 +45,13 @@ func place(button:Button,symbol:String):
  var fill:Color=TABS.get(button.text,Color("21816d") if main else Color("fffaf0"))
  var ink:=PAPER if tab or main else (RUST if unsafe or symbol=="exit" else INK)
  for state in ["normal","hover","pressed","focus"]:
-  var active:bool=state!="normal"
+  var active:bool=state!="normal" or (tab and menu.section_name()==button.text)
   var box:=Deck.frame(fill.lightened(.06) if state=="hover" else fill,HONEY if active else fill.darkened(.12),17,3,13,3 if active else 1)
   if state=="focus":box.bg_color=Color.TRANSPARENT
   if tab:box.corner_radius_bottom_left=3;box.corner_radius_bottom_right=3
   if state=="normal":
    box.shadow_size=2;box.shadow_color=Color("603e232b");box.shadow_offset=Vector2(0,2)
-  box.content_margin_left=55
+  box.content_margin_left=43 if tab else 55
   button.add_theme_stylebox_override(state,box)
  for state in ["font_color","font_hover_color","font_focus_color","font_pressed_color","font_hover_pressed_color"]:
   button.add_theme_color_override(state,ink)
@@ -60,7 +61,7 @@ func place(button:Button,symbol:String):
  button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  button.alignment=HORIZONTAL_ALIGNMENT_LEFT
  button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
- Deck.mark(button,symbol,ink,25,16)
+ Deck.mark(button,symbol,ink,23 if tab else 25,11 if tab else 16)
  add_child(button)
  if tab:tabs.append(button)
  else:commands.append(button)
@@ -68,8 +69,12 @@ func place(button:Button,symbol:String):
 func arrange():
  tabs.sort_custom(func(a,b):return TABS.keys().find(a.text)<TABS.keys().find(b.text))
  for j in tabs.size():
-  tabs[j].position=Vector2(115+j*223,33)
-  tabs[j].size=Vector2(217,57)
+  var active:bool=menu.section_name()==tabs[j].text
+  var y:=10 if strip_only else 30
+  var width:=minf(204,996./tabs.size())
+  tabs[j].position=Vector2(640+(j-tabs.size()*.5)*(width+6)+3,y+(0 if active else 6))
+  tabs[j].size=Vector2(width,59 if active else 53)
+ if strip_only:queue_redraw();return
  var n:=commands.size()
  var step:=minf(73,431./maxi(n,1))
  for j in n:
@@ -97,7 +102,7 @@ func navigate(e:InputEvent)->bool:
  var right:=e.is_action_pressed("ui_right",true)
  if tabs.size()>0 and (prev or next or left or right):
   var delta:=-1 if prev or left else 1
-  tabs[posmod(col+delta if col>=0 else 0,tabs.size())].grab_focus()
+  tabs[posmod(col+delta if col>=0 else 1,tabs.size())].grab_focus()
  elif up or down:
   if col>=0:commands[-1 if up else 0].grab_focus()
   elif row==0 and up and not tabs.is_empty():tabs[0].grab_focus()
@@ -121,6 +126,15 @@ func pool(at:Vector2,title:String,value:float,limit:float,tone:Color):
 
 func _draw():
  if not visible or not menu:return
+ if not tabs.is_empty():
+  var prompts=menu.ship.prompts
+  for j in 2:
+   var label:String=prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER if j else JOY_BUTTON_LEFT_SHOULDER) if prompts.gamepad else ("]" if j else "[")
+   var y:=41 if strip_only else 61
+   box(Rect2(1171 if j else 41,y-17,68,34),PAPER,10)
+   text(Vector2(1171 if j else 41,y+7),label,19,INK,68,HORIZONTAL_ALIGNMENT_CENTER)
+  if strip_only:box(Rect2(120,65,1040,4),COVER,2)
+ if strip_only:return
  draw_binding()
  draw_home()
 

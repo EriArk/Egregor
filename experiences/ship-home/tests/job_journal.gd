@@ -11,7 +11,7 @@ func run():
  var m=h.menu;var book=m.journal;var pc=h.computer;var a=h.flight.avionics;var w=a.world
  h.flight.reset(0)
  hit(JOY_BUTTON_START)
- check(m.book.tabs.map(func(b):return b.text)==["Inventory","Journal","Field link","Encyclopedia"],"Stable notebook tabs")
+ check(m.book.tabs.map(func(b):return b.text)==["Start","Inventory","Journal","Field link","Encyclopedia"],"Stable notebook tabs")
  hit(JOY_BUTTON_DPAD_LEFT);hit(JOY_BUTTON_DPAD_RIGHT);hit(ok)
  check(m.page=="journal" and book.pages.is_empty(),"Empty journal has no invented offers")
  hit(back)
@@ -45,7 +45,7 @@ func run():
  check(h.job_tracker.is_visible_in_tree(),"Directive remains visible during ordinary play")
  hit(JOY_BUTTON_START)
  await shot("notebook")
- click(m.book.tabs[1]);await process_frame
+ click(m.book.tabs[2]);await process_frame
  check(book.pages.size()==1 and book.actions[0].text=="Untrack","Open the tracked entry with the mouse")
  hit(ok)
  check(h.store.tracked_job=="" and w.orbital.job.id==job.id and a.target==job.target,"Untracking never cancels a job or a course")
@@ -81,7 +81,7 @@ func run():
  await shot("survey")
  click(book.actions[2]);click(book.past)
  check(book.archive and book.mode=="" and w.survey.active==18,"History dismisses the confirmation without dropping work")
- hit(JOY_BUTTON_LEFT_SHOULDER)
+ hit(KEY_COMMA,true)
  check(not book.archive and book.pages[book.index].key=="chart/18","Switching back restores the untracked page")
  click(book.actions[2]);click(book.actions[1])
  check(w.survey.active<0 and h.store.tracked_job==job.id,"Dropping another job preserves tracker")
@@ -89,7 +89,7 @@ func run():
  check(w.orbital.prove(w,job.id,job.target,0) and Entries.find(h,job.id).goal==0,"Final proof points to the issuer")
  var credits:int=w.captain_credits
  check(w.orbital.land(w,0)!="" and w.captain_credits==credits+job.fee,"Delivery pays once")
- hit(JOY_BUTTON_START);m.open_journal();hit(JOY_BUTTON_RIGHT_SHOULDER)
+ hit(JOY_BUTTON_START);m.open_journal();hit(KEY_PERIOD,true)
  check(book.archive and book.pages[0].pay==job.fee and not book.actions[0].visible,"History is read-only")
  await shot("history")
  hit(ok);hit(back);hit(back)

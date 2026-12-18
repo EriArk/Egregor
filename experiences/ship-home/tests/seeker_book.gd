@@ -60,11 +60,11 @@ func run():
  client.workshop_changed.emit()
  await process_frame
  check(bag.rows.size()==12,"Profile items update without ship cargo, tank or duplicate fish")
- hit(JOY_BUTTON_RIGHT_SHOULDER)
- check(bag.group=="Gear","Right shoulder filters")
- hit(JOY_BUTTON_RIGHT_SHOULDER)
+ hit(KEY_PERIOD,true)
+ check(bag.group=="Gear","Category shortcut filters")
+ hit(KEY_PERIOD,true)
  check(bag.group=="Fishing" and bag.shown.size()==1 and bag.shown[0].units==1,"Only carried fish")
- hit(JOY_BUTTON_LEFT_SHOULDER);hit(JOY_BUTTON_LEFT_SHOULDER)
+ hit(KEY_COMMA,true);hit(KEY_COMMA,true)
  for j in 4:hit(JOY_BUTTON_DPAD_RIGHT)
  check(bag.index==4 and bag.shown[bag.index].slot==h.kit.WAND,"Find wand")
  await shot("inventory")
@@ -85,7 +85,7 @@ func run():
  h.galley.life.meals["greens"]=2
  for i in 10:stock.append({"kind":"ingredient","sku":"sample"+str(i),"units":i+1})
  await process_frame
- click(m.book.tabs[0])
+ click(m.book.tabs[1])
  check(m.page=="inventory" and bag.next.visible,"Open a full inventory with the mouse")
  click(bag.next)
  check(bag.index==18 and not bag.cells[5].visible,"Second page hides unused slots")

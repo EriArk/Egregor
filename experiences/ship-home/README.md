@@ -2,22 +2,23 @@
 
 ## Seeker’s notebook
 
-Open **Start** or **P**. Left or right from Continue focuses Inventory. Use the
-shoulders or brackets to change tabs and item filters. Back returns to the same tab.
-Press **I** on foot for direct access and **U** for field rations. Remapped keyboard
-controls remain available in the standalone settings.
+Open **Start** or **P**. Press a shoulder button or a square bracket immediately
+to move between Start, Inventory, Journal, Field link and Encyclopedia. Triggers
+or comma and period change filters within a page. Press **I** on foot to reach
+Inventory directly, or **U** for field rations. Standalone supports remapping.
 
-Inventory shows the field kit, fish in the bag, packed meals and confirmed personal
-stock. Choose a tool to equip or stow it where usable. Select a packed meal to open
-its ration entry while standing on foot. Clothing changes still use the fitting room.
-The hold, manifests, aquarium and installed upgrades stay separate. The existing
-ship computer keeps its combined overview. [Game captures and checks](../../docs/evidence/2026-12-18-seeker-book/README.md).
+Select an item to see its actions. Equip tools, eat a packed meal or use the
+appropriate ship station. On board, move supported items into cargo and take
+them back from the ship computer. Account stock is counted once. Only supported
+local items have a discard action, with confirmation. The hold, manifests,
+aquarium and installed upgrades stay separate.
+[Notebook and shop captures](../../docs/evidence/2026-12-18-notebook-shops/README.md).
 
 ### Job journal
 
 Choose **Start → Journal**. On the station board, **Open journal** takes you to
 the accepted orbital job or ongoing survey. **Back** returns to the same board
-card or notebook tab. The shoulders or brackets change between Active and History.
+card or notebook tab. The triggers or comma and period switch Active and History.
 Left and right or the mouse wheel change assignments. Up and down select actions.
 Each tab remembers its page until you close the journal.
 
@@ -99,7 +100,9 @@ The checked-in plans for named islands are permanent. Edit them deliberately in 
 
 ## Bazaar Island and station shops
 
-At port clothing counters, select a set or a single item. Change categories with the triggers or comma and period, rotate the pilot with the shoulders or the turn buttons. The model is a temporary copy of the local pilot. Browsing does not equip clothes. Confirm the selected offer separately. Without a pilot rig, the shop uses the garment illustration.
+At port clothing counters, select a set or a single item. Change categories with the triggers or comma and period. Rotate the temporary pilot with shoulders or the turn buttons. Browsing preserves your outfit. Without a pilot rig the shop uses the garment illustration.
+
+Select **Basket** above the preview, press **Tab** or use the indicated gamepad button to review the order. You can remove items, change quantities for repeatable goods or clear the basket. Use **Buy** or **C** and confirm the total in game. Official clothing shops, ship blueprint offers and the Bazaar promenade shops use this flow. Each unit has its own receipt.
 
 Land at **Bazaar Island** in Lantern Reach. No station permit is needed. In both [standalone Egregore](../egregore-linux/README.md#bazaar-island) and Ship Home walk from pad A to the market along the lanterns. Visit the stalls, tailor, festival games, exchange and wheel on foot. Clan spaces are private and reachable only through the ship computer.
 

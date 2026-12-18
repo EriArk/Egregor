@@ -97,6 +97,7 @@ public:
     void workshopRequest(const QString& method,QJsonObject args,Reply done);
     void workshopPulse(const QString& session);
     QVariantMap marketReview() const;
+    bool marketReviewOn(const QString &channel) const { return !channel.isEmpty() && marketChannel_==channel; }
     void marketCheckout(QString channel, QJsonObject args, Reply done);
     void closeMarketReview(const QString& channel);
     Q_INVOKABLE void chooseMarketItem(int index);

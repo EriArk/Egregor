@@ -153,7 +153,6 @@ func handle(e:InputEvent)->bool:
  if e is InputEventMouseButton:
   if not e.pressed or e.button_index not in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:return false
   turn(1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
- elif e.is_action_pressed("next_item") or e.is_action_pressed("previous_item"):section(not archive)
  elif e.is_action_pressed("ui_accept") or e.is_action_pressed("interact"):trigger(selected)
  elif e.is_action_pressed("ui_left",true) or e.is_action_pressed("ui_right",true):
   var step:=-1 if e.is_action_pressed("ui_left",true) else 1
@@ -188,7 +187,7 @@ func _draw():
  var pad:bool=keys.gamepad
  var x:=keycap(self,Vector2(106,683),keys.menu_key(false) if pad else "Esc","Back",pad)
  if mode=="":
-  x=keycap(self,Vector2(x,683),keys.glyph("tab_pair"),"Tabs",false)
+  x=keycap(self,Vector2(x,683),keys.glyph("category_pair"),"History",false)
   if pages.size()>1:x=keycap(self,Vector2(x,683),"← →","Jobs",false)
  if actions[0].visible:
   if actions[1].visible:x=keycap(self,Vector2(x,683),"↑ ↓","Actions",false)

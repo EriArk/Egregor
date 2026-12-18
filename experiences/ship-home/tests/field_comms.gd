@@ -58,8 +58,7 @@ func run() -> void:
  var p=h.comms
  var l=p.link
  tap(JOY_BUTTON_START)
- for i in 5:tap(JOY_BUTTON_DPAD_DOWN)
- tap(JOY_BUTTON_B)
+ tap(JOY_BUTTON_LEFT_SHOULDER);tap(JOY_BUTTON_LEFT_SHOULDER)
  check(p.visible and not h.menu.visible and paused and p.enter.has_focus(),"Controller entry and initial focus")
  if descriptor:check(is_instance_valid(p.cuff),"Wrist prop follows rig")
  l.account="2";l.state="linked";l.online=true;l.roster(people,groups)

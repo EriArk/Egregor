@@ -13,6 +13,7 @@ func read_cooperative(force:=false):
  pending[cooperative_request].merge({"pilot":profile_id,"deadline":Time.get_ticks_msec()+18000},true)
 
 signal tailor_changed
+signal shop_receipt(id:String,problem:String)
 var tailor_available:=false
 var tailor_checkout:=false
 var tailor_page:Dictionary={}
@@ -30,7 +31,7 @@ func ask_tailor(args:Dictionary={}) -> void:
  _request("bazaar.checkout" if purchase else "bazaar.store",args)
  tailor_request=str(serial)
  pending[tailor_request].merge({"pilot":profile_id,"deadline":Time.get_ticks_msec()+(120000 if purchase else 20000)},true)
- tailor_status="Review in the account window" if purchase else "Fetching clothing…"
+ tailor_status="Checking order…" if purchase else "Loading stock…"
  tailor_changed.emit()
 
 func tailor_reply(key:String,packet:Dictionary) -> void:
@@ -55,6 +56,8 @@ func tailor_reply(key:String,packet:Dictionary) -> void:
   tailor_status="Delivered to your wardrobe" if problem.is_empty() else problem.replace("_"," ").capitalize()
   # Keep the outcome visible after the new stock arrives.
   if not tailor_request.is_empty():pending[tailor_request].outcome=tailor_status
+ if order.method=="bazaar.checkout":
+  shop_receipt.emit(key,problem if problem!="" else "" if value.get("confirmed")==true else "checkout_pending")
  if problem.is_empty() and order.has("outcome"):tailor_status=order.outcome
  tailor_changed.emit()
 
@@ -513,6 +516,9 @@ func _packet(packet:Dictionary) -> void:
  var sample:Array=pending[str(packet.id)].get("sample",[])
  pending.erase(str(packet.id))
  var data:Dictionary=packet.get("result",{})
+ if method=="workshop.buy":
+  var verified:bool=not packet.has("error") and data.get("player_id")==inventory.get("player_id") and data.get("item_id","")!=""
+  shop_receipt.emit(str(packet.id),"" if verified else str(packet.get("error",{}).get("code","checkout_pending")))
  if method=="workshop.get" and pilot!=profile_id:
   busy=false;refresh_workshop();return
  if not sample.is_empty():
