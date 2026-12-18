@@ -315,6 +315,9 @@ func _ready() -> void:
    await get_tree().process_frame
  add_child(avatar_client);avatar_client.connect_host()
  add_child(region_session);region_session.setup(self)
+ if OS.get_environment("EGREGORE_COUNTER")!="":
+  market_sheet=load("res://market/boardwalk/decision.gd").new()
+  add_child(market_sheet)
  menu_nav.ship=self;add_child(menu_nav)
  art.cylinder_sections.clear()
  cabin_ready=true
@@ -2655,6 +2658,7 @@ func _quit(update:=false) -> void:
  menu.return_index=0
  discard_exit.show();menu.build("root")
 
+var market_sheet
 var menu_nav=preload("res://scripts/menu_pad.gd").new()
 var clan_visit
 const ClanVisit=preload("clan_crossing.gd")

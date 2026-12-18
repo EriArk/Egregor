@@ -14,11 +14,12 @@ var received:=0
 var deadline:=0
 var legacy_key:=""
 var plans:=false
+var stall:=0
 
 func reset():
  if request!="" and phase in ["quoting","review"]:command("cancel")
  lines.clear();request="";token="";player="";received=0;phase="browse"
- legacy_key="";message="";plans=false
+ legacy_key="";message="";plans=false;stall=0
 
 func units()->int:
  var n:=0
@@ -73,7 +74,10 @@ func command(op:String):
   for line in lines.values():
    var row={"offer":line.id,"count":line.count,"price":int(line.price),"title":line.title,"kind":line.kind}
    if line.has("sku"):row.sku=line.sku
+   if stall>0:
+    row.revision=line.revision;row.after=line.after
    items.append(row)
+  if stall>0:cmd.slot=stall
   cmd.merge({"items":items,"player":player})
  elif op=="buy":cmd.merge({"token":token,"total":total()})
  print("egregore/basket "+JSON.stringify(cmd))

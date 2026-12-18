@@ -15,6 +15,9 @@ func test_wallet(market):
  client.inventory={"sparks":12};client.pending.clear()
  feed.account_id="pilot";feed.profile=h.profile;feed.ready_manifest=true;feed.spending=true
  feed.exchange_quote={"cost":100,"sparks":10,"limit":10,"cursor":0,"policy":"carrier-v1"}
+ # This fixture already represents a freshly received manifest. Hold the
+ # next background poll until after the exchange, including screenshot frames.
+ feed.read_required=false;feed.last_course=feed.course();feed.next_poll=Time.get_ticks_msec()+60000
  feed.site=h.flight.Regions.BAZAAR_CONTACT;feed.berth={"port":feed.site,"departed":null};feed.balance=260
  h.message=""
  feed.record_income({"flight":200,"mining":40})
@@ -34,6 +37,8 @@ func test_wallet(market):
   market.desk.open(row)
   check(not booth.trade.disabled and booth.rate.text=="100 cr   →   10 Sparks",family+" quote")
   check("290 credits" in booth.wallet.text and "260 cr eligible" in booth.note.text and "190 cr" in booth.note.text,"Exchange shows total, eligible amount and total after conversion")
+  await frames(2)
+  if family=="Xbox":await shot("boardwalk-exchange")
   booth.more.grab_focus()
   button(JOY_BUTTON_A if south else JOY_BUTTON_B)
   check(booth.lots==2,family+" increase amount")
@@ -104,7 +109,10 @@ func run():
   if h._station()!="boardwalk":continue
   h._interact()
   await frames(3)
-  if kind in ["ride","seat"]:
+  if kind in ["tea","tailor","curios"]:
+   check(h.computer.boutique.is_visible_in_tree() and h.computer.shop_kind==kind,"Open public shop "+kind)
+   h.computer.leave_page()
+  elif kind in ["ride","seat"]:
    check(h.leisure==market.seat_anchor,"Sitting at "+kind)
    h._end_leisure()
   else:
@@ -137,7 +145,7 @@ func run():
  w.velocity=Vector3.ZERO
  await frames(3)
  check(h._station()=="island_depot","Pier C has local services in place of a second entrance")
- test_wallet(market)
+ await test_wallet(market)
  h._outside(false)
  await frames(3)
  check(market.desk==null and not market.on_foot,"Leave shops on boarding")

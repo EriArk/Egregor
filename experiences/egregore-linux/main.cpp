@@ -14,7 +14,7 @@
 #include <cstdio>
 #include <QUrl>
 #include <QMessageBox>
-#include <QInputDialog>
+#include "market_decision.h"
 #include <QTimer>
 #include <QPushButton>
 #include <QFileInfo>
@@ -192,58 +192,13 @@ int main(int argc,char** argv) {
     const auto cartFile=session.filePath("basket.json");
     Egregore::TitleState cartState(cartFile);
     Egregore::StoreCart<BackendAccount> cart(account,[&](auto state){cartState.submit(state);});
-    bool reviewing=false;
-    quint64 reviewGeneration=0;
-    auto lastReview=account.marketReview();
-    std::function<void()> review=[&]{
+    const auto decisionFile=session.filePath("counter.json");
+    Egregore::TitleState decisionState(decisionFile);
+    Egregore::MarketDecision<BackendAccount> decision(account,[&](auto state){decisionState.submit(state);});
+    auto review=[&]{
         const auto view=account.marketReview();
         if(cart.ownsReview(view))return;
-        if(view!=lastReview){lastReview=view;++reviewGeneration;}
-        if(reviewing || !consumed || view.isEmpty() || view.value("loading").toBool())return;
-        if(!view.value("picker").toBool() && !view.value("ready").toBool() && !view.value("inventory").toBool())return;
-        reviewing=true;
-        const auto generation=reviewGeneration;
-        QTimer::singleShot(0,&app,[&,view,generation]{
-            auto valid=[&]{return generation==reviewGeneration && view==account.marketReview() && owner()==granted;};
-            const auto text=view.value("text").toString();
-            const auto action=view.value("action").toString();
-            if(valid() && view.value("picker").toBool()){
-                QStringList items;
-                for(const auto &item:view.value("items").toList()){
-                    const auto row=item.toMap();
-                    items<<QString("%1. %2 · %3").arg(items.size()+1).arg(row.value("title").toString(),row.value("state").toString());
-                }
-                if(!view.value("next").toString().isEmpty())items<<"Next page";
-                bool ok=false;
-                QString choice;
-                if(items.isEmpty())QMessageBox::information(nullptr,"Bazaar","No items available.");
-                else choice=QInputDialog::getItem(nullptr,"Bazaar",text,items,0,false,&ok,Qt::WindowStaysOnTopHint);
-                if(valid()){
-                    if(!ok)account.answerMarketReview(false);
-                    else if(choice=="Next page")account.moreMarketItems();
-                    else account.chooseMarketItem(items.indexOf(choice));
-                }
-            }else if(valid() && !view.value("retry").toBool() && (action=="list" || action=="reprice" || action=="weekly")){
-                bool ok=false;
-                const int price=QInputDialog::getInt(nullptr,"Bazaar · Sparks",text,1,1,2147483647,1,&ok,Qt::WindowStaysOnTopHint);
-                if(valid()){
-                    if(ok)account.confirmMarketListing(price);
-                    else account.answerMarketReview(false);
-                }
-            }else if(valid()){
-                const bool reply=view.value("ready").toBool();
-                QMessageBox box(QMessageBox::Question,"Egregore · Bazaar",text,
-                    reply?QMessageBox::Yes|QMessageBox::Cancel:QMessageBox::Ok);
-                box.setTextFormat(Qt::PlainText);
-                box.setWindowFlag(Qt::WindowStaysOnTopHint);
-                box.setDefaultButton(reply?QMessageBox::Cancel:QMessageBox::Ok);
-                box.show();box.raise();box.activateWindow();
-                const bool approved=box.exec()==QMessageBox::Yes;
-                if(valid())account.answerMarketReview(approved);
-            }
-            reviewing=false;
-            if(generation!=reviewGeneration && !account.marketReview().isEmpty())review();
-        });
+        decision.show(view,consumed && owner()==granted ? granted : QString());
     };
     QObject::connect(&account,&BackendAccount::changed,&app,review);
     QObject::connect(&account,&BackendAccount::changed,&app,sync);
@@ -263,6 +218,8 @@ int main(int argc,char** argv) {
 #endif
             if(consumed && !granted.isEmpty() && granted==owner() && line.startsWith("egregore/basket ") && line.size()<16384)
                 cart.command(QJsonDocument::fromJson(line.mid(16)).object());
+            if(consumed && !granted.isEmpty() && granted==owner() && line.startsWith("egregore/counter ") && line.size()<1024)
+                decision.answer(QJsonDocument::fromJson(line.mid(17)).object(),granted);
             if(consumed || !granted.isEmpty())continue;
             const auto state=account.loginState();
             if(line=="egregore/retry-avatar" && state=="connected") account.retrySelectedAvatar();
@@ -365,6 +322,7 @@ int main(int argc,char** argv) {
     env.insert("OCTOFOX_SHIP_LAUNCH",key);
     env.insert("EGREGORE_TITLE",statusFile);
     env.insert("EGREGORE_CART",cartFile);
+    env.insert("EGREGORE_COUNTER",decisionFile);
     env.insert("EGREGORE_FIELD",pass.start());
     env.insert("EGREGORE_DAILY",updates.path);
     for(const auto& name:{"LD_LIBRARY_PATH","QT_PLUGIN_PATH","QT_QPA_PLATFORM_PLUGIN_PATH","TRAINEROS_AVATAR_PACK"})env.remove(name);

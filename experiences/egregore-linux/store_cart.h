@@ -67,15 +67,81 @@ class StoreCart : public QObject {
         }
         return !lines.isEmpty() && total<=2147483647;
     }
+    void ready(quint64 n) {
+        token=QUuid::createUuid().toString(QUuid::WithoutBraces);
+        emitState("ready");
+        QTimer::singleShot(90000,this,[this,n]{if(generation==n && !sending)finish("quote_expired");});
+    }
+    // Listings are individual objects. Read each selected page once, then let
+    // marketCheckout independently validate each listing again at payment.
+    void readListings(quint64 n,int slot,QString place,QJsonArray picks) {
+        if(picks.isEmpty()){ready(n);return;}
+        const auto cursor=picks.first().toObject()["after"].toString();
+        QJsonObject args{{"place_id",place}};
+        if(!cursor.isEmpty())args["after"]=cursor;
+        account.bazaarRead("bazaar.listings",args,[this,n,slot,place,picks,cursor](int code,QJsonObject stock){
+            if(n!=generation)return;
+            if(code!=200 || owner!=player() || stock["player_id"]!=owner){finish("market_closed");return;}
+            QJsonArray rest;
+            for(auto value:picks){
+                const auto pick=value.toObject();
+                if(pick["after"].toString()!=cursor){rest.append(value);continue;}
+                QJsonObject listing;
+                for(auto item:stock["items"].toArray())
+                    if(item.toObject()["id"]==pick["offer"]){listing=item.toObject();break;}
+                const auto title=listing["presentation"].toObject()["title"].toString();
+                const int price=listing["price"].toInt();
+                if(title.isEmpty() || title!=pick["title"] || !listing["revision"].isString() ||
+                   listing["revision"]!=pick["revision"] || price<=0 || price!=pick["price"].toInt() ||
+                   listing["seller_id"]==owner || listing["state"].toString("listed")!="listed"){
+                    finish("offer_changed");return;
+                }
+                total+=price;
+                lines.append(QJsonObject{{"offer",pick["offer"]},{"price",price},{"title",title},
+                                          {"slot",slot},{"revision",listing["revision"]}});
+            }
+            readListings(n,slot,place,rest);
+        });
+    }
+    void stall(quint64 n,int slot,const QJsonArray &picks){
+        QSet<QString> seen;
+        for(auto item:picks){
+            const auto pick=item.toObject();
+            const auto id=pick["offer"].toString();
+            if(QUuid(id).isNull() || seen.contains(id) || pick["count"].toInt()!=1 || pick["kind"]!="listing"){
+                finish("invalid_offer");return;
+            }
+            seen.insert(id);
+        }
+        account.bazaarRead("bazaar.world",{},[this,n,slot,picks](int code,QJsonObject world){
+            if(n!=generation)return;
+            if(code!=200 || owner!=player() || world["player_id"]!=owner || world["payments_available"]!=true){
+                finish("market_closed");return;
+            }
+            if(world["checkout_pending"]==true){finish("checkout_pending");return;}
+            for(auto value:world["places"].toArray()){
+                const auto row=value.toObject();
+                if(row["slot"].toInt()==slot && row["tenant_id"]!=owner && !QUuid(row["id"].toString()).isNull()){
+                    readListings(n,slot,row["id"].toString(),picks);return;
+                }
+            }
+            finish("offer_changed");
+        });
+    }
     void next() {
         if(owner!=player() || !account.inventoryConnected()){finish("identity_changed");return;}
         if(delivered.size()==lines.size()){finish();return;}
         emitState("sending");
         const auto current=lines[delivered.size()].toObject();
-        account.marketCheckout(channel,{{"action","store"},{"offer",current["offer"]},{"price",current["price"]}},
-            [this,n=generation,current](int code,QJsonObject reply){
+        const bool listing=current.contains("slot");
+        const QString action=listing?"buy":"store";
+        QJsonObject args{{"action",action},{"price",current["price"]}};
+        if(listing){
+            args["listing_id"]=current["offer"];args["slot"]=current["slot"];args["revision"]=current["revision"];
+        }else args["offer"]=current["offer"];
+        account.marketCheckout(channel,args,[this,n=generation,current,action](int code,QJsonObject reply){
                 if(n!=generation)return;
-                if(code!=200 || reply["confirmed"]!=true || reply["action"]!="store"){
+                if(code!=200 || reply["confirmed"]!=true || reply["action"]!=action){
                     finish(reply["code"].toString("checkout_pending"));return;
                 }
                 delivered.append(current["offer"]);
@@ -100,6 +166,11 @@ public:
         if(picks.isEmpty() || picks.size()>24 || owner.isEmpty() || owner!=cmd["player"].toString()){
             finish("invalid_offer");return;
         }
+        if(cmd.contains("slot")){
+            const int slot=cmd["slot"].toInt();
+            if(slot<1 || slot>12){finish("invalid_offer");return;}
+            stall(n,slot,picks);return;
+        }
         account.bazaarRead("bazaar.store",{},[this,picks,n](int status,QJsonObject shop){
             if(generation!=n)return;
             if(status!=200 || owner!=player() || shop["player_id"]!=owner || shop["payments_available"]!=true){
@@ -107,16 +178,16 @@ public:
             }
             if(shop["checkout_pending"]==true){finish("checkout_pending");return;}
             if(!collect(picks,shop["items"].toArray())){finish("offer_changed");return;}
-            token=QUuid::createUuid().toString(QUuid::WithoutBraces);
-            emitState("ready");
-            QTimer::singleShot(90000,this,[this,n]{if(generation==n && !sending)finish("quote_expired");});
+            ready(n);
         });
     }
     bool ownsReview(const QVariantMap &view){
         if(!sending || !account.marketReviewOn(channel))return false;
         if(view.value("ready").toBool()){
             const auto line=lines[delivered.size()].toObject();
-            const bool valid=owner==player() && view.value("action")=="store" && !view.value("retry").toBool()
+            const bool valid=owner==player() && (line.contains("slot")
+                ? view.value("action")=="buy" && view.value("slot").toInt()==line["slot"].toInt()
+                : view.value("action")=="store") && !view.value("retry").toBool()
                 && view.value("price").toLongLong()==line["price"].toInteger()
                 && view.value("subject").toString()==line["title"].toString();
             account.answerMarketReview(valid);

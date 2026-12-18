@@ -2,7 +2,7 @@
 extends CanvasLayer
 ## UI adapter for the same SDK checkout, dialogue and festival clients as Crates.
 ## Created only while ashore. No second walker, login, world session or event loop.
-const Market=preload("res://market/plaza/scripts/service_menu.gd")
+const Market=preload("trade_desk.gd")
 const Games=preload("festival_controls.gd")
 const Dialogue=preload("res://market/plaza/scripts/conversation.gd")
 const Lines=preload("res://market/plaza/scripts/resident_lines.gd")
@@ -99,7 +99,7 @@ func hide_menu() -> void:
  if ship.profile!="" and not ship.avatar_client.busy:ship.avatar_client.refresh_workshop()
 
 func cancel() -> void:
- if services.visible:services.close()
+ if services.visible:services.back()
  elif festival.visible:festival.close()
  elif dialogue.visible:dialogue.close()
  elif exchange.visible:exchange.close()

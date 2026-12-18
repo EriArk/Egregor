@@ -41,6 +41,7 @@ func _context()->String:
   if title.settings.visible:return "" if title.settings.listening>=0 else "settings"
   return "title"
  if not ship.cabin_ready or ship.suspended_for_focus or ship.transit_locked:return ""
+ if ship.market_sheet and ship.market_sheet.visible:return "receipt"
  if ship.clan_visit:
   var phase:String=ship.clan_visit.space.page
   return "" if phase=="walk" else "clan/"+phase
@@ -74,6 +75,9 @@ func _reset():
  held=-1;axes=Vector2.ZERO;device=-1;digital=false
 
 func _send(button:int,down:bool,id:int):
+ if context=="receipt" and button in [JOY_BUTTON_A,JOY_BUTTON_B]:
+  if down and _context()=="receipt":ship.market_sheet.face(button==JOY_BUTTON_B)
+  return
  if context=="market" and button in [JOY_BUTTON_A,JOY_BUTTON_B] and _context()=="market":
   if down:ship.flight.market.desk.face(button==JOY_BUTTON_B,id)
   return

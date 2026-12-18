@@ -74,9 +74,11 @@ Visit **Shipyard** at Lantern Station, Prism Anchorage or Cinder Anchorage. The 
 
 ## Bazaar Island
 
-The [shop basket](../../docs/evidence/2026-12-18-notebook-shops/README.md) is available at official clothing counters, the ship blueprint shop and the promenade shops. Open **Basket** with a click, **Tab** or the displayed gamepad button. **Buy** opens one in-game review. The standalone host checks account, offer and price against that review before each purchase. A pending receipt stops further purchases. Already completed purchases stand. Player listings, rental and festival payments keep their separate flows.
+The [shop basket](../../docs/evidence/2026-12-18-notebook-shops/README.md) is available at official clothing counters, the ship blueprint shop and the promenade shops. Open **Basket** with a click, **Tab** or the displayed gamepad button. **Buy** opens one in-game review. The standalone host checks account, offer and price against that review before each purchase. A pending receipt stops further purchases. Already completed purchases stand. Player stalls use a separate basket per counter. Rentals and festival tickets have individual in-game confirmations.
 
-Browse the [market shelves and fitting stands](../../docs/evidence/2026-12-17-ship-shopping/README.md) on foot. Select an offer to inspect it or open **My goods** to manage your listings. The office shows the combined stall and keeper cost. Resolve any pending payment before placing another order.
+At [player stalls](../../docs/evidence/2026-12-18-player-stalls/README.md) choose **Basket** to review the order. Leaving the stall clears unpurchased items. The host checks each listing again before charging. Each item settles independently. If a listing changes, the order stops and earlier receipts stand. Use **Resolve payment** for a pending receipt.
+
+At **Stall rentals**, choose a free stall and keeper. The total covers seven days and the keeper. There is no automatic renewal. At your stall select **List an item**, choose a profile item and enter a price on the keypad or keyboard. In **My listings** use **Change price** or **Take back**. Standalone keeps these decisions in the game. An SDK client cannot submit a decision through the public checkout API.
 
 Walk from pad A to the lanterns and follow **Market** to the shops and festival games. **Exchange** is on the left before the plaza. Take the opposite fork for the sky wheel. Pier C offers local services for visitors. Use **Ship computer → Ship → Clan Bazaar** to visit a private island or station inside the game. Press **Start** or **Tab** on the grounds and choose **Return to ship** to resume at the computer. See the [clan and market screens](../../docs/evidence/2026-12-17-port-offices/README.md).
 

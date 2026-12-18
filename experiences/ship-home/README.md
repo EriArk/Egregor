@@ -104,6 +104,8 @@ At port clothing counters, select a set or a single item. Change categories with
 
 Select **Basket** above the preview, press **Tab** or use the indicated gamepad button to review the order. You can remove items, change quantities for repeatable goods or clear the basket. Use **Buy** or **C** and confirm the total in game. Official clothing shops, ship blueprint offers and the Bazaar promenade shops use this flow. Each unit has its own receipt.
 
+On the public island, [player stalls and rentals](../../docs/evidence/2026-12-18-player-stalls/README.md) use the same light storefront. Standalone players can review multiple listings from one stall in a basket. The integrated shell keeps its own per-item checkout. Use **My listings** to edit or withdraw an active listing.
+
 Land at **Bazaar Island** in Lantern Reach. No station permit is needed. In both [standalone Egregore](../egregore-linux/README.md#bazaar-island) and Ship Home walk from pad A to the market along the lanterns. Visit the stalls, tailor, festival games, exchange and wheel on foot. Clan spaces are private and reachable only through the ship computer.
 
 Use **Local services → Clothing shop** at any port for complete outfits and individual items. Purchases need an online account and confirmation of the quoted price in Sparks. Change into owned clothing at the ship wardrobe.

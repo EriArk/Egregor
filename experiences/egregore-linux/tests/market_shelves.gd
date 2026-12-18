@@ -37,6 +37,14 @@ func run():
  if not fixture.is_empty():check(ship.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(fixture))),"SDK visitor")
  shop=market.desk.services
  shop.client.set_process(false)
+ # A private dummy bridge exercises the real player basket without payments.
+ var fake_bridge:=OS.get_environment("EGREGORE_COUNTER")==""
+ if fake_bridge:
+  OS.set_environment("EGREGORE_CART","user://unavailable-cart")
+  ship.market_sheet=load("res://market/boardwalk/decision.gd").new()
+  ship.add_child(ship.market_sheet)
+  ship.move_child(ship.menu_nav,-1)
+ client.set_process(false);client.inventory={"sparks":233,"player_id":"pilot"}
  await visit("stall")
  shop.goods_confirmed=true
  for n in 6:
@@ -48,12 +56,78 @@ func run():
  check(grid.columns>=2,"Multiple wares per row")
  grid.get_child(1).grab_focus()
  check(shop.focused_row==1 and grid.get_child(1).inspected,"Inspect from focus")
+ check(shop.basket.visible,"Visible cart entry even when empty")
+ shop.basket.pressed.emit()
+ check(shop.in_cart,"Open empty basket")
  market.desk.cancel()
+ check(not shop.in_cart and market.modal,"Back goes to the same stall")
+ shop.buy_good(shop.server_items[0]);shop.buy_good(shop.server_items[1])
+ shop.toggle_cart()
+ check(shop.in_cart and shop.order.total()==30,"Two individual listings")
+ await frame("player-basket")
+ var sheet=ship.market_sheet
+ shop.order.stall=shop.selected;shop.order.phase="review"
+ sheet.review_order(shop.order,shop.answer_cart)
+ await frame("player-confirm")
+ check(root.gui_get_focus_owner().text=="Back","Cancel by default")
+ var pad:=InputEventJoypadButton.new();pad.button_index=JOY_BUTTON_DPAD_RIGHT;pad.pressed=true
+ root.push_input(pad,true)
+ check(sheet.submit.has_focus(),"Reach purchase by pad")
+ pad.pressed=false;root.push_input(pad,true)
+ sheet.face(false)
+ check(shop.order.phase=="browse" and shop.order.total()==30,"Cancel retains both")
+ shop.drop(shop.order.lines.values()[0],-1)
+ check(shop.order.total()==20,"Remove one")
+ shop.drop({},0)
+ check(shop.order.units()==0,"Clear")
+ shop.buy_good(shop.server_items[0])
+ check(shop.order.units()==1,"Can shop again")
+ market.desk.cancel();market.desk.cancel()
+ check(shop.order.units()==0,"Leaving a stall clears its order")
+ client.inventory.sparks=533
  await visit("office")
  shop.select_place(2)
  await frame("bazaar-rent")
  check(shop.detail.find_children("*","Label",true,false).any(func(l):return l.text.contains("260 Sparks total")),"Full weekly fee")
+ shop.page="sellers";shop.seller=2;shop.seller_offers=[{"id":"Chef_Female","price":100}];shop.render()
+ await frame("stall-keeper")
+ check(shop.content.get_child(0).get_child_count()==12,"All keepers")
+ sheet.present({"ticket":"rent","action":"rent","slot":2,"price":160,"seller_price":100,"keeper":"Chef","ready":true})
+ await frame("stall-confirm")
+ check(sheet.submit.text=="Rent for 260 Sparks","Keeper included in final price")
+ sheet.dismiss()
+ client.inventory.sparks=259
+ await process_frame;await process_frame
+ check(shop.detail.find_children("*","Button",true,false).any(func(b):return b.text=="Rent for 260 Sparks" and b.disabled),"One Spark short cannot rent")
+ client.inventory.sparks=260
+ await process_frame;await process_frame
+ check(shop.detail.find_children("*","Button",true,false).any(func(b):return b.text=="Rent for 260 Sparks" and not b.disabled),"Exact balance can rent")
  market.desk.cancel()
+ check(shop.page=="places","Back to map")
+ client.inventory.sparks=533
+ shop.world_data={"player_id":"pilot","seller_price":100,"payments_available":true,"places":[]}
+ shop.status="";shop.client.has_counter=true;shop.client.has_checkout=true
+ shop.page="mine";shop.server_items=[{"id":"test","revision":"1","price":42,"seller_id":"pilot","state":"listed","presentation":{"title":"Oran Berry","game":"Pokémon Emerald"}}]
+ shop.goods_confirmed=true;shop.loading=false;shop.render()
+ await frame("my-listings")
+ check(shop.detail.find_children("*","Button",true,false).any(func(b):return b.text=="Change price" and not b.disabled),"Seller actions")
+ sheet.present({"ticket":"page","picker":true,"action":"list","slot":2,"next":true,"items":[{"title":"Pecha Berry","game":"Pokémon Emerald","state":"stored"},{"title":"Oran Berry","game":"Pokémon Emerald","state":"stored"}]})
+ await frame("stall-chooser")
+ check(sheet.submit.text=="Next page","Item picker has a next page")
+ sheet.present({"ticket":"edit","ready":true,"action":"reprice","slot":2,"price":42,"subject":"Oran Berry","origin":"Pokémon Emerald"})
+ sheet.digit("5");sheet.digit("8")
+ check(sheet.amount=="58" and not sheet.submit.disabled,"First digit replaces the old price")
+ await frame("stall-price")
+ sheet.digit("Clear")
+ check(sheet.submit.disabled,"No zero price")
+ for i in 14:sheet.digit("9")
+ check(sheet.amount.to_int()<=2147483647,"Price limit")
+ sheet.present({"ticket":"retry","retry":true,"ready":true,"action":"list","slot":2,"price":42,"subject":"Oran Berry"})
+ check(sheet.number==null and sheet.submit.text=="Check receipt","Never reprice a pending order")
+ sheet.present({"ticket":"play","action":"festival","price":5,"subject":"Toy Gallery · 5 shots","origin":"Festival Park","ready":true})
+ check(sheet.submit.text=="Play for 5 Sparks","Ticket purchase inside the game")
+ sheet.dismiss();market.desk.cancel()
+ if fake_bridge:OS.unset_environment("EGREGORE_CART")
  client.set_process(false);client.profile_id=ship.profile;client.active=true
  client.tailor_available=true;client.tailor_checkout=true
  client.inventory={"sparks":233,"player_id":"local"}

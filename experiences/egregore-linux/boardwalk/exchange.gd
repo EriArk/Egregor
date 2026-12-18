@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends PanelContainer
 ## Only the dispatcher can quote the amount earned. No local save mutations.
-const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Paper=preload("shop_paper.gd")
 signal closed
 var title:=Label.new()
 var wallet:=Label.new()
@@ -22,33 +22,38 @@ var result_sparks:=-1
 
 func _ready() -> void:
  hide()
- Deck.panel(self,22,18)
+ Paper.sheet(self,26)
  var box:=VBoxContainer.new()
- box.custom_minimum_size.x=424
+ box.custom_minimum_size.x=494
  box.add_theme_constant_override("separation",12)
  add_child(box)
  title.text="Egregore exchange"
- box.add_child(title);Deck.heading(title,"refresh",Deck.GOLD,23)
- box.add_child(wallet);wallet.add_theme_color_override("font_color",Deck.AQUA)
+ box.add_child(title);Paper.typeface(title,26)
+ title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ box.add_child(wallet);Paper.typeface(wallet,19,Paper.MUTED)
+ wallet.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  var row:=HBoxContainer.new()
  box.add_child(row)
  less.text="−";more.text="+"
  row.add_child(less);row.add_child(rate);row.add_child(more)
  for control in [less,more]:
-  control.custom_minimum_size=Vector2(46,42);Deck.button(control)
+  control.custom_minimum_size=Vector2(58,54);Paper.style(control,Paper.GOLD,23)
  rate.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- rate.add_theme_font_size_override("font_size",20)
+ Paper.typeface(rate,22)
+ rate.add_theme_stylebox_override("normal",Paper.paint(Paper.MINT))
  rate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  less.pressed.connect(step.bind(-1));more.pressed.connect(step.bind(1))
  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- note.custom_minimum_size=Vector2(424,54);note.add_theme_color_override("font_color",Deck.MUTED)
+ note.custom_minimum_size=Vector2(470,62);Paper.typeface(note,18,Paper.MUTED)
+ note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  box.add_child(note)
  var buttons:=HBoxContainer.new();box.add_child(buttons)
  trade.text="Exchange";leave.text="Back"
- for b in [trade,leave]:
+ for b in [leave,trade]:
   b.custom_minimum_size.y=44;b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   buttons.add_child(b)
- Deck.button(trade,"refresh",Deck.GOLD);Deck.button(leave,"back")
+ Paper.style(trade,Paper.TEAL);Paper.style(leave)
+ trade.size_flags_stretch_ratio=1.7
  trade.pressed.connect(confirm);leave.pressed.connect(close)
 
 func open(ship) -> void:
@@ -83,6 +88,7 @@ func refresh() -> void:
   lots=clampi(lots,1,maxi(1,limit))
   rate.text="%d cr   →   %d Sparks"%[lots*quote.cost,lots*quote.sparks]
  elif not waiting:rate.text="—"
+ trade.text="Exchange %d credits"%(lots*int(quote.cost)) if ready and limit>0 else "Exchange"
  trade.disabled=limit==0 or not receipt.is_empty()
  less.disabled=trade.disabled or lots<=1
  more.disabled=trade.disabled or lots>=limit
