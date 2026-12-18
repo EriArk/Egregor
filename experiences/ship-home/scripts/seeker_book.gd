@@ -8,7 +8,7 @@ const PAPER=Color("fff5da")
 const INK=Color("244b43")
 const RUST=Color("a74631")
 const HONEY=Color("efac42")
-const TABS={"Inventory":Color("266f60"),"Field link":Color("995239"),"Encyclopedia":Color("486985")}
+const TABS={"Inventory":Color("266f60"),"Journal":Color("725282"),"Field link":Color("995239"),"Encyclopedia":Color("486985")}
 const SKY=preload("res://assets/academy/cradle.webp")
 const CABIN=preload("res://assets/academy/plates/cabin.jpg")
 const CANAL=preload("res://assets/academy/plates/canal.jpg")
@@ -121,7 +121,10 @@ func pool(at:Vector2,title:String,value:float,limit:float,tone:Color):
 
 func _draw():
  if not visible or not menu:return
- var ship=menu.ship
+ draw_binding()
+ draw_home()
+
+func draw_binding():
  box(Rect2(86,92,1108,570),Color("172a27aa"),26)
  box(Rect2(86,83,1108,566),COVER,24,Color("629679"),3)
  box(Rect2(94,91,1092,551),COVER,19,Color("dac18e"),1)
@@ -138,6 +141,9 @@ func _draw():
   box(Rect2(619,y-5,42,12),Color("664429"),6)
   box(Rect2(619,y-5,42,9),Color("c69446"),5)
   box(Rect2(620,y-3,40,3),Color("ffe8a3"),2)
+
+func draw_home():
+ var ship=menu.ship
  Icons.draw(self,"course",Vector2(164,145),35,RUST)
  text(Vector2(195,158),"Seeker’s notebook",32,INK,388)
  text(Vector2(703,158),"Paused",34,INK,369)

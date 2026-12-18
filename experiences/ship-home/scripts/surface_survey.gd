@@ -30,6 +30,11 @@ func take(id:int,port:int) -> bool:
  if active>=0 or not BRIEFS.has(id) or BRIEFS[id][0]!=port or reports.has(str(id)):return false
  active=id;mask=0;reset_pass();return true
 
+func cancel(id:int)->bool:
+ if id<0 or id!=active:return false
+ active=-1;mask=0;reset_pass()
+ return true
+
 func file(port:int) -> bool:
  if not ready() or BRIEFS[active][0]!=port:return false
  reports[str(active)]=mask;active=-1;mask=0;reset_pass();return true

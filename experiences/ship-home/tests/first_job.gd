@@ -76,6 +76,9 @@ func run() -> void:
  pc.activate();pc.activate()
  check(host.orders.size()==1 and host.orders[0][1].action=="reserve","No double order in flight")
  respond(1);report(0,1,4)
+ var entries=preload("res://scripts/journal_entries.gd")
+ var pending:=entries.find(h,"carrier/lot-a/0")
+ check(not pending.is_empty() and pending.goal==0 and pending.drop=="","Shared reservation points to pickup without a local release")
  check(pc.action.text=="Load freight pallet" and pc.freight.paid.is_empty(),"Reservation is not payment")
  pc.activate();respond(2);report(0,2,4)
  check(a.target==15 and pc.freight.manifest().stage==2 and pc.wallet.total()==4,"Load confirmation selects the receiver once")
@@ -85,6 +88,7 @@ func run() -> void:
  pc.open(1,0)
  check(pc.items[0].get("pallet",{}).get("id")==cargo.id,"Loaded account pallet in Cargo")
  feed.active.attempt=1
+ check(entries.find(h,"carrier/lot-a/0").is_empty() and entries.find(h,"carrier/lot-a/1").goal==15,"Reissued dispatch has its own ID and target")
  pc.activate()
  check(pc.page==1 and pc.notice.text.contains("changed"),"Stale pallet cannot open a later attempt")
  feed.active.attempt=0;pc.refresh_freight()

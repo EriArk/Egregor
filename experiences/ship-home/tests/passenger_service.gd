@@ -56,6 +56,8 @@ func run() -> void:
  home.store.writable=true
  press(JOY_BUTTON_B)
  check(w.passengers()==2 and home.passengers.guests.size()==2 and a.target==15,"Board via controller and plot correct course")
+ var tracked:=preload("res://scripts/journal_entries.gd").find(home,home.store.tracked_job)
+ check(tracked.get("goal")==15 and tracked.pay==fee and tracked.drop=="","Passenger assignment shows the reserved fare and cannot leave passengers behind")
  check(home.passengers.caption(worker_id).begins_with("Worker") and home.passengers.role(worker_id)[1].contains(a.CATALOG[first.dest].name),"Worker explains destination")
  check(not room.crew_groups.has("waiting") and home.passengers.guests.has(worker_id),"Same crew moves from concourse to cabin")
  check(not s.board(w,0,first.id),"No duplicate booking")

@@ -25,6 +25,7 @@ var systems:Dictionary={}
 var suit:Dictionary={}
 var eva_kit:="Dawn"
 var last_meal:=""
+var tracked_job:=""
 var survey_started:=false
 var observations:Dictionary={}
 var fish:Array=[]
@@ -119,6 +120,7 @@ static func valid_systems(state:Dictionary) -> bool:
  return finite_number(state.get("fuel"))
 
 func load_home(profile: String) -> Array:
+ tracked_job=""
  model=Fleet.HOME;parked={};meadows={};territories={};field_memory={}
  drift.reset()
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
@@ -133,6 +135,8 @@ func load_home(profile: String) -> Array:
  var value=parser.data if parsed==OK else null
  if not value is Dictionary or value.get("schema")!=1 or value.get("owner")!=owner or not valid(value.get("items")):
   error="This layout could not be loaded. Your saved file has been kept.";writable=false;return []
+ var pin:Variant=value.get("tracked_job","")
+ if pin is String and pin.length()<=192:tracked_job=pin
  var saved_pack:Variant=value.get("bloom_pack",[0,0,0])
  if saved_pack is Array and saved_pack.size()==3 and saved_pack.all(func(n):return finite_number(n) and n>=0 and n<=999999 and n==int(n)):
   for i in 3:bloom_pack[i]=int(saved_pack[i])
@@ -246,6 +250,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
  if shore_berth>=0:payload.shore_berth=shore_berth
  if not recall.is_empty():payload.recall=recall
+ if tracked_job!="":payload.tracked_job=tracked_job
  if not region_state.is_empty():payload.region_state=region_state
  if not territories.is_empty():payload.territories=territories
  if not meadows.is_empty():payload.meadows=meadows

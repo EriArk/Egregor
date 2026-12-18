@@ -100,7 +100,7 @@ func activate() -> void:
   done=true;primary.text="Finish conversation";return
  if not store.survey_started:
   store.survey_started=true
-  if not store.save(home.rows):
+  if not home.computer.save_order(1,"fish/neri"):
    store.survey_started=false;body.text=store.error if store.error!="" else "Field atlas is read-only.";return
   home.flight.avionics.navigate_to(1)
   body.text="I’ve marked Echo Orchard. Try a short cast by the reeds, then a longer one past the shelf."

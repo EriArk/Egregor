@@ -112,6 +112,7 @@ var region_session=preload("res://scripts/region_session.gd").new()
 var sound:=preload("res://scripts/ship_sound.gd").new()
 var preferences=preload("res://scripts/ship_preferences.gd").new()
 var game_hud:CanvasLayer
+var job_tracker:=preload("job_tracker.gd").new()
 var saved_mouse:=Input.MOUSE_MODE_CAPTURED
 var saved_3d_disabled:=false
 var saved_focus:Control
@@ -608,6 +609,7 @@ func _ui() -> void:
   if preferences.change(self,key,1)!=OK:flight.avionics.say("Could not save "+key)
   else:flight.avionics.say(key+" · "+preferences.display(self,key)))
  suit_hud.walker=walker;layer.add_child(suit_hud)
+ job_tracker.ship=self;layer.add_child(job_tracker)
  var vehicle_hud:=preload("vehicle_hud.gd").new()
  layer.add_child(vehicle_hud);vehicle_hud.setup(self)
  layer.add_child(prompts)
@@ -821,7 +823,9 @@ func expedition_action(op:String,number:=-1) -> String:
   "pack":changed=field_camp.at_desk(self) and (not w.expedition.has("rover") or (rover.visible and rover.distance(rover.clearing())<=7)) and w.Trip.pack(w)
   "load":changed=not w.expedition.has("rover") and field_camp.at_desk(self) and flight.berth==visit_berth() and w.Trip.load_return(w)
   "file":changed=site==w.Trip.LAB and w.Trip.file(w)
- if not changed or not store.save(rows):
+ var booking:bool=changed and op in ["pilot","traverse","researcher"]
+ var dest:int=w.Trip.ISLAND if booking and op!="researcher" else -1
+ if not changed or not computer.save_order(dest,"case/"+str(w.expedition.slot) if booking else ""):
   store.shore_berth=shore;w.restore(before)
   return store.error if changed else "Check the team, berth and available seats."
  if op in ["traverse","pilot"]:

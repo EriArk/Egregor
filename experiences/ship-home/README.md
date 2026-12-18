@@ -13,6 +13,25 @@ its ration entry while standing on foot. Clothing changes still use the fitting 
 The hold, manifests, aquarium and installed upgrades stay separate. The existing
 ship computer keeps its combined overview. [Game captures and checks](../../docs/evidence/2026-12-18-seeker-book/README.md).
 
+### Job journal
+
+Choose **Start → Journal**. On the station board, **Open journal** takes you to
+the accepted orbital job or ongoing survey. **Back** returns to the same board
+card or notebook tab. The shoulders or brackets change between Active and History.
+Left and right or the mouse wheel change assignments. Up and down select actions.
+Each tab remembers its page until you close the journal.
+
+**Track** pins one next step to the HUD for this pilot. A new local booking can
+fill an empty pin. **Untrack** leaves the job and course intact. **Route** previews
+the next destination. **Plot course** changes the route without engaging autopilot.
+Completed objectives follow the individual proofs even when performed out of order.
+The history uses saved receipts and outcomes, so its coverage depends on each provider.
+
+**Abandon** explains the consequences and defaults to keeping the job. It is
+available for local freight before pickup, orbital work before the first proof
+and unfiled surveys. Deliver loaded cargo and passengers safely. Shared bookings
+stay under dispatch control. [Navigation and captures](../../docs/evidence/2026-12-18-job-journal/README.md).
+
 ## Seeker's library
 
 Choose **Library** on the Field link wrist terminal. Browse the bestiary,

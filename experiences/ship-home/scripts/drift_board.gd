@@ -9,7 +9,7 @@ static func accepted(pc) -> void:
  if not ledger.job.is_empty():
   var job:Dictionary=ledger.job
   add_work(pc,job,true)
-  if ledger.done==0:
+  if ledger.done==0 and pc.page!=pc.BOARD:
    pc.add_entry("Release assignment","Before starting field work","Release the reservation and return the payment to the station.","orbit-release")
    pc.items.back().merge({"symbol":"back","id_check":job.id,"cta":"Release assignment"})
 
@@ -71,6 +71,8 @@ static func select(pc,row:Dictionary) -> void:
  pc.action.text=blocked if blocked!="" else row.get("cta","")
  if row.id=="orbit-release" and not pc.confirmation.is_empty():pc.action.text="Confirm release"
  if not row.has("plan"):return
+ if pc.page==pc.BOARD and row.active and row.cta!="Complete handover":
+  pc.action.text="Open journal";pc.action.disabled=false;pc.action.show()
  var job:Dictionary=row.plan
  var ledger=pc.ship.flight.avionics.world.orbital
  update_terms(pc,row)
@@ -91,12 +93,16 @@ static func update_terms(pc,row:Dictionary) -> void:
  var route:String="Return to "+R.CONTACTS[job.port].name
  if match_route:route="On course"
  pc.notice.text="%s   ·   %s   ·   %s   ·   %s"%[kit,effort,route,timing]
+ if pc.page==pc.BOARD:
+  pc.notice.text=("Start → Journal" if row.active else "Return to "+R.CONTACTS[job.port].name+"   ·   "+timing)
  pc.set_meta("offer_note",pc.notice.text)
 
 static func activate(pc,row:Dictionary) -> void:
  var a=pc.ship.flight.avionics
  var w=a.world
  var book=w.orbital
+ if pc.page==pc.BOARD and row.get("active",false) and row.cta!="Complete handover":
+  pc.ship.menu.desk_journal(row.id_check);return
  var before:Dictionary=w.snapshot()
  var changed:=false
  var status:=""
@@ -112,14 +118,17 @@ static func activate(pc,row:Dictionary) -> void:
   else:
    status="Course plotted" if a.navigate_to(book.destination()) else "Helm unavailable"
  if changed:
-  if not pc.save_order(book.destination()):
+  if not pc.save_order(book.destination(),book.job.get("id","")):
    w.restore(before);pc.ship.store.region_state=before;changed=false;status="Could not save assignment"
   elif not book.job.is_empty():
-   status="Accepted   ·   Course plotted" if a.navigate_to(book.destination()) else "Accepted   ·   Plot course when the helm is available"
+   status="Accepted  ·  Course plotted  ·  Start → Journal" if a.navigate_to(book.destination()) else "Accepted   ·   Plot course when the helm is available"
  elif status=="":status="Dispatch changed   ·   Check current offers"
  pc.confirmation.clear();pc.index=0
  if changed and row.has("expires"):pc.select_page(pc.LOGBOOK)
  else:pc.refresh()
+ if changed and not book.job.is_empty() and pc.page==pc.BOARD:
+  var index:int=pc.items.find_custom(func(item):return item.get("id_check")==book.job.id)
+  if index>=0:pc.select(index)
  pc.notice.text=status
 
 static func draw(c:Control,job:Dictionary,done:int) -> void:

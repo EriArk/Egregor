@@ -148,7 +148,12 @@ func details(row:Dictionary):
  box(Rect2(42,416,6,153),tint,tint,3)
  var max_width:=513. if mapped else 1138.
  strong(Vector2(68,431),pc.title.text,max_width,29,S.INK)
- text(Vector2(68,462),pc.figures.text,max_width,20,tint)
+ var summary:String=pc.figures.text
+ if row.has("plan"):
+  # Progress and fee are on the ticket above. Use the detail slot for requirements.
+  summary="EVA suit and repair tool" if row.plan.family=="power" else "EVA suit"
+  if row.active and pc.ship.flight.avionics.world.orbital.ready():summary="Ready for handover"
+ text(Vector2(68,462),summary,max_width,20,tint)
  var body:String=pc.description.text
  var font:=ThemeDB.fallback_font
  var px:=20
