@@ -356,13 +356,16 @@ then line up the peaks. For small adjustments use the D-pad. On a keyboard
 use left/right and up/down, with Shift for fine steps. You can also drag or
 scroll either dial, or use two fingers on a touchscreen.
 
-Both meters must reach 80% to receive data. Higher accuracy speeds up reception.
+Both meters must reach 80% to start the download automatically. Higher accuracy
+speeds it up. Even a perfect filter match does not unlock a quest. Follow the
+separate **Downloading** meter to 100%.
 A brief mismatch pauses the transfer. Going back to the scope or losing
 the carrier clears partial data. **Retry save** keeps the completed buffer
 while the source is available. For ordinary traffic, **Set course** follows
 the decoded source.
 
-**Signal quests.** A complete download saves the call and opens its offer.
+**Signal quests.** Only a complete download for the current signal can save
+a call. **Downloaded 100%** appears briefly before the offer opens.
 Choose **Accept** or **Later**. Closing the offer also keeps it. Reopen it
 using **For later** on the receiver or **Start → Journal → For later**.
 Shoulders or bracket keys browse messages. Either screen can accept the

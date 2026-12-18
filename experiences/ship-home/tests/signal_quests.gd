@@ -33,6 +33,8 @@ func play_call() -> void:
  check(tuner.elapsed==0 and filters.efficiency()==0,"Fresh filter state")
  filters.mode=filters.target_mode;filters.adjust(-filters.error())
  tuner.advance_decode(3.)
+ check(tuner.showing_complete and not pc.receiver.ticket.visible and not pc.action.visible,"Download completed before offer")
+ tuner._process(1.)
  check(pc.receiver.ticket.visible and not tuner.visible and book.job.is_empty(),"One offer after tuning")
  if not pc.receiver.reviewing():return
  await shot("call-"+job.family)

@@ -5,3 +5,12 @@ static func centre(tuner,row:Dictionary):
  tuner.search.position=Vector2(row.mhz,row.elevation)
  tuner.activate()
  for i in 45:tuner._process(.09)
+
+static func receive(a,id:String)->bool:
+ var row:Dictionary=a.world.calls.carrier(a)
+ if row.get("key")!=id:return false
+ var transfer:=preload("res://scripts/radio_filters.gd").new()
+ transfer.begin(row,a.sector)
+ transfer.mode=transfer.target_mode;transfer.adjust(-transfer.error())
+ transfer.receive(transfer.DOWNLOAD_SECONDS)
+ return a.world.calls.decode(a,transfer)

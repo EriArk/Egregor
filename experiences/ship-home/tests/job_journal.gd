@@ -120,7 +120,7 @@ func run():
  h._load_profile("radio");h._pause(false);h.training.dismiss_intro()
  h.flight.reset(0);w=a.world
  var key_id:String=w.calls.carrier(a).key
- check(w.calls.decode(a,key_id) and h.store.save(h.rows),"Save a decoded call")
+ check(preload("receiver_capture.gd").receive(a,key_id) and h.store.save(h.rows),"Save a decoded call")
  h._load_profile("radio");h._pause(false);w=a.world
  w.advance(301,0)
  hit(JOY_BUTTON_START);m.open_journal();hit(KEY_PERIOD,true)

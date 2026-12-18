@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## One local incident per window. No station offers are rebroadcast.
+const Filters=preload("radio_filters.gd")
 const R=preload("egregore_regions.gd")
 const Orders=preload("drift_orders.gd")
 const Signals=Orders.Signals
@@ -51,8 +52,11 @@ func carrier(a) -> Dictionary:
  if distance>RANGE_M:return {}
  return {"key":candidate.plan.id,"kind":"request","tone":candidate.plan.family,"distance":distance,"reach":RANGE_M}
 
-func decode(a,key:String) -> bool:
- if carrier(a).get("key")!=key:return false
+# The live carrier is discoverable before its content. Only a completed
+# transfer for this exact incident can create a journal entry.
+func decode(a,download:Filters) -> bool:
+ if not download.complete() or download.sector!=a.sector:return false
+ if carrier(a).get("key")!=download.carrier:return false
  var id:=identity(a.sector,candidate.cycle)
  heard[id]=candidate.cycle
  packets[id]=candidate

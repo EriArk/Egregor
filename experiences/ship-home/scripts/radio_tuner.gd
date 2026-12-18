@@ -21,9 +21,15 @@ var mhz:float:
 var picked:Dictionary={}
 const Filters=preload("radio_filters.gd")
 var filters:=Filters.new()
-const DECODE_SECONDS:=2.4
-var decoding:=""
-var elapsed:=0.
+var decoding:String:
+ get:return filters.carrier
+var elapsed:float:
+ get:return filters.elapsed
+# The save commits at 100%. Keep the final readout visible briefly before
+# showing the offer, even when a controller button is still held.
+const COMPLETE_HOLD:=.75
+var showing_complete:=false
+var reveal_in:=0.
 var locked:=""
 var clock:=0.
 var refresh_in:=0.
@@ -60,6 +66,7 @@ func present():
  update_display()
 
 func resample():
+ if showing_complete:return
  var a=pc.ship.flight.avionics
  band.sample(a)
  refresh_in=.4
@@ -105,10 +112,12 @@ func update_display():
  queue_redraw()
 
 func reset_filters():
- decoding="";elapsed=0.
- filters.release();filters.retry=false
+ showing_complete=false;reveal_in=0.
+ filters.reset()
 
 func back()->bool:
+ if showing_complete:
+  reset_filters();pc.refresh();pc.select(pc.items.size()-1);return true
  if locked=="" and decoding=="":return false
  reset_filters();search.clear()
  locked="";pc.notice.text="";update_display()
@@ -137,17 +146,15 @@ func acquire():
  var key:=search.tracking
  resample()
  if key=="" or search.tracking!=key or key!=picked.get("key"):return
- decoding=key;elapsed=0.;search.position.x=picked.mhz;pc.notice.text=""
+ search.position.x=picked.mhz;pc.notice.text=""
  search.release()
  filters.begin(picked,pc.ship.flight.avionics.sector)
  update_display()
 
 func advance_decode(delta:float):
- if decoding=="" or filters.retry:return
- var rate:=filters.efficiency()
- if rate<=0:return
- elapsed+=delta*rate
- if elapsed<DECODE_SECONDS:return
+ if decoding=="" or filters.retry or showing_complete:return
+ filters.receive(delta)
+ if not filters.complete():return
  var key:=decoding
  var a=pc.ship.flight.avionics
  # Even a full buffer cannot deliver a replaced or expired transmission.
@@ -158,12 +165,19 @@ func advance_decode(delta:float):
   reset_filters();locked=key;update_display();return
  var calls=a.world.calls
  var previous:Dictionary=calls.snapshot()
- if not calls.decode(a,key):
+ if not calls.decode(a,filters):
   reset_filters();pc.notice.text="Signal lost. Tune again.";update_display();return
  if not pc.save_order():
   calls.restore(previous);pc.ship.store.region_state=a.world.snapshot()
   filters.release();filters.retry=true
   pc.notice.text="Could not save signal. Try again.";update_display();return
+ showing_complete=true;reveal_in=COMPLETE_HOLD
+ filters.release();sound.silence()
+ pc.action.hide();pc.action.disabled=true;pc.action.text=""
+ queue_redraw()
+
+func show_message():
+ var key:=decoding
  reset_filters()
  pc.refresh()
  var index:int=pc.items.find_custom(func(row):return row.get("id_check")==key)
@@ -173,6 +187,10 @@ func _process(delta:float):
  if not is_visible_in_tree() or pc.page!=pc.SIGNALS:return
  if pc.ship.paused or pc.ship.suspended_for_focus:
   filters.release();sound.silence();search.release();refresh_in=0.;return
+ if showing_complete:
+  reveal_in-=delta
+  if reveal_in<=0.:show_message()
+  return
  var a=pc.ship.flight.avionics
  clock+=delta
  refresh_in-=delta
@@ -206,6 +224,7 @@ func can_search()->bool:
  return locked=="" and a.enabled[2] and a.transit<=0
 
 func input(event:InputEvent)->bool:
+ if showing_complete:return not (event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"))
  if decoding!="":
   if not filters.input(event):return false
  elif not can_search() or not search.input(event):return false
@@ -214,6 +233,7 @@ func input(event:InputEvent)->bool:
  return true
 
 func pointer(event:InputEvent)->bool:
+ if showing_complete:return false
  var p:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
  p.y-=(size.y-400.)*.5
  if decoding!="":
@@ -241,7 +261,7 @@ func _draw():
  H.vents(self,Vector2(888,size.y-46),20)
  memory_key()
  draw_set_transform(Vector2(0,y))
- if online and decoding!="":
+ if (online or showing_complete) and decoding!="":
   filter_panel(y)
   draw_set_transform(Vector2.ZERO)
   return
@@ -450,8 +470,9 @@ func filter_panel(y:float):
  var pads=pc.ship.prompts
  var cool:=Color("8cccf8")
  var warm:=Color("ffcc78")
- var strength:float=clampf(elapsed/DECODE_SECONDS,0.,1.)
- var status:="Receiving" if receiving else "Paused" if elapsed>0 else "Waiting"
+ var strength:float=clampf(elapsed/Filters.DOWNLOAD_SECONDS,0.,1.)
+ var status:="Downloading" if receiving else "Paused" if elapsed>0 else "Waiting"
+ if showing_complete:status="Downloaded"
  if filters.retry:status="Buffered"
  label_at(Vector2(54,38),"Signal filters",192,26,S.INK)
  label_at(Vector2(257,37),"Both meters ≥ %d%%"%roundi(100*Filters.THRESHOLD),232,19,S.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
@@ -471,10 +492,11 @@ func filter_panel(y:float):
   var cut:=x+275*Filters.THRESHOLD
   draw_colored_polygon(PackedVector2Array([Vector2(cut,264),Vector2(cut-5,272),Vector2(cut+5,272)]),S.INK)
  label_at(Vector2(57,332),status,132,20,TINT if receiving else BRASS)
- H.meter(self,Rect2(192,318,392,14),strength,42,TINT)
+ H.meter(self,Rect2(208,318,376,14),strength,42,TINT)
  label_at(Vector2(598,333),"%d%%"%floori(100*strength),74,20,S.INK,HORIZONTAL_ALIGNMENT_RIGHT)
  var tip:="Turn the angle dial until the waves line up."
- if filters.retry:tip="Signal buffered. Retry without tuning again."
+ if showing_complete:tip="Download complete. Opening message…"
+ elif filters.retry:tip="Download complete. Retry saving to open the message."
  elif receiving:tip="Hold steady. A closer match speeds up reception."
  elif q.y==0.:tip="No response. Try a different polarity."
  elif q.x<Filters.THRESHOLD:tip="Turn the frequency dial to match the wave spacing."

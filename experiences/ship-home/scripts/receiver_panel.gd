@@ -48,6 +48,7 @@ func scanning()->bool:
  return pc.page==pc.SIGNALS and not pc.items.is_empty() and pc.items[pc.index].id=="quiet"
 
 func needs_refresh(world)->bool:
+ if scanning() and tuner.showing_complete:return false
  if sensors!=pc.ship.flight.avionics.enabled[2]:return true
  for row in pc.items:
   if row.id=="transmission" and (world.phase_of(row.source)=="distress")!=(row.symbol=="sos"):return true

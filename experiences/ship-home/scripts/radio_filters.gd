@@ -16,11 +16,18 @@ var setting:=Vector2.ZERO
 var width:=Vector2.ZERO
 var held:=Vector2.ZERO
 var grips:Dictionary={}
+const DOWNLOAD_SECONDS:=2.4
+var carrier:=""
+var sector:=-1
+var elapsed:=0.
 var retry:=false
 
 func begin(row:Dictionary,region:int):
  # Same incident through a different relay has the same signature. Leave a
  # clear error on BOTH controls at acquisition, even on a distress beacon.
+ carrier=row.key
+ sector=region
+ elapsed=0.
  var rng:=RandomNumberGenerator.new()
  rng.seed=("carrier/v1/%d/"%region+str(row.key)).hash()
  target_mode=rng.randi_range(0,2)
@@ -33,6 +40,17 @@ func begin(row:Dictionary,region:int):
  setting=Vector2.ZERO
  retry=false
  release()
+
+func reset():
+ release()
+ carrier="";sector=-1;elapsed=0.;retry=false
+
+func complete()->bool:
+ return carrier!="" and elapsed>=DOWNLOAD_SECONDS
+
+func receive(delta:float):
+ if carrier=="" or retry or complete():return
+ elapsed=minf(DOWNLOAD_SECONDS,elapsed+maxf(0.,delta)*efficiency())
 
 func release():
  held=Vector2.ZERO
