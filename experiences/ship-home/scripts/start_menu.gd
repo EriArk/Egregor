@@ -493,7 +493,7 @@ func _input(e:InputEvent) -> void:
   var step:=topic_step(e)
   if step and page!="root":
    if page=="inventory":pockets.cycle(step)
-   elif page=="journal":journal.section(not journal.archive)
+   elif page=="journal":journal.cycle(step)
    else:wiki.turn(step)
    get_viewport().set_input_as_handled();return
  if page=="wiki" and (not e.is_action_pressed("pause_ship") or (e is InputEventKey and wiki.editing(e))):

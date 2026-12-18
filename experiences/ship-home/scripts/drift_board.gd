@@ -58,10 +58,9 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
  if not packet.is_empty():
   title=w.Calls.CALLS[job.family][0]
   phase=R.NAMES[packet.region]
-  if not ledger.job.is_empty():blocked="Finish active EVA job first"
-  elif not ledger.funded(w,job):blocked="Funding unavailable"
+  blocked=signal_blocked(pc.ship,job)
  pc.add_entry(title,"%s   ·   %d cr"%[phase,job.fee],body,"orbit-job")
- if not packet.is_empty():pc.items.back().merge({"expires":packet.until,"source":packet.source})
+ if not packet.is_empty():pc.items.back().merge({"signal_offer":true,"source":packet.source})
  pc.items.back().merge({"symbol":job.symbol,"id_check":job.id,"plan":job,"active":active,"cta":cta,"blocked":blocked})
 
 static func select(pc,row:Dictionary) -> void:
@@ -97,7 +96,6 @@ static func update_terms(pc,row:Dictionary) -> void:
  var kit:="EVA + repair tool" if job.family=="power" else "EVA suit"
  var match_route:bool=a.target==job.target or (row.active and a.target==a.world.orbital.destination())
  var shift:int=Orders.SHIFT-posmod(a.world.now,Orders.SHIFT)
- if row.has("expires"):shift=maxi(0,row.expires-a.world.now)
  var timing:String="No deadline" if row.active else "Offer %d:%02d"%[shift/60,shift%60]
  var effort:="%d objectives"%job.steps.size() if job.steps.size()>1 else "1 objective"
  var route:String="Return to "+R.CONTACTS[job.port].name
@@ -107,6 +105,28 @@ static func update_terms(pc,row:Dictionary) -> void:
   pc.notice.text=("Start → Journal" if row.active else "Return to "+R.CONTACTS[job.port].name+"   ·   "+timing)
  pc.set_meta("offer_note",pc.notice.text)
 
+static func signal_blocked(h,job:Dictionary)->String:
+ var a=h.flight.avionics
+ var w=a.world
+ if h.crew.bridge.guest or h.flight.remote_helm:return "Only the captain can accept"
+ if h.eva.active or h.fighter.active:return "Return to the ship first"
+ if not w.orbital.job.is_empty():return "Finish active EVA job first"
+ if not a.enabled[2]:return "Power up sensors first"
+ if job.seats and w.passengers()+job.seats>w.seat_limit:return "Free %d seats first"%job.seats
+ if not w.orbital.funded(w,job):return "Funding unavailable"
+ return ""
+
+# Both views reserve the very same decoded incident. Never select a route here.
+static func take_signal(h,job:Dictionary)->String:
+ var reason:=signal_blocked(h,job)
+ if reason!="":return reason
+ var w=h.flight.avionics.world
+ var before:Dictionary=w.snapshot()
+ if not w.calls.accept(w,job.id):return "Signal no longer available"
+ if h.computer.save_order():return ""
+ w.restore(before);h.store.region_state=before
+ return "Could not save assignment"
+
 static func activate(pc,row:Dictionary) -> void:
  var a=pc.ship.flight.avionics
  var w=a.world
@@ -114,6 +134,16 @@ static func activate(pc,row:Dictionary) -> void:
  if row.get("active",false) and row.cta!="Complete handover":
   if book.job.get("id")==row.id_check:pc.ship.menu.desk_journal(row.id_check)
   else:pc.refresh()
+  return
+ if row.has("signal_offer"):
+  var error:=take_signal(pc.ship,row.plan)
+  pc.confirmation.clear()
+  if error!="":
+   pc.refresh();pc.notice.text=error;return
+  pc.select_page(pc.LOGBOOK)
+  var slot:int=pc.items.find_custom(func(item):return item.get("id_check")==row.id_check and item.get("active",false))
+  if slot>=0:pc.select(slot)
+  pc.notice.text="Accepted  ·  Start → Journal"
   return
  var before:Dictionary=w.snapshot()
  var changed:=false
@@ -123,7 +153,7 @@ static func activate(pc,row:Dictionary) -> void:
    pc.confirmation={"release":row.id_check};pc.draw_selection();return
   changed=book.release(w,row.id_check);status="Reservation released"
  elif not row.active:
-  changed=w.calls.accept(w,row.id_check) if row.has("expires") else book.accept(w,pc.freight_port(),row.id_check)
+  changed=book.accept(w,pc.freight_port(),row.id_check)
  elif book.job.get("id")==row.id_check:
   if book.ready() and pc.freight_port()==book.job.port:
    status=pc.ship.receive_arrivals()
@@ -135,11 +165,7 @@ static func activate(pc,row:Dictionary) -> void:
    status="Accepted  ·  Start → Journal"
  elif status=="":status="Dispatch changed   ·   Check current offers"
  pc.confirmation.clear();pc.index=0
- if changed and row.has("expires"):
-  pc.select_page(pc.LOGBOOK)
-  var slot:int=pc.items.find_custom(func(item):return item.get("id_check")==row.id_check and item.get("active",false))
-  if slot>=0:pc.select(slot)
- else:pc.refresh()
+ pc.refresh()
  if changed and not book.job.is_empty() and pc.page==pc.BOARD:
   var index:int=pc.items.find_custom(func(item):return item.get("id_check")==book.job.id)
   if index>=0:pc.select(index)

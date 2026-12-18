@@ -11,6 +11,7 @@ const CALLS:=Signals.CALLS
 var heard:Dictionary={}
 var answered:Dictionary={}
 var candidate:Dictionary={}
+var packets:Dictionary={}
 
 static func broadcast(region:int,cycle:int,fleet:Dictionary) -> Dictionary:
  var ports:=R.PORT_CONTACT.filter(func(id):return Orders.station(id) and R.CONTACTS[id].sector==region)
@@ -36,8 +37,8 @@ func carrier(a) -> Dictionary:
  var w=a.world
  if not a.enabled[2] or a.transit>0 or w.now%PERIOD>=WINDOW:return {}
  var region:int=a.sector
- if heard.has(str(region)) or answered.has(str(region)):return {}
  var cycle:=int(w.now/PERIOD)
+ if heard.has(identity(region,cycle)) or answered.get(str(region))==cycle:return {}
  if candidate.get("cycle")!=cycle or candidate.get("region")!=region:candidate=broadcast(region,cycle,w.FLEET)
  if not available(w,candidate):return {}
  var distance:float=a.range_to(candidate.plan.target)
@@ -52,38 +53,37 @@ func carrier(a) -> Dictionary:
 
 func decode(a,key:String) -> bool:
  if carrier(a).get("key")!=key:return false
- heard[str(a.sector)]=candidate.cycle
+ var id:=identity(a.sector,candidate.cycle)
+ heard[id]=candidate.cycle
+ packets[id]=candidate
  return true
 
+static func identity(region:int,cycle:int)->String:
+ return "%d/%d"%[region,cycle]
+
 func expire(w) -> void:
- if w.now%PERIOD!=WINDOW:return
- for key in heard:
-  var packet:=broadcast(int(key),heard[key],w.FLEET)
-  if packet.is_empty():continue
-  var job:Dictionary=packet.plan
-  if job.id==w.orbital.job.get("id") or w.orbital.paid(job):continue
-  w.report(packet.source,R.CONTACTS[packet.source].name+" · "+CALLS[job.family][1])
- heard.clear();answered.clear()
+ # The broadcast window is only a deadline for downloading the message.
+ if w.now%PERIOD==WINDOW:answered.clear()
 
 func inbox(w) -> Array:
  var result:=[]
  for key in heard:
-  var packet:=broadcast(int(key),heard[key],w.FLEET)
-  if available(w,packet):result.append(packet)
+  if not packets.has(key):packets[key]=broadcast(int(key.get_slice("/",0)),heard[key],w.FLEET)
+  var packet:Dictionary=packets[key]
+  if packet.is_empty() or packet.plan.id==w.orbital.job.get("id") or w.orbital.paid(packet.plan):continue
+  result.append(packet)
+ result.sort_custom(func(a,b):return a.cycle>b.cycle if a.cycle!=b.cycle else a.region<b.region)
  return result
 
-func answer(w,id:String,take:bool) -> bool:
- for packet in inbox(w):
-  if packet.plan.id!=id:continue
-  if take and not w.orbital.accept_signal(w,id):return false
-  var key:=str(packet.region)
-  answered[key]=packet.cycle
-  heard.erase(key)
-  return true
- return false
-
 func accept(w,id:String) -> bool:
- return answer(w,id,true)
+ if not w.orbital.accept_signal(w,id):return false
+ var job:Dictionary=w.orbital.job
+ var region:int=R.CONTACTS[job.port].sector
+ var cycle:=Signals.cycle(job.slot)
+ var key:=identity(region,cycle)
+ heard.erase(key);packets.erase(key)
+ if cycle==int(w.now/PERIOD) and w.now%PERIOD<WINDOW:answered[str(region)]=cycle
+ return true
 
 func snapshot() -> Dictionary:
  var result:={}
@@ -92,20 +92,30 @@ func snapshot() -> Dictionary:
  return result
 
 static func valid(data:Variant,now:int) -> bool:
- if not data is Dictionary or data.size()>R.NAMES.size():return false
+ var current:=int(now/PERIOD)
+ if not data is Dictionary or data.size()>R.NAMES.size()*(current+1):return false
+ var seen:={}
  for key in data:
-  if not key is String or str(key.to_int())!=key or key.to_int()<0 or key.to_int()>=R.NAMES.size():return false
-  var tick:Variant=data[key]
-  if tick is Dictionary:
-   if tick.get("status") not in ["decoded","answered"]:return false
-   tick=tick.get("cycle")
-  if not Orders.integer(tick,int(now/PERIOD)) or int(tick)!=int(now/PERIOD) or now%PERIOD>=WINDOW:return false
+  if not key is String:return false
+  var region:int=key.get_slice("/",0).to_int()
+  if region<0 or region>=R.NAMES.size():return false
+  var row:Variant=data[key]
+  var tick:Variant=row.get("cycle") if row is Dictionary else row
+  if not Orders.integer(tick,current):return false
+  var id:=identity(region,int(tick))
+  if seen.has(id):return false
+  seen[id]=true
+  # Region-only entries are the previous format. Numeric adverts convey no quest.
+  if key==str(region):
+   if int(tick)!=current or now%PERIOD>=WINDOW:return false
+   if row is Dictionary and row.get("status") not in ["decoded","answered"]:return false
+  elif key!=id or not row is Dictionary or row.get("status")!="decoded":return false
  return true
 
 func restore(data:Dictionary) -> void:
- heard.clear();answered.clear();candidate={}
+ heard.clear();answered.clear();candidate={};packets.clear()
  for key in data:
-  # Older numbers were station adverts. They cannot unlock a new incident.
   if not data[key] is Dictionary:continue
-  if data[key].status=="decoded":heard[key]=int(data[key].cycle)
-  else:answered[key]=int(data[key].cycle)
+  var tick:=int(data[key].cycle)
+  if data[key].status=="decoded":heard[identity(int(key.get_slice("/",0)),tick)]=tick
+  else:answered[key]=tick

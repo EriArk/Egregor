@@ -5,26 +5,33 @@ const Paper=preload("station_paper.gd")
 const Metal=preload("instrument_hardware.gd")
 const ACCENT={"rescue":Color("ffa38c"),"power":Color("ffdb83"),"recorder":Color("c6baff"),"assay":Color("78edd3")}
 const ACCEPT=Rect2(805,530,360,64)
-const DECLINE=Rect2(462,530,316,64)
+const LATER=Rect2(462,530,316,64)
 var pc
 var packet:Dictionary={}
-var last_second:=-1
-var decline_button:Button
+var later_button:Button
+var turners:Array[Button]=[]
 
-func setup(computer,decline:Callable):
+func setup(computer,later:Callable):
  pc=computer
  hide()
- decline_button=pc.button("Decline",decline)
- add_child(decline_button)
- pc.desk.style_button(decline_button,DECLINE,"clear")
+ for i in 2:
+  var b:=hit(Rect2(398+i*70,19,57,54),"Next call" if i else "Previous call",turn.bind(1 if i else -1))
+  turners.append(b)
+ later_button=pc.button("Later",later)
+ add_child(later_button)
+ pc.desk.style_button(later_button,LATER,"clock")
  for state in ["normal","hover","pressed","hover_pressed"]:
   var fill:=Color("f5e8d1") if state=="normal" else Color("ffd7be")
   var shape:=S.frame(fill,Color("d9b997"),10,0,30,2)
   shape.content_margin_left=39
-  decline_button.add_theme_stylebox_override(state,shape)
+  later_button.add_theme_stylebox_override(state,shape)
+
+func turn(step:int):
+ pc.select(posmod(pc.index+step,pc.items.size()-1))
 
 func present(row:Dictionary):
- packet=row;last_second=-1
+ packet=row
+ for b in turners:b.visible=pc.items.size()>2
  pc.desk.style_button(pc.action,ACCEPT,"assigned",true)
  pc.action.add_theme_font_size_override("font_size",26)
  pc.notice.position=Vector2(80,630);pc.notice.size=Vector2(1100,39)
@@ -41,19 +48,18 @@ func reset():
  pc.action.position=Vector2(879,608);pc.action.size=Vector2(357,49)
  pc.notice.position=Vector2(44,615);pc.notice.size=Vector2(800,61)
 
-func _process(_dt:float):
- if not is_visible_in_tree():return
- var now:int=pc.ship.flight.avionics.world.now
- if last_second!=now:last_second=now;queue_redraw()
-
 func label(at:Vector2,s:String,width:int,px:int,tint:Color,align:=HORIZONTAL_ALIGNMENT_LEFT):
  Paper.print_at(self,at,s,width,px,tint,align,900)
 
 func _draw():
  if not visible or packet.is_empty():return
+ for i in 2:
+  var b:=turners[i]
+  if b.visible:
+   box(b.get_rect(),FACE,S.LINE,13)
+   S.Icons.draw(self,"next" if i else "back",b.get_rect().get_center(),25,S.AQUA)
  var job:Dictionary=packet.plan
  var a=pc.ship.flight.avionics
- var left:=maxi(0,int(packet.expires)-a.world.now)
  var tone:Color=ACCENT[job.family]
  var badge:String={"rescue":"sos","power":"chat","recorder":"radio","assay":"scan"}[job.family]
  var r:=Paper.FRAME
@@ -67,8 +73,8 @@ func _draw():
  var caller:String=job.sender+"   /   "+a.CATALOG[packet.source].name
  if job.sender=="Unknown":caller="Origin unknown"
  label(Vector2(462,166),caller,423,22,Paper.HEAD)
- Paper.pill(self,Rect2(916,135,249,44),Paper.PEACH if left<30 else Paper.PAPER)
- label(Vector2(920,164),"Reply within  %d:%02d"%[left/60,left%60],241,20,Paper.DARK,HORIZONTAL_ALIGNMENT_CENTER)
+ Paper.pill(self,Rect2(916,135,249,44),Paper.SOFT)
+ label(Vector2(920,164),"Saved in Journal",241,20,Paper.DARK,HORIZONTAL_ALIGNMENT_CENTER)
  label(Vector2(459,226),job.title,706,44,Paper.DARK)
  var message:String=job.message if job.sender=="Unknown" else "“"+job.message+"”"
  Paper.lines(self,Rect2(462,245,701,92),message,24,Paper.TEXT,700)

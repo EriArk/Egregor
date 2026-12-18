@@ -11,13 +11,18 @@ const POOL=Color("dcebdd")
 const PEN=Color("537068")
 var pages:Array=[]
 var index:=0
-var archive:=false
-var bookmarks:=["",""]
+const Board=preload("drift_board.gd")
+enum {ACTIVE,LATER,HISTORY}
+var tab:=ACTIVE
+var archive:bool:
+ get:return tab==HISTORY
+var bookmarks:=["","",""]
 var mode:=""
 var message:=""
 var selected:=0
 var actions:Array[Button]=[]
 var live:Button
+var later:Button
 var past:Button
 var prev:Button
 var next:Button
@@ -30,8 +35,9 @@ var ship:
  get:return menu.ship
 
 func _ready():
- live=control("",Rect2(115,33,232,57),section.bind(false))
- past=control("",Rect2(352,33,218,57),section.bind(true))
+ live=control("",Rect2(115,33,178,57),section.bind(ACTIVE))
+ later=control("",Rect2(298,33,178,57),section.bind(LATER))
+ past=control("",Rect2(481,33,178,57),section.bind(HISTORY))
  var back:=control("‹   Back",Rect2(1008,32,148,51),menu.back)
  tint(back,COVER,LIGHT)
  prev=control("‹",Rect2(148,118,53,52),turn.bind(-1))
@@ -54,30 +60,36 @@ func tint(b:Button,fill:Color,ink:Color,chosen:=false):
  for state in ["normal","hover","pressed"]:
   var edge:=HONEY if chosen or state!="normal" else fill.darkened(.13)
   var form:=Deck.frame(fill.lightened(.06) if state=="hover" else fill,edge,6,2,13,3 if chosen else 1)
-  if b==live or b==past:form.corner_radius_bottom_left=2;form.corner_radius_bottom_right=2
+  if b in [live,later,past]:form.corner_radius_bottom_left=2;form.corner_radius_bottom_right=2
   b.add_theme_stylebox_override(state,form)
  for name in ["font_color","font_hover_color","font_pressed_color"]:b.add_theme_color_override(name,ink)
 
 func open():
- bookmarks=[ship.store.tracked_job,""]
- mode="";show();section(false,false)
+ bookmarks=[ship.store.tracked_job,"",""]
+ mode="";show();section(ACTIVE,false)
 
 func select_job(key:String):
  for i in pages.size():
   if pages[i].key==key:index=i;present();return
 
-func section(history:bool,remember:=true):
- # Leave a bookmark on each tab. Switching tabs dismisses any unconfirmed action.
- if remember and not pages.is_empty():bookmarks[int(archive)]=pages[index].key
- mode="";archive=history;index=0;message=""
- pages=Entries.history(ship) if archive else Entries.active(ship)
- var found:=pages.find_custom(func(row):return row.key==bookmarks[int(archive)])
- if found<0 and not archive:found=pages.find_custom(func(row):return row.key==ship.store.tracked_job)
+func cycle(step:int):
+ section(posmod(tab+step,3))
+
+func section(which:int,remember:=true):
+ if remember and not pages.is_empty():bookmarks[tab]=pages[index].key
+ mode="";tab=which;index=0;message=""
+ match tab:
+  ACTIVE:pages=Entries.active(ship)
+  LATER:pages=Entries.later(ship)
+  HISTORY:pages=Entries.history(ship)
+ var found:=pages.find_custom(func(row):return row.key==bookmarks[tab])
+ if found<0 and tab==ACTIVE:found=pages.find_custom(func(row):return row.key==ship.store.tracked_job)
  index=maxi(0,found)
- live.text="Active" if archive else "Active   ·   %d"%pages.size()
- past.text="History   ·   %d"%pages.size() if archive else "History"
- tint(live,Color("39544f") if archive else PLUM,PAPER)
- tint(past,PLUM if archive else Color("39544f"),PAPER)
+ for i in 3:
+  var b:Button=[live,later,past][i]
+  b.text=["Active","For later","History"][i]
+  if i==tab:b.text+="   ·   %d"%pages.size()
+  tint(b,PLUM if i==tab else Color("39544f"),PAPER)
  present()
 
 func turn(delta:int):
@@ -95,6 +107,9 @@ func present(focus:=0):
   if mode=="leave":labels=["Keep job","Abandon"]
   elif mode=="route":
    labels=["Back"] if Entries.route_issue(ship,row.goal)!="" else ["Plot course","Back"]
+  elif tab==LATER:
+   labels=["Accept"]
+   if message=="":message=Board.signal_blocked(ship,row.plan)
   elif not archive:
    labels.append("Untrack" if ship.store.tracked_job==row.key else "Track")
    if row.goal>=0:labels.append("Route")
@@ -124,6 +139,13 @@ func trigger(slot:int):
  var key:String=row.key
  message=""
  match actions[slot].text:
+  "Accept":
+   message=Board.take_signal(ship,row.plan)
+   if message=="":
+    if ship.computer.visible and ship.computer.page==ship.computer.SIGNALS:ship.computer.refresh()
+    section(ACTIVE);select_job(key)
+    message="Accepted  ·  Choose Track to pin a step"
+   queue_redraw()
   "Track","Untrack":
    var track:bool=ship.store.tracked_job!=key
    message=Entries.pin(ship,key if track else "")
@@ -139,7 +161,7 @@ func trigger(slot:int):
    if mode!="leave":mode="leave";present();return
    var error:=Entries.release(ship,key,row.drop)
    mode=""
-   if error=="":section(false);message="Assignment released"
+   if error=="":section(ACTIVE);message="Assignment released"
    else:message=error;present()
    queue_redraw()
 
@@ -187,7 +209,7 @@ func _draw():
  var pad:bool=keys.gamepad
  var x:=keycap(self,Vector2(106,683),keys.menu_key(false) if pad else "Esc","Back",pad)
  if mode=="":
-  x=keycap(self,Vector2(x,683),keys.glyph("category_pair"),"History",false)
+  x=keycap(self,Vector2(x,683),keys.glyph("category_pair"),"Sections",false)
   if pages.size()>1:x=keycap(self,Vector2(x,683),"← →","Jobs",false)
  if actions[0].visible:
   if actions[1].visible:x=keycap(self,Vector2(x,683),"↑ ↓","Actions",false)
@@ -195,10 +217,12 @@ func _draw():
 
 func empty_spread():
  Icons.draw(self,"assigned",Vector2(369,314),111,PLUM)
- text(Vector2(144,429),"No records yet" if archive else "No active jobs",30,INK,450,HORIZONTAL_ALIGNMENT_CENTER)
- text(Vector2(697,168),"Delivery records" if archive else "Finding work",30,INK,423)
+ text(Vector2(144,429),"No saved calls" if tab==LATER else "No records yet" if archive else "No active jobs",30,INK,450,HORIZONTAL_ALIGNMENT_CENTER)
+ text(Vector2(697,168),"Saving calls" if tab==LATER else "Delivery records" if archive else "Finding work",30,INK,423)
  var tips:=["Dock at an inhabited port.","Open Services → Mission board.","Choose an offer and accept it.","Come back here to track it."]
- if archive:
+ if tab==LATER:
+  tips=["Use the signal scanner on board.","Follow a gold arrow and centre the dot.","Tune both filters to decode the call.","Choose Later to keep it here."]
+ elif archive:
   tips=["Finish a job and hand it over.","The port pays you on delivery.","Saved receipts will appear here."]
  for i in tips.size():
   draw_circle(Vector2(712,233+i*71),18,TEAL)
@@ -223,7 +247,7 @@ func left_page(row:Dictionary):
  draw_rect(Rect2(0,0,120,27),Color("d4bb7ebd"))
  draw_set_transform(Vector2.ZERO)
  var tracked:bool=not archive and row.key==ship.store.tracked_job
- var badge:="TRACKING" if tracked else "LOGGED" if archive else "NEXT STEP"
+ var badge:="SAVED CALL" if tab==LATER else "TRACKING" if tracked else "LOGGED" if archive else "NEXT STEP"
  Icons.draw(self,"pin" if not archive else "assigned",Vector2(163,508),26,PLUM)
  text(Vector2(187,515),badge,17,PLUM,330)
  paragraph(Vector2(152,531),row.tip,440,72,21)

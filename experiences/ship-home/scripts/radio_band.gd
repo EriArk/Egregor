@@ -36,6 +36,7 @@ func sample(a):
  for kind in nearest:
   var row:Dictionary=nearest[kind]
   row.mhz=frequency(a.sector,kind,row.key)
+  row.elevation=float(int(("antenna/v1/%d/"%a.sector+str(row.key)).hash()%145)-72)
   row.power=1.-.46*clampf(row.distance/row.reach,0.,1.)
   channels.append(row)
  channels.sort_custom(func(l,r):return l.mhz<r.mhz)

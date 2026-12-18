@@ -37,6 +37,23 @@ static func orbital(h,book)->Dictionary:
  var row:=entry(job.id,job.title,art,book.destination(),job.fee,tip,steps,"orbital" if book.done==0 else "",locked)
  row.plan=job;return row
 
+static func later(h)->Array:
+ var w=h.flight.avionics.world
+ var list:=[]
+ for packet in w.calls.inbox(w):
+  var job:Dictionary=packet.plan
+  var preview:=Orders.new()
+  preview.job=job
+  var row:=orbital(h,preview)
+  row.steps[0][1]=false
+  row.tip=job.message
+  row.drop=""
+  row.locked=R.NAMES[packet.region]+"   ·   EVA suit"
+  if job.family=="power":row.locked+=" + repair tool"
+  if job.seats:row.locked+="   ·   %d seats"%job.seats
+  list.append(row)
+ return list
+
 static func freight(h,lot:Dictionary)->Dictionary:
  var onboard:bool=lot.stage==2
  var goal:int=h.computer.freight.destination(lot)

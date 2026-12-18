@@ -2045,6 +2045,9 @@ func complete_parts() -> void:
 
 func activate() -> void:
  if page in [TAILOR,3]:boutique.pick();return
+ if page==SIGNALS and receiver.scanning() and receiver.tuner.scan_button.visible:
+  if not receiver.tuner.scan_button.disabled:receiver.tuner.activate()
+  return
  if not action.visible or action.disabled or items.is_empty():return
  if terminal>=0 and terminal!=local_port():close();return
  if page==TROPHIES:
@@ -2299,11 +2302,14 @@ func action_hints() -> Array:
  if page in TAB_PAGES and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==TROPHIES and gallery.arrows[0].visible:hints.append(["tab_pair","Shelves"])
+ if page==SIGNALS and receiver.scanning() and receiver.tuner.scan_button.visible and not receiver.tuner.scan_button.disabled:
+  hints.append(["interact","Scan 360°"])
  if page==SIGNALS and receiver.scanning() and receiver.tuner.decoding!="":
-  return [["interact","Retry save" if receiver.tuner.filters.retry else "Switch polarity"],["cancel_ship","Spectrum"]]
+  return [["interact","Retry save" if receiver.tuner.filters.retry else "Switch polarity"],["cancel_ship","Scanner"]]
  if page==SIGNALS and receiver.reviewing():
+  if items.size()>2:hints.append(["tab_pair","Signals"])
   if not action.disabled:hints.append(["interact","Accept"])
-  return hints+[["pick_item","Decline"],["cancel_ship","Scanner"]]
+  return hints+[["pick_item","Later"],["cancel_ship","Scanner"]]
  if page==SIGNALS and receiver.can_choose():hints.append(["vertical","Target"])
  if items.size()>1:
   var axis:="horizontal" if collection.visible or instrument else "vertical"
@@ -2325,7 +2331,7 @@ func _input(event:InputEvent) -> void:
   return
  if not is_visible_in_tree() or event.is_action_pressed("pause_ship"):return
  if page==SIGNALS and receiver.reviewing() and event.is_action_pressed("pick_item"):
-  receiver.decline();get_viewport().set_input_as_handled();return
+  receiver.later();get_viewport().set_input_as_handled();return
  if page==SIGNALS and receiver.scanning():
   if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:
    if receiver.tuner.pointer(event):get_viewport().set_input_as_handled()

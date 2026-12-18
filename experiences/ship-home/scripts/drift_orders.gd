@@ -92,7 +92,10 @@ func actionable(i:int) -> bool:
  return pending(i) and (job.slot>=0 or done==(1<<i)-1)
 
 static func receipt_key(offer:Dictionary) -> String:
- return ("signal/" if offer.slot<0 else "")+str(offer.port)+"/"+offer.family
+ # Decoded jobs may be accepted out of order. Keep station high-water marks
+ # but give each radio incident a receipt of its own.
+ var key:=str(offer.port)+"/"+str(offer.family)
+ return "signal/"+key+"/"+str(Signals.cycle(offer.slot)) if offer.slot<0 else key
 
 static func serial(offer:Dictionary) -> int:
  return Signals.cycle(offer.slot) if offer.slot<0 else int(offer.slot)
@@ -185,18 +188,23 @@ static func recover(v:Variant,now:int) -> Dictionary:
 static func escrow(v:Variant,now:int,parties:Dictionary) -> int:
  if not v is Dictionary:return -1
  var rows:Variant=v.get("receipts",{})
- if not rows is Dictionary or rows.size()>2*R.PORT_CONTACT.size()*TYPES.size():return -1
+ if not rows is Dictionary or rows.size()>R.PORT_CONTACT.size()*TYPES.size()+R.NAMES.size()*(1+int(now/Signals.PERIOD)):return -1
+ var normalized:={}
  for key in rows:
   var r:Variant=rows[key]
   var past:=recover(r,now)
-  if past.is_empty() or key!=receipt_key(past) or r.get("paid")!=past.fee:return -1
+  if past.is_empty() or r.get("paid")!=past.fee:return -1
+  var canonical:=receipt_key(past)
+  if key!=canonical and (past.slot>=0 or key!="signal/%d/%s"%[past.port,past.family]):return -1
+  if normalized.has(canonical):return -1
+  normalized[canonical]=past
   if not integer(r.get("at"),now) or r.at<serial(past)*(Signals.PERIOD if past.slot<0 else SHIFT):return -1
  var current:Variant=v.get("active",{})
  if not current is Dictionary:return -1
  if current.is_empty():return -1 if parties.has(CREW) else 0
  var offer:=recover(current,now)
  if offer.is_empty() or current.get("id")!=offer.id or not integer(current.get("done"),(1<<offer.steps.size())-1):return -1
- var previous:Dictionary=rows.get(receipt_key(offer),{})
+ var previous:Dictionary=normalized.get(receipt_key(offer),{})
  if not previous.is_empty() and serial(previous)>=serial(offer):return -1
  var mask:=int(current.done)
  if offer.slot<0 and (mask & (mask+1))!=0:return -1
@@ -210,6 +218,7 @@ func restore(v:Dictionary) -> void:
  var active:Dictionary=v.get("active",{})
  job={} if active.is_empty() else recover(active,2147483647)
  done=int(active.get("done",0))
- receipts=v.get("receipts",{}).duplicate(true)
- for row in receipts.values():
+ receipts={}
+ for row in v.get("receipts",{}).duplicate(true).values():
   for k in ["port","at","paid","slot"]:row[k]=int(row[k])
+  receipts[receipt_key(row)]=row

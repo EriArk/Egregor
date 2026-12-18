@@ -42,9 +42,8 @@ func run() -> void:
  var channel:int=tuner.band.channels.find_custom(func(ch):return ch.kind=="request")
  check(tuner.visible and channel>=0,"Scanner finds local carrier")
  if channel<0:quit(1);return
- tuner.turn_to(tuner.band.channels[channel].mhz)
- check(pc.action.text=="Fine tune" and world.calls.heard.is_empty(),"Tuning does not decode")
- tuner._process(.35)
+ preload("receiver_capture.gd").centre(tuner,tuner.band.channels[channel])
+ check(tuner.decoding==job.id and world.calls.heard.is_empty(),"Centring alone does not decode")
  var filters=tuner.filters
  filters.mode=filters.target_mode;filters.adjust(-filters.error())
  h.store.writable=false;tuner.advance_decode(3.);h.store.writable=true
@@ -81,13 +80,46 @@ func run() -> void:
  check(Director.valid_save(world.snapshot()) and world.captain_credits==job.fee,"Valid payout")
  world.restore(state)
  world.advance(Calls.WINDOW-world.now,0)
- check(world.calls.inbox(world).is_empty() and not world.calls.accept(world,job.id),"Unanswered calls expire")
- check(world.news.any(func(n):return Calls.CALLS[job.family][1] in n.text),"Reported outcome")
+ check(world.calls.inbox(world).size()==1 and world.calls.carrier(a).is_empty(),"Carrier expires but its saved message remains")
+ check(not world.news.any(func(n):return Calls.CALLS[job.family][1] in n.text),"No contradictory auto-resolution")
  world.advance(Calls.PERIOD-world.now,0)
  f.location=a.position_of(3)+Vector3.UP*30
  a.select(3);a.hail()
- check(world.calls.inbox(world).is_empty() and a.received_from==3,"Hailing gives the route, not a new quest")
+ check(world.calls.inbox(world).size()==1 and a.received_from==3,"Hailing gives the route, not a new quest")
  var relay:Dictionary=world.calls.carrier(a)
  check(not relay.is_empty() and world.calls.decode(a,relay.key),"Tune in through a passing freighter")
+ var old:Dictionary=world.snapshot()
+ check(world.calls.inbox(world).size()==2 and Director.valid_save(old),"Two saved calls in one region")
+ pc.open_receiver()
+ var radio=pc.receiver.tuner
+ check(radio.memory.visible and radio.saved_count==2,"Two calls on a single receiver key")
+ radio.memory.pressed.emit()
+ check(pc.receiver.reviewing() and pc.items[pc.index].id_check==relay.key,"Newest first")
+ pc.receiver.ticket.turners[1].pressed.emit()
+ check(pc.receiver.reviewing() and pc.items[pc.index].id_check==job.id,"Older message available on receiver")
+ pc.close()
+ var later_job:Dictionary
+ for cycle in range(4,100,4):
+  var newer:=Calls.broadcast(0,cycle,world.FLEET)
+  if newer.plan.port!=job.port:continue
+  later_job=newer.plan
+  world.advance(cycle*Calls.PERIOD-world.now,0)
+  break
+ f.location=a.position_of(later_job.target)+Vector3.UP*45
+ check(world.calls.decode(a,later_job.id) and world.calls.accept(world,later_job.id),"Accept newer call first")
+ for i in later_job.steps.size():check(book.prove(world,later_job.id,later_job.target,i),"Newer proofs")
+ check(book.land(world,later_job.port)!="" and not book.paid(job),"Newer payout cannot mark an older incident paid")
+ var fresh:Dictionary=JSON.parse_string(JSON.stringify(world.snapshot()))
+ check(Director.valid_save(fresh),"Pending calls survive later payouts")
+ var legacy:=fresh.duplicate(true)
+ var receipt_key:String=book.receipt_key(later_job)
+ var old_key:String="signal/%d/%s"%[later_job.port,later_job.family]
+ legacy.orbital.receipts[old_key]=legacy.orbital.receipts[receipt_key]
+ check(not Director.valid_save(legacy),"No duplicate legacy and current receipt")
+ legacy.orbital.receipts.erase(receipt_key)
+ check(Director.valid_save(legacy),"Read previous receipt format")
+ world.restore(legacy)
+ check(book.paid(later_job) and world.calls.accept(world,job.id) and not world.calls.accept(world,job.id),"Older call still available exactly once")
+ check(Director.valid_save(world.snapshot()),"Out of order escrow validates")
  if errors.is_empty():print("PASS: regional calls, interception, expiry, log, ship relay, escrow and payment")
  h.queue_free();await frames(5);quit(0 if errors.is_empty() else 1)

@@ -62,9 +62,9 @@ func run()->void:
  press(JOY_BUTTON_DPAD_UP)
  check(pc.action.text=="Track ship" and a.target==before,"Select the sender without plotting")
  await snap("plan")
- w.calls.heard["0"]=int(w.now/w.calls.PERIOD);pc.ticket_second=-1;pc.update_dispatch()
+ w.calls.restore({"0":{"cycle":int(w.now/w.calls.PERIOD),"status":"decoded"}});pc.ticket_second=-1;pc.update_dispatch()
  check(pc.items[pc.index].id=="transmission" and pc.action.text=="Track ship","New call preserves sender selection")
- w.calls.heard.clear();pc.ticket_second=-1;pc.update_dispatch()
+ w.calls.restore({});pc.ticket_second=-1;pc.update_dispatch()
  check(pc.action.text=="Track ship","Lost call preserves sender selection")
  click_item(pc.action);check(a.target==sender,"Track the sending ship")
  click_item(pc.receiver.targets[1])
@@ -72,7 +72,7 @@ func run()->void:
  press(JOY_BUTTON_B)
  check(a.target==15 or a.arrival_target==15,"Track the received waypoint")
  a.received_from=-1;a.received_waypoint=-1
- w.calls.heard["0"]=int(w.now/w.calls.PERIOD);pc.refresh()
+ w.calls.restore({"0":{"cycle":int(w.now/w.calls.PERIOD),"status":"decoded"}});pc.refresh()
  var id:String=pc.items[0].id_check
  check(pc.action.text=="Accept" and not pc.action.disabled,"Review a call")
  await snap("offer")

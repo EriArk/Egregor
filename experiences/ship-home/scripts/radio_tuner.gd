@@ -7,10 +7,17 @@ const DIAL=Vector2(964,205)
 const SCREEN=Rect2(47,50,709,249)
 const TINT=Color("79f8da")
 const BRASS=Color("f4cd89")
+const KEY_CENTRE:=Vector2(780,165)
+var scan_button:Button
+var memory:Button
+var saved_count:=0
 var pc
 var band:=Band.new()
 var sound:=preload("radio_sound.gd").new()
-var mhz:=96.0
+const Search=preload("radio_search.gd")
+var search:=Search.new()
+var mhz:float:
+ get:return search.position.x
 var picked:Dictionary={}
 const Filters=preload("radio_filters.gd")
 var filters:=Filters.new()
@@ -18,19 +25,18 @@ const DECODE_SECONDS:=2.4
 var decoding:=""
 var elapsed:=0.
 var locked:=""
-var drag:=""
-var grip:=Vector2.ZERO
 var clock:=0.
 var refresh_in:=0.
 var repaint:=0.
-var key_shift:=0
-var pressure:=Vector2.ZERO
 var last_pad:=false
-var settle:=0.
-var tuned_key:=""
+var guide:=""
 
 func setup(computer):
  pc=computer
+ scan_button=hit(Rect2(KEY_CENTRE-Vector2.ONE*55.,Vector2.ONE*110.),"Scan 360°",activate)
+ memory=hit(Rect2(493,29,227,47),"For later",func():pc.select(0))
+ for b in [memory,scan_button]:
+  for state in ["hover","pressed","hover_pressed"]:b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
  add_child(sound)
  hide()
  visibility_changed.connect(stop_if_hidden)
@@ -41,24 +47,28 @@ func stop_if_hidden():
 func silence():
  sound.silence()
  reset_filters()
- key_shift=0;pressure=Vector2.ZERO;drag="";locked=""
+ search.clear();locked=""
 
 func present():
- var extra:=0 if pc.items.size()>1 else 96
+ saved_count=pc.items.filter(func(row):return row.has("signal_offer")).size()
+ memory.accessibility_name="For later" if saved_count else "Traffic"
  position=Vector2(60,92)
- size=Vector2(1160,400+extra)
+ size=Vector2(1160,496)
+ scan_button.position=KEY_CENTRE-Vector2.ONE*55.+Vector2.DOWN*48.
  show()
  resample()
  update_display()
 
 func resample():
- band.sample(pc.ship.flight.avionics)
+ var a=pc.ship.flight.avionics
+ band.sample(a)
  refresh_in=.4
- picked=band.closest(mhz)
- if picked.get("key")!=tuned_key:tuned_key=""
- if decoding!="" and (picked.get("key")!=decoding or not ready_to_lock()):
+ if a.enabled[2] and a.transit<=0:search.sync(a.sector,band.channels)
+ else:search.clear()
+ picked=search.nearest(band) if decoding=="" and locked=="" else band.closest(mhz)
+ if decoding!="" and (search.region!=a.sector or picked.get("key")!=decoding or not ready_to_lock()):
   reset_filters();pc.notice.text="Signal lost. Tune again."
- if locked!="" and (picked.get("key")!=locked or not ready_to_lock()):
+ if locked!="" and (search.region!=a.sector or picked.get("key")!=locked or not ready_to_lock()):
   locked="";pc.notice.text="Signal lost. Tune again."
 
 func ready_to_lock()->bool:
@@ -67,37 +77,40 @@ func ready_to_lock()->bool:
 func update_display():
  var a=pc.ship.flight.avionics
  var retry:=decoding!="" and filters.retry
- var ready:=retry or (ready_to_lock() and decoding=="" and tuned_key=="")
- pc.action.visible=ready
- pc.action.disabled=not ready
- pc.action.text="Retry save" if retry else "Set course" if locked!="" else "Fine tune"
+ var online:bool=a.enabled[2] and a.transit<=0
+ var sweeping:=search.age>=0 and search.age<Search.PULSE
+ scan_button.visible=decoding=="" and locked==""
+ memory.visible=scan_button.visible and pc.items.size()>1
+ scan_button.disabled=not online or sweeping
+ pc.action.visible=online and (locked!="" or retry)
+ pc.action.disabled=not pc.action.visible
+ pc.action.text="Retry save" if retry else "Set course" if locked!="" else ""
+ if pc.notice.text=="" or pc.notice.text==guide:
+  guide=""
+  if scan_button.visible and online:
+   var pads=pc.ship.prompts
+   guide="Drag the dials or scroll over them   ·   Shift for fine steps"
+   if pads.gamepad:guide="Left stick  ↔   ·   Right stick  ↕   ·   D-pad to trim"
+   if pads.touch:guide="Drag each dial to tune the receiver."
+  pc.notice.text=guide
  var clarity:=Band.quality(mhz,picked)
+ var audible:=picked
  if decoding!="":
   var q:=filters.quality()
   clarity*=.05+.23*q.x+.72*q.y*q.x
- elif locked=="":clarity*=.52
- sound.mix(a,picked,clarity)
+ elif locked=="":
+  clarity=search.proximity(picked)*.62
+  if clarity<=0:audible={}
+ sound.mix(a,audible,clarity)
  queue_redraw()
 
-func turn_to(value:float):
- if not pc.ship.flight.avionics.enabled[2] or pc.ship.flight.avionics.transit>0:return
- mhz=clampf(value,Band.LOW,Band.HIGH)
- locked="";pc.notice.text=""
- picked=band.closest(mhz)
- if decoding!="":reset_filters()
- # A deliberate turn is required. Neither opening the receiver nor a
- # newly arriving signal starts a quest in the background.
- tuned_key=picked.key if ready_to_lock() and picked.kind=="request" else ""
- settle=0.
- update_display()
-
 func reset_filters():
- decoding="";elapsed=0.;tuned_key="";settle=0.
+ decoding="";elapsed=0.
  filters.release();filters.retry=false
 
 func back()->bool:
  if locked=="" and decoding=="":return false
- reset_filters()
+ reset_filters();search.clear()
  locked="";pc.notice.text="";update_display()
  return true
 
@@ -106,20 +119,28 @@ func activate():
   if filters.retry:
    filters.retry=false;pc.notice.text="";advance_decode(0.)
   return
- var key:String=picked.get("key","")
- resample()
- update_display()
- if not ready_to_lock() or key!=picked.key:
-  pc.notice.text="Signal changed. Tune again.";return
  var a=pc.ship.flight.avionics
- if locked=="":
-  tuned_key="";decoding=key;elapsed=0.;mhz=picked.mhz;pc.notice.text=""
-  key_shift=0;pressure=Vector2.ZERO;drag=""
-  filters.begin(picked,a.sector)
-  update_display()
- else:
-  var tracked:bool=a.navigate_to(picked.source)
-  pc.notice.text="Course set  ·  "+Band.readout(a,picked)[0] if tracked else "Contact unavailable"
+ if not a.enabled[2] or a.transit>0:return
+ var course:=locked
+ resample()
+ if course!="":
+  if locked==course:
+   var tracked:bool=a.navigate_to(picked.source)
+   pc.notice.text="Course set  ·  "+Band.readout(a,picked)[0] if tracked else "Contact unavailable"
+ elif search.age<0 or search.age>=Search.PULSE:
+  pc.notice.text=""
+  search.sweep(a.sector,band.channels)
+  sound.ping()
+ update_display()
+
+func acquire():
+ var key:=search.tracking
+ resample()
+ if key=="" or search.tracking!=key or key!=picked.get("key"):return
+ decoding=key;elapsed=0.;search.position.x=picked.mhz;pc.notice.text=""
+ search.release()
+ filters.begin(picked,pc.ship.flight.avionics.sector)
+ update_display()
 
 func advance_decode(delta:float):
  if decoding=="" or filters.retry:return
@@ -136,10 +157,11 @@ func advance_decode(delta:float):
  if picked.kind!="request":
   reset_filters();locked=key;update_display();return
  var calls=a.world.calls
+ var previous:Dictionary=calls.snapshot()
  if not calls.decode(a,key):
   reset_filters();pc.notice.text="Signal lost. Tune again.";update_display();return
  if not pc.save_order():
-  calls.heard.erase(str(a.sector))
+  calls.restore(previous);pc.ship.store.region_state=a.world.snapshot()
   filters.release();filters.retry=true
   pc.notice.text="Could not save signal. Try again.";update_display();return
  reset_filters()
@@ -150,13 +172,13 @@ func advance_decode(delta:float):
 func _process(delta:float):
  if not is_visible_in_tree() or pc.page!=pc.SIGNALS:return
  if pc.ship.paused or pc.ship.suspended_for_focus:
-  filters.release();sound.silence();key_shift=0;pressure=Vector2.ZERO;drag="";refresh_in=0.;return
+  filters.release();sound.silence();search.release();refresh_in=0.;return
  var a=pc.ship.flight.avionics
  clock+=delta
  refresh_in-=delta
  repaint-=delta
  var pad=pc.ship.prompts
- if not pad.gamepad or pad.active_pad<0:pressure=Vector2.ZERO
+ if not pad.gamepad or pad.active_pad<0:search.triggers=Vector2.ZERO
  if refresh_in<=0 or (not a.enabled[2] or a.transit>0) and not band.channels.is_empty():
   resample();update_display()
  if decoding!="":
@@ -168,81 +190,37 @@ func _process(delta:float):
    last_pad=pad.gamepad;repaint=.05;update_display()
   advance_decode(delta)
   return
- var axis:=0.
- if pad.gamepad and pad.active_pad>=0:
-  axis=Input.get_joy_axis(pad.active_pad,JOY_AXIS_LEFT_X)
-  axis=signf(axis)*pow(maxf(0.,absf(axis)-.2)/.8,1.6)
- var speed:float=axis*9.+key_shift*6.+(pressure.y-pressure.x)*1.35
- if absf(speed)>.001:
-  var brake:=.43 if absf(speed)>2. and not picked.is_empty() and absf(mhz-picked.mhz)<.39 else 1.
-  turn_to(mhz+speed*brake*minf(delta,.06))
- if tuned_key!="" and absf(speed)<.001 and drag=="":
-  settle+=delta
-  if settle>=.28:activate()
+ if can_search():
+  var axes:=Vector2.ZERO
+  if pad.gamepad and pad.active_pad>=0:
+   axes=Vector2(Input.get_joy_axis(pad.active_pad,JOY_AXIS_LEFT_X),-Input.get_joy_axis(pad.active_pad,JOY_AXIS_RIGHT_Y))
+  search.steer(axes,delta,picked)
+  picked=search.nearest(band)
+  if search.advance(delta,picked):acquire()
  if repaint<=0. or last_pad!=pad.gamepad:
-  last_pad=pad.gamepad
-  repaint=.05
-  queue_redraw()
+  last_pad=pad.gamepad;repaint=.05
+  update_display()
+
+func can_search()->bool:
+ var a=pc.ship.flight.avionics
+ return locked=="" and a.enabled[2] and a.transit<=0
 
 func input(event:InputEvent)->bool:
  if decoding!="":
-  if filters.input(event):
-   if not event is InputEventJoypadMotion:update_display()
-   return true
-  return false
- if event is InputEventJoypadMotion:
-  if event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
-   var i:=int(event.axis==JOY_AXIS_TRIGGER_RIGHT)
-   pressure[i]=maxf(0.,event.axis_value-.12)/.88
-   return true
-  return event.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]
- if event is InputEventKey and event.keycode in [KEY_LEFT,KEY_RIGHT]:
-  if event.echo:return true
-  var dir:=1 if event.keycode==KEY_RIGHT else -1
-  if not event.pressed:
-   if key_shift==dir:key_shift=0
-  elif event.shift_pressed:turn_to(mhz+dir*.1)
-  else:
-   key_shift=dir
-   turn_to(mhz+dir*.2)
-  return true
- if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
-  # MenuPad also delivers digital pulses while the analog stick is held.
-  if event is InputEventJoypadButton and absf(Input.get_joy_axis(event.device,JOY_AXIS_LEFT_X))>.2:return true
-  turn_to(mhz+(.2 if event.is_action_pressed("ui_right") else -.2));return true
- return false
+  if not filters.input(event):return false
+ elif not can_search() or not search.input(event):return false
+ else:picked=search.nearest(band)
+ if not event is InputEventJoypadMotion:update_display()
+ return true
 
 func pointer(event:InputEvent)->bool:
  var p:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
  p.y-=(size.y-400.)*.5
  if decoding!="":
-  if filters.pointer(event,p):
-   update_display();return true
-  return false
- if event is InputEventMouseButton or event is InputEventScreenTouch:
-  if event is InputEventMouseButton:
-   if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and Rect2(Vector2.ZERO,Vector2(1160,400)).has_point(p):
-    if event.pressed:turn_to(mhz+(.1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -.1))
-    return true
-   if event.button_index!=MOUSE_BUTTON_LEFT:return false
-  if not event.pressed:
-   var used:=drag!=""
-   drag="";return used
-  if p.distance_to(DIAL)<132.:
-   drag="dial";grip=p;return true
-  if not SCREEN.has_point(p):return false
-  var call:=signal_peak()
-  if not call.is_empty() and absf(p.x-remap(call.mhz,Band.LOW,Band.HIGH,73.,730.))<18.:
-   turn_to(call.mhz);return true
-  drag="screen"
- if drag=="screen":turn_to(remap(p.x,73.,730.,Band.LOW,Band.HIGH))
- elif drag=="dial":
-  var diff:=p-grip
-  if grip.distance_to(DIAL)>38. and p.distance_to(DIAL)>38.:
-   turn_to(mhz+(grip-DIAL).angle_to(p-DIAL)*4.1)
-  else:turn_to(mhz+(diff.x-diff.y)*.035)
-  grip=p
- else:return false
+  if not filters.pointer(event,p):return false
+ elif not can_search() or not search.pointer(event,p):return false
+ else:picked=search.nearest(band)
+ update_display()
  return true
 
 func label_at(p:Vector2,s:String,w:int,px:int,ink:Color,align:=HORIZONTAL_ALIGNMENT_LEFT):
@@ -252,7 +230,7 @@ func _draw():
  if not is_visible_in_tree():return
  var a=pc.ship.flight.avionics
  var online:bool=a.enabled[2] and a.transit<=0
- var dial_colour:=TINT if ready_to_lock() else BRASS
+ var dial_colour:=TINT
  var y:=(size.y-400.)*.5
  # Brushed metal, inset glass and physical controls stay in the console frame.
  H.bezel(self,Rect2(Vector2.ZERO,size),25,Color("76939a"))
@@ -261,49 +239,29 @@ func _draw():
   for sy in [30.,size.y-30.]:H.screw(self,Vector2(x,sy),x+sy)
  H.vents(self,Vector2(888,32),20)
  H.vents(self,Vector2(888,size.y-46),20)
+ memory_key()
  draw_set_transform(Vector2(0,y))
  if online and decoding!="":
   filter_panel(y)
   draw_set_transform(Vector2.ZERO)
   return
- var call:=signal_peak()
- var searching:=not call.is_empty() and locked=="" and decoding==""
- var on_call:=searching and Band.aligned(mhz,call)
- label_at(Vector2(59,35),"Incoming signal" if on_call else "Find the gold signal" if searching else "Radio scanner",455,23,BRASS)
- H.lamp(self,Vector2(578,28),TINT,online)
- label_at(Vector2(597,35),"Sensors online" if online else "No reception",159,18,S.INK)
+ if locked=="" or not online:
+  search_panel(y)
+  draw_set_transform(Vector2.ZERO)
+  return
  H.bezel(self,SCREEN,14,Color("587d82"))
- draw_set_transform(Vector2(0,y))
- if not online:
-  label_at(Vector2(65,165),"Sensors offline" if not a.enabled[2] else "Jump in progress",674,32,S.INK,HORIZONTAL_ALIGNMENT_CENTER)
-  label_at(Vector2(65,209),"Enable sensors at power distribution." if not a.enabled[2] else "Reception resumes on arrival.",674,20,S.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
- elif locked!="":
-  var message:=Band.readout(a,picked)
-  S.Icons.draw(self,"radio",Vector2(103,107),39,TINT)
-  label_at(Vector2(141,117),message[0],412,30,S.INK)
-  label_at(Vector2(537,116),"%.1f MHz"%mhz,188,22,TINT,HORIZONTAL_ALIGNMENT_RIGHT)
-  draw_line(Vector2(80,144),Vector2(726,144),S.LINE,2.)
-  Type.lines(self,Rect2(83,157,625,82),message[1],22,S.INK,700)
-  waveform()
- else:spectrum(dial_colour,call)
+ var message:=Band.readout(a,picked)
+ S.Icons.draw(self,"radio",Vector2(103,107),39,TINT)
+ label_at(Vector2(141,117),message[0],412,30,S.INK)
+ label_at(Vector2(537,116),"%.1f MHz"%mhz,188,22,TINT,HORIZONTAL_ALIGNMENT_RIGHT)
+ draw_line(Vector2(80,144),Vector2(726,144),S.LINE,2.)
+ Type.lines(self,Rect2(83,157,625,82),message[1],22,S.INK,700)
+ waveform()
  var level:=Band.quality(mhz,picked)*float(picked.get("power",0.))
  H.meter(self,Rect2(59,320,377,15),level,36,TINT)
- var status:="Off air" if not online else "Locked" if locked!="" else "In tune" if ready_to_lock() else "Tuning" if level>=.01 else "Static"
- label_at(Vector2(465,335),status,141,20,dial_colour)
+ label_at(Vector2(465,335),"Locked",141,20,dial_colour)
  label_at(Vector2(619,335),"%d %%"%roundi(level*100),123,20,S.INK,HORIZONTAL_ALIGNMENT_RIGHT)
- var pads=pc.ship.prompts
- var fine:String=pads.trigger(true)+" / "+pads.trigger(false) if pads.gamepad else "Wheel / Shift + arrows"
- var guide:="Left stick   ·   Tune       "+fine+"   ·   Fine" if pads.gamepad else "Drag or ← →   ·   Tune       "+fine+"   ·   Fine"
- if locked!="":guide="Turn the dial to keep listening to other frequencies."
- if pads.touch:guide="Drag the dial or touch a peak to tune in." if locked=="" else "Turn the dial to listen to another channel."
- if searching:
-  guide="Left stick   ·   Tune to the gold marker" if pads.gamepad else "Click the gold peak or tune with the arrow keys."
-  if pads.touch:guide="Tap the gold peak or turn the dial."
-  if on_call:guide="Release the dial to adjust the filters." if tuned_key!="" else "Choose Fine tune to adjust the filters."
-  elif ready_to_lock():guide="Choose Fine tune for this channel, or keep turning to find the gold signal."
- elif online and locked=="" and not ready_to_lock():guide="No new calls nearby. Tune in to listen to local traffic."
- if not online:guide=""
- label_at(Vector2(59,378),guide,705,19,S.MUTED)
+ label_at(Vector2(59,378),"Go back to scan another frequency.",705,19,S.MUTED)
  draw_line(Vector2(787,32),Vector2(787,368),Color("0b1e29"),2.)
  draw_line(Vector2(790,32),Vector2(790,368),Color("38535b"))
  knob(dial_colour,remap(mhz,Band.LOW,Band.HIGH,-PI*1.28,PI*.28))
@@ -330,55 +288,138 @@ func signal_peak()->Dictionary:
   if row.kind=="request":return row
  return {}
 
-func spectrum(ink:Color,call:Dictionary):
- for i in 21:
-  var x:=73.+i*32.85
-  draw_line(Vector2(x,131),Vector2(x,250),Color(TINT,.1))
-  draw_line(Vector2(x,250),Vector2(x,257 if i%2 else 261),Color(TINT,.62))
-  if i%2==0:label_at(Vector2(x-22,281),str(88+i),44,16,S.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
- for i in 5:
-  var y:=134.+i*29
-  draw_line(Vector2(73,y),Vector2(730,y),Color(TINT,.11))
- label_at(Vector2(76,111),"%.1f"%mhz,161,45,S.INK)
- label_at(Vector2(222,107),"MHz",92,21,TINT)
- var tip:="Carrier found" if ready_to_lock() else "No local carriers" if band.channels.is_empty() else "Tune to a peak"
- if not call.is_empty():
-  var aligned:=Band.aligned(mhz,call)
-  tip="In tune" if aligned else "Turn right" if call.mhz>mhz else "Turn left"
-  if not aligned:S.Icons.draw(self,"next" if call.mhz>mhz else "back",Vector2(697,98),31,BRASS)
-  label_at(Vector2(320,105),tip,348,25,BRASS,HORIZONTAL_ALIGNMENT_RIGHT)
- else:label_at(Vector2(321,105),tip,406,22,ink,HORIZONTAL_ALIGNMENT_RIGHT)
- var trace:=PackedVector2Array()
- for i in 329:
-  var x:=73.+657.*i/328.
-  var f:=Band.LOW+20.*i/328.
-  var amp:=0.
-  for ch in band.channels:
-   var q:=absf(ch.mhz-f)
-   if q<1.1:amp=maxf(amp,ch.power*(.70*exp(-q*q*18.)+.3*exp(-q*q*3.)))
-  var noise:=sin(x*.48+clock*6.)+cos(x*1.7-clock*5.)+sin(x*.071+clock*2.)
-  var y:=237.-amp*95.+noise*(2.3+2.1*amp)
-  trace.append(Vector2(x,y))
-  draw_line(Vector2(x,y),Vector2(x,250),Color(TINT,.045+.18*amp),2.)
- draw_polyline(trace,Color(TINT,.11),7.,true)
- draw_polyline(trace,TINT,1.75,true)
- if not call.is_empty():
-  var x:=remap(call.mhz,Band.LOW,Band.HIGH,73.,730.)
-  var gold:=Color("ffcf69")
-  var at:=Vector2(x,135)
-  draw_rect(Rect2(x-11,141,22,109),Color(gold,.16))
-  draw_line(at,Vector2(x,250),gold,2.)
-  draw_circle(at,17.+sin(clock*4.)*3,Color(gold,.23),true,-1,true)
-  draw_circle(at,13,gold,true,-1,true)
-  S.Icons.draw(self,"radio",at,20,WELL)
- var needle:=remap(mhz,Band.LOW,Band.HIGH,73.,730.)
- var aligned:=Band.aligned(mhz,call)
- var top:=153 if aligned else 130
- var cursor:=TINT if aligned else S.INK
- draw_line(Vector2(needle,top),Vector2(needle,253),Color(cursor,.18),10.)
- draw_line(Vector2(needle,top),Vector2(needle,254),cursor,2.)
- if not aligned:
-  draw_colored_polygon(PackedVector2Array([Vector2(needle-8,124),Vector2(needle+8,124),Vector2(needle,137)]),cursor)
+func search_panel(y:float):
+ var c:=Vector2(242,200)
+ var pads=pc.ship.prompts
+ var online:=can_search()
+ var sweeping:=search.age>=0 and search.age<Search.PULSE
+ var close:=search.proximity(picked)>0.
+ var centred:=search.tracking!=""
+ var ink:=BRASS if search.revealed(signal_peak()) else TINT
+ H.bezel(self,Rect2(c-Vector2.ONE*178.,Vector2.ONE*356.),176.,Color("ba9161"))
+ draw_circle(c,163,Color("06181f"),true,-1,true)
+ for r in range(156,0,-12):draw_circle(c,r,Color(TINT,.008))
+ for i in 72:
+  var d:=Vector2.from_angle(i*TAU/72.)
+  draw_line(c+157*d,c+(146 if i%3==0 else 152)*d,Color(TINT,.68 if i%3==0 else .28),1.5,true)
+ for i in 4:
+  var dir:=Vector2.from_angle(i*PI*.5)
+  draw_line(c+28*dir,c+143*dir,Color(TINT,.36),1.5,true)
+  draw_line(c+14*dir,c+25*dir,S.INK,2.,true)
+  draw_arc(c,20.,i*PI*.5+.18,(i+1)*PI*.5-.18,18,TINT if centred else S.INK,2.,true)
+ for radius in [52.,94.,136.]:draw_arc(c,radius,0,TAU,128,Color(TINT,.26),1.2,true)
+ if sweeping:
+  var t:=search.age/Search.PULSE
+  var front:=158.*(1.-pow(1.-t,1.65))
+  draw_circle(c,front,Color(TINT,.13*(1.-t)),true,-1,true)
+  for i in 16:
+   if front>3*i:draw_arc(c,front-3*i,0,TAU,128,Color(TINT,(1.-i/16.)*(1.-t*.82)*.45),3.2,true)
+  draw_arc(c,front,0,TAU,128,Color("ddfff5",1.-t*.66),2.,true)
+  draw_circle(c,36.*(1.-t)+3.,Color(TINT,.7*(1.-t)),true,-1,true)
+ elif search.age>=Search.PULSE:
+  bearings(c)
+ if centred:draw_arc(c,32.,-PI*.5,TAU*search.elapsed/Search.HOLD-PI*.5,64,TINT,5.,true)
+ draw_line(Vector2(455,38),Vector2(455,362),Color("0b1e29"),2.)
+ draw_line(Vector2(458,38),Vector2(458,362),Color("38535b"))
+ for i in 2:
+  var centre:Vector2=Search.CENTRES[i]
+  var tint:=Color("8cccf8") if i==0 else BRASS
+  var title:="Frequency" if i==0 else "Elevation"
+  if not pads.touch:
+   if pads.gamepad:title+="   LS" if i==0 else "   RS"
+   title+="  ← →" if i==0 else "  ↑ ↓"
+  label_at(Vector2(centre.x-138,54),title,276,21,tint,HORIZONTAL_ALIGNMENT_CENTER)
+  var angle:=remap(mhz,Band.LOW,Band.HIGH,-PI*1.28,PI*.28) if i==0 else remap(search.position.y,-90.,90.,-PI*1.28,PI*.28)
+  draw_set_transform(Vector2(0,y)+centre-DIAL*.69,0,Vector2.ONE*.69)
+  knob(tint,angle)
+  draw_set_transform(Vector2(0,y))
+  var value:="%.2f MHz"%mhz if i==0 else "%+.1f°"%search.position.y
+  label_at(Vector2(centre.x-125,277),value,250,23,S.INK,HORIZONTAL_ALIGNMENT_CENTER)
+ scan_key(online,sweeping)
+ var text:="Press SCAN to search for signals"
+ if not online:text="Power up sensors to scan" if not pc.ship.flight.avionics.enabled[2] else "Reception resumes on arrival"
+ elif sweeping:text="Scanning…"
+ elif centred:text="Hold steady   ·   %.1f s"%(Search.HOLD-search.elapsed)
+ elif close:text="Keep the dot inside the crosshair"
+ elif search.age>=0.:
+  if search.echoes.is_empty():text="No signals in range"
+  elif ink==BRASS:text="Follow the gold arrow to a call"
+  else:text="Follow a blue arrow for local traffic"
+ H.plate(self,Rect2(493,300,574,58),13,Color("091b25"),Color("112d36"))
+ H.lamp(self,Vector2(521,329),ink,online)
+ label_at(Vector2(544,337),text,506,21,ink if online else S.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
+
+func memory_key():
+ if not memory.visible:return
+ var r:=memory.get_rect()
+ H.plate(self,r.grow(4),14,H.SHADOW,Color("58737a"))
+ H.plate(self,r.grow(2),12,Color("030e17"),Color("0b171e"))
+ H.plate(self,r,10,Color("735139"),Color("563421"))
+ if not memory.button_pressed:r.position.y-=3.
+ H.plate(self,r,10,Color("fedda0"),Color("b87f4b"))
+ H.plate(self,r.grow(-2),8,Color("44606a") if memory.is_hovered() else Color("314b53"),Color("132631"))
+ var c:=r.get_center()
+ S.Icons.draw(self,"clock",c-Vector2(86,0),24,BRASS)
+ label_at(c+Vector2(-64,7),"For later" if saved_count else "Traffic",105,19,S.INK)
+ H.plate(self,Rect2(c+Vector2(49,-15),Vector2(54,30)),6,Color("041216"),Color("10272a"))
+ label_at(c+Vector2(49,7),str(saved_count if saved_count else pc.items.size()-1),54,20,BRASS,HORIZONTAL_ALIGNMENT_CENTER)
+
+func scan_key(online:bool,sweeping:bool):
+ # Spring-loaded enamel cap inside a fixed brass collar. The travel and
+ # return follow the same pulse clock as the wave, including on a controller.
+ var down:=scan_button.button_pressed or sweeping
+ var hot:=online and (down or scan_button.is_hovered())
+ var depth:=1. if down else 0.
+ if sweeping:depth=1.-smoothstep(.15,.47,search.age)
+ var centre:=KEY_CENTRE
+ var cap:=centre+Vector2.DOWN*(depth*6.-3.)
+ for layer in [[56.,3.,"06141d"],[55.,0.,"06141b"],[52.,0.,"75442f"],[48.,0.,"132731"],[44.,0.,"03111b"]]:
+  draw_circle(centre+Vector2.DOWN*layer[1],layer[0],Color(layer[2]),true,-1,true)
+ draw_arc(centre,50.,-PI,.0,64,Color("f0c189"),4.,true)
+ draw_arc(centre,50.,.0,PI,64,Color("ad714e"),4.,true)
+ draw_arc(centre,53.,-2.51,-.63,36,Color("ffdfb0"),1.5,true)
+ var lit:=Color("aeffeb") if hot else TINT if online else H.STEEL
+ draw_arc(centre,44.,0,TAU,96,Color(lit,.36 if hot else .16),6.,true)
+ draw_arc(centre,44.,0,TAU,96,lit,1.6,true)
+ draw_circle(centre+Vector2.DOWN*5.,39.,Color("09242a"),true,-1,true)
+ draw_circle(centre+Vector2.DOWN*4.,38.,Color("104646"),true,-1,true)
+ var tint:=Color("399c90") if hot else Color("24736f") if online else Color("42595c")
+ H.plate(self,Rect2(cap-Vector2.ONE*38.,Vector2.ONE*76.),37.8,tint.lightened(.32),tint.darkened(.45))
+ draw_arc(cap,36.5,-PI,-.15,40,Color("b7fff0",.51),1.6,true)
+ draw_arc(cap,32.,-2.47,-.85,32,Color("caffe9",.15),4.,true)
+ var paint:=Color("e2fff7") if online else H.STEEL
+ draw_circle(cap,4,paint,true,-1,true)
+ for i in 3:
+  var r:=10.+6.*i
+  var part:=2.6 if i==0 else 2.25 if i==1 else 1.95
+  draw_arc(cap,r,-PI*.5-part,-PI*.5+part,48,paint,2.6,true)
+ if sweeping:draw_arc(centre,55.,-PI*.5,TAU*search.age/Search.PULSE-PI*.5,80,lit,3.5,true)
+ label_at(centre+Vector2(-68,85),"SCAN 360°",136,18,lit,HORIZONTAL_ALIGNMENT_CENTER)
+
+func bearings(c:Vector2):
+ # Same approximate bearing can lead to several sources. Stack those arrows
+ # along the radius so a quiet blue echo can never cover a gold request.
+ var stack:={}
+ for row in band.channels:
+  if not search.revealed(row):continue
+  var rel:=search.offset(row)
+  var tint:=BRASS if row.kind=="request" else Color("8cdcf4")
+  if rel.length()<Search.NEAR:
+   var p:=c+rel*104.
+   for i in range(4,0,-1):draw_circle(p,6+i*3,Color(tint,.09),true,-1,true)
+   draw_circle(p,7,tint,true,-1,true)
+   draw_circle(p,3,S.INK,true,-1,true)
+   continue
+  var sector:=posmod(roundi(rel.angle()*24./TAU),24)
+  var depth:int=stack.get(sector,0)
+  stack[sector]=depth+1
+  var v:=Vector2.from_angle(sector*TAU/24.)
+  var tip:=c+v*(137.-depth*17.)
+  var base:=tip-v*11.
+  var side:=v.orthogonal()*10.
+  var arrow:=PackedVector2Array([base-side,tip,base+side])
+  draw_polyline(arrow,Color(tint,.14),10.,true)
+  draw_polyline(arrow,tint,4.,true)
 
 func knob(ink:Color,angle:float,circular:=false):
  var start:float=-PI*.5 if circular else -PI*1.28

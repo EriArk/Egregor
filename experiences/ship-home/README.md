@@ -337,11 +337,17 @@ current outfit in a category grid. Use **My looks** for presets. Editing
 facial features belongs to the profile or the separate game's title screen.
 
 **Radio scanner.** With sensors powered, use the right half of the central desk behind the pilot or choose **Ship stations → Signals**.
-Tune the dial with the left stick and trim with the triggers, or drag and
-scroll. Shoulders or the bracket keys switch between the tuner and messages.
-Local station music, ship transmissions, fauna and beacons share the band.
-On a local channel choose **Fine tune**. On a gold peak, release the dial
-or tap the peak to open the [filters](../../docs/evidence/2026-12-19-signal-filters/README.md).
+Press **Scan 360°** between the dials. A pulse crosses the scope, then arrows
+show rough bearings. Gold indicates a call. Blue indicates local traffic,
+including stations, ships, creatures and beacons.
+
+Follow the arrow with the left stick horizontally (frequency) and right stick
+vertically (elevation). Use the D-pad for small steps. Arrow keys, Shift for
+fine steps, dragging the dials, scrolling over them and two-finger input
+are supported. A nearby signal becomes a drifting dot. Keep it in the small
+centre ring for 2.4 seconds to open the filters. If it slips out, the hold
+starts again. Scan again to find transmitters that arrived after the pulse.
+[Scanner and stored calls](../../docs/evidence/2026-12-19-signal-sweep/README.md).
 
 **Signal filters.** Choose Left, Linear or Right until the amber trace
 responds. Move the left stick sideways to adjust frequency and the right
@@ -351,21 +357,23 @@ use left/right and up/down, with Shift for fine steps. You can also drag or
 scroll either dial, or use two fingers on a touchscreen.
 
 Both meters must reach 80% to receive data. Higher accuracy speeds up reception.
-A brief mismatch pauses the transfer. Going back to the spectrum or losing
+A brief mismatch pauses the transfer. Going back to the scope or losing
 the carrier clears partial data. **Retry save** keeps the completed buffer
 while the source is available. For ordinary traffic, **Set course** follows
 the decoded source.
 
-**Signal quests.** A decoded call opens an offer. **Accept**
-adds that incident to the log. Choose **Open journal** to track it.
-**Back** keeps the message until the reply window closes. **Decline**
-dismisses this call. Neither tuning nor reading changes your route.
+**Signal quests.** A complete download saves the call and opens its offer.
+Choose **Accept** or **Later**. Closing the offer also keeps it. Reopen it
+using **For later** on the receiver or **Start → Journal → For later**.
+Shoulders or bracket keys browse messages. Either screen can accept the
+same job once. Choose **Track** on its active journal page to follow it.
+Accepting leaves your current course and tracker alone.
 
 A distress beacon, a private appeal, an echo or an anomaly can reach you
 within 2,600 m of its source, incident or receiving port. A hailed ship can
 relay it within 850 m. Each sector has a five-minute cycle with four
-minutes on air in simulation time. The reply timer stops mattering once
-you accept. These calls have separate objectives and receipts. They share
+minutes on air in simulation time. Downloaded calls remain available
+after the broadcast ends and across region changes. These calls have separate objectives and receipts. They share
 the existing single active spacewalk assignment and station payout system.
 [See the scanner and four calls](../../docs/evidence/2026-12-18-signal-quests/README.md).
 
@@ -449,7 +457,7 @@ From the pilot seat, the glass shows the next step for the selected landing pad.
 
 ### Port instruments · in development after Daily 52
 
-[Explore the port screens](../../docs/evidence/2026-12-18-port-instruments/README.md). Open **Ship stations → Signals** to inspect a call and its remaining time. At a station, select a stop on the walking plan and choose **Guide me there**. The observatory and delegation desks show regional destinations. **Port stories** previews the next stop for each reply. **Service record** keeps career totals and the latest receipts.
+[Explore the port screens](../../docs/evidence/2026-12-18-port-instruments/README.md). Open **Ship stations → Signals** to scan or reopen a saved call. At a station, select a stop on the walking plan and choose **Guide me there**. The observatory and delegation desks show regional destinations. **Port stories** previews the next stop for each reply. **Service record** keeps career totals and the latest receipts.
 
 The field office shows available transport and the samples requested by the lab. At camp the same panel shows the survey path. On **Linden interchange**, inspect a construction task or compare timetables before committing. Once the line opens, select a pier to see its activity.
 

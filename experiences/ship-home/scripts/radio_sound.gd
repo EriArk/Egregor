@@ -7,22 +7,43 @@ const NOTES=[0,7,14,16,12,7,4,11,-3,4,9,14,12,9,4,7]
 const MORSE="101010001110111011100010101000000000"
 var hiss:=AudioStreamPlayer.new()
 var voice:=AudioStreamPlayer.new()
+var pulse:=AudioStreamPlayer.new()
 var library:={}
 var current:=""
 
 func _ready():
- for layer in [hiss,voice]:
+ for layer in [hiss,voice,pulse]:
   add_child(layer)
   layer.bus=&"Effects"
 
 func silence():
+ pulse.stop()
  hiss.stop()
  voice.stop()
  current=""
 
+# A short falling thump with a quieter resonant tail. Never loop the ping.
+func ping():
+ if not pulse.stream:
+  var clip:=AudioStreamWAV.new()
+  clip.format=AudioStreamWAV.FORMAT_16_BITS
+  clip.mix_rate=RATE
+  var data:=PackedByteArray()
+  data.resize(RATE*2)
+  var phase:=0.
+  for i in RATE:
+   var t:=float(i)/RATE
+   phase+=TAU*(58.+138.*exp(-t*20.))/RATE
+   var envelope:=minf(1.,t*180.)*exp(-t*5.8)*(1.-smoothstep(.76,1.,t))
+   var wave:=sin(phase)+.44*sin(phase*2.)+.15*sin(phase*3.)+.13*sin(t*TAU*376.)
+   data.encode_s16(i*2,roundi(wave*envelope*12900.))
+  clip.data=data
+  pulse.stream=clip
+ pulse.play()
+
 func mix(a,channel:Dictionary,quality:float):
  if not a.enabled[2] or a.transit>0:
-  if hiss.playing:silence()
+  silence()
   return
  if not hiss.playing:
   hiss.stream=loop(a,"noise")

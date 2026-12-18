@@ -87,6 +87,8 @@ func run():
  click(book.actions[2]);click(book.past)
  check(book.archive and book.mode=="" and w.survey.active==18,"History dismisses the confirmation without dropping work")
  hit(KEY_COMMA,true)
+ check(book.tab==book.LATER and book.pages.is_empty(),"For later between history and active")
+ hit(KEY_COMMA,true)
  check(not book.archive and book.pages[book.index].key=="chart/18","Switching back restores the untracked page")
  click(book.actions[2]);click(book.actions[1])
  check(w.survey.active<0 and h.store.tracked_job==job.id,"Dropping another job preserves tracker")
@@ -94,7 +96,7 @@ func run():
  check(w.orbital.prove(w,job.id,job.target,0) and Entries.find(h,job.id).goal==0,"Final proof points to the issuer")
  var credits:int=w.captain_credits
  check(w.orbital.land(w,0)!="" and w.captain_credits==credits+job.fee,"Delivery pays once")
- hit(JOY_BUTTON_START);m.open_journal();hit(KEY_PERIOD,true)
+ hit(JOY_BUTTON_START);m.open_journal();hit(KEY_PERIOD,true);hit(KEY_PERIOD,true)
  check(book.archive and book.pages[0].pay==job.fee and not book.actions[0].visible,"History is read-only")
  await shot("history")
  hit(ok);hit(back);hit(back)
@@ -115,6 +117,25 @@ func run():
  check(w.Rescue.POD in routes and w.Cat.CACHE in routes and routes.count(1)>=3,"Distress, animal, crossing and fish survey use their own goals")
  w.rescue_story="delivered";w.cat_story="returned"
  check(Entries.history(h).size()==2,"Encounter outcomes enter history")
+ h._load_profile("radio");h._pause(false);h.training.dismiss_intro()
+ h.flight.reset(0);w=a.world
+ var key_id:String=w.calls.carrier(a).key
+ check(w.calls.decode(a,key_id) and h.store.save(h.rows),"Save a decoded call")
+ h._load_profile("radio");h._pause(false);w=a.world
+ w.advance(301,0)
+ hit(JOY_BUTTON_START);m.open_journal();hit(KEY_PERIOD,true)
+ check(book.tab==book.LATER and book.pages.size()==1 and book.pages[0].key==key_id,"Show stored signal after restart and window end")
+ check(book.actions[0].text=="Accept" and not book.actions[1].visible and book.pages[0].drop=="","No track or route before accepting")
+ await shot("later")
+ var target:int=a.target
+ h.store.writable=false;hit(ok);h.store.writable=true
+ check(w.orbital.job.is_empty() and book.tab==book.LATER and w.calls.inbox(w).size()==1,"Failed save leaves both lists intact")
+ click(book.actions[0])
+ check(book.tab==book.ACTIVE and w.orbital.job.get("id")==key_id and w.calls.inbox(w).is_empty(),"Accept from notebook clears receiver")
+ check(h.store.tracked_job=="" and a.target==target and book.actions[0].text=="Track","Explicit tracking only")
+ hit(ok);check(h.store.tracked_job==key_id,"Track from active assignment")
+ hit(JOY_BUTTON_START);pc.open_receiver()
+ check(not pc.receiver.tuner.memory.visible,"No stale saved button after acceptance")
  h.free()
  print("JOB JOURNAL: ", "PASS" if errors.is_empty() else errors)
  quit(0 if errors.is_empty() else 1)

@@ -13,14 +13,15 @@ var ticket=preload("signal_ticket.gd").new()
 func setup(computer):
  super.setup(computer)
  add_child(tuner);tuner.setup(pc)
- add_child(ticket);ticket.size=size;ticket.setup(pc,decline)
+ add_child(ticket);ticket.size=size;ticket.setup(pc,later)
  for i in 2:
   targets.append(hit(Rect2(586,286+i*86,593,74),"",choose_target.bind(i==1)))
 
 func present():
  ticket.reset()
  display(504,84)
- if pc.items.size()==1:buttons[0].hide()
+ if scanning() or reviewing():
+  for b in buttons+arrows:b.hide()
  var row:Dictionary=pc.items[pc.index]
  var a=pc.ship.flight.avionics
  sensors=a.enabled[2]
@@ -30,27 +31,18 @@ func present():
    targets[i].accessibility_name=("Fly to " if i else "Track ")+a.CATALOG[row.waypoint if i else row.source].name
  if scanning():tuner.present()
  else:tuner.hide()
- if row.has("expires"):
-  for b in buttons+arrows:b.hide()
-  ticket.present(row)
+ if row.has("signal_offer"):ticket.present(row)
  if can_choose():choose_target(true)
  queue_redraw()
 
 func reviewing()->bool:
- return pc.page==pc.SIGNALS and not pc.items.is_empty() and pc.items[pc.index].has("expires")
+ return pc.page==pc.SIGNALS and not pc.items.is_empty() and pc.items[pc.index].has("signal_offer")
 
-func decline():
+func later():
  if not reviewing():return
- var w=pc.ship.flight.avionics.world
- var before:Dictionary=w.snapshot()
- if not w.calls.answer(w,pc.items[pc.index].id_check,false):
-  pc.refresh();pc.notice.text="Transmission ended.";return
- if not pc.save_order():
-  w.restore(before);pc.ship.store.region_state=before
-  pc.notice.text="Could not save. Try again.";return
- pc.refresh()
+ # Already committed on decode. Leaving a ticket never requires another write.
  pc.select(pc.items.size()-1)
- pc.notice.text="Call declined"
+ pc.notice.text="Saved  ·  Journal → For later"
 
 func scanning()->bool:
  return pc.page==pc.SIGNALS and not pc.items.is_empty() and pc.items[pc.index].id=="quiet"
@@ -60,10 +52,10 @@ func needs_refresh(world)->bool:
  for row in pc.items:
   if row.id=="transmission" and (world.phase_of(row.source)=="distress")!=(row.symbol=="sos"):return true
  var live:Array=world.calls.inbox(world)
- var shown:Array=pc.items.filter(func(entry):return entry.has("expires"))
+ var shown:Array=pc.items.filter(func(entry):return entry.has("signal_offer"))
  if live.size()!=shown.size():return true
  for i in live.size():
-  if shown[i].id_check!=live[i].plan.id or shown[i].expires!=live[i].until:return true
+  if shown[i].id_check!=live[i].plan.id:return true
  return false
 
 func can_choose()->bool:
@@ -90,7 +82,7 @@ func _process(dt:float):
 
 func card(row:Dictionary)->Array:
  var subtitle:String=row.measure
- if row.has("expires"):subtitle=pc.ship.flight.avionics.CATALOG[row.source].name
+ if row.has("signal_offer"):return [row.symbol,colour(row),row.plan.title,"For later   ·   "+row.measure.get_slice("   ·   ",0)]
  return [row.get("symbol","radio"),colour(row),row.name,subtitle]
 
 func colour(row:Dictionary)->Color:
@@ -103,7 +95,7 @@ func _draw():
  var a=pc.ship.flight.avionics
  var tone:=colour(row)
  var connected:bool=a.enabled[2]
- if not ticket.visible:ribbon(false)
+ if not ticket.visible and not tuner.visible:ribbon(false)
  text(Vector2(426,53),pc.latest_label.text,637,21,S.INK,HORIZONTAL_ALIGNMENT_RIGHT)
  if tuner.visible or ticket.visible:return
  var bottom:=482
