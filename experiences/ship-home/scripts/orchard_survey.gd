@@ -66,7 +66,7 @@ func refresh_specimen() -> void:
   if not client.fish_busy and not client.fish_next.is_empty():client.read_fish(true)
  if not home.store.survey_started:
   body.text="Will you survey Echo Orchard for me? Keep a fish from the reed pier and bring it back. I’ll record its markings and engrave a species plate for your aquarium."
-  primary.text="Accept survey"
+  primary.text="Accept"
  elif not fish.is_empty():
   body.text="A %s from Echo Orchard! May I record this specimen? It stays aboard your ship."%Catch.title(fish)
   primary.text="Record observation"
@@ -100,10 +100,9 @@ func activate() -> void:
   done=true;primary.text="Finish conversation";return
  if not store.survey_started:
   store.survey_started=true
-  if not home.computer.save_order(1,"fish/neri"):
+  if not home.computer.save_order():
    store.survey_started=false;body.text=store.error if store.error!="" else "Field atlas is read-only.";return
-  home.flight.avionics.navigate_to(1)
-  body.text="I’ve marked Echo Orchard. Try a short cast by the reeds, then a longer one past the shelf."
+  body.text="You’ll find the survey in your journal. At Echo Orchard, try a short cast by the reeds, then a longer one past the shelf."
  else:
   var fish:=candidate()
   if fish.is_empty():

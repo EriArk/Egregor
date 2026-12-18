@@ -67,10 +67,14 @@ func play(family:String) -> void:
   h.store.writable=false;pc.activate();h.store.writable=true
   check(book.job.is_empty(),"Rejected save rolls back booking")
   pc.select(index)
+ var previous:int=a.target
  tap(JOY_BUTTON_B);await frames(3)
  var job:Dictionary=book.job
- check(job.get("family")==family and a.target==job.get("target"),"Accept and plot "+family)
+ check(job.get("family")==family and a.target==previous and h.store.tracked_job=="","Accept without routing "+family)
  if job.is_empty():return
+ var journal=preload("res://scripts/journal_entries.gd")
+ check(journal.plot(h,journal.find(h,job.id))=="" and a.target==job.target,"Plot from the journal")
+ check(h.store.save(h.rows),"Save the explicit route")
  pc.close()
  if family=="rescue":
   h._load_profile(h.profile);h._pause(false);await frames(3)

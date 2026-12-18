@@ -42,6 +42,36 @@ func research(site:int) -> void:
  if site==w.Trip.LAB:pc.add_expedition(w)
  label_rows(start,2,"scan")
 
+# A priced recommendation is an actual offer. A link without a quoted lot
+# still opens the exchange. Validate price, attempt and custody again on click.
+func submit_freight(shown:Dictionary):
+ var feed=pc.captain_freight
+ if not pc.use_shared_freight() or not feed.ready_manifest or feed.writing or feed.site!=pc.freight_port():return
+ var lot:Dictionary=pc.freight.manifest()
+ if lot.is_empty():lot=pc.freight.shared_offer()
+ if shown!=lot or lot.is_empty() or pc.freight_port()!=pc.freight.destination(lot):
+  pc.refresh();pc.notice.text="Shipment changed. Check the current offer.";return
+ feed.submit({"freight_op":["reserve","load","deliver"][lot.stage],"lot":lot.id,"fee":lot.fee,"attempt":lot.attempt},pc.freight_port())
+
+func refresh_carrier():
+ if pc.items.is_empty():return
+ var row:Dictionary=pc.items[pc.index]
+ # While the dispatcher confirms a booking, never replace its button with
+ # another offer. Once confirmed, follow the same lot even if the sort changed.
+ if not pc.captain_freight.ready_manifest or pc.captain_freight.writing:
+  if row.id=="native-freight" and row.has("shipment"):pc.draw_selection()
+  return
+ var held:Dictionary=pc.freight.manifest()
+ if held.is_empty() and pc.freight.starting():held=pc.freight.shared_offer()
+ var carrier:int=pc.items.find_custom(func(item):return item.id=="native-freight")
+ if pc.atlas_count.text==pc.wallet.caption() and (carrier<0 or pc.items[carrier].get("shipment",{})==held) and pc.freight.paid.is_empty():
+  if row.id=="native-freight":pc.draw_selection()
+  return
+ pc.refresh()
+ if not pc.freight.paid.is_empty():return
+ var slot:int=pc.items.find_custom(func(item):return item.id==row.id and item.get("id_check")==row.get("id_check") and item.get("lot")==row.get("lot"))
+ if slot>=0:pc.select(slot)
+
 func populate(site:int) -> void:
  var w=pc.ship.flight.avionics.world
  var book=w.orbital

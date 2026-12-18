@@ -3,7 +3,6 @@ extends "instrument_panel.gd"
 ## The computer owns the live action, payment and map. Previewing a ticket
 ## changes the selection only. Every visible ticket has exactly one hit area.
 const Paper=preload("station_paper.gd")
-const Entries=preload("journal_entries.gd")
 const COLUMNS:=3
 const PER_PAGE:=6
 const OFFICE:=[Paper.SUN,Paper.PEACH,Paper.LILAC,Paper.BLUE]
@@ -14,6 +13,7 @@ var cards:Array[Button]=[]
 var prev:Button
 var next:Button
 var journal:Button
+var has_shipment:=false
 var first:=0
 var mapped:=false
 var message:=""
@@ -47,11 +47,7 @@ func wheel(e:InputEvent):
   get_viewport().set_input_as_handled()
 
 func open_journal():
- if not journal.visible or pc.page!=pc.BOARD:return
- var lot:Dictionary=pc.freight.manifest()
- if lot.is_empty() or lot!=pc.items[pc.index].get("shipment",{}):
-  pc.refresh();return
- pc.ship.menu.desk_journal(Entries.freight(pc.ship,lot).key)
+ if has_shipment and pc.page==pc.BOARD:pc.freight.open_journal(pc.items[pc.index].get("shipment",{}))
 
 # Keep the original buttons and handlers. Restore the console's own theme
 # before changing pages, including departures via the freight shortcut.
@@ -108,7 +104,8 @@ func present():
  prev.visible=pc.items.size()>PER_PAGE;next.visible=prev.visible
  prev.disabled=first==0;next.disabled=first+count>=pc.items.size()
  var selected:Dictionary=pc.items[pc.index]
- journal.visible=selected.get("shipment",{}).get("stage",0) in [1,2] and not pc.visiting()
+ has_shipment=selected.get("shipment",{}).get("stage",0) in [1,2] and not pc.visiting()
+ journal.visible=has_shipment and not pc.freight.journal_action(selected)
  # Keep the live previews (including the deck-by-deck rescue plan).
  mapped=pc.previews.visible and pc.previews.get_child_count()>0
  pc.detail.visible=mapped
@@ -228,8 +225,9 @@ func details(row:Dictionary):
   summary="Payment received" if lot.stage==3 else "Delivery pays %d credits"%lot.fee
   body=pc.freight.next_step(lot)
   if lot.stage==0 and not lot.shared and row.get("operation")=="load":
-   body="Accept to load here and set course for %s. Unload there to get paid."%pc.ship.flight.avionics.CATALOG[lot.dest].name
+   body="Accept to load here. Unload at %s to get paid."%pc.ship.flight.avionics.CATALOG[lot.dest].name
   if lot.stage==0 and lot.get("requester","")!="":body+="\nRequested by "+lot.requester
+  if lot.stage==0 and lot.shared:body="Accept to reserve this pallet. Load it here, then deliver it to %s."%pc.ship.flight.avionics.CATALOG[lot.dest].name
  elif str(row.id).begins_with("sounding-"):body=body.get_slice("\nChart fee",0)
  Paper.print_at(self,Vector2(x,y+20),summary,w,20,Paper.SEA)
  var end:float=col.position.y-11 if pc.action.visible else col.end.y

@@ -36,7 +36,7 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
  var target:Dictionary=R.CONTACTS[job.target]
  var finished:bool=active and ledger.ready()
  var body:String=Orders.TYPES[job.family][2].trim_suffix(".")
- var cta:="Plot course" if active else "Accept and plot course"
+ var cta:="Open journal" if active else "Accept"
  var phase:="%.1f km"%[job.distance/1000.]
  if active:
   phase="Progress   %d / %d"%[ledger.collected(),job.steps.size()]
@@ -45,7 +45,7 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
  if finished:
   phase="Ready to deliver"
   body="Dock at "+R.CONTACTS[job.port].name+" for automatic handover."
-  cta="Complete handover" if pc.freight_port()==job.port else "Plot return course"
+  cta="Complete handover" if pc.freight_port()==job.port else "Open journal"
  elif active and pc.ship.flight.avionics.sector==target.sector and pc.ship.flight.avionics.range_to(job.target)<8.:
   body+="\nStand and choose Stations → Spacewalk."
   cta=""
@@ -68,10 +68,11 @@ static func select(pc,row:Dictionary) -> void:
  var blocked:String=row.get("blocked","")
  pc.action.visible=row.get("cta","")!=""
  pc.action.disabled=blocked!=""
- pc.action.text=blocked if blocked!="" else row.get("cta","")
+ pc.action.text=row.get("cta","")
+ if blocked!="":pc.notice.text=blocked
  if row.id=="orbit-release" and not pc.confirmation.is_empty():pc.action.text="Confirm release"
  if not row.has("plan"):return
- if pc.page==pc.BOARD and row.active and row.cta!="Complete handover":
+ if row.active and row.cta!="Complete handover":
   pc.action.text="Open journal";pc.action.disabled=false;pc.action.show()
  var job:Dictionary=row.plan
  var ledger=pc.ship.flight.avionics.world.orbital
@@ -82,6 +83,7 @@ static func select(pc,row:Dictionary) -> void:
  pc.previews.add_child(chart);pc.previews.show()
 
 static func update_terms(pc,row:Dictionary) -> void:
+ if row.get("blocked","")!="" and not row.active:return
  var a=pc.ship.flight.avionics
  var job:Dictionary=row.plan
  var kit:="EVA + repair tool" if job.family=="power" else "EVA suit"
@@ -101,8 +103,10 @@ static func activate(pc,row:Dictionary) -> void:
  var a=pc.ship.flight.avionics
  var w=a.world
  var book=w.orbital
- if pc.page==pc.BOARD and row.get("active",false) and row.cta!="Complete handover":
-  pc.ship.menu.desk_journal(row.id_check);return
+ if row.get("active",false) and row.cta!="Complete handover":
+  if book.job.get("id")==row.id_check:pc.ship.menu.desk_journal(row.id_check)
+  else:pc.refresh()
+  return
  var before:Dictionary=w.snapshot()
  var changed:=false
  var status:=""
@@ -115,13 +119,12 @@ static func activate(pc,row:Dictionary) -> void:
  elif book.job.get("id")==row.id_check:
   if book.ready() and pc.freight_port()==book.job.port:
    status=pc.ship.receive_arrivals()
-  else:
-   status="Course plotted" if a.navigate_to(book.destination()) else "Helm unavailable"
+
  if changed:
-  if not pc.save_order(book.destination(),book.job.get("id","")):
+  if not pc.save_order():
    w.restore(before);pc.ship.store.region_state=before;changed=false;status="Could not save assignment"
   elif not book.job.is_empty():
-   status="Accepted  ·  Course plotted  ·  Start → Journal" if a.navigate_to(book.destination()) else "Accepted   ·   Plot course when the helm is available"
+   status="Accepted  ·  Start → Journal"
  elif status=="":status="Dispatch changed   ·   Check current offers"
  pc.confirmation.clear();pc.index=0
  if changed and row.has("expires"):pc.select_page(pc.LOGBOOK)

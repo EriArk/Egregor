@@ -154,8 +154,19 @@ func confirmed(pilot:String,id:String,stage:int) -> void:
  if lot.is_empty() or lot.id!=id or stage!=lot.stage+1:return
  if stage==3:
   complete(lot)
- elif stage==2 and pc.freight_port()==lot.source and not pc.ship.crew.bridge.guest and not pc.ship.flight.remote_helm:
-  pc.ship.flight.avionics.navigate_to(lot.dest)
+
+func journal_action(row:Dictionary)->bool:
+ if not row.has("shipment"):return false
+ var lot:Dictionary=row.shipment
+ if lot.stage not in [1,2] or pc.freight_port()==destination(lot):return false
+ return pc.page==pc.BOARD or row.get("freight_op")=="track" or row.get("operation") in ["pickup-route","delivery-route"]
+
+func open_journal(shown:Dictionary):
+ var current:=manifest()
+ if current!=shown or current.get("stage",0) not in [1,2]:
+  pc.refresh();return
+ var entry:=preload("journal_entries.gd").freight(pc.ship,current)
+ pc.ship.menu.desk_journal(entry.key)
 
 func next_step(lot:Dictionary) -> String:
  var at:int=pc.freight_port()
@@ -201,9 +212,16 @@ func present(row:Dictionary) -> void:
   var heading:bool=(a.arrival_target if a.route>=0 else a.target)==target and pc.ship.flight.autopilot.mark_sector<0
   var nav:="Refuel first" if cost>a.fuel else ("Course set" if heading and lot.stage>0 else "Autopilot")
   pc.notice.text="%s   ·   %d fuel needed   /   %d in tank"%[nav,cost,floori(a.fuel)]
- if row.id=="native-freight":return
- if lot.stage==0 and not lot.shared and at==lot.source:
-  pc.action.text="Accept job & load cargo" if pc.page==pc.BOARD else "Load and plot course"
+ if journal_action(row):
+  pc.action.text="Open journal";return
+ if lot.stage==0 and row.has("operation"):pc.action.text="Accept"
+ if row.id=="native-freight":
+  if pc.page==pc.BOARD:
+   var feed=pc.captain_freight
+   pc.action.text=["Accept","Load freight","Unload freight"][lot.stage]
+   pc.action.disabled=feed.writing or not feed.ready_manifest or pc.ship.instruments.radio.pending!=""
+   if feed.status!="":pc.notice.text=feed.status
+  return
  if ready_to_fly(lot):pc.action.text="Back to cockpit"
  if lot.stage==2 and at==lot.dest:pc.action.text="Unload freight   ·   +%d cr"%lot.fee
 

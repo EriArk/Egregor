@@ -116,7 +116,11 @@ func run() -> void:
   await shot("biostation");home.prompts.show();cam.free();w.camera.make_current()
  press(JOY_BUTTON_X);check(s.visible and not w.walking,"Read biologist's invitation")
  await shot("biologist")
- press(JOY_BUTTON_B);press(JOY_BUTTON_A);check(stock.survey_started and f.avionics.target==1,"Accept and plot orchard")
+ var old_target:int=f.avionics.target
+ press(JOY_BUTTON_B);press(JOY_BUTTON_A)
+ check(stock.survey_started and f.avionics.target==old_target and stock.tracked_job=="","Neri records the survey without changing course")
+ var entries=preload("res://scripts/journal_entries.gd")
+ check(entries.plot(home,entries.find(home,"fish/neri"))=="" and f.avionics.target==1,"Plot orchard from journal")
  var rooms:Node3D=f.station_rooms[f.lab.SITE]
  await walk_to(rooms.to_global(Vector3(-2.45,0,15.35)))
  await walk_to(rooms.to_global(Vector3(-2.45,0,18.85)))
@@ -164,7 +168,13 @@ func run() -> void:
   camera.position=tank.to_global(Vector3(-0.22,1.04,2.45));camera.look_at(tank.to_global(Vector3(0,0.98,0.0)))
   camera.make_current();w.hide();home.prompts.hide();await shot("species-plate")
   home.prompts.show();w.show();camera.free();w.camera.make_current()
- w.position=home.studio.terminal.to_global(Vector3(0.0,0.1,1.05));press(JOY_BUTTON_X);press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_B);press(JOY_BUTTON_DPAD_DOWN)
+ w.position=home.studio.terminal.to_global(Vector3(0.0,0.1,1.05));press(JOY_BUTTON_X)
+ var pc=home.computer
+ for step in pc.items.size():
+  if pc.items[pc.index].id=="field-atlas":break
+  press(JOY_BUTTON_DPAD_DOWN)
+ check(pc.visible and pc.items[pc.index].id=="field-atlas","Locate Field atlas among ship services")
+ press(JOY_BUTTON_B);press(JOY_BUTTON_DPAD_DOWN)
  check(home.computer.title.text=="Glassfin","Field atlas on ship PC")
  await shot("field-atlas");press(JOY_BUTTON_A);press(JOY_BUTTON_A)
  home._load_profile("other");check(stock.observations.is_empty() and not stock.survey_started and not home.studio.species_plates.glassfin.visible,"Separate profiles")

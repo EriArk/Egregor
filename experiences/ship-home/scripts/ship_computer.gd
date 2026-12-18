@@ -216,16 +216,12 @@ func fit() -> void:
  portal.position=sheet.position;portal.scale=sheet.scale
  engineering.position=sheet.position;engineering.scale=sheet.scale
 
-# Publish the next destination in the same disk transaction as the job.
-# Actual helm selection happens only after the write has succeeded.
+# A booking records the current helm state. Only an explicit route or a
+# later leg of a flight can supply a new destination. Tracking belongs to Journal.
 var saving_target:=-1
-func save_order(target:int,new_job:="")->bool:
- var previous:String=ship.store.tracked_job
- if new_job!="" and (previous=="" or preload("journal_entries.gd").find(ship,previous).is_empty()):
-  ship.store.tracked_job=new_job
+func save_order(target:=-1)->bool:
  saving_target=target
  var ok:bool=ship.store.save(ship.rows)
- if not ok:ship.store.tracked_job=previous
  saving_target=-1
  return ok
 
@@ -1022,6 +1018,7 @@ func update_dispatch() -> void:
   if found>=0:select(found)
   return
  if page==BOARD:
+  if shared_dispatch.port>0:captain_freight.poll(ship.profile,shared_dispatch.port,freight_port())
   if items[index].has("plan") and not items[index].active and world.now!=ticket_second and notice.text==get_meta("offer_note",""):
    ticket_second=world.now
    DriftBoard.update_terms(self,items[index])
@@ -1153,14 +1150,13 @@ func passenger_action(row:Dictionary) -> void:
    var receipt:String=ship.receive_arrivals()
    refresh();notice.text=receipt
   else:
-   a.navigate_to(row.dest);notice.text=a.reply
+   ship.menu.desk_journal("party/"+str(row.trip.id))
   return
  var before:Dictionary=a.world.snapshot()
  var message:="Departure changed. Check the current timetable."
  if a.world.Service.board(a.world,freight_port(),row.advert):
-  var ticket:Dictionary=a.world.guest_parties[row.advert].ticket
-  if save_order(int(ticket.dest),"party/"+row.advert):
-   a.navigate_to(int(ticket.dest));message="Passengers aboard  ·  Start → Journal"
+  if save_order():
+   message="Passengers aboard  ·  Start → Journal"
   else:
    a.world.restore(before);message=ship.store.error
  refresh()
@@ -1547,6 +1543,11 @@ func fill_selection() -> void:
  if row.has("field_op"):
   port_chart.hide();reference_slide.hide();slide_caption.hide()
   action.visible=row.field_op!="";action.disabled=not row.available;action.text=row.cta
+  if row.has("samples_needed"):
+   action.text="Accept"
+   if action.disabled:notice.text=row.cta
+  elif row.id=="field-status" and not row.field_op and ship.flight.avionics.world.expedition.get("phase","done")!="done":
+   action.visible=true;action.disabled=false;action.text="Open journal"
   return
  if row.id=="recall":
   port_chart.hide();reference_slide.hide();slide_caption.hide();action.show()
@@ -1627,10 +1628,9 @@ func fill_selection() -> void:
  if row.id.begins_with("sounding-"):
   var survey=ship.flight.avionics.world.survey
   var id:=int(row.id.trim_prefix("sounding-"))
-  action.text="Accept and plot course"
+  action.text="Accept"
   if survey.active==id:
-   if survey.ready():action.text="File chart" if freight_port()==survey.BRIEFS[id][0] else "Track survey office"
-   else:action.text="Open journal" if page==BOARD else "Plot survey entry"
+   action.text="File chart" if survey.ready() and freight_port()==survey.BRIEFS[id][0] else "Open journal"
   action.disabled=false;action.show()
  if row.id=="black-cat" and ship.flight.avionics.world.cat_story in ["found","aboard","called"]:
   action.text="Track contact";action.disabled=false;action.show()
@@ -1643,8 +1643,9 @@ func fill_selection() -> void:
   if row.has("advert"):
    var world=ship.flight.avionics.world
    action.disabled=world.seat_limit-world.passengers()<row.seats
-   action.text="Cabin full for this group" if action.disabled else "Board and plot course"
-  elif row.has("dest"):action.text="Disembark passengers" if freight_port()==row.dest else "Track destination"
+   action.text="Accept"
+   if action.disabled:notice.text="Free %d passenger seats first."%row.seats
+  elif row.has("dest"):action.text="Disembark passengers" if freight_port()==row.dest else "Open journal"
   else:action.text="Refresh departures"
  if row.id in ["yard-production","port-service"]:service_action_button(row)
  if row.id=="willow":
@@ -1744,11 +1745,8 @@ func survey_order(id:int) -> void:
  var survey=a.world.survey
  var issuer:int=survey.BRIEFS[id][0]
  var at_port:=freight_port()
- if page==BOARD and survey.active==id and not survey.ready():ship.menu.desk_journal("chart/"+str(id));return
  if survey.active==id and not (survey.ready() and at_port==issuer):
-  if survey.ready():a.navigate_to(issuer)
-  else:survey.plot_entry(ship.flight)
-  notice.text=a.reply;return
+  ship.menu.desk_journal("chart/"+str(id));return
  var old:Dictionary=survey.save()
  var submitting:bool=survey.active==id
  var changed:bool=survey.file(at_port) if submitting else survey.take(id,at_port)
@@ -1756,12 +1754,11 @@ func survey_order(id:int) -> void:
  var paid:int=a.world.pay_local(issuer,a.world.CHART_FEE) if submitting else 0
  if submitting and paid==0:
   survey.restore(old);notice.text="Office short of credits · Chart kept for later";return
- if not save_order(-1,"" if submitting else "chart/"+str(id)):
+ if not save_order():
   a.world.undo_local_payment(issuer,paid)
   survey.restore(old);refresh();notice.text=ship.store.error;return
- if not submitting:survey.plot_entry(ship.flight)
  refresh()
- if page==BOARD and not submitting:
+ if page in [BOARD,RESEARCH] and not submitting:
   var chosen:=items.find_custom(func(item):return item.id=="sounding-"+str(id))
   if chosen>=0:select(chosen)
  notice.text="Chart filed   ·   +%d credits"%paid if submitting else "Survey accepted  ·  Start → Journal"
@@ -1785,7 +1782,9 @@ func refresh_freight() -> void:
   var loaded:bool=world.manifest()!="" or captain_freight.active.get("stage",0)==2 or captain_freight.service_cargo()
   var rescue:bool=captain_freight.service.get("kind")=="evacuate" and captain_freight.service.get("phase")=="deliver"
   if loaded!=ship.studio.mission_deck.cases.visible or rescue!=ship.studio.mission_deck.rescue_seat.visible:ship._sync_service_deck()
- if visible and not engineering.visible and page in [0,2,PASSAGE,FLEET,MAINTENANCE,LOCAL,BOARD,LOGBOOK,LOUNGE]:
+ if visible and page==BOARD and use_shared_freight() and not engineering.visible:
+  desk.refresh_carrier()
+ elif visible and not engineering.visible and page in [0,2,PASSAGE,FLEET,MAINTENANCE,LOCAL,LOGBOOK,LOUNGE]:
   if (account.text if page in [0,2] else atlas_count.text)!=wallet.caption():refresh()
  # A dispatcher update can add/remove the Contracts filter even while another
  # category is selected. Preserve the item, not its old index in the hold.
@@ -1839,7 +1838,7 @@ func populate_shared_freight() -> void:
   var stage:=int(lot.get("stage",0))
   var target:=dest if stage==2 else src
   var op:String=["reserve","load","deliver"][stage]
-  var cta:String=["Reserve consignment","Load freight pallet","Deliver consignment"][stage]
+  var cta:String=["Accept","Load freight pallet","Deliver consignment"][stage]
   if stage>0 and at!=target:op="track";cta="Track receiving port" if stage==2 else "Track supplier"
   var route:String="%s → %s"%[ship.flight.avionics.CATALOG[src].name,ship.flight.avionics.CATALOG[dest].name]
   var destination_report:Dictionary=ship.flight.traffic.port_status(dest)
@@ -1914,7 +1913,7 @@ func freight_action(row:Dictionary) -> void:
   "collection":
    changed=world.request_collection(row.key,site,row.lot);result="Assigned to "+str(world.R.CONTACTS[job.owner].name) if changed else "No available hauler can take this shipment."
   "reserve":
-   changed=world.reserve_freight(row.key,site,row.lot);result="Reserved. Track pickup when ready."
+   changed=world.reserve_freight(row.key,site,row.lot);result="Reserved."
   "release":
    changed=world.release_freight(row.key,row.lot);result="Reservation released."
   "load":
@@ -1922,14 +1921,13 @@ func freight_action(row:Dictionary) -> void:
   "deliver":
    changed=world.unload_freight(row.key,site);result="Delivered · +%d credits"%job.fee
  if not changed and row.operation!="collection":result="Dispatch changed. Check this consignment again."
- var next:int=job.dest if row.operation=="load" else (job.source if row.operation=="reserve" else -1)
- if changed and not save_order(next,"cargo/"+row.lot if row.operation in ["reserve","load"] else ""):
+ if changed and not save_order():
   world.restore(before);changed=false;result=ship.store.error
  if changed and row.operation=="deliver":freight.complete(consignment)
  if changed and row.operation in ["reserve","load","deliver","release"]:
   captain_freight.confirmed.emit(ship.profile,row.lot,{"reserve":1,"load":2,"deliver":3,"release":0}[row.operation])
  if changed and row.operation in ["load","reserve"]:
-  if a.navigate_to(job.dest if row.operation=="load" else job.source):result="Course plotted  ·  Start → Journal"
+  result="Cargo aboard  ·  Start → Journal" if row.operation=="load" else "Reserved  ·  Start → Journal"
  refresh()
  if changed and row.operation=="deliver" and not freight.paid.is_empty():return
  var updated:=items.find_custom(func(item):return item.id==row.id)
@@ -1975,6 +1973,10 @@ func activate() -> void:
  if items[index].has("orchard"):PassageDesk.activate(self,items[index]);return
  if page==BOARD and visiting() and not items[index].has("field_op"):return
  var row:Dictionary=items[index]
+ if row.has("shipment") and freight.journal_action(row):
+  freight.open_journal(row.shipment);return
+ if page==BOARD and row.id=="native-freight" and row.has("shipment"):
+  desk.submit_freight(row.shipment);return
  if row.has("shipment") and row.id!="native-freight" and freight.ready_to_fly(row.shipment):
   close()
   if ship.dock.visible:ship._show_dock("launch")
@@ -2055,6 +2057,9 @@ func activate() -> void:
   var region=ship.flight.avionics.world
   if row.has("samples_needed") and row.samples_needed!=region.Trip.requested(region):
    refresh();notice.text="Sample request changed · Check the new case.";return
+  if row.id=="field-status" and not row.field_op:
+   if region.expedition.get("phase","done")!="done":ship.menu.desk_journal("case/"+str(region.expedition.slot))
+   return
   var result:String=ship.expedition_action(row.field_op,row.leg)
   if visible:
    refresh()
@@ -2216,7 +2221,7 @@ func _input(event:InputEvent) -> void:
  elif services_button.visible and event.is_action_pressed("quick_ship"):open_terminal()
  elif page==TROPHIES and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   gallery.turn(1 if event.is_action_pressed("next_item") else -1)
- elif page==BOARD and desk.journal.visible and (event.is_action_pressed("pick_item") or (event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_TAB)):
+ elif page==BOARD and desk.has_shipment and (event.is_action_pressed("pick_item") or (event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_TAB)):
   desk.open_journal()
  elif page==BOARD and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   desk.cycle(1 if event.is_action_pressed("next_item") else -1)

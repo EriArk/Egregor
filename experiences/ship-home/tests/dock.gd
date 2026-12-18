@@ -47,8 +47,9 @@ func run() -> void:
  tap(JOY_BUTTON_RIGHT_SHOULDER);await frames(2)
  check(pc.desk.selected==1 and pc.items.all(func(row):return row.office==1),"Office filter")
  var offer:Dictionary=pc.items[0].plan
+ var previous:int=a.target
  tap(JOY_BUTTON_B);await frames(3)
- check(a.world.orbital.job.get("id")==offer.id and a.target==offer.target,"Accept and plot")
+ check(a.world.orbital.job.get("id")==offer.id and a.target==previous and h.store.tracked_job=="","Accept without changing course")
  tap(JOY_BUTTON_A);await frames(2)
  check(pc.portal.visible,"Board returns to local terminal")
  a.hull=65;a.fuel=14

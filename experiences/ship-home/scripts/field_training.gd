@@ -69,7 +69,9 @@ func _inside() -> bool:
  return false
 
 func _travel(target:int) -> void:
- if ship.computer.visible or ship.dock.visible:
+ if ship.computer.visible and ship.computer.page==ship.computer.BOARD and ship.computer.desk.has_shipment:
+  coach._hint(coach._accept(),"Open journal","Track the delivery or use Route to plot your course.")
+ elif ship.computer.visible or ship.dock.visible:
   coach._hint(coach._back(),"Return to the helm","Next stop · "+str(ship.flight.avionics.CATALOG[target].name))
  elif _inside():
   if ship.walker.seated:coach._passage(target)
@@ -129,7 +131,7 @@ func _contracts() -> void:
  if pc.page==pc.SHARED_FREIGHT and not feed.ready_manifest:
   _hint(n,"…","Check dispatch","Wait for the live freight manifest.");return
  var row:Dictionary=pc.items[pc.index] if pc.index>=0 and pc.index<pc.items.size() else {}
- if row.get("id","") in ["native-freight","freight-pallet"] and pc.use_shared_freight():
+ if row.get("id","") in ["native-freight","freight-pallet"] and pc.use_shared_freight() and not (pc.page==pc.BOARD and row.has("shipment")):
   _hint(n,coach._accept(),"Open freight board",why);return
  var valid:=["deliver"] if stage==2 else (["load"] if stage==1 else ["reserve","load"])
  # Respect the player's choice when several routes are offered.

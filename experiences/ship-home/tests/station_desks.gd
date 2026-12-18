@@ -28,7 +28,11 @@ func run()->void:
  pc.portal.choose("jobs");await frame("station-jobs")
  check(pc.action.get_rect()==Counter.ACTION and pc.close_button.get_rect()==Counter.BACK,"Standard action and back targets")
  check(pc.items[0].get("suggested",false) and not board.journal.visible,"First offer is a preview")
- check(pc.action.text=="Accept job & load cargo","Loading explicitly accepts a job")
+ check(pc.action.text=="Accept","Local freight has one acceptance action")
+ for i in pc.items.size():
+  pc.select(i)
+  if pc.items[i].has("plan") or pc.items[i].has("shipment"):check(pc.action.text=="Accept","Same verb for freight and orbital work")
+ pc.select(0)
  for card in board.cards:
   if card.visible:check(Counter.SHELF.encloses(card.get_rect().grow(4)),"Ticket inside the page")
  click_item(board.cards[1]);await frame("station-rescue")
@@ -37,13 +41,18 @@ func run()->void:
  press(JOY_BUTTON_RIGHT_SHOULDER);await frame("station-office")
  check(board.selected==1 and not pc.items.is_empty(),"Operations by shoulder")
  press(JOY_BUTTON_LEFT_SHOULDER);await frames(2)
+ a.navigate_to(8)
  click_item(pc.action);await frame("station-loaded")
  var lot:Dictionary=pc.freight.manifest()
- check(lot.get("stage")==2 and board.journal.visible,"One explicit click loads one pallet")
- if board.journal.visible:
-  click_item(board.journal);await frames(2)
+ check(lot.get("stage")==2 and board.has_shipment and not board.journal.visible and pc.action.text=="Open journal","Accept once, one entry point to Journal")
+ check(a.target==8 and ship.store.tracked_job=="","Loading does not change a manual route or enable the tracker")
+ if board.has_shipment:
+  click_item(pc.action);await frames(2)
   var book=ship.menu.journal
   check(paused and ship.menu.page=="journal" and book.pages[book.index].key=="cargo/"+str(lot.id),"Selected freight opens its exact journal entry")
+  check(book.actions[0].text=="Track" and a.target==8,"Journal opens untracked")
+  click_item(book.actions[0])
+  check(ship.store.tracked_job=="cargo/"+str(lot.id) and a.target==8,"Tracking leaves manual navigation alone")
   press(JOY_BUTTON_B if root.get_node("GameDisplay").south_accept(0) else JOY_BUTTON_A)
   check(not paused and pc.visible and pc.page==pc.BOARD and pc.items[pc.index].get("shipment")==lot,"Returns to the same offer")
   for pad in [true,false]:
@@ -55,6 +64,11 @@ func run()->void:
    check(paused and ship.menu.page=="journal" and book.pages[book.index].key=="cargo/"+str(lot.id),"Shortcut opens the same shipment")
    if paused:press(JOY_BUTTON_B if root.get_node("GameDisplay").south_accept(0) else JOY_BUTTON_A)
   check(pc.freight.manifest()==lot,"No repeated booking after using the shortcuts")
+ var second:int=pc.items.find_custom(func(item):return item.has("plan") and item.get("blocked","")=="")
+ if second>=0:
+  pc.select(second);pc.activate()
+  check(ship.store.tracked_job=="cargo/"+str(lot.id) and a.target==8 and not a.world.orbital.job.is_empty(),"Another order preserves both the first pin and the course")
+ else:check(false,"A concurrent contract is available")
  click_item(pc.close_button);await frames(2)
  check(port.visible and port.keys[port.cursor]=="jobs","Return to the selected service")
  port.choose("repair");await frames(2)

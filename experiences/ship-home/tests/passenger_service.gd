@@ -44,7 +44,7 @@ func run() -> void:
  room.concourse.track("")
  check(home._station()=="departures","Physical board accessible from station vestibule")
  press(JOY_BUTTON_X)
- check(pc.visible and pc.action.text=="Board and plot course","Controller opens departures")
+ check(pc.visible and pc.action.text=="Accept","Controller opens departures")
  var fee:int=s.fare(first)
  check(pc.figures.text.contains("%d cr"%fee) and pc.description.text.contains("Paid by"),"Fare and payer shown before boarding")
  check(w.fare_offers.has("0") and w.captain_credits==0,"Publication reserves station funds")
@@ -54,9 +54,10 @@ func run() -> void:
  press(JOY_BUTTON_B)
  check(w.passengers()==0 and w.departures.is_empty() and pc.notice.text=="Disk unavailable","Booking failure keeps seats and ad available")
  home.store.writable=true
+ var previous:int=a.target
  press(JOY_BUTTON_B)
- check(w.passengers()==2 and home.passengers.guests.size()==2 and a.target==15,"Board via controller and plot correct course")
- var tracked:=preload("res://scripts/journal_entries.gd").find(home,home.store.tracked_job)
+ check(w.passengers()==2 and home.passengers.guests.size()==2 and a.target==previous and home.store.tracked_job=="","Board via controller without re-routing")
+ var tracked:=preload("res://scripts/journal_entries.gd").find(home,"party/"+str(first.id))
  check(tracked.get("goal")==15 and tracked.pay==fee and tracked.drop=="","Passenger assignment shows the reserved fare and cannot leave passengers behind")
  check(home.passengers.caption(worker_id).begins_with("Worker") and home.passengers.role(worker_id)[1].contains(a.CATALOG[first.dest].name),"Worker explains destination")
  check(not room.crew_groups.has("waiting") and home.passengers.guests.has(worker_id),"Same crew moves from concourse to cabin")

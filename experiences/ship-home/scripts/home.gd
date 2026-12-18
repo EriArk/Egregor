@@ -827,16 +827,13 @@ func expedition_action(op:String,number:=-1) -> String:
   "pack":changed=field_camp.at_desk(self) and (not w.expedition.has("rover") or (rover.visible and rover.distance(rover.clearing())<=7)) and w.Trip.pack(w)
   "load":changed=not w.expedition.has("rover") and field_camp.at_desk(self) and flight.berth==visit_berth() and w.Trip.load_return(w)
   "file":changed=site==w.Trip.LAB and w.Trip.file(w)
- var booking:bool=changed and op in ["pilot","traverse","researcher"]
- var dest:int=w.Trip.ISLAND if booking and op!="researcher" else -1
- if not changed or not computer.save_order(dest,"case/"+str(w.expedition.slot) if booking else ""):
+ if not changed or not computer.save_order():
   store.shore_berth=shore;w.restore(before)
   return store.error if changed else "Check the team, berth and available seats."
- if op in ["traverse","pilot"]:
-  if flight.avionics.navigate_to(w.Trip.ISLAND):return "Team aboard · Course plotted to Echo Orchard."
+ if op in ["traverse","pilot"]:return "Team aboard  ·  Start → Journal"
  if op=="board":board_ferry()
  if op=="wait":flight.avionics.orbit_time=w.now+w.fraction
- return {"pad":"Landing site updated.","traverse":"Team aboard · Choose a landing site for your buggy.","pilot":"Two researchers aboard · Set course for Echo Orchard.","researcher":"Meet the field team at Pier 03.","wait":"Reed is alongside.","board":"","unload":"Field team ashore.","pack":"Case sealed for transport.","load":"Researchers and case aboard · Return to Lantern Biostation.","file":"Biostation received the case and paid your grant."}[op]
+ return {"pad":"Landing site updated.","researcher":"Meet the field team at Pier 03.","wait":"Reed is alongside.","board":"","unload":"Field team ashore.","pack":"Case sealed for transport.","load":"Researchers and case aboard · Return to Lantern Biostation.","file":"Biostation received the case and paid your grant."}[op]
 
 # The interregional car is parented to the flight, since either shore can
 # be culled. Piers belong to the respective sector and retire with the save.

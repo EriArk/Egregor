@@ -15,13 +15,6 @@ func pilot(id:String):
 func save():
  check(h.store.save(h.rows),"Write checkpoint")
 
-func choose_job():
- pc.open_terminal();pc.open_service("jobs")
- var i:int=pc.items.find_custom(func(row):return row.id=="freight-15")
- check(i>=0,"Biostation freight on the board")
- if i>=0:pc.select(i);pc.activate()
- pc.close()
-
 func freight():
  pilot("freight")
  h.walker.sit()
@@ -29,15 +22,21 @@ func freight():
  check(h.dock.guidance.contains("Mission board"),"Find work from the landing panel")
  h.dock.choose("services");pc.portal.choose("jobs")
  check(pc.items[0].get("suggested",false) and pc.items[0].id=="freight-15","Recommend the short stocked local flight")
- check(pc.action.text=="Accept job & load cargo" and pc.notice.text.contains("fuel") and pc.previews.visible,"Show price, fuel and route")
+ check(pc.action.text=="Accept" and pc.notice.text.contains("fuel") and pc.previews.visible,"Show price, fuel and route")
+ a.navigate_to(8)
  pc.activate()
- check(pc.action.text=="Back to cockpit" and h.instruments.chart.freight_goal().id==15,"Single return from loaded course")
+ check(pc.action.text=="Open journal" and h.instruments.chart.freight_goal().id==15 and a.target==8,"Cargo destination is known but not plotted")
  pc.activate()
- check(not pc.visible and h.dock.visible and h.dock.keys[h.dock.cursor]=="launch" and f.mode==f.Mode.BERTH,"Return without automatic launch")
+ var book=h.menu.journal
+ check(h.paused and book.pages[book.index].goal==15,"Review the accepted delivery")
+ book.trigger(1);book.trigger(0);h.menu.back()
+ save()
+ pc.close()
+ check(not pc.visible and h.dock.visible and f.mode==f.Mode.BERTH,"Return without automatic launch")
  h.dock.choose("back")
  check(a.target==15 and a.world.manifest()=="15","Components loaded")
  pilot("freight")
- check(a.target==15 and f.destination==6,"Restore target from the actual loading transaction")
+ check(a.target==15 and f.destination==6,"Restore the route chosen in the journal")
  # Pre-checkpoint saves have a valid consignment but no route fields.
  var legacy:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(h.store.path()))
  legacy.flight.erase("navigation")
@@ -48,7 +47,9 @@ func freight():
  a.navigate_to(8);save();pilot("freight")
  check(a.target==8 and a.world.manifest()=="15","Manual diversion wins over cargo")
  check(h.instruments.chart.freight_goal().id==15,"Map keeps the receiving port during a diversion")
- choose_job()
+ var journal=preload("res://scripts/journal_entries.gd")
+ var row:Dictionary=journal.freight(h,pc.freight.manifest())
+ check(journal.plot(h,row)=="","Return to the saved freight route")
  h.walker.sit()
  f.interact()
  for i in 30:h._physics_process(.1)

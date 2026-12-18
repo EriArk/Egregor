@@ -63,10 +63,15 @@ func run() -> void:
  home.walker.global_position=room.to_global(Vector3(0,0.1,23.1))
  check(home._station()=="survey_desk","Reach the survey counter in Sounding House")
  press(JOY_BUTTON_X)
- check(pc.visible and pc.action.text=="Accept and plot course","Survey counter opens the local commissions")
+ check(pc.visible and pc.action.text=="Accept","Survey counter opens the local commissions")
+ var before:int=a.target
  press(JOY_BUTTON_B)
  var s=a.world.survey;var id:int=s.active
- check(id==34 and a.target==34,"Accept Raincatch and plot the island")
+ check(id==34 and a.target==before and home.store.tracked_job=="","Chart waits for tracking and route")
+ pc.activate()
+ check(home.paused and home.menu.page=="journal","Active survey opens in journal")
+ home.menu.journal.trigger(1);home.menu.journal.trigger(0);home.menu.back()
+ check(a.target==34,"Plot the survey entry explicitly")
  if id<0:quit(1);return
  press(JOY_BUTTON_A);home._outside(false)
  fly_strip(id,0,false,150);check(s.mask==0,"Insufficient scanner resolution above ceiling")

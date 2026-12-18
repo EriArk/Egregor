@@ -27,7 +27,7 @@ func run() -> void:
  pc.open_deck_station("freight-"+key)
  check(pc.description.text.contains("%d credits"%fee),"Firm offer visible before claiming")
  check(goods>0 and pc.description.text.contains("Supplier: %d cr"%goods),"Price of goods is separate from captain pay")
- check(pc.action.text=="Reserve consignment","Receiver offers pickup contract")
+ check(pc.action.text=="Accept","Receiver offers pickup contract")
  var initial:int=w.ports[str(origin)].stock[good]
  home.store.writable=false;home.store.error="Test disk unavailable";press(JOY_BUTTON_B)
  check(w.jobs[key].phase=="open" and pc.notice.text==home.store.error,"Failed save rolls back acceptance")
@@ -42,7 +42,10 @@ func run() -> void:
  home._load_profile("carrier");home._pause(false);w=f.avionics.world
  check(w.cargo_contract()==key and w.manifest()=="","Pending pickup survives relaunch")
  f.reset(w.R.CONTACTS[target].site);pc.open_deck_station("freight-"+key);press(JOY_BUTTON_B)
- check(f.avionics.target==origin,"Tracking leads to the actual loading port")
+ check(home.paused and home.menu.page=="journal","Reserved pallet opens its journal")
+ var journal=home.menu.journal
+ journal.trigger(1);journal.trigger(0);home.menu.back()
+ check(f.avionics.target==origin,"Plot from journal leads to the loading port")
  f.reset(w.R.CONTACTS[origin].site);pc.open_deck_station("freight-"+key);press(JOY_BUTTON_B)
  check(w.manifest()==key and w.ports[str(origin)].stock[good]==initial-w.LOT and not w.release_freight(key,lot),"Load once; no release after pickup")
  check(w.ports[str(origin)].credits==seller,"No settlement at pickup")

@@ -24,13 +24,18 @@ func run():
  var funds:int=w.ports["0"].credits
  pc.select(offer);h.store.writable=false;pc.activate();h.store.writable=true
  check(h.store.tracked_job=="" and w.orbital.job.is_empty(),"No pin for a failed booking")
- pc.select(offer);pc.activate()
+ a.navigate_to(8);pc.select(offer);pc.activate()
  await shot("desk")
- check(h.store.tracked_job==job.id and a.target==job.target,"One acceptance pins the next step and plots")
+ check(h.store.tracked_job=="" and a.target==8,"Acceptance preserves the current course and does not track")
  check(pc.action.text=="Open journal","Newly accepted card links to the journal")
  pc.activate();check(paused and m.page=="journal" and book.pages[book.index].key==job.id,"Direct desk entry")
+ check(book.actions[0].text=="Track","Journal offers tracking only on request")
+ hit(ok);check(h.store.tracked_job==job.id and a.target==8,"Explicit track only pins the next step")
+ click(book.actions[1]);click(book.actions[0])
+ check(a.target==job.target and book.mode=="","Explicit route is independent of tracking")
  hit(back);check(not paused and pc.visible and pc.page==pc.BOARD and pc.items[pc.index].id_check==job.id,"Back returns to the same desk card")
  pc.close()
+ check(h.store.save(h.rows),"Save the explicitly plotted course before relaunch")
  h._load_profile("pilot");h._pause(false);w=a.world
  check(h.store.tracked_job==job.id,"Tracking survives a reload")
  var demo:=OS.get_environment("EGREGORE_NOTEBOOK_AVATAR")

@@ -1216,14 +1216,18 @@ position even after it recovers.
 
 The [mission board](../../docs/evidence/2026-12-18-station-desks/README.md) shows up to six offers at once. Use the shoulders to switch offices, left and right to browse offers, and up and down to change rows. Select a card to inspect the route or objective without booking it.
 
-At the supplier, **Accept job & load cargo** takes a local freight job, loads
-the pallet and sets the course. When a shipment is reserved or aboard,
-select its card and use **Journal** (Tab or the indicated controller button)
-to see its steps. Back returns to the same offer. Carrier network reservations
-still go through the freight exchange.
+Choose **Accept** to add the assignment to **Start → Journal**. The current
+tracker and flight path stay unchanged. Use **Open journal** on an active
+assignment or select it in the journal. **Track** pins its next step. Use
+**Route → Plot course** to set a destination separately.
+
+A local supplier loads the pallet on acceptance. A remote or network
+shipment is reserved first. Use **Load freight** at the supplier to pick up
+a reserved lot. Tab or the indicated controller shortcut opens the journal
+entry for an active shipment. Back returns to the same card.
 
 Dock at a station and open **Station services → Mission board**. Pick an
-assignment and choose **Accept and plot course**. The card shows the reward in
+assignment and choose **Accept**. Plot its course from the journal. The card shows the reward in
 credits and a map of the actual ship or belt. Gold marks the objective.
 Launch and use autopilot to reach the holding point. Leave the chair and select
 **Stations → Spacewalk**. Follow the gold task symbol through the wreck.
@@ -1250,7 +1254,7 @@ require the shared freight service.
 
 ### Scheduled passenger runs
 
-At a station, use **Departures** on the airlock wall or open **Station services → Passenger lounge**. Check the destination, party size and time allowance, then choose **Board and plot course**. The whole group needs free seats. The timetable changes every ten minutes of unpaused regional time. After takeoff, the flight atlas can engage autopilot. At the destination request clearance and land. The group leaves on touchdown, and regional dispatch records whether it arrived on time. An intermediate stop keeps everyone aboard.
+At a station, use **Departures** on the airlock wall or open **Station services → Passenger lounge**. Check the destination, party size and time allowance, then choose **Accept** to board the group. Select the trip in the journal to plot a course. The whole group needs free seats. The timetable changes every ten minutes of unpaused regional time. After takeoff, the flight atlas can engage autopilot. At the destination request clearance and land. The group leaves on touchdown, and regional dispatch records whether it arrived on time. An intermediate stop keeps everyone aboard.
 
 ### Passengers under way
 
@@ -1268,7 +1272,7 @@ The owner-approved direction is a complete, autonomous living-world system, not 
 
 ### Local freight reservations
 
-Dock at the requesting port and use **Reserve consignment** on the local mission board. Track the pickup, or release the reservation before loading. At the origin, **Load freight** transfers the listed quantity (up to four units) to the physical pallet. The captain can also load an open consignment directly there. At the receiving berth, **Unload freight** completes the transfer. The **Delivery log** keeps the last 24 freight and passenger receipts for this captain. Taking freight does not occupy passenger seats.
+Dock at the requesting port and choose **Accept** on the local mission board. Track the pickup in the journal, or release the reservation before loading. At the origin, **Load freight** transfers the listed quantity (up to four units) to the physical pallet. The captain can also load an open consignment directly there. At the receiving berth, **Unload freight** completes the transfer. The **Delivery log** keeps the last 24 freight and passenger receipts for this captain. Taking freight does not occupy passenger seats.
 
 ### Shipyard production
 

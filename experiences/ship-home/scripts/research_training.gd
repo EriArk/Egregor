@@ -82,7 +82,7 @@ func orbital(book,a):
  if book.receipts!=receipts:finish();return
  if book.job.is_empty():
   if ship.computer.visible and ship.computer.page in [ship.computer.BOARD,ship.computer.SIGNALS]:
-   hint(0,"Accept and plot course","Pick Missing crew, Restore power, a recorder or a minerals job. Check suit and seats.")
+   hint(0,"Accept","Review the job and equipment first. Use Journal to track it or set a course.")
   else:visit_board("Operations or Research")
   return
  var job:Dictionary=book.job
@@ -103,7 +103,7 @@ func orbital(book,a):
  if ship.eva.active:
   hint(2,"%d / %d   ·   %s"%[book.collected(),job.steps.size(),site],book.TYPES[job.family][2]);return
  if a.sector!=a.CATALOG[job.target].sector or a.range_to(job.target)>=8.:
-  hint(1,"Reach "+site,"Follow the plotted course. Replot in Captain’s log if needed. Stop within 8 m.");return
+  hint(1,"Reach "+site,"Open Journal → Route to set your course. Stop within 8 m.");return
  if ship.walker.seated:coach._stand_hint()
  else:hint(2,"Suit up","Stop, leave cruise and autopilot, then use Stations → Spacewalk.",coach._stations())
 
@@ -120,7 +120,7 @@ func charting(s,a):
    if ship.computer.visible and ship.computer.page==ship.computer.JOURNAL:finish()
    else:hint(3,"All charts filed","Review your completed research in Computer → Field atlas.")
   elif s.BRIEFS[next][0]!=at:hint(0,"Find a survey office","One available commission is at "+a.CATALOG[s.BRIEFS[next][0]].name+". Open Research there.")
-  else:hint(0,"Accept a chart commission","Open Research at this port. Pick a survey with a grid and plot the course.")
+  else:hint(0,"Accept a chart commission","Open Research at this port. Accept a survey, then use Journal → Route.")
   return
  var issuer:int=s.BRIEFS[s.active][0]
  if s.ready():
