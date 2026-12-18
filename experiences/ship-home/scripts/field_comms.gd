@@ -17,7 +17,6 @@ var people=preload("res://scripts/field_people.gd").new()
 var audio_panel=preload("res://scripts/field_audio.gd").new()
 var invitations=preload("res://scripts/field_invites.gd").new()
 var face:=Display.new()
-var library=preload("seeker_library.gd").new()
 var routes=preload("link_routes.gd").new()
 var strip=preload("seeker_book.gd").new()
 var rise:Tween
@@ -126,7 +125,6 @@ func _ready():
  thread.add_child(people);people.setup(self)
  thread.add_child(audio_panel);audio_panel.setup(self)
  face.add_child(routes);routes.setup(self)
- face.add_child(library);library.setup(self)
  strip.menu=ship.menu;strip.strip_only=true;add_child(strip);strip.hide()
  var paper=ColorRect.new()
  paper.position=Vector2(37,29);paper.size=Vector2(908,494)
@@ -134,7 +132,6 @@ func _ready():
  var ink:=ShaderMaterial.new()
  ink.shader=preload("link_ink.gdshader")
  paper.material=ink;face.add_child(paper)
- library.visibility_changed.connect(func():paper.visible=not library.visible)
  resized.connect(_layout);_layout()
  if Link.native_field():link.restore.call_deferred()
  _update()
@@ -167,7 +164,6 @@ func _draw():
  draw_rect(Rect2(Vector2.ZERO,size),Color("020b15a6"))
 
 func _scroll(channel:int,step:int):
- if library.visible:library.change(step);return
  var panel:=contact_scroll
  if routes.visible:panel=routes.scroll
  elif not thread.visible:return
@@ -207,7 +203,6 @@ func _unlink():
  enter.grab_focus()
 
 func clear_session(unlink:=false):
- if library.visible:library.dismiss()
  if routes.visible:routes.dismiss()
  audio_panel.dismiss()
  people.dismiss()
@@ -239,7 +234,6 @@ func open(via_menu:=true):
 
 func close():
  if not visible:return
- if library.visible:library.dismiss()
  keys.hide();message_scroll.show()
  confirming=""
  if is_instance_valid(cuff):cuff.queue_free()
@@ -261,7 +255,6 @@ func _wear():
  Display.wrist(cuff)
 
 func _focus_contact():
- if library.visible:return
  var b=_contact()
  if b:b.grab_focus()
  else:people.entry.grab_focus()
@@ -536,9 +529,6 @@ func _badges():
 
 func _input(e:InputEvent):
  if not visible or ship.suspended_for_focus:return
- if library.visible:
-  if library.handle(e):get_viewport().set_input_as_handled()
-  return
  if strip.visible and not (audio_panel.visible or people.visible or routes.visible or keys.visible or invitations.visible or (e is InputEventKey and field.has_focus())) and ship.menu.turn_page(e):
   get_viewport().set_input_as_handled();return
  if audio_panel.visible and audio_panel.handle(e):pass

@@ -1,5 +1,11 @@
 # Egregore for Windows and Linux
 
+## Development build · Encyclopedia
+
+On main, open **Start → Encyclopedia → Library**. The eight sections
+open in the notebook. **Guides** starts at the article you were reading.
+**F4** opens communications. [Screens and controls](../../docs/evidence/2026-12-18-encyclopedia/README.md).
+
 ## Daily 53 · The Seeker's Library
 
 Open **Start → Field link → Library** or press **F4** on foot and select

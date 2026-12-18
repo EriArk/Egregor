@@ -30,6 +30,8 @@ var legend:Label
 var search:=LineEdit.new()
 var keyboard:=preload("link_keys.gd").new()
 var history:=[]
+var library=preload("seeker_library.gd").new()
+var article_controls:Array[Control]=[]
 
 func label(x:float,y:float,width:float,height:float,px:int,tone:Color) -> Label:
  var node:=Label.new();node.position=Vector2(x,y);node.size=Vector2(width,height)
@@ -93,23 +95,28 @@ func _ready():
  legend=label(26,555,345,24,15,PEN);legend.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  keyboard.field=search;add_child(keyboard);keyboard.position=Vector2(430,265)
  keyboard.finished.connect(finish_search)
+ add_child(library);library.setup(self)
+ visibility_changed.connect(func():
+  if not visible and library.visible:close_library())
  get_viewport().size_changed.connect(fit)
 
 func _draw():
  draw_style_box(Deck.frame(Book.COVER,Color("93ac88"),0,0,22,2),Rect2(-12,-11,1104,623))
- for page in [Rect2(0,0,385,594),Rect2(385,0,695,594)]:
+ var spine:=540 if library.visible and library.at_home() else 385
+ for page in [Rect2(0,0,spine,594),Rect2(spine,0,1080-spine,594)]:
   for layer in [6,3,0]:
    draw_style_box(Deck.frame(Book.PAPER if not layer else RULE,Color("bfab84"),0,0,13,1),Rect2(page.position+Vector2(0,layer),page.size))
- for y in range(180,416,26):draw_line(Vector2(422,y),Vector2(1037,y),Color("75562f16"),1)
+ if not library.visible:
+  for y in range(180,416,26):draw_line(Vector2(422,y),Vector2(1037,y),Color("75562f16"),1)
  draw_line(Vector2(24,68),Vector2(1055,68),RULE,1.5)
  for j in 18:
   for signum in [-1,1]:
-   draw_line(Vector2(385+signum*j,8),Vector2(385+signum*j,585),Color(.35,.2,.05,.14*(1-j/18.)),1)
+   draw_line(Vector2(spine+signum*j,8),Vector2(spine+signum*j,585),Color(.35,.2,.05,.14*(1-j/18.)),1)
  for y in range(101,572,64):
-  for x in [377,393]:draw_circle(Vector2(x,y),5,Color("654931"))
-  draw_line(Vector2(376,y),Vector2(394,y),Color("c69446"),6)
-  draw_line(Vector2(376,y-1),Vector2(394,y-1),Color("ffe8a3"),2)
- if matches.is_empty():return
+  for x in [spine-8,spine+8]:draw_circle(Vector2(x,y),5,Color("654931"))
+  draw_line(Vector2(spine-9,y),Vector2(spine+9,y),Color("c69446"),6)
+  draw_line(Vector2(spine-9,y-1),Vector2(spine+9,y-1),Color("ffe8a3"),2)
+ if library.visible or matches.is_empty():return
  for i in 3:
   var pos:=Vector2(438,218+i*78)
   draw_circle(pos,16,Color("d3ead7"))
@@ -153,6 +160,7 @@ func filter(query:String,selection:=0):
  refresh()
 
 func turn(inc:int):
+ if library.visible:library.section(inc);return
  finish_search()
  if search.text.strip_edges()=="":
   chapter=posmod(chapter+inc,BOOK.size());filter("")
@@ -225,12 +233,23 @@ func finish_search():
  keyboard.hide();search.release_focus()
 
 func illustrated():
+ if library.visible:return
  finish_search()
- var desk=menu.ship.comms
- desk.open(true)
- if not desk.visible:return
- desk.library.open()
- if not matches.is_empty():desk.library.article(current()[0])
+ # Keep the article, its filter and related-page history intact underneath.
+ for node in get_children():
+  if node is Control and node.visible:
+   article_controls.append(node);node.hide()
+ library.open()
+
+func close_library():
+ library.dismiss()
+ for node in article_controls:node.show()
+ article_controls.clear()
+ queue_redraw()
+
+func editing(e:InputEvent)->bool:
+ if library.visible:return library.keyboard.visible or (library.query.has_focus() and e is InputEventKey)
+ return keyboard.visible or (search.has_focus() and e is InputEventKey)
 
 func practice():
  if matches.is_empty() or keyboard.visible:return
@@ -238,6 +257,7 @@ func practice():
  finish_search();hide();menu.begin_lesson(id)
 
 func handle(e:InputEvent) -> bool:
+ if library.visible:return library.handle(e)
  if keyboard.visible:
   if e is InputEventMouse or e is InputEventScreenTouch:return false
   if e is InputEventJoypadButton and e.button_index==JOY_BUTTON_B and e.pressed:keyboard.press(keyboard.cursor)

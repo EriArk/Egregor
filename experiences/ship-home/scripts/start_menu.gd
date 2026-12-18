@@ -488,7 +488,7 @@ func _input(e:InputEvent) -> void:
  if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F4 and not e.alt_pressed and not ship.harbour.active and not ship.paused and ship._free_look():
   ship.comms.open(false);get_viewport().set_input_as_handled();return
  if not ship.cabin_ready or ship.transit_locked or ship.suspended_for_focus:return
- if ship.paused and (page in ["root","inventory","journal"] or (page=="wiki" and wiki_from=="root" and not wiki.keyboard.visible and not (wiki.search.has_focus() and e is InputEventKey))):
+ if ship.paused and (page in ["root","inventory","journal"] or (page=="wiki" and wiki_from=="root" and not wiki.editing(e))):
   if turn_page(e):get_viewport().set_input_as_handled();return
   var step:=topic_step(e)
   if step and page!="root":
@@ -496,7 +496,7 @@ func _input(e:InputEvent) -> void:
    elif page=="journal":journal.section(not journal.archive)
    else:wiki.turn(step)
    get_viewport().set_input_as_handled();return
- if page=="wiki" and (not e.is_action_pressed("pause_ship") or (e is InputEventKey and wiki.search.has_focus())):
+ if page=="wiki" and (not e.is_action_pressed("pause_ship") or (e is InputEventKey and wiki.editing(e))):
   if wiki.handle(e):get_viewport().set_input_as_handled()
   return
  if page=="course":

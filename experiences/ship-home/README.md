@@ -35,10 +35,13 @@ stay under dispatch control. [Navigation and captures](../../docs/evidence/2026-
 
 ## Seeker's library
 
-Choose **Library** on the Field link wrist terminal. Browse the bestiary,
-herbarium, minerals, field signs, atlas, peoples, equipment and illustrated
-guides. An existing Encyclopedia article has a shortcut to its illustration.
-[Examples and controls](../../docs/evidence/2026-12-18-daily53/README.md).
+Choose **Start → Encyclopedia → Library**. Browse the bestiary, herbarium,
+minerals, field signs, atlas, peoples, technology and illustrated guides.
+Choose **Guides** to see the illustration for the current article. Back returns
+to the shelves and then to the article, keeping the original search and history.
+Use the triggers to change sections within the notebook, or the shoulders
+to change notebook tabs. **Field link** stays available for communication.
+[Screens and controls](../../docs/evidence/2026-12-18-encyclopedia/README.md).
 
 For the standalone edition, see [PC controls and activities](../egregore-linux/README.md#activities-on-pc). The OctoFox shell uses its own keyboard defaults. Both builds support mouse actions in the galley, at the pier, on the flower patch and at ore veins.
 

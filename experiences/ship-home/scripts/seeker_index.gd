@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## One read-only projection per open wrist terminal. Neither a search nor a
+## One read-only projection per library visit. Neither a search nor a
 ## model preview can complete an observation, expose a contact or grant loot.
 const Field=preload("field_catalogue.gd")
 const Academy=preload("academy_index.gd")
