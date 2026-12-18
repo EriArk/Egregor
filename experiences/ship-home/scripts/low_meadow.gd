@@ -11,19 +11,21 @@ static func blades()->Mesh:
  if tuft:return tuft
  var pen:=SurfaceTool.new()
  pen.begin(Mesh.PRIMITIVE_TRIANGLES)
- for j in 48:
+ # Twenty fans of fine tapered blades. Give neighbouring fans different
+ # rake and height to avoid a wall of parallel strokes at eye level.
+ for j in 20:
   var d:=Vector3.RIGHT.rotated(UP,2.39996*j)
-  var p:=d*(.09+sqrt(j/48.)*.89)
-  var w:=d.rotated(UP,sin(5.76*j)*1.26).cross(UP)*(.028+.013*sin(j*2.))
-  var top:=p+d*(.08+.08*cos(j*4.3))+UP*(.23+.117*sin(j*4.11))
-  pen.set_uv(Vector2.ZERO)
-  pen.add_vertex(p-w-UP*.055)
-  pen.add_vertex(p+w-UP*.055)
-  pen.set_uv(Vector2.ONE)
-  pen.add_vertex(top)
+  var p:=d*(.07+sqrt(j/20.)*.92)-UP*.06
+  var w:=d.rotated(UP,sin(5.76*j)*1.26).cross(UP)*(.216+.057*sin(j*2.))
+  var top:=p+d*(.055+.049*sin(j*4.3))+UP*(.32+.13*sin(j*4.11))
+  for k in [0,1,2,2,1,3]:
+   var edge:=1. if k%2 else -1.
+   pen.set_uv(Vector2(.5+edge*.5,1. if k>=2 else 0.))
+   pen.add_vertex(top+w*edge if k>=2 else p+w*edge*.71)
  pen.generate_normals()
  var mat:=ShaderMaterial.new()
  mat.shader=preload("res://shaders/sward.gdshader")
+ mat.set_shader_parameter("blades",preload("leaf_spray.gd").blades())
  pen.set_material(mat)
  tuft=pen.commit()
  return tuft
@@ -70,14 +72,20 @@ static func plan(faces:PackedVector3Array,habitat,layout:Dictionary,cut:Rect2) -
    var row=rows[swap];rows[swap]=rows[j];rows[j]=row
  return cells.values()
 
-static func mount(parent:Node3D,cells:Array) -> ShaderMaterial:
+static func mount(parent:Node3D,cells:Array,ground:ShaderMaterial=null) -> ShaderMaterial:
  var material:=blades().surface_get_material(0).duplicate() as ShaderMaterial
+ var uv_scale:=0.
+ if ground and ground.get_shader_parameter("occlusion"):
+  material.set_shader_parameter("shade_map",ground.get_shader_parameter("occlusion"))
+  uv_scale=ground.get_shader_parameter("shade_scale")
  for rows:Array in cells:
   var batch:=MultiMesh.new()
   batch.transform_format=MultiMesh.TRANSFORM_3D
-  batch.mesh=blades();batch.use_colors=true;batch.instance_count=rows.size()
+  batch.mesh=blades();batch.use_colors=true;batch.use_custom_data=true;batch.instance_count=rows.size()
   for j in rows.size():
    batch.set_instance_transform(j,rows[j][0]);batch.set_instance_color(j,rows[j][1])
+   var at:Vector3=rows[j][0].origin
+   batch.set_instance_custom_data(j,Color(.5+at.x*uv_scale,.5+at.z*uv_scale,0.,0.))
   var clump:=MultiMeshInstance3D.new()
   clump.name="Sward"
   clump.multimesh=batch;clump.visibility_range_end=53.

@@ -73,6 +73,21 @@ func bulkhead(z:float,width:float,opening:float,title:String) -> void:
 # Keep the walking surface and the two moving airlock doors independent.
 func deck_finish(accent:Color,ceiling:float) -> void:
  for side:float in [-1,1]:
+  # Recessed lamp housings and the conduit returning to the airlock.
+  var y0:=ceiling-.07
+  block(Vector3(side*.858,y0,16.89),Vector3(.142,.084,7.19),Art.NIGHT)
+  block(Vector3(side*.821,y0-.044,16.89),Vector3(.032,.018,7.09),Art.COPPER)
+  for z0 in [14.02,16.96,19.98]:
+   block(Vector3(side*1.781,y0-.036,z0),Vector3(1.82,.122,.16),FRAME)
+   block(Vector3(side*1.82,y0-.096,z0),Vector3(1.53,.038,.079),accent)
+   block(Vector3(side*3.478,y0-.197,z0),Vector3(.86,.242,.214),Art.NIGHT).rotation.z=-side*.56
+   block(Vector3(side*3.478,y0-.292,z0),Vector3(.61,.051,.221),Art.COPPER).rotation.z=-side*.56
+  for z0 in [15.5,19.4]:
+   block(Vector3(side*1.93,y0-.023,z0),Vector3(1.28,.078,1.86),Art.NIGHT)
+   block(Vector3(side*1.93,y0-.057,z0),Vector3(1.18,.034,1.73),FRAME)
+   for fin in 7:
+    block(Vector3(side*1.93,y0-.081,z0+(fin-3)*.205),Vector3(1.046,.031,.102),Art.NIGHT)
+   block(Vector3(side*1.39,y0-.085,z0),Vector3(.024,.019,1.47),Art.SEA_GLASS,false,true)
   var rail:=side*1.09
   block(Vector3(rail,.006,19.71),Vector3(.115,.01,12.96),Art.NIGHT)
   block(Vector3(rail,.013,19.71),Vector3(.032,.006,12.96),accent.lightened(.28))
@@ -132,7 +147,12 @@ func deck_finish(accent:Color,ceiling:float) -> void:
 func pressure_hull(flight,index:int) -> void:
  port=index;art=flight.art
  var accent:Color=PORTS[port][3]
- block(Vector3(0,-0.24,17.25),Vector3(8.4,0.48,18.6),FLOOR,true)
+ var deck:=block(Vector3(0,-0.24,17.25),Vector3(8.4,0.48,18.6),FLOOR,true)
+ var plates:=ShaderMaterial.new()
+ plates.shader=preload("res://shaders/port_deck.gdshader")
+ plates.set_shader_parameter("stripe",accent)
+ plates.set_shader_parameter("grain",preload("field_noise.gd").texture())
+ deck.material_override=plates
  block(Vector3(0,-0.13,8.22),Vector3(3.3,0.26,2.5),FLOOR,true)
  block(Vector3(0,HEIGHT+0.07,19.80),Vector3(8.48,0.33,13.68),accent,true)
  block(Vector3(0,HEIGHT+0.02,11.15),Vector3(3.76,0.29,4.03),FRAME,true)
@@ -289,8 +309,16 @@ func fit_port(accent:Color) -> void:
  # An arrivals bench, plotting table or repair bench gives each port a different workspace.
  for side in [-1,1]:
   if port==0 and side==-1:continue
-  block(Vector3(side*3.46,0.18,18.2),Vector3(0.52,0.36,2.13),accent,true)
+  block(Vector3(side*3.46,0.18,18.2),Vector3(0.52,0.36,2.13),Art.NIGHT,true)
   block(Vector3(side*3.72,0.54,18.2),Vector3(0.12,0.68,2.13),Art.WALNUT)
+  for j in 3:
+   var z:=18.2+(j-1)*.69
+   block(Vector3(side*3.445,.381,z),Vector3(.528,.102,.656),accent)
+   block(Vector3(side*3.629,.606,z),Vector3(.08,.355,.647),accent).rotation.z=-side*.12
+   block(Vector3(side*3.593,.736,z),Vector3(.062,.025,.54),Art.BRASS)
+  for z in [17.17,19.23]:
+   block(Vector3(side*3.454,.445,z),Vector3(.53,.22,.063),Art.WALNUT)
+  block(Vector3(side*3.191,.121,18.2),Vector3(.021,.021,1.97),GLOW,false,true)
  var bench:=art.fixture_mount(self,BENCH_FLOOR,BENCH_SCALE)
  fixture_block(bench,Vector3(0,0.55,0.0),Vector3(3.8,1.1,1.12),FRAME,true)
  fixture_block(bench,Vector3(0,1.14,0.0),Vector3(4.0,0.10,1.30),Art.WOOD,true)

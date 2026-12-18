@@ -395,8 +395,9 @@ func grove(p:Vector3,s:float) -> void:
   var angle:=i*2.38
   var crown:=fork+Vector3(cos(angle),.42+i*.217,sin(angle))*s
   pipe(fork-U*.64*s,crown,.112*s,CEDAR)
-  oval(crown,Vector3(1.318,1.067,1.31)*s,["b24228","de6427","cb5722","ee903c","f3aa3d","ffc454"][i],angle*.155)
-  for j in 3:oval(crown+Vector3(.82,.59,.66).rotated(U,j*2.)*s,Vector3(.448,.427,.416)*s,OAT)
+  var tint:=Color(["b24228","de6427","cb5722","ee903c","f3aa3d","ffc454"][i])
+  foliage.add("crown",crown,Vector3(1.34,1.18,1.34)*s,tint,angle)
+  foliage.add("crown",crown+U*.59*s,Vector3(.97,.73,.97)*s,tint.lerp(Color(OAT),.32),angle+.71)
  solid(p+U*s,Vector3(.38,2.12*s,.38))
  obstacle(p+U*s*2.37,Vector3(4.*s,4.86*s,4.1*s))
 

@@ -98,6 +98,7 @@ func construct(node:Node3D,art:ShipInterior,layer:int) -> void:
  bird(Plan.STORES+Vector3(3.19,0.,1.014),-1.413)
  Scan.attach(parent,"crown-raven",PERCH+U*1.618)
  patrol()
+ crowns.flush(parent,true)
  kit.flush(parent,art,201.);kit.batches.clear()
 
 static func surface(p:Vector2) -> Vector3:

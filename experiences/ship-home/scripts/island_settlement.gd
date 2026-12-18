@@ -30,7 +30,13 @@ func footbridge(lane:Vector3,door:Vector3) -> void:
  var direction:=door-lane
  var frame:=Transform3D(Basis.looking_at(direction,Vector3.UP,true),(lane+door)*.5)
  var size_m:=Vector3(.85,.10,direction.length())
- part(frame,Vector3.ZERO,size_m,"af9471")
+ part(frame,Vector3.ZERO,size_m,"83624c")
+ var count:=clampi(ceili(size_m.z/.21),1,48)
+ var pitch:=size_m.z/count
+ for i in count:
+  part(frame,Vector3(0,.054,(i-(count-1)*.5)*pitch),Vector3(.854,.017,pitch*.94),"ad865d" if i%3 else "bf966d")
+ for side:float in [-1,1]:
+  part(frame,Vector3(side*.394,.05,0),Vector3(.045,.042,size_m.z),"4d5148")
  collision(frame,size_m)
 
 # Decorative timbers follow each parcel's dimensions and yaw. The depot's
@@ -71,6 +77,16 @@ func joinery(frame:Transform3D,w:float,d:float,h:float,kind:String,display:bool)
     part(frame,Vector3(sign_x*(w*.5+.045),h*.61+level,0),Vector3(.10,.064,d*.58),post)
   part(frame,Vector3(-w*.22+.365*sign_x,.69,rim+.068),Vector3(.065,1.38,.075),band)
   part(frame,Vector3(0,.20,sign_x*rim),Vector3(w,.14,.05),post)
+ # Tie the facade to the footings even when the plot stands on a slope.
+ part(frame,Vector3(0,-.075,rim+.082),Vector3(w+.15,.19,.112),post)
+ part(frame,Vector3(0,-.18,rim+.137),Vector3(w+.12,.034,.044),band)
+ for side:float in [-1,1]:
+  part(frame,Vector3(side*(w*.5-.14),-.388,rim+.079),Vector3(.18,.73,.14),post)
+  part(frame,Vector3(side*(w*.5-.14),-.232,rim+.079),Vector3(.212,.074,.171),band)
+  if kind in ["workshop","field_lab"]:
+   for level in [.46,1.62]:
+    part(frame,Vector3(side*w*.25,level,rim),Vector3(w*.5,.041,.024),band if level>1 else post)
+   part(frame,Vector3(side*(w*.5-.13),h-.04,rim+.088),Vector3(.21,.16,.182),band)
  # A stepped door sill hides the cut where the sloping path meets the lot.
  part(frame,Vector3(-w*.22,.052,rim+.168),Vector3(1.04,.148,.339),post)
  part(frame,Vector3(-w*.22,.136,rim+.168),Vector3(1.06,.025,.34),band)
@@ -161,6 +177,21 @@ func cottage(lot:Dictionary,lane:Vector3,display:bool) -> void:
    part(frame,Vector3(w*.26,height+.47,-d*.24),Vector3(.32,1.17,.39),"505761")
    part(frame,Vector3(w*.26,height+1.07,-d*.24),Vector3(.50,.10,.54),"bf9565")
   "field_lab":
+   # Louvered sun hood and a row of sealed specimens below the lab window.
+   var bay:=Vector3(w*.21,height*.61,front+.17)
+   var hood:=frame.translated_local(bay+Vector3(0,.405,.058)).rotated_local(Vector3.RIGHT,.22)
+   for j in 5:
+    part(hood,Vector3(0,.014,j*.088-.19),Vector3(1.22,.036,.067),"315868")
+   for x in [-.49,.49]:
+    part(hood,Vector3(x,-.018,-.02),Vector3(.038,.056,.49),"bf8351")
+    part(frame,bay+Vector3(x,0,-.063),Vector3(.049,.74,.071),"315868")
+   part(frame,bay+Vector3(0,-.37,.015),Vector3(1.12,.09,.334),"34545e")
+   for j in 4:
+    var sample:=frame.translated_local(bay+Vector3((j-1.5)*.218,-.213,.057))
+    var jar:=Basis.IDENTITY.scaled(Vector3(.066,.216,.066))
+    round_part(sample*Transform3D(jar,Vector3.ZERO),["468b86","ca8c53","65598c","6fa361"][j])
+    round_part(sample*Transform3D(Basis.IDENTITY.scaled(Vector3(.073,.048,.073)),Vector3.UP*.10),"394b55")
+    part(sample,Vector3(0,-.014,.064),Vector3(.071,.061,.008),"ffe2b4")
    part(frame,Vector3(-w*.27,height+.73,-d*.18),Vector3(.07,1.25,.07),"566977")
    for j in 3:
     part(frame,Vector3(-w*.27,height+1+j*.12,-d*.18),Vector3(.83-j*.17,.05,.05),"d1b780")

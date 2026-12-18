@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, cull_disabled;
 uniform vec3 light_filter=vec3(1.);
+uniform sampler2D sprays:filter_linear_mipmap,repeat_disable;
 uniform sampler2D eddies:repeat_enable,filter_linear_mipmap;
 varying vec2 pos;
 varying vec3 dye;
@@ -19,6 +20,11 @@ void fragment(){
  vec3 pigment=mix(dye,sqrt(max(dye,vec3(.0))),.47);
  // Sweep colours were authored in linear space. GL composites in sRGB.
  if(OUTPUT_IS_SRGB)pigment=sqrt(max(pigment,vec3(.0)));
+ if(UV2.x>.5){
+  vec4 cut=texture(sprays,UV2-vec2(1.,0.));
+  if(cut.a<.43)discard;
+  pigment*=.4+.87*cut.r;
+ }
  ALBEDO=pigment*(.68+wood*.62);
  EMISSION=ALBEDO*light_filter*vec3(.31,.39,.48)+pigment*UV.y;
 }

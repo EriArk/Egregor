@@ -20,10 +20,6 @@ var falls:ShaderMaterial
 var spray:ShaderMaterial
 var land:ShaderMaterial
 var plant_meshes: Dictionary[String, Mesh] = {}
-const BOTANICAL_COLORS := {
- "grass": Color("759c66"), "leafsGreen": Color("72a077"), "woodBark": Color("946e57"),
- "colorYellow": Color("ffd46c"), "colorPurple": Color("af83b4")
-}
 var clock := 0.0
 
 func _init(heights_only:=false) -> void:
@@ -617,27 +613,14 @@ func shore_patches(radius:float,seed_angle:float,form:String,reserved:=Callable(
   batches[model]=plants
  return batches
 
-func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) -> ShaderMaterial:
+func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D], understory:ShaderMaterial=null) -> ShaderMaterial:
  if transforms.is_empty():return null
  if model=="tree_detailed" and not plant_meshes.has(model):
   for level in 3:
    plant_meshes[model+str(level)]=preload("res://scripts/orchard_tree.gd").new().grow(level)
   plant_meshes[model]=plant_meshes[model+"0"]
  elif not plant_meshes.has(model):
-  var scene := load("res://assets/islands/"+model+".glb") as PackedScene
-  var sample := scene.instantiate() as Node3D
-  var source := sample.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
-  var mesh := source.mesh.duplicate() as ArrayMesh
-  for i in mesh.get_surface_count():
-   # The Nature Kit GLBs export leaves and petals as fully metallic.
-   var material := mesh.surface_get_material(i).duplicate() as StandardMaterial3D
-   var original := mesh.surface_get_material(i).resource_name
-   material.metallic = 0
-   material.roughness = 0.96
-   material.albedo_color = BOTANICAL_COLORS.get(original,material.albedo_color)
-   mesh.surface_set_material(i,material)
-  plant_meshes[model] = mesh
-  sample.free()
+  plant_meshes[model]=preload("biome_groves.gd").new().shape(model)
  if model=="tree_detailed":
   var leaves:ShaderMaterial=plant_meshes[model].surface_get_material(0).duplicate()
   var levels:=[]
@@ -654,6 +637,7 @@ func plant_batch(parent: Node3D, model: String, transforms: Array[Transform3D]) 
  for i in transforms.size():instances.set_instance_transform(i,transforms[i])
  var grove := MultiMeshInstance3D.new()
  grove.multimesh = instances
+ grove.material_override = understory
  # Flower clumps are smaller than a pixel beyond the grove.
  grove.visibility_range_end=210.0
  grove.visibility_range_end_margin=12.0

@@ -14,6 +14,7 @@ var material:=ShaderMaterial.new()
 
 func _init() -> void:
  material.shader=preload("res://shaders/wildwood.gdshader")
+ material.set_shader_parameter("sprays",preload("leaf_spray.gd").texture())
  material.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
 
 func sweep(path:Array,radii:Array,a:Color,b:Color,n:=6,shine:=0.,sway:=0.,canopy:=false) -> void:
@@ -28,6 +29,7 @@ func sweep(path:Array,radii:Array,a:Color,b:Color,n:=6,shine:=0.,sway:=0.,canopy
    var phi:=j*TAU/n+.17*sin(i*.73)
    var radial:=front*cos(phi)+side*sin(phi)
    var tint:=a.lerp(b,t).darkened(.23+.17*sin(phi+1.)+.055*cos(phi*3.))
+   pen.set_uv2(Vector2.ZERO)
    pen.set_normal(radial)
    pen.set_color(tint.srgb_to_linear())
    pen.set_uv(Vector2(t*sway,1. if canopy else t*shine))
@@ -38,6 +40,82 @@ func sweep(path:Array,radii:Array,a:Color,b:Color,n:=6,shine:=0.,sway:=0.,canopy
    count+=1
 
 func fan(a:float) -> Vector3:return Vector3(cos(a),0,sin(a))
+
+# A bent leafy branch. The second UV set keeps the bark and luminous pods
+# opaque while carrying the stencil on the same indexed surface.
+func spray(p:Vector3,reach:Vector3,span:Vector3,bend:Vector3,normal:Vector3,shade:Color,sun:Color,sway:float,orchard:=false) -> void:
+ for row in 3:
+  var t:=row*.5
+  var mid:=p+reach*t+bend*(4.*t*(1.-t))
+  for col in 2:
+   var side:=col*2.-1.
+   pen.set_color(shade.lerp(sun,t).srgb_to_linear())
+   pen.set_normal((normal+span.normalized()*side*.32-reach.normalized()*(.42-t)).normalized())
+   pen.set_uv(Vector2(t*sway,1. if orchard else 0.))
+   pen.set_uv2(Vector2(1.+col,1.-t))
+   pen.add_vertex(mid+span*side*(.64+.36*t))
+   if row>0 and col==1:
+    for k in [count-3,count-2,count,count,count-1,count-3]:pen.add_index(k)
+   count+=1
+
+# Shrubs keep the original envelope both at the shoreline and in planters.
+# The latter receive tint from the MultiMesh, so use a neutral leaf there.
+func bush(patch:bool) -> void:
+ var r:=.186 if patch else 1.
+ var center:=U*(.069 if patch else -.11)
+ for j in (14 if patch else 23):
+  var d:=fan(j*2.4)
+  var lift:=float(j)/(14. if patch else 23.)
+  var side:=d.cross(U)
+  var reach:=(d*(1.17-.51*lift)+U*(-.38+1.46*lift))*r
+  var shade:=Color("143632") if patch else Color("233639")
+  var light:=Color("92bd65") if patch else Color("d5edbb")
+  spray(center,reach,(side*.65+U*.23*sin(j))*r,U*.23*r,d*.8+U*.66,shade,light.darkened(.36*(1.-lift)),r*.32)
+
+func blossom(violet:bool) -> void:
+ var leaf:=Color("789b49")
+ for j in 7:
+  var d:=fan(j*2.4)
+  var side:=d.cross(U)
+  spray(-U*.017,d*.103+U*(.091+.026*cos(j*2.)),side*.056,U*.043,d+U,Color("153e26"),leaf,.063)
+ for i in 2:
+  var cap:=fan(i*3.8)*.042+U*((.221 if violet else .184)-i*.056)
+  var tint:=Color("c584f1") if violet else Color("ffd55a")
+  sweep([-U*.018,cap*.63+U*.012,cap],[.006,.004,.003],Color("25452c"),leaf,3,0.,.049)
+  var petals:=5 if violet else 8
+  for j in petals:
+   var d:=fan(j*TAU/petals+i)
+   var across:=d.cross(U)*(.025 if violet else .018)
+   var rim:=cap+d*.03+U*(.016 if violet else .009)
+   var outer:=cap+d*.056+U*((.036 if violet else .013)+.008*sin(j*7.))
+   var points:=[cap,rim-across,rim+across,outer-across*.47,outer+across*.47]
+   for k in points.size():
+    pen.set_uv2(Vector2.ZERO)
+    pen.set_uv(Vector2(.049,.072))
+    pen.set_color((tint.darkened(.44) if k==0 else tint.lightened(.35 if k>2 else 0.)).srgb_to_linear())
+    pen.set_normal((U-d*.28).normalized())
+    pen.add_vertex(points[k])
+   for k in [0,1,2,1,3,4,4,2,1]:pen.add_index(count+k)
+   count+=5
+  sweep([cap-U*.006,cap+U*.005,cap+U*.018],[.018,.016,.003],Color("c46430"),Color("ffcc45"),6,.19,.049)
+
+func mantle(p:Vector3,leaf:Color,phase:float,reed:bool) -> void:
+ var shade:=Color("204145") if reed else Color("101a35")
+ var light:=leaf.lerp(Color("e6ff96") if reed else Color("83ead0"),.34)
+ for k in 16:
+  var d:=fan(phase+2.4*k)
+  var side:=d.cross(U)
+  var upper:=k>=10
+  var start:=p+U*(.12 if upper else -.4)
+  var reach:=d*(2.42 if upper else 3.6)+U*((2.3 if upper else .15)+.63*sin(k*4.+phase))
+  var tip:=light if upper else leaf.lerp(light,.23+.22*cos(phase+k))
+  spray(start,reach,side*1.88+U*.55*sin(k),U*1.14,d*.68+U*.66,shade,tip,.68)
+  if upper:continue
+  var hook:=start+reach*.78+U*.68
+  var length:=1.93+3.93*(.5+.5*cos(k*7.3+phase))
+  spray(hook,d*.48-U*length,side*(.72+.27*sin(k)),d*.52,d,leaf.darkened(.43),tip,1.25)
+  if k%2==0:
+   sweep([hook,hook+d*.68-U*length*.48,hook+d*.4-U*length*1.09],[.073,.046,.006],shade,tip,3,0.,1.3)
 
 func willow(bare:bool,reed:bool) -> void:
  var leaf:=Color("95c65d") if reed else MOSS
@@ -59,11 +137,8 @@ func willow(bare:bool,reed:bool) -> void:
   if not bare or i%3==1:
    for j in 2:
     var p:=end-d*(j*2.9)+e*cos(i*4.3+j)*1.38
-    sweep([p-U*1.19,p-U*.27,p+U*.6,p+U*1.83,p+U*2.],[.01,2.76,3.27,1.87,.02],Color("101933"),leaf,8)
-    for k in 5:
-     var start:=p+fan(k*1.257)*2.42
-     var length:=1.82+3.68*(.5+.5*cos(k*123.+i*5.+j))
-     sweep([start,start-U*length*.44+d*.29,start-U*length*.82-e*.18,start-U*length],[.23,.14,.074,.009],Color("142838"),leaf,3,0.,1.1)
+    sweep([end,p,p+U*.9],[.16,.11,.016],bark,leaf,4)
+    mantle(p,leaf,i*1.73+j*3.4,reed)
     # Small pendant seed pods hang high, away from the large ground rewards.
     if not reed and j==0 and i%2==0:
      var knot:=p-U*(2.7+.8*cos(i))
@@ -100,26 +175,54 @@ func reeds() -> void:
   if i%3==0:
    sweep([p-U*.39,p+h,p+h*1.22],[.021,.047,.03],Color("51623b"),Color("d18347"),4,0.,.73)
 
-func mineral(kind:String) -> void:
+# Hard seams between facets, shared vertices along each face. UV.x runs
+# across one facet, making the bevel independent of the size of the cluster.
+func facet(p:Vector3,axis:Vector3,radius:float,rings:Array,n:int,phase:float) -> void:
+ var previous:=PackedVector3Array()
+ for row in rings.size():
+  var level:float=rings[row][0]
+  var current:=PackedVector3Array()
+  for k in n:
+   var angle:=phase+TAU*k/n
+   var rim:=fan(angle)*radius*(1.+.16*cos(angle*3.+phase)+.08*sin(level*11.+angle))
+   rim.y=radius*(.29*sin(angle+.65)+.08*cos(angle*3.1))
+   current.append(p+axis*level+rim*float(rings[row][1]))
+  for k in n:
+   var other:=(k+1)%n
+   var left:=current[k];var right:=current[other]
+   var normal:=axis.cross(right-left).normalized()
+   if row>0:normal=(left-previous[k]).cross(previous[other]-previous[k]).normalized()
+   for edge in 2:
+    pen.set_normal(normal)
+    pen.set_uv(Vector2(edge,level))
+    pen.set_color(Color(.85+.15*sin(k*7.+phase),radius,phase/TAU))
+    pen.add_vertex(right if edge else left)
+    count+=1
+   if row>0:
+    var a:=count-2-2*n
+    for j in [a,a+1,count-2,count-2,a+1,count-1]:pen.add_index(j)
+  previous=current
+
+func mineral(kind:String,chips:bool) -> void:
  if kind=="spire":
-  var lean:=Vector3(.046,0,-.025)
-  sweep([-U*.32,U*.05,U*.23,U*.57+lean,U*.61+lean,U*.72+lean,U*.8+lean,U*.91+lean,U*.95+lean],
-   [.18,.17,.127,.08,.131,.10,.242,.207,.001],Color("9d5442"),Color("ffcc85"),10)
-  for j in 3:
-   var foot:=fan(j*2.1)*.13
-   var h:=.21+j*.13
-   sweep([foot-U*.18,foot+U*.09,foot+U*h,foot+U*(h+.05)],[.134,.09,.058,.001],Color("944239"),Color("ed9962"),6)
+  # Hard caprock, an undercut and an asymmetric apron of broken slabs.
+  var layers:=[[-.32,1.12],[.33,.76],[.71,.54],[.82,.66],[.89,.53],[.905,0.]]
+  if not chips:layers=[[-.32,1.22],[.08,1.12],[.22,.84],[.36,.79],[.39,.9],[.48,.81],[.55,.60],[.68,.56],[.73,.72],[.88,.68],[.926,.55],[.934,0.]]
+  facet(Vector3.ZERO,Vector3(.046,1.,-.025),.232,layers,6 if chips else 10,.33)
+  for i in (2 if chips else 4):
+   var foot:=fan(i*2.4)*.146
+   var axis:=U*(.54+.22*cos(i*1.3))+foot*.44
+   facet(foot,axis,.091+.03*sin(i),[[-.52,1.54],[.59,.8],[.90,.68],[.96,.001]],5,i*1.1)
   return
  var glass:=kind=="crystal"
- for i in 6:
+ for i in (4 if chips else 8):
   var d:=fan(i*2.4)
   var base:=d*(.12 if i else 0.)
-  var h:=U*(.45+.26*cos(i*.87) if i else 1.)+base*(1.38 if glass else .14)
-  if glass:
-   sweep([base-U*.23,base+h*.67,base+h*.78,base+h],[.072,.091,.079,.001],Color("473099"),Color("91fffe"),5,1.01)
-  else:
-   sweep([base-U*.28,base+h*.81,base+h*.96,base+h],[.09,.086,.083,.0],Color("2c2339"),Color("675364"),6)
-   sweep([base+h*.69,base+h*.73],[.092,.092],Color("ff5122"),Color("ffd264"),6,1.65)
+  var h:=U*(.40+.25*cos(i*.87) if i else 1.)+base*(1.42 if glass else .17)
+  var radius:=(.074+.021*sin(i*4.2)) if i else .103
+  var layers:=[[-.58,1.14],[.83,1.],[.97,.86],[1.,.001]]
+  if glass:layers=[[-.52,1.01],[.65+.11*cos(i),.91],[.87,.55],[1.,.001]]
+  facet(base,h,radius,layers,5 if chips else 6,i*.85)
 
 func distant(kind:String) -> void:
  if kind=="willow":
@@ -128,13 +231,12 @@ func distant(kind:String) -> void:
    var p:=fan(i*2.1)*1.75+U*(6.6+i*1.6)
    sweep([p-U*2.,p,p+U*2.4],[.03,3.28,.14],Color("192a39"),Color("95c65d"),5)
  elif kind=="spire":
-  sweep([-U*.32,U*.55,U*.78,U*.95],[.19,.09,.26,.02],Color("9d5442"),Color("ffcc85"),5)
+  facet(Vector3.ZERO,U,.21,[[-.32,1.25],[.55,.61],[.78,.8],[.94,.01]],5,.33)
  else:
   for i in 3:
-   var p:=fan(i*2.4)*(.12 if i else 0.)
-   var h:=U*(1. if i==0 else .52)
-   if kind=="crystal":sweep([p-U*.23,p*2.+h*.7,p*2.38+h],[.09,.10,.005],Color("473099"),Color("91fffe"),4,1.)
-   else:sweep([p-U*.28,p+h*.84,p+h],[.102,.09,.005],Color("2c2339"),Color("675364"),4)
+   var base:=fan(i*2.1)*(.12 if i else 0.)
+   var axis:=U*(.59 if i else 1.)+base*(1.28 if kind=="crystal" else .14)
+   facet(base,axis,.1,[[-.35,1.1],[.72,.9],[1.,.001]],4,i*1.44)
 
 func shape(kind:String) -> Mesh:
  count=0
@@ -143,6 +245,13 @@ func shape(kind:String) -> Mesh:
  match kind:
   "willow","dead","reed":willow(kind=="dead",kind=="reed")
   "tuft":tuft()
+  "leaves","plant_bushLarge":bush(kind=="plant_bushLarge")
+  "flower_yellowA","flower_purpleA":blossom(kind=="flower_purpleA")
+  "grass_large":
+   for j in 9:
+    var d:=fan(j*2.4)
+    var start:=d*(.067+.037*cos(j*7.))
+    spray(start-U*.023,d*.103+U*(.182+.079*cos(j*3.5)),d.cross(U)*.083,U*.052,d+U,Color("244b36"),Color("92b962"),.29)
   "reeds":reeds()
   "skyline":skyline()
   "far_fen":
@@ -150,7 +259,11 @@ func shape(kind:String) -> Mesh:
    sweep([U*5.4,U*9.5,U*15.4],[.26,7.2,.59],Color("142137"),MOSS,5)
   _:
    if kind.begins_with("distant_"):distant(kind.trim_prefix("distant_"))
-   else:mineral(kind)
+   elif kind.trim_prefix("chips_") in ["spire","crystal","basalt"]:
+    mineral(kind.trim_prefix("chips_"),kind.begins_with("chips_"))
+   else:
+    push_error("Unknown grove model "+kind)
+    return null
  pen.set_material(material)
  return pen.commit()
 
@@ -174,6 +287,11 @@ func outcrops(parent:Node3D,trees:Array[Transform3D],kind:String) -> void:
  if kind=="willow":
   frames=[]
   for tree in trees:frames.append(Transform3D(tree.basis.scaled(Vector3.ONE*.091),tree.origin))
+ if kind!="willow":
+  material=ShaderMaterial.new()
+  material.shader=preload("res://shaders/outcrops.gdshader")
+  material.set_shader_parameter("stone",{"spire":0,"crystal":1,"basalt":2}[kind])
+  material.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())
  var high:=shape("reed" if kind=="willow" else kind)
  preload("scenery_lod.gd").grove(parent,[high,shape("distant_"+kind)],frames,[182.,1450.],96.)
 

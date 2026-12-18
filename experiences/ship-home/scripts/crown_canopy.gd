@@ -18,6 +18,7 @@ const HOT:="ffda94"
 const MOON:="99e4dc"
 const WOODS:=["a05e45","97513a","ba7550","91533c","ac6442"]
 const LEAVES:=["123d45","205453","216c61","308973"]
+var crowns:=preload("shore_ecology.gd").new()
 var artist:ShipInterior
 var trail:=Plan.new()
 var bounds:Array[AABB]=[]
@@ -177,7 +178,7 @@ func great_tree(p:Vector3,height:float,size_m:float) -> void:
   pipe(fork-U*2.229,bow,.31*s,BARK);pipe(bow,tip,.182*s,RIDGE)
   for k in 3:
    var tuft:=tip+(U*k*.723-v*k*.882)*s
-   oval(tuft,Vector3(2.37,.993,1.868)*s,LEAVES[(j%2)+k],b)
+   crowns.add("crown",tuft,Vector3(2.37,1.21,1.868)*s,Color(LEAVES[(j%2)+k]),j*2.399)
   for k in 3:
    var vine:=tip+b*Vector3(k-1,0,1.011)*s
    var end:=vine+Vector3(.218,-rng.randf_range(1.65,4.83),.183)*s
@@ -185,7 +186,7 @@ func great_tree(p:Vector3,height:float,size_m:float) -> void:
    if k==1 and j%2==0:pendant(end,.71,MOON)
    else:
     for n in 4:oval(vine.lerp(end,(n+1)*.226),Vector3(.107,.515,.141)*s,LEAVES[(j+n)%4],b)
- oval(top+U*1.68,Vector3(3.32,1.46,3.217)*s,LEAVES[2])
+ crowns.add("crown",top+U*1.68,Vector3(3.32,1.75,3.217)*s,Color(LEAVES[2]),.54)
 
 # Two rows of overlapping shingles climb up a flared roof. The roof edge
 # curls up at each rib, like the fans growing on the trunks below.

@@ -87,31 +87,15 @@ static func stalks(surface:SurfaceTool,kind:String) -> void:
    for k in [tip,tip+U*.09+across,ear,tip,ear,tip+U*.09-across]:
     surface.set_color(Color.WHITE if k==ear else Color(.99,.82,.61));surface.add_vertex(k)
 
-# Folded sprays break up the silhouette. The darker underside stays legible
-# on Compatibility renderers with no real-time contact shadows.
-static func foliage(surface:SurfaceTool) -> void:
- for i in 70:
-  var u:=-.88+1.85*i/70.
-  var d:=Vector3.RIGHT.rotated(U,2.39996*i)
-  var axis:=d*sqrt(1.-u*u)+U*u
-  var span:=U.cross(d)
-  var reach:=.95+.12*sin(i*8.75)
-  var mid:=axis*.92*reach
-  var root:=mid*.58+U*.14
-  var tip:=mid+axis*.31-U*.102
-  var leaves:=[root,mid+span*.195,tip,mid-span*.195,mid+axis*.116+U*.105]
-  var c:=Color(.22,.32,.27).lerp(Color(1.,1.,.79),clampf(.41+.4*u+.19*cos(i*5.4),.04,1.))
-  for j in [0,1,4,1,2,4,2,3,4,3,0,4]:
-   surface.set_color(c*(.74 if j==0 else (1.16 if j==4 else 1.)))
-   surface.add_vertex(leaves[j])
-
 static func prototype(kind:String) -> Mesh:
  if prototypes.has(kind):return prototypes[kind]
+ if kind=="leaves":
+  prototypes[kind]=preload("biome_groves.gd").new().shape("leaves")
+  return prototypes[kind]
  var pen:=SurfaceTool.new();pen.begin(Mesh.PRIMITIVE_TRIANGLES)
  pen.set_smooth_group(-1)
  if kind.begins_with("stone"):pebble(pen,kind.right(1).to_int())
  elif kind in ["spike","rosette"]:stalks(pen,kind)
- elif kind=="leaves":foliage(pen)
  else:blade_mesh(pen,kind)
  pen.generate_normals();pen.index()
  var mat:=StandardMaterial3D.new()
@@ -124,9 +108,9 @@ static func prototype(kind:String) -> Mesh:
  return model
 
 func add(kind:String,at:Vector3,s:Vector3,color:Color,angle:float,normal:=U) -> void:
- var rock:=kind.begins_with("stone")
+ var tall:=kind.begins_with("stone") or kind=="crown"
  # Keep distant stones together. Short cover has smaller culling cells.
- var key:=Vector2i.ZERO if rock else Vector2i(floori(at.x/CELLS),floori(at.z/CELLS))
+ var key:=Vector2i.ZERO if tall else Vector2i(floori(at.x/CELLS),floori(at.z/CELLS))
  if not groups.has(key):groups[key]={}
  var cell:Dictionary=groups[key]
  if not cell.has(kind):cell[kind]=[]
@@ -226,7 +210,7 @@ func plan(origin:Vector3,surface,geo:Array,habitat,parcels:Dictionary,opening:Re
     var shade:=blade.lerp(Color("386358"),rng.randf_range(.16,.48))
     add("leaves",Vector3(q.x,y+.17,q.y),Vector3(.89,.66,.83)*size,shade,az+j)
 
-func flush(parent:Node3D,field:=false) -> void:
+func flush(parent:Node3D,field:=false,understory:ShaderMaterial=null) -> void:
  var root:=Node3D.new();root.name="Crops" if field else "Banks";parent.add_child(root)
  for cell:Dictionary in groups.values():
   for kind:String in cell:
@@ -237,14 +221,17 @@ func flush(parent:Node3D,field:=false) -> void:
     var target:=rng.randi_range(0,j)
     var swap=rows[j];rows[j]=rows[target];rows[target]=swap
    var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D
-   batch.use_colors=true;batch.mesh=prototype(kind);batch.instance_count=rows.size()
+   batch.use_colors=true;batch.mesh=prototype("leaves" if kind=="crown" else kind);batch.instance_count=rows.size()
    for i in rows.size():
     batch.set_instance_transform(i,rows[i][0]);batch.set_instance_color(i,rows[i][1])
    var view:=MultiMeshInstance3D.new();view.multimesh=batch
-   view.visibility_range_end=245. if kind.begins_with("stone") else 111.
+   if kind in ["leaves","crown"]:
+    view.material_override=understory
+    if not understory:view.add_to_group("local_foliage")
+   view.visibility_range_end=245. if kind.begins_with("stone") or kind=="crown" else 111.
    view.visibility_range_end_margin=8.
    view.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
    # Keep sown rows intact at reduced density. Wild ground cover can thin.
-   if not field:view.add_to_group("ground_cover")
+   if not field and kind!="crown":view.add_to_group("ground_cover")
    root.add_child(view)
  groups.clear()

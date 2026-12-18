@@ -35,6 +35,7 @@ var weather:Weather
 const Shafts=preload("canopy_shafts.gd")
 var shafts:Shafts
 var sward:ShaderMaterial
+var understory:ShaderMaterial
 var tile_seed:int
 var habitat_ready:=false
 var habitat_cut:=Rect2()
@@ -49,6 +50,7 @@ func bind_lights(place:Node) -> void:
  for lamp:OmniLight3D in place.find_children("*","OmniLight3D",true,false):
   if lamp.is_in_group("street_lamp") and not porches.has(lamp):porches[lamp]=lamp.light_energy
  for batch:MultiMeshInstance3D in place.find_children("*","MultiMeshInstance3D",true,false):
+  if understory and batch.is_in_group("local_foliage"):batch.material_override=understory
   if batch.is_in_group("lit_windows") and not windows.has(batch.material_override):
    windows.append(batch.material_override)
 
@@ -57,7 +59,7 @@ func clear_lights() -> void:
  porches.clear()
  windows.clear()
  canopies.clear()
- shafts=null;sward=null
+ shafts=null;sward=null;understory=null
 
 
 static func describe(place:String,form:String) -> Dictionary:
@@ -121,7 +123,8 @@ func shade(s:Dictionary,amount:float,detail:=0,axes:=Basis.IDENTITY,ceiling:=120
  var wind:=axes*Vector3(weather.wind.x,0.,weather.wind.y)*amount
  if shafts:shafts.illuminate(s,detail,amount,weather.cloud)
  if sward:sward.set_shader_parameter("airflow",wind)
- if foliage:foliage.set_shader_parameter("airflow",wind)
+ if foliage and recipe.trees in ["orchard","willow"]:foliage.set_shader_parameter("airflow",wind)
+ if understory:understory.set_shader_parameter("airflow",wind)
  if vapour:vapour.set_shader_parameter("airflow",wind)
  for tree in canopies:tree.set_shader_parameter("airflow",wind)
  var evening:float=amount*(1.-smoothstep(.19,.97,s.day))
@@ -143,3 +146,4 @@ func shade(s:Dictionary,amount:float,detail:=0,axes:=Basis.IDENTITY,ceiling:=120
  if boughs:boughs.set_shader_parameter("light_filter",tone)
  for tree in canopies:tree.set_shader_parameter("light_filter",tone)
  if foliage:foliage.set_shader_parameter("light_filter",tone)
+ if understory:understory.set_shader_parameter("light_filter",tone)

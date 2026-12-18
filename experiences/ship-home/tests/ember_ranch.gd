@@ -39,7 +39,11 @@ func run() -> void:
  place(formation.nodes[formation.stops.creamery].p);await frames(15)
  check(w.is_on_floor() and h._station()=="dairy_exchange","Reach counter")
  tap(JOY_BUTTON_X)
- check(h.computer.page in [h.computer.WAREHOUSE,h.computer.SHARED_FREIGHT],"Use local warehouse")
+ # The terminal reacts when the hand reaches it during the press animation.
+ for tick in 60:
+  if h.pressing.is_empty():break
+  await physics_frame
+ check(h.computer.visible and h.computer.page in [h.computer.WAREHOUSE,h.computer.SHARED_FREIGHT],"Use local warehouse")
  h.computer.close()
  var inputs:int=world.districts[site].need
  var goods:Array=world.ports[str(site)].stock

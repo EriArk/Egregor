@@ -736,6 +736,8 @@ func finish_island(layout:Dictionary,index:int,shore:Node3D,crown:MeshInstance3D
   climate.shafts=Biome.Shafts.new()
   climate.shafts.plant(shore,trees,form=="crown")
  climate.foliage=leaves
+ # Each island has a different clock. Share mesh data, never the wind or tint.
+ if walkable or climate.recipe.trees in ["orchard","willow"]:climate.understory=Groves.new().material
  climate.bind_lights(parent)
  light_tick=-2
  var cover:Cover
@@ -751,10 +753,10 @@ func finish_island(layout:Dictionary,index:int,shore:Node3D,crown:MeshInstance3D
 func dress_groves(shore:Node3D,terrain:Array,trees:Array,climate:Biome,layout:Dictionary,cut:Rect2,cover:Cover) -> void:
  var parent:=shore.get_parent()
  if cover:
-  for model:String in cover.patches:coast.plant_batch(shore,model,cover.patches[model])
+  for model:String in cover.patches:coast.plant_batch(shore,model,cover.patches[model],climate.understory)
  elif climate.recipe.trees in ["orchard","willow"]:
   var patches:=coast.shore_patches(terrain[0],terrain[1],terrain[2],func(p:Vector2):return Plan.occupied(layout,p,.65))
-  for model:String in patches:coast.plant_batch(shore,model,patches[model])
+  for model:String in patches:coast.plant_batch(shore,model,patches[model],climate.understory)
  if climate.recipe.trees=="orchard":
   climate.foliage=coast.plant_batch(parent,"tree_detailed",trees)
   if climate.foliage:climate.foliage.set_shader_parameter("canopy",Color(climate.recipe.leaf))
@@ -762,17 +764,17 @@ func dress_groves(shore:Node3D,terrain:Array,trees:Array,climate:Biome,layout:Di
   var outcrop:=Groves.new()
   outcrop.outcrops(parent,trees,climate.recipe.trees)
   var frames:=cover.scatter if cover else Groves.scatter_plan(coast,terrain,climate,layout,cut)
-  outcrop.batch(shore,outcrop.shape("reeds" if climate.id=="reed" else climate.recipe.trees),frames,210.,0.,true)
+  outcrop.batch(shore,outcrop.shape("reeds" if climate.recipe.trees=="willow" else "chips_"+climate.recipe.trees),frames,210.,0.,true)
   climate.foliage=outcrop.material
 
 func dress_banks(shore:Node3D,terrain:Array,trees:Array,climate:Biome,layout:Dictionary,cut:Rect2,cover:Cover) -> void:
  var banks:=cover.banks if cover else Cover.Banks.new()
  if not cover:banks.plan(shore.position,coast,terrain,climate,layout,cut,trees)
- banks.flush(shore)
+ banks.flush(shore,false,climate.understory)
 
 func dress_meadow(shore:Node3D,mesh:Mesh,climate:Biome,layout:Dictionary,cut:Rect2,cover:Cover) -> void:
  var cells:=cover.meadow if cover else Cover.Meadow.plan(mesh.get_faces(),climate,layout,cut)
- climate.sward=Cover.Meadow.mount(shore,cells)
+ climate.sward=Cover.Meadow.mount(shore,cells,climate.ground)
 
 # Pure layout is also used to plan wildlife routes for mixed clients.
 static func grove_layout(surface:Shoreline,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary,cut:Rect2) -> Array[Transform3D]:

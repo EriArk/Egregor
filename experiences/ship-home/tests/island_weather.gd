@@ -48,12 +48,14 @@ func run() -> void:
    if site!=15:
     check(habitat.shafts!=null and habitat.shafts.visible==(detail>0),"Light through branches "+level)
     check(habitat.sward!=null and habitat.sward.get_shader_parameter("airflow")==habitat.foliage.get_shader_parameter("airflow"),"Grass and crowns")
+    check(habitat.understory!=null and habitat.understory.get_shader_parameter("airflow")==habitat.sward.get_shader_parameter("airflow"),"Leaf sprays follow the local wind")
    f.update_air(center+point+Vector3.RIGHT)
    check(sky.get_shader_parameter("island_eye").is_equal_approx(point+Vector3.RIGHT),"Parallax before next clock tick")
    f.avionics.orbit_time=fposmod(21.5-habitat.phase,24.)*habitat.period/24.
    f.update_air(center+point)
    if site==15:check(water.get_shader_parameter("lamp_count")==3*detail,"Only nearby canal lamps "+level)
    else:check(not habitat.shafts.visible,"No sun shafts at night")
+   if habitat.understory:check(habitat.understory.get_shader_parameter("light_filter")==habitat.ground.get_shader_parameter("light_filter"),"Brush and terrain share the night tint")
   if site==1:
    var base:=Habitat.Weather.base_height(f.Regions.ISLANDS[id][0])
    var bank:=Vector3.ZERO

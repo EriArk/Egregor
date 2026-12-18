@@ -37,12 +37,12 @@ void fragment(){
  float sun=smoothstep(-.42,.86,facing);
  vec3 light=mix(vec3(.56,.67,.87),vec3(1.19,1.10,.92),sun);
  // Interleaved patches of ochre, new growth and weathered earth.
- float patchiness=.68*bed+.32*grain;
+ float patchiness=.76*bed+.16*grain+.08*(warp.x+.5);
  float dry=smoothstep(.53,.73,patchiness);
  float damp=1.-smoothstep(.26,.51,patchiness);
  vec3 turf=turf_tint.rgb;
- turf=mix(turf,turf*vec3(.51,.75,.91),damp);
- turf=mix(turf,mix(turf*vec3(1.32,1.06,.77),stone_tint.rgb,.36),dry);
+ turf=mix(turf,turf*vec3(.39,.67,.88),damp);
+ turf=mix(turf,mix(turf*vec3(1.59,1.17,.73),stone_tint.rgb,.36),dry);
  vec3 rock_uv3=stone_pos+vec3(warp.x,bed-.5,warp.y)*.53;
  vec2 rock_uv=p+warp*.29;
  float span=rock_uv3.y+.37*grain+.87*bed;
@@ -56,7 +56,7 @@ void fragment(){
  if(proximity>.0){
   float detail=texture(eddies,rock_uv*vec2(.52,.69)+grain*.057).r;
   float shade=1.-texture(occlusion,p*shade_scale+.5).r;
-  float dapple=smoothstep(.31,.8,detail+.24*(grain-.45));
+  float dapple=smoothstep(.52,.70,grain+.25*(detail-.45));
   float close=1.-smoothstep(9.,52.,length(VERTEX));
   if(slope>.01){
    vec2 side=vec2(rock_uv3.x,span)*vec2(.022,.046);
@@ -65,15 +65,15 @@ void fragment(){
    float joint=mix(texture(pebbles,side).r,texture(pebbles,front).r,blend);
    float crack=1.-smoothstep(.004,.071,joint);
    float rim=smoothstep(.062,.09,joint)*(1.-smoothstep(.09,.15,joint));
-   rock*=1.+slope*proximity*(.12*rim-.27*crack+.17*(detail-.5));
+   rock*=1.+slope*proximity*(.19*rim-.41*crack+.17*(detail-.5)+.17*(ledge-.61));
   }
   if(close>.0 && light_detail>0){
    vec2 r=mat2(vec2(.8,.6),vec2(-.6,.8))*rock_uv;
-   float fleck=texture(eddies,r*vec2(1.16,2.6)+bed*.14).r;
+   float fleck=texture(eddies,r*vec2(.46,1.38)+bed*.14+grain*.03).r;
    float leaf=smoothstep(.63,.79,fleck+.14*(detail-.5));
-   rock+=close*flatness*(turf*vec3(.27,.21,.09)*leaf-.041*(1.-smoothstep(.17,.38,fleck)));
+   rock*=1.+close*flatness*(vec3(.29,.23,.12)*leaf-.115*(1.-smoothstep(.24,.46,fleck)));
   }
-  rock*=1.+proximity*(bog?.19:.30)*(detail-.5);
+  rock*=1.+proximity*(bog?.12:.16)*(detail-.5);
   if(bog){
    // Shallow standing water follows the low, level patches on each shelf.
    // Only the water sheen moves. The boundaries and the foot surface stay put.
@@ -145,7 +145,7 @@ void fragment(){
   if(scoria){
    glint=vec3(.58,.095,.019)*(1.-smoothstep(.001,.016,abs(grain+detail*.15-.51)))*smoothstep(.48,.71,bed)*proximity;
   }
-  rock*=mix(vec3(1.),vec3(.31,.45,.56),shade*proximity*(1.-.35*dapple));
+  rock*=mix(vec3(1.),vec3(.22,.36,.53),shade*proximity*(1.-.54*dapple));
  }
  // Bounce follows the local sky. Preserve the colour of lamps and windows
  // near the ground, even under blue moonlight or a warm evening sky.
