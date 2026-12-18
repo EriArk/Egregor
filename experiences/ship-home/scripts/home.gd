@@ -361,7 +361,7 @@ func _set_ship_view(at_dock:bool) -> void:
 func _inputs() -> void:
  for action in ["pilot_pitch_up","pilot_pitch_down","pilot_yaw_left","pilot_yaw_right","pilot_brake","roll_left","roll_right","throttle_down","throttle_up","pilot_thrust","pilot_fire","walk_left","walk_right","walk_forward","walk_back","look_left","look_right","look_up","look_down","fly_up","fly_down","fly_left","fly_right","walk_run","decorate","confirm_place","cancel_ship","next_item","previous_item","rotate_left","rotate_right","pick_item","undo_place","interact","pause_ship","quick_ship","remove_piece"]:
   if not InputMap.has_action(action):InputMap.add_action(action,0.18)
- var keys={"kite_mark":KEY_T,"walk_key_left":KEY_A,"walk_key_right":KEY_D,"walk_key_forward":KEY_W,"walk_key_back":KEY_S,"field_interact":prompts.USE_KEY,"field_swap":KEY_Z,"field_jump":KEY_SPACE,"field_crouch":KEY_CTRL,"field_jet":KEY_J,"field_prev":KEY_Q,"field_next":KEY_E,"field_use":KEY_G,"field_rations":KEY_I,"suit_jump":KEY_SPACE,"suit_crouch":KEY_CTRL,"suit_jet":KEY_J,"suit_ward":KEY_V,"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":prompts.USE_KEY,"pause_ship":KEY_P}
+ var keys={"kite_mark":KEY_T,"walk_key_left":KEY_A,"walk_key_right":KEY_D,"walk_key_forward":KEY_W,"walk_key_back":KEY_S,"field_interact":prompts.USE_KEY,"field_swap":KEY_Z,"field_jump":KEY_SPACE,"field_crouch":KEY_CTRL,"field_jet":KEY_J,"field_prev":KEY_Q,"field_next":KEY_E,"field_use":KEY_G,"field_rations":KEY_U,"personal_inventory":KEY_I,"suit_jump":KEY_SPACE,"suit_crouch":KEY_CTRL,"suit_jet":KEY_J,"suit_ward":KEY_V,"remove_piece":KEY_DELETE,"quick_ship":KEY_M,"pilot_pitch_up":KEY_S,"pilot_pitch_down":KEY_W,"pilot_yaw_left":KEY_A,"pilot_yaw_right":KEY_D,"roll_left":KEY_Q,"roll_right":KEY_E,"throttle_down":KEY_BRACKETLEFT,"throttle_up":KEY_BRACKETRIGHT,"fly_up":KEY_R,"fly_down":KEY_C,"fly_left":KEY_Z,"fly_right":KEY_X,"walk_left":KEY_A,"walk_right":KEY_D,"walk_forward":KEY_W,"walk_back":KEY_S,"walk_run":KEY_SHIFT,"decorate":KEY_TAB,"confirm_place":KEY_ENTER,"cancel_ship":KEY_ESCAPE,"next_item":KEY_BRACKETRIGHT,"previous_item":KEY_BRACKETLEFT,"rotate_left":KEY_Q,"rotate_right":KEY_E,"pick_item":KEY_Y,"undo_place":KEY_Z,"interact":prompts.USE_KEY,"pause_ship":KEY_P}
  for action in keys:
   if not InputMap.has_action(action):InputMap.add_action(action)
   var key=InputEventKey.new();key.physical_keycode=keys[action];InputMap.action_add_event(action,key)
@@ -643,8 +643,8 @@ func _ui() -> void:
  comms.ship=self;pause_layer.add_child(comms)
  training.ship=self;layer.add_child(training)
 
-func _on_deck() -> bool:
- return not harbour.active and cabin_ready and walker.walking and not (paused or outside or editing or riding or walker.stationary or walker.seated or fitting.active or computer.visible or fabricator.visible or survey.visible or mine.active or garden.active or fishing.phase!=fishing.Phase.AWAY)
+func _on_deck(preview:=false) -> bool:
+ return not harbour.active and cabin_ready and walker.walking and not ((paused and not preview) or outside or editing or riding or walker.stationary or walker.seated or fitting.active or computer.visible or fabricator.visible or survey.visible or mine.active or garden.active or fishing.phase!=fishing.Phase.AWAY)
 
 func visit_berth() -> int:
  var w=flight.avionics.world
@@ -1040,6 +1040,7 @@ func _pause(value:bool) -> void:
   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   get_tree().paused=true;menu.build("root")
  else:
+  if menu.page=="inventory":menu.pockets.close()
   if menu.page=="wiki":menu.wiki.hide()
   if menu.page=="course":menu.close_course(false)
   if menu.page=="photo":menu.photo.leave(self)
@@ -1211,6 +1212,8 @@ func _input(event:InputEvent) -> void:
     if is_instance_valid(leisure):_end_leisure()
     else:_use_nearby()
     get_viewport().set_input_as_handled();return
+  if event.is_action_pressed("personal_inventory") and not foot.wheel and not editing and _free_look():
+   _pause(true);menu.open_bag(true);get_viewport().set_input_as_handled();return
   if foot.route(event):get_viewport().set_input_as_handled();return
   if kit.input_event(event):get_viewport().set_input_as_handled();return
   if event.is_action_pressed("field_rations") and not transit_locked and walker.can_explore() and walker.is_on_floor():
@@ -2644,6 +2647,7 @@ func _quit(update:=false) -> void:
  _pause(true)
  save_problem.text=store.error if not store.error.is_empty() else "Could not save your ship."
  save_problem.show()
+ menu.return_index=0
  discard_exit.show();menu.build("root")
 
 var menu_nav=preload("res://scripts/menu_pad.gd").new()

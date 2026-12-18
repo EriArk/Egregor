@@ -1,5 +1,18 @@
 # Ship Home — development preview
 
+## Seeker’s notebook
+
+Open **Start** or **P**. Left or right from Continue focuses Inventory. Use the
+shoulders or brackets to change tabs and item filters. Back returns to the same tab.
+Press **I** on foot for direct access and **U** for field rations. Remapped keyboard
+controls remain available in the standalone settings.
+
+Inventory shows the field kit, fish in the bag, packed meals and confirmed personal
+stock. Choose a tool to equip or stow it where usable. Select a packed meal to open
+its ration entry while standing on foot. Clothing changes still use the fitting room.
+The hold, manifests, aquarium and installed upgrades stay separate. The existing
+ship computer keeps its combined overview. [Game captures and checks](../../docs/evidence/2026-12-18-seeker-book/README.md).
+
 ## Seeker's library
 
 Choose **Library** on the Field link wrist terminal. Browse the bestiary,
@@ -989,7 +1002,7 @@ Use the station shortcut or walk to the ship’s counter or the Lantern canteen.
 
 For the eight pantry recipes, follow the ingredient counts in the cookbook. The daily provision pack supplies the selected recipe once per account per UTC day. Offline practice uses the same techniques. Serving a meal with ingredients puts a portion in the shared inventory.
 
-While exploring on foot, hold D-pad Down, select Rations and release (keyboard I). The inventory shows the portion count, its effect and the suit’s current levels. Eating consumes one portion and restores the listed pools up to their caps. A full suit keeps the portion. Reopening after a lost reply resumes the original operation for the same pilot.
+While exploring on foot, hold D-pad Down, select Rations and release (keyboard U by default). The inventory shows the portion count, its effect and the suit’s current levels. Eating consumes one portion and restores the listed pools up to their caps. A full suit keeps the portion. Reopening after a lost reply resumes the original operation for the same pilot.
 
 ## Docking and local services
 

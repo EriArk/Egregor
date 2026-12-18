@@ -14,10 +14,11 @@ const MAP:=[
   ["Use tool",MOUSE-1,"field_use"],["Aim",MOUSE-2,"field_aim"],
   ["Previous tool",KEY_Q,"field_prev"],["Next tool",KEY_C,"field_next"],
   ["Swap tool",KEY_Z,"field_swap"],["Use tool · alternate",KEY_G,"field_use"],
-  ["Quick menu",KEY_TAB,"quick_ship"],["Rations",KEY_I,"field_rations"],
+  ["Quick menu",KEY_TAB,"quick_ship"],["Rations",KEY_U,"field_rations"],
   ["Melee",KEY_F,"foot_strike"],["Heavy strike",MOUSE-3,"foot_heavy"],
   ["Reload / tune",KEY_R,"foot_reload"],["Ability 3",KEY_3,"foot_three"],
-  ["Ability 4",KEY_4,"foot_four"],["Decorate",KEY_B,"decorate"]],
+  ["Ability 4",KEY_4,"foot_four"],["Decorate",KEY_B,"decorate"],
+  ["Inventory",KEY_I,"personal_inventory"]],
  [
   ["Pitch down",KEY_UP,"pilot_pitch_down"],["Pitch up",KEY_DOWN,"pilot_pitch_up"],
   ["Yaw left",KEY_LEFT,"pilot_yaw_left"],["Yaw right",KEY_RIGHT,"pilot_yaw_right"],
@@ -54,6 +55,13 @@ func _init() -> void:
   var row:=defaults(i)
   if found:
    var values=cfg.get_value("bindings",str(i),[])
+   if i==0 and values is Array and values.size()==row.size()-1:
+    if not cfg.has_section_key("bindings","version") and values==OLD_KEYS[0]:values=row.duplicate()
+    else:
+     # Append the new action without replacing a custom I or U assignment.
+     if values[17]==KEY_I and not KEY_U in values:values[17]=KEY_U
+     for key in [KEY_I,KEY_U,KEY_O,KEY_K]+range(KEY_A,KEY_Z+1):
+      if key not in values:values.append(key);break
    if values is Array and values.size()==row.size():
     var valid:=true
     for index in values.size():

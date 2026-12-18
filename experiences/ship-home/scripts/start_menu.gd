@@ -11,6 +11,9 @@ const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
 var ship
 var daily:=preload("res://scripts/daily_notice.gd").new()
 var page:=""
+var book:=preload("seeker_book.gd").new()
+var pockets:=preload("personal_inventory.gd").new()
+var direct_bag:=false
 var card:=PanelContainer.new()
 var body:=VBoxContainer.new()
 var board:=ColorRect.new()
@@ -39,6 +42,10 @@ func _ready() -> void:
  add_child(board);board.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
  resized.connect(func():if visible:layout_card.call_deferred())
  board.color=Color("#102a334a");board.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ ship.discard_exit.focus_entered.connect(func():highlighted=items.find(ship.discard_exit))
+ book.menu=self;add_child(book);book.hide()
+ pockets.menu=self;add_child(pockets);pockets.hide()
+ ship.prompts.device_changed.connect(func():book.queue_redraw();pockets.queue_redraw())
  Deck.panel(card,22,18)
  add_child(card);card.add_child(body);body.add_theme_constant_override("separation",9)
  guide.prompts=ship.prompts;guide.custom_minimum_size=Vector2(400,330)
@@ -48,7 +55,7 @@ func update_button() -> void:
  var b:=button("Save and update",ship._quit.bind(true),COLORS[1])
  b.text+="   ·   "+str(daily.build)
  b.tooltip_text=daily.title
- layout_card.call_deferred()
+ book.arrange()
 
 func _exit_tree() -> void:
  for node in [guide,hint,ship.save_problem,ship.discard_exit]:
@@ -57,8 +64,11 @@ func _exit_tree() -> void:
 func button(title:String,callback:Callable,tint:Color) -> Button:
  var b:=Button.new();b.text=title;b.alignment=HORIZONTAL_ALIGNMENT_LEFT
  b.custom_minimum_size.y=49;b.add_theme_font_size_override("font_size",22)
- Deck.button(b,SYMBOLS.get(title,""),tint)
- body.add_child(b);items.append(b);b.pressed.connect(callback)
+ if page=="root":book.place(b,"bag" if title=="Inventory" else SYMBOLS.get(title,""))
+ else:
+  Deck.button(b,SYMBOLS.get(title,""),tint)
+  body.add_child(b)
+ items.append(b);b.pressed.connect(callback)
  b.focus_entered.connect(func():highlighted=items.find(b))
  return b
 
@@ -76,6 +86,7 @@ func footer(value:String) -> void:
 func build(section:String) -> void:
  if is_instance_valid(courses):
   remove_child(courses);courses.queue_free();courses=null
+ book.reset();pockets.close()
  page=section
  if is_instance_valid(desktop_settings):desktop_settings.hide()
  for node in body.get_children():
@@ -90,7 +101,9 @@ func build(section:String) -> void:
  card.offset_left=32
  match page:
   "root":
-   heading("Paused")
+   card.hide();book.show()
+   board.color=Color("0c211ed1")
+   direct_bag=false
    for i in ENTRIES.size():button(ENTRIES[i],select_entry.bind(i),COLORS[i])
    if ship.harbour.active:
     button("Return to beacon",func():ship._pause(false);ship.harbour.finish(),COLORS[2])
@@ -98,13 +111,17 @@ func build(section:String) -> void:
     button("Training",open_training,COLORS[0])
     button("Field link",ship.comms.open,COLORS[0])
    button("Encyclopedia",open_wiki,COLORS[2])
+   button("Inventory",open_bag,COLORS[1])
    if ship.fold_space:button("Emergency return",emergency_return,COLORS[2])
    if OS.has_environment("EGREGORE_TITLE"):
     button("Save and quit",ship._quit,COLORS[0])
     if daily.build>0 and not ship.save_problem.visible:update_button()
    elif OS.get_environment("OCTOFOX_DESKTOP_SESSION")=="1":button("Save and return to OctoFox",ship._quit,COLORS[0])
    if ship.save_problem.visible:
-    body.add_child(ship.save_problem);body.add_child(ship.discard_exit);items.append(ship.discard_exit)
+    book.add_child(ship.save_problem);book.place(ship.discard_exit,"exit");items.append(ship.discard_exit)
+   book.arrange()
+  "inventory":
+   card.hide();board.color=Color("102327bc");pockets.open()
   "training","voyage_invite","voyage_end":
    card.hide()
    courses=load("res://scripts/training_board.gd").new()
@@ -149,15 +166,20 @@ func build(section:String) -> void:
   var focus_index:=return_index if page=="root" else 0
   items[clampi(focus_index,0,items.size()-1)].grab_focus()
 
+func open_bag(direct:=false) -> void:
+ direct_bag=direct
+ return_index=items.find_custom(func(item):return item.text=="Inventory")
+ build("inventory")
+
 func open_wiki() -> void:
  ship.training.dismiss_intro()
  wiki_from=page
- if page=="root":return_index=ENTRIES.size()+2
+ if page=="root":return_index=items.find_custom(func(item):return item.text=="Encyclopedia")
  if not is_instance_valid(wiki):
   wiki=preload("academy_wiki.gd").new()
   wiki.menu=self;add_child(wiki)
  if is_instance_valid(courses):courses.hide()
- page="wiki";card.hide();wiki.open()
+ page="wiki";card.hide();book.hide();wiki.open()
 
 func close_wiki() -> void:
  wiki.hide();build(wiki_from)
@@ -236,6 +258,8 @@ func emergency_return() -> void:
 
 func layout_card() -> void:
  if not visible:return
+ if page=="root":book.fit(size);return
+ if page=="inventory":pockets.fit(size);return
  var extent:=card.get_combined_minimum_size()
  extent.x=maxf(extent.x,462.0 if page in ["controls","audio"] else 392.0)
  var factor:=minf(1.0,minf((size.y-34)/extent.y,(size.x-56)/extent.x))
@@ -249,7 +273,7 @@ func open_graphics() -> void:
   desktop_settings=preload("res://scripts/game_settings.gd").new()
   add_child(desktop_settings)
   desktop_settings.closed.connect(_graphics_back)
- page="desktop";card.hide();desktop_settings.open_aboard(ship)
+ page="desktop";book.hide();card.hide();desktop_settings.open_aboard(ship)
 
 func _graphics_back() -> void:
  build("settings")
@@ -265,7 +289,7 @@ func select_entry(i:int) -> void:
      desktop_settings=preload("res://scripts/game_settings.gd").new()
      add_child(desktop_settings)
      desktop_settings.closed.connect(build.bind("root"))
-    page="desktop";card.hide();desktop_settings.open_aboard(ship)
+    page="desktop";book.hide();card.hide();desktop_settings.open_aboard(ship)
     if i==2:desktop_settings.controls(ship.walker.seated,ship.prompts.gamepad)
    elif i==1:build("settings")
    else:
@@ -274,7 +298,7 @@ func select_entry(i:int) -> void:
   3:
    photo.enter(ship)
    if is_instance_valid(photo.camera):build("photo")
-   else:footer("Camera unavailable")
+   else:ship.notify("Camera unavailable")
 
 func travel_slider(right:bool) -> void:
  var sticks=ship.walker.sticks
@@ -341,7 +365,7 @@ func update_guide() -> void:
 func back() -> void:
  if photo.rendering:return
  if page=="voyage_invite":decline_voyage("later");return
- if page in ["root","voyage_end"]:ship._pause(false);return
+ if page in ["root","voyage_end"] or (page=="inventory" and direct_bag):ship._pause(false);return
  if page=="photo":photo.leave(ship)
  if page in ["travel","optics","audio"]:
   var slot:=["travel","optics","audio"].find(page)
@@ -396,6 +420,12 @@ func _input(e:InputEvent) -> void:
  elif not ship.paused or page=="desktop":return
  elif photo.rendering:pass
  elif e.is_action_pressed("cancel_ship") or e.is_action_pressed("ui_cancel"):back()
+ elif page in ["root","inventory"] and e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+  # A mouse binding for Interact must not activate the focused control before the click.
+  return
+ elif page=="inventory":
+  if not pockets.handle(e):return
+ elif page=="root" and book.navigate(e):pass
  elif is_instance_valid(courses) and courses.visible and courses.navigate(e):pass
  elif page=="training" and (e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right") or e.is_action_pressed("next_item") or e.is_action_pressed("previous_item")):
   switch_training(training_tab+(-1 if e.is_action_pressed("ui_left") or e.is_action_pressed("previous_item") else 1))

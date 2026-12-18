@@ -22,6 +22,22 @@ func run() -> void:
  if OS.get_environment("EGREGORE_TEST_DIR")!=OS.get_environment("XDG_DATA_HOME") or OS.get_environment("EGREGORE_TEST_DIR").is_empty():
   push_error("Select an isolated test directory")
   quit(1);return
+ var bindings=load("res://title/bindings.gd")
+ var profile:=ConfigFile.new()
+ var foot:Array=bindings.new().defaults(0)
+ var old:=foot.slice(0,-1)
+ old[17]=KEY_I
+ profile.set_value("bindings","version",2)
+ profile.set_value("bindings","0",old)
+ check(profile.save(bindings.FILE)==OK and bindings.new().slots[0]==foot,"Stock layout gains Inventory and moves Rations to U")
+ old[0]=KEY_U
+ old[17]=KEY_O
+ old[4]=KEY_I
+ profile.set_value("bindings","0",old)
+ check(profile.save(bindings.FILE)==OK,"Write a personalised pre-inventory layout")
+ var kept:Array=bindings.new().slots[0]
+ check(kept.slice(0,-1)==old and not kept[-1] in old,"Keep custom I and U actions and choose a free inventory key")
+ DirAccess.remove_absolute(ProjectSettings.globalize_path(bindings.FILE))
  var title=load("res://title/main.tscn").instantiate()
  title.status_file="user://status.json"
  var file:=FileAccess.open(title.status_file,FileAccess.WRITE)

@@ -137,8 +137,8 @@ func configure(scene:Node,layer:CanvasLayer) -> void:
  home.walker.equipment.used.connect(_used)
  hide()
 
-func available() -> bool:
- return home!=null and home.outside and home.walker.parkour.mode=="" and home.visit_berth()>=0 and home.flight.mode==home.flight.Mode.BERTH and home.walker.can_explore() and not (home.paused or home.computer.visible or home.riding or home.transit_locked or home.editing or home.galley.visible or home.survey.visible or home.mine.active or home.garden.active or home.fishing.phase!=home.fishing.Phase.AWAY)
+func available(preview:=false) -> bool:
+ return home!=null and home.outside and home.walker.parkour.mode=="" and home.visit_berth()>=0 and home.flight.mode==home.flight.Mode.BERTH and home.walker.can_explore() and not ((home.paused and not preview) or home.computer.visible or home.riding or home.transit_locked or home.editing or home.galley.visible or home.survey.visible or home.mine.active or home.garden.active or home.fishing.phase!=home.fishing.Phase.AWAY)
 
 func cancel_use() -> void:
  cancel_cast()
