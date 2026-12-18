@@ -340,10 +340,23 @@ facial features belongs to the profile or the separate game's title screen.
 Tune the dial with the left stick and trim with the triggers, or drag and
 scroll. Shoulders or the bracket keys switch between the tuner and messages.
 Local station music, ship transmissions, fauna and beacons share the band.
-For ordinary traffic, choose **Lock signal** to listen and **Set course** to follow it.
+On a local channel choose **Fine tune**. On a gold peak, release the dial
+or tap the peak to open the [filters](../../docs/evidence/2026-12-19-signal-filters/README.md).
 
-**Signal quests.** Turn the white needle to the gold pulse and let go,
-or tap the pulse. The scanner decodes the message automatically. **Accept**
+**Signal filters.** Choose Left, Linear or Right until the amber trace
+responds. Move the left stick sideways to adjust frequency and the right
+stick sideways to adjust angle. Match the spacing of the blue wave first,
+then line up the peaks. For small adjustments use the D-pad. On a keyboard
+use left/right and up/down, with Shift for fine steps. You can also drag or
+scroll either dial, or use two fingers on a touchscreen.
+
+Both meters must reach 80% to receive data. Higher accuracy speeds up reception.
+A brief mismatch pauses the transfer. Going back to the spectrum or losing
+the carrier clears partial data. **Retry save** keeps the completed buffer
+while the source is available. For ordinary traffic, **Set course** follows
+the decoded source.
+
+**Signal quests.** A decoded call opens an offer. **Accept**
 adds that incident to the log. Choose **Open journal** to track it.
 **Back** keeps the message until the reply window closes. **Decline**
 dismisses this call. Neither tuning nor reading changes your route.

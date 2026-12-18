@@ -415,6 +415,7 @@ func close() -> void:
   hide();dismissed.emit()
 
 func leave_page() -> void:
+ if page==SIGNALS and receiver.scanning() and receiver.tuner.back():return
  if page==SIGNALS and receiver.reviewing():select(items.size()-1);return
  if page==COMPANY and business.back_to_fleet():return
  if page==YARD_SALES:
@@ -2298,6 +2299,8 @@ func action_hints() -> Array:
  if page in TAB_PAGES and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==TROPHIES and gallery.arrows[0].visible:hints.append(["tab_pair","Shelves"])
+ if page==SIGNALS and receiver.scanning() and receiver.tuner.decoding!="":
+  return [["interact","Retry save" if receiver.tuner.filters.retry else "Switch polarity"],["cancel_ship","Spectrum"]]
  if page==SIGNALS and receiver.reviewing():
   if not action.disabled:hints.append(["interact","Accept"])
   return hints+[["pick_item","Decline"],["cancel_ship","Scanner"]]

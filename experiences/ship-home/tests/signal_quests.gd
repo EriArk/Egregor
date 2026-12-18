@@ -23,10 +23,17 @@ func play_call() -> void:
  if peak.is_empty():return
  tuner.turn_to(peak.mhz)
  tuner._process(.34)
- check(tuner.decoding==job.id and not pc.action.visible,"Automatic reception after tuning")
- tuner.turn_to(peak.mhz+1.2);tuner.advance_decode(2.)
+ check(tuner.decoding==job.id and not pc.action.visible,"Filter stage after tuning")
+ var filters=tuner.filters
+ filters.mode=filters.target_mode;filters.adjust(-filters.error())
+ tuner.advance_decode(.85)
+ check(tuner.elapsed>0 and calls.heard.is_empty(),"Partial reception")
+ tuner.turn_to(peak.mhz+1.2);tuner.advance_decode(3.)
  check(calls.heard.is_empty(),"Drift interrupts decode")
- tuner.turn_to(peak.mhz);tuner._process(.34);tuner.advance_decode(1.5)
+ tuner.turn_to(peak.mhz);tuner._process(.34)
+ check(tuner.elapsed==0 and filters.efficiency()==0,"Fresh filter state")
+ filters.mode=filters.target_mode;filters.adjust(-filters.error())
+ tuner.advance_decode(3.)
  check(pc.receiver.ticket.visible and not tuner.visible and book.job.is_empty(),"One offer after tuning")
  if not pc.receiver.reviewing():return
  await shot("call-"+job.family)
