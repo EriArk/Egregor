@@ -25,34 +25,35 @@ static func entry(pc,only_here:=false) -> void:
  var w=pc.ship.flight.avionics.world
  var groups:=available(w.record,pc.local_port())
  if only_here and groups[0].is_empty():return
- var sub:="%d here  ·  %d open  ·  %d letters  ·  %d kept"%[groups[0].size(),groups[1].size(),groups[2].size(),groups[4].size()]
- var note:="Personal stories and letters from people you have helped. Visit a port to reply. There is no deadline."
+ var sub:="Stories from residents  ·  No deadline"
+ var note:="Visit the writer’s port to begin. Your replies shape the story and the postcard you keep."
  if not groups[0].is_empty():
   var t:=Post.story(w.record.post,groups[0][0])
-  note="Here at "+Post.place(pc.local_port())+"   /   "+str(t[0])+"\n\n"+note
- row(pc,"Port letters",sub,note,"inbox","Open letters")
+  note=str(t[1])+"  ·  "+str(t[0])+"\nRead the next letter here at "+Post.place(pc.local_port())+"."
+ row(pc,"Port stories",sub,note,"inbox","Read letters")
 
-static func inbox(pc) -> void:
+static func inbox(pc,local_only:=false) -> void:
  var book=pc.ship.flight.avionics.world.record
  if pc.ship.crew.bridge.guest:
-  row(pc,"Private letters","Local captain","Return to your own ship.");return
+  if not local_only:row(pc,"Private letters","Local captain","Return to your own ship.")
+  return
  var groups:=available(book,pc.local_port())
- pc.latest_label.text="Correspondence    /    "+str(groups[4].size())+" kept"
+ if not local_only:pc.latest_label.text="Port stories"
  for rank in groups.size():
+  if local_only and rank!=0:continue
   for key:String in groups[rank]:
    var s:Dictionary=book.post.get(key,{})
    var t:=Post.story(book.post,key)
    var step:int=s.get("step",0)
    var port:=Post.place(Post.destination(t,s))
-   var prefix:String=["Here","Open","Letter","Lead","Kept"][rank]
    var body:String=t[3]
-   if step==1:body="Follow the lead at "+port+".\n\n"+body
-   elif step==2:body=t[6+int(s.path)][1]
+   if step==1:body=t[5] if rank==0 else t[3]
+   elif step==2:body=t[6+int(s.path)][3 if rank==0 else 1]
    elif step>=3:
     var branch:Array=t[6+int(s.path)]
-    body=branch[4]+"\n\n"+(branch[5] if step==4 else "A reply is waiting at "+port+".")
-   row(pc,prefix+"  ·  "+str(t[0]),str(t[1])+"  /  "+port,body,"open","Read letter",key,step)
-   pc.items.back().rank=rank
+    body=branch[5] if step==4 or rank==0 else "A reply is waiting at "+port+"."
+   row(pc,t[0],str(t[1])+"  /  "+port,body,"open","Read letter" if step==0 else "View postcard" if step==4 else "Continue story",key,step)
+   pc.items.back().merge({"rank":rank,"sender":t[1],"port":port})
 
 static func read_letter(pc) -> void:
  var h=pc.ship
@@ -72,12 +73,12 @@ static func read_letter(pc) -> void:
  if step==4:
   row(pc,branch[4],sender+"  ·  Home again",branch[5])
  elif not local:
-  var lead:String=[t[3],"Check the lead at "+where+".",branch[1],"Return to "+where+" for a last letter."][step]
+  var lead:String=[t[3],"Dock at "+where+" and open Port stories to choose your reply.",branch[1],"Return to "+where+" for a last letter."][step]
   var can_track:bool=h.store.recall.is_empty() and (not h.outside or h.visit_berth()==h.flight.berth)
   if not can_track:lead+="\n\nTravel as a passenger or return to your ship to set course."
-  row(pc,"Next  ·  "+where,sender+"  /  Awaiting you",lead,"course","Track port" if can_track else "",key,step)
+  row(pc,"Next  ·  "+where,sender+"  /  Awaiting you",lead,"course","Set course" if can_track else "",key,step)
  elif step==0:
-  row(pc,t[0],sender+"  ·  "+where,t[3],"answer","Take up the story",key,step)
+  row(pc,t[0],sender+"  ·  "+where,t[3],"answer","Accept",key,step)
  elif step==1:
   for path in 2:
    var fork:Array=t[6+path]
@@ -112,11 +113,14 @@ static func activate(pc,r:Dictionary) -> void:
   pc.mail_back=pc.page;pc.memory[pc.LETTERS]=0;pc.select_page(pc.LETTERS);return
  if not Post.ready(book,r.key):return
  if r.letter=="open":
+  pc.reply_back=pc.page
   pc.letter_key=r.key;pc.memory[pc.REPLY]=0;pc.select_page(pc.REPLY);return
  if pc.page!=pc.REPLY or pc.letter_key!=r.key:return
  if r.letter=="course":
   if not h.store.recall.is_empty() or (h.outside and h.visit_berth()!=h.flight.berth):return
-  var goal:=Post.destination(Post.story(book.post,r.key),book.post.get(r.key,{}))
+  var state:Dictionary=book.post.get(r.key,{})
+  if r.step!=state.get("step",0):pc.refresh();return
+  var goal:=Post.destination(Post.story(book.post,r.key),state)
   var nav=h.flight.avionics
   pc.notice.text=nav.reply if nav.navigate_to(goal) else "Route unavailable"
  elif r.letter=="answer":

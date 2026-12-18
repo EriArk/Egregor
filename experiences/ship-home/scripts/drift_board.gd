@@ -55,12 +55,11 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
  var title:String=job.title
  if not packet.is_empty():
   title=w.Calls.CALLS[job.family][0]
-  body=R.CONTACTS[packet.source].name+"  /  "+body
   phase=R.NAMES[packet.region]
   if not ledger.job.is_empty():blocked="Finish active EVA job first"
   elif not ledger.offers(w,job.port).any(func(offer):return offer.id==job.id):blocked="Funding unavailable"
  pc.add_entry(title,"%s   ·   %d cr"%[phase,job.fee],body,"orbit-job")
- if not packet.is_empty():pc.items.back().expires=packet.until
+ if not packet.is_empty():pc.items.back().merge({"expires":packet.until,"source":packet.source})
  pc.items.back().merge({"symbol":job.symbol,"id_check":job.id,"plan":job,"active":active,"cta":cta,"blocked":blocked})
 
 static func select(pc,row:Dictionary) -> void:
@@ -84,6 +83,11 @@ static func select(pc,row:Dictionary) -> void:
 
 static func update_terms(pc,row:Dictionary) -> void:
  if row.get("blocked","")!="" and not row.active:return
+ if pc.page==pc.SIGNALS:
+  pc.notice.text=""
+  if pc.items.size()>1:
+   pc.notice.text=("EVA + repair tool" if row.plan.family=="power" else "EVA suit")+"   ·   Return to "+R.CONTACTS[row.plan.port].name
+  return
  var a=pc.ship.flight.avionics
  var job:Dictionary=row.plan
  var kit:="EVA + repair tool" if job.family=="power" else "EVA suit"
@@ -127,7 +131,10 @@ static func activate(pc,row:Dictionary) -> void:
    status="Accepted  ·  Start → Journal"
  elif status=="":status="Dispatch changed   ·   Check current offers"
  pc.confirmation.clear();pc.index=0
- if changed and row.has("expires"):pc.select_page(pc.LOGBOOK)
+ if changed and row.has("expires"):
+  pc.select_page(pc.LOGBOOK)
+  var slot:int=pc.items.find_custom(func(item):return item.get("id_check")==row.id_check and item.get("active",false))
+  if slot>=0:pc.select(slot)
  else:pc.refresh()
  if changed and not book.job.is_empty() and pc.page==pc.BOARD:
   var index:int=pc.items.find_custom(func(item):return item.get("id_check")==book.job.id)

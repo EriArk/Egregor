@@ -24,6 +24,7 @@ class Pilot extends Node:
  var crew:={"bridge":{"guest":false}}
  var store:=Storage.new()
  var rows:=[]
+ var prompts:=preload("res://scripts/ship_prompts.gd").new()
  var art:=preload("res://scripts/interior.gd").new()
  var walker:=Visitor.new()
  var flight:={"avionics":{"world":World.new(),"installed":[],"CATALOG":World.R.CONTACTS},
@@ -41,7 +42,7 @@ func _initialize()->void:
 
 func tour()->void:
  var h:=Pilot.new()
- root.add_child(h)
+ root.add_child(h);h.add_child(h.prompts)
  var pc=PC.new()
  pc.ship=h;h.computer=pc
  pc.workshop={"busy":false,"profile_id":"","inventory":{},"notice":""}

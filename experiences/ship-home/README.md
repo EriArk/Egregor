@@ -338,8 +338,9 @@ or hail a relaying ship. **Computer → Signals** shows intercepted requests
 for the current transmission window. Each sector has a five-minute cycle
 with four minutes on air, measured in simulation time. Distress beacons,
 engineering requests, recorders and mineral traces use the same jobs and
-payment receipts as their issuers. Accept to plot a course. The accepted
-assignment stays in the captain's journal. Local boards remain at ports.
+payment receipts as their issuers. **Accept** selects the assignment in the
+captain’s log. **Open journal** shows its steps and tracking controls. A received
+flight plan lets you choose between the ship and its waypoint before plotting.
 
 **Shared regions.** Start → Game settings → World switches between Public,
 Friends and Solo. Up to four pilots can see each other in flight and meet on
@@ -421,7 +422,7 @@ From the pilot seat, the glass shows the next step for the selected landing pad.
 
 ### Port instruments · in development after Daily 52
 
-[Explore the port screens](../../docs/evidence/2026-12-18-port-instruments/README.md). Open **Signals** to inspect a call and its remaining time. At a station, select a stop on the walking plan and choose **Guide me there**. The observatory and delegation desks show regional destinations. **Port letters** previews the next stop for each reply. **Service record** keeps career totals and the latest receipts.
+[Explore the port screens](../../docs/evidence/2026-12-18-port-instruments/README.md). Open **Signals** to inspect a call and its remaining time. At a station, select a stop on the walking plan and choose **Guide me there**. The observatory and delegation desks show regional destinations. **Port stories** previews the next stop for each reply. **Service record** keeps career totals and the latest receipts.
 
 The field office shows available transport and the samples requested by the lab. At camp the same panel shows the survey path. On **Linden interchange**, inspect a construction task or compare timetables before committing. Once the line opens, select a pier to see its activity.
 
@@ -1076,6 +1077,12 @@ use the captain's current wallet, manifests and flight records.
 - **Captain’s log** groups commitments, mail and receipts in a strip under
   the active record. Use left/right, the wheel over a card or the page arrows
   to browse. The selected task retains its route or deck plan.
+
+- [**Port stories**](../../docs/evidence/2026-12-18-port-stories/README.md)
+  in the captain’s log collects personal requests from residents. **Contacts**
+  at a port with a representative also lists stories you can answer there.
+  Read the letter, check the route and press **Accept** to begin. **Set course**
+  is a separate action. Return to the story at the destination to choose a reply.
 
 On foot, visit a counter or use **Local services** from the port map or field
 atlas. A visitor can inspect local jobs, call their ship or join the research

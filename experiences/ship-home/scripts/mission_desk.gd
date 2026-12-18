@@ -27,7 +27,7 @@ func contact(computer,site:int) -> void:
  var a=computer.ship.flight.avionics
  var staff:Dictionary=Rooms.STAFF[a.CATALOG[site].site]
  computer.add_entry(staff.name,a.CATALOG[staff.contact].name,staff.report+"\n"+a.world.transmission(staff.contact),"staff")
- computer.items.back().merge({"contact":staff.contact,"symbol":"chat","cta":"Track contact"})
+ computer.items.back().merge({"contact":staff.contact,"symbol":"chat","cta":"Track "+a.CATALOG[staff.contact].name})
 
 func label_rows(start:int,group:int,icon:String) -> void:
  for i in range(start,pc.items.size()):
@@ -147,7 +147,8 @@ func signals() -> void:
  if a.received_from>=0 and a.received_waypoint>=0 and w.FLEET.has(a.received_from):
   var sos:bool=w.phase_of(a.received_from)=="distress"
   pc.add_entry(a.CATALOG[a.received_from].name,("Distress call" if sos else "Flight plan received"),w.transmission(a.received_from),"transmission")
-  pc.items.back().merge({"symbol":"sos" if sos else "radio","contact":a.received_from if sos else a.received_waypoint,"cta":"Track ship" if sos else "Track destination"})
+  pc.items.back().merge({"symbol":"sos" if sos else "radio","source":a.received_from,"waypoint":a.received_waypoint,
+   "contact":a.received_from if sos else a.received_waypoint,"cta":"Track ship" if sos else "Track destination"})
  if w.rescue_story=="answered":pc.add_entry("Distress call · The Lark",w.Rescue.LABEL[w.rescue_story],w.Rescue.JOURNAL[w.rescue_story],"lark")
  if w.cat_story in ["found","called"]:pc.add_entry("Unknown transmission",w.Cat.LABEL[w.cat_story],w.Cat.JOURNAL[w.cat_story],"black-cat")
  if pc.items.is_empty():pc.add_entry("Listening for signals","No intercepted calls","Fly with sensors powered or hail a passing ship. Nearby transmissions appear here.","quiet")
