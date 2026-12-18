@@ -29,7 +29,7 @@ func freight():
  check(h.dock.guidance.contains("Mission board"),"Find work from the landing panel")
  h.dock.choose("services");pc.portal.choose("jobs")
  check(pc.items[0].get("suggested",false) and pc.items[0].id=="freight-15","Recommend the short stocked local flight")
- check(pc.action.text=="Load and plot course" and pc.notice.text.contains("fuel") and pc.previews.visible,"Show price, fuel and route")
+ check(pc.action.text=="Accept job & load cargo" and pc.notice.text.contains("fuel") and pc.previews.visible,"Show price, fuel and route")
  pc.activate()
  check(pc.action.text=="Back to cockpit" and h.instruments.chart.freight_goal().id==15,"Single return from loaded course")
  pc.activate()

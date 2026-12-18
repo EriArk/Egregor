@@ -1214,7 +1214,13 @@ position even after it recovers.
 
 ### Space contracts
 
-The [mission board](../../docs/evidence/2026-12-17-port-terminals/README.md) shows up to six offers at once. Use the shoulders to switch offices, left and right to browse offers, and up and down to change rows. Select a card to inspect the route or objective without booking it.
+The [mission board](../../docs/evidence/2026-12-18-station-desks/README.md) shows up to six offers at once. Use the shoulders to switch offices, left and right to browse offers, and up and down to change rows. Select a card to inspect the route or objective without booking it.
+
+At the supplier, **Accept job & load cargo** takes a local freight job, loads
+the pallet and sets the course. When a shipment is reserved or aboard,
+select its card and use **Journal** (Tab or the indicated controller button)
+to see its steps. Back returns to the same offer. Carrier network reservations
+still go through the freight exchange.
 
 Dock at a station and open **Station services → Mission board**. Pick an
 assignment and choose **Accept and plot course**. The card shows the reward in

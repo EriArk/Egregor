@@ -2,6 +2,7 @@
 extends Control
 ## Two views of the same berth. Offers are queried only when opening a desk.
 const S=preload("terminal_style.gd")
+const Paper=preload("station_paper.gd")
 const SYMBOLS={
  "tailor":["wardrobe","Clothing shop"],"bazaar":["bag","Enter Bazaar"],
  "atlas":["chart","Field atlas"],"services":["station","Station services"],"repair":["tune","Repair & refuel"],
@@ -13,7 +14,7 @@ const SYMBOLS={
  "recall":["ship","My ship"],"transit":["ticket","Public transit"],"production":["work","Production"],"back":["back","Back"]}
 const SUBTITLES={
  "tailor":"Outfits & individual pieces","bazaar":"Shops, stalls & festivals",
- "jobs":"Contracts & routes","riders":"Charter flights","stock":"Cargo & consignments",
+ "repair":"Fuel, hull & ammunition","jobs":"Contracts & routes","riders":"Charter flights","stock":"Cargo & consignments",
  "foundry":"Hull scrap & spares","gear":"Kits & upgrades","fleet":"Buy or change ships","yard":"Parts & supply orders","production":"Supply & demand",
  "science":"Surveys & samples","people":"Local representatives","news":"Economy & traffic",
  "recall":"Call to this landing pad","transit":"Tickets & boarding","atlas":"Scans & discoveries"}
@@ -43,6 +44,7 @@ func _ready() -> void:
 
 func present(computer,expanded:bool,preferred:="") -> void:
  pc=computer;full=expanded
+ if full and not pc.ship.prompts.device_changed.is_connected(queue_redraw):pc.ship.prompts.device_changed.connect(queue_redraw)
  berth=pc.local_port();visitor=pc.visiting()
  if berth<0:hide();return
  # The native dispatcher has no account observer. Refresh its manifest once
@@ -96,13 +98,13 @@ func present(computer,expanded:bool,preferred:="") -> void:
   if pc.desk.has_contacts(pc,berth):keys.append("people")
   if keys.size()<7:keys.append("atlas")
   keys.append("news")
-  var height:=452.0/ceili(keys.size()/2.0)
+  if station and not visitor:keys.append("repair")
+  columns=2
+  var height:float=(Paper.SHELF.end.y-Paper.INSET-Paper.GRID.y+10)/ceili(keys.size()/2.0)
   for i in keys.size():
    var span:=i%2==0 and i==keys.size()-1
-   boxes.append(Rect2(504+(i%2)*372,126+(i/2)*height,729 if span else 357,height-13))
-  if station and not visitor:
-   keys.append("repair");boxes.append(Rect2(504,584,357,65))
-  keys.append("back");boxes.append(Rect2(876 if station and not visitor else 504,584,357 if station and not visitor else 729,65))
+   boxes.append(Rect2(Paper.GRID+Vector2((i%2)*300,(i/2)*height),Vector2(587 if span else 287,height-10)))
+  keys.append("back");boxes.append(Paper.BACK)
  else:
   keys.append("services")
   if station:keys.append("repair")
@@ -126,6 +128,12 @@ func refresh_assignment() -> void:
  if chosen_key in keys:cursor=keys.find(chosen_key)
 
 func turn(x:int,y:int) -> void:
+ if full:
+  # Back is in the top bar. Cancel still works from every tile.
+  var last:=keys.size()-2
+  var target:=cursor+x+y*columns
+  if cursor>last:target=0
+  cursor=clampi(target,0,last);queue_redraw();return
  var next:=cursor+x+y*columns
  if not full and not shipment.is_empty() and cursor==0 and y>0:next=1
  if y!=0 and next>=keys.size() and cursor<keys.size()-1:next=keys.size()-1
@@ -166,7 +174,7 @@ func ink(at:Vector2,text:String,px:int,tone:Color,width:float,align:=HORIZONTAL_
 
 func _draw() -> void:
  if not visible or berth<0:return
- if full:dashboard()
+ if full:dashboard();return
  else:
   var b:=Rect2(318,285,644,292) if columns==2 else Rect2(215,285,850,224)
   draw_style_box(S.frame(Color("091e2dec"),S.LINE,0,0,18,2),b)
@@ -210,41 +218,69 @@ func ship_state() -> String:
 
 func dashboard() -> void:
  var a=pc.ship.flight.avionics
- draw_rect(Rect2(0,0,1280,720),S.BG)
- S.Icons.draw(self,"station" if station else "island",Vector2(69,59),49,S.AQUA)
- ink(Vector2(115,58),location.name,37,S.INK,750)
- ink(Vector2(117,91),region,21,S.AQUA,810)
- ink(Vector2(938,64),pc.wallet.caption(),23,S.GOLD,296,HORIZONTAL_ALIGNMENT_RIGHT)
- draw_style_box(S.frame(Color("112b39"),S.LINE,0,0,14),Rect2(43,126,434,523))
+ Paper.backdrop(self);Paper.panels(self)
+ Paper.header(self,pc.wallet.caption(),keys[cursor]=="back")
+ var name_width:=minf(393,Paper.face().get_string_size(location.name,0,-1,23).x+76)
+ Paper.pill(self,Rect2(Paper.HEADER.position,Vector2(name_width,48)),Paper.HEAD,Paper.CREAM,2)
+ S.Icons.draw(self,"station" if station else "island",Vector2(97,46),30,Paper.CREAM)
+ Paper.print_at(self,Vector2(122,54),location.name,name_width-68,23,Paper.CREAM)
+ Paper.print_at(self,Vector2(164+name_width,53),region.get_slice("/",0).strip_edges(),725-name_width,21,Paper.CREAM)
+ Paper.badge(self,Vector2(122,157),"modules")
+ Paper.print_at(self,Vector2(156,168),"Station services" if station else "Island services",520,31,Paper.HEAD,0,1000)
+ for i in keys.size()-1:service(i)
+ Paper.badge(self,Vector2(803,157),"radio")
+ Paper.print_at(self,Vector2(838,166),headline,344,25,Paper.HEAD,0,1000)
  projection()
- ink(Vector2(66,383),headline,24,S.INK,390)
- draw_multiline_string(get_theme_default_font(),Vector2(66,417),detail,HORIZONTAL_ALIGNMENT_LEFT,386,19,3,S.MUTED)
- draw_line(Vector2(66,499),Vector2(454,499),S.LINE,1)
+ Paper.lines(self,Rect2(780,379,401,89),detail,20)
+ draw_dashed_line(Vector2(780,472),Vector2(1181,472),Paper.RULE,2,5)
  for i in 3:
-  var y:=534+i*43
-  var v:float=[a.hull,a.shield,100.*a.fuel/a.TANK][i]
-  var tone:Color=[S.AQUA,S.LILAC,S.GOLD][i]
-  ink(Vector2(68,y),["Hull","Shields","Fuel"][i],20,S.INK,96)
-  draw_style_box(S.frame(S.LINE,S.LINE,0,0,5,0),Rect2(162,y-13,221,10))
-  if v>0:draw_style_box(S.frame(tone,tone,0,0,5,0),Rect2(162,y-13,2.21*minf(100.,v),10))
-  ink(Vector2(391,y),"%d%%"%roundi(v),18,tone,61,HORIZONTAL_ALIGNMENT_RIGHT)
- if visitor:ink(Vector2(43,681),"Ship parked at "+a.CATALOG[pc.freight_port()].name if pc.freight_port()>=0 else "Ship away",18,S.GOLD,1160)
- elif note!="":ink(Vector2(43,681),note,18,S.AQUA,1160)
+  var y:=498+i*39
+  var value:float=clampf([a.hull,a.shield,100.*a.fuel/a.TANK][i],0.,100.)
+  var tone:Color=[Paper.SEA,Color("8671b1"),Color("d49736")][i]
+  S.Icons.draw(self,["ship","shield","fuel"][i],Vector2(795,y),25,tone)
+  Paper.print_at(self,Vector2(820,y+7),["Hull","Shields","Fuel"][i],83,19)
+  Paper.pill(self,Rect2(903,y-6,207,12),Color("e5dec3"))
+  if value>0:Paper.pill(self,Rect2(903,y-6,2.07*value,12),tone)
+  Paper.print_at(self,Vector2(1113,y+7),"%d%%"%roundi(value),68,18,Paper.TEXT,HORIZONTAL_ALIGNMENT_RIGHT)
+ Paper.footer(self,pc.ship.prompts,"Open")
+ var status:=note
+ if visitor:status="Ship parked at "+a.CATALOG[pc.freight_port()].name if pc.freight_port()>=0 else "Ship away"
+ Paper.print_at(self,Vector2(283,684),status,750,18,Paper.CREAM,HORIZONTAL_ALIGNMENT_CENTER)
+
+func service(i:int) -> void:
+ var key:=keys[i]
+ var data:Array=SYMBOLS[key]
+ var caption:String=SUBTITLES.get(key,"")
+ if key=="news" and not district.is_empty():
+  data=["chart","Trade directory"];caption="Partners & local news"
+ if key=="jobs" and not shipment.is_empty():caption="Ready to unload" if shipment.stage==2 else "Reserved freight here"
+ var r:=boxes[i]
+ var y:=r.get_center().y
+ var left:=r.position.x
+ var focus:=i==cursor
+ Paper.cell(self,r,focus,focus)
+ var hue:Color=[Paper.SUN,Paper.PEACH,Paper.LILAC,Paper.BLUE][i%4]
+ draw_circle(Vector2(left+35,y),22,hue,true,-1,true)
+ S.Icons.draw(self,data[0],Vector2(left+35,y),28,Paper.DARK)
+ var width:=r.size.x-83
+ var small:=r.size.y<53
+ Paper.print_at(self,Vector2(left+69,y+(7 if small else -2)),data[1],width,20,Paper.HEAD if focus else Paper.DARK)
+ if not small:Paper.print_at(self,Vector2(left+69,y+17),caption,width,16,Paper.MUTED,0,750)
 
 func projection() -> void:
- # Local hologram. Position of the sun and orbital tracks vary by port.
- var core:=Vector2(258,245)
+ # Keep the berth-specific hologram within its postcard.
+ var core:=Vector2(980,283)
+ draw_style_box(S.frame(Color("133545"),Color("274e51"),0,0,22,2),Rect2(780,198,401,170))
  var seed_value:=berth+1
- for i in range(36,0,-1):draw_circle(core,i*3,Color(S.AQUA,.009))
+ for i in range(36,0,-1):draw_circle(core,i*2,Color(S.AQUA,.009))
  for i in 62:
-  var v:=Vector2(60+posmod(i*131+seed_value*53,400),137+posmod(i*i*17+seed_value,204))
+  var v:=Vector2(794+posmod(i*131+seed_value*53,372),211+posmod(i*i*17+seed_value,144))
   draw_circle(v,1.6 if i%8==0 else .8,Color(S.INK,.45))
- draw_set_transform(core,-.15+sin(seed_value)*.18)
  for ring in [178,144]:
-  draw_set_transform(core,-.15+sin(seed_value)*.18,Vector2(1,.44))
+  draw_set_transform(core,-.15+sin(seed_value)*.18,Vector2(.94,.36))
   draw_arc(Vector2.ZERO,ring,0,TAU,92,S.LINE,1.8,true)
  draw_circle(Vector2(125,-64),6,S.GOLD)
- draw_set_transform(core,-.15+sin(seed_value)*.18)
+ draw_set_transform(core,-.15+sin(seed_value)*.18,Vector2.ONE*.85)
  if station:
   for side in [-1,1]:
    draw_line(Vector2(0,0),Vector2(149*side,0),S.MUTED,7)
@@ -264,5 +300,5 @@ func projection() -> void:
  else:
   draw_colored_polygon(PackedVector2Array([Vector2(-98,6),Vector2(96,6),Vector2(40,47),Vector2(-11,78),Vector2(-46,39)]),S.LINE)
   draw_set_transform(core,0,Vector2(1,.23));draw_circle(Vector2.ZERO,101,S.AQUA)
-  draw_set_transform(core);S.Icons.draw(self,"island",Vector2(0,-33),115,S.AQUA)
+  draw_set_transform(core,0,Vector2.ONE*.83);S.Icons.draw(self,"island",Vector2(0,-33),115,S.AQUA)
  draw_set_transform(Vector2.ZERO)

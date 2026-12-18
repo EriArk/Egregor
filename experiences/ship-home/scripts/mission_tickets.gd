@@ -1,32 +1,38 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "instrument_panel.gd"
-## Only the visible page of offers gets hit areas. Selecting a ticket never
-## accepts it. The computer still owns the live action, payment and map.
+## The computer owns the live action, payment and map. Previewing a ticket
+## changes the selection only. Every visible ticket has exactly one hit area.
+const Paper=preload("station_paper.gd")
+const Entries=preload("journal_entries.gd")
 const COLUMNS:=3
 const PER_PAGE:=6
-const OFFICE:=[S.AQUA,Color("ffad90"),Color("c7b3ff"),Color("85cffe")]
+const OFFICE:=[Paper.SUN,Paper.PEACH,Paper.LILAC,Paper.BLUE]
+const INKS:=[Color("725128"),Color("8f4931"),Color("624790"),Color("2a5d7c")]
 var pc
 var filters:Array[Button]=[]
 var cards:Array[Button]=[]
 var prev:Button
 var next:Button
+var journal:Button
 var first:=0
-var bold:=FontVariation.new()
 var mapped:=false
+var message:=""
+var themed:=false
 
 func setup(computer):
  pc=computer
- bold.base_font=ThemeDB.fallback_font;bold.variation_embolden=.5
- var desk=pc.desk
- for i in desk.DESKS.size():
-  var filter_button:=hit(Rect2(42+301*i,86,290,68),desk.DESKS[i],desk.filter.bind(i))
-  filters.append(filter_button)
+ var x:=Paper.HEADER.position.x
+ for i in pc.desk.DESKS.size():
+  var width:float=[127,181,162,161][i]
+  filters.append(hit(Rect2(x,Paper.HEADER.position.y,width,48),pc.desk.DESKS[i],pc.desk.filter.bind(i)))
+  x+=width+10
  for i in PER_PAGE:
   var b:=hit(Rect2(),"",choose.bind(i))
   b.gui_input.connect(wheel)
   cards.append(b)
- prev=hit(Rect2(1184,166,52,82),"Previous offers",turn.bind(-1))
- next=hit(Rect2(1184,295,52,82),"Next offers",turn.bind(1))
+ prev=hit(Rect2(515,134,46,46),"Previous offers",turn.bind(-1))
+ next=hit(Rect2(640,134,46,46),"Next offers",turn.bind(1))
+ journal=hit(Rect2(385,134,117,46),"Open freight in journal",open_journal)
 
 func choose(slot:int):
  if first+slot<pc.items.size():pc.select(first+slot)
@@ -40,122 +46,195 @@ func wheel(e:InputEvent):
   pc.step(1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
   get_viewport().set_input_as_handled()
 
+func open_journal():
+ if not journal.visible or pc.page!=pc.BOARD:return
+ var lot:Dictionary=pc.freight.manifest()
+ if lot.is_empty() or lot!=pc.items[pc.index].get("shipment",{}):
+  pc.refresh();return
+ pc.ship.menu.desk_journal(Entries.freight(pc.ship,lot).key)
+
+# Keep the original buttons and handlers. Restore the console's own theme
+# before changing pages, including departures via the freight shortcut.
+func chrome(on:bool):
+ if on==themed:return
+ themed=on
+ pc.nameplate.visible=not on
+ pc.notice.visible=not on
+ if on:
+  style_button(pc.close_button,Paper.BACK,"back")
+  style_button(pc.services_button,Rect2(746,22,173,48),"station")
+  style_button(pc.action,Paper.ACTION,"next",true)
+ else:
+  for b:Button in [pc.close_button,pc.services_button,pc.action]:
+   b.remove_theme_font_override("font")
+   b.add_theme_font_size_override("font_size",20 if b==pc.action else 22)
+   b.clip_text=false
+  S.button(pc.action,"next",S.AQUA)
+  S.button(pc.close_button,"back");S.button(pc.services_button,"station")
+  pc.close_button.position=Vector2(1100,23);pc.close_button.size=Vector2(137,46)
+  pc.services_button.position=Vector2(857,23);pc.services_button.size=Vector2(224,46)
+
+func style_button(b:Button,r:Rect2,symbol:String,primary:=false):
+ b.clip_text=true;b.position=r.position;b.size=r.size
+ b.add_theme_font_override("font",Paper.face())
+ b.add_theme_font_size_override("font_size",21 if primary else 18)
+ var ink:=Paper.CREAM if primary else Paper.DARK
+ for state in ["normal","pressed","hover","hover_pressed","disabled","focus"]:
+  var fill:=Paper.SEA if primary else Paper.CREAM
+  if state!="normal":fill=Paper.HEAD if primary else Paper.SOFT
+  if state=="disabled":fill=Color("e0dfcd")
+  var shape:=S.frame(fill,Paper.HEAD if primary else Paper.CREAM,10,0,26,2)
+  shape.content_margin_left=39
+  b.add_theme_stylebox_override(state,shape)
+  b.add_theme_color_override("font_"+state+"_color",Paper.MUTED if state=="disabled" else ink)
+ b.add_theme_color_override("font_color",ink)
+ S.mark(b,symbol,ink,21,13)
+
 func present():
+ if not pc.ship.prompts.device_changed.is_connected(queue_redraw):pc.ship.prompts.device_changed.connect(queue_redraw)
  first=pc.index-pc.index%PER_PAGE
  for i in filters.size():filters[i].disabled=pc.desk.counts[i]==0
  var count:int=mini(PER_PAGE,pc.items.size()-first)
- var pages:bool=pc.items.size()>PER_PAGE
- var pitch:float=(1142. if pages else 1205.)/clampi(count,1,COLUMNS)
+ var columns:=clampi(count,1,COLUMNS)
+ var pitch:=600./columns
  for i in cards.size():
   var b:=cards[i]
   b.visible=i<count
   if not b.visible:continue
   var row:Dictionary=pc.items[first+i]
   b.accessibility_name=row.name+"  "+row.measure
-  b.position=Vector2(42+(i%COLUMNS)*pitch,166+111*floori(float(i)/COLUMNS))
-  b.size=Vector2(pitch-11,211 if count<=3 else 100)
- prev.visible=pages;next.visible=pages
+  b.position=Paper.GRID+Vector2((i%COLUMNS)*pitch,204*(i/COLUMNS))
+  b.size=Vector2(pitch-13,192 if count>COLUMNS else 396)
+ prev.visible=pc.items.size()>PER_PAGE;next.visible=prev.visible
  prev.disabled=first==0;next.disabled=first+count>=pc.items.size()
- # Preserve the existing wreck plans, routes and transport diagrams.
+ var selected:Dictionary=pc.items[pc.index]
+ journal.visible=selected.get("shipment",{}).get("stage",0) in [1,2] and not pc.visiting()
+ # Keep the live previews (including the deck-by-deck rescue plan).
  mapped=pc.previews.visible and pc.previews.get_child_count()>0
  pc.detail.visible=mapped
  pc.title.hide();pc.figures.hide();pc.description.hide()
  pc.reference_slide.hide();pc.slide_caption.hide()
  if mapped:
   var height:float=pc.previews.get_child(0).custom_minimum_size.y
-  pc.detail.position=Vector2(604,493-height*.5);pc.detail.size=Vector2(616,height)
+  pc.detail.size=Vector2(616,height)
+  pc.detail.scale=Vector2.ONE*(Paper.ACTION.size.x/616.)
+  pc.detail.position=Vector2(Paper.ACTION.position.x,247.-height*pc.detail.scale.y*.5)
+ var px:=22
+ while px>15 and Paper.face().get_string_size(pc.action.text,0,-1,px).x>Paper.ACTION.size.x-59:px-=1
+ pc.action.add_theme_font_size_override("font_size",px)
+ pc.action.position=Paper.ACTION.position;pc.action.size=Paper.ACTION.size
+ message=pc.notice.text
  queue_redraw()
 
-func strong(p:Vector2,caption:String,width:float,px:int,colour:Color):
- while px>14 and bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>width:px-=1
- draw_string(bold,p,caption,HORIZONTAL_ALIGNMENT_LEFT,width,px,colour)
+func _process(_dt:float):
+ if is_visible_in_tree() and pc.notice.text!=message:
+  message=pc.notice.text;queue_redraw()
 
 func _draw():
  if not visible or pc.page!=pc.BOARD or pc.items.is_empty():return
+ Paper.backdrop(self);Paper.panels(self)
  var desk=pc.desk
- var right:=836. if pc.services_button.visible else 1078.
- text(Vector2(404,43),pc.latest_label.text,right-404,20,S.INK,HORIZONTAL_ALIGNMENT_RIGHT)
- text(Vector2(404,69),pc.atlas_count.text,right-404,17,S.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
  for i in filters.size():
   var r:=filters[i].get_rect()
   var selected:bool=desk.selected==i
-  var tint:Color=OFFICE[i]
-  var ink:=S.BG if selected else (S.MUTED if filters[i].disabled else S.INK)
-  box(r,tint if selected else S.BG.lerp(tint,.085),tint if selected else S.LINE,15)
-  if i==0:S.Icons.draw(self,"list",r.position+Vector2(36,34),34,ink)
+  var ink:=Paper.CREAM if selected else Paper.MUTED if filters[i].disabled else Paper.DARK
+  Paper.pill(self,r,Paper.HEAD if selected else Paper.CREAM,Paper.CREAM,2)
+  if i==0:S.Icons.draw(self,"list",r.position+Vector2(25,24),25,ink)
   else:
-   draw_circle(r.position+Vector2(38,34),28,Color(S.BG,.52))
-   draw_texture_rect(desk.CAST[i],Rect2(r.position+Vector2(9,5),Vector2(58,58)),false)
-  strong(r.position+Vector2(77,42),desk.DESKS[i]+" jobs" if i==0 else desk.DESKS[i],156,22,ink)
-  draw_circle(r.position+Vector2(258,34),19,Color(S.BG,.68))
-  center(r.position+Vector2(258,41),str(desk.counts[i]),36,18,tint)
+   draw_circle(r.position+Vector2(26,24),19,OFFICE[i],true,-1,true)
+   draw_texture_rect(desk.CAST[i],Rect2(r.position+Vector2(7,5),Vector2(38,38)),false)
+  Paper.print_at(self,r.position+Vector2(50 if i else 42,31),desk.DESKS[i],r.size.x-(92 if i else 84),19,ink)
+  var at:=Vector2(r.end.x-23,r.position.y+24)
+  draw_circle(at,15,Paper.SUN if selected else Paper.PAPER,true,-1,true)
+  Paper.print_at(self,at+Vector2(-14,6),str(desk.counts[i]),28,16,Paper.DARK,HORIZONTAL_ALIGNMENT_CENTER)
+ Paper.balance(self,pc.atlas_count.text)
+ if not pc.services_button.visible:
+  Paper.print_at(self,Vector2(741,52),pc.latest_label.text.get_slice("/",0).strip_edges(),176,19,Paper.CREAM,HORIZONTAL_ALIGNMENT_CENTER)
+ Paper.badge(self,Vector2(122,157),"ticket")
+ Paper.print_at(self,Vector2(156,167),"Mission board",224,30,Paper.HEAD,0,1000)
+ if journal.visible:
+  Paper.pill(self,journal.get_rect(),Paper.SOFT)
+  Paper.print_at(self,journal.position+Vector2(0,30),"Journal",journal.size.x,19,Paper.HEAD,HORIZONTAL_ALIGNMENT_CENTER)
+ if prev.visible:
+  Paper.print_at(self,Vector2(563,163),"%d / %d"%[1+first/PER_PAGE,ceili(float(pc.items.size())/PER_PAGE)],75,18,Paper.TEXT,HORIZONTAL_ALIGNMENT_CENTER)
+  for b in [prev,next]:
+   Paper.pill(self,b.get_rect(),Paper.PAPER)
+   S.Icons.draw(self,"back" if b==prev else "next",b.get_rect().get_center(),23,Paper.RULE if b.disabled else Paper.HEAD)
  for i in cards.size():
   if cards[i].visible:ticket(cards[i].get_rect(),pc.items[first+i],first+i==pc.index)
- if prev.visible:
-  center(Vector2(1210,278),"%d / %d"%[1+floori(float(first)/PER_PAGE),ceili(float(pc.items.size())/PER_PAGE)],56,16,S.MUTED)
-  for b in [prev,next]:
-   var r:Rect2=b.get_rect()
-   box(r,FACE,S.LINE)
-   S.Icons.draw(self,"back" if b==prev else "next",r.get_center(),26,S.LINE if b.disabled else S.AQUA)
  details(pc.items[pc.index])
+ Paper.footer(self,pc.ship.prompts,"Confirm" if pc.action.visible and not pc.action.disabled else "",true,journal.visible,pc.services_button.visible)
 
 func ticket(r:Rect2,row:Dictionary,selected:bool):
  var office:int=row.get("office",0)
- var tone:Color=OFFICE[office]
- var status:String=pc.desk.DESKS[office].to_upper()
+ var status:String=pc.desk.DESKS[office]
  var pay:=""
  var line:String=row.measure
+ var title:String=row.name
  if row.has("shipment"):
   var lot:Dictionary=row.shipment
   pay="%d cr"%lot.fee
-  status=["FREIGHT","RESERVED","ON BOARD","PAID"][lot.stage]
+  status=["Freight","Reserved","On board","Paid"][lot.stage]
   line="%d × %s"%[lot.units,lot.cargo]
-  if lot.stage==2:line+="   →   "+str(pc.ship.flight.avionics.CATALOG[lot.dest].name)
+  if lot.stage in [1,2]:title=pc.ship.flight.avionics.CATALOG[pc.freight.destination(lot)].name
  elif row.has("plan"):
   pay="%d cr"%row.plan.fee
-  line=row.measure.rsplit("·",true,1)[0].trim_suffix("   ")
-  if row.active:status="ACTIVE"
+  line=row.measure.trim_prefix("First job   ·   ").get_slice("·",0).strip_edges()
+  if row.active:status="Active"
  elif str(row.id).begins_with("sounding-"):
   pay="%d cr"%pc.ship.flight.avionics.world.CHART_FEE
- if row.get("suggested",false):status="SUGGESTED"
- if row.id=="orbit-release" or row.get("operation")=="release":
-  tone=S.ROSE;status="CANCEL"
- var edge:=S.GOLD if selected else S.BG.lerp(tone,.31)
- box(r,S.BG.lerp(tone,.22 if selected else .085),edge,14,3 if selected else 1)
- var p:=r.position
- var tall:=r.size.y>150
- var mid:=p+Vector2(39,r.size.y*.5)
- var cx:=p.x+79
- var y:=p.y+26
- if tall:
-  mid=Vector2(p.x+51,p.y+58)
-  cx=p.x+22;y+=91
- draw_circle(mid,36 if tall else 27,tone)
- S.Icons.draw(self,row.get("symbol","ticket"),mid,43 if tall else 31,S.BG)
- var span:=r.end.x-cx-17
- strong(Vector2(cx,y),status,span-95,15,S.GOLD if row.get("suggested",false) else tone)
+ if row.get("suggested",false):status="First job" if not row.get("shipment",{}).get("shared",false) else "Short haul"
+ if row.id=="orbit-release" or row.get("operation")=="release":office=1;status="Cancel"
+ Paper.cell(self,r,selected,selected)
+ var w:=r.size.x-16
+ var cx:=r.get_center().x
+ var tall:=r.size.y>200
+ var radius:=51 if tall else 27
+ var icon:=Vector2(cx,r.position.y+(99 if tall else 40))
+ draw_circle(icon,radius,OFFICE[office],true,-1,true)
+ S.Icons.draw(self,row.get("symbol","ticket"),icon,radius*1.22,INKS[office])
+ if row.get("active",false) or row.get("shipment",{}).get("stage",0) in [1,2,3]:
+  var mark:=Vector2(r.end.x-21,r.position.y+21)
+  draw_circle(mark,12,Paper.HEAD,true,-1,true)
+  draw_polyline(PackedVector2Array([mark+Vector2(-6,0),mark+Vector2(-2,4),mark+Vector2(6,-4)]),Paper.CREAM,2.5,true)
+ var y:=r.position.y+(193 if tall else 93)
+ Paper.print_at(self,Vector2(r.position.x+8,y),title,w,25 if tall else 20,Paper.DARK,HORIZONTAL_ALIGNMENT_CENTER)
+ Paper.print_at(self,Vector2(r.position.x+8,y+(34 if tall else 25)),line,w,20 if tall else 17,Paper.MUTED,HORIZONTAL_ALIGNMENT_CENTER,800)
+ var rule:=r.end.y-(85 if tall else 57)
+ draw_dashed_line(Vector2(r.position.x+9,rule),Vector2(r.end.x-9,rule),Paper.RULE,2,5)
+ var base:=rule+(49 if tall else 35)
+ Paper.print_at(self,Vector2(r.position.x+13,base),status,w-(72 if pay else 10),18 if tall else 16,INKS[office])
  if pay!="":
-  var origin:=Vector2(r.end.x-107,p.y+(28 if tall else 8))
-  box(Rect2(origin,Vector2(94,28)),Color("0a1c2a"),Color(S.GOLD,.3),14)
-  center(origin+Vector2(47,20),pay,88,17,S.GOLD)
- strong(Vector2(cx,y+(34 if tall else 30)),row.name,span,24 if tall else 21,S.INK)
- text(Vector2(cx,y+(67 if tall else 56)),line,span,18,S.MUTED)
- if tall:draw_dashed_line(p+Vector2(103,70),Vector2(r.end.x-18,p.y+70),Color(tone,.37),1.5,5)
+  Paper.pill(self,Rect2(r.end.x-76,base-21,66,30),Color("ffe2a1"))
+  Paper.print_at(self,Vector2(r.end.x-74,base),pay,62,17,Color("684122"),HORIZONTAL_ALIGNMENT_CENTER)
 
 func details(row:Dictionary):
- var tint:Color=OFFICE[row.get("office",0)]
- box(Rect2(42,389,1194,208),WELL,S.LINE,17)
- box(Rect2(42,416,6,153),tint,tint,3)
- var max_width:=513. if mapped else 1138.
- strong(Vector2(68,431),pc.title.text,max_width,29,S.INK)
+ var col:=Paper.ACTION
+ var x:=col.position.x
+ var w:=col.size.x
+ Paper.badge(self,Vector2(x+23,157),row.get("symbol","ticket"))
+ Paper.print_at(self,Vector2(x+58,166),pc.title.text,w-58,26,Paper.HEAD,0,1000)
+ var y:=192.
+ if mapped:
+  draw_style_box(S.frame(S.BG,S.BG,0,0,14,0),Rect2(x,191,w,112))
+  y=317.
  var summary:String=pc.figures.text
- if row.has("plan"):
-  # Progress and fee are on the ticket above. Use the detail slot for requirements.
-  summary="EVA suit and repair tool" if row.plan.family=="power" else "EVA suit"
-  if row.active and pc.ship.flight.avionics.world.orbital.ready():summary="Ready for handover"
- text(Vector2(68,462),summary,max_width,20,tint)
  var body:String=pc.description.text
- var font:=ThemeDB.fallback_font
- var px:=20
- while px>14 and font.get_multiline_string_size(body,HORIZONTAL_ALIGNMENT_LEFT,max_width,px).y>112:px-=1
- draw_multiline_string(font,Vector2(68,472+font.get_ascent(px)),body,HORIZONTAL_ALIGNMENT_LEFT,max_width,px,-1,S.INK)
+ if row.has("plan"):
+  summary="EVA suit + repair tool" if row.plan.family=="power" else "EVA suit"
+  if row.active and pc.ship.flight.avionics.world.orbital.ready():summary="Ready for handover"
+ elif row.has("shipment"):
+  var lot:Dictionary=row.shipment
+  summary="Payment received" if lot.stage==3 else "Delivery pays %d credits"%lot.fee
+  body=pc.freight.next_step(lot)
+  if lot.stage==0 and not lot.shared and row.get("operation")=="load":
+   body="Accept to load here and set course for %s. Unload there to get paid."%pc.ship.flight.avionics.CATALOG[lot.dest].name
+  if lot.stage==0 and lot.get("requester","")!="":body+="\nRequested by "+lot.requester
+ elif str(row.id).begins_with("sounding-"):body=body.get_slice("\nChart fee",0)
+ Paper.print_at(self,Vector2(x,y+20),summary,w,20,Paper.SEA)
+ var end:float=col.position.y-11 if pc.action.visible else col.end.y
+ if message!="":
+  end-=60
+  draw_dashed_line(Vector2(x,end),Vector2(x+w,end),Paper.RULE,2,5)
+  Paper.lines(self,Rect2(x,end+7,w,52),message,18,Paper.HEAD)
+ Paper.lines(self,Rect2(x,y+30,w,end-y-33),body,21)

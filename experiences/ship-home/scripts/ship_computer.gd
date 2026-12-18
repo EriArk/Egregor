@@ -455,6 +455,7 @@ func refresh() -> void:
  if terminal>=0 and (terminal!=local_port() or (not ship.outside and ship.flight.remote_helm)):
   close();return
  items.clear()
+ desk.chrome(page==BOARD)
  var shopping:=page in [TAILOR,3]
  boutique.visible=shopping
  color=Color("102821cc") if shopping else Style.PAPER
@@ -469,15 +470,6 @@ func refresh() -> void:
   instrument=wayfinder if directory else exchange
  for panel in stations:panel.visible=panel==instrument
  desk.visible=page==BOARD
- # The primary action belongs to the selected ticket. Restore the common
- # terminal style on leaving the board, including transitions via Back.
- if action.get_meta("board_action",false)!=desk.visible:
-  action.set_meta("board_action",desk.visible)
-  Style.button(action,"next",Style.AQUA)
-  if desk.visible:
-   var face:=Style.frame(Color("176b63"),Style.AQUA,11,3,12,2)
-   face.content_margin_left=41
-   action.add_theme_stylebox_override("normal",face)
  detail.scale=Vector2.ONE;detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
  collection.visible=page in [1,JOURNAL]
  fittings.visible=page==2
@@ -693,6 +685,7 @@ func refresh() -> void:
  freight.show_result()
  for child in entries.get_children():entries.remove_child(child);child.queue_free()
  index=clampi(index,0,items.size()-1)
+ if desk.visible:account.hide()
  if desk.visible or instrument:atlas_header.hide()
  if collection.visible or fittings.visible or desk.visible or instrument:
   draw_selection();return
@@ -2185,13 +2178,12 @@ func open_plan(plan:String) -> void:
 func action_hints() -> Array:
  if page in [TAILOR,3]:return []
  if ship.clan_course>0:return [["cancel_ship","Cancel autopilot"]]
- if page==SERVICES:return portal.hints()
+ if page in [SERVICES,BOARD]:return []
  if engineering.visible:return engineering.hints()
  var hints:Array=[]
  if page<4 and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==TROPHIES and gallery.arrows[0].visible:hints.append(["tab_pair","Shelves"])
- if page==BOARD:hints.append(["tab_pair","Offices"])
  if page==COMPANY and not ship.flight.avionics.world.company.book.is_empty():hints.append(["tab_pair","Sections"])
  if items.size()>1:
   var axis:="horizontal" if collection.visible or instrument else "vertical"
@@ -2224,6 +2216,8 @@ func _input(event:InputEvent) -> void:
  elif services_button.visible and event.is_action_pressed("quick_ship"):open_terminal()
  elif page==TROPHIES and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   gallery.turn(1 if event.is_action_pressed("next_item") else -1)
+ elif page==BOARD and desk.journal.visible and (event.is_action_pressed("pick_item") or (event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_TAB)):
+  desk.open_journal()
  elif page==BOARD and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   desk.cycle(1 if event.is_action_pressed("next_item") else -1)
  elif page==COMPANY and not ship.flight.avionics.world.company.book.is_empty() and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):

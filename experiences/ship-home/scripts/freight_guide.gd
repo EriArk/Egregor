@@ -202,7 +202,8 @@ func present(row:Dictionary) -> void:
   var nav:="Refuel first" if cost>a.fuel else ("Course set" if heading and lot.stage>0 else "Autopilot")
   pc.notice.text="%s   ·   %d fuel needed   /   %d in tank"%[nav,cost,floori(a.fuel)]
  if row.id=="native-freight":return
- if lot.stage==0 and not lot.shared and at==lot.source:pc.action.text="Load and plot course"
+ if lot.stage==0 and not lot.shared and at==lot.source:
+  pc.action.text="Accept job & load cargo" if pc.page==pc.BOARD else "Load and plot course"
  if ready_to_fly(lot):pc.action.text="Back to cockpit"
  if lot.stage==2 and at==lot.dest:pc.action.text="Unload freight   ·   +%d cr"%lot.fee
 
