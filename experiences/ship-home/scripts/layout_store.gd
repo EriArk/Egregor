@@ -33,6 +33,21 @@ var territories:Dictionary={}
 var hunts:Dictionary={}
 var last_scan:=""
 var field_scans:Dictionary={}
+# A library fact survives use of the last sample. These keys convey no items,
+# survey credit or routes. The scanner remains the authority for field scans.
+var field_memory:Dictionary={}
+static var SAMPLE_KEYS:Array=preload("botanical_garden.gd").PLANTS+preload("ore_outcrop.gd").ORES+preload("shore_catch.gd").SPECIES.keys()
+
+func discoveries()->Dictionary:
+ var result:=field_memory.duplicate()
+ for i in [berth,shore_berth]:
+  if i>=0 and i<BERTH_KEYS.size():result["port/"+str(BERTH_KEYS[i])]=true
+ for key in botany.keys()+ore.keys():
+  var data:Dictionary=botany.get(key,ore.get(key,{}))
+  if not data.get("days",[]).is_empty() or int(data.get("last",-1))>=0:result["sample/"+str(key)]=true
+ for specimen in fish:result["sample/"+str(specimen.species)]=true
+ return result
+
 var scan_ports:Dictionary={}
 var hare_note:=""
 var botany:Dictionary={}
@@ -104,7 +119,7 @@ static func valid_systems(state:Dictionary) -> bool:
  return finite_number(state.get("fuel"))
 
 func load_home(profile: String) -> Array:
- model=Fleet.HOME;parked={};meadows={};territories={}
+ model=Fleet.HOME;parked={};meadows={};territories={};field_memory={}
  drift.reset()
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
  shelf_id="";trophy_key="";suit={};eva_kit="Dawn";last_meal=""
@@ -194,6 +209,11 @@ func load_home(profile: String) -> Array:
   if ticket.phase not in ["visiting","transfer"] or Director.R.BERTH_CONTACT[int(shore)]!=route[Director.Line.progress(ticket)]:
    error="The captain’s landing place does not match the ticket.";writable=false;return value.items
  shore_berth=int(shore)
+ if value.get("field_memory") is Array:
+  for key in value.field_memory:
+   if key is String and ((key.begins_with("port/") and key.trim_prefix("port/") in BERTH_KEYS) or (key.begins_with("sample/") and key.trim_prefix("sample/") in SAMPLE_KEYS)):
+    field_memory[key]=true
+ field_memory=discoveries()
  var state:Variant=value.get("flight",{})
  if state is Dictionary and valid_systems(state):systems=state
  if value.has("fleet"):
@@ -229,6 +249,8 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  if not region_state.is_empty():payload.region_state=region_state
  if not territories.is_empty():payload.territories=territories
  if not meadows.is_empty():payload.meadows=meadows
+ var memory:=discoveries()
+ payload.field_memory=memory.keys()
  var content:=JSON.stringify(payload,"\t")
  # Preserve space for existing full homes when the permanent log is added.
  if content.to_utf8_buffer().size()>MAX_HOME_BYTES:content=JSON.stringify(payload)
@@ -245,6 +267,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  var result=f.get_error();f.close()
  if result!=OK:error="Saving failed. Your previous layout is safe.";return false
  if DirAccess.rename_absolute(temp,path())!=OK:error="Could not finish saving your home.";return false
+ field_memory=memory
  error="";saved.emit();return true
 
 # A field sample already has an identity: one SKU and harvest day per profile.

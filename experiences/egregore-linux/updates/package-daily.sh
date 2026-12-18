@@ -44,6 +44,10 @@ timeout 100 wine "$out/Egregore-Setup-x64.exe" /S
 app="$profile/AppData/Local/Programs/Egregore/app-test-$version"
 test -s "$app/egregore.exe" && test -s "$app/egregore-launcher.exe" || exit 1
 if ((${#publish[@]})); then
+  # Verify what the installer actually placed on disk before the first run.
+  diff -qr "$windows" "$app"
+  python3 "$here/verify_archive.py" "$linux" "$out/Egregore-Linux-x86_64.tar.gz"
+  python3 "$here/verify_archive.py" "$armada" "$out/Egregore-Armada-aarch64.tar.gz"
   python3 "$here/../tools/bake_shaders.py" "$linux" --compare "$app"
 fi
 cp "$here/../../ship-home/tests/"{operations_training,echo_rift}.gd "$WINEPREFIX/"

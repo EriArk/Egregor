@@ -44,8 +44,10 @@ func _ready():
  size=BASE
  for section in BOOK:
   for row in BOOK[section]:topics[row[0]]=row
- var nameplate=label(26,16,357,40,25,Deck.INK)
+ var nameplate=label(26,16,218,40,23,Deck.INK)
  nameplate.text="Encyclopedia";Deck.heading(nameplate,"globe")
+ var library_button=button(248,16,142,42,"Library","search",Deck.GOLD,illustrated)
+ library_button.name="Library"
  search.position=Vector2(398,16);search.size=Vector2(473,42)
  search.placeholder_text="Search all topics";search.clear_button_enabled=true;search.max_length=88
  search.add_theme_font_size_override("font_size",18)
@@ -138,6 +140,7 @@ func refresh():
  var searching:=search.text.strip_edges()!=""
  group.text="Search results" if searching else BOOK.keys()[chapter]
  total.text="%d – %d  /  %d   ·   Matches"%[offset+1,mini(offset+PAGE,matches.size()),matches.size()] if valid and searching else ("Chapter %d / %d     ·     %d articles"%[chapter+1,BOOK.size(),topics.size()] if valid else "No matches")
+ get_node("Library").text=("L" if not menu.ship.prompts.gamepad else menu.ship.prompts.button_name(JOY_BUTTON_Y))+"   Library"
  legend.text=("Shoulders   Chapter    ·    "+menu.ship.prompts.button_name(JOY_BUTTON_X)+"   Search" if menu.ship.prompts.gamepad else "← →   Browse      ·      Ctrl F   Search")
  for i in PAGE:
   var b:=rows[i]
@@ -192,6 +195,14 @@ func type_query():
 func finish_search():
  keyboard.hide();search.release_focus()
 
+func illustrated():
+ finish_search()
+ var desk=menu.ship.comms
+ desk.open(true)
+ if not desk.visible:return
+ desk.library.open()
+ if not matches.is_empty():desk.library.article(current()[0])
+
 func practice():
  if matches.is_empty() or keyboard.visible:return
  var id:String=current()[3]
@@ -211,6 +222,7 @@ func handle(e:InputEvent) -> bool:
   finish_search()
  if e is InputEventKey and e.pressed and e.ctrl_pressed and e.keycode==KEY_F:
   search.grab_focus();search.select_all()
+ elif (e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_Y) or (e is InputEventKey and e.pressed and e.keycode==KEY_L):illustrated()
  elif e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_X:type_query()
  elif e.is_action_pressed("cancel_ship") or e.is_action_pressed("ui_cancel"):back()
  elif e.is_action_pressed("next_item"):turn(1)

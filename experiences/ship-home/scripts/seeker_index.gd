@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## One read-only projection per open wrist terminal. Neither a search nor a
+## model preview can complete an observation, expose a contact or grant loot.
+const Field=preload("field_catalogue.gd")
+const Academy=preload("academy_index.gd")
+const Relays=preload("beacon_lore.gd")
+const Post=preload("personal_post.gd")
+const R=preload("egregore_regions.gd")
+const VOLUMES=["Bestiary","Herbarium","Minerals","Field signs","Atlas","Peoples","Technology","Guides"]
+const ICONS=["life","paint","ore","search","chart","friends","modules","manual"]
+const COLOURS=["ffc48a","91e2a4","8dcffc","edacbe","72e4d9","ffcf79","b9b1fe","ffdeac"]
+const HINTS=[
+ "Scan a creature, catch a fish or file a sighting.",
+ "Scan a plant or collect an open bloom.",
+ "Scan an outcrop or bring back a sample.",
+ "Scan tracks, nests and traces left in the field.",
+ "Land at a new port or file a survey chart.",
+ "Visit settlements and follow port correspondence.",
+ "Inspect field equipment and scan unfamiliar devices.",
+ "Read illustrated articles or try a practical lesson."]
+const CATEGORIES={"Wildlife":0,"Flora":1,"Minerals":2,"Field signs":3,"Places":4,"Technology":6}
+const ALIASES=["животные бестиарий рыба","гербарий растения цветы","минералы руда","следы гнездо","атлас острова","народы жители","технологии приборы","справка обучение"]
+var shelves:Array=[]
+var articles:Dictionary={}
+var chapters:Dictionary={}
+var facts:Dictionary={}
+
+func add(volume:int,id:String,title:String,source:String,body:String,icon:="",lesson:="")->Dictionary:
+ var entry:={"id":id,"title":title,"source":source,"text":body,"volume":volume,
+  "icon":icon if icon!="" else ICONS[volume],"lesson":lesson}
+ shelves[volume].append(entry)
+ facts[id]=entry
+ return entry
+
+func compile(ship):
+ shelves=[];facts={};articles={};chapters={}
+ for title in VOLUMES:shelves.append([])
+ var store=ship.store
+ var world=ship.flight.avionics.world
+ var memory:Dictionary=store.discoveries()
+ var keys:Array=store.field_scans.keys()
+ for key in store.observations:
+  if key not in keys:keys.append(key)
+ if store.hare_note!="" and "reedhare" not in keys:keys.append("reedhare")
+ for k:String in memory:
+  if k.begins_with("sample/") and k.substr(7) not in keys:keys.append(k.substr(7))
+ if store.last_scan in keys:
+  keys.erase(store.last_scan);keys.push_front(store.last_scan)
+ for key:String in keys:
+  var row:Array=Field.entry(key)
+  if row.is_empty():continue
+  var note:String=row[2]
+  if key in Field.Species.ARRIVALS:note=Field.Species.report(key,world.lumi)
+  var where:="Collected sample"
+  if key in store.field_scans:
+   var sector:=int(store.field_scans[key])
+   where="Scan   /   "+str(R.NAMES[sector])
+   var berth:int=store.BERTH_KEYS.find(store.scan_ports.get(key,""))
+   if berth>=0 and berth<R.BERTH_CONTACT.size():
+    var site:Dictionary=R.CONTACTS[R.BERTH_CONTACT[berth]]
+    if site.sector==sector:where="Scan   /   "+str(site.name)
+  elif key=="reedhare":where="Report filed" if store.hare_note=="filed" else "Observed"
+  if key in store.observations:
+   var fish:Dictionary=store.observations[key]
+   where="%d cm   /   %s"%[ship.Catch.length_cm(fish),ship.Catch.WATERS[int(fish.site)]]
+  if Field.product(key)!="":note+=" "+Field.technique(key)+" "+Field.use_note(key)
+  var item:=add(CATEGORIES.get(row[0],3),key,row[1],where,note)
+  item.specimen=key
+ for k:String in memory:
+  if not k.begins_with("port/"):continue
+  var berth:int=store.BERTH_KEYS.find(k.substr(5))
+  if berth<0 or berth>=R.BERTH_CONTACT.size():continue
+  var id:int=R.BERTH_CONTACT[berth]
+  var port:Dictionary=R.CONTACTS[id]
+  var region:String=R.NAMES[port.sector]
+  var details:String=port.get("role","Landing site")
+  if id in world.districts:
+   var d:Dictionary=world.districts[id]
+   details="%s   /   %s\n%d residents. The settlement produces %s and needs %s."%[d.tier,d.title,d.people,str(d.product).to_lower(),str(d.imports).to_lower()]
+   add(5,"community/"+str(id),d.title,port.name,details,"friends")
+  elif id in world.PORTS:
+   var goods:Array=world.PORTS[id]
+   details+="\nThe port supplies %s and takes deliveries of %s."%[world.GOODS[goods[0]],world.GOODS[goods[1]]]
+  var page:=add(4,k,port.name,region+"   /   Visited",details,"island" if port.kind=="island" else "station")
+  page.site=id
+ for key in world.survey.reports:
+  var id:=int(key)
+  var brief:Array=world.survey.BRIEFS[id]
+  add(4,"chart/"+str(id),brief[1],R.CONTACTS[id].name+"   /   Filed survey",brief[3],"chart").site=id
+ for s in Relays.FILES:
+  var stage:=int(world.beacons.get(s.key,0))
+  if stage<=0:continue
+  var line:String=s.clues[stage-1] if stage<3 else (s.find if stage==3 else s.ends[stage-4])
+  add(4,"relay/"+s.key,s.title,R.NAMES[s.sector]+"   /   Beacon",s.log+"\n"+line,"radio")
+ for key in world.record.post:
+  if ship.crew.bridge.guest or not Post.ready(world.record,key):continue
+  var tale:=Post.story(world.record.post,key)
+  var state:Dictionary=world.record.post[key]
+  var body:String=tale[3]
+  if state.get("step",0)==4:body+="\n"+str(tale[6+int(state.path)][5])
+  add(5,"letter/"+key,tale[1],Post.place(tale[2])+"   /   "+tale[0],body,"chat")
+ if world.lumi:
+  add(5,"people/lumi","Lumi",R.Optical.TITLE,"The pilots of %s answer with patterns of light. Their currents carry small creatures far beyond the harbour."%", ".join(R.Optical.VESSELS),"listen")
+ for section:String in Academy.BOOK:
+  var group:Array=[]
+  for article:Array in Academy.BOOK[section]:
+   var item:=add(7,"guide/"+article[0],article[1],section,"\n".join(article.slice(5)),article[2],article[3])
+   item.related=article[4];item.alias=Academy.ALIASES.get(article[0],"")
+   articles[article[0]]=item;group.append(item)
+  chapters[section]=group
+ for i in range(1,ship.kit.ITEMS.size()):
+  var guide:Dictionary=articles[["","scanner","fish","hunt","kit","magic"][i]]
+  var item:=add(6,"tool/"+str(i),ship.kit.NAMES[i],"Field kit",guide.text,guide.icon,guide.lesson)
+  item.tool=i
+  if i==3:item.text="Aim the Pulse at a target and press fire. Each shot uses a cell. Reload away from interactive objects.\n"+guide.text.get_slice("\n",0)
+  if i==4:item.text="Aim the Prism along your line of sight and fire at a nearby target. Use the tool wheel to return to Hands for interactions."
+
+func find_entries(query:String)->Array:
+ var matches:=[]
+ var secondary:=[]
+ var q:=query.to_lower().strip_edges()
+ if q=="":return []
+ for shelf:Array in shelves:
+  for row in shelf:
+   if (row.title+" "+row.get("alias","")).to_lower().contains(q):matches.append(row)
+   elif (VOLUMES[row.volume]+" "+ALIASES[row.volume]+" "+row.source+" "+row.text).to_lower().contains(q):secondary.append(row)
+ return matches+secondary

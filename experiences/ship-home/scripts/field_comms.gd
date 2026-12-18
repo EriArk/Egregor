@@ -17,6 +17,7 @@ var people=preload("res://scripts/field_people.gd").new()
 var audio_panel=preload("res://scripts/field_audio.gd").new()
 var invitations=preload("res://scripts/field_invites.gd").new()
 var face:=Display.new()
+var library=preload("seeker_library.gd").new()
 var routes=preload("link_routes.gd").new()
 var rise:Tween
 var indicator:=Button.new()
@@ -124,6 +125,7 @@ func _ready():
  thread.add_child(people);people.setup(self)
  thread.add_child(audio_panel);audio_panel.setup(self)
  face.add_child(routes);routes.setup(self)
+ face.add_child(library);library.setup(self)
  resized.connect(_layout);_layout()
  if Link.native_field():link.restore.call_deferred()
  _update()
@@ -153,6 +155,7 @@ func _draw():
  draw_rect(Rect2(Vector2.ZERO,size),Color("020b15a6"))
 
 func _scroll(channel:int,step:int):
+ if library.visible:library.change(step);return
  var panel:=contact_scroll
  if routes.visible:panel=routes.scroll
  elif not thread.visible:return
@@ -192,6 +195,7 @@ func _unlink():
  enter.grab_focus()
 
 func clear_session(unlink:=false):
+ if library.visible:library.dismiss()
  if routes.visible:routes.dismiss()
  audio_panel.dismiss()
  people.dismiss()
@@ -219,6 +223,7 @@ func open(via_menu:=true):
 
 func close():
  if not visible:return
+ if library.visible:library.dismiss()
  keys.hide();message_scroll.show()
  confirming=""
  if is_instance_valid(cuff):cuff.queue_free()
@@ -240,6 +245,7 @@ func _wear():
  Display.wrist(cuff)
 
 func _focus_contact():
+ if library.visible:return
  var b=_contact()
  if b:b.grab_focus()
  else:people.entry.grab_focus()
@@ -514,6 +520,9 @@ func _badges():
 
 func _input(e:InputEvent):
  if not visible or ship.suspended_for_focus:return
+ if library.visible:
+  if library.handle(e):get_viewport().set_input_as_handled()
+  return
  if audio_panel.visible and audio_panel.handle(e):pass
  elif people.visible and people.handle(e):pass
  elif routes.visible and (e.is_action_pressed("next_item") or e.is_action_pressed("previous_item")):

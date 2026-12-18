@@ -1,5 +1,13 @@
 # Egregore for Windows and Linux
 
+## Daily 53 · The Seeker's Library
+
+Open **Start → Field link → Library** or press **F4** on foot and select
+**Library**. Rotate a field specimen with the mouse or right stick. Search
+with Ctrl+F, enlarge a guide image with Space and start a lesson with
+**Practice**. Your saved observations count toward the collection.
+[Downloads, screenshots and changes since Daily 52](../../docs/evidence/2026-12-18-daily53/README.md).
+
 ## Daily 52 · Living Islands & Ship Life
 
 Open the standalone launcher with an internet connection to update before sign-in.
