@@ -118,11 +118,21 @@ func run() -> void:
    f.mode=f.Mode.BERTH
    for i in f.BERTHS.size():
     if a.CATALOG[f.Regions.BERTH_CONTACT[i]].kind=="station":f.berth=i;break
-   check(["next_item","Refuel"] in console.hints(),"Offer fuel at station")
+   check(console.fuel_blocker()=="Need 1 credit" and not ["next_item","Refuel"] in console.hints(),"No fuel shortcut without credit")
+   press(JOY_BUTTON_RIGHT_SHOULDER)
+   check(a.fuel==55 and console.note=="","Blocked input does not submit a payment")
+   a.world.pay_local(0,3)
+   check(["next_item","Refuel"] in console.hints() and console.fuel_preview(pc.wallet.quote("fuel"))=="55.0 → 67.0 / 100","Preview the affordable fill")
+   if out!="":
+    await tick();await RenderingServer.frame_post_draw
+    check(root.get_texture().get_image().save_png(out+"/fuel-quote.png")==OK,"Fuel quote")
+   press(JOY_BUTTON_RIGHT_SHOULDER)
+   check(a.fuel==67 and pc.wallet.total()==0 and not console.can_service(),"Actual fuel matches preview")
    a.world.pay_local(0,pc.wallet.service_price("fuel"))
    a.missiles=1
    press(JOY_BUTTON_RIGHT_SHOULDER)
    check(a.fuel==a.TANK and home.store.systems.fuel==a.TANK and a.missiles==1,"Buy fuel without buying missiles")
+   check(console.fuel_blocker()=="Tank full" and not console.can_service(),"No empty purchase after refuelling")
    f.berth=last
   if station=="switchboard":
    press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_DPAD_RIGHT)

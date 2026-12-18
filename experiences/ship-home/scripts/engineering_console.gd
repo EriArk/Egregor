@@ -76,8 +76,27 @@ func save_settings() -> void:
   ship.store.systems=ship.flight.avionics.snapshot()
   if not ship.store.save(ship.rows):note="Changed for this session. "+ship.store.error
 
+func fuel_blocker() -> String:
+ if armed or locked()!="":return "Controls locked"
+ var pc=ship.computer
+ var wallet=pc.wallet
+ var reason:String=ship.flight.avionics.blocker("service")
+ if reason!="":return reason
+ reason=wallet.blocked("fuel",pc.freight_port())
+ if reason!="":return reason
+ if wallet.pending():return "Payment pending"
+ if wallet.service_price("fuel")==0:return "Tank full"
+ if not ship.store.writable:return "Save unavailable"
+ if wallet.total()<1:return "Need 1 credit"
+ return ""
+
 func can_service() -> bool:
- return station=="fuel-loop" and not armed and locked()=="" and ship.flight.avionics.blocker("service")==""
+ return station=="fuel-loop" and fuel_blocker()==""
+
+func fuel_preview(price:int) -> String:
+ var a=ship.flight.avionics
+ var after:=minf(a.TANK,a.fuel+price*ship.computer.wallet.FUEL_PER_CREDIT)
+ return "%.1f → %.1f / %d"%[a.fuel,after,a.TANK]
 
 func can_patch() -> bool:
  var plant=ship.flight.avionics.plant
@@ -267,10 +286,16 @@ func _draw() -> void:
  text(Vector2(102,61),"Engineering",37)
  text(Vector2(365,57),ship.studio.machines.NAMES.get(station,"Ship computer"),23,DIM)
  if station=="fuel-loop":
-  var available:=can_service()
+  var reason:=fuel_blocker()
+  var available:=reason==""
   box(SERVICE,INSET if available else BG,AQUA if available else LINE)
   mark("fuel",813,49,AQUA if available else DIM)
-  text(Vector2(842,57),"Refuel · %d cr"%ship.computer.wallet.quote("fuel") if a.blocker("service")=="" else "Station required",22,TEXT if available else DIM)
+  if available:
+   var price:int=ship.computer.wallet.quote("fuel")
+   text(Vector2(550,57),fuel_preview(price),20,AQUA)
+   text(Vector2(842,57),"Refuel · %d cr"%price,22)
+  else:
+   text(Vector2(842,57),reason if reason.length()<=18 else "Unavailable",20,DIM)
  elif a.plant.health.has(station):
   var test:=calibration_available()
   var live:=can_patch() or test
@@ -296,7 +321,7 @@ func _draw() -> void:
  var hint:=locked()
  if hint=="":
   if note!="":hint=note
-  elif station=="fuel-loop" and a.blocker("service")!="":hint="Dock at a station to refill the tank."
+  elif station=="fuel-loop" and fuel_blocker().length()>18:hint=fuel_blocker()
  if hint=="" and can_patch():hint="Equip the repair tool and hold to weld. For full repair, use a spacewalk or a station."
  if hint=="" and calibration_available():hint="Test the repair tool here. Calibration leaves integrity unchanged."
  if hint=="" and a.plant.weakest()!="":

@@ -689,7 +689,7 @@ func refresh() -> void:
     if row.kind!="upgrade":items.back().locker=[row.kind,row.sku]
    if cargo_filter not in cargo_filters:cargo_filter="All"
    if cargo_filter!="All":items.assign(items.filter(func(row):return row.group==cargo_filter))
-   if items.is_empty():add_entry("Cargo hold","Empty","Move supplies here from your inventory or recover salvage in space.","empty-hold")
+   if items.is_empty():add_entry("Cargo hold","Empty","Start → Inventory → Select an item → Move to cargo","empty-hold")
   2:
    for key in KITS:items.append(module_row(key))
   3:
@@ -732,7 +732,7 @@ func local_credit_report(world,site:int) -> Dictionary:
  else:account+="\nOffline · Showing credits available on this ship."
  if site>=0:
   var held:int=world.freight_held(site)
-  account+="\n%s · %d cr available · %d cr reserved"%[world.R.CONTACTS[site].name,world.ports[str(site)].credits-held,held+world.Service.held_at(world,site)]
+  account+="\nStation budget · %s\n%d cr available · %d cr reserved"%[world.R.CONTACTS[site].name,world.ports[str(site)].credits-held,held+world.Service.held_at(world,site)]
  return {"name":"Captain’s wallet","measure":"%d cr"%wallet.total(),"body":account,"id":"local-credits"}
 
 var fuel_second:=-1
@@ -1712,13 +1712,12 @@ func fill_selection() -> void:
  if row.id=="delivery-log":
   action.text="Close log" if receipts_expanded else "Show receipts";action.disabled=false;action.show()
  if row.id=="field-atlas":
-  action.text="Open journal";action.disabled=false;action.show()
+  action.text="Open field atlas";action.disabled=false;action.show()
  if page==3 and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
  if page==1:
   if row.has("pallet"):
    action.show();action.disabled=false;action.text="View manifest";return
-  if row.id=="empty-hold":
-   action.show();action.text="Open field atlas";action.disabled=false;return
+  if row.id=="empty-hold":return
   if row.has("salvage"):
    var hold=ship.store.drift
    if row.salvage==hold.SCRAP:FoundryDesk.cargo(self);return
@@ -2207,8 +2206,6 @@ func activate() -> void:
    select_page(LOGBOOK)
    var loaded:=items.find_custom(func(r):return r.get("shipment",{}).get("id")==pallet.id)
    if loaded>=0:select(loaded)
-  elif row.id=="empty-hold":
-   return_page=1;select_page(JOURNAL)
   elif row.get("group")=="Blueprints":open_plan(row.id)
   elif row.id==ship.hare.HIDE:
    return_to_computer=true;hide();ship.fabricator.open(false,row.id)
