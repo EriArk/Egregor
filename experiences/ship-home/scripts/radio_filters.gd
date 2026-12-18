@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## The coarse dial selects a carrier. Each carrier has a repeatable sub-band
-## offset and a rotating filter. Only the receiver owns this transient state.
+## offset and a rotating filter. The ship keeps the tuned filters on link.
 enum Mode { LEFT, LINEAR, RIGHT }
 const MODES:=["Left","Linear","Right"]
 const CENTRES:=[Vector2(815,144),Vector2(1020,144)]
@@ -16,7 +16,16 @@ var setting:=Vector2.ZERO
 var width:=Vector2.ZERO
 var held:=Vector2.ZERO
 var grips:Dictionary={}
-const DOWNLOAD_SECONDS:=2.4
+const TRAFFIC_SECONDS:=2.4
+const SECONDS:=[180.,375.,600.]
+const DRIFT_PERIOD:=300.
+var duration:=TRAFFIC_SECONDS
+var density:=-1
+var cycle:=-1
+var tone:=""
+var phase:=0.
+var stalled:=0.
+var warned:=false
 var carrier:=""
 var sector:=-1
 var elapsed:=0.
@@ -27,7 +36,11 @@ func begin(row:Dictionary,region:int):
  # clear error on BOTH controls at acquisition, even on a distress beacon.
  carrier=row.key
  sector=region
- elapsed=0.
+ tone=row.tone
+ cycle=row.get("cycle",-1)
+ density=row.get("density",-1)
+ duration=SECONDS[density] if density>=0 else TRAFFIC_SECONDS
+ elapsed=0.;phase=0.;stalled=0.;warned=false
  var rng:=RandomNumberGenerator.new()
  rng.seed=("carrier/v1/%d/"%region+str(row.key)).hash()
  target_mode=rng.randi_range(0,2)
@@ -43,14 +56,50 @@ func begin(row:Dictionary,region:int):
 
 func reset():
  release()
- carrier="";sector=-1;elapsed=0.;retry=false
+ carrier="";sector=-1;elapsed=0.;retry=false;cycle=-1;density=-1;duration=TRAFFIC_SECONDS
 
 func complete()->bool:
- return carrier!="" and elapsed>=DOWNLOAD_SECONDS
+ return carrier!="" and elapsed>=duration
 
 func receive(delta:float):
  if carrier=="" or retry or complete():return
- elapsed=minf(DOWNLOAD_SECONDS,elapsed+maxf(0.,delta)*efficiency())
+ # Only a running transmission moves. Use bounded steps for time skips.
+ if density<=0 or elapsed==0. and efficiency()==0.:
+  elapsed=minf(duration,elapsed+maxf(0.,delta)*efficiency())
+  return
+ while delta>0. and not complete():
+  var step:=minf(.5,delta)
+  elapsed=minf(duration,elapsed+step*efficiency())
+  phase=fposmod(phase+step,DRIFT_PERIOD)
+  delta-=step
+
+func warning()->bool:
+ var q:=quality()
+ return minf(q.x,q.y)<.88
+
+func countdown()->String:
+ var speed:=efficiency()
+ if speed<=0.:return "Paused"
+ var seconds:=ceili((duration-elapsed)/speed)
+ return "%d:%02d"%[seconds/60,seconds%60]
+
+func snapshot()->Dictionary:
+ return {"sector":sector,"cycle":cycle,"elapsed":elapsed,"phase":phase,
+  "offset":setting.x,"angle":setting.y,"mode":mode}
+
+func restore(row:Dictionary,data:Dictionary):
+ begin(row,int(data.sector))
+ elapsed=data.elapsed;phase=data.phase
+ setting=Vector2(data.offset,data.angle);mode=int(data.mode)
+ retry=complete()
+
+static func valid(data:Dictionary,level:int)->bool:
+ for name in ["elapsed","phase","offset","angle","mode"]:
+  var n=data.get(name)
+  if not (n is float or n is int) or not is_finite(n):return false
+ return data.elapsed>0 and data.elapsed<=SECONDS[level] and data.phase>=0 and data.phase<DRIFT_PERIOD \
+  and (level>0 or data.phase==0) and data.offset>=-50 and data.offset<=50 and data.angle>=0 and data.angle<360 \
+  and data.mode>=0 and data.mode<MODES.size() and int(data.mode)==data.mode
 
 func release():
  held=Vector2.ZERO
@@ -61,7 +110,15 @@ func adjust(change:Vector2):
  setting.y=fposmod(setting.y+change.y,360.)
 
 func error()->Vector2:
- return Vector2(setting.x-target.x,wrapf(setting.y-target.y,-180.,180.))
+ var centre:=target
+ if density>0 and phase!=0.:
+  # Two slow cycles. A centred receiver stays above 80% unattended.
+  # A marginal lock can fade and come back without losing any bytes.
+  var wave:=TAU*phase/DRIFT_PERIOD
+  var drift:=Vector2(sin(3.*wave),sin(2.*wave))*(.11 if density==1 else .18)
+  centre+=width*drift
+  centre.x=clampf(centre.x,-50.,50.)
+ return Vector2(setting.x-centre.x,wrapf(setting.y-centre.y,-180.,180.))
 
 static func response(miss:float)->float:
  # Keep a slope even near the stops so the first turn gives useful feedback.
@@ -77,7 +134,9 @@ func quality()->Vector2:
 func efficiency()->float:
  var q:=quality()
  if minf(q.x,q.y)<THRESHOLD:return 0.
- return .24+.76*inverse_lerp(THRESHOLD,1.,(q.x+q.y)*.5)
+ var accuracy:=inverse_lerp(THRESHOLD,1.,(q.x+q.y)*.5)
+ if density>=0:return lerpf(2./3.,1.,accuracy)
+ return .24+.76*accuracy
 
 func steer(axes:Vector2,delta:float):
  var velocity:=held*.78

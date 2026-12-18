@@ -2306,7 +2306,9 @@ func action_hints() -> Array:
   hints.append(["interact","Scan 360°"])
  if page==SIGNALS and receiver.scanning() and receiver.tuner.decoding!="":
   if receiver.tuner.showing_complete:return [["cancel_ship","Scanner"]]
-  return [["interact","Retry save" if receiver.tuner.filters.retry else "Switch polarity"],["cancel_ship","Scanner"]]
+  if receiver.tuner.filters.retry:return [["interact","Retry save"],["cancel_ship","Leave"]]
+  if receiver.tuner.linked():return [["interact","Switch polarity"],["pick_item",action.text],["cancel_ship","Leave"]]
+  return [["interact","Switch polarity"],["cancel_ship","Scanner"]]
  if page==SIGNALS and receiver.reviewing():
   if items.size()>2:hints.append(["tab_pair","Signals"])
   if not action.disabled:hints.append(["interact","Accept"])

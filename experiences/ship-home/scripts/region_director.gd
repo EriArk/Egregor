@@ -641,7 +641,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"corridor":corridor,"company":company.book,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.snapshot(),"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story,"beacons":beacons,"lumi":lumi,"lumi_market":lumi_market}.duplicate(true)
+ return {"schema":10,"corridor":corridor,"company":company.book,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.snapshot(),"radio_link":calls.download.snapshot() if calls.download else {},"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story,"beacons":beacons,"lumi":lumi,"lumi_market":lumi_market}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -843,6 +843,7 @@ static func valid_save(v:Variant) -> bool:
  if v.has("record") and not Record.valid(v.record,int(v.now)):return false
  if not Ticket.valid(v,parties):return false
  if not Calls.valid(v.get("heard",{}),int(v.now)):return false
+ if not Calls.valid_link(v.get("radio_link",{}),int(v.now),FLEET,v.get("heard",{})):return false
  var escrow:=Orders.escrow(v.get("orbital",{}),int(v.now),parties)
  if escrow<0:return false
  balances+=escrow
@@ -1064,6 +1065,7 @@ func restore(v:Dictionary) -> void:
   hold.dest=int(hold.dest);hold.fare=int(hold.fare)
  orbital.restore(v.get("orbital",{}))
  calls.restore(v.get("heard",{}))
+ calls.restore_link(v.get("radio_link",{}),FLEET)
  expedition=v.get("expedition",{}).duplicate(true)
  for key in ["slot","need","samples","anchor"]:
   if expedition.has(key):expedition[key]=int(expedition[key])

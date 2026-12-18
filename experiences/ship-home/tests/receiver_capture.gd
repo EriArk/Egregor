@@ -12,5 +12,6 @@ static func receive(a,id:String)->bool:
  var transfer:=preload("res://scripts/radio_filters.gd").new()
  transfer.begin(row,a.sector)
  transfer.mode=transfer.target_mode;transfer.adjust(-transfer.error())
- transfer.receive(transfer.DOWNLOAD_SECONDS)
+ if not a.world.calls.link(a,transfer):return false
+ transfer.receive(transfer.duration*1.6)
  return a.world.calls.decode(a,transfer)

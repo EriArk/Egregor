@@ -15,6 +15,7 @@ const COMPUTER_POS=DESK_POS+Vector3(-.445,0,0)
 const RECEIVER_POS=DESK_POS+Vector3(.465,0,0)
 var scope:Node3D
 var frequency_cursor:MeshInstance3D
+var radio_light:=preload("radio_indicator.gd").new()
 var machines=preload("res://scripts/machinery.gd").new()
 var refinery:Node3D
 var terminal:Node3D
@@ -497,6 +498,8 @@ func set_exit_height(height:float) -> void:
  suspension.scale.y=maxf(0.005,Art.LOWER_Y-height)
 
 func build_moving(dock:Node3D) -> void:
+ add_child(radio_light);radio_light.position=DESK_POS+Vector3(.441,1.238,-.287)
+ radio_light.build(art,dock.flight)
  frequency_cursor=art.box(scope,Vector3(0,-.021,.005),Vector3(.004,.207,.004),Art.LAMP,false,true)
  machines.moving()
  service.build_payloads()
@@ -616,6 +619,7 @@ func make_fish(parent:Node3D,record:Dictionary) -> Node3D:
 
 func animate(delta: float) -> void:
  time+=delta
+ if radio_light.is_inside_tree():radio_light.tick(delta,time)
  if frequency_cursor:frequency_cursor.position.x=.344*sin(time*1.4)
  water.set_shader_parameter("phase",fmod(time*0.38,TAU))
  for i in fish.size():

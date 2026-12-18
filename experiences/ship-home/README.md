@@ -359,13 +359,23 @@ scroll either dial, or use two fingers on a touchscreen.
 Both meters must reach 80% to start the download automatically. Higher accuracy
 speeds it up. Even a perfect filter match does not unlock a quest. Follow the
 separate **Downloading** meter to 100%.
-A brief mismatch pauses the transfer. Going back to the scope or losing
-the carrier clears partial data. **Retry save** keeps the completed buffer
-while the source is available. For ordinary traffic, **Set course** follows
-the decoded source.
+Once a call starts downloading, **Back** leaves the desk. One transmission
+can continue in the background across broadcast cycles. The ship saves the
+current link and dial settings with the campaign. Changing region, jumping,
+switching off the sensors or dropping below 80% pauses reception without
+erasing data. Return to the source region or tune the filters again. To free
+the receiver early, choose **Stop download**, then confirm. **Retry save**
+keeps the completed buffer if the write fails.
+
+Short calls take three minutes at full speed and never drift. Larger calls
+use the existing mission fee to select a longer, slowly drifting signal.
+Watch the two-sided light on the desk. Amber indicates drift and red means
+reception needs attention. [Video, sounds and timing](../../docs/evidence/2026-12-19-radio-link/README.md).
+Ordinary traffic still takes 2.4 seconds at full speed and offers **Set course**.
 
 **Signal quests.** Only a complete download for the current signal can save
-a call. **Downloaded 100%** appears briefly before the offer opens.
+a call. At the desk, **Downloaded 100%** appears briefly before the offer opens.
+Away from the desk, the message goes to **For later** without interrupting play.
 Choose **Accept** or **Later**. Closing the offer also keeps it. Reopen it
 using **For later** on the receiver or **Start → Journal → For later**.
 Shoulders or bracket keys browse messages. Either screen can accept the
@@ -375,7 +385,7 @@ Accepting leaves your current course and tracker alone.
 A distress beacon, a private appeal, an echo or an anomaly can reach you
 within 2,600 m of its source, incident or receiving port. A hailed ship can
 relay it within 850 m. Each sector has a five-minute cycle with four
-minutes on air in simulation time. Downloaded calls remain available
+minutes to establish a link in simulation time. Downloaded calls remain available
 after the broadcast ends and across region changes. These calls have separate objectives and receipts. They share
 the existing single active spacewalk assignment and station payout system.
 [See the scanner and four calls](../../docs/evidence/2026-12-18-signal-quests/README.md).

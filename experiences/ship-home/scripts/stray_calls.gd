@@ -13,6 +13,16 @@ var heard:Dictionary={}
 var answered:Dictionary={}
 var candidate:Dictionary={}
 var packets:Dictionary={}
+# A single tuned link, separate from the public band and the decoded inbox.
+var download:Filters
+
+static func density(plan:Dictionary)->int:
+ # Existing contract price includes travel, field steps and rescue seats.
+ return 2 if plan.fee>=57 else 1 if plan.fee>=51 else 0
+
+static func envelope(packet:Dictionary)->Dictionary:
+ return {"key":packet.plan.id,"kind":"request","tone":packet.plan.family,
+  "cycle":packet.cycle,"density":density(packet.plan)}
 
 static func broadcast(region:int,cycle:int,fleet:Dictionary) -> Dictionary:
  var ports:=R.PORT_CONTACT.filter(func(id):return Orders.station(id) and R.CONTACTS[id].sector==region)
@@ -50,23 +60,55 @@ func carrier(a) -> Dictionary:
  if w.FLEET.has(relay) and R.CONTACTS[relay].sector==region and a.contact_present(relay) and a.range_to(relay)<=a.HAIL_RANGE:
   distance=minf(distance,a.range_to(relay))
  if distance>RANGE_M:return {}
- return {"key":candidate.plan.id,"kind":"request","tone":candidate.plan.family,"distance":distance,"reach":RANGE_M}
+ var row:=envelope(candidate)
+ row.merge({"distance":distance,"reach":RANGE_M})
+ return row
 
 # The live carrier is discoverable before its content. Only a completed
 # transfer for this exact incident can create a journal entry.
-func decode(a,download:Filters) -> bool:
- if not download.complete() or download.sector!=a.sector:return false
- if carrier(a).get("key")!=download.carrier:return false
- var id:=identity(a.sector,candidate.cycle)
- heard[id]=candidate.cycle
- packets[id]=candidate
+func link(a,filters:Filters)->bool:
+ if download or filters.sector!=a.sector or filters.efficiency()<=0.:return false
+ var row:=carrier(a)
+ if row.get("key")!=filters.carrier or filters.density!=row.density or filters.cycle!=row.cycle:return false
+ download=filters
  return true
+
+func connected(a)->bool:
+ return download!=null and a.enabled[2] and a.transit<=0 and a.sector==download.sector
+
+func decode(a,filters:Filters) -> bool:
+ if download!=filters or not connected(a) or not filters.complete():return false
+ var packet:=broadcast(filters.sector,filters.cycle,a.world.FLEET)
+ if packet.is_empty() or packet.plan.id!=filters.carrier or density(packet.plan)!=filters.density:return false
+ var id:=identity(filters.sector,filters.cycle)
+ if heard.has(id) or a.world.orbital.paid(packet.plan) or a.world.orbital.job.get("id")==filters.carrier:return false
+ heard[id]=packet.cycle
+ packets[id]=packet
+ download=null
+ return true
+
+static func valid_link(data:Variant,now:int,fleet:Dictionary,heard_rows:Dictionary)->bool:
+ if not data is Dictionary:return false
+ if data.is_empty():return true
+ if not Orders.integer(data.get("sector"),R.NAMES.size()-1) or not Orders.integer(data.get("cycle"),int(now/PERIOD)):return false
+ var region:=int(data.sector)
+ var tick:=int(data.cycle)
+ if heard_rows.has(identity(region,tick)) or (tick==int(now/PERIOD) and heard_rows.has(str(region))):return false
+ var packet:=broadcast(region,tick,fleet)
+ return not packet.is_empty() and Filters.valid(data,density(packet.plan))
+
+func restore_link(data:Dictionary,fleet:Dictionary):
+ download=null
+ if data.is_empty():return
+ var packet:=broadcast(int(data.sector),int(data.cycle),fleet)
+ download=Filters.new()
+ download.restore(envelope(packet),data)
 
 static func identity(region:int,cycle:int)->String:
  return "%d/%d"%[region,cycle]
 
 func expire(w) -> void:
- # The broadcast window is only a deadline for downloading the message.
+ # Only finding and linking the source must happen within the broadcast window.
  if w.now%PERIOD==WINDOW:answered.clear()
 
 func inbox(w) -> Array:

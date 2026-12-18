@@ -137,6 +137,7 @@ func run():
  check(pc.visible and tuner.decoding=="" and tuner.ready_to_lock(),"Cancel fine tuning to same peak")
  press(JOY_BUTTON_B)
  for i in 44:tuner._process(.09)
+ filters=tuner.filters
  check(tuner.decoding==port.key and filters.target==signature and filters.target_mode==mode,"Stable carrier on reacquisition")
  filters.steer(Vector2(.18,-.18),.06)
  check(filters.setting==Vector2.ZERO,"Both analog controls ignore stick drift")
@@ -186,6 +187,7 @@ func run():
  check(tuner.decoding=="" and w.calls.heard.is_empty() and w.orbital.job.is_empty(),"Lost carrier during confirmation")
  a.transit=0.;pc.refresh()
  preload("receiver_capture.gd").centre(tuner,request)
+ filters=tuner.filters
  check(tuner.decoding==request.key and w.calls.heard.is_empty() and not pc.action.visible,"No quest before decode")
  await frame("radio-filters")
  filters.mode=(filters.target_mode+1)%3
@@ -204,8 +206,8 @@ func run():
  check(tuner.elapsed==received and w.calls.heard.is_empty(),"Retuning holds progress without awarding a mission")
  await frame("radio-fade")
  trim_with_pad()
- tuner.advance_decode(.45);await frame("radio-decode")
- tuner.advance_decode(3.)
+ tuner.advance_decode(filters.duration*.45);await frame("radio-decode")
+ tuner.advance_decode(filters.duration)
  check(tuner.showing_complete and filters.complete() and not pc.action.visible and not pc.receiver.reviewing(),"Visible download completion before decision")
  pc.ticket_second=-1;pc.update_dispatch()
  press(JOY_BUTTON_B)

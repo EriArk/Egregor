@@ -40,7 +40,7 @@ func run() -> void:
  var stale:=Calls.Filters.new()
  stale.begin({"key":"stale","tone":"power"},a.sector)
  stale.mode=stale.target_mode;stale.adjust(-stale.error())
- stale.receive(stale.DOWNLOAD_SECONDS)
+ stale.receive(stale.duration)
  check(stale.complete() and not world.calls.decode(a,stale) and world.calls.heard.is_empty(),"A completed transfer for another signal does not count")
  pc.open(pc.SIGNALS,0)
  var tuner=pc.receiver.tuner
@@ -52,10 +52,10 @@ func run() -> void:
  var filters=tuner.filters
  filters.mode=filters.target_mode;filters.adjust(-filters.error())
  check(not world.calls.decode(a,filters) and not world.calls.accept(world,job.id),"Matching filters are not a download")
- tuner.advance_decode(filters.DOWNLOAD_SECONDS*.995)
+ tuner.advance_decode(filters.duration-1.)
  check(not filters.complete() and not world.calls.decode(a,filters) and not world.calls.accept(world,job.id),"Even 99 percent is not a quest")
  check(world.calls.snapshot().is_empty() and not pc.receiver.reviewing() and preload("res://scripts/journal_entries.gd").later(h).is_empty(),"No partial calls in the save, scanner or journal")
- h.store.writable=false;tuner.advance_decode(.1);h.store.writable=true
+ h.store.writable=false;tuner.advance_decode(1.1);h.store.writable=true
  check(filters.retry and pc.action.text=="Retry save","Completed signal buffered for explicit retry")
  check(world.calls.heard.is_empty() and pc.receiver.scanning(),"Failed capture can be retried")
  tuner.advance_decode(6.)
