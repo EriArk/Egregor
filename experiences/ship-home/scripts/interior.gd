@@ -807,7 +807,7 @@ func moving_controls() -> void:
    for offset in [-0.027,0.027]:box(bar,Vector3(offset,0.025,0),Vector3(0.009,0.003,0.04),BRASS)
   register_helm_body(lever)
   var marker:=right_grip if side>0 else left_grip
-  lever.add_child(marker);marker.position=top+Vector3(0,0.020,0)
+  lever.add_child(marker);marker.position=top+(Vector3(.035,.015,-.011) if side>0 else Vector3(0,.035,-.014))
 
 func deflect(axes:Vector2,power:float) -> void:
  stick.rotation=Vector3(-axes.y*0.29,0,-axes.x*0.29)

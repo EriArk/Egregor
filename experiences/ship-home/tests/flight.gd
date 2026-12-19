@@ -64,6 +64,10 @@ func run() -> void:
      var knuckle:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("middle.01."+side)).origin)
      var grip:Vector3=home.art.left_grip.global_position if side=="L" else home.art.right_grip.global_position
      check(wrist.lerp(knuckle,0.76).distance_to(grip)<0.016,"Palm contact throughout stick travel: "+side)
+     var lever:Marker3D=home.art.left_grip if side=="L" else home.art.right_grip
+     var across:=rig.global_basis*(rig.get_bone_global_pose(rig.find_bone("index.01."+side)).origin-rig.get_bone_global_pose(rig.find_bone("pinky.01."+side)).origin)
+     var expected:=lever.global_basis.x if side=="L" else lever.global_basis.y
+     check(across.normalized().dot(expected.normalized())>.93,"Knuckles follow handle axis: "+side)
     var hip:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("pelvis")).origin)
     check(hip.distance_to(home.art.helm_root.to_global(Vector3(0,0.615,0.38)))<0.001,"Hips stay on the seat")
  for leg in 2:
