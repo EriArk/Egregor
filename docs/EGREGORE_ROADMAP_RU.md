@@ -1,5 +1,7 @@
 # Эгрегор · рабочая дорожная карта
 
+[Работа в Persistent и границы согласования](EGREGORE_PERSISTENT_RU.md)
+
 19 декабря 2026 · [Daily 57](evidence/2026-12-19-daily57/README.md) · [Код сборки](https://github.com/EriArk/OctoFox-OS/tree/a21765bc) · [Все задачи и конфликты](ISSUES_RU.md) · [Ветки](BRANCHES_RU.md) · [Очередь проверок](EGREGORE_DEFERRED_CHECKS_RU.md) · [План OctoFox OS](ROADMAP.md)
 
 **[Daily 57](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-57) опубликован.** Обновление доступно через лаунчер для Windows, Linux и Armada. Исправлены загрузка баланса в магазине одежды и восстановление после кратких ошибок чтения на станциях. Обменник показывает заработанные кредиты отдельно от подарочных. [Результаты проверок](evidence/2026-12-19-daily57/README.md).
