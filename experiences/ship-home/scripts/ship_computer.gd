@@ -264,6 +264,12 @@ func tailor_stock() -> void:
  var store:Dictionary=workshop.tailor_page
  var ready:bool=workshop.tailor_request.is_empty()
  atlas_count.text=account.text
+ # A real catalogue cannot be used without its matching account inventory.
+ # Keep the existing refresh action reachable even if only one read failed.
+ if not store.is_empty() and not store.get("checkout_pending",false) and (not workshop.inventory.has("sparks") or workshop.inventory.get("player_id")!=store.get("player_id")):
+  var loading:bool=workshop.busy or not ready
+  add_entry("Checking balance…" if loading else "Refresh balance","","" if loading else "Reload your inventory and the catalogue.","catalogue")
+  return
  if store.get("checkout_pending",false):
   add_entry("Check last order","Receipt pending","Confirm the previous receipt before placing another order.","receipt")
   items.back().symbol="bag"
@@ -1269,7 +1275,10 @@ func add_expedition(w) -> void:
   var seats:bool=ship.visit_berth()==ship.flight.berth and w.passage.is_empty() and w.seat_limit-w.passengers()>=w.Trip.PEOPLE
   expedition_row("Field expedition · Pilot","%d cr   /   Your ship"%w.Trip.PILOT_FEE,wanted+"\nTake two researchers to Echo Orchard and bring their field case back.","field-pilot","pilot","Awaiting lab funding" if funds<w.Trip.PILOT_FEE else "Take charter" if seats else "Own ship · two free seats required",seats and funds>=w.Trip.PILOT_FEE)
   expedition_row("Overland survey · Buggy","%d cr   /   Your ship"%w.Trip.TRAVERSE_FEE,wanted+"\nFerry two researchers to Echo Orchard, drive their instruments inland and bring the sealed case back.","field-traverse","traverse","Take survey charter" if seats and funds>=w.Trip.TRAVERSE_FEE else "Lab funding and two seats required",seats and funds>=w.Trip.TRAVERSE_FEE)
-  for i in range(first_offer,items.size()):items[i].samples_needed=requested
+  for i in range(first_offer,items.size()):
+   items[i].samples_needed=requested
+   if items[i].field_op in ["pilot","traverse"] and not w.devices.online():
+    items[i].available=false;items[i].cta=w.devices.HINT
   return
  var measure:String=w.Trip.brief(e.need)
  var detail:="";var op:="";var cta:="";var enabled:=true;var leg:=-1

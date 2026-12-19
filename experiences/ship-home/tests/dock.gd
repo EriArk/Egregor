@@ -15,7 +15,43 @@ func touch(at:Vector2) -> void:
   var event:=InputEventScreenTouch.new();event.position=at;event.pressed=down
   root.push_input(event,true)
 
+func check_station_reads():
+ var peer=preload("res://scripts/workshop_client.gd").new()
+ peer.active=true;peer.profile_id="test"
+ var replies:=[]
+ peer.dispatch_reply.connect(func(id,method,data,issue):replies.append([id,method,data,issue]))
+ for method in ["manifest","corridor"]:
+  var args={"expected_player_id":"test"}
+  if method=="corridor":args.action="read"
+  var key=peer.send_dispatch(method,args)
+  peer.outgoing.clear()
+  peer._packet({"id":key,"error":{"code":"backend_unavailable"}})
+  check(replies.is_empty() and peer.pending.has(key),"Station reads survive a lost connection")
+  var entry:Dictionary=peer.pending[key]
+  peer._retry_read(key,entry,entry.retry_read.due-1)
+  check(peer.outgoing.is_empty(),"Respect delay before retry")
+  peer._retry_read(key,entry,entry.retry_read.due)
+  var packet=JSON.parse_string(peer.outgoing.get_string_from_utf8())
+  check(packet.id==key and packet.params==args,"Retry the same read and account")
+  peer._packet({"id":key,"result":{"player_id":"test"}})
+  check(replies==[[key,method,{"player_id":"test"},""]],"Only deliver final station reply")
+  replies.clear()
+ for method in ["corridor","spend","exchange","freight","berth","service","flight"]:
+  var key=peer.send_dispatch(method,{"action":"deliver"})
+  peer._packet({"id":key,"error":{"code":"backend_unavailable"}})
+  check(not peer.pending.has(key) and replies.size()==1,"Do not automatically retry "+method)
+  replies.clear()
+ var key=peer.send_dispatch("manifest",{})
+ peer._packet({"id":key,"error":{"code":"service_busy"}})
+ peer.profile_id="other"
+ peer.outgoing.clear()
+ var entry:Dictionary=peer.pending[key]
+ peer._retry_read(key,entry,entry.retry_read.due)
+ check(peer.outgoing.is_empty() and replies[0][3]=="identity_changed","Do not reuse a read for another pilot")
+ peer.free()
+
 func run() -> void:
+ check_station_reads()
  h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
  h.store.directory="user://dock-qa-"+str(Time.get_ticks_usec());h._load_profile("pilot");h._pause(false)
@@ -106,12 +142,31 @@ func run() -> void:
  f.reset(0);pc.open_terminal()
  var client=h.avatar_client
  client.set_process(false);client.profile_id=h.profile;client.active=true
- client.tailor_available=true;client.tailor_checkout=true;client.inventory={"sparks":100,"player_id":"local"}
+ client.tailor_available=true;client.tailor_checkout=true;client.supported=true
+ client.inventory={};client.busy=false
  pc.open_service("tailor")
  var sample_store={"player_id":"local","payments_available":true,"items":[
   {"id":"tea","kind":"food"},{"id":"coat","sku":"traveller.top","kind":"garment","title":"Coat","price":40},
   {"id":"boots","sku":"traveller.boots","kind":"garment","title":"Boots","owned":true,"price":35}]}
  client._packet({"id":client.tailor_request,"result":sample_store})
+ var stock_id:=str(client.serial)
+ check(pc.items[0].id=="catalogue" and pc.action.disabled,"Do not sell before receiving the wallet")
+ for reason in ["service_busy","backend_unavailable"]:
+  client._packet({"id":stock_id,"error":{"code":reason}})
+  check(client.busy and client.pending.has(stock_id),"Hold checkout until read recovery")
+  var entry:Dictionary=client.pending[stock_id]
+  client.outgoing.clear()
+  client._retry_read(stock_id,entry,entry.retry_read.due)
+  var retry=JSON.parse_string(client.outgoing.get_string_from_utf8())
+  check(retry.method=="workshop.get" and retry.id==stock_id,"Retry only the failed inventory read")
+ client._packet({"id":stock_id,"error":{"code":"backend_unavailable"}})
+ check(not pc.action.disabled and pc.items[0].id=="catalogue","A failed wallet read leaves a working refresh")
+ pc.activate()
+ check(client.tailor_request!="" and client.busy,"Refresh both the stock and the wallet")
+ client._packet({"id":str(client.serial),"result":{"sparks":100,"player_id":"local"}})
+ client._packet({"id":str(client.serial),"result":{"items":[]}})
+ client._packet({"id":client.tailor_request,"result":sample_store})
+ client.supported=false
  check(pc.items.size()==2 and pc.action.visible and not pc.action.disabled,"Clothes only, available in standalone")
  check(pc.entries.columns==2 and pc.previews.visible and pc.previews.get_child_count()==1 and pc.previews.get_child(0).column==1,"Tailor matches coat SKU to its image")
  var set_art=pc.item_art({"id":"outfit","offer":{"sku":"mage.set"}})
@@ -127,6 +182,7 @@ func run() -> void:
  var request:String=client.tailor_request
  check(client.pending[request].method=="bazaar.checkout" and pc.action.disabled,"One review for the selected price")
  pc.activate();check(request==client.tailor_request,"Block duplicate checkout")
+ check(not client.pending[request].has("retry_read"),"Never replay payments")
  client._packet({"id":request,"error":{"code":"review_cancelled"}})
  shop._process(.2)
  check(client.inventory.sparks==100 and not pc.action.disabled,"Cancel without payment")

@@ -48,7 +48,7 @@ func receive(feed,data:Dictionary,issue:String) -> void:
  if issue=="" and (data.get("player_id")!=feed.account_id or data.get("project")!=PROJECT or data.get("phase") not in ["works","ballot","open"] or not data.has_all(["options","active","done","choice","left","winner","reason"])):
   issue="invalid_council_reply"
  if issue!="":
-  message=issue.replace("_"," ").capitalize()
+  message="Reconnecting to the council…" if issue in ["service_busy","backend_unavailable","dispatch_timeout","dispatch_unavailable"] else issue.replace("_"," ").capitalize()
   due=now+(3000 if pc.visible and pc.page==pc.WORKS else 60000)
   if action!="read":feed.next_poll=0;feed.read_required=true
  else:

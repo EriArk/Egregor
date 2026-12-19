@@ -56,6 +56,8 @@ private:
         bool photoPending = false;
         bool shipWorkshop = false;
         bool playBusy = false;
+        bool storeBusy = false;
+        bool inventoryBusy = false;
         bool voyageBusy = false;
         bool dispatchBusy = false;
         bool trophyBusy = false;

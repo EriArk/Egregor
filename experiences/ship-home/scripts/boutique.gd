@@ -235,7 +235,9 @@ func pick():
  if cart.phase!="browse" or pc.items.is_empty():return
  var row:Dictionary=pc.items[pc.index]
  if row.id=="receipt" or row.id=="catalogue":
-  if wallet.tailor_request=="":wallet.ask_tailor({"action":"resolve"} if row.id=="receipt" else {})
+  if wallet.tailor_request=="":
+   wallet.ask_tailor({"action":"resolve"} if row.id=="receipt" else {})
+   if row.id=="catalogue":wallet.refresh_workshop()
   return
  if kind=="plans" and row.offer.owned:pc.open_plan(row.offer.sku);return
  if not open_for_business() or row.offer.get("owned",false):return
@@ -252,7 +254,7 @@ func main_button():
 func begin():
  if cart.phase!="browse":return
  if in_cart and cart.lines.is_empty():toggle();return
- if cart.lines.is_empty():pick();return
+ if cart.lines.is_empty() or pc.items[pc.index].id=="catalogue":pick();return
  if not open_for_business() or balance()<cart.total():return
  in_cart=true;show_model=false;confirm_focus=false
  cart.start(wallet.inventory.player_id,kind=="plans");present()
@@ -410,6 +412,8 @@ func present():
  if kind=="plans" and row.offer.price<=0 and not row.offer.owned and show_model:payment.disabled=true
  if show_model and row.has("offer") and not cart.lines.is_empty():
   payment.disabled=not open_for_business() or (row.offer.get("owned",false) and kind!="plans")
+ if row.id=="catalogue":
+  payment.disabled=wallet.tailor_request!="" or wallet.busy
  pc.action.disabled=payment.disabled or (kind!="plans" and row.get("offer",{}).get("owned",false)) or cover.visible
  pc.action.text=pay_label(row)
  pc.action.visible=true
@@ -454,6 +458,7 @@ func handle(e:InputEvent):
  elif ok:pick()
 
 func pay_label(row:Dictionary)->String:
+ if row.id=="catalogue":return "Checking…" if wallet.busy or wallet.tailor_request!="" else "Refresh"
  if kind=="plans" and row.offer.price<=0 and not row.offer.owned and show_model:return "Price unavailable"
  if show_model and row.has("offer") and not cart.lines.is_empty():
   if cart.lines.has(row.id):return "View basket"

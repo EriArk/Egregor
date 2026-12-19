@@ -45,7 +45,7 @@ func tailor_reply(key:String,packet:Dictionary) -> void:
  elif order.method=="bazaar.store":
   tailor_page=value.duplicate() if problem.is_empty() else {}
   if receipt_pending:tailor_page.checkout_pending=true
-  tailor_status=problem.replace("_"," ").capitalize()
+  tailor_status="Stock could not load. Select Refresh." if problem in TEMPORARY else problem.replace("_"," ").capitalize()
  elif problem in ["review_cancelled","checkout_busy"]:
   tailor_status="Purchase cancelled" if problem=="review_cancelled" else "Another checkout is open"
  else:
@@ -187,7 +187,12 @@ func _request(method: String, params: Dictionary={}) -> void:
  if method=="hello":
   var key:=OS.get_environment("OCTOFOX_SHIP_LAUNCH")
   if not key.is_empty():params["ship_key"]=key
+ var start:=outgoing.size()
  super._request(method,params)
+ # Only retry snapshot reads with an explicit transient failure. Never queue a
+ # charge, delivery, flight sample or other mutation for automatic replay.
+ if method in ["workshop.get","workshop.garments","bazaar.store","workshop.manifest"] or (method=="workshop.corridor" and params.get("action")=="read"):
+  pending[str(serial)].retry_read={"bytes":outgoing.slice(start),"profile":profile_id,"attempt":0,"due":0}
  if boarding_required and method in ["hello","avatar.subscribe"]:
   pending[str(serial)].deadline=Time.get_ticks_msec()+boarding_timeout_ms
  if method in ["workshop.print","workshop.collect"]:
@@ -319,9 +324,24 @@ func commit(action:String, args:Dictionary, feedback:String="") -> void:
  last_action=feedback if feedback!="" else action;busy=true;notice=""
  _request("workshop."+action,args);workshop_changed.emit()
 
+const TEMPORARY:=["service_busy","backend_unavailable","dispatch_unavailable","connection_timeout"]
+const READ_DELAY:=[350,1200]
+func _retry_read(id:String,entry:Dictionary,now:int)->void:
+ var retry:Dictionary=entry.retry_read
+ if retry.due==0 or now<retry.due or now>=entry.deadline:return
+ retry.due=0
+ if not active or retry.profile!=profile_id:
+  _packet({"id":id,"error":{"code":"identity_changed"}})
+  return
+ outgoing.append_array(retry.bytes)
+
 func _process(delta:float) -> void:
+ var now:=Time.get_ticks_msec()
  for id in pending.keys():
   var entry:Dictionary=pending[id]
+  if entry.has("retry_read") and entry.retry_read.due>0 and now<entry.deadline:
+   _retry_read(id,entry,now)
+   continue
   if id==cooperative_request and Time.get_ticks_msec()>int(entry.deadline):
    pending.erase(id);cooperative_request="";cooperative_changed.emit([])
   elif id==tailor_request and Time.get_ticks_msec()>int(entry.deadline):
@@ -363,6 +383,11 @@ func _process(delta:float) -> void:
 func _packet(packet:Dictionary) -> void:
  if expired.erase(str(packet.get("id",""))):return
  var method:String=pending.get(str(packet.get("id","")),{}).get("method","")
+ var read:Dictionary=pending.get(str(packet.get("id","")),{}).get("retry_read",{})
+ if not read.is_empty() and read.profile==profile_id and packet.get("error",{}).get("code","") in TEMPORARY and read.attempt<READ_DELAY.size():
+  read.due=Time.get_ticks_msec()+READ_DELAY[read.attempt]
+  read.attempt+=1
+  return
  if method=="bazaar.clan":
   var request=pending[str(packet.id)];pending.erase(str(packet.id))
   if cooperative_request!=str(packet.id):return
@@ -528,6 +553,8 @@ func _packet(packet:Dictionary) -> void:
   sample_finished.emit(sample,item if not packet.has("error") else "",packet.get("error",{}).get("code",""))
  if packet.has("error"):
   notice=str(packet.error.get("code","Service unavailable")).replace("_"," ").capitalize()
+  if packet.error.get("code","") in TEMPORARY:
+   notice="Inventory could not load. Reopen this counter." if method in ["workshop.get","workshop.garments"] else "No receipt yet. Check inventory before trying again."
   busy=false
   if method not in ["workshop.get","workshop.garments"]:refresh_workshop()
   elif method=="workshop.get":

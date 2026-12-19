@@ -296,6 +296,10 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         if(method=="bazaar.festival.attempt" && args["game"]=="golf_online"){fail("unsupported_method");return;}
         const bool dispatch = method=="workshop.corridor" || method=="workshop.spend" || method=="workshop.exchange" || method=="workshop.service" || method=="workshop.hail" || method=="workshop.flight" || method=="workshop.manifest" || method=="workshop.berth" || method=="workshop.freight";
         auto busy = method=="workshop.voyage" ? &Peer::voyageBusy : (dispatch ? &Peer::dispatchBusy : &Peer::playBusy);
+        // A tailor opens the catalogue and the captain's wardrobe in the same frame.
+        // Keep reads bounded independently of each other and of the write lock.
+        if(peer.shipWorkshop && method=="bazaar.store")busy=&Peer::storeBusy;
+        if(peer.shipWorkshop && (method=="workshop.get" || method=="workshop.garments"))busy=&Peer::inventoryBusy;
         if(peer.*busy){fail("service_busy");return;}
         peer.*busy=true;
         const QPointer<QTcpSocket> target(socket);const auto channel=peer.playChannel;const QPointer<PlatformHost> guard(this);

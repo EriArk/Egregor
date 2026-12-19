@@ -127,7 +127,9 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
   return
  if issue!="" or data.get("player_id","")!=account_id:
   ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+1000
-  status=issue.replace("_"," ").capitalize() if issue!="" else "Dispatch identity changed."
+  if issue in ["service_busy","backend_unavailable","dispatch_timeout","dispatch_unavailable"]:
+   status="Reconnecting to the station…" if method=="manifest" else "Checking the station for updates…"
+  else:status=issue.replace("_"," ").capitalize() if issue!="" else "Dispatch identity changed."
  elif method=="manifest":
   if not data.get("berth") is Dictionary or not data.get("offers") is Array:
    status="Dispatch returned an incomplete manifest.";ready_manifest=false;read_required=true;next_poll=Time.get_ticks_msec()+5000
