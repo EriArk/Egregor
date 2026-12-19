@@ -2162,7 +2162,9 @@ func _physics_process(delta:float) -> void:
     var thrust:float=flight.throttle*flight.avionics.drive_output()
     var plume_scale:=1.0 if flight.avionics.boost>0 else (0.88 if flight.avionics.cruise else 0.60)
     exterior.set_propulsion(0.0,thrust,plume_scale)
-  if walker.seated:walker.steer(stick,flight.throttle)
+  if walker.seated:
+   walker.steer(stick,flight.throttle)
+   walker.pose.watch(walker.visual,stick,flight.throttle,flight.avionics.boost>0,flight.avionics.incoming>0,delta)
   if mode_before==flight.Mode.LANDING and flight.mode==flight.Mode.BERTH:
    store.berth=flight.berth;store.systems=flight.avionics.snapshot()
    var receipt:=receive_arrivals()

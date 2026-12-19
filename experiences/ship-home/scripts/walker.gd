@@ -270,6 +270,7 @@ func sit() -> void:
 
 func stand(at:Vector3) -> void:
  if not seated:return
+ pose.release_gaze(visual)
  seated=false;position=at;velocity=Vector3.ZERO;yaw=standing_yaw;pitch=standing_pitch
  collision_layer=4;collision_mask=3;camera.current=true
  if is_instance_valid(visual):visual.position=Vector3.ZERO

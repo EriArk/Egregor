@@ -791,15 +791,18 @@ func flight_deck(root:Node3D) -> void:
   for i in 3:box(pedal,Vector3(0,0.027,-0.055+i*0.046),Vector3(0.10,0.008,0.012),BRASS)
 
 # Bearings are fixed to the consoles; these two moving assemblies are built after the cabin batch.
+const POST_CENTER:=Vector3(-.018,.108,-.002)
+const BAR_CENTER:=Vector3(.018,.09,0)
+
 func moving_controls() -> void:
  stick=Node3D.new();throttle=Node3D.new();left_grip=Marker3D.new();right_grip=Marker3D.new()
  for side in [-1,1]:
   var lever:=stick if side>0 else throttle
   helm_root.add_child(lever);lever.position=Vector3(side*0.265,0.715,0.18)
-  var top:=Vector3(-side*0.018,0.090,0)
+  var top:=POST_CENTER+Vector3(0,-.018,.002) if side>0 else BAR_CENTER
   strut(lever,Vector3.ZERO,top,0.034,0.036,TRIM)
   if side>0:
-   var handle=cylinder(lever,top+Vector3.UP*0.018,0.025,0.105,Color("303e45"),0.031)
+   var handle=cylinder(lever,POST_CENTER,0.025,0.105,Color("303e45"),0.031)
    handle.rotation.x=-0.12
    cylinder(lever,top+Vector3.UP*0.074,0.019,0.012,BRASS)
   else:
@@ -807,7 +810,7 @@ func moving_controls() -> void:
    for offset in [-0.027,0.027]:box(bar,Vector3(offset,0.025,0),Vector3(0.009,0.003,0.04),BRASS)
   register_helm_body(lever)
   var marker:=right_grip if side>0 else left_grip
-  lever.add_child(marker);marker.position=top+(Vector3(.035,.015,-.011) if side>0 else Vector3(0,.035,-.014))
+  lever.add_child(marker);marker.position=POST_CENTER+Vector3(.040,-.001,-.019) if side>0 else BAR_CENTER+Vector3(.004,.042,-.019)
 
 func deflect(axes:Vector2,power:float) -> void:
  stick.rotation=Vector3(-axes.y*0.29,0,-axes.x*0.29)

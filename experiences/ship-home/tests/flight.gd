@@ -68,8 +68,21 @@ func run() -> void:
      var across:=rig.global_basis*(rig.get_bone_global_pose(rig.find_bone("index.01."+side)).origin-rig.get_bone_global_pose(rig.find_bone("pinky.01."+side)).origin)
      var expected:=lever.global_basis.x if side=="L" else lever.global_basis.y
      check(across.normalized().dot(expected.normalized())>.93,"Knuckles follow handle axis: "+side)
+     # The palm anchor alone cannot tell when the thumb cuts through a grip.
+     var center:=ShipInterior.BAR_CENTER if side=="L" else ShipInterior.POST_CENTER
+     var bar:Node3D=lever.get_parent()
+     for digit in ["index","middle","ring","pinky","thumb"]:
+      for segment in ["02","03"]:
+       var bone:=rig.find_bone(digit+"."+segment+"."+side)
+       var joint:=bar.to_local(rig.to_global(rig.get_bone_global_pose(bone).origin))-center
+       var away:=joint.z if digit=="thumb" else -joint.z
+       check(away>.021,"Fingers and thumb oppose across the grip: "+side+" "+digit+" "+segment)
     var hip:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("pelvis")).origin)
     check(hip.distance_to(home.art.helm_root.to_global(Vector3(0,0.615,0.38)))<0.001,"Hips stay on the seat")
+  if w.visual.has_method("react_expression"):
+   for cue in [[Vector2.RIGHT,false,false,"focused"],[Vector2.ZERO,true,false,"delighted"],[Vector2.ZERO,true,true,"worried"]]:
+    w.pose.watch(w.visual,cue[0],1.,cue[1],cue[2],0. if cue[2] else .7)
+    check(w.pose.mood==cue[3] and w.visual.supports_expression(cue[3]),"Pilot reaction to flight "+cue[3])
  for leg in 2:
   if leg==1:
    check(home.dock.visible,"Island services open after landing")
@@ -78,6 +91,7 @@ func run() -> void:
   check(not w.seated and not home.paused,"Stand during powered departure")
   await frames(100)
   check(f.mode==f.Mode.FLYING,"Departure completes with the seat empty")
+  check(w.pose.mood=="" and w.pose.glance_time==0.,"Standing clears helm attention")
   press(JOY_BUTTON_X);check(w.seated,"Retake helm in flight")
   check(home.exterior.hover_amount==0,"Hover field shortens after departure")
   press(JOY_BUTTON_START);var stopped:Vector3=f.location;var field_phase:float=home.exterior.cycle
