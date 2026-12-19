@@ -53,6 +53,16 @@ and never becomes the repository's default OS download.
    screenshot in `updates/news/N.jpg` (960 × 540, at most 512 KiB) and
    `updates/news/N.json` with a short title (34 characters) and two or
    three plain-language lines (70 characters each). Keep earlier images.
+   Add the matching [daily-N.json](../../ship-home/data/i18n/daily-57.json)
+   to the local catalog. Put the title first, then one row per line in the
+   original order. Each row contains English, Russian, Simplified Chinese,
+   Spanish, Brazilian Portuguese and Japanese. Both clients display the
+   original card when an exact translation is unavailable. The signed feed
+   stays unchanged. From egregore-linux run
+   `python3 tools/languages.py --check-fonts` with FontTools. Rebuild missing
+   glyphs with `python3 tools/languages.py --subset /path/to/NotoSansCJK-Regular.ttc`
+   and recheck the staged package with
+   `python3 tools/languages.py --game "$LINUX/game" --check-fonts`.
    Commit and push the reviewed, distributable source to main.
 3. Stage the Linux directory first. In a Vulkan desktop session with the
    same Godot runtime as the build, run

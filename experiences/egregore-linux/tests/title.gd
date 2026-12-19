@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends SceneTree
+const L=preload("res://scripts/game_language.gd")
 ## Run against the packaged project, outside the native host, with an isolated
 ## user data directory. These presentation states do not grant SDK access.
 var scene
@@ -37,7 +38,7 @@ func run() -> void:
  current_scene=scene
  present()
  await process_frame
- if not check(scene.menu.get_child(0).text=="Sign in with Fluxer","sign in"):return
+ if not check(scene.menu.get_child(0).text==L.t("Sign in with Fluxer","title"),"sign in"):return
  scene.access=scene.Link.new()
  scene.add_child(scene.access)
  scene._menu("pair")
@@ -55,7 +56,7 @@ func run() -> void:
   # Only in a disposable desktop session.
   DisplayServer.clipboard_set("test")
   await key(KEY_ENTER)
-  if not check(DisplayServer.clipboard_get()==scene.access.code and scene.copy_button.text=="Code copied","copy with button"):return
+  if not check(DisplayServer.clipboard_get()==scene.access.code and scene.copy_button.text==L.t("Code copied","title"),"copy with button"):return
   DisplayServer.clipboard_set("test")
   var shortcut:=InputEventKey.new()
   shortcut.keycode=KEY_C;shortcut.ctrl_pressed=true;shortcut.pressed=true
@@ -88,7 +89,7 @@ func run() -> void:
  preview.rendering=false
  preview.previewError=true
  editor.present(preview)
- if not check(editor.retrying and editor.save.text=="Retry preview","failed model never saves stale preview"):return
+ if not check(editor.retrying and editor.save.text==L.t("Retry preview","pilot"),"failed model never saves stale preview"):return
  editor.clear();editor.hide();scene.menu.get_child(0).grab_focus()
  await key(KEY_F2)
  if not check(scene.news.overlay.visible and scene.news.close.has_focus(),"read installed release card"):return
@@ -102,10 +103,10 @@ func run() -> void:
  if not check(not scene.settings.visible and scene.settings_button.has_focus(),"return to title"):return
  state.state="disabled";state.detail="Secure storage unavailable"
  present()
- if not check(scene.mode=="error" and scene.menu.get_child(0).text=="Restart game","storage failure is actionable"):return
+ if not check(scene.mode=="error" and scene.menu.get_child(0).text==L.t("Restart game","title"),"storage failure is actionable"):return
  state.detail="";state.state="reconnecting"
  present()
- if not check(scene.menu.get_child(0).text=="Retry connection","reconnect"):return
+ if not check(scene.menu.get_child(0).text==L.t("Retry connection","title"),"reconnect"):return
  state.state="error"
  present()
  if not check(scene.mode=="login_error" and scene.detail.text!="","visible error"):return
@@ -114,12 +115,12 @@ func run() -> void:
  if not check(scene.menu.get_child_count()==2,"browser still opening"):return
  state.state="waiting"
  present()
- if not check(scene.menu.get_child(0).text=="Cancel sign-in","cancel"):return
- if not check(scene.menu.get_child(1).text=="Open browser again","reopen browser"):return
+ if not check(scene.menu.get_child(0).text==L.t("Cancel sign-in","title"),"cancel"):return
+ if not check(scene.menu.get_child(1).text==L.t("Open browser again","title"),"reopen browser"):return
  state.state="connected"
  present()
  scene._process(26.)
- if not check(scene.mode=="error" and scene.menu.get_child(0).text=="Restart game","stalled sync"):return
+ if not check(scene.mode=="error" and scene.menu.get_child(0).text==L.t("Restart game","title"),"stalled sync"):return
  state.ready=true
  present()
  if not check(scene.mode=="name" and scene.nick.has_focus(),"nickname"):return
@@ -130,15 +131,15 @@ func run() -> void:
  state.busy=false
  state.needsName=false
  present()
- if not check(scene.menu.get_child(0).text=="Create character","creation required"):return
+ if not check(scene.menu.get_child(0).text==L.t("Create character","title"),"creation required"):return
  state.retryAvatar=true;state.savingAvatar=true;state.busy=true
  present()
- if not check(scene.mode=="retry_avatar" and scene.menu.get_child(0).text=="Retry save","keep pending character"):return
+ if not check(scene.mode=="retry_avatar" and scene.menu.get_child(0).text==L.t("Retry save","title"),"keep pending character"):return
  state.retryAvatar=false;state.savingAvatar=false;state.busy=false
  state.needsAvatar=false
  state.canPlay=true
  present()
- if not check(scene.menu.get_child(0).text=="Board ship" and scene.menu.get_child(1).text=="Appearance","returning pilot"):return
+ if not check(scene.menu.get_child(0).text==L.t("Board ship","title") and scene.menu.get_child(1).text==L.t("Appearance","title"),"returning pilot"):return
  await process_frame
  var focus=root.gui_get_focus_owner()
  scene.daily.path="user://notice.json"
@@ -152,7 +153,7 @@ func run() -> void:
  if not check(scene.mode=="signout","background refresh keeps confirmation"):return
  await key(KEY_ESCAPE)
  await process_frame
- if not check(scene.menu.get_child(2).text=="Training" and scene.menu.get_rect().end.y<scene.footer.position.y,"training fits before hints"):return
+ if not check(scene.menu.get_child(2).text==L.t("Training","title") and scene.menu.get_rect().end.y<scene.footer.position.y,"training fits before hints"):return
  await key(KEY_ESCAPE)
  if not check(scene.mode=="confirm","exit confirmation"):return
  await key(KEY_ESCAPE)

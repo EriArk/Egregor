@@ -22,6 +22,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include "channel.h"
+#include "launch_text.h"
 #ifdef EGREGORE_ARMADA
 #include <unistd.h>
 #endif
@@ -32,10 +33,11 @@ constexpr int build = EGREGORE_BUILD;
 using namespace Daily;
 class Launcher final : public QWidget {
     const QString root=QCoreApplication::applicationDirPath();
+    const Egregore::LaunchText &local;
     QNetworkAccessManager net;
     QTimer deadline;
     QLabel status;
-    QPushButton play{"Play now"};
+    QPushButton play{local("Play now")};
     QProgressBar bar;
     QByteArray envelope,expected;
     QCryptographicHash sha{QCryptographicHash::Sha256};
@@ -64,15 +66,18 @@ class Launcher final : public QWidget {
         const auto lines=news["lines"].toArray();
         const auto title=news["title"].toString();
         const int length=news["size"].toInt();
-        edition.setText(QString(remote?"NEW IN DAILY  %1":"DAILY  %1").arg(version));
+        edition.setText(local(remote?"NEW IN DAILY  %1":"DAILY  %1").arg(version));
         picture.setText("✦     E G R E G O R E     ✦");
-        headline.setText(remote?"Updating Egregore":"Welcome aboard");
+        headline.setText(local(remote?"Updating Egregore":"Welcome aboard"));
         for (auto row:rows) row->hide();
         if (news["build"].toInt()!=version || lines.size()<2 || lines.size()>3 ||
             title.isEmpty() || title.size()>68 || length<=0 || length>512*1024) return;
-        headline.setText(title);
+        QStringList original{title};
+        for (const auto &line:lines) original.append(line.toString());
+        const auto card=local.daily(version,original);
+        headline.setText(card.first());
         for (int i=0;i<lines.size();++i) {
-            rows[i]->setText(lines.at(i).toString().left(140));
+            rows[i]->setText(card.at(i+1).left(140));
             rows[i]->show();
         }
         if (!remote) {
@@ -96,7 +101,7 @@ class Launcher final : public QWidget {
         });
     }
 public:
-    Launcher(const QString& storage) {
+    Launcher(const QString& storage, const Egregore::LaunchText &strings) : local(strings) {
         setWindowTitle("Egregore");
         setMinimumSize(760,398);
         setStyleSheet("QWidget{background:#091725;color:#faf6e9;font-size:14px}"
@@ -137,20 +142,21 @@ public:
         text->addStretch();
         card->addLayout(text,1);
         col->addLayout(card);
-        QFile local(root+"/game/title/news.json");
-        if (local.open(QIODevice::ReadOnly))
-            showNews(QJsonDocument::fromJson(local.read(8192)).object(), build, false);
+        QFile story(root+"/game/title/news.json");
+        if (story.open(QIODevice::ReadOnly))
+            showNews(QJsonDocument::fromJson(story.read(8192)).object(), build, false);
         else showNews({},build,false);
         status.setStyleSheet("color:#a9d2df");
-        status.setText("Checking for updates…");
+        status.setTextFormat(Qt::PlainText);
+        status.setText(local("Checking for updates…"));
         col->addWidget(&status);
         bar.setFixedHeight(6);bar.setTextVisible(false);bar.setRange(0,0);
         col->addWidget(&bar);
         col->addSpacing(9);
         auto buttons=new QHBoxLayout();
-        auto safe=new QPushButton("Compatibility mode");
+        auto safe=new QPushButton(local("Compatibility mode"));
         safe->setStyleSheet("QPushButton{color:#a9e9e4;background:#193744} QPushButton:hover{background:#245366}");
-        safe->setToolTip("Start this session in a smaller window with OpenGL and low detail");
+        safe->setToolTip(local("Start this session in a smaller window with OpenGL and low detail"));
         buttons->addWidget(safe);buttons->addStretch();buttons->addWidget(&play);
         col->addLayout(buttons);
         connect(safe,&QPushButton::clicked,this,[this]{start(true);});
@@ -160,7 +166,7 @@ public:
         package=storage+"/"+asset;
         QFile::remove(package);
         if (QCoreApplication::arguments().contains("--compatibility")) {
-            status.setText("Starting in compatibility mode…");
+            status.setText(local("Starting in compatibility mode…"));
             QTimer::singleShot(0,this,[this]{start(true);});
         } else fetch(indexUrl().toString());
     }
@@ -194,7 +200,7 @@ private:
         if (!child->waitForStarted(4000)) {child->deleteLater();return false;}
         QApplication::setQuitOnLastWindowClosed(false);
         for(auto button:findChildren<QPushButton*>())button->hide();
-        status.setText("Opening Egregore…");
+        status.setText(local("Opening Egregore…"));
         return true;
 #else
         return QProcess::startDetached(path+"/"+host,args,path);
@@ -213,7 +219,7 @@ private:
 #endif
         }
         else {
-            status.setText("Game files missing. Reinstall Egregore.");
+            status.setText(local("Game files missing. Reinstall Egregore."));
             for(auto button:findChildren<QPushButton*>())button->hide();
         }
     }
@@ -224,7 +230,7 @@ private:
         if (reply) reply->abort();
         if (file.isOpen()) file.cancelWriting();
         bar.setRange(0,100);bar.setValue(0);
-        status.setText(reason+"  ·  Starting installed version");
+        status.setText(local("%1  ·  Starting installed version").arg(local(reason)));
         QTimer::singleShot(1400,this,[this]{start();});
     }
     void fetch(const QString &url) {
@@ -245,7 +251,7 @@ private:
                 if (received+chunk.size()>total || file.write(chunk)!=chunk.size()) {reply->abort();return;}
                 sha.addData(chunk);received+=chunk.size();
                 bar.setValue(int(received*100/total));
-                status.setText(QString("Downloading  ·  %1 / %2 MB").arg(received/1000000).arg(total/1000000));
+                status.setText(local("Downloading  ·  %1 / %2 MB").arg(received/1000000).arg(total/1000000));
                 deadline.start(30000);
             }
         });
@@ -267,7 +273,7 @@ private:
             bar.setRange(0,100);
             if (next<=build) {
                 bar.setValue(100);
-                status.setText(next==build ? "Up to date  ·  Starting game" : "No newer release  ·  Starting installed build");
+                status.setText(local(next==build ? "Up to date  ·  Starting game" : "No newer release  ·  Starting installed build"));
                 QTimer::singleShot(500,this,[this]{start();});return;
             }
             targetBuild=next;
@@ -278,13 +284,13 @@ private:
             if (total<1 || total>2147483648LL || expected.size()!=64 || !file.open(QIODevice::WriteOnly)) {
                 fallback("Update unavailable");return;
             }
-            status.setText("Preparing update "+QString::number(next));
-            play.setText("Skip update");
+            status.setText(local("Preparing update %1").arg(next));
+            play.setText(local("Skip update"));
             fetch("https://github.com/"+repo+"/releases/download/egregore-test-"+QString::number(next)+"/"+asset);
         });
     }
     void install() {
-        status.setText("Updating Egregore…");
+        status.setText(local("Updating Egregore…"));
         for(auto button:findChildren<QPushButton*>())button->hide();
 #ifdef Q_OS_WIN
         if (!QProcess::startDetached(package,{"/S","/UPDATE"},QFileInfo(package).absolutePath())) {
@@ -342,7 +348,7 @@ private:
             const bool moved=dir.rename(fresh,root);
             if (!moved || !launch(root)) {
                 if (moved) dir.rename(root,fresh);
-                if (!dir.rename(old,root)) {stage->setAutoRemove(false);status.setText("Restore previous game from "+old);return;}
+                if (!dir.rename(old,root)) {stage->setAutoRemove(false);status.setText(local("Restore previous game from %1").arg(old));return;}
                 fallback("Restored previous version");return;
             }
             QFile::remove(package);done=true;
@@ -358,20 +364,21 @@ private:
 int main(int argc,char**argv) {
     QApplication app(argc,argv);
     app.setApplicationName("Egregore");
+    const Egregore::LaunchText local;
     const auto data=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     if(!QDir().mkpath(data)){
-        QMessageBox::critical(nullptr,"Egregore","Cannot create game storage. Check your account permissions.");
+        QMessageBox::critical(nullptr,"Egregore",local("Cannot create game storage. Check your account permissions."));
         return 1;
     }
     QLockFile lock(data+"/launcher.lock");
     if(!lock.tryLock())return 1;
     QLockFile game(data+"/session.lock");
     if(!game.tryLock()){
-        QMessageBox::information(nullptr,"Egregore","Egregore is already running or its storage is busy. Check the existing game window.");
+        QMessageBox::information(nullptr,"Egregore",local("Egregore is already running or its storage is busy. Check the existing game window."));
         return 1;
     }
     game.unlock();
-    Launcher ui(data);
+    Launcher ui(data,local);
     ui.show();
     const int result=app.exec();
 #ifdef EGREGORE_ARMADA
@@ -380,7 +387,7 @@ int main(int argc,char**argv) {
         const auto path=QFile::encodeName(QCoreApplication::applicationDirPath()+"/egregore-launcher");
         lock.unlock();
         ::execl(path.constData(),path.constData(),static_cast<char*>(nullptr));
-        QMessageBox::warning(nullptr,"Egregore","Reopen Egregore from Apps to update.");
+        QMessageBox::warning(nullptr,"Egregore",local("Reopen Egregore from Apps to update."));
         return 1;
     }
 #endif

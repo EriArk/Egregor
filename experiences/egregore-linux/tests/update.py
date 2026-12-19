@@ -21,6 +21,7 @@ run('openssl','genpkey','-algorithm','Ed25519','-out',key)
 run('openssl','pkey','-in',key,'-pubout','-out',stage/'testing.pub')
 shutil.copy2(src/'sign.py',stage)
 shutil.copy2(src/'news.py',stage)
+shutil.copy2(src/'launch_text.h',stage)
 version=str(int((src/'build.txt').read_text()))
 (stage/'news').mkdir()
 for suffix in ['jpg','json']:

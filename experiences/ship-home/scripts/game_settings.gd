@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 signal closed
+const L=preload("res://scripts/game_language.gd")
+const Picker=preload("res://scripts/language_picker.gd")
+var picker:Picker
+var title_picker:Picker
+var heading:=Label.new()
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Preferences=preload("res://scripts/ship_preferences.gd")
 const Sound=preload("res://scripts/ship_sound.gd")
@@ -97,8 +102,8 @@ func _ready() -> void:
  panel.position=Vector2(51,42);panel.size=Vector2(636,626)
  panel.add_theme_stylebox_override("panel",Deck.frame(Color("081c29ee"),Color("32616a"),0,0,22,2))
  add_child(panel)
- var title:=Label.new();title.text="Settings" if mapping else "Graphics";title.position=Vector2(79,64)
- title.add_theme_font_size_override("font_size",31);Deck.heading(title,"tune");add_child(title)
+ heading.position=Vector2(79,64)
+ heading.add_theme_font_size_override("font_size",31);Deck.heading(heading,"tune");add_child(heading)
  device.position=Vector2(310,76);device.size=Vector2(345,24)
  device.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  device.add_theme_color_override("font_color",Deck.MUTED);add_child(device)
@@ -123,6 +128,50 @@ func _ready() -> void:
  resized.connect(_resolution)
  get_window().size_changed.connect(_resolution)
  hide()
+ if mapping:
+  picker=Picker.new()
+  add_child(picker);picker.build(self,false)
+  picker.changed.connect(_language_changed)
+ _language_changed()
+
+func connect_title(host:Control) -> void:
+ title_picker=Picker.new()
+ host.canvas.add_child(title_picker)
+ title_picker.build(host,true)
+ title_picker.changed.connect(_language_changed)
+ L.apply_font(host)
+
+func _t(source:String) -> String:
+ return L.t(source,"settings") if mapping else source
+
+func _language_changed() -> void:
+ if title_picker:
+  L.apply_font(title_picker.screen)
+  title_picker.refresh()
+  title_picker.screen.refresh_language()
+ if picker:
+  L.apply_font(self)
+  picker.refresh()
+ heading.text=_t("Settings" if mapping else "Graphics")
+ sample.text=_t("Preview")
+ back.text=_t("Back")
+ if visible:
+  _reset_caption()
+  _tabs()
+  _refresh()
+
+func _reset_caption() -> void:
+ reset.text=_t("Recommended" if tab==0 else "Reset tab")
+ reset.position.x=463 if tab==0 else 499
+ reset.size.x=194 if tab==0 else 157
+
+func _fit_button(b:Button,width:float) -> void:
+ var px:=16
+ b.add_theme_font_size_override("font_size",px)
+ while px>12 and b.get_combined_minimum_size().x>width:
+  px-=1
+  b.add_theme_font_size_override("font_size",px)
+ b.size.x=width
 
 func _button(text:String,icon:String,pos:Vector2,extent:Vector2,callback:Callable) -> Button:
  var b:=Button.new()
@@ -213,6 +262,7 @@ func controls(flying:bool,pad:bool) -> void:
 
 func _leave_mapping() -> void:
  if guide:guide.hide()
+ if picker:picker.show()
  for b in flip:b.hide()
  for b in arrows:b.show()
  _tabs()
@@ -230,7 +280,7 @@ func _tabs() -> void:
   var b:=tabs[i]
   b.visible=i in shown
   if not b.visible:continue
-  b.text=TABS[i] if mapping or i!=0 else "Overview"
+  b.text=_t(TABS[i] if mapping or i!=0 else "Overview")
   b.position.x=77+shown.find(i)*stride
   b.add_theme_font_size_override("font_size",16)
   # Compact tabs have room for the caption only. The active edge stays visible.
@@ -238,7 +288,7 @@ func _tabs() -> void:
    if b.has_meta("deck_mark"):b.set_meta("deck_mark",["",Deck.AQUA,0,0])
    Deck.button(b,"",Deck.AQUA,4)
   else:Deck.button(b,SYMBOLS[i])
-  b.size.x=stride-4
+  _fit_button(b,stride-4)
   b.set_meta("deck_active",-1)
   Deck.selection(b,i==tab,Deck.AQUA)
 
@@ -259,11 +309,10 @@ func _page(index:int) -> void:
  if editing:_section(index);return
  tab=index if index in _visible_tabs() else 0
  speaker.stop();_tabs()
- reset.text="Recommended" if tab==0 else "Reset tab"
- reset.position.x=463 if tab==0 else 499
- reset.size.x=194 if tab==0 else 157
+ _reset_caption()
  sample.visible=tab==1
  gauge.visible=false;help.position.y=515
+ help.remove_theme_font_size_override("font_size")
  var compact:bool=fields[tab].size()>6
  var dense:bool=fields[tab].size()==8
  for i in lines.size():
@@ -279,23 +328,30 @@ func _page(index:int) -> void:
 
 func _shortcut() -> void:
  var pad:=not Input.get_connected_joypads().is_empty()
- var shortcut:="L1 / R1    Tabs        " if pad else "Q / E    Tabs        "
- hint.text=(shortcut if _visible_tabs().size()>1 else "")+("LS / D-pad    Adjust        "+("○" if display.pad_family()=="playstation" else "B")+"    Back" if pad else "← →    Adjust        Esc    Back")
+ var shortcut:="L1 / R1" if pad else "Q / E"
+ var adjust:="LS / D-pad" if pad else "← →"
+ var close:=("○" if display.pad_family()=="playstation" else "B") if pad else "Esc"
+ hint.text=(shortcut+"    "+_t("Tabs")+"        " if _visible_tabs().size()>1 else "")+adjust+"    "+_t("Adjust")+"        "+close+"    "+_t("Back")
 
 func _process(_dt:float) -> void:
  if not is_visible_in_tree():return
  if tab!=2 or editing:return
  var pads:=Input.get_connected_joypads()
  if pads.is_empty():
+  if gauge.visible:help.remove_theme_font_size_override("font_size")
   gauge.hide();help.position.y=515;gauge.text=""
   return
  var raw:=Vector2.ZERO
  for pad in pads:
   raw=raw.max(Vector2(Sticks.physical(pad,false),Sticks.physical(pad,true)))
- gauge.visible=selection in [3,4] and not editing
- gauge.position.y=515
- help.position.y=541 if gauge.visible else 515
- gauge.text="Physical travel     L  %d%%       R  %d%%"%[roundi(raw.x*100),roundi(raw.y*100)]
+ var show_gauge:=selection in [3,4] and not editing
+ if gauge.visible!=show_gauge:
+  gauge.visible=show_gauge
+  gauge.position.y=515
+  help.position.y=537 if gauge.visible else 515
+  if gauge.visible:help.add_theme_font_size_override("font_size",14)
+  else:help.remove_theme_font_size_override("font_size")
+ gauge.text=_t("Physical travel     L  %d%%       R  %d%%")%[roundi(raw.x*100),roundi(raw.y*100)]
 
 func _focus(index:int) -> void:
  selection=index
@@ -304,28 +360,30 @@ func _focus(index:int) -> void:
  _explain()
 
 func _explain() -> void:
+ help.text=_t(_explanation())
+
+func _explanation() -> String:
  if editing:
-  help.text="Press a button now. Esc cancels." if listening>=0 else ("Choose a face button or stick click. Assignments swap automatically." if section>=2 else "Select an action, then press a key or mouse button. Conflicts swap. Esc, P and F11 stay fixed.")
-  if problem!="":help.text=problem
-  return
+  if problem!="":return problem
+  return "Press a button now. Esc cancels." if listening>=0 else ("Choose a face button or stick click. Assignments swap automatically." if section>=2 else "Select an action, then press a key or mouse button. Conflicts swap. Esc, P and F11 stay fixed.")
  var key:String=fields[tab][selection]
- if problem!="":help.text=problem
+ if problem!="":return problem
+ if display.compatibility and (key in display.OPTIONS or key=="Graphics preset"):
+  return "Compatibility mode uses temporary video settings. Your normal settings are unchanged."
  elif key=="World":
   match prefs.values[key]:
-   "Public":help.text="Any pilot can join your region. Invite friends from Field link."
-   "Friends":help.text="Only mutual Fluxer friends can join. You play solo while Fluxer is offline."
-   "Solo":help.text="Fly alone. Your region stays private. Field link chat and calls stay available."
- elif key=="Graphics preset":help.text="Recommended for this device   ·   "+display.recommended+"\nAdvanced opens manual image and world settings."
- elif key=="Render scale" and display.values[key]==display.AUTO_SCALE:help.text="Starts at 75%. Adaptive resolution can raise it to 100% or lower it to 60%. Text stays sharp."
+   "Public":return "Any pilot can join your region. Invite friends from Field link."
+   "Friends":return "Only mutual Fluxer friends can join. You play solo while Fluxer is offline."
+   "Solo":return "Fly alone. Your region stays private. Field link chat and calls stay available."
+ elif key=="Graphics preset":return _t("Recommended for this device   ·   %s\nAdvanced opens manual image and world settings.")%_t(display.recommended)
+ elif key=="Render scale" and display.values[key]==display.AUTO_SCALE:return "Starts at 75%. Adaptive resolution can raise it to 100% or lower it to 60%. Text stays sharp."
  elif key=="On-foot view" and KEY_F2 in mapping.slots[0]:
-  help.text="Choose View on the gear wheel. F2 is assigned to another action."
- elif key in STICKS:help.text="Stick travel for full input. At 60%, moving the stick 60% gives full speed."
- elif key in SAMPLES:help.text="Adjust a channel to hear it. Preview plays the selected channel for a few seconds."
+  return "Choose View on the gear wheel. F2 is assigned to another action."
+ elif key in STICKS:return "Stick travel for full input. At 60%, moving the stick 60% gives full speed."
+ elif key in SAMPLES:return "Adjust a channel to hear it. Preview plays the selected channel for a few seconds."
  elif key=="Flight mode":
-  help.text="Right stick steers. The ship handles roll and approach speed." if prefs.values[key]=="Assisted" else "Right stick rolls. Hold L1 to steer. Manage approach speed manually."
- else:help.text=HELP.get(key,"")
- if display.compatibility and (key in display.OPTIONS or key=="Graphics preset"):
-  help.text="Compatibility mode uses temporary video settings. Your normal settings are unchanged."
+  return "Right stick steers. The ship handles roll and approach speed." if prefs.values[key]=="Assisted" else "Right stick rolls. Hold L1 to steer. Manage approach speed manually."
+ return HELP.get(key,"")
 
 func _value(key:String):
  if key=="Bindings":return "Edit"
@@ -340,14 +398,17 @@ func _refresh() -> void:
  for i in fields[tab].size():
   var key:String=fields[tab][i]
   var v=_value(key)
-  lines[i].text=key
+  lines[i].text=_t(key)
   for j in 2:arrows[i*2+j].visible=key!="Advanced"
   captions[i].queue_redraw()
   if key=="Advanced":captions[i].text=""
   elif key=="Render scale" and v==display.AUTO_SCALE:captions[i].text="Auto"
+  elif key=="Frame limit":captions[i].text=_t("%d fps")%v
+  elif key=="Camera distance":captions[i].text=_t("%.1f m")%v
   elif v is String:captions[i].text=v
   elif v is bool:captions[i].text="On" if v else "Off"
   else:captions[i].text=Preferences.describe(key,v)
+  captions[i].text=_t(captions[i].text)
   meters[i].visible=key in SAMPLES or key in STICKS
   if meters[i].visible:meters[i].value=v
  _focus(selection)
@@ -359,13 +420,15 @@ func _step(i:int,delta:int) -> void:
  lines[i].grab_focus()
  problem=""
  if key=="Bindings":
+  picker.hide()
   editing=true
   for b in arrows:b.hide()
   for j in tabs.size():
    tabs[j].visible=j<mapping.PAGES.size()
    if tabs[j].visible:
-    tabs[j].text=mapping.PAGES[j];tabs[j].position.x=77+j*146;tabs[j].size.x=140
+    tabs[j].text=L.t(mapping.PAGES[j],"controls");tabs[j].position.x=77+j*146;tabs[j].size.x=140
     Deck.button(tabs[j],["next","ship","controller","controller"][j]);tabs[j].set_meta("deck_active",-1)
+    _fit_button(tabs[j],140)
   _section(0);return
  if key=="Graphics preset":
   var presets:Array=display.profiles.keys()
@@ -425,7 +488,7 @@ func _reset_page() -> void:
 
 func _failed() -> void:
  problem="Could not save this setting. Check available storage."
- help.text=problem
+ help.text=_t(problem)
 
 func _input(event:InputEvent) -> void:
  if not is_visible_in_tree() or (is_instance_valid(ship) and ship.suspended_for_focus):return
@@ -464,13 +527,14 @@ func _section(index:int) -> void:
  section=posmod(index,mapping.PAGES.size())
  for i in tabs.size():Deck.selection(tabs[i],section==i,Deck.AQUA)
  page=0;gauge.hide();help.position.y=515
+ help.remove_theme_font_size_override("font_size")
  _turn(0)
 
 func _turn(step:int) -> void:
  var count:int=mapping.MAP[section].size()/6
  page=posmod(page+step,count);selection=0;listening=-1;problem=""
  for b in flip:b.visible=count>1
- hint.text="L1 / R1   ·   Q / E      Tabs              ←  →      Page   %d / %d              Esc      Back"%[page+1,count]
+ hint.text="L1 / R1   ·   Q / E      %s              ←  →      %s   %d / %d              Esc      %s"%[_t("Tabs"),_t("Page"),page+1,count,_t("Back")]
  _rows();lines[0].grab_focus()
 
 func _rows() -> void:
@@ -478,8 +542,8 @@ func _rows() -> void:
  for i in 6:
   var index:=page*6+i
   lines[i].show();meters[i].hide()
-  lines[i].text=mapping.MAP[section][index][0]
-  captions[i].text="Press…" if listening==index else ("" if section>=2 and mapping.slots[section][index]<4 else mapping.caption(section,index))
+  lines[i].text=L.t(mapping.MAP[section][index][0],"controls")
+  captions[i].text=_t("Press…") if listening==index else ("" if section>=2 and mapping.slots[section][index]<4 else L.t(mapping.caption(section,index),"controls"))
   captions[i].queue_redraw()
  _focus(selection)
 

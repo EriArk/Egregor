@@ -3,6 +3,7 @@ extends SceneTree
 ## Packaged project, isolated user data and no native host. A title event alone
 ## must never grant access to the cabin. Use -- window, quit or restart to
 ## exercise early exits in a separate process (expected exit codes 0, 0, 72).
+const L=preload("res://scripts/game_language.gd")
 const Transit=preload("res://assets/transit/transit.gd")
 
 func _initialize() -> void:
@@ -32,10 +33,11 @@ func run() -> void:
  await scene_changed
  var transit=current_scene
  var chart:=false
+ var prefix:=L.t("Charting islands and stations  %d / %d","transit").get_slice("%d",0)
  while not transit.game or not transit.game.cabin_ready:
   await process_frame
   if transit.phase=="error":quit(1);return
-  if transit.hint.text.begins_with("Charting"):chart=true
+  if transit.hint.text.begins_with(prefix):chart=true
  if not chart or transit.game.transit_boarding_ready() or Transit.loader.is_started():
   push_error("Unexpected boarding state");quit(1);return
  print("PASS: early Play, chart progress, one scene load and SDK gate")

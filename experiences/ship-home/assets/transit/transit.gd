@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends CanvasLayer
+const L=preload("res://scripts/game_language.gd")
+
+static func _t(text:String) -> String:
+	return L.t(text,"transit") if ProjectSettings.get_setting("application/egregore/desktop",false) else text
+
 const GAME := "res://main.tscn"
 const Party = preload("party.gd")
 # Load the approach hull before prefetch starts. An immediate Play must not
@@ -85,6 +90,7 @@ func _begin_flight() -> void:
 		screen=ColorRect.new()
 		screen.color=Color("101626")
 		add_child(screen)
+		if ProjectSettings.get_setting("application/egregore/desktop",false):L.apply_font(screen)
 		screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		flight=Flight.new()
 		screen.add_child(flight)
@@ -111,15 +117,15 @@ func _begin_flight() -> void:
 		credit.offset_left=-165
 		credit.offset_right=-28
 		credit.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-		credit.text="Made with Godot"
+		credit.text=_t("Made with Godot")
 	flight.show()
 	flight.set_process(true)
 	flight.space.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	artwork.hide()
 	kicker.text="E G R E G O R E"
 	kicker.modulate=Color("b5e9e1")
-	title.text=destination
-	hint.text="Left stick  /  arrows     ·     Steer"
+	title.text=_t(destination)
+	hint.text=_t("Left stick  /  arrows     ·     Steer")
 	phase="flight"
 	flight_frames=0
 	since=Time.get_ticks_msec()
@@ -158,13 +164,13 @@ func _process(delta: float) -> void:
 		var stage:String=game.boarding_stage
 		if not game.flight.assembling.is_empty():stage=game.flight.assembling
 		if flying and game.flight.chart_ready and _approach_complete(now):_arrive()
-		hint.text=stage+("     ·     Left stick / arrows to steer" if phase=="flight" else "")
+		hint.text=_t(stage)+(_t("     ·     Left stick / arrows to steer") if phase=="flight" else "")
 		return
 	if not cabin_attached:
 		cabin_attached=true
 		_bind_game()
-		if phase=="flight":hint.text="Left stick  /  arrows     ·     Steer"
-		else:hint.text="Preparing your character…"
+		if phase=="flight":hint.text=_t("Left stick  /  arrows     ·     Steer")
+		else:hint.text=_t("Preparing your character…")
 	if phase=="flight" and _approach_complete(now):
 		_arrive()
 	elif phase=="arrival" and now-since>=850:
@@ -221,10 +227,10 @@ func _arrive() -> void:
 	flight.space.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	artwork.texture=load(picture)
 	artwork.show()
-	kicker.text=destination.to_upper()
+	kicker.text=_t(destination).to_upper()
 	kicker.modulate=accent
-	title.text=location
-	hint.text="Arriving…" if game.transit_avatar_ready() else "Preparing your character…"
+	title.text=_t(location)
+	hint.text=_t("Arriving…") if game.transit_avatar_ready() else _t("Preparing your character…")
 
 func _reveal() -> void:
 	if revealing:return
@@ -251,16 +257,16 @@ func _reveal() -> void:
 
 func _boarding_error() -> void:
 	phase="boarding-error"
-	title.text="Ship sign-in required"
-	hint.text="Open your ship from OctoFox OS after signing in with Fluxer.   ·   A / Enter to exit"
+	title.text=_t("Ship sign-in required")
+	hint.text=_t("Open your ship from OctoFox OS after signing in with Fluxer.   ·   A / Enter to exit")
 	set_process(false)
 	flight.hide()
 	flight.space.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
 func _load_error() -> void:
 	phase="error"
-	title.text="Could not load "+destination
-	hint.text="A / Enter to retry"
+	title.text=_t("Could not load %s")%_t(destination)
+	hint.text=_t("A / Enter to retry")
 	push_error(title.text)
 
 func _input(event: InputEvent) -> void:

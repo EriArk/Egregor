@@ -20,6 +20,7 @@ from bundle_bazaar import stage_market
 
 def package(args):
     from transport import bundle as bundle_transport
+    from tools.languages import validate
     news, art = read_news(here/'updates', int((here/'updates/build.txt').read_text()))
     out = args.dest.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -39,6 +40,7 @@ def package(args):
     shutil.copytree(here/'title',game/'title')
     (game/'title/news.json').write_text(json.dumps(news), encoding='utf-8')
     (game/'title/news.jpg').write_bytes(art)
+    validate(game)
     config = (base/'project.godot').read_text()
     for old, new in [('OctoFox · Ship Home','Egregore'), ('octofox-ship-home','egregore-game'),
                      ('res://transit.tscn','res://title/main.tscn')]:

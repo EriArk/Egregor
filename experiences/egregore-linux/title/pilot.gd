@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 signal command(text:String)
+const L=preload("res://scripts/game_language.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
 const Parts=preload("res://scripts/look_parts.gd")
@@ -14,6 +15,8 @@ var owner_key:=""
 var suit_id:=""
 var piece_controls:Array[Button]=[]
 const LABELS=["Features","Outfit","Sets","Colours"]
+var language:=""
+var captions:Dictionary={}
 var tabs:Array[Button]=[]
 var fields:Array[Button]=[]
 var swatches:=HBoxContainer.new()
@@ -45,7 +48,7 @@ func _ready() -> void:
  add_child(loader);loader.finished.connect(_decoded)
  size=Vector2(1280,720)
  var bg:=ColorRect.new();bg.size=size;bg.color=Color("071529df");add_child(bg)
- var heading:=Label.new();heading.text="Pilot appearance";heading.position=Vector2(62,48)
+ var heading:=Label.new();captions[heading]="Pilot appearance";heading.position=Vector2(62,48)
  heading.add_theme_font_size_override("font_size",34);Deck.heading(heading,"user");add_child(heading)
  var display:=SubViewportContainer.new();display.position=Vector2(35,105);display.size=Vector2(526,504);add_child(display)
  viewport.size=Vector2i(display.size);viewport.transparent_bg=true;viewport.own_world_3d=true
@@ -78,6 +81,20 @@ func _ready() -> void:
  _button("Turn left",Vector2(110,612),Vector2(173,44),"back",_turn.bind(-1))
  _button("Turn right",Vector2(298,612),Vector2(173,44),"next",_turn.bind(1))
  message.position=Vector2(590,656);message.add_theme_color_override("font_color",Deck.MUTED);add_child(message)
+ message.size.x=626;message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ captions[set_note]="Select again to take off. Flight sets are also in the airlock."
+ _refresh_captions()
+
+# The editor exists before the pilot can pick a language on the title screen.
+func _refresh_captions() -> void:
+ if language==L.current():return
+ language=L.current()
+ for node in captions:node.text=L.t(captions[node],"pilot")
+ # Keep every outfit on the same grid, including longer suit names.
+ for tile in set_tiles:
+  tile.add_theme_font_size_override("font_size",17)
+  if tile.get_combined_minimum_size().x>196:tile.add_theme_font_size_override("font_size",16)
+  tile.size.x=196
 
 func _send(text:String) -> void:
  if text=="save" and retrying:
@@ -87,7 +104,7 @@ func _send(text:String) -> void:
   return
  if text=="save" and save.disabled:return
  if text=="save" and FlightSet.worn(owner_key)!=suit_id and not FlightSet.save(owner_key,suit_id):
-  message.text="Could not save the flight set. Check free space and retry.";return
+  message.text=L.t("Could not save the flight set. Check free space and retry.","pilot");return
  command.emit(text)
 
 func _selected_set() -> String:
@@ -118,12 +135,12 @@ func _set_visibility() -> void:
   set_tiles[i].visible=visible_set
   Deck.selection(set_tiles[i],_selected_set()==SET_IDS[i])
  set_note.visible=visible_set
- set_note.text="Select again to take off. Flight sets are also in the airlock."
  swatches.visible=not visible_set
  if is_instance_valid(character):FlightSet.dress(character,suit_id if visible_set else "")
 
 func _button(text:String,pos:Vector2,extent:Vector2,icon:String,action:Callable) -> Button:
- var b:=Button.new();add_child(b);b.text=text;b.position=pos;b.size=extent
+ var b:=Button.new();add_child(b);b.position=pos;b.size=extent
+ if text!="":captions[b]=text
  Deck.button(b,icon);b.pressed.connect(action)
  b.add_theme_stylebox_override("focus",Deck.frame(Color.TRANSPARENT,Deck.GOLD,4,4,10,2))
  return b
@@ -144,9 +161,11 @@ func _focus(index:int) -> void:
   camera.position=Vector3(0,.5,2.04);return
  for i in 5:
   var row:Dictionary=rows[GROUPS[group][i]]
-  var text:=str(row.detail).replace("-"," ").capitalize()
-  if not row.colour.is_empty():text="%d / %d"%[row.choices.find(row.detail)+1,row.choices.size()]
-  fields[i].text=row.title+"     ·     "+text
+  # Keep the host's recipe and values intact, including workshop items on returning pilots.
+  var text:String
+  if row.colour.is_empty():text=L.t(str(row.detail).replace("-"," ").capitalize(),"pilot")
+  else:text="%d / %d"%[row.choices.find(row.detail)+1,row.choices.size()]
+  fields[i].text=L.t(row.title,"pilot")+"     ·     "+text
   Deck.selection(fields[i],slot==i)
  for child in swatches.get_children():swatches.remove_child(child);child.queue_free()
  var field:int=GROUPS[group][slot]
@@ -175,8 +194,8 @@ func _waiting() -> void:
  if wait_started==0:wait_started=Time.get_ticks_msec()+1
  retrying=false
  save.disabled=true
- save.text="Save appearance"
- message.text="Updating preview…"
+ save.text=L.t("Save appearance","pilot")
+ message.text=L.t("Updating preview…","pilot")
 
 func _forget_decode():
  decoding="";loader.cancel()
@@ -186,8 +205,8 @@ func _offer_retry(reason:String) -> void:
  wait_started=0
  retrying=true
  save.disabled=false
- save.text="Retry preview"
- message.text=reason
+ save.text=L.t("Retry preview","pilot")
+ message.text=L.t(reason,"pilot")
 
 func _step(index:int,direction:int) -> void:
  if rows.is_empty() or group==SETS:return
@@ -215,6 +234,7 @@ func _install(digest:String,prepared:Node3D=null) -> bool:
  return true
 
 func present(data:Dictionary) -> void:
+ _refresh_captions()
  if focused and data.get("settingsKey","")!=owner_key:clear()
  if not focused:
   owner_key=data.get("settingsKey","")
@@ -260,13 +280,13 @@ func _decoded(model:Node3D):
 func _shown():
  wait_started=0
  retrying=false
- save.text="Save appearance"
+ save.text=L.t("Save appearance","pilot")
  save.disabled=save_busy
- message.text="← →   Change      ·      Q / E   Category      ·      Drag to turn"
- if not Input.get_connected_joypads().is_empty():message.text="D-pad   Change     ·     L1 / R1   Category     ·     Right stick   Turn"
- if group==SETS:message.text="Select a set to try it on. Save appearance to wear it."
- elif suit_id!="":message.text="EVA · "+suit_id.trim_prefix("eva-").capitalize()+" equipped. Changing a piece removes the set."
- if save.disabled:message.text="Waiting for your pilot…"
+ message.text=L.t("← →   Change      ·      Q / E   Category      ·      Drag to turn","pilot")
+ if not Input.get_connected_joypads().is_empty():message.text=L.t("D-pad   Change     ·     L1 / R1   Category     ·     Right stick   Turn","pilot")
+ if group==SETS:message.text=L.t("Select a set to try it on. Save appearance to wear it.","pilot")
+ elif suit_id!="":message.text=L.t("%s equipped. Changing a piece removes the set.","pilot")%L.t(SET_NAMES[SET_IDS.find(suit_id)],"pilot")
+ if save.disabled:message.text=L.t("Waiting for your pilot…","pilot")
 
 func clear() -> void:
  _forget_decode()

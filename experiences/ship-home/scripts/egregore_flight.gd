@@ -248,7 +248,10 @@ func build(interior:ShipInterior,staged:=false) -> void:
   BERTHS.append(Regions.ORIGINS[item.sector]+item.p);NAMES.append(item.name)
  for i in BERTHS.size():
   if staged and art.build_slice_due():await art.yield_build(get_tree())
-  if staged:assembling="Charting islands and stations  %d / %d"%[i+1,BERTHS.size()]
+  if staged:
+   var progress:="Charting islands and stations  %d / %d"
+   if ProjectSettings.get_setting("application/egregore/desktop",false):progress=preload("res://scripts/game_language.gd").t(progress,"transit")
+   assembling=progress%[i+1,BERTHS.size()]
   building_berth=i;obstacles_by_berth.append([]);obstacle_bounds.append(AABB(BERTHS[i],Vector3.ZERO))
   var region:int=Regions.CONTACTS[Regions.BERTH_CONTACT[i]].sector
   var site:=Node3D.new();sector_nodes[region].add_child(site);site.position=BERTHS[i]+Vector3.UP*(GROUND_Y+3.9)

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
+const L=preload("res://scripts/game_language.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Transit=preload("res://assets/transit/transit.gd")
 const Editor=preload("pilot.gd")
@@ -15,6 +16,7 @@ var settings:=preload("res://scripts/game_settings.gd").new()
 var settings_button:Button
 var nick:=LineEdit.new()
 var detail:Label
+var division:Label
 var heading:Label
 var footer:Label
 var mode:=""
@@ -31,6 +33,30 @@ var copy_button:Button
 var feedback_until:=0
 const COPY_ACTION="Copy code     ·     Ctrl+C"
 
+# Retain the original display strings across language changes. Never rebuild
+# the menu, replay a host event or translate a pairing code or a typed name.
+func _caption(widget:Control,source:String,fields:Dictionary={}) -> void:
+ widget.set_meta("title_source",source)
+ widget.set_meta("title_fields",fields)
+ _translate_caption(widget)
+
+func _translate_caption(widget:Control) -> void:
+ if not widget.has_meta("title_source"):return
+ var text:=L.t(widget.get_meta("title_source"),"title")
+ var fields:Dictionary=widget.get_meta("title_fields")
+ widget.set("text",text if fields.is_empty() else text.format(fields))
+
+func refresh_language() -> void:
+ if not is_instance_valid(heading):return
+ for label in [division,heading,detail]:_translate_caption(label)
+ nick.placeholder_text=L.t("Pilot name","title")
+ for button in menu.get_children():
+  if button is Button:_translate_caption(button)
+ var update:=menu.get_node_or_null("DailyUpdate") as Button
+ if update:update.tooltip_text=news.update_title(daily.build,daily.title)
+ news.refresh_language()
+ _footer_hint()
+
 func _copy_code() -> void:
  if mode!="pair" or not access or access.state!="pairing" or not pair_code.visible:return
  if access.code.is_empty() or access.code!=pair_code.text:return
@@ -38,7 +64,7 @@ func _copy_code() -> void:
  if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
   DisplayServer.clipboard_set(access.code)
   copied=DisplayServer.clipboard_get()==access.code
- copy_button.text="Code copied" if copied else "Copy failed · Enter manually"
+ _caption(copy_button,"Code copied" if copied else "Copy failed · Enter manually")
  feedback_until=Time.get_ticks_msec()+2000
 
 func _code_pressed(event:InputEvent) -> void:
@@ -58,7 +84,7 @@ func _login_status():
  if mode!="pair":return
  if access.state=="offline":
   _menu("welcome")
-  detail.text=access.detail
+  _caption(detail,access.detail)
   return
  var ready:bool=access.state=="pairing" and not access.code.is_empty()
  pair_code.text=access.code if ready else ""
@@ -66,14 +92,15 @@ func _login_status():
  copy_button.visible=ready
  detail.position.y=346 if ready else 273
  menu.position.y=435 if ready else 373
- detail.text="Paste at fluxer.com/login?handoff=1 within five minutes. Approve only your own device." if ready else access.detail
+ _caption(detail,"Paste at fluxer.com/login?handoff=1 within five minutes. Approve only your own device." if ready else access.detail)
+ if settings.title_picker.panel.visible or settings.title_picker.launch.has_focus():return
  if not menu.get_children().has(get_viewport().gui_get_focus_owner()) or (not ready and copy_button.has_focus()):
   menu.get_child(0 if ready else 1).grab_focus()
 
 func _stop_login():
  _menu("welcome")
  access.reset()
- detail.text="One approval connects your pilot, friends, chat and calls on this device."
+ _caption(detail,"One approval connects your pilot, friends, chat and calls on this device.")
 
 func _ready() -> void:
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -97,12 +124,13 @@ func _ready() -> void:
  resized.connect(_layout);_layout()
  var insignia:=preload("orbit.gd").new()
  insignia.mouse_filter=MOUSE_FILTER_IGNORE;canvas.add_child(insignia)
- _label("O C T O F O X      /      F L I G H T   D I V I S I O N",145,69,14,Deck.AQUA)
+ division=_label("",145,69,14,Deck.AQUA)
+ _caption(division,"O C T O F O X      /      F L I G H T   D I V I S I O N")
  var word:=_label("EGREGORE",76,105,78,Deck.INK)
  var font:=FontVariation.new();font.base_font=ThemeDB.fallback_font;font.spacing_glyph=5
  word.add_theme_font_override("font",font)
  _label("✦",81,242,18,Deck.GOLD)
- heading=_label("PILOT ACCESS",110,242,17,Deck.GOLD)
+ heading=_label("",110,242,17,Deck.GOLD)
  detail=_label("",82,273,17,Deck.INK);detail.size=Vector2(410,82)
  detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  pair_code=_label("",82,272,39,Deck.INK)
@@ -116,12 +144,13 @@ func _ready() -> void:
  canvas.add_child(menu);menu.position=Vector2(82,373);menu.size.x=368;menu.add_theme_constant_override("separation",10)
  footer=_label("",82,666,14,Deck.MUTED)
  canvas.add_child(news)
- nick.max_length=24;nick.placeholder_text="Pilot name";nick.custom_minimum_size.y=48
+ nick.max_length=24;nick.placeholder_text=L.t("Pilot name","title");nick.custom_minimum_size.y=48
  nick.add_theme_stylebox_override("normal",Deck.frame(Deck.BG,Deck.LINE))
  nick.text_submitted.connect(func(_value):_name())
  add_child(editor);editor.hide();editor.command.connect(_send)
  add_child(settings);settings.closed.connect(_resume)
  settings.bind_profile("")
+ settings.connect_title(self)
  add_child(preload("res://scripts/menu_pad.gd").new())
  _layout()
  _menu("loading")
@@ -187,7 +216,7 @@ func _label(text:String,x:int,y:int,px:int,color:Color) -> Label:
  canvas.add_child(label);return label
 
 func _action(text:String,symbol:String,handler:Callable,primary:=false) -> void:
- var b:=Button.new();b.text=text;b.custom_minimum_size.y=55 if primary else 43
+ var b:=Button.new();_caption(b,text);b.custom_minimum_size.y=55 if primary else 43
  b.add_theme_font_size_override("font_size",19 if primary else 17)
  b.alignment=HORIZONTAL_ALIGNMENT_LEFT;menu.add_child(b)
  for state in ["normal","hover","pressed","focus"]:
@@ -214,9 +243,9 @@ func _send(action:String) -> void:
 
 func _name() -> void:
  var value:=nick.text.strip_edges()
- if value.is_empty():detail.text="Choose a pilot name to continue.";return
+ if value.is_empty():_caption(detail,"Choose a pilot name to continue.");return
  var file:=FileAccess.open(status_file.get_base_dir()+"/name",FileAccess.WRITE)
- if not file:detail.text="Could not save your name. Check available storage.";return
+ if not file:_caption(detail,"Could not save your name. Check available storage.");return
  file.store_string(value);file.close();_send("name")
 
 func _ask_signout() -> void:
@@ -225,6 +254,7 @@ func _ask_signout() -> void:
 
 func _menu(next:String) -> void:
  if next==mode:return
+ if settings.title_picker.panel.visible:settings.title_picker.toggle()
  if news.overlay.visible:news.toggle()
  pair_code.hide();pair_code.text="";feedback_until=0
  detail.position.y=273
@@ -237,46 +267,46 @@ func _menu(next:String) -> void:
  menu.add_theme_constant_override("separation",10)
  menu.size=Vector2(368,0)
  menu.position.y=316 if mode=="profile" else 373
- heading.text="PILOT ACCESS"
+ _caption(heading,"PILOT ACCESS")
  match mode:
   "welcome":
    _action("Sign in with Fluxer","user",_start_login,true)
    if Link.native_field():_action("Pilot only · Browser","next",_send.bind("login"))
   "pair":
-   heading.text="FLUXER   /   SIGN-IN CODE"
+   _caption(heading,"FLUXER   /   SIGN-IN CODE")
    _action(COPY_ACTION,"copy",_copy_code,true)
    copy_button=menu.get_child(-1)
    copy_button.hide()
    _action("Open Fluxer","next",func():OS.shell_open(Link.APPROVE))
    _action("Cancel","back",_stop_login)
   "retry":
-   heading.text="CONNECTION INTERRUPTED"
+   _caption(heading,"CONNECTION INTERRUPTED")
    _action("Retry connection","refresh",_send.bind("login"),true)
   "login_error":
-   heading.text="SIGN-IN FAILED"
+   _caption(heading,"SIGN-IN FAILED")
    _action("Try sign-in again","refresh",_send.bind("login"),true)
   "retry_avatar":
-   heading.text="APPEARANCE NOT SAVED"
+   _caption(heading,"APPEARANCE NOT SAVED")
    _action("Retry save","refresh",_send.bind("retry-avatar"),true)
   "error":
-   heading.text="PILOT UNAVAILABLE"
+   _caption(heading,"PILOT UNAVAILABLE")
    _action("Restart game","refresh",func():Transit.request_exit(72),true)
   "opening","waiting":
-   heading.text="WAITING FOR FLUXER"
+   _caption(heading,"WAITING FOR FLUXER")
    _action("Cancel sign-in","back",_send.bind("cancel"),true)
    if mode=="waiting":_action("Open browser again","next",_send.bind("browser"))
   "name":
-   heading.text="CREATE YOUR PILOT"
+   _caption(heading,"CREATE YOUR PILOT")
    menu.add_child(nick);_action("Continue","assigned",_name,true)
    _action("Sign out","back",_ask_signout)
   "profile","new":
-   heading.text="WELCOME, "+str(view.name).to_upper().left(24)
+   _caption(heading,"WELCOME, {name}",{"name":str(view.name).to_upper().left(24)})
    if mode=="profile":_action("Board ship","ship",_board.bind(false),true)
    _action("Create character" if mode=="new" else "Appearance","user",_send.bind("edit"),mode=="new")
    if mode=="profile":_action("Training","assigned",_board.bind(true))
    _action("Sign out","back",_ask_signout)
   "signout":
-   heading.text="SIGN OUT ON THIS PC?"
+   _caption(heading,"SIGN OUT ON THIS PC?")
    _action("Stay signed in","user",_menu.bind(previous),true)
    _action("Sign out","back",_send.bind("logout"))
   "confirm":
@@ -299,15 +329,15 @@ func _update_offer() -> void:
   _action("","refresh",func():Transit.request_exit(daily.RESTART))
   b=menu.get_child(-1);b.name="DailyUpdate"
   menu.move_child(b,menu.get_child_count()-2)
- b.text="Update and restart   ·   "+str(daily.build)
- b.tooltip_text=daily.title
+ _caption(b,"Update and restart   ·   {build}",{"build":daily.build})
+ b.tooltip_text=news.update_title(daily.build,daily.title)
  b.add_theme_color_override("font_color",Deck.GOLD)
  if mode=="profile":menu.add_theme_constant_override("separation",5)
 
 func _read() -> void:
  if leaving:return
  if not FileAccess.file_exists(status_file):
-  detail.text="The game service stopped. Restart Egregore to reconnect.";_menu("error");return
+  _caption(detail,"The game service stopped. Restart Egregore to reconnect.");_menu("error");return
  var data=JSON.parse_string(FileAccess.get_file_as_string(status_file))
  if not data is Dictionary or not data.has("state") or data==view:return
  # Discard followed immediately by Play can leave a GLTF import in flight.
@@ -322,7 +352,7 @@ func _read() -> void:
   leaving=true
   if get_tree().change_scene_to_file("res://transit.tscn")!=OK:
    leaving=false
-   detail.text="Flight data missing. Reinstall the game.";_menu("error")
+   _caption(detail,"Flight data missing. Reinstall the game.");_menu("error")
   return
  var editing:bool=data.get("editing",false) and data.get("ready",false)
  if data.get("ready",false):settings.bind_profile(data.get("settingsKey",""))
@@ -333,34 +363,34 @@ func _read() -> void:
   mode="editor";_backdrop();editor.present(data);return
  editor.clear()
  var next:="loading"
- detail.text=str(data.detail)
+ _caption(detail,str(data.detail))
  match data.state:
   "disabled":
    next="error"
-   if detail.text.strip_edges()=="":detail.text="Check that your account storage is available and restart."
+   if str(data.detail).strip_edges()=="":_caption(detail,"Check that your account storage is available and restart.")
   "error","reconnecting":
    next="retry" if data.state=="reconnecting" else "login_error"
-   if detail.text.strip_edges()=="":detail.text="Check your network connection and try again."
+   if str(data.detail).strip_edges()=="":_caption(detail,"Check your network connection and try again.")
   "signed_out":
    next="welcome";nick.clear()
-   detail.text="One approval connects your pilot, friends, chat and calls on this device." if Link.native_field() else "Sign in with Fluxer to open your OctoFox profile."
+   _caption(detail,"One approval connects your pilot, friends, chat and calls on this device." if Link.native_field() else "Sign in with Fluxer to open your OctoFox profile.")
   "waiting","opening":
-   next=data.state;detail.text="Opening Fluxer in your browser…" if data.state=="opening" else "Finish in the latest Fluxer tab. Reopening starts a new sign-in."
+   next=data.state;_caption(detail,"Opening Fluxer in your browser…" if data.state=="opening" else "Finish in the latest Fluxer tab. Reopening starts a new sign-in.")
   "connected":
    if data.get("brokenAvatar",false):next="error"
    elif data.get("retryAvatar",false):
-    next="retry_avatar";detail.text="Your changes are waiting to upload. Retry now or stay here for an automatic retry."
-   elif data.get("savingAvatar",false):detail.text="Saving your appearance…"
-   elif data.busy:detail.text="Synchronizing your pilot…"
-   elif not data.ready and detail.text.is_empty():detail.text="Loading your pilot…"
+    next="retry_avatar";_caption(detail,"Your changes are waiting to upload. Retry now or stay here for an automatic retry.")
+   elif data.get("savingAvatar",false):_caption(detail,"Saving your appearance…")
+   elif data.busy:_caption(detail,"Synchronizing your pilot…")
+   elif not data.ready and str(data.detail).is_empty():_caption(detail,"Loading your pilot…")
    elif data.ready:
     if data.needsName:
      next="name"
-     if not data.detail.begins_with("Choose a single-line") and not data.detail.begins_with("Could not") and not data.detail.begins_with("Your profile changed"):detail.text="Choose a display name for your OctoFox profile. You can use up to 24 characters."
+     if not data.detail.begins_with("Choose a single-line") and not data.detail.begins_with("Could not") and not data.detail.begins_with("Your profile changed"):_caption(detail,"Choose a display name for your OctoFox profile. You can use up to 24 characters.")
     elif data.needsAvatar:
-     next="new";detail.text="Start in casual clothes or pick a look. Your spacesuit is in the lower deck airlock."
+     next="new";_caption(detail,"Start in casual clothes or pick a look. Your spacesuit is in the lower deck airlock.")
     elif data.canPlay:
-     next="profile";detail.text="Your OctoFox profile is ready."
+     next="profile";_caption(detail,"Your OctoFox profile is ready.")
    if next=="loading" and mode=="name":return
  if mode=="confirm":
   previous=next
@@ -372,10 +402,10 @@ func _read() -> void:
 func _process(delta:float) -> void:
  if feedback_until and Time.get_ticks_msec()>=feedback_until:
   feedback_until=0
-  copy_button.text=COPY_ACTION
+  _caption(copy_button,COPY_ACTION)
  quiet_time+=delta
  if mode=="loading" and quiet_time>25:
-  detail.text="Sync is taking longer than expected. Check your connection or restart the game."
+  _caption(detail,"Sync is taking longer than expected. Check your connection or restart the game.")
   _menu("error")
  clock+=delta
  if clock>=.18:
@@ -383,13 +413,21 @@ func _process(delta:float) -> void:
   clock=0;_read()
   if leaving or not is_inside_tree():return
   news.pad_hint()
-  var guide_hint:="F1    Controls        " if mode in ["welcome","new","profile","login_error","retry","error"] else ""
-  footer.text=("LS / D-pad    Navigate       ×    Select       ○    Back" if get_node("/root/GameDisplay").pad_family()=="playstation" else "LS / D-pad    Navigate       A    Select       B    Back") if not Input.get_connected_joypads().is_empty() else "↑ ↓    Navigate        Enter    Select        "+guide_hint+"F11    Fullscreen"
+  _footer_hint()
  if flight and flight.visible:
   var t:=Time.get_ticks_msec()*.001
   flight.sky_material.set_shader_parameter("field_time",t)
   flight.local_ship.position.y=sin(t*.7)*.23
   flight.local_ship.rotation.y=.55+sin(t*.24)*.42
+
+func _footer_hint() -> void:
+ if not Input.get_connected_joypads().is_empty():
+  var ps:bool=get_node("/root/GameDisplay").pad_family()=="playstation"
+  footer.text=L.t("LS / D-pad    Navigate       {select}    Select       {back}    Back","title").format({"select":"×" if ps else "A","back":"○" if ps else "B"})
+ elif mode in ["welcome","new","profile","login_error","retry","error"]:
+  footer.text=L.t("↑ ↓    Navigate        Enter    Select        F1    Controls        F11    Fullscreen","title")
+ else:
+  footer.text=L.t("↑ ↓    Navigate        Enter    Select        F11    Fullscreen","title")
 
 func _toggle_news() -> void:
  news.toggle()

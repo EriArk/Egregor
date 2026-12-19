@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 ## Draw from the live binding table, including swapped keys and stick clicks.
+const L=preload("res://scripts/game_language.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const INK=Deck.INK
 const MUTED=Deck.MUTED
@@ -21,7 +22,7 @@ var simple:=true
 var active:=0
 var timer:=0.0
 var caps:Array[StyleBoxFlat]=[]
-var font:=ThemeDB.fallback_font
+var font:Font
 
 func _ready() -> void:
  mouse_filter=MOUSE_FILTER_IGNORE
@@ -46,6 +47,9 @@ func _process(dt:float) -> void:
   active=mapping.slots[group][index]
   queue_redraw()
 
+func _t(source:String) -> String:
+ return L.t(source,"controls")
+
 func _text(text:String,x:float,y:float,px:int,tint:Color=INK,w:float=460,center:=false) -> void:
  var width:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
  var fit:=mini(px,floori(px*w/maxf(width,1)))
@@ -65,7 +69,7 @@ func _keyboard() -> void:
    _key(24+row*9+col*29,105+row*36,26,label,label.unicode_at(0))
  _key(24,249,55,"Ctrl",KEY_CTRL)
  _key(83,249,59,"Shift",KEY_SHIFT)
- _key(146,249,112,"Space",KEY_SPACE)
+ _key(146,249,112,_t("Space"),KEY_SPACE)
  _key(262,249,43,"Tab",KEY_TAB)
  _key(309,249,59,"Enter",KEY_ENTER)
  for i in 4:
@@ -99,42 +103,43 @@ func _pad() -> void:
 
 func _draw() -> void:
  if not mapping:return
+ font=get_theme_default_font()
  draw_style_box(Deck.frame(Color("081c29f6"),Color("32616a"),0,0,22,2),Rect2(Vector2.ZERO,size))
  var flight:=group%2==1
- _text("AT THE HELM" if flight else "ON FOOT",26,39,14,SEA)
+ _text(_t("AT THE HELM") if flight else _t("ON FOOT"),26,39,14,SEA)
  var picked:int=mapping.slots[group].find(active)
- _text(mapping.MAP[group][picked][0],25,76,26,INK,319)
+ _text(_t(mapping.MAP[group][picked][0]),25,76,26,INK,319)
  draw_style_box(caps[3 if timer>0 else 2],Rect2(359,44,131,39))
  if group>=2 and active<4:faces(self,Vector2(424,63),active,BASE)
- else:_text(mapping.caption(group,picked),364,70,18,BASE,121,true)
+ else:_text(k(picked),364,70,18,BASE,121,true)
  if group<2:_keyboard()
  else:_pad()
  draw_line(Vector2(26,307),Vector2(491,307),EDGE,1)
- _text("QUICK REFERENCE",26,342,14,SEA)
+ _text(_t("QUICK REFERENCE"),26,342,14,SEA)
  var rows:Array
  if (group==0 and picked==5) or (group==2 and picked==0):
   var jump:=k(picked)
   var down:=k(7) if group==0 else "LB / L1"
-  rows=[[jump,"Jump near a rail to vault"],["Hold","Catch an edge or run on a wall"],
-        [jump,"Press again to climb up"],[down,"Let go of the ledge"],
-        [jump,"Kick off a wall · hold to transfer"],[down+" + "+jump,"Bullet jump from ground or grip"]]
+  rows=[[jump,_t("Jump near a rail to vault")],[_t("Hold"),_t("Catch an edge or run on a wall")],
+        [jump,_t("Press again to climb up")],[down,_t("Let go of the ledge")],
+        [jump,_t("Kick off a wall · hold to transfer")],[down+" + "+jump,_t("Bullet jump from ground or grip")]]
  elif (group==0 and picked==4) or (group==2 and picked==4):
   var sprint:=k(4)
   var crouch:=k(7) if group==0 else "LB / L1"
-  rows=[[sprint,"Hold to sprint" if group==0 else "Toggle sprint on the ground"],
-        [sprint,"Tap in the air to dash once"],["Move","Steer before the dash"],
-        [crouch,"Hold on landing to slide"],["Move","Steer the slide"],
-        [k(5) if group==0 else k(0),"Jump again for an air step"]]
+  rows=[[sprint,_t("Hold to sprint") if group==0 else _t("Toggle sprint on the ground")],
+        [sprint,_t("Tap in the air to dash once")],[_t("Move"),_t("Steer before the dash")],
+        [crouch,_t("Hold on landing to slide")],[_t("Move"),_t("Steer the slide")],
+        [k(5) if group==0 else k(0),_t("Jump again for an air step")]]
  elif group==0:
-  rows=[["Mouse","Look around"],[k(4),"Sprint while moving"],[k(7)+" + "+k(5),"Slide into a bullet jump"],
-        [k(6),"Interact at the prompt"],["Wheel · "+k(12)+" / "+k(13),"Cycle tools"],[k(16),"Stations or local menu"]]
+  rows=[[_t("Mouse"),_t("Look around")],[k(4),_t("Sprint while moving")],[k(7)+" + "+k(5),_t("Slide into a bullet jump")],
+        [k(6),_t("Interact at the prompt")],[_t("Wheel · %s / %s")%[k(12),k(13)],_t("Cycle tools")],[k(16),_t("Stations or local menu")]]
  elif group==1:
-  rows=[["Mouse","Steer · hold "+k(19)+" to look around"],[k(12)+" / "+k(13),"Thrust / brake"],
-        [k(15),"Launch, request docking or land"],[k(26),"Atlas and route planning"],[k(16)+" / "+k(17),"Cruise / regional jump"],[k(6)+" / "+k(7)+" · "+k(8)+" / "+k(9),"Strafe · rise / descend"]]
+  rows=[[_t("Mouse"),_t("Steer · hold %s to look around")%k(19)],[k(12)+" / "+k(13),_t("Thrust / brake")],
+        [k(15),_t("Launch, request docking or land")],[k(26),_t("Atlas and route planning")],[k(16)+" / "+k(17),_t("Cruise / regional jump")],[k(6)+" / "+k(7)+" · "+k(8)+" / "+k(9),_t("Strafe · rise / descend")]]
  elif group==2:
-  rows=[["LS  /  RS","Move / look around"],["LB + "+k(0),"Slide into a bullet jump"],["RB + "+k(0),"Hold for jetpack"],["LT  /  RT","Aim / use tool"],[k(3),"Hold tools · LS or RS"],["View","Stations or local menu"]]
+  rows=[["LS  /  RS",_t("Move / look around")],["LB + "+k(0),_t("Slide into a bullet jump")],["RB + "+k(0),_t("Hold for jetpack")],["LT  /  RT",_t("Aim / use tool")],[k(3),_t("Hold tools · LS or RS")],["View",_t("Stations or local menu")]]
  else:
-  rows=[["LS","Strafe and lift"],["RS","Pitch and yaw" if simple else "Pitch and roll"],["LB + RS","Roll" if simple else "Yaw"],["LT  /  RB","Thrust / brake"],["View","Cruise · LB + View to jump"],[k(2),"Next target · hold for actions"]]
+  rows=[["LS",_t("Strafe and lift")],["RS",_t("Pitch and yaw") if simple else _t("Pitch and roll")],["LB + RS",_t("Roll") if simple else _t("Yaw")],["LT  /  RB",_t("Thrust / brake")],["View",_t("Cruise · LB + View to jump")],[k(2),_t("Next target · hold for actions")]]
  for i in rows.size():
   var y:=376+i*40
   draw_style_box(caps[0],Rect2(26,y-21,149,31))
@@ -142,7 +147,7 @@ func _draw() -> void:
   _text(rows[i][1],193,y,17,INK,299)
 
 func k(slot:int) -> String:
- return mapping.caption(group,slot)
+ return _t(mapping.caption(group,slot))
 
 # Keep face symbols legible even with a minimal Windows font set.
 static func faces(canvas:CanvasItem,center:Vector2,code:int,tint:Color) -> void:

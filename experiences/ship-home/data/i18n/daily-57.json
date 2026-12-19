@@ -1,0 +1,6 @@
+[
+  ["Island shops and station services", "Магазины на островах и службы станций", "岛上商店与空间站服务", "Tiendas en las islas y servicios de estación", "Lojas nas ilhas e serviços das estações", "島のショップとステーションのサービス"],
+  ["Clothing shops now load your balance alongside the catalogue.", "В магазинах одежды баланс теперь загружается вместе с каталогом.", "服装店现在会同时加载商品目录和你的余额。", "Las tiendas de ropa ya cargan tu saldo junto con el catálogo.", "As lojas de roupas agora carregam seu saldo junto com o catálogo.", "服屋でカタログと一緒に残高も読み込まれるようになりました。"],
+  ["Shops and station desks retry interrupted reads automatically.", "Если загрузка прервётся, магазины и службы станций сами повторят попытку.", "商店和空间站服务台读取数据中断后会自动重试。", "Las tiendas y los puestos de la estación vuelven a cargar los datos si falla la lectura.", "Lojas e balcões das estações repetem a leitura dos dados se houver uma interrupção.", "ショップやステーションの窓口でデータの読み込みが中断すると、自動で再試行します。"],
+  ["See how many earned credits you can trade for Sparks.", "Теперь видно, сколько заработанных кредитов можно обменять на Sparks.", "现在可以查看赚取的点数中有多少能兑换为 Sparks。", "Consulta cuántos créditos ganados puedes cambiar por Sparks.", "Veja quantos créditos ganhos você pode trocar por Sparks.", "獲得したクレジットのうち、Sparks と交換できる額を確認できます。"]
+]

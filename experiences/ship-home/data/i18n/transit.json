@@ -1,0 +1,19 @@
+[
+  ["Made with Godot", "Создано на Godot", "使用 Godot 制作", "Hecho con Godot", "Feito com Godot", "Godot で制作"],
+  ["Ship Home", "Твой корабль", "你的飞船", "Tu nave", "Sua nave", "あなたの船"],
+  ["Your cabin", "Твоя каюта", "你的船舱", "Tu camarote", "Sua cabine", "あなたの船室"],
+  ["Left stick  /  arrows     ·     Steer", "Левый стик  /  стрелки     ·     Управление кораблём", "左摇杆  /  方向键     ·     控制航向", "Palanca izquierda  /  flechas     ·     Pilotar", "Analógico esquerdo  /  setas     ·     Pilotar", "左スティック  /  矢印キー     ·     操縦"],
+  ["     ·     Left stick / arrows to steer", "     ·     Управление левым стиком или стрелками", "     ·     用左摇杆或方向键控制航向", "     ·     Pilota con la palanca izquierda o las flechas", "     ·     Pilote com o analógico esquerdo ou as setas", "     ·     左スティックまたは矢印キーで操縦"],
+  ["Preparing your character…", "Готовим персонажа…", "正在准备角色…", "Preparando tu personaje…", "Preparando seu personagem…", "キャラクターを準備しています…"],
+  ["Arriving…", "Прибываем…", "即将抵达…", "Llegando…", "Chegando…", "まもなく到着します…"],
+  ["Ship sign-in required", "Для посадки на корабль нужно войти", "登船前请先登录", "Inicia sesión para subir a bordo", "Entre na conta para embarcar", "乗船にはログインが必要です"],
+  ["Open your ship from OctoFox OS after signing in with Fluxer.   ·   A / Enter to exit", "Войди через Fluxer и открой корабль из OctoFox OS.   ·   A / Enter для выхода", "通过 Fluxer 登录后，从 OctoFox OS 打开飞船。   ·   按 A / Enter 退出", "Inicia sesión con Fluxer y abre tu nave desde OctoFox OS.   ·   A / Enter para salir", "Entre com o Fluxer e abra sua nave pelo OctoFox OS.   ·   A / Enter para sair", "Fluxer でログインし、OctoFox OS から船を開いてください。   ·   A / Enter で終了"],
+  ["Could not load %s", "Не удалось загрузить «%s»", "无法加载“%s”", "No se pudo cargar «%s»", "Não foi possível carregar “%s”", "「%s」を読み込めませんでした"],
+  ["A / Enter to retry", "A / Enter для повторной попытки", "按 A / Enter 重试", "A / Enter para reintentar", "A / Enter para tentar de novo", "A / Enter で再試行"],
+  ["Assembling the cabin", "Собираем каюту", "正在构建船舱", "Montando el camarote", "Montando a cabine", "船室を構築しています"],
+  ["Preparing navigation", "Готовим навигацию", "正在准备导航", "Preparando la navegación", "Preparando a navegação", "航法装置を準備しています"],
+  ["Starting ship systems", "Запускаем системы корабля", "正在启动飞船系统", "Iniciando los sistemas de la nave", "Iniciando os sistemas da nave", "船内システムを起動しています"],
+  ["Preparing the cabin view", "Готовим вид каюты", "正在准备船舱场景", "Preparando la vista del camarote", "Preparando a vista da cabine", "船室の表示を準備しています"],
+  ["Preparing island graphics", "Готовим графику островов", "正在准备岛屿图像", "Preparando los gráficos de las islas", "Preparando os gráficos das ilhas", "島の描画を準備しています"],
+  ["Charting islands and stations  %d / %d", "Наносим острова и станции на карту  %d / %d", "正在绘制岛屿和空间站地图  %d / %d", "Trazando el mapa de islas y estaciones  %d / %d", "Mapeando ilhas e estações  %d / %d", "島とステーションを地図に記録しています  %d / %d"]
+]

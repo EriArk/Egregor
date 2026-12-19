@@ -1,5 +1,17 @@
 # Egregore for Windows and Linux
 
+## Language on the development build
+
+Choose the globe in the upper right before signing in or in Settings. Press
+Right from a main menu button or Up from the first settings row. Confirm to
+switch immediately. Back cancels. The launcher uses your choice on the next
+start, even if you change pilots. The first run follows your system language
+and falls back to English.
+
+English, Russian, Simplified Chinese, Spanish, Brazilian Portuguese and
+Japanese cover the launcher, sign-in, pilot setup, settings, control guide
+and boarding. Most in-world screens still use English.
+
 ## Daily 55 · Ship modules and missions
 
 New captain? Take the board from your equipment to the cargo rack on the

@@ -7,6 +7,7 @@
 #include "features/trainer/TrainerController.h"
 #include "platform/sdk/PlatformHost.h"
 #include "updates/notice.h"
+#include "updates/launch_text.h"
 #include "fluxer_pass.h"
 #include "title_state.h"
 #include "store_cart.h"
@@ -52,7 +53,8 @@ int main(int argc,char** argv) {
     const auto root=app.applicationDirPath();
     const bool compatibility=app.arguments().contains("--compatibility");
     const auto failure=[](const QString& text) {
-        QMessageBox::critical(nullptr,"Egregore",text);
+        const Egregore::LaunchText local;
+        QMessageBox::critical(nullptr,"Egregore",local(text));
         return 1;
     };
 #ifdef Q_OS_WIN
@@ -298,12 +300,14 @@ int main(int argc,char** argv) {
                 failure("Cannot restart the game. Open the Egregore shortcut to try again.");
             app.exit(0);return;
         }
-        QMessageBox box(QMessageBox::Warning,"Egregore","The game stopped unexpectedly.",QMessageBox::Close);
-        box.setInformativeText(compatibility
+        // The player may have changed language since this host was started.
+        const Egregore::LaunchText local;
+        QMessageBox box(QMessageBox::Warning,"Egregore",local("The game stopped unexpectedly."),QMessageBox::Close);
+        box.setInformativeText(local(compatibility
             ? "Compatibility mode could not continue. Check your graphics driver and game installation."
-            : "Try compatibility mode. It uses OpenGL, a smaller window and lower graphics for this session only.");
-        box.setDetailedText(QString("Runtime exit %1 · %2").arg(code).arg(compatibility?"OpenGL":"Default renderer"));
-        auto retry=box.addButton(compatibility?"Try again":"Start in compatibility mode",QMessageBox::AcceptRole);
+            : "Try compatibility mode. It uses OpenGL, a smaller window and lower graphics for this session only."));
+        box.setDetailedText(local("Runtime exit %1 · %2").arg(code).arg(compatibility?"OpenGL":local("Default renderer")));
+        auto retry=box.addButton(local(compatibility?"Try again":"Start in compatibility mode"),QMessageBox::AcceptRole);
         box.exec();
         if(box.clickedButton()==retry){
             lock.unlock();
