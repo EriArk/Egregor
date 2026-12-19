@@ -86,16 +86,19 @@ func request(key:String)->Dictionary:
 func set_accepted(key:String,value:bool)->String:
  if key not in JOBS or complete(key) or accepted(key)==value:return "This assignment has changed."
  if value and (home.crew.bridge.guest or home.flight.remote_helm):return "Return to your ship before taking a mission."
- if value and home.passage_site()!=home.flight.Regions.BERTH_CONTACT[home.flight.lab.SITE]:return "Visit Lantern Biostation."
+ if value and key not in home.store.deferred_research and home.passage_site()!=home.flight.Regions.BERTH_CONTACT[home.flight.lab.SITE]:return "Visit Lantern Biostation."
  var store=home.store
  var tracked:String=store.tracked_job
+ var deferred:Array=store.deferred_research.duplicate()
+ store.deferred_research.erase(key)
+ if not value:store.deferred_research.append(key)
  if key==FISH:store.survey_started=value
  else:store.hare_started=value
  if not value and tracked==key:store.tracked_job=""
  if store.save(home.rows):return ""
  if key==FISH:store.survey_started=not value
  else:store.hare_started=not value
- store.tracked_job=tracked
+ store.tracked_job=tracked;store.deferred_research=deferred
  return "Could not save. Your assignment is unchanged."
 
 func switch_request():

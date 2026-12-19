@@ -447,7 +447,7 @@ func hail() -> void:
   "station":
    permit=target;f.destination=CATALOG[target].site;say(CATALOG[target].name+" · Cleared for pad 01")
   "capsule":
-   if story_action("hail") or world.rescue_story=="answered":say("Lark · Collar jammed. Can you take our crew to Lantern Biostation?")
+   if story_action("hail") or world.lark_phase()=="answered":say("Lark · Collar jammed. Can you take our crew to Lantern Biostation?")
   "responder":say(world.transmission(target))
   "ship":
    received_from=target;received_waypoint=world.destination(target)
@@ -470,43 +470,59 @@ func contact_present(id:int) -> bool:
  if id>=Regions.RAID_START:return id==hostile_id
  if Director.FLEET.has(id) and f!=null and f.traffic.native_fleet:return false
  match id:
-  Rescue.POD:return world.rescue_story in ["silent","answered"]
-  Cat.CACHE:return world.cat_story in ["silent","found"]
-  Cat.CALLER:return world.cat_story in ["aboard","called"]
+  Rescue.POD:return world.lark_phase() in ["silent","answered"]
+  Cat.CACHE:return world.cat_phase() in ["silent","found"]
+  Cat.CALLER:return world.cat_phase() in ["aboard","called"]
  return true
+
+func replay_action(key:String,phase:String)->bool:
+ var before:=world.snapshot()
+ if phase in ["delivered","returned","declined","left"]:
+  world.Replay.close(world,key,phase in ["delivered","returned"])
+ else:world.replays[key].phase=phase
+ if not save_campaign.is_valid() or save_campaign.call():return true
+ world.restore(before);say("Could not save the replay");return false
 
 func story_action(action:String) -> bool:
  if action in ["board","decline"] and not permitted(action):return false
  if action=="land" and (f.mode!=f.Mode.BERTH or Regions.BERTH_CONTACT[f.berth]!=Rescue.INFIRMARY):return false
- var old:=world.rescue_story
+ var old:=world.lark_phase()
  var new_state:=Rescue.transition(old,action)
  if old==new_state:return false
- var history:=world.record.snapshot() if action=="land" else {}
- world.rescue_story=new_state
- if action=="land":world.record.lark(world.now)
- if save_campaign.is_valid() and not save_campaign.call():
-  if action=="land":world.record.restore(world,{"record":history})
-  world.rescue_story=old;say("Could not save the captain's log");return false
+ var replay:=world.replays.has(world.Replay.LARK)
+ if replay:
+  if not replay_action(world.Replay.LARK,new_state):return false
+ else:
+  var history:=world.record.snapshot() if action=="land" else {}
+  world.rescue_story=new_state
+  if action=="land":world.record.lark(world.now)
+  if save_campaign.is_valid() and not save_campaign.call():
+   if action=="land":world.record.restore(world,{"record":history})
+   world.rescue_story=old;say("Could not save the captain's log");return false
  if not contact_present(Rescue.POD) and target==Rescue.POD:select(Rescue.INFIRMARY)
  if action=="board":say("Crew aboard · Course set for Lantern Biostation")
  elif action=="decline":say("Passage declined · Log filed")
- elif action=="land":say("Lark crew received by the clinic · Log filed")
+ elif action=="land":say("Lark crew received by the clinic · +%d credits"%world.Replay.fee(world.Replay.LARK) if replay else "Lark crew received by the clinic · Log filed")
  return true
 
 func cat_action(action:String) -> void:
  if not permitted(action):return
- var old:=world.cat_story
+ var old:=world.cat_phase()
  var next:=Cat.transition(old,action)
  if old==next:return
- world.cat_story=next
- if save_campaign.is_valid() and not save_campaign.call():
-  world.cat_story=old;say("Could not save the captain's log");return
+ var replay:=world.replays.has(world.Replay.CAT)
+ if replay:
+  if not replay_action(world.Replay.CAT,next):return
+ else:
+  world.cat_story=next
+  if save_campaign.is_valid() and not save_campaign.call():
+   world.cat_story=old;say("Could not save the captain's log");return
  match next:
   "found":say("Two eyes in the thermal scope. Something inside is scratching.")
   "aboard":
    select(Regions.GATE_CONTACT[sector]);plot(Regions.GATE_CONTACT[CATALOG[Cat.CALLER].sector]);say("Cat aboard · Return frequency plotted in Prism Shoal")
   "called":say("Unlit courier · Is that my cat? Come alongside.")
-  "returned":select(Regions.GATE_CONTACT[sector]);say("The collar opens. A black streak vanishes into the other ship.")
+  "returned":select(Regions.GATE_CONTACT[sector]);say("The cat is home · +%d credits"%world.Replay.fee(world.Replay.CAT) if replay else "The collar opens. A black streak vanishes into the other ship.")
   "left":select(Regions.GATE_CONTACT[sector]);say("Case coordinates logged")
 
 func start_assistance() -> void:
@@ -722,7 +738,7 @@ func equipment_blocker(action:String) -> String:
    if range_to(target)>50:return "Approach within 50 m"
    if f.velocity.length()>5:return "Match speed below 5 m/s"
   "board","decline":
-   if target!=Rescue.POD or world.rescue_story!="answered":return "Hail the capsule"
+   if target!=Rescue.POD or world.lark_phase()!="answered":return "Hail the capsule"
    if not enabled[3]:return "Power comms"
    if action=="decline":return "Approach within 850 m" if range_to(target)>HAIL_RANGE else ""
    if world.seat_limit-world.passengers()<world.Deck.LARK_CREW:return "Two free passenger seats required"

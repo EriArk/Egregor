@@ -32,8 +32,12 @@ static func due(at:int) -> int:
  var approach:float=R.CONTACTS[ORCHARD].p.length()+R.CONTACTS[ATOLL].p.length()
  return at+Line.DWELL+ceili(approach/R.CRUISE_SPEED)+Line.CROSSING
 
+static func journey(w)->Dictionary:
+ return w.replays.get(CASE,w.record.memories)
+
 static func possible(w,op:String,site:int,own_ship:bool) -> bool:
- var m:Dictionary=w.record.memories
+ var m:=journey(w)
+ if w.replays.has(CASE) and op not in ["met","asked","boarded","arranged"]:return false
  if STOPS.get(op,-1)!=site or m.has(op):return false
  if op in CLUES or op=="met":return true
  if op=="thanks":return m.has("arrived")
@@ -45,22 +49,24 @@ static func possible(w,op:String,site:int,own_ship:bool) -> bool:
 static func choose(w,op:String,site:int,own_ship:bool) -> bool:
  if not possible(w,op,site,own_ship):return false
  if op=="boarded" and not w.embark_party(PARTY,NAME,1):return false
- w.record.memories[op]=w.now
+ journey(w)[op]=w.now
  return true
 
 static func land(w,site:int) -> bool:
- var m:Dictionary=w.record.memories
+ var m:=journey(w)
  if site!=ATOLL or not m.has("boarded") or m.has("arrived"):return false
  if not w.disembark_party(PARTY):return false
+ if w.replays.has(CASE):return w.Replay.close(w,CASE,true)
  m.arrived=w.now
  w.record.record("orchard",0,"passengers","pilot",CASE,ORCHARD,ATOLL,1,0,w.now,"Sella met Nila")
  return true
 
 static func tick(w) -> void:
- var m:Dictionary=w.record.memories
+ var m:=journey(w)
  if not m.has("arranged") or m.has("arrived") or w.now<due(m.arranged):return
- m.arrived=w.now
  w.courier_notice=true
+ if w.replays.has(CASE):w.Replay.close(w,CASE,true);return
+ m.arrived=w.now
  w.record.record("orchard",0,"referral","coordinator",CASE,ORCHARD,ATOLL,1,0,w.now,"Sella met Nila")
 
 static func valid(v:Dictionary,parties:Dictionary) -> bool:
@@ -77,7 +83,7 @@ static func valid(v:Dictionary,parties:Dictionary) -> bool:
  elif m.has("arrived") and (not m.has("boarded") or m.arrived<m.boarded):return false
  if m.has("thanks") and (not m.has("arrived") or m.thanks<m.arrived):return false
  if m.has("arrived")!=book.get("marks",{}).has("orchard"):return false
- if parties.has(PARTY)!=(m.has("boarded") and not m.has("arrived")):return false
+ if parties.has(PARTY)!=((m.has("boarded") and not m.has("arrived")) or v.get("replays",{}).get(CASE,{}).has("boarded")):return false
  if parties.has(PARTY):
   var guest:Variant=parties[PARTY]
   if not guest is Dictionary or guest.get("title")!=NAME or guest.get("seats")!=1 or guest.has("ticket"):return false

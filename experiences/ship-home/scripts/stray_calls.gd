@@ -131,6 +131,14 @@ func accept(w,id:String) -> bool:
  if cycle==int(w.now/PERIOD) and w.now%PERIOD<WINDOW:answered[str(region)]=cycle
  return true
 
+# Decoding belongs to the pilot. Returning an untouched contract restores
+# the same packet even if the transmitter has since stopped broadcasting.
+func defer_call(job:Dictionary):
+ var region:int=R.CONTACTS[job.port].sector
+ var cycle:=Signals.cycle(job.slot)
+ if answered.get(str(region))==cycle:answered.erase(str(region))
+ heard[identity(region,cycle)]=cycle
+
 func snapshot() -> Dictionary:
  var result:={}
  for key in heard:result[key]={"cycle":heard[key],"status":"decoded"}

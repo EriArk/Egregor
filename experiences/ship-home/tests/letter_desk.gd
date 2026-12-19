@@ -10,6 +10,8 @@ class Storage:
  var recall:={}
  var writable:=false
  var survey_started:=false
+ var tracked_job:=""
+ var region_state:={}
  var hare_started:=false
  func save(_rows)->bool:return writable
 
@@ -65,7 +67,7 @@ func tour()->void:
  check(w.record.post.is_empty() and pc.notice.text.contains("Could not save"),"Save rollback")
  h.store.writable=true
  pc.activate()
- check(pc.items[0].letter=="course","Navigation")
+ check(pc.items[0].letter=="journal" and pc.action.text=="Open journal","Accepted mission uses the journal")
  h.arrive(14);pc.refresh()
  check(pc.items[1].letter=="answer","Choice offered")
  pc.select(1);pc.activate()

@@ -355,7 +355,7 @@ func open_deck_station(id:String) -> void:
 
 func deck_manifest(world) -> void:
  var parties:=PackedStringArray()
- if world.rescue_story=="aboard":parties.append("Lark crew   ·   %d seats"%world.Deck.LARK_CREW)
+ if world.lark_phase()=="aboard":parties.append("Lark crew   ·   %d seats"%world.Deck.LARK_CREW)
  for party:Dictionary in world.guest_parties.values():parties.append("%s   ·   %d seats"%[party.title,party.seats])
  var seats:int=world.passengers()
  add_entry("Passenger cabin","%d / %d seats occupied"%[seats,world.seat_limit],
@@ -1035,7 +1035,7 @@ func update_dispatch() -> void:
   return
  if page==THROUGH and world.now!=ticket_second:
   ticket_second=world.now
-  if world.record.memories.has("arranged") and items[0].measure!=PassageDesk.summary(world):
+  if world.Ticket.journey(world).has("arranged") and items[0].measure!=PassageDesk.summary(world):
    var message:=notice.text
    refresh();notice.text=message
   return
@@ -1380,6 +1380,7 @@ func add_survey_offers() -> void:
   if survey.active!=id and (survey.active>=0 or at_port!=brief[0]):continue
   var status:String=("%d / %d cells"%[survey.surveyed(survey.mask),survey.REQUIRED]) if survey.active==id else "Commission available"
   var detail:String="%s Fly parallel passes at 28–85 m above terrain with sensors powered. Return the chart to %s."%[brief[2],a.CATALOG[brief[0]].name]
+  if survey.deferred.has(str(id)):status="Resume   ·   %d / %d cells"%[survey.surveyed(survey.deferred[str(id)]),survey.REQUIRED]
   if survey.active==id and survey.ready():status="Ready to file"
   detail+="\nChart fee   ·   %d credits"%a.world.CHART_FEE
   add_entry(brief[1]+" · "+a.CATALOG[id].name,status,detail,"sounding-"+str(id))
@@ -1609,10 +1610,10 @@ func fill_selection() -> void:
   action.disabled=false;action.show()
  if page==SIGNALS and row.id in ["lark","black-cat"]:
   action.text="Open journal";action.disabled=false;action.show();return
- if row.id=="black-cat" and ship.flight.avionics.world.cat_story in ["found","aboard","called"]:
+ if row.id=="black-cat" and ship.flight.avionics.world.cat_phase() in ["found","aboard","called"]:
   action.text="Track contact";action.disabled=false;action.show()
- if row.id=="lark" and ship.flight.avionics.world.rescue_story in ["answered","aboard"]:
-  var aboard:bool=ship.flight.avionics.world.rescue_story=="aboard"
+ if row.id=="lark" and ship.flight.avionics.world.lark_phase() in ["answered","aboard"]:
+  var aboard:bool=ship.flight.avionics.world.lark_phase()=="aboard"
   action.text=("Disembark crew" if freight_port()==ship.flight.avionics.Rescue.INFIRMARY else "Track clinic") if aboard else "Track capsule"
   action.disabled=false;action.show()
  if row.id.begins_with("passenger-"):
@@ -2108,14 +2109,14 @@ func activate() -> void:
  elif row.id.begins_with("sounding-"):survey_order(int(row.id.trim_prefix("sounding-")))
  elif row.id=="black-cat":
   var a=ship.flight.avionics
-  var id:int=a.Cat.CACHE if a.world.cat_story=="found" else a.Cat.CALLER
+  var id:int=a.Cat.CACHE if a.world.cat_phase()=="found" else a.Cat.CALLER
   if a.CATALOG[id].sector!=a.sector and id==a.Cat.CALLER:a.plot(a.Regions.GATE_CONTACT[a.CATALOG[id].sector])
   else:a.navigate_to(id)
   notice.text=a.reply
  elif row.id=="lark":
   var a=ship.flight.avionics
-  if a.world.rescue_story=="aboard" and freight_port()==a.Rescue.INFIRMARY:a.story_action("land");refresh()
-  else:a.navigate_to(a.Rescue.INFIRMARY if a.world.rescue_story=="aboard" else a.Rescue.POD)
+  if a.world.lark_phase()=="aboard" and freight_port()==a.Rescue.INFIRMARY:a.story_action("land");refresh()
+  else:a.navigate_to(a.Rescue.INFIRMARY if a.world.lark_phase()=="aboard" else a.Rescue.POD)
   notice.text=a.reply
  elif row.id.begins_with("passenger-"):passenger_action(row)
  elif row.has("work_order"):

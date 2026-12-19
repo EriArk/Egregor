@@ -20,7 +20,7 @@ func run() -> void:
  for i in pc.items.size():
   if pc.items[pc.index].id.begins_with("freight-"):break
   press(JOY_BUTTON_DPAD_DOWN)
- check(pc.visible and pc.action.text=="Load freight","Freight offered at the local board")
+ check(pc.visible and pc.items[pc.index].get("operation")=="load" and pc.action.text=="Accept","Freight offered at the local board")
  press(JOY_BUTTON_B);var order:String=a.world.manifest()
  check(order!="","Load consignment with controller")
  press(JOY_BUTTON_A);press(JOY_BUTTON_A);press(JOY_BUTTON_A);home._leave_pilot()

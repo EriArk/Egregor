@@ -60,7 +60,7 @@ func letter_tile(i:int,row:Dictionary):
  var r:=buttons[i].get_rect()
  var c:=Vector2(149,r.get_center().y)
  var rank:int=row.rank
- var tag:String=["Here","Under way","New","Visit","Kept"][rank]
+ var tag:String="Set aside" if row.withdrawn else ["Here","Under way","New","Visit","Kept"][rank]
  var selected:bool=pc.index==first+i
  box(r,P.SOFT if selected else P.PAPER,P.SEA if selected else P.RULE,21,3 if selected else 1)
  envelope(c,P.CREAM if selected else SHADE[rank],DYE[rank])
@@ -82,7 +82,8 @@ func story_card(row:Dictionary):
  if part==4:summary=keepsake
  elif row.choice>=0:summary="Your reply sets the next stop"
  elif part==0 and row.letter=="answer":summary="No deadline"
- elif row.letter=="course":summary="Visit the writer to begin" if part==0 else "Visit  ·  "+target
+ elif row.letter=="course":summary="Visit the writer to begin"
+ elif row.letter=="resume" or row.get("withdrawn",false):summary="Set aside  ·  "+target
  if message!="":summary=message
  var tint:=P.LILAC if part==4 else P.BLUE
  P.pill(self,Rect2(780,468,401,52),tint)

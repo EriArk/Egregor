@@ -21,9 +21,9 @@ func contact_intent(f)->String:
   if a.optical.time>=0.:return ""
   if simple and not a.world.lumi and not a.optical.nearby(a):return "approach_lamp"
   return "fragment" if a.world.lumi else "blink"
- if id==a.Rescue.POD:return "crew" if a.world.rescue_story=="answered" else "pod"
- if id==a.Cat.CACHE:return "cat" if a.world.cat_story=="found" else "inspect_case"
- if id==a.Cat.CALLER:return "return" if a.world.cat_story=="called" else "answer_caller"
+ if id==a.Rescue.POD:return "crew" if a.world.lark_phase()=="answered" else "pod"
+ if id==a.Cat.CACHE:return "cat" if a.world.cat_phase()=="found" else "inspect_case"
+ if id==a.Cat.CALLER:return "return" if a.world.cat_phase()=="called" else "answer_caller"
  if a.local_distress(id):return "rescue"
  var item:Dictionary=a.CATALOG[id]
  if item.has("visitor"):return "visitor"

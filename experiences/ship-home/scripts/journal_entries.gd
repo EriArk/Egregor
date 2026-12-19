@@ -5,6 +5,8 @@ extends RefCounted
 const R=preload("egregore_regions.gd")
 const Orders=preload("drift_orders.gd")
 const Through=preload("orchard_passage.gd")
+const Post=preload("personal_post.gd")
+const Replay=preload("story_replay.gd")
 const Council=preload("transit_office.gd")
 
 static func place(site:int)->String:
@@ -52,7 +54,53 @@ static func later(h)->Array:
   if job.family=="power":row.locked+=" + repair tool"
   if job.seats:row.locked+="   ·   %d seats"%job.seats
   list.append(row)
+ if h.crew.bridge.guest or h.flight.remote_helm:return list
+ letters(h,false,list,true)
+ if w.rescue_story=="declined":
+  var lark:=entry(Replay.LARK,"The Lark","boarding",w.Rescue.POD,0,w.Rescue.JOURNAL.answered,
+   [["Reach the capsule",false],["Transfer the survivors",false],["Land at "+place(w.Rescue.INFIRMARY),false]])
+  lark.resume="lark";list.append(lark)
+ if w.cat_story=="left":
+  var cat:=entry(Replay.CAT,"Black Cat","receiver",w.Cat.CACHE,0,w.Cat.JOURNAL.found,
+   [["Revisit the case",false],["Rescue the cat",false],["Find the owner",false]])
+  cat.resume="cat";list.append(cat)
+ for key in h.store.deferred_research:
+  if h.survey.complete(key) or h.survey.accepted(key):continue
+  var task:Dictionary=h.survey.request(key)
+  var field:=entry(key,task.name,task.art,task.goal,0,task.tip,task.steps)
+  field.resume="biology";list.append(field)
+ for id in w.survey.deferred:
+  var site:=int(id)
+  var brief:Array=w.survey.BRIEFS[site]
+  var ready:bool=w.survey.surveyed(w.survey.deferred[id])>=w.survey.REQUIRED
+  var chart:=entry("chart/"+id,brief[1],"atoll",site,w.CHART_FEE,brief[2],
+   [["Fly parallel passes with sensors on",ready],["File at "+place(brief[0]),false]])
+  chart.resume="chart";list.append(chart)
  return list
+
+static func resume(h,key:String)->String:
+ if h.crew.bridge.guest or h.flight.remote_helm:return "Only the captain can resume a job."
+ var row:Dictionary={}
+ for pending in later(h):
+  if pending.key==key:row=pending;break
+ if not row.has("resume"):return "This job is no longer on hold."
+ var w=h.flight.avionics.world
+ var old:Dictionary=w.snapshot()
+ match row.resume:
+  "letter":w.record.post[row.letter].erase("withdrawn")
+  "lark":w.rescue_story="answered"
+  "cat":w.cat_story="found"
+  "chart":
+   if not w.survey.take(row.goal,w.survey.BRIEFS[row.goal][0]):return "Finish the current chart first."
+  "biology":
+   var error:String=h.survey.set_accepted(key,true)
+   if error=="":refresh_desk(h)
+   return error
+ if not h.store.save(h.rows):
+  w.restore(old);h.store.region_state=old
+  return "Could not save. The job is still on hold."
+ refresh_desk(h)
+ return ""
 
 static func freight(h,lot:Dictionary)->Dictionary:
  var onboard:bool=lot.stage==2
@@ -65,6 +113,41 @@ static func freight(h,lot:Dictionary)->Dictionary:
   action+" freight at "+place(goal),steps,"cargo" if lock=="" else "",lock)
  item.lot=lot.id;item.origin=place(lot.source);item.endpoint=place(lot.dest)
  return item
+
+static func letters(h,archive:bool,rows:Array,deferred:=false)->void:
+ if h.crew.bridge.guest:return
+ var w=h.flight.avionics.world
+ var book=w.record
+ for key:String in book.post:
+  var state:Dictionary=book.post[key] if archive else w.replays.get(Post.job_key(key),book.post[key])
+  var step:int=state.step
+  if not Post.ready(book,key):continue
+  if deferred:
+   if not state.get("withdrawn",false):continue
+  elif archive and step!=4 or not archive and not Post.active(state):continue
+  var story:=Post.story(book.post,key)
+  var goal:=-1 if archive else Post.destination(story,state)
+  var steps:=[["Accept "+str(story[1])+"’s letter",true],["Reply at "+place(story[4]),step>=2]]
+  var tip:="Choose a reply at "+place(story[4])
+  var origin:int=story[2]
+  # The invitation must not reveal a branch, keepsake or epilogue.
+  if step>=2:
+   var branch:Array=story[6+int(state.path)]
+   steps.append([branch[0] if step>=3 else "Collect the postcard at "+place(branch[2]),step>=3])
+   tip="Collect a postcard at "+place(branch[2])
+   origin=story[4]
+   if step>=3:
+    steps.append(["Read the last letter at "+place(story[2]),archive])
+    tip=str(branch[4])+"  ·  Postcard kept" if archive else "Return to "+place(story[2])+" for the last letter"
+    origin=branch[2]
+  var row:=entry(Post.job_key(key),story[0],"letter",goal,0,tip,steps,"" if archive else "letter")
+  row.letter=key;row.step=step;row.sender=story[1];row.at=state.at;row.path=state.get("path",-1)
+  if archive and state.get("both",false):row.tip="Both postcards collected"
+  row.origin=place(origin);row.endpoint=place(story[2] if archive else goal)
+  if not archive and h.passage_site()==goal:
+   row.tip=["","Choose a reply","Collect your postcard","Read the last letter"][step]+"  ·  "+str(story[1])
+  if deferred:row.resume="letter";row.drop=""
+  rows.append(row)
 
 static func active(h)->Array:
  var w=h.flight.avionics.world
@@ -107,22 +190,25 @@ static func active(h)->Array:
   if not h.survey.accepted(key):continue
   var task:Dictionary=h.survey.request(key)
   list.append(entry(key,task.name,task.art,task.goal,0,task.tip,task.steps,"biology"))
- if w.rescue_story in ["answered","aboard"]:
-  var safe:bool=w.rescue_story=="aboard"
+ if w.lark_phase() in ["answered","aboard"]:
+  var safe:bool=w.lark_phase()=="aboard"
   list.append(entry("call/lark","The Lark","boarding",w.Rescue.INFIRMARY if safe else w.Rescue.POD,0,
    "Land at Lantern Biostation" if safe else "Match speed within 50 m of the capsule",
-   [["Answer the distress call",true],["Transfer the survivors",safe],["Bring them to the clinic",false]]))
- if w.cat_story in ["found","aboard","called"]:
-  var state:String=w.cat_story
+   [["Answer the distress call",true],["Transfer the survivors",safe],["Bring them to the clinic",false]],"" if safe else "lark"))
+ if w.replays.has(Replay.CAT) and w.cat_phase()=="silent":
+  list.append(entry(Replay.CAT,"Black Cat","receiver",w.Cat.CACHE,0,"Scan the sealed freight case within 50 m",[["Check for a life sign",false]]))
+ if w.cat_phase() in ["found","aboard","called"]:
+  var state:String=w.cat_phase()
   var hint:String={"found":"Inspect the sealed freight case","aboard":"Listen for a call in Prism Shoal","called":"Match speed with the owner’s ship"}[state]
   list.append(entry("call/cat","Black Cat","receiver",w.Cat.CACHE if state=="found" else w.Cat.CALLER,0,hint,
-   [["Check for a life sign",true],["Rescue the cat",state!="found"],["Answer the pilot",state=="called"],["Return the cat",false]]))
- var memories:Dictionary=w.record.memories
- if memories.has("met") and not memories.has("arrived"):
+   [["Check for a life sign",true],["Rescue the cat",state!="found"],["Answer the pilot",state=="called"],["Return the cat",false]],"cat" if state=="found" else ""))
+ var memories:=Through.journey(w)
+ if (memories.has("met") or w.replays.has(Through.CASE)) and not memories.has("arrived"):
   var ready:bool=memories.has("boarded") or memories.has("arranged")
   var hint:="Wait for the courier" if memories.has("arranged") else "Land at Glass Atoll" if ready else "Arrange passage at Echo Orchard"
+  if not memories.has("met"):hint="Meet Sella at Pier 03 on Echo Orchard"
   list.append(entry(Through.CASE,"A through ticket","orchard",-1 if memories.has("arranged") else Through.ATOLL if ready else Through.ORCHARD,0,hint,
-   [["Meet Sella at Pier 03",true],["Arrange a crossing",ready],["Deliver the saplings to Nila",false]]))
+   [["Meet Sella at Pier 03",memories.has("met")],["Arrange a crossing",ready],["Deliver the saplings to Nila",false]]))
  var feed=h.computer.captain_freight
  if feed.profile==h.profile and feed.office.enabled:
   var claim:String=feed.office.mine()
@@ -130,6 +216,13 @@ static func active(h)->Array:
    var task:Array=Council.JOBS[claim]
    list.append(entry("linden/"+claim,task[0],"yard",task[3],0,task[4],
     [["Reserve a shift at Linden",true],[task[0]+"  ·  "+place(task[3]),false]],"","Manage this reservation at Linden."))
+ letters(h,false,list)
+ for row in list:
+  if not w.replays.has(row.key):continue
+  if h.crew.bridge.guest:continue
+  row.replay=true;row.pay=Replay.fee(row.key)
+  row.drop="" if Replay.locked(row.key,w.replays[row.key]) else "replay"
+ if h.crew.bridge.guest and not w.replays.is_empty():return list.filter(func(r):return not w.replays.has(r.key))
  return list
 
 static func find(h,key:String)->Dictionary:
@@ -152,6 +245,7 @@ static func history(h)->Array:
    [[place(r.source),true],[place(r.dest),true]])
   page.origin=place(r.source);page.endpoint=place(r.dest)
   page.at=r.at;pages.append(page)
+ letters(h,true,pages)
  pages.sort_custom(func(l,r):return l.at>r.at)
  for id in w.survey.reports:
   var info:Array=w.survey.BRIEFS[int(id)]
@@ -164,11 +258,39 @@ static func history(h)->Array:
    pages.append(entry(key,task.name,task.art,-1,0,task.result,task.steps))
  if w.record.memories.has("arrived"):
   pages.append(entry(Through.CASE,"A through ticket","orchard",-1,0,"Glass Atoll",[["Nila received the saplings",true]]))
- if w.rescue_story in ["delivered","declined"]:
+ if w.rescue_story=="delivered":
   pages.append(entry("call/lark","The Lark","boarding",-1,0,w.Rescue.JOURNAL[w.rescue_story],[[w.Rescue.LABEL[w.rescue_story],true]]))
- if w.cat_story in ["returned","left"]:
+ if w.cat_story=="returned":
   pages.append(entry("call/cat","Black Cat","receiver",-1,0,w.Cat.JOURNAL[w.cat_story],[[w.Cat.LABEL[w.cat_story],true]]))
+ if not h.crew.bridge.guest and not h.flight.remote_helm:
+  for page in pages:
+   if page.has("letter") or page.key in [Replay.LARK,Replay.CAT,Through.CASE]:
+    page.repeatable=true
+    page.replaying=w.replays.has(page.key)
  return pages
+
+static func answer_again(h,row:Dictionary,choice:int)->String:
+ if h.crew.bridge.guest or h.flight.remote_helm or h.passage_site()!=row.goal:return "Visit the port to reply."
+ var w=h.flight.avionics.world
+ var old:Dictionary=w.snapshot()
+ var pin_before:String=h.store.tracked_job
+ if not Replay.answer(w,row.letter,row.step,choice,row.goal):return "This letter has changed."
+ if row.step==3 and pin_before==row.key:h.store.tracked_job=""
+ if h.store.save(h.rows):return ""
+ w.restore(old);h.store.region_state=old;h.store.tracked_job=pin_before
+ return "Could not save. Your letter is unchanged."
+
+static func replay(h,key:String)->String:
+ if h.crew.bridge.guest or h.flight.remote_helm or h.eva.active or h.fighter.active:return "Return to your ship to replay this story."
+ var w=h.flight.avionics.world
+ var old:Dictionary=w.snapshot()
+ var error:=Replay.start(w,key)
+ if error!="":return error
+ if not h.store.save(h.rows):
+  w.restore(old);h.store.region_state=old
+  return "Could not save. No replay started."
+ refresh_desk(h)
+ return ""
 
 static func pin(h,key:String)->String:
  if key!="" and find(h,key).is_empty():return "This assignment has changed."
@@ -192,6 +314,10 @@ static func release(h,key:String,kind:String)->String:
  var previous:String=h.store.tracked_job
  var ok:=false
  match kind:
+  "replay":ok=Replay.close(w,key,false)
+  "lark":w.rescue_story="declined";ok=true
+  "cat":w.cat_story="left";ok=true
+  "letter":ok=Post.withdraw(w.record,row.letter)
   "orbital":ok=w.orbital.release(w,key)
   "cargo":ok=w.release_freight(w.cargo_contract(),row.lot)
   "survey":
@@ -207,8 +333,21 @@ static func release(h,key:String,kind:String)->String:
  return ""
 
 static func refresh_desk(h):
- if h.computer.visible and h.computer.page in [h.computer.BOARD,h.computer.LOGBOOK,h.computer.SIGNALS,h.computer.RESEARCH,h.computer.WAREHOUSE]:
-  h.computer.confirmation.clear();h.computer.refresh()
+ var pc=h.computer
+ if not pc.visible:return
+ if pc.page in [pc.BOARD,pc.LOGBOOK,pc.SIGNALS,pc.RESEARCH,pc.WAREHOUSE,pc.THROUGH,pc.REPLY,pc.LETTERS,pc.CONTACTS]:
+  var current:String=pc.items[pc.index].get("key","") if pc.page in [pc.LETTERS,pc.CONTACTS] and not pc.items.is_empty() else ""
+  pc.confirmation.clear();pc.refresh()
+  if current!="":
+   var slot:int=pc.items.find_custom(func(item):return item.get("key")==current)
+   if slot>=0:pc.select(slot)
+
+static func route_problem(h,row:Dictionary)->String:
+ if row.has("letter") or row.get("replay",false):
+  if row.has("letter") and h.passage_site()==row.goal:return "Open the letter at this port."
+  if not h.store.recall.is_empty() or (h.outside and h.visit_berth()!=h.flight.berth):
+   return "Travel by shuttle or return to your ship to plot a course."
+ return route_issue(h,row.goal)
 
 static func route_issue(h,goal:int)->String:
  var f=h.flight
@@ -225,7 +364,7 @@ static func route_issue(h,goal:int)->String:
 static func plot(h,row:Dictionary)->String:
  var fresh:=find(h,row.key)
  if fresh.get("goal",-1)!=row.goal or row.goal<0:return "The next destination has changed."
- var issue:=route_issue(h,row.goal)
+ var issue:=route_problem(h,row)
  if issue!="":return issue
  var a=h.flight.avionics
  if row.drop=="survey" and not a.world.survey.ready():

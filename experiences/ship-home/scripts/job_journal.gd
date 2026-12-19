@@ -31,6 +31,7 @@ const POSTCARDS={
  "cabin": "res://assets/academy/plates/cabin.jpg",
  "rod": "res://assets/academy/plates/rod.jpg"}
 var photo:Texture2D
+var letter=preload("journal_letter.gd").new()
 var ship:
  get:return menu.ship
 
@@ -46,6 +47,8 @@ func _ready():
   tint(b,POOL,INK)
   b.add_theme_font_size_override("font_size",34)
  for i in 3:actions.append(control("",Rect2(),trigger.bind(i)))
+ letter.journal=self;add_child(letter);letter.hide()
+ ship.prompts.device_changed.connect(letter.queue_redraw)
 
 func control(label:String,rect:Rect2,handler:Callable)->Button:
  var b:=Button.new()
@@ -65,6 +68,7 @@ func tint(b:Button,fill:Color,ink:Color,chosen:=false):
  for name in ["font_color","font_hover_color","font_pressed_color"]:b.add_theme_color_override(name,ink)
 
 func open():
+ letter.hide()
  bookmarks=[ship.store.tracked_job,"",""]
  mode="";show();section(ACTIVE,false)
 
@@ -104,15 +108,20 @@ func present(focus:=0):
  if not pages.is_empty():
   var row:Dictionary=pages[index]
   if not row.has("plan") and POSTCARDS.has(row.art):photo=load(POSTCARDS[row.art])
-  if mode=="leave":labels=["Keep job","Abandon"]
+  if mode=="replay":labels=["Back","Start replay"]
+  elif mode=="leave":labels=["Keep job","Abandon"]
   elif mode=="route":
-   labels=["Back"] if Entries.route_issue(ship,row.goal)!="" else ["Plot course","Back"]
+   labels=["Back"] if Entries.route_problem(ship,row)!="" else ["Plot course","Back"]
   elif tab==LATER:
-   labels=["Accept"]
-   if message=="":message=Board.signal_blocked(ship,row.plan)
+   labels=["Resume" if row.has("resume") else "Accept"]
+   if message=="" and row.has("plan"):message=Board.signal_blocked(ship,row.plan)
+  elif archive and row.get("repeatable",false):
+   if row.has("letter"):labels.append("Read letters")
+   labels.append("Open replay" if row.replaying else "Replay")
   elif not archive:
    labels.append("Untrack" if ship.store.tracked_job==row.key else "Track")
-   if row.goal>=0:labels.append("Route")
+   if row.has("letter") and ship.passage_site()==row.goal:labels.append("Open letter")
+   elif row.goal>=0:labels.append("Route")
    if row.drop!="" and not (ship.crew.bridge.guest or ship.flight.remote_helm or ship.eva.active or ship.fighter.active):labels.append("Abandon")
  for i in labels.size():
   var b:=actions[i]
@@ -139,8 +148,8 @@ func trigger(slot:int):
  var key:String=row.key
  message=""
  match actions[slot].text:
-  "Accept":
-   message=Board.take_signal(ship,row.plan)
+  "Accept","Resume":
+   message=Entries.resume(ship,key) if row.has("resume") else Board.take_signal(ship,row.plan)
    if message=="":
     if ship.computer.visible and ship.computer.page==ship.computer.SIGNALS:ship.computer.refresh()
     section(ACTIVE);select_job(key)
@@ -151,6 +160,18 @@ func trigger(slot:int):
    message=Entries.pin(ship,key if track else "")
    if message=="":message="Next step pinned" if track else "Tracker hidden"
    present()
+  "Read letters":
+   highlight(slot);message=letter.read_history(row);queue_redraw()
+  "Replay":mode="replay";present()
+  "Open replay":section(ACTIVE);select_job(key)
+  "Start replay":
+   message=Entries.replay(ship,key)
+   if message=="":section(ACTIVE);select_job(key)
+   else:mode="";present()
+  "Open letter":
+   highlight(slot)
+   message=letter.open_letter(row)
+   queue_redraw()
   "Route":mode="route";present()
   "Plot course":
    message=Entries.plot(ship,row)
@@ -161,13 +182,16 @@ func trigger(slot:int):
    if mode!="leave":mode="leave";present();return
    var error:=Entries.release(ship,key,row.drop)
    mode=""
-   if error=="":section(ACTIVE);message="Assignment released"
+   if error=="":
+    section(ACTIVE)
+    message="Saved for later" if row.drop in ["lark","cat","letter","biology","survey"] or (row.drop=="orbital" and row.plan.slot<0) else "Assignment released"
    else:message=error;present()
    queue_redraw()
 
 func dismiss()->bool:
+ if letter.visible:letter.hide();return true
  if mode=="":return false
- var focus:=1 if mode=="route" else 2
+ var focus:=selected if mode=="replay" else 1 if mode=="route" else 2
  mode="";message="";present(focus)
  return true
 
@@ -202,6 +226,7 @@ func _draw():
   var row:Dictionary=pages[index]
   left_page(row)
   match mode:
+   "replay":replay_page(row)
    "route":route_page(row)
    "leave":leave_page(row)
    _:checklist(row)
@@ -217,11 +242,11 @@ func _draw():
 
 func empty_spread():
  Icons.draw(self,"assigned",Vector2(369,314),111,PLUM)
- text(Vector2(144,429),"No saved calls" if tab==LATER else "No records yet" if archive else "No active jobs",30,INK,450,HORIZONTAL_ALIGNMENT_CENTER)
- text(Vector2(697,168),"Saving calls" if tab==LATER else "Delivery records" if archive else "Finding work",30,INK,423)
+ text(Vector2(144,429),"Nothing saved yet" if tab==LATER else "No records yet" if archive else "No active jobs",30,INK,450,HORIZONTAL_ALIGNMENT_CENTER)
+ text(Vector2(697,168),"For later" if tab==LATER else "Delivery records" if archive else "Finding work",30,INK,423)
  var tips:=["Dock at an inhabited port.","Open Services → Mission board.","Choose an offer and accept it.","Come back here to track it."]
  if tab==LATER:
-  tips=["Use the signal scanner on board.","Follow a gold arrow and centre the dot.","Tune both filters to decode the call.","Choose Later to keep it here."]
+  tips=["Resume a story you put aside.","Decoded calls also wait here.","Select one when you are ready."]
  elif archive:
   tips=["Finish a job and hand it over.","The port pays you on delivery.","Saved receipts will appear here."]
  for i in tips.size():
@@ -251,6 +276,7 @@ func left_page(row:Dictionary):
    sketch.fade(Rect2(10,10,421,206),Color("e8ebcb"),Color("c4dfca"))
    var portraits=preload("res://assets/fabricator/field_wildlife.res")
    draw_texture_rect_region(portraits,Rect2(118,11,204,204),portraits.get_meta("plates")["reedhare"])
+ elif row.has("letter"):postcard(row)
  elif row.has("plan"):schematic(row)
  elif row.key.begins_with("chart/"):survey_map(int(row.key.trim_prefix("chart/")))
  else:route_ticket(row)
@@ -258,7 +284,8 @@ func left_page(row:Dictionary):
  draw_rect(Rect2(0,0,120,27),Color("d4bb7ebd"))
  draw_set_transform(Vector2.ZERO)
  var tracked:bool=not archive and row.key==ship.store.tracked_job
- var badge:="SAVED CALL" if tab==LATER else "TRACKING" if tracked else "LOGGED" if archive else "NEXT STEP"
+ var badge:="FOR LATER" if row.has("resume") else "SAVED CALL" if tab==LATER else "TRACKING" if tracked else "LOGGED" if archive else "NEXT STEP"
+ if row.get("replay",false):badge="REPLAY  ·  "+badge
  Icons.draw(self,"pin" if not archive else "assigned",Vector2(163,508),26,PLUM)
  text(Vector2(187,515),badge,17,PLUM,330)
  paragraph(Vector2(152,531),row.tip,440,72,21)
@@ -266,12 +293,25 @@ func left_page(row:Dictionary):
 func survey_map(id:int):
  var flight=ship.flight
  var survey=flight.avionics.world.survey
- var mask:int=survey.mask if survey.active==id else survey.reports.get(str(id),0)
+ var mask:int=survey.mask if survey.active==id else survey.reports.get(str(id),survey.deferred.get(str(id),0))
  box(Rect2(10,10,421,206),Color("143b40"),4)
  survey.draw_grid(self,Rect2(230,23,180,180),id,flight.location,-flight.attitude.z)
  text(Vector2(33,63),Entries.place(id),19,PAPER,183)
  text(Vector2(33,100),"SCAN COVERAGE",15,Color("94e6da"),181)
  text(Vector2(33,151),"%d / %d"%[survey.surveyed(mask),survey.REQUIRED],36,PAPER,181)
+
+func postcard(row:Dictionary):
+ # A stamped card uses the real sender and only the current leg.
+ box(Rect2(10,10,421,206),Color("fff0cc"),4)
+ letter.postmark(self,Rect2(10,10,421,206),Vector2(371,69),row.sender)
+ text(Vector2(36,61),"PORT STORIES",18,RUST,280)
+ text(Vector2(36,97),row.sender,28,INK,280)
+ draw_dashed_line(Vector2(34,119),Vector2(404,119),Color("cab695"),1.8,5.)
+ for i in 2:
+  var x:=34.+i*196
+  text(Vector2(x,149),"FROM" if i==0 else "TO",15,PEN,175)
+  text(Vector2(x,180),row.origin if i==0 else row.endpoint,19,INK,174)
+ Icons.draw(self,"next",Vector2(208,163),21,TEAL)
 
 func route_ticket(row:Dictionary):
  # Do not substitute a stock photo of another port or a made-up shipping lane.
@@ -342,12 +382,30 @@ func checklist(row:Dictionary):
  elif row.locked!="":paragraph(Vector2(694,466),row.locked,425,64,18,PEN)
  elif archive and row.pay>0:text(Vector2(695,548),"Payment received",23,TEAL,407)
 
+func replay_page(row:Dictionary):
+ var w=ship.flight.avionics.world
+ text(Vector2(695,163),"Replay story?",30,INK,425)
+ var intro:String
+ match row.key:
+  Entries.Replay.LARK:intro=w.Rescue.JOURNAL.answered
+  Entries.Replay.CAT:intro="Inspect the sealed freight case. Approach within 50 m and match its speed to check for life signs."
+  Entries.Through.CASE:intro="Meet Sella again at Pier 03 on Echo Orchard. Help her and the saplings get to Glass Atoll."
+  _:intro=Entries.Post.story(w.record.post,row.letter)[3]
+ paragraph(Vector2(695,193),intro,425,143,21)
+ text(Vector2(696,375),"+%d credits on success"%Entries.Replay.fee(row.key),23,TEAL,425)
+ paragraph(Vector2(696,399),"Your original ending stays in History.",425,53,19,PEN)
+
 func leave_page(row:Dictionary):
  text(Vector2(695,171),"Abandon job?",32,RUST,430)
- var warning:String={"orbital":"The station gets its reserved payment back. You receive no credits.",
+ var warning:String={"lark":"Keep the capsule coordinates in For later. You can return for the crew.",
+  "cat":"Keep the case coordinates in For later. You can return to rescue the cat.",
+  "orbital":"The station gets its reserved payment back. You receive no credits.",
+  "replay":"Only this replay will end. Your first ending stays in History. No credits will be paid.",
+  "letter":"Your choice and postcard stay with the letter. Resume from this step in For later.",
   "biology":"You keep your catch, scans and recorded observations. You can take this request again at Lantern Biostation.",
-  "survey":"All unfiled readings for this chart will be lost. Filed charts stay in your history.",
+  "survey":"Your readings stay with the chart. Resume in For later or at the survey desk.",
   "cargo":"Dispatch can offer the pallet to another captain. No cargo has been loaded."}[row.drop]
+ if row.drop=="orbital" and row.plan.slot<0:warning="The decoded call returns to For later. The station gets its payment back."
  paragraph(Vector2(696,238),warning,412,190,24)
  if ship.store.tracked_job==row.key:text(Vector2(695,575),"This also removes the tracker.",19,PEN,425)
 
@@ -364,6 +422,6 @@ func route_page(row:Dictionary):
   Icons.draw(self,"ship" if i==0 else "pin",Vector2(715,y),24,PAPER)
   text(Vector2(750,y+7),R.NAMES[a.sector] if i==0 else Entries.place(row.goal),23,INK,369)
  text(Vector2(750,301),line,18,PLUM,370)
- var issue:=Entries.route_issue(ship,row.goal)
+ var issue:=Entries.route_problem(ship,row)
  var note:="Plotting replaces the current course. Use the helm to engage the autopilot."
  paragraph(Vector2(695,542),message if message!="" else issue if issue!="" else note,425,66,18,PEN)

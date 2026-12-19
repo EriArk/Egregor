@@ -92,6 +92,11 @@ func run():
  check(not book.archive and book.pages[book.index].key=="chart/18","Switching back restores the untracked page")
  click(book.actions[2]);click(book.actions[1])
  check(w.survey.active<0 and h.store.tracked_job==job.id,"Dropping another job preserves tracker")
+ click(book.later)
+ check(book.pages.size()==1 and book.pages[0].key=="chart/18","Keep chart for later")
+ click(book.actions[0])
+ check(w.survey.active==18 and w.survey.mask==0b001110011100011 and h.store.tracked_job==job.id,"Resume same readings")
+ check(Entries.release(h,"chart/18","survey")=="","Site remains available")
  hit(JOY_BUTTON_START)
  check(w.orbital.prove(w,job.id,job.target,0) and Entries.find(h,job.id).goal==0,"Final proof points to the issuer")
  var credits:int=w.captain_credits
@@ -136,6 +141,9 @@ func run():
  hit(ok);check(h.store.tracked_job==key_id,"Track from active assignment")
  hit(JOY_BUTTON_START);pc.open_receiver()
  check(not pc.receiver.tuner.memory.visible,"No stale saved button after acceptance")
+ check(Entries.release(h,key_id,"orbital")=="" and w.calls.inbox(w).size()==1,"Released call back on the scanner")
+ h._load_profile("radio");h._pause(false);w=a.world
+ check(Entries.later(h).size()==1 and Entries.later(h)[0].key==key_id,"Returned signal survives restart")
  h.free()
  print("JOB JOURNAL: ", "PASS" if errors.is_empty() else errors)
  quit(0 if errors.is_empty() else 1)

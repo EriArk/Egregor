@@ -130,6 +130,19 @@ static func ready(book,key:String) -> bool:
  if key in Stories.TALES:return key!="chime" or book.memories.has("arrived")
  return book.post.has(key)
 
+# One stable key for authored stories, generated letters and their replies.
+# The captain's existing correspondence is the only record of progress.
+static func job_key(key:String)->String:
+ return "letter/"+key
+
+static func active(state:Dictionary)->bool:
+ return state.get("step",0) in [1,2,3] and not state.get("withdrawn",false)
+
+static func withdraw(book,key:String)->bool:
+ if not active(book.post.get(key,{})):return false
+ book.post[key].withdrawn=true
+ return true
+
 static func destination(t:Array,state:Dictionary) -> int:
  match int(state.get("step",0)):
   1:return t[4]
@@ -141,14 +154,18 @@ static func destination(t:Array,state:Dictionary) -> int:
 static func act(book,key:String,step:int,choice:int,site:int,now:int) -> bool:
  if not ready(book,key) or not sender_port(site):return false
  var s:Dictionary=book.post.get(key,{"step":0})
- if step!=s.step or step<0 or step>=4 or now<s.get("at",0):return false
- var t:=story(book.post,key)
+ if not advance(story(book.post,key),s,step,choice,site,now):return false
+ book.post[key]=s
+ return true
+
+static func advance(t:Array,s:Dictionary,step:int,choice:int,site:int,now:int)->bool:
+ if s.get("withdrawn",false) or step!=s.step or step<0 or step>=4 or now<s.get("at",0):return false
  if destination(t,s)!=site:return false
  if step==1:
   if choice not in [0,1]:return false
   s.path=choice
  elif choice!=-1:return false
- s.at=now;s.step=step+1;book.post[key]=s
+ s.at=now;s.step=step+1
  return true
 
 static func integer(value:Variant,low:int,high:int) -> bool:
@@ -161,6 +178,8 @@ static func valid(posts:Variant,now:int,memories:Dictionary) -> bool:
  for key in posts:
   var s:Variant=posts[key]
   if not key is String or not s is Dictionary or not integer(s.get("step"),0,4) or not integer(s.get("at"),0,now):return false
+  if s.has("both") and (s.step!=4 or not is_same(s.both,true)):return false
+  if s.has("withdrawn") and (not s.withdrawn is bool or not s.withdrawn or s.step<1 or s.step>3):return false
   if s.step>=2:
    if not integer(s.get("path"),0,1):return false
   elif s.has("path"):return false

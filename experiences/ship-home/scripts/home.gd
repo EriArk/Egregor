@@ -1758,7 +1758,7 @@ func receive_arrivals() -> String:
  if reward!="":receipt+=("\n" if not receipt.is_empty() else "")+reward
  if a.world.Trip.land(a.world,site,"private"):
   receipt+="Field team ashore · "+(("Deploy the buggy from the lower hangar." if a.world.expedition.has("rover") else "Meet at the camp near Pier 03.") if site==1 else "File the case at the biostation.")
- if site==a.Rescue.INFIRMARY and a.world.rescue_story=="aboard":
+ if site==a.Rescue.INFIRMARY and a.world.lark_phase()=="aboard":
   if a.story_action("land"):return a.reply if receipt.is_empty() else receipt+"\n"+a.reply
  elif store.save(rows):return receipt
  a.world.restore(before)

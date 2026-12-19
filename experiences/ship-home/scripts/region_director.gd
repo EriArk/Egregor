@@ -19,6 +19,8 @@ var guest_parties:Dictionary={}
 var eaten:Dictionary={}
 const Rescue:=preload("res://scripts/derelict_rescue.gd")
 const Cat:=preload("res://scripts/black_cat.gd")
+const Replay=preload("story_replay.gd")
+var replays:Dictionary={}
 var rescue_story:="silent"
 var lumi:=false
 var lumi_market:={}
@@ -603,8 +605,14 @@ func bulletin(sector:int) -> String:
 # here keeps old campaigns valid and makes boarding/disembarkation atomic.
 var seat_limit:=Deck.SEATS
 
+func lark_phase()->String:
+ return replays.get(Replay.LARK,{}).get("phase",rescue_story)
+
+func cat_phase()->String:
+ return replays.get(Replay.CAT,{}).get("phase",cat_story)
+
 func passengers() -> int:
- var count:=Deck.LARK_CREW if rescue_story=="aboard" else 0
+ var count:=Deck.LARK_CREW if lark_phase()=="aboard" else 0
  for party:Dictionary in guest_parties.values():count+=int(party.seats)
  return count
 
@@ -612,7 +620,7 @@ func passengers() -> int:
 # residents as the cabin without putting a booking into the campaign.
 func travellers(proposed:Dictionary={}) -> Array[Dictionary]:
  var roster:Array[Dictionary]=[]
- if rescue_story=="aboard":
+ if lark_phase()=="aboard":
   roster.append({"id":"lark/0","label":"Lark engineer","model":"Casual_Female"})
   roster.append({"id":"lark/1","label":"Lark crewmate","model":"OldClassy_Male"})
  var parties:=guest_parties.keys()
@@ -641,7 +649,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"corridor":corridor,"company":company.book,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.snapshot(),"radio_link":calls.download.snapshot() if calls.download else {},"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story,"beacons":beacons,"lumi":lumi,"lumi_market":lumi_market}.duplicate(true)
+ return {"schema":10,"corridor":corridor,"company":company.book,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.snapshot(),"radio_link":calls.download.snapshot() if calls.download else {},"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story,"replays":replays,"beacons":beacons,"lumi":lumi,"lumi_market":lumi_market}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -841,6 +849,9 @@ static func valid_save(v:Variant) -> bool:
  var parties:Variant=v.get("guest_parties",{})
  if not parties is Dictionary or parties.size()>Deck.SEATS:return false
  if v.has("record") and not Record.valid(v.record,int(v.now)):return false
+ var reserved:=Replay.escrow(v)
+ if reserved<0:return false
+ balances+=reserved
  if not Ticket.valid(v,parties):return false
  if not Calls.valid(v.get("heard",{}),int(v.now)):return false
  if not Calls.valid_link(v.get("radio_link",{}),int(v.now),FLEET,v.get("heard",{})):return false
@@ -908,7 +919,8 @@ static func valid_save(v:Variant) -> bool:
   if int(ferry.leave/Service.SHIFT)!=crew.slot or int(v.now)<ferry.leave or int(v.now)>=ferry.arrive or run.seats>Line.CAPACITY-1-ferry.riders:return false
   if port_service(ferry.dest).is_empty() or shifts.has(str(int(ferry.dest))) or departures_log.get(str(int(ferry.origin)),-1)!=crew.slot:return false
   shifts[str(int(ferry.dest))]=true
- var occupied:=Deck.LARK_CREW if v.rescue_story=="aboard" else 0
+ var rescued:bool=v.get("replays",{}).get(Replay.LARK,{}).get("phase",v.rescue_story)=="aboard"
+ var occupied:=Deck.LARK_CREW if rescued else 0
  for id in parties:
   var party:Variant=parties[id]
   if not id is String or id.is_empty() or id.length()>64 or id=="lark" or not party is Dictionary:return false
@@ -942,7 +954,7 @@ static func valid_save(v:Variant) -> bool:
  for id in meals:
   if not id is String or not meals[id] is bool or not meals[id] or "/" not in id:return false
   var group:String=id.left(id.rfind("/"))
-  var places:int=Deck.LARK_CREW if group=="lark" and v.rescue_story=="aboard" else int(parties.get(group,{}).get("seats",0))
+  var places:int=Deck.LARK_CREW if group=="lark" and rescued else int(parties.get(group,{}).get("seats",0))
   var suffix:String=id.get_file()
   if not suffix.is_valid_int() or int(suffix)<0 or int(suffix)>=places or str(int(suffix))!=suffix:return false
  for key in ["ships","jobs","ports","tenders"]:
@@ -1098,7 +1110,7 @@ func restore(v:Dictionary) -> void:
  for key in lumi_market:lumi_market[key]=int(lumi_market[key])
  beacons=v.get("beacons",{}).duplicate()
  for key in beacons:beacons[key]=int(beacons[key])
- cat_story=v.cat_story;rescue_story=v.rescue_story
+ cat_story=v.cat_story;rescue_story=v.rescue_story;replays=Replay.restore(v)
  now=int(v.now);fraction=v.fraction
  ships=v.ships.duplicate(true);ports=v.ports.duplicate(true)
  jobs=v.jobs.duplicate(true);news=v.news.duplicate(true)

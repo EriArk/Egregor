@@ -140,8 +140,8 @@ func logbook() -> void:
    pc.items.back().symbol="cargo"
  pc.add_passenger_runs(w,{})
  if not w.expedition.is_empty():pc.add_expedition(w)
- if w.rescue_story!="silent":pc.add_entry("The Lark",w.Rescue.LABEL[w.rescue_story],w.Rescue.JOURNAL[w.rescue_story],"lark")
- if w.cat_story!="silent":pc.add_entry("Black Cat",w.Cat.LABEL[w.cat_story],w.Cat.JOURNAL[w.cat_story],"black-cat")
+ if w.lark_phase()!="silent":pc.add_entry("The Lark",w.Rescue.LABEL[w.lark_phase()],w.Rescue.JOURNAL[w.lark_phase()],"lark")
+ if w.cat_phase()!="silent":pc.add_entry("Black Cat",w.Cat.LABEL[w.cat_phase()],w.Cat.JOURNAL[w.cat_phase()],"black-cat")
  pc.PassageDesk.logbook(pc,w)
  if pc.captain_freight.office.mine()!="":pc.TransitDesk.offer(pc)
  Board.history(pc)
@@ -158,6 +158,6 @@ func signals() -> void:
   pc.add_entry(a.CATALOG[a.received_from].name,("Distress call" if sos else "Flight plan received"),w.transmission(a.received_from),"transmission")
   pc.items.back().merge({"symbol":"sos" if sos else "radio","source":a.received_from,"waypoint":a.received_waypoint,
    "contact":a.received_from if sos else a.received_waypoint,"cta":"Track ship" if sos else "Track destination"})
- if w.rescue_story=="answered":pc.add_entry("Distress call · The Lark",w.Rescue.LABEL[w.rescue_story],w.Rescue.JOURNAL[w.rescue_story],"lark")
- if w.cat_story in ["found","called"]:pc.add_entry("Unknown transmission",w.Cat.LABEL[w.cat_story],w.Cat.JOURNAL[w.cat_story],"black-cat")
+ if w.lark_phase()=="answered":pc.add_entry("Distress call · The Lark",w.Rescue.LABEL[w.lark_phase()],w.Rescue.JOURNAL[w.lark_phase()],"lark")
+ if w.cat_phase() in ["found","called"]:pc.add_entry("Unknown transmission",w.Cat.LABEL[w.cat_phase()],w.Cat.JOURNAL[w.cat_phase()],"black-cat")
  pc.add_entry("Radio scanner","Tune manually","","quiet")

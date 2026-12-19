@@ -545,12 +545,12 @@ func raw_rows() -> Array:
     return [["Flash lights back","OPTICAL","blink"]]
    if kind=="hostile":return [["Target lock","TRACKING" if a.lock_id==id else "ACQUIRE","lock"],[a.GROUP_NAMES[a.group],"%d LEFT"%a.missiles if a.group==a.Group.MISSILES else "%d%%"%roundi(a.weapon),"fire"],["Hail ship","COMMS","hail"]]
    if id==a.Cat.CACHE:
-    if a.world.cat_story=="found":return [["Take cat aboard","AIRLOCK","take_cat"],["Leave the case","LOG","leave_cat"]]
+    if a.world.cat_phase()=="found":return [["Take cat aboard","AIRLOCK","take_cat"],["Leave the case","LOG","leave_cat"]]
     return [["Inspect freight case","THERMAL SCAN","inspect_case"]]
    if id==a.Cat.CALLER:
-    if a.world.cat_story=="called":return [["Return the cat","AIRLOCK","return_cat"]]
+    if a.world.cat_phase()=="called":return [["Return the cat","AIRLOCK","return_cat"]]
     return [["Answer caller","COMMS","answer_caller"]]
-   if kind=="capsule" and a.world.rescue_story=="answered":
+   if kind=="capsule" and a.world.lark_phase()=="answered":
     return [["Transfer survivors","PASSENGERS","board"],["Decline passage","COMMS","decline"],["Repeat transmission","COMMS","hail"]]
    if kind=="fauna":return [["Listen to call","RECEIVER","hail"],["Scan lifeform","BESTIARY","scan_contact"]]
    if a.local_distress(id):

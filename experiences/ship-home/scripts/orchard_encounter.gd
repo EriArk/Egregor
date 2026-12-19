@@ -144,7 +144,7 @@ func sync_visitor(h,site:int) -> void:
 func sync(h) -> void:
  var site:int=h.passage_site() if h.outside and not h.crew.bridge.guest else -1
  sync_visitor(h,site)
- var m:Dictionary=h.flight.avionics.world.record.memories
+ var m:=T.journey(h.flight.avionics.world)
  var status:String="home" if m.has("arrived") else ("away" if m.has("boarded") or m.has("arranged") else "waiting")
  if site==last_site and phase==status:return
  last_site=site;phase=status
@@ -187,8 +187,9 @@ func interact(h,key:String) -> void:
   if choice>=0:desk.select(choice);desk.activate()
   h.get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   return
- var msg:="" if w.record.memories.has(key) else Desk.submit(h,key)
- if not w.record.memories.has(key):h.notify(msg);return
+ var m:Dictionary=T.journey(w) if key=="met" else w.record.memories
+ var msg:="" if m.has(key) else Desk.submit(h,key)
+ if not m.has(key):h.notify(msg);return
  var pc=h.computer
  pc.portable=true;pc.open(pc.THROUGH,0)
  if key in T.CLUES:Desk.focus(pc,key)

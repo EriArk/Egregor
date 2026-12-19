@@ -5,14 +5,15 @@ extends "station_counter.gd"
 const Line=preload("public_line.gd")
 const COLOURS:=[P.SEA,OCEAN,PLUM,HONEY]
 var has_map:=false
+const Ticket=preload("transit_desk.gd")
 var stops:Array=[]
 var current:=0
 
 func present():
  arrange_counter()
- has_map=pc.previews.visible and pc.previews.get_child_count()>0
+ var ticket=pc.previews.get_child(0) if pc.previews.visible and pc.previews.get_child_count()>0 else null
+ has_map=ticket is Ticket and ticket.stops.size()>1
  if has_map:
-  var ticket=pc.previews.get_child(0)
   stops=ticket.stops;current=ticket.current
  else:
   stops=[];current=0

@@ -59,6 +59,9 @@ func run() -> void:
  check(jobs.release(ship,lab.HARE,"biology")!="" and stock.hare_started and stock.tracked_job==lab.HARE,"Failed abandonment keeps the job and pin")
  stock.writable=true
  check(jobs.release(ship,lab.HARE,"biology")=="" and stock.hare_note=="seen" and stock.tracked_job=="","Abandon keeps the observation")
+ check(jobs.later(ship).any(func(row):return row.key==lab.HARE),"Sighting available in For later")
+ check(jobs.resume(ship,lab.HARE)=="" and lab.accepted(lab.HARE),"Resume an existing observation")
+ check(jobs.release(ship,lab.HARE,"biology")=="","Return to Dr Neri")
  lab.open();lab.activate();stock.writable=false;lab.activate()
  check(stock.hare_note=="seen" and stock.hare_started,"Failed hand-in rolls back")
  stock.writable=true;lab.activate();lab.close()

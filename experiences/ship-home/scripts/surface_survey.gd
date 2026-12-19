@@ -15,6 +15,7 @@ const APERTURE:=0.60
 var active:=-1
 var mask:=0
 var reports:Dictionary={}
+var deferred:Dictionary={}
 var hint:=""
 var fix:=Vector2.INF
 
@@ -28,10 +29,11 @@ func ready() -> bool:return active>=0 and surveyed(mask)>=REQUIRED
 
 func take(id:int,port:int) -> bool:
  if active>=0 or not BRIEFS.has(id) or BRIEFS[id][0]!=port or reports.has(str(id)):return false
- active=id;mask=0;reset_pass();return true
+ active=id;mask=deferred.get(str(id),0);deferred.erase(str(id));reset_pass();return true
 
 func cancel(id:int)->bool:
  if id<0 or id!=active:return false
+ deferred[str(id)]=mask
  active=-1;mask=0;reset_pass()
  return true
 
@@ -42,7 +44,7 @@ func file(port:int) -> bool:
 func reset_pass() -> void:
  fix=Vector2.INF;hint=""
 
-func save() -> Dictionary:return {"active":active,"mask":mask,"reports":reports.duplicate()}
+func save() -> Dictionary:return {"active":active,"mask":mask,"reports":reports.duplicate(),"deferred":deferred.duplicate()}
 
 static func integer(v:Variant) -> bool:
  return (v is int or v is float) and is_finite(v) and v==int(v)
@@ -55,6 +57,11 @@ func valid(v:Variant) -> bool:
  if v.active==-1:
   if v.mask!=0:return false
  elif not BRIEFS.has(int(v.active)) or v.reports.has(str(int(v.active))):return false
+ var held:Variant=v.get("deferred",{})
+ if not held is Dictionary or held.size()>BRIEFS.size():return false
+ for key in held:
+  if not key is String or not BRIEFS.has(int(key)) or str(int(key))!=key or not valid_mask(held[key]):return false
+  if int(key)==v.active or v.reports.has(key):return false
  for key in v.reports:
   if not key is String or not BRIEFS.has(key.to_int()) or str(key.to_int())!=key:return false
   if not valid_mask(v.reports[key]) or surveyed(v.reports[key])<REQUIRED:return false
@@ -63,6 +70,8 @@ func valid(v:Variant) -> bool:
 func restore(v:Dictionary) -> void:
  active=int(v.active);mask=int(v.mask);reports=v.reports.duplicate()
  for key in reports:reports[key]=int(reports[key])
+ deferred=v.get("deferred",{}).duplicate()
+ for key in deferred:deferred[key]=int(deferred[key])
  reset_pass()
 
 func cell_size(id:int) -> float:return float(R.ISLANDS[id][0])*0.17
@@ -146,7 +155,7 @@ func update_pass(flight,previous:Vector3,current:Vector3) -> bool:
  return ready()
 
 func draw_grid(canvas:Control,box:Rect2,id:int,position:Vector3,heading:Vector3) -> void:
- var bits:int=mask if id==active else int(reports.get(str(id),0))
+ var bits:int=mask if id==active else int(reports.get(str(id),deferred.get(str(id),0)))
  var width:=box.size.x/SIDE
  var goal:=next_cell() if id==active else -1
  canvas.draw_rect(box,Color("11262ce8"))

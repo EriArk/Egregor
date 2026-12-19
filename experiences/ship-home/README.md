@@ -18,15 +18,22 @@ aquarium and installed upgrades stay separate.
 
 Choose **Start → Journal**. On the station board, **Open journal** takes you to
 the accepted orbital job or ongoing survey. **Back** returns to the same board
-card or notebook tab. The triggers or comma and period switch Active and History.
+card or notebook tab. The triggers or comma and period switch between Active,
+For later and History.
 Left and right or the mouse wheel change assignments. Up and down select actions.
 Each tab remembers its page until you close the journal.
 
-**Track** pins one next step to the HUD for this pilot. A new local booking can
-fill an empty pin. **Untrack** leaves the job and course intact. **Route** previews
+**Track** pins one next step to the HUD for this pilot. **Untrack** leaves the
+job and course intact. **Route** previews
 the next destination. **Plot course** changes the route without engaging autopilot.
 Completed objectives follow the individual proofs even when performed out of order.
 The history uses saved receipts and outcomes, so its coverage depends on each provider.
+
+**For later** keeps declined encounters, set-aside letters, research requests,
+unfinished survey coverage and decoded calls. Temporary work can rotate out.
+Use **Resume** for a saved request or **Accept** for a signal. **History**
+lets you reread letters and replay completed personal stories. The first
+outcome stays on record. [Screens and controls](../../docs/evidence/2026-12-19-port-journal/README.md).
 
 **Abandon** explains the consequences and defaults to keeping the job. It is
 available for local freight before pickup, orbital work before the first proof
@@ -1151,8 +1158,9 @@ use the captain's current wallet, manifests and flight records.
 - [**Port stories**](../../docs/evidence/2026-12-18-port-stories/README.md)
   in the captain’s log collects personal requests from residents. **Contacts**
   at a port with a representative also lists stories you can answer there.
-  Read the letter, check the route and press **Accept** to begin. **Set course**
-  is a separate action. Return to the story at the destination to choose a reply.
+  Read the letter and press **Accept** to begin. **Open journal** selects the
+  assignment. At the destination, **Open letter** replaces **Route**. Choose
+  a reply on the sheet above the journal. Closing the sheet sends nothing.
 
 On foot, visit a counter or use **Local services** from the port map. A visitor can inspect local jobs, call their ship or join the research
 party by public transport. Ship-dependent work requires that ship at the pad.

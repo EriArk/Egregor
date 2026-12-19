@@ -12,7 +12,7 @@ func _draw():
  if not visible or pc.page!=pc.THROUGH or pc.items.is_empty():return
  ribbon()
  var r:Dictionary=pc.items[pc.index]
- var mem:Dictionary=pc.ship.flight.avionics.world.record.memories
+ var mem:Dictionary=pc.ship.flight.avionics.world.Ticket.journey(pc.ship.flight.avionics.world)
  box(Rect2(42,96,1194,376),WELL,S.LINE,18)
  box(Rect2(727,96,509,376),FACE,S.LINE,18)
  for y in [96,472]:draw_circle(Vector2(727,y),14,S.BG)

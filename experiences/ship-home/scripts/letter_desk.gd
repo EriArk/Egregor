@@ -16,7 +16,7 @@ static func available(book,site:int) -> Array:
   var s:Dictionary=book.post.get(key,{})
   var t:=Post.story(book.post,key)
   var step:int=s.get("step",0)
-  var rank:=4 if step==4 else 0 if Post.destination(t,s)==site else 1 if step>0 else 2 if not s.is_empty() else 3
+  var rank:=4 if step==4 else 2 if s.get("withdrawn",false) else 0 if Post.destination(t,s)==site else 1 if step>0 else 2 if not s.is_empty() else 3
   groups[rank].append(key)
  return groups
 
@@ -52,8 +52,10 @@ static func inbox(pc,local_only:=false) -> void:
    elif step>=3:
     var branch:Array=t[6+int(s.path)]
     body=branch[5] if step==4 or rank==0 else "A reply is waiting at "+port+"."
-   row(pc,t[0],str(t[1])+"  /  "+port,body,"open","Read letter" if step==0 else "View postcard" if step==4 else "Continue story",key,step)
-   pc.items.back().merge({"rank":rank,"sender":t[1],"port":port})
+   var withdrawn:bool=s.get("withdrawn",false)
+   var label:="Read letter" if step==0 or withdrawn else "View postcard" if step==4 else "Continue story"
+   row(pc,t[0],str(t[1])+"  /  "+port,body,"open",label,key,step)
+   pc.items.back().merge({"rank":rank,"sender":t[1],"port":port,"withdrawn":withdrawn})
 
 static func read_letter(pc) -> void:
  var h=pc.ship
@@ -70,13 +72,16 @@ static func read_letter(pc) -> void:
  pc.latest_label.text=sender+"   /   "+str(t[0])
  var local:bool=pc.local_port()==goal
  var branch:Array=t[6+int(s.get("path",0))]
- if step==4:
+ if s.get("withdrawn",false):
+  row(pc,t[0],sender+"  ·  "+where,"Resume at "+where+". You keep your previous replies and any postcard.","resume","Resume",key,step)
+ elif step==4:
   row(pc,branch[4],sender+"  ·  Home again",branch[5])
  elif not local:
-  var lead:String=[t[3],"Dock at "+where+" and open Port stories to choose your reply.",branch[1],"Return to "+where+" for a last letter."][step]
+  var lead:String=[t[3],"Visit "+where+" and open this letter in your journal to choose a reply.",branch[1],"Return to "+where+" for a last letter."][step]
   var can_track:bool=h.store.recall.is_empty() and (not h.outside or h.visit_berth()==h.flight.berth)
   if not can_track:lead+="\n\nTravel as a passenger or return to your ship to set course."
-  row(pc,"Next  ·  "+where,sender+"  /  Awaiting you",lead,"course","Set course" if can_track else "",key,step)
+  if step==0:row(pc,"Next  ·  "+where,sender+"  /  Awaiting you",lead,"course","Set course" if can_track else "",key,step)
+  else:row(pc,"Next  ·  "+where,sender+"  /  Awaiting you",lead,"journal","Open journal",key,step)
  elif step==0:
   row(pc,t[0],sender+"  ·  "+where,t[3],"answer","Accept",key,step)
  elif step==1:
@@ -94,15 +99,28 @@ static func read_letter(pc) -> void:
 static func present(pc,r:Dictionary) -> void:
  pc.action.visible=r.cta!="";pc.action.disabled=pc.ship.crew.bridge.guest;pc.action.text=r.cta
 
-static func submit(h,r:Dictionary,site:int) -> String:
+static func commit(h,r:Dictionary,site:int) -> String:
  if h.crew.bridge.guest or h.passage_site()!=site:return "Visit the port to reply."
  var w=h.flight.avionics.world
  var before:Dictionary=w.record.post.duplicate(true)
- if not Post.act(w.record,r.key,r.step,r.choice,site,w.now):return "Letter changed. Check your log."
+ var previous:String=h.store.tracked_job
+ var state:Dictionary=w.record.post.get(r.key,{})
+ if r.letter=="resume":
+  if not state.get("withdrawn",false) or state.step!=r.step:return "Letter changed. Check your log."
+  state.erase("withdrawn")
+ elif not Post.act(w.record,r.key,r.step,r.choice,site,w.now):return "Letter changed. Check your log."
+ elif r.step==3 and previous==Post.job_key(r.key):h.store.tracked_job=""
  if not h.store.save(h.rows):
-  w.record.post=before
+  w.record.post=before;h.store.tracked_job=previous
+  if h.store.region_state.has("record"):h.store.region_state.record.post=before.duplicate(true)
   return "Could not save. Your letter is unchanged."
- return ["Letter accepted","Your reply was sent","Postcard kept","Filed in your album"][r.step]
+ return ""
+
+static func submit(h,r:Dictionary,site:int) -> String:
+ var error:=commit(h,r,site)
+ if error!="":return error
+ if r.letter=="resume":return "Resumed  ·  Start → Journal"
+ return ["Accepted  ·  Start → Journal","Your reply was sent","Postcard kept","Filed in your album"][r.step]
 
 static func activate(pc,r:Dictionary) -> void:
  var h=pc.ship
@@ -115,13 +133,17 @@ static func activate(pc,r:Dictionary) -> void:
   pc.reply_back=pc.page
   pc.letter_key=r.key;pc.memory[pc.REPLY]=0;pc.select_page(pc.REPLY);return
  if pc.page!=pc.REPLY or pc.letter_key!=r.key:return
- if r.letter=="course":
+ if r.letter=="journal":
+  var current:Dictionary=book.post.get(r.key,{})
+  if not Post.active(current) or current.step!=r.step:pc.refresh();return
+  h.menu.desk_journal(Post.job_key(r.key))
+ elif r.letter=="course":
   if not h.store.recall.is_empty() or (h.outside and h.visit_berth()!=h.flight.berth):return
   var state:Dictionary=book.post.get(r.key,{})
-  if r.step!=state.get("step",0):pc.refresh();return
+  if r.step!=0 or r.step!=state.get("step",0):pc.refresh();return
   var goal:=Post.destination(Post.story(book.post,r.key),state)
   var nav=h.flight.avionics
   pc.notice.text=nav.reply if nav.navigate_to(goal) else "Route unavailable"
- elif r.letter=="answer":
+ elif r.letter in ["answer","resume"]:
   var msg:=submit(h,r,pc.local_port())
   pc.index=0;pc.scroll.scroll_vertical=0;pc.refresh();pc.notice.text=msg

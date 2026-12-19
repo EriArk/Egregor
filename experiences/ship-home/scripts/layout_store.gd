@@ -28,6 +28,7 @@ var last_meal:=""
 var tracked_job:=""
 var survey_started:=false
 var hare_started:=false
+var deferred_research:Array=[]
 var observations:Dictionary={}
 var fish:Array=[]
 var meadows:Dictionary={}
@@ -122,7 +123,7 @@ static func valid_systems(state:Dictionary) -> bool:
  return finite_number(state.get("fuel"))
 
 func load_home(profile: String) -> Array:
- tracked_job="";locker.held.clear()
+ tracked_job="";deferred_research=[];locker.held.clear()
  model=Fleet.HOME;parked={};meadows={};territories={};field_memory={}
  drift.reset()
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
@@ -156,6 +157,10 @@ func load_home(profile: String) -> Array:
   if not preload("res://scripts/shore_catch.gd").valid_stock([specimen]) or specimen.species!=species or specimen.site!=1:
    error="Could not read the research records.";writable=false;return value.items
  observations=survey;survey_started=value.get("survey_started",false)
+ var pending:Variant=value.get("deferred_research",[])
+ if pending is Array:
+  for key in ["fish/neri","hare/neri"]:
+   if key in pending:deferred_research.append(key)
  var saved_fish:Variant=value.get("fish",[])
  if not preload("res://scripts/shore_catch.gd").valid_stock(saved_fish):
   error="Could not read the livewell. Your save has been kept.";writable=false;return value.items
@@ -256,6 +261,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  if shore_berth>=0:payload.shore_berth=shore_berth
  if not recall.is_empty():payload.recall=recall
  if hare_started:payload.hare_started=true
+ if not deferred_research.is_empty():payload.deferred_research=deferred_research
  if tracked_job!="":payload.tracked_job=tracked_job
  if not region_state.is_empty():payload.region_state=region_state
  if not territories.is_empty():payload.territories=territories

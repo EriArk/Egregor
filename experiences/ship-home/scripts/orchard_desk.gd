@@ -36,7 +36,7 @@ static func row(pc,op:String,title:String,subtitle:String,body:String,icon:Strin
  pc.items.back().merge({"orchard":op,"symbol":icon,"cta":action,"available":allowed,"goal":target})
 
 static func summary(w) -> String:
- var m:Dictionary=w.record.memories
+ var m:=T.journey(w)
  if m.has("arrived"):return "Nila received the saplings"
  if m.has("boarded"):return "Sella aboard  ·  Glass Atoll"
  if m.has("arranged"):
@@ -46,7 +46,7 @@ static func summary(w) -> String:
  return "Pier 03  ·  Echo Orchard"
 
 static func offer(pc,w) -> void:
- var m:Dictionary=w.record.memories
+ var m:=T.journey(w)
  var text:="A gardener is trying to reach her daughter on Glass Atoll. The two ferry networks have no common stop."
  if w.corridor!="":text="The crossing is open. Reed, Linden and Iris now share a return ticket. Sella still has two trees to carry."
  if m.has("arrived"):text=T.AT_HOME
@@ -93,7 +93,7 @@ static func request(w) -> String:
 
 static func story(pc,w) -> void:
  var h=pc.ship
- var m:Dictionary=w.record.memories
+ var m:=T.journey(w)
  var site:int=h.passage_site() if h.outside else -1
  pc.latest_label.text="Orchard passage   /   Personal log"
  pc.ticket_second=w.now
@@ -129,6 +129,7 @@ static func story(pc,w) -> void:
  elif m.has("asked"):
   row(pc,"reason","The cancelled trial","Reed  /  Iris",T.REASON,"chat")
  pc.TransitDesk.offer(pc)
+ if w.replays.has(T.CASE):return
  for key in T.CLUES:
   var clue:Array=T.CLUES[key]
   if m.has(key):row(pc,key,clue[0],clue[1],clue[2],"scan")
@@ -142,9 +143,9 @@ static func select(pc,r:Dictionary,w) -> void:
  if r.orchard not in ["route","met","open","boarded","arranged"]:return
  var art:=new()
  art.custom_minimum_size=Vector2(598,95);art.mouse_filter=Control.MOUSE_FILTER_IGNORE
- art.landed=w.record.memories.has("arrived")
- art.relay=w.record.memories.has("arranged")
- art.booked=art.relay or w.record.memories.has("boarded")
+ art.landed=T.journey(w).has("arrived")
+ art.relay=T.journey(w).has("arranged")
+ art.booked=art.relay or T.journey(w).has("boarded")
  pc.previews.show();pc.previews.add_child(art)
 
 static func focus(pc,op:String) -> void:

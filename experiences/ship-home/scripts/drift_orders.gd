@@ -141,6 +141,7 @@ func _reserve(w,offer:Dictionary) -> bool:
 func release(w,id:String) -> bool:
  if job.is_empty() or job.id!=id or done!=0:return false
  w.ports[str(job.port)].credits+=job.fee
+ if job.slot<0:w.calls.defer_call(job)
  job={}
  return true
 
