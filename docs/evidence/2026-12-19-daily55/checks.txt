@@ -1,0 +1,37 @@
+[bake]
+forward_plus boarding passed, 154 shader groups
+mobile boarding passed, 123 shader groups
+Verified 245 Vulkan shader groups
+[content]
+linux 738 files, 92 since Daily 54, 0 different [] []
+windows 738 files, 92 since Daily 54, 0 different [] []
+armada 738 files, 92 since Daily 54, 0 different [] []
+[publish]
+Egregore-Linux-x86_64.tar.gz verified 6945 files
+Egregore-Armada-aarch64.tar.gz verified 2849 files
+FIELD VOICE: PASS
+OPERATIONS TRAINING: PASS
+PASS: controls, retry, browser, interrupted sync, pilot gates, returning profile, keyboard confirmation
+FIELD LINK: single approval, friends sync, revocation, disconnect, account mismatch and unlink PASS
+FIELD PEOPLE: PASS
+FIELD RADIO: PASS
+FIELD AUDIO: PASS
+FIELD INVITES: PASS
+FIELD VOICE: PASS
+PASS: presets, key, mouse and pad rebinds, held movement, desktop video, mixer, controller, first login, in-flight settings and persistence
+BOARDING GRAPHICS: PASS
+FLIGHT ACADEMY: PASS
+PASS: 13 depots, 12 wharves, 12 workrooms, local ship dispatch and visiting passenger recall
+PASS: save gate and Daily handoff
+Ready: 55 5ab0d7f2964b1f67d179fa39ec8295c5d3203d7f
+[verify]
+SIGNED PACKAGES VERIFIED 55
+PUBLIC_FEED_MATCH
+[prelogin]
+Linux 54 to 55 verified
+Daily 55 installed
+Fresh login UI and client match shipped files
+[legacy-linux]
+DAILY55 MIGRATION PASS sample/glassfin 6 ["magnetite", "sunbell"]
+[legacy-windows]
+DAILY55 MIGRATION PASS sample/glassfin 6 ["magnetite", "sunbell"]
