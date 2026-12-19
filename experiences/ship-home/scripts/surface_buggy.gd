@@ -126,6 +126,8 @@ func remember() -> void:
  cart.x=offset.x;cart.y=offset.y;cart.z=offset.z;cart.yaw=wrapf(rotation.y,-PI,PI)
 
 func dispatch() -> String:
+ var slots=home.flight.avionics.world.devices
+ if not slots.online("buggy-bay"):return slots.hint("buggy-bay")
  var cart:=data()
  if not at_bay():return "Land on an island and visit the buggy bay."
  if not surveying():

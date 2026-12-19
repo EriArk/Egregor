@@ -25,6 +25,7 @@ func run() -> void:
  ship.avatar_client.unavailable.disconnect(ship._identity_lost)
  ship.avatar_client.disconnect_host()
  ship.store.directory="user://cabin-test";ship._load_profile("pilot");ship._pause(false)
+ preload("cargo_fixture.gd").fit(ship)
  var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if not descriptor.is_empty():
   check(ship.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor))),"Install SDK rig")

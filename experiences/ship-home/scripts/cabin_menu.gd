@@ -185,6 +185,8 @@ func refresh() -> void:
    var service:bool=not f.remote_helm and not f.autopilot.active() and a.blocker("service")==""
    info="Fuel %d%%   ·   "%roundi(a.fuel/a.TANK*100)+("Service available." if service else "Refill at a station.")
   description.text=("Lower deck   ·   " if i>=9 else "")+info
+ if selected in ship.studio.readers and not a.world.devices.online(selected):
+  description.text="Wardrobe available · Hold at the booth to fit the dye module." if selected=="wardrobe" else a.world.devices.hint(selected)
  if ship.crew.bridge.guest and selected in POSTS:
   var index=["pilot","computer","switchboard","cargo"].find(selected)
   var operator=ship.crew.roles[index]

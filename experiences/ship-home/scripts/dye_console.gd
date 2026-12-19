@@ -4,6 +4,7 @@ signal wardrobe_requested
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Garment=preload("res://scripts/fitting_garment.gd")
 var workshop
+var dye_online:Callable
 var fitting
 var garment_index:=0
 var channel_index:=0
@@ -44,6 +45,7 @@ func _ready() -> void:
  hide()
 
 func open(color_id:String="") -> void:
+ if dye_online.is_valid() and not dye_online.call():return
  preferred_color=color_id
  entry_index=fitting.requested
  entry_id=fitting.selected_id;open_next_page=false;requested_page=""

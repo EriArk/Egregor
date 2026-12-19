@@ -312,6 +312,7 @@ func open(start_page:=-1,start_index:=-1) -> void:
 
 func choose_tab(slot:int) -> void:
  if terminal>=0 or portable or slot<0 or slot>=TAB_PAGES.size():return
+ if not ship.flight.avionics.world.devices.online("computer"):return
  return_page=-1
  select_page(TAB_PAGES[slot])
 
@@ -320,12 +321,14 @@ func cycle_tab(direction:int) -> void:
  if slot>=0:choose_tab(posmod(slot+direction,TAB_PAGES.size()))
 
 func open_receiver() -> void:
+ if not ship.flight.avionics.world.devices.online("radio-scanner"):return
  # Tune at the physical receiver. Captured messages are still reachable
  # with the shoulders but never pre-empt the search for a new signal.
  open(SIGNALS,0)
  if items.size()>1:select(items.size()-1)
 
 func open_sorter() -> void:
+ if not ship.flight.avionics.world.devices.online("sorter"):return
  cargo_filter="Space salvage";open(1,0)
  if cargo_filter!="Space salvage":notice.text="Sorter empty · Collect ore in an asteroid belt."
 
@@ -532,7 +535,7 @@ func refresh() -> void:
  Style.heading(nameplate,stamp,Style.AQUA,37)
  close_button.text="Back" if office_page or (warehouse and not warehouse_walk_in) else "Close"
  account.visible=not warehouse and not map and not passage and not office_page;atlas_header.visible=warehouse or map or passage or office_page
- for tab in tabs:tab.visible=page in TAB_PAGES and terminal<0 and not portable
+ for tab in tabs:tab.visible=page in TAB_PAGES and terminal<0 and not portable and ship.flight.avionics.world.devices.online("computer")
  if page in [DECK,2] and terminal<0:
   nameplate.text="Deck equipment" if page==DECK else "Outfitting"
   close_button.text="Back" if return_page>=0 else "Close"
@@ -1678,14 +1681,22 @@ func fill_selection() -> void:
     if view:notice.text="No yard orders for this cargo." if bid==0 else "Sell to the yard or keep for upgrades."
   elif row.has("pending_sample"):notice.text="Saved aboard until inventory sync."
   elif workshop.inventory.is_empty():notice.text="Profile inventory is offline."
+  var device:=""
   if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:
+   device="refinery"
    action.show();action.text="Open in Refinery";action.disabled=false
   elif row.id==ship.hare.HIDE or (row.get("group")=="Cartridges" and ship.fabricator.holds_material(row.id)):
+   device="workbench"
    action.show();action.text=row.id+" recipes";action.disabled=workshop.busy
-  elif row.get("group")=="Colours" and ship.can_try_pigment(row.id):
+  elif row.get("group")=="Colours" and ship.has_pigment(row.id):
+   device="wardrobe"
    action.show();action.text="Try on clothing";action.disabled=workshop.busy
   elif row.get("group")=="Blueprints" and (row.id=="empty" or row.id in ship.fabricator.Garment.STYLES):
+   device="workbench"
    action.show();action.text="Open in Fabricator";action.disabled=not online() or workshop.busy
+  var devices=ship.flight.avionics.world.devices
+  if device!="" and not devices.online(device):
+   action.disabled=true;action.text=devices.NAMES[device]+" offline";notice.text=devices.hint(device)
   if row.has("locker") and not ship.outside and not ship.crew.bridge.guest:
    if action.visible and not action.disabled:
     offer_parts({"locker":row.locker},"Take one to inventory")
@@ -2198,7 +2209,7 @@ func action_hints() -> Array:
  if engineering.visible:return engineering.hints()
  if page in [LOUNGE,PASSAGE,RESEARCH,COMPANY] or instrument in [exchange,album,public_yard,wayfinder,interchange]:return []
  var hints:Array=[]
- if page in TAB_PAGES and terminal<0:hints.append(["tab_pair","Pages"])
+ if page in TAB_PAGES and terminal<0 and ship.flight.avionics.world.devices.online("computer"):hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
  if page==TROPHIES and gallery.arrows[0].visible:hints.append(["tab_pair","Shelves"])
  if page==SIGNALS and receiver.scanning() and receiver.tuner.scan_button.visible and not receiver.tuner.scan_button.disabled:

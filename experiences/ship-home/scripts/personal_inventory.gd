@@ -130,7 +130,11 @@ func refresh():
  for slot in range(1,ship.kit.ITEMS.size()):
   append(ship.kit.IDS[slot],ship.kit.NAMES[slot],"Tools","Gear",1,NOTES[slot],slot)
  var slots=ship.flight.avionics.world.devices
- append(slots.MATRIX,"Compression module","Modules","Gear",ship.store.personal_modules.get(slots.MATRIX,0),"Enables spatial compression. Fit this board at Cargo Hold on the lower deck.")
+ for id in slots.FACTORY:
+  var sku:String=slots.FACTORY[id]
+  if not ship.store.personal_modules.has(sku):continue
+  var description:String=slots.INSTALL.get(id,"Fit at the "+slots.NAMES[id].to_lower()+" on the lower deck before takeoff.")
+  append(sku,slots.NAMES[id]+" module","Modules","Gear",ship.store.personal_modules[sku],description)
  var locker=ship.store.locker
  locker.reconcile(ship)
  for i in 3:
@@ -291,7 +295,11 @@ func update_item():
   var reason:="Eat on foot" if not can_use(row) else "Could not save" if not ship.store.writable else "Full"
   if not row.has("storage") and (not ship.galley.connected() or ship.avatar_client.busy):reason="Checking stock"
   note.text+="  ·  "+reason
- if "stow" in choices and not ship.flight.avionics.world.devices.online():note.text="Fit the compression module at Cargo Hold on the lower deck."
+ for key in choices:
+  var missing:=disconnected(key)
+  if missing!="":
+   note.text=ship.flight.avionics.world.devices.hint(missing)
+   break
  note.tooltip_text=note.text
  for i in actions.size():
   var b:=actions[i]
@@ -299,12 +307,17 @@ func update_item():
   if not b.visible:continue
   var key:String=choices[i]
   var label:String=VERBS.get(key,"Put away" if row.slot==ship.kit.slot else "Equip")
-  b.disabled=key=="stow" and not ship.flight.avionics.world.devices.online()
-  if b.disabled:label="Cargo offline · Fit module"
+  var missing:=disconnected(key)
+  b.disabled=missing!=""
+  if b.disabled:label=("Cargo" if key=="stow" else ship.flight.avionics.world.devices.NAMES[missing])+" offline · Fit module"
   b.text=label;b.position=Vector2(823,floor_y+i*55);b.size=Vector2(373,48)
   var risk:=key in ["discard","release"]
   style(b,Color("fbe3d8") if risk else MINT if i==0 else Color("daeddd"),Book.RUST if risk else CREAM if i==0 else INK,22)
  queue_redraw()
+
+func disconnected(action:String)->String:
+ var id:String={"stow":"cargo","workbench":"workbench","recipes":"workbench","refinery":"refinery","dye":"wardrobe"}.get(action,"")
+ return id if id!="" and not ship.flight.avionics.world.devices.online(id) else ""
 
 func on_board()->bool:
  return ship._on_deck(true) and not ship.crew.bridge.guest and not ship.suspended_for_focus and not ship.transit_locked and not ship.quick.visible and not ship.eva.active and not ship.fighter.active and not ship.galley.visible and not ship.rover.driving
@@ -332,7 +345,7 @@ func options(row:Dictionary)->Array:
     if row.id=="empty" or row.id in ship.fabricator.Garment.STYLES:list.append("workbench")
    "Clothing":list.append("wardrobe")
    "Colours":
-    if ship.can_try_pigment(row.id):list.append("dye")
+    if ship.has_pigment(row.id):list.append("dye")
    "Samples":
     if row.id in ship.fabricator.Mine.ORES or row.id in ship.fabricator.Garden.PLANTS:list.append("refinery")
    "Cartridges":
@@ -358,7 +371,8 @@ func use(i:int):
  var row:=shown[index]
  var key:String=choices[i]
  if key not in options(row):refresh();return
- if key=="stow" and not ship.flight.avionics.world.devices.online():feedback(ship.flight.avionics.world.devices.HINT);return
+ var missing:=disconnected(key)
+ if missing!="":feedback(ship.flight.avionics.world.devices.hint(missing));return
  if key in ["discard","release"]:
   confirming={"row":row,"key":key};accepting=false;confirm_buttons();return
  execute(row,key)

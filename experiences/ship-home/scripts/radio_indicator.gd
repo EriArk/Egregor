@@ -45,7 +45,7 @@ func tick(dt:float,clock:float):
  var a=flight.avionics
  var calls=a.world.calls
  var link=calls.download
- visible=link!=null or not calls.heard.is_empty()
+ visible=a.world.devices.online("radio-scanner") and (link!=null or not calls.heard.is_empty())
  if not visible:
   state=""
   return

@@ -134,7 +134,7 @@ func load_home(profile: String) -> Array:
  if not FileAccess.file_exists(path()):
   # Existing captains keep a fitted board even if an old save has no flight.
   personal_modules[Director.DeviceSlots.MATRIX]=1
-  systems={"device_slots":Director.DeviceSlots.STARTER.duplicate(),"fuel":100.0,"pips":[2,2,2],"modules":[true,true,true,true,true,true]}
+  systems={"device_slots":Director.DeviceSlots.equipment({Director.DeviceSlots.CARGO:""}),"fuel":100.0,"pips":[2,2,2],"modules":[true,true,true,true,true,true]}
   return defaults()
  var f=FileAccess.open(path(),FileAccess.READ)
  if f==null or f.get_length()>MAX_HOME_BYTES:

@@ -51,6 +51,7 @@ func daily_sample(ship,site:Dictionary) -> bool:
 
 func amount(ship,site:Dictionary) -> int:
  if not site.get("ambient",false) and site.sku in ship.store.Fleet.MINERALS:
+  if not ship.flight.avionics.world.devices.online("sorter"):return 1
   return ship.store.Fleet.MODELS[ship.store.model].yield_ore
  return 1
 
@@ -106,6 +107,7 @@ func blocker(ship,sku:String) -> String:
  if sku in YardParts.VEINS or sku in YardParts.SALVAGE:return "Fit at a shipyard"
  match sku:
   "ice":
+   if not a.world.devices.online("fuel-loop"):return a.world.devices.hint("fuel-loop")
    if a.fuel>=a.TANK:return "Tank full"
   "spares":
    if a.plant.deployed:return "Recall Kite first"

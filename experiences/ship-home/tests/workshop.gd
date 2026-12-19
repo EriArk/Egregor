@@ -184,6 +184,8 @@ func run() -> void:
  client._packet({"id":str(discarded_request),"result":{"avatar":booth.live_descriptor}})
  for i in 65:await physics_frame
  check(not booth.active and not booth.preview_installed,"A discarded preview cannot replace the returning avatar")
+ # Reconnect the fake outfit service after the delayed discarded preview.
+ client.active=true;client.profile_id=home.profile;client.looks_supported=true
  booth.enter();client.looks_loading=false
  var saved_recipe=recipe.duplicate(true)
  saved_recipe.appearance.equipment.top.id=other.id

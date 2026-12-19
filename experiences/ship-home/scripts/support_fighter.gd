@@ -56,6 +56,7 @@ func build() -> void:
 
 func blocker() -> String:
  var f=home.flight;var a=f.avionics
+ if not a.world.devices.online("fighter-bay"):return a.world.devices.hint("fighter-bay")
  if a.airlock_busy:return "Recover the spacewalker first"
  if not crew_remote and home.crew.roles[3]:return "Crew at fighter control"
  if active or a.plant.deployed:return "Fighter already deployed"

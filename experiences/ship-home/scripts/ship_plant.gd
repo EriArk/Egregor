@@ -10,6 +10,7 @@ const SHIFT="shift-core"
 const PARTS=[PORT,STARBOARD,BUS,SHIELD,SHIFT]
 const TITLES=["Port drive","Starboard drive","Reactor","Shield generator","Shift core"]
 const FIELD_LIMIT:=75.
+var devices
 var health:Dictionary={}
 var bypass:=""
 var boost_left:=0.
@@ -52,10 +53,12 @@ func step(dt:float):
  if boost_left<=0.:bypass=""
 
 func sustained(key:String) -> float:
+ if devices and not devices.online(key):return 0.
  return .25+.0075*float(health[key])
 
 func factor(key:String) -> float:
- return 1. if bypass==key else sustained(key)
+ var output:=sustained(key)
+ return 1. if bypass==key and output>0. else output
 
 func supply(draw:int,capacity:int) -> float:
  return minf(1.,capacity*factor(BUS)/maxi(1,draw))

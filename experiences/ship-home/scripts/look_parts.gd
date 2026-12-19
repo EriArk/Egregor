@@ -24,6 +24,7 @@ var categories:Array[Button]=[]
 var page_label:=Label.new()
 var previous:=Button.new()
 var more:=Button.new()
+var dye_online:Callable
 var colours:=Button.new()
 signal colours_requested
 const EXAMPLES=["everyday-tee","denim-breeches","canvas-shoes","golf-cap","crew-socks","racing-gloves","racing-suit"]
@@ -99,7 +100,7 @@ func page(direction:int) -> void:
  cursor=1;item=clampi(item-item%PAGE+PAGE*direction,0,options.size()-1);preview()
 
 func open_colours() -> void:
- if saving or client.garments.is_empty():return
+ if saving or client.garments.is_empty() or (dye_online.is_valid() and not dye_online.call()):return
  close();colours_requested.emit()
 
 func begin() -> void:
@@ -216,6 +217,8 @@ func refresh() -> void:
  previous.visible=pages>1;more.visible=pages>1
  previous.disabled=saving or current==0;more.disabled=saving or current+1>=pages
  colours.visible=not client.garments.is_empty()
+ colours.disabled=dye_online.is_valid() and not dye_online.call()
+ colours.text="Dyes offline" if colours.disabled else "Dyes"
  for i in categories.size():Deck.selection(categories[i],i==field,Deck.GOLD if cursor==0 else Deck.AQUA)
  for n in tile_buttons.size():
   var button:=tile_buttons[n]
@@ -255,7 +258,7 @@ func vertical(direction:int) -> void:
 func action_hints() -> Array:
  var actions:Array=[["tab_pair","Category"],["vertical","Browse"]]
  if not apply.disabled:actions.append(["interact",apply.text])
- if colours.visible:actions.append(["pick_item","Dyes"])
+ if colours.visible and not colours.disabled:actions.append(["pick_item","Dyes"])
  actions.append(["cancel_ship","Done"])
  return actions
 

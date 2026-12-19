@@ -151,7 +151,6 @@ func build_refinery() -> void:
  art.bezel(unit,Vector3(0,0.38,0.333),Vector2(0.69,0.40),0.06,0.018,Art.COPPER)
  art.box(unit,Vector3(0,0.29,0.379),Vector3(0.40,0.12,0.12),CERAMIC)
  art.box(unit,Vector3(0,0.29,0.443),Vector3(0.24,0.068,0.012),Art.BRASS)
- art.box(unit,Vector3(0,0.49,0.34),Vector3(0.37,0.024,0.014),AMBER,false,true)
 
 func build_computer() -> void:
  var base:=module(DESK_POS,0)
@@ -497,12 +496,52 @@ func set_exit_height(height:float) -> void:
  exit_lift.position.y=height
  suspension.scale.y=maxf(0.005,Art.LOWER_Y-height)
 
+var readers:Dictionary={}
+var offline_panels:Dictionary={}
+
+func sync_devices(slots) -> void:
+ for id in readers:readers[id].sync(slots.online(id))
+ for id in offline_panels:offline_panels[id].visible=not slots.online(id)
+ scope.visible=slots.online("radio-scanner")
+ machines.monitor.visible=slots.online("computer")
+
+func mount_reader(id:String,parent:Node3D,at:Vector3) -> Node3D:
+ var reader:=preload("cargo_reader.gd").new()
+ reader.copy_from(service.reader,parent,at)
+ readers[id]=reader
+ return reader.slot
+
+func fit_readers() -> void:
+ mount_reader("workbench",printer,Vector3(.19,.274,.396))
+ mount_reader("refinery",refinery,Vector3(0,.477,.353))
+ mount_reader("wardrobe",booth,Vector3(.84,.365,.157)).rotation.z=PI/2
+ mount_reader("computer",self,DESK_POS+Vector3(-.454,.60,.322))
+ mount_reader("radio-scanner",self,DESK_POS+Vector3(.454,.60,.322))
+ # The desk artwork is batched into the cabin. Cover just the unpowered
+ # glass, leaving the other instrument and the shared desk trim intact.
+ for id in ["computer","radio-scanner"]:
+  var cover:=Node3D.new()
+  scope.get_parent().add_child(cover)
+  cover.position=Vector3(-.441 if id=="computer" else .441,0,.033)
+  art.faceplate(cover,Vector3.ZERO,Vector2(.812,.378),.064,Color("0b2229"))
+  art.label(cover,"OFFLINE",Vector3(0,0,.008),0,13,AMBER)
+  offline_panels[id]=cover;cover.hide()
+ for key in machines.panels:
+  var pos:=Vector3(0,.105,.828)
+  if key.ends_with("-drive"):pos=Vector3(0,.519,.355)
+  elif key=="switchboard":pos=Vector3(0,.205,.284)
+  elif key=="fuel-loop":pos=Vector3(0,.282,.226)
+  mount_reader(key,machines.panels[key],pos)
+ mount_reader("buggy-bay",mission_deck.buggy_mount,Vector3(.51,.314,1.651))
+ mount_reader("fighter-bay",mission_deck.fighter_mount,Vector3(.51,.314,1.651))
+
 func build_moving(dock:Node3D) -> void:
  add_child(radio_light);radio_light.position=DESK_POS+Vector3(.441,1.238,-.287)
  radio_light.build(art,dock.flight)
  frequency_cursor=art.box(scope,Vector3(0,-.021,.005),Vector3(.004,.207,.004),Art.LAMP,false,true)
  machines.moving()
  service.build_payloads()
+ fit_readers()
  mission_deck.build_moving()
  var species_ids:=["glassfin","loach"]
  for i in species_ids.size():

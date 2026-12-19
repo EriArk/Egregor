@@ -62,6 +62,7 @@ func run()->void:
  await frames(4)
  var fast=acquire(0,0.)
  check(fast.duration==180.,"Fast transfer")
+ check(a.world.devices.exchange(h,"radio-scanner","")!="" and tuner.linked() and a.world.devices.online("radio-scanner"),"Active transfers keep their receiver")
  tap(JOY_BUTTON_X)
  check(tuner.linked() and pc.action.text=="Confirm discard","Single accidental button cannot erase progress")
  h.store.writable=false;tap(JOY_BUTTON_X);h.store.writable=true

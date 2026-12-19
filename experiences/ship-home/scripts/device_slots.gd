@@ -4,35 +4,83 @@ extends RefCounted
 const CARGO:="cargo"
 const MATRIX:="compression_matrix"
 const HINT:="Cargo offline · Install the compression module on the lower deck."
-const COMPATIBLE:={CARGO:[MATRIX]}
-const FACTORY:={CARGO:MATRIX}
-const STARTER:={CARGO:""}
+# Stable station keys. A hull owns its fitted hardware, the pilot owns loose boards.
+const FACTORY:={
+ CARGO:MATRIX,"workbench":"fabrication_board","refinery":"refinery_board",
+ "wardrobe":"dye_board","radio-scanner":"receiver_board","computer":"computer_board",
+ "port-drive":"port_controller","starboard-drive":"starboard_controller",
+ "switchboard":"reactor_board","fuel-loop":"fuel_board","shield-core":"shield_board",
+ "shift-core":"shift_board","buggy-bay":"buggy_controller","fighter-bay":"fighter_controller",
+ "sorter":"sorter_board"}
+const NAMES:={
+ CARGO:"Compression","workbench":"Fabrication","refinery":"Refinery",
+ "wardrobe":"Dye","radio-scanner":"Signal","computer":"Computer",
+ "port-drive":"Port drive","starboard-drive":"Starboard drive",
+ "switchboard":"Reactor","fuel-loop":"Fuel","shield-core":"Shield",
+ "shift-core":"Shift","buggy-bay":"Buggy","fighter-bay":"Fighter","sorter":"Ore sorting"}
+const POWER:=[
+ "port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core"]
+const INSTALL:={
+ CARGO:"Enables spatial compression. Fit this board at Cargo Hold on the lower deck.",
+ "workbench":"Fit at the fabricator on the upper deck to print blueprints.",
+ "refinery":"Fit at the refinery on the upper deck to process raw materials.",
+ "wardrobe":"Fit below the wardrobe cartridges to dye clothes. Changing outfits still works.",
+ "radio-scanner":"Fit on the right of the bridge desk to receive signals.",
+ "computer":"Fit on the left of the bridge desk to use the ship computer.",
+ "buggy-bay":"Fit at the buggy bay on the lower deck to deploy the buggy.",
+ "fighter-bay":"Fit at the fighter bay on the lower deck to launch the fighter.",
+ "sorter":"Fit at the Bison ore sorter on the upper deck to increase ore yield."}
 var fitted:=FACTORY.duplicate()
+
+static func equipment(saved:Dictionary) -> Dictionary:
+ # A missing key is a pre-sockets save. An explicit empty string stays empty.
+ var result:=FACTORY.duplicate()
+ result.merge(saved,true)
+ return result
+
+static func hint(id:String) -> String:
+ if id==CARGO:return HINT
+ return NAMES[id]+" module offline · Fit at "+("the wardrobe" if id=="wardrobe" else "the bridge desk" if id in ["computer","radio-scanner"] else "the fabricator" if id=="workbench" else "the "+id.replace("-"," "))+"."
 
 static func valid_bag(bag:Variant)->bool:
  if not bag is Dictionary:return false
  for sku in bag:
   var n:Variant=bag[sku]
-  if sku!=MATRIX or typeof(n) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(n) or n!=int(n) or n<1 or n>999:return false
+  if not sku is String or not FACTORY.values().has(sku) or typeof(n) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(n) or n!=int(n) or n<1 or n>999:return false
  return true
 
 static func valid(slots:Variant) -> bool:
- if not slots is Dictionary or slots.size()!=COMPATIBLE.size():return false
- for id in COMPATIBLE:
-  var sku:Variant=slots.get(id)
-  if not sku is String or (sku!="" and sku not in COMPATIBLE[id]):return false
+ if not slots is Dictionary or not slots.has(CARGO):return false
+ for id in slots:
+  if not FACTORY.has(id) or slots[id] not in ["",FACTORY[id]]:return false
  return true
 
 func online(id:String=CARGO) -> bool:
- return COMPATIBLE.has(id) and fitted.get(id) in COMPATIBLE[id]
+ return FACTORY.has(id) and fitted.get(id)==FACTORY[id]
 
-func blocked(ship) -> String:
+func launch_blocker() -> String:
+ for id in POWER:
+  if not online(id):return hint(id)
+ return ""
+
+func blocked(ship,id:String=CARGO) -> String:
+ if not FACTORY.has(id):return "Unknown device"
  if ship.crew.bridge.guest:return "Captain only"
  if ship.profile.is_empty() or ship.store.owner!=ship.profile:return "Profile changed"
  if not ship.store.writable:return "Save unavailable"
- if not online():
-  if ship.store.personal_modules.get(MATRIX,0)<1:return "Compression module required"
+ if id=="sorter" and ship.store.model!=ship.store.Fleet.INDUSTRIAL:return "Bison only"
+ if not online(id):
+  if ship.store.personal_modules.get(FACTORY[id],0)<1:return NAMES[id]+" module required"
   return ""
+ var flight=ship.flight
+ if id in POWER and flight.mode!=flight.Mode.BERTH:return "Dock before removing flight modules"
+ if id=="fuel-loop" and ship.computer.wallet.pending():return "Payment pending"
+ if id=="fighter-bay" and flight.avionics.plant.deployed:return "Recover the fighter first"
+ if id=="buggy-bay" and (ship.rover.touring() or not ship.rover.berthed()):return "Recover the buggy first"
+ if id=="radio-scanner" and flight.avionics.world.calls.download!=null:return "Finish the download first"
+ if id in ["workbench","refinery"] and ship.studio.machines.running_jobs[int(id=="refinery")]>0:return "Wait for the job to finish"
+ if id in ["workbench","refinery","wardrobe"] and ship.avatar_client.busy:return "Wait for the workshop"
+ if id!=CARGO:return ""
  var pc=ship.computer
  var feed=pc.captain_freight
  if feed.writing or ship.instruments.radio.pending!="":return "Wait for dispatch"
@@ -48,10 +96,10 @@ func blocked(ship) -> String:
 # Move an actual unit between the pilot’s inventory and a matching socket.
 # Roll back the in-memory equipment and the sampled flight state together.
 func exchange(ship,id:String,sku:String) -> String:
- if not COMPATIBLE.has(id) or (sku!="" and sku not in COMPATIBLE[id]):return "Incompatible module"
+ if not FACTORY.has(id) or sku not in ["",FACTORY[id]]:return "Incompatible module"
  var old:String=fitted[id]
  if old==sku:return "Already fitted" if sku!="" else "Slot empty"
- var why:=blocked(ship)
+ var why:=blocked(ship,id)
  if why!="":return why
  var stock:Dictionary=ship.store.personal_modules
  var before:Dictionary=stock.duplicate()
@@ -62,8 +110,12 @@ func exchange(ship,id:String,sku:String) -> String:
   stock[sku]-=1
   if stock[sku]==0:stock.erase(sku)
  if old!="":stock[old]=int(stock.get(old,0))+1
+ var systems=ship.flight.avionics
+ var shield:float=systems.shield
+ if id=="shield-core" and sku=="":systems.shield=0.
  fitted[id]=sku
  if not ship.store.save(ship.rows):
+  systems.shield=shield
   fitted[id]=old
   stock.clear();stock.merge(before)
   ship.store.systems=previous

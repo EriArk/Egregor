@@ -235,6 +235,7 @@ func _ready() -> void:
  cabin.add_child(trophies);trophies.configure(self,avatar_client)
  facilities.register("game-trophies","trophy","trophy-case",trophies.owned)
  parts.client=avatar_client;parts.fitting=fitting
+ parts.dye_online=dye_online;dye.dye_online=dye_online
  cards.pieces_requested.connect(parts.open)
  parts.colours_requested.connect(_open_colours)
  dye.wardrobe_requested.connect(parts.begin)
@@ -483,6 +484,7 @@ func show_hull(id:String) -> void:
   sorter=Node3D.new();sorter.name="OreSorter";salon_meshes.add_child(sorter)
   sorter.global_transform=booth.global_transform
   ore_rack.hold(sorter,art)
+  studio.mount_reader("sorter",sorter,Vector3(-.735,.17,.76)).rotation.y=-PI/2
  if sorter:
   sorter.visible=heavy
   for body in sorter.find_children("*","StaticBody3D",true,false):body.collision_layer=1 if heavy else 0
@@ -503,6 +505,8 @@ func _sync_service_deck() -> void:
  var world=flight.avionics.world
  if sorter and sorter.visible:ore_rack.sync(store.drift.stock if world.devices.online() else {},Store.Fleet.MINERALS)
  studio.service.sync(flight.avionics.installed,world.devices.online())
+ studio.sync_devices(world.devices)
+ if is_instance_valid(fabricator.workshop) and is_instance_valid(fabricator.ship):studio.machines.workshop_status(fabricator)
  _sync_cargo()
  var shared=computer.captain_freight
  var aboard:bool=shared.profile==profile and (shared.active.get("stage",0)==2 or shared.service_cargo())
@@ -1031,7 +1035,13 @@ func approach_station(id:String) -> bool:
     walker.reset_physics_interpolation();return true
  walker.position=original;notify("No clear approach to this station.");return false
 
+func dye_online() -> bool:
+ return flight.avionics.world.devices.online("wardrobe")
+
 func can_try_pigment(color_id:String) -> bool:
+ return dye_online() and has_pigment(color_id)
+
+func has_pigment(color_id:String) -> bool:
  var stock:Dictionary=avatar_client.inventory
  return sample_player()!="" and stock.get("colors",{}).has(color_id) and stock.has("dye_block") and (avatar_client.units("pigment",color_id)>0 or color_id in stock.dye_block)
 
@@ -1044,6 +1054,7 @@ func try_pigment(color_id:String) -> void:
  dye.open(color_id)
 
 func _open_colours() -> void:
+ if not dye_online():notify(flight.avionics.world.devices.hint("wardrobe"));return
  if avatar_client.garments.is_empty():return
  if not fitting.returning:
   dye.open();Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -1169,6 +1180,11 @@ func _capture_gameplay() -> void:
 
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused or suspended_for_focus:return
+ if module_hold!="" and not pointer_hold and (event.is_action_released("interact") or event.is_action_released("field_interact")):
+  var id:=module_hold
+  module_hold=""
+  if _on_deck() and _free_look() and not quick.visible and not crew.bridge.guest and id==_station():_touch_station()
+  get_viewport().set_input_as_handled();return
  if harbour.active:
   if not event.is_action("pause_ship"):
    harbour.input(event);get_viewport().set_input_as_handled()
@@ -1542,6 +1558,14 @@ func _process(delta:float) -> void:
     caption="Repair options  ·  %s %d%%"%[plant.TITLES[plant.PARTS.find(station)],roundi(integrity)]
    elif integrity<100.:caption+="  ·  %d%%"%roundi(integrity)
   elif station=="lift":caption="Go below" if lift_destination_is_below() else "Go upstairs"
+  if station in studio.readers and not crew.bridge.guest:
+   var sockets=flight.avionics.world.devices
+   if module_hold==station and not pointer_hold and hold_elapsed>.2:
+    caption=("Remove " if sockets.online(station) else "Install ")+sockets.NAMES[station].to_lower()+" module  ·  %d%%"%mini(100,roundi(100*hold_elapsed/HOLD_MODULE))
+   elif not sockets.online(station):
+    caption="Open wardrobe  ·  Hold to fit dye module" if station=="wardrobe" else "Offline  ·  Install "+sockets.NAMES[station].to_lower()+" module"
+   elif station not in sockets.POWER or flight.mode==flight.Mode.BERTH:
+    caption+="  ·  Hold to remove "+("dye " if station=="wardrobe" else "")+"module"
   if station=="hare_observe" and kit.slot==1:prompts.clear_world()
   else:prompts.show_world(station,caption,walker.camera,target+Vector3.UP*0.44,walker.position+Vector3.UP*1.48,"field_interact" if prompts.gamepad or outside else "interact")
  elif not tool_prompt:prompts.clear_world()
@@ -1978,6 +2002,7 @@ func _physics_process(delta:float) -> void:
  if harbour.active:
   if not paused:harbour.step(delta)
   return
+ _module_input(delta)
  _panel_contact()
  if paused:return
  if clan_course>0:tick_clan_course(delta)
@@ -2294,6 +2319,40 @@ func _station_target(station:String) -> Variant:
 
 # A direct press at a console reaches the same point as the prompt. The
 # quick-station menu still teleports and opens its destination immediately.
+# A short use still opens the device. Maintenance is deliberate and local:
+# a quick-menu visit, an inventory shortcut or walking past cannot remove a board.
+const HOLD_MODULE:=1.05
+var module_hold:=""
+var hold_elapsed:=0.
+var pointer_hold:=false
+
+func _module_input(delta:float) -> void:
+ if module_hold=="":
+  if prompts.pressed_station in studio.readers and not crew.bridge.guest:
+   module_hold=prompts.pressed_station;pointer_hold=true;hold_elapsed=0.
+  else:return
+ if not _on_deck() or not _free_look() or quick.visible or _station()!=module_hold or crew.bridge.guest:
+  module_hold="";return
+ if pointer_hold:
+  if prompts.pressed_station!=module_hold:module_hold="";return
+ elif not (Input.is_action_pressed("interact") or Input.is_action_pressed("field_interact")):
+  module_hold="";return
+ hold_elapsed+=delta
+ if hold_elapsed<HOLD_MODULE:return
+ var id:=module_hold
+ module_hold="";prompts.pressed_station=""
+ _exchange_module(id)
+
+func _exchange_module(id:String) -> void:
+ var slots=flight.avionics.world.devices
+ var install:bool=not slots.online(id)
+ var reason:String=slots.exchange(self,id,slots.FACTORY[id] if install else "")
+ if reason!="":notify(reason);return
+ var reader=studio.readers[id]
+ if install:reader.insert()
+ if walker.is_on_floor() and not walker.is_moving:walker.gesture_at(reader.slot.global_position)
+ notify(slots.NAMES[id]+(" online" if install else " offline · Module returned to inventory"))
+
 var pressing:=""
 const TOUCH_PANELS=["computer","radio-scanner","workbench","refinery","wardrobe","galley","tank","sorter","cargo",
  "foundry","workroom","loading_bay","departures","port_service","survey_desk","island_depot",
@@ -2302,6 +2361,15 @@ const TOUCH_PANELS=["computer","radio-scanner","workbench","refinery","wardrobe"
 func _use_nearby() -> void:
  if not pressing.is_empty():return
  var id:=_station()
+ if id in studio.readers and not crew.bridge.guest and (Input.is_action_pressed("interact") or Input.is_action_pressed("field_interact")):
+  module_hold=id;pointer_hold=false;hold_elapsed=0.;return
+ module_hold=""
+ _touch_station()
+
+func _touch_station() -> void:
+ var id:=_station()
+ if id in studio.readers and id!="wardrobe" and not crew.bridge.guest and not flight.avionics.world.devices.online(id):
+  _exchange_module(id);return
  if (id in TOUCH_PANELS or studio.service.targets.has(id)) and walker.can_explore() and not walker.is_moving and walker.is_on_floor() and is_instance_valid(walker.motion) and not walker.motor.crouched:
   var at=_station_target(id)
   if at is Vector3:
@@ -2336,6 +2404,8 @@ func _interact() -> void:
   if station=="fighter-bay" and crew.roster.size()!=4:notify("Fighter requires four crew");return
   if outside and station in ["ferry_pier","field_buggy","fold_in","port_service","departures","foundry","workroom","island_depot","loading_bay"]:
    notify("Return to your ship before starting a separate trip");return
+ if station in studio.readers and station!="wardrobe" and not flight.avionics.world.devices.online(station):
+  notify(flight.avionics.world.devices.hint(station));return
  if station=="cargo-slot" or (station=="cargo" and not flight.avionics.world.devices.online()):
   var slots=flight.avionics.world.devices
   var fitting:bool=not slots.online()

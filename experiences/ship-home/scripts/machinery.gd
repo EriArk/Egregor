@@ -291,7 +291,14 @@ func cabin(studio,refinery:Node3D) -> void:
  # One wall cassette spans both machines. All fittings follow the feed axis.
  var base:=mount(studio,printer.position.lerp(refinery.position,.5),printer.rotation.y)
  art.box(base,Vector3(0,1,-.53),Vector3(2.56,2,.27),Art.TRIM,true)
- art.box(base,Vector3(0,.045,0),Vector3(2.55,.09,.96),Art.WALNUT)
+ # The rounded walnut lip used to meet the floor behind its front edge.
+ # Carry it on a continuous shoe with a square contact line at deck level.
+ art.box(base,Vector3(0,.061,0),Vector3(2.55,.058,.96),Art.WALNUT)
+ art.box(base,Vector3(0,.012,0),Vector3(2.56,.062,.965),Art.TRIM)
+ art.box(base,Vector3(0,.043,.48),Vector3(2.504,.008,.008),Art.BRASS)
+ for side in [-1,1]:
+  art.box(base,Vector3(side*1.20,.023,.471),Vector3(.105,.082,.047),Art.COPPER)
+  art.box(base,Vector3(side*1.20,.025,.496),Vector3(.055,.013,.005),BLACK)
  for side in [-1,1]:
   art.box(base,Vector3(side*1.25,1,-.15),Vector3(.085,2,.85),Art.ENAMEL,true)
   art.cylinder(base,Vector3(side*1.245,1,.31),.031,1.96,Art.BRASS)
@@ -420,6 +427,9 @@ func workshop_status(machine) -> void:
  printing=running[0]>0
  for i in 2:
   var readout:Label3D=fabrication[i]
+  if not machine.powered(i==1):
+   readout.modulate=GOLD;readout.text="OFFLINE"
+   continue
   readout.modulate=GOLD if ready[i] else (TEAL if running[i] else Art.PAPER)
   readout.text=("%d READY"%ready[i]) if ready[i] else (("REFINING" if i else "PRINTING") if running[i] else ("REFINERY" if i else "FABRICATOR"))
 
@@ -431,7 +441,7 @@ func animate(delta:float,a,exterior) -> void:
  vibration=fmod(vibration+delta*(34.+power*22.),TAU)
  for i in rotors.size():
   var delay:=.43*i
-  var on:=spooling>delay
+  var on:bool=spooling>delay and a.world.devices.online(a.plant.PARTS[i])
   var step:=maxf(0.,delta-maxf(delay-before,0.)) if on else delta
   var demand:float=(28.+245.*power)*a.plant.factor(a.plant.PARTS[i])*a.supply() if on else 0.
   var speed:=move_toward(drive_speed[i],demand,step*120.)
@@ -455,7 +465,7 @@ func animate(delta:float,a,exterior) -> void:
   var ratio:float=a.plant.health.get(key,a.fuel)
   label.modulate=TEAL if ratio>=99.5 else GOLD if ratio>=60 else Color("ff856b")
   var index:int={"shield-core":1,"shift-core":4,"port-drive":0,"starboard-drive":0}.get(key,-1)
-  var off:bool=index>=0 and not a.enabled[index]
+  var off:bool=not a.world.devices.online(key) or (index>=0 and not a.enabled[index])
   label.text="OFF" if off else "%d%%"%roundi(ratio)
   if off:label.modulate=RED
  instruments_in=0.1
@@ -464,7 +474,7 @@ func animate(delta:float,a,exterior) -> void:
  drive_lamp.emission_energy_multiplier=(.55+power*1.9)*a.supply() if a.enabled[0] else .13
  for id in circuits:
   var shield:bool=id=="shield-core"
-  var active:bool=a.enabled[1 if shield else 4]
+  var active:bool=a.enabled[1 if shield else 4] and a.world.devices.online(id)
   var gain:float=a.supply()*a.plant.factor(id) if active else 0.
   var level:float=gain*(1.12 if shield else .84+clampf(a.charge/3.,0.,1.)*1.3)
   var finish:=circuits[id]

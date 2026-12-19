@@ -112,6 +112,8 @@ func available(f,sector:int,fly:bool,goal:Vector3) -> bool:
  if f.mode==f.Mode.LANDING or a.transit>0 or a.charge>0 or f.remote_helm:
   a.say("Helm unavailable during manoeuvre");return false
  if not fly:return true
+ var hardware:String=a.world.devices.launch_blocker()
+ if hardware!="":a.say(hardware);return false
  if f.mode!=f.Mode.FLYING:
   a.say("Engage during normal flight");return false
  var legs:Array=a.Regions.passage(a.sector,sector)

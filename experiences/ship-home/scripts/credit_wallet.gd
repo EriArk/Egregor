@@ -93,6 +93,7 @@ func blocked(kind:String,site:int,dest:=-1) -> String:
  var a=ship.flight.avionics
  if ship.crew.bridge.guest or ship.flight.remote_helm:return "Return to your own ship."
  if site<0 or site!=pc.freight_port() or pc.visiting():return "Dock your ship here first."
+ if kind in ["fuel","service"] and not a.world.devices.online("fuel-loop"):return a.world.devices.hint("fuel-loop")
  if kind=="ticket":
   if not ship.outside or site!=ship.passage_site() or not ship.store.recall.is_empty() or not a.world.passage.is_empty() or ticket_price(site,dest)==0:
    return "Check your passage and departure point."

@@ -79,6 +79,10 @@ func run():
  h.crew.group="group";check("Crew" in Fleet.change(pc,"bison"),"Do not split crew");h.crew.group=""
  a.plant.deployed=true;check("fighter" in Fleet.change(pc,"bison"),"Fighter aboard first");a.plant.deployed=false
  change_ship("bison")
+ var sorter=world.devices
+ check(h.studio.readers.has("sorter") and sorter.online("sorter"),"Bison has an ore board")
+ check(sorter.exchange(h,"sorter","")=="" and s.drift.amount(h,{"sku":"copper"})==1,"No bonus without the ore sorter")
+ check(sorter.exchange(h,"sorter",sorter.FACTORY.sorter)=="" and s.drift.amount(h,{"sku":"copper"})==2,"Restore ore bonus")
  check(h.exterior.industrial and h.sorter.visible and not h.studio.mission_deck.saloons[1].visible and h.exterior.hauler_body.collision_layer==16,"Exterior and sorter")
  check(h.rows.is_empty() and s.drift.stock.is_empty() and a.installed==["scanner"] and a.fittings.is_empty(),"Separate interior, hold and local modules")
  check(s.drift.wait_for({"key":"ore/hold"},world.now)==400,"Deposit timers shared")

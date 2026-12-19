@@ -258,7 +258,8 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
 
 func load_systems(saved:Dictionary) -> void:
  _discard_arrival()
- world.devices.fitted=saved.get("device_slots",Director.DeviceSlots.FACTORY).duplicate()
+ world.devices.fitted=Director.DeviceSlots.equipment(saved.get("device_slots",{}))
+ plant.devices=world.devices
  fittings=[]
  if saved.get("fittings") is Array:
   for slot in saved.fittings:
@@ -703,6 +704,8 @@ func drive_blockers(action:String) -> PackedStringArray:
  if transit>0:
   reasons.append("Shift in transit");return reasons
  if action=="cruise" and cruise or action=="jump" and charge>0:return reasons
+ var hardware:=world.devices.launch_blocker()
+ if hardware!="":reasons.append(hardware);return reasons
  if action=="jump":
   if route<0:reasons.append("Plot a route first")
   elif not Regions.linked(sector,route):reasons.append("Destination outside drive range")
@@ -874,7 +877,7 @@ func service() -> void:
 
 func repair_plant() -> void:
  heat=0.;shield_delay=0.
- plant.restore({});hull=100;shield=100 if enabled[1] else 0
+ plant.restore({});hull=100;shield=shield_capacity() if enabled[1] else 0
 
 func restore_plant() -> void:
  repair_plant();fuel=TANK;missiles=RACK_SIZE

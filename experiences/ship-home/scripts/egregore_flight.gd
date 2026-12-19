@@ -1056,6 +1056,8 @@ func clearance() -> String:
  return ""
 
 func launch_blocker() -> String:
+ var hardware:String=avionics.world.devices.launch_blocker()
+ if hardware!="":return hardware
  if crew_interlock.is_valid():
   var block:String=crew_interlock.call()
   if block:return block

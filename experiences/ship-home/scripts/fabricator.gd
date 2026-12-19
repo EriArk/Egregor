@@ -173,7 +173,13 @@ func fit_screen() -> void:
  var factor:=minf(size.x/CANVAS.x,size.y/CANVAS.y)
  sheet.scale=Vector2.ONE*factor;sheet.position=(size-CANVAS*factor)/2
 
+func powered(use_processor:bool) -> bool:
+ return ship.flight.avionics.world.devices.online("refinery" if use_processor else "workbench")
+
 func open(use_processor:=false,material:String="") -> void:
+ if not powered(use_processor):
+  ship.notify(ship.flight.avionics.world.devices.hint("refinery" if use_processor else "workbench"))
+  return
  print_quote.clear();queue_product="";processor=use_processor
  material_filter=material;refinery_return_page=-1;return_recipe=Vector2i(-1,-1);shell_origin=Vector2i(-1,-1)
  station_title.text="Refinery" if processor else "Fabricator"
@@ -530,7 +536,8 @@ func build_recipe():
   update_print_status()
   if missing_ore>=0 and not print_button.text.begins_with("Collect"):
    shortcut_button.text="Refinery · "+Mine.ORES[missing_ore].capitalize()
-   shortcut_button.disabled=workshop.busy;shortcut_button.show()
+   shortcut_button.disabled=workshop.busy or not powered(true);shortcut_button.show()
+   if not powered(true):shortcut_button.text="Refinery offline"
   note.text=""
   if not connected:note.text="Connect to your inventory to print."
   elif not workshop.timed_prints or not workshop.inventory.has("print_hours"):note.text="Update the workshop to start timed prints."
@@ -665,22 +672,26 @@ func update_shortcut_button() -> void:
  if not print_quote.is_empty():return
  if can_make_shell():
   shortcut_button.text="Empty shell blueprint"
-  shortcut_button.show();shortcut_button.disabled=workshop.busy
+  shortcut_button.show();shortcut_button.disabled=workshop.busy or not powered(false)
+  if not powered(false):shortcut_button.text="Fabricator offline"
   return
  if return_recipe.x>=0:return
  var product:=refinery_product()
  var key:=product.get_slice(".",1)
- if product.begins_with("pigment.") and ship.can_try_pigment(key):
+ if product.begins_with("pigment.") and ship.has_pigment(key):
   shortcut_button.text="Try "+str(workshop.inventory.colors[key].name)
  elif product.begins_with("material.") and holds_metal(key):shortcut_button.text=key+" recipes"
  else:return
- shortcut_button.show();shortcut_button.disabled=workshop.busy
+ var pigment:=product.begins_with("pigment.")
+ var offline:bool=not ship.dye_online() if pigment else not powered(false)
+ shortcut_button.show();shortcut_button.disabled=workshop.busy or offline
+ if offline:shortcut_button.text="Dyes offline" if pigment else "Fabricator offline"
  note.size.x=478
  note.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 
 func open_ore(ore:int) -> void:
  # No nested trips and no carrying a quote over to the other machine.
- if processor or page!=0 or missing_ore<0 or material_filter!="" or refinery_return_page>=0:return
+ if not powered(true) or processor or page!=0 or missing_ore<0 or material_filter!="" or refinery_return_page>=0:return
  if not print_quote.is_empty() or not shortcut_button.visible or shortcut_button.disabled or workshop.busy:return
  if ore<0 or ore>=Mine.METALS.size():return
  var metal:String=Mine.METALS[ore]
