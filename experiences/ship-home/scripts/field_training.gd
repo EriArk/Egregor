@@ -69,8 +69,8 @@ func _inside() -> bool:
  return false
 
 func _travel(target:int) -> void:
- if ship.computer.visible and ship.computer.page==ship.computer.BOARD and ship.computer.desk.has_shipment:
-  coach._hint(coach._accept(),"Open journal","Track the delivery or use Route to plot your course.")
+ if coach.lesson=="cargo" and ship.computer.visible and ship.computer.page==ship.computer.BOARD and ship.computer.desk.has_shipment:
+  coach._hint(coach._accept(),"Open journal","Next stop · "+str(ship.flight.avionics.CATALOG[target].name)+". Choose Route to plot a course.")
  elif ship.computer.visible or ship.dock.visible:
   coach._hint(coach._back(),"Return to the helm","Next stop · "+str(ship.flight.avionics.CATALOG[target].name))
  elif _inside():

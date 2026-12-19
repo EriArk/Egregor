@@ -64,7 +64,6 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
  pc.items.back().merge({"symbol":job.symbol,"id_check":job.id,"plan":job,"active":active,"cta":cta,"blocked":blocked})
 
 static func select(pc,row:Dictionary) -> void:
- pc.reference_slide.hide();pc.slide_caption.hide()
  var blocked:String=row.get("blocked","")
  pc.action.visible=row.get("cta","")!=""
  pc.action.disabled=blocked!=""

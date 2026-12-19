@@ -7,7 +7,6 @@ var chart:=false
 func present():
  arrange(463,130)
  pc.title.hide();pc.description.hide();pc.figures.hide()
- pc.reference_slide.hide();pc.slide_caption.hide()
  chart=pc.previews.visible and pc.previews.get_child_count()>0
  pc.detail.visible=chart
  if chart:
@@ -20,7 +19,7 @@ func category(row:Dictionary)->Array:
  if row.has("trip") or row.has("orchard"):return ["Passengers","user",ICE]
  if row.has("shipment"):return ["Freight","cargo",S.AQUA]
  if row.has("plan"):return ["Mission",row.symbol,S.ROSE]
- if row.has("field_op") or row.id=="field-atlas":return ["Field work","scan",Color("b8e398")]
+ if row.has("field_op") or row.has("biology"):return ["Research","scan",Color("b8e398")]
  if row.id in ["orbit-release","log-empty"] or row.get("operation")=="release":return ["Log",row.get("symbol","list"),S.MUTED]
  return ["Journey",row.get("symbol","course"),ICE]
 

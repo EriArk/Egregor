@@ -5,7 +5,7 @@ const S=preload("terminal_style.gd")
 const Paper=preload("station_paper.gd")
 const SYMBOLS={
  "tailor":["wardrobe","Clothing shop"],"bazaar":["bag","Enter Bazaar"],
- "atlas":["scan","Field work"],"services":["station","Station services"],"repair":["tune","Repair & refuel"],
+ "services":["station","Station services"],"repair":["tune","Repair & refuel"],
  "exit":["exit","Disembark"],"launch":["launch","Launch"],
  "freight":["cargo","Freight"],"jobs":["list","Mission board"],"riders":["user","Passenger lounge"],
  "stock":["cargo","Freight exchange"],"gear":["modules","Outfitting"],
@@ -17,7 +17,7 @@ const SUBTITLES={
  "repair":"Fuel, hull & ammunition","jobs":"Contracts & routes","riders":"Charter flights","stock":"Cargo & consignments",
  "foundry":"Hull scrap & spares","gear":"Kits & upgrades","fleet":"Buy or change ships","yard":"Parts & supply orders","production":"Supply & demand",
  "science":"Surveys & samples","people":"Local representatives","news":"Economy & traffic",
- "recall":"Call to this landing pad","transit":"Tickets & boarding","atlas":"Requests, samples & sites"}
+ "recall":"Call to this landing pad","transit":"Tickets & boarding"}
 signal chosen(key:String)
 var pc
 var berth:=-1
@@ -96,7 +96,6 @@ func present(computer,expanded:bool,preferred:="") -> void:
   if berth==w.Trip.LAB or location.get("industry","") in ["life_sciences","mineral_assay","cartography"] or w.survey.BRIEFS.values().any(func(b):return b[0]==berth):
    keys.append("science")
   if pc.desk.has_contacts(pc,berth):keys.append("people")
-  if keys.size()<7:keys.append("atlas")
   keys.append("news")
   if station and not visitor:keys.append("repair")
   columns=2

@@ -176,7 +176,6 @@ static func fleet_rows(pc,w,shop):
   row(pc,"hull/"+id,label,"ship",status,detail,labels.get(link,""),"",{"hull":id,"link":link})
 
 static func select(pc,r:Dictionary) -> void:
- pc.reference_slide.hide();pc.slide_caption.hide()
  pc.action.visible=r.cta!=""
  pc.action.text=r.cta
  pc.action.disabled=r.why!="" or pc.ship.crew.bridge.guest

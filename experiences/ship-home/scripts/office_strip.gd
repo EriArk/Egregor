@@ -8,7 +8,6 @@ var has_chart:=false
 func display(y:int,h:int,preview_at:=Vector2.ZERO):
  arrange(y,h)
  pc.title.hide();pc.figures.hide();pc.description.hide()
- pc.reference_slide.hide();pc.slide_caption.hide()
  has_chart=preview_at!=Vector2.ZERO and pc.previews.visible and pc.previews.get_child_count()>0
  pc.detail.visible=has_chart
  if has_chart:

@@ -170,16 +170,16 @@ func run() -> void:
   home.prompts.show();w.show();camera.free();w.camera.make_current()
  w.position=home.studio.terminal.to_global(Vector3(0.0,0.1,1.05));press(JOY_BUTTON_X)
  var pc=home.computer
- press(JOY_BUTTON_LEFT_SHOULDER)
- for step in pc.items.size():
-  if pc.items[pc.index].id=="field-atlas":break
-  press(JOY_BUTTON_DPAD_DOWN)
- check(pc.visible and pc.items[pc.index].id=="field-atlas","Locate Field atlas among ship services")
- press(JOY_BUTTON_B)
- check(pc.items[pc.index].progress.values()==["Filed","To catch"],"Recorded fish and outstanding catch")
- for i in 2:press(JOY_BUTTON_DPAD_DOWN)
- check(home.computer.title.text=="Glassfin","Field atlas on ship PC")
- await shot("field-atlas");press(JOY_BUTTON_A);press(JOY_BUTTON_A)
+ pc.select_page(pc.LOGBOOK)
+ var mission:int=pc.items.find_custom(func(row):return row.id=="fish/neri")
+ check(mission>=0,"Captain’s log links the current job")
+ if mission>=0:
+  pc.select(mission);pc.activate()
+  var journal=home.menu.journal
+  var entry:Dictionary=journal.pages[journal.index]
+  check(entry.key=="fish/neri" and entry.steps[1][1] and not entry.steps[3][1],"Recorded fish and outstanding catch")
+  await shot("fish-journal");press(JOY_BUTTON_START)
+ pc.close()
  home._load_profile("other");check(stock.observations.is_empty() and not stock.survey_started and not home.studio.species_plates.glassfin.visible,"Separate profiles")
  home._load_profile("angler");check(stock.observations.glassfin.id==fish_id and stock.fish[0].place=="tank" and home.studio.species_plates.glassfin.visible,"Offline journal, fish and award persist")
  # Returning with another species from the same pier earns its own unique plate.
@@ -188,7 +188,7 @@ func run() -> void:
  check(home.move_fish(loach.id,"tank")=="" and s.candidate().id==loach.id,"Aquarium specimen can be documented")
  fly(f.lab.SITE);await exit_lifts();await walk_to(meet)
  press(JOY_BUTTON_X);press(JOY_BUTTON_B);press(JOY_BUTTON_A)
- check(stock.observations.size()==2 and home.studio.species_plates.loach.visible and s.brief().contains("complete"),"Complete two-species survey")
+ check(stock.observations.size()==2 and home.studio.species_plates.loach.visible and s.complete(s.FISH),"Complete two-species survey")
  # The other ports use the same collar and have reachable, enclosed aft rooms.
  for site in [0,2,4]:
   home._load_profile("room-check");f.reset(site);home._pause(false);await exit_lifts()

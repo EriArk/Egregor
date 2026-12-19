@@ -25,7 +25,7 @@ const GOALS={
  "signals":["Inspect Signals","radio","Use Stations → Signals or walk up to the right side of the desk behind the pilot."],
  "lounge":["Find a charter","friends","At a station open services → Passenger lounge. Inspect departures."],
  "transit":["Open a timetable","ticket","Go to a served pier and inspect Public transit before buying a ticket."],
- "journal":["Locate Field atlas","list","Open Reports → Field atlas at the computer or while walking outside."],
+ "journal":["Open the journal","list","Open Start → Journal to find accepted missions and their objectives."],
  "fold":["Enter a fold","globe","Find a folded ruin and use its entrance bridge. Note the route back."],
  "tank":["Inspect aquarium","fish","Choose Aquarium in Stations and inspect your fish."],
  "garden":["Harvest flowers","paint","Visit a flower patch at Echo Orchard, Table Isle or Cinder Garden. Pick both open flowers."],
@@ -81,7 +81,7 @@ func achieved(id:String) -> bool:
   "signals":return page==pc.SIGNALS
   "lounge":return page==pc.LOUNGE
   "transit":return page==pc.PASSAGE
-  "journal":return page==pc.JOURNAL
+  "journal":return ship.paused and menu.page=="journal"
   "fold":return is_instance_valid(ship.fold_space)
   "tank":return ship.fishing.phase==ship.fishing.Phase.AQUARIUM
   "garden":return false # Confirmed only by a successful harvest in keep_sample.
@@ -123,4 +123,4 @@ func update():
   if ship.quick.visible:
    for option in ship.quick.DESTINATIONS:
     if option[0]==stations[id]:coach._visit(option[0],option[1],GOALS[id][2]);return
- coach._hint(coach._pause_key() if id in ["controls","photo","people","voice","party","crew"] else "",GOALS[id][0],GOALS[id][2])
+ coach._hint(coach._pause_key() if id in ["journal","controls","photo","people","voice","party","crew"] else "",GOALS[id][0],GOALS[id][2])

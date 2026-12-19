@@ -127,12 +127,12 @@ func _draw() -> void:
         [k(5) if group==0 else k(0),"Jump again for an air step"]]
  elif group==0:
   rows=[["Mouse","Look around"],[k(4),"Sprint while moving"],[k(7)+" + "+k(5),"Slide into a bullet jump"],
-        [k(6),"Interact at the prompt"],["Wheel · "+k(12)+" / "+k(13),"Cycle tools"],[k(16),"Stations or field atlas"]]
+        [k(6),"Interact at the prompt"],["Wheel · "+k(12)+" / "+k(13),"Cycle tools"],[k(16),"Stations or local menu"]]
  elif group==1:
   rows=[["Mouse","Steer · hold "+k(19)+" to look around"],[k(12)+" / "+k(13),"Thrust / brake"],
         [k(15),"Launch, request docking or land"],[k(26),"Atlas and route planning"],[k(16)+" / "+k(17),"Cruise / regional jump"],[k(6)+" / "+k(7)+" · "+k(8)+" / "+k(9),"Strafe · rise / descend"]]
  elif group==2:
-  rows=[["LS  /  RS","Move / look around"],["LB + "+k(0),"Slide into a bullet jump"],["RB + "+k(2),"Hold for jetpack"],["LT  /  RT","Aim / use tool"],["D-pad ↓","Hold for gear"],["View","Stations or field atlas"]]
+  rows=[["LS  /  RS","Move / look around"],["LB + "+k(0),"Slide into a bullet jump"],["RB + "+k(2),"Hold for jetpack"],["LT  /  RT","Aim / use tool"],["D-pad ↓","Hold for gear"],["View","Stations or local menu"]]
  else:
   rows=[["LS","Strafe and lift"],["RS","Pitch and yaw" if simple else "Pitch and roll"],["LB + RS","Roll" if simple else "Yaw"],["LT  /  RB","Thrust / brake"],["View","Cruise · LB + View to jump"],["D-pad","Contacts, systems, atlas and power"]]
  for i in rows.size():

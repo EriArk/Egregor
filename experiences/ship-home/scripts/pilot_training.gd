@@ -573,7 +573,7 @@ func _scanner(dt:float) -> void:
   if kit.held:motion+=dt
   if motion>.35 or seen_scan==kit.locked:_next();return
  else:seen_scan=kit.locked if kit.held else ""
- _hint(ship.prompts.trigger(false) if pad else _key(0,10,"LMB"),"Hold to scan","Keep the object centred. A complete reading is saved in the field atlas.")
+ _hint(ship.prompts.trigger(false) if pad else _key(0,10,"LMB"),"Hold to scan","Keep the object centred. A complete reading is saved in the library.")
 
 
 func _nearest_sample() -> String:

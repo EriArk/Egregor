@@ -3,6 +3,12 @@ extends PanelContainer
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const Catch=preload("res://scripts/shore_catch.gd")
 const NOTES={"glassfin":"A short cast reaches the glassfin shoal in the reed shallows.","loach":"Copper loaches take the bait beyond the reed shelf. Cast farther from the pier."}
+# The offer, journal and hand-in read the same evidence. No copied specimens.
+const FISH="fish/neri"
+const HARE="hare/neri"
+const JOBS=[FISH,HARE]
+var choice:=FISH
+var other:Button
 var home
 var camera:=Camera3D.new()
 var heading:=Label.new()
@@ -27,8 +33,9 @@ func configure(ship,layer:CanvasLayer) -> void:
  body.size_flags_vertical=Control.SIZE_EXPAND_FILL;box.add_child(body)
  var actions:=HBoxContainer.new();box.add_child(actions)
  primary=home.computer.button("",activate)
- for button:Button in [primary,home.computer.button("Back",close)]:
-  actions.add_child(button);home.prompts.button_hint(button,"interact" if button==primary else "cancel_ship");button.custom_minimum_size=Vector2(130,44);button.focus_mode=Control.FOCUS_NONE
+ other=home.computer.button("Other request",switch_request)
+ for button:Button in [primary,other,home.computer.button("Back",close)]:
+  actions.add_child(button);home.prompts.button_hint(button,"interact" if button==primary else "next_item" if button==other else "cancel_ship");button.custom_minimum_size=Vector2(130,44);button.focus_mode=Control.FOCUS_NONE
  primary.size_flags_horizontal=Control.SIZE_EXPAND_FILL;primary.add_theme_font_size_override("font_size",21)
  hide()
 
@@ -37,17 +44,69 @@ func candidate() -> Dictionary:
   if fish.site==1 and not home.store.observations.has(fish.species):return fish
  return {}
 
-func next_site() -> int:
- return 1 if home.store.survey_started and candidate().is_empty() and home.store.observations.size()<NOTES.size() else home.flight.lab.SITE
+func complete(key:String)->bool:
+ return home.store.hare_note=="filed" if key==HARE else home.store.observations.size()==NOTES.size()
 
-func brief() -> String:
- if not home.store.survey_started:return "Meet Dr. Neri by the aquarium on Lantern Biostation."
- if home.store.observations.size()==NOTES.size():return "Echo Orchard survey complete. Both aquarium plates are aboard."
- if not candidate().is_empty():return "Bring your ship to Dr. Neri. A specimen aboard is ready to document."
- return "Fish from the pier on Echo Orchard. Keep the catch and return to Dr. Neri."
+func accepted(key:String)->bool:
+ return not complete(key) and (home.store.hare_started if key==HARE else home.store.survey_started)
+
+func ready(key:String)->bool:
+ return home.store.hare_note=="seen" if key==HARE else not candidate().is_empty()
+
+func request(key:String)->Dictionary:
+ var fish:=key==FISH
+ var finished:=complete(key)
+ var active:=accepted(key)
+ var submit:bool=finished or ready(key)
+ var lab:int=home.flight.Regions.BERTH_CONTACT[home.flight.lab.SITE]
+ var shore:int=home.flight.Regions.BERTH_CONTACT[home.hare.SITE] if not fish else home.flight.Regions.BERTH_CONTACT[1]
+ var steps:=[]
+ var tip:String
+ if fish:
+  var caught:Dictionary={}
+  for item in home._owned_fish():
+   if item.site==1:caught[item.species]=true
+  var species:=NOTES.keys()
+  if candidate().get("species","")==species[1]:species.reverse()
+  for sku in species:
+   var logged:bool=home.store.observations.has(sku)
+   var name_text:String=Catch.SPECIES[sku][0]
+   steps.append(["Keep "+name_text,logged or caught.has(sku)])
+   steps.append(["Show "+name_text+" to Dr. Neri",logged])
+  tip="Show your catch to Dr. Neri by the aquarium" if submit else "Fish at the reed pier on Echo Orchard"
+  if not submit and home.store.observations.size()==1:tip=NOTES["loach" if home.store.observations.has("glassfin") else "glassfin"]
+ else:
+  steps=[["Scan a reedhare on Echo Orchard",submit],["Give the sighting to Dr. Neri",finished]]
+  tip="File your sighting with Dr. Neri by the aquarium" if submit else "Follow paired tracks on Echo Orchard and scan a reedhare"
+ var offer:="Keep a glassfin and a copper loach from Echo Orchard. Show me each catch for an aquarium plate. The fish stay with you." if fish else "Scan a wild reedhare on Echo Orchard and bring me the reading. Follow paired tracks in the reeds. No capture needed."
+ return {"key":key,"name":"Echo Orchard survey" if fish else "Reedhare sighting","symbol":"fish" if fish else "scan",
+  "art":"orchard_fish" if fish else "reedhare","active":active,"finished":finished,"steps":steps,"goal":lab if submit else shore,
+  "tip":tip,"offer":offer,"result":"Aquarium plates unlocked" if fish else "Sighting filed at Lantern Biostation"}
+
+func set_accepted(key:String,value:bool)->String:
+ if key not in JOBS or complete(key) or accepted(key)==value:return "This assignment has changed."
+ if value and (home.crew.bridge.guest or home.flight.remote_helm):return "Return to your ship before taking a mission."
+ if value and home.passage_site()!=home.flight.Regions.BERTH_CONTACT[home.flight.lab.SITE]:return "Visit Lantern Biostation."
+ var store=home.store
+ var tracked:String=store.tracked_job
+ if key==FISH:store.survey_started=value
+ else:store.hare_started=value
+ if not value and tracked==key:store.tracked_job=""
+ if store.save(home.rows):return ""
+ if key==FISH:store.survey_started=not value
+ else:store.hare_started=not value
+ store.tracked_job=tracked
+ return "Could not save. Your assignment is unchanged."
+
+func switch_request():
+ if done or slide>=0 or not other.visible:return
+ choice=HARE if choice==FISH else FISH
+ refresh_specimen()
 
 func open() -> void:
  heading.text="Dr. Neri   ·   Field biology"
+ choice=FISH
+ if complete(FISH) or (not complete(HARE) and (ready(HARE) or accepted(HARE)) and not ready(FISH)):choice=HARE
  done=false;home.walker.walking=false;home.walker.velocity=Vector3.ZERO
  var speaker:Vector3=home.flight.lab.keeper.global_position
  camera.global_position=speaker+Vector3(-1.48,1.52,-1.75)
@@ -57,23 +116,26 @@ func open() -> void:
 
 func refresh_specimen() -> void:
  if not visible or done or slide>=0:return
- if home.store.hare_note=="seen":
+ other.visible=not complete(HARE) and not complete(FISH)
+ if complete(choice):
+  done=true;heading.text="Dr. Neri   ·   Field biology"
+  body.text="Thank you for both fish records and the reedhare sighting. You can review them in the library."
+  primary.text="Finish conversation";return
+ var job:=request(choice)
+ heading.text="Dr. Neri   ·   "+job.name
+ if not job.active:
+  body.text=job.offer
+  primary.text="Accept";return
+ if choice==HARE and ready(HARE):
   body.text="You saw a reedhare in Lantern Reach? I can file your sighting with the station."
   primary.text="Submit field note";return
- var fish:=candidate()
- if home.store.survey_started and fish.is_empty() and home.store.observations.size()<NOTES.size() and home.can_export():
-  var client=home.avatar_client
-  if not client.fish_busy and not client.fish_next.is_empty():client.read_fish(true)
- if not home.store.survey_started:
-  body.text="Will you survey Echo Orchard for me? Keep a fish from the reed pier and bring it back. I’ll record its markings and engrave a species plate for your aquarium."
-  primary.text="Accept"
- elif not fish.is_empty():
-  body.text="A %s from Echo Orchard! May I record this specimen? It stays aboard your ship."%Catch.title(fish)
-  primary.text="Record observation"
- else:
-  body.text=brief()
-  if home.store.hare_note=="":body.text+=" I’m also collecting reedhare sightings from Lantern Reach."
-  primary.text="Mark Echo Orchard" if next_site()==1 else "Finish conversation"
+ if choice==FISH:
+  var fish:=candidate()
+  if not fish.is_empty():
+   body.text="A %s from Echo Orchard! May I record this specimen? It stays aboard your ship."%Catch.title(fish)
+   primary.text="Record observation";return
+ body.text=job.tip.trim_suffix(".")+"."
+ primary.text="Open journal"
 
 func inspect() -> void:
  var scope:Vector3=home.flight.lab.to_global(home.flight.lab.SCOPE)
@@ -83,6 +145,7 @@ func inspect() -> void:
 
 func show_slide(index:int) -> void:
  slide=index;lens.material.set_shader_parameter("loach",slide==1)
+ other.hide()
  heading.text="Reference collection   ·   40×"
  if slide==0:body.text="Glassfin   /   Scale impression\nWide, translucent scales. Growth rings are visible in transmitted light."
  else:body.text="Copper loach   /   Scale impression\nSmall scales sit close together. Compare the spacing of the growth rings."
@@ -92,27 +155,32 @@ func activate() -> void:
  if slide>=0:show_slide(1-slide);return
  if done:close();return
  var store:ShipLayoutStore=home.store
- if store.hare_note=="seen":
-  store.hare_note="filed"
-  if not store.save(home.rows):
-   store.hare_note="seen";body.text=store.error;return
-  body.text="Observation filed. Reedhares graze with their ears down and listen when approached."
-  done=true;primary.text="Finish conversation";return
- if not store.survey_started:
-  store.survey_started=true
-  if not home.computer.save_order():
-   store.survey_started=false;body.text=store.error if store.error!="" else "Field records are read-only.";return
-  body.text="Follow the survey in Field work. At Echo Orchard, try a short cast by the reeds, then a longer one past the shelf."
+ if complete(choice):close();return
+ if not accepted(choice):
+  var issue:=set_accepted(choice,true)
+  if issue!="":body.text=issue;return
+  refresh_specimen()
+  if not ready(choice):body.text="Accepted  ·  "+body.text
+  return
+ if not ready(choice):
+  close();home._pause(true);home.menu.open_journal();home.menu.journal.select_job(choice);return
+ var pin:String=store.tracked_job
+ var fish:Dictionary={}
+ if choice==HARE:
+  store.hare_note="filed";store.hare_started=false
  else:
-  var fish:=candidate()
-  if fish.is_empty():
-   if next_site()==1:home.flight.avionics.navigate_to(1)
-   close();return
+  fish=candidate()
   store.observations[fish.species]={"id":fish.id,"species":fish.species,"site":fish.site,"place":"bag"}
-  if not store.save(home.rows):
-   store.observations.erase(fish.species);body.text=store.error if store.error!="" else "Field records are read-only.";return
-  body.text="%s recorded in your bestiary. Its plate is now on the aquarium.\n%s"%[Catch.SPECIES[fish.species][0],NOTES[fish.species]]
- done=true;primary.text="Finish conversation"
+ if complete(choice) and pin==choice:store.tracked_job=""
+ if not store.save(home.rows):
+  if choice==HARE:store.hare_note="seen";store.hare_started=true
+  else:store.observations.erase(fish.species)
+  store.tracked_job=pin
+  body.text=store.error if store.error!="" else "Could not save this observation. Try again."
+  return
+ if choice==HARE:body.text="Observation filed. Your sighting is in the bestiary."
+ else:body.text="%s recorded in your bestiary. Its plate is now on the aquarium.\n%s"%[Catch.SPECIES[fish.species][0],NOTES[fish.species]]
+ done=true;other.hide();primary.text="Finish conversation"
 
 func close() -> void:
  if not visible:return
@@ -122,5 +190,6 @@ func close() -> void:
 func _input(event:InputEvent) -> void:
  if not is_visible_in_tree() or event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag or event.is_action_pressed("pause_ship"):return
  if event.is_action_pressed("cancel_ship"):close()
+ elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") or event.is_action_pressed("next_item") or event.is_action_pressed("previous_item"):switch_request()
  elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):activate()
  get_viewport().set_input_as_handled()

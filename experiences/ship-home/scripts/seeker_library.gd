@@ -7,6 +7,7 @@ const TEAL=Color("1c705f")
 const PEN=Color("50695c")
 const RULE=Color("dfcfad")
 const LABELS=["9e541d","236c50","356388","974553","704882","28756c","425c91","965021"]
+const Routes=preload("journal_entries.gd")
 const Index=preload("seeker_index.gd")
 const Plates=preload("field_collection.gd")
 const Art=preload("training_art.gd")
@@ -214,8 +215,30 @@ func wheel(e:InputEvent):
   change(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
   get_viewport().set_input_as_handled()
 
+func local_guide(row:Dictionary)->bool:
+ if not row.has("specimen") or not ship.kit.available(true):return false
+ return ship.kit.local_sample(row.specimen)!=null and not ship.kit.exhausted(row.specimen)
+
+func follow(row:Dictionary):
+ if local_guide(row):
+  var sample:String=row.specimen
+  wiki.close_library();ship._pause(false)
+  ship.kit.guide_to(sample)
+  return
+ var site:=Index.destination(ship,row)
+ if site<0 or site!=practice.get_meta("destination",-1):
+  refresh();return
+ var issue:=Routes.route_issue(ship,site)
+ if issue!="":practice.text=issue;return
+ if ship.flight.avionics.navigate_to(site):
+  practice.text="Course set   ·   "+str(Index.R.CONTACTS[site].name)
+ else:practice.text="Course unavailable"
+
 func train():
- if rows.is_empty() or rows[cursor].lesson=="":return
+ if rows.is_empty():return
+ if rows[cursor].lesson=="":
+  if practice.visible:follow(rows[cursor])
+  return
  var lesson:String=rows[cursor].lesson
  wiki.close_library();wiki.hide()
  ship.menu.begin_lesson(lesson)
@@ -254,7 +277,19 @@ func refresh():
    var coach=ship.training
    var label:="Simulator" if row.lesson in coach.SCHOOL or row.lesson in coach.DRILLS else "Live practice"
    practice.text=label+"    /    "+str(coach.LESSONS[row.lesson][0])
+   wiki.Deck.mark(practice,"play",TEAL,21,11)
    practice.show()
+  elif not expanded:
+   var site:=Index.destination(ship,row)
+   practice.set_meta("destination",site)
+   if local_guide(row):
+    practice.text="Show on scanner"
+    wiki.Deck.mark(practice,"scan",TEAL,21,11)
+    practice.show()
+   elif site>=0 and Routes.route_issue(ship,site)=="":
+    practice.text="Track "+str(Index.R.CONTACTS[site].name)
+    wiki.Deck.mark(practice,"pin",TEAL,21,11)
+    practice.show()
  enlarge.visible=art!=null
  enlarge.position=LARGE.position if expanded else PHOTO.position
  enlarge.size=LARGE.size if expanded else PHOTO.size

@@ -36,7 +36,6 @@ func present():
   b.position=Vector2(99+(i%2)*300,464+(i/2)*70)
   b.size=Vector2(287,60)
  pc.title.hide();pc.figures.hide();pc.description.hide()
- pc.reference_slide.hide();pc.slide_caption.hide()
  keys.clear();points.clear();anchors.clear()
  for b in pins:b.hide()
  if stops:
@@ -78,7 +77,7 @@ func present():
   place_pin(ids[i],best)
 
 func icon(row:Dictionary)->String:
- return row.get("symbol",{"journal":"list","berth":"ship","departures":"friends","mess":"tea","pier":"ticket","loading_bay":"cargo","port_service":"work","recall":"ship"}.get(row.id,"pin"))
+ return row.get("symbol",{"berth":"ship","departures":"friends","mess":"tea","pier":"ticket","loading_bay":"cargo","port_service":"work","recall":"ship"}.get(row.id,"pin"))
 
 func _draw():
  if not visible or pc.items.is_empty() or pc.instrument!=self:return
@@ -106,7 +105,7 @@ func _draw():
   P.print_at(self,at+Vector2(31,7),entry.name,209,20,INK)
  heading(row.name,icon(row),P.BLUE,OCEAN)
  var info:String=pc.figures.text
- if info.is_empty():info="Research" if row.id=="journal" else "On foot"
+ if info.is_empty():info="On foot"
  var body:String=row.body
  if not stops and pc.desk_key.begins_with("delegation/"):
   info=body.get_slice("\n",0)

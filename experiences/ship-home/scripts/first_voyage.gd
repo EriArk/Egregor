@@ -6,7 +6,7 @@ const Progress=preload("voyage_progress.gd")
 const TITLES={
  "walk":["On the deck","user"],"deck":["Your ship","terminal"],"booking":["First job","list"],
  "chart":["Flight plan","chart"],"flight":["At the helm","launch"],"approach":["Approach","pad"],
- "receipt":["Delivery","cargo"],"shore":["Island survey","chart"],"scanner":["Field atlas","scan"],
+ "receipt":["Delivery","cargo"],"shore":["Island survey","chart"],"scanner":["Discoveries","scan"],
  "sample":["Gather a sample","bag"],"hold":["Cargo & recipes","work"],"finish":["Next stop","course"]}
 var progress:=Progress.new()
 var coach
@@ -271,7 +271,7 @@ func _no_patch() -> void:
   coach._scanner(.067);return
  if ship.store.field_scans.is_empty():
   coach._hint(coach._pause_key(),"No local samples in range","Check fuel or visit another region. You can also go ashore and scan a specimen.");return
- coach._hint(coach._pause_key(),"No local samples in range","Check fuel or visit another region. Training → Finish with a scan also accepts an atlas reading.")
+ coach._hint(coach._pause_key(),"No local samples in range","Check fuel or visit another region. Training → Finish with a scan also accepts a scanner reading.")
 
 func _field(dt:float) -> void:
  var pc=ship.computer
@@ -311,7 +311,7 @@ func _field(dt:float) -> void:
   var local:Vector3=ship.walker.camera.to_local(node.global_position)
   var turn:="Behind" if local.z>0 else ("Ahead" if absf(local.x)<-local.z*.25 else ("Left" if local.x<0 else "Right"))
   coach.step=1
-  coach._hint("LS" if coach.pad else coach._key(0,0,"W"),"Find "+sku.capitalize(),"%s · %d m. Your atlas holds the reading. Gather the actual sample here."%[turn,ceili(ship.walker.global_position.distance_to(node.global_position))])
+  coach._hint("LS" if coach.pad else coach._key(0,0,"W"),"Find "+sku.capitalize(),"%s · %d m. The reading is in your library. Gather the actual sample here."%[turn,ceili(ship.walker.global_position.distance_to(node.global_position))])
 
 func can_finish_scan() -> bool:
  return coach.voyage and coach.lesson in ["scanner","sample","shore","hold"] and not ship.store.field_scans.is_empty() and _stock().is_empty() and _island()<0
@@ -358,6 +358,6 @@ func results() -> Array:
  if sample!="":
   rows.append(["sample","IN CARGO" if sample in _stock() else "INSPECTED",sample.capitalize()])
   rows.append(["cartridge","RECIPE PREVIEW",ship.kit.Catalogue.product(sample).capitalize()+" cartridge"])
- elif ship.store.last_scan!="":rows.append(["scan","FIELD ATLAS",ship.store.last_scan.capitalize()])
+ elif ship.store.last_scan!="":rows.append(["scan","DISCOVERY",ship.store.last_scan.capitalize()])
  if rows.is_empty():rows.append(["assigned","TRAINING","First voyage"])
  return rows

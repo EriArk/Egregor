@@ -28,7 +28,6 @@ static func locate(pc) -> void:
  pc.notice.text=a.reply if destination>=0 and a.navigate_to(destination) else "Route unavailable."
 
 static func display(pc) -> void:
- pc.reference_slide.hide();pc.slide_caption.hide()
  if not F.available(pc):
   pc.confirmation.clear();pc.notice.text="Dock your ship here to recycle.";return
  var w=pc.ship.flight.avionics.world

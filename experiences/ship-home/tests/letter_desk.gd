@@ -10,6 +10,7 @@ class Storage:
  var recall:={}
  var writable:=false
  var survey_started:=false
+ var hare_started:=false
  func save(_rows)->bool:return writable
 
 class Visitor extends Node3D:
@@ -19,6 +20,7 @@ class Visitor extends Node3D:
 
 class Pilot extends Node:
  var computer
+ var survey=preload("res://scripts/orchard_survey.gd").new()
  var profile:="local"
  var outside:=false
  var crew:={"bridge":{"guest":false}}
@@ -42,6 +44,8 @@ func _initialize()->void:
 
 func tour()->void:
  var h:=Pilot.new()
+ h.add_child(h.survey);h.survey.home=h
+ for node in [h.survey.lens,h.survey.body,h.survey.heading,h.survey.camera]:h.add_child(node)
  root.add_child(h);h.add_child(h.prompts)
  var pc=PC.new()
  pc.ship=h;h.computer=pc

@@ -24,8 +24,9 @@ use the cutting guides and control the heat. Select a fish in the aquarium
 and choose **Observe** to follow it. [Gallery](../../docs/evidence/2026-12-17-galley/README.md).
 
 Island wildlife now responds to weather and local time. Look for tracks, nests
-and light signals. Scan field specimens and check the atlas to find material
-sources for the workshop.
+and light signals. Scan specimens to add discoveries to **Start → Encyclopedia → Library**.
+A recorded site lets you plot a return course. On the island, use **Show on scanner**
+for an available plant or mineral. Research missions use **Start → Journal**.
 
 **Station services → Mission board** highlights a short local delivery when one
 is available. Check the pickup, destination, fuel estimate and pay. A reserved
@@ -290,7 +291,7 @@ The diagram and quick reference follow changes to the bindings. **Reset tab** on
 | --- | --- |
 | On foot | WASD move, mouse look, E interact, Shift sprint, Space jump, Ctrl slide, J jetpack |
 | Equipment | Wheel or Q/C to cycle, left click to use, right click to aim, R reload or tune, F melee, middle button heavy strike |
-| Shortcuts | Tab stations or field atlas, I inventory, U rations, B decorate, P notebook and pause (Journal for jobs), Esc back or stand, F11 window mode |
+| Shortcuts | Tab stations or local menu, I inventory, U rations, B decorate, P notebook and pause (Journal for jobs), Esc back or stand, F11 window mode |
 | Menus | WASD or arrows to navigate, Enter or Space to confirm. Text inputs and key capture keep their keyboard focus. |
 | Ship and fighter | Mouse to steer, W thrust, S brake, A/D strafe, Q/E roll, Space/Ctrl ascend and descend, Shift boost, arrows for keyboard steering |
 | Helm | Hold right button to look around. F for takeoff, permission or landing. R for services or cruise, J for a regional jump. In the fighter F recalls the craft. |

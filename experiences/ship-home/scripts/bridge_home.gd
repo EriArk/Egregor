@@ -4,7 +4,7 @@ extends "office_strip.gd"
 ## All buttons are navigation only. Power changes still require the console.
 const Fleet=preload("fleet.gd")
 const MODULE_ICONS:=["boost","shield","radar","radio","jump","extend"]
-const LINKS:={"field-atlas":"scan","logbook":"list","dispatch":"globe","local-credits":"bag","fuel-supply":"fuel","guest-seats":"friends","freight-pallet":"cargo","scout":"launch","buggy":"manual","office":"pin","passage-status":"course","shared-dispatch":"radio"}
+const LINKS:={"logbook":"list","dispatch":"globe","local-credits":"bag","fuel-supply":"fuel","guest-seats":"friends","freight-pallet":"cargo","scout":"launch","buggy":"manual","office":"pin","passage-status":"course","shared-dispatch":"radio"}
 const SYSTEM_AREAS:=[Rect2(49,160,536,345),Rect2(603,420,626,166),Rect2(49,517,262,69),Rect2(322,517,263,69)]
 # Left, right, up and down. Align the split pane with the nearest circuit row.
 const NEIGHBOURS:=[[0,4,0,2],[3,1,8,1],[2,3,0,2],[2,1,0,3],
@@ -268,9 +268,6 @@ func readouts(id:String):
  var counters:Array
  if id=="logbook":
   counters=[["friends","Passengers","%d / %d"%[world.passengers(),world.seat_limit]],["cargo","Delivery receipts",str(world.deliveries.size())],["station","Survey reports",str(world.survey.reports.size())]]
- elif id=="field-atlas":
-  var counts:Dictionary=pc.items[pc.index].counts
-  counters=[["ticket","Open requests",str(counts.Requests)],["scan","Sample types",str(counts.Samples)],["pin","Known sites",str(counts.Sites)]]
  for i in counters.size():
   var value:Array=counters[i]
   label_box(Rect2(81+374*i,350,360,94),value[0],value[1],value[2],mint)

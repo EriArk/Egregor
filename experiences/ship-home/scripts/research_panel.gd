@@ -3,15 +3,29 @@ extends "station_counter.gd"
 ## The survey mask and each sample vial are read from the live assignment.
 const SAMPLE_TONES:=[Color("41abc6"),Color("e8ae61"),Color("b589cf")]
 const SHORT:=["Water","Sand","Pollen"]
+const PORTRAITS=preload("res://assets/fabricator/field_wildlife.res")
+var pictures:=Control.new()
 var need:=0
 var collected:=0
 
 func setup(computer):
- capacity=5
+ capacity=6
  super.setup(computer)
+ pictures.mouse_filter=MOUSE_FILTER_IGNORE
+ add_child(pictures)
 
 func present():
  var row:Dictionary=pc.items[pc.index]
+ for child in pictures.get_children():pictures.remove_child(child);child.queue_free()
+ if row.id==pc.ship.survey.FISH:
+  var i:=0
+  for key in pc.ship.survey.NOTES:
+   var art:Control=pc.item_art({"id":key})
+   if art:
+    art.mouse_filter=MOUSE_FILTER_IGNORE
+    art.position=Vector2(791+i*203,204);art.size=Vector2(167,112)
+    pictures.add_child(art)
+   i+=1
  var w=pc.ship.flight.avionics.world
  need=int(row.get("samples_needed",w.expedition.get("need",0)))
  collected=0 if row.has("samples_needed") else int(w.expedition.get("samples",0))
@@ -24,7 +38,7 @@ func requests():
   if item.id.begins_with("sounding-"):
    var active:bool=pc.ship.flight.avionics.world.survey.active==item.id.trim_prefix("sounding-").to_int()
    tile(i,item.name.get_slice(" · ",0),item.name.get_slice(" · ",1),"radar",P.BLUE,OCEAN,item.measure if active else "Survey")
-  elif item.id=="field-atlas":tile(i,item.name,item.measure,"scan",P.SOFT,P.HEAD)
+  elif item.has("biology"):tile(i,item.name,"Dr. Neri",item.symbol,P.SOFT,P.HEAD,"Active" if item.active else "Echo Orchard")
   elif item.has("samples_needed"):
    var op:String=item.field_op
    var icon:String={"pilot":"ship","traverse":"manual","researcher":"scan"}[op]
@@ -39,20 +53,24 @@ func _draw():
  var row:Dictionary=pc.items[pc.index]
  if row.id.begins_with("sounding-"):
   coverage(pc.ship.flight.avionics.world,row.id.trim_prefix("sounding-").to_int())
- elif row.id=="field-atlas":workbench()
+ elif row.has("biology"):
+  heading(row.name,row.symbol,P.SOFT,P.HEAD)
+  if row.id==pc.ship.survey.FISH:
+   var i:=0
+   for key:String in pc.ship.survey.NOTES:
+    var x:=780.+i*203
+    box(Rect2(x,194,194,159),P.BLUE.lerp(P.CREAM,.28),P.BLUE,20)
+    centered(x+97,336,pc.ship.Catch.SPECIES[key][0],179,19,P.HEAD)
+    i+=1
+  else:
+   box(Rect2(780,194,401,159),P.SOFT,P.RULE,20)
+   draw_texture_rect_region(PORTRAITS,Rect2(906,198,149,149),PORTRAITS.get_meta("plates")["reedhare"])
+  P.lines(self,Rect2(780,367,401,105),row.body,19,INK)
+  note("Hand in at the lab aquarium." if row.active else "")
+ elif row.id=="empty":
+  heading("No open requests","scan",P.BLUE,P.HEAD)
+  note("Try the mission board at another port.")
  else:field_case(row)
-
-func workbench():
- var counts:Dictionary=pc.items[pc.index].counts
- var records:=[["ticket","Open requests",counts.Requests],["scan","Sample types",counts.Samples],["pin","Known sites",counts.Sites]]
- heading("Field work","scan",P.SOFT,P.HEAD)
- for i in records.size():
-  var y:=238+i*86
-  box(Rect2(780,y-35,401,70),P.PAPER,P.RULE,18)
-  S.Icons.draw(self,records[i][0],Vector2(818,y),34,P.HEAD)
-  P.print_at(self,Vector2(855,y+7),records[i][1],217,21,INK)
-  P.print_at(self,Vector2(1071,y+8),str(records[i][2]),91,25,P.HEAD,2)
- note("Full entries  ·  Start → Encyclopedia → Library")
 
 func coverage(w,id:int):
  var survey=w.survey

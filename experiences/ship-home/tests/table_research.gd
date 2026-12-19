@@ -47,7 +47,7 @@ func run() -> void:
  tap(JOY_BUTTON_X);check(pc.page in [pc.WAREHOUSE,pc.SHARED_FREIGHT],"Sample stock");pc.close()
  place(Campus.TANK);await frames(7)
  check(h._station()=="ray_atlas","Aquarium")
- tap(JOY_BUTTON_X);check(pc.visible and pc.page==pc.JOURNAL,"Gallery field atlas");pc.close()
+ tap(JOY_BUTTON_X);check(pc.visible and pc.page==pc.BOARD and pc.desk.selected==2,"Gallery research offers");pc.close()
  await scan_samples({"table-lens":Campus.SCOPE+Vector3.RIGHT*1.33,"table-bloom":Campus.FLOWER+Vector3.BACK,"table-slides":Campus.LAB+Vector3(1.692,0,1.),"table-rays":Campus.TANK+Vector3.RIGHT*1.23},lab.parent)
  h._outside(false)
  check(not lab.active,"Off-duty on departure")

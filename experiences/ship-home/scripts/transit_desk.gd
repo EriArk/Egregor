@@ -164,7 +164,6 @@ static func job(pc,key:String,active:Dictionary,done:Dictionary,own:String) -> v
  if claimed:row(pc,"cancel","Release reservation",title,"Another crew can take the job. Reserved work has no fee.","exit","withdraw","Release work")
 
 static func select(pc,r:Dictionary) -> void:
- pc.reference_slide.hide();pc.slide_caption.hide()
  var office=pc.captain_freight.office
  pc.action.visible=r.cta!=""
  pc.action.text=r.cta

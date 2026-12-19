@@ -218,7 +218,6 @@ func _ready() -> void:
  Exterior.configure_camera(walker.pilot_camera,true);Exterior.configure_camera(fitting.camera,true)
  add_child(mine);add_child(garden);add_child(hare);add_child(fishing)
  facilities.register("fishing","fish","aquarium",_owned_fish)
- facilities.register("orchard-survey","observation","field-atlas",func():return store.observations.values())
  facilities.register("botany","plant","specimen-shelf",store.shelf_samples.bind("botany"))
  facilities.register("geology","mineral","specimen-shelf",store.shelf_samples.bind("geology"))
  flight.autopilot.finished.connect(func(report:String):
@@ -930,10 +929,16 @@ func _open_walk_menu() -> void:
   _open_quick();return
  if ferry.Line.travelling(flight.avionics.world.passage):ferry_menu();return
  if not kit.available():return
- kit.cancel_use();walker.walking=false;walker.velocity=Vector3.ZERO;walker.attend(null)
+ kit.cancel_use()
+ var map_here:bool=lantern_port() or echoes.on_crown() or island_trail()!=null
+ if not map_here:
+  if can_recall():ferry_menu("recall");return
+  if computer.local_port()<0:
+   _pause(true);menu.open_journal();return
+ walker.walking=false;walker.velocity=Vector3.ZERO;walker.attend(null)
  computer.portable=true
- if lantern_port() or echoes.on_crown() or island_trail():computer.open(computer.PORT_MAP,0)
- else:computer.open(computer.JOURNAL)
+ if map_here:computer.open(computer.PORT_MAP,0)
+ else:computer.open_terminal()
  get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _open_quick() -> void:
@@ -1374,7 +1379,7 @@ func _process(delta:float) -> void:
  var services_here:bool=walker.seated and not flight.remote_helm and not dock.visible and not computer.visible and not fighter.active and instruments.page=="" and computer.freight_port()>=0
  station_key.visible=services_here or _on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
  if station_key.visible:
-  station_key.text="Local services" if services_here else "Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Axis map" if fold_space else "Deck map" if island_trail() is Machine else "Island map" if echoes.on_crown() or island_trail() else ("Field work" if outside else "Stations")
+  station_key.text="Local services" if services_here else "Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Axis map" if fold_space else "Deck map" if island_trail() is Machine else "Island map" if echoes.on_crown() or island_trail() else ("Stations" if not outside else "Call ship" if can_recall() else "Local services" if computer.local_port()>=0 else "Journal")
   if _on_deck() and flight.autopilot.active():
    station_key.text+="    ·    Auto   "+flight.autopilot.progress(flight)
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)

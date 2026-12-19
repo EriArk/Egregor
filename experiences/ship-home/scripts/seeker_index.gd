@@ -33,6 +33,23 @@ func add(volume:int,id:String,title:String,source:String,body:String,icon:="",le
  facts[id]=entry
  return entry
 
+# Resolve a saved bearing again on activation. A region alone never identifies
+# an island. Charts and visited sites already carry their own contact id.
+static func destination(ship,row:Dictionary)->int:
+ var a=ship.flight.avionics
+ var id:int=row.get("site",-1)
+ if row.has("specimen"):
+  var store=ship.store
+  var name_key:String=row.specimen
+  var berth:int=store.BERTH_KEYS.find(store.scan_ports.get(name_key,""))
+  var observation:bool=store.observations.has(name_key)
+  if observation:berth=int(store.observations[name_key].site)
+  if berth<0 or berth>=R.BERTH_CONTACT.size():return -1
+  id=R.BERTH_CONTACT[berth]
+  if id<0 or id>=R.CONTACTS.size():return -1
+  if not observation and R.CONTACTS[id].sector!=store.field_scans.get(name_key,-1):return -1
+ return id if id>=0 and id<a.CATALOG.size() and a.contact_present(id) else -1
+
 func compile(ship):
  shelves=[];facts={};articles={};chapters={}
  for title in VOLUMES:shelves.append([])

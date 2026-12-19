@@ -35,11 +35,21 @@ func label_rows(start:int,group:int,icon:String) -> void:
   row.office=group
   if not row.has("symbol"):row.symbol=icon
 
+func biology(active_only:bool):
+ var survey=pc.ship.survey
+ for key in survey.JOBS:
+  if survey.complete(key) or (active_only and not survey.accepted(key)):continue
+  var job:Dictionary=survey.request(key)
+  pc.add_entry(job.name,"Dr. Neri   ·   "+("Active" if job.active else "Echo Orchard"),job.tip if job.active else job.offer,key)
+  pc.items.back().merge({"biology":true,"active":job.active,"symbol":job.symbol})
+
 func research(site:int) -> void:
  var w=pc.ship.flight.avionics.world
  var start:int=pc.items.size()
  if not pc.visiting() and (w.survey.active<0 or w.survey.BRIEFS[w.survey.active][0]==site):pc.add_survey_offers()
- if site==w.Trip.LAB:pc.add_expedition(w)
+ if site==w.Trip.LAB:
+  biology(false)
+  pc.add_expedition(w)
  label_rows(start,2,"scan")
 
 # A priced recommendation is an actual offer. A link without a quoted lot
@@ -104,7 +114,7 @@ func populate(site:int) -> void:
  var offered:Array=pc.items.duplicate()
  counts.fill(0);counts[0]=offered.size()
  for row in offered:counts[row.office]+=1
- if counts[selected]==0:selected=0
+ if counts[selected]==0 and pc.desk_key!="ray_atlas":selected=0
  if selected:pc.items.assign(offered.filter(func(row):return row.office==selected))
  pc.atlas_count.text=pc.wallet.caption()
  pc.latest_label.text=w.R.CONTACTS[site].name+"   /   "+("All offices" if not selected else DESKS[selected])
@@ -120,8 +130,7 @@ func logbook() -> void:
  var w=pc.ship.flight.avionics.world
  Board.accepted(pc)
  if w.survey.active>=0:pc.add_survey_offers()
- if pc.ship.store.survey_started and pc.ship.store.observations.size()<pc.ship.survey.NOTES.size():
-  pc.add_entry("Echo Orchard · Survey notes","%d / %d species"%[pc.ship.store.observations.size(),pc.ship.survey.NOTES.size()],pc.ship.survey.brief(),"field-atlas")
+ biology(true)
  if w.cargo_contract()!="":pc.add_freight_orders(w)
  if pc.use_shared_freight():
   pc.add_entry("Carrier manifest","Reserved freight","View your active consignment.","native-freight")

@@ -92,7 +92,6 @@ static func read_letter(pc) -> void:
  if step>0:row(pc,"First letter",sender+"  ·  "+Post.place(t[2]),t[3])
 
 static func present(pc,r:Dictionary) -> void:
- pc.reference_slide.hide();pc.slide_caption.hide()
  pc.action.visible=r.cta!="";pc.action.disabled=pc.ship.crew.bridge.guest;pc.action.text=r.cta
 
 static func submit(h,r:Dictionary,site:int) -> String:

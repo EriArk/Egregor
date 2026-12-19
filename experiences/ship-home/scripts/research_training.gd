@@ -116,9 +116,7 @@ func charting(s,a):
    if s.reports.has(str(id)):continue
    if next<0 or s.BRIEFS[id][0]==at:next=id
    if s.BRIEFS[id][0]==at:break
-  if next<0:
-   if ship.computer.visible and ship.computer.page==ship.computer.JOURNAL:finish()
-   else:hint(3,"All charts filed","Review your completed research in Reports → Field atlas.")
+  if next<0:finish()
   elif s.BRIEFS[next][0]!=at:hint(0,"Find a survey office","One available commission is at "+a.CATALOG[s.BRIEFS[next][0]].name+". Open Research there.")
   else:hint(0,"Accept a chart commission","Open Research at this port. Accept a survey, then use Journal → Route.")
   return
@@ -138,11 +136,11 @@ func biology():
  if fish and ship.store.observations.size()>species:finish();return
  if not fish and not filed and ship.store.hare_note=="filed":finish();return
  if (fish and species==ship.survey.NOTES.size()) or (not fish and filed):
-  if ship.computer.visible and ship.computer.page==ship.computer.JOURNAL:finish()
-  else:hint(2,"Review your field notes","You filed this report already. Open Reports → Field atlas at the computer to revisit it.")
-  return
+  finish();return
  if ship.survey.visible or ship.fishing.phase!=ship.fishing.Phase.AWAY:coach.hide();return
- var field:bool=(ship.store.survey_started and ship.survey.candidate().is_empty()) if fish else ship.store.hare_note!="seen"
+ var key:String=ship.survey.FISH if fish else ship.survey.HARE
+ var accepted:bool=ship.survey.accepted(key)
+ var field:bool=accepted and not ship.survey.ready(key)
  var point:int=1 if field else ship.flight.Regions.BERTH_CONTACT[ship.flight.lab.SITE]
  if ship.computer.freight_port()!=point and not ship.outside:
   coach.step=1 if field else 0;coach.practice._travel(point);return
@@ -150,7 +148,8 @@ func biology():
   if ship.walker.seated:coach._stand_hint()
   else:coach._visit("dock_lift","Disembark","Head to the field site.")
  elif ship.visit_berth()!=a_site(point):hint(0,"Return to your ship","Travel to "+ship.flight.avionics.CATALOG[point].name+" with your ship.")
- elif not field:hint(0 if fish and not ship.store.survey_started else 2,"Talk to Dr. Neri","Meet the biologist beside the lab aquarium. Confirm the field report.",ship.prompts.action_symbol())
+ elif not accepted:hint(0,"Accept "+ship.survey.request(key).name,"Talk to Dr. Neri by the aquarium. Switch requests if needed and choose Accept.",ship.prompts.action_symbol())
+ elif not field:hint(2,"Talk to Dr. Neri","Return to the lab aquarium to file the report.",ship.prompts.action_symbol())
  elif fish:hint(1,"Keep a new species","Fish from the pier. Try different casting distances. Keep a species you have not filed.")
  else:hint(1,"Observe a reedhare","Follow fresh tracks with the scanner. Slow down, keep your distance and hold a reading.")
 

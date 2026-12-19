@@ -136,12 +136,13 @@ func run() -> void:
  home.store.load_home("tracker");hare.set_site(1)
  check(hare.prompt()=="" and not hare.trail.visible,"Daily limit after reload")
  home.flight.reset(home.flight.lab.SITE);home._outside(true);home.survey.open();home.survey.activate()
+ check(home.store.hare_started and home.store.hare_note=="seen","Accept even when the animal was scanned earlier")
+ home.survey.activate()
  check(home.store.hare_note=="filed","Submit sighting to biologist")
  home.survey.close();home._outside(false)
- home.computer.open();home.computer.select_page(home.computer.JOURNAL)
  var library=preload("res://scripts/seeker_index.gd").new()
  library.compile(home)
- check(library.facts.has("reedhare") and not home.computer.items.any(func(row):return row.id=="hare-note"),"Filed report stays in bestiary and leaves work queue")
+ check(library.facts.has("reedhare") and not home.store.hare_started,"Filed report stays in bestiary and leaves work queue")
  var player:="12345678-1111-4222-9333-123456789012"
  client.supported=true;client.profile_id="tracker";client.inventory_profile="tracker"
  client.inventory={"player_id":player,"hunting":true}
@@ -161,8 +162,10 @@ func run() -> void:
   check(home.store.field_scans.has(sku),"Scan field resource at site "+str(site))
   check(home.store.scan_ports.get(sku)==home.store.BERTH_KEYS[site],"Scan saves the actual shore")
   if site==3:
-   home.computer.portable=true;home.computer.open(home.computer.JOURNAL,0)
-   check(home.computer.action.text=="Show on scanner","Use a local guide instead of a flight course")
+   home._pause(true);home.menu.open_wiki();home.menu.wiki.illustrated()
+   var lib=home.menu.wiki.library
+   lib.pick(2);lib.cursor=lib.rows.find(lib.book.facts[sku]);lib.refresh()
+   check(lib.practice.visible and lib.practice.text=="Show on scanner","Use a local guide instead of a flight course")
    press(JOY_BUTTON_B);await frames(4)
    check(home.kit.guided_sample==sku and home.kit.current_mark.is_finite(),"Scanner follows the selected vein")
    home.kit.stow();check(home.kit.guided_sample=="","Stowing clears local guidance")
@@ -196,30 +199,13 @@ func run() -> void:
  check(home.store.field_scans.size()==6 and home.store.hare_note=="filed","Atlas scans survive reload")
  press(JOY_BUTTON_BACK);await frames(2)
  check(home.computer.portable and home.computer.visible,"Select opens the field panel")
- if home.computer.page==home.computer.PORT_MAP:
-  var journal=home.computer.items.find_custom(func(row):return row.id=="journal")
-  check(journal>=0,"Trail directory includes the field atlas")
-  if journal>=0:home.computer.select(journal);press(JOY_BUTTON_B);await frames(2)
- check(home.computer.page==home.computer.JOURNAL,"Open field atlas from the directory")
+ check(home.computer.page==home.computer.PORT_MAP and not home.computer.items.any(func(row):return row.id=="journal"),"No duplicate collection on the trail map")
  library.compile(home)
- check(library.facts["table-pier"].title=="Table Isle fishing pier","Library retains the latest discovery")
- check(home.computer.items[home.computer.index].get("finds",[]).has("table-pier"),"A landmark opens its actual site")
- var atlas_shot:=OS.get_environment("SHIP_FIELD_ATLAS_SHOT")
- if atlas_shot!="":
-  home.computer.select(home.computer.items.find_custom(func(row):return row.id=="scan-sunbell"))
-  await frames(6)
-  await RenderingServer.frame_post_draw
-  check(root.get_texture().get_image().save_png(atlas_shot)==OK,"Capture the populated exploration atlas")
- for i in home.computer.atlas_groups.size():
-  home.computer.cycle_category(1)
-  if home.computer.atlas_group=="Sites":break
- check(library.facts.microscope.title=="Field microscope" and library.facts.microscope.volume==6,"Technology belongs to the library")
- check(home.computer.items.any(func(row):return "microscope" in row.finds),"Find the lab from its scan")
- press(JOY_BUTTON_A);await frames(2)
- check(home.computer.page==home.computer.PORT_MAP and home.computer.visible,"Back returns to the trail directory")
+ check(library.facts["table-pier"].title=="Table Isle fishing pier" and library.destination(home,library.facts["table-pier"])==8,"Library retains the landmark and its real shore")
+ check(library.facts.microscope.title=="Field microscope" and library.facts.microscope.volume==6 and library.destination(home,library.facts.microscope)==15,"Locate the lab from its technology entry")
  press(JOY_BUTTON_A);await frames(2)
  check(home.outside and walker.walking and not home.computer.visible and home.kit.slot==1,"Back returns to equipped scanner")
  home._load_profile("another-tracker")
  check(home.store.scan_ports.is_empty() and home.store.field_scans.is_empty() and home.store.hare_note=="" and walker.equipment.definition==null,"Changing profile clears personal scans and gear")
- print("PASS: tracking, field tools, wildlife, flora, minerals, technology, landmarks and portable atlas" if errors.is_empty() else str(errors))
+ print("PASS: tracking, field tools, wildlife, flora, minerals, technology, landmarks and library guidance" if errors.is_empty() else str(errors))
  quit(0 if errors.is_empty() else 1)

@@ -197,7 +197,7 @@ func present(row:Dictionary) -> void:
   if lot.get("requester","")!="":pc.description.text+="\nRequested by "+lot.requester
   pc.description.text+="\nYour pay: %d credits"%lot.fee
   if lot.goods>0:pc.description.text+="    ·    Supplier: %d cr from port"%lot.goods
- pc.reference_slide.hide();pc.slide_caption.hide();pc.previews.show()
+ pc.previews.show()
  var strip:=Control.new()
  strip.custom_minimum_size=Vector2(616,157);strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
  strip.draw.connect(draw.bind(strip,lot))

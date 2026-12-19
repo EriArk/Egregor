@@ -138,7 +138,6 @@ static func story(pc,w) -> void:
    row(pc,"hint-"+key,clue[0],clue[1],{"archive":"Look for the timetable reader beside the archives counter.","mechanic":"The mechanic from the trial run still works beside the Iris stop.","recorder":"An orange recorder washed up at the shore end of the fishing pier."}[key],"pin","Track "+w.R.CONTACTS[goal].name if go else "",true,goal)
 
 static func select(pc,r:Dictionary,w) -> void:
- pc.reference_slide.hide();pc.slide_caption.hide()
  pc.action.visible=r.cta!="";pc.action.disabled=not r.available;pc.action.text=r.cta
  if r.orchard not in ["route","met","open","boarded","arranged"]:return
  var art:=new()

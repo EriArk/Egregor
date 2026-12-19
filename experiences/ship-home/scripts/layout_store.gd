@@ -27,6 +27,7 @@ var eva_kit:="Dawn"
 var last_meal:=""
 var tracked_job:=""
 var survey_started:=false
+var hare_started:=false
 var observations:Dictionary={}
 var fish:Array=[]
 var meadows:Dictionary={}
@@ -126,7 +127,7 @@ func load_home(profile: String) -> Array:
  drift.reset()
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
  shelf_id="";trophy_key="";suit={};eva_kit="Dawn";last_meal=""
- owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};scan_ports={};relics={};last_scan=""
+ owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;hare_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};scan_ports={};relics={};last_scan=""
  if not FileAccess.file_exists(path()):return defaults()
  var f=FileAccess.open(path(),FileAccess.READ)
  if f==null or f.get_length()>MAX_HOME_BYTES:
@@ -148,12 +149,12 @@ func load_home(profile: String) -> Array:
    error="Regional traffic could not be loaded. Your save has been kept.";writable=false;return value.items
   region_state=expanded
  var survey:Variant=value.get("observations",{})
- if not survey is Dictionary or not value.get("survey_started",false) is bool:
-  error="Could not read the field atlas.";writable=false;return value.items
+ if not survey is Dictionary or not value.get("survey_started",false) is bool or not value.get("hare_started",false) is bool:
+  error="Could not read the research records.";writable=false;return value.items
  for species in survey:
   var specimen:Variant=survey[species]
   if not preload("res://scripts/shore_catch.gd").valid_stock([specimen]) or specimen.species!=species or specimen.site!=1:
-   error="Could not read the field atlas.";writable=false;return value.items
+   error="Could not read the research records.";writable=false;return value.items
  observations=survey;survey_started=value.get("survey_started",false)
  var saved_fish:Variant=value.get("fish",[])
  if not preload("res://scripts/shore_catch.gd").valid_stock(saved_fish):
@@ -187,6 +188,7 @@ func load_home(profile: String) -> Array:
  territories=preload("field_fauna.gd").valid_ranges(value.get("territories",{}))
  meadows=preload("field_fauna.gd").validated(value.get("meadows",{}))
  hunts=saved_hunts;hare_note=value.get("hare_note","")
+ hare_started=value.get("hare_started",false) and hare_note!="filed"
  ore=saved_ore
  botany=saved_botany
  var selected:Variant=value.get("shelf","")
@@ -253,6 +255,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
  if shore_berth>=0:payload.shore_berth=shore_berth
  if not recall.is_empty():payload.recall=recall
+ if hare_started:payload.hare_started=true
  if tracked_job!="":payload.tracked_job=tracked_job
  if not region_state.is_empty():payload.region_state=region_state
  if not territories.is_empty():payload.territories=territories

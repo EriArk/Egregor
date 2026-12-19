@@ -103,12 +103,10 @@ static func active(h)->Array:
    if int(e.need)&(1<<i):steps.append([w.Trip.LABELS[i],bool(int(e.samples)&(1<<i))])
   steps.append(["Seal the sample case",phase>=3]);steps.append(["File with the biostation",false])
   list.append(entry("case/"+str(e.slot),w.Trip.TITLE,"orchard",site,w.Trip.reward(e),hint,steps,"","The lab has committed the team and budget."))
- if h.store.survey_started and h.store.observations.size()<h.survey.NOTES.size():
-  var steps:=[]
-  for sku in h.survey.NOTES:steps.append(["Record "+str(h.Catch.SPECIES[sku][0]),h.store.observations.has(sku)])
-  var goal:int=h.survey.next_site()
-  list.append(entry("fish/neri","Echo Orchard survey","rod",goal,0,
-   "Keep a new species at Echo Orchard" if goal==1 else "Show the catch to Dr. Neri",steps))
+ for key in h.survey.JOBS:
+  if not h.survey.accepted(key):continue
+  var task:Dictionary=h.survey.request(key)
+  list.append(entry(key,task.name,task.art,task.goal,0,task.tip,task.steps,"biology"))
  if w.rescue_story in ["answered","aboard"]:
   var safe:bool=w.rescue_story=="aboard"
   list.append(entry("call/lark","The Lark","boarding",w.Rescue.INFIRMARY if safe else w.Rescue.POD,0,
@@ -160,8 +158,10 @@ static func history(h)->Array:
   pages.append(entry("chart/"+id,info[1],"atoll",-1,0,info[3],[["Chart filed at "+place(info[0]),true]]))
  if w.expedition.get("phase")=="done":
   pages.append(entry("case","Orchard field team","orchard",-1,w.Trip.reward(w.expedition),"Lab collection",[["Sealed case filed",true]]))
- if h.store.survey_started and h.store.observations.size()==h.survey.NOTES.size():
-  pages.append(entry("fish/neri","Echo Orchard survey","rod",-1,0,"Aquarium plates unlocked",[["Both species recorded",true]]))
+ for key in h.survey.JOBS:
+  if h.survey.complete(key):
+   var task:Dictionary=h.survey.request(key)
+   pages.append(entry(key,task.name,task.art,-1,0,task.result,task.steps))
  if w.record.memories.has("arrived"):
   pages.append(entry(Through.CASE,"A through ticket","orchard",-1,0,"Glass Atoll",[["Nila received the saplings",true]]))
  if w.rescue_story in ["delivered","declined"]:
@@ -184,6 +184,10 @@ static func release(h,key:String,kind:String)->String:
  if row.is_empty() or kind=="" or row.drop!=kind:return "The assignment has changed. Check its current stage."
  if h.crew.bridge.guest or h.flight.remote_helm or h.eva.active or h.fighter.active:return "Return to your ship before leaving this job."
  var w=h.flight.avionics.world
+ if kind=="biology":
+  var issue:String=h.survey.set_accepted(key,false)
+  if issue=="":refresh_desk(h)
+  return issue
  var old:Dictionary=w.snapshot()
  var previous:String=h.store.tracked_job
  var ok:=false
@@ -199,9 +203,12 @@ static func release(h,key:String,kind:String)->String:
   w.restore(old);h.store.region_state=old;h.store.tracked_job=previous
   return "Could not save. Your assignment is still active."
  if kind=="cargo":h.computer.captain_freight.confirmed.emit(h.profile,row.lot,0)
+ refresh_desk(h)
+ return ""
+
+static func refresh_desk(h):
  if h.computer.visible and h.computer.page in [h.computer.BOARD,h.computer.LOGBOOK,h.computer.SIGNALS,h.computer.RESEARCH,h.computer.WAREHOUSE]:
   h.computer.confirmation.clear();h.computer.refresh()
- return ""
 
 static func route_issue(h,goal:int)->String:
  var f=h.flight

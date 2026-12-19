@@ -240,6 +240,17 @@ func left_page(row:Dictionary):
   var ht:=minf(src.y*.74,src.x*206./421.)
   var clip:=Vector2(ht*421./206.,ht)
   draw_texture_rect_region(photo,Rect2(10,10,421,206),Rect2((src-clip)/2,clip))
+ elif row.art in ["orchard_fish","reedhare"]:
+  var sketch:=preload("training_art.gd").new()
+  sketch.board=self
+  if row.art=="orchard_fish":
+   sketch.fade(Rect2(10,10,421,206),Color("d6efe5"),Color("a6d4e2"))
+   sketch.sample("glassfin",Vector2(125,99),196)
+   sketch.sample("loach",Vector2(310,123),178)
+  else:
+   sketch.fade(Rect2(10,10,421,206),Color("e8ebcb"),Color("c4dfca"))
+   var portraits=preload("res://assets/fabricator/field_wildlife.res")
+   draw_texture_rect_region(portraits,Rect2(118,11,204,204),portraits.get_meta("plates")["reedhare"])
  elif row.has("plan"):schematic(row)
  elif row.key.begins_with("chart/"):survey_map(int(row.key.trim_prefix("chart/")))
  else:route_ticket(row)
@@ -334,6 +345,7 @@ func checklist(row:Dictionary):
 func leave_page(row:Dictionary):
  text(Vector2(695,171),"Abandon job?",32,RUST,430)
  var warning:String={"orbital":"The station gets its reserved payment back. You receive no credits.",
+  "biology":"You keep your catch, scans and recorded observations. You can take this request again at Lantern Biostation.",
   "survey":"All unfiled readings for this chart will be lost. Filed charts stay in your history.",
   "cargo":"Dispatch can offer the pallet to another captain. No cargo has been loaded."}[row.drop]
  paragraph(Vector2(696,238),warning,412,190,24)

@@ -101,15 +101,17 @@ func run() -> void:
  home.store.writable=true
  pc.activate();check(s.active==-1 and s.reports.has(str(id)),"Filed once")
  check(a.world.captain_credits==pay_before+a.world.CHART_FEE and a.world.ports["33"].credits==office_before-a.world.CHART_FEE,"Chart funded by the issuing office")
- pc.select_page(pc.JOURNAL)
+ pc.close()
  var book=preload("res://scripts/seeker_index.gd").new()
  book.compile(home)
  check(book.facts["chart/34"].text.contains("reservoir"),"Library retains geographic finding")
- var pin:int=pc.items.find_custom(func(row):return row.id=="site-34")
- check(pin>=0 and not pc.items[pin].body.contains("reservoir"),"Filed chart leaves just the route in field work")
- if pin>=0:
-  pc.select(pin);pc.activate()
-  check(a.target==34 or a.arrival_target==34,"Navigate back to surveyed island")
+ home._pause(true);home.menu.open_wiki();home.menu.wiki.illustrated()
+ var lib=home.menu.wiki.library
+ lib.pick(4);lib.cursor=lib.rows.find(lib.book.facts["chart/34"]);lib.refresh()
+ check(lib.practice.visible and lib.practice.text.begins_with("Track "),"Filed chart offers an explicit route")
+ lib.train()
+ check(a.target==34 or a.arrival_target==34,"Navigate back to surveyed island")
+ home._pause(false)
  home._load_profile("scout");check(a.world.survey.reports.has("34") and not a.world.survey.take(34,33),"Filed reports survive relaunch")
  check(a.world.captain_credits==pay_before+a.world.CHART_FEE,"Chart payment survives reload")
  if issues.is_empty():print("PASS: generated cluster, legacy cargo, gamepad survey desk, flight swaths, report delivery and atlas.")

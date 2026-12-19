@@ -110,7 +110,6 @@ func present():
  mapped=pc.previews.visible and pc.previews.get_child_count()>0
  pc.detail.visible=mapped
  pc.title.hide();pc.figures.hide();pc.description.hide()
- pc.reference_slide.hide();pc.slide_caption.hide()
  if mapped:
   var height:float=pc.previews.get_child(0).custom_minimum_size.y
   pc.detail.size=Vector2(616,height)
