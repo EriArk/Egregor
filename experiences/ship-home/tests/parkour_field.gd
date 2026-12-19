@@ -64,7 +64,7 @@ func run() -> void:
  var energy:float=w.vitals.energy
  key(JOY_BUTTON_LEFT_SHOULDER,true);await frames(3);key(h.prompts.JUMP_BUTTON,true)
  await frames(3)
- check(w.motor.gait=="bullet_jump" and w.velocity.x< -15 and w.vitals.energy==energy-18,"Bumper then jump launches away from grip")
+ check(w.motor.gait=="bullet_jump" and w.velocity.x< -15 and w.vitals.energy==energy,"Bumper then jump launches away from grip")
  key(h.prompts.JUMP_BUTTON,false);key(JOY_BUTTON_LEFT_SHOULDER,false)
  await frames(2)
  check(w.motor.gait=="bullet_jump" and not w.pad_roll,"Bumper release cannot queue a roll")

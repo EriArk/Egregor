@@ -8,14 +8,13 @@ const LESSONS={
  "buggy":["Surface buggy","island","Deploy on an island, drive out and recover the buggy.",4],
  "fighter":["Kite flight","launch","Launch the scout, fly a short leg and return to the cradle.",4],
  "wand":["Wand practice","wand","Equip the wand, change its shape and release a charged spell.",4],
- "survival":["Suit & recovery","life","Try the jets, recover energy and rest in your bunk.",4]}
+ "survival":["Suit & recovery","life","Try the jets, land and rest in your bunk.",4]}
 
 var coach
 var ship
 var initial_form:=0
 var travelled:=false
 var rested:=false
-var low_energy:=0.
 var last_position:=Vector3.ZERO
 
 func setup(owner) -> void:
@@ -29,7 +28,6 @@ func setup(owner) -> void:
 func begin() -> void:
  initial_form=ship.kit.form
  travelled=false;rested=false
- low_energy=ship.walker.vitals.energy
  last_position=ship.fighter.position if ship.fighter.active else Vector3.ZERO
 
 func _complete(id:String) -> void:
@@ -277,13 +275,14 @@ func _suit(dt:float) -> void:
  var jet:String=coach._key(0,8,"J")
  if coach.pad:jet=ship.prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)+" + "+ship.prompts.button_name(ship.desktop_input.physical(2,JOY_BUTTON_A) if ship.desktop_input else JOY_BUTTON_A)
  if coach.step==0:
-  if w.motor.gait!="jetpack":
-   _hint(0,"Hold "+jet,"Try the jets","Use a short burst on deck. The suit uses energy while the jets run.");return
-  low_energy=w.vitals.energy;coach.step=1
+  if w.motor.gait!="jetpack" or w.is_on_floor():
+   _hint(0,"Hold "+jet,"Try the jets","Lift off the deck with a short burst. The jets work even at zero energy.");return
+  coach.step=1
  if coach.step==1:
-  low_energy=minf(low_energy,w.vitals.energy)
-  if w.vitals.energy<=low_energy+.1:
-   _hint(1,"Release "+jet,"Let energy recover","Stop the jets and watch the energy bar start to refill.");return
+  if w.motor.gait=="jetpack":
+   _hint(1,"Release "+jet,"Cut thrust","Let go of the jets to land on the deck.");return
+  if not w.is_on_floor():
+   _hint(1,"","Land on deck","Steer clear of the furniture as you descend.");return
   coach.step=2
  if w.resting_in_bed:
   coach.motion+=dt

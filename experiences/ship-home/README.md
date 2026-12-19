@@ -255,7 +255,7 @@ The guide follows the current controls and the actual state of the ship.
 - **Wand practice** uses the gear wheel or tool keys on an island. Change
   shape, aim at open ground, charge to at least 50% and release. A successful
   cast costs mana. No target or combat encounter is required.
-- **Suit & recovery** covers a short jet burst, letting energy regenerate,
+- **Suit & recovery** covers a short jet burst, cutting thrust to land,
   resting in the cabin bunk to recover health and mana, and standing up.
 
 [Operations captures and checks](../../docs/evidence/2026-12-15-operations/)
@@ -1058,20 +1058,20 @@ both controls, then jump again to pull up or move away to drop. A wall
 run ends when you release jump, turn away or reach the end of the wall.
 [Movement captures](../../docs/evidence/2026-12-16-parkour/README.md).
 
-Press jump again within 0.18 s of releasing it on a wall to kick off
-for 10 energy. Keep moving forward and hold jump to catch the opposite
+Press jump again within 0.18 s of releasing it on a wall to kick off.
+Keep moving forward and hold jump to catch the opposite
 wall once before landing. From a hang, press crouch and jump together
-to launch away for 18 energy. Steer sideways to angle the launch.
+to launch away. Steer sideways to angle the launch.
 
-Press sprint in the air to dash once for 12 energy. Holding sprint
+Press sprint in the air to dash once before landing. Holding sprint
 from takeoff won't trigger it. Keep moving and hold crouch to slide
 on touchdown if there is room ahead. Fall damage still applies.
 [See the three combinations](../../docs/evidence/2026-12-16-parkour-chains/README.md).
 
 Full stick runs at 3.45 m/s. Toggle L3 or hold Shift to sprint at 7.4 m/s.
-Sprinting drains 16 energy per second while moving under power on the ground.
-Standing still, braking and pushing against a wall cost nothing. After exhaustion
-the pilot jogs until energy reaches 20. Toggle L3 again to resume sprinting.
+All on-foot movement works with an empty energy bar, including wall kicks,
+air dashes, gliding and the jetpack. A slide starts at 6.2 m/s or your
+current speed if faster. Tap jump again near the apex for maximum height.
 The bullet jump starts at 18.4 m/s and tapers toward 8.6 m/s before touchdown.
 See [movement captures](../../docs/evidence/2026-12-16-movement/README.md).
 
@@ -1080,7 +1080,7 @@ Release the stick or movement keys before touchdown to land in place.
 Fall damage still applies. The pilot braces when braking and bends down
 for samples after successful harvesting or mining. [Captures and checks](../../docs/evidence/2026-12-16-transitions/README.md).
 
-A bullet jump costs 18 energy, jet thrust uses 16 per second and a shield pulse costs 10 mana for up to 25 shield. Hard landings and falling off an island damage shields first, then armored HP. Energy, shields and mana recharge on foot. The bunk restores HP and mana. Defeat returns the character to safety. Suit pools are stored with the local pilot's ship save.
+Heavy strikes use energy. A shield pulse costs 10 mana for up to 25 shield. Hard landings and falling off an island damage shields first, then armored HP. Energy, shields and mana recharge on foot. The bunk restores HP and mana. Defeat returns the character to safety. Suit pools are stored with the local pilot's ship save.
 
 ## Galley and field rations
 

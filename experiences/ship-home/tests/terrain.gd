@@ -58,9 +58,13 @@ func run() -> void:
  await frames(2)
  Input.action_release("suit_jump")
  check(w.motion.current=="Jump_Start" and w.velocity.y>0,"Takeoff")
- await frames(13)
+ for i in 25:
+  await physics_frame
+  if w.motion.current=="Jump":break
  check(w.motion.current=="Jump" and not w.is_on_floor(),"Airborne loop")
- await frames(15)
+ for i in 35:
+  await physics_frame
+  if w.is_on_floor():break
  check(w.motion.current=="Jump_Land" and w.is_on_floor(),"Landing")
  await frames(22)
  check(w.motion.current=="Idle","Landing releases")

@@ -128,9 +128,13 @@ func run() -> void:
  check(w.motor.air_step_used and is_equal_approx(w.vitals.energy,100.) and w.has_node("AirSeal"),"Double jump leaves a seal, free of charge")
  key(JOY_BUTTON_A,true);await frames(2);key(JOY_BUTTON_A,false)
  check(w.motor.started_mobility!=&"air_step" and is_equal_approx(w.vitals.energy,100.),"No third jump")
+ w.vitals.energy=0.;w.energy_delay=1.
  trigger(JOY_AXIS_TRIGGER_LEFT,1.)
- await frames(14)
- check(w.motor.gliding and w.vitals.energy<100,"Aim slows descent")
+ for i in 30:
+  await physics_frame
+  if w.motor.gliding:break
+ check(w.motor.gliding and w.vitals.energy==0.,"Aim slows descent at zero energy")
+ w.vitals.restore(&"energy",100)
  trigger(JOY_AXIS_TRIGGER_LEFT,0.)
  tap(JOY_BUTTON_B);check(w.diving,"Air strike starts plunge")
  await frames(14)

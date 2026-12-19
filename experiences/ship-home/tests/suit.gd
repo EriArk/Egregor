@@ -44,14 +44,14 @@ func run() -> void:
  button(JOY_BUTTON_LEFT_SHOULDER,true);await frames(13)
  check(w.motor.gait=="slide" and w.motor.crouched,"Running crouch starts a slide")
  button(JOY_BUTTON_A,true);await frames(2)
- check(w.motor.gait=="bullet_jump" and is_equal_approx(v.energy,82),"Bullet jump accepted and billed once")
+ check(w.motor.gait=="bullet_jump" and is_equal_approx(v.energy,100),"Bullet jump keeps full energy")
  if w.motion:check(w.motion.current=="mobility/bullet_jump","SDK bullet jump pose on active rig")
  button(JOY_BUTTON_A,false);button(JOY_BUTTON_LEFT_SHOULDER,false);walk_back(false)
  ship.foot.ability=1
  button(JOY_BUTTON_RIGHT_SHOULDER,true);await frames(17)
  check(not w.pad_jet,"The modifier alone must never fire the jetpack")
  button(JOY_BUTTON_A,true);await frames(10)
- check(w.motor.gait=="jetpack" and v.energy<81 and ship.suit_hud.stance=="Jetpack","Held south button powers jets and HUD")
+ check(w.motor.gait=="jetpack" and v.energy==100 and ship.suit_hud.stance=="Jetpack","Held south button powers jets and HUD")
  button(JOY_BUTTON_A,false);check(not w.pad_jet,"Release south stops thrust");button(JOY_BUTTON_RIGHT_SHOULDER,false);await frames(38)
  w.damage(75)
  overlay.sync(.016)
@@ -92,8 +92,9 @@ func run() -> void:
  w.damage(50)
  await frames(75)
  check(w.is_on_floor() and v.health<100,"Hard landing damages the suit on a station pad")
+ v.energy=0.;w.energy_delay=1.
  button(JOY_BUTTON_LEFT_SHOULDER,true);await frames(2);button(JOY_BUTTON_A,true);await frames(2)
- check(w.motor.gait!="bullet_jump" and v.energy>=0,"Insufficient energy rejects leap")
+ check(w.motor.gait=="bullet_jump" and v.energy==0.,"Empty suit can still leap")
  button(JOY_BUTTON_A,false);button(JOY_BUTTON_LEFT_SHOULDER,false)
  ship.queue_free();await process_frame;await process_frame
  print("SUIT ","PASS" if problems.is_empty() else problems)

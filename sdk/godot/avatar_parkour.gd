@@ -11,6 +11,9 @@ const WALL_TIME := .86
 const CATCH_TIME := .14
 const PULL_TIME := .58
 const U := Vector3.UP
+## Maximum lip height above the feet for an automatic pull-up, as a
+## fraction of standing height. Higher reachable edges require a grip.
+var auto_mantle_ratio := .79
 var mode := ""
 var facing := Vector3.ZERO
 var phase := 0.
@@ -112,7 +115,7 @@ func _ledge(m,dir:Vector3,vault:bool) -> bool:
 	if vault:
 		mode="vault"
 		_duration=clampf(p.distance_to(landing)/maxf(m.actual_speed,3.4)+.11,.39,.59)
-	elif rise<h*.79:
+	elif rise<h*auto_mantle_ratio:
 		# A lip already below the hands needs no second jump.
 		mode="mantle";_duration=PULL_TIME
 	else:

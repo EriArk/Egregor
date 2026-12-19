@@ -256,7 +256,7 @@ func _draw() -> void:
    draw_style_box(shape,Rect2(at-Vector2(82,28),Vector2(164,56)))
    var key:int=ship.desktop_input.physical(2,BUTTONS[i]) if ship.desktop_input else BUTTONS[i]
    Deck.Icons.pad_button(self,ship.prompts.button_name(key),at-Vector2(60,0),tone,Deck.BG)
-   var details:=["10 mana","Hold · energy","12 mana","18 mana"]
+   var details:=["10 mana","Hold to fly","12 mana","18 mana"]
    Deck.Icons.draw(self,["shield","boost","charge","modules"][i],at+Vector2(63,8),18,Deck.AQUA)
    draw_string(font,at+Vector2(-39,0),POWERS[i],HORIZONTAL_ALIGNMENT_LEFT,119,17,tone)
    draw_string(font,at+Vector2(-39,18),"%.1f s"%wait if wait>0 else details[i],HORIZONTAL_ALIGNMENT_LEFT,119,14,Deck.AQUA)

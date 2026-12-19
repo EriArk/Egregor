@@ -10,6 +10,8 @@ func transfers() -> void:
  block(Vector3(100,1.65,92.9),Vector3(27,3.3,.5))
  for sign_z in [-1.,1.]:
   fresh()
+  if sign_z<0.:w.vitals.energy=0.;w.energy_delay=3.
+  var energy:=w.vitals.energy
   await approach(90,91.45-.9*sign_z)
   await frames(20)
   check(w.parkour.mode=="wall_run","Establish wall run")
@@ -20,13 +22,13 @@ func transfers() -> void:
   await frames(3)
   print("Kick ",w.parkour.mode," ",w.velocity," energy ",w.vitals.energy)
   check(w.parkour.mode=="wall_kick" and w.velocity.z*sign_z>4 and w.velocity.y>2.,"Push off wall into gap")
-  check(w.vitals.energy==90 and w.motor.air_step_used,"Wall jump replaces one air step")
+  check(w.vitals.energy==energy and w.motor.air_step_used,"Wall jump replaces one air step")
   await frames(24)
   print("Transfer ",w.position-start," ",w.parkour.mode," ",w.parkour.side)
   check(w.parkour.mode=="wall_run" and w.parkour.side==-sign_z and w.position.x>start.x+1.2,"Carry tangent to opposite wall")
   Input.action_release("field_jump");await frames(3);Input.action_press("field_jump")
   await frames(3)
-  check(w.parkour.mode=="wall_kick" and w.velocity.z*sign_z< -4 and w.vitals.energy==80,"Kick off the second wall")
+  check(w.parkour.mode=="wall_kick" and w.velocity.z*sign_z< -4 and w.vitals.energy==energy,"Kick off the second wall")
   await frames(60)
   check(w.is_on_floor() and w.parkour.mode=="","No infinite wall chain")
  fresh()
@@ -51,7 +53,7 @@ func launch() -> void:
   check(w.motor.gait=="bullet_jump" and w.velocity.x< -17 and w.motion.current=="mobility/bullet_jump","Leap from grip including staggered press")
   Input.action_release("field_jump");Input.action_release("field_crouch")
   await frames(31)
-  check(w.position.x<x-7.5 and w.vitals.energy==82,"A single leap charge and no wall penetration")
+  check(w.position.x<x-7.5 and w.vitals.energy==100,"Free launch without wall penetration")
 
 func air() -> void:
  fresh()
@@ -61,18 +63,18 @@ func air() -> void:
  var start:=w.position
  await frames(4)
  print("Dash ",w.parkour.mode," ",w.velocity," ",w.vitals.energy)
- check(w.parkour.mode=="air_dash" and w.velocity.z< -12. and w.vitals.energy==88,"Directional air dash costs 12 once")
+ check(w.parkour.mode=="air_dash" and w.velocity.z< -12. and w.vitals.energy==100,"Directional air dash is free")
  Input.action_release("run_key");await frames(11)
  print("Dash travel ",w.position-start)
  check(w.position.z<start.z-2. and w.position.z>start.z-2.7,"Brief burst")
  Input.action_press("run_key");await frames(3)
- check(w.vitals.energy==88 and w.parkour.mode=="","One dash per flight")
+ check(w.vitals.energy==100 and w.parkour.mode=="","One dash per flight")
  Input.action_release("run_key");Input.action_press("field_jump");await frames(3)
- check(w.velocity.y>2. and w.vitals.energy==88 and w.motor.air_step_used,"Preserve free second jump after dash")
+ check(w.velocity.y>2. and w.vitals.energy==100 and w.motor.air_step_used,"Preserve free second jump after dash")
  fresh()
  await approach(88,78);await frames(4)
- w.vitals.energy=4;w.energy_delay=2;Input.action_press("run_key");await frames(3)
- check(w.parkour.mode=="" and w.vitals.energy==4,"Insufficient energy")
+ w.vitals.energy=0.;w.energy_delay=2;Input.action_press("run_key");await frames(3)
+ check(w.parkour.mode=="air_dash" and w.vitals.energy==0.,"Air dash with empty suit")
  fresh()
  block(Vector3(90.78,1.7,73),Vector3(.2,3.4,4))
  await approach(88,73);await frames(4)
@@ -82,7 +84,9 @@ func air() -> void:
  await approach(88,68);await frames(5)
  Input.action_release("field_jump");Input.action_press("run_key");await frames(8)
  Input.action_press("field_crouch")
- await frames(18)
+ for i in 40:
+  await physics_frame
+  if w.is_on_floor():break
  print("Touchdown ",w.motor.gait," ",w.motion.current," ",w.velocity)
  check(w.motor.gait=="slide" and w.motion.current=="mobility/slide","Dash to steering slide")
  Input.action_release("run_key");Input.action_release("field_crouch");await frames(48)
@@ -109,13 +113,11 @@ func cancel_and_resume() -> void:
  fresh()
  await approach(94.8,102);await frames(19)
  Input.action_release("field_jump");Input.action_release("walk_right");await frames(4)
- w.vitals.energy=2.;w.energy_delay=2.
+ w.vitals.energy=0.;w.energy_delay=2.
  Input.action_press("field_crouch");Input.action_press("field_jump")
- await frames(15)
- check(w.parkour.mode=="hang" and w.vitals.energy==2.,"Rejected leap keeps grip and energy")
- Input.action_release("field_crouch");Input.action_release("field_jump");await frames(4)
- Input.action_press("field_jump");await frames(3)
- check(w.parkour.mode=="mantle","Can pull up after rejected leap")
+ await frames(4)
+ check(w.motor.gait=="bullet_jump" and w.velocity.x< -15. and w.vitals.energy==0.,"Launch from grip at zero energy")
+ Input.action_release("field_crouch");Input.action_release("field_jump")
  fresh()
  await approach(90,90.55);await frames(16)
  Input.action_release("field_jump");await frames(2)

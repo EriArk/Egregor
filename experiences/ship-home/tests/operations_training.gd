@@ -123,11 +123,24 @@ func run() -> void:
  trigger(JOY_AXIS_TRIGGER_RIGHT,1.);await frames(10);h.kit.cancel_cast();trigger(JOY_AXIS_TRIGGER_RIGHT,0.);await frames(12)
  check(t.lesson=="wand","Cancelled cast")
  trigger(JOY_AXIS_TRIGGER_RIGHT,1.);await frames(69);trigger(JOY_AXIS_TRIGGER_RIGHT,0.);await frames(6);done("wand")
- h._outside(false);await frames(10)
+ h._outside(false)
+ # The encounter is far from the ship. Return to the actual deck before lifting off.
+ w.position=Vector3(0,.08,-.55);w.velocity=Vector3.ZERO;w.reset_physics_interpolation()
+ await frames(10)
+ check(w.is_on_floor(),"Begin jet training on deck")
  t.begin("survival")
+ w.vitals.energy=0.;w.energy_delay=4.
  key(JOY_BUTTON_RIGHT_SHOULDER,true);key(JOY_BUTTON_A,true);await frames(21)
- key(JOY_BUTTON_A,false);key(JOY_BUTTON_RIGHT_SHOULDER,false);await frames(128);tick()
- check(t.step==2,"Jets and energy recovery")
+ tick()
+ check(t.step==1 and not w.is_on_floor() and w.vitals.energy==0.,"Lift off with empty suit")
+ key(JOY_BUTTON_A,false);key(JOY_BUTTON_RIGHT_SHOULDER,false)
+ await frames(2);tick()
+ check(t.step==1 and not w.is_on_floor(),"Cutting thrust alone is insufficient")
+ for i in 90:
+  await physics_frame
+  if w.is_on_floor():break
+ tick()
+ check(t.step==2 and w.is_on_floor() and w.vitals.energy==0.,"Land without waiting on suit energy")
  for bed in get_nodes_in_group("ship_rest"):
   if bed.get_meta("rest")=="bed" and h.cabin.is_ancestor_of(bed):
    w.global_position=bed.to_global(bed.get_meta("approach"))+Vector3.UP*.08;w.velocity=Vector3.ZERO;w.reset_physics_interpolation()

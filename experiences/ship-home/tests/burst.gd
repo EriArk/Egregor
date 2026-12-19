@@ -13,7 +13,7 @@ func run() -> void:
  check(w.motor.gait=="sprint" and absf(w.motor.actual_speed-7.4)<.04,"Full sprint")
  var initial:=w.vitals.energy
  await frames(60)
- check(absf(initial-w.vitals.energy-16)<.02,"One second of powered stride")
+ check(w.vitals.energy==100 and w.motor.gait=="sprint","One second of sprint is free")
  Input.action_release("walk_forward")
  initial=w.vitals.energy
  await frames(10)
@@ -25,22 +25,18 @@ func run() -> void:
  await frames(25)
  check(w.vitals.energy==initial and w.motor.actual_speed<.1,"Blocked sprint costs nothing")
  wall.position.z-=25;w.field_sprinting=false
- Input.action_press("run_key");w.vitals.energy=2.
+ Input.action_press("run_key");w.vitals.energy=0.;w.energy_delay=1.
  await frames(30)
- check(w.winded and w.motor.gait=="run" and w.vitals.energy<.27,"Tired runner returns to a jog")
- Input.action_release("walk_forward")
+ check(w.motor.gait=="sprint" and w.vitals.energy==0.,"Sprint at zero energy")
  await frames(60)
- check(w.vitals.energy<1,"Recovery delay")
- await frames(66)
- check(w.vitals.energy>7 and w.winded,"No stuttering as energy returns")
- Input.action_release("run_key")
- await frames(85)
- check(not w.winded and w.vitals.energy>=20,"Sprint available again")
+ check(w.vitals.energy>4. and w.motor.gait=="sprint","Combat energy recovers while sprinting")
+ Input.action_release("walk_forward");Input.action_release("run_key")
+ await frames(20)
  w.vitals.refill()
  var takeoff:=w.position
  Input.action_press("walk_forward");Input.action_press("suit_crouch");Input.action_press("suit_jump")
  await frames(2)
- check(w.motor.gait=="bullet_jump" and w.motor.actual_speed>18 and w.vitals.energy==82,"Immediate impulse and single debit")
+ check(w.motor.gait=="bullet_jump" and w.motor.actual_speed>18 and w.vitals.energy==100,"Immediate impulse without spending energy")
  Input.action_release("suit_crouch");Input.action_release("suit_jump");Input.action_release("walk_forward")
  var peak:=0.
  for n in 55:
@@ -50,7 +46,7 @@ func run() -> void:
  var travel:=takeoff.z-w.position.z
  print("Leap %.2f m, apex %.2f m, touchdown %.2f m/s"%[travel,peak,w.motor.actual_speed])
  check(w.is_on_floor() and travel>9 and travel<10.5 and peak>.9 and peak<1.1,"Controlled landing at range")
- check(w.motor.actual_speed<9 and w.vitals.energy==82,"Coast into landing without repeat charge")
+ check(w.motor.actual_speed<9 and w.vitals.energy==100,"Coast into landing with full energy")
  await frames(30)
  wall.position=w.position+Vector3.FORWARD*1.7
  Input.action_press("walk_forward");Input.action_press("suit_crouch");Input.action_press("suit_jump")
@@ -58,5 +54,5 @@ func run() -> void:
  check(w.position.z>wall.position.z+.24 and w.motor.gait!="bullet_jump","Wall interrupts leap without tunnelling")
  Input.action_release("suit_crouch");Input.action_release("suit_jump");Input.action_release("walk_forward")
  w.queue_free();await process_frame
- if errors.is_empty():print("PASS: sprint budget, recovery, leap envelope and impact")
+ if errors.is_empty():print("PASS: free sprint, recovery in motion, leap envelope and impact")
  quit(0 if errors.is_empty() else 1)

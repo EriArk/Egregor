@@ -92,11 +92,18 @@ a low rail can vault it. Holding jump can catch a ledge or start one
 wall run. A fresh jump pulls up. Moving away or tapping drop releases
 the grip. Static walls support runs of up to 0.86 s each.
 
+Set `parkour.auto_mantle_ratio` to adjust how far above the feet a
+reachable lip can be for an automatic pull-up. The default is 0.79 times
+standing height. Egregore uses 0.65 so a high jump still allows hanging
+from the practice wall and launching back out.
+
 The optional final request to `parkour.step` enables combinations.
 Use `wall_kick` while `can_kick()` is true, including the 0.18 s window
 after release. Keep jump held to transfer once to a facing wall. Use
 `air_dash` with a horizontal direction for one burst per airborne interval.
-Charge only on `motor.started_mobility`. The game owns stamina and bindings.
+The game owns stamina and bindings. If a game charges for a move, use
+`motor.started_mobility` so only accepted actions incur a cost. Egregore
+allows all traversal at zero energy.
 
 For crouch + jump while hanging, call `parkour.launch_direction(intent)`
 and pass the result and `ledge_jump` request to the regular motor. This
