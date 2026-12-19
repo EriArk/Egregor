@@ -31,6 +31,7 @@ var tiles:Array[Button]=[]
 var destinations:Dictionary={}
 var exit_tile:=Button.new()
 var receiver:=Button.new()
+var splitter:=Button.new()
 var location:Label
 var description:Label
 var accept_key:Label
@@ -76,6 +77,11 @@ func _ready() -> void:
  title.size_flags_horizontal=SIZE_EXPAND_FILL
  label(title,27,Style.PAPER).text="Ship stations"
  location=label(title,18,MINT);location.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ head.add_child(splitter);button_skin(splitter,Color("224145"))
+ splitter.text="    Splitter";splitter.custom_minimum_size=Vector2(141,54)
+ splitter.draw.connect(func():Icons.draw(splitter,"fuel",Vector2(24,27),25,MINT))
+ splitter.focus_entered.connect(focus_on.bind("splitter"))
+ splitter.pressed.connect(visit.bind("splitter"))
  head.add_child(receiver);button_skin(receiver,Color("224145"))
  receiver.text="    Signals";receiver.custom_minimum_size=Vector2(149,54)
  receiver.draw.connect(func():Icons.draw(receiver,"radio",Vector2(25,27),25,MINT))
@@ -122,6 +128,7 @@ func _ready() -> void:
  cancel_key=keycap(foot);label(foot,17,Style.PAPER).text="Back"
  for tile:Button in tiles.slice(0,3):tile.focus_neighbor_top=tile.get_path_to(exit_tile)
  for tile:Button in tiles.slice(9):tile.focus_neighbor_bottom=tile.get_path_to(exit_tile)
+ splitter.focus_neighbor_bottom=splitter.get_path_to(destinations.pilot)
  receiver.focus_neighbor_bottom=receiver.get_path_to(destinations.computer)
  exit_tile.focus_neighbor_bottom=exit_tile.get_path_to(destinations.computer)
  exit_tile.focus_neighbor_top=exit_tile.get_path_to(destinations.switchboard)
@@ -142,7 +149,8 @@ func point_at(event:InputEvent,tile:Button) -> void:
 func visit(id:String) -> void:
  if not visible:return
  if id=="dock_lift" and not ship.exit_ready():refresh();return
- if id=="radio-scanner":last="computer"
+ if id=="splitter":last="fuel-loop"
+ elif id=="radio-scanner":last="computer"
  elif id!="dock_lift":last=id
  chosen.emit(id)
 
@@ -171,6 +179,8 @@ func refresh() -> void:
   if not exit_tile.visible:destinations.pilot.grab_focus();return
   description.text="Choose a pressure suit at the airlock." if ship.eva.in_space() else "Take the lower lift to "+f.NAMES[f.berth]+"."
   if ship.eva.in_space() and ship.eva.blocker()!="":description.text=ship.eva.blocker()
+ elif selected=="splitter":
+  description.text="Lower deck · Convert local supplies to fuel."
  elif selected=="radio-scanner":
   description.text="Tune the scanner beside the computer."
  elif selected in destinations:
@@ -203,7 +213,10 @@ func open(home) -> void:
  ship=home
  if owner_id!=ship.profile:owner_id=ship.profile;last="pilot"
  var visiting=ship.crew.bridge.guest
- receiver.visible=not visiting
+ receiver.visible=not visiting;splitter.visible=not visiting
+ # Make room for the new shortcut without clipping the berth or leaving a gap.
+ location.custom_minimum_size.x=0 if visiting else 264
+ for tile in tiles:tile.size_flags_horizontal=SIZE_FILL if visiting else SIZE_EXPAND_FILL
  var grid=tiles[0].get_parent()
  grid.columns=2 if visiting and ship.crew.roster.size()==4 else 3
  var order=POST_ICONS.keys() if visiting else destinations.keys()
@@ -217,7 +230,7 @@ func open(home) -> void:
   tile.focus_neighbor_top=tile.get_path_to(exit_tile) if first else NodePath()
   tile.focus_neighbor_bottom=tile.get_path_to(exit_tile) if (not first if visiting else lower) else NodePath()
  if not visiting:
-  for tile in tiles.slice(0,3):tile.focus_neighbor_top=tile.get_path_to(receiver)
+  for tile in tiles.slice(0,3):tile.focus_neighbor_top=tile.get_path_to(splitter if tile==destinations.pilot else receiver)
  for entry in DESTINATIONS:
   var id=entry[0]
   var tile=destinations[id]

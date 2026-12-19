@@ -11,7 +11,7 @@ const GOODS:={SCRAP:["Hull scrap",0,"Foundry","Recovered hull plates. Recycle tw
  "coolant":[YardParts.NAMES.coolant,720,"View fittings","Sealed coolant for the loop radiator."],
  "relay":[YardParts.NAMES.relay,780,"View fittings","Control electronics for optics, shields and boost."],
  "weave":[YardParts.NAMES.weave,720,"View fittings","Reinforced insulation for a drive inductor."],
- "ice":["Volatile ice",300,"Refuel +8","Condense one block into eight units of ship fuel."],
+ "ice":["Volatile ice",300,"Open splitter","One block yields 8 fuel. Also used in the loop radiator."],
  "spares":["Drive spares",720,"Repair Kite +25%","Restore up to 25% integrity to the fighter in its cradle."],
  "bauxite":["Bauxite",420,"Send sample","Transfer one ore sample to the refinery inventory."],
  "magnetite":["Magnetite",540,"Send sample","Transfer one ore sample to the refinery inventory."]}
@@ -107,7 +107,6 @@ func blocker(ship,sku:String) -> String:
  if sku in YardParts.VEINS or sku in YardParts.SALVAGE:return "Fit at a shipyard"
  match sku:
   "ice":
-   if not a.world.devices.online("fuel-loop"):return a.world.devices.hint("fuel-loop")
    if a.fuel>=a.TANK:return "Tank full"
   "spares":
    if a.plant.deployed:return "Recall Kite first"
@@ -117,6 +116,7 @@ func blocker(ship,sku:String) -> String:
  return ""
 
 func use(ship,sku:String) -> String:
+ if sku=="ice":return "Use the fuel splitter"
  var why:=blocker(ship,sku)
  if why!="":return why
  var a=ship.flight.avionics
@@ -127,8 +127,7 @@ func use(ship,sku:String) -> String:
  if sku in ["bauxite","magnetite"]:
   error=ship.keep_sample(sku,ship.garden.today())
  else:
-  if sku=="ice":a.fuel=minf(a.TANK,fuel+8.)
-  else:a.plant.fighter=minf(100.,fighter+25.)
+  a.plant.fighter=minf(100.,fighter+25.)
   ship.store.systems=a.snapshot()
   if not ship.store.save(ship.rows):error="Could not save cargo"
  if error!="":

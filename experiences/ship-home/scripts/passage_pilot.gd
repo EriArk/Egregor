@@ -226,7 +226,7 @@ func steer(f,dt:float) -> void:
   stop(f,"Course changed · manual helm");return
  var goal:=endpoint(f)
  if not thrusters_only and not warned and a.fuel<3. and phase=="Cruising" and a.fuel<fuel_needed(f,sector,goal)-1:
-  warned=true;a.say("Low fuel · Check cargo ice or take manual control")
+  warned=true;a.say("Low fuel · Splitter on lower deck")
  if a.sector!=last_sector:
   if last_sector>=0:leg+=1
   last_sector=a.sector

@@ -1007,6 +1007,7 @@ func approach_station(id:String) -> bool:
   "dock_lift":
    if not exit_ready():return false
    goal=studio.exit_lift.position
+  "splitter":goal=studio.service.targets[id]+studio.machines.panels["fuel-loop"].basis.z*.54
   "buggy-bay","fighter-bay":goal=studio.service.targets[id]+Vector3.BACK*.48
   "cargo":goal=studio.service.cargo.to_global(Vector3(0,0,1.08))
   "shield-core","shift-core","port-drive","starboard-drive","switchboard","fuel-loop":goal=studio.service.targets[id]+studio.machines.panels[id].basis.z*0.54
@@ -1264,7 +1265,7 @@ func _input(event:InputEvent) -> void:
   if event.is_action_pressed("cancel_ship") or event.is_action_pressed("quick_ship"):_close_quick()
   elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
    var tile:=get_viewport().gui_get_focus_owner()
-   if (tile in quick.tiles or tile==quick.exit_tile or tile==quick.receiver) and not tile.disabled and tile.is_visible_in_tree():tile.pressed.emit()
+   if (tile in quick.tiles or tile==quick.exit_tile or tile==quick.receiver or tile==quick.splitter) and not tile.disabled and tile.is_visible_in_tree():tile.pressed.emit()
   elif event is InputEventJoypadButton and event.button_index==JOY_BUTTON_A:pass
   else:return
   get_viewport().set_input_as_handled();return
@@ -1822,7 +1823,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","sorter":"Inspect ore sorter","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","scanner":"Inspect ship modules","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","radio-scanner":"Scan signals","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"splitter":"Use fuel splitter","harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","sorter":"Inspect ore sorter","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","scanner":"Inspect ship modules","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","radio-scanner":"Scan signals","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -2504,6 +2505,9 @@ func _interact() -> void:
    notify("Return to your ship before starting a separate trip");return
  if station in studio.readers and station!="wardrobe" and not flight.avionics.world.devices.online(station):
   notify(flight.avionics.world.devices.hint(station));return
+ if station=="splitter":
+  walker.walking=false;walker.attend(null)
+  computer.open_splitter();return
  if station=="cargo-slot":station="cargo"
  if station=="cargo" and not flight.avionics.world.devices.online():
   var slots=flight.avionics.world.devices

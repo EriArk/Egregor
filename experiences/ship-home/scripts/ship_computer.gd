@@ -111,6 +111,7 @@ var stations:Array=[]
 var instrument
 var fittings:=preload("outfit_diagram.gd").new()
 var collection:=preload("field_collection.gd").new()
+var splitter=preload("fuel_splitter.gd").new()
 var engineering=preload("res://scripts/engineering_console.gd").new()
 var nameplate:=Label.new()
 var close_button:Button
@@ -208,6 +209,8 @@ func _ready() -> void:
  add_child(portal);portal.chosen.connect(open_service)
  add_child(engineering);engineering.size=sheet.size;engineering.hide()
  engineering.back.connect(leave_engineering)
+ add_child(splitter);splitter.size=sheet.size;splitter.hide()
+ splitter.back.connect(leave_splitter)
  resized.connect(fit);fit();hide()
 
 func fit() -> void:
@@ -216,6 +219,7 @@ func fit() -> void:
  boutique.position=sheet.position;boutique.scale=sheet.scale
  portal.position=sheet.position;portal.scale=sheet.scale
  engineering.position=sheet.position;engineering.scale=sheet.scale
+ splitter.position=sheet.position;splitter.scale=sheet.scale
 
 # A booking records the current helm state. Only an explicit route or a
 # later leg of a flight can supply a new destination. Tracking belongs to Journal.
@@ -333,6 +337,17 @@ func open_sorter() -> void:
  cargo_filter="Space salvage";open(1,0)
  if cargo_filter!="Space salvage":notice.text="Sorter empty · Collect ore in an asteroid belt."
 
+func open_splitter(cargo:=false) -> void:
+ if ship.outside or ship.crew.bridge.guest:return
+ if not cargo:
+  page=0;show()
+ sheet.hide();color=engineering.BG;splitter.start(ship,cargo)
+
+func leave_splitter() -> void:
+ splitter.hide();sheet.show();color=Style.PAPER
+ if splitter.from_hold:refresh()
+ else:close()
+
 func open_engineering(id:String) -> void:
  if id!="computer":open(0)
  sheet.hide();color=engineering.BG;engineering.start(ship,id)
@@ -410,6 +425,7 @@ func deck_manifest(world) -> void:
  expedition_row("Kite  /  Mini-fighter",status,reason if reason!="" else "Scout within 12 km, scan wildlife and send contacts to the helm. Automatic recovery on low charge.",fighter_id,"fighter" if local else "fighter-bay","Launch fighter" if local else "Visit fighter cradle",reason=="" if local else not ship.outside)
 
 func close() -> void:
+ splitter.hide()
  wallet.cancel_shift()
  freight.clear_result()
  if visible:
@@ -494,7 +510,7 @@ func online() -> bool:
  return workshop.profile_id==ship.profile and workshop.supplies_supported and not ship.profile.is_empty() and workshop.inventory.has("supplies")
 
 func refresh() -> void:
- if not visible or not is_node_ready():return
+ if not visible or not is_node_ready() or splitter.visible:return
  if terminal>=0 and (terminal!=local_port() or (not ship.outside and ship.flight.remote_helm)):
   close();return
  receiver.ticket.reset()
@@ -1675,6 +1691,7 @@ func fill_selection() -> void:
    action.show();action.disabled=blocked!=""
    action.text=blocked if blocked!="" else hold.GOODS[row.salvage][2]
    notice.text="One account sample per mineral per day." if row.salvage in ["bauxite","magnetite"] else "Uses one unit from the hold."
+   if row.salvage=="ice":notice.text="Preview the yield before consuming any ice."
    if view:notice.text="Dock at a shipyard to sell or fit parts."
    if YardParts.eligible(self):
     var lot:=YardParts.lot(self,row.salvage)
@@ -2049,9 +2066,10 @@ func activate() -> void:
    var current:=options.find_custom(func(id):return id not in ship.flight.avionics.installed)
    memory[page]=index;return_page=page;open(2,KITS.find(options[maxi(current,0)]))
    return
+  if row.salvage=="ice":open_splitter(true);return
   var error:String=ship.store.drift.use(ship,row.salvage)
   refresh()
-  notice.text=error if error!="" else ({"ice":"Fuel replenished","spares":"Kite repaired"}).get(row.salvage,"Sample sent to inventory")
+  notice.text=error if error!="" else ({"spares":"Kite repaired"}).get(row.salvage,"Sample sent to inventory")
   return
  if page==0 and row.id in ["fit-kits","deck-equipment"]:
   return_page=0
@@ -2212,6 +2230,7 @@ func show_hints() -> void:
  strip.position=(sheet.position+Vector2(1236,695)*sheet.scale-strip.size*factor).round()
 
 func action_hints() -> Array:
+ if splitter.visible:return splitter.hints()
  if page in [TAILOR,3]:return []
  if ship.clan_course>0:return [["cancel_ship","Cancel autopilot"]]
  if page in [SERVICES,BOARD]:return []
@@ -2252,6 +2271,9 @@ func _input(event:InputEvent) -> void:
   if not (event is InputEventMouse or event is InputEventScreenTouch):get_viewport().set_input_as_handled()
   return
  if not is_visible_in_tree() or event.is_action_pressed("pause_ship"):return
+ if splitter.visible:
+  if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag:return
+  splitter.handle(event);get_viewport().set_input_as_handled();return
  if page==SIGNALS and receiver.reviewing() and event.is_action_pressed("pick_item"):
   receiver.later();get_viewport().set_input_as_handled();return
  if page==SIGNALS and receiver.scanning():

@@ -75,6 +75,12 @@ func use_cargo(sku:String) -> void:
   check(not computer.action.disabled,"Use "+sku)
   await shot("hold" if sku=="ice" else ("cargo" if sku=="bauxite" else "spares"))
   computer.activate()
+  if sku=="ice":
+   var chamber=computer.splitter
+   check(chamber.visible and chamber.quote.fuel==50. and chamber.quote.after==58.,"Review ice")
+   chamber.apply();chamber.cancel()
+   check(h.flight.avionics.fuel==50. and not chamber.armed,"Cancel ice")
+   chamber.apply();chamber.apply()
  computer.close();await frames(3)
 
 func run() -> void:
@@ -82,10 +88,10 @@ func run() -> void:
  h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
  h.store.directory="user://drift-qa-"+str(Time.get_ticks_usec());h._load_profile("pilot");h._pause(false)
- preload("cargo_fixture.gd").fit(h)
  w=h.walker;r=h.echoes;f=h.flight;a=f.avionics;e=h.eva
  var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if descriptor!="":h._appearance(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
+ preload("cargo_fixture.gd").fit(h)
  await frames(6);check_routes();await check_passages()
  var first:=R.settled.size()
  position_ship(first,Vector3(0,80,10))
