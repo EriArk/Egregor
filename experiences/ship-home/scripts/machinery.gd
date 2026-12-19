@@ -441,7 +441,7 @@ func animate(delta:float,a,exterior) -> void:
  vibration=fmod(vibration+delta*(34.+power*22.),TAU)
  for i in rotors.size():
   var delay:=.43*i
-  var on:bool=spooling>delay and a.world.devices.online(a.plant.PARTS[i])
+  var on:bool=spooling>delay and a.world.devices.fault(a,a.plant.PARTS[i])==""
   var step:=maxf(0.,delta-maxf(delay-before,0.)) if on else delta
   var demand:float=(28.+245.*power)*a.plant.factor(a.plant.PARTS[i])*a.supply() if on else 0.
   var speed:=move_toward(drive_speed[i],demand,step*120.)
@@ -455,8 +455,7 @@ func animate(delta:float,a,exterior) -> void:
   starters[i].emission_energy_multiplier=.24+load*2.
  rpm=maxf(drive_speed[0],drive_speed[1])
  for id in coils:
-  var index:=1 if id=="shield-core" else 4
-  if a.enabled[index]:coils[id].rotate_y(delta*a.supply()*a.plant.factor(id)*(.52+float(a.charge)*.45 if index==4 else 1.1))
+  if a.world.devices.fault(a,id)=="":coils[id].rotate_y(delta*a.supply()*a.plant.factor(id)*(.52+float(a.charge)*.45 if id=="shift-core" else 1.1))
  # Mechanical motion remains continuous. Refresh shared indicators at 10 Hz.
  instruments_in-=delta
  if instruments_in>0:return
@@ -464,17 +463,16 @@ func animate(delta:float,a,exterior) -> void:
   var label:Label3D=readouts[key]
   var ratio:float=a.plant.health.get(key,a.fuel)
   label.modulate=TEAL if ratio>=99.5 else GOLD if ratio>=60 else Color("ff856b")
-  var index:int={"shield-core":1,"shift-core":4,"port-drive":0,"starboard-drive":0}.get(key,-1)
-  var off:bool=not a.world.devices.online(key) or (index>=0 and not a.enabled[index])
-  label.text="OFF" if off else "%d%%"%roundi(ratio)
-  if off:label.modulate=RED
+  var issue:String=a.world.devices.fault(a,key)
+  label.text=issue if issue!="" else "%d%%"%roundi(ratio)
+  if issue!="":label.modulate=RED if issue=="OFF" else GOLD
  instruments_in=0.1
  drive_lamp.albedo_color=TEAL if a.enabled[0] else RED
  drive_lamp.emission=drive_lamp.albedo_color
  drive_lamp.emission_energy_multiplier=(.55+power*1.9)*a.supply() if a.enabled[0] else .13
  for id in circuits:
   var shield:bool=id=="shield-core"
-  var active:bool=a.enabled[1 if shield else 4] and a.world.devices.online(id)
+  var active:bool=a.world.devices.fault(a,id)==""
   var gain:float=a.supply()*a.plant.factor(id) if active else 0.
   var level:float=gain*(1.12 if shield else .84+clampf(a.charge/3.,0.,1.)*1.3)
   var finish:=circuits[id]

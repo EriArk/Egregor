@@ -131,8 +131,10 @@ func available(f,sector:int,fly:bool,goal:Vector3,port:=-1) -> bool:
  var legs:Array=a.Regions.passage(a.sector,sector)
  if sector!=a.sector and legs.is_empty():
   a.say("No shift corridor to this region");return false
- if not a.enabled[0] or not a.enabled[4] or a.deployed:
-  a.say("Power thrusters and shift drive; stow hardpoints");return false
+ if not a.enabled[0] or a.deployed:
+  a.say("Power thrusters and stow hardpoints");return false
+ if not a.enabled[4] and not service_port(f,port):
+  a.say("Shift drive off · Dock at a local station to restore power");return false
  var need:=fuel_needed(f,sector,goal)
  if a.fuel<need and not service_port(f,port):
   var local:=nearest_service(f)
@@ -155,7 +157,7 @@ func start(f) -> void:
  var a=f.avionics
  jumps=a.Regions.passage(a.sector,mark_sector if guiding else a.CATALOG[destination].sector).size()
  leg=0
- thrusters_only=service_port(f,destination) and a.fuel<fuel_needed(f,a.sector,endpoint(f))
+ thrusters_only=service_port(f,destination) and (not a.enabled[4] or a.fuel<fuel_needed(f,a.sector,endpoint(f)))
  f.avionics.boost=0;f.avionics.cruise=false
  f.turn_rate=Vector3.ZERO;f.stick=Vector2.ZERO
  f.avionics.say(("Thrusters only · " if thrusters_only else "Autopilot · ")+title(f.avionics))
@@ -215,7 +217,9 @@ func departure(f,goal:Vector3) -> void:
 
 func steer(f,dt:float) -> void:
  var a=f.avionics
- if not a.enabled[0] or not a.enabled[4] or a.deployed or (a.fuel<RESERVE and not thrusters_only):
+ if not thrusters_only and (a.fuel<RESERVE or not a.enabled[4]) and service_port(f,destination):
+  thrusters_only=true;a.cruise=false;a.say("Station approach · Thrusters only")
+ if not a.enabled[0] or a.deployed or (not thrusters_only and (not a.enabled[4] or a.fuel<RESERVE)):
   stop(f,"Autopilot disengaged · check drive and fuel");return
  var sector:int=mark_sector if guiding else a.CATALOG[destination].sector
  if (a.route<0 and a.sector!=sector) or (a.route>=0 and a.arrival_target!=(a.Regions.GATE_CONTACT[sector] if guiding else destination)):

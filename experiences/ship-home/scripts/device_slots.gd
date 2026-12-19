@@ -58,9 +58,39 @@ static func valid(slots:Variant) -> bool:
 func online(id:String=CARGO) -> bool:
  return FACTORY.has(id) and fitted.get(id)==FACTORY[id]
 
+# The lamp, interaction prompt and engineering panel read the same faults.
+# Never derive installed hardware or integrity from charge or tank level.
+const BREAKERS:={"port-drive":0,"starboard-drive":0,"shield-core":1,"shift-core":4}
+
 func launch_blocker() -> String:
+ var missing:=PackedStringArray()
+ var first:=""
  for id in POWER:
-  if not online(id):return hint(id)
+  if not online(id):
+   if first=="":first=id
+   missing.append(NAMES[id])
+ if missing.size()==1:return hint(first)
+ return "Fit below deck · "+", ".join(missing) if missing.size()>1 else ""
+
+func fault(a,id:String) -> String:
+ if not online(id):return "NO MOD"
+ if id!="fuel-loop" and not online("switchboard"):return "NO BUS"
+ if BREAKERS.has(id) and not a.enabled[BREAKERS[id]]:return "OFF"
+ return ""
+
+func instruction(a,id:String) -> String:
+ match fault(a,id):
+  "NO MOD":return hint(id)
+  "NO BUS":return "Fit the reactor module at Power distribution"
+  "OFF":return "Switch on "+a.MODULES[BREAKERS[id]]+(" in Engineering" if a.f.mode==a.f.Mode.BERTH else " after docking")
+ if a.plant.health.get(id,100.)<a.plant.FIELD_LIMIT:return "Repair here to 75%"
+ if a.plant.health.get(id,100.)<100.:return "Full repair at a station or by spacewalk"
+ return ""
+
+func circuit_fault(a,index:int) -> String:
+ if not online("switchboard"):return hint("switchboard")
+ for id in BREAKERS:
+  if BREAKERS[id]==index and not online(id):return hint(id)
  return ""
 
 func blocked(ship,id:String=CARGO) -> String:

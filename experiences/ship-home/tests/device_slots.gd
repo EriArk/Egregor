@@ -28,6 +28,24 @@ func run():
  var studio=home.studio
  var rack=studio.service.reader
  await frames(10)
+ # A repair, a breaker and a controller are independent.
+ var drive:="port-drive"
+ var plant=studio.machines
+ a.plant.health[drive]=43.;a.module_switch(0)
+ check(slots.exchange(home,drive,"")=="","Withdraw a damaged drive's board")
+ check(slots.exchange(home,"shift-core","")=="","Withdraw second board")
+ check(slots.launch_blocker().contains("Port drive") and slots.launch_blocker().contains("Shift"),"Full preflight list")
+ plant.animate(.22,a,home.exterior)
+ check(plant.readouts[drive].text=="NO MOD","Hardware before breaker")
+ check(slots.exchange(home,"shift-core",slots.FACTORY["shift-core"])=="","Reinstall shift")
+ check(slots.exchange(home,drive,slots.FACTORY[drive])=="","Reinstall drive")
+ plant.animate(.22,a,home.exterior)
+ check(plant.readouts[drive].text=="OFF" and slots.instruction(a,drive).contains("Thrusters"),"Identify the breaker")
+ a.module_switch(0);plant.animate(.22,a,home.exterior)
+ check(plant.readouts[drive].text=="43%" and slots.instruction(a,drive).contains("75%"),"Show patch after reconnection")
+ a.plant.health[drive]=100.
+ check(slots.exchange(home,"switchboard","")=="" and slots.fault(a,drive)=="NO BUS","Show missing supply")
+ check(slots.exchange(home,"switchboard",slots.FACTORY.switchboard)=="" and slots.instruction(a,drive)=="","Healthy drive")
  # Sample the actual walking deck along the front of the shared workshop.
  for x in [-1.22,0.,1.22]:
   var axis:Vector3=studio.printer.global_basis.x.normalized()
@@ -122,7 +140,7 @@ func run():
   var desk:Vector3=studio.DESK_POS
   await shot("device-desk",true,desk+Vector3(.43,1.44,1.94),desk+Vector3(0,.83,0))
  var key:=InputEventKey.new()
- key.physical_keycode=home.prompts.USE_KEY;key.pressed=true
+ key.physical_keycode=(home.prompts.bindings.slots[0][6] if home.prompts.bindings else home.prompts.USE_KEY);key.pressed=true
  Input.parse_input_event(key);Input.flush_buffered_events()
  await frames(3)
  key=key.duplicate();key.pressed=false

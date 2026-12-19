@@ -1586,6 +1586,11 @@ func _process(delta:float) -> void:
     caption=("Remove " if sockets.online(station) else "Install ")+sockets.NAMES[station].to_lower()+" module  ·  %d%%"%mini(100,roundi(100*hold_elapsed/HOLD_MODULE))
    elif not sockets.online(station):
     caption="Open wardrobe  ·  Hold to fit dye module" if station=="wardrobe" else "Offline  ·  Install "+sockets.NAMES[station].to_lower()+" module"
+   elif station in sockets.POWER and sockets.fault(flight.avionics,station)!="":
+    caption=sockets.instruction(flight.avionics,station)
+    if flight.avionics.plant.health.get(station,100.)<100.:caption+=" · %d%%"%roundi(flight.avionics.plant.health[station])
+   elif station=="fighter-bay" and flight.avionics.plant.deployed:caption="Fighter away · Recover before servicing"
+   elif station=="buggy-bay" and (rover.touring() or not rover.berthed()):caption="Buggy away · Recover before servicing"
    elif station not in sockets.POWER or flight.mode==flight.Mode.BERTH:
     caption+="  ·  Hold to remove "+("dye " if station=="wardrobe" else "")+"module"
   if station=="hare_observe" and kit.slot==1:prompts.clear_world()
@@ -2433,6 +2438,9 @@ func _exchange_module(id:String) -> void:
  var reader=studio.readers[id]
  if install:reader.insert()
  if walker.is_on_floor() and not walker.is_moving:walker.gesture_at(reader.slot.global_position)
+ if install and id in slots.POWER:
+  var next:String=slots.instruction(flight.avionics,id)
+  if next!="":notify("Fitted · "+next);return
  notify(slots.NAMES[id]+(" online" if install else " offline · Module returned to inventory"))
 
 var pressing:=""

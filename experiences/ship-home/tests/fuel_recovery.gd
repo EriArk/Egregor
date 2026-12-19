@@ -23,6 +23,11 @@ func run():
  var pilot=f.autopilot
  check(not pilot.engage(f,2) and not pilot.engage(f,1),"No free jumps or island cruise")
  check(pilot.nearest_service(f)==0 and pilot.engage(f,15),"Select a local station")
+ check(pilot.thrusters_only,"No cruise on an empty tank")
+ pilot.manual(f)
+ a.enabled[4]=false;a.fuel=40.
+ check(not pilot.engage(f,2) and pilot.engage(f,15) and pilot.thrusters_only,"Shift breaker off restricts return to local stations")
+ a.fuel=0.
  advance(3.)
  check(pilot.thrusters_only and not a.cruise and a.fuel==0,"Recovery does not fake fuel")
  pilot.manual(f)
@@ -31,6 +36,8 @@ func run():
  check(f.in_approach(6) and a.fuel==0 and not a.cruise,"Above the station")
  ship._pilot_interact();tick();ship._pilot_interact();advance(12.)
  check(f.mode==f.Mode.BERTH and f.berth==6,"Dock with clearance")
+ check(not a.enabled[4],"No silent breaker change")
+ a.module_switch(4)
  if not failures.is_empty():quit(2);return
  pc.open_terminal();pc.open_service("repair")
  pc.select(1);pc.activate()

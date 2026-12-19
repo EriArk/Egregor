@@ -68,7 +68,8 @@ func change(amount:=1) -> void:
    armed=true;note="Confirm shutdown of %s. Back cancels."%a.MODULES[i];return
   armed=false
   a.module_switch(i)
-  note=a.MODULES[i]+(" is online." if a.enabled[i] else " is offline.")
+  note=a.world.devices.circuit_fault(a,i) if a.enabled[i] else ""
+  if note=="":note=a.MODULES[i]+(" is online." if a.enabled[i] else " is offline.")
  save_settings()
 
 func save_settings() -> void:
@@ -308,7 +309,7 @@ func _draw() -> void:
  text(Vector2(44,133),"SHIP   /   "+("DOCKED" if f.mode==f.Mode.BERTH else "IN FLIGHT"),18,DIM)
  text(Vector2(644,133),"DISTRIBUTION",18,DIM)
  text(Vector2(1100,133),"%d / %d MW"%[a.reactor_draw(),roundi(a.REACTOR_MW*a.plant.factor(a.plant.BUS))],21,ROSE if a.supply()<1 else AQUA)
- H.meter(self,Rect2(851,119,222,11),float(a.reactor_draw())/(a.REACTOR_MW*a.plant.factor(a.plant.BUS)),a.REACTOR_MW,ROSE if a.supply()<1 else AQUA)
+ H.meter(self,Rect2(851,119,222,11),float(a.reactor_draw())/maxf(1.,a.REACTOR_MW*a.plant.factor(a.plant.BUS)),a.REACTOR_MW,ROSE if a.supply()<1 else AQUA)
  draw_readout(a)
  for i in 3:draw_bus(a,i)
  var thermal:=ROSE if a.heat>=80 else AQUA
@@ -322,7 +323,9 @@ func _draw() -> void:
  var hint:=locked()
  if hint=="":
   if note!="":hint=note
+  elif selected>=3:hint=a.world.devices.circuit_fault(a,selected-3)
   elif station=="fuel-loop" and fuel_blocker().length()>18:hint=fuel_blocker()
+  elif station in a.world.devices.POWER and a.world.devices.fault(a,station)!="":hint=a.world.devices.instruction(a,station)
  if hint=="" and can_patch():hint="Equip the repair tool and hold to weld. For full repair, use a spacewalk or a station."
  if hint=="" and calibration_available():hint="Test the repair tool here. Calibration leaves integrity unchanged."
  if hint=="" and a.plant.weakest()!="":

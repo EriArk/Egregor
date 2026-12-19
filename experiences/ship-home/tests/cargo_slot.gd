@@ -23,7 +23,7 @@ func interact(down:bool,keyboard:=false) -> void:
  var e:InputEvent
  if keyboard:
   e=InputEventKey.new()
-  e.physical_keycode=home.prompts.USE_KEY
+  e.physical_keycode=home.prompts.bindings.slots[0][6] if home.prompts.bindings else home.prompts.USE_KEY
  else:
   e=InputEventJoypadButton.new()
   e.button_index=JOY_BUTTON_X
