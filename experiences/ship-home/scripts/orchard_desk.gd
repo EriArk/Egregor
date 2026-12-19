@@ -57,7 +57,7 @@ static func offer(pc,w) -> void:
  pc.items.back().office=3
 
 static func logbook(pc,w) -> void:
- if not w.record.memories.is_empty():offer(pc,w)
+ if T.journey(w).has("arrived"):offer(pc,w)
  if w.record.totals.is_empty():return
  var n:=0
  for track in w.record.totals:n+=w.record.count(track)

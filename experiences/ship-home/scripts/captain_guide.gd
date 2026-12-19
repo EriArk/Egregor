@@ -42,13 +42,13 @@ func _draw() -> void:
    var lb:String=prompts.button_name(JOY_BUTTON_LEFT_SHOULDER)
    var rb:String=prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)
    if context==FIELD and alternate:
-    rows=[lb+" Tap roll · hold slide    "+lb+" + "+south+" Leap",rb+" + "+south+" Shield     "+rb+" + "+west+" Hold jetpack",rb+" + "+north+" Arc     "+rb+" + "+east+" Frost",east+" in air   Comet    L2 Glide","← →   Select power      "+rb+"   Cast"]
+    rows=[lb+" Tap roll · hold slide    "+lb+" + "+south+" Leap",rb+" + "+west+" Shield     "+rb+" + "+south+" Hold jetpack",rb+" + "+north+" Arc     "+rb+" + "+east+" Frost",east+" in air   Comet    L2 Glide","← →   Select power      "+rb+"   Tap to cast"]
    elif alternate:
-    rows=[lb+" Tap roll · hold crouch / slide",lb+" + "+south+"   Bullet jump",rb+" + "+south+"   Shield pulse",rb+" + "+west+"   Hold jetpack","← →   Select power     ↑   Mark / hold to clear"]
+    rows=[lb+" Tap roll · hold crouch / slide",lb+" + "+south+"   Bullet jump",rb+" + "+west+"   Shield pulse",rb+" + "+south+"   Hold jetpack","← →   Select power     ↑   Mark / hold to clear"]
    else:
-    rows=["LS Move · L3 sprint      RS Look",south+(" Jump ×2    " if context==FIELD else " Jump     ")+west+" Use / reload     "+east+" Melee",north+" Swap / hold hands    R3 Alt fire / heavy" if context==FIELD else "R3 Heavy strike     ↓ Gear / decorate","L2 Aim   R2 Use   ↓ Gear    ↓ + "+north+" Wand" if context==FIELD else "↑ Mark     "+select+" Stations",select+" Local menu     "+rb+" Powers" if context==FIELD else rb+" Powers     "+lb+" Movement"]
-  1:rows=["RS ↔   Yaw","L2   Reverse thrust",select+"   Jump / cancel charge",west+"   Lock target",north+"   Cycle weapon"] if alternate else ["LS   Strafe / lift       RS   Pitch / roll","L2   Thrust      R1   Brake      L3   Boost",east+"   Launch / request / land",south+"   Stabilize · hold to stand",select+"   Cruise      R3   Scope"]
-  2:rows=[west+"   Acquire / release lock",north+"   Cycle weapon","RS ↔   Yaw",east+"   Intercept inbound"] if alternate else [north+"   Deploy / stow weapons",west+"   Target ahead","R2   Fire current weapon","SYS → Fire control   Mount / defence"]
+    rows=["LS Move · L3 sprint      RS Look",south+(" Jump ×2    " if context==FIELD else " Jump     ")+west+" Use / reload     "+east+" Melee",north+" Tap swap / hold tools    R3 Heavy" if context==FIELD else north+" Hold tools     ↓ Gear / decorate","L2 Aim   R2 Use   ↓ Gear    ↓ + "+north+" Wand" if context==FIELD else "↑ Mark     "+select+" Stations",select+" Local menu     "+rb+" Powers" if context==FIELD else rb+" Powers     "+lb+" Movement"]
+  1:rows=["RS ↔   Yaw","L2   Reverse thrust",select+"   Jump / cancel charge",west+"   Lock target",north+"   Cycle weapon"] if alternate else ["LS   Strafe / lift       RS   Pitch / roll","L2   Thrust      R1   Brake      L3   Boost",east+"   Launch / request / land",south+"   Stabilize · hold to stand",select+" Cruise    R3 Scope    "+west+" Next / hold actions"]
+  2:rows=[west+"   Acquire / release lock",north+"   Cycle weapon","RS ↔   Yaw",east+"   Intercept inbound"] if alternate else [north+"   Deploy / stow weapons",west+"   Next target / hold actions","R2   Fire current weapon","SYS → Fire control   Mount / defence"]
   _:rows=["LS / D-pad   Navigate",prompts.menu_key(true)+"   Select / use",prompts.menu_key(false)+"   Back","L1 / R1   Station tabs where available"]
  if simple and context in [1,2]:
   if alternate:rows[0 if context==1 else 2]="RS ↔   Roll"

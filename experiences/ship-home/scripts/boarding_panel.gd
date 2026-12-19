@@ -80,8 +80,11 @@ func _draw():
   draw_circle(Vector2(809,y),7,P.SEA,i==1,-1. if i else 2.,true)
   P.print_at(self,Vector2(835,y-7),"From" if i==0 else "To",300,17,P.MUTED)
   P.print_at(self,Vector2(835,y+19),w.R.CONTACTS[trip.origin if i==0 else trip.dest].name,325,23,P.HEAD)
- divider(371)
- P.print_at(self,Vector2(781,402),"Time limit" if waiting else ("Overdue" if late else "Time left"),165,18,P.MUTED)
+ var distance:float=w.distance_between(trip.origin,trip.dest)
+ var cross:bool=w.R.CONTACTS[trip.origin].sector!=w.R.CONTACTS[trip.dest].sector
+ if cross:distance=w.R.CONTACTS[trip.origin].p.length()+w.R.CONTACTS[trip.dest].p.length()
+ centered(980,370,w.R.range_text(distance)+"   ·   ~"+w.R.cruise_time(distance)+" cruise"+(" + jump" if cross else ""),398,17,P.MUTED)
+ P.print_at(self,Vector2(781,402),"Aim to arrive in" if waiting else ("Behind by" if late else "Until target"),165,18,P.MUTED)
  P.print_at(self,Vector2(781,438),duration,166,29,RUST if late else INK)
  if trip.has("fare"):
   P.print_at(self,Vector2(961,402),"Pay on arrival",219,18,P.MUTED,2)
@@ -91,7 +94,8 @@ func _draw():
   P.lines(self,Rect2(780,470,401,57),"Free %d more seat%s to take the whole group."%[missing,"" if missing==1 else "s"],19,RUST)
  else:
   var hint:="Accept to bring the group aboard." if waiting else "Dock at the destination to drop them off."
-  if waiting and trip.get("shift",false):hint="This crew will work a 10 min shift on arrival."
+  if waiting and trip.get("shift",false):hint="Take the relief crew to work. They board now."
+  if late:hint="Dock to drop the group off. Full fare still applies."
   note(hint)
 
 func cabin(w,trip:Dictionary):

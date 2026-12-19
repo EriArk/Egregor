@@ -128,25 +128,19 @@ func populate(site:int) -> void:
 
 func logbook() -> void:
  var w=pc.ship.flight.avionics.world
- Board.accepted(pc)
- if w.survey.active>=0:pc.add_survey_offers()
- biology(true)
- if w.cargo_contract()!="":pc.add_freight_orders(w)
- if pc.use_shared_freight():
-  pc.add_entry("Carrier manifest","Reserved freight","View your active consignment.","native-freight")
-  var cargo:Dictionary=pc.freight.manifest()
-  if not cargo.is_empty():
-   pc.items.back().shipment=cargo
-   pc.items.back().symbol="cargo"
- pc.add_passenger_runs(w,{})
- if not w.expedition.is_empty():pc.add_expedition(w)
- if w.lark_phase()!="silent":pc.add_entry("The Lark",w.Rescue.LABEL[w.lark_phase()],w.Rescue.JOURNAL[w.lark_phase()],"lark")
- if w.cat_phase()!="silent":pc.add_entry("Black Cat",w.Cat.LABEL[w.cat_phase()],w.Cat.JOURNAL[w.cat_phase()],"black-cat")
+ # Only settled work belongs in Reports. The source of truth for the
+ # current assignment, route, or withdrawal is the personal journal.
  pc.PassageDesk.logbook(pc,w)
- if pc.captain_freight.office.mine()!="":pc.TransitDesk.offer(pc)
- Board.history(pc)
  pc.add_delivery_log(w)
- if pc.items.is_empty():pc.add_entry("No assignments","Log empty","Open local services after docking to find work.","log-empty")
+ Board.history(pc)
+ if w.rescue_story=="delivered":pc.add_entry("The Lark",w.Rescue.LABEL["delivered"],w.Rescue.JOURNAL["delivered"],"lark")
+ if w.cat_story=="returned":pc.add_entry("Black Cat",w.Cat.LABEL["returned"],w.Cat.JOURNAL["returned"],"black-cat")
+ for i in range(w.record.maintenance.size()-1,-1,-1):
+  var receipt:Dictionary=w.record.maintenance[i]
+  var kind:int=pc.wallet.SERVICES.find(receipt.kind)
+  pc.add_entry(pc.wallet.SERVICE_NAMES[kind],"%s   ·   −%d cr"%[w.R.CONTACTS[receipt.site].name,receipt.cost],
+   "%s   ·   Flight clock  %02d:%02d:%02d"%[receipt.ship,receipt.at/3600,receipt.at/60%60,receipt.at%60],"service-receipt-"+str(i))
+  pc.items.back().service_receipt=true
 
 func signals() -> void:
  var a=pc.ship.flight.avionics

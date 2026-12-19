@@ -125,8 +125,8 @@ func run() -> void:
  trigger(JOY_AXIS_TRIGGER_RIGHT,1.);await frames(69);trigger(JOY_AXIS_TRIGGER_RIGHT,0.);await frames(6);done("wand")
  h._outside(false);await frames(10)
  t.begin("survival")
- key(JOY_BUTTON_RIGHT_SHOULDER,true);key(JOY_BUTTON_X,true);await frames(21)
- key(JOY_BUTTON_X,false);key(JOY_BUTTON_RIGHT_SHOULDER,false);await frames(128);tick()
+ key(JOY_BUTTON_RIGHT_SHOULDER,true);key(JOY_BUTTON_A,true);await frames(21)
+ key(JOY_BUTTON_A,false);key(JOY_BUTTON_RIGHT_SHOULDER,false);await frames(128);tick()
  check(t.step==2,"Jets and energy recovery")
  for bed in get_nodes_in_group("ship_rest"):
   if bed.get_meta("rest")=="bed" and h.cabin.is_ancestor_of(bed):

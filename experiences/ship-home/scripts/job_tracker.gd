@@ -6,6 +6,7 @@ const Entries=preload("journal_entries.gd")
 const Book=preload("seeker_book.gd")
 var ship
 var cooldown:=0.
+var current:Dictionary={}
 var key:=""
 var pilot_id:=""
 var title:=""
@@ -20,10 +21,10 @@ func _ready():
 
 func _process(delta:float):
  if not ship.cabin_ready or not ship.store.tracked_job:
-  hide();key="";return
- if (ship.suspended_for_focus or ship.transit_locked or ship.editing or ship.riding
-  or ship.training.visible or ship.dock.visible or (ship.status.visible and ship.status.get_line_count()>1)
-  or ship.eva.active or ship.harbour.active or ship.fighter.active or ship.rover.driving or ship.crew.seat
+  hide();key="";current={};return
+ if (ship.foot.wheel or ship.contact_ring.visible or ship.suspended_for_focus or ship.transit_locked or ship.editing or ship.riding
+  or ship.dock.visible
+  or ship.eva.active or ship.harbour.active or ship.crew.seat
   or ship.comms.visible or ship.quick.visible or ship.instruments.page!="" or ship.echoes.on_crown()
   or ship.computer.visible or ship.galley.visible or ship.fabricator.visible or ship.fitting.active
   or ship.survey.visible or ship.fishing.phase!=ship.fishing.Phase.AWAY or ship.mine.active or ship.garden.active):
@@ -32,12 +33,15 @@ func _process(delta:float):
  if cooldown>0 and key==ship.store.tracked_job and pilot_id==ship.profile:return
  cooldown=.5;key=ship.store.tracked_job;pilot_id=ship.profile
  var row:=Entries.find(ship,key)
+ current=row
  if row.is_empty():
   hide()
   # A missing shared manifest can be temporary. Keep its pin until the next sync.
   if not key.begins_with("linden/") and not key.begins_with("carrier/") and not ship.crew.bridge.guest and not ship.flight.remote_helm:
    ship.store.tracked_job=""
   return
+ if ship.training.visible or ship.fighter.active or ship.rover.driving or (ship.status.visible and ship.status.get_line_count()>1):
+  hide();return
  var space:=get_viewport_rect().size
  scale=Vector2.ONE*clampf(minf(space.x/1280.,space.y/720.),.7,1.25)
  position=Vector2(22,54)*scale

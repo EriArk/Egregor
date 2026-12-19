@@ -350,6 +350,9 @@ func nose_contact() -> void:
 func range_to(id:int) -> float:return position_of(id).distance_to(f.location)
 func jump_axis() -> Vector3:
  if transit>0. and sector==route:return Vector3.FORWARD
+ return corridor_axis(sector,route)
+
+static func corridor_axis(sector:int,route:int)->Vector3:
  # The established Lantern–Prism corridor leaves through the bow and returns aft.
  if mini(sector,route)==0:return Vector3.FORWARD if sector==0 else Vector3.BACK
  return (Regions.CENTRES[route]-Regions.CENTRES[sector]).normalized() if route>=0 else Vector3.FORWARD

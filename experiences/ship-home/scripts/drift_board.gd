@@ -9,9 +9,6 @@ static func accepted(pc) -> void:
  if not ledger.job.is_empty():
   var job:Dictionary=ledger.job
   add_work(pc,job,true)
-  if ledger.done==0 and pc.page!=pc.BOARD:
-   pc.add_entry("Release assignment","Before starting field work","Release the reservation and return the payment to the station.","orbit-release")
-   pc.items.back().merge({"symbol":"back","id_check":job.id,"cta":"Release assignment"})
 
 static func history(pc) -> void:
  var ledger=pc.ship.flight.avionics.world.orbital
@@ -69,7 +66,6 @@ static func select(pc,row:Dictionary) -> void:
  pc.action.disabled=blocked!=""
  pc.action.text=row.get("cta","")
  if blocked!="":pc.notice.text=blocked
- if row.id=="orbit-release" and not pc.confirmation.is_empty():pc.action.text="Confirm release"
  if not row.has("plan"):return
  if row.active and row.cta!="Complete handover":
   pc.action.text="Open journal";pc.action.disabled=false;pc.action.show()
@@ -101,7 +97,7 @@ static func update_terms(pc,row:Dictionary) -> void:
  if match_route:route="On course"
  pc.notice.text="%s   ·   %s   ·   %s   ·   %s"%[kit,effort,route,timing]
  if pc.page==pc.BOARD:
-  pc.notice.text=("Start → Journal" if row.active else "Return to "+R.CONTACTS[job.port].name+"   ·   "+timing)
+  pc.notice.text=("" if row.active else "Return to "+R.CONTACTS[job.port].name+"   ·   "+timing)
  pc.set_meta("offer_note",pc.notice.text)
 
 static func signal_blocked(h,job:Dictionary)->String:
@@ -139,19 +135,14 @@ static func activate(pc,row:Dictionary) -> void:
   pc.confirmation.clear()
   if error!="":
    pc.refresh();pc.notice.text=error;return
-  pc.select_page(pc.LOGBOOK)
-  var slot:int=pc.items.find_custom(func(item):return item.get("id_check")==row.id_check and item.get("active",false))
-  if slot>=0:pc.select(slot)
+  pc.refresh()
+  pc.select(pc.items.size()-1)
   pc.notice.text="Accepted  ·  Start → Journal"
   return
  var before:Dictionary=w.snapshot()
  var changed:=false
  var status:=""
- if row.id=="orbit-release":
-  if pc.confirmation.get("release")!=row.id_check:
-   pc.confirmation={"release":row.id_check};pc.draw_selection();return
-  changed=book.release(w,row.id_check);status="Reservation released"
- elif not row.active:
+ if not row.active:
   changed=book.accept(w,pc.freight_port(),row.id_check)
  elif book.job.get("id")==row.id_check:
   if book.ready() and pc.freight_port()==book.job.port:
@@ -160,8 +151,6 @@ static func activate(pc,row:Dictionary) -> void:
  if changed:
   if not pc.save_order():
    w.restore(before);pc.ship.store.region_state=before;changed=false;status="Could not save assignment"
-  elif not book.job.is_empty():
-   status="Accepted  ·  Start → Journal"
  elif status=="":status="Dispatch changed   ·   Check current offers"
  pc.confirmation.clear();pc.index=0
  pc.refresh()

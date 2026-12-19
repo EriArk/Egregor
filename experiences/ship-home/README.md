@@ -518,7 +518,7 @@ At the ship's **Refinery**, switch to **Plants** with the shoulder buttons. Harv
 
 ### Field specimens aboard
 
-On foot outside the ship, hold D-pad down, point the left stick and release to select an item. Q/E cycle the same items. Tap the north face button or Z to cycle Pulse, Prism and the last device. Hold north to empty your hands. Hold the left trigger (right mouse button) for shoulder aim. Use the right trigger (G or left mouse button) for the selected item. Keep a nearby animal, flowering plant or ore deposit in the scanner reticle until the ring fills. Read the record in **Start → Encyclopedia → Library**. Each profile retains its own discoveries. The rod opens casting at a pier. A pulse can spook nearby wildlife.
+On foot, hold the north face button (Y on Xbox, △ on PlayStation), point either stick at a tool and release. Return to the centre to cancel. Choose Hands to put the tool away. Tap north or Z to swap quickly. The corner icon shows what you are holding. Q/E cycle field tools. Hold D-pad down for the extended gear wheel. Hold the left trigger (right mouse button) for shoulder aim. Use the right trigger (G or left mouse button) for the selected item. Keep a nearby animal, flowering plant or ore deposit in the scanner reticle until the ring fills. Read the record in **Start → Encyclopedia → Library**. Each profile retains its own discoveries. The rod opens casting at a pier. A pulse can spook nearby wildlife.
 
 Approach the shelf beside the sleeping alcove and use the interaction shown on the controller. Each press displays the next kind of flower or ore held locally or in inventory. The last choice clears the shelf. The shelf follows the selected harvest into inventory. Selling or processing that exact sample clears its display when inventory refreshes. Another sample of the same kind stays in cargo for later selection.
 
@@ -650,13 +650,13 @@ Walk up behind the seat and press **Interact / F** to board. Once seated, use th
 | Roll | L1 + RS horizontal in Assisted, RS horizontal in Simulation | Q/E |
 | Forward / reverse thrust | L2 / L1 + L2 | ] / [ throttle trim |
 | Brake / boost | R1 / L3 | Tab / Systems panel |
-| Fire / deploy hardpoints / change weapon | R2 / X / L1 + X | F while armed / Systems / G |
-| Target ahead / lock | Y / L1 + Y | Y / Contacts |
+| Fire / deploy hardpoints / change weapon | R2 / north / L1 + north | F while armed / Systems / G |
+| Next target / actions / lock | Tap west (X or □) / hold west / L1 + west | Y / Contacts |
 | Cruise / jump along plotted route | Select / L1 + Select | M / Shift + M |
 | Open Contacts / Systems / Atlas / Power | D-pad left / right / up / down | Hold Y + arrow |
 | Scope / pause | R3 / Start | V / P |
-| Launch, request pad, land, abort landing | A | Enter |
-| Level and stabilize / leave seat | Tap B / hold B for 0.6 s | Tab brakes / Esc stands |
+| Launch, request pad, land, abort landing | East | Enter |
+| Level and stabilize / leave seat | Tap south / hold south for 0.6 s | Tab brakes / Esc stands |
 | Panel selection / back | D-pad and A / B | Arrows and F / Esc |
 
 The bridge instruments are mounted inside the cockpit. The left and right screens slide out of side cassettes on request. Tap the left display for contacts or the right display for power routing. The SYSTEMS tab remains on the same right-hand drawer. Use the D-pad shortcuts from the forward view. B steps back through a panel, and STOW closes it by touch. The brow carries speed, drive mode, selected destination and distance. During final approach it shows the outstanding landing condition. Fuel, shields, hull and power allocation are available in the systems drawer. The scope marks stations with diamonds, signals with dots, ships with rectangles and armed contacts with triangles. Stems show relative height and moving contacts carry a heading stroke. A selected vessel’s orbital track is also visible through the canopy.
@@ -703,7 +703,7 @@ Each eligible cruise leg gets at most one interception roll. Region and cargo af
 
 ### Fire control
 
-Deploy hardpoints from the right Ship panel. Select Prism Warden in Contacts and choose **Target lock** to enable tracking. Use **L1 + X / G** to cycle weapons, **R2 / F** to fire, and **Systems → Fire control → Mount** to switch between fixed and gimballed guns. These settings are also on the right panel under **Fire control**.
+Deploy hardpoints from the right Ship panel. Select Prism Warden in Contacts and choose **Target lock** to enable tracking. Use **L1 + north / G** to cycle weapons, **R2 / F** to fire, and **Systems → Fire control → Mount** to switch between fixed and gimballed guns. These settings are also on the right panel under **Fire control**.
 
 - The pulse cannon fires a travelling bolt. Amber corners mark the ship. The mint circle labelled **LEAD** marks where the patrol will be when that bolt arrives. With a fixed gun, steer the split sight over the circle. A gimbal follows it while the lock is inside the forward tracking arc.
 - The laser's open cross marks its beam. It hits immediately. With either gun you can fire straight ahead without a lock.
@@ -1043,8 +1043,8 @@ The suit uses the SDK character motor, vitals and avatar clips in the cabin, on 
 | Roll / crouch or slide | Tap / hold left shoulder | Ctrl to crouch or slide |
 | Bullet jump | Left shoulder + south | Ctrl + Space |
 | Glide while descending | Aim with Pulse, Prism or the scanner | Right mouse button |
-| Jetpack | Right shoulder + hold west | J |
-| Restore shield with mana | Right shoulder + south | V |
+| Jetpack | Right shoulder + hold south | J |
+| Restore shield with mana | Right shoulder + west | V |
 | Strike / three-hit series / airborne slam | East | B |
 | Heavy strike / charged Pulse | R3 | H |
 | Switch / aim / use | North / left trigger / right trigger | Z / RMB / LMB |
@@ -1151,9 +1151,11 @@ use the captain's current wallet, manifests and flight records.
   pays for both directions. **Refund ticket** returns the fare before boarding.
 - **Research** shows sample requirements and survey coverage. At the field camp,
   follow the numbered stops. Collected samples drop out of the route.
-- **Captain’s log** groups commitments, mail and receipts in a strip under
-  the active record. Use left/right, the wheel over a card or the page arrows
-  to browse. The selected task retains its route or deck plan.
+- **Start → Journal** holds active jobs. Track one for a gold HUD marker
+  pointing to the next place you can act. This leaves the pilot’s target and
+  plotted route alone. Open the journal from a booked ticket to manage it.
+- **Captain’s log** keeps mail, past jobs, flight results and service receipts.
+  Browse with left/right, the wheel over a card or the page arrows.
 
 - [**Port stories**](../../docs/evidence/2026-12-18-port-stories/README.md)
   in the captain’s log collects personal requests from residents. **Contacts**
@@ -1347,7 +1349,7 @@ Launch and use autopilot to reach the holding point. Leave the chair and select
 The flight log and fresh minerals appear as sealed consignments under
 **Cargo → Contracts**. Once all objectives are complete, reel in with Select
 or M. The return course is selected automatically if you kept the assignment
-target. You can also replot the route from **Captain’s log**. Dock at the issuing
+target. You can also replot the route from **Start → Journal**. Dock at the issuing
 station to hand over the mission and receive payment. An intermediate landing
 retains your crew and progress.
 

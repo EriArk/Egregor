@@ -180,7 +180,6 @@ func ticket(r:Rect2,row:Dictionary,selected:bool):
  elif str(row.id).begins_with("sounding-"):
   pay="%d cr"%pc.ship.flight.avionics.world.CHART_FEE
  if row.get("suggested",false):status="First job" if not row.get("shipment",{}).get("shared",false) else "Short haul"
- if row.id=="orbit-release" or row.get("operation")=="release":office=1;status="Cancel"
  Paper.cell(self,r,selected,selected)
  var w:=r.size.x-16
  var cx:=r.get_center().x
@@ -221,10 +220,11 @@ func details(row:Dictionary):
   if row.active and pc.ship.flight.avionics.world.orbital.ready():summary="Ready for handover"
  elif row.has("shipment"):
   var lot:Dictionary=row.shipment
-  summary="Payment received" if lot.stage==3 else "Delivery pays %d credits"%lot.fee
+  summary="Payment received" if lot.stage==3 else "1 pallet   ·   Delivery pays %d credits"%lot.fee
   body=pc.freight.next_step(lot)
   if lot.stage==0 and not lot.shared and row.get("operation")=="load":
    body="Accept to load here. Unload at %s to get paid."%pc.ship.flight.avionics.CATALOG[lot.dest].name
+  if lot.stage==0 and not lot.shared and row.get("operation")=="reserve":body="Accept to reserve. "+body
   if lot.stage==0 and lot.get("requester","")!="":body+="\nRequested by "+lot.requester
   if lot.stage==0 and lot.shared:body="Accept to reserve this pallet. Load it here, then deliver it to %s."%pc.ship.flight.avionics.CATALOG[lot.dest].name
  elif str(row.id).begins_with("sounding-"):body=body.get_slice("\nChart fee",0)

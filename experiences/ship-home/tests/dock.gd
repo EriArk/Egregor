@@ -81,7 +81,7 @@ func run() -> void:
  check(find_row(pc,"orbit-job")<0 and find_row(pc,"passenger-board")<0 and find_row(pc,"warehouse")<0,"No offers on ship")
  tap(JOY_BUTTON_LEFT_SHOULDER);check(pc.page==pc.REPORTS,"Reports on board")
  pc.select(find_row(pc,"logbook"));tap(JOY_BUTTON_B);await frames(3)
- check(pc.page==pc.LOGBOOK and find_row(pc,"orbit-job")>=0,"Active work in journal")
+ check(pc.page==pc.LOGBOOK and find_row(pc,"orbit-job")<0 and not a.world.orbital.job.is_empty(),"Log leaves current work in Journal")
  await shot("logbook")
  tap(JOY_BUTTON_A);check(pc.page==pc.REPORTS,"Log back to reports")
  pc.close();check(h.approach_station("radio-scanner"),"Reach the independent receiver");h._interact()

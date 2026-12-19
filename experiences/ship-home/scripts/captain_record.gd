@@ -30,10 +30,11 @@ var memories:Dictionary={}
 const Post=preload("personal_post.gd")
 var post:Dictionary={}
 var importing:=false
+var maintenance:Array=[]
 
 func snapshot() -> Dictionary:
  return {"version":1,"scope":"campaign","totals":totals,"marks":marks,"calls":calls,
-  "recent":recent,"memories":memories,"post":post}.duplicate(true)
+  "maintenance":maintenance,"recent":recent,"memories":memories,"post":post}.duplicate(true)
 
 func worked_at(site:int) -> bool:
  return calls.has(str(site))
@@ -81,6 +82,7 @@ func lark(at:int) -> void:
 
 func restore(w,v:Dictionary) -> void:
  post={}
+ maintenance=[]
  if not v.has("record"):
   importing=true
   totals={};marks={};calls={};memories={};recent=[]
@@ -95,6 +97,9 @@ func restore(w,v:Dictionary) -> void:
   recent.sort_custom(func(a,b):return a.at<b.at)
   return
  var saved:Dictionary=v.record.duplicate(true)
+ maintenance=saved.get("maintenance",[])
+ for receipt:Dictionary in maintenance:
+  for key in ["site","cost","at"]:receipt[key]=int(receipt[key])
  post=Post.restore(saved.get("post",{}))
  totals=saved.totals;marks=saved.marks;calls=saved.calls;recent=saved.recent;memories=saved.memories
  for key in marks:marks[key]=int(marks[key])
@@ -121,6 +126,12 @@ static func valid(data:Variant,now:int) -> bool:
  if not data is Dictionary or data.get("version")!=1 or data.get("scope")!="campaign":return false
  for key in ["totals","marks","calls","memories"]:
   if not data.get(key) is Dictionary:return false
+ var history:Variant=data.get("maintenance",[])
+ if not history is Array or history.size()>HISTORY:return false
+ for entry in history:
+  if not entry is Dictionary or entry.get("kind") not in ["service","repair","fuel","rearm"]:return false
+  if not number(entry.get("at"),0,now) or not number(entry.get("cost"),0,9007199254740991):return false
+  if not number(entry.get("site"),0,R.CONTACTS.size()-1) or not entry.get("ship") is String or entry.ship.length()>64:return false
  if not Post.valid(data.get("post",{}),now,data.memories):return false
  for key in data.marks:
   if not key is String or not valid_stream(key) or not number(data.marks[key],0,now):return false

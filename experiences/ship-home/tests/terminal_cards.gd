@@ -40,8 +40,9 @@ func run()->void:
  pc.open(1,0);await frame("manifest")
  check(pc.items[0].get("pallet")==pallet,"Sealed freight in hold")
  click_item(pc.action)
- check(pc.page==pc.LOGBOOK and pc.items[pc.index].get("shipment",{}).get("id")==pallet.get("id"),"Manifest points to the same contract")
- pc.leave_page();check(pc.page==1,"Back to cargo")
+ var journal=ship.menu.journal
+ check(ship.paused and journal.pages[journal.index].get("lot")==pallet.get("id"),"Manifest points to the same contract")
+ ship.menu.back();check(pc.page==1 and pc.visible,"Back to cargo")
  pc.select(pc.items.find_custom(func(row):return row.id=="starbloom"))
  await frame("cargo")
  if pc.collection.recipe_hit:

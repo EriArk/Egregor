@@ -79,7 +79,7 @@ func run() -> void:
  check(pc.page==pc.SIGNALS and pc.action.visible,"Failed remote booking keeps retry available")
  check(book.job.is_empty() and world.calls.inbox(world).size()==1 and world.ports[str(job.port)].credits==before,"Failed save restores call and money")
  pc.activate()
- check(pc.page==pc.LOGBOOK and book.job.get("id")==job.id and a.target==job.target,"Remote reservation and plot")
+ check(pc.page==pc.SIGNALS and pc.receiver.scanning() and book.job.get("id")==job.id and a.target==job.target,"Remote reservation and plot")
  await frames(3);await shot("accepted")
  check(not world.calls.accept(world,job.id) and world.ports[str(job.port)].credits==before-job.fee,"Escrow once")
  pc.close()

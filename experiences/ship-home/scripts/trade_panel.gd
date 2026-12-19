@@ -266,15 +266,17 @@ func shipment(w,row:Dictionary):
   note("Signed receipt");return
  var mine:=stage>=0
  heading_line(368,"Paid" if stage==3 else "Your pay on delivery" if mine else "Carrier fee","%s%d cr"%["+" if mine else "",f.fee],P.SOFT,P.HEAD)
- var who:String="Buyer pays supplier   ·   %d cr"%f.goods if f.get("goods",0)>0 else ""
+ var who:=""
+ if stage==0:who="1 pallet   ·   "+("Loads on acceptance" if not f.shared and pc.freight_port()==f.source else "Reserve for pickup")
+ elif stage==1:who="1 pallet reserved   ·   Awaiting pickup"
+ elif stage==2:who="1 pallet aboard   ·   Cargo secured"
  if not mine:who="Carrier   ·   "+lot.carrier if row.has("carrier") else "Your freight pallet is already booked."
  if message!="" and pc.collection_button.visible:who=message
  centered(980,451,who,398,18,P.MUTED)
  if pc.collection_button.visible or (stage==3 and message.ends_with(pc.atlas_count.text)):return
  var tip:=""
- if mine and stage==0:tip="Reserve here, then load the freight." if pc.freight_port()==f.source else "Reserve here, then collect at the supplier."
- elif mine and stage in [1,2] and pc.freight.journal_action(row):tip="Track this delivery in your journal."
- elif stage==1:tip="Load before departure."
+ if stage==1 and pc.freight_port()==f.source:tip="Load before departure."
+ elif stage==2 and pc.freight_port()==f.dest:tip="Unload to collect payment."
  note(tip)
 
 func heading_line(y:float,label:String,value:String,tone:Color,ink:Color):

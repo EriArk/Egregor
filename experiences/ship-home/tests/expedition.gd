@@ -171,10 +171,9 @@ func run() -> void:
  w.position=home.studio.terminal.to_global(Vector3(0.0,0.1,1.05));press(JOY_BUTTON_X)
  var pc=home.computer
  pc.select_page(pc.LOGBOOK)
- var mission:int=pc.items.find_custom(func(row):return row.id=="fish/neri")
- check(mission>=0,"Captain’s log links the current job")
- if mission>=0:
-  pc.select(mission);pc.activate()
+ check(not pc.items.any(func(row):return row.id=="fish/neri"),"Active research is not a log receipt")
+ home.menu.desk_journal("fish/neri")
+ if home.paused:
   var journal=home.menu.journal
   var entry:Dictionary=journal.pages[journal.index]
   check(entry.key=="fish/neri" and entry.steps[1][1] and not entry.steps[3][1],"Recorded fish and outstanding catch")

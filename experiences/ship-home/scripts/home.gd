@@ -112,6 +112,8 @@ var region_session=preload("res://scripts/region_session.gd").new()
 var sound:=preload("res://scripts/ship_sound.gd").new()
 var preferences=preload("res://scripts/ship_preferences.gd").new()
 var game_hud:CanvasLayer
+var contact_ring:=preload("contact_ring.gd").new()
+var beacons:=preload("mission_beacons.gd").new()
 var job_tracker:=preload("job_tracker.gd").new()
 var saved_mouse:=Input.MOUSE_MODE_CAPTURED
 var saved_3d_disabled:=false
@@ -613,11 +615,13 @@ func _ui() -> void:
   else:flight.avionics.say(key+" · "+preferences.display(self,key)))
  suit_hud.walker=walker;layer.add_child(suit_hud)
  job_tracker.ship=self;layer.add_child(job_tracker)
+ beacons.ship=self;layer.add_child(beacons)
  var vehicle_hud:=preload("vehicle_hud.gd").new()
  layer.add_child(vehicle_hud);vehicle_hud.setup(self)
  layer.add_child(prompts)
  echoes.setup(self);echo_hud.configure(self,layer)
  foot.ship=self;layer.add_child(foot)
+ contact_ring.ship=self;layer.add_child(contact_ring)
  layer.add_child(station_key);station_key.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT);station_key.offset_left=14;station_key.offset_top=-50;station_key.offset_bottom=-12;station_key.focus_mode=Control.FOCUS_NONE
  station_key.flat=true;station_key.add_theme_font_size_override("font_size",17)
  station_key.add_theme_constant_override("outline_size",4)
@@ -1041,7 +1045,7 @@ func _pause(value:bool) -> void:
   _service_visible(true);_salon_visible(true)
  if value:
   prompts.clear_world();eva.ready_tool=false;eva.neutral=true
-  foot.reset();kit.cancel_use()
+  contact_ring.reset();foot.reset();kit.cancel_use()
   if desktop_input:desktop_input.mouse_delta=Vector2.ZERO
   saved_mouse=Input.mouse_mode;saved_focus=get_viewport().gui_get_focus_owner()
   stand_timer=-1;modifier=false;instruments.y_down=false
@@ -1120,6 +1124,7 @@ func _close_fabricator() -> void:
   if not paused:_show_dock()
 
 func _reset_helm_input() -> void:
+ contact_ring.reset()
  if desktop_input:desktop_input.mouse_delta=Vector2.ZERO
  modifier=false;stand_timer=-1;trigger_thrust=false;stabilizing=false
  wait_neutral=not Input.get_vector("pilot_left","pilot_right","pilot_down","pilot_up",0.18).is_zero_approx() or not Input.get_vector("look_left","look_right","look_down","look_up",0.18).is_zero_approx() or Input.is_action_pressed("pilot_thrust") or Input.is_action_pressed("pilot_fire")
@@ -1177,10 +1182,14 @@ func _input(event:InputEvent) -> void:
   if not event.is_action("pause_ship"):
    eva.input(event);get_viewport().set_input_as_handled()
   return
+ if contact_ring.route(event):get_viewport().set_input_as_handled();return
  if fighter.active:
   if not event.is_action("pause_ship"):
    fighter.input(event);get_viewport().set_input_as_handled()
   return
+ if not walker.seated:
+  if foot.wheel and foot.owner_key==-1 and foot.route(event):get_viewport().set_input_as_handled();return
+  if kit.badge_press(event):get_viewport().set_input_as_handled();return
  if desktop_input and walker.seated:
   if desktop_input.helm(self,event):get_viewport().set_input_as_handled();return
  if (event is InputEventMouseMotion or event is InputEventMouseButton) and event.device!=InputEvent.DEVICE_ID_EMULATION and _free_look():
@@ -1449,6 +1458,8 @@ func _process(delta:float) -> void:
   prompts.clear_world();prompts.actions([] if paused else activity_hints);status.hide();dot.hide();return
  if fishing.phase!=fishing.Phase.AWAY:
   fishing.tick(delta);prompts.clear_world();prompts.actions([] if paused else fishing.hints());status.hide();dot.hide();return
+ if foot.wheel:
+  prompts.clear_world();prompts.actions([]);station_key.hide();dot.hide();status.hide();return
  if walker.seated and not paused:
   walker.attend(null);message_time=maxf(0.0,message_time-delta)
   prompts.clear_world();prompts.actions([]);instruments.update_legend(modifier);dot.hide();status.hide()
@@ -1907,8 +1918,8 @@ func _end_leisure() -> void:
 
 # Both cockpits sample the same calibrated inputs, including desktop rebindings.
 func helm_sample(delta:float,shift:bool,neutral:bool=false) -> Dictionary:
- var translate:=walker.sticks.read("pilot_left","pilot_right","pilot_down","pilot_up",false)
- var rotate:=walker.sticks.read("look_left","look_right","look_down","look_up",true)
+ var translate:=Vector2.ZERO if contact_ring.wait_left or (contact_ring.elapsed>=0 and contact_ring.dial.left_ready) else walker.sticks.read("pilot_left","pilot_right","pilot_down","pilot_up",false)
+ var rotate:=Vector2.ZERO if contact_ring.wait_stick or contact_ring.elapsed>=0 else walker.sticks.read("look_left","look_right","look_down","look_up",true)
  var thrust:=Input.get_action_strength("pilot_thrust")
  var fire:=Input.get_action_strength("pilot_fire")
  if neutral:
@@ -2065,6 +2076,8 @@ func _physics_process(delta:float) -> void:
   var stick:=Vector2.ZERO
   if not walker.seated:
    flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,not flight.autopilot.active())
+  elif contact_ring.visible:
+   flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,false)
   elif instruments.y_down or instruments.page!="":
    stick=Vector2.ZERO
    if not flight.autopilot.active():flight.throttle=0
@@ -2748,7 +2761,7 @@ func _notification(what:int) -> void:
  elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and not suspended_for_focus:
   # Home and Quick Apps can cover any station or the helm. Freeze that exact
   # activity rather than opening the local Start menu and closing the station.
-  foot.reset();kit.cancel_use()
+  contact_ring.reset();foot.reset();kit.cancel_use()
   prompts.clear_world();eva.ready_tool=false;eva.neutral=true
   restore_pointer_capture=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
   if restore_pointer_capture:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE

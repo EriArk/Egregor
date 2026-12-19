@@ -155,7 +155,7 @@ func update_legend(modifier:bool) -> void:
    lines.append(layer+" held     RS ↔ "+("Roll" if basic else "Yaw")+"    "+thrust+" Reverse    "+weapon+" Cycle weapon    "+target_key+" Lock    "+dock_key+" Intercept    "+select+" Jump")
   else:
    lines.append("LS Strafe / lift    RS "+("Yaw" if basic else "Roll")+" / pitch    "+thrust+" Thrust    "+_pilot_button(JOY_BUTTON_RIGHT_SHOULDER)+" Brake    "+_pilot_button(JOY_BUTTON_LEFT_STICK)+" Boost    "+prompts.glyph("field_use")+" Fire    "+_pilot_button(JOY_BUTTON_RIGHT_STICK)+" Scope")
-   lines.append(approach+back_key+" Steady / hold to stand    "+weapon+(" Stow" if a.deployed else " Deploy")+"    "+target_key+" Target    "+select+" Cruise    D-pad Panels    Hold "+layer+" for combos")
+   lines.append(approach+back_key+" Steady / hold to stand    "+weapon+(" Stow" if a.deployed else " Deploy")+"    "+target_key+" Next / hold wheel    "+select+" Cruise    D-pad Panels    Hold "+layer+" for combos")
  elif keys:
   var k:=PackedStringArray()
   for index in keys.MAP[1].size():k.append(keys.caption(1,index))

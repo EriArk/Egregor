@@ -49,8 +49,8 @@ func play_call() -> void:
  pc.refresh();pc.select(0)
  var target:int=a.target
  tap(JOY_BUTTON_B)
- check(pc.page==pc.LOGBOOK and book.job==job and a.target==target,"Explicit acceptance without plotting")
- check(pc.action.position==Vector2(879,608) and not pc.receiver.ticket.visible,"Restore console controls")
+ check(pc.page==pc.SIGNALS and pc.receiver.scanning() and book.job==job and a.target==target,"Explicit acceptance without plotting")
+ check(not pc.receiver.ticket.visible,"Restore console controls")
  if book.job.is_empty():return
  pc.close()
  var row:=Journal.find(h,job.id)

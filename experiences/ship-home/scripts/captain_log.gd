@@ -14,13 +14,15 @@ func present():
   pc.detail.position=Vector2(601,269-h*.5);pc.detail.size=Vector2(616,h)
 
 func category(row:Dictionary)->Array:
+ if row.has("service_receipt"):return ["Maintenance","tune",S.AQUA]
  if row.has("letter"):return ["Mail","chat",S.LILAC]
  if row.has("receipt") or row.id in ["delivery-log","orbit-paid"]:return ["Receipts","assigned",S.GOLD]
+ if row.has("orchard") and row.orchard=="history":return ["Career","list",S.AQUA]
  if row.has("trip") or row.has("orchard"):return ["Passengers","user",ICE]
  if row.has("shipment"):return ["Freight","cargo",S.AQUA]
  if row.has("plan"):return ["Mission",row.symbol,S.ROSE]
  if row.has("field_op") or row.has("biology"):return ["Research","scan",Color("b8e398")]
- if row.id in ["orbit-release","log-empty"] or row.get("operation")=="release":return ["Log",row.get("symbol","list"),S.MUTED]
+ if row.id=="log-empty":return ["Log",row.get("symbol","list"),S.MUTED]
  return ["Journey",row.get("symbol","course"),ICE]
 
 func _draw():

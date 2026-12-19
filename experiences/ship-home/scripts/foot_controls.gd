@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Ring=preload("action_ring.gd")
 const Cue=preload("res://addons/avatar/interaction_cue.gd")
 ## Context for the character only. Stations, editors and the cockpit own their own pad.
 var ship
+var dial:=Ring.new()
 var wheel:=false
 const ICONS={"View":"camera","Wand":"wand","Hands":"user","Scanner":"scan","Rod":"fish","Pulse":"charge","Prism":"modules","Decorate":"modules","Rations":"tea"}
 var choices:Array[String]=[]
@@ -11,12 +13,17 @@ var selection:=-1
 var ability:=0
 var ability_held:=false
 var ability_used:=false
+var choices_art:Array=[]
+var owner_key:=-1
 var swap_time:=-1.0
+var used_stick:=false
+var mouse_axis:=Vector2.ZERO
+var touch_id:=-1
 var mark_time:=-1.0
 var marker:Label3D
 var power_time:=0.
 const POWERS:=["Shield pulse","Jetpack","Arc","Frost"]
-const BUTTONS:=[JOY_BUTTON_A,JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B]
+const BUTTONS:=[JOY_BUTTON_X,JOY_BUTTON_A,JOY_BUTTON_Y,JOY_BUTTON_B]
 
 func _ready() -> void:
  set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -27,7 +34,7 @@ func available() -> bool:
  return ship._on_deck() or ship.kit.available()
 
 func reset() -> void:
- wheel=false;ability_held=false;ability_used=false;swap_time=-1;mark_time=-1
+ wheel=false;owner_key=-1;touch_id=-1;ability_held=false;ability_used=false;swap_time=-1;mark_time=-1
  if is_instance_valid(ship) and is_instance_valid(ship.walker):
   ship.walker.gear_open=false;ship.walker.pad_overlay=false;ship.walker.pad_jet=false;ship.walker.pad_crouch_time=-1
   ship.walker.pad_roll=false;ship.walker.pad_dash=false;ship.walker.pad_drop=false;ship.walker.field_sprinting=false
@@ -52,7 +59,8 @@ func mark() -> void:
 
 func power(index:int) -> void:
  if index>=2 and not ship.kit.available():return
- ability=index
+ # Jet thrust is a momentary chord, never a latched ability.
+ if index!=1:ability=index
  ship.walker.pad_jet=index==1
  if index==0:ship.walker.recharge_shield()
  if index>=2:ship.echoes.magic(index)
@@ -63,16 +71,35 @@ func strike(heavy:bool) -> void:
  elif heavy and ship.kit.available() and ship.kit.slot==3:ship.kit.fire_pulse(true)
  else:ship.echoes.melee(heavy)
 
-func open_gear() -> void:
- ship.kit.cancel_cast()
- swap_time=-1;mark_time=-1;ship.walker.pad_crouch_time=-1
- choices.assign(ship.kit.NAMES if ship.outside else ["Decorate","Wand","Hands"])
- choices.append("Rations");choices.append("View");wheel=true;selection=-1;ship.walker.gear_open=true;ship.walker.pad_overlay=true
+func open_gear(key:=JOY_BUTTON_DPAD_DOWN) -> void:
+ if wheel or ability_held or not available():return
+ ship.kit.cancel_use()
+ dial.begin(ship.walker.sticks.move_stick(),ship.walker.sticks.look_stick())
+ owner_key=key;touch_id=-1;mouse_axis=Vector2.ZERO;used_stick=false
+ swap_time=0;mark_time=-1;ship.walker.pad_crouch_time=-1
+ choices.assign(ship.kit.NAMES if ship.outside else ["Hands","Wand"])
+ if key!=JOY_BUTTON_Y:
+  if not ship.outside:choices.assign(["Decorate","Wand","Hands"])
+  choices.append("Rations");choices.append("View")
+ choices_art.clear()
+ for entry in choices:
+  var item:int=ship.kit.NAMES.find(entry)
+  if item<0:choices_art.append({"label":entry,"icon":ICONS[entry]})
+  else:choices_art.append({"label":entry,"texture":ship.kit.ICONS[item]})
+ wheel=true;selection=-1;ship.walker.gear_open=true;ship.walker.pad_overlay=true
  show();queue_redraw()
+
+func point(axis:Vector2):
+ var next:=Ring.sector(axis,choices.size(),selection)
+ if next>=0:used_stick=true
+ if next!=selection:selection=next;queue_redraw()
 
 func finish_gear() -> void:
  var entry:="" if selection<0 else choices[selection]
- wheel=false;ship.walker.gear_open=false;ship.walker.pad_overlay=false;hide()
+ var tap:=owner_key==JOY_BUTTON_Y and not used_stick and swap_time>=0 and swap_time<.22
+ if owner_key==JOY_BUTTON_Y and used_stick:ship.walker.require_neutral=true
+ wheel=false;owner_key=-1;touch_id=-1;swap_time=-1;ship.walker.gear_open=false;ship.walker.pad_overlay=false;hide()
+ if tap:ship.kit.swap();return
  if entry=="View":toggle_view()
  elif entry=="Rations":ship._open_galley(true)
  elif entry=="Decorate":ship._edit(true)
@@ -130,11 +157,21 @@ func route(e:InputEvent) -> bool:
    if code in [KEY_3,KEY_4]:power(2 if code==KEY_3 else 3);return true
    if code==KEY_R and ship.kit.slot==ship.kit.WAND:ship.kit.tune(1);return true
    if code==KEY_R and ship.kit.slot==3:ship.kit.reload_pulse();return true
+ if wheel and owner_key==-1:
+  if e is InputEventScreenTouch or e is InputEventScreenDrag:
+   if e.index!=touch_id:return true
+   if e is InputEventScreenTouch and e.pressed:return true
+   point((e.position-size*.5)/145.)
+   if e is InputEventScreenTouch:finish_gear()
+  elif e is InputEventMouseMotion:
+   mouse_axis=(mouse_axis+e.screen_relative/94.).limit_length();point(mouse_axis)
+  elif e is InputEventMouseButton and not e.pressed and e.button_index==MOUSE_BUTTON_LEFT:finish_gear()
+  return not e.is_action("pause_ship")
  if not e is InputEventJoypadButton:return false
  var key:int=ship.desktop_input.logical(2,e.button_index) if ship.desktop_input else e.button_index
  var w:ShipWalker=ship.walker
  if wheel:
-  if key==JOY_BUTTON_DPAD_DOWN and not e.pressed:finish_gear()
+  if key==owner_key and not e.pressed:finish_gear()
   elif key==JOY_BUTTON_Y and e.pressed:
    selection=choices.find("Wand");finish_gear()
   return key!=JOY_BUTTON_START
@@ -144,15 +181,14 @@ func route(e:InputEvent) -> bool:
    ship.kit.cancel_cast()
    ability_held=true;power_time=0;ability_used=false;w.pad_overlay=true;show();queue_redraw()
   elif ability_held:
-   if not ability_used:
-    if ability!=1:power(ability)
+   if not ability_used and ability!=1 and power_time<.25:power(ability)
    ability_held=false;w.pad_overlay=false;w.pad_jet=false;hide()
   return true
  if ability_held:
   if key in BUTTONS:
    ability_used=true
    if e.pressed:power(BUTTONS.find(key))
-   elif key==JOY_BUTTON_X:w.pad_jet=false
+   elif key==JOY_BUTTON_A:w.pad_jet=false
   return key!=JOY_BUTTON_START
  if movement(w,key,e.pressed):return true
  match key:
@@ -163,16 +199,15 @@ func route(e:InputEvent) -> bool:
   Cue.USE_BUTTON:
    if e.pressed:ship.kit.context_action()
   JOY_BUTTON_Y:
-   if ship.outside:
-    if e.pressed:swap_time=0
-    elif swap_time>=0:
-     ship.kit.swap();swap_time=-1
+   if e.pressed:open_gear(key)
   JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
    if e.pressed:
     if ship.kit.available() and ship.kit.slot==ship.kit.WAND:
      ship.kit.tune(-1 if key==JOY_BUTTON_DPAD_LEFT else 1)
      return true
-    ability=posmod(ability+(-1 if key==JOY_BUTTON_DPAD_LEFT else 1),POWERS.size() if ship.outside else 2);ship.notify(POWERS[ability])
+    var cycle:=[0,2,3] if ship.outside else [0]
+    ability=cycle[posmod(cycle.find(ability)+(-1 if key==JOY_BUTTON_DPAD_LEFT else 1),cycle.size())]
+    ship.notify(POWERS[ability])
   JOY_BUTTON_DPAD_UP:
    if e.pressed:mark_time=0
    elif mark_time>=0:mark();mark_time=-1
@@ -185,52 +220,42 @@ func _physics_process(dt:float) -> void:
  if not available():
   if wheel or ability_held or swap_time>=0 or mark_time>=0:reset()
   return
- if swap_time>=0:
-  swap_time+=dt
-  if swap_time>=.38:ship.kit.select_slot(0);swap_time=-1
+ if wheel:swap_time+=dt
  if mark_time>=0:
   mark_time+=dt
   if mark_time>=.45:clear_marker();mark_time=-1
  if wheel:
+  if owner_key==-1:return
   var axis:Vector2=ship.walker.sticks.look_stick()
-  if axis.length()<.4:axis=ship.walker.sticks.move_stick()
-  if axis.length()>.4:
-   var next:=posmod(roundi((axis.angle()+PI/2)*choices.size()/TAU),choices.size())
-   if next!=selection:selection=next;queue_redraw()
+  if owner_key==JOY_BUTTON_DPAD_DOWN:
+   if axis.length()<.4:axis=ship.walker.sticks.move_stick()
+   if axis.length()>.4:point(axis)
+  else:point(dial.aim(ship.walker.sticks.move_stick(),axis))
  elif ability_held:
   power_time+=dt
-  if ability==1 and not ability_used and power_time>=.22:ship.walker.pad_jet=true
   queue_redraw()
 
 func _draw() -> void:
  var font:=ThemeDB.fallback_font
  var center:=size*.5
  if wheel:
-  draw_circle(center,177,Color(Deck.BG,.96),true,-1,true)
-  draw_arc(center,176,0,TAU,80,Deck.LINE,2,true)
-  for i in choices.size():
-   var angle:=TAU*i/choices.size()
-   var offset:=Vector2.UP.rotated(angle)
-   var p:=center+offset*119
-   if i==selection:
-    draw_circle(p,44,Deck.SELECTED,true,-1,true)
-    draw_arc(center,173,angle-PI*.5-.24,angle-PI*.5+.24,16,Deck.GOLD,4,true)
-   Deck.Icons.draw(self,ICONS.get(choices[i],"bag"),p-Vector2(0,11),27,Deck.GOLD if i==selection else Deck.AQUA)
-   draw_string(font,p+Vector2(-50,24),choices[i],HORIZONTAL_ALIGNMENT_CENTER,100,17,Deck.GOLD if i==selection else Deck.INK)
-  Deck.Icons.pad_button(self,ship.prompts.button_name(JOY_BUTTON_Y),center-Vector2(0,11),Deck.AQUA,Deck.BG)
-  draw_string(font,center+Vector2(-50,23),"Wand",HORIZONTAL_ALIGNMENT_CENTER,100,16,Deck.INK)
+  var hint:="LS / RS   ·   Centre to cancel"
+  if owner_key==-1:hint="Drag to choose"
+  if owner_key==JOY_BUTTON_DPAD_DOWN:hint="Point to choose"
+  Ring.paint(self,choices_art,selection,"GEAR" if owner_key==JOY_BUTTON_DPAD_DOWN else "TOOLS","In hand · "+str(ship.kit.NAMES[ship.kit.slot]),hint)
  elif ability_held:
   var total:=4 if ship.kit.available() else 2
   for i in total:
    var at:=Vector2(center.x+(i-(total-1)*.5)*171,size.y-97)
-   var active:=ability==i
+   var active:bool=ship.walker.pad_jet if i==1 else ability==i and not ship.walker.pad_jet
    var wait:float=ship.echoes.moves.cooldowns.get(&"arc" if i==2 else &"frost",0.) if i>=2 else 0.
    var tone:=Deck.GOLD if active else Deck.INK
    if wait>0:tone=Deck.MUTED
    var shape:=Deck.frame(Color("0c2039ee"),tone,9,4,2,0)
    shape.skew=Vector2(-.13,0);shape.border_width_bottom=2
    draw_style_box(shape,Rect2(at-Vector2(82,28),Vector2(164,56)))
-   Deck.Icons.pad_button(self,ship.prompts.button_name(BUTTONS[i]),at-Vector2(60,0),tone,Deck.BG)
+   var key:int=ship.desktop_input.physical(2,BUTTONS[i]) if ship.desktop_input else BUTTONS[i]
+   Deck.Icons.pad_button(self,ship.prompts.button_name(key),at-Vector2(60,0),tone,Deck.BG)
    var details:=["10 mana","Hold · energy","12 mana","18 mana"]
    Deck.Icons.draw(self,["shield","boost","charge","modules"][i],at+Vector2(63,8),18,Deck.AQUA)
    draw_string(font,at+Vector2(-39,0),POWERS[i],HORIZONTAL_ALIGNMENT_LEFT,119,17,tone)

@@ -34,9 +34,9 @@ const MAP:=[
   ["Power",KEY_4,"helm_power"],["Lock target",KEY_X,"helm_lock"],["Fire / interact",KEY_ENTER,"helm_use"]],
  [
   ["Jump",JOY_BUTTON_A,"field_jump","suit_jump"],["Melee",JOY_BUTTON_B],["Interact",JOY_BUTTON_X,"field_interact"],
-  ["Swap / hold",JOY_BUTTON_Y,"field_swap"],["Sprint",JOY_BUTTON_LEFT_STICK],["Heavy strike",JOY_BUTTON_RIGHT_STICK]],
+  ["Swap / hold tools",JOY_BUTTON_Y,"field_swap"],["Sprint",JOY_BUTTON_LEFT_STICK],["Heavy strike",JOY_BUTTON_RIGHT_STICK]],
  [
-  ["Steady / stand",JOY_BUTTON_A],["Pilot action",JOY_BUTTON_B],["Select target",JOY_BUTTON_X],
+  ["Steady / stand",JOY_BUTTON_A],["Pilot action",JOY_BUTTON_B],["Target / hold actions",JOY_BUTTON_X],
   ["Deploy / stow",JOY_BUTTON_Y],["Boost",JOY_BUTTON_LEFT_STICK],["Scope",JOY_BUTTON_RIGHT_STICK]]]
 # Older builds wrote every page when even one key was edited. Only migrate
 # untouched defaults, never reconstruct a personalised row one key at a time.

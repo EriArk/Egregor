@@ -229,7 +229,7 @@ func run():
  click_item(tuner.memory)
  check(pc.receiver.reviewing() and not tuner.visible,"Reopen saved call from the panel")
  click_item(pc.action)
- check(pc.page==pc.LOGBOOK and w.orbital.job.get("id")==request.key,"Mouse accepts exact decoded quest")
+ check(pc.page==pc.SIGNALS and pc.receiver.scanning() and w.orbital.job.get("id")==request.key,"Mouse accepts exact decoded quest")
  w.restore(saved)
  pc.close()
  f.reset(2);ship.store.berth=2

@@ -28,10 +28,7 @@ var home
 var slot:=0
 var last_device:=1
 var bound_visual:Node3D
-var bar:=HBoxContainer.new()
-var slots:Array[Button]=[]
-var previous:=Button.new()
-var following:=Button.new()
+var badge:=Button.new()
 var weather_icon:=""
 var weather_caption:=""
 var readout:=Label.new()
@@ -105,30 +102,14 @@ func release_cast() -> void:
 
 func configure(scene:Node,layer:CanvasLayer) -> void:
  home=scene;home.prompts.device_changed.connect(queue_redraw);layer.add_child(self);set_anchors_and_offsets_preset(PRESET_FULL_RECT)
- mouse_filter=MOUSE_FILTER_IGNORE;bar.mouse_filter=MOUSE_FILTER_IGNORE
- add_child(bar);bar.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
- bar.grow_horizontal=GROW_DIRECTION_BOTH;bar.grow_vertical=GROW_DIRECTION_BEGIN;bar.offset_bottom=-12
- bar.add_theme_constant_override("separation",5)
- bar.add_child(previous);previous.pressed.connect(cycle.bind(-1))
- for i in ITEMS.size():
-  var button:=Button.new();button.text=NAMES[i];button.icon=ICONS[i];button.toggle_mode=true
-  button.custom_minimum_size=Vector2(98,41);bar.add_child(button);slots.append(button)
-  button.pressed.connect(select_slot.bind(i))
- bar.add_child(following);following.pressed.connect(cycle.bind(1))
- for button:Button in bar.get_children():
-  button.focus_mode=FOCUS_NONE
-  # Keep the full touch target, including for buttons whose icon is the only visible part.
-  for state in ["normal","pressed","hover","hover_pressed"]:
-   var chosen:bool=state!="normal"
-   var shape:=Deck.frame(Color("123640ce") if chosen else Color("0a202a85"),Deck.AQUA if chosen else Color("c8fffc80"),10,4,3,0)
-   shape.skew=Vector2(-.16,0)
-   shape.border_width_bottom=3 if chosen else 1
-   button.add_theme_stylebox_override(state,shape)
-  button.add_theme_font_size_override("font_size",17)
-  button.add_theme_constant_override("outline_size",3)
-  button.add_theme_color_override("font_outline_color",Color("061623ee"))
-  button.add_theme_color_override("font_pressed_color",Deck.AQUA)
-  button.add_theme_color_override("icon_pressed_color",Deck.AQUA)
+ mouse_filter=MOUSE_FILTER_IGNORE
+ badge.focus_mode=FOCUS_NONE;badge.mouse_filter=MOUSE_FILTER_IGNORE
+ add_child(badge)
+ badge.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
+ badge.offset_left=-172;badge.offset_right=-110;badge.offset_top=-137;badge.offset_bottom=-75
+ badge.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ badge.icon=ICONS[0]
+ badge.add_theme_stylebox_override("normal",Deck.frame(Color("081f30ed"),Color("77e1dc"),0,0,28,2))
  add_child(readout);readout.mouse_filter=MOUSE_FILTER_IGNORE
  readout.set_anchors_and_offsets_preset(PRESET_CENTER)
  readout.offset_left=-180;readout.offset_right=180;readout.offset_top=26;readout.offset_bottom=55
@@ -149,7 +130,7 @@ func cancel_use() -> void:
 func stow() -> void:
  cancel_use()
  guided_sample=""
- slot=0;last_device=1;bound_visual=null
+ slot=0;last_device=1;bound_visual=null;badge.icon=ICONS[0]
  if home!=null:
   home.walker.sight.shoulder=Vector2.ZERO
   home.walker.sight.offset_camera(home.walker)
@@ -185,7 +166,16 @@ func select_slot(index:int) -> void:
  slot=index;bound_visual=walker.visual;queue_redraw()
  if index==WAND:tint_wand()
  reaction_left=0.
- for i in slots.size():slots[i].set_pressed_no_signal(i==slot)
+ badge.icon=ICONS[slot]
+
+func badge_press(event:InputEvent)->bool:
+ if not badge.is_visible_in_tree() or not home.foot.available():return false
+ var touch:=event is InputEventScreenTouch
+ if not touch and not (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED):return false
+ if not event.pressed or not badge.get_global_rect().has_point(event.position):return false
+ home.foot.open_gear(-1)
+ if touch:home.foot.touch_id=event.index
+ return true
 
 func input_event(event:InputEvent) -> bool:
  # Avoid repeated casts from analogue jitter around the trigger dead zone.
@@ -527,13 +517,15 @@ func tick(delta:float) -> void:
   recharge=maxf(0,recharge-delta)
   if recharge==0:pulses=CELL_CAPACITY
  cooldown=maxf(0,cooldown-delta)
- visible=available()
- if not visible:
-  trigger_latched=false;cancel_use();return
+ var field:=available()
+ visible=field or (slot==WAND and home._on_deck())
+ badge.visible=visible and not home.foot.wheel and not home.foot.ability_held
+ if not field:
+  readout.hide();reticle=false;trigger_latched=false;cancel_use();return
  if not is_instance_valid(bound_visual) or bound_visual!=home.walker.visual or ITEMS[slot]!=home.walker.equipment.definition:select_slot(slot)
- previous.visible=not home.prompts.gamepad;following.visible=previous.visible
- previous.text=home.desktop_input.caption(0,12) if home.desktop_input else "Q"
- following.text=home.desktop_input.caption(0,13) if home.desktop_input else "E"
+ if home.foot.wheel:
+  readout.hide();reticle=false;queue_redraw();return
+ readout.show()
  home.walker.camera.fov=lerpf(home.walker.camera.fov,49.0 if home.walker.field_aiming else 68.0,1-exp(-14.0*delta))
  var key:=scan_target() if slot==1 else ""
  current_bearing(key)

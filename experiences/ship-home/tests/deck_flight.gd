@@ -44,7 +44,15 @@ func run() -> void:
  if kite.active:
   var marked:int=kite.scan()
   if marked>=0:
-   tap(JOY_BUTTON_X);check(a.target==marked,"Send sighted contact to helm")
+   tap(JOY_BUTTON_RIGHT_STICK);check(a.target==marked,"Send sighted contact to helm")
+  var contacts:Array=a.contacts()
+  var expected:int=contacts[(contacts.find(kite.contact)+1)%contacts.size()]
+  tap(JOY_BUTTON_X);await frames(10)
+  check(a.target==expected and kite.contact==expected,"Kite retains cycled contact")
+  key(JOY_BUTTON_X,true);await frames(22)
+  check(h.contact_ring.visible and h.contact_ring.subject==expected and not h.contact_ring.rows.any(func(row):return row.id in ["jump","cruise"]),"Kite actions fit its drive")
+  key(JOY_BUTTON_X,false)
+  check(not h.contact_ring.visible and kite.contact==expected and not kite.returning,"Cancel kite actions")
   trigger(JOY_AXIS_TRIGGER_LEFT,.8);await frames(38);trigger(JOY_AXIS_TRIGGER_LEFT,0.)
   check(kite.position.distance_to(f.location+f.attitude*kite.START)>3. and p.cell<100,"Move on analogue thrust")
   trigger(JOY_AXIS_TRIGGER_RIGHT,1.);await frames(4);trigger(JOY_AXIS_TRIGGER_RIGHT,0.)

@@ -28,6 +28,7 @@ var cooldown:=0.
 var report:=""
 var report_time:=0.
 var contact:=-1
+var marked:=-1
 var next_read:=0.
 var neutral:=false
 var crew_remote:=false
@@ -90,7 +91,7 @@ func deploy() -> String:
  speed=f.velocity;stick=Vector2.ZERO;turn_rate=Vector3.ZERO;cooldown=0.;flash.hide()
  throttle=0.;trigger_drive=false;stabilizing=false;boost_time=0.;boost_held=false
  if not crew_remote:home._capture_gameplay()
- contact=-1;next_read=0.;neutral=true
+ contact=-1;marked=-1;next_read=0.;neutral=true
  trail.assign([position]);report_time=0.
  show();reset_physics_interpolation()
  if not crew_remote:camera.make_current()
@@ -168,8 +169,11 @@ func scan() -> int:
  return best
 
 func mark() -> void:
+ identify(scan())
+
+func identify(id:int):
  var a=home.flight.avionics
- contact=scan();report_time=2.
+ marked=id;contact=id;report_time=2.
  if contact<0:report="Point at a contact";return
  a.select(contact)
  report="Helm target   ·   "+str(a.CATALOG[contact].name)
@@ -217,6 +221,7 @@ func pulse() -> void:
 # The guest transmits stick samples, never transforms or a collision verdict.
 func controls(dt:float=0.)->Array:
  if dt<=0:dt=get_physics_process_delta_time()
+ if home.contact_ring.visible:return [0.,0.,0.,0.,0.,throttle,0,0,0]
  var pad:Dictionary=home.helm_sample(dt,Input.is_action_pressed("previous_item"))
  var boost:int=home.desktop_input.physical(3,JOY_BUTTON_LEFT_STICK) if home.desktop_input else JOY_BUTTON_LEFT_STICK
  var boosting:bool=Input.is_action_pressed("helm_boost") if home.desktop_input else Input.is_physical_key_pressed(KEY_SHIFT)
@@ -305,7 +310,9 @@ func step(dt:float) -> void:
   plant.cell=maxf(0.,plant.cell-dt*(.105+speed.length()*.0012))
   returning=separation()>=RANGE or position.distance_to(a.ORIGINS[a.sector])>=f.Regions.FLIGHT_RADIUS or plant.cell<=2. or plant.fighter<=5. or not a.enabled[3]
  if next_read<=0.:
-  next_read=.1;contact=scan()
+  next_read=.1
+  if marked>=0 and marked not in a.contacts():marked=-1
+  contact=marked if marked>=0 else scan()
  for jet in jets:jet.scale.z=.24+speed.length()*.024
 
 func caption() -> String:
@@ -318,7 +325,7 @@ func caption() -> String:
 
 func present() -> void:
  home.prompts.clear_world();home.status.hide()
- var actions:=[["kite_power","Thrust"],["kite_brake","Brake"],["kite_boost","Boost"],["kite_fire","Lance" if lance else "Pulse"],["kite_group","Switch"],["kite_mark","Mark / scan"]]
+ var actions:=[["kite_power","Thrust"],["kite_brake","Brake"],["kite_boost","Boost"],["kite_fire","Lance" if lance else "Pulse"],["kite_group","Switch"],["kite_mark","Next / hold wheel" if home.prompts.gamepad else "Mark / scan"]]
  if home.flight.mode==home.flight.Mode.FLYING:actions.append(["quick_ship","Hold" if follow else "Follow"])
  actions.append(["kite_recall","Recall"])
  home.prompts.actions([["kite_recall","Skip recovery"]] if returning else actions)

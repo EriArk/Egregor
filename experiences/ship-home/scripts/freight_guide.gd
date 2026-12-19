@@ -196,7 +196,7 @@ func present(row:Dictionary) -> void:
   pc.figures.text=stage+"    ·    "+("Local delivery" if a.CATALOG[lot.source].sector==a.CATALOG[lot.dest].sector else "Regional delivery")
   if lot.get("requester","")!="":pc.description.text+="\nRequested by "+lot.requester
   pc.description.text+="\nYour pay: %d credits"%lot.fee
-  if lot.goods>0:pc.description.text+="    ·    Supplier: %d cr from port"%lot.goods
+  pc.description.text+="    ·    1 pallet"
  pc.previews.show()
  var strip:=Control.new()
  strip.custom_minimum_size=Vector2(616,157);strip.mouse_filter=Control.MOUSE_FILTER_IGNORE

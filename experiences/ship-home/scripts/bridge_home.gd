@@ -267,7 +267,7 @@ func readouts(id:String):
   return
  var counters:Array
  if id=="logbook":
-  counters=[["friends","Passengers","%d / %d"%[world.passengers(),world.seat_limit]],["cargo","Delivery receipts",str(world.deliveries.size())],["station","Survey reports",str(world.survey.reports.size())]]
+  counters=[["tune","Service receipts",str(world.record.maintenance.size())],["cargo","Delivery receipts",str(world.deliveries.size())],["station","Survey reports",str(world.survey.reports.size())]]
  for i in counters.size():
   var value:Array=counters[i]
   label_box(Rect2(81+374*i,350,360,94),value[0],value[1],value[2],mint)

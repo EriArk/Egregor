@@ -254,8 +254,8 @@ func _magic() -> void:
   return
  if not kit.available():coach.hide();return
  if kit.slot!=kit.WAND:
-  if ship.foot.wheel:_hint(1,"RS","Choose Wand","Point at Wand and release the D-pad.")
-  elif coach.pad:_hint(1,"Hold ↓","Open the gear wheel","Select Wand to practise away from other travellers.")
+  if ship.foot.wheel:_hint(1,"LS / RS","Choose Wand","Point at Wand and release the button.")
+  elif coach.pad:_hint(1,"Hold "+ship.prompts.glyph("field_swap"),"Open the tool wheel","Select Wand to practise away from other travellers.")
   else:_hint(1,coach._key(0,13,"E"),"Equip the wand","Cycle through the tool belt until Wand is selected.")
   return
  if kit.form==initial_form:
@@ -275,7 +275,7 @@ func _suit(dt:float) -> void:
  if not _aboard():return
  if ship.quick.visible:_back("Close Stations","Practise on foot inside the cabin.");return
  var jet:String=coach._key(0,8,"J")
- if coach.pad:jet=ship.prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)+" + "+ship.prompts.button_name(JOY_BUTTON_X)
+ if coach.pad:jet=ship.prompts.button_name(JOY_BUTTON_RIGHT_SHOULDER)+" + "+ship.prompts.button_name(ship.desktop_input.physical(2,JOY_BUTTON_A) if ship.desktop_input else JOY_BUTTON_A)
  if coach.step==0:
   if w.motor.gait!="jetpack":
    _hint(0,"Hold "+jet,"Try the jets","Use a short burst on deck. The suit uses energy while the jets run.");return

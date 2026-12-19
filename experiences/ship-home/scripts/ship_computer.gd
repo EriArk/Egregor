@@ -346,8 +346,16 @@ func open_deck_station(id:String) -> void:
  elif id in ["yard-production","port-service","warehouse","foundry"] and freight_port()>=0:target_page=LOCAL
  elif id.begins_with("freight-") and id!="freight-pallet":
   if freight_port()>=0:target_page=BOARD;desk.selected=0
-  else:target_page=LOGBOOK
- elif id.begins_with("passenger-run-") or id.begins_with("release-") or id.begins_with("receipt-") or id=="delivery-log":target_page=LOGBOOK
+  else:
+   open(1)
+   var held:=freight.manifest()
+   if not held.is_empty():freight.open_journal(held)
+   return
+ elif id.begins_with("passenger-run-"):
+  open(DECK)
+  ship.menu.desk_journal("party/"+id.trim_prefix("passenger-run-"))
+  return
+ elif id.begins_with("receipt-") or id=="delivery-log":target_page=LOGBOOK
  open(target_page)
  var section:="hangar" if id in ship.studio.mission_deck.BAY_LABELS else id
  var selected:=items.find_custom(func(row):return row.id==section)
@@ -564,7 +572,7 @@ func refresh() -> void:
    Business.entry(self)
    if items.is_empty():add_entry("My business","Owner only","Return to your own ship to manage business.","company")
   REPORTS:
-   add_entry("Captain’s log","Assignments and history","Track accepted work, passengers and completed deliveries.","logbook")
+   add_entry("Captain’s log","Flight records","Review completed runs, payments, ship service and letters.","logbook")
    var world=a.world
    var bulletin:String=ship.flight.traffic.bulletin()
    if bulletin!="":bulletin+="\n"
@@ -986,14 +994,11 @@ func add_freight_orders(world) -> void:
    terms+=" · %.1f km"%[world.distance_between(job.source,job.dest)/1000.0]
    var shipment:=freight.local(job)
    if shipment.requester!="":terms+="\nRequested by "+shipment.requester
-   if job.goods_value>0:terms+="\nSupplier: %d cr (%d per unit)"%[job.goods_value,int(job.goods_value)/int(job.units)]
+   terms+=" · 1 pallet"
    add_entry(status+" · "+cargo,route,terms+"\nCollect at %s. Deliver to %s."%[world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name],"freight-"+key)
    items.back().merge({"key":key,"lot":id,"operation":action_id,"shipment":shipment,"symbol":"cargo"})
    if job.phase=="open":
     items.back().name=("To  "+world.R.CONTACTS[job.dest].name) if origin_page else ("From  "+world.R.CONTACTS[job.source].name)
-   if job.phase=="claimed":
-    add_entry("Release reservation",route,"Return the uncollected consignment to dispatch.","release-"+key)
-    items.back().merge({"key":key,"lot":id,"operation":"release"})
 
 func add_delivery_log(world) -> void:
  if world.deliveries.is_empty():return
@@ -1199,7 +1204,7 @@ func passenger_action(row:Dictionary) -> void:
  var message:="Departure changed. Check the current timetable."
  if a.world.Service.board(a.world,freight_port(),row.advert):
   if save_order():
-   message="Passengers aboard  ·  Start → Journal"
+   message=""
   else:
    a.world.restore(before);message=ship.store.error
  refresh()
@@ -1507,7 +1512,7 @@ func fill_selection() -> void:
   freight.present(row)
   if instrument==exchange and row.shipment.stage!=3:
    # Flight guidance belongs to the journal. Keep the dispatcher response
-   # and leave room for the buyer's payment and the handover instructions.
+   # and leave room for the pallet and handover instructions.
    notice.text=status
    if row.shipment.stage==2 and row.shipment.dest==freight_port():action.text="Unload freight"
   return
@@ -1526,7 +1531,7 @@ func fill_selection() -> void:
  if row.has("orchard"):
   PassageDesk.select(self,row,ship.flight.avionics.world)
   return
- if row.id in ["orbit-job","orbit-release","orbit-paid"]:DriftBoard.select(self,row);return
+ if row.id in ["orbit-job","orbit-paid"]:DriftBoard.select(self,row);return
  if row.id in ["logbook","lounge","staff","transmission","office"]:
   action.show();action.disabled=false
   action.text={"logbook":"Open log","lounge":"View departures"}.get(row.id,row.get("cta",""))
@@ -1647,7 +1652,7 @@ func fill_selection() -> void:
  if page==3 and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
  if page==1:
   if row.has("pallet"):
-   action.show();action.disabled=false;action.text="View manifest";return
+   action.show();action.disabled=false;action.text="Open journal";return
   if row.id=="empty-hold":return
   if row.has("salvage"):
    var hold=ship.store.drift
@@ -1902,7 +1907,7 @@ func freight_action(row:Dictionary) -> void:
  if changed and row.operation in ["reserve","load","deliver","release"]:
   captain_freight.confirmed.emit(ship.profile,row.lot,{"reserve":1,"load":2,"deliver":3,"release":0}[row.operation])
  if changed and row.operation in ["load","reserve"]:
-  result="Cargo aboard  ·  Start → Journal" if row.operation=="load" else "Reserved  ·  Start → Journal"
+  result=""
  refresh()
  if changed and row.operation=="deliver" and not freight.paid.is_empty():return
  var updated:=items.find_custom(func(item):return item.id==row.id)
@@ -1994,7 +1999,7 @@ func activate() -> void:
    refresh();notice.text="Signal changed. Check the current message.";return
   if row.id in ["lark","black-cat"]:
    ship.menu.desk_journal("call/lark" if row.id=="lark" else "call/cat");return
- if row.id in ["orbit-job","orbit-release"]:DriftBoard.activate(self,row);return
+ if row.id=="orbit-job":DriftBoard.activate(self,row);return
  if row.id=="logbook":select_page(LOGBOOK);return
  if row.id=="lounge":return_page=page;memory[page]=index;open_departures();return
  if row.id=="trade-link":
@@ -2138,12 +2143,7 @@ func activate() -> void:
    var pallet:=freight.manifest()
    if pallet!=row.pallet or pallet.get("stage")!=2:
     refresh();notice.text="Cargo changed. Check your current manifest.";return
-   return_page=1
-   if pallet.shared:
-    memory[page]=index;open_shared_freight(false,false,true);return
-   select_page(LOGBOOK)
-   var loaded:=items.find_custom(func(r):return r.get("shipment",{}).get("id")==pallet.id)
-   if loaded>=0:select(loaded)
+   freight.open_journal(pallet)
   elif row.get("group")=="Blueprints":open_plan(row.id)
   elif row.id==ship.hare.HIDE:
    return_to_computer=true;hide();ship.fabricator.open(false,row.id)

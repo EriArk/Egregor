@@ -558,8 +558,8 @@ func _scanner(dt:float) -> void:
  if step==0:_next();return
  if kit.slot!=1:
   step=1;motion=0
-  if ship.foot.wheel:_hint("RS","Choose Scanner","Point the stick at Scanner and release the D-pad.")
-  elif pad:_hint("Hold ↓","Open the gear wheel","Choose Scanner to study a sample without collecting it.")
+  if ship.foot.wheel:_hint("LS / RS","Choose Scanner","Point the stick at Scanner and release the button.")
+  elif pad:_hint("Hold "+ship.prompts.glyph("field_swap"),"Open the tool wheel","Choose Scanner to study a sample without collecting it.")
   else:_hint(_key(0,13,"E"),"Equip the scanner","Cycle through your tools until Scanner is selected.")
   return
  if step==1:_next();return

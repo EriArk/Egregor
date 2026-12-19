@@ -185,11 +185,10 @@ func run()->void:
  var target:int=a.target
  var bookmark:String=ship.store.tracked_job
  pc.activate()
- check(pc.page==pc.LOGBOOK and pc.items[pc.index].id_check==id and pc.action.text=="Open journal","Open the exact accepted work")
+ check(pc.page==pc.SIGNALS and pc.receiver.scanning() and w.orbital.job.get("id")==id,"Return to the receiver")
  check(a.target==target and ship.store.tracked_job==bookmark,"No automatic tracking")
- pc.activate()
- check(ship.menu.journal.pages[ship.menu.journal.index].key==id,"Jump to the exact journal page")
- ship.menu.back();pc.close();pc.open(pc.SIGNALS,0)
+ check(not preload("res://scripts/journal_entries.gd").find(ship,id).is_empty(),"Accepted work appears in Journal")
+ pc.close();pc.open(pc.SIGNALS,0)
  check(pc.items[pc.index].id=="lark","Lark still waiting")
  pc.activate()
  check(ship.menu.journal.pages[ship.menu.journal.index].key=="call/lark","Rescue opens its own journal page")

@@ -188,6 +188,7 @@ func deliver(order:Dictionary) -> String:
  # If a traveler moved or the quote changed in transit, the confirmed
  # shortfall remains spendable here. Never force a new ticket or a new price.
  var result:="Order changed · %d cr kept in wallet"%paid
+ var prior_log:Array=w.record.maintenance
  var serviced:=false
  var valid_price:bool=cost<=service_price("fuel") if kind=="fuel" else cost==price(kind,site,dest)
  var fulfilled:bool=blocked(kind,site,dest)=="" and valid_price and w.captain_credits>=cost
@@ -201,6 +202,8 @@ func deliver(order:Dictionary) -> String:
    w.ports[str(site)].credits+=cost
    if kind in SERVICES:
     serviced=true
+    w.record.maintenance=prior_log.slice(maxi(0,prior_log.size()-w.record.HISTORY+1))
+    w.record.maintenance.append({"kind":kind,"cost":cost,"site":site,"at":w.now,"ship":Fleet.MODELS[ship.store.model].title})
     match kind:
      "fuel":
       a.fuel=minf(a.TANK,a.fuel+cost*FUEL_PER_CREDIT)
@@ -234,6 +237,7 @@ func deliver(order:Dictionary) -> String:
   ship.store.systems=before
   a.fittings=before.fittings;a.installed=before.installed
  if serviced:
+  w.record.maintenance=prior_log
   a.plant.restore(before.plant);a.hull=before.hull;a.shield=before.shield
   a.fuel=before.fuel;a.missiles=before.missiles
   a.heat=transient[0];a.shield_delay=transient[1];a.plant.bypass=transient[2]
