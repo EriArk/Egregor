@@ -1086,6 +1086,12 @@ While exploring on foot, hold D-pad Down, select Rations and release (keyboard U
 
 ## Docking and local services
 
+[Shuttle tickets, port maps and Linden](../../docs/evidence/2026-12-19-port-guide/README.md)
+
+At a shuttle pier, choose the final destination to see each connection. The price includes the return journey. **Buy return ticket** reserves a seat. Before boarding, choose **Cancel ticket** and then **Refund ticket** to get your credits back. On board, follow the route to your next pier.
+
+Choose a stop on the walking map for directions. At the observatory, pick a labelled port to see the flight time, then select **Plot course**. At a research desk or on foot, the field atlas uses the scans in your library. Select a finding to check its site or to locate a nearby sample with the scanner.
+
 [Shipyard, outfitting and service screens](../../docs/evidence/2026-12-19-station-yard/README.md)
 
 At **Station services → Shipyard**, select a hull to compare it with your ship. Buying a ship parks it at the yard. Board it separately. Select your current hull and move down to a module, or click the slot directly. Back returns to that slot.

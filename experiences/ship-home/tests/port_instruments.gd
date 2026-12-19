@@ -95,7 +95,15 @@ func run():
  f.reset(f.research_berth);ship.store.berth=f.research_berth
  pc.open_terminal();pc.desk_key="sky_index";pc.open(pc.LOCAL,0)
  await shot("observatory")
+ await process_frame
+ var previous_target:int=f.avionics.target
+ check(pc.wayfinder.keys.size()==pc.items.size(),"Each regional port has a pin")
  for i in pc.wayfinder.keys.size():
+  var pin:Button=pc.wayfinder.pins[i]
+  check(Rect2(99,198,587,396).encloses(pin.get_rect()),"Port label stays inside map")
+  for j in i:check(not pin.get_rect().intersects(pc.wayfinder.pins[j].get_rect()),"Independent port hit areas")
+  click_item(pin)
+  check(pc.index==pc.wayfinder.keys[i] and f.avionics.target==previous_target,"Preview port without changing course")
   for j in i:check(pc.wayfinder.points[i].distance_to(pc.wayfinder.points[j])>100,"Separate overlapping ports")
  pc.close()
  f.reset(6);ship.store.berth=6
@@ -110,6 +118,9 @@ func run():
  check(w.Trip.start(w,"pilot") and w.Trip.land(w,w.Trip.ISLAND,"private"),"Land field team")
  ship.ferry_menu("field-status",true)
  await shot("survey")
+ await process_frame
  pc.close()
+ await process_frame
+ ship.queue_free();await process_frame;await process_frame
  print("PORT INSTRUMENTS: ","PASSED" if failures.is_empty() else failures)
  quit(int(not failures.is_empty()))

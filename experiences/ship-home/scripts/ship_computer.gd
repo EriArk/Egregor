@@ -92,6 +92,7 @@ var confirmation:Dictionary={}
 var sheet:=Control.new()
 var details_frame:=Panel.new()
 var yard:=Ships.new()
+var public_atlas:=preload("station_atlas.gd").new()
 var public_yard:=preload("station_workshop.gd").new()
 var service_panel:=preload("service_panel.gd").new()
 var lounge:=preload("boarding_panel.gd").new()
@@ -202,7 +203,7 @@ func _ready() -> void:
  typeface(title,32,TEXT);typeface(figures,24,Style.AQUA);typeface(description,21,MINT)
  instruments_by_page={0:bridge,CLAN:bridge,BUSINESS:bridge,REPORTS:bridge,DECK:bridge,RESEARCH:science,COMPANY:business,WAREHOUSE:exchange,FLEET:yard,MAINTENANCE:service_panel,LOUNGE:lounge,LOGBOOK:ledger,PASSAGE:waybill}
  instruments_by_page.merge({TROPHIES:gallery,SIGNALS:receiver,CONTACTS:album,LETTERS:album,REPLY:album,THROUGH:passage_story,RECORD:service_album,WORKS:interchange,PORT_MAP:wayfinder})
- for panel in instruments_by_page.values()+[field_trip,public_yard]:
+ for panel in instruments_by_page.values()+[field_trip,public_yard,public_atlas]:
   if panel in stations:continue
   stations.append(panel)
   place(panel,Rect2(Vector2.ZERO,sheet.size));sheet.move_child(panel,0);panel.setup(self)
@@ -504,16 +505,17 @@ func refresh() -> void:
   portal.present(self,true,desk_key);return
  instrument=boutique if shopping else instruments_by_page.get(page)
  if terminal>=0 and page in [FLEET,MAINTENANCE,2]:instrument=public_yard
+ if page==JOURNAL and (terminal>=0 or portable or return_page==RESEARCH):instrument=public_atlas
  if page==PASSAGE and field_only:instrument=field_trip
  if page in [SHARED_FREIGHT,YARD_SALES]:instrument=exchange
  if page==LOCAL:
   var directory:bool=(desk_key=="sky_index" and terminal==local_port() and ship.visit_berth()==ship.flight.research_berth) or (desk_key.begins_with("delegation/") and terminal==local_port() and ship.visit_berth()==ship.flight.council_berth)
   instrument=wayfinder if directory else exchange
- desk.chrome(page in [BOARD,LOUNGE,PASSAGE,RESEARCH,COMPANY] or instrument in [exchange,album,public_yard])
+ desk.chrome(page in [BOARD,LOUNGE,PASSAGE,RESEARCH,COMPANY] or instrument in [exchange,album,public_yard,public_atlas,wayfinder,interchange])
  for panel in stations:panel.visible=panel==instrument
  desk.visible=page==BOARD
  detail.scale=Vector2.ONE;detail.position=Vector2(580,203);detail.size=Vector2(625,365);title.show()
- collection.visible=page in [1,JOURNAL]
+ collection.visible=page in [1,JOURNAL] and instrument!=public_atlas
  fittings.visible=page==2 and instrument!=public_yard
  parts_button.position=Vector2(550,608);parts_button.size=Vector2(310,49)
  scroll.visible=not collection.visible and not fittings.visible and not desk.visible and not instrument;details_frame.visible=scroll.visible;detail.visible=scroll.visible
@@ -2301,7 +2303,7 @@ func action_hints() -> Array:
  if ship.clan_course>0:return [["cancel_ship","Cancel autopilot"]]
  if page in [SERVICES,BOARD]:return []
  if engineering.visible:return engineering.hints()
- if page in [LOUNGE,PASSAGE,RESEARCH,COMPANY] or instrument in [exchange,album,public_yard]:return []
+ if page in [LOUNGE,PASSAGE,RESEARCH,COMPANY] or instrument in [exchange,album,public_yard,public_atlas,wayfinder,interchange]:return []
  var hints:Array=[]
  if page in TAB_PAGES and terminal<0:hints.append(["tab_pair","Pages"])
  if services_button.visible and not parts_button.visible:hints.append(["quick_ship","Services"])
@@ -2366,6 +2368,8 @@ func _input(event:InputEvent) -> void:
   desk.cycle(1 if event.is_action_pressed("next_item") else -1)
  elif page==COMPANY and not ship.flight.avionics.world.company.book.is_empty() and (event.is_action_pressed("previous_item") or event.is_action_pressed("next_item")):
   business.cycle(1 if event.is_action_pressed("next_item") else -1)
+ elif instrument==public_atlas and event.is_action_pressed("next_item"):public_atlas.turn(1)
+ elif instrument==public_atlas and event.is_action_pressed("previous_item"):public_atlas.turn(-1)
  elif instrument==exchange and exchange.sales.visible and event.is_action_pressed("next_item"):exchange.open_sales()
  elif instrument==exchange and exchange.order.visible and event.is_action_pressed("previous_item"):exchange.view_order()
  elif page==WAREHOUSE and event.is_action_pressed("previous_item"):call_hauler()
@@ -2399,6 +2403,8 @@ func handle_strip(event:InputEvent) -> bool:
  if page==0:bridge.move_selection(dir);return true
  if page==COMPANY:business.move_selection(dir);return true
  if instrument==album and dir.x and album.arrows[0].visible:album.turn(dir.x);return true
+ if instrument==public_atlas:
+  public_atlas.move_cursor(dir);return true
  if instrument==public_yard:return public_yard.move_cursor(dir)
  if page!=FLEET or not yard.select_module(dir):step(dir.x+dir.y)
  return true

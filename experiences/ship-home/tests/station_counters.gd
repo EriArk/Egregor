@@ -66,6 +66,9 @@ func run():
  var before:int=w.captain_credits
  click_item(pc.action);await frames(2)
  check(w.passage.get("phase")=="booked" and w.captain_credits==before-24 and pc.waybill.stops==[0,15,19,14],"One return ticket retains its itinerary")
+ check(pc.waybill.ticket_title(pc.items[pc.index],"")==w.R.CONTACTS[14].name,"Print the destination, not the transfer")
+ check(pc.waybill.destination_label(pc.items[pc.index])==w.R.CONTACTS[15].name,"Keep the next stop visible")
+ await frame("counter-paid")
  click_item(pc.waybill.buttons[1])
  check(pc.items[pc.index].id=="refund" and w.captain_credits==before-24,"Preview refund without cancelling")
  click_item(pc.action)
