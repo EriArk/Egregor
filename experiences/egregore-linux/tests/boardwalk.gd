@@ -44,7 +44,19 @@ func test_wallet(market):
   check(booth.lots==2,family+" increase amount")
   button(JOY_BUTTON_B if south else JOY_BUTTON_A)
   check(not market.modal and client.pending.is_empty(),family+" back without exchange")
+ # A new server may include starter funds. Keep total purchasing power
+ # separate from the earned amount, including a zero-lot quote.
+ feed.balance=1260
+ feed.exchange_quote.merge({"eligible":260,"limit":2},true)
  market.desk.open(row)
+ var report:Dictionary=h.computer.local_credit_report(h.flight.avionics.world,-1)
+ check("1290 credits" in booth.wallet.text and "260 cr eligible" in booth.note.text and "1190 cr" in booth.note.text,"Exchange separates starter funds from earnings")
+ check(report.measure=="1290 cr" and "260 cr eligible" in report.body and "purchases only" in report.body,"Captain sees spendable and exchangeable amounts")
+ feed.balance=1000;feed.exchange_quote.merge({"eligible":0,"limit":0},true)
+ booth.refresh()
+ check(booth.trade.disabled and booth.note.text.begins_with("0 cr eligible") and "purchases only" in booth.note.text,"Starter credits alone cannot be exchanged")
+ feed.balance=260;feed.exchange_quote.erase("eligible");feed.exchange_quote.limit=10
+ booth.refresh()
  booth.trade.grab_focus();button(JOY_BUTTON_A)
  var sent:String=feed.ticket
  check(sent!="" and client.pending.get(sent,{}).get("method")=="workshop.exchange","One dispatch order")

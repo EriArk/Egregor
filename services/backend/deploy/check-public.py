@@ -44,7 +44,8 @@ for path, expected in (
         if path == '/v1/capabilities':
             capabilities = json.loads(body)['capabilities']
             assert capabilities == ({'accounts.fluxer_login': 1, 'accounts.sessions': 1, 'accounts.native_return': 1,
-                                     'play.scorecards':1,'boards.peer_confirmed':1,
+                                     'accounts.social_session':1,'profiles.nickname':1,'trophies.game':1,
+                                     'play.scorecards':1,'boards.peer_confirmed':1,'inventory.workshop':1,
                                      'account.progression':1,'inventory.profile_purchases':1,
                                      'support.balance_preview':1,'profiles.showcase':1,'profiles.sharing':1,
                                      'bazaar.catalogue':1,'bazaar.management':1,'bazaar.rentals':0,'bazaar.stall_purchases':0,'bazaar.payments':0,'bazaar.previews':1,'inventory.loot_read':1,'inventory.loot_transfer':0,'bazaar.world_read':1}

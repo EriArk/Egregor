@@ -74,6 +74,7 @@ func refresh() -> void:
  if not visible:return
  var active:bool=feed.account_enabled()
  var quote:Dictionary=feed.exchange_quote
+ var eligible:=int(quote.get("eligible",feed.balance))
  var docked:bool=feed.site==feed.ship.flight.Regions.BAZAAR_CONTACT
  var paying:bool=feed.ship.computer.wallet.pending()
  var ready:bool=not paying and active and docked and feed.ready_manifest and not waiting and quote.get("policy")=="carrier-v1"
@@ -98,9 +99,11 @@ func refresh() -> void:
  elif not active:note.text="Connect to dispatch to exchange credits."
  elif not docked:note.text="Dock your ship at Bazaar Island to exchange."
  elif not ready:note.text="Exchange unavailable" if feed.ready_manifest else "Checking balance…"
- elif limit==0:note.text="%d cr eligible · Earn more from dispatch jobs, fishing or crafting."%feed.balance
+ elif limit==0:
+  note.text="%d cr eligible for exchange"%eligible
+  note.text+="\nStarter credits are for purchases only." if feed.balance>eligible else "\nEarn more from dispatch jobs, fishing or crafting."
  else:
-  note.text="%d cr eligible for exchange\nAfter exchange     %d cr"%[feed.balance,total-lots*quote.cost]
+  note.text="%d cr eligible for exchange\nAfter exchange     %d cr"%[eligible,total-lots*quote.cost]
   if sparks>=0:note.text+="    ·    %d Sparks"%(sparks+lots*quote.sparks)
  if trade.disabled and trade.has_focus():leave.grab_focus()
 

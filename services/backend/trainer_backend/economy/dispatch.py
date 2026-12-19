@@ -103,12 +103,16 @@ class Spend(StrictBody):
     amount: int = Field(ge=1, le=500)
 
 
-def redeemed(conn, player):
-    row = conn.execute("""SELECT COALESCE(SUM(carrier_debit),0) +
-        (SELECT COALESCE(SUM(amount),0) FROM trainer_backend.egregore_payments WHERE player_id=%s) AS spent
-        FROM trainer_backend.reward_ledger WHERE player_id=%s AND source='egregore.exchange'""",
-        (player, player)).fetchone()
-    return int(row['spent'])
+def credit_state(conn, player):
+    # Keep the original, monotonic debit cursor across the rollout. A gift
+    # never restores old debits or invalidates an existing payment receipt.
+    row = conn.execute("""SELECT
+        (SELECT COALESCE(SUM(carrier_debit),0) FROM trainer_backend.reward_ledger
+         WHERE player_id=%s AND source='egregore.exchange') + COALESCE(SUM(amount),0) AS cursor,
+        COALESCE((SELECT credits FROM trainer_backend.egregore_starters WHERE player_id=%s),0) AS grant_total,
+        COALESCE(SUM(starter_amount),0) AS gift_used
+        FROM trainer_backend.egregore_payments WHERE player_id=%s""", (player, player, player)).fetchone()
+    return int(row['cursor']), row['grant_total'], int(row['gift_used'])
 
 
 def forward(request, route, order=None):
@@ -117,7 +121,7 @@ def forward(request, route, order=None):
         session = api.accounts.authenticate(conn, bearer(request))
         player = str(session.player_id)
         if route == 'freight' and order is None:
-            cursor = redeemed(conn, player)
+            cursor, grant, used = credit_state(conn, player)
             income = earnings.totals(conn, player)
     if not configured():
         raise AuthError('dispatch_unavailable', 503)
@@ -145,13 +149,16 @@ def forward(request, route, order=None):
                 if type(data.get('balance')) is not int or data['balance'] < 0:
                     raise AuthError('dispatch_unavailable', 503)
                 data['income'] = {**income, 'flight': data['balance']}
-                data['balance'] = max(0, sum(data['income'].values()) - cursor)
+                eligible = max(0, sum(data['income'].values()) - (cursor - used))
+                data['starter_remaining'] = grant - used
+                data['balance'] = eligible + data['starter_remaining']
                 data['spending'] = True
                 data['outfitting'] = True
                 data['vessels'] = True
                 data["corridor"] = corridor.PROJECT
                 data['exchange'] = {'cursor': cursor, 'cost': LOT_COST, 'sparks': LOT_SPARKS,
-                                    'limit': MAX_LOTS, 'policy': 'carrier-v1'}
+                                    'limit': min(MAX_LOTS, eligible // LOT_COST),
+                                    'eligible': eligible, 'policy': 'carrier-v1'}
             return {**data, 'player_id': player}
         finally:
             conn.close()
@@ -171,9 +178,9 @@ def lock_wallet(api, conn, request, report):
         raise AuthError('identity_changed', 409)
     wallet = conn.execute('''SELECT balance FROM trainer_backend.progression_accounts
         WHERE player_id=%s FOR UPDATE''', (player,)).fetchone()
-    cursor = redeemed(conn, player)
-    lifetime = sum(report['income'].values())
-    return player, wallet, cursor, lifetime
+    cursor, grant, used = credit_state(conn, player)
+    eligible = max(0, sum(report['income'].values()) - (cursor - used))
+    return player, wallet, cursor, eligible, grant - used
 
 
 @router.post('/v1/me/dispatch/spend')
@@ -183,7 +190,8 @@ def spend(request: Request, order: Spend):
     report = forward(request, 'freight')
     api = service(request)
     with api.db.transaction() as conn:
-        player, _, cursor, lifetime = lock_wallet(api, conn, request, report)
+        player, _, cursor, eligible, starter = lock_wallet(api, conn, request, report)
+        balance = eligible + starter
         prior = conn.execute("""SELECT debit_cursor, purpose, amount FROM trainer_backend.egregore_payments
             WHERE player_id=%s AND operation_id=%s""", (player, order.operation_id)).fetchone()
         if prior:
@@ -192,14 +200,15 @@ def spend(request: Request, order: Spend):
         else:
             if order.cursor != cursor:
                 raise AuthError('credit_quote_changed', 409)
-            if cursor + order.amount > lifetime:
+            if order.amount > balance:
                 raise AuthError('insufficient_credits', 409)
             conn.execute("""INSERT INTO trainer_backend.egregore_payments
-                (player_id,operation_id,debit_cursor,purpose,amount) VALUES(%s,%s,%s,%s,%s)""",
-                (player, order.operation_id, cursor, order.purpose, order.amount))
+                (player_id,operation_id,debit_cursor,purpose,amount,starter_amount) VALUES(%s,%s,%s,%s,%s,%s)""",
+                (player, order.operation_id, cursor, order.purpose, order.amount, min(starter, order.amount)))
             cursor += order.amount
+            balance -= order.amount
         return {'player_id': str(player), 'operation_id': order.operation_id, 'amount': order.amount,
-                'cursor': cursor, 'balance': max(0, lifetime - cursor)}
+                'cursor': cursor, 'balance': balance}
 
 
 @router.post('/v1/me/dispatch/exchange')
@@ -213,7 +222,7 @@ def exchange(request: Request, order: Exchange):
     debit = order.lots * LOT_COST
     award = order.lots * LOT_SPARKS
     with api.db.transaction() as conn:
-        player, wallet, cursor, lifetime = lock_wallet(api, conn, request, report)
+        player, wallet, cursor, eligible, starter = lock_wallet(api, conn, request, report)
         balance = wallet['balance']
         if order.cursor != cursor:
             # Retries from another device or a lost reply can read the same
@@ -224,7 +233,7 @@ def exchange(request: Request, order: Exchange):
             if not prior or prior['carrier_debit'] != debit:
                 raise AuthError('exchange_quote_changed', 409)
         else:
-            if cursor + debit > lifetime:
+            if debit > eligible:
                 raise AuthError('insufficient_credits', 409)
             conn.execute('''INSERT INTO trainer_backend.reward_ledger
                 (id,player_id,source,event_id,title,xp,sparks,base_sparks,policy,earned_at,carrier_debit)
@@ -234,7 +243,8 @@ def exchange(request: Request, order: Exchange):
                 revision=revision+1 WHERE player_id=%s''', (award, player))
             balance += award
             cursor += debit
-        return {'player_id': str(player), 'balance': max(0, lifetime - cursor),
+            eligible -= debit
+        return {'player_id': str(player), 'balance': eligible + starter,
                 'sparks': balance, 'received': award, 'cursor': cursor}
 
 

@@ -768,7 +768,9 @@ func local_credit_report(world,site:int) -> Dictionary:
  var account:="Use credits for equipment, repairs, fuel and shuttle tickets."
  if captain_freight.account_enabled() and captain_freight.ready_manifest:
   if ship.flight.market and not captain_freight.exchange_quote.is_empty():
-   account+="\n%d cr eligible for exchange at Bazaar Island."%captain_freight.balance
+   var eligible:=int(captain_freight.exchange_quote.get("eligible",captain_freight.balance))
+   account+="\n%d cr eligible for exchange at Bazaar Island."%eligible
+   if captain_freight.balance>eligible:account+="\nStarter credits are for purchases only."
  else:account+="\nOffline · Showing credits available on this ship."
  if site>=0:
   var held:int=world.freight_held(site)
