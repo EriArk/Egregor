@@ -13,6 +13,7 @@ var coach
 var ship
 var lot:=""
 var sample:=""
+var recipe_seen:=false
 var target:=-1
 var paid:=""
 var settled:=0.
@@ -23,7 +24,7 @@ func setup(owner) -> void:
  ship.computer.freight.delivered.connect(_paid)
 
 func clear_receipts() -> void:
- lot="";sample="";target=-1;paid=""
+ lot="";sample="";recipe_seen=false;target=-1;paid=""
 
 func reset(data:Dictionary) -> void:
  clear_receipts()
@@ -33,13 +34,14 @@ func reset(data:Dictionary) -> void:
    paid=data.receipt
   if progress.chapter in ["hold","finish"] and data.get("sample") is String and ship.kit.Catalogue.product(data.sample)!="":
    sample=data.sample
+   recipe_seen=data.get("recipe_seen",progress.chapter=="finish")==true
 
 func save(file:ConfigFile) -> void:
  if progress.decision=="unset":return
  # Local receipt text is for the debrief only. It is never sent as proof of delivery.
  var data:=progress.snapshot().merged({"dirty":progress.dirty})
  if paid!="":data.receipt=paid
- if sample!="":data.sample=sample
+ if sample!="":data.sample=sample;data.recipe_seen=recipe_seen
  file.set_value("training","voyage",data)
 
 func safe_deck() -> bool:
@@ -198,6 +200,8 @@ func _trip(dt:float) -> void:
    coach._hint(coach._pause_key(),"Keep your current trip","Finish your trip or use Training → Academy to practise without changing your route.");return
   coach.practice._contracts();return
  if pc.visible or ship.dock.visible:
+  if pc.visible and pc.page==pc.BOARD and pc.desk.has_shipment and pc.freight.journal_action(pc.items[pc.index]):
+   coach._hint(coach._accept(),"Open journal","Track the delivery and choose Route to plot "+str(a.CATALOG[target].name)+".");return
   coach._hint(coach._back(),"Return to the helm","Next stop · "+str(a.CATALOG[target].name)+". Check fuel in the atlas before launch.");return
  if not coach.practice._inside():return
  if not ship.walker.seated:coach._visit("pilot","Cockpit","Take the helm to check fuel and destination.");return
@@ -208,8 +212,10 @@ func _trip(dt:float) -> void:
   if f.mode!=f.Mode.BERTH and plotted:enter("flight" if f.mode==f.Mode.DEPARTING else "approach");return
   var needed:int=pc.freight.cost_to(target)
   var fuel:="%.0f fuel aboard · %d needed"%[a.fuel,needed]
-  if a.fuel<needed:
-   coach._hint(coach._stations() if coach.pad else coach._key(1,16,"M"),"Review port services",fuel+". Check refuelling prices before departure.");return
+  if a.fuel<needed and f.autopilot.service_port(f,target):
+   fuel="Local station · Autopilot can use normal thrust"
+  elif a.fuel<needed:
+   coach._hint(coach._stations() if coach.pad else coach._key(1,16,"M"),"Review port services",fuel+". Choose Refuel, or Dock shift if you have no credits.");return
   var hud=ship.instruments
   if hud.page=="":coach._hint(coach._chart(),"Check "+str(a.CATALOG[target].name),fuel+". Open the atlas and verify your landing site.")
   elif hud.page=="Local" and hud.chart.focus==target and hud.chart.region==a.CATALOG[target].sector and not hud.chart.editing and plotted:
@@ -304,7 +310,7 @@ func _field(dt:float) -> void:
  var station:="garden" if plant else "mine"
  if ship._station()==station:
   coach.step=2
-  coach._hint(ship.prompts.action_symbol(),"Gather "+sku.capitalize(),"Pick two open flowers. Scanning alone only records a discovery." if plant else "Cut the seam three times. A reading alone gives no ore.")
+  coach._hint(ship.prompts.action_symbol(),"Gather "+sku.capitalize(),"Gather a sample or choose Training → Finish with a scan." if can_finish_scan() else ("Pick two open flowers. Scanning alone only records a discovery." if plant else "Cut the seam three times. A reading alone gives no ore."))
  elif not plant and f.kiln and site==f.kiln_berth:
   coach.practice._field()
  else:
@@ -313,14 +319,20 @@ func _field(dt:float) -> void:
   coach.step=1
   coach._hint("LS" if coach.pad else coach._key(0,0,"W"),"Find "+sku.capitalize(),"%s · %d m. The reading is in your library. Gather the actual sample here."%[turn,ceili(ship.walker.global_position.distance_to(node.global_position))])
 
+func _offline() -> bool:
+ var devices=ship.flight.avionics.world.devices
+ return not devices.online() or not devices.online("refinery")
+
 func can_finish_scan() -> bool:
- return coach.voyage and coach.lesson in ["scanner","sample","shore","hold"] and not ship.store.field_scans.is_empty() and _stock().is_empty() and _island()<0
+ if not coach.voyage or coach.lesson not in ["scanner","sample","shore","hold"] or ship.store.field_scans.is_empty():return false
+ return _stock().is_empty() and (_offline() or _island()<0)
 
 func _hold() -> void:
  var pc=ship.computer
  var fab=ship.fabricator
  if fab.visible:
-  if coach.step==2 and fab.processor and fab.page in [0,1] and fab.sample_sku()==sample:enter("finish")
+  if coach.step==2 and fab.processor and fab.page in [0,1] and fab.sample_sku()==sample:
+   recipe_seen=true;enter("finish")
   else:coach._hint(coach._back(),"Return to Cargo","Choose a flower or ore to open its recipe directly.")
   return
  var stock:=_stock()
@@ -328,6 +340,9 @@ func _hold() -> void:
  if ship.dock.visible:coach._hint(coach._back(),"Leave port services","Open Cargo from Stations.");return
  if not coach.practice._inside():return
  if ship.walker.seated:coach._stand_hint();return
+ if progress.field_only or _offline():
+  sample=ship.store.last_scan if ship.store.last_scan in stock else stock[0]
+  recipe_seen=false;enter("finish");return
  if not pc.visible:
   coach.step=0;coach._visit("cargo","Cargo","Find your sample and check what you could make with it.");return
  if pc.page!=1:
@@ -349,15 +364,19 @@ func description() -> String:
    var held:Dictionary=ship.computer.freight.manifest()
    if held.get("stage")==2:return "Deliver %s to %s for %d credits."%[held.cargo,ship.flight.avionics.CATALOG[held.dest].name,held.fee]
    return "Check your course and fuel in the atlas, then fly to the landing pad."
-  "shore","scanner","sample":return "Take the boarding lift, scan a specimen and gather a flower or ore for the refinery."
-  _:return "Review your sample in Cargo and see what it can make at the refinery."
+  "shore","scanner","sample","hold":
+   if can_finish_scan():return "Bring a sample back aboard or choose Finish with a scan below."
+   if progress.field_only or _offline():return "Scan a specimen, gather a flower or ore and return aboard."
+   if progress.chapter=="hold":return "Review your sample in Cargo and see what it can make at the refinery."
+   return "Take the boarding lift, scan a specimen and gather a flower or ore for the refinery."
+  _:return "Return aboard for your voyage report."
 
 func results() -> Array:
  var rows:=[]
  if paid!="":rows.append(["cargo","DELIVERED",paid])
  if sample!="":
-  rows.append(["sample","IN CARGO" if sample in _stock() else "INSPECTED",sample.capitalize()])
-  rows.append(["cartridge","RECIPE PREVIEW",ship.kit.Catalogue.product(sample).capitalize()+" cartridge"])
+  rows.append(["sample","COLLECTED",sample.capitalize()])
+  if recipe_seen:rows.append(["cartridge","RECIPE PREVIEW",ship.kit.Catalogue.product(sample).capitalize()+" cartridge"])
  elif ship.store.last_scan!="":rows.append(["scan","DISCOVERY",ship.store.last_scan.capitalize()])
  if rows.is_empty():rows.append(["assigned","TRAINING","First voyage"])
  return rows

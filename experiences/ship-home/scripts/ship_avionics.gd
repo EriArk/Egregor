@@ -852,6 +852,7 @@ func clear_course() -> void:
  say("Course cleared")
 
 func navigate_to(id:int) -> bool:
+ if f.expedition.away():say("Atlas · Return to network first");return false
  if f.mode==f.Mode.LANDING:
   say("Docking in progress");return false
  if transit>0 or charge>0:
@@ -868,6 +869,7 @@ func navigate_to(id:int) -> bool:
  return true
 
 func jump() -> void:
+ if f.expedition.away():say("Choose a region in the atlas");return
  if charge>0:charge=0;say("Charge cancelled");return
  if not permitted("jump"):return
  cruise=false;boost=0;f.velocity=Vector3.ZERO;f.throttle=0;charge=0.001;say("Shift drive charging")
@@ -887,15 +889,7 @@ func impact(speed:float) -> void:
  var hit:=clampf(speed*0.32,2,38)/lerpf(0.74,1.26,pips[0]/4.0)
  say("Hull contact");absorb_hit(hit,f.velocity.normalized())
 
-func advance(dt:float) -> void:
- balance_power()
- raid.advance(self,dt)
- update_traffic(dt)
- reply_time=maxf(reply_time-dt,0)
- if pulse_time>0:
-  pulse_time=maxf(0,pulse_time-dt)
-  if pulse_time==0 and shot_group==Group.PULSE and hostile_id>=0 and disabled_time<=0 and burst_to.distance_to(position_of(hostile_id))<4:
-   hit_hostile(25)
+func advance_power(dt:float) -> float:
  boost=maxf(boost-dt,0)
  cooldown(dt)
  var powered:=dt*supply()*lerpf(1.,.65,smoothstep(72.,100.,heat))
@@ -910,6 +904,19 @@ func advance(dt:float) -> void:
  designation=maxf(0.,designation-dt)
  plant.step(dt)
  shield=minf(shield,shield_capacity())
+
+ return powered
+
+func advance(dt:float) -> void:
+ balance_power()
+ raid.advance(self,dt)
+ update_traffic(dt)
+ reply_time=maxf(reply_time-dt,0)
+ if pulse_time>0:
+  pulse_time=maxf(0,pulse_time-dt)
+  if pulse_time==0 and shot_group==Group.PULSE and hostile_id>=0 and disabled_time<=0 and burst_to.distance_to(position_of(hostile_id))<4:
+   hit_hostile(25)
+ var powered:=advance_power(dt)
  if hostile_id==WARDEN and disabled_time<=0 and f.mode==f.Mode.FLYING and range_to(WARDEN)<90:
   var hit:=dt*5.0/lerpf(0.74,1.26,pips[0]/4.0)
   if hit>0:absorb_hit(hit,(position_of(WARDEN)-f.location).normalized())

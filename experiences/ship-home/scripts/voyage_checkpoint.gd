@@ -25,6 +25,7 @@ static func capture(f,ordered:int) -> Dictionary:
   state.target=a.Regions.BERTH_CONTACT[f.destination]
   state.erase("fix")
   pos=f.landing_point(f.destination)+Vector3.UP*70.-a.ORIGINS[sector]
+ if f.expedition.away():state.expedition=f.expedition.capture()
  state.region=a.SECTORS[sector]
  state.point=Wire.coords(pos)
  state.rotation=[rotation.x,rotation.y,rotation.z,rotation.w]
@@ -67,6 +68,9 @@ static func restore(f,saved:Dictionary,away:bool) -> void:
  var state:Variant=saved.get("navigation")
  if not state is Dictionary or state.get("version")!=1:state={}
  if state.has("region") and not place(f,state):state={}
+ if state.get("expedition") is Dictionary:
+  f.expedition.restore(f,state.expedition)
+  if f.expedition.away():return
  var fly:bool=state.get("pilot")==true and f.mode==f.Mode.FLYING
  var fix:Variant=state.get("fix")
  if fix is Dictionary and numbers(fix.get("point"),3,a.Regions.FLIGHT_RADIUS):

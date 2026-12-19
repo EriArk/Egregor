@@ -81,7 +81,7 @@ func _curriculum() -> void:
  if tab==0 and coach.trip.survey_allowed():
   choice("survey","Survey without cargo","scan",menu.survey,"Skip freight for this run. Fly to an island and gather a sample.")
  if tab==0 and coach.trip.can_finish_scan():
-  choice("reading","Finish with a scan","assigned",menu.finish_scan,"No fresh samples in range. Use a saved discovery instead.")
+  choice("reading","Finish with a scan","assigned",menu.finish_scan,"Use your recorded discovery. Return aboard for the report.")
  if coach.lesson in coach.GOALS and not coach.voyage:
   choice("goal","Resume · "+coach.GOALS[coach.lesson][0],coach.GOALS[coach.lesson][1],menu.begin_lesson.bind(coach.lesson))
  choice("wiki","Encyclopedia","search",menu.open_wiki,"Look up a topic or launch a related exercise.")

@@ -274,6 +274,7 @@ func _draw() -> void:
 func _process(dt:float) -> void:
  if not ship.cabin_ready or ship.paused or ship.transit_locked or ship.suspended_for_focus:return
  if pilot!=ship.profile:_switch_pilot()
+ if ship.flight.expedition.away():hide();return
  if display and display.request_training and pilot!="":
   display.request_training=false;ship._pause(true);ship.menu.open_training();return
  if pilot!="":trip.poll()
@@ -533,7 +534,7 @@ func _passage(required:=-1) -> void:
    elif rule=="Disengage cruise":manual_key=ship.prompts.button_name(JOY_BUTTON_BACK) if pad else _key(1,16,"M")
    elif rule=="Approach the pad":manual_key="LS" if pad else _key(1,9,"C")
    _hint(manual_key,rule,"Manual landing · "+f.pad_step() if f.pad_step()!="" else "Level the ship and slow down directly over the pad.");return
- if not a.enabled[0] or not a.enabled[4] or a.fuel<1+a.Regions.passage(a.sector,entry.sector).size()*a.JUMP_COST:
+ if not a.enabled[0] or not a.enabled[4] or (a.fuel<1+a.Regions.passage(a.sector,entry.sector).size()*a.JUMP_COST and not f.autopilot.service_port(f,destination)):
   _hint("","Check the drive","Check fuel, thrusters and shift drive in ship systems.");return
  if distant:
   if f.guidance.simple and f.guidance.action(f) in ["Autopilot","Jump"]:

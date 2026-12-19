@@ -81,6 +81,31 @@ func configure(sky:ShaderMaterial,region:int) -> void:
   dyes[i]=Vector3(tint.r,tint.g,tint.b)
  sky.set_shader_parameter("cluster_colours",dyes)
 
+func visit(art:ShipInterior,id:int,pos:Vector3,eye:Vector3,tint:Color)->void:
+ var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
+ if sector!=id:
+  sector=id
+  sky.set_shader_parameter("field_seed",fmod(id*2.399963,TAU))
+  sky.set_shader_parameter("cluster_tint",tint)
+  sky.set_shader_parameter("mist_colour",tint.darkened(.44))
+  sky.set_shader_parameter("thread_colour",tint.lightened(.3))
+  sky.set_shader_parameter("bank_colour",tint)
+  sky.set_shader_parameter("density",.66)
+  sky.set_shader_parameter("local_air",0.)
+  sky.set_shader_parameter("bank_center",Vector3(0,0,64))
+  sky.set_shader_parameter("cluster_positions",PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO]))
+  art.field_streams.ink.set_shader_parameter("visibility",1.)
+  art.cradle_belt.ink.set_shader_parameter("visibility",1.)
+  art.field_stars.multimesh.mesh.material.set_shader_parameter("visibility",1.)
+ art.field_streams.ink.set_shader_parameter("observer",pos/1000.)
+ var offset:=pos/64000.
+ art.field_stars.multimesh.mesh.material.set_shader_parameter("offset",offset)
+ art.field_stars.multimesh.mesh.material.set_shader_parameter("local_angle",id*2.399963)
+ sky.set_shader_parameter("sector_eye",offset)
+ sky.set_shader_parameter("atlas_eye",eye)
+ art.cradle_belt.ink.set_shader_parameter("atlas_eye",eye)
+ sky.set_shader_parameter("source_bearing",-eye.normalized())
+
 func update(art:ShipInterior,region:int,location:Vector3) -> Vector3:
  var sky:=art.sky_environment.sky.sky_material as ShaderMaterial
  eye_position=location

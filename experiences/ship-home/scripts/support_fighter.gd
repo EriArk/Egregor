@@ -55,6 +55,7 @@ func build() -> void:
  home.Exterior.configure_camera(camera,false)
 
 func blocker() -> String:
+ if home.flight.expedition.away():return "Return via Atlas before deploying"
  var f=home.flight;var a=f.avionics
  if not a.world.devices.online("fighter-bay"):return a.world.devices.hint("fighter-bay")
  if a.airlock_busy:return "Recover the spacewalker first"

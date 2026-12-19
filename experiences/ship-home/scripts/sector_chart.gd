@@ -112,6 +112,7 @@ func show_page(fresh:bool) -> void:
  if is_detail() and not fresh:browse(helm.a,region)
  if fresh:
   browse(helm.a,helm.a.sector)
+  if helm.f.expedition.region>=0:remote=helm.f.expedition.region
   yaw=.04;elevation=.57;distance=OVERVIEW;pivot=Vector3.ZERO
  goal=sector_distance() if is_detail() else (OVERVIEW if fresh else VICINITY)
  update_view(0.0);queue_redraw()
@@ -354,6 +355,7 @@ func contact_label(y:int,value:String,ink:Color,px:int)->void:
  draw_string(font,Vector2(870,y),value,HORIZONTAL_ALIGNMENT_LEFT,235.,px,ink)
 
 const ACTION_SYMBOLS:={
+ "Launch & fly":"launch","Fly to region":"course","Return to network":"back","Target signal":"pin",
  "Beacons":"radio","Scan beacon":"scan","Open fragment":"chart","Show region":"pin",
  "Recording":"listen","Field notes":"list","Match echo":"scan",
  "Ride lightstream":"course","Fly to beacon":"auto","Plot to beacon":"course",
@@ -519,7 +521,21 @@ func regional_plot() -> void:
  var far:=distance>410.
  var legs:Array[Vector2]=[]
  # Only show the selected course. Inspection leaves the plotted route intact.
- if remote<0 and not far:
+ var trip=helm.f.expedition
+ if trip.away() or remote>=0:
+  var start:Vector3=trip.eye(helm.f)
+  var goal_pos:Vector3=scene.catalog.positions[remote] if remote>=0 else R.atlas_position(a.sector,helm.f.location)
+  if trip.moving():goal_pos=trip.destination(helm.f)
+  if not camera.is_position_behind(start):
+   var p:=project(start)
+   if PLOT.has_point(p):marker_ring(p,5.,SEA)
+   if not camera.is_position_behind(goal_pos):
+    var end:=project(goal_pos)
+    if PLOT.has_point(p) and PLOT.has_point(end) and p.distance_to(end)>22:
+     draw_line(p,end,Color(SEA,.48),1.5,true)
+     var steps:int=trip.legs(start,goal_pos)
+     for i in range(1,steps):draw_circle(p.lerp(end,float(i)/steps),2.,SEA)
+ elif remote<0 and not far:
   var path:=R.passage(a.sector,preview_destination())
   if not path.is_empty():
    path.push_front(a.sector)
@@ -590,13 +606,14 @@ func draw_scale() -> void:
  draw_string_outline(ThemeDB.fallback_font,Vector2(810.-w,544),text,HORIZONTAL_ALIGNMENT_LEFT,-1,15,4,PANEL)
  label(Vector2(810.-w,544),text,DIM,15)
 
-func fuel_line(y:int,need:int) -> void:
+func fuel_line(y:int,need:int,port:=-1) -> void:
  var a=helm.a
- var warning:bool=need>a.fuel
+ var reserve:bool=need>a.fuel and helm.f.autopilot.service_port(helm.f,port)
+ var warning:bool=need>a.fuel and not reserve
  var message:="Fuel stop" if need>a.TANK else ("Refuel" if warning else "Autopilot")
  var shade:=Color("ffaaa2") if warning else SEA
  Symbols.draw(self,"fuel",Vector2(879,y-5),16,shade)
- draw_string(ThemeDB.fallback_font,Vector2(895,y),"%s · %d / %d fuel"%[message,floori(a.fuel),need],HORIZONTAL_ALIGNMENT_LEFT,213,14,shade)
+ draw_string(ThemeDB.fallback_font,Vector2(895,y),"Thrusters only · 0 fuel" if reserve else "%s · %d / %d fuel"%[message,floori(a.fuel),need],HORIZONTAL_ALIGNMENT_LEFT,213,14,shade)
 
 func preview_destination() -> int:
  var a=helm.a
@@ -605,6 +622,14 @@ func preview_destination() -> int:
 func reviewing_course() -> bool:
  var a=helm.a
  return a.route>=0 and preview_destination()==a.CATALOG[a.arrival_target].sector
+
+func my_ship() -> void:
+ var trip=helm.f.expedition
+ if trip.region>=0:inspect(trip.region)
+ else:browse(helm.a,helm.a.sector)
+
+func travel_label()->String:
+ return "Launch & fly" if helm.f.mode==helm.f.Mode.BERTH else "Fly to region"
 
 func controls() -> Array[String]:
  var a=helm.a
@@ -625,12 +650,24 @@ func controls() -> Array[String]:
    actions.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
   return actions
  if pointer_pos.is_finite():return ["Inspect"]
+ var trip=helm.f.expedition
+ if trip.moving():
+  if trip.target!=a.sector:return ["Return to network","Overview"]
+  return ["Overview"]
+ if trip.away():
+  var away_actions:Array[String]=["Return to network"]
+  if remote>=0:
+   away_actions.append("Region signals")
+   if trip.region!=remote:away_actions.append(travel_label())
+  if remote!=trip.region:away_actions.append("My ship")
+  else:away_actions.append("Overview")
+  return away_actions
  if is_fragment(remote):
   var route:="Fly to beacon" if helm.f.mode==helm.f.Mode.FLYING else "Plot to beacon"
   if helm.f.autopilot.active():route="Disengage autopilot"
   elif a.optical.in_range(a):route="Ride lightstream"
-  return [route,"Region signals","My ship","Overview"]
- if remote>=0:return ["Region signals","My ship","Overview"]
+  return [route,"Region signals",travel_label(),"My ship","Overview"]
+ if remote>=0:return ["Region signals",travel_label(),"My ship","Overview"]
  var options:Array[String]=["Explore cluster"]
  if reviewing_course():options.append("Clear course")
  elif region!=a.sector:options.append("Plot route")
@@ -663,6 +700,10 @@ func act(index:int) -> void:
  var options:=controls()
  if index<0 or index>=options.size():return
  match options[index]:
+  "Fly to region","Launch & fly","Return to network":
+   var dest:int=a.sector if options[index]=="Return to network" else remote
+   if helm.f.expedition.request(helm.f,scene.catalog,dest):helm.open("");return
+   queue_redraw()
   "Ride lightstream":
    helm.open("")
    helm.f.get_parent().harbour.begin(helm.f.get_parent())
@@ -675,7 +716,7 @@ func act(index:int) -> void:
   "Inspect":inspect(candidate)
   "Beacons":archive.open(self)
   "Region signals":start_sounding()
-  "My ship":browse(a,a.sector)
+  "My ship":my_ship()
   "Overview":overview()
   "Explore cluster":helm.open("Local")
   "Clear course":a.clear_course()
@@ -757,18 +798,28 @@ func _draw() -> void:
  var a=helm.a
  if selected>=0:
   var pos:=scene.catalog.positions[selected]
-  var units:=pos.distance_to(R.atlas_position(a.sector,helm.f.location))
+  var trip=helm.f.expedition
+  var units:=pos.distance_to(trip.eye(helm.f))
   contact_label(212,"DISTANCE FROM SHIP",DIM,15)
   contact_label(243,"%.1f × jump range"%(units/R.JUMP_RANGE),INK,21)
   contact_label(283,"X %+.0f   Y %+.0f   Z %+.0f"%[pos.x,pos.y,pos.z],DIM,16)
   var zone:=scene.catalog.zones[selected]
   contact_label(310,Field.Catalog.SECTORS[zone]+" sector" if zone>=0 else "Wild   ·   Distortion %d%%"%roundi(scene.catalog.distortion[selected]*100.),DIM,16)
-  contact_label(343,"Via Prism Shoal beacon" if is_fragment(selected) else "On jump network" if scene.catalog.ports.has(selected) else "Outside jump network",SEA,17)
-  if is_fragment(selected):
-   var ap=helm.f.autopilot
-   fuel_line(368,ap.fuel_needed(helm.f,a.CATALOG[R.BEACON].sector,ap.contact_goal(helm.f,R.BEACON)))
+  if trip.moving():contact_label(343,trip.line(helm.f),SEA,15)
+  elif trip.region==selected:
+   contact_label(343,"Your ship  ·  Return free",SEA,17)
+   contact_label(368,"Anchor  ·  "+R.NAMES[a.sector],DIM,15)
+  elif scene.catalog.ports.has(selected):contact_label(343,"On jump network",SEA,17)
+  else:
+   var legs:int=trip.legs(trip.eye(helm.f),pos)
+   contact_label(343,"%d jumps  ·  %d s  ·  %d fuel"%[legs,legs*trip.HOP,a.JUMP_COST],SEA if a.fuel>=a.JUMP_COST else GOLD,17)
+   contact_label(368,"Via Prism Shoal beacon" if is_fragment(selected) else "Fly-by  ·  Free return",DIM,15)
  elif pointer_pos.is_finite():
   contact_label(240,"Point at a region",DIM,18)
+ elif helm.f.expedition.away():
+  contact_label(230,"Atlas flight",INK,22)
+  contact_label(268,"Anchor · "+R.NAMES[a.sector],SEA,18)
+  contact_label(302,"Return needs no fuel",DIM,17)
  elif is_detail() and editing:
   var issue:String=helm.f.autopilot.problem(helm.f,region,draft)
   Symbols.draw(self,"scan" if survey_fix else "pin",Vector2(881,267),25,SEA)
@@ -784,7 +835,7 @@ func _draw() -> void:
   var item:Dictionary=a.CATALOG[focus]
   if item.has("site") or item.has("stand_off") or item.has("drift"):
    var ap=helm.f.autopilot
-   fuel_line(258,ap.fuel_needed(helm.f,region,ap.contact_goal(helm.f,focus)))
+   fuel_line(258,ap.fuel_needed(helm.f,region,ap.contact_goal(helm.f,focus)),focus)
   contact_label(282,item.name,INK,22)
   var kind:String=str(item.get("role",item.kind)).to_upper()
   if item.kind=="belt":kind="BELT   /   %d ASTEROIDS"%item.plan.rocks.size()
@@ -878,7 +929,7 @@ func tap(p:Vector2) -> void:
   return
  if not is_detail() and remote<0 and not pointer_pos.is_finite():
   if ALL.has_point(p):overview();return
-  if HOME.has_point(p):browse(helm.a,helm.a.sector);return
+  if HOME.has_point(p):my_ship();return
  if is_detail() and editing:
   if LOWER.has_point(p):change_height(-1);return
   if RAISE.has_point(p):change_height(1);return

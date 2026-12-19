@@ -191,6 +191,7 @@ func refresh() -> void:
  viewports[i].render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func open(section:String) -> void:
+ if f.expedition.away() and section not in ["","Chart","Power"]:section="Chart"
  if section!="" and a.raid.pulling:return
  if page=="" and section!="":
   saved_look=Vector2(pilot.yaw,pilot.pitch)-return_offset
@@ -309,7 +310,7 @@ func tick(dt:float,active:bool) -> void:
  var wake:=active and not visible
  visible=active
  faces.set_active(active,page=="" and not a.raid.pulling,dt)
- var scope:bool=active and (not faces.guiding or (not f.guidance.simple and not faces.landing))
+ var scope:bool=active and not f.expedition.away() and (not faces.guiding or (not f.guidance.simple and not faces.landing))
  scanner.visible=scope
  dial_glass.visible=scope
  if not active:scope_label.hide()
@@ -324,7 +325,7 @@ func tick(dt:float,active:bool) -> void:
    extensions[i]=extension
    mount.position.y=STOWED_Y+TRAVEL*smoothstep(0.0,1.0,extension)
   mount.visible=extensions[i]>0.0
- var glass_live:bool=active and (page=="" or quick_focus())
+ var glass_live:bool=active and not f.expedition.away() and (page=="" or quick_focus())
  canopy.peripheral=quick_focus()
  canopy.projected=faces.guiding
  canopy.update_projection(dt,glass_live and not a.raid.pulling)

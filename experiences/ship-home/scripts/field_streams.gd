@@ -62,7 +62,7 @@ func sample(region:int,position_m:Vector3,time:float) -> void:
  if region!=last_region or last_sample.distance_squared_to(position_m)>16.*16.:
   last_region=region
   last_sample=position_m
-  var at:Vector3=(position_m-R.ORIGINS[region])/KM
+  var at:Vector3=(position_m-R.ORIGINS[region] if region>=0 else position_m)/KM
   for band:Band in bands[region]:band.locate(at)
  var rgb:=Vector3.ZERO
  var ray:=Vector3.ZERO
@@ -135,10 +135,16 @@ func _exit_tree() -> void:
   weaving.wait_to_finish()
   weaving_region=-1
 
+# At most one off-grid mesh is resident. It never enters the port cache.
+func visit(id:int,centre:Vector3,colour:Color)->void:
+ _store(-2,_weave(id,centre,colour))
+ mesh=sectors[-2];last_region=-1
+
 func configure(region:int) -> void:
  if weaving_region==region:_finish_weave()
  if not sectors.has(region):_store(region,_weave(region,R.CENTRES[region],R.TINTS[region]))
  mesh=sectors[region]
+ if sectors.has(-2):release_region(-2)
 
 static func _weave(region:int,atlas:Vector3,tint:Color) -> Array:
  var centre:=atlas/(KM*R.MAP_SCALE)

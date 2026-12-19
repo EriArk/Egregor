@@ -52,8 +52,53 @@ func quote(kind:String) -> int:
  var cost:=service_price(kind)
  return mini(cost,maxi(1,total())) if kind=="fuel" else cost
 
+# Temporary dock work until the onboard fuel splitter (#297). No account
+# operations, no cargo dependency and no payout for a partially checked ship.
+const SHIFT_PAY:=6
+const CHECKS:=["repair","rearm","fuel"]
+const CHECK_NAMES:=["Hull","Missiles","Fuel"]
+var shift_step:=-1
+var shift_port:=-1
+var shift_pilot:=""
+
+func cancel_shift() -> void:
+ shift_step=-1;shift_port=-1;shift_pilot=""
+
+func needs_shift() -> bool:
+ var a=pc.ship.flight.avionics
+ return not pending() and total()==0 and a.fuel<a.JUMP_COST+1. and blocked("fuel",pc.freight_port())==""
+
+func shift_valid() -> bool:
+ return needs_shift() and pc.ship.store.writable and pc.ship.profile==shift_pilot and pc.freight_port()==shift_port
+
+func check_gauge(row:Dictionary) -> String:
+ if shift_step<0:
+  if not row.get("shift",false) or not needs_shift() or not pc.ship.store.writable:return "Check fuel and balance again."
+  shift_port=pc.freight_port();shift_pilot=pc.ship.profile;shift_step=0
+  return ""
+ if not shift_valid():
+  cancel_shift();return "Shift cancelled · Check port and balance."
+ if row.id!=CHECKS[shift_step]:return ""
+ shift_step+=1
+ if shift_step<CHECKS.size():return ""
+ var site:=shift_port
+ cancel_shift()
+ var ship=pc.ship
+ var a=ship.flight.avionics
+ var w=a.world
+ var paid:int=w.pay_local(site,SHIFT_PAY)
+ var before:float=a.fuel
+ # If the port has only escrow left, settle in kind without drawing on it.
+ if paid==0:a.fuel=minf(a.TANK,before+SHIFT_PAY*FUEL_PER_CREDIT)
+ if not ship.store.save(ship.rows):
+  w.undo_local_payment(site,paid);a.fuel=before
+  return "Save failed · Repeat the shift."
+ return "Dock shift · +%d cr · Choose Refuel"%paid if paid else "Dock shift · +%d fuel in kind"%int(a.fuel-before)
+
 func list_services() -> void:
  var a=pc.ship.flight.avionics
+ var offer:=needs_shift()
+ if shift_step>=0 and not shift_valid():cancel_shift()
  var fuel:int=quote("fuel")
  var units:float=minf(a.TANK-a.fuel,fuel*FUEL_PER_CREDIT)
  var summaries:=[
@@ -70,10 +115,26 @@ func list_services() -> void:
   var cost:=quote(SERVICES[i])
   var label:String=SERVICE_NAMES[i]
   if i==1 and fuel<service_price("fuel"):label="Partial refuel"
+  if offer and i==1:
+   pc.add_entry("Dock shift","Earn 6 cr for fuel","Check the hull, missile rack and fuel gauge.","fuel")
+   pc.items.back().merge({"symbol":"fuel","price":0,"verb":"Dock shift","shift":true})
+   continue
   pc.add_entry(label+("    ·    %d cr"%cost if cost else "    ·    Ready"),summaries[i],notes[i],SERVICES[i])
   pc.items.back().merge({"symbol":ICONS[i],"price":cost,"verb":label})
 
 func select_service(row:Dictionary) -> void:
+ if shift_step>=0:
+  var next:String=CHECK_NAMES[shift_step]
+  pc.action.show();pc.action.text="Check "+next
+  pc.action.disabled=not shift_valid() or row.id!=CHECKS[shift_step]
+  var tile:String=pc.items[SERVICES.find(CHECKS[shift_step])].verb
+  pc.notice.text="Dock shift %d/3 · Select %s and confirm."%[shift_step+1,tile]
+  return
+ if row.get("shift",false):
+  pc.action.show();pc.action.text="Start dock shift"
+  pc.action.disabled=not pc.ship.store.writable or not needs_shift()
+  pc.notice.text="Check three gauges for 6 cr or 24 fuel." if not pc.action.disabled else "Check save and fuel availability."
+  return
  var reason:=blocked(row.id,pc.freight_port())
  if pending():reason=PENDING
  elif reason=="" and row.price==0:reason="Already serviced."
@@ -81,6 +142,7 @@ func select_service(row:Dictionary) -> void:
  pc.action.show();pc.action.text=row.verb+" · %d cr"%row.price
  pc.action.disabled=reason!=""
  pc.notice.text=reason if reason!="" else "Balance after service · %d cr"%(total()-row.price)
+ if needs_shift():pc.notice.text="Select Dock shift to earn fuel."
 
 func ticket_price(site:int,dest:int) -> int:
  var line=pc.ship.flight.avionics.world.Line

@@ -141,7 +141,7 @@ func draw_service():
   P.print_at(self,r.position+Vector2(102,47),"%d%%"%floori(health),62,17,ink,2)
  for i in pc.items.size():
   var item:Dictionary=pc.items[i]
-  tile(i,item.verb,"%d cr"%item.price if item.price else "Ready",item.symbol,TONES[i],INKS[i])
+  tile(i,item.verb,"+6 cr" if item.has("shift") else ("%d cr"%item.price if item.price else "Ready"),item.symbol,TONES[i],INKS[i])
  heading("Service estimate","list",P.BLUE,OCEAN)
  for i in gauges.size():
   var r:=gauges[i].get_rect()
@@ -158,7 +158,7 @@ func draw_service():
   P.pill(self,bar,P.RULE)
   for k in [1,0]:
    if v[k]>0:P.pill(self,Rect2(bar.position,Vector2(maxf(6,bar.size.x*v[k]/v[2]),9)),P.SEA if k==0 else Color("88ce9f"))
- var repair:bool=pc.items[pc.index].id in ["service","repair"]
+ var repair:bool=pc.wallet.shift_step<0 and pc.items[pc.index].id in ["service","repair"]
  var status:="All systems healthy" if not damaged else "%d damaged system%s"%[damaged,"s" if damaged>1 else ""]
  if repair and damaged:status+="  →  repaired"
  P.print_at(self,Vector2(780,463),status,401,18,RUST if damaged and not repair else P.HEAD)

@@ -34,7 +34,7 @@ func allowed()->bool:
  if not ship.cabin_ready or ship.paused or ship.suspended_for_focus or ship.computer.visible or ship.dock.visible or ship.transit_locked:return false
  if ship.fighter.active:return not ship.fighter.returning and not ship.fighter.crew_remote
  var f=ship.flight
- return ship.walker.seated and not f.remote_helm and ship.instruments.page=="" and f.mode==f.Mode.FLYING and f.avionics.transit<=0 and not f.avionics.raid.pulling
+ return ship.walker.seated and not f.expedition.away() and not f.remote_helm and ship.instruments.page=="" and f.mode==f.Mode.FLYING and f.avionics.transit<=0 and not f.avionics.raid.pulling
 
 func cycle():
  var a=ship.flight.avionics

@@ -68,7 +68,7 @@ func update_view(ship,dt:float) -> void:
  if not camera or (not kite and (not (ship.walker.seated or ship.crew.seat>0) or flight.mode!=flight.Mode.FLYING or flight.avionics.transit>0.)):
   source=null;hide();return
  var vehicle:Node3D=ship.crew.wing if remote_kite else (ship.fighter if kite else flight)
- var at:Vector3=vehicle.position if kite else flight.location
+ var at:Vector3=vehicle.position if kite else (flight.expedition.point if flight.expedition.away() else flight.location)
  var speed:Vector3=ship.fighter.speed if kite else flight.velocity
  if remote_kite or (not kite and flight.remote_helm):
   # Crew snapshots carry interpolated positions. Exclude boarding and jumps.

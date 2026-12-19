@@ -300,6 +300,7 @@ func open_service(key:String) -> void:
   "news":open(LOCAL,0)
 
 func open(start_page:=-1,start_index:=-1) -> void:
+ wallet.cancel_shift()
  freight.clear_result()
  if memory_owner!=ship.profile:
   letter_key="";mail_back=LOGBOOK;reply_back=LETTERS
@@ -409,6 +410,7 @@ func deck_manifest(world) -> void:
  expedition_row("Kite  /  Mini-fighter",status,reason if reason!="" else "Scout within 12 km, scan wildlife and send contacts to the helm. Automatic recovery on low charge.",fighter_id,"fighter" if local else "fighter-bay","Launch fighter" if local else "Visit fighter cradle",reason=="" if local else not ship.outside)
 
 func close() -> void:
+ wallet.cancel_shift()
  freight.clear_result()
  if visible:
   if page==TROPHIES:ship.trophies.leave_gallery()
@@ -420,6 +422,7 @@ func close() -> void:
   hide();dismissed.emit()
 
 func leave_page() -> void:
+ wallet.cancel_shift()
  if page==SIGNALS and receiver.scanning() and receiver.tuner.back():return
  if page==SIGNALS and receiver.reviewing():select(items.size()-1);return
  if page==COMPANY and business.back_to_fleet():return
@@ -456,6 +459,7 @@ func leave_page() -> void:
  else:close()
 
 func select_page(value:int) -> void:
+ wallet.cancel_shift()
  freight.clear_result()
  memory[page]=index;page=value;index=int(memory.get(page,0))
  confirmation.clear();scroll.scroll_vertical=0;workshop.notice="";refresh()
@@ -1994,6 +1998,11 @@ func activate() -> void:
   return_page=page;memory[COMPANY]=0;select_page(COMPANY);return
  if page==COMPANY:Business.activate(self,row);return
  if page==MAINTENANCE:
+  if wallet.shift_step>=0 or row.get("shift",false):
+   var receipt:=wallet.check_gauge(row)
+   refresh()
+   if receipt!="":notice.text=receipt
+   return
   if row.price!=wallet.quote(row.id):
    refresh();notice.text="Price changed · Review the new quote.";return
   var invoice:=wallet.pay(row.id,freight_port())

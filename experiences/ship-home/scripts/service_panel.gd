@@ -23,13 +23,14 @@ func present():
  arrange(88,89)
  var a=pc.ship.flight.avionics
  var row:Dictionary=pc.items[pc.index]
- var repair:bool=row.id in ["repair","service"]
+ var checking:bool=pc.wallet.shift_step>=0 or row.has("shift")
+ var repair:bool=not checking and row.id in ["repair","service"]
  var fuel:float=minf(a.TANK,a.fuel+row.price*pc.wallet.FUEL_PER_CREDIT) if row.id=="fuel" else a.TANK
  values=[
-  [a.fuel,fuel if row.id in ["fuel","service"] else a.fuel,a.TANK],
+  [a.fuel,fuel if not checking and row.id in ["fuel","service"] else a.fuel,a.TANK],
   [a.hull,100. if repair else a.hull,100.],
   [a.plant.fighter,100. if repair else a.plant.fighter,100.],
-  [a.missiles,a.RACK_SIZE if row.id in ["service","rearm"] else a.missiles,a.RACK_SIZE]]
+  [a.missiles,a.RACK_SIZE if not checking and row.id in ["service","rearm"] else a.missiles,a.RACK_SIZE]]
  pc.wallet.select_service(row)
 
 func _draw():
@@ -45,7 +46,7 @@ func _draw():
   box(r,S.BG.lerp(tint,.19 if selected else .05),tint if selected else S.LINE,16,3 if selected else 1)
   badge(r.position+Vector2(43,45),choice.symbol,tint)
   strong(r.position+Vector2(83,39),choice.verb,192,22,S.INK)
-  text(r.position+Vector2(83,67),"%d credits"%choice.price if choice.price else "Ready",192,19,tint)
+  text(r.position+Vector2(83,67),("+6 cr" if choice.has("shift") else ("%d credits"%choice.price if choice.price else "Ready")),192,19,tint)
  box(Rect2(42,192,658,328),WELL,S.LINE,18)
  dots(Rect2(62,216,620,284),S.AQUA)
  var c:=Vector2(370,355)

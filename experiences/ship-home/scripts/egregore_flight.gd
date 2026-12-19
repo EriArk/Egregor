@@ -14,6 +14,7 @@ var autopilot:=preload("res://scripts/passage_pilot.gd").new()
 var remote_helm:=false
 var crew_interlock:Callable
 var traffic:=preload("res://scripts/regional_traffic.gd").new()
+var expedition:=preload("atlas_expedition.gd").new()
 var mode:=Mode.BERTH
 var berth:=0
 var destination:=1
@@ -998,6 +999,7 @@ func set_model(id:String) -> void:
  avionics.world.seat_limit=Fleet.MODELS[id].seats
 
 func reset(site:int) -> void:
+ if expedition.away() or expedition.pending>=0:expedition.clear(self)
  autopilot.forget(self)
  avionics.world.survey.reset_pass()
  berth=clampi(site,0,BERTHS.size()-1);destination=1-berth if berth<2 else berth
@@ -1124,8 +1126,30 @@ static func turn_cmd(previous:Vector3,axis:Vector2,roll:float,output:float,dt:fl
  var rates:=Vector3(axis.y*.82,-axis.x*.85,-roll*1.4)*lerpf(.55,1.,output)
  return previous.move_toward(rates,dt*3.5)
 
+func manual_drive(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool) -> void:
+ stick=stick.move_toward(axes.limit_length(),dt*5)
+ var model:Dictionary=Fleet.MODELS[hull_type]
+ throttle=0 if brake else clampf(throttle+power*dt*0.8,-0.32,1)
+ turn_rate=turn_cmd(turn_rate,stick*model.turn,roll*model.turn,avionics.drive_output(),dt)
+ attitude=(attitude*Basis(Quaternion.from_euler(turn_rate*dt))).orthonormalized()
+ if guidance.simple and is_zero_approx(roll):guidance.level_roll(self,dt)
+ var speed:=22.0
+ if avionics.cruise:speed=Regions.CRUISE_SPEED
+ elif avionics.boost>0:speed=52.0
+ if brake:avionics.cruise=false;avionics.boost=0
+ var drive:=1.0 if avionics.boost>0 else throttle
+ var command:=Vector3(strafe.x*8,strafe.y*8,-drive*speed) if avionics.enabled[0] else Vector3.ZERO
+ command=attitude*command*avionics.drive_output()
+ if not expedition.away() and guidance.simple and not brake:command=guidance.approach(self,command,dt)
+ velocity=velocity.move_toward(Vector3.ZERO if brake else command,dt*(maxf(15,velocity.length()*1.5) if brake else (55 if avionics.cruise else 8.0*model.thrust)))
+
 func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool) -> void:
  if remote_helm:return
+ if expedition.pending>=0:
+  var manual:=brake or not axes.is_zero_approx() or not strafe.is_zero_approx() or absf(roll)+absf(power)>.01
+  if expedition.departure(self,dt,manual):return
+ if expedition.away():
+  expedition.tick(self,dt,axes,roll,power,strafe,brake);return
  avionics.raid.monitor(avionics,dt)
  if avionics.raid.pulling:
   avionics.advance(dt)
@@ -1159,21 +1183,7 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
    if mode==Mode.LANDING:reset(destination)
    else:mode=Mode.FLYING
  else:
-  stick=stick.move_toward(axes.limit_length(),dt*5)
-  var model:Dictionary=Fleet.MODELS[hull_type]
-  throttle=0 if brake else clampf(throttle+power*dt*0.8,-0.32,1)
-  turn_rate=turn_cmd(turn_rate,stick*model.turn,roll*model.turn,avionics.drive_output(),dt)
-  attitude=(attitude*Basis(Quaternion.from_euler(turn_rate*dt))).orthonormalized()
-  if guidance.simple and is_zero_approx(roll):guidance.level_roll(self,dt)
-  var speed:=22.0
-  if avionics.cruise:speed=Regions.CRUISE_SPEED
-  elif avionics.boost>0:speed=52.0
-  if brake:avionics.cruise=false;avionics.boost=0
-  var drive:=1.0 if avionics.boost>0 else throttle
-  var command:=Vector3(strafe.x*8,strafe.y*8,-drive*speed) if avionics.enabled[0] else Vector3.ZERO
-  command=attitude*command*avionics.drive_output()
-  if guidance.simple and not brake:command=guidance.approach(self,command,dt)
-  velocity=velocity.move_toward(Vector3.ZERO if brake else command,dt*(maxf(15,velocity.length()*1.5) if brake else (55 if avionics.cruise else 8.0*model.thrust)))
+  manual_drive(dt,axes,roll,power,strafe,brake)
   var next:=location+velocity*dt
   if next.distance_to(avionics.ORIGINS[avionics.sector])>Regions.FLIGHT_RADIUS and next.distance_squared_to(avionics.ORIGINS[avionics.sector])>location.distance_squared_to(avionics.ORIGINS[avionics.sector]):
    next=location;throttle=0;velocity=Vector3.ZERO;avionics.say("Sector boundary · Use the shift drive")
@@ -1191,6 +1201,7 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
  sync_view()
 
 func sync_view() -> void:
+ if expedition.away():return
  var moved:=location!=last_location
  var turned:=attitude!=last_attitude
  if moved or turned:

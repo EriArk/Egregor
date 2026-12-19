@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
-## Projection in local kilometres. No catalogue coordinates enter a ship
-## command. Returning from the view preserves the entire atlas camera.
+## Projection in local kilometres. Only a signal in the current region can
+## be targeted. Returning from the view preserves the entire atlas camera.
 const Region:=preload("atlas_region_plan.gd")
 const Echo:=preload("atlas_echo_mesh.gd")
 const Symbols:=preload("bridge_symbols.gd")
@@ -88,7 +88,9 @@ func letter(i:int) -> String:
  return "+" if plan.echoes[i].kind=="memory" else Region.LABELS[i]
 
 func actions(c) -> Array:
- if story.is_empty():return ["Zoom","Map"]
+ if story.is_empty():
+  if c.helm.f.expedition.region==plan.id and not c.helm.f.expedition.moving():return ["Zoom","Map","Target signal"]
+  return ["Zoom","Map"]
  var n:=Lore.stage(c.helm.a,story)
  if n<3:return ["Zoom","Map","Match echo"]
  if n==3 and plan.echoes[selected].kind=="memory":return ["Zoom","Map"]+story.choices
@@ -98,6 +100,10 @@ func action(c,index:int) -> void:
  if index==0:
   goal=FAR if goal<FAR*.68 else NEAR
  elif index==1:c.end_sounding()
+ elif index==2 and story.is_empty() and actions(c).size()>2:
+  var trip=c.helm.f.expedition
+  trip.choose(c.helm.f,selected)
+  c.helm.open("")
  elif index>=2 and index<actions(c).size():
   var n:=Lore.stage(c.helm.a,story)
   notice=Lore.record(c.helm.f,story,plan.echoes[selected].label,index-2 if n==3 else -1)
@@ -208,7 +214,7 @@ func draw(c,pad:bool,tab:String) -> void:
  c.button(c.row(1),"Region map",c.helm.cursor==1)
  var rows:=actions(c)
  if rows.size()<3:c.contact_label(509,"Distortion   %d%%"%roundi(plan.strength*100.),c.DIM,17)
- if rows.size()<4:c.contact_label(555,"Outside jump network",c.SEA,17)
+ if rows.size()<4:c.contact_label(555,"Atlas  ·  Fly-by route",c.SEA,17)
  for i in range(2,rows.size()):c.button(c.row(i),rows[i],c.helm.cursor==i)
  if not story.is_empty():
   var n:=Lore.stage(c.helm.a,story)

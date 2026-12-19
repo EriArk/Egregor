@@ -45,7 +45,7 @@ func _process(dt:float) -> void:
  if enabled and ship.outside and ship.visit_berth()>=0:
   next_sector=Regions.CONTACTS[Regions.BERTH_CONTACT[ship.visit_berth()]].sector
  var requested:String=ship.preferences.values.get("World", "Public")
- if not enabled or ship.clan_visit or ship.harbour.active or flight.remote_helm or ship.crew.bridge.guest or ship.crew.bridge.field.site>=0:requested="Solo"
+ if not enabled or ship.clan_visit or flight.expedition.away() or ship.harbour.active or flight.remote_helm or ship.crew.bridge.guest or ship.crew.bridge.field.site>=0:requested="Solo"
  if OS.has_environment("EGREGORE_TITLE"):
   var comms=ship.comms.link
   friends_wait=comms.access.reason(comms,requested=="Friends")

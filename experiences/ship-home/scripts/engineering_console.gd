@@ -87,6 +87,7 @@ func fuel_blocker() -> String:
  if wallet.pending():return "Payment pending"
  if wallet.service_price("fuel")==0:return "Tank full"
  if not ship.store.writable:return "Save unavailable"
+ if wallet.needs_shift():return "Repair & refuel → Dock shift"
  if wallet.total()<1:return "Need 1 credit"
  return ""
 

@@ -333,7 +333,8 @@ func _field_reflections() -> void:
  var streams:Art.Streams=art.field_streams
  var amount:=0.
  if flight.mode!=flight.Mode.BERTH and streams.is_visible_in_tree() and (flight.avionics.transit<=0. or flight.passage.visible):
-  streams.sample(flight.avionics.sector,flight.location,flight.coast.clock)
+  if flight.expedition.away():streams.sample(-2,flight.expedition.point,flight.coast.clock)
+  else:streams.sample(flight.avionics.sector,flight.location,flight.coast.clock)
   var clear:float=(1.-clampf(flight.local_air,0.,1.))*(1.-clampf(flight.cloud_cover,0.,1.))
   amount=streams.energy*flight.shafts.field_gain*clear
  var bearing:Vector3=flight.attitude.transposed()*streams.direction
@@ -1156,6 +1157,7 @@ func _reset_helm_input() -> void:
  if not flight.autopilot.active():flight.throttle=0
 
 func _pilot_interact() -> void:
+ if flight.expedition.away():flight.expedition.operate(flight);return
  if flight.remote_helm:
   var shared=computer.captain_freight
   shared.transit.following=false
@@ -1223,6 +1225,13 @@ func _input(event:InputEvent) -> void:
  if not walker.seated:
   if foot.wheel and foot.owner_key==-1 and foot.route(event):get_viewport().set_input_as_handled();return
   if kit.badge_press(event):get_viewport().set_input_as_handled();return
+ if walker.seated and flight.expedition.away() and instruments.page=="":
+  var key:=-1
+  if event is InputEventJoypadButton:key=desktop_input.logical(3,event.button_index) if desktop_input else event.button_index
+  if (key==JOY_BUTTON_X and event.is_pressed()) or (desktop_input and event.is_action_pressed("helm_target")) or (not desktop_input and event.is_action_pressed("pick_item")):
+   flight.expedition.cycle(flight);get_viewport().set_input_as_handled();return
+  if key==JOY_BUTTON_Y or (desktop_input and (event.is_action("helm_deploy") or event.is_action("helm_lock") or event.is_action("helm_group"))):
+   get_viewport().set_input_as_handled();return
  if desktop_input and walker.seated:
   if desktop_input.helm(self,event):get_viewport().set_input_as_handled();return
  if (event is InputEventMouseMotion or event is InputEventMouseButton) and event.device!=InputEvent.DEVICE_ID_EMULATION and _free_look():
@@ -2004,7 +2013,7 @@ func _fly_manual(delta:float) -> Vector2:
   flight.throttle=move_toward(flight.throttle,pad.drive,delta*3.5)
  elif trigger_thrust:
   flight.throttle=0;trigger_thrust=false
- if fire>0.35 and flight.avionics.pulse_time<=0 and flight.avionics.missile_time<=0:flight.avionics.fire()
+ if not flight.expedition.away() and fire>0.35 and flight.avionics.pulse_time<=0 and flight.avionics.missile_time<=0:flight.avionics.fire()
  if not axes.is_zero_approx() or roll!=0 or not translate.is_zero_approx() or thrust>0 or trim!=0:stabilizing=false
  if flight.autopilot.active() and (thrust>0 or fire>0.35):flight.autopilot.manual(flight)
  if stabilizing:flight.level_ship(delta)
@@ -2161,7 +2170,7 @@ func _physics_process(delta:float) -> void:
  elif crew.panel.camera_view:flight.update_air(crew.wing.position)
  elif outside:
   if Engine.get_physics_frames()%12==0:_shore_sky()
- elif flight.vista.eye_position!=flight.location or (flight.air_contact>=0 and Engine.get_physics_frames()%12==0):
+ elif not flight.expedition.away() and (flight.vista.eye_position!=flight.location or (flight.air_contact>=0 and Engine.get_physics_frames()%12==0)):
   flight.update_air()
  var ground:float=flight.GROUND_Y if visit_berth()<0 else flight.to_global(flight.BERTHS[visit_berth()]+Vector3.UP*flight.GROUND_Y).y
  if outside and not riding and walker.position.y<ground-1.6:

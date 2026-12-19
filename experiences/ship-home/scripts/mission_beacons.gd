@@ -23,7 +23,7 @@ func _ready():
 func available()->bool:
  return (ship.cabin_ready and not ship.paused and not ship.suspended_for_focus and not ship.transit_locked
   and not ship.editing and not ship.riding and not ship.foot.wheel and not ship.contact_ring.visible
-  and not (ship.training.visible and not ship.training.intro) and not ship.dock.visible and not ship.eva.active and not ship.harbour.active
+  and not (ship.training.visible and not ship.training.intro) and not ship.dock.visible and not ship.eva.active and not ship.harbour.active and not ship.flight.expedition.away()
   and not ship.crew.seat and not ship.comms.visible and not ship.quick.visible and ship.instruments.page==""
   and not ship.echoes.on_crown() and not ship.computer.visible and not ship.galley.visible
   and not ship.fabricator.visible and not ship.fitting.active and not ship.survey.visible

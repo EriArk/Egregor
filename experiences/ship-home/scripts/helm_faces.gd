@@ -77,7 +77,8 @@ func set_active(active:bool,forward_view:bool,dt:float) -> void:
  var cam:Camera3D=helm.pilot.pilot_camera
  # Keep the dedicated sight, survey grid, peripheral attitude ladder and stand timer.
  guiding=active and forward_view and not a.deployed and a.incoming<=0 and a.flare_time<=0 and helm.canopy.stand_fraction<.18 and cam.fov>77 and absf(helm.pilot.yaw)<.16 and absf(helm.pilot.pitch+.055)<.18
- if guiding and a.world.survey.active>=0 and not a.world.survey.hint.is_empty() and not a.world.survey.ready():guiding=false
+ if active and forward_view and f.expedition.away():guiding=true
+ if guiding and not f.expedition.away() and a.world.survey.active>=0 and not a.world.survey.hint.is_empty() and not a.world.survey.ready():guiding=false
  if not guiding:
   if was:queue_redraw()
   button=Rect2()
@@ -110,10 +111,15 @@ func set_active(active:bool,forward_view:bool,dt:float) -> void:
  queue_redraw()
 
 func can_press(point:Vector2) -> bool:
- return guiding and not command.is_empty() and command==f.guidance.action(f) and button.has_point((point-centre)/units)
+ return guiding and not command.is_empty() and (f.expedition.away() or command==f.guidance.action(f)) and button.has_point((point-centre)/units)
 
 func read_flight() -> void:
  assisted=f.guidance.simple
+ if f.expedition.away():
+  jumping=false;marked=true;landing=false
+  speed=f.velocity.length();offset=-f.expedition.vector(f)
+  place=f.expedition.title();closing=f.velocity.dot(-offset.normalized())
+  return
  jumping=a.route>=0
  marked=f.autopilot.mark_sector==a.sector and not jumping
  landing=f.mode==f.Mode.LANDING or (f.mode==f.Mode.FLYING and not marked and not jumping and f.guiding_to_pad() and f.in_approach(f.destination))
@@ -146,6 +152,15 @@ func _draw() -> void:
  button=Rect2()
  if not guiding:return
  draw_set_transform(centre,0,Vector2.ONE*units)
+ if f.expedition.away():
+  command="" if f.expedition.moving() else ("Manual helm" if f.expedition.following else ("Next signal" if f.expedition.holding(f) else "Approach"))
+  if command!="":
+   cue(self)
+   if not assisted:scales(self)
+   direction_marker()
+  var line:String=a.reply if a.reply_time>0 and not f.expedition.moving() else f.expedition.line(f)
+  fitted(self,640,87,line,18,ICE,780,true,4)
+  return
  command=f.guidance.action(f)
  if assisted:cue(self)
  else:
@@ -177,6 +192,9 @@ func _draw() -> void:
   if assisted and command!="":label(self,640,441,"Hold "+helm._pilot_button(JOY_BUTTON_A)+" to stand" if helm.prompts.gamepad else "Esc   Stand",17,DIM,true,4)
   return
  if f.mode!=f.Mode.FLYING or a.transit>0 or offset.length()<1:return
+ direction_marker()
+
+func direction_marker()->void:
  if not jumping and not assisted:
   # Flight path marker remains distinct from the direction of the nose in a strafe.
   var v:Vector3=f.attitude.transposed()*f.velocity
@@ -285,6 +303,7 @@ func navigation(c:Control) -> void:
  var distance:String=a.Regions.range_text(offset.length())
  var title:="DESTINATION" if assisted else "NAV  /  "+kind.to_upper()
  if marked:title="WAYPOINT"
+ if f.expedition.away():title="SHIFT" if f.expedition.moving() else f.expedition.chart.title(f.expedition.region)
  if a.lock_id==a.target:title="LOCK"
  if a.target==a.hostile_id and a.target>=0:
   title="OFFLINE   %d s"%ceili(a.disabled_time) if a.disabled_time>0 else ("LOCK" if a.lock_id==a.target else "CONTACT")+"  /  SHIELD %d%%"%roundi(a.npc_shield)

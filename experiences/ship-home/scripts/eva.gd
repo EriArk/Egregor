@@ -83,6 +83,7 @@ func in_space() -> bool:
  return f.mode==f.Mode.FLYING and f.location.distance_to(f.landing_point(f.berth))>12.
 
 func blocker() -> String:
+ if home.flight.expedition.away():return "Return via Atlas before deploying"
  var f=home.flight;var a=f.avionics
  if home.transit_locked or not home.store.recall.is_empty():return "Wait for the ship"
  if not in_space() or home.outside or home.riding or home.walker.seated or f.remote_helm:return "Return to your own airlock"

@@ -39,6 +39,10 @@ func sample(f, paused:bool) -> Dictionary:
   "pilot": pilot.destination >= 0,
   "cruise_to": null,
  }
+ if f.expedition.away():
+  frame.velocity=[0.,0.,0.];frame.throttle=0.;frame.cruise=false;frame.pilot=false
+  frame.session_only=true
+  return frame
  if private_samples:frame.session_only=true
  # Keep pilot=false for a free fix. Older clients must never fly to an unrelated berth.
  var relic:int=f.relic_course()
@@ -81,6 +85,11 @@ func apply_manifest(ship, berth:Dictionary, data:Dictionary, restore:bool) -> vo
   ship.notify("Helm transferred to another device")
  flight.remote_helm = following
  var acquired := control == "mine" and not was_mine
+ if flight.expedition.away():
+  # The wire knows the anchor only. An ordinary refresh must not overwrite
+  # the local flight. A real handover does supersede this pilot.
+  if control!="remote" and not following:return
+  flight.expedition.clear(flight);flight.sync_view()
  if data.frame is Dictionary and (restore or following or acquired or control == "remote"):
   restore_frame(flight, berth, data.frame)
   if flight.mode==flight.Mode.BERTH:ship.store.berth=flight.berth

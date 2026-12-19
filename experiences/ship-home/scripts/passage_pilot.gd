@@ -13,6 +13,7 @@ var last_sector:=-1
 var jumps:=0
 var leg:=0
 var warned:=false
+var thrusters_only:=false
 const RESERVE:=1.
 const CRUISE_END:=120.
 signal finished(report:String)
@@ -97,7 +98,7 @@ func manual(f) -> void:
 
 func stop(f,report:String,brake:bool=true) -> void:
  if not active():return
- guiding=false
+ guiding=false;thrusters_only=false
  destination=-1;phase="";last_sector=-1
  f.throttle=0;f.turn_rate=Vector3.ZERO
  if brake:f.velocity=Vector3.ZERO
@@ -105,8 +106,19 @@ func stop(f,report:String,brake:bool=true) -> void:
  if not report.is_empty():
   f.avionics.say(report);finished.emit(report)
 
-func available(f,sector:int,fly:bool,goal:Vector3) -> bool:
+static func service_port(f,id:int) -> bool:
  var a=f.avionics
+ return id in a.Regions.PORT_CONTACT and a.CATALOG[id].kind=="station" and a.CATALOG[id].sector==a.sector
+
+static func nearest_service(f) -> int:
+ var best:=-1
+ for id in f.Regions.PORT_CONTACT:
+  if service_port(f,id) and (best<0 or f.avionics.range_to(id)<f.avionics.range_to(best)):best=id
+ return best
+
+func available(f,sector:int,fly:bool,goal:Vector3,port:=-1) -> bool:
+ var a=f.avionics
+ if f.expedition.away():a.say("Return via Atlas");return false
  if a.raid.block()!="":a.say(a.raid.block());return false
  if a.airlock_busy:a.say("Recover the spacewalker first");return false
  if f.mode==f.Mode.LANDING or a.transit>0 or a.charge>0 or f.remote_helm:
@@ -122,8 +134,10 @@ func available(f,sector:int,fly:bool,goal:Vector3) -> bool:
  if not a.enabled[0] or not a.enabled[4] or a.deployed:
   a.say("Power thrusters and shift drive; stow hardpoints");return false
  var need:=fuel_needed(f,sector,goal)
- if a.fuel<need:
-  a.say("Need %d fuel · Stop en route" % need if need>a.TANK else "Need %d fuel · Station or cargo ice" % need)
+ if a.fuel<need and not service_port(f,port):
+  var local:=nearest_service(f)
+  var hint:="Plot "+str(a.CATALOG[local].name) if local>=0 else "Use cargo ice"
+  a.say("Need %d fuel · Stop en route" % need if need>a.TANK else "Need %d fuel · %s" % [need,hint])
   return false
  return true
 
@@ -131,7 +145,7 @@ func engage(f,id:int) -> bool:
  var a=f.avionics
  if id<0 or id>=a.CATALOG.size() or not (a.CATALOG[id].has("site") or a.CATALOG[id].has("drift") or a.CATALOG[id].has("stand_off")):
   a.say("Select a port or spacewalk site in the atlas");return false
- if not available(f,a.CATALOG[id].sector,true,contact_goal(f,id)) or not a.navigate_to(id):return false
+ if not available(f,a.CATALOG[id].sector,true,contact_goal(f,id),id) or not a.navigate_to(id):return false
  destination=id
  start(f)
  return true
@@ -141,9 +155,10 @@ func start(f) -> void:
  var a=f.avionics
  jumps=a.Regions.passage(a.sector,mark_sector if guiding else a.CATALOG[destination].sector).size()
  leg=0
+ thrusters_only=service_port(f,destination) and a.fuel<fuel_needed(f,a.sector,endpoint(f))
  f.avionics.boost=0;f.avionics.cruise=false
  f.turn_rate=Vector3.ZERO;f.stick=Vector2.ZERO
- f.avionics.say("Autopilot · "+title(f.avionics))
+ f.avionics.say(("Thrusters only · " if thrusters_only else "Autopilot · ")+title(f.avionics))
 
 func progress(f) -> String:
  var a=f.avionics
@@ -154,7 +169,7 @@ func progress(f) -> String:
   elif phase=="Clearing":action="Clearing · "+a.Regions.range_text(maxf(0,cruise_height-f.location.y))
   return "Jump %d/%d  ·  %s  ·  %s"%[leg+1,maxi(1,jumps),a.SECTORS[a.route],action]
  var delta:Vector3=endpoint(f)-f.location
- var detail:=phase
+ var detail:="Thrusters" if thrusters_only else phase
  if phase=="Climbing":detail="Clearance +"+a.Regions.range_text(maxf(0,cruise_height-f.location.y))
  return "%s  ·  %s  ·  %s"%[title(a),detail,a.Regions.range_text(delta.length())]
 
@@ -200,13 +215,13 @@ func departure(f,goal:Vector3) -> void:
 
 func steer(f,dt:float) -> void:
  var a=f.avionics
- if not a.enabled[0] or not a.enabled[4] or a.deployed or a.fuel<RESERVE:
+ if not a.enabled[0] or not a.enabled[4] or a.deployed or (a.fuel<RESERVE and not thrusters_only):
   stop(f,"Autopilot disengaged · check drive and fuel");return
  var sector:int=mark_sector if guiding else a.CATALOG[destination].sector
  if (a.route<0 and a.sector!=sector) or (a.route>=0 and a.arrival_target!=(a.Regions.GATE_CONTACT[sector] if guiding else destination)):
   stop(f,"Course changed · manual helm");return
  var goal:=endpoint(f)
- if not warned and a.fuel<3. and phase=="Cruising" and a.fuel<fuel_needed(f,sector,goal)-1:
+ if not thrusters_only and not warned and a.fuel<3. and phase=="Cruising" and a.fuel<fuel_needed(f,sector,goal)-1:
   warned=true;a.say("Low fuel · Check cargo ice or take manual control")
  if a.sector!=last_sector:
   if last_sector>=0:leg+=1
@@ -250,11 +265,11 @@ func steer(f,dt:float) -> void:
  if offset.length_squared()<0.000001:return
  # Long atmospheric exits use powered ascent, without publishing a false
  # horizontal cruise segment. Alignment is checked every simulation step.
- var cruise:bool=phase=="Cruising" and offset.length()>CRUISE_END
+ var cruise:bool=not thrusters_only and phase=="Cruising" and offset.length()>CRUISE_END
  a.cruise=cruise
  var limit:float=a.Regions.CRUISE_SPEED if cruise else 22.0
  if phase in ["Clearing","Climbing"] or (phase=="Approaching" and absf(offset.y)>100.):
-  limit=86.
+  limit=22. if thrusters_only else 86.
  var speed:=minf(limit,sqrt(2.0*14.0*offset.length()))
  f.velocity=f.velocity.move_toward(offset.normalized()*speed*f.avionics.drive_output(), (55 if cruise else 16)*dt)
  var step:Vector3=(f.velocity*dt).limit_length(offset.length())
