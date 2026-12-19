@@ -398,6 +398,7 @@ func remember_voyage() -> void:
  store.systems.navigation=Voyage.capture(flight,computer.saving_target)
 
 func _load_profile(id:String) -> void:
+ _cancel_rack_use()
  if harbour.active:harbour.finish()
  crew.bridge.return_home()
  arrival_menu=-1;return_to_dock=false;dock.hide()
@@ -961,6 +962,7 @@ func _open_walk_menu() -> void:
  get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _open_quick() -> void:
+ _cancel_rack_use()
  if not _on_deck():return
  walker.walking=false;walker.velocity=Vector3.ZERO;walker.attend(null)
  studio.machines.workshop_status(fabricator)
@@ -1060,6 +1062,7 @@ func _open_colours() -> void:
   dye.open();Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _pause(value:bool) -> void:
+ if value:_cancel_rack_use()
  if paused==value:return
  paused=value
  if paused:
@@ -1181,6 +1184,9 @@ func _capture_gameplay() -> void:
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused or suspended_for_focus:return
  if module_hold!="" and not pointer_hold and (event.is_action_released("interact") or event.is_action_released("field_interact")):
+  if module_hold=="cargo-slot":
+   _release_reader()
+   get_viewport().set_input_as_handled();return
   var id:=module_hold
   module_hold=""
   if _on_deck() and _free_look() and not quick.visible and not crew.bridge.guest and id==_station():_touch_station()
@@ -1223,6 +1229,8 @@ func _input(event:InputEvent) -> void:
   if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and event is InputEventMouseMotion:
    walker.mouse_look(event.screen_relative);get_viewport().set_input_as_handled();return
   if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+   # Allow the visible cargo cue to receive the click before recapturing.
+   if prompts.station in ["cargo","cargo-slot"] and prompts.bubble.is_visible_in_tree() and prompts.bubble.get_global_rect().has_point(event.position):return
    _capture_gameplay();get_viewport().set_input_as_handled();return
  if rover.driving:
   if event.is_action_pressed("field_swap") and rover.touring():rover.recover();get_viewport().set_input_as_handled()
@@ -1504,10 +1512,15 @@ func _process(delta:float) -> void:
  var tool_prompt:bool=exploring and kit.visible and kit.present_action(station)
  if exploring and not tool_prompt and target!=null and (not watching or station=="hare_catch"):
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
-  if station=="cargo-slot" or (station=="cargo" and not flight.avionics.world.devices.online()):
+  if station in ["cargo","cargo-slot"]:
    var slots=flight.avionics.world.devices
-   caption=slots.blocked(self)
-   if caption=="":caption="Remove compression module" if slots.online() else "Install compression module"
+   caption="Open cargo"
+   if not slots.online():
+    caption=slots.blocked(self)
+    if caption=="":caption="Fit compression module"
+   elif station=="cargo-slot" and not crew.bridge.guest:
+    var reason:String=slots.blocked(self)
+    caption+="  ·  "+("Hold to remove module" if reason=="" else reason)
   if station.begins_with("orchard/"):caption=orchard.ACTIONS[station.get_slice("/",1)]
   elif station=="boardwalk":caption=flight.market.caption()
   elif station=="fold_in":caption="Enter gravity vault"
@@ -1904,7 +1917,7 @@ func _station() -> String:
   return ""
  if p.distance_to(Art.LIFT)<0.89 and abs(walker.position.y-studio.lift.position.y)<0.4:return "lift"
  if absf(walker.position.y-Art.LOWER_Y)<0.45:
-  return studio.service.nearest(p)
+  return studio.service.nearest(p,module_hold=="cargo-slot")
  if walker.position.y< -0.4 or walker.position.y>0.85:return ""
  if sorter and sorter.visible:
   var bin_pos:Vector3=sorter.to_local(walker.position)
@@ -2326,11 +2339,71 @@ var module_hold:=""
 var hold_elapsed:=0.
 var pointer_hold:=false
 
+# The shelf and its reader open the same cargo list. Only a press that began on
+# the fitted reader can remove a board. Never infer "toggle" on release.
+var reader_context:={}
+var reader_progress:ColorRect
+
+func _start_reader(pointer:bool) -> void:
+ module_hold="cargo-slot";pointer_hold=pointer;hold_elapsed=0.
+ reader_context={"pilot":profile,"hull":store.model,"slots":flight.avionics.world.devices,
+  "captain":crew.captain,"seat":crew.seat}
+ if not reader_progress:
+  reader_progress=ColorRect.new()
+  reader_progress.color=Color("68f2d1")
+  reader_progress.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  prompts.bubble.add_child(reader_progress)
+  reader_progress.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+ reader_progress.position=Vector2(14,prompts.bubble.size.y-6)
+ reader_progress.size=Vector2(0,3)
+ reader_progress.show()
+
+func _reader_valid() -> bool:
+ return not reader_context.is_empty() and not crew.bridge.guest and not quick.visible and not foot.wheel \
+  and _on_deck() and _free_look() and crew.seat==reader_context.seat and crew.captain==reader_context.captain \
+  and profile==reader_context.pilot and store.owner==profile and store.model==reader_context.hull \
+  and flight.avionics.world.devices==reader_context.slots and reader_context.slots.online() and _station()=="cargo-slot"
+
+func _cancel_rack_use() -> void:
+ if pressing in ["cargo","cargo-slot"]:pressing=""
+ if prompts.pressed_station=="cargo-slot":prompts.pressed_station=""
+ if module_hold!="cargo-slot":return
+ module_hold="";pointer_hold=false;hold_elapsed=0.
+ reader_context.clear()
+ reader_progress.hide()
+
+func _release_reader() -> void:
+ var tap:=_reader_valid()
+ _cancel_rack_use()
+ if tap:_touch_station()
+
+func _reader_input(delta:float) -> void:
+ var down:=Input.is_action_pressed("interact") or Input.is_action_pressed("field_interact")
+ if pointer_hold:down=prompts.pressed_station=="cargo-slot" and prompts.bubble.button_pressed
+ if not down or not _reader_valid():
+  _cancel_rack_use();return
+ if hold_elapsed<.18 and hold_elapsed+delta>=.18 and studio.service.packed_count>0 and reader_context.slots.blocked(self)=="":
+  notify("Goods stay aboard. Refit the module to access them.")
+ hold_elapsed+=delta
+ reader_progress.size.x=maxf(0.,prompts.bubble.size.x-28)*minf(1.,hold_elapsed/HOLD_MODULE)
+ if hold_elapsed<HOLD_MODULE:return
+ var slots=reader_context.slots
+ _cancel_rack_use()
+ # exchange rechecks reservations, outstanding writes and ownership at commit.
+ var reason:String=slots.exchange(self,slots.CARGO,"")
+ if reason!="":notify(reason);return
+ if walker.is_on_floor() and not walker.is_moving:walker.gesture_at(studio.service.reader.slot.global_position)
+ notify("Cargo offline · Module returned to inventory")
+
 func _module_input(delta:float) -> void:
  if module_hold=="":
-  if prompts.pressed_station in studio.readers and not crew.bridge.guest:
+  if prompts.pressed_station=="cargo-slot" and prompts.bubble.button_pressed and flight.avionics.world.devices.online() and not crew.bridge.guest:
+   _start_reader(true)
+  elif prompts.pressed_station in studio.readers and not crew.bridge.guest:
    module_hold=prompts.pressed_station;pointer_hold=true;hold_elapsed=0.
   else:return
+ if module_hold=="cargo-slot":
+  _reader_input(delta);return
  if not _on_deck() or not _free_look() or quick.visible or _station()!=module_hold or crew.bridge.guest:
   module_hold="";return
  if pointer_hold:
@@ -2361,8 +2434,14 @@ const TOUCH_PANELS=["computer","radio-scanner","workbench","refinery","wardrobe"
 func _use_nearby() -> void:
  if not pressing.is_empty():return
  var id:=_station()
- if id in studio.readers and not crew.bridge.guest and (Input.is_action_pressed("interact") or Input.is_action_pressed("field_interact")):
-  module_hold=id;pointer_hold=false;hold_elapsed=0.;return
+ if module_hold=="cargo-slot":
+  if pointer_hold:_release_reader()
+  return
+ if not crew.bridge.guest and (Input.is_action_pressed("interact") or Input.is_action_pressed("field_interact")):
+  if id=="cargo-slot" and flight.avionics.world.devices.online():
+   _start_reader(false);return
+  if id in studio.readers:
+   module_hold=id;pointer_hold=false;hold_elapsed=0.;return
  module_hold=""
  _touch_station()
 
@@ -2382,7 +2461,9 @@ func _touch_station() -> void:
 
 func _panel_contact() -> void:
  if pressing.is_empty():return
- if paused or editing or not walker.can_explore() or not walker.motion or not walker.motion.gesturing() or _station()!=pressing:
+ var nearby:=_station()
+ var same_rack:=pressing in ["cargo","cargo-slot"] and nearby in ["cargo","cargo-slot"]
+ if paused or editing or not walker.can_explore() or not walker.motion or not walker.motion.gesturing() or (nearby!=pressing and not same_rack):
   pressing=""
   return
  var player:AnimationPlayer=walker.motion.player
@@ -2406,14 +2487,14 @@ func _interact() -> void:
    notify("Return to your ship before starting a separate trip");return
  if station in studio.readers and station!="wardrobe" and not flight.avionics.world.devices.online(station):
   notify(flight.avionics.world.devices.hint(station));return
- if station=="cargo-slot" or (station=="cargo" and not flight.avionics.world.devices.online()):
+ if station=="cargo-slot":station="cargo"
+ if station=="cargo" and not flight.avionics.world.devices.online():
   var slots=flight.avionics.world.devices
-  var fitting:bool=not slots.online()
-  var error:String=slots.exchange(self,slots.CARGO,"" if slots.online() else slots.MATRIX)
+  var error:String=slots.exchange(self,slots.CARGO,slots.MATRIX)
   if error!="":notify(error)
   else:
-   if fitting:studio.service.reader.insert()
-   notify("Cargo online · Spatial compression active" if slots.online() else "Cargo offline · Module returned to inventory")
+   studio.service.reader.insert()
+   notify("Cargo online · Spatial compression active")
   return
  if station.begins_with("orchard/"):
   orchard.interact(self,station.get_slice("/",1));return
@@ -2853,6 +2934,7 @@ func _notification(what:int) -> void:
   clan_visit.space.depart();return
  if what==NOTIFICATION_WM_CLOSE_REQUEST:_quit()
  elif what==NOTIFICATION_APPLICATION_FOCUS_OUT and not suspended_for_focus:
+  _cancel_rack_use()
   # Home and Quick Apps can cover any station or the helm. Freeze that exact
   # activity rather than opening the local Start menu and closing the station.
   contact_ring.reset();foot.reset();kit.cancel_use()

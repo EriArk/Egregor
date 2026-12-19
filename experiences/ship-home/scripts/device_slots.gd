@@ -70,7 +70,9 @@ func blocked(ship,id:String=CARGO) -> String:
  if not ship.store.writable:return "Save unavailable"
  if id=="sorter" and ship.store.model!=ship.store.Fleet.INDUSTRIAL:return "Bison only"
  if not online(id):
-  if ship.store.personal_modules.get(FACTORY[id],0)<1:return NAMES[id]+" module required"
+  if ship.store.personal_modules.get(FACTORY[id],0)<1:
+   if id==CARGO:return "Compression module needed  ·  Check Gear or your other ship"
+   return NAMES[id]+" module required"
   return ""
  var flight=ship.flight
  if id in POWER and flight.mode!=flight.Mode.BERTH:return "Dock before removing flight modules"

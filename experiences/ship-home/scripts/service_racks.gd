@@ -139,10 +139,16 @@ func sync(installed:Array,online:bool) -> void:
  for kit in Computer.KITS:
   if payloads.has(kit):payloads[kit].visible=kit in installed
 
-func nearest(p:Vector2) -> String:
+func nearest(p:Vector2,holding_reader:=false) -> String:
  var reach:=0.85
  var result:=""
  for id in targets:
   var at:Vector3=targets[id];var distance:=p.distance_to(Vector2(at.x,at.z))
   if distance<reach:reach=distance;result=id
+ # A little stick noise may cross the seam. Never extend the reader's
+ # reach or turn a press begun at the centre into a removal.
+ if holding_reader and result=="cargo":
+  var reader_at:Vector3=targets["cargo-slot"]
+  var d:=p.distance_to(Vector2(reader_at.x,reader_at.z))
+  if d<.85 and d<reach+.04:return "cargo-slot"
  return result
