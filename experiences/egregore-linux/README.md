@@ -1,6 +1,21 @@
 # Egregore for Windows and Linux
 
-## Development build · Encyclopedia
+## Daily 55 · Ship modules and missions
+
+New captain? Take the board from your equipment to the cargo rack on the
+lower deck and fit it in the socket. Existing ships keep their cargo online.
+Check a device's indicator before using it. Dock before removing flight boards.
+The workshop now sits flush with the deck. [Device guide](../../docs/evidence/2026-12-19-devices/README.md).
+
+On foot, hold Y / △ to pick a tool. In flight, tap X / □ to cycle contacts
+or hold for actions on the current target. Follow the marker for your
+tracked objective. [Controls](../../docs/evidence/2026-12-19-ship-guidance/README.md).
+
+Use **Journal** for research requests and letters. Save an offer for later
+or replay a completed story from **History**. Look up discoveries in the
+encyclopedia. Port deliveries now help supply local workshops.
+
+## Daily 54 · Encyclopedia
 
 On main, open **Start → Encyclopedia → Library**. The eight sections
 open in the notebook. **Guides** starts at the article you were reading.
