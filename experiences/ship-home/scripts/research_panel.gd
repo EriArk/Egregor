@@ -15,7 +15,6 @@ func present():
  var w=pc.ship.flight.avionics.world
  need=int(row.get("samples_needed",w.expedition.get("need",0)))
  collected=0 if row.has("samples_needed") else int(w.expedition.get("samples",0))
- if row.id=="field-atlas":pc.action.text="Open field atlas"
  arrange_counter(117. if row.id in ["field-status","field-idle"] and pc.items.size()==1 else 396.)
 
 func requests():
@@ -25,7 +24,7 @@ func requests():
   if item.id.begins_with("sounding-"):
    var active:bool=pc.ship.flight.avionics.world.survey.active==item.id.trim_prefix("sounding-").to_int()
    tile(i,item.name.get_slice(" · ",0),item.name.get_slice(" · ",1),"radar",P.BLUE,OCEAN,item.measure if active else "Survey")
-  elif item.id=="field-atlas":tile(i,"Field atlas",item.measure,"list",P.SOFT,P.HEAD)
+  elif item.id=="field-atlas":tile(i,item.name,item.measure,"scan",P.SOFT,P.HEAD)
   elif item.has("samples_needed"):
    var op:String=item.field_op
    var icon:String={"pilot":"ship","traverse":"manual","researcher":"scan"}[op]
@@ -40,20 +39,20 @@ func _draw():
  var row:Dictionary=pc.items[pc.index]
  if row.id.begins_with("sounding-"):
   coverage(pc.ship.flight.avionics.world,row.id.trim_prefix("sounding-").to_int())
- elif row.id=="field-atlas":archive()
+ elif row.id=="field-atlas":workbench()
  else:field_case(row)
 
-func archive():
- var st=pc.ship.store
- var records:=[["scan","Scans",st.field_scans.size()],["chart","Charts filed",pc.ship.flight.avionics.world.survey.reports.size()],["list","Observations",st.observations.size()]]
- heading("Discoveries","list",P.SOFT,P.HEAD)
+func workbench():
+ var counts:Dictionary=pc.items[pc.index].counts
+ var records:=[["ticket","Open requests",counts.Requests],["scan","Sample types",counts.Samples],["pin","Known sites",counts.Sites]]
+ heading("Field work","scan",P.SOFT,P.HEAD)
  for i in records.size():
   var y:=238+i*86
   box(Rect2(780,y-35,401,70),P.PAPER,P.RULE,18)
   S.Icons.draw(self,records[i][0],Vector2(818,y),34,P.HEAD)
   P.print_at(self,Vector2(855,y+7),records[i][1],217,21,INK)
   P.print_at(self,Vector2(1071,y+8),str(records[i][2]),91,25,P.HEAD,2)
- note("Browse the records from your travels.")
+ note("Full entries  ·  Start → Encyclopedia → Library")
 
 func coverage(w,id:int):
  var survey=w.survey

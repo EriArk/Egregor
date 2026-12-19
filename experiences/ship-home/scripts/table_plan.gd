@@ -37,7 +37,7 @@ func build(area:Node3D) -> void:
  places={"scope":"Use the observatory to plot a course to a nearby port.",
   "samples":"Pick up field samples at the laboratory freight desk.",
   "botany":"Find the flowering lanterns at the west end of the greenhouse.",
-  "rays":"Study ribbon rays in the gallery and review your field atlas.",
+  "rays":"Study ribbon rays in the gallery and check the field work terminal.",
   "pad":"Follow the brass stripe back to your ship."}
  add_node("Landing pad",PAD,0.,"pad")
  add_node("Observatory",SCOPE,0.,"scope")

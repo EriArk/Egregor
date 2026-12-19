@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends ColorRect
 signal dismissed
+const Work=preload("field_work.gd")
 const Catalogue=preload("res://scripts/field_catalogue.gd")
 var shared_dispatch:=preload("res://scripts/shared_dispatch.gd").new()
 var captain_freight:=preload("res://scripts/account_freight.gd").new()
@@ -44,7 +45,7 @@ var return_page:=-1
 var services_button:Button
 const DriftBoard=preload("drift_board.gd")
 var portable:=false
-var atlas_group:="All entries"
+var atlas_group:="Overview"
 var atlas_groups:Array[String]=[]
 var last_opened_scan:=""
 const JOURNAL:=4
@@ -313,7 +314,7 @@ func open(start_page:=-1,start_index:=-1) -> void:
  freight.clear_result()
  if memory_owner!=ship.profile:
   letter_key="";mail_back=LOGBOOK;reply_back=LETTERS
-  receipts_expanded=false;memory.clear();atlas_group="All entries";last_opened_scan="";category=0;cargo_filter="All";page=0;memory_owner=ship.profile
+  receipts_expanded=false;memory.clear();atlas_group="Overview";last_opened_scan="";category=0;cargo_filter="All";page=0;memory_owner=ship.profile
  page=start_page if start_page>=0 else page
  index=start_index if start_index>=0 else int(memory.get(page,0))
  scroll.scroll_vertical=0;trigger_down=[false,false];confirmation.clear()
@@ -531,7 +532,7 @@ func refresh() -> void:
  var passage:=page==PASSAGE
  var map:=page==PORT_MAP
  var office_page:=page>=SHARED_FREIGHT and not page in TAB_PAGES and page!=DECK
- nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if office_page else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field atlas" if journal else "Ship computer")
+ nameplate.text=TITLES_BY_PAGE[page] if page in TITLES_BY_PAGE else "Shared freight" if office_page else "Public passage" if passage else "Port directory" if map else "Freight dispatch" if warehouse else ("Field work" if journal else "Ship computer")
  if page==LOCAL and a.world.districts.has(local_port()):nameplate.text="Trade directory"
  var stamp:String={TROPHIES:"cup",MAINTENANCE:"tune",LETTERS:"chat",REPLY:"chat",COMPANY:"market",WORKS:"course",THROUGH:"chat",RECORD:"list",FLEET:"ship",JOURNAL:"scan",WAREHOUSE:"cargo",PORT_MAP:"chart",PASSAGE:"user",SHARED_FREIGHT:"radio",BOARD:"list",LOGBOOK:"list",SIGNALS:"radio",LOUNGE:"user",LOCAL:"station",CONTACTS:"chat",RESEARCH:"scan"}.get(page,"terminal")
  Style.heading(nameplate,stamp,Style.AQUA,37)
@@ -551,11 +552,6 @@ func refresh() -> void:
   var port:=local_port()
   latest_label.text=a.CATALOG[port].name if port>=0 else a.SECTORS[a.sector]
   atlas_count.text=wallet.caption()
- var entry_count:int=ship.store.observations.size()+int(ship.store.hare_note!="")+ship.store.field_scans.size()
- for species in ship.store.observations:
-  if ship.store.field_scans.has(species):entry_count-=1
- entry_count+=a.world.survey.reports.size()
- if journal:atlas_count.text="%d records"%entry_count
  match page:
   TROPHIES:gallery.populate()
   MAINTENANCE:wallet.list_services()
@@ -585,7 +581,7 @@ func refresh() -> void:
    if items.is_empty():add_entry("My business","Owner only","Return to your own ship to manage business.","company")
   REPORTS:
    add_entry("Captain’s log","Assignments and history","Track accepted work, passengers and completed deliveries.","logbook")
-   add_entry("Field atlas","%d records"%entry_count,"Explore your discoveries, research notes and survey requests.","field-atlas")
+   Work.entry(self)
    var world=a.world
    var bulletin:String=ship.flight.traffic.bulletin()
    if bulletin!="":bulletin+="\n"
@@ -636,7 +632,7 @@ func refresh() -> void:
      Mail.inbox(self,true)
     RESEARCH:
      desk.research(site)
-     add_entry("Field atlas","%d records"%entry_count,"Open your scans, samples and filed charts.","field-atlas")
+     Work.entry(self)
     LOCAL:
      if desk_key=="sky_index" and terminal==site and ship.visit_berth()==ship.flight.research_berth:
       ship.flight.research.directory(self,world,site)
@@ -656,7 +652,7 @@ func refresh() -> void:
    elif ship.island_trail():trail_entries(ship.island_trail())
    elif ship.lantern_port():port_entries(a)
    else:close();return
-   add_entry("Field atlas","","Research notes and regional surveys.","journal")
+   add_entry("Field work","","Requests, samples and survey sites.","journal")
    add_ship_recall()
   WAREHOUSE:
    var site:=freight_port()
@@ -1417,53 +1413,7 @@ func open_survey_desk() -> void:
  select_page(JOURNAL)
 
 func populate_atlas() -> void:
- add_entry("Survey notes","Field request   ·   Lantern Biostation",ship.survey.brief(),"survey")
- items.back()["group"]="Requests"
- for record:Dictionary in ship.facilities.results("field-atlas"):
-  var key:String=record.species
-  add_entry(ship.Catch.SPECIES[key][0],"%d cm   ·   %s"%[ship.Catch.length_cm(record),ship.Catch.WATERS[int(record.site)]],ship.survey.NOTES[key],key)
-  items.back()["site"]=int(record.site);items.back()["group"]="Wildlife"
- var report:String=ship.store.hare_note
- var note:="Dr. Neri is looking for reedhare sightings in Lantern Reach. Scan paired tracks for a bearing, then scan the animal."
- if report!="":note=Catalogue.entry("reedhare")[2]+(" Bring your sighting to Dr. Neri." if report=="seen" else " Dr. Neri filed your report.")
- add_entry("Reedhare",ship.hare.region_name()+"   ·   "+({"seen":"Observed","filed":"Report filed"}.get(report,"Field request")),note,"hare-note")
- items.back()["group"]="Wildlife" if report!="" else "Requests"
- for key:String in ship.store.field_scans:
-  if ship.store.observations.has(key):continue
-  var entry:=Catalogue.entry(key)
-  if key in Catalogue.Species.ARRIVALS:entry[2]=Catalogue.Species.report(key,ship.flight.avionics.world.lumi)
-  add_entry(entry[1],entry[0]+"   ·   "+ship.flight.Regions.NAMES[int(ship.store.field_scans[key])],entry[2],"scan-"+key)
-  items.back()["group"]=entry[0]
-  var site:int=ship.store.BERTH_KEYS.find(ship.store.scan_ports[key]) if ship.store.scan_ports.has(key) else -1
-  if site>=0 and site<ship.flight.Regions.BERTH_CONTACT.size():
-   var contact:int=ship.flight.Regions.BERTH_CONTACT[site]
-   var region:int=ship.store.field_scans[key]
-   var nav=ship.flight.avionics
-   if nav.CATALOG[contact].sector==region and nav.contact_present(contact):
-    items.back().pin=contact
-    items.back().measure=nav.CATALOG[contact].name+"   ·   "+ship.flight.Regions.NAMES[region]
- var campaign=ship.flight.avionics.world.survey
- for key:String in campaign.reports:
-  var id:=int(key)
-  var brief:Array=campaign.BRIEFS[id]
-  add_entry(brief[1],ship.flight.Regions.CONTACTS[id].name+" · Filed chart",brief[3],"chart-"+key)
-  items.back()["group"]="Places"
- atlas_groups.assign(["All entries"])
- for group in Catalogue.CATEGORIES.slice(1)+["Requests"]:
-  if items.any(func(row):return row.group==group):atlas_groups.append(group)
- var latest:String=ship.store.last_scan
- var latest_entry:=Catalogue.entry(latest)
- latest_label.text="Discoveries" if latest_entry.is_empty() else "Latest discovery   ·   "+str(latest_entry[1])
- var new_scan:=latest!="" and latest!=last_opened_scan
- if new_scan or atlas_group not in atlas_groups:atlas_group="All entries"
- if atlas_group!="All entries":items.assign(items.filter(func(row):return row.group==atlas_group))
- var latest_id:="hare-note" if latest=="reedhare" else (latest if ship.store.observations.has(latest) else "scan-"+latest)
- if portable and atlas_group=="All entries":
-  add_expedition(ship.flight.avionics.world);add_ship_recall()
- if new_scan:
-  var found:=items.find_custom(func(row):return row.id==latest_id)
-  if found>=0:index=found
-  last_opened_scan=latest
+ Work.populate(self)
 
 func item_card(b:Button,row:Dictionary) -> void:
  var visual:=item_art(row)
@@ -1659,12 +1609,12 @@ func fill_selection() -> void:
    var stop:=int(row.get("stop",-1))
    var here:Vector3=trail.frame.to_local(ship.walker.global_position)
    port_chart.focus_trail(trail,here,stop)
-   action.text="Open field atlas" if stop<0 else ("Clear walking route" if trail.destination==stop else "Guide me there")
+   action.text="Open field work" if stop<0 else ("Clear walking route" if trail.destination==stop else "Guide me there")
    action.disabled=false;action.show();return
   if ship.echoes.on_crown():
    var pick:=int(row.get("bloom",0))
    port_chart.focus_crown(ship,pick)
-   action.text="Open field atlas" if pick==0 else ("Clear marker" if ship.echoes.tracked==pick else "Track on visor")
+   action.text="Open field work" if pick==0 else ("Clear marker" if ship.echoes.tracked==pick else "Track on visor")
    action.disabled=false;action.show();return
   var room=ship.flight.station_rooms[0]
   var at:Vector3=room.to_local(ship.walker.global_position)
@@ -1674,7 +1624,7 @@ func fill_selection() -> void:
    var length:=0.0
    for i in range(1,path.size()):length+=path[i-1].distance_to(path[i])
    figures.text="%d m on foot"%ceili(length)
-  action.text="Open field atlas" if row.id=="journal" else ("Clear walking route" if room.concourse.destination==row.id else "Guide me there")
+  action.text="Open field work" if row.id=="journal" else ("Clear walking route" if room.concourse.destination==row.id else "Guide me there")
   action.disabled=false;action.show();return
  if overview:
   var reason:=wallet.blocked("service",freight_port())
@@ -1683,31 +1633,20 @@ func fill_selection() -> void:
  var specimen:bool=page==JOURNAL and row.has("site")
  reference_slide.visible=specimen;slide_caption.visible=specimen
  if page==JOURNAL:
-  if row.id.begins_with("chart-"):
-   action.text="Track surveyed island";action.disabled=false;action.show();return
-  if row.id.begins_with("scan-"):
+  if specimen:reference_slide.material.set_shader_parameter("loach",row.id=="loach")
+  if row.has("aboard") and portable:
    var sample:String=row.id.trim_prefix("scan-")
-   if portable and ship.kit.local_sample(sample):
+   row.guide=ship.kit.local_sample(sample)!=null
+   if row.guide:
     if ship.kit.exhausted(sample):notice.text="Already gathered here · Try again tomorrow"
     else:action.show();action.text="Show on scanner";action.disabled=false
-   elif row.has("pin"):
-    var nav=ship.flight.avionics
-    if ship.flight.mode==ship.flight.Mode.BERTH and ship.flight.Regions.BERTH_CONTACT[ship.flight.berth]==row.pin:
-     notice.text="Docked at "+nav.CATALOG[row.pin].name
-    else:
-     action.show();action.disabled=false;action.text="Track "+nav.CATALOG[row.pin].name
-   return
-  if row.id=="hare-note":
-   if ship.store.hare_note=="seen":
-    action.text="Track Lantern Biostation";action.disabled=false;action.show()
-   return
-  if specimen:reference_slide.material.set_shader_parameter("loach",row.id=="loach")
-  var complete:bool=ship.store.observations.size()==ship.survey.NOTES.size()
-  if specimen or not complete:
-   var site:int=row.site if specimen else ship.survey.next_site()
-   if ship.flight.mode==ship.flight.Mode.BERTH and ship.flight.berth==site:
-    notice.text="Docked at "+ship.flight.NAMES[site]
-   else:action.text="Track "+ship.flight.NAMES[site];action.disabled=false;action.show()
+    return
+  if row.has("pin"):
+   var target_name:String=ship.flight.avionics.CATALOG[row.pin].name
+   if ship.passage_site()==row.pin:
+    if row.group!="Requests":notice.text=("You are at " if ship.outside else "Docked at ")+target_name
+   else:
+    action.show();action.disabled=false;action.text="Track "+target_name
   return
  if row.id.begins_with("sounding-"):
   var survey=ship.flight.avionics.world.survey
@@ -1753,7 +1692,7 @@ func fill_selection() -> void:
  if row.id=="delivery-log":
   action.text="Close log" if receipts_expanded else "Show receipts";action.disabled=false;action.show()
  if row.id=="field-atlas":
-  action.text="Open field atlas";action.disabled=false;action.show()
+  action.text="Open field work";action.disabled=false;action.show()
  if page==3 and not online():notice.text="Connect to Ship Supplies to place orders or fit kits."
  if page==1:
   if row.has("pallet"):
@@ -2206,9 +2145,6 @@ func activate() -> void:
  if row.id=="flight-status" and page==0:
   return_page=page;memory[page]=index;open(MAINTENANCE,0);return
  elif row.id.begins_with("sounding-"):survey_order(int(row.id.trim_prefix("sounding-")))
- elif row.id.begins_with("chart-"):
-  var a=ship.flight.avionics
-  a.navigate_to(int(row.id.get_slice("-",1)));notice.text=a.reply
  elif row.id=="black-cat":
   var a=ship.flight.avionics
   var id:int=a.Cat.CACHE if a.world.cat_story=="found" else a.Cat.CALLER
@@ -2236,17 +2172,20 @@ func activate() -> void:
  elif row.id=="delivery-log":receipts_expanded=not receipts_expanded;refresh()
  elif row.id=="field-atlas":
   if page in [REPORTS,RESEARCH,LOGBOOK]:return_page=page;memory[page]=index
+  if page==LOGBOOK:
+   atlas_group="Requests";memory[JOURNAL]=0;last_opened_scan=ship.store.last_scan
   select_page(JOURNAL)
- elif page==JOURNAL and row.id.begins_with("scan-"):
+ elif page==JOURNAL:
   var sample:String=row.id.trim_prefix("scan-")
-  if portable and ship.kit.local_sample(sample):
-   close();ship.kit.guide_to(sample)
+  if row.get("guide",false):
+   if portable and ship.kit.local_sample(sample) and not ship.kit.exhausted(sample):
+    close();ship.kit.guide_to(sample)
+   else:refresh()
   elif row.has("pin"):
    var nav=ship.flight.avionics
+   if row.has("aboard") and Work.scan_port(ship,sample)!=row.pin:
+    refresh();return
    notice.text=nav.reply if nav.navigate_to(row.pin) else "Route unavailable · Check the flight map"
- elif page==JOURNAL:
-  var site:int=ship.flight.lab.SITE if row.id=="hare-note" else (row.site if row.has("site") else ship.survey.next_site())
-  ship.flight.avionics.navigate_to(ship.flight.Regions.BERTH_CONTACT[site]);notice.text=ship.flight.avionics.reply
  elif page==1:
   if row.has("locker") and not parts_button.visible:retrieve(row.locker);return
   if row.has("pallet"):

@@ -405,8 +405,8 @@ func record(key:String,region:int=-1) -> void:
    home.notify("Fold online  ·  Cross to pier" if site.complete() else site.title)
    return
  if index>=0:home.notify("Sample recorded · "+str(entry[1])+(" · Return to the field desk" if e.samples==e.need else ""))
- elif Catalogue.product(identity)!="":home.notify("Field atlas   ·   "+str(entry[1])+"   →   "+Catalogue.product(identity)+" cartridge")
- else:home.notify("Field atlas   ·   "+str(entry[1]))
+ elif Catalogue.product(identity)!="":home.notify("Library   ·   "+str(entry[1])+"   →   "+Catalogue.product(identity)+" cartridge")
+ else:home.notify("Library   ·   "+str(entry[1]))
 
 # Only advertise reload if the same interaction will not activate a station.
 func present_action(station:String) -> bool:

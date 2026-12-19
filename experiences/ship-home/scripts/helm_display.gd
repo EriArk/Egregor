@@ -552,7 +552,7 @@ func raw_rows() -> Array:
     return [["Answer caller","COMMS","answer_caller"]]
    if kind=="capsule" and a.world.rescue_story=="answered":
     return [["Transfer survivors","PASSENGERS","board"],["Decline passage","COMMS","decline"],["Repeat transmission","COMMS","hail"]]
-   if kind=="fauna":return [["Listen to call","RECEIVER","hail"],["Scan lifeform","FIELD ATLAS","scan_contact"]]
+   if kind=="fauna":return [["Listen to call","RECEIVER","hail"],["Scan lifeform","BESTIARY","scan_contact"]]
    if a.local_distress(id):
     var response:=[["Hail ship","SOS","hail"]]
     if id==a.received_from and a.received_waypoint>=0:

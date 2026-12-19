@@ -120,7 +120,7 @@ func logbook() -> void:
  var w=pc.ship.flight.avionics.world
  Board.accepted(pc)
  if w.survey.active>=0:pc.add_survey_offers()
- if pc.ship.store.survey_started:
+ if pc.ship.store.survey_started and pc.ship.store.observations.size()<pc.ship.survey.NOTES.size():
   pc.add_entry("Echo Orchard · Survey notes","%d / %d species"%[pc.ship.store.observations.size(),pc.ship.survey.NOTES.size()],pc.ship.survey.brief(),"field-atlas")
  if w.cargo_contract()!="":pc.add_freight_orders(w)
  if pc.use_shared_freight():

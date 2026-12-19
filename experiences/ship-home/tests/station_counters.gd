@@ -83,7 +83,7 @@ func run():
  check(pc.action.text=="Accept" and pc.science.need==w.Trip.requested(w) and w.expedition.is_empty(),"Case preview without acceptance")
  await frame("counter-research")
  click_item(pc.science.buttons[4])
- check(pc.action.text=="Open field atlas","Action matches its destination")
+ check(pc.action.text=="Open field work","Action matches its destination")
  click_item(pc.action);check(pc.page==pc.JOURNAL,"Atlas destination")
  pc.leave_page();check(pc.page==pc.RESEARCH,"Back to research")
  pc.close()

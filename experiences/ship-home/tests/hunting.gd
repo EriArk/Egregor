@@ -139,7 +139,9 @@ func run() -> void:
  check(home.store.hare_note=="filed","Submit sighting to biologist")
  home.survey.close();home._outside(false)
  home.computer.open();home.computer.select_page(home.computer.JOURNAL)
- check(home.computer.items.any(func(row):return row.id=="hare-note" and "Report filed" in row.measure),"Filed report in atlas")
+ var library=preload("res://scripts/seeker_index.gd").new()
+ library.compile(home)
+ check(library.facts.has("reedhare") and not home.computer.items.any(func(row):return row.id=="hare-note"),"Filed report stays in bestiary and leaves work queue")
  var player:="12345678-1111-4222-9333-123456789012"
  client.supported=true;client.profile_id="tracker";client.inventory_profile="tracker"
  client.inventory={"player_id":player,"hunting":true}
@@ -199,7 +201,9 @@ func run() -> void:
   check(journal>=0,"Trail directory includes the field atlas")
   if journal>=0:home.computer.select(journal);press(JOY_BUTTON_B);await frames(2)
  check(home.computer.page==home.computer.JOURNAL,"Open field atlas from the directory")
- check(home.computer.title.text=="Table Isle fishing pier","Atlas opens the latest discovery")
+ library.compile(home)
+ check(library.facts["table-pier"].title=="Table Isle fishing pier","Library retains the latest discovery")
+ check(home.computer.items[home.computer.index].get("finds",[]).has("table-pier"),"A landmark opens its actual site")
  var atlas_shot:=OS.get_environment("SHIP_FIELD_ATLAS_SHOT")
  if atlas_shot!="":
   home.computer.select(home.computer.items.find_custom(func(row):return row.id=="scan-sunbell"))
@@ -208,8 +212,9 @@ func run() -> void:
   check(root.get_texture().get_image().save_png(atlas_shot)==OK,"Capture the populated exploration atlas")
  for i in home.computer.atlas_groups.size():
   home.computer.cycle_category(1)
-  if home.computer.atlas_group=="Technology":break
- check(home.computer.title.text=="Field microscope" and home.computer.items.size()==1,"Filter discoveries by technology")
+  if home.computer.atlas_group=="Sites":break
+ check(library.facts.microscope.title=="Field microscope" and library.facts.microscope.volume==6,"Technology belongs to the library")
+ check(home.computer.items.any(func(row):return "microscope" in row.finds),"Find the lab from its scan")
  press(JOY_BUTTON_A);await frames(2)
  check(home.computer.page==home.computer.PORT_MAP and home.computer.visible,"Back returns to the trail directory")
  press(JOY_BUTTON_A);await frames(2)

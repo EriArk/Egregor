@@ -248,7 +248,6 @@ func destination(row:Dictionary):
 
 func readouts(id:String):
  var world=pc.ship.flight.avionics.world
- var store=pc.ship.store
  if id=="guest-seats":
   var deck=pc.ship.studio.mission_deck
   var seats:int=world.seat_limit
@@ -270,7 +269,8 @@ func readouts(id:String):
  if id=="logbook":
   counters=[["friends","Passengers","%d / %d"%[world.passengers(),world.seat_limit]],["cargo","Delivery receipts",str(world.deliveries.size())],["station","Survey reports",str(world.survey.reports.size())]]
  elif id=="field-atlas":
-  counters=[["scan","Scanned entries",str(store.field_scans.size())],["list","Observations",str(store.observations.size())],["station","Survey reports",str(world.survey.reports.size())]]
+  var counts:Dictionary=pc.items[pc.index].counts
+  counters=[["ticket","Open requests",str(counts.Requests)],["scan","Sample types",str(counts.Samples)],["pin","Known sites",str(counts.Sites)]]
  for i in counters.size():
   var value:Array=counters[i]
   label_box(Rect2(81+374*i,350,360,94),value[0],value[1],value[2],mint)

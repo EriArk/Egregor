@@ -27,7 +27,7 @@ func run():
  check(pc.items[pc.index].body.contains("Station budget") and pc.items[pc.index].measure=="%d cr"%pc.wallet.total(),"Station cash is separate from pilot funds")
  await capture("wallet")
  pc.select(pc.items.find_custom(func(r):return r.id=="field-atlas"))
- check(pc.action.text=="Open field atlas","Action matches the destination")
+ check(pc.action.text=="Open field work","Action matches the destination")
  await capture("atlas-entry")
  press(JOY_BUTTON_B)
  check(pc.page==pc.JOURNAL and view.visible,"Open on two research requests")
@@ -49,9 +49,10 @@ func run():
  check(nav.target==original,"No survey action borrowed for a scan")
  press(JOY_BUTTON_DPAD_LEFT);press(JOY_BUTTON_DPAD_LEFT);press(JOY_BUTTON_B)
  check(nav.target==port,"Confirm explicitly tracks the recorded island")
- var wildlife:int=view.groups.find("Wildlife")
- pointer(view.get_global_transform()*view.chips[wildlife].get_center())
- check(pc.atlas_group=="Wildlife" and view.hero is TextureRect,"Clickable category opens an SDK portrait")
+ var work:int=view.groups.find("Requests")
+ pointer(view.get_global_transform()*view.chips[work].get_center())
+ pc.select(1)
+ check(pc.atlas_group=="Requests" and view.hero is TextureRect and pc.items[1].id=="hare-note","Clickable category opens an SDK portrait for the requested sighting")
  for key in pc.Catalogue.Species.KINDS.keys()+pc.Catalogue.Species.LABELS.values()+["reedhare"]:
   check(view.plates.has(key),"Baked plate: "+key)
  ship.store.botany={"sunbell":{"days":[1],"last":1}}

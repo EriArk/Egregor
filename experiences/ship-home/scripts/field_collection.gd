@@ -8,7 +8,7 @@ const COLUMNS:=6
 const PORTRAITS=preload("res://assets/fabricator/field_wildlife.res")
 var plates:Dictionary=PORTRAITS.get_meta("plates")
 var art_slots:Dictionary={}
-const ICONS:={"All entries":"scan","Wildlife":"life","Flora":"paint","Minerals":"ore","Field signs":"search","Technology":"modules","Places":"island","Requests":"ticket",
+const ICONS:={"Overview":"scan","Sites":"pin","Wildlife":"life","Flora":"paint","Minerals":"ore","Field signs":"search","Technology":"modules","Places":"island","Requests":"ticket",
  "All blueprints":"chart","Consumables":"work","All":"cargo","Samples":"scan","Field harvest":"life","Fish":"fish","Space salvage":"ship","Contracts":"ticket","Equipment":"modules","Cartridges":"work","Colours":"paint","Blueprints":"chart","Ingredients":"tea","Clothing":"wardrobe"}
 const TINTS:={"Wildlife":Color("ffc784"),"Flora":Color("9debaf"),"Minerals":Color("f8a58b"),"Field signs":S.LILAC,"Technology":Color("88bfff"),"Places":S.AQUA,"Requests":S.GOLD,
  "Samples":S.AQUA,"Field harvest":Color("a6d990"),"Fish":Color("8cd5ff"),"Space salvage":Color("ffb484"),"Cartridges":Color("91bafb"),"Colours":S.LILAC,"Blueprints":Color("8cd1fd"),"Clothing":S.ROSE,"Ingredients":Color("f6c887")}
@@ -39,6 +39,7 @@ func color_of(row:Dictionary)->Color:
  return TINTS.get(row.get("group",""),S.AQUA)
 
 func symbol(row:Dictionary)->String:
+ if row.has("symbol") and (row.has("pin") or row.has("aboard")):return row.symbol
  if row.id=="survey" or row.has("site"):return "fish"
  if row.id=="recall":return "ship"
  if row.has("field_op"):return "course"
@@ -261,19 +262,24 @@ func folio(row:Dictionary,tone:Color):
  line(Vector2(488,291),row.name,745,36,S.INK)
  var key:=str(row.id).trim_prefix("scan-")
  var product:=Book.product(key)
- var detail:String=row.body if product.is_empty() else Book.technique(key)
+ var detail:String=row.body
  line(Vector2(490,322),row.measure,743,20,S.MUTED)
+ if row.has("aboard"):
+  line(Vector2(834,322),"Pockets  × %d      Cargo  × %d"%[row.pocket,row.aboard],398,19,tone,HORIZONTAL_ALIGNMENT_RIGHT)
  paragraph(Vector2(490,338),detail,742,21,S.INK,75 if pc.action.visible or product!="" else 134)
  if not product.is_empty():
   S.Icons.draw(self,"work",Vector2(504,446),26,tone)
   line(Vector2(528,436),"REFINERY",264,15,S.MUTED)
   line(Vector2(528,462),product+" cartridge",267,22,tone)
  elif row.id=="survey":
-  for i in 2:
-   var done:bool=pc.ship.store.observations.has(["glassfin","loach"][i])
-   draw_circle(Vector2(503+i*34,446),12,tone if done else S.LINE)
-   S.Icons.draw(self,"fish",Vector2(503+i*34,446),18,S.BG if done else S.MUTED)
-  line(Vector2(561,452),"Species logged",225,18,S.MUTED)
+  var y:=431
+  for fish in row.progress:
+   var state:String=row.progress[fish]
+   var ink:Color=tone if state!="To catch" else S.MUTED
+   S.Icons.draw(self,"assigned" if state=="Filed" else "fish",Vector2(503,y-5),19,ink)
+   line(Vector2(522,y),fish,160,18,S.INK)
+   line(Vector2(680,y),state,114,18,ink,HORIZONTAL_ALIGNMENT_RIGHT)
+   y+=28
  if pc.items.size()>COLUMNS:
   S.Icons.draw(self,"back",Vector2(61,550),25,S.LINE if pc.index==0 else S.AQUA)
   S.Icons.draw(self,"next",Vector2(1214,550),25,S.LINE if pc.index+1==pc.items.size() else S.AQUA)

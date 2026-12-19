@@ -175,7 +175,9 @@ func run() -> void:
   if pc.items[pc.index].id=="field-atlas":break
   press(JOY_BUTTON_DPAD_DOWN)
  check(pc.visible and pc.items[pc.index].id=="field-atlas","Locate Field atlas among ship services")
- press(JOY_BUTTON_B);press(JOY_BUTTON_DPAD_DOWN)
+ press(JOY_BUTTON_B)
+ check(pc.items[pc.index].progress.values()==["Filed","To catch"],"Recorded fish and outstanding catch")
+ for i in 2:press(JOY_BUTTON_DPAD_DOWN)
  check(home.computer.title.text=="Glassfin","Field atlas on ship PC")
  await shot("field-atlas");press(JOY_BUTTON_A);press(JOY_BUTTON_A)
  home._load_profile("other");check(stock.observations.is_empty() and not stock.survey_started and not home.studio.species_plates.glassfin.visible,"Separate profiles")

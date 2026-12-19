@@ -45,17 +45,17 @@ func run() -> void:
  var pc=ship.computer
  var nav=ship.flight.avionics
  open_computer()
- check(pc.action.text=="Open field atlas","Field atlas is a readable journal")
+ check(pc.action.text=="Open field work","Field atlas is a readable journal")
  var original:int=nav.target
  press(JOY_BUTTON_B);await frames(3)
  check(nav.target==original and pc.page==pc.JOURNAL,"Reading preserves the active course")
- check(pc.items.size()==2 and pc.atlas_count.text=="0 records" and pc.description.text.contains("Dr. Neri"),"Empty journal shows where to begin")
+ check(pc.items.size()==2 and pc.atlas_count.text=="2 cards" and pc.description.text.contains("Dr. Neri"),"Empty journal shows where to begin")
  check(pc.action.text=="Track Lantern Biostation" and not pc.reference_slide.visible,"Survey has its own navigation action")
  await capture("empty")
  press(JOY_BUTTON_B)
  check(nav.target==ship.flight.Regions.BERTH_CONTACT[ship.flight.lab.SITE],"Explicitly track the biostation")
  press(JOY_BUTTON_A)
- check(pc.visible and pc.title.text=="Field atlas" and not ship.walker.walking,"Back restores the journal entry on the computer")
+ check(pc.visible and pc.title.text=="Field work" and not ship.walker.walking,"Back restores the journal entry on the computer")
  press(JOY_BUTTON_A);check(ship.walker.walking,"Second Back returns to the cabin")
 
  # Isolate the journal walkthrough from travel and fishing. Record, keep and read
@@ -74,14 +74,10 @@ func run() -> void:
   check(ship.store.observations[fish.species].id==fish.id,"Journal records the individual specimen")
  ship._outside(false);ship._load_profile("reader")
  open_computer();press(JOY_BUTTON_B)
- check(pc.title.text=="Copper loach" and pc.atlas_count.text=="2 records","Survey enriches an existing scan and keeps one species card")
- pc.select(0)
- check(pc.page==pc.JOURNAL and pc.items.size()==4 and not pc.action.visible,"Completed survey has two records and no outstanding errand")
- for i in 2:
-  press(JOY_BUTTON_DPAD_DOWN)
-  if pc.items[pc.index].id=="loach":break
+ check(pc.title.text=="Copper loach" and pc.items.filter(func(r):return r.id=="loach").size()==1,"Survey enriches an existing scan and keeps one species card")
+ check(pc.page==pc.JOURNAL and not pc.items.any(func(r):return r.id=="survey") and pc.items.filter(func(r):return r.has("site")).size()==2,"Filed survey leaves exactly its two slides")
  check(pc.title.text=="Copper loach" and pc.figures.text.contains(str(ship.Catch.length_cm(loach))+" cm") and pc.figures.text.contains("Echo Orchard"),"Read saved catch length and location")
- check(pc.reference_slide.visible and pc.reference_slide.material.get_shader_parameter("loach") and pc.description.text==ship.survey.NOTES.loach,"Correct species reference and research note")
+ check(pc.reference_slide.visible and pc.reference_slide.material.get_shader_parameter("loach") and pc.description.text.contains("scales") and pc.description.text!=ship.survey.NOTES.loach,"Correct species reference and research note")
  await frames(4);await capture("specimen")
  press(JOY_BUTTON_B);check(nav.target==1,"Track the recorded catch site")
  press(JOY_BUTTON_A);press(JOY_BUTTON_B)

@@ -210,10 +210,10 @@ func _ready() -> void:
   store.region_state=flight.avionics.world.snapshot())
  flight.avionics.save_campaign=func():return store.save(rows)
  flight.avionics.contact_scanned.connect(func(key:String,region:int):
-  if kit.known(key):flight.avionics.say("Already recorded in field atlas")
+  if kit.known(key):flight.avionics.say("Already in the bestiary")
   else:
    kit.record(key,region)
-   flight.avionics.say("Field atlas · "+key.capitalize() if kit.known(key) else store.error))
+   flight.avionics.say("Bestiary · "+key.capitalize() if kit.known(key) else store.error))
  add_child(fitting);fitting.configure(walker,studio)
  Exterior.configure_camera(walker.pilot_camera,true);Exterior.configure_camera(fitting.camera,true)
  add_child(mine);add_child(garden);add_child(hare);add_child(fishing)
@@ -1374,7 +1374,7 @@ func _process(delta:float) -> void:
  var services_here:bool=walker.seated and not flight.remote_helm and not dock.visible and not computer.visible and not fighter.active and instruments.page=="" and computer.freight_port()>=0
  station_key.visible=services_here or _on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
  if station_key.visible:
-  station_key.text="Local services" if services_here else "Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Axis map" if fold_space else "Deck map" if island_trail() is Machine else "Island map" if echoes.on_crown() or island_trail() else ("Field atlas" if outside else "Stations")
+  station_key.text="Local services" if services_here else "Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Axis map" if fold_space else "Deck map" if island_trail() is Machine else "Island map" if echoes.on_crown() or island_trail() else ("Field work" if outside else "Stations")
   if _on_deck() and flight.autopilot.active():
    station_key.text+="    ·    Auto   "+flight.autopilot.progress(flight)
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)

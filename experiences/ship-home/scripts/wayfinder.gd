@@ -106,7 +106,7 @@ func _draw():
   P.print_at(self,at+Vector2(31,7),entry.name,209,20,INK)
  heading(row.name,icon(row),P.BLUE,OCEAN)
  var info:String=pc.figures.text
- if info.is_empty():info="Discoveries" if row.id=="journal" else "On foot"
+ if info.is_empty():info="Research" if row.id=="journal" else "On foot"
  var body:String=row.body
  if not stops and pc.desk_key.begins_with("delegation/"):
   info=body.get_slice("\n",0)

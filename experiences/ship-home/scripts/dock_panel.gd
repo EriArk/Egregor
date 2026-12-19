@@ -5,7 +5,7 @@ const S=preload("terminal_style.gd")
 const Paper=preload("station_paper.gd")
 const SYMBOLS={
  "tailor":["wardrobe","Clothing shop"],"bazaar":["bag","Enter Bazaar"],
- "atlas":["chart","Field atlas"],"services":["station","Station services"],"repair":["tune","Repair & refuel"],
+ "atlas":["scan","Field work"],"services":["station","Station services"],"repair":["tune","Repair & refuel"],
  "exit":["exit","Disembark"],"launch":["launch","Launch"],
  "freight":["cargo","Freight"],"jobs":["list","Mission board"],"riders":["user","Passenger lounge"],
  "stock":["cargo","Freight exchange"],"gear":["modules","Outfitting"],
@@ -17,7 +17,7 @@ const SUBTITLES={
  "repair":"Fuel, hull & ammunition","jobs":"Contracts & routes","riders":"Charter flights","stock":"Cargo & consignments",
  "foundry":"Hull scrap & spares","gear":"Kits & upgrades","fleet":"Buy or change ships","yard":"Parts & supply orders","production":"Supply & demand",
  "science":"Surveys & samples","people":"Local representatives","news":"Economy & traffic",
- "recall":"Call to this landing pad","transit":"Tickets & boarding","atlas":"Scans & discoveries"}
+ "recall":"Call to this landing pad","transit":"Tickets & boarding","atlas":"Requests, samples & sites"}
 signal chosen(key:String)
 var pc
 var berth:=-1

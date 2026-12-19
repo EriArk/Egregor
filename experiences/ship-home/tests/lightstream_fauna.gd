@@ -109,14 +109,14 @@ func run()->void:
   h._outside(false)
  for discovered in [false,true]:
   f.avionics.world.lumi=discovered
-  var journal=h.computer
-  journal.items.clear();journal.populate_atlas()
+  var library=preload("res://scripts/seeker_index.gd").new()
+  library.compile(h)
   var notes:=0
-  for row in journal.items:
-   if row.id.trim_prefix("scan-") in Species.ARRIVALS:
-    check(("Pale Harbour" in row.body)==discovered,"No early disclosure")
+  for key in Species.ARRIVALS:
+   if library.facts.has(key):
+    check(("Pale Harbour" in library.facts[key].text)==discovered,"No early disclosure")
     notes+=1
-  check(notes==8,"Atlas updates without rescanning")
+  check(notes==8,"Bestiary updates without rescanning")
  check(flights==80 and saved>0,"Ten islands, eight families, rescue")
  print("LIGHTSTREAM ",flights," journeys / ",saved," rescues · ","PASS" if errors.is_empty() else str(errors).left(450))
  h.queue_free();await process_frame

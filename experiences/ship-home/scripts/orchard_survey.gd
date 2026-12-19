@@ -101,8 +101,8 @@ func activate() -> void:
  if not store.survey_started:
   store.survey_started=true
   if not home.computer.save_order():
-   store.survey_started=false;body.text=store.error if store.error!="" else "Field atlas is read-only.";return
-  body.text="You’ll find the survey in your journal. At Echo Orchard, try a short cast by the reeds, then a longer one past the shelf."
+   store.survey_started=false;body.text=store.error if store.error!="" else "Field records are read-only.";return
+  body.text="Follow the survey in Field work. At Echo Orchard, try a short cast by the reeds, then a longer one past the shelf."
  else:
   var fish:=candidate()
   if fish.is_empty():
@@ -110,8 +110,8 @@ func activate() -> void:
    close();return
   store.observations[fish.species]={"id":fish.id,"species":fish.species,"site":fish.site,"place":"bag"}
   if not store.save(home.rows):
-   store.observations.erase(fish.species);body.text=store.error if store.error!="" else "Field atlas is read-only.";return
-  body.text="%s entered in your field atlas. Your aquarium now carries its species plate.\n%s"%[Catch.SPECIES[fish.species][0],NOTES[fish.species]]
+   store.observations.erase(fish.species);body.text=store.error if store.error!="" else "Field records are read-only.";return
+  body.text="%s recorded in your bestiary. Its plate is now on the aquarium.\n%s"%[Catch.SPECIES[fish.species][0],NOTES[fish.species]]
  done=true;primary.text="Finish conversation"
 
 func close() -> void:

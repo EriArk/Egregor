@@ -398,7 +398,7 @@ foot at the same berth. [Session details and deployment](../../sdk/WORLD_SESSION
 health and armour above, mana and energy below. Each gauge uses the current
 suit capacity. A short trail marks damage. The lower gauges yield to activity
 overlays, while the centre of the screen stays clear for aiming and interactions.
-Select equipment from the bottom row or open Stations / Field Atlas from the
+Select equipment from the bottom row or open Stations / Field work from the
 left corner. The gauges redraw on changes and during the damage animation.
 
 **Station panels, 13 December 2026.** Ship Home and Bazaar share the SDK's
@@ -486,7 +486,7 @@ Select a segment on the engineering panel to set the power level. The distributo
 
 Open Ship stations and choose **Engineering** or **Fuel system**. You can also walk up to either aft drive, the centre switchboard or the starboard manifold on the lower deck. Upstairs, open **Ship computer → Systems → Power distribution**. On foot, the left face button interacts with the station. Inside, use up/down to select a bus, left/right to transfer one of six units, then down from Emitters to reach the breakers. Choose a breaker twice to isolate it while docked. Back cancels a pending shutdown. The active pilot owns control, and automatic flight locks changes. At a station, the fuel manifold shows the tank level before and after the purchase. Press the right shoulder to buy the displayed amount of fuel. An empty wallet or a full tank disables the command.
 
-**Reports → Captain’s wallet** labels the station budget separately from the pilot’s credits. **Open field atlas** opens research records. An empty hold points to **Start → Inventory → Select an item → Move to cargo**. [Screens and checks](../../docs/evidence/2026-12-18-ship-controls/README.md).
+**Reports → Captain’s wallet** labels the station budget separately from the pilot’s credits. **Reports → Field work** shows open requests, sample analysis and return routes. An empty hold points to **Start → Inventory → Select an item → Move to cargo**. [Screens and checks](../../docs/evidence/2026-12-18-ship-controls/README.md).
 
 The two impellers reflect the common drive and coast down when isolated. The bridge and both decks share module states and allocations. The two workstations read existing orders, including casing jobs at the fabricator and pigment jobs at the refinery. [Engineering checks and views](../../docs/evidence/2026-12-13-engine-room/README.md).
 
@@ -512,17 +512,17 @@ At the ship's **Refinery**, switch to **Plants** with the shoulder buttons. Harv
 
 ### Field specimens aboard
 
-On foot outside the ship, hold D-pad down, point the left stick and release to select an item. Q/E cycle the same items. Tap the north face button or Z to cycle Pulse, Prism and the last device. Hold north to empty your hands. Hold the left trigger (right mouse button) for shoulder aim. Use the right trigger (G or left mouse button) for the selected item. Keep a nearby animal, flowering plant or ore deposit in the scanner reticle until the ring fills. Its entry stays in the current profile’s Field atlas. The rod opens casting at a pier. A pulse can spook nearby wildlife.
+On foot outside the ship, hold D-pad down, point the left stick and release to select an item. Q/E cycle the same items. Tap the north face button or Z to cycle Pulse, Prism and the last device. Hold north to empty your hands. Hold the left trigger (right mouse button) for shoulder aim. Use the right trigger (G or left mouse button) for the selected item. Keep a nearby animal, flowering plant or ore deposit in the scanner reticle until the ring fills. Read the record in **Start → Encyclopedia → Library**. Each profile retains its own discoveries. The rod opens casting at a pier. A pulse can spook nearby wildlife.
 
 Approach the shelf beside the sleeping alcove and use the interaction shown on the controller. Each press displays the next kind of flower or ore held locally or in inventory. The last choice clears the shelf. The shelf follows the selected harvest into inventory. Selling or processing that exact sample clears its display when inventory refreshes. Another sample of the same kind stays in cargo for later selection.
 
 | Activity | Facility | Source of the displayed result |
 | --- | --- | --- |
-| Field scanner | Field atlas | Hold the use trigger on wildlife, field signs, flowers, ore, instruments or marked landmarks. Select opens your atlas on foot. Triggers filter discovered categories. The latest discovery is selected automatically. |
-| Reedhare tracking | Field atlas, galley and fabricator | Scan paired prints to read their age and direction. The reedhare grazes at three feeding sites and bolts into reeds if startled. Follow its fresh prints and approach quietly. Scan the animal to report a sighting to Dr. Neri, or continue to catch it. A catch yields steak for the galley and one hide for Guild shoes. Offline catches sync once per profile and UTC day. |
+| Field scanner | Library and Field work | Hold use on wildlife, tracks, flowers, ore, instruments or landmarks. On foot, use Select to open Field work directly or through the walking map. The newest scan selects its sample or its recorded site when available. |
+| Reedhare tracking | Field work, galley and fabricator | Scan paired prints to read their age and direction. The reedhare grazes at three feeding sites and bolts into reeds if startled. Follow its fresh prints and approach quietly. Scan the animal to report a sighting to Dr. Neri, or continue to catch it. A catch yields steak for the galley and one hide for Guild shoes. Offline catches sync once per profile and UTC day. |
 | Fishing | Aquarium | Local livewell and confirmed profile fish, matched by specimen UUID |
 | Botany and geology | Specimen shelf | The current home's plant and ore cargo, identified by SKU and harvest day |
-| Orchard survey | Field atlas on the ship computer | Open the survey notes or select a recorded species to see its length, catch site and reference scale impression. Tracking a site is a separate action. |
+| Orchard survey | Reports → Field work | Check which fish are still needed, aboard or already filed with Dr. Neri. Inspect recorded samples at 40× and track the catch site. |
 | Botany and geology | Refinery | Cartridge recipes and jobs |
 
 Ship Home registers a result provider with `facilities.register(activity, result_type, facility, owned_results)`. On inspection or refresh, `facilities.results(facility)` reads from the current profile and attaches the activity and type to each result. Providers supply a stable ID and the fields their facility needs. Aquarium placement uses its existing fish actions. The shelf stores an optional display reference in the existing home save. Older homes open with an empty shelf. Both facilities work with local finds offline.
@@ -571,7 +571,7 @@ Use the left half of the [central desk](../../docs/evidence/2026-12-18-flight-de
 - **Market** sells reusable blueprints. Focus a card for outputs, materials and duration. Confirm the Sparks price to buy. An owned plan opens its recipe in Fabricator. Back returns to the same catalogue selection.
 - **Clan** opens the route to the private Bazaar. Choose **Engage autopilot** to depart.
 - **Business** opens the desk for company orders, staff and deliveries.
-- **Reports** holds the captain’s log, field atlas, regional dispatch, wallet and fuel report. The separate receiver on the right handles radio calls.
+- **Reports** holds the captain’s log, Field work, regional dispatch, wallet and fuel report. The separate receiver on the right handles radio calls.
 
 At the refinery, the first batch of each output uses the original recipe. A concurrent batch of the same output also consumes an empty cartridge. Buy the reusable empty cartridge blueprint at the computer and print a shell from one unit of plastic in one hour. When Bazaar purchases are open, the supplies merchant also sells finished shells. Existing pending jobs keep their original timers and can be collected at the refinery.
 
@@ -917,7 +917,7 @@ Land at Bazaar Island or Reedwater Delta in Lantern Reach, or Raincatch Basin in
 Stillwater Fold. Take the lift outside and open the island map with Select or M.
 Pick **Heart tree → Guide me there** for the route through Echo grotto. Pick
 **Sky well** for the outer bridges, then **Landing pad** to return. Scan the
-geode, spring and tree to record them in the field atlas.
+geode, spring and tree to record them in the library.
 
 `scripts/root_formation.gd` derives a versioned graph from the harbour key
 and coastline. The walkable spans, flight obstacles, chart and on-foot guide
@@ -945,7 +945,7 @@ Land at **Lantern Reach → Crown Isle**. Leave the harbour to encounter
 silkmoths and wardens across five connected levels. Each five group defeats
 grow another closed flower. Twelve can be present at once. Excess milestones
 wait for an opening. **Select / M → Island map** marks one bloom or the pad
-on the visor. The Field atlas remains accessible from this map.
+on the visor. Open **Field work** from the same map.
 
 Break a bud with the usual field actions. Pilots within 36 m each receive two
 types of reserve. Pink nectar restores health, violet pollen restores mana and
@@ -1090,7 +1090,13 @@ While exploring on foot, hold D-pad Down, select Rations and release (keyboard U
 
 At a shuttle pier, choose the final destination to see each connection. The price includes the return journey. **Buy return ticket** reserves a seat. Before boarding, choose **Cancel ticket** and then **Refund ticket** to get your credits back. On board, follow the route to your next pier.
 
-Choose a stop on the walking map for directions. At the observatory, pick a labelled port to see the flight time, then select **Plot course**. At a research desk or on foot, the field atlas uses the scans in your library. Select a finding to check its site or to locate a nearby sample with the scanner.
+Choose a stop on the walking map for directions. At the observatory, pick a labelled port to see the flight time, then select **Plot course**. **Research → Field work** opens the same workbench as **Reports → Field work** on the ship. The walking map also offers **Field work**.
+
+- **Requests** shows the next step for Dr. Neri. Filed sightings leave the queue. An active fish survey in the captain’s log opens its checklist directly.
+- **Samples** shows fish slides, material quantities in pockets and cargo, and the cartridge made from each plant or ore. Choose **Show on scanner** to locate a nearby, available sample.
+- **Sites** groups finds by confirmed destination and includes surveyed islands. Select **Track** to set a course. A region without a verified landing site cannot supply coordinates.
+
+Read complete articles in **Start → Encyclopedia → Library**. The library’s Atlas volume covers places and filed charts. Flight planning stays on the navigation map. [Screens and checks](../../docs/evidence/2026-12-19-field-work/README.md).
 
 [Shipyard, outfitting and service screens](../../docs/evidence/2026-12-19-station-yard/README.md)
 
@@ -1154,7 +1160,7 @@ use the captain's current wallet, manifests and flight records.
 On foot, visit a counter or use **Local services** from the port map or field
 atlas. A visitor can inspect local jobs, call their ship or join the research
 party by public transport. Ship-dependent work requires that ship at the pad.
-Open **Ship computer → Reports** for the captain’s log and field atlas.
+Open **Ship computer → Reports** for the captain’s log and Field work.
 Use **Ship stations → Signals** for intercepted calls.
 
 [Docking examples, 14 December 2026](../../docs/evidence/2026-12-14-dock/README.md)
@@ -1207,7 +1213,7 @@ The donor inventory and asset credits are included with the game. [Regional simu
 
 From Lantern Reach take the Prism and Cinder corridors to Stillwater Fold. Sounding House has a walk-in hydrography lab, a freight tender and a lifeboat. Its survey counter commissions charts of Raincatch Basin, Split Choir and Copper Steps. Each island has a landing pad and a field instrument you can inspect with the handheld scanner. Lantern Biostation, Wayfarer House and Cinder Exchange also commission surveys of their local islands. From the ship computer, **Survey office** tracks the base for the current region.
 
-Accept a commission while docked. The computer marks the start of the first incomplete strip at 60 m above local ground. **Plot survey entry** recalculates that approach after partial coverage. Adjacent strips start at opposite ends. Autopilot lines up for the pass and hands over. The diamond and the highlighted grid square lead to the next uncovered cell. Only manual passes count towards coverage. Fly parallel passes in normal flight with Sensors powered, keeping 28–85 m above the terrain. The north-up grid on the canopy shows your heading, altitude guidance and covered ground. The local atlas also shows coverage for the selected island. Survey 20 of its 25 cells, dock at the commissioning office and choose **File chart**. The finding and mapped footprint stay in the captain's field atlas and navigation chart.
+Accept a commission while docked. The computer marks the start of the first incomplete strip at 60 m above local ground. **Plot survey entry** recalculates that approach after partial coverage. Adjacent strips start at opposite ends. Autopilot lines up for the pass and hands over. The diamond and the highlighted grid square lead to the next uncovered cell. Only manual passes count towards coverage. Fly parallel passes in normal flight with Sensors powered, keeping 28–85 m above the terrain. The north-up grid on the canopy shows your heading, altitude guidance and covered ground. The local atlas also shows coverage for the selected island. Survey 20 of its 25 cells, dock at the commissioning office and choose **File chart**. The library keeps the finding under Atlas. Field work lists the surveyed island under Sites, and the flight map retains the footprint.
 
 The world recipe in region_generator.gd gives each island a stable seed, berth key, terrain type, survey objective, instrument and economic role. New cluster recipes append to the catalogue in order. Published slots and seeds are persistent world identifiers. Additional slots inside an existing released layout need a catalogue migration. The current implementation builds terrain during ship loading and activates the visible region’s scene and collision bodies when the captain arrives.
 

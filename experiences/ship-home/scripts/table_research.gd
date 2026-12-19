@@ -173,7 +173,7 @@ func gallery() -> void:
   var strip:=REEF+Z*(i-2.5)*1.608+U*4.018
   box(strip,Vector3(3.97,.071,.052),AZURE)
  plaque(REEF+Vector3(2.011,4.456,0),PI*.5,9.64,"TIDAL  LIFE    /    RIBBON  RAYS",72)
- plaque(REEF+Vector3(2.03,.288,0),PI*.5,3.05,"FIELD  ATLAS",41)
+ plaque(REEF+Vector3(2.03,.288,0),PI*.5,3.05,"FIELD  WORK",41)
  # A faint transparent pane keeps the animals readable on low graphics.
  var glass:=MeshInstance3D.new()
  var panel:=PlaneMesh.new()
@@ -299,7 +299,7 @@ func caption(action:String) -> String:
  match action:
   "sky_index":return "Observatory · Plot course"
   "sample_exchange":return "Field samples · Freight"
-  "ray_atlas":return "Ribbon rays · Field atlas"
+  "ray_atlas":return "Field work"
   _:return "Talk to "+team[action.get_slice("/",1).to_int()].title
 
 func interact(home,action:String) -> void:
