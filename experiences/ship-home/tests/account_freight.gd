@@ -40,6 +40,7 @@ func run() -> void:
  if not await wait_until(func():return feed.account_enabled() and feed.ready_manifest,30):
   reject("Account freight never connected");return
  home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  if OS.get_environment("FREIGHT_LEG") in ["mark","resume-mark"]:
   await waypoint_leg(OS.get_environment("FREIGHT_LEG")=="mark")
   return
@@ -90,7 +91,7 @@ func run() -> void:
   await capture("01-account-order");confirm()
   if not await wait_until(func():return manifest(1),10):reject("Reserve failed");return
   pc.open_deck_station("freight-pallet");confirm()
-  if not await wait_until(func():return manifest(2),10) or not home.studio.mission_deck.cases.visible:
+  if not await wait_until(func():return manifest(2),10) or not home.studio.service.consignment.visible:
    reject("Load failed");return
   await capture("02-account-pallet")
   var flight=home.flight
@@ -105,7 +106,7 @@ func run() -> void:
   print("PASS: desktop suspended ",id," at ",roundi(flight.location.distance_to(flight.landing_point(0)))," m from origin")
 
  else:
-  if not await wait_until(func():return manifest(2),12) or not home.studio.mission_deck.cases.visible:
+  if not await wait_until(func():return manifest(2),12) or not home.studio.service.consignment.visible:
    reject("Pallet missing on arrival");return
   var fee:int=int(feed.active.fee);var before:int=feed.balance
   var dest:int=pc.shared_dispatch.site_for(feed.active.dest)
@@ -124,7 +125,7 @@ func run() -> void:
   pc.open_warehouse(true)
   if not await wait_until(func():return manifest(2),12):reject("Destination manifest missing");return
   confirm()
-  if not await wait_until(func():return manifest(0),12) or feed.balance!=before+fee or home.studio.mission_deck.cases.visible:
+  if not await wait_until(func():return manifest(0),12) or feed.balance!=before+fee or home.studio.service.consignment.visible:
    reject("Delivery failed");return
   print("PASS: second device flew to port-",dest,", docked and received ",fee," carrier credits.")
  home.queue_free();await process_frame;quit()
@@ -224,7 +225,7 @@ func radio_order() -> void:
    if leg=="evacuate":
     if not home.studio.mission_deck.rescue_seat.visible or not home.passengers.guests.has("evac-%d/0"%int(feed.service.id)):
      reject("Evacuated crewmate missing in cabin");return
-   elif not home.studio.mission_deck.cases.visible:reject("Transfer cargo missing from deck");return
+   elif not home.studio.service.consignment.visible:reject("Transfer cargo missing from deck");return
    await create_timer(0.6).timeout
    await capture("service-"+leg+"-handoff")
    if leg=="evacuate" and not OS.get_environment("FREIGHT_SHOTS").is_empty() and DisplayServer.get_name()!="headless":

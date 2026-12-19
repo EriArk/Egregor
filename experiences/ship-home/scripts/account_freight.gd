@@ -85,6 +85,8 @@ func _send(method:String,args:Dictionary) -> void:
  ticket=host.send_dispatch(method,args)
 
 func submit(row:Dictionary,local_site:int) -> void:
+ if row.freight_op in ["reserve","load"] and ship and not ship.flight.avionics.world.devices.online():
+  status=ship.flight.avionics.world.devices.HINT;changed.emit();return
  if not account_enabled():
   super.submit(row,local_site);return
  if not ready_manifest or writing or berth.is_empty() or berth.departed!=null or local_site<0 or local_site!=int(berth.port):return
@@ -159,7 +161,7 @@ func _reply(id:String,method:String,data:Dictionary,issue:String) -> void:
   read_required=true;ready_manifest=false;next_poll=0
   if method=="freight":
    receipt(data)
-   status={0:"Reservation released.",1:"Consignment reserved.",2:"Pallet secured aboard.",3:"Delivered. Carrier fee credited."}.get(int(data.get("stage",-1)),"Dispatch updated.")
+   status={0:"Reservation released.",1:"Consignment reserved.",2:"Freight secured aboard.",3:"Delivered. Carrier fee credited."}.get(int(data.get("stage",-1)),"Dispatch updated.")
  if not queued.is_empty():
   var order:=queued
   queued={}

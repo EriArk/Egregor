@@ -13,15 +13,15 @@ func run() -> void:
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://bay-test-"+str(Time.get_ticks_usec())
  home._load_profile("captain");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var avionics=home.flight.avionics
  var world=avionics.world
  var deck=home.studio.mission_deck
  var offset:=Vector3(0,0,0.42)
- for station:String in ["buggy-bay","fighter-bay","reserve-bay","freight-pallet","guest-seats"]:
+ for station:String in ["buggy-bay","fighter-bay","reserve-bay","guest-seats"]:
   var target:Vector3=deck.manifest_point(deck.saloon.global_position) if station=="guest-seats" else home.studio.service.targets[station]
   var approach:=target+offset
   if station=="guest-seats":approach=deck.saloon.to_global(Vector3(-1.26,0,0))
-  if station=="freight-pallet":approach=target+Vector3.RIGHT*0.40
   home.walker.position=Vector3(approach.x,0.12 if station=="guest-seats" else home.Art.LOWER_Y+0.12,approach.z)
   for frame in 12:await physics_frame
   check(home.walker.is_on_floor() and home._station()==station,"Walkable approach to "+station)
@@ -42,7 +42,7 @@ func run() -> void:
  var occupied_key:=""
  for key:String in world.jobs:
   if world.load_freight(key,world.jobs[key].source):occupied_key=key;break
- check(occupied_key!="" and home.store.save(home.rows) and deck.cases.visible,"Pallet reflects actual freight")
+ check(occupied_key!="" and home.store.save(home.rows) and home.studio.service.consignment.visible,"Compressed cargo reflects actual freight")
  for core in ["shift-core","shield-core"]:
   check(home.approach_station(core) and home._station()==core,"Clear service aisle with loaded freight: "+core)
  check(world.embark_party("transfer","Station crew",3),"Board party")
@@ -66,6 +66,6 @@ func run() -> void:
  check(world.passengers()==2 and world.manifest()==occupied_key,"Existing rescue and cargo carried forward")
  check(not world.embark_party("extra","Tourists",7),"Rescue crew retain seats")
  world.unload_freight(occupied_key,world.jobs[occupied_key].dest);home.store.save(home.rows)
- check(not deck.cases.visible,"Pallet clears after unload")
+ check(not home.studio.service.consignment.visible,"Compressed cargo clears after unload")
  if failures.is_empty():print("PASS: operational deck, walkable approaches, gamepad inspection, hold, passenger capacity and legacy rescue.")
  quit(0 if failures.is_empty() else 1)

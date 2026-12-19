@@ -369,19 +369,21 @@ func deck_manifest(world) -> void:
  add_entry("Passenger cabin","%d / %d seats occupied"%[seats,world.seat_limit],
   ("Upper deck · Four seats at the starboard table." if world.seat_limit==4 else "Upper deck · Port and starboard. Four seats around each table.") if parties.is_empty() else "\n".join(parties),"guest-seats")
  var key:String=world.cargo_contract()
- if use_shared_freight():
+ if not world.devices.online():
+  add_entry("Cargo hold","OFFLINE","Install the compression module at Cargo Hold on the lower deck.","freight-pallet")
+ elif use_shared_freight():
   var lot=captain_freight.active
   var held:bool=captain_freight.profile==ship.profile and not lot.is_empty()
   var label:String=("Secured aboard" if lot.stage==2 else "Reserved") if held else ("Vacant" if captain_freight.ready_manifest else "Check manifest")
-  add_entry("Freight pallet",label,("%s × %d"%[str(lot.good).capitalize(),lot.units]) if held else "Regional freight manifest.","freight-pallet")
+  add_entry("Contract cargo",label,("%s × %d"%[str(lot.good).capitalize(),lot.units]) if held else "Regional freight manifest.","freight-pallet")
  elif key=="":
-  add_entry("Freight pallet","Vacant","Reserve a consignment at either port or visit the freight dispatch rack.","freight-pallet")
+  add_entry("Contract cargo","Vacant","Reserve a consignment at either port or visit the freight dispatch rack.","freight-pallet")
  else:
   var job:Dictionary=world.jobs[key]
   var aboard:bool=job.phase=="aboard"
   var operation:="deliver" if freight_port()==job.dest else "delivery-route"
   if not aboard:operation="load" if freight_port()==job.source else "pickup-route"
-  add_entry("Freight pallet","Secured aboard" if aboard else "Reserved for pickup",
+  add_entry("Contract cargo","Secured aboard" if aboard else "Reserved for pickup",
    "%s  × %d\nFrom %s\nTo %s\nCarrier pay on delivery: %d cr"%[world.product_name(job.source,job.good),job.units,world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name,job.fee],"freight-pallet")
   items.back().merge({"key":key,"lot":world.Board.freight_id(job),"operation":operation})
  var at:String=ship._station()
@@ -652,65 +654,59 @@ func refresh() -> void:
    cargo_filters.assign(["All"])
    var pallet:=freight.manifest()
    cargo_pallet=pallet
-   if pallet.get("stage")==2:
-    add_cargo(pallet.cargo,"Sealed   × %d"%pallet.units,
-     "%s → %s   ·   %d credits on delivery"%[a.CATALOG[pallet.source].name,a.CATALOG[pallet.dest].name,pallet.fee],
-     "Contracts","sealed-freight")
-    items.back().pallet=pallet
-   var book=a.world.orbital
-   if book.collected()>0 and book.job.family in ["assay","recorder"]:
-    var job:Dictionary=book.job
-    var consignment:String=job.steps[0].label if job.family=="assay" else "Flight log"
-    if job.has("message"):consignment=job.title
-    add_cargo(consignment,"Sealed   ·   %d / %d"%[book.collected(),job.steps.size()],
-     "Assignment cargo from %s. Delivered automatically at %s."%[a.CATALOG[job.target].name,a.CATALOG[job.port].name],"Contracts","orbit-case")
-   var hold=ship.store.drift
-   for sku in hold.GOODS:
-    if hold.stock.get(sku,0)<1:continue
-    var data:Array=hold.GOODS[sku]
-    add_cargo(data[0],"In hold   × %d"%hold.stock[sku],data[3],"Space salvage","drift-"+sku)
-    items.back().salvage=sku
-   for group:Dictionary in [ship.store.botany,ship.store.ore]:
-    for sku in group:
-     var units:int=group[sku].days.size()
-     if units>0:
-      add_cargo(str(sku).capitalize(),"On ship   × %d"%units,Catalogue.use_note(sku),"Samples",sku)
+   if not a.world.devices.online():
+    cargo_filter="All"
+    add_cargo("Cargo offline","Compression module required","Go to Cargo Hold on the lower deck. Install the module from your inventory.","Equipment","offline-hold")
+   else:
+    if pallet.get("stage")==2:
+     add_cargo(pallet.cargo,"Sealed   × %d"%pallet.units,
+      "%s → %s   ·   %d credits on delivery"%[a.CATALOG[pallet.source].name,a.CATALOG[pallet.dest].name,pallet.fee],
+      "Contracts","sealed-freight")
+     items.back().pallet=pallet
+    var book=a.world.orbital
+    if book.collected()>0 and book.job.family in ["assay","recorder"]:
+     var job:Dictionary=book.job
+     var consignment:String=job.steps[0].label if job.family=="assay" else "Flight log"
+     if job.has("message"):consignment=job.title
+     add_cargo(consignment,"Sealed   ·   %d / %d"%[book.collected(),job.steps.size()],
+      "Assignment cargo from %s. Delivered automatically at %s."%[a.CATALOG[job.target].name,a.CATALOG[job.port].name],"Contracts","orbit-case")
+    ship.store.locker.reconcile(ship)
+    for row in ship.store.locker.stacks(ship):
+     var sku:String=row.sku
+     if row.kind=="salvage":
+      var data:Array=ship.store.drift.GOODS[sku]
+      add_cargo(data[0],"In hold   × %d"%row.units,data[3],"Space salvage","drift-"+sku)
+      items.back().salvage=sku
+      continue
+     if row.kind=="sample":
+      add_cargo(sku.capitalize(),"On ship   × %d"%row.units,Catalogue.use_note(sku),"Samples",sku)
       items.back().pending_sample=true
-   var locker=ship.store.locker
-   locker.reconcile(ship)
-   for i in 3:
-    var amount:int=locker.count("bloom",str(i))
-    if amount>0:
-     var bloom=ship.region_session.garden
-     add_cargo(bloom.NAMES[i],"Stored   × %d"%amount,"Carry to restore low %s on Crown Isle."%bloom.SAP[i],"Field harvest","crown-"+str(i))
-     items.back().locker=["bloom",str(i)]
-   for dish in ship.galley.Life.MENU:
-    var amount:int=locker.count("meal",dish[0])
-    if amount>0:
-     add_cargo(dish[1],"Stored   × %d"%amount,"Take a portion to eat on foot.","Meals","dish-"+dish[0])
-     items.back().locker=["meal",dish[0]]
-   var pending_hunts:int=ship.store.hunts.get(ship.hare.SKU,{}).get("days",[]).size()
-   if pending_hunts>0:
-    add_cargo("Reedhare hide + steak","On ship   × %d"%pending_hunts,"Saved aboard until inventory sync.","Field harvest",ship.hare.SKU)
-   for row in inventory.get("stock",[]):
-    if ship.sample_player()=="":break
-    var stored:int=int(row.units) if row.kind=="upgrade" else locker.count(row.kind,row.sku)
-    if stored<=0:continue
-    var sku_name:String=str(row.sku).capitalize()
-    if row.kind=="garment":sku_name=garment_name(row.sku)
-    var group:String={"garment":"Clothing","material":"Cartridges","pigment":"Colours","blueprint":"Blueprints","ore":"Samples","botanical":"Samples","upgrade":"Equipment","fish":"Fish"}.get(row.kind,"Other")
-    if row.kind=="pigment":sku_name=str(inventory.get("colors",{}).get(row.sku,{}).get("name",sku_name))+" cartridge"
-    if row.kind=="material":
-     if row.sku==ship.hare.HIDE:group="Field harvest"
-     else:sku_name+=" cartridge"
-    if row.kind=="ingredient":group="Ingredients"
-    if row.kind=="blueprint":sku_name+=" blueprint"
-    var note:=Catalogue.cargo_note(group,row.sku)
-    add_cargo(sku_name,"Stored   × %d"%stored,note if note!="" else "Available on board.",group,row.sku)
-    if row.kind!="upgrade":items.back().locker=[row.kind,row.sku]
-   if cargo_filter not in cargo_filters:cargo_filter="All"
-   if cargo_filter!="All":items.assign(items.filter(func(row):return row.group==cargo_filter))
-   if items.is_empty():add_entry("Cargo hold","Empty","Start → Inventory → Select an item → Move to cargo","empty-hold")
+      continue
+     if row.kind in ["bloom","meal"]:
+      if row.kind=="bloom":
+       var bloom=ship.region_session.garden
+       add_cargo(bloom.NAMES[int(sku)],"Stored   × %d"%row.units,"Carry to restore low %s on Crown Isle."%bloom.SAP[int(sku)],"Field harvest","crown-"+sku)
+      else:add_cargo(row.label,"Stored   × %d"%row.units,"Take a portion to eat on foot.","Meals","dish-"+sku)
+      items.back().locker=[row.kind,sku]
+      continue
+     if row.kind=="hunt":
+      add_cargo("Reedhare hide + steak","On ship   × %d"%row.units,"Saved aboard until inventory sync.","Field harvest",sku)
+      continue
+     var sku_name:String=str(row.sku).capitalize()
+     if row.kind=="garment":sku_name=garment_name(row.sku)
+     var group:String={"garment":"Clothing","material":"Cartridges","pigment":"Colours","blueprint":"Blueprints","ore":"Samples","botanical":"Samples","upgrade":"Equipment","fish":"Fish"}.get(row.kind,"Other")
+     if row.kind=="pigment":sku_name=str(inventory.get("colors",{}).get(row.sku,{}).get("name",sku_name))+" cartridge"
+     if row.kind=="material":
+      if row.sku==ship.hare.HIDE:group="Field harvest"
+      else:sku_name+=" cartridge"
+     if row.kind=="ingredient":group="Ingredients"
+     if row.kind=="blueprint":sku_name+=" blueprint"
+     var note:=Catalogue.cargo_note(group,row.sku)
+     add_cargo(sku_name,"Stored   × %d"%row.units,note if note!="" else "Available on board.",group,row.sku)
+     if row.kind!="upgrade":items.back().locker=[row.kind,row.sku]
+    if cargo_filter not in cargo_filters:cargo_filter="All"
+    if cargo_filter!="All":items.assign(items.filter(func(row):return row.group==cargo_filter))
+    if items.is_empty():add_entry("Cargo hold","Empty","Start → Inventory → Select an item → Move to cargo","empty-hold")
   2:
    for key in KITS:items.append(module_row(key))
   3:
@@ -952,7 +948,7 @@ func warehouse_rows(world,site:int) -> Array[Dictionary]:
   elif job.owner>=0:
    row.operation="carrier-route";row.carrier=job.owner
   elif mine=="":row.operation="load" if outbound else "reserve"
-  else:row.body+="\nYour freight pallet is already booked."
+  else:row.body+="\nYou already have a freight order."
   if outbound and job.phase=="open":
    if row.has("operation"):row.call_hauler=true
    else:row.operation="collection"
@@ -994,7 +990,7 @@ func add_freight_orders(world) -> void:
    terms+=" · %.1f km"%[world.distance_between(job.source,job.dest)/1000.0]
    var shipment:=freight.local(job)
    if shipment.requester!="":terms+="\nRequested by "+shipment.requester
-   terms+=" · 1 pallet"
+   terms+=" · Compressed cargo"
    add_entry(status+" · "+cargo,route,terms+"\nCollect at %s. Deliver to %s."%[world.R.CONTACTS[job.source].name,world.R.CONTACTS[job.dest].name],"freight-"+key)
    items.back().merge({"key":key,"lot":id,"operation":action_id,"shipment":shipment,"symbol":"cargo"})
    if job.phase=="open":
@@ -1453,9 +1449,18 @@ func garment_name(sku:String) -> String:
   if slot>=0:return ship.fabricator.Garment.NAMES[bits[0]][slot]
  return sku.capitalize()
 
+func cargo_required(row:Dictionary) -> bool:
+ if ship.flight.avionics.world.devices.online():return false
+ if row.get("operation","") in ["load","reserve"] or row.get("freight_op","") in ["load","reserve"]:return true
+ if row.get("freight_op")=="accept" and row.get("station_pickup",{}).get("kind") in ["transship","tanker"]:return true
+ return row.id=="native-freight" and row.has("shipment") and row.shipment.stage in [0,1]
+
 func draw_selection() -> void:
  if items.is_empty():return
  fill_selection()
+ if cargo_required(items[index]) and not needs_local_ship(items[index]):
+  action.show();action.disabled=true;action.text="Cargo offline"
+  notice.text="" if page==BOARD else "Install the compression module at Cargo Hold downstairs."
  if instrument:instrument.present()
  elif desk.visible:desk.present()
  elif fittings.visible:fittings.present()
@@ -1653,7 +1658,7 @@ func fill_selection() -> void:
  if page==1:
   if row.has("pallet"):
    action.show();action.disabled=false;action.text="Open journal";return
-  if row.id=="empty-hold":return
+  if row.id in ["empty-hold","offline-hold"]:return
   if row.has("salvage"):
    var hold=ship.store.drift
    if row.salvage==hold.SCRAP:FoundryDesk.cargo(self);return
@@ -1761,7 +1766,7 @@ func refresh_freight() -> void:
   var world=ship.flight.avionics.world
   var loaded:bool=world.manifest()!="" or captain_freight.active.get("stage",0)==2 or captain_freight.service_cargo()
   var rescue:bool=captain_freight.service.get("kind")=="evacuate" and captain_freight.service.get("phase")=="deliver"
-  if loaded!=ship.studio.mission_deck.cases.visible or rescue!=ship.studio.mission_deck.rescue_seat.visible:ship._sync_service_deck()
+  if loaded!=ship.studio.service.consignment.visible or rescue!=ship.studio.mission_deck.rescue_seat.visible:ship._sync_service_deck()
  if visible and page==BOARD and use_shared_freight() and not engineering.visible:
   desk.refresh_carrier()
  elif visible and not engineering.visible and page in [0,DECK,2,PASSAGE,FLEET,MAINTENANCE,LOCAL,LOGBOOK,LOUNGE]:
@@ -1804,7 +1809,7 @@ func populate_shared_freight() -> void:
    var phase:String=lot.get("phase","offered")
    var detail:String="%s needs %d %s. Collect from %s in flight."%[destination,int(lot.units),str(lot.good),lot.name]
    if phase=="meet":detail+=" Take the helm and track the vessel in Contacts."
-   if phase=="deliver":detail="Pallet aboard. Unload at "+destination+"."
+   if phase=="deliver":detail="Cargo aboard. Unload at "+destination+"."
    add_entry("%s × %d"%[str(lot.good).capitalize(),lot.units],{"offered":"Vessel pickup","meet":"Rendezvous booked","deliver":"Aboard"}.get(phase,phase),
     "%s\nCarrier fee · %d cr\n%s"%[detail,lot.fee,lot.lot],str(lot.lot))
    var row:Dictionary=items.back()
@@ -1818,7 +1823,7 @@ func populate_shared_freight() -> void:
   var stage:=int(lot.get("stage",0))
   var target:=dest if stage==2 else src
   var op:String=["reserve","load","deliver"][stage]
-  var cta:String=["Accept","Load freight pallet","Deliver consignment"][stage]
+  var cta:String=["Accept","Load freight","Deliver consignment"][stage]
   if stage>0 and at!=target:op="track";cta="Track receiving port" if stage==2 else "Track supplier"
   var route:String="%s → %s"%[ship.flight.avionics.CATALOG[src].name,ship.flight.avionics.CATALOG[dest].name]
   var destination_report:Dictionary=ship.flight.traffic.port_status(dest)
@@ -1829,7 +1834,7 @@ func populate_shared_freight() -> void:
   items.back().shipment=freight.network(lot)
   items.back().symbol="cargo"
   if stage==1 and at>=0:
-   add_entry("Release reservation",route,"Return the uncollected pallet to the supplier.",lot.id+"-release")
+   add_entry("Release reservation",route,"Return the uncollected cargo to the supplier.",lot.id+"-release")
    items.back().merge({"freight_op":"release","cta":"Release reservation","lot":lot.id,"fee":lot.fee,"attempt":int(lot.get("attempt",0))})
  if manifest_only:
   if items.is_empty():add_entry("No active consignment","Carrier manifest","Use local services at a port to reserve freight.","freight-status")
@@ -1856,7 +1861,7 @@ func populate_shared_freight() -> void:
     "%s × %d\nCollect at %s · %s cruise\nDeliver to %s\nCarrier fee · %d cr"%[
      str(lot.good).capitalize(),lot.units,supplier,eta,catalogue[dest].name,lot.fee],"pickup/"+str(lot.id))
    items.back().merge({"freight_op":"track","target":src,"cta":"Track supplier"})
- if items.is_empty():add_entry("No open consignments","Pallet available","Dock at a supplier or receiving port to see funded freight orders." if at<0 else "Dispatch has no funded lots with available stock at this port.","freight-status")
+ if items.is_empty():add_entry("No open consignments","Space available","Dock at a supplier or receiving port to see funded freight orders." if at<0 else "Dispatch has no funded lots with available stock at this port.","freight-status")
 
 func freight_port() -> int:
  var f=ship.flight
@@ -1871,6 +1876,8 @@ func call_hauler() -> void:
 
 func freight_action(row:Dictionary) -> void:
  var a=ship.flight.avionics
+ if row.operation in ["reserve","load"] and not a.world.devices.online():
+  notice.text=a.world.devices.HINT;return
  var world=a.world
  var site:=freight_port()
  var job:Dictionary=world.jobs.get(row.key,{})
@@ -1950,6 +1957,7 @@ func activate() -> void:
   if not receiver.tuner.scan_button.disabled:receiver.tuner.activate()
   return
  if not action.visible or action.disabled or items.is_empty():return
+ if cargo_required(items[index]):draw_selection();return
  if terminal>=0 and terminal!=local_port():close();return
  if page==TROPHIES:
   ship.trophies.exhibit("" if items[index].id=="empty" else items[index].id);return

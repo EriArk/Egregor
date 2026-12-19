@@ -62,8 +62,10 @@ func run() -> void:
  h=await staged_ship()
  if not h:return
  pc=h.computer;feed=pc.captain_freight
+ preload("cargo_fixture.gd").fit(h)
  from_hold()
  h._load_profile("isolated");h._pause(false);host.profile_id=h.profile
+ preload("cargo_fixture.gd").fit(h)
  var a=h.flight.avionics
  var old_host=feed.host
  feed.host=host;feed.profile=h.profile;feed.account_id=host.dispatch_player
@@ -95,8 +97,9 @@ func run() -> void:
  check(pc.page==1 and pc.notice.text.contains("changed"),"Stale pallet cannot open a later attempt")
  feed.active.attempt=0;pc.refresh_freight()
  pc.activate()
- check(pc.page==pc.SHARED_FREIGHT and pc.manifest_only and pc.items[pc.index].get("lot")==cargo.id,"Open only the loaded account manifest")
- pc.leave_page()
+ var book=h.menu.journal
+ check(h.paused and h.menu.page=="journal" and book.pages[book.index].key=="carrier/lot-a/0","Open the loaded consignment in the Journal")
+ h.menu.back()
  check(pc.page==1 and host.orders.size()==2 and a.target==8,"Preview returns to Cargo without rerouting or sending a new order")
  pc.close()
  h.flight.reset(a.CATALOG[15].site)

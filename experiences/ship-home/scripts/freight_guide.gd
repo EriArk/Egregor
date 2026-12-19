@@ -67,7 +67,7 @@ func cost_to(dest:int) -> int:
 func recommend(lots:Array) -> Dictionary:
  var a=pc.ship.flight.avionics
  var site:int=pc.freight_port()
- if site<0 or not a.enabled[0] or not a.enabled[4]:return {}
+ if site<0 or not a.world.devices.online() or not a.enabled[0] or not a.enabled[4]:return {}
  var best:Dictionary={}
  var shortest:=INF
  for lot:Dictionary in lots:
@@ -177,8 +177,8 @@ func next_step(lot:Dictionary) -> String:
  if lot.stage==2:
   if at==lot.dest:return "Unload here to receive your carrier fee."
   return "Fly to "+dest+". After landing, choose Unload freight to collect your pay."
- if at!=lot.source:return "Collect at "+source+" first. Bring the pallet back to "+dest+"."
- if lot.shared and lot.stage==0:return "Reserve this pallet, then load it here. You get paid when you unload at "+dest+"."
+ if at!=lot.source:return "Collect at "+source+" first. Bring the cargo back to "+dest+"."
+ if lot.shared and lot.stage==0:return "Reserve this shipment, then load it here. You get paid when you unload at "+dest+"."
  return "Load %d %s here and fly to %s. Unload after landing to collect your pay."%[lot.units,"unit" if lot.units==1 else "units",dest]
 
 func present(row:Dictionary) -> void:
@@ -195,8 +195,7 @@ func present(row:Dictionary) -> void:
  if lot.stage==0 and not lot.shared:
   pc.figures.text=stage+"    ·    "+("Local delivery" if a.CATALOG[lot.source].sector==a.CATALOG[lot.dest].sector else "Regional delivery")
   if lot.get("requester","")!="":pc.description.text+="\nRequested by "+lot.requester
-  pc.description.text+="\nYour pay: %d credits"%lot.fee
-  pc.description.text+="    ·    1 pallet"
+  pc.description.text+="\nYour pay: %d credits    ·    Compressed cargo"%lot.fee
  pc.previews.show()
  var strip:=Control.new()
  strip.custom_minimum_size=Vector2(616,157);strip.mouse_filter=Control.MOUSE_FILTER_IGNORE

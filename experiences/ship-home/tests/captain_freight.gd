@@ -34,6 +34,7 @@ func run() -> void:
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://freight-test-"+str(Time.get_ticks_usec())
  home._load_profile("freighter-"+str(Time.get_ticks_usec()));home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var pc=home.computer
  home.flight.reset(0);pc.open_warehouse(true)
  if pc.page!=pc.SHARED_FREIGHT or not await refreshed(pc,0):
@@ -49,13 +50,13 @@ func run() -> void:
  home.flight.reset(home.flight.Regions.CONTACTS[src].site);pc.open_deck_station("freight-pallet")
  if not await refreshed(pc,1):fail("No reserved lot at departure");return
  accept()
- if not await refreshed(pc,2) or not home.studio.mission_deck.cases.visible:
+ if not await refreshed(pc,2) or not home.studio.service.consignment.visible:
   fail("Load: "+pc.captain_freight.status);return
  home.flight.reset(home.flight.Regions.CONTACTS[dest].site);pc.open_warehouse(true)
  if not await refreshed(pc,2):fail("No manifest at receiver");return
  await photo("02-freight-manifest")
  accept()
- if not await refreshed(pc,0) or pc.captain_freight.balance!=balance+int(lot.fee) or home.studio.mission_deck.cases.visible:
+ if not await refreshed(pc,0) or pc.captain_freight.balance!=balance+int(lot.fee) or home.studio.service.consignment.visible:
   fail("Deliver: "+pc.captain_freight.status);return
  print("PASS: controller reserved ",lot.id,", loaded at ",lot.source,", delivered at ",lot.dest,", pallet emptied, carrier paid ",lot.fee)
  home.queue_free();await process_frame;quit()

@@ -26,6 +26,7 @@ func pick(id:String) -> bool:
 
 func reopen(id:String) -> void:
  home._load_profile(id);home._pause(false);w=home.flight.avionics.world
+ preload("cargo_fixture.gd").fit(home)
  check(home.store.writable,"Readable profile "+id+" "+home.store.error)
 
 func photo(name_value:String) -> void:

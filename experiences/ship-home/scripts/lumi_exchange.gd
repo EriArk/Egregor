@@ -47,6 +47,7 @@ static func wait_text(world,site:int)->String:
 
 static func deal(ship,site:int)->String:
  var world=ship.flight.avionics.world
+ if not world.devices.online():return world.devices.HINT
  var ledger:Dictionary=world.lumi_market
  var to:=int(ledger.get("to",0))
  var stock:Dictionary=ship.store.drift.stock

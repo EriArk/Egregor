@@ -18,9 +18,6 @@ var rescue_seat:Node3D
 var parked_buggy:Node3D
 var fighter_mount:Node3D
 var parked_fighter:Node3D
-var freight_mount:Node3D
-var cases:Node3D
-
 func mount(room:Node3D, point:Vector3, yaw:float) -> Node3D:
  var base:=Node3D.new()
  room.add_child(base)
@@ -99,11 +96,6 @@ func _compartment(booth:Node3D,port:bool) -> void:
 
 func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
  art=builder
- freight_mount=mount(room,Vector3(-4.1,0,0.53),PI/2)
- art.box(freight_mount,Vector3(0,0.07,0),Vector3(2.0,0.14,1.45),Art.TRIM,true)
- for x in [-0.86,0.86]:
-  art.box(freight_mount,Vector3(x,0.15,0),Vector3(0.07,0.04,1.36),Art.BRASS)
- targets["freight-pallet"]=freight_mount.to_global(Vector3(0,0.65,0.78))
  for i in BAY_LABELS.size():
   var key:String=BAY_LABELS.keys()[i]
   var base:=mount(room,Vector3((i-1)*3.05,0,-2.95),0)
@@ -223,14 +215,6 @@ func build_moving() -> void:
  parked_buggy=mount(buggy_mount,Vector3.ZERO,0);buggy(parked_buggy,true);art.batch_static(parked_buggy)
  for seat in seats:
   occupied.append(art.box(seat,Vector3(0,1.08,-0.21),Vector3(0.18,0.025,0.018),Art.LAMP,false,true))
- cases=Node3D.new()
- freight_mount.add_child(cases)
- for i in 4:
-  var crate:=mount(cases,Vector3((i%2-0.5)*0.86,0.49,(floori(i/2.0)-0.5)*0.61),0)
-  art.box(crate,Vector3.ZERO,Vector3(0.78,0.64,0.55),Art.ENAMEL)
-  for x in [-0.25,0.25]:art.box(crate,Vector3(x,0,0),Vector3(0.052,0.66,0.57),Art.BRASS)
- art.batch_static(cases)
 
-func sync(people:int,loaded:bool) -> void:
+func sync(people:int) -> void:
  for i in occupied.size():occupied[i].visible=BOARDING_ORDER.find(i)<people
- cases.visible=loaded

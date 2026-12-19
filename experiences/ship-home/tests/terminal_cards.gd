@@ -11,6 +11,7 @@ func run()->void:
  client.unavailable.disconnect(ship._identity_lost);client.disconnect_host()
  ship.store.directory="user://tickets-"+str(Time.get_ticks_usec())
  ship._load_profile("operator");await frames(7);ship._pause(false)
+ preload("cargo_fixture.gd").fit(ship)
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  var pc=ship.computer
  var fab=ship.fabricator

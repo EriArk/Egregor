@@ -29,6 +29,7 @@ func run():
  h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
  h.store.directory="user://yard-"+str(Time.get_ticks_usec());h._load_profile("trial");h._pause(false)
+ preload("cargo_fixture.gd").fit(h)
  await frames(5)
  var pc=h.computer
  var a=h.flight.avionics

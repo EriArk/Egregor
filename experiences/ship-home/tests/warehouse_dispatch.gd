@@ -22,6 +22,7 @@ func run() -> void:
  var home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://warehouse-"+str(Time.get_ticks_usec());home._load_profile("freighter");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var flight=home.flight;var world=flight.avionics.world;pc=home.computer
  world.Service.release_offers(world);world.jobs.clear()
  var source:=15;var yard:=0;var island:=1

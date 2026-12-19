@@ -220,13 +220,14 @@ func details(row:Dictionary):
   if row.active and pc.ship.flight.avionics.world.orbital.ready():summary="Ready for handover"
  elif row.has("shipment"):
   var lot:Dictionary=row.shipment
-  summary="Payment received" if lot.stage==3 else "1 pallet   ·   Delivery pays %d credits"%lot.fee
+  summary="Payment received" if lot.stage==3 else "Delivery pays %d credits"%lot.fee
   body=pc.freight.next_step(lot)
   if lot.stage==0 and not lot.shared and row.get("operation")=="load":
    body="Accept to load here. Unload at %s to get paid."%pc.ship.flight.avionics.CATALOG[lot.dest].name
   if lot.stage==0 and not lot.shared and row.get("operation")=="reserve":body="Accept to reserve. "+body
   if lot.stage==0 and lot.get("requester","")!="":body+="\nRequested by "+lot.requester
-  if lot.stage==0 and lot.shared:body="Accept to reserve this pallet. Load it here, then deliver it to %s."%pc.ship.flight.avionics.CATALOG[lot.dest].name
+  if lot.stage==0 and lot.shared:body="Accept to reserve this shipment. Load it here, then deliver it to %s."%pc.ship.flight.avionics.CATALOG[lot.dest].name
+  if pc.cargo_required(row):body="Take the lift to Cargo Hold on the lower deck and install your compression module."
  elif str(row.id).begins_with("sounding-"):body=body.get_slice("\nChart fee",0)
  Paper.print_at(self,Vector2(x,y+20),summary,w,20,Paper.SEA)
  var end:float=col.position.y-11 if pc.action.visible else col.end.y

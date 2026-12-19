@@ -46,6 +46,7 @@ func run():
   check(traffic.models.has("pilot/guest") and traffic.models["pilot/guest"].get_meta("industrial")==heavy,"Remote pilot changes vessel")
  traffic.clear_pilots()
  check(s.model==Fleet.HOME and world.seat_limit==8 and s.parked.is_empty(),"Default cruiser")
+ check(not world.devices.online() and s.personal_modules=={"compression_matrix":1},"Loose board starts in the pilot's inventory")
  s.drift.stock={"copper":4}
  s.drift.deadlines={"ore/hold":world.now+400}
  a.hull=67.;a.plant.health["port-drive"]=41.;a.fuel=28.;a.shield=34.
@@ -99,11 +100,13 @@ func run():
  pc.close();a.fuel=43.;s.systems=a.snapshot()
  check(s.save(h.rows),"Save Bison")
  h._load_profile("captain")
+ check(a.world.devices.online() and s.personal_modules=={"compression_matrix":1},"The Bison has its own module")
  check(s.writable and s.model=="bison" and f.avionics.fuel==43. and a.world.seat_limit==4,"Reload Bison")
  f.reset(2);pc.open_terminal();pc.open_service("fleet")
  check("Lantern" in Fleet.change(pc,Fleet.HOME),"No remote teleport")
  pc.close();f.reset(0);pc.open_terminal();pc.open_service("fleet")
  change_ship(Fleet.HOME)
+ check(not a.world.devices.online() and s.personal_modules=={"compression_matrix":1},"Return to the same empty socket with one loose module")
  check(h.rows==old_items and s.drift.stock=={"copper":4} and s.parked.bison.stock.relay==1,"Personal layout and separate cargo")
  check(a.fuel==28. and a.hull==67. and a.plant.health["port-drive"]==41. and a.shield==34. and "radiator" in a.installed,"No free service or lost equipment")
  check(not h.exterior.industrial and not h.sorter.visible and h.studio.mission_deck.saloons[1].visible and a.world.captain_credits==remaining,"Old cabin, one wallet")

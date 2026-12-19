@@ -86,6 +86,8 @@ func service_order(action:String,board:Dictionary={},site:int=-1) -> void:
  elif action!="accept":q=feed.service
  elif report.get("service") is Dictionary:q=report.service
  else:return
+ if action=="accept" and q.kind in ["transship","tanker"] and not feed.ship.flight.avionics.world.devices.online():
+  notice=feed.ship.flight.avionics.world.devices.HINT;changed.emit();return
  var id:String=q.ship if action!="accept" or site>=0 else contact.trim_prefix("npc/")
  var args:={"action":action,"ship":id,"kind":q.kind,"leg":int(q.leg),"origin":q.origin}
  if action=="accept" and q.kind in ENCOUNTERS:
@@ -101,6 +103,8 @@ func service_order(action:String,board:Dictionary={},site:int=-1) -> void:
 
 func reserve() -> void:
  if pending!="" or accepted or not report.get("offer") is Dictionary:return
+ if not feed.ship.flight.avionics.world.devices.online():
+  notice=feed.ship.flight.avionics.world.devices.HINT;changed.emit();return
  var quote:Dictionary=report.offer
  var order:={"action":"reserve","lot":quote.id,"site":int(quote.site),"fee":int(quote.fee),"attempt":int(quote.attempt),"relay":contact.trim_prefix("npc/")}
  if feed.account_enabled():
@@ -173,7 +177,7 @@ func _finish(data:Dictionary,issue:String) -> void:
    feed.poll(profile_id,feed.ship.computer.shared_dispatch.port,feed.ship.computer.freight_port())
  elif issue.is_empty() and data.get("ship")==contact.trim_prefix("npc/"):
   report=data
-  notice="Pallet already reserved" if data.get("occupied",false) else ("No freight posted" if not data.get("offer") is Dictionary and not data.get("service") is Dictionary else "")
+  notice="Freight already reserved" if data.get("occupied",false) else ("No freight posted" if not data.get("offer") is Dictionary and not data.get("service") is Dictionary else "")
  else:
   report={}
   notice=issue if issue!="" else "Contact lost"

@@ -93,7 +93,7 @@ func received(result:int,code:int,_headers:PackedStringArray,body:PackedByteArra
   writing=false;ready_manifest=false;next_poll=0
   if result==RESULT_SUCCESS and code==200 and data is Dictionary:
    receipt(data)
-   status={0:"Reservation released.",1:"Consignment reserved.",2:"Pallet secured aboard.",3:"Delivered. Carrier fee credited."}.get(int(data.get("stage",0)),"Dispatch updated.")
+   status={0:"Reservation released.",1:"Consignment reserved.",2:"Freight secured aboard.",3:"Delivered. Carrier fee credited."}.get(int(data.get("stage",0)),"Dispatch updated.")
   elif data is Dictionary and data.has("error"):status=str(data.error)
   elif result==RESULT_SUCCESS and code>=400 and code<500:status="Dispatch rejected this command. Review the current quote."
   else:status="Confirmation interrupted. Checking your manifest…"

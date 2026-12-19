@@ -44,6 +44,7 @@ static func eligible(pc) -> bool:
 # Materials are an alternative to a credit order. Never send a sample, sell an
 # inventory item or consume a linked workshop kit as part of this transaction.
 static func fit(pc,id:String) -> String:
+ if not pc.ship.flight.avionics.world.devices.online():return pc.ship.flight.avionics.world.devices.HINT
  if id not in FITTINGS or not eligible(pc):return "Dock at a shipyard."
  if pc.wallet.pending():return pc.wallet.PENDING
  var ship=pc.ship
@@ -85,7 +86,7 @@ static func lot(pc,sku:String) -> Dictionary:
  var cap:=mini(store.drift.stock.get(sku,0),store.Fleet.MODELS[store.model].lot)
  var site:int=pc.freight_port()
  var offer:={"sale":sku,"site":site,"cr":0,"units":0}
- if not eligible(pc):return offer
+ if not eligible(pc) or not pc.ship.flight.avionics.world.devices.online():return offer
  var w=pc.ship.flight.avionics.world
  var money:int=w.ports[str(site)].credits
  if w.jobs.has(str(site)):money-=w.purchase_total(w.jobs[str(site)])

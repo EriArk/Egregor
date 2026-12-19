@@ -11,6 +11,7 @@ func run() -> void:
  var home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://rescue-test-"+str(Time.get_ticks_usec());home._load_profile("captain");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var f=home.flight;var a=f.avionics;var panel=home.instruments;var pod:int=a.Rescue.POD
  # Use the local terminal at the helm and the real limited stock.
  home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)

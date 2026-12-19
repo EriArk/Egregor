@@ -49,6 +49,8 @@ func _initialize() -> void:
      runs+=ship.runs;carriers+=ship.credits
     if ports+carriers+a.captain_credits!=a.PORTS.size()*a.STATION_FLOAT:
      push_error("Unexpected credit flow");quit(1);return
+    if hour==24 and (low<=0 or pending<1 or p.credits<100 or carriers>ports/10):
+     push_error("Service charges and funded purchases no longer sustain freight");quit(1);return
     print("BALANCE ",[plan,assisted,hour,a.life.town(HUB).comfort,p.stock[1],p.credits,pending,low,runs,a.captain_credits,snapshot.length(),ports,carriers,reserved])
    if assisted and a.captain_credits==0:
     push_error("Hauler was never paid");quit(1);return

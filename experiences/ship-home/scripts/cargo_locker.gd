@@ -40,6 +40,32 @@ func reconcile(ship):
    if amount>0:held[key]=amount
    else:held.erase(key)
 
+# Both the shelf and the computer read this same list. Only physical contents
+# belong here. A personal item is not cargo until the captain stows it.
+func stacks(ship)->Array[Dictionary]:
+ var result:Array[Dictionary]=[]
+ var store=ship.store
+ for sku in store.drift.GOODS:
+  var n:int=store.drift.stock.get(sku,0)
+  if n>0:result.append({"kind":"salvage","sku":sku,"units":n})
+ for group:Dictionary in [store.botany,store.ore]:
+  for sku in group:
+   var n:int=group[sku].days.size()
+   if n>0:result.append({"kind":"sample","sku":sku,"units":n})
+ for i in 3:
+  var n:=count("bloom",str(i))
+  if n>0:result.append({"kind":"bloom","sku":str(i),"units":n})
+ for dish in Life.MENU:
+  var n:=count("meal",dish[0])
+  if n>0:result.append({"kind":"meal","sku":dish[0],"units":n,"label":dish[1]})
+ var pending:int=store.hunts.get(ship.hare.SKU,{}).get("days",[]).size()
+ if pending>0:result.append({"kind":"hunt","sku":ship.hare.SKU,"units":pending})
+ if ship.sample_player()!="":
+  for row in ship.avatar_client.inventory.get("stock",[]):
+   var n:int=int(row.units) if row.kind=="upgrade" else mini(int(row.units),count(row.kind,row.sku))
+   if n>0:result.append({"kind":row.kind,"sku":row.sku,"units":n})
+ return result
+
 func carried(ship,kind:String,sku:String)->int:
  if kind=="meal":return ship.galley.life.meals.get(sku,0)
  if kind=="bloom":return ship.store.bloom_pack[int(sku)]
@@ -53,6 +79,7 @@ func move(ship,kind:String,sku:String,step:int)->String:
  if not allowed(kind,sku) or step not in [-1,0,1] or ship.profile=="" or ship.profile!=ship.store.owner:return "Item unavailable"
  if not ship.store.writable:return "Could not save"
  if step and (ship.outside or ship.crew.bridge.guest or ship.walker.seated or ship.eva.active):return "Return to your ship"
+ if step and not ship.flight.avionics.world.devices.online():return ship.flight.avionics.world.devices.HINT
  if kind in STOCK:
   if step==0 or ship.sample_player()=="" or ship.avatar_client.busy:return "Check inventory first"
   reconcile(ship)

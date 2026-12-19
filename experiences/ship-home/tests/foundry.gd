@@ -27,6 +27,7 @@ func run() -> void:
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
  h.store.directory="user://forge-"+str(Time.get_ticks_usec())
  h._load_profile("local");h._pause(false)
+ preload("cargo_fixture.gd").fit(h)
  await process_frame
  h.training.dismiss_intro()
  var f=h.flight

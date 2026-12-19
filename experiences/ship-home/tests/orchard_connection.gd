@@ -53,6 +53,7 @@ func run() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://connection-"+str(Time.get_ticks_usec());home._load_profile("angler");home._pause(false);w=home.flight.avionics.world
+ preload("cargo_fixture.gd").fit(home)
  pc=home.computer;f=home.flight;w=f.avionics.world
  for phase:String in ["booked","outbound","visiting","return"]:
   var legacy:={"home":0,"phase":phase,"leg":-1 if phase=="booked" else (1 if phase=="return" else 0)}

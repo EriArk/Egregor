@@ -77,7 +77,23 @@ func _travel(target:int) -> void:
   if ship.walker.seated:coach._passage(target)
   else:coach._visit("pilot","Cockpit","Take the helm to set a course.")
 
+func _fit_cargo() -> void:
+ if ship.computer.visible or ship.dock.visible:
+  _hint(0,coach._back(),"Cargo offline","Close the panel to install your compression module.");return
+ if not _inside():return
+ if ship.walker.seated:coach._stand_hint();return
+ if ship._station() in ["cargo-slot","cargo"]:
+  _hint(0,ship.prompts.action_symbol(),"Fit compression module","This board lets Cargo Hold compress and store goods.");return
+ if ship.walker.position.y>ship.Art.LOWER_Y+.6:
+  if ship._station()=="lift":
+   _hint(0,ship.prompts.action_symbol(),"Go downstairs","Find Cargo Hold on the lower deck.")
+  else:_walk_to(ship.studio.lift.global_position,"lift","deck lift",0)
+  return
+ _walk_to(ship.studio.service.targets["cargo-slot"],"cargo-slot","Cargo Hold",0)
+
 func _contracts() -> void:
+ if not ship.flight.avionics.world.devices.online():
+  _fit_cargo();return
  var pc=ship.computer
  var feed=pc.captain_freight
  var manifest:Dictionary=pc.freight.manifest()
@@ -106,10 +122,10 @@ func _contracts() -> void:
   coach.step=0;_travel(target);return
  if not _inside():return
  if pc.use_shared_freight() and feed.service.get("status")=="active":
-  _hint(0,coach._back(),"Vessel pickup in progress","Finish the vessel pickup to free your cargo pallet.");return
+  _hint(0,coach._back(),"Vessel pickup in progress","Finish the vessel pickup to free your cargo hold.");return
  var key:="stock" if stage else "jobs"
  var place:="Freight exchange" if stage else "Mission board"
- var why:="Unload here to receive payment." if stage==2 else ("Load the reserved pallet before launch." if stage else "Look for freight under Logistics.")
+ var why:="Unload here to receive payment." if stage==2 else ("Collect the reserved cargo before launch." if stage else "Look for freight under Logistics.")
  var n:=3 if stage==2 else (1 if stage or not cargo else 0)
  if ship.dock.visible:
   var dock=ship.dock

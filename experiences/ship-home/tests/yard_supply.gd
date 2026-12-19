@@ -14,6 +14,7 @@ func run() -> void:
  var home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://yard-"+str(Time.get_ticks_usec());home._load_profile("wright");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var f=home.flight;var w=f.avionics.world;var pc=home.computer
  # Create a real shortage at a yard, with only two unreserved samples nearby.
  w.jobs.clear()

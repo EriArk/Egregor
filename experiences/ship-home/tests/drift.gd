@@ -82,6 +82,7 @@ func run() -> void:
  h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
  h.store.directory="user://drift-qa-"+str(Time.get_ticks_usec());h._load_profile("pilot");h._pause(false)
+ preload("cargo_fixture.gd").fit(h)
  w=h.walker;r=h.echoes;f=h.flight;a=f.avionics;e=h.eva
  var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if descriptor!="":h._appearance(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))

@@ -17,6 +17,7 @@ func run()->void:
  var user:="first-light-"+str(Time.get_ticks_usec())
  home.store.directory="user://"+user
  home._load_profile(user)
+ preload("cargo_fixture.gd").fit(home)
  home._pause(false)
  var f=home.flight
  var a=f.avionics

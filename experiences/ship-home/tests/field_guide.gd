@@ -12,6 +12,7 @@ func run():
  ship.avatar_client.unavailable.disconnect(ship._identity_lost);ship.avatar_client.disconnect_host()
  ship.store.directory="user://folio-"+str(Time.get_ticks_usec())
  ship._load_profile("collector");ship._pause(false)
+ preload("cargo_fixture.gd").fit(ship)
  await frames(6)
  var pc=ship.computer
  var view=pc.collection

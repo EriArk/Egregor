@@ -15,6 +15,7 @@ func run() -> void:
  var home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://services-"+str(Time.get_ticks_usec());home._load_profile("courier");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var flight=home.flight;var world=flight.avionics.world;var computer=home.computer
  for site in [15,16,17,world.R.SOUNDING]:
   var recipe:Dictionary=world.port_service(site)

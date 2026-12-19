@@ -7,6 +7,7 @@ func run()->void:
  client.unavailable.disconnect(ship._identity_lost);client.disconnect_host()
  ship.store.directory="user://yard-"+str(Time.get_ticks_usec())
  ship._load_profile("captain");await frames(7);ship._pause(false)
+ preload("cargo_fixture.gd").fit(ship)
  ship.training.dismiss_intro()
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  var pc=ship.computer

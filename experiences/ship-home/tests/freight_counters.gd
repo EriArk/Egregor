@@ -6,6 +6,7 @@ func run()->void:
  ship.avatar_client.unavailable.disconnect(ship._identity_lost);ship.avatar_client.disconnect_host()
  ship.store.directory="user://freight-counters-"+str(Time.get_ticks_usec())
  ship._load_profile("trial");await frames(7);ship._pause(false);ship.training.dismiss_intro()
+ preload("cargo_fixture.gd").fit(ship)
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  var pc=ship.computer
  var ui=pc.exchange

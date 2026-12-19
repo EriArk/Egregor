@@ -55,6 +55,7 @@ static func brief(mask:int) -> String:
 
 static func start(w,role:String) -> bool:
  if role not in ["pilot","researcher","traverse"]:return false
+ if role!="researcher" and not w.devices.online():return false
  var old:Dictionary=w.expedition;var slot:=floori(float(w.now)/SHIFT)
  if not old.is_empty() and (old.phase!="done" or old.slot==slot):return false
  var e:={"slot":slot,"role":role,"carrier":"reed" if role=="researcher" else "private","phase":"ready","need":requested(w),"samples":0}
@@ -104,7 +105,7 @@ static func pack(w) -> bool:
 
 static func load_return(w) -> bool:
  var e:Dictionary=w.expedition
- if e.get("phase")!="packed" or e.carrier!="private":return false
+ if not w.devices.online() or e.get("phase")!="packed" or e.carrier!="private":return false
  if e.has("rover") and e.rover.cargo!="samples":return false
  if not w.embark_party(team_id(e),TITLE,PEOPLE):return false
  if e.has("rover"):e.rover.cargo="hangar"

@@ -23,6 +23,7 @@ func run() -> void:
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://scout-"+str(Time.get_ticks_usec())
  home._load_profile("scout");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var f=home.flight;var a=f.avionics;var r=f.Regions;var pc=home.computer
  var generated:Dictionary=r.Generator.build(r.Generator.CLUSTERS,3,33,16)
  check(generated==r.frontier,"Stable seed reproduces full generated catalogue")

@@ -9,6 +9,7 @@ var pc
 func pilot(id:String):
  pc.close()
  h._load_profile(id);h._pause(false)
+ preload("cargo_fixture.gd").fit(h)
  check(h.store.error.is_empty(),id+" save remains readable")
  a.raid.grace=3600 # Keep random interdictions out of the navigation fixture.
 

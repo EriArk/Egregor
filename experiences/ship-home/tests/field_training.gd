@@ -28,6 +28,10 @@ func run() -> void:
  var target:int=job.dest;var origin:int=job.source
  f.reset(w.R.CONTACTS[target].site)
  pc.open_terminal();t._process(.1)
+ check(t.cue[1]=="Cargo offline","Explain the device before recommending a booking")
+ pc.close()
+ preload("cargo_fixture.gd").fit(home)
+ pc.open_terminal();t._process(.1)
  check(t.cue[1].contains("Mission board"),"Coach points to the port board")
  pc.open_deck_station("freight-"+key);t._process(.1)
  check(t.cue[1]==pc.action.text and t.cue[6],"Teach the selected consignment in the footer")

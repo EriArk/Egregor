@@ -13,6 +13,7 @@ func run() -> void:
  var home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://dispatch-"+str(Time.get_ticks_usec());home._load_profile("carrier");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var f=home.flight;var w=f.avionics.world;var pc=home.computer
  var key:String=w.jobs.keys()[0];var job:Dictionary=w.jobs[key]
  var fee:int=job.fee;var budget:int=w.ports[key].credits
@@ -26,7 +27,7 @@ func run() -> void:
  f.reset(w.R.CONTACTS[target].site)
  pc.open_deck_station("freight-"+key)
  check(pc.description.text.contains("%d credits"%fee),"Firm offer visible before claiming")
- check(goods>0 and pc.description.text.contains("1 pallet") and not pc.description.text.contains("Supplier:"),"Show pallet requirement without port accounting")
+ check(goods>0 and pc.description.text.contains("Compressed cargo") and not pc.description.text.contains("Supplier:"),"Show cargo requirement without port accounting")
  check(pc.action.text=="Accept","Receiver offers pickup contract")
  var initial:int=w.ports[str(origin)].stock[good]
  home.store.writable=false;home.store.error="Test disk unavailable";press(JOY_BUTTON_B)

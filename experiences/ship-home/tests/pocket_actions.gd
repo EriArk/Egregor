@@ -8,6 +8,7 @@ func run():
  c.unavailable.disconnect(h._identity_lost);c.disconnect_host()
  h.store.directory="user://locker-"+str(Time.get_ticks_usec())
  h._load_profile("locker-test");h._pause(false);h.training.dismiss_intro()
+ preload("cargo_fixture.gd").fit(h)
  for j in 12:await physics_frame
  var m=h.menu
  var bag=m.pockets

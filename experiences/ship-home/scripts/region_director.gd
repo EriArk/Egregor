@@ -7,6 +7,9 @@ const Fleet=preload("fleet.gd")
 const YardParts=preload("res://scripts/yard_catalog.gd")
 const SupplyTrace=preload("supply_trace.gd")
 var supply:=SupplyTrace.new()
+const DeviceSlots=preload("device_slots.gd")
+# Saved with flight, never copied into the captain's regional ledger.
+var devices:=DeviceSlots.new()
 const Yard:=preload("res://scripts/yard_production.gd")
 const Board:=preload("res://scripts/contract_board.gd")
 const Service:=preload("res://scripts/passenger_service.gd")
@@ -274,6 +277,15 @@ func freight_offer(dest:int,good:int,wanted:int) -> Dictionary:
   offer={"source":site,"dest":dest,"good":good,"phase":"open","born":now,"owner":-1,
    "units":units,"fee":units*haul,"goods_value":units*price}
   if not primary:offer.surplus=true
+ # Pay a continuity premium only on an actual purchase. The selected
+ # producer, public carrier fee and quantity are already fixed. Keep
+ # the buyer's normal operating float intact after the whole invoice.
+ if not offer.is_empty() and good!=Board.FUEL:
+  var surplus:=int(ports[str(dest)].credits)-STATION_FLOAT-purchase_total(offer)
+  var gap:=STATION_FLOAT*3/4-int(ports[str(offer.source)].credits)
+  if surplus>0 and gap>0:
+   var premium:=ceili(float(gap)*4.*GOODS_BASE_PRICE[good]/STATION_FLOAT)
+   offer.goods_value+=mini(mini(gap,surplus)/int(offer.units),premium)*int(offer.units)
  return offer
 
 static func leg_fuel(origin:int,dest:int) -> int:
@@ -393,6 +405,17 @@ func next_step(id:int,s:Dictionary) -> void:
  else:
   s.phase="queue";ports[str(s.site)].queue.append(id)
 
+# Commercial haulers pay the receiving port for the berth and unloading.
+# Keep one full tank at the local price in working capital. No charge on
+# failed calls, claims, passenger service, tenders or captain deliveries.
+func pay_handling(s:Dictionary,job:Dictionary) -> int:
+ var berth:Dictionary=ports[str(job.dest)]
+ var spare:=maxi(0,int(s.credits)-HAULER_TANK*int(berth.pump_price))
+ var handling:=mini(spare,3*Artel.SHIFT+int(job.units)*Artel.SHIFT)
+ s.credits-=handling
+ berth.credits+=handling
+ return handling
+
 func finish_service(id:int,s:Dictionary) -> void:
  var j:Dictionary=jobs[s.job]
  if s.plan[0][0]=="collect":
@@ -400,7 +423,9 @@ func finish_service(id:int,s:Dictionary) -> void:
  else:
   if not settle_freight(j,id,s.site):return
   s.runs+=1
-  report(id,"%s delivered %s to %s."%[R.CONTACTS[id].name,GOODS[j.good],R.CONTACTS[s.site].name])
+  var handling:=pay_handling(s,j)
+  var text:="%s delivered %s to %s."%[R.CONTACTS[id].name,GOODS[j.good],R.CONTACTS[s.site].name]
+  report(id,text+(" Port services · %d cr."%handling if handling else ""))
   jobs.erase(s.job);s.job=""
  s.plan.pop_front()
  next_step(id,s)
@@ -675,10 +700,12 @@ func manifest() -> String:
  return key if key!="" and jobs[key].phase=="aboard" else ""
 
 func claim_freight(job:Dictionary,carrier:int) -> bool:
+ if carrier==CAPTAIN and not devices.online():return false
  if ports[str(job.dest)].credits<purchase_total(job):return false
  return Board.accept(job,carrier)
 
 func collect_lot(job:Dictionary,carrier:int,site:int) -> bool:
+ if carrier==CAPTAIN and not devices.online():return false
  if not Board.pick_up(job,carrier,site,ports[str(site)],job.units):return false
  supply.draw(site,job.good,job.units)
  return true

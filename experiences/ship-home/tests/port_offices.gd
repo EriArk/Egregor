@@ -15,6 +15,7 @@ func run():
  ship.avatar_client.unavailable.disconnect(ship._identity_lost);ship.avatar_client.disconnect_host()
  ship.store.directory="user://offices-"+str(Time.get_ticks_usec())
  ship._load_profile("trial");await frames(7);ship._pause(false)
+ preload("cargo_fixture.gd").fit(ship)
  ship.training.dismiss_intro()
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  pc=ship.computer

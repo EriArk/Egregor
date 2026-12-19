@@ -203,7 +203,8 @@ func _ready() -> void:
  add_child(motes)
  flight.add_child(rover);rover.setup(self)
  field_camp.position=flight.fishing_spots[1]+Vector3(2.4,0,-8)
- field_case=Camp.field_case(art,studio.mission_deck.freight_mount,Vector3(0.54,0.16,0.52));field_case.hide()
+ field_case=Camp.field_case(art,studio.service.cargo,Vector3(-.47,.174,.30))
+ field_case.scale=Vector3.ONE*.39;field_case.hide()
  walker.suit_notice.connect(notify)
  walker.vitals.defeated.connect(_rescue_character)
  store.saving.connect(func():
@@ -265,6 +266,7 @@ func _ready() -> void:
  avatar_client.production_confirmed.connect(training.practice.production)
  avatar_client.workshop_changed.connect(galley.sync_inventory)
  avatar_client.workshop_changed.connect(store.locker.reconcile.bind(self))
+ avatar_client.workshop_changed.connect(_sync_cargo)
  fabricator.workshop=avatar_client;dye.workshop=avatar_client;dye.fitting=fitting
  avatar_client.shelf_probe=store.shelf_probe
  avatar_client.specimens_received.connect(func(data:Dictionary):
@@ -490,19 +492,27 @@ func show_hull(id:String) -> void:
  exterior.switch_model(heavy,art)
  if eva.home:eva.ship_ports()
 
+func _sync_cargo() -> void:
+ if not is_instance_valid(studio.service.cargo) or profile.is_empty():return
+ var w=flight.avionics.world
+ var records=w.orbital
+ var sealed:bool=records.collected()>0 and records.job.family in ["assay","recorder"]
+ studio.service.pack(store.locker.stacks(self),sealed,w.devices.online())
+
 func _sync_service_deck() -> void:
- if sorter and sorter.visible:ore_rack.sync(store.drift.stock,Store.Fleet.MINERALS)
- studio.service.sync(store,flight.avionics.installed)
  var world=flight.avionics.world
+ if sorter and sorter.visible:ore_rack.sync(store.drift.stock if world.devices.online() else {},Store.Fleet.MINERALS)
+ studio.service.sync(flight.avionics.installed,world.devices.online())
+ _sync_cargo()
  var shared=computer.captain_freight
  var aboard:bool=shared.profile==profile and (shared.active.get("stage",0)==2 or shared.service_cargo())
  var j:Dictionary=shared.service if shared.profile==profile else {}
  var rescue:Dictionary=j if j.get("kind")=="evacuate" and j.get("phase")=="deliver" else {}
  studio.mission_deck.rescue_seat.visible=not rescue.is_empty()
- studio.mission_deck.sync(world.passengers(),world.manifest()!="" or aboard)
+ studio.mission_deck.sync(world.passengers())
+ studio.service.consignment.visible=world.devices.online() and (world.manifest()!="" or aboard)
  passengers.sync(world,rescue)
- field_case.visible=world.Trip.aboard(world.expedition) and world.expedition.carrier=="private"
- field_case.position=Vector3(0.43,0.82 if studio.mission_deck.cases.visible else 0.16,0.30)
+ field_case.visible=world.devices.online() and world.Trip.aboard(world.expedition) and world.expedition.carrier=="private"
  field_camp.sync(self);rover.sync()
  orchard.sync(self)
  if outside and flight.station_rooms.has(visit_berth()):flight.station_rooms[visit_berth()].sync_teams(world,true)
@@ -805,6 +815,7 @@ func expedition_action(op:String,number:=-1) -> String:
   if approach_station(op):_interact()
   else:notify("Clear the aisle by the hangar first.")
   return ""
+ if op in ["pilot","traverse","load"] and not w.devices.online():return w.devices.HINT
  var before:Dictionary=w.snapshot()
  var shore:int=store.shore_berth
  var changed:=false
@@ -1477,6 +1488,10 @@ func _process(delta:float) -> void:
  var tool_prompt:bool=exploring and kit.visible and kit.present_action(station)
  if exploring and not tool_prompt and target!=null and (not watching or station=="hare_catch"):
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
+  if station=="cargo-slot" or (station=="cargo" and not flight.avionics.world.devices.online()):
+   var slots=flight.avionics.world.devices
+   caption=slots.blocked(self)
+   if caption=="":caption="Remove compression module" if slots.online() else "Install compression module"
   if station.begins_with("orchard/"):caption=orchard.ACTIONS[station.get_slice("/",1)]
   elif station=="boardwalk":caption=flight.market.caption()
   elif station=="fold_in":caption="Enter gravity vault"
@@ -1756,7 +1771,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","freight-pallet":"Inspect freight","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","sorter":"Inspect ore sorter","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","scanner":"Inspect ship modules","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","radio-scanner":"Scan signals","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","sorter":"Inspect ore sorter","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","scanner":"Inspect ship modules","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","radio-scanner":"Scan signals","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -2321,6 +2336,15 @@ func _interact() -> void:
   if station=="fighter-bay" and crew.roster.size()!=4:notify("Fighter requires four crew");return
   if outside and station in ["ferry_pier","field_buggy","fold_in","port_service","departures","foundry","workroom","island_depot","loading_bay"]:
    notify("Return to your ship before starting a separate trip");return
+ if station=="cargo-slot" or (station=="cargo" and not flight.avionics.world.devices.online()):
+  var slots=flight.avionics.world.devices
+  var fitting:bool=not slots.online()
+  var error:String=slots.exchange(self,slots.CARGO,"" if slots.online() else slots.MATRIX)
+  if error!="":notify(error)
+  else:
+   if fitting:studio.service.reader.insert()
+   notify("Cargo online · Spatial compression active" if slots.online() else "Cargo offline · Module returned to inventory")
+  return
  if station.begins_with("orchard/"):
   orchard.interact(self,station.get_slice("/",1));return
  if station=="boardwalk":
@@ -2407,7 +2431,7 @@ func _interact() -> void:
    _reset_helm_input();walker.sit()
    if arrival_menu==flight.berth and flight.mode==flight.Mode.BERTH:_show_dock()
    arrival_menu=-1
-  "foundry","workroom","harbor_control","quay_freight","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","radio-scanner","sorter","cargo","economiser","capacitor","scanner","guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay":
+  "foundry","workroom","harbor_control","quay_freight","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","radio-scanner","sorter","cargo","economiser","capacitor","scanner","guest-seats","buggy-bay","fighter-bay","reserve-bay":
    walker.walking=false;walker.attend(null)
    if outside and visit_berth()!=flight.berth and station in ["loading_bay","port_service","departures","survey_desk"]:
     ferry_menu("stock" if station=="loading_bay" else "shift" if station=="port_service" else "ticket");return
@@ -2426,7 +2450,7 @@ func _interact() -> void:
    elif station=="loading_bay":computer.open_warehouse(true)
    elif station=="departures":computer.open_departures()
    elif station=="survey_desk":computer.open_survey_desk()
-   elif station in ["guest-seats","freight-pallet","buggy-bay","fighter-bay","reserve-bay"]:computer.open_deck_station(station)
+   elif station in ["guest-seats","buggy-bay","fighter-bay","reserve-bay"]:computer.open_deck_station(station)
    elif station in studio.machines.NAMES:computer.open_engineering(station)
    elif station=="radio-scanner":computer.open_receiver()
    elif station=="sorter":computer.open_sorter()

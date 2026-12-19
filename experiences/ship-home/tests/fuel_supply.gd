@@ -14,6 +14,7 @@ func run() -> void:
  var home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://depot-"+str(Time.get_ticks_usec());home._load_profile("tanker");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var f=home.flight;var pc=home.computer;var w=f.avionics.world
  var key:="1";var buyer:Dictionary=w.ports[key];var platform:Dictionary=w.ports["0"]
  buyer.fuel=0;w.now=30;w.post_jobs()

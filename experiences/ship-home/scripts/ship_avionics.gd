@@ -258,6 +258,7 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
 
 func load_systems(saved:Dictionary) -> void:
  _discard_arrival()
+ world.devices.fitted=saved.get("device_slots",Director.DeviceSlots.FACTORY).duplicate()
  fittings=[]
  if saved.get("fittings") is Array:
   for slot in saved.fittings:
@@ -276,7 +277,7 @@ func load_systems(saved:Dictionary) -> void:
  boost=0.;deployed=false;cruise=false;charge=0.;transit=0.
 
 func snapshot() -> Dictionary:
- return {"drive_charge":engine,"tool_charge":weapon,"heat":heat,"delay":shield_delay,"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fittings":fittings.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
+ return {"device_slots":world.devices.fitted.duplicate(),"drive_charge":engine,"tool_charge":weapon,"heat":heat,"delay":shield_delay,"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fittings":fittings.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
 
 func docked(site:int) -> void:
  _discard_arrival()

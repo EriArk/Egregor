@@ -28,6 +28,7 @@ func run() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://service-deck-"+str(Time.get_ticks_usec());home._load_profile("captain");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var deck=home.studio.service;var w=home.walker;var logbook=home.store;var f=home.flight;var a=f.avionics
  for mesh in deck.payloads.values():check(not mesh.visible,"Fresh hold and empty sockets")
  for station in ["cargo","capacitor","economiser"]:
@@ -39,20 +40,19 @@ func run() -> void:
   check(home.computer.visible and home.computer.page==(1 if station=="cargo" else 2),"Open "+station)
   if station!="cargo":check(home.computer.items[home.computer.index].id==station,"Correct socket selected")
   press(JOY_BUTTON_A)
- for sku in deck.SAMPLES:
-  if sku!="livewell":logbook.record_harvest(home.rows,sku,100)
+ for sku in ["sunbell","tideflower","starbloom","bauxite","magnetite"]:logbook.record_harvest(home.rows,sku,100)
  var fish=home.Catch.specimen(1,0.5);fish.place="bag";logbook.fish=[fish];logbook.save(home.rows)
- for sku in deck.SAMPLES:check(deck.payloads[sku].visible,sku+" loaded")
+ check(deck.packed_count==5,"Five lots on the shelf, personal fish stays in the bag")
  var rack:Node3D=deck.cargo
  await shot("cargo-rack",true,rack.to_global(Vector3(0.28,1.44,2.72)),rack.to_global(Vector3(0,1.00,0.19)))
  logbook.confirm_sample_transfer(home.rows,"bauxite",100);fish.place="tank";logbook.save(home.rows)
- check(not deck.payloads.bauxite.visible and not deck.payloads.livewell.visible,"Unloaded cargo and aquarium fish leave shelves")
+ check(deck.packed_count==4,"Unloaded cargo leaves shelves")
  home.avatar_client.profile_id="captain";home.avatar_client.inventory={"installed":["economiser"]};home.avatar_client.workshop_changed.emit()
  check(deck.payloads.economiser.visible and not deck.payloads.capacitor.visible,"Only confirmed fitted module visible")
  rack=deck.sockets
  await shot("drive-bays",true,rack.to_global(Vector3(-0.86,1.40,2.55)),rack.to_global(Vector3(0,1.03,0.25)))
- home._load_profile("second");check(not deck.payloads.economiser.visible and not deck.payloads.sunbell.visible,"Profile switch clears hold and bays")
- home._load_profile("captain");check(deck.payloads.economiser.visible and deck.payloads.sunbell.visible,"Persistent hold and bay")
+ home._load_profile("second");check(not deck.payloads.economiser.visible and deck.packed_count==0,"Profile switch clears hold and bays")
+ home._load_profile("captain");check(deck.payloads.economiser.visible and deck.packed_count==4,"Persistent hold and bay")
  var jets=home.exterior.exhaust
  check(not jets.visible,"Engines cold at berth")
  w.sit();f.interact()

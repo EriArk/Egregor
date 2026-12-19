@@ -17,6 +17,7 @@ func run() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://ferry-"+str(Time.get_ticks_usec());home._load_profile("rider");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  pc=home.computer;f=home.flight;w=f.avionics.world
  var old:Dictionary=w.snapshot();old.erase("passage");check(w.valid_save(old),"Prior homes load without a ticket")
  # Earn credits from the local float in this test profile and secure an actual private cargo.

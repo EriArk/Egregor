@@ -6,6 +6,7 @@ func run():
  var h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
  h.store.directory="user://journal-"+str(Time.get_ticks_usec());h._load_profile("pilot");h._pause(false)
+ preload("cargo_fixture.gd").fit(h)
  var ok:=JOY_BUTTON_A if root.get_node("GameDisplay").south_accept(0) else JOY_BUTTON_B
  var back:=JOY_BUTTON_B if ok==JOY_BUTTON_A else JOY_BUTTON_A
  var m=h.menu;var book=m.journal;var pc=h.computer;var a=h.flight.avionics;var w=a.world

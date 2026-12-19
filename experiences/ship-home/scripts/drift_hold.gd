@@ -59,11 +59,13 @@ func casing(site:Dictionary) -> bool:
 
 func destination(ship,site:Dictionary) -> String:
  if daily_sample(ship,site):return "Inventory   ·   Daily sample"
+ if not ship.flight.avionics.world.devices.online():return ship.flight.avionics.world.devices.HINT
  var result:="Cargo   ·   ×%d"%amount(ship,site)
  if casing(site):return result+"   +   Hull scrap"
  return result+"   ·   "+str(GOODS[site.sku][2])
 
 func collect(ship,site:Dictionary) -> String:
+ if not ship.flight.avionics.world.devices.online() and not daily_sample(ship,site):return ship.flight.avionics.world.devices.HINT
  var now:int=ship.flight.avionics.world.now
  if wait_for(site,now)>0:return "Already collected"
  var sku:String=site.sku
@@ -97,6 +99,7 @@ func collect(ship,site:Dictionary) -> String:
  return error
 
 func blocker(ship,sku:String) -> String:
+ if not ship.flight.avionics.world.devices.online():return ship.flight.avionics.world.devices.HINT
  var a=ship.flight.avionics
  if stock.get(sku,0)<1:return "Out of stock"
  if sku==SCRAP:return "Recycle at a shipyard"

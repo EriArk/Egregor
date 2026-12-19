@@ -52,6 +52,7 @@ func run() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://port-walk-"+str(Time.get_ticks_usec());home._load_profile("walker");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var f=home.flight;world=f.avionics.world;room=f.station_rooms[0];pc=home.computer
  # Open a shortage at the yard and leave the funded neighbouring shift available.
  world.Service.release_offers(world);world.jobs.clear();world.ports["0"].stock=[0,0,8];world.post_jobs()

@@ -18,6 +18,7 @@ func run() -> void:
  var client=home.avatar_client
  client.unavailable.disconnect(home._identity_lost);client.disconnect_host()
  home.store.directory="user://computer-test-"+str(Time.get_ticks_usec());home._load_profile("captain");home._pause(false);home.message_time=0
+ preload("cargo_fixture.gd").fit(home)
  var w=home.walker;var pc=home.computer;var fab=home.fabricator;var a=home.flight.avionics
  if out!="":
   var camera:=Camera3D.new();home.add_child(camera);home.Exterior.configure_camera(camera,true)

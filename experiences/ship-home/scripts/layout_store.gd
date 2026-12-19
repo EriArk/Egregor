@@ -54,6 +54,7 @@ func discoveries()->Dictionary:
 var scan_ports:Dictionary={}
 var hare_note:=""
 var botany:Dictionary={}
+var personal_modules:={}
 var drift:=preload("drift_hold.gd").new()
 var ore:Dictionary={}
 var locker:=preload("cargo_locker.gd").new()
@@ -116,6 +117,7 @@ func valid_fleet(book:Variant) -> bool:
  return true
 
 static func valid_systems(state:Dictionary) -> bool:
+ if state.has("device_slots") and not Director.DeviceSlots.valid(state.device_slots):return false
  var buses:Variant=state.get("pips")
  var modules:Variant=state.get("modules")
  if not buses is Array or buses.size()!=3 or not buses.all(func(v):return Director.whole(v,0,4)) or buses[0]+buses[1]+buses[2]!=6:return false
@@ -125,11 +127,15 @@ static func valid_systems(state:Dictionary) -> bool:
 func load_home(profile: String) -> Array:
  tracked_job="";deferred_research=[];locker.held.clear()
  model=Fleet.HOME;parked={};meadows={};territories={};field_memory={}
- drift.reset()
+ drift.reset();personal_modules={}
  inventory_specimens={};shore_berth=-1;recall={};bloom_pack=[0,0,0]
  shelf_id="";trophy_key="";suit={};eva_kit="Dawn";last_meal=""
  owner=profile if not profile.is_empty() else "guest";error="";writable=true;berth=0;survey_started=false;hare_started=false;observations={};systems={};region_state={};fish=[];botany={};ore={};hunts={};hare_note="";field_scans={};scan_ports={};relics={};last_scan=""
- if not FileAccess.file_exists(path()):return defaults()
+ if not FileAccess.file_exists(path()):
+  # Existing captains keep a fitted board even if an old save has no flight.
+  personal_modules[Director.DeviceSlots.MATRIX]=1
+  systems={"device_slots":Director.DeviceSlots.STARTER.duplicate(),"fuel":100.0,"pips":[2,2,2],"modules":[true,true,true,true,true,true]}
+  return defaults()
  var f=FileAccess.open(path(),FileAccess.READ)
  if f==null or f.get_length()>MAX_HOME_BYTES:
   error="Could not read this home's layout. Your saved file has been kept.";writable=false;return []
@@ -138,6 +144,9 @@ func load_home(profile: String) -> Array:
  var value=parser.data if parsed==OK else null
  if not value is Dictionary or value.get("schema")!=1 or value.get("owner")!=owner or not valid(value.get("items")):
   error="This layout could not be loaded. Your saved file has been kept.";writable=false;return []
+ if not Director.DeviceSlots.valid_bag(value.get("personal_modules",{})):
+  error="Module inventory could not be read. Your save has been kept.";writable=false;return value.items
+ for sku in value.get("personal_modules",{}):personal_modules[sku]=int(value.personal_modules[sku])
  locker.restore(value.get("locker",{}))
  var pin:Variant=value.get("tracked_job","")
  if pin is String and pin.length()<=192:tracked_job=pin
@@ -228,6 +237,8 @@ func load_home(profile: String) -> Array:
     field_memory[key]=true
  field_memory=discoveries()
  var state:Variant=value.get("flight",{})
+ if state is Dictionary and state.has("device_slots") and not valid_systems(state):
+  error="Device slots could not be read. Your save has been kept.";writable=false;return value.items
  if state is Dictionary and valid_systems(state):systems=state
  if value.has("fleet"):
   if not valid_fleet(value.fleet) or (not state is Dictionary) or (not state.is_empty() and systems.is_empty()):
@@ -256,6 +267,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
   payload.flight=change.flight
   payload.drift={"stock":change.stock,"due":drift.deadlines}
  elif not drift.stock.is_empty() or not drift.deadlines.is_empty():payload.drift=drift.snapshot(region_state.get("now",0))
+ if not personal_modules.is_empty():payload.personal_modules=personal_modules
  if not locker.held.is_empty():payload.locker=locker.held
  if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
  if shore_berth>=0:payload.shore_berth=shore_berth

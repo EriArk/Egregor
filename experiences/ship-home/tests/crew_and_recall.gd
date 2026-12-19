@@ -25,6 +25,7 @@ func run() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://recall-test-"+str(Time.get_ticks_usec());reopen("commuter")
+ preload("cargo_fixture.gd").fit(home)
  var flight=home.flight;var pc=home.computer
  var vessel=home.lines[0]
  # Take a funded relief crew on a later, less crowded public run.

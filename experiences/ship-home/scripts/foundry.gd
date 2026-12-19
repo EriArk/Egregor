@@ -12,6 +12,7 @@ static func available(pc) -> bool:
 static func offer(pc,kind:String) -> Dictionary:
  if not available(pc):return {"reason":"Dock your own ship at a shipyard."}
  var w=pc.ship.flight.avionics.world
+ if not w.devices.online():return {"reason":w.devices.HINT}
  var site:int=pc.freight_port()
  var port:Dictionary=w.ports[str(site)]
  var stock:Dictionary=pc.ship.store.drift.stock

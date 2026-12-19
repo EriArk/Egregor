@@ -37,6 +37,7 @@ func run():
  client.unavailable.disconnect(h._identity_lost);client.disconnect_host()
  h.store.directory="user://notebook-"+str(Time.get_ticks_usec())
  h._load_profile("book-test");h._pause(false)
+ preload("cargo_fixture.gd").fit(h)
  var demo:=OS.get_environment("EGREGORE_NOTEBOOK_AVATAR")
  if demo!="":
   var descriptor:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(demo))
