@@ -1899,7 +1899,7 @@ func freight_action(row:Dictionary) -> void:
   "load":
    changed=world.load_freight(row.key,site);result="Freight secured aboard."
   "deliver":
-   changed=world.unload_freight(row.key,site);result="Delivered · +%d credits"%job.fee
+   changed=world.unload_freight(row.key,site,ship.store.model);result="Delivered · +%d credits"%job.fee
  if not changed and row.operation!="collection":result="Dispatch changed. Check this consignment again."
  if changed and not save_order():
   world.restore(before);changed=false;result=ship.store.error

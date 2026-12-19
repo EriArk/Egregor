@@ -84,7 +84,9 @@ func run() -> void:
  check(f.berth==6 and w.duty.is_empty() and w.passengers()==2 and home.passengers.guests.size()==2,"Failed landing save retains scheduled group")
  check(w.captain_credits==0 and w.guest_parties[first.id].ticket.fare==fee,"Failed landing cannot spend the reserve")
  home.store.writable=true
- home.computer.open_deck_station("passenger-run-"+str(first.id))
+ # The cabin shortcut now opens Journal. Retry at the destination counter.
+ pc.open_departures()
+ check(pc.items[pc.index].id=="passenger-run-"+str(first.id),"Arrivals selects the booked party")
  press(JOY_BUTTON_B)
  check(w.passengers()==0 and home.passengers.guests.is_empty() and pc.notice.text.contains("on time"),"Retry at destination settles on-time group once")
  pc.close()

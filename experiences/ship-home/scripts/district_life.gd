@@ -67,15 +67,22 @@ func shift(w,site:int,info:Dictionary,stock:Array,held:int):
  # A staffed, supplied plant can recycle waste. Under stress it runs shorter shifts.
  if not idle and supplied and industrial and t.habitat<60 and stock[2]>w.reserved_exports(site,2)+(w.League.shift_cost(info) if info.need==2 else 0):
   stock[2]-=1;care=8
+  if info.need==2:w.supply.draw(site,2,1)
  var prior:int=stock[info.output]
+ var inputs:int=stock[info.need]
  if idle:
   if upkeep and supplied:stock[info.need]-=1
  else:w.League.shift(info,stock,w.now,held,w.MAX_STOCK)
  var penalty:=int(t.comfort<35)+int(t.habitat<45)+int(info.id=="lodge" and t.herd<5)
  if not idle and penalty>0:stock[info.output]=maxi(prior+1,stock[info.output]-penalty)
  var active:bool=stock[info.output]>prior
+ var regular:int=stock[info.output]
  if w.corridor!="" and active and supplied and penalty==0:
   w.transit.district_shift(w,site,info,stock)
+ if inputs>stock[info.need]:
+  var team:Dictionary=w.supply.workforce(w,site) if stock[info.output]>regular else {}
+  w.supply.draw(site,info.need,inputs-stock[info.need],w.now if active else -1,team)
+  if active:w.supply.finish(w,site,info.output,stock[info.output]-prior)
  var pressure:=4 if industrial else (2 if info.id in ["lodge","range","fishery"] else 0)
  t.habitat=clampi(t.habitat+care+(1-pressure if active else 4),0,100)
  if not idle or upkeep:

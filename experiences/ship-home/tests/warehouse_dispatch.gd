@@ -58,7 +58,7 @@ func run() -> void:
  flight.reset(0);pc.open_deck_station("freight-pallet")
  var fee:int=world.jobs["0"].fee
  home.store.writable=false;press(JOY_BUTTON_B)
- check(world.freight_receipts.is_empty() and world.manifest()=="0","No signed receipt for a failed unload")
+ check(world.freight_receipts.is_empty() and world.supply.lots.is_empty() and world.manifest()=="0","No signed receipt for a failed unload")
  home.store.writable=true;press(JOY_BUTTON_B)
  check(world.captain_credits==fee and world.freight_receipts.size()==1 and world.ports["0"].stock[2]==4,"Buyer accepts samples and pays exactly once")
  pc.close()

@@ -52,9 +52,12 @@ static func commit(pc,quote:Dictionary) -> String:
    else:stock.erase("spares")
    return "Save failed · Spares held at the foundry."
   return "Drive spares +1 · Cargo"
+ var prior_lots:Dictionary={}
  if kind=="parts":
   if w.pay_local(quote.site,quote.cr)!=quote.cr:return "Yard funds reserved."
+  prior_lots=w.supply.lots.duplicate(true)
   port.stock[0]-=Yard.INPUTS[0]
+  w.supply.draw(quote.site,0,Yard.INPUTS[0])
   message="Sold hull scrap · +%d local cr"%quote.cr
  else:message="Casting · Collect here in %d s"%Yard.MELT_TIME
  stock[Hold.SCRAP]-=Yard.PLATES
@@ -62,6 +65,7 @@ static func commit(pc,quote:Dictionary) -> String:
  if not h.store.save(h.rows):
   port.erase("melt");stock[Hold.SCRAP]+=Yard.PLATES
   if kind=="parts":
+   w.supply.lots=prior_lots
    port.stock[0]+=Yard.INPUTS[0];w.undo_local_payment(quote.site,quote.cr)
   return "Save failed · Materials returned."
  return message

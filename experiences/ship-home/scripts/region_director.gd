@@ -5,6 +5,8 @@ const R:=preload("res://scripts/egregore_regions.gd")
 const Deck:=preload("res://scripts/mission_deck.gd")
 const Fleet=preload("fleet.gd")
 const YardParts=preload("res://scripts/yard_catalog.gd")
+const SupplyTrace=preload("supply_trace.gd")
+var supply:=SupplyTrace.new()
 const Yard:=preload("res://scripts/yard_production.gd")
 const Board:=preload("res://scripts/contract_board.gd")
 const Service:=preload("res://scripts/passenger_service.gd")
@@ -394,7 +396,7 @@ func next_step(id:int,s:Dictionary) -> void:
 func finish_service(id:int,s:Dictionary) -> void:
  var j:Dictionary=jobs[s.job]
  if s.plan[0][0]=="collect":
-  if not Board.pick_up(j,id,s.site,ports[str(s.site)],j.units):return
+  if not collect_lot(j,id,s.site):return
  else:
   if not settle_freight(j,id,s.site):return
   s.runs+=1
@@ -411,7 +413,7 @@ func expire_shifts() -> void:
  for site:String in duty.keys():
   if duty[site].until<=now:duty.erase(site)
 
-func advance(dt:float,observer:int) -> void:
+func advance(dt:float,_observer:int) -> void:
  fraction+=maxf(dt,0)
  while fraction>=1.0:
   fraction-=1.0;now+=1
@@ -437,7 +439,16 @@ func advance(dt:float,observer:int) -> void:
       if (Yard.cast_ready(port,now) or (slots>0 and Yard.ready(port.stock,recipe,held))) and transit.employ(self,site):
        relief=true
        transit.stats(site).batches+=1
-     Yard.tick(port,now,MAX_STOCK,recipe,relief,held);continue
+     var batches:int=port.batches
+     var due:int=port.batch_due
+     Yard.tick(port,now,MAX_STOCK,recipe,relief,held)
+     if port.batches>batches:supply.finish(self,site,recipe.good,recipe["yield"])
+     # Completion and the next start can happen on the same tick. Scrap
+     # casting consumes provisions at the foundry, never ordinary samples.
+     if port.batch_due>due and port.get("melt",{}).get("kind")!="assembling":
+      var team:Dictionary=supply.workforce(self,site) if relief else {}
+      for kind:int in recipe.inputs:supply.draw(site,kind,recipe.inputs[kind],now,team)
+     continue
     var stock:Array=port.stock
     if districts.has(site):
      life.shift(self,site,districts[site],stock,reserved_exports(site,goods[1]))
@@ -450,8 +461,8 @@ func advance(dt:float,observer:int) -> void:
    var s:Dictionary=ships[str(id)]
    match s.phase:
     "idle":
-     var cadence:=1 if observer==R.CONTACTS[id].sector else 5
-     if now>=s.until and (now+id)%cadence==0:assign_job(id,s)
+     # Keep the staggered dispatch clock in every sector, including the visible one.
+     if now>=s.until and (now+id)%5==0:assign_job(id,s)
     "fuel_stop":
      if now>=s.until:s.site=s.to;s.phase="idle"
     "flight":
@@ -649,7 +660,7 @@ func snapshot() -> Dictionary:
  var meals:Dictionary={}
  for person in travellers():
   if eaten.has(person.id):meals[person.id]=true
- return {"schema":10,"corridor":corridor,"company":company.book,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.snapshot(),"radio_link":calls.download.snapshot() if calls.download else {},"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story,"replays":replays,"beacons":beacons,"lumi":lumi,"lumi_market":lumi_market}.duplicate(true)
+ return {"schema":10,"corridor":corridor,"company":company.book,"transit":transit.snapshot(),"record":record.snapshot(),"life":life.snapshot(),"heard":calls.snapshot(),"radio_link":calls.download.snapshot() if calls.download else {},"orbital":orbital.save(),"fare_offers":fare_offers,"duty":duty,"captain_credits":captain_credits,"bank_inflow":bank_inflow,"pending_debit":pending_debit,"passage":passage,"commuters":commuters,"expedition":expedition,"eaten":meals,"departures":departures,"deliveries":deliveries,"freight_receipts":freight_receipts,"supply_lots":supply.lots.values(),"guest_parties":guest_parties,"survey":survey.save(),"now":now,"fraction":fraction,"ports":ports,"ships":ships,"jobs":jobs,"news":news,"tenders":tenders,"quiet_until":pirate_quiet_until,"rescue_story":rescue_story,"cat_story":cat_story,"replays":replays,"beacons":beacons,"lumi":lumi,"lumi_market":lumi_market}.duplicate(true)
 
 # The captain and NPCs claim the same finite supply. A freight lot is held for the
 # destination inside the local campaign, separate from the account's personal inventory.
@@ -667,7 +678,13 @@ func claim_freight(job:Dictionary,carrier:int) -> bool:
  if ports[str(job.dest)].credits<purchase_total(job):return false
  return Board.accept(job,carrier)
 
-func settle_freight(job:Dictionary,carrier:int,site:int) -> bool:
+func collect_lot(job:Dictionary,carrier:int,site:int) -> bool:
+ if not Board.pick_up(job,carrier,site,ports[str(site)],job.units):return false
+ supply.draw(site,job.good,job.units)
+ return true
+
+func settle_freight(job:Dictionary,carrier:int,site:int,hull:=Fleet.HOME) -> bool:
+ if not is_same(jobs.get(str(site)),job):return false
  var buyer:Dictionary=ports[str(job.dest)]
  var total:=purchase_total(job)
  if buyer.credits<total or not Board.deliver(job,carrier,site,buyer,job.units):return false
@@ -677,6 +694,7 @@ func settle_freight(job:Dictionary,carrier:int,site:int) -> bool:
  if carrier in RESPONDERS:ports[str(job.source)].credits+=int(job.fee)
  elif carrier==CAPTAIN:captain_credits+=int(job.fee)
  else:ships[str(carrier)].credits+=int(job.fee)
+ supply.received(self,job,carrier,hull if carrier==CAPTAIN else "")
  freight_receipts.append({"source":job.source,"dest":site,"good":job.good,"units":job.units,"carrier":carrier,"at":now})
  if freight_receipts.size()>RECEIPT_LIMIT:freight_receipts.pop_front()
  return true
@@ -698,15 +716,15 @@ func load_freight(key:String,site:int) -> bool:
  var port:Dictionary=ports[str(site)]
  if Board.quantity(port,job.good)<job.units:return false
  if job.phase=="open" and not reserve_freight(key,site,Board.freight_id(job)):return false
- return Board.pick_up(job,CAPTAIN,site,port,job.units)
+ return collect_lot(job,CAPTAIN,site)
 
-func unload_freight(key:String,site:int) -> bool:
+func unload_freight(key:String,site:int,hull:=Fleet.HOME) -> bool:
  if not jobs.has(key) or not ports.has(str(site)):return false
  var job:Dictionary=jobs[key]
- if not settle_freight(job,CAPTAIN,site):return false
+ if not settle_freight(job,CAPTAIN,site,hull):return false
  record_delivery(Board.freight_id(job),"freight",job.source,site,job.units,"Delivered",job.fee)
  deliveries.back().goods_value=job.goods_value
- report(site,"Captain delivered %s to %s."%[GOODS[job.good],R.CONTACTS[site].name])
+ report(site,supply.arrival_note(self,job))
  jobs.erase(key)
  return true
 
@@ -1065,7 +1083,7 @@ static func valid_save(v:Variant) -> bool:
   if s.phase=="flight":
    if expected[0][0]!="fly" or s.to!=expected[0][1]:return false
   elif expected[0][0]=="fly" or s.site!=s.to:return false
- return balances==supply
+ return balances==supply and SupplyTrace.valid(v,PORTS,districts,FLEET,CAPTAIN,LOT,MAX_STOCK+LOT)
 
 func restore(v:Dictionary) -> void:
  # layout_store validates the complete graph before replacing a profile.
@@ -1094,6 +1112,7 @@ func restore(v:Dictionary) -> void:
  captain_credits=int(v.captain_credits)
  bank_inflow=int(v.get("bank_inflow",0))
  pending_debit=v.get("pending_debit",{}).duplicate()
+ supply.restore(v.get("supply_lots",[]))
  freight_receipts=v.get("freight_receipts",[]).duplicate(true)
  for receipt:Dictionary in freight_receipts:
   for key:String in receipt:receipt[key]=int(receipt[key])

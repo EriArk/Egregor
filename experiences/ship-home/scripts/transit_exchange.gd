@@ -190,6 +190,7 @@ func load_product(w,line:int,run:Dictionary,space:int,good:int) -> int:
   var units:=mini(mini(space,free),mini(bid.limit,mini(bid.gap,floori(float(budget(w,bid.dest))/cost))))
   if units<=0:continue
   depot.stock[good]-=units;free-=units;space-=units
+  w.supply.draw(source,good,units)
   w.ports[str(bid.dest)].credits-=cost*units
   depot.credits+=cost*units
   loads.append({"site":source,"home":source,"dest":bid.dest,"leg":run.number,"ready":w.now,"good":good,"units":units})
