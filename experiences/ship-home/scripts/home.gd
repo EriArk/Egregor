@@ -56,6 +56,8 @@ var rejected_harvests:Dictionary={}
 var fishing=preload("res://scripts/shore_fishing.gd").new()
 const Catch=preload("res://scripts/shore_catch.gd")
 var riding=false
+const LanternVisit=preload("res://scripts/lantern/observatory.gd")
+var lantern_visit:LanternVisit
 var outside:=false
 var ride_platform:AnimatableBody3D
 var lift_passage:=preload("lift_passage.gd").new()
@@ -411,6 +413,7 @@ func remember_voyage() -> void:
  store.systems.navigation=Voyage.capture(flight,computer.saving_target)
 
 func _load_profile(id:String) -> void:
+ if lantern_visit:lantern_visit.finish(self,false)
  if companion.is_inside_tree():companion.forget()
  _cancel_rack_use()
  if harbour.active:harbour.finish()
@@ -1238,6 +1241,8 @@ func _capture_gameplay() -> void:
 
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused or suspended_for_focus:return
+ if lantern_visit and lantern_visit.handle(self,event):
+  get_viewport().set_input_as_handled();return
  if companion.panel.visible:
   if companion.panel.handle(event):get_viewport().set_input_as_handled()
   return
@@ -1483,6 +1488,8 @@ func _process(delta:float) -> void:
   if not paused:harbour.present()
   return
  _deck_visibility()
+ if lantern_visit and lantern_visit.optics.active:
+  prompts.clear_world();prompts.actions([]);station_key.hide();suit_hud.hide();status.hide();dot.hide();return
  computer.captain_freight.observe()
  if not flight.traffic.is_processing() and flight.avionics.world.company.assigned()!="":flight.traffic.set_process(true)
  if flight.market and flight.market.modal:
@@ -1629,6 +1636,7 @@ func _process(delta:float) -> void:
   if station=="passenger":caption="Talk  ·  "+passengers.caption(passengers.nearby(walker.position))
   if station=="trophies" and not trophies.shown.is_empty():caption=str(trophies.shown.title)+" · Browse trophies"
   elif station=="cabin":caption=shelf_action
+  elif station.begins_with("lantern_"):caption=flight.station_rooms[0].observatory.caption(station)
   elif station=="port_service":caption=flight.station_rooms[visit_berth()].service_title
   elif station=="port_crew":
    var room=flight.station_rooms[visit_berth()]
@@ -1968,6 +1976,9 @@ func _station() -> String:
    var room=flight.station_rooms[visit_berth()]
    if room.concourse and room.to_local(walker.global_position).distance_to(room.concourse.STOVE)<1.7:return "mess"
    var foot:Vector3=room.to_local(walker.global_position)
+   if room.observatory:
+    var service:String=room.observatory.nearest(foot)
+    if service!="":return service
    if room.foundry and visit_berth()==flight.berth and foot.distance_to(room.ROUTE_DESK)<1.86:return "foundry"
    if foot.distance_to(room.freight_point(foot))<1.72:return "loading_bay"
    if training.trip.payday.nearby(room,foot):return "stock_clerk"
@@ -2018,7 +2029,7 @@ func _station() -> String:
   if flight.mode==flight.Mode.BERTH and garden.visible and walker.global_position.distance_to(garden.global_position)<2.3:return "garden"
   if flight.mode==flight.Mode.BERTH and flight.island_depots.has(visit_berth()) and walker.global_position.distance_to(flight.to_global(flight.island_depots[visit_berth()]))<1.72:return "island_depot"
   if companion.nearby():return companion.Port
-  if passage_site()==1 and _rest_place():return "rest"
+  if (passage_site()==1 or lantern_port()) and _rest_place():return "rest"
   return harvest.nearby(self)
  if lift_passage.available(studio.deck_gate,walker.position):return "lift"
  if absf(walker.position.y-Art.LOWER_Y)<0.45:
@@ -2061,6 +2072,7 @@ func _station() -> String:
 
 func _rest_place(distance:float=1.18) -> Node3D:
  if outside and passage_site()==1:return flight.orchard_park.closest(walker.global_position,distance)
+ if lantern_port():return flight.station_rooms[0].people.nearest(walker.global_position,distance)
  var best:Node3D
  for anchor:Node3D in get_tree().get_nodes_in_group("ship_rest"):
   if not cabin.is_ancestor_of(anchor) or not anchor.is_visible_in_tree():continue
@@ -2221,6 +2233,7 @@ func _physics_process(delta:float) -> void:
  if outside and flight.station_rooms.has(visit_berth()):
   var rooms:Node3D=flight.station_rooms[visit_berth()]
   rooms.sync_teams(flight.avionics.world)
+  if rooms.observatory:rooms.observatory.desk.refresh(self)
   var orbital=flight.avionics.world.orbital
   var departure:=""
   if flight.berth==visit_berth() and not crew.bridge.guest:
@@ -2293,6 +2306,8 @@ func _physics_process(delta:float) -> void:
    _rescue_character();return
   walker.position=studio.exit_lift.position+Vector3.UP*0.06;walker.stop_maneuvers()
   notify("Back at the boarding lift.");walker.damage(35)
+ if lantern_visit:
+  lantern_visit.advance(self,delta);return
  var arrived:=lift_passage.advance(self,delta)
  if not riding or lift_passage.active:return
  if not arrived:
@@ -2310,8 +2325,12 @@ func _physics_process(delta:float) -> void:
   walker.stationary=false;riding=false;ride_platform=null
 
 func _outside(value:bool) -> void:
+ if lantern_visit:lantern_visit.finish(self,false)
  if is_instance_valid(transfer_guide):transfer_guide.queue_free();transfer_guide=null
  if flight.atoll and leisure in flight.atoll.seats:_end_leisure()
+ if is_instance_valid(leisure) and flight.station_rooms.has(0):
+  var residents=flight.station_rooms[0].people
+  if is_instance_valid(residents) and residents.is_ancestor_of(leisure):_end_leisure()
  var dig:=island_trail() as Dig
  if dig:dig.leave()
  walker.field_gravity=1.;walker.field_current=Vector3.ZERO
@@ -2388,6 +2407,7 @@ func _ride(platform:AnimatableBody3D,stop:float) -> void:
  ride_time=0;riding=true;walker.stationary=true;walker.velocity=Vector3.ZERO;message_time=0
 
 func _station_target(station:String) -> Variant:
+ if station.begins_with("lantern_"):return flight.station_rooms[0].observatory.target(station)
  if station==companion.Port:return companion.focus_at()
  var target=STATION_TARGETS.get(station)
  if station=="boardwalk":target=flight.market.focus_point()
@@ -2608,6 +2628,8 @@ func _interact(quick_helm:=false) -> void:
   return
  prompts.clear_world()
  var station:=_station()
+ if station.begins_with("lantern_"):
+  flight.station_rooms[0].observatory.enter(self,station);return
  if station==companion.Port:companion.open();return
  if crew.bridge.guest:
   if station=="dock_lift":crew.bridge.request_exit();return

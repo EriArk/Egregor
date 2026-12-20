@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 ## Landing collar, interlocked vestibule, main hall and aft workroom.
+const Hall=preload("res://scripts/lantern/hall.gd")
+const People=preload("res://scripts/lantern/people.gd")
+var people:People
+const Observatory=preload("res://scripts/lantern/observatory.gd")
+var observatory:Observatory
+const DISPATCH:=Vector3(1.88,.75,20.20)
 const Art=preload("res://scripts/interior.gd")
 const Resident=preload("res://scripts/port_resident.gd")
 const LOCKS=[9.35,13.0]
@@ -25,6 +31,7 @@ const STAFF={
  8:{"name":"Factor Orin","model":"OldClassy_Male","contact":R.HAULER,"report":"Hail Marigold for the convoy destination.","color":Color("b98966")}
 }
 const STAFF_POST:=Vector3(-1.86,0,15.72)
+const LANTERN_POST:=Vector3(-1.60,0,15.72)
 var survey_desk:=Vector3.INF
 var resident:Node3D
 var foundry:Node3D
@@ -147,6 +154,7 @@ func deck_finish(accent:Color,ceiling:float) -> void:
 
 func pressure_hull(flight,index:int) -> void:
  port=index;art=flight.art
+ if port==0:return # Lantern has a continuous shell and bespoke door frames.
  var accent:Color=PORTS[port][3]
  var deck:=block(Vector3(0,-0.24,17.25),Vector3(8.4,0.48,18.6),FLOOR,true)
  var plates:=ShaderMaterial.new()
@@ -186,6 +194,11 @@ func pressure_hull(flight,index:int) -> void:
    block(Vector3(side*4.23,2.0,z),Vector3(0.23,4.10,0.20),accent)
 
 func fit_deck(flight) -> void:
+ if port==0:
+  flight.solid(position+Vector3(0,1.16,17.94),Vector3(8.42,3.04,17.46))
+  Hall.build(self,flight)
+  observatory=Observatory.new();add_child(observatory);observatory.setup(self,flight.lantern_apron)
+  return
  var accent:Color=PORTS[port][3]
  # A service plenum above the occupied deck retains the outer pressure hull.
  # Freight racks need the full receiving-hall clearance.
@@ -230,6 +243,11 @@ func fit_deck(flight) -> void:
  flight.solid(position+Vector3(0,1.9,11.15),Vector3(3.68,4.0,3.7))
 
 func fit_hall(flight) -> void:
+ if port==0:
+  people=People.new()
+  add_child(people)
+  people.prepare()
+  return
  var accent:Color=PORTS[port][3]
  block(DEPARTURES,Vector3(0.22,0.66,1.24),FRAME)
  block(DEPARTURES+Vector3.LEFT*0.12,Vector3(0.04,0.53,1.07),Color("234744"))
@@ -265,6 +283,7 @@ func fit_services(flight) -> void:
  if port==0:
   concourse=preload("res://scripts/lantern_concourse.gd").new()
   add_child(concourse);concourse.build(self,flight)
+  return
  if R.BERTH_CONTACT[port] in R.GATE_CONTACT:fit_fuel_platform()
  for brief:Array in flight.avionics.world.survey.BRIEFS.values():
   if brief[0]==R.BERTH_CONTACT[port]:
@@ -435,11 +454,17 @@ var crew_groups:Dictionary={}
 var crew_second:=-1
 
 func freight_point(foot:Vector3) -> Vector3:
+ if port==0 and foot.z<20.58 and foot.x>.66:return DISPATCH
  var panel:Vector3=workbench.transform*workbench.PANEL
  return panel if foot.distance_squared_to(panel)<foot.distance_squared_to(LOADING_BAY) else LOADING_BAY
 
 func desk_point(id:String,foot:Vector3) -> Vector3:
  var kiosk:=SERVICE_COUNTER if id=="port_service" else DEPARTURES
+ # The second copy of the timetable is on the harbourmaster's desk. The
+ # pressure walls separate both side rooms from the two vestibule kiosks.
+ if port==0 and foot.z<13.20 and absf(foot.x)>1.84:
+  if foot.x>0. and id=="departures":return Vector3(3.02,0.87,10.36)
+  return Vector3.INF
  if concourse:
   var stop:Vector2=concourse.POINTS[concourse.STOPS[id][0]]
   var counter:=Vector3(stop.x,0.82,stop.y+(0.8 if id=="port_service" else -0.67))
@@ -461,6 +486,7 @@ func clear_teams() -> void:
 func sync_teams(world,force:=false) -> void:
  if not force and crew_second==world.now:return
  crew_second=world.now
+ if port==0:Hall.refresh(self,world)
  var site:int=R.BERTH_CONTACT[port]
  sync_freight(world,site)
  var waiting:Dictionary=world.Service.candidate(world,site)
@@ -501,6 +527,13 @@ func sync_freight(world,site:int) -> void:
   var tint:Color=[Color("ad8261"),Color("748d9d"),Color("67938a")][good]
   for i in 8:
    var at:=Vector3(3.54,0.33+0.46*(i/4),21.57+0.54*(i%4))
+   if port==0:
+    var wrap:=preload("res://scripts/lantern/kit.gd").mount(self,"detail/_stock",86.)
+    wrap.position=at
+    var seal:=preload("res://scripts/lantern/kit.gd").mount(wrap,"detail/_seal",55.)
+    seal.position=Vector3(-.223,-.069,.097)
+    crate_bodies.append(wrap);crate_seals.append(seal)
+    continue
    crate_bodies.append(block(at,Vector3(0.43,0.34,0.47),tint))
    var case_body:=crate_bodies.back() as MeshInstance3D
    art.box(case_body,Vector3(0,0.158,0),Vector3(0.46,0.045,0.49),FRAME)
@@ -547,10 +580,12 @@ func set_team(role:String,run:Dictionary) -> void:
 
 func crew_on_duty(on:bool) -> void:
  workbench.worker.duty(on)
+ if people:people.duty(on)
+ if observatory:observatory.duty(on)
  if not STAFF.has(port):return
  if resident==null:
   if not on:return
-  resident=Node3D.new();resident.position=STAFF_POST;resident.rotation.y=PI-0.32;add_child(resident)
+  resident=Node3D.new();resident.position=LANTERN_POST if port==0 else STAFF_POST;resident.rotation.y=PI-0.32;add_child(resident)
   Resident.dress(resident,STAFF[port].model,STAFF[port].color,
    Resident.STAFF_HEIGHT,"station/%d/contact"%port)
  resident.visible=on
@@ -560,6 +595,7 @@ func crew_on_duty(on:bool) -> void:
 # The timetable is derived from regional time and survives leaving the building.
 func staff_round(clock:float) -> void:
  workbench.animate(clock)
+ if people:people.animate(clock)
  if concourse and crew_groups.has("working"):
   var group:Node3D=crew_groups["working"]
   for actor:Node3D in group.get_children():
@@ -569,17 +605,18 @@ func staff_round(clock:float) -> void:
  var work:=Vector3(0.3,0,BENCH_FLOOR.z-0.84)
  var aisle:=Vector3(0.3,0,16.4)
  var foot:Vector3
- if cycle<60 or cycle>=156:foot=STAFF_POST
- elif cycle<63:foot=STAFF_POST.lerp(aisle,(cycle-60)/3)
+ var post:=LANTERN_POST if port==0 else STAFF_POST
+ if cycle<60 or cycle>=156:foot=post
+ elif cycle<63:foot=post.lerp(aisle,(cycle-60)/3)
  elif cycle<70:foot=aisle.lerp(work,(cycle-63)/7)
  elif cycle<146:foot=work
  elif cycle<153:foot=work.lerp(aisle,(cycle-146)/7)
- else:foot=aisle.lerp(STAFF_POST,(cycle-153)/3)
+ else:foot=aisle.lerp(post,(cycle-153)/3)
  var delta:=foot-resident.position
  if delta.length_squared()>0.000001:resident.rotation.y=atan2(delta.x,delta.z)
  resident.position=foot
  if foot==work:resident.rotation.y=0
- elif foot==STAFF_POST:resident.rotation.y=PI-0.32
+ elif foot==post:resident.rotation.y=PI-0.32
 
 func walk_to_shift(actor:Node3D,age:float) -> void:
  var post:Vector3=actor.get_meta("post")
@@ -613,6 +650,10 @@ func mount_doors() -> void:
    leaf.position=Vector3(side*0.49,HATCH_HEIGHT/2,z);add_child(leaf)
    var shape:=CollisionShape3D.new();var panel:=BoxShape3D.new();panel.size=Vector3(0.98,HATCH_HEIGHT,0.14)
    shape.shape=panel;leaf.add_child(shape)
+   if port==0:
+    Hall.door(leaf,side)
+    leaves.append(leaf)
+    continue
    art.box(leaf,Vector3.ZERO,panel.size,Art.ENAMEL)
    for face in [-1,1]:
     art.box(leaf,Vector3(-side*0.38,0,face*0.076),Vector3(0.035,HATCH_HEIGHT-0.28,0.013),Art.BRASS)

@@ -1,7 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 ## Walking graph in station-local metres. The directory, guides and travellers use the same doors.
-const Art=preload("res://scripts/interior.gd")
+const West=preload("res://scripts/lantern/west.gd")
+const Kit=preload("res://scripts/lantern/kit.gd")
+const LIFT_EXIT:=Vector2(-2.91,17.88)
+const ORRERY:=Vector2(.44,17.37)
+const SALON_CENTER:=Vector2(-.965,17.327)
+# Safe corners of the two upper aisles. The orrery and the lift shaft both
+# obstruct straight sight lines from the telescope and the far tables.
+const SALON_PATH=[LIFT_EXIT,Vector2(-4.48,17.88),Vector2(-4.48,14.5),Vector2(-1.34,14.5),
+ Vector2(-1.34,17.88),Vector2(-1.34,15.79),Vector2(2.13,15.79),Vector2(2.13,19.03),Vector2(-1.34,19.03)]
 const LIFT=preload("res://scripts/studio.gd").EXIT_CENTER
 const POINTS=[LIFT,Vector2(0,7.6),Vector2(0,13.65),Vector2(0,18.86),Vector2(0,22.38),Vector2(2.70,22.38),
  Vector2(-4.1,18.86),Vector2(-9.3,18.86),Vector2(-12.65,18.86),Vector2(-12.65,16.68),Vector2(-9.3,21.04),Vector2(-12.65,24.05),Vector2(-13.25,26.72),Vector2(4.58,7.15)]
@@ -11,6 +19,8 @@ const WING:=Rect2(-15.8,15.35,11.8,7.02)
 const MESS:=Rect2(-15.8,22.36,5.50,6.0)
 const STOVE:=Vector3(-13.25,0.77,27.49)
 var graph:=AStar2D.new()
+var salon:AStar2D
+var last_upper:=false
 var guide:MultiMeshInstance3D
 var departure_board:Label3D
 var destination:=""
@@ -21,6 +31,31 @@ func _init() -> void:
  for edge:Array in EDGES:graph.connect_points(edge[0],edge[1])
 
 func route(foot:Vector2,stop:String) -> PackedVector2Array:
+ if salon and foot.x< -15.8:
+  # Lead the pilot back through the music room arch, not through
+  # the display board behind it. Keep both sides of the grand clear.
+  var path:=PackedVector2Array([foot])
+  if foot.y<17.74:
+   var passage_x:=-22.17 if foot.x< -20.48 else -19.29
+   if foot.y<15.98:path.append(Vector2(passage_x,minf(foot.y,15.21)))
+   path.append(Vector2(passage_x,18.42))
+  path.append(Vector2(clampf(path[-1].x,-22.28,-16.41),20.923))
+  path.append(Vector2(-14.22,20.923))
+  path.append_array(_ground_path(POINTS[8],stop))
+  return path
+ # The little rooms are reached from arrivals only. Snapping to the visually
+ # nearest edge in the airlock would send the player through a solid wall.
+ if salon and absf(foot.x)>1.85 and absf(foot.x)<4.2 and foot.y>9.5 and foot.y<13.48:
+  var door_x:=2.96*signf(foot.x)
+  var lead:=PackedVector2Array([foot])
+  if foot.y<12.32 or (foot.y<12.75 and absf(foot.x-door_x)>.36):
+   lead.append(Vector2(door_x,clampf(foot.y,12.32,12.5)))
+  lead.append(Vector2(door_x,POINTS[2].y))
+  lead.append_array(_ground_path(POINTS[2],stop))
+  return lead
+ return _ground_path(foot,stop)
+
+func _ground_path(foot:Vector2,stop:String) -> PackedVector2Array:
  # Across the canteen wall the workshop is closer in a straight line. Attach
  # the pedestrian to a corridor on the same side before finding a path.
  var snap:=Vector2.ZERO;var nearest:=INF
@@ -46,6 +81,55 @@ func route(foot:Vector2,stop:String) -> PackedVector2Array:
   if result[-1].distance_to(step)>0.05:result.append(step)
  return result
 
+func _window_aisle(foot:Vector2) -> PackedVector2Array:
+ # The four quarters mirror each other. If the pilot squeezed behind a
+ # table, take the gap by the window before crossing into the central aisle.
+ var path:=PackedVector2Array([foot])
+ var q:=foot-SALON_CENTER
+ var side:=Vector2(-1. if q.x<0. else 1.,-1. if q.y<0. else 1.)
+ var p:=q.abs()
+ if p.y>4.44:
+  if p.y>5.78 and p.x<3.86 and (p.x>1.075 or p.y>6.16):
+   path.append(SALON_CENTER+side*Vector2(p.x,6.48))
+   p.x=.886
+   path.append(SALON_CENTER+side*Vector2(p.x,6.48))
+  # Round the planter on whichever side the pilot approached it.
+  elif p.x>4.576 and (p.x>5.06 or p.x-4.576>p.y-5.371):
+   path.append(SALON_CENTER+side*Vector2(maxf(5.1,p.x),p.y))
+   path.append(SALON_CENTER+side*Vector2(maxf(5.1,p.x),4.44))
+  elif p.y>5.37 and p.x>=3.86:
+   path.append(SALON_CENTER+side*Vector2(p.x,5.96))
+   p.x=4.
+   path.append(SALON_CENTER+side*Vector2(p.x,5.96))
+  path.append(SALON_CENTER+side*Vector2(minf(4.,p.x),4.44))
+ elif p.x>4.:
+  if p.x>4.88 and p.y>1.32 and p.y<4.16:
+   p.y=1.18 if p.y<2.75 else 4.36
+   path.append(SALON_CENTER+side*Vector2(5.50,p.y))
+  path.append(SALON_CENTER+side*Vector2(4.,p.y))
+ return path
+
+func _upper_path(foot:Vector2) -> PackedVector2Array:
+ if foot.distance_to(Kit.SHAFT)<Kit.HALF_SHAFT:return PackedVector2Array([foot,LIFT_EXIT])
+ var path:=_window_aisle(foot)
+ foot=path[-1]
+ var best:=PackedVector2Array([LIFT_EXIT])
+ var cost:=INF
+ # Pick the shortest clear approach from the current chair or instrument.
+ for i in SALON_PATH.size():
+  var p:Vector2=SALON_PATH[i]
+  var shaft:=Geometry2D.get_closest_point_to_segment(Kit.SHAFT,foot,p)
+  if shaft.distance_to(Kit.SHAFT)<minf(1.51,foot.distance_to(Kit.SHAFT))-.0001:continue
+  var hub:=Geometry2D.get_closest_point_to_segment(ORRERY,foot,p)
+  if hub.distance_to(ORRERY)<minf(1.28,foot.distance_to(ORRERY))-.0001:continue
+  var section:=salon.get_point_path(i,0)
+  var length:=foot.distance_to(p)
+  for j in range(1,section.size()):length+=section[j-1].distance_to(section[j])
+  if length>=cost:continue
+  best=section;cost=length
+ path.append_array(best)
+ return path
+
 func track(stop:String) -> void:
  destination=stop;last_foot=Vector2.INF
  if guide:guide.hide()
@@ -53,117 +137,40 @@ func track(stop:String) -> void:
 func guide_walk(local:Vector3) -> void:
  if destination=="":return
  var foot:=Vector2(local.x,local.z)
- if foot.distance_to(POINTS[STOPS[destination][0]])<0.78:track("");return
- if foot.distance_squared_to(last_foot)<0.25:return
- last_foot=foot
+ var upper:=salon!=null and local.y>=2.9
+ if not upper and salon and local.y>.16 and foot.distance_to(Kit.SHAFT)<1.18:
+  if guide:guide.hide()
+  last_foot=Vector2.INF
+  return
+ # Reaching the upper lift only finishes this leg. Keep the destination even
+ # at the same x/z as a service counter until the pilot is back downstairs.
+ if not upper and foot.distance_to(POINTS[STOPS[destination][0]])<0.78:track("");return
+ if last_upper==upper and foot.distance_squared_to(last_foot)<0.25:return
+ last_foot=foot;last_upper=upper
  if not guide:
   guide=MultiMeshInstance3D.new()
   var chip:=BoxMesh.new();chip.size=Vector3(0.11,0.025,0.32)
   var mat:=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.albedo_color=Color("ffce78");chip.material=mat
   var mesh:=MultiMesh.new();mesh.transform_format=MultiMesh.TRANSFORM_3D;mesh.mesh=chip;mesh.instance_count=64
   guide.multimesh=mesh;guide.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(guide)
- var path:=route(foot,destination);var count:=0
+ var path:=_upper_path(foot) if upper else route(foot,destination)
+ var height:=0.052+(Kit.SALON if upper else 0.)
+ var count:=0
  for i in range(1,path.size()):
   var delta:=path[i]-path[i-1];var steps:=ceili(delta.length()/0.80)
   for j in steps:
    if count>=64:break
    var p:=path[i-1].lerp(path[i],(j+0.5)/steps)
-   guide.multimesh.set_instance_transform(count,Transform3D(Basis(Vector3.UP,atan2(delta.x,delta.y)),Vector3(p.x,0.052,p.y)));count+=1
+   guide.multimesh.set_instance_transform(count,Transform3D(Basis(Vector3.UP,atan2(delta.x,delta.y)),Vector3(p.x,height,p.y)));count+=1
  guide.multimesh.visible_instance_count=count;guide.visible=count>0
 
 func build(r,flight) -> void:
- var trim:=Color("335557");var timber:=Color("995e43");var cream:=Color("dad5be");var brass:=Art.BRASS
- r.block(Vector3(-9.9,-0.15,18.86),Vector3(11.82,0.30,7.02),Color("58706d"),true)
- r.block(Vector3(-9.9,2.6,18.86),Vector3(11.82,0.18,7.02),trim,true)
- r.block(Vector3(-15.81,1.28,18.86),Vector3(0.18,2.56,7.03),cream,true)
- for z in [15.36,22.36]:
-  var spans:Array=[[ -15.8,-4.0]] if z<18 else [[-15.8,-13.78],[-11.52,-4.0]]
-  for span:Array in spans:
-   var x:float=(span[0]+span[1])/2;var width:float=span[1]-span[0]
-   r.block(Vector3(x,0.45,z),Vector3(width,0.9,0.20),trim,true)
-   r.block(Vector3(x,2.24,z),Vector3(width,0.68,0.20),cream,true)
-   var pane=r.block(Vector3(x,1.4,z),Vector3(width,1.0,0.10),cream,true,false,true)
-   var glass:=StandardMaterial3D.new();glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;glass.albedo_color=Color(0.21,0.45,0.42,0.27)
-   pane.mesh=pane.mesh.duplicate();pane.mesh.surface_set_material(0,glass);pane.material_override=null
-   for edge in [-1,1]:r.block(Vector3(x+edge*(width/2-0.08),1.4,z),Vector3(0.12,1.1,0.21),brass)
- for z in [16.35,21.37]:r.block(Vector3(-4.13,1.28,z),Vector3(0.24,2.56,2.06),cream,true)
- for x in [-13.8,-9.5,-5.8]:r.block(Vector3(x,2.47,18.86),Vector3(1.62,0.06,0.24),r.GLOW,false,true)
- for x in [-14.8,-11.1]:
-  r.block(Vector3(x,0.22,16.11),Vector3(1.48,0.39,0.61),Color("537c73"),true)
-  r.block(Vector3(x,0.52,15.86),Vector3(1.51,0.48,0.13),timber,true)
- r.block(Vector3(-12.65,0.49,15.99),Vector3(0.91,0.94,0.34),trim,true)
- r.art.label(r,"DEPARTURES",Vector3(-12.65,0.69,16.18),0,22,Art.PAPER)
- r.block(Vector3(-9.3,0.35,21.88),Vector3(3.4,0.70,0.72),trim,true)
- r.block(Vector3(-9.3,0.73,21.88),Vector3(3.48,0.07,0.78),timber,true)
- for i in 4:
-  r.art.cylinder(r,Vector3(-10.62+i*0.32,0.85,21.93),0.105,0.18,brass)
- r.block(Vector3(-8.30,0.96,21.97),Vector3(0.78,0.42,0.13),trim)
- r.art.label(r,"WORK ORDERS",Vector3(-8.3,0.97,21.89),PI,19,Art.PAPER)
- r.art.label(r,"PASSENGER LOUNGE",Vector3(-12.65,2.2,15.48),0,38,trim)
- r.art.label(r,"SHIPYARD  /  WORKSHOP",Vector3(-9.3,2.20,22.24),PI,35,trim)
- r.block(Vector3(-4.08,2.29,18.86),Vector3(0.24,0.44,2.92),trim)
- r.art.label(r,"LOUNGE   /   WORKSHOP",Vector3(-3.94,2.29,18.86),PI/2,24,Art.PAPER)
- r.art.label(r,"BERTH 01   /   FREIGHT",Vector3(-4.22,2.29,18.86),-PI/2,25,Art.PAPER)
- for z in [18.03,19.69]:r.block(Vector3(-9.55,0.014,z),Vector3(10.7,0.018,0.045),brass)
- r.light(Vector3(-12,2.45,17.4),Vector3(-12,0,16.1),Color("ffe1a8"),2.2,5)
- r.light(Vector3(-9.1,2.41,20.1),Vector3(-9.1,0,21.9),Color("bae6de"),2.1,5)
- flight.solid(r.position+Vector3(-9.9,1.22,18.86),Vector3(11.8,2.85,7.02))
- # Rail-station timetable and baggage at the far end of the public corridor.
- r.block(Vector3(-15.65,1.39,17.89),Vector3(0.22,1.18,3.62),Art.WALNUT)
- r.block(Vector3(-15.51,1.39,17.89),Vector3(0.07,0.99,3.43),trim)
- r.art.label(r,"LANTERN    /    DEPARTURES",Vector3(-15.46,1.70,17.89),PI/2,26,Art.PAPER)
- departure_board=Label3D.new();departure_board.position=Vector3(-15.45,1.33,17.89);departure_board.rotation.y=PI/2
- departure_board.pixel_size=0.0036;departure_board.font_size=24;departure_board.outline_size=0;departure_board.modulate=Color("f8cd81")
- add_child(departure_board)
- for i in 3:
-  var at:=Vector3(-15.17,0.24,19.9+i*0.47)
-  r.block(at,Vector3(0.42,0.48,0.4),[timber,Color("638883"),brass][i],true)
-  r.block(at+Vector3.UP*0.25,Vector3(0.14,0.06,0.07),trim)
- # Bench vise, tool drawers and suspended task lighting along the working face.
- r.block(Vector3(-9.20,0.84,21.89),Vector3(0.49,0.11,0.35),brass)
- for dx in [-0.11,0.11]:r.block(Vector3(-9.20+dx,0.97,21.9),Vector3(0.09,0.17,0.25),trim)
- for x in [-10.55,-9.92,-9.29]:
-  r.block(Vector3(x,0.42,21.50),Vector3(0.56,0.30,0.034),timber)
-  r.block(Vector3(x,0.48,21.465),Vector3(0.26,0.034,0.035),brass)
- for x in [-10.45,-8.3]:r.art.beam(r,Vector3(x,2.48,21.45),Vector3(x,2.04,21.45),0.026,brass)
- r.block(Vector3(-9.38,2.02,21.44),Vector3(2.30,0.13,0.25),trim)
- r.block(Vector3(-9.38,1.94,21.44),Vector3(2.15,0.032,0.19),r.GLOW,false,true)
- build_canteen(r,flight)
-
-func build_canteen(r,flight) -> void:
- var wall:=Color("d6c8a9");var spruce:=Color("436c60");var timber:=Color("996f4c")
- r.block(Vector3(-13.05,-0.15,25.36),Vector3(5.52,0.30,6.05),Color("79685b"),true)
- r.block(Vector3(-13.05,2.46,25.36),Vector3(5.58,0.18,6.06),spruce,true)
- for x in [-15.79,-10.31]:r.block(Vector3(x,1.19,25.36),Vector3(0.16,2.38,6.03),wall,true)
- r.block(Vector3(-13.04,1.19,28.32),Vector3(5.55,2.38,0.16),wall,true)
- r.block(Vector3(-12.65,2.22,22.36),Vector3(2.36,0.41,0.23),spruce)
- r.art.label(r,"CREW CANTEEN",Vector3(-12.65,2.22,22.23),PI,26,Art.PAPER)
- r.block(STOVE+Vector3(0,-0.43,0),Vector3(3.2,0.69,0.85),spruce,true)
- r.block(STOVE,Vector3(3.28,0.09,0.91),timber,true)
- for x in [-14.12,-13.65]:
-  r.art.cylinder(r,Vector3(x,0.88,27.49),0.18,0.14,Art.BRASS)
-  r.art.cylinder(r,Vector3(x,0.976,27.49),0.18,0.052,Art.ENAMEL)
- r.block(Vector3(-12.13,0.88,27.52),Vector3(0.46,0.22,0.43),Art.ENAMEL)
- r.block(Vector3(-13.3,1.30,28.12),Vector3(3.9,0.08,0.28),timber)
- for i in 8:r.art.cylinder(r,Vector3(-14.63+i*0.34,1.43,28.07),0.09,0.18,[Art.ENAMEL,spruce,timber][i%3])
- for z in [24.15,25.84]:
-  r.block(Vector3(-14.97,0.51,z),Vector3(1.11,0.075,0.69),timber,true)
-  r.block(Vector3(-14.97,0.24,z),Vector3(0.21,0.48,0.29),spruce,true)
-  for offset in [-0.52,0.52]:r.block(Vector3(-15.07,0.19,z+offset),Vector3(0.90,0.36,0.32),spruce,true)
- r.block(Vector3(-13.05,2.31,25.26),Vector3(1.36,0.10,0.23),r.GLOW,false,true)
- r.light(Vector3(-13.3,2.23,25.6),Vector3(-13.5,0,26.1),Color("ffdfb5"),2.1,5)
- flight.solid(r.position+Vector3(-13.05,1.16,25.36),Vector3(5.50,2.70,6.0))
- # Reachable tray, splashback, ribbed cupboard fronts and a softly lit serving rail.
- r.block(Vector3(-13.10,1.01,28.14),Vector3(3.8,0.45,0.06),spruce)
- for x in [-14.37,-13.66,-12.95,-12.24]:
-  r.block(Vector3(x,0.41,27.05),Vector3(0.61,0.48,0.045),timber)
-  r.block(Vector3(x+0.16,0.51,27.016),Vector3(0.13,0.035,0.040),Art.BRASS)
- for i in 3:
-  r.art.cylinder(r,Vector3(-14.96,0.575+i*0.025,25.86),0.16,0.025,Art.ENAMEL)
- for z in [24.0,26.45]:
-  r.art.cylinder(r,Vector3(-15.30,1.81,z),0.22,0.13,Art.BRASS)
-  r.art.cylinder(r,Vector3(-15.30,1.72,z),0.19,0.07,r.GLOW)
- r.art.label(r,"GALLEY",Vector3(-13.16,1.76,28.19),PI,38,spruce)
+ # The other ports only instantiate the shared ground return trail.
+ salon=AStar2D.new()
+ for i in SALON_PATH.size():salon.add_point(i,SALON_PATH[i])
+ for e:Array in [[0,1],[1,2],[2,3],[3,5],[5,4],[4,0],[5,6],[6,7],[7,8],[8,4],[8,0]]:
+  salon.connect_points(e[0],e[1])
+ West.build(self,r,flight)
 
 func show_departure(world,run:Dictionary) -> void:
  var text:="Awaiting next service"

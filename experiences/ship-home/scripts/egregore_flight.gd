@@ -7,6 +7,9 @@ const WALK_LAYER:=8
 const DriftSpace=preload("drift_space.gd")
 const ISLAND_CENTER:=Regions.ISLAND_OFFSET
 const Regions:=preload("res://scripts/egregore_regions.gd")
+const LanternExterior=preload("res://scripts/lantern/outer.gd")
+var lantern_apron:Node3D
+var lantern_near:=false
 var BERTHS:Array[Vector3]=[]
 var NAMES:Array[String]=[]
 var guidance:=preload("res://scripts/flight_assist.gd").new()
@@ -273,7 +276,14 @@ func build(interior:ShipInterior,staged:=false) -> void:
   var surface:=Vector3.DOWN*4.1
   var deck=art.cylinder(site,surface,9.0,0.4,Color("535e68"))
   walk_surface(deck)
-  if i==1:
+  if i==0:
+   # Keep the same 9 m walk surface, landing transform and obstacle below it.
+   deck.set_meta("collision_only",true);deck.hide()
+   lantern_apron=Node3D.new();lantern_apron.name="LanternApron"
+   site.add_child(lantern_apron);lantern_apron.position=Vector3.DOWN*3.9
+   LanternExterior.mount(lantern_apron,self)
+   preload("res://scripts/lantern/lead_in.gd").build(lantern_apron)
+  elif i==1:
    deck.set_meta("collision_only",true);deck.hide()
    Village.pad(site,surface+Vector3.UP*.20,true)
   else:
@@ -309,6 +319,8 @@ func build(interior:ShipInterior,staged:=false) -> void:
    chart_islands[id]=builder.construct(machine,site,WALK_LAYER)
    for box:AABB in machine.hulls:solid(BERTHS[i]+Vector3.UP*GROUND_Y+box.get_center(),box.size)
   elif spec.kind=="station":
+   if i==0:
+    await art.batch_static(site,staged);continue
    var pad_number:=Label3D.new();pad_number.text="01";pad_number.font_size=72;pad_number.pixel_size=0.016
    pad_number.modulate=Color("f1d49d");pad_number.outline_size=0;pad_number.rotation.x=-PI/2
    pad_number.position=surface+Vector3(0,0.22,-6.3);site.add_child(pad_number)
@@ -885,6 +897,11 @@ func shell_radius(radius:float) -> float:
 
 func update_air(observer:=location,observer_region:=-1) -> void:
  var region:int=avionics.sector if observer_region<0 else observer_region
+ if lantern_apron:
+  var near_lantern:bool=region==0 and observer.distance_squared_to(BERTHS[0])<pow(140. if lantern_near else 125.,2)
+  if near_lantern!=lantern_near:
+   lantern_near=near_lantern
+   LanternExterior.lights(lantern_apron,lantern_near)
  var before:float=vista.scatter
  var changed_sector:bool=vista.sector!=region
  if changed_sector or observer!=vista.eye_position:

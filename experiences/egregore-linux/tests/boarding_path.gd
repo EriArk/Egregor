@@ -108,5 +108,6 @@ func run():
  print("SDK REFUSAL" if denied else "WARM BOARDING",": ","PASS" if ok else "FAIL")
  DirAccess.remove_absolute(path)
  DirAccess.remove_absolute(ProjectSettings.globalize_path(prefix+"title.json"))
- h.queue_free();await process_frame;await process_frame
- quit(int(not ok))
+ # Let the same exit path as a live pilot retire the SDK preview, the
+ # active render resources and the outstanding work before Godot quits.
+ h._finish_exit(int(not ok))

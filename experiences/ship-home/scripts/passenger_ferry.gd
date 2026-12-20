@@ -7,6 +7,7 @@ const Resident=preload("res://scripts/port_resident.gd")
 const Deck=preload("res://scripts/mission_deck.gd")
 const Art=preload("res://scripts/interior.gd")
 const Capital=preload("res://scripts/meridian_plan.gd")
+const Willow=preload("res://scripts/lantern/willow.gd")
 const Reed=preload("res://scripts/pier03/ferry/reed.gd")
 var reed:Reed
 var sector:=0
@@ -55,6 +56,9 @@ func build_pier(site:int) -> void:
  var f=home.flight;var art=home.art
  var pier:=Node3D.new()
  stops.append(pier);f.sector_nodes[f.Regions.CONTACTS[site].sector].add_child(pier);pier.position=gate(site)
+ if site==0 and line_id==0:
+  Willow.terminal(self,pier)
+  return
  # The Orchard quay owns the boards, station sign and ticket counter.
  if site==1:
   pier.name="ReedBoardingPoint"
@@ -99,8 +103,10 @@ func build(owner_ship,which:=0) -> void:
  if line_id==1:
   reed=Reed.new()
   reed.build(self)
+ elif line_id==0:Willow.launch(self)
  else:build_launch(home.art)
  Resident.dress(operator_seat,"OldClassy_Male",Color("4d7974"),Resident.STAFF_HEIGHT,"ferry/%d/helm"%line_id,"attendant",true)
+ if line_id==0:Willow.driver(self)
  tick(false)
 
 func build_launch(art) -> void:
@@ -189,7 +195,7 @@ func cabin_origin(clock:float) -> Vector3:
   # Clear both towns vertically before taking the long leg over the ridge.
   var rise:=smoothstep(.0,.098,t)*smoothstep(.0,.098,1.-t)
   return gate(run.origin).lerp(gate(run.dest),smoothstep(.098,.902,t))+offset+Vector3.UP*rise*(82.+52.*sin(t*PI))
- return gate(run.origin).lerp(gate(run.dest),smoothstep(0,1,t))+offset+Vector3(22*sin(PI*t),45*sin(PI*t),0)
+ return Willow.course(gate(run.origin),gate(run.dest),run.origin==0,t,offset)
 
 func tick(carry:bool,region:=-1) -> void:
  var world=home.flight.avionics.world
@@ -220,6 +226,7 @@ func tick(carry:bool,region:=-1) -> void:
  if riding:run=Line.voyage(world.passage)
  var dest:String=world.R.CONTACTS[run.dest].name
  if not reed:gangway.visible=Line.service(world.now,line_id,world.corridor).docked or (riding and world.now>=run.arrive)
+ if line_id==0 and gangway.visible:Willow.bridge(self,position.distance_squared_to(gate(0))<100.)
  board.text=Journey.t("Arrived  ·  %s" if riding and world.now>=run.arrive else "Next  ·  %s")%dest
  if not visible_in_tree_for_crew():
   if reed and roster_leg!=run.number:

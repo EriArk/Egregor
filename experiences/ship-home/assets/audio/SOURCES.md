@@ -8,6 +8,12 @@ The kitchen samples have a separate notice.
 
 ## Score
 
+- `recital/last_window.ogg` — **The Last Window**, an original player piano
+  piece for Lantern Station. The same score drives its keys and paper roll.
+  The acoustic notes come from [VSCO 2 CE, Upright Piano](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e/Keys/Upright%20Piano),
+  recorded by Simon Dalzell (Ivy Audio) for Versilian Studios, CC0 1.0.
+  See [the score and renderer](../../tools/lantern/recital/roll.py).
+
 All tracks are local stereo Vorbis files, normalized for this game.
 Edits include low-frequency filtering, fades and level adjustment.
 The score player chooses the entry point, mixes transitions and resumes
