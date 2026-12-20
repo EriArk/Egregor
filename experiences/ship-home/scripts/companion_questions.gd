@@ -18,7 +18,7 @@ const LANDINGS:=[
  "Last stop, %s. I still have the bearing.",
  "Last time we touched down at %s. Can we go back?",
  "Last landing recorded at %s.",
- "All eight feet say %s. For once they agree."
+ "All four feet say %s. For once they agree."
 ]
 
 static func add(book:Dictionary,id:String,title:String,icon:String,source:String,args:=[],dest:=""):

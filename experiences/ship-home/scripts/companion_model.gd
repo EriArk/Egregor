@@ -46,6 +46,7 @@ func animate(dt:float):
  head.rotation=Vector3(-cursor.y*.349+rest*.121+.029*cos(clock*2.21)+.081*happy,
   cursor.x*.52+.018*sin(clock*1.69),rolling+.026*sin(clock*1.26)-rig.balance.x*.624)
  face.pose(clock,rest,cursor,awake,pulse,happy)
+ face.thruster(lift,lit)
  if not lit:face.glow.emission_energy_multiplier=0.
  rig.contact_weight=reach
  rig.update(dt,clock,support_frame(),lift,head.transform,face,rest)

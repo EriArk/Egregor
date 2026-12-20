@@ -22,7 +22,7 @@ LINES = {
     "hello-2": "Good. Someone to share the watch.",
     "hello-3": "Eight sensors, and I still heard you first.",
     "hello-4": "Companion online.",
-    "hello-5": "All nine arms ready. Wait. Eight.",
+    "hello-5": "All five arms ready. Wait. Four.",
     "pet-0": "Just there, between my ears.",
     "pet-1": "A most agreeable maintenance procedure.",
     "pet-2": "One more. Then back to work.",
@@ -33,7 +33,7 @@ LINES = {
     "walk-2": "I’ll watch our backs.",
     "walk-3": "Which path looks more interesting?",
     "walk-4": "Standing by.",
-    "walk-5": "One small step. Well, eight.",
+    "walk-5": "One small step. Well, four.",
     "back-0": "I can show you around. What shall we find?",
     "back-1": "Which station shall I point out, Captain?",
     "back-2": "Need a hand on deck?",
@@ -96,7 +96,7 @@ def pronunciation(key, label, text):
         ):
             text = text.replace(word, cue)
     if key == "en" and label == "hello-5":
-        text = text.replace("Wait. Eight.", "Wait. [[ˈeɪt!]]")
+        text = text.replace("Wait. Four.", "Wait. Four!")
     if key == "en" and label == "pet-5":
         text = text.replace("… still", ". Still")
     return text.replace("…", ".")

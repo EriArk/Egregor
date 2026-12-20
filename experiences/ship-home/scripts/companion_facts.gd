@@ -20,7 +20,7 @@ const HELLO:=[
  "Good. Someone to share the watch.",
  "Eight sensors, and I still heard you first.",
  "Companion online.",
- "All nine arms ready. Wait. Eight."
+ "All five arms ready. Wait. Four."
 ]
 const PET:=[
  "Just there, between my ears.",
@@ -36,7 +36,7 @@ const WALK:=[
  "I’ll watch our backs.",
  "Which path looks more interesting?",
  "Standing by.",
- "One small step. Well, eight."
+ "One small step. Well, four."
 ]
 const BACK:=[
  "I can show you around. What shall we find?",

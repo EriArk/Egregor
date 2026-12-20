@@ -36,7 +36,7 @@ func studio():
  mesh.top_radius=21.;mesh.bottom_radius=21.;mesh.height=.22;stage.position.y=-.11
  stage.mesh=mesh;var mat:=StandardMaterial3D.new()
  mat.albedo_color=Color("284155");mat.roughness=.89;stage.material_override=mat
- eye=Camera3D.new();eye.fov=26.;root.add_child(eye);eye.make_current()
+ eye=Camera3D.new();eye.fov=30.;root.add_child(eye);eye.make_current()
  if render:DirAccess.make_dir_recursive_absolute(path.path_join("coils"))
 
 func shot(tag:String,direction:Vector3,range_m:=7.95,target:=Vector3(0.,1.31,0.)):
@@ -56,8 +56,8 @@ func session():
   await process_frame
   root.world_3d.environment.glow_enabled=false
  fox=Model.new();branch.add_child(fox);fox.build()
- check(fox.rig.get_bone_count()==8*13,"8 flexible arms")
- check(fox.face.roots.size()==8 and fox.face.ears.size()==2,"collars and ears")
+ check(fox.rig.get_bone_count()==4*19,"4 flexible arms")
+ check(fox.face.roots.size()==4 and fox.face.normals.size()==4 and fox.face.ears.size()==2,"collars and ears")
  for n in 36:fox.animate(1./60.)
  await shot("front",Vector3(.0,.041,1.))
  await shot("profile",Vector3(1.,.034,.017))
@@ -73,12 +73,12 @@ func session():
   fox.position.z+=.027
   fox.animate(1./60.)
   var planted:=0
-  for a in 8:
+  for a in 4:
    if phase[a]==1. and fox.rig.swings[a]==1.:
     planted+=1
     check(old[a].distance_to(fox.support_frame()*fox.rig.tips[a])<.0001,"stance anchor")
-  check(planted>=4,"four contacts in a stride")
- check(fox.rig.presses>=32,"independent steps")
+  check(planted>=2,"two contacts in a stride")
+ check(fox.rig.presses>=16,"independent steps")
  fox.position=Vector3.ZERO
  fox.focus=Vector2(.64,.4);fox.tilt=-.157;fox.awake=.96
  fox.rig.contact=Vector3(1.968,1.78,.76)
@@ -86,13 +86,19 @@ func session():
   fox.lift=smoothstep(.0,39.,i);fox.reach=smoothstep(29.,66.,i)
   fox.animate(1./60.)
  await shot("point",Vector3(-.69,.233,1.),9.18,Vector3(.375,1.77,0))
+ check(fox.face.piston.position.y<-.15 and fox.face.downlight.visible and fox.face.drive.emission_energy_multiplier>0.,"active gravity ring")
+ fox.lit=false
+ fox.animate(1./60.)
+ check(not fox.face.downlight.visible and is_zero_approx(fox.face.drive.emission_energy_multiplier),"lights disabled")
+ fox.lit=true
  check(fox.rig.tips[1].distance_to(fox.rig.contact)<.01,"free tip")
  for i in 110:
   fox.reach=1.-smoothstep(.0,24.,i);fox.lift=1.-smoothstep(25.,67.,i)
   fox.rest=smoothstep(65.,100.,i);fox.tilt=0.;fox.focus=Vector2.ZERO;fox.awake=0.
   fox.animate(1./60.)
  await shot("asleep",Vector3(-.72,.371,1.),7.3,Vector3(.0,1.,.0))
- for a in 8:check(is_equal_approx(fox.rig.tips[a].y,fox.rig.DIA),"settle")
+ check(is_zero_approx(fox.face.piston.position.y) and not fox.face.downlight.visible and is_zero_approx(fox.face.drive.emission_energy_multiplier),"parked ring")
+ for a in 4:check(is_equal_approx(fox.rig.tips[a].y,fox.rig.DIA),"settle")
  if render and OS.get_environment("DECK_COILS")=="1":await sequence()
  print("COMPANION MODEL: ", "PASS" if errors==0 else "FAIL"," · ",fox.rig.presses," support transfers")
  quit(0 if errors==0 else 1)
