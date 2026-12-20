@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Control
-## A tap changes the selected contact. A hold always acts on the contact
+## A tap targets the object in sight. A hold always acts on the contact
 ## that was displayed at press time, including when other contacts vanish.
 const Ring=preload("action_ring.gd")
 const HOLD:=.28
@@ -36,18 +36,11 @@ func allowed()->bool:
  var f=ship.flight
  return ship.walker.seated and not f.expedition.away() and not f.remote_helm and ship.instruments.page=="" and f.mode==f.Mode.FLYING and f.avionics.transit<=0 and not f.avionics.raid.pulling
 
-func cycle():
+func target_in_sight():
  var a=ship.flight.avionics
- var contacts:Array=a.contacts()
- if contacts.is_empty():return
- var current:int=ship.fighter.contact if kite else a.target
- var id:int=contacts[(contacts.find(current)+1)%contacts.size()]
- a.select(id)
- if kite:
-  ship.fighter.marked=id;ship.fighter.contact=id;ship.fighter.report=a.CATALOG[id].name;ship.fighter.report_time=2.
- else:
-  if id==a.hostile_id and a.blocker("lock")=="" and a.lock_id!=id:a.acquire()
-  else:a.say(a.CATALOG[id].name)
+ if kite!=ship.fighter.active or sector!=a.sector:return
+ if kite:ship.fighter.identify(ship.fighter.scan(),false)
+ else:a.nose_contact()
 
 func route(event:InputEvent)->bool:
  if elapsed<0 and not event is InputEventJoypadButton:return false
@@ -69,7 +62,7 @@ func route(event:InputEvent)->bool:
   var tap:=not visible
   var choice:Dictionary=rows[selected] if selected>=0 else {}
   reset()
-  if tap:cycle()
+  if tap:target_in_sight()
   elif not choice.is_empty():execute(choice)
   return true
  if key!=JOY_BUTTON_X or not event.pressed or ship.modifier or not allowed():return false

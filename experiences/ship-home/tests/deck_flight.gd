@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends "echo_rift.gd"
 
+func wait_station() -> void:
+ # The console opens after the reach animation.
+ for frame in 45:
+  await physics_frame
+  if h.computer.engineering.visible:return
+
 func bay(id:String) -> void:
  check(h.approach_station(id),"Clear path to "+id)
- await frames(4);tap(JOY_BUTTON_X)
+ await frames(4);tap(JOY_BUTTON_X);await wait_station()
  var pc=h.computer
  check(pc.visible and pc.access.device==id and pc.engineering.visible and not pc.engineering.local.actions(pc.engineering).is_empty(),"Ready at "+id)
  tap(JOY_BUTTON_B);await frames(3)
@@ -11,7 +17,7 @@ func bay(id:String) -> void:
 func run() -> void:
  h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
- h.store.directory="user://deck-qa-"+str(Time.get_ticks_usec());h._load_profile("pilot");h._pause(false)
+ h.store.directory="user://deck-qa-"+str(Time.get_ticks_usec());h._load_profile("pilot");h._pause(false);h.training.dismiss_intro()
  w=h.walker;r=h.echoes
  var f=h.flight;var a=f.avionics;var p=a.plant;var kite=h.fighter
  var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
@@ -25,7 +31,7 @@ func run() -> void:
  p.health[p.SHIELD]=23.;check(a.shield_capacity()<50.,"Generator output")
  for id in [p.SHIFT,p.PORT,p.SHIELD]:
   check(h.approach_station(id),"Reach "+id)
-  await frames(4);tap(JOY_BUTTON_X)
+  await frames(4);tap(JOY_BUTTON_X);await wait_station()
   check(h.computer.engineering.visible and h.computer.engineering.station==id,"Open "+id)
   if id==p.SHIELD:
    tap(JOY_BUTTON_RIGHT_SHOULDER);await frames(6)
@@ -37,7 +43,7 @@ func run() -> void:
   h.computer.close();await frames(3)
  h.store.systems=a.snapshot()
  check(h.store.save(h.rows),"Save faults")
- h._load_profile(h.profile);h._pause(false);await frames(6)
+ h._load_profile(h.profile);h._pause(false);h.training.dismiss_intro();await frames(6)
  check(p.health[p.SHIELD]==75. and p.health[p.BUS]==15.,"Persistent plant")
  p.restore({});f.reset(0)
  await bay("fighter-bay")
@@ -46,10 +52,14 @@ func run() -> void:
   var marked:int=kite.scan()
   if marked>=0:
    tap(JOY_BUTTON_RIGHT_STICK);check(a.target==marked,"Send sighted contact to helm")
-  var contacts:Array=a.contacts()
-  var expected:int=contacts[(contacts.find(kite.contact)+1)%contacts.size()]
+  var expected:=4 # Veil signal
+  kite.basis=Basis.looking_at(kite.position.direction_to(a.position_of(expected)))
   tap(JOY_BUTTON_X);await frames(10)
-  check(a.target==expected and kite.contact==expected,"Kite retains cycled contact")
+  check(a.target==expected and kite.contact==expected and kite.marked==expected,"Kite keeps the contact under the gun sight")
+  kite.basis=Basis.looking_at(Vector3.UP,Vector3.FORWARD)
+  tap(JOY_BUTTON_X)
+  check(a.target==expected and kite.marked==expected and kite.report=="No contact in sight","Kite keeps its mark on an empty tap")
+  kite.basis=Basis.IDENTITY
   key(JOY_BUTTON_X,true);await frames(22)
   check(h.contact_ring.visible and h.contact_ring.subject==expected and not h.contact_ring.rows.any(func(row):return row.id in ["jump","cruise"]),"Kite actions fit its drive")
   key(JOY_BUTTON_X,false)

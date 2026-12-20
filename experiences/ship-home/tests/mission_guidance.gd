@@ -36,9 +36,15 @@ func run():
  var original_course:int=a.route
  var next_leg:Vector3=gps.objective({"goal":11,"key":"chart/11"})
  check(next_leg.is_finite() and gps.caption.begins_with("Jump") and a.route==original_course,"Cross-sector pin gives the first hop without a course change")
- var choices:Array=a.contacts()
- var next:int=choices[(choices.find(a.target)+1)%choices.size()]
- press(JOY_BUTTON_X);check(a.target==next,"One tap cycles once")
+ var next:=4 # Veil signal, to port. The bow is still pointing at the orchard.
+ var view:Basis=w.pilot_pivot.basis
+ w.pilot_pivot.look_at(f.to_global(a.position_of(next)))
+ press(JOY_BUTTON_X);check(a.target==next,"Tap selects the contact under free look")
+ press(JOY_BUTTON_X);check(a.target==next,"Repeating a tap keeps the contact")
+ w.pilot_pivot.rotation=Vector3(.4,0,0)
+ press(JOY_BUTTON_X)
+ check(a.target==next and a.reply=="No contact in sight","Empty sky leaves the selection alone")
+ w.pilot_pivot.basis=view
  a.select(0);target=a.target
  edge(JOY_BUTTON_X,true);await frames(23)
  check(ring.visible and ring.subject==target and a.target==target,"Hold does not advance")
@@ -65,6 +71,26 @@ func run():
  check(ship.helm_sample(.016,false).translate.is_zero_approx(),"Ignore held strafe on release")
  Input.action_release("pilot_up");await frames(3)
  if a.cruise:a.toggle_cruise()
+ # Daily 59: directly above the edge of Echo Orchard's pad. Its
+ # navigation point is behind the eye, but the deck is in sight.
+ f.reset(1);f.mode=f.Mode.FLYING
+ f.location=Vector3(.798835,-2.242825,-600.190735)
+ f.attitude=Basis(Quaternion(.04964963,.950309,.212714836,-.221810877).normalized())
+ f.sync_view()
+ a.fuel=25.97899
+ check(a.navigate_to(19) and not f.autopilot.resume(f),"Meridian Rift lies beyond remaining fuel")
+ press(JOY_BUTTON_X)
+ check(a.target==1 and f.destination==1 and a.route<0 and f.landing.offer(f),"Tap the visible apron to dock instead of following the unreachable route")
+ f.reset(2);f.mode=f.Mode.FLYING;f.location=a.position_of(a.WARDEN)+Vector3.BACK*200.;f.sync_view()
+ a.deployed=true
+ press(JOY_BUTTON_X)
+ check(a.target==a.WARDEN and a.lock_id==a.WARDEN and a.tracking(),"Tap a hostile in the sight to acquire a real weapons lock")
+ a.seeker=.6
+ press(JOY_BUTTON_X)
+ w.pilot_pivot.rotation=Vector3(.4,0,0)
+ press(JOY_BUTTON_X)
+ check(a.lock_id==a.WARDEN and a.seeker==.6 and a.reply=="No contact in sight","Retapping or missing preserves seeker progress")
+ w.pilot_pivot.basis=view
  f.reset(1);ship._leave_pilot();await preload("helm_wait.gd").settle(w);await frames(6)
  check(gps.marker.y<1. and gps.marker.distance_to(ship._station_target("lift"))<.2,"Follow the lift first")
  w.position=Vector3(0,ship.Art.LOWER_Y+.08,0)

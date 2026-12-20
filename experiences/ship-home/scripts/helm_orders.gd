@@ -18,7 +18,7 @@ static func stand(h)->String:
 
 static func feedback(source:String)->String:
  if L.current()=="en":return source
- for prefix:String in ["Shifting","Arrived","Course plotted","Target locked"]:
+ for prefix:String in ["Shifting","Arrived","Course plotted","Target locked","Tracking"]:
   if source.begins_with(prefix+" · "):return t(prefix)+source.substr(prefix.length())
  if source.begins_with("Refuel · need "):return t("Refuel · need %d")%source.get_slice(" ",3).to_int()
  if source.begins_with("Drive cooling  ·  "):return t("Drive cooling")+source.trim_prefix("Drive cooling")

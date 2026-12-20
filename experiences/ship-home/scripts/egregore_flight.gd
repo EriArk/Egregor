@@ -1108,7 +1108,12 @@ const ASSIST_WINDOW:=Vector3(80,-2,120)
 const MANUAL_WINDOW:=Vector3(8,-0.3,9)
 func in_approach(site:int,window:=ASSIST_WINDOW) -> bool:
  var offset:=location-landing_point(site)
- return offset.y>=window.y and offset.y<=window.z and Vector2(offset.x,offset.z).length_squared()<=window.x*window.x
+ var planar:=Vector2(offset.x,offset.z).length_squared()
+ # Above the actual deck, the hull can settle below the nominal hover
+ # origin. Auto approach can lift it clear within the inner pad only.
+ if window==ASSIST_WINDOW and planar<=MANUAL_WINDOW.x*MANUAL_WINDOW.x and offset.y<window.y:
+  return offset.y>=GROUND_Y+3.1-.1 and not hits_island(location)
+ return offset.y>=window.y and offset.y<=window.z and planar<=window.x*window.x
 
 func pad_step() -> String:
  var window:=ASSIST_WINDOW if assisted else MANUAL_WINDOW
@@ -1118,6 +1123,13 @@ func pad_step() -> String:
  if distance>window.x:return landing.t("Pad offset %d m   ·   Close to %d m")%[ceili(distance),window.x]
  if offset.y>window.z:return landing.t("Height %d m   ·   Descend to %d m")%[ceili(offset.y),window.z]
  return ""
+
+func pad_below()->int:
+ if mode!=Mode.FLYING:return -1
+ for id:int in avionics.contacts():
+  var item:Dictionary=avionics.CATALOG[id]
+  if item.has("site") and in_approach(item.site):return id
+ return -1
 
 func guiding_to_pad() -> bool:
  return avionics.target==Regions.BERTH_CONTACT[destination] and avionics.range_to(avionics.target)<=avionics.HAIL_RANGE
@@ -1261,7 +1273,8 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
   if complete:
    var order=avionics.world.survey
    var office:int=order.BRIEFS[order.active][0]
-   if (autopilot.survey_entry or (autopilot.mark_sector<0 and avionics.target==order.active)) and avionics.route<0:avionics.navigate_to(office)
+   if (autopilot.survey_entry or (autopilot.mark_sector<0 and avionics.target==order.active)) and avionics.route<0:
+    if avionics.navigate_to(office):get_parent().job_tracker.pins.claim_course("chart/"+str(order.active),office)
    avionics.say("Survey complete · Return to "+Regions.CONTACTS[office].name)
    if avionics.save_campaign.is_valid() and not avionics.save_campaign.call():avionics.say("Survey aboard · Save failed; retry from Home")
  sync_view()

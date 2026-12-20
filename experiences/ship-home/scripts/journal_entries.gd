@@ -317,9 +317,11 @@ static func release(h,key:String,kind:String)->String:
  if row.is_empty() or kind=="" or row.drop!=kind:return "The assignment has changed. Check its current stage."
  if h.crew.bridge.guest or h.flight.remote_helm or h.eva.active or h.fighter.active:return "Return to your ship before leaving this job."
  var w=h.flight.avionics.world
+ var prior_systems:Dictionary=h.store.systems
  if kind=="biology":
   var issue:String=h.survey.set_accepted(key,false)
   if issue=="":refresh_desk(h)
+  else:h.store.systems=prior_systems
   return issue
  var old:Dictionary=w.snapshot()
  var previous:String=h.store.tracked_job
@@ -331,13 +333,11 @@ static func release(h,key:String,kind:String)->String:
   "letter":ok=Post.withdraw(w.record,row.letter)
   "orbital":ok=w.orbital.release(w,key)
   "cargo":ok=w.release_freight(w.cargo_contract(),row.lot)
-  "survey":
-   if h.flight.autopilot.survey_entry and h.flight.autopilot.active():return "Stop the survey autopilot before cancelling."
-   ok=w.survey.cancel(w.survey.active)
+  "survey":ok=w.survey.cancel(w.survey.active)
  if not ok:return "This assignment can no longer be cancelled."
  if previous==key:h.store.tracked_job=""
  if not h.store.save(h.rows):
-  w.restore(old);h.store.region_state=old;h.store.tracked_job=previous
+  w.restore(old);h.store.region_state=old;h.store.tracked_job=previous;h.store.systems=prior_systems
   return "Could not save. Your assignment is still active."
  if kind=="cargo":h.computer.captain_freight.confirmed.emit(h.profile,row.lot,0)
  refresh_desk(h)
@@ -380,5 +380,8 @@ static func plot(h,row:Dictionary)->String:
  var a=h.flight.avionics
  if row.drop=="survey" and not a.world.survey.ready():
   if not a.world.survey.plot_entry(h.flight):return "Approach unavailable. Check your helm."
- elif not a.navigate_to(row.goal):return "Course unavailable."
+  h.job_tracker.pins.claim_course(row.key,-1)
+ else:
+  if not a.navigate_to(row.goal):return "Course unavailable."
+  h.job_tracker.pins.claim_course(row.key,row.goal)
  return ""

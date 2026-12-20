@@ -162,24 +162,22 @@ func bearing(id:int) -> Vector3:
  return f.to_global(f.avionics.position_of(id))-global_position
 
 func scan() -> int:
- var best:=-1;var score:=.92
- for id in home.flight.avionics.contacts():
-  var offset:=bearing(id)
-  if offset.length_squared()<64:continue
-  var aim:float=-global_basis.z.dot(offset.normalized())
-  if aim>score:best=id;score=aim
- return best
+ # Vehicle HUD draws the crosshair on the gun axis at 100 m, above
+ # camera centre. Keep the same parallax when picking nearby contacts.
+ var eye:Vector3=position+basis*camera.position
+ return preload("contact_sight.gd").new(eye,position-basis.z*100.-eye,camera.far).contact(home.flight,weapon_reach())
 
 func mark() -> void:
  identify(scan())
 
-func identify(id:int):
+func identify(id:int,scan_fauna:=true):
  var a=home.flight.avionics
- marked=id;contact=id;report_time=2.
- if contact<0:report="Point at a contact";return
- a.select(contact)
+ report_time=2.
+ if id<0:report="No contact in sight";return
+ if crew_remote or not a.focus_contact(id):report=a.reply;return
+ marked=id;contact=id
  report="Helm target   ·   "+str(a.CATALOG[contact].name)
- if a.CATALOG[contact].kind=="fauna":
+ if scan_fauna and a.CATALOG[contact].kind=="fauna":
   if bearing(contact).length()>300.:report="Close to 300 m to scan"
   else:
    a.contact_scanned.emit("veil-ray" if contact==a.Regions.VEIL_RAY else "lantern-calf",a.sector)
@@ -202,9 +200,11 @@ func switch_group(event:InputEvent)->bool:
  lance=not lance
  return true
 
+func weapon_reach() -> float:return 310. if lance else 400.
+
 func pulse() -> void:
  var a=home.flight.avionics
- var reach:=310. if lance else 400.
+ var reach:=weapon_reach()
  var obstacle:=ray(global_position-global_basis.z*reach)
  var length:=global_position.distance_to(obstacle.position) if not obstacle.is_empty() else reach
  var id:int=a.hostile_id
@@ -327,7 +327,7 @@ func caption() -> String:
 
 func present() -> void:
  home.prompts.clear_world();home.status.hide()
- var actions:=[["kite_power","Thrust"],["kite_brake","Brake"],["kite_boost","Boost"],["kite_fire","Lance" if lance else "Pulse"],["kite_group","Switch"],["kite_mark","Next / hold wheel" if home.prompts.gamepad else "Mark / scan"]]
+ var actions:=[["kite_power","Thrust"],["kite_brake","Brake"],["kite_boost","Boost"],["kite_fire","Lance" if lance else "Pulse"],["kite_group","Switch"],["kite_mark","Target / hold wheel" if home.prompts.gamepad else "Mark / scan"]]
  if home.flight.mode==home.flight.Mode.FLYING:actions.append(["quick_ship","Hold" if follow else "Follow"])
  actions.append(["kite_recall","Recall"])
  home.prompts.actions([["kite_recall","Skip recovery"]] if returning else actions)

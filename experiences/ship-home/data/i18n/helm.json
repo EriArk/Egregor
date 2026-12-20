@@ -125,5 +125,9 @@
  ["CHART","КАРТА","星图","MAPA","MAPA","星図"],
  ["CONTACTS","КОНТАКТЫ","联系人","CONTACTOS","CONTATOS","コンタクト"],
  ["Escape the tether or hold brake","Уйди из захвата или удерживай тормоз","摆脱牵引或按住刹车","Escapa del enlace o mantén el freno","Escape do cabo ou segure o freio","牽引から逃れるかブレーキを長押し"],
- ["Fuel","Топл.","燃料","Comb.","Comb.","燃料"]
+ ["Fuel","Топл.","燃料","Comb.","Comb.","燃料"],
+ ["Request docking","Запросить стыковку","申请对接","Solicitar atraque","Pedir acoplagem","ドッキングを要請"],
+ ["Select pad","Выбрать площадку","选择平台","Elegir plataforma","Escolher plataforma","着陸地点を選択"],
+ ["No contact in sight","В прицеле нет цели","瞄准范围内没有目标","Sin objetivo a la vista","Nenhum alvo na mira","照準内に目標なし"],
+ ["Tracking","Цель","跟踪","Objetivo","Alvo","追跡中"]
 ]

@@ -1293,7 +1293,7 @@ func _input(event:InputEvent) -> void:
   var key:=-1
   if event is InputEventJoypadButton:key=desktop_input.logical(3,event.button_index) if desktop_input else event.button_index
   if (key==JOY_BUTTON_X and event.is_pressed()) or (desktop_input and event.is_action_pressed("helm_target")) or (not desktop_input and event.is_action_pressed("pick_item")):
-   flight.expedition.cycle(flight);get_viewport().set_input_as_handled();return
+   flight.expedition.aim(flight);get_viewport().set_input_as_handled();return
   if key==JOY_BUTTON_Y or (desktop_input and (event.is_action("helm_deploy") or event.is_action("helm_lock") or event.is_action("helm_group"))):
    get_viewport().set_input_as_handled();return
  if desktop_input and walker.seated:

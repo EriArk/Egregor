@@ -715,13 +715,13 @@ func act(index:int) -> void:
      if helm.f.autopilot.mark_sector<0:discard()
     "Disengage autopilot":helm.f.autopilot.manual(helm.f)
     _:
-     if helm.f.autopilot.set_mark(helm.f,region,draft,survey_fix,options[index]=="Fly on autopilot"):helm.open("")
+     if helm.f.autopilot.set_mark(helm.f,region,draft,survey_fix,options[index]=="Fly on autopilot"):a.manual_course.emit();helm.open("")
    return
   if index==0:helm.commit_waypoint()
   elif index==1 and controls().size()>1:
    if helm.f.autopilot.active():helm.f.autopilot.manual(helm.f)
    elif short_for(focus):ticket.open(self,focus)
-   elif helm.f.autopilot.engage(helm.f,focus):helm.open("")
+   elif helm.f.autopilot.engage(helm.f,focus):a.manual_course.emit();helm.open("")
   return
  var options:=controls()
  if index<0 or index>=options.size():return
@@ -747,7 +747,8 @@ func act(index:int) -> void:
   "Explore cluster":helm.open("Local")
   "Clear course":a.clear_course()
   "Charge drive","Cancel charge":a.jump()
-  "Plot route":a.plot(R.GATE_CONTACT[region])
+  "Plot route":
+   if a.navigate_to(R.GATE_CONTACT[region]):a.manual_course.emit()
   "Disengage autopilot":helm.f.autopilot.manual(helm.f)
   "Fly on autopilot":
    var goal:int=a.arrival_target if reviewing_course() else R.GATE_CONTACT[region]

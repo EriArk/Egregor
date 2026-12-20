@@ -72,7 +72,7 @@ func line(f)->String:
   return "%s   ·   Jump %d / %d   ·   %d s"%[title(),mini(hops,1+floori(elapsed/HOP)),hops,ceili(hops*HOP-elapsed)]
  var hud=f.get_parent().instruments
  var atlas:String="↑" if hud.prompts.gamepad else (hud.prompts.bindings.caption(1,26) if hud.prompts.bindings else "R")
- return "%s   ·   %s  Next signal   ·   %s  Atlas / Return   ·   %d fuel"%[chart.title(region),hud.shortcut("target"),atlas,floori(f.avionics.fuel)]
+ return "%s   ·   %s  Target signal   ·   %s  Atlas / Return   ·   %d fuel"%[chart.title(region),hud.shortcut("target"),atlas,floori(f.avionics.fuel)]
 
 func vector(f)->Vector3:
  if moving():return (destination(f)-origin).normalized()*1000.
@@ -353,6 +353,15 @@ func holding(f)->bool:
 func cycle(f)->void:
  if moving() or not plan:return
  choose(f,posmod(selected+1,plan.echoes.size()))
+
+func aim(f)->void:
+ if moving() or not plan:return
+ var sight=preload("contact_sight.gd").cockpit(f,point)
+ for i in plan.echoes.size():
+  sight.consider(i,plan.echoes[i].p,bounds[i]*.4)
+ if sight.best<0:f.avionics.say("No signal in sight");return
+ if sight.best!=selected:choose(f,sight.best)
+ else:f.avionics.say(title())
 
 func operate(f)->void:
  if moving():return

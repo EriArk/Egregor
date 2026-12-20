@@ -22,6 +22,7 @@ var a
 var pilot
 var page:=""
 var cursor:=0
+var approach_contact:=-1
 var y_down:=false
 var chord:=false
 var buttons:Array[Rect2]=[]
@@ -160,7 +161,7 @@ func update_legend(modifier:bool) -> void:
    lines.append(layer+" held     RS ↔ "+("Roll" if basic else "Yaw")+"    "+thrust+" Reverse    "+weapon+" Cycle weapon    "+target_key+" Lock    "+dock_key+" Intercept    "+select+" Jump")
   else:
    lines.append("LS Strafe / lift    RS "+("Yaw" if basic else "Roll")+" / pitch    "+thrust+" Thrust    "+_pilot_button(JOY_BUTTON_RIGHT_SHOULDER)+" Brake    "+_pilot_button(JOY_BUTTON_LEFT_STICK)+" Boost    "+prompts.glyph("field_use")+" Fire    "+_pilot_button(JOY_BUTTON_RIGHT_STICK)+" Scope")
-   lines.append(approach+back_key+" Steady / hold to stand    "+weapon+(" Stow" if a.deployed else " Deploy")+"    "+target_key+" Next / hold wheel    "+select+" Cruise    D-pad Panels    Hold "+layer+" for combos")
+   lines.append(approach+back_key+" Steady / hold to stand    "+weapon+(" Stow" if a.deployed else " Deploy")+"    "+target_key+" Target / hold wheel    "+select+" Cruise    D-pad Panels    Hold "+layer+" for combos")
  elif keys:
   var k:=PackedStringArray()
   for index in keys.MAP[1].size():k.append(keys.caption(1,index))
@@ -207,6 +208,9 @@ func open(section:String) -> void:
  var had_atlas:=page in ["Chart","Local"]
  page=section;cursor=0;buttons.clear();shown_drive_rows.clear()
  if page=="Landing":cursor=1 if f.assisted else 0
+ if page=="Contacts":
+  # Pin the pad under us on opening, not while the pilot scrolls.
+  approach_contact=f.pad_below()
  page_changed.emit()
  if page in ["Chart","Local"]:chart.show_page(not had_atlas)
  elif had_atlas:chart.stow()
@@ -493,6 +497,22 @@ func rendezvous_line(j:Dictionary) -> String:
  if j.kind=="tanker":return "Collect %d fuel at origin, then meet the vessel"%units
  return "Collect %d %s in flight for the receiving port"%[units,j.good]
 
+func site_action(id:int)->String:
+ var item:Dictionary=a.CATALOG[id]
+ if item.kind=="station" and a.permit!=id and a.range_to(id)<=a.HAIL_RANGE:
+  return Orders.t("Request docking")
+ if f.in_approach(item.site):return Orders.t("Select pad")
+ return Orders.L.t("Plot route","atlas")
+
+func choose_site(id:int)->void:
+ if not a.focus_contact(id):return
+ if f.mode==f.Mode.FLYING and a.CATALOG[id].kind=="station" and a.permit!=id and a.range_to(id)<=a.HAIL_RANGE:
+  a.hail()
+  if a.permit!=id:return
+ # Picking a site never starts an approach. Only the centre button
+ # opens the landing modes once the pad and clearance are ready.
+ open("")
+
 func raw_rows() -> Array:
  match page:
   "Landing":
@@ -518,7 +538,11 @@ func raw_rows() -> Array:
      entries.append([track.name,signal_label+" · "+a.Regions.range_text(position.distance_to(f.location)),id])
    for id in a.contacts():
     var distress:bool=a.local_distress(id)
-    entries.append([a.CATALOG[id].name,("SOS · " if distress else "")+a.Regions.range_text(a.range_to(id)),id])
+    var info:String=("SOS · " if distress else "")+a.Regions.range_text(a.range_to(id))
+    if a.CATALOG[id].has("site") and f.mode==f.Mode.FLYING:info=site_action(id)+" · "+info
+    var row:=[a.CATALOG[id].name,info,id]
+    if id==approach_contact:entries.push_front(row)
+    else:entries.append(row)
    return entries
   "Transponder":
    var entries:Array=[["Show on scope","LOCATOR","show_traffic"]]
@@ -554,6 +578,10 @@ func raw_rows() -> Array:
    return [["Fly escort" if j.kind=="escort" else "Transfer port fuel","ACCEPT","service_accept"]]
   "Contact":
    var id:int=a.target;var kind:String=a.CATALOG[id].kind
+   if a.CATALOG[id].has("site") and f.mode==f.Mode.FLYING:
+    var options:=[[site_action(id),a.Regions.range_text(a.range_to(id)),"site"]]
+    if kind!="station":options.append(["Hail contact","COMMS","hail"])
+    return options
    if id==a.Regions.BEACON:
     if a.world.lumi:return [["View chart fragment","ATLAS","fragment"]]
     if a.range_to(id)>a.Regions.Optical.REACH:return [["Approach beacon","AUTOPILOT","approach_lamp"]]
@@ -643,7 +671,9 @@ func activate(power_delta:int=1) -> void:
    elif action is String:
     traffic_id=action;open("Transponder")
    else:
-    traffic_id="";a.select(action);open("Contact")
+    traffic_id=""
+    if a.CATALOG[action].has("site"):choose_site(action)
+    elif a.focus_contact(action):open("Contact")
   "Power":
    if action is String and action=="bypass":a.bypass()
    elif action is String and action=="balance":
@@ -673,18 +703,18 @@ func activate(power_delta:int=1) -> void:
     "service_port","service_source":
      var j:=service_details()
      var site:int=f.traffic.port_id(str(j.origin if action=="service_source" else j.dest))
-     if site>=0 and a.navigate_to(site):open("")
+     if site>=0 and a.navigate_to(site):a.manual_course.emit();open("")
     "service_cancel":radio.service_order("cancel")
     "radio_reserve":
      if a.enabled[3] and f.traffic.models.has(traffic_id):radio.reserve()
     "radio_pickup":
      var site:int=f.traffic.port_id(str(radio.report.offer.source))
-     if site>=0 and a.navigate_to(site):open("")
+     if site>=0 and a.navigate_to(site):a.manual_course.emit();open("")
     "company_run":
      if radio.linked(traffic_id):open("");business_requested.emit()
     "show_traffic":open("Scope")
     "traffic_port":
-     if radio.linked(traffic_id) and a.navigate_to(int(f.traffic.tracks[traffic_id].port)):open("")
+     if radio.linked(traffic_id) and a.navigate_to(int(f.traffic.tracks[traffic_id].port)):a.manual_course.emit();open("")
     "operate":operate.emit()
     "drive":open("Drive")
     "jump":a.jump()
@@ -699,6 +729,7 @@ func activate(power_delta:int=1) -> void:
     "blink":
      if a.optical.answer(a):open("")
     "fragment":show_fragment()
+    "site":choose_site(a.target)
     "hail":a.hail()
     "inspect_case","take_cat","leave_cat","answer_caller","return_cat":
      a.cat_action(action)
@@ -824,7 +855,10 @@ func event(e:InputEvent) -> bool:
  return not e.is_action_pressed("pause_ship")
 
 func commit_waypoint() -> void:
- if a.navigate_to(chart.focus):open("" if chart.region==a.sector else "Chart")
+ if chart.region==a.sector:
+  if a.focus_contact(chart.focus):open("")
+ elif a.navigate_to(chart.focus):
+  a.manual_course.emit();open("Chart")
 
 func _input(e:InputEvent) -> void:
  if not visible:return
@@ -895,7 +929,7 @@ func panel_label(c:Control,x:float,y:float,value:String,col:Color,px:int,width:f
  c.draw_string(font,Vector2(x,y),value,0,width,maxi(1,point),col)
 
 const ROW_SYMBOLS:={
- "company_run":"market","service_log":"list","show_traffic":"radar","service_track":"radar","traffic_port":"course",
+ "site":"pad","company_run":"market","service_log":"list","show_traffic":"radar","service_track":"radar","traffic_port":"course",
  "service_port":"course","radio_pickup":"pin","fix":"course","service_cancel":"clear",
  "traffic_hail":"radio","hail":"radio","answer_caller":"radio","service_offer":"list",
  "service_accept":"assigned","radio_reserve":"cargo","collect":"cargo","deliver":"cargo",

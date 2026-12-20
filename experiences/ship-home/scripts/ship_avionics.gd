@@ -4,6 +4,7 @@ extends RefCounted
 signal show_fragment
 signal contact_options
 signal course_set(contact:int)
+signal manual_course
 signal impact_received(direction:Vector3,hull_hit:bool)
 signal contact_scanned(key:String,region:int)
 const Director:=preload("res://scripts/region_director.gd")
@@ -285,6 +286,7 @@ func snapshot() -> Dictionary:
  return state
 
 func docked(site:int) -> void:
+ manual_course.emit()
  _discard_arrival()
  raid.pulling=false;raid.cooldown=0.;raid.leg=-1;raid.pending=0.;raid.previous=-1
  reset_allocation()
@@ -344,14 +346,25 @@ func select(id:int) -> void:
  if CATALOG[id].has("site") and f.mode!=f.Mode.LANDING and f.autopilot.destination in [-1,id]:
   f.destination=CATALOG[id].site
 
+# Explicit pilot intent replaces guidance, even on the already highlighted
+# contact. Internal sensor/traffic updates still use select() and never steer.
+func focus_contact(id:int) -> bool:
+ if f.remote_helm or transit>0 or f.mode==f.Mode.LANDING or f.expedition.away():
+  say("Helm unavailable during manoeuvre");return false
+ if id not in contacts():return false
+ # Charging is reversible until the tunnel opens. No jump has been paid.
+ charge=0.
+ if f.autopilot.active():f.autopilot.manual(f)
+ if not navigate_to(id):return false
+ manual_course.emit()
+ return true
+
 func nose_contact() -> void:
- var score:=-2.0;var best:=-1
- for i in contacts():
-  var ray:Vector3=position_of(i)-f.location
-  if ray.length()<4:continue
-  var bearing:float=(-f.attitude.z).dot(ray.normalized())
-  if bearing>score:best=i;score=bearing
- if best>=0:select(best);say(CATALOG[best].name)
+ var id:int=preload("contact_sight.gd").cockpit(f,f.location).contact(f,650. if deployed else 0.)
+ if id<0:say("No contact in sight");return
+ if not focus_contact(id):return
+ if id==hostile_id and lock_id!=id and blocker("lock")=="":acquire()
+ else:say(CATALOG[id].name)
 
 func range_to(id:int) -> float:return position_of(id).distance_to(f.location)
 func jump_axis() -> Vector3:
@@ -868,6 +881,7 @@ func clear_course() -> void:
  f.autopilot.forget(f)
  itinerary.clear()
  route=-1;arrival_target=-1
+ manual_course.emit()
  say("Course cleared")
 
 func navigate_to(id:int) -> bool:
