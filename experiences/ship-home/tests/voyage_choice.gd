@@ -105,7 +105,9 @@ func run() -> void:
  check(reading!=null and option(trip.SURVEY)==null,"The promised scan action is present")
  if reading:reading.pressed.emit()
  for frame in 8:tick()
- check(paused and menu.page=="voyage_end" and trip.results()==[["scan","DISCOVERY","Sunbell"]],"Report contains only the saved reading")
+ var report:Array=trip.results()
+ check(paused and menu.page=="voyage_end" and report==[["scan","DISCOVERY",expected_voyage_text("Sunbell","goods")]],"Report contains only the saved reading · "+str(report))
+ check(menu.page=="voyage_end" and menu.courses.t("DISCOVERY")==expected_voyage_text("DISCOVERY","voyage"),"The board translates the discovery heading")
  check(ship.store.botany.is_empty() and a.world.captain_credits==balance and not slots.online() and ship.store.personal_modules.is_empty() and ship.store.locker.count("meal","greens")==1,"No invented sample, board, charge or loss of personal cargo")
  menu.back();a.fuel=100
  coach.begin_voyage();trip.survey_only();tick()

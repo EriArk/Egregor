@@ -4,6 +4,15 @@ extends "pilot_training.gd"
 ## flight physics, scanner, flower picker and cargo actions drive the guide.
 var out:=OS.get_environment("VOYAGE_SHOTS")
 
+# Goods are translated when the report is built, and row headings are
+# translated later, by the board. Test these two stages independently.
+func expected_voyage_text(source:String,domain:String)->String:
+ if not ship.desktop_input:return source
+ var locale=preload("res://scripts/game_language.gd")
+ var translated:String=locale.t(source,domain)
+ check(locale.current()=="en" or translated!=source,"Missing "+locale.current()+" text for "+source)
+ return translated
+
 func capture(label:String) -> void:
  if out.is_empty() or DisplayServer.get_name()=="headless":return
  for i in 4:await process_frame
@@ -175,7 +184,8 @@ func run() -> void:
   check(paused and menu.page=="voyage_end","Report without opening Cargo or Refinery")
   if from_story:check(coach.trip.story.record.get("outcome")=="survey" and coach.trip.story.tab()==menu.journal.HISTORY,"A real scan closes the chapter")
   var report=coach.trip.results()
-  check(report.size()==1 and report[0][0]==("scan" if survey=="scan" else "sample"),"No invented recipe")
+  var row:=["scan","DISCOVERY"] if survey=="scan" else ["sample","COLLECTED"]
+  check(report==[[row[0],row[1],expected_voyage_text("Sunbell","goods")]],"Only the actual island discovery or sample, in the chosen language")
   check(not a.world.devices.online() and pc.wallet.total()==0,"No silent fit or payment")
   print("VOYAGE ",survey,": ","PASS" if failures.is_empty() else str(failures))
   ship.queue_free();await process_frame;quit(int(not failures.is_empty()));return
@@ -191,11 +201,11 @@ func run() -> void:
  ship.fabricator.close();pc.close()
  for i in 5:tick()
  check(paused and menu.page=="voyage_end" and not coach.voyage,"Guide offers next activities")
- check(coach.trip.results().size()==3 and coach.trip.results()[1][2]=="Sunbell","Show only real delivery, inspected sample and matching recipe")
+ check(coach.trip.results().size()==3 and coach.trip.results()[1]==["sample","COLLECTED",expected_voyage_text("Sunbell","goods")],"Show only real delivery, inspected sample and matching recipe")
  await capture("next")
  menu.back()
  coach._switch_pilot()
- check(coach.trip.progress.decision=="complete" and coach.trip.caption().contains("Replay"),"Replay is optional")
+ check(coach.trip.progress.decision=="complete" and coach.trip.caption().begins_with(expected_voyage_text("Replay voyage","voyage")),"Replay is optional")
  if from_story:check(coach.trip.story.record.get("outcome")=="voyage" and coach.trip.story.tab()==menu.journal.HISTORY,"The actual trip reaches History")
  var after:int=a.world.captain_credits
  coach.begin_voyage();coach.stop()
