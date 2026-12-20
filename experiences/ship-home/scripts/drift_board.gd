@@ -4,6 +4,11 @@ const Orders=preload("drift_orders.gd")
 const Style=preload("terminal_style.gd")
 const R=Orders.R
 
+# Only the station board owns these display strings. Signals and the
+# captain's journal retain their own text and lookup keys.
+static func _label(localized:bool,source:String)->String:
+ return preload("game_language.gd").t(source,"station") if localized else source
+
 static func accepted(pc) -> void:
  var ledger=pc.ship.flight.avionics.world.orbital
  if not ledger.job.is_empty():
@@ -33,23 +38,24 @@ static func add_work(pc,job:Dictionary,active:bool,packet:Dictionary={}) -> void
  var ledger=w.orbital
  var target:Dictionary=R.CONTACTS[job.target]
  var finished:bool=active and ledger.ready()
- var body:String=Orders.TYPES[job.family][2].trim_suffix(".")
+ var localized:bool=pc.page==pc.BOARD and pc.ship.desktop_input!=null
+ var body:=_label(localized,Orders.TYPES[job.family][2].trim_suffix("."))
  var cta:="Open journal" if active else "Accept"
  var phase:="%.1f km"%[job.distance/1000.]
  if active:
-  phase="Progress   %d / %d"%[ledger.collected(),job.steps.size()]
- if job.seats:body+="   ·   %d seats"%job.seats
- elif job.family=="assay":body+="   ·   %s × %d"%[job.steps[0].label,job.steps.size()]
+  phase=_label(localized,"Progress   %d / %d")%[ledger.collected(),job.steps.size()]
+ if job.seats:body+="   ·   "+_label(localized,"%d seats")%job.seats
+ elif job.family=="assay":body+="   ·   %s × %d"%[_label(localized,job.steps[0].label),job.steps.size()]
  if job.has("message"):body=job.message
  if finished:
-  phase="Ready to deliver"
-  body="Dock at "+R.CONTACTS[job.port].name+" for automatic handover."
+  phase=_label(localized,"Ready to deliver")
+  body=_label(localized,"Dock at %s for automatic handover.")%R.CONTACTS[job.port].name
   cta="Complete handover" if pc.freight_port()==job.port else "Open journal"
  elif active and pc.ship.flight.avionics.sector==target.sector and pc.ship.flight.avionics.range_to(job.target)<8.:
-  body+="\nStand and choose Stations → Spacewalk."
+  body+="\n"+_label(localized,"Stand and choose Stations → Spacewalk.")
   cta=""
  var blocked:=""
- if job.seats and not finished and w.passengers()+job.seats>w.seat_limit:blocked="Free %d seats first"%job.seats
+ if job.seats and not finished and w.passengers()+job.seats>w.seat_limit:blocked=_label(localized,"Free %d seats first")%job.seats
  if not pc.ship.flight.avionics.enabled[2] and not finished:blocked="Power up sensors first"
  var title:String=job.title
  if not packet.is_empty():
@@ -74,7 +80,7 @@ static func select(pc,row:Dictionary) -> void:
  update_terms(pc,row)
  var chart:=Control.new()
  chart.custom_minimum_size=Vector2(616,168);chart.mouse_filter=Control.MOUSE_FILTER_IGNORE
- chart.draw.connect(draw.bind(chart,job,ledger.done if row.active else 0))
+ chart.draw.connect(draw.bind(chart,job,ledger.done if row.active else 0,pc.page==pc.BOARD and pc.ship.desktop_input!=null))
  pc.previews.add_child(chart);pc.previews.show()
 
 static func update_terms(pc,row:Dictionary) -> void:
@@ -97,7 +103,7 @@ static func update_terms(pc,row:Dictionary) -> void:
  if match_route:route="On course"
  pc.notice.text="%s   ·   %s   ·   %s   ·   %s"%[kit,effort,route,timing]
  if pc.page==pc.BOARD:
-  pc.notice.text=("" if row.active else "Return to "+R.CONTACTS[job.port].name+"   ·   "+timing)
+  pc.notice.text=("" if row.active else pc.desk.t("Return to %s   ·   Offer %d:%02d")%[R.CONTACTS[job.port].name,shift/60,shift%60])
  pc.set_meta("offer_note",pc.notice.text)
 
 static func signal_blocked(h,job:Dictionary)->String:
@@ -159,20 +165,20 @@ static func activate(pc,row:Dictionary) -> void:
   if index>=0:pc.select(index)
  pc.notice.text=status
 
-static func draw(c:Control,job:Dictionary,done:int) -> void:
+static func draw(c:Control,job:Dictionary,done:int,localized:=false) -> void:
  var row:Dictionary=R.CONTACTS[job.target]
  var font:=c.get_theme_default_font()
  c.draw_style_box(Style.frame(Style.BG,Style.LINE),Rect2(0,0,616,168))
  c.draw_string(font,Vector2(16,28),row.name,HORIZONTAL_ALIGNMENT_LEFT,240,21,Style.INK)
- var legend:String=("%d decks"%row.plan.decks if row.kind=="wreck" else "%d rocks"%row.plan.rocks.size())
+ var legend:String=(_label(localized,"%d decks")%row.plan.decks if row.kind=="wreck" else _label(localized,"%d rocks")%row.plan.rocks.size())
  c.draw_string(font,Vector2(315,28),legend,HORIZONTAL_ALIGNMENT_RIGHT,283,18,Style.MUTED)
  c.draw_line(Vector2(14,38),Vector2(602,38),Style.LINE,1.)
  if row.kind=="wreck":
   var n:int=row.plan.decks
-  c.draw_string(font,Vector2(250,27),"Shaft",HORIZONTAL_ALIGNMENT_LEFT,233,16,Style.MUTED)
+  c.draw_string(font,Vector2(250,27),_label(localized,"Shaft"),HORIZONTAL_ALIGNMENT_LEFT,233,16,Style.MUTED)
   c.draw_circle(Vector2(240,21),5,Style.MUTED)
   c.draw_circle(Vector2(326,21),5,Style.GOLD)
-  c.draw_string(font,Vector2(336,27),"Objective",HORIZONTAL_ALIGNMENT_LEFT,140,16,Style.GOLD)
+  c.draw_string(font,Vector2(336,27),_label(localized,"Objective"),HORIZONTAL_ALIGNMENT_LEFT,140,16,Style.GOLD)
   for cell:Vector3i in row.plan.rooms:
    var p:=Vector2((cell.y+.5)*614./n-65-cell.z*26,95+cell.x*24)
    var tone:=Style.LINE if cell.x else Style.SELECTED
@@ -181,7 +187,7 @@ static func draw(c:Control,job:Dictionary,done:int) -> void:
     if job.steps[i].cell==cell:tone=Style.AQUA if done&(1<<i) else Style.GOLD
    c.draw_style_box(Style.frame(tone,tone,0,0,4,0),Rect2(p-Vector2(11,10),Vector2(22,20)))
   for deck in n:
-   c.draw_string(font,Vector2(614.*deck/n,156),"Deck %d"%(deck+1),HORIZONTAL_ALIGNMENT_CENTER,614./n,16,Style.MUTED)
+   c.draw_string(font,Vector2(614.*deck/n,156),_label(localized,"Deck %d")%(deck+1),HORIZONTAL_ALIGNMENT_CENTER,614./n,16,Style.MUTED)
  else:
   for rock in row.plan.rocks:
    var p:=Vector2(306+rock.at.x*2.6,103+rock.at.z*.58)

@@ -27,8 +27,7 @@ var turn_rate:=Vector3.ZERO
 var transition:=0.0
 var assisted:=true
 var assisted_approach:=false
-var landing_duration:=1.5
-var approach_height:=0.0
+var landing:=preload("landing_control.gd").new()
 var from:=Transform3D.IDENTITY
 var obstacles_by_berth:Array[Array]=[]
 var obstacle_bounds:Array[AABB]=[]
@@ -46,6 +45,7 @@ var harbor:Harbor
 var skyport:Node3D
 var market
 const MARKET_SCRIPT:="res://market/boardwalk/district.gd"
+var district_loader:=Thread.new()
 const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
 const Workroom=preload("res://scripts/port_workroom.gd")
@@ -208,6 +208,7 @@ func advance_region(region:int,blocking:=true,only:=ALL_JOBS) -> bool:
  return jobs.is_empty()
 
 func _exit_tree() -> void:
+ if district_loader.is_started():district_loader.wait_to_finish()
  # Retire worker handles even if the ship is closed in mid-passage.
  for jobs:Array in pending_regions.values():
   for step:RegionStep in jobs:
@@ -230,6 +231,10 @@ func build(interior:ShipInterior,staged:=false) -> void:
  stream_on_jump=staged
  get_parent().add_child(passage)
  coast.market_district=FileAccess.file_exists(MARKET_SCRIPT)
+ # Read the optional district while we chart the other islands. The main
+ # thread still mounts it in its original berth, in registration order.
+ if staged and coast.market_district and district_loader.start(ResourceLoader.load.bind(MARKET_SCRIPT,"Script"))==OK:
+  preload("res://assets/transit/transit.gd").guard_import(district_loader)
  add_child(shafts);shafts.configure(art.sun)
  cloud_sheet.name="CloudOverflight"
  cloud_sheet.mesh=PlaneMesh.new()
@@ -283,7 +288,7 @@ func build(interior:ShipInterior,staged:=false) -> void:
     continue
    arks.append(ark);trails[i]=ark
    var ruins:=preload("res://scripts/ark_masonry.gd").new()
-   chart_islands[id]=ruins.make(ark,site,WALK_LAYER)
+   chart_islands[id]=await ruins.make(ark,site,WALK_LAYER,art if staged else null)
    for box:AABB in ark.hulls:solid(BERTHS[i]+Vector3.UP*GROUND_Y+box.get_center(),box.size)
   elif spec.kind=="relic":
    var machine:=Machine.new()
@@ -318,14 +323,15 @@ func build(interior:ShipInterior,staged:=false) -> void:
      walk_surface(rail)
     art.cylinder(site,p+Vector3.UP*5.6,4.1,2.5,Color("a87953"))
     art.cylinder(site,p+Vector3.UP*7.0,3.7,0.5,Color("90dcca"))
-    art.beam(site,p+Vector3.DOWN*3,surface,0.85,Color("56536b"))
+    # The tower braces terminate beneath the walking and capture plane.
+    art.beam(site,p+Vector3.DOWN*3,surface+Vector3.DOWN*.95,0.85,Color("56536b"))
     solid(site.position+p,Vector3(8,16,8))
   else:
    var contact:int=Regions.BERTH_CONTACT[i]
    var terrain:Array=Regions.ISLANDS[contact]
    # The public marketplace and the home orchard supply shared start services.
    var defer_site:=staged and i!=1 and contact!=Regions.BAZAAR_CONTACT
-   island(site,ISLAND_CENTER-Vector3.UP*(GROUND_Y+3.9),terrain[0],64,contact,true,defer_site)
+   await island(site,ISLAND_CENTER-Vector3.UP*(GROUND_Y+3.9),terrain[0],64,contact,true,defer_site)
    if Regions.frontier.terrain.has(contact):build_survey_marker(site,contact)
    if i in [1,3]:build_fishing_pier(site,i)
 
@@ -336,7 +342,11 @@ func build(interior:ShipInterior,staged:=false) -> void:
   if id==Regions.BAZAAR_CONTACT:
    await harbor.open()
    if coast.market_district:
-    market=load(MARKET_SCRIPT).new()
+    if staged and art.build_slice_due():await art.yield_build(get_tree())
+    while district_loader.is_alive():await get_tree().process_frame
+    var district:Script=district_loader.wait_to_finish() if district_loader.is_started() else null
+    if not district:district=load(MARKET_SCRIPT)
+    market=district.new()
     market.mount(self,harbor)
     climates[id].bind_lights(market)
     climates[id].canopies.assign(market.canopies)
@@ -499,6 +509,11 @@ func service_berth(site:Node3D,at:Vector3) -> void:
  var steel:=Color("56686b")
  var strip:=Color("94efe5")
  art.box(site,at,Vector3(11,.75,13),steel)
+ var number:=Label3D.new()
+ number.text="02";number.font_size=96;number.pixel_size=.022
+ number.outline_size=1;number.modulate=Color("f1d49d")
+ number.rotation.x=-PI*.5;number.position=at+Vector3(0,.42,4.93)
+ site.add_child(number)
  for side in [-1,1]:
   art.beam(site,at+Vector3(side*5.2,.5,-5.9),at+Vector3(side*5.2,.5,5.9),.12,Color("d5b67a"),true)
   art.box(site,at+Vector3(side*4.6,-.48,0),Vector3(1.65,.57,12.9),art.NIGHT)
@@ -555,8 +570,10 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
   chain.build(key,coast,terrain)
   trails[Regions.CONTACTS[contact].site]=chain
   var register:=func(p:Vector3,extent:Vector3):solid(sector_center+p,extent)
-  var model:=preload("res://scripts/root_groves.gd").new().build(crown.get_parent(),chain,climate,register,WALK_LAYER)
+  var groves:=preload("res://scripts/root_groves.gd").new()
+  var model:=await groves.build(crown.get_parent(),chain,climate,register,WALK_LAYER,art if stream_on_jump else null)
   chart_islands[contact].append(model)
+ if stream_on_jump and art.build_slice_due():await art.yield_build(get_tree())
  air_zones.append(Vector4(sector_center.x,sector_center.y,sector_center.z,radius))
  island_depths.append(depth)
  cloud_densities.append(-1.0)
@@ -617,6 +634,7 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
   if contact!=Regions.BAZAAR_CONTACT:
    var wharf:=Quay.new()
    wharf.linked_boardwalk=key=="reedwater-delta"
+   wharf.flowerbed_at_entry=key!="cinder-garden" and index in preload("botanical_garden.gd").SITES
    var legacy:=building_berth in [1,3]
    var run:=0. if legacy else Quay.offshore(coast,radius,seed_angle,district.id)
    var quay_pos:=quay_position(radius,seed_angle,run)
@@ -1002,6 +1020,7 @@ func set_model(id:String) -> void:
  avionics.world.seat_limit=Fleet.MODELS[id].seats
 
 func reset(site:int) -> void:
+ landing.reset()
  if expedition.away() or expedition.pending>=0:expedition.clear(self)
  autopilot.forget(self)
  avionics.world.survey.reset_pass()
@@ -1025,9 +1044,9 @@ func pad_step() -> String:
  var window:=ASSIST_WINDOW if assisted else MANUAL_WINDOW
  var offset:=location-landing_point(destination)
  var distance:=Vector2(offset.x,offset.z).length()
- if offset.y<window.y:return "Climb to pad level"
- if distance>window.x:return "Pad offset %d m   ·   Close to %d m"%[ceili(distance),window.x]
- if offset.y>window.z:return "Height %d m   ·   Descend to %d m"%[ceili(offset.y),window.z]
+ if offset.y<window.y:return landing.t("Climb to pad level")
+ if distance>window.x:return landing.t("Pad offset %d m   ·   Close to %d m")%[ceili(distance),window.x]
+ if offset.y>window.z:return landing.t("Height %d m   ·   Descend to %d m")%[ceili(offset.y),window.z]
  return ""
 
 func guiding_to_pad() -> bool:
@@ -1045,13 +1064,13 @@ func nearby_open_pad() -> int:
  if avionics.target==Regions.BERTH_CONTACT[destination] and Regions.CONTACTS[avionics.target].kind in ["island","relic"] and in_approach(destination):return destination
  return -1
 
-func clearance() -> String:
+func clearance(use_assist:=assisted) -> String:
  if avionics.transit>0 or avionics.charge>0:return "Shift drive active"
  if autopilot.mark_sector>=0:return "Select a pad in Atlas or clear the waypoint"
  if avionics.target!=Regions.BERTH_CONTACT[destination]:return "Select the landing site"
  var station:bool=Regions.CONTACTS[avionics.target].kind=="station"
  if station and avionics.permit!=avionics.target:return "Request docking clearance" if guiding_to_pad() else "Approach within 850 m"
- if assisted:
+ if use_assist:
   return "" if in_approach(destination) else "Approach the pad"
  if avionics.cruise:return "Disengage cruise"
  if avionics.deployed:return "Stow hardpoints"
@@ -1073,6 +1092,9 @@ func launch_blocker() -> String:
   return "Recover the field buggy at your landing pad"
  return ""
 
+func request_landing(method:String)->bool:
+ return landing.begin(self,method)
+
 func interact() -> void:
  if remote_helm or avionics.raid.pulling:return
  if avionics.airlock_busy:avionics.say("Recover the spacewalker first");return
@@ -1083,36 +1105,16 @@ func interact() -> void:
   var reason:=launch_blocker()
   if reason!="":avionics.say(reason);return
   mode=Mode.DEPARTING;lab.staff_visible(false)
+  landing.call_port(self,berth,"launch")
  elif mode==Mode.LANDING:
-  mode=Mode.FLYING;transition=0;avionics.say("Landing cancelled");return
+  landing.cancel(self);return
  elif mode==Mode.FLYING:
   var instruction:=clearance()
   if instruction=="Request docking clearance":
    avionics.hail();return
   if instruction!="":
    avionics.say(instruction);return
-  assisted_approach=assisted
-  landing_duration=1.5
-  if assisted_approach:
-   avionics.cruise=false;avionics.boost=0;avionics.deployed=false
-   var pad:=landing_point(destination)
-   var horizontal:=Vector2(location.x-pad.x,location.z-pad.z).length()
-   approach_height=maxf(location.y,pad.y+minf(horizontal,12.0))
-   # The caldera and ridge pads can have high ground between two clear endpoints.
-   for obstacle:AABB in obstacles_by_berth[destination]:
-    var level:=obstacle.get_center().y
-    if obstacle.intersects_segment(Vector3(location.x,level,location.z),Vector3(pad.x,level,pad.z))!=null:
-     approach_height=maxf(approach_height,obstacle.end.y+2.0)
-   var steps:=maxi(1,ceili(horizontal/2.0))
-   for step in range(steps+1):
-    var probe:=location.lerp(pad,float(step)/steps)
-    probe.y=approach_height-2.0
-    while hits_island(probe):
-     approach_height+=4.0;probe.y+=4.0
-   landing_duration=clampf((horizontal+2*approach_height-location.y-pad.y)/24.0,1.5,10)
-   if hits_structure(location,Vector3(location.x,approach_height,location.z)):
-    avionics.say("Obstructed approach · move clear");return
-  mode=Mode.LANDING
+  request_landing("assisted" if assisted else "manual");return
  else:return
  from=Transform3D(attitude,location);transition=0;throttle=0;velocity=Vector3.ZERO;turn_rate=Vector3.ZERO
 
@@ -1164,27 +1166,18 @@ func tick(dt:float,axes:Vector2,roll:float,power:float,strafe:Vector2,brake:bool
   autopilot.manual(self)
  avionics.advance(dt)
  if mode==Mode.BERTH:return
+ landing.monitor(self)
  if avionics.transit>0 or avionics.charge>0:
   sync_view();return
  if autopilot.active() and mode==Mode.FLYING:
   autopilot.steer(self,dt);sync_view();return
- if mode!=Mode.FLYING:
-  transition=minf(1,transition+dt/(landing_duration if mode==Mode.LANDING else 1.5))
-  var goal:Vector3=landing_point(destination) if mode==Mode.LANDING else from.origin+Vector3.UP*6
-  var blend:=smoothstep(0,1,transition)
-  location=from.origin.lerp(goal,blend);stick=Vector2.ZERO
-  if mode==Mode.LANDING:
-   attitude=from.basis.slerp(dock_basis(destination),blend)
-   if assisted_approach:
-    # Rise clear of the shoreline, translate above the pad, then settle vertically.
-    var high_start:=Vector3(from.origin.x,approach_height,from.origin.z)
-    var high_end:=Vector3(goal.x,approach_height,goal.z)
-    if transition<0.2:location=from.origin.lerp(high_start,smoothstep(0,0.2,transition))
-    elif transition<0.68:location=high_start.lerp(high_end,smoothstep(0.2,0.68,transition))
-    else:location=high_end.lerp(goal,smoothstep(0.68,1,transition))
-  if transition>=1:
-   if mode==Mode.LANDING:reset(destination)
-   else:mode=Mode.FLYING
+ if mode==Mode.LANDING:
+  landing.tick(self,dt,axes,roll,power,strafe,brake)
+ elif mode==Mode.DEPARTING:
+  transition=minf(1,transition+dt/1.5)
+  location=from.origin+Vector3.UP*6*smoothstep(0,1,transition)
+  stick=Vector2.ZERO
+  if transition>=1:mode=Mode.FLYING
  else:
   manual_drive(dt,axes,roll,power,strafe,brake)
   var next:=location+velocity*dt

@@ -56,6 +56,7 @@ func run() -> void:
   match id:
    "pilot":
     check(ship.walker.seated,"Reach helm");ship._leave_pilot()
+    await preload("helm_wait.gd").settle(ship.walker)
    "wardrobe":
     check(ship.fitting.active,"Enter wardrobe");ship.fitting.finish()
    "switchboard","fuel-loop":
@@ -130,10 +131,10 @@ func run() -> void:
  check(places==6,"Bed, armchair and four aisle seats")
  var pilot=ship.walker
  pilot.position=Vector3(0,0.08,-2.4);pad(JOY_BUTTON_X)
+ check(pilot.helm_transfer.active and not pilot.seated,"The hands approach the grips before taking control")
+ await preload("helm_wait.gd").settle(pilot)
  check(pilot.seated,"Board at the helm with the on-foot action")
  if pilot.motion:
-  check(pilot.helm_reach<1.,"Hands approach grips")
-  for i in 22:await physics_frame
   check(pilot.helm_reach==1.,"Hands settle on controls")
   for side in ["L","R"]:
    var palm=pilot.pose.point(pilot.pose.bones["hand."+side]).lerp(pilot.pose.point(pilot.pose.bones["middle.01."+side]),.76)

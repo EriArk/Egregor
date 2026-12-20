@@ -28,8 +28,6 @@ var accent:Color
 var recent_key:=""
 
 func _ready() -> void:
- font=ThemeDB.fallback_font
- bold=FontVariation.new();bold.base_font=font;bold.variation_embolden=.55
  mouse_filter=MOUSE_FILTER_STOP
  get_viewport().size_changed.connect(fit)
  art.board=self
@@ -41,6 +39,8 @@ func fit() -> void:
 
 func open(owner) -> void:
  menu=owner;coach=menu.ship.training;page=menu.page;tab=menu.training_tab
+ font=coach.trip.font()
+ bold=FontVariation.new();bold.base_font=font;bold.variation_embolden=.55
  accent=PAINT[tab]
  size=BASE if page=="training" else Vector2(1152,514 if page=="voyage_end" else 440)
  fit()
@@ -67,6 +67,9 @@ func open(owner) -> void:
  recent_key=coach._accept()
  queue_redraw()
 
+func t(value:String)->String:
+ return coach.trip.text(value)
+
 func _curriculum() -> void:
  for i in coach.TABS.size():
   hit(tab_rect(i),coach.TABS[i][0],menu.switch_training.bind(i),false)
@@ -79,9 +82,9 @@ func _curriculum() -> void:
  row(0,first,372,81)
  row(first,main-first,464,81)
  if tab==0 and coach.trip.survey_allowed():
-  choice("survey","Survey without cargo","scan",menu.survey,"Skip freight for this run. Fly to an island and gather a sample.")
+  choice("survey",coach.trip.text(coach.trip.SURVEY),"scan",menu.survey,coach.trip.text("Fly to an island and scan a specimen. No shipment or compression module needed."))
  if tab==0 and coach.trip.can_finish_scan():
-  choice("reading","Finish with a scan","assigned",menu.finish_scan,"Use your recorded discovery. Return aboard for the report.")
+  choice("reading",coach.trip.text(coach.trip.READING),"assigned",menu.finish_scan,coach.trip.text("Use your recorded discovery. Return aboard for the report."))
  if coach.lesson in coach.GOALS and not coach.voyage:
   choice("goal","Resume · "+coach.GOALS[coach.lesson][0],coach.GOALS[coach.lesson][1],menu.begin_lesson.bind(coach.lesson))
  choice("wiki","Encyclopedia","search",menu.open_wiki,"Look up a topic or launch a related exercise.")
@@ -95,7 +98,7 @@ func activate() -> void:
 
 func hit(rect:Rect2,label:String,callback:Callable,selectable:bool) -> Button:
  var b:=Button.new();add_child(b)
- b.text=label;b.accessibility_name=label;b.clip_text=true
+ b.text=t(label);b.accessibility_name=b.text;b.clip_text=true
  b.add_theme_font_size_override("font_size",12)
  b.position=rect.position;b.size=rect.size
  b.self_modulate=Color.TRANSPARENT # Art and labels are drawn in one pass below.
@@ -112,7 +115,7 @@ func hit(rect:Rect2,label:String,callback:Callable,selectable:bool) -> Button:
  return b
 
 func choice(id:String,label:String,icon:String,callback:Callable,help:="") -> void:
- cards.append({"id":id,"label":label,"icon":icon,"help":help,"callback":callback})
+ cards.append({"id":id,"label":t(label),"icon":icon,"help":t(help),"callback":callback})
 
 func row(start:int,count:int,y:int,height:int) -> void:
  var line:=[]
@@ -151,6 +154,7 @@ func tab_rect(i:int) -> Rect2:
  return Rect2(69+i*170,16,164,46)
 
 func label(at:Vector2,value:String,width:float,px:int,colour:Color,center:=false,strong:=false) -> void:
+ value=t(value)
  var face:Font=bold if strong else font
  px=mini(px,floori(px*width/maxf(width,face.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x)))
  draw_string(face,at,value,HORIZONTAL_ALIGNMENT_CENTER if center else HORIZONTAL_ALIGNMENT_LEFT,width,px,colour)
@@ -204,10 +208,10 @@ func _poster(info:Dictionary) -> void:
   var p=coach.trip.progress
   var resume:bool=p.decision=="started"
   title="First voyage" if not resume else coach.trip.TITLES[p.chapter][0]
-  tag="FIRST VOYAGE    /    %02d OF %02d"%[p.STAGES.find(p.chapter)+1,p.STAGES.size()] if resume else "GUIDED TRIP    /    ABOUT 35 MIN"
+  tag=t("FIRST VOYAGE    /    %02d OF %02d")%[p.STAGES.find(p.chapter)+1,p.STAGES.size()] if resume else "GUIDED TRIP    /    ABOUT 35 MIN"
   if id=="invite":title="Try the new first voyage?"
   action="Resume voyage" if resume else ("Replay voyage" if p.decision=="complete" else "Start voyage")
-  copy=coach.trip.description() if resume else "Take a delivery, fly to an island and bring a sample home. Pause and resume whenever you like."
+  copy=coach.trip.description() if resume else coach.trip.text("Take a delivery or go straight to an island survey. Pause and resume whenever you like.")
   tone=GOLD
  elif id==coach.lesson and not coach.voyage:action="Resume lesson"
  elif id in coach.done:action="Practise again"
@@ -244,7 +248,7 @@ func _tile(i:int,focus:bool) -> void:
  frame(rect,fill,GOLD if focus else DARK.lerp(tone,.27),14,3 if focus else 1)
  var center:=rect.get_center()
  var name:String=data.label
- if id=="voyage":name="First voyage"
+ if id=="voyage":name=t("First voyage")
  if footer:
   var width:=minf(rect.size.x-58,font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+2)
   symbol(data.icon,Vector2(center.x-width*.5-15,center.y),21,tone)

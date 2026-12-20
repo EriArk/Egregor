@@ -34,9 +34,14 @@ func run() -> void:
  var menu=ship.menu
  tick()
  check(not paused and not coach.voyage,"Offline profile does not auto-start")
- ship._pause(true);menu.open_training()
- await capture("training")
- if not out.is_empty() and DisplayServer.get_name()!="headless":
+ var from_story:=OS.get_environment("VOYAGE_ECHO")=="1"
+ if from_story:
+  check(coach.trip.story.capture() and coach.trip.story.heard(),"A saved recording before the voyage")
+  ship._pause(true);menu.open_journal();menu.journal.select_job(coach.trip.story.KEY)
+ else:
+  ship._pause(true);menu.open_training()
+  await capture("training")
+ if not from_story and not out.is_empty() and DisplayServer.get_name()!="headless":
   for tab in coach.TABS.size():
    menu.switch_training(tab)
    for i in coach.section(tab).size():
@@ -56,14 +61,25 @@ func run() -> void:
  w.yaw+=.6;tick();w.is_moving=true;w.position.x+=1.3;tick()
  w.is_moving=false;w.velocity.y=2.0;tick();w.velocity=Vector3.ZERO
  stage("deck")
- ship._open_quick();ship._visit("computer");tick();pc.close()
- ship._open_quick();ship._visit("pilot");stage("booking")
  var survey:=OS.get_environment("VOYAGE_SURVEY")
+ if survey=="scan":
+  # The first choice is on the deck. No computer, helm visit or booking
+  # is needed before choosing an island instead of a freight contract.
+  ship._pause(true);menu.open_training()
+  var option:int=menu.items.find_custom(func(item):return item.text==coach.trip.text(coach.trip.SURVEY))
+  check(option>=0,"Choose an island directly from the deck")
+  if option<0:quit(2);return
+  menu.items[option].pressed.emit();stage("chart")
+  check(not w.seated and pc.freight.manifest().is_empty(),"No helm transfer or hidden order")
+  ship._open_quick();ship._visit("pilot");tick()
+ else:
+  ship._open_quick();ship._visit("computer");tick();pc.close()
+  ship._open_quick();ship._visit("pilot");stage("booking")
  if survey!="":
-  ship._pause(true);menu.open_training();menu.survey();stage("chart")
+  if survey!="scan":ship._pause(true);menu.open_training();menu.survey();stage("chart")
   check(coach.trip.target==1 and not a.world.devices.online(),"Survey needs no module")
  else:
-  ship._leave_pilot();tick()
+  ship._leave_pilot();await preload("res://tests/helm_wait.gd").settle(ship.walker);tick()
   ship._open_quick()
   ship._visit("cargo");tick()
   check(a.world.devices.online() and not pc.visible and ship.store.personal_modules.is_empty(),"Install manually at shelf once")
@@ -73,10 +89,13 @@ func run() -> void:
   await capture("board")
   pc.activate();tick()
   check(pc.freight.manifest().get("stage")==2 and a.target!=15,"Accept without stealing the helm")
+  coach.trip.survey_only()
+  check(not coach.trip.survey_allowed() and not coach.trip.progress.field_only,"A real order takes precedence over a survey")
   if not failures.is_empty():quit(2);return
   pc.activate()
   var book=menu.journal
-  book.trigger(0);book.trigger(1);book.trigger(0)
+  check(book.actions[0].text=="Untrack" and ship.store.tracked_job.begins_with("cargo/"),"First load has a pin before choosing Route")
+  book.trigger(1);book.trigger(0)
   if ship.paused:menu.back()
   if pc.visible:pc.close()
   if ship.dock.visible:ship.dock.choose("back")
@@ -106,7 +125,9 @@ func run() -> void:
   pad(ok);tick()
   check(not f.autopilot.active() and coach.step==2 and a.target==15,"Manual takeover preserves destination")
   pad(ok);arrive()
-  pad(ok);tick();pad(ok);advance(12)
+  pad(ok);tick();pad(ok);tick()
+  check(ship.instruments.page=="Landing","Confirm a landing method after clearance")
+  pad(ok);advance(12)
   check(f.mode==f.Mode.BERTH and f.berth==6,"Docked with clearance")
   stage("receipt")
   ship._show_dock()
@@ -122,10 +143,12 @@ func run() -> void:
   check(coach.trip.paid==receipt and a.world.captain_credits>balance,"Restore the display receipt without issuing credits")
   check(coach.trip.target==1 and a.target!=1,"Suggest a nearby island without taking the helm")
  a.navigate_to(1);pad(ok);advance(2);pad(ok);arrive()
+ pad(ok);tick()
+ check(ship.instruments.page=="Landing","Open landing methods on the island")
  pad(ok);advance(12)
  check(f.berth==1,"Island arrival without pad request")
  stage("scanner")
- ship._leave_pilot();ship._open_quick();ship._visit("dock_lift");tick()
+ ship._leave_pilot();await preload("res://tests/helm_wait.gd").settle(ship.walker);ship._open_quick();ship._visit("dock_lift");tick()
  for i in 20:ship._physics_process(.1)
  tick()
  check(ship.outside and ship.garden.visible,"Take the real lift")
@@ -150,6 +173,7 @@ func run() -> void:
  if survey!="":
   for i in 8:tick()
   check(paused and menu.page=="voyage_end","Report without opening Cargo or Refinery")
+  if from_story:check(coach.trip.story.record.get("outcome")=="survey" and coach.trip.story.tab()==menu.journal.HISTORY,"A real scan closes the chapter")
   var report=coach.trip.results()
   check(report.size()==1 and report[0][0]==("scan" if survey=="scan" else "sample"),"No invented recipe")
   check(not a.world.devices.online() and pc.wallet.total()==0,"No silent fit or payment")
@@ -157,7 +181,12 @@ func run() -> void:
   ship.queue_free();await process_frame;quit(int(not failures.is_empty()));return
  ship._open_quick();ship._visit("cargo");tick()
  check(pc.visible and pc.page==1 and coach.step==2,"Sample in cargo")
- pc.activate();stage("finish")
+ check(pc.access.device=="cargo" and coach.cue[0]==coach._back(),"The physical rack cannot open a remote refinery")
+ pc.close();tick()
+ check(coach.cue[0]==coach._stations() and coach.step==2,"Remember the sample en route to the upper deck")
+ ship._open_quick();ship._visit("refinery");tick()
+ check(ship.fabricator.visible and ship.fabricator.processor and coach.cue[0]==ship.prompts.glyph("tab_pair"),"Select the matching sample category")
+ pad(JOY_BUTTON_RIGHT_SHOULDER);stage("finish")
  check(ship.fabricator.visible and ship.store.botany.get("sunbell",{}).get("days",[]).size()==1,"Preview costs nothing")
  ship.fabricator.close();pc.close()
  for i in 5:tick()
@@ -167,6 +196,7 @@ func run() -> void:
  menu.back()
  coach._switch_pilot()
  check(coach.trip.progress.decision=="complete" and coach.trip.caption().contains("Replay"),"Replay is optional")
+ if from_story:check(coach.trip.story.record.get("outcome")=="voyage" and coach.trip.story.tab()==menu.journal.HISTORY,"The actual trip reaches History")
  var after:int=a.world.captain_credits
  coach.begin_voyage();coach.stop()
  check(a.world.captain_credits==after and ship.store.botany.get("sunbell",{}).get("days",[]).size()==1,"Replay does not mint or spend")

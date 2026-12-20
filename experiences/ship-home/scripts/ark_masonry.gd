@@ -89,11 +89,12 @@ func basilica(tall:float) -> void:
  tube([cap-U*42.,cap+U*4.,cap+U*57.],[.74,10.,.02],stone,glow,8,.63)
  hull(cap,Vector3(103.,128.,103.))
 
-func skyline() -> void:
+func skyline(budget:ShipInterior) -> void:
  var tall:float=ark.tier.back().y
  var count_piers:=18 if ark.reef else 14
  if ark.reef:basilica(tall)
  for i in count_piers:
+  if budget and budget.build_slice_due():await budget.yield_build(ark.frame.get_tree())
   var a:=TAU*i/count_piers
   var v:=fan(a)
   var entrance:bool=v.z<-.89 and absf(v.x)<.29
@@ -215,7 +216,7 @@ func chapel(id:int) -> void:
   Target.attach(ark.frame,ark.key+"-flora",focus+U*1.46)
  hull(p+U*5.,Vector3(17.,16.,17.))
 
-func make(model:Ark,parent:Node3D,layer:int) -> Array:
+func make(model:Ark,parent:Node3D,layer:int,budget:ShipInterior=null) -> Array:
  ark=model;m=model;plan=model
  model.frame=Node3D.new();parent.add_child(model.frame);model.frame.position=-U*3.9
  tile=Color("254059" if ark.reef else "245356")
@@ -228,10 +229,12 @@ func make(model:Ark,parent:Node3D,layer:int) -> Array:
  mat.set_shader_parameter("resonance",glow)
  mat.set_shader_parameter("light_filter",Vector3(.68,.7,.78))
  pen.begin(Mesh.PRIMITIVE_TRIANGLES)
- skyline()
+ await skyline(budget)
  for edge in ark.spans:
+  if budget and budget.build_slice_due():await budget.yield_build(parent.get_tree())
   if edge.kind!="lift":walk_strip(edge)
  for id in range(1,ark.nodes.size()):
+  if budget and budget.build_slice_due():await budget.yield_build(parent.get_tree())
   var n:=ark.nodes[id]
   dais(n.p,8. if n.glyph>=0 else 5.74)
   if n.glyph>=0:chapel(id)
@@ -248,6 +251,7 @@ func make(model:Ark,parent:Node3D,layer:int) -> Array:
    for j in 3:arc(n.p+U*2.1+Z*.37*j,X,U,3.04+j*.24,0.,PI*1.79,.32,stone)
  tube([ark.scan_at-U*1.3,ark.scan_at,ark.scan_at+U],[.23,.58,.02],gold,glow,6,.88)
  Target.attach(ark.frame,ark.key,ark.scan_at)
+ if budget and budget.build_slice_due():await budget.yield_build(parent.get_tree())
  var main:=finish_mesh(layer,mat)
  pen=SurfaceTool.new();pen.begin(Mesh.PRIMITIVE_TRIANGLES);count=0
  for id in [ark.stops.crown,ark.stops.gate]:

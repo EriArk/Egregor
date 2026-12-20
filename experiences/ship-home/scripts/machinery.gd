@@ -214,26 +214,19 @@ func board(bay:Node3D) -> void:
   switches.append(mount(bay,Vector3(x,y,0.39)))
   art.label(bay,["DRV","SHD","SNS","COM","FSD","EMT"][i],Vector3(x,y-0.117,0.36),0,13,Art.PAPER)
 
-var split_time:=0.
-var shutter:MeshInstance3D
-var crystal:MeshInstance3D
-var charge_dot:MeshInstance3D
-var split_motor:AudioStreamPlayer3D
+const Chamber=preload("split_chamber.gd")
+var chamber:Chamber
+var split_time:float:
+ get:return chamber.remaining if chamber else 0.
 
-func split_pulse():
- split_time=1.45
- split_motor.play()
+func split_pulse(lines:Array=[])->void:
+ if chamber:chamber.begin(lines)
 
-func splitting(dt:float):
- if split_time<=0.:return
- split_time=maxf(0.,split_time-dt)
- var t:=1.-split_time/1.45
- shutter.position.y=1.42-.22*sin(PI*smoothstep(0.,.84,t))
- crystal.visible=t<.64
- crystal.scale=Vector3.ONE*maxf(.015,1.-smoothstep(.16,.64,t))
- crystal.rotate_y(dt*7.)
- charge_dot.visible=t>=.48 and t<1.
- charge_dot.position.x=lerpf(1.07,.35,smoothstep(.48,1.,t))
+func split_view(resolution:Vector2i)->Texture2D:
+ return chamber.view(resolution) if chamber else null
+
+func watching_splitter()->bool:
+ return chamber!=null and chamber.shown
 
 func fuel(bay:Node3D) -> void:
  # Independent receiver, beside the tanks and clear of the board reader.
@@ -244,11 +237,9 @@ func fuel(bay:Node3D) -> void:
  for side in [-1.,1.]:
   art.box(housing,Vector3(.31*side,1.02,.264),Vector3(.025,.72,.038),Art.BRASS)
   art.box(housing,Vector3(.245*side,1.08,.268),Vector3(.012,.48,.018),TEAL,false,true)
- for i in 6:art.box(housing,Vector3(-.175+.07*i,.57,.248),Vector3(.046,.085,.022),TEAL if i<4 else GOLD,false,true)
- art.box(housing,Vector3(0,.735,.34),Vector3(.64,.058,.41),STEEL)
- art.cylinder(housing,Vector3(0,.78,.35),.195,.035,Art.BRASS)
- art.cylinder(housing,Vector3(0,.8,.35),.168,.018,TEAL)
- pipe(bay,[Vector3(1.07,1.7,.12),Vector3(1.07,1.78,.56),Vector3(.35,1.78,.56),Vector3(.35,1.78,.26)],.025,Art.COPPER)
+ var tube:Array[Vector3]=[]
+ tube.assign(Chamber.PIPE)
+ pipe(bay,tube,.025,Art.COPPER)
  art.finishes.apply(art.box(bay,Vector3(0,1.0,0),Vector3(1.4,2,0.43),Art.ENAMEL,true),Surface.ALLOY,Cut.LACQUER)
  for s in [-1,1]:
   var x:float=s*0.35
@@ -395,7 +386,7 @@ func circulating_pump() -> AudioStreamWAV:
  clip.data=bytes;clip.loop_end=clip.mix_rate;clip.loop_mode=AudioStreamWAV.LOOP_FORWARD
  return clip
 
-func moving() -> void:
+func moving(ship) -> void:
  for key in panels:
   var panel:Node3D=panels[key]
   var label:=Label3D.new();panel.add_child(label)
@@ -446,16 +437,9 @@ func moving() -> void:
  for i in 3:
   feeds.append(art.box(panel,Vector3(0,1.665-i*0.104,0.33),Vector3(0.47,0.05,0.014),TEAL if i==0 else (GOLD if i==1 else Art.PAPER),false,true))
  var manifold:Node3D=panels["fuel-loop"]
- shutter=art.box(manifold,Vector3(1.07,1.42,.55),Vector3(.54,.115,.056),Art.BRASS)
- crystal=art.box(manifold,Vector3(1.07,1.02,.4),Vector3.ONE*.17,TEAL,false,true)
- crystal.rotation.z=.785;crystal.hide()
- charge_dot=art.box(manifold,Vector3(1.07,1.78,.56),Vector3(.112,.068,.068),TEAL,false,true)
- charge_dot.hide()
- split_motor=AudioStreamPlayer3D.new();manifold.add_child(split_motor)
- var sound:=circulating_pump();sound.loop_mode=AudioStreamWAV.LOOP_DISABLED
- split_motor.stream=sound;split_motor.position=Vector3(1.07,1,.39);split_motor.pitch_scale=1.42
- split_motor.max_distance=4.;split_motor.volume_db=-14.
- meter=art.box(panels["fuel-loop"],Vector3(-0.018,1,0.36),Vector3(0.08,1,0.024),TEAL,false,true)
+ meter=art.box(manifold,Vector3(-0.018,1,0.36),Vector3(0.08,1,0.024),TEAL,false,true)
+ chamber=Chamber.new();manifold.add_child(chamber)
+ chamber.setup(ship,art,meter)
 
 func workshop_status(machine) -> void:
  var stock:Dictionary=machine.workshop.inventory
@@ -479,7 +463,6 @@ func workshop_status(machine) -> void:
   readout.text=("%d READY"%ready[i]) if ready[i] else (("REFINING" if i else "PRINTING") if running[i] else ("REFINERY" if i else "FABRICATOR"))
 
 func animate(delta:float,a,exterior) -> void:
- splitting(delta)
  var power:float=clampf(exterior.drive_power,0,1) if a.enabled[0] else 0.0
  # Separate starters and coast-down. No changes to thrust or flight physics.
  var before:=spooling
@@ -532,7 +515,8 @@ func animate(delta:float,a,exterior) -> void:
   feeds[i].visible=a.pips[i%3]>0
   feeds[i].scale.x=maxf(0.01,a.pips[i%3]*0.25)
   feeds[i].position.x=(-0.147 if i<3 else -0.10)+0.235*feeds[i].scale.x
- var fraction:float=clampf(a.fuel/a.TANK,0,1)
- meter.visible=fraction>0.0;meter.scale.y=maxf(fraction,0.001);meter.position.y=0.50+fraction*0.5
- meter.material_override=art.material(GOLD if fraction<0.2 else TEAL,true)
+ if split_time<=0.:
+  var fraction:float=clampf(a.fuel/a.TANK,0,1)
+  meter.visible=fraction>0.0;meter.scale.y=maxf(fraction,0.001);meter.position.y=0.50+fraction*0.5
+  meter.material_override=art.material(GOLD if fraction<0.2 else TEAL,true)
  for lamp in fields:lamp.visible=exterior.hover_amount>0.01

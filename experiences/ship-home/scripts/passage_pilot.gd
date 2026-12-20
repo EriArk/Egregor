@@ -14,6 +14,7 @@ var jumps:=0
 var leg:=0
 var warned:=false
 var thrusters_only:=false
+const L=preload("game_language.gd")
 const RESERVE:=1.
 const CRUISE_END:=120.
 signal finished(report:String)
@@ -42,20 +43,38 @@ static func contact_goal(f,id:int) -> Vector3:
 # that may expire during the trip as permanent engine power.
 static func fuel_needed(f,sector:int,goal:Vector3) -> int:
  var a=f.avionics
- var jumps:int=a.Regions.passage(a.sector,sector).size()
- var start:Vector3=f.location if jumps==0 else a.ORIGINS[sector]+a.ENTRY_OFFSET
+ return estimate(f,a.sector,f.location,f.velocity.length(),sector,goal).need
+
+# Use the same braking law for live admission, previews, and *future*
+# departures. Do not put the ship at a hypothetical berth to query the cost.
+static func estimate(f,origin:int,at:Vector3,speed:float,sector:int,goal:Vector3) -> Dictionary:
+ var a=f.avionics
+ var jumps:int=a.Regions.passage(origin,sector).size()
+ var start:Vector3=at if jumps==0 else a.ORIGINS[sector]+a.ENTRY_OFFSET
  var span:=Vector2(goal.x-start.x,goal.z-start.z).length()
- var fuel:float=jumps*a.JUMP_COST+RESERVE
+ var shift:float=jumps*a.JUMP_COST
+ var seconds:=0.
  if span>CRUISE_END and (start.distance_to(goal)>=180. or f.hits_structure(start,goal)):
   var top:float=a.Regions.CRUISE_SPEED
   var output:float=maxf(.01,a.sustained_drive())
   var slow:=minf(span,top*top/28.)
-  var seconds:=(span-slow)/top+(sqrt(slow)-sqrt(CRUISE_END))*2./sqrt(28.)
-  var drift:float=f.velocity.length() if jumps==0 else 0.
-  # Acceleration, cancelling existing momentum and one simulation tick.
+  seconds=(span-slow)/top+(sqrt(slow)-sqrt(CRUISE_END))*2./sqrt(28.)
+  var drift:float=speed if jumps==0 else 0.
   seconds=seconds/output+(top*output+drift)/55.+.1
-  fuel+=seconds*a.cruise_burn(1.)
- return ceili(fuel)
+ var cruise:float=seconds*a.cruise_burn(1.)
+ # The reserve travels with the captain. Never buy or burn it twice.
+ return {"jumps":jumps,"shift":int(shift),"cruise":cruise,"need":ceili(shift+cruise+RESERVE),
+  "burn":shift+cruise,"seconds":seconds,"span":span}
+
+static func cost_line(f,id:int)->String:
+ var a=f.avionics
+ var entry:Dictionary=a.CATALOG[id]
+ var e:=estimate(f,a.sector,f.location,f.velocity.length(),entry.sector,contact_goal(f,id))
+ if not e.jumps:
+  if service_port(f,id) and (not a.enabled[4] or a.fuel<e.need):
+   return L.t("Thrusters only · 0 fuel","passage")
+  return L.t("Autopilot · %d fuel","passage")%e.need
+ return L.t("Jumps %d · Autopilot %d","passage")%[e.shift,e.need]
 
 func route_fuel(f,sector:int,id:int) -> int:
  if mark_sector==sector:return fuel_needed(f,sector,f.avionics.ORIGINS[sector]+mark)
@@ -264,6 +283,8 @@ func steer(f,dt:float) -> void:
    if a.CATALOG[destination].has("drift"):
     f.attitude=Basis.IDENTITY
     stop(f,"Holding position · Stand and choose Spacewalk");return
+   if a.itinerary.wants_landing(destination) and a.CATALOG[destination].has("site"):
+    finish_approach(f);return
    stop(f,"At "+a.CATALOG[destination].name+" · holding above the pad");return
  var offset:Vector3=waypoint-f.location
  if offset.length_squared()<0.000001:return
@@ -285,3 +306,23 @@ func steer(f,dt:float) -> void:
  f.location+=step;f.throttle=clampf(speed/limit,0,1)
  if Vector2(offset.x,offset.z).length()>1:
   f.attitude=f.attitude.slerp(Basis.looking_at(offset.normalized()),minf(1,dt*1.7)).orthonormalized()
+
+# Auto-docking is a per-stop instruction. Use the same radio exchange,
+# occupancy check and interruptible landing as a pilot at the controls.
+func finish_approach(f):
+ var a=f.avionics
+ var id:=destination
+ var ship=f.get_parent()
+ if f.remote_helm or ship.crew.bridge.guest or not ship.walker.seated:
+  stop(f,L.t("Return to the helm for landing","passage"));return
+ var reason:String=f.launch_blocker()
+ if reason!="":stop(f,reason);return
+ if a.incoming>0 or a.raid.block()!="" or a.target!=id or not f.in_approach(a.CATALOG[id].site):
+  stop(f,L.t("Holding above the pad","passage"));return
+ stop(f,"")
+ if a.CATALOG[id].kind=="station" and a.permit!=id:
+  a.hail()
+  if a.permit!=id:
+   finished.emit(a.reply);return
+ f.request_landing("auto")
+ finished.emit(a.reply)

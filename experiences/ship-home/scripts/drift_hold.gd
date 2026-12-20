@@ -117,6 +117,8 @@ func blocker(ship,sku:String) -> String:
 
 func use(ship,sku:String) -> String:
  if sku=="ice":return "Use the fuel splitter"
+ if sku=="spares" and (ship.computer.access.device!="fighter-bay" or not ship.computer.access.valid(ship) or ship.flight.remote_helm):
+  return "Visit the fighter cradle"
  var why:=blocker(ship,sku)
  if why!="":return why
  var a=ship.flight.avionics

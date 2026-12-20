@@ -31,6 +31,7 @@ const POSTCARDS={
  "cabin": "res://assets/academy/plates/cabin.jpg",
  "rod": "res://assets/academy/plates/rod.jpg"}
 var photo:Texture2D
+var recording:=preload("return_flight_page.gd").new()
 var letter=preload("journal_letter.gd").new()
 var ship:
  get:return menu.ship
@@ -47,6 +48,7 @@ func _ready():
   tint(b,POOL,INK)
   b.add_theme_font_size_override("font_size",34)
  for i in 3:actions.append(control("",Rect2(),trigger.bind(i)))
+ recording.book=self;add_child(recording);recording.hide()
  letter.journal=self;add_child(letter);letter.hide()
  ship.prompts.device_changed.connect(letter.queue_redraw)
 
@@ -68,7 +70,7 @@ func tint(b:Button,fill:Color,ink:Color,chosen:=false):
  for name in ["font_color","font_hover_color","font_pressed_color"]:b.add_theme_color_override(name,ink)
 
 func open():
- letter.hide()
+ recording.stop();letter.hide()
  bookmarks=[ship.store.tracked_job,"",""]
  mode="";show();section(ACTIVE,false)
 
@@ -86,6 +88,8 @@ func section(which:int,remember:=true):
   ACTIVE:pages=Entries.active(ship)
   LATER:pages=Entries.later(ship)
   HISTORY:pages=Entries.history(ship)
+ var story=ship.training.trip.story
+ if story.tab()==tab:pages.append({"key":story.KEY,"recording":true,"art":"receiver"})
  var found:=pages.find_custom(func(row):return row.key==bookmarks[tab])
  if found<0 and tab==ACTIVE:found=pages.find_custom(func(row):return row.key==ship.store.tracked_job)
  index=maxi(0,found)
@@ -104,11 +108,14 @@ func present(focus:=0):
  for b in actions:b.hide()
  prev.visible=pages.size()>1 and mode=="";next.visible=prev.visible
  var labels:=[]
+ var echo:bool=not pages.is_empty() and pages[index].has("recording")
+ if not echo and recording.visible:recording.stop()
  photo=null
  if not pages.is_empty():
   var row:Dictionary=pages[index]
   if not row.has("plan") and POSTCARDS.has(row.art):photo=load(POSTCARDS[row.art])
-  if mode=="replay":labels=["Back","Start replay"]
+  if echo:labels=recording.present()
+  elif mode=="replay":labels=["Back","Start replay"]
   elif mode=="leave":labels=["Keep job","Abandon"]
   elif mode=="route":
    labels=["Back"] if Entries.route_problem(ship,row)!="" else ["Plot course","Back"]
@@ -123,10 +130,17 @@ func present(focus:=0):
    if row.has("letter") and ship.passage_site()==row.goal:labels.append("Open letter")
    elif row.goal>=0:labels.append("Route")
    if row.drop!="" and not (ship.crew.bridge.guest or ship.flight.remote_helm or ship.eva.active or ship.fighter.active):labels.append("Abandon")
+ var widths:Array=recording.action_widths(labels) if echo else []
+ var x:=688.
  for i in labels.size():
   var b:=actions[i]
-  var width:=450./labels.size()
-  b.text=labels[i];b.position=Vector2(688+width*i,540);b.size=Vector2(width-9,57)
+  var width:float=widths[i] if echo else 450./labels.size()
+  var font:Font=recording.bold if echo else heavy
+  b.add_theme_font_override("font",font)
+  var px:=mini(20,floori(20.*(width-28.)/font.get_string_size(labels[i],0,-1,20).x)) if echo else 20
+  b.add_theme_font_size_override("font_size",px)
+  b.text=labels[i];b.position=Vector2(x,540);b.size=Vector2(width-9,57)
+  x+=width
   # A second click on the original Abandon/Route button must never confirm.
   if mode!="":b.position.y-=76
   b.show()
@@ -147,13 +161,14 @@ func trigger(slot:int):
  var row:Dictionary=pages[index]
  var key:String=row.key
  message=""
+ if row.has("recording"):recording.act(slot);return
  match actions[slot].text:
   "Accept","Resume":
    message=Entries.resume(ship,key) if row.has("resume") else Board.take_signal(ship,row.plan)
    if message=="":
     if ship.computer.visible and ship.computer.page==ship.computer.SIGNALS:ship.computer.refresh()
     section(ACTIVE);select_job(key)
-    message="Accepted  ·  Choose Track to pin a step"
+    message=ship.beacons.text("Next step pinned") if ship.store.tracked_job==key else "Accepted  ·  Choose Track to pin a step"
    queue_redraw()
   "Track","Untrack":
    var track:bool=ship.store.tracked_job!=key
@@ -189,6 +204,7 @@ func trigger(slot:int):
    queue_redraw()
 
 func dismiss()->bool:
+ if recording.visible and recording.back():return true
  if letter.visible:letter.hide();return true
  if mode=="":return false
  var focus:=selected if mode=="replay" else 1 if mode=="route" else 2
@@ -222,7 +238,7 @@ func _draw():
  text(Vector2(207,155),label,25,PLUM,329,HORIZONTAL_ALIGNMENT_CENTER)
  if pages.is_empty():
   empty_spread()
- else:
+ elif not pages[index].has("recording"):
   var row:Dictionary=pages[index]
   left_page(row)
   match mode:
@@ -422,6 +438,10 @@ func route_page(row:Dictionary):
   Icons.draw(self,"ship" if i==0 else "pin",Vector2(715,y),24,PAPER)
   text(Vector2(750,y+7),R.NAMES[a.sector] if i==0 else Entries.place(row.goal),23,INK,369)
  text(Vector2(750,301),line,18,PLUM,370)
+ if row.goal in R.BERTH_CONTACT:
+  var cost:=preload("passage_pilot.gd").cost_line(ship.flight,row.goal)
+  var lang=preload("game_language.gd")
+  draw_string(lang.font_for(lang.current()),Vector2(750,406),cost,HORIZONTAL_ALIGNMENT_LEFT,370,18,PLUM)
  var issue:=Entries.route_problem(ship,row)
  var note:="Plotting replaces the current course. Use the helm to engage the autopilot."
  paragraph(Vector2(695,542),message if message!="" else issue if issue!="" else note,425,66,18,PEN)

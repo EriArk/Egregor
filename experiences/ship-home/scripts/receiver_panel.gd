@@ -3,6 +3,7 @@ extends "office_strip.gd"
 ## Live tuning and previously received calls share the same selector.
 const H=preload("instrument_hardware.gd")
 var tuner:=preload("radio_tuner.gd").new()
+var recording:=Button.new()
 var phase:=0.
 var interval:=0.
 var track_point:=true
@@ -16,6 +17,39 @@ func setup(computer):
  add_child(ticket);ticket.size=size;ticket.setup(pc,later)
  for i in 2:
   targets.append(hit(Rect2(586,286+i*86,593,74),"",choose_target.bind(i==1)))
+
+ add_child(recording)
+ recording.focus_mode=FOCUS_NONE;recording.mouse_default_cursor_shape=CURSOR_POINTING_HAND
+ recording.position=Vector2(317,22)
+ recording.hide();recording.pressed.connect(listen)
+ for state in ["normal","hover","pressed"]:
+  var face:=Color("2e2a24") if state=="normal" else Color("4b3722")
+  recording.add_theme_stylebox_override(state,preload("res://addons/avatar/deck_ui.gd").frame(face,Color("b98c57"),0,0,8,1))
+ for state in ["font_color","font_hover_color","font_pressed_color"]:
+  recording.add_theme_color_override(state,Color("ffda92"))
+
+func can_listen()->bool:
+ # Never steal a control or interrupt an acquired carrier, search or transfer.
+ if not scanning() or not tuner.visible or tuner.search.age>=0. or tuner.showing_complete:return false
+ if tuner.locked!="" or tuner.decoding!="" or pc.ship.flight.avionics.world.calls.download!=null:return false
+ return pc.access.device=="radio-scanner" and pc.access.valid(pc.ship) and pc.ship.training.trip.story.available()
+
+func listen()->void:
+ if can_listen():pc.ship.training.trip.story.open_receiver()
+
+func show_recording()->void:
+ recording.visible=can_listen()
+ if not recording.visible:return
+ if recording.text=="":pc.ship.prompts.button_hint(recording,"pick_item")
+ var story=pc.ship.training.trip.story
+ var caption:String=story.text("Emergency recording")+"   "+story.text("+24 h")
+ if recording.text==caption:return
+ var font:Font=pc.ship.training.trip.font()
+ var px:=mini(19,floori(19.*318./font.get_string_size(caption,0,-1,19).x))
+ recording.text=caption
+ recording.add_theme_font_override("font",font)
+ recording.add_theme_font_size_override("font_size",px)
+ recording.size=Vector2(380,47)
 
 func present():
  ticket.reset()
@@ -31,6 +65,7 @@ func present():
    targets[i].accessibility_name=("Fly to " if i else "Track ")+a.CATALOG[row.waypoint if i else row.source].name
  if scanning():tuner.present()
  else:tuner.hide()
+ show_recording()
  if row.has("signal_offer"):ticket.present(row)
  if can_choose():choose_target(true)
  queue_redraw()
@@ -75,7 +110,9 @@ func destination(row:Dictionary)->int:
  return row.waypoint if can_choose() and track_point else row.source
 
 func _process(dt:float):
- if not is_visible_in_tree() or pc.page!=pc.SIGNALS or tuner.visible or ticket.visible:return
+ if not is_visible_in_tree() or pc.page!=pc.SIGNALS:return
+ show_recording()
+ if tuner.visible or ticket.visible:return
  interval+=dt
  if interval<.1:return
  phase=fposmod(phase+interval*1.5,TAU);interval=0.

@@ -136,7 +136,7 @@ func arrive(w,line:int,run:Dictionary) -> void:
 
 func board(w,line:int,run:Dictionary) -> void:
  # Workers replace ordinary riders, never the captain, charter or field seats.
- var seats:int=run.riders
+ var seats:int=run.riders-int(w.Ticket.held(w.record.memories,line,run))
  for row:Dictionary in workers:
   if not seats:break
   if row.leg!=-1 or row.site!=run.origin or row.until>0 or row.ready>w.now or next_line(row,w.corridor)!=line:continue

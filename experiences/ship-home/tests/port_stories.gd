@@ -37,7 +37,8 @@ func run()->void:
  click_item(pc.action)
  var j=ship.menu.journal
  check(ship.paused and j.pages[j.index].key=="letter/loaf" and j.actions[1].text=="Route","Open exact assignment")
- check(a.target==course and ship.store.tracked_job==pin,"No automatic course or tracking")
+ check(a.target==course and pin=="" and ship.store.tracked_job=="letter/loaf","First letter gets a pin but no course")
+ click_item(j.actions[0]);check(ship.store.tracked_job=="","The letter can be hidden")
  click_item(j.actions[0])
  check(ship.store.tracked_job=="letter/loaf","Track accepted letter")
  await frame("post-job")
@@ -63,6 +64,7 @@ func run()->void:
  press(JOY_BUTTON_B)
  press(JOY_BUTTON_A)
  check(not letter.visible and j.selected==1 and w.record.post.loaf.step==1,"Back to Open letter without replying")
+ check(ship.store.tracked_job=="letter/loaf" and not w.record.post.loaf.has("path"),"Cancelling the pending reply preserves the pin and leaves the choice open")
  ship._pause(false)
  pc.open(pc.LOGBOOK,0)
  var original:int=pc.items.find_custom(func(r):return r.get("letter")=="inbox")
@@ -100,7 +102,7 @@ func run()->void:
  pc.activate();pc.close()
  ship._pause(true);ship.menu.open_journal();j.select_job("letter/loaf")
  check(not w.record.post.loaf.has("withdrawn") and j.pages[j.index].goal==8,"Resume at the chosen port")
- click_item(j.actions[0])
+ check(ship.store.tracked_job=="letter/loaf","Resume pins the letter once, without another Track action")
  await frame("post-arrival")
  course=a.target
  press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_B)
@@ -186,7 +188,7 @@ func run()->void:
  var bookmark:String=ship.store.tracked_job
  pc.activate()
  check(pc.page==pc.SIGNALS and pc.receiver.scanning() and w.orbital.job.get("id")==id,"Return to the receiver")
- check(a.target==target and ship.store.tracked_job==bookmark,"No automatic tracking")
+ check(a.target==target and ship.store.tracked_job==(bookmark if bookmark!="" else id),"Preserve the prior pin or follow the accepted radio call")
  check(not preload("res://scripts/journal_entries.gd").find(ship,id).is_empty(),"Accepted work appears in Journal")
  pc.close();pc.open(pc.SIGNALS,0)
  check(pc.items[pc.index].id=="lark","Lark still waiting")

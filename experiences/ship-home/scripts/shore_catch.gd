@@ -11,13 +11,18 @@ const WATERS = {1:"Echo Orchard", 3:"Table Isle", 9:"Reedwater Delta"}
 const TANK_LIMIT = 8
 const BAG_LIMIT = 24
 
+# Keep advice, a real cast and the field guide on the same selection rule.
+# A query must never roll a specimen or grant a discovery.
+static func species_at(site:int,reach:float)->String:
+ return "glassfin" if reach<9.5 else ("ribbon" if site==3 or (site==9 and reach>=14.) else "loach")
+
 static func specimen(site:int, reach:float) -> Dictionary:
  var bytes:=Crypto.new().generate_random_bytes(16)
  bytes[6]=(bytes[6]&15)|64
  bytes[8]=(bytes[8]&63)|128
  var hex:=bytes.hex_encode()
  var id:="%s-%s-%s-%s-%s"%[hex.left(8),hex.substr(8,4),hex.substr(12,4),hex.substr(16,4),hex.substr(20)]
- var species:="glassfin" if reach<9.5 else ("ribbon" if site==3 or (site==9 and reach>=14.) else "loach")
+ var species:=species_at(site,reach)
  return {"id":id,"species":species,"site":site,"place":"bag"}
 
 static func length_cm(fish:Dictionary) -> int:

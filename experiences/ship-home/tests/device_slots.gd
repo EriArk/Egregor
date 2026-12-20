@@ -103,6 +103,32 @@ func run():
  await frames(18)
  home.approach_station("refinery");await frames(2);Input.action_release("interact")
  check(slots.online("workbench") and slots.online("refinery") and not home.fabricator.visible,"Changing station cancels the press")
+ # A held removal may not survive changing the pilot, the seat, or the fitted board.
+ for cause in ["role","hull","module","pause"]:
+  check(home.approach_station("workbench"),"Reach fabricator for interruption")
+  await frames(6)
+  var button:=InputEventJoypadButton.new()
+  button.button_index=JOY_BUTTON_X;button.pressed=true
+  Input.parse_input_event(button);Input.flush_buffered_events()
+  await frames(18)
+  check(home.module_hold=="workbench" and home.reader_progress.visible,"Deliberate progress "+cause)
+  var old:String=store.model
+  match cause:
+   "role":home.crew.captain=not home.crew.captain
+   "hull":store.model="bison"
+   "module":slots.fitted.workbench=""
+   "pause":home._pause(true)
+  await frames(2)
+  check(home.module_hold=="" and not home.reader_progress.visible,"Cancel "+cause)
+  match cause:
+   "role":home.crew.captain=not home.crew.captain
+   "hull":store.model=old
+   "module":slots.fitted.workbench=slots.FACTORY.workbench
+   "pause":home._pause(false)
+  var release:=button.duplicate() as InputEventJoypadButton
+  release.pressed=false;Input.parse_input_event(release);Input.flush_buffered_events()
+  await frames(4)
+  check(slots.online("workbench") and not home.fabricator.visible,"No extra tap after "+cause)
  await hold("wardrobe")
  check(not slots.online("wardrobe") and not home.fitting.active,"Hold removes dye board without opening wardrobe")
  home.dye.open()

@@ -7,6 +7,8 @@ const Book=preload("captain_record.gd")
 var landed:=false
 var booked:=false
 var relay:=false
+var shuttle:=false
+var host
 
 func _draw() -> void:
  var top:=Vector2(21,33)
@@ -25,23 +27,24 @@ func _draw() -> void:
   draw_circle(pos,7.,S.SURFACE)
   draw_arc(pos,7.,0.,TAU,28,ink,2.,true)
   if landed or pos==top:draw_circle(pos,3.,ink)
- var face:=get_theme_default_font()
+ var face:Font=host.training.trip.font() if host else get_theme_default_font()
  draw_string(face,Vector2(16,71),"Echo Orchard",0,-1,20,S.INK)
  draw_string(face,Vector2(298,71),"Glass Atoll",0,-1,20,S.INK)
- draw_string(face,Vector2(453,38),"ARRIVED" if landed else ("COURIER" if relay else "ABOARD") if booked else "ENQUIRY",HORIZONTAL_ALIGNMENT_CENTER,132,17,ink)
- draw_string(face,Vector2(453,68),"1 passenger",HORIZONTAL_ALIGNMENT_CENTER,132,16,S.MUTED)
+ draw_string(face,Vector2(453,38),T.t(host,"ARRIVED" if landed else ("FERRY" if shuttle else "COURIER" if relay else "ABOARD") if booked else "ENQUIRY"),HORIZONTAL_ALIGNMENT_CENTER,132,17,ink)
+ draw_string(face,Vector2(453,68),T.t(host,"1 passenger"),HORIZONTAL_ALIGNMENT_CENTER,132,16,S.MUTED)
 
 static func row(pc,op:String,title:String,subtitle:String,body:String,icon:String,action:="",allowed:=true,target:=-1) -> void:
+ if op not in ["history"] and not op.begins_with("stats-") and not op.begins_with("proof-"):
+  title=T.t(pc.ship,title);subtitle=T.t(pc.ship,subtitle);body=T.t(pc.ship,body);action=T.t(pc.ship,action)
  pc.add_entry(title,subtitle,body,"orchard-"+op)
  pc.items.back().merge({"orchard":op,"symbol":icon,"cta":action,"available":allowed,"goal":target})
 
-static func summary(w) -> String:
+static func summary(w,h=null) -> String:
  var m:=T.journey(w)
  if m.has("arrived"):return "Nila received the saplings"
  if m.has("boarded"):return "Sella aboard  ·  Glass Atoll"
  if m.has("arranged"):
-  var left:=maxi(0,T.due(m.arranged)-w.now)
-  return "Courier  ·  %d:%02d to arrival"%[left/60,left%60]
+  return T.progress(h,w,m)
  if m.has("met"):return "Sella  ·  Echo Orchard"
  return "Pier 03  ·  Echo Orchard"
 
@@ -51,9 +54,10 @@ static func offer(pc,w) -> void:
  if w.corridor!="":text="The crossing is open. Reed, Linden and Iris now share a return ticket. Sella still has two trees to carry."
  if m.has("arrived"):text=T.AT_HOME
  elif m.has("boarded"):text="One seat occupied. Land your ship at Glass Atoll in Prism Shoal to let Sella ashore."
+ elif T.route(m)!="":text="Reed to Linden, then Iris. Nila will meet her mother by the canal on Glass Atoll."
  elif m.has("arranged"):text="A private courier is taking Sella to Glass Atoll. No seat or fare is required from you."
  elif m.has("met"):text=request(w)
- row(pc,"open","A through ticket",summary(w),text,"chat","View story")
+ row(pc,"open","A through ticket",summary(w,pc.ship),text,"chat","View story")
  pc.items.back().office=3
 
 static func logbook(pc,w) -> void:
@@ -89,13 +93,13 @@ static func ship_here(h) -> bool:
  return h.visit_berth()==h.flight.berth and h.store.recall.is_empty() and h.flight.avionics.world.passage.is_empty()
 
 static func request(w) -> String:
- return T.REQUEST if w.corridor=="" else "“The new shuttle reaches my daughter’s town. Could you help me take these two apple trees to Nila?”"
+ return T.REQUEST if w.corridor=="" else "“I can reach my daughter Nila now, but I have to change ferries twice. Can you help me get these two apple trees to her?”"
 
 static func story(pc,w) -> void:
  var h=pc.ship
  var m:=T.journey(w)
  var site:int=h.passage_site() if h.outside else -1
- pc.latest_label.text="Orchard passage   /   Personal log"
+ pc.latest_label.text=T.t(h,"Orchard passage   /   Personal log")
  pc.ticket_second=w.now
  var local:bool=site==T.ORCHARD and not h.crew.bridge.guest
  var waiting:bool=not m.has("arranged") and not m.has("boarded")
@@ -107,13 +111,18 @@ static func story(pc,w) -> void:
   offer(pc,w)
   var first:Dictionary=pc.items.back()
   first.orchard="route";first.id="orchard-route";first.goal=destination
-  first.name="Sella  ·  Gardener" if m.has("met") else "A box of saplings"
-  first.cta=("Track Echo Orchard" if waiting else "Track Glass Atoll") if track else ""
-  if m.has("met") and waiting:first.measure="Echo Orchard   /   Pier 03"
-  if m.has("met") and waiting:first.body=request(w)
-  if m.has("thanks"):first.body=T.NOTE
+  first.name=T.t(h,"Sella  ·  Gardener" if m.has("met") else "A box of saplings")
+  first.cta=T.t(h,"Track Echo Orchard" if waiting else "Track Glass Atoll") if track else ""
+  if m.has("met") and waiting:first.measure=T.t(h,"Echo Orchard   /   Pier 03")
+  if m.has("met") and waiting:
+   first.body=T.t(h,"“You came back! We still have our two little trees. Have you found a way across?”" if m.has("later") else request(w))
+  if m.has("thanks"):
+   var beside:bool=site==T.ATOLL and h.orchard.nearby(h)=="orchard/thanks"
+   first.body=T.t(h,"“Thank you! Now Nila has a little piece of our orchard.”" if beside else T.NOTE)
+   if m.has("invited"):
+    first.body=T.t(h,"Nila · Try a red apple while it’s cool. The golden ones are for the bakery." if beside else "Nila · The red ones are ripe. Come pick apples with us by the east canal, just south of the bakery.")
   if m.has("boarded") and not m.has("arrived") and h.passage_site()==T.ATOLL and ship_here(h):
-   first.orchard="finish";first.cta="Let Sella ashore"
+   first.orchard="finish";first.cta=T.t(h,"Let Sella ashore")
  if local and m.has("met") and waiting:
   var free:bool=w.passengers()<w.seat_limit
   var here:=ship_here(h)
@@ -122,26 +131,63 @@ static func story(pc,w) -> void:
   elif not free:reason="All seats are taken. You can come back later or arrange a lift."
   row(pc,"boarded","Take Sella aboard","One seat  ·  Personal favour",reason,"ship","Welcome aboard",free and here)
   var seconds:int=T.due(w.now)-w.now
-  row(pc,"arranged","Find a lift","Private courier  ·  %d:%02d"%[seconds/60,seconds%60],
+  row(pc,"arranged","Find a lift",T.t(h,"Private courier · %s")%T.Journey.clock(seconds),
    "A passing courier has room for Sella and both saplings. She’ll write on arrival. This is a personal introduction, with no fee.","user","Arrange a lift")
- if local and m.has("met") and not m.has("asked"):
-  row(pc,"asked","Why no direct service?","Reed  /  Iris","Ask about the cancelled trial. You can leave without taking a passenger.","chat","Ask Sella")
+  if not w.replays.has(T.CASE):
+   if w.corridor in T.Line.PLANS:
+    row(pc,"shuttle","Take the ferry","Reed → Linden → Iris","","ticket","Confirm crossing")
+    update_offer(pc,pc.items.back(),w)
+   if not m.has("later"):
+    row(pc,"later","Come back later","Reed 03","“Take your time. I can water the trees here. Come back when you have a way across.”","clock","Save for later")
+ if local and m.has("met") and waiting and not m.has("asked"):
+  row(pc,"asked","Why the transfer?" if w.corridor!="" else "Why no direct service?","Reed  /  Iris","Ask about the cancelled trial. You can leave without taking a passenger.","chat","Ask Sella")
  elif m.has("asked"):
-  row(pc,"reason","The cancelled trial","Reed  /  Iris",T.REASON,"chat")
+  row(pc,"reason","The cancelled trial","Reed  /  Iris",T.REASON if w.corridor=="" else "“The old trial failed. Now Linden bridges the two lines, but that empty stop is still in the records.”","chat")
  pc.TransitDesk.offer(pc)
+ if h.desktop_input and pc.items.back().get("works")=="enter":
+  var link:Dictionary=pc.items.back()
+  for key in ["name","measure","body","cta"]:link[key]=T.L.t(link[key],"ferries")
  if w.replays.has(T.CASE):return
  for key in T.CLUES:
   var clue:Array=T.CLUES[key]
-  if m.has(key):row(pc,key,clue[0],clue[1],clue[2],"scan")
+  if m.has(key):
+   var clue_text:String=clue[2]
+   if key=="archive":clue_text=T.t(h,clue_text)+" "+T.t(h,"Two clicks. A ticket punch, then “…now boarding…”")
+   row(pc,key,clue[0],clue[1],clue_text,"scan","Play archive" if key=="archive" else "")
   elif not m.is_empty():
    var goal:int=T.STOPS[key]
    var go:bool=goal!=h.passage_site() and not h.crew.bridge.guest and (not h.outside or ship_here(h))
-   row(pc,"hint-"+key,clue[0],clue[1],{"archive":"Look for the timetable reader beside the archives counter.","mechanic":"The mechanic from the trial run still works beside the Iris stop.","recorder":"An orange recorder washed up at the shore end of the fishing pier."}[key],"pin","Track "+w.R.CONTACTS[goal].name if go else "",true,goal)
+   row(pc,"hint-"+key,clue[0],clue[1],{"archive":"Look for the timetable reader beside the archives counter.","mechanic":"The mechanic from the trial run still works beside the Iris stop.","recorder":"An orange recorder washed up at the shore end of the fishing pier."}[key],"pin",T.t(h,"Track %s")%w.R.CONTACTS[goal].name if go else "",true,goal)
+
+static func update_offer(pc,r:Dictionary,w):
+ var ticket:=T.quote(w)
+ r.available=not ticket.is_empty()
+ r.departure=ticket.legs[0].run if r.available else -1
+ if not r.available:
+  r.body=T.t(pc.ship,"The current shuttle has no ordinary seats left. The courier has room, or we can wait for the next departure.")
+  return
+ r.body=T.t(pc.ship,"Reed 03 → Linden 05 → Iris 04. I have my fare. Can you check the transfers? Departure in %s. Arrival in %s.")%[
+  T.Journey.clock(ticket.legs[0].leave-w.now),T.Journey.clock(ticket.arrival-w.now)]
+
+# Update a countdown in place, never recreate the row under the player's cursor.
+static func live(pc,w)->void:
+ var m:=T.journey(w)
+ if m.has("arrived"):return
+ if m.has("arranged"):
+  pc.items[0].measure=summary(w,pc.ship);pc.passage_story.queue_redraw()
+  return
+ for r:Dictionary in pc.items:
+  if r.get("orchard")!="shuttle":continue
+  update_offer(pc,r,w)
+  if pc.items[pc.index].get("orchard")=="shuttle":pc.action.disabled=not r.available
+  pc.passage_story.queue_redraw()
+  break
 
 static func select(pc,r:Dictionary,w) -> void:
  pc.action.visible=r.cta!="";pc.action.disabled=not r.available;pc.action.text=r.cta
  if r.orchard not in ["route","met","open","boarded","arranged"]:return
  var art:=new()
+ art.host=pc.ship;art.shuttle=T.route(T.journey(w))!=""
  art.custom_minimum_size=Vector2(598,95);art.mouse_filter=Control.MOUSE_FILTER_IGNORE
  art.landed=T.journey(w).has("arrived")
  art.relay=T.journey(w).has("arranged")
@@ -159,15 +205,24 @@ static func activate(pc,r:Dictionary) -> void:
   pc.open(pc.RECORD if r.orchard=="history" else pc.THROUGH,0)
   return
  if h.crew.bridge.guest or pc.page!=pc.THROUGH:return
+ if r.orchard=="archive":
+  if h.flight.avionics.world.record.memories.has("archive"):pc.passage_story.play_archive()
+  return
  if r.orchard=="finish":
   if h.passage_site()!=T.ATOLL or not ship_here(h):return
   var result:String=h.receive_arrivals()
   pc.refresh();pc.notice.text=result;return
  if r.goal>=0:
   var nav=h.flight.avionics
-  pc.notice.text=nav.reply if nav.navigate_to(r.goal) else "Route unavailable"
+  pc.notice.text=nav.reply if nav.navigate_to(r.goal) else T.t(h,"Route unavailable")
   return
  if not h.outside or h.passage_site()!=T.ORCHARD:return
+ if r.orchard=="shuttle":
+  var quoted:int=r.get("departure",-1)
+  update_offer(pc,r,h.flight.avionics.world)
+  if not r.available or quoted!=r.departure:
+   pc.action.disabled=not r.available;pc.passage_story.queue_redraw()
+   pc.notice.text=T.t(h,"Departure changed. Check the new time.");return
  var message:=submit(h,r.orchard)
  pc.index=0;pc.refresh()
  if r.orchard=="asked":focus(pc,"reason")
@@ -176,8 +231,11 @@ static func activate(pc,r:Dictionary) -> void:
 static func submit(h,op:String) -> String:
  var w=h.flight.avionics.world
  var before:Dictionary=w.snapshot()
- if not h.outside or h.crew.bridge.guest or not T.choose(w,op,h.passage_site(),ship_here(h)):return "No change · Check the current passage."
+ if not h.outside or h.crew.bridge.guest or not T.choose(w,op,h.passage_site(),ship_here(h)):return T.t(h,"No change · Check the current passage.")
+ var old_pin:String=h.store.tracked_job
+ if op=="later" and old_pin==T.CASE:h.store.tracked_job=""
  if not h.store.save(h.rows):
-  w.restore(before);return "Could not save · No changes made"
- return {"met":"Sella is waiting at Pier 03. You can come back later.","boarded":"Sella is aboard. Track Glass Atoll when ready.",
-  "arranged":"Sella is travelling with the courier.","asked":"Sella remembers the trial run.","thanks":"Nila remembers your help."}.get(op,"Filed in your personal log")
+  w.restore(before);h.store.region_state=before;h.store.tracked_job=old_pin
+  return T.t(h,"Could not save · No changes made")
+ return T.t(h,{"shuttle":"Sella has her ticket. Meet her by the canal on Glass Atoll.","later":"Saved in Journal → For later.","met":"Sella is waiting at Pier 03. You can come back later.","boarded":"Sella is aboard. Track Glass Atoll when ready.",
+  "arranged":"Sella is travelling with the courier.","asked":"Sella remembers the trial run.","thanks":"Nila remembers your help."}.get(op,"Filed in your personal log"))

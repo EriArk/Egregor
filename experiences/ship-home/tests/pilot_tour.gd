@@ -32,6 +32,7 @@ func run() -> void:
  home.message_time=0;await capture("approach")
  var event=InputEventKey.new();event.physical_keycode=KEY_F;event.pressed=true;root.push_input(event,true)
  event=InputEventKey.new();event.physical_keycode=KEY_F;root.push_input(event,true)
+ await preload("helm_wait.gd").settle(home.walker)
  assert(home.walker.seated);home.message_time=0
  assert(Input.mouse_mode==Input.MOUSE_MODE_CAPTURED)
  var motion=InputEventMouseMotion.new();motion.relative=Vector2(20,-10)
@@ -48,5 +49,6 @@ func run() -> void:
   assert(rig.get_bone_pose_rotation(thigh).angle_to(rig.get_bone_rest(thigh).basis.get_rotation_quaternion())>0.65)
  home.walker.yaw=0.85;home.walker.pitch=-0.15;await capture("pilot-left")
  home.walker.yaw=-0.85;home.walker.pitch=-0.15;await capture("pilot-right")
- assert(home._leave_pilot());home.message_time=0;await capture("back-on-deck")
+ assert(home._leave_pilot());await preload("helm_wait.gd").settle(home.walker)
+ home.message_time=0;await capture("back-on-deck")
  print("SHIP PILOT TOUR PASSED");quit()

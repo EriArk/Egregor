@@ -56,7 +56,7 @@ func run() -> void:
  home.store.writable=true
  var previous:int=a.target
  press(JOY_BUTTON_B)
- check(w.passengers()==2 and home.passengers.guests.size()==2 and a.target==previous and home.store.tracked_job=="","Board via controller without re-routing")
+ check(w.passengers()==2 and home.passengers.guests.size()==2 and a.target==previous and home.store.tracked_job=="party/"+str(first.id),"Board via controller without re-routing")
  var tracked:=preload("res://scripts/journal_entries.gd").find(home,"party/"+str(first.id))
  check(tracked.get("goal")==15 and tracked.pay==fee and tracked.drop=="","Passenger assignment shows the reserved fare and cannot leave passengers behind")
  check(home.passengers.caption(worker_id).begins_with("Worker") and home.passengers.role(worker_id)[1].contains(a.CATALOG[first.dest].name),"Worker explains destination")

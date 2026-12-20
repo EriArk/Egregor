@@ -109,28 +109,32 @@ func run() -> void:
   for i in 10:await physics_frame
   check(home._station()==station and w.is_on_floor(),"Walk to "+station)
   press(JOY_BUTTON_X)
-  check(pc.visible and console.visible and console.station==station and root.disable_3d,"Open "+station)
+  check(pc.visible and console.visible and console.station==station and root.disable_3d==(station=="switchboard"),"Open "+station)
   if station=="fuel-loop":
    var last:int=f.berth
    a.fuel=55;f.mode=f.Mode.FLYING
    press(JOY_BUTTON_RIGHT_SHOULDER)
-   check(a.fuel==55 and not ["next_item","Refuel"] in console.hints(),"In-flight refuel blocked and shortcut hidden")
+   check(a.fuel==55 and not console.can_service(),"In-flight refuel blocked and shortcut hidden")
    f.mode=f.Mode.BERTH
    for i in f.BERTHS.size():
     if a.CATALOG[f.Regions.BERTH_CONTACT[i]].kind=="station":f.berth=i;break
-   check(console.fuel_blocker()=="Need 1 credit" and not ["next_item","Refuel"] in console.hints(),"No fuel shortcut without credit")
+   check(console.fuel_blocker()=="Need 1 credit" and not console.can_service(),"No fuel shortcut without credit")
    press(JOY_BUTTON_RIGHT_SHOULDER)
    check(a.fuel==55 and console.note=="","Blocked input does not submit a payment")
    a.world.pay_local(0,3)
-   check(["next_item","Refuel"] in console.hints() and console.fuel_preview(pc.wallet.quote("fuel"))=="55.0 → 67.0 / 100","Preview the affordable fill")
+   check(console.can_service() and console.fuel_preview(pc.wallet.quote("fuel"))=="55.0 → 67.0 / 100","Preview the affordable fill")
    if out!="":
     await tick();await RenderingServer.frame_post_draw
     check(root.get_texture().get_image().save_png(out+"/fuel-quote.png")==OK,"Fuel quote")
    press(JOY_BUTTON_RIGHT_SHOULDER)
+   check(a.fuel==55 and pc.wallet.total()==3 and not console.local.offer.is_empty(),"Review the exact fuel quote before payment")
+   press(JOY_BUTTON_A)
+   check(pc.visible and a.fuel==55 and console.local.offer.is_empty(),"Cancel without spending")
+   press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_B)
    check(a.fuel==67 and pc.wallet.total()==0 and not console.can_service(),"Actual fuel matches preview")
    a.world.pay_local(0,pc.wallet.service_price("fuel"))
    a.missiles=1
-   press(JOY_BUTTON_RIGHT_SHOULDER)
+   press(JOY_BUTTON_RIGHT_SHOULDER);press(JOY_BUTTON_B)
    check(a.fuel==a.TANK and home.store.systems.fuel==a.TANK and a.missiles==1,"Buy fuel without buying missiles")
    check(console.fuel_blocker()=="Tank full" and not console.can_service(),"No empty purchase after refuelling")
    f.berth=last

@@ -26,9 +26,11 @@ func run() -> void:
   for frame in 12:await physics_frame
   check(home.walker.is_on_floor() and home._station()==station,"Walkable approach to "+station)
   press(JOY_BUTTON_X)
-  var id:String="hangar" if station in deck.BAY_LABELS else station
-  check(home.computer.visible and home.computer.items[home.computer.index].id==id,"Open "+station+" from controller")
-  press(JOY_BUTTON_A)
+  if station=="reserve-bay":
+   check(not home.computer.visible and home.message!="","Spare berth uses an in-world notice")
+  else:
+   check(home.computer.visible and home.computer.access.device==station and not home.computer.sheet.visible,"Local "+station+" from controller")
+   press(JOY_BUTTON_A)
  for i in deck.SEATS:
   var seat:Node3D=deck.seats[i]
   var opposite:Node3D=deck.seats[i-i%4+3-i%4]

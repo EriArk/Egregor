@@ -70,7 +70,7 @@ func action(f) -> String:
   match f.clearance():
    "Request docking clearance":return "Request pad" if a.blocker("hail")=="" else ""
    "":return "Auto-land" if f.assisted else "Touch down"
-  if f.in_approach(f.destination):return ""
+  if f.in_approach(f.destination):return "Landing options" if f.landing.offer(f) else ""
  return "Autopilot" if simple and not a.deployed else ""
 
 func operate(f) -> void:

@@ -39,6 +39,8 @@ const EXIT_CENTER:=Vector2(0.56,1.14)
 const EXIT_RADIUS:=0.73
 const AMBER:=Color("efb868")
 var exit_lift:AnimatableBody3D
+var dock_gate:=preload("lift_assembly.gd").new()
+var deck_gate:=preload("lift_assembly.gd").new()
 var suspension:=Node3D.new()
 var lift: AnimatableBody3D
 var drape: ShaderMaterial
@@ -539,7 +541,7 @@ func build_moving(dock:Node3D) -> void:
  add_child(radio_light);radio_light.position=DESK_POS+Vector3(.441,1.238,-.287)
  radio_light.build(art,dock.flight)
  frequency_cursor=art.box(scope,Vector3(0,-.021,.005),Vector3(.004,.207,.004),Art.LAMP,false,true)
- machines.moving()
+ machines.moving(dock)
  service.build_payloads()
  fit_readers()
  mission_deck.build_moving()
@@ -580,6 +582,12 @@ func build_moving(dock:Node3D) -> void:
  lamp.light_color=AMBER;lamp.light_energy=0.65;lamp.omni_range=3.4
  var pad:=CylinderShape3D.new();pad.radius=EXIT_RADIUS-0.009;pad.height=0.14
  var shape:=CollisionShape3D.new();shape.shape=pad;shape.position.y=-0.07;exit_lift.add_child(shape)
+ deck_gate.fit(art,lift,0.,Art.LOWER_Y,Art.SHAFT_RADIUS,MINT,false)
+ dock_gate.suspension=suspension
+ dock_gate.fit(art,exit_lift,Art.LOWER_Y,preload("egregore_flight.gd").GROUND_Y,EXIT_RADIUS,AMBER,true)
+ var exterior=preload("ship_exterior.gd")
+ for part:GeometryInstance3D in suspension.find_children("*","GeometryInstance3D",true,false):
+  part.layers=exterior.CABIN_LAYER|exterior.OWNER_HULL_LAYER
  toolhead=Node3D.new();printer.add_child(toolhead)
  art.box(toolhead,Vector3(0,1.49,0.01),Vector3(0.20,0.15,0.17),Art.TRIM)
  art.cylinder(toolhead,Vector3(0,1.36,0.01),0.022,0.12,Art.BRASS,0.065)

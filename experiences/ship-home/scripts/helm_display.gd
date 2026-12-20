@@ -2,6 +2,7 @@
 extends Control
 ## One set of selectable panel rows serves touch, keyboard and the pilot's pad.
 const Symbols:=preload("res://scripts/bridge_symbols.gd")
+const Orders=preload("helm_orders.gd")
 signal fighter_requested
 signal business_requested
 signal operate
@@ -24,6 +25,7 @@ var cursor:=0
 var y_down:=false
 var chord:=false
 var buttons:Array[Rect2]=[]
+var shown_drive_rows:Array=[]
 var first_button:=0
 const PANEL_SIZE:=Vector2(0.60,0.36)
 const PIXELS:=Vector2i(600,360)
@@ -33,6 +35,7 @@ var canvases:Array[Control]=[]
 var saved_look:=Vector2.ZERO
 var return_offset:=Vector2.ZERO
 var extensions: Array[float]=[0.0,0.0]
+var stowing_landing:=false
 var faces:=preload("res://scripts/helm_faces.gd").new()
 var pursuit:=preload("pursuit_glass.gd").new()
 var dial_glass:=MeshInstance3D.new()
@@ -114,6 +117,8 @@ func bind(flight,walker) -> void:
   surfaces.append(glass);viewports.append(screen);canvases.append(canvas)
  add_child(faces)
  faces.bind(self)
+ f.landing.radio=preload("port_radio.gd").new()
+ f.landing.radio.bind(self)
  add_child(pursuit);pursuit.setup(self)
  f.art.helm_root.add_child(canopy)
  canopy.configure(f,pilot)
@@ -198,8 +203,10 @@ func open(section:String) -> void:
   return_offset=Vector2.ZERO
  if page!="" and section=="":
   return_offset=Vector2(pilot.yaw,pilot.pitch)-saved_look
+  stowing_landing=page=="Landing"
  var had_atlas:=page in ["Chart","Local"]
- page=section;cursor=0;buttons.clear()
+ page=section;cursor=0;buttons.clear();shown_drive_rows.clear()
+ if page=="Landing":cursor=1 if f.assisted else 0
  page_changed.emit()
  if page in ["Chart","Local"]:chart.show_page(not had_atlas)
  elif had_atlas:chart.stow()
@@ -296,10 +303,10 @@ func scope_marker(position_world:Vector3,heading:Vector3,kind:String,ink:Color,s
  return true
 
 func quick_focus() -> bool:
- return page in ["Contacts","Contact","Ship","Power","Modules","Fire control","Drive"]
+ return page in ["Contacts","Contact","Ship","Power","Modules","Fire control","Drive","Landing"]
 
 func tick(dt:float,active:bool) -> void:
- var next_dim:=move_toward(pilot_dim,1.0 if pilot.seated else 0.0,dt*1.35)
+ var next_dim:=move_toward(pilot_dim,1.0 if pilot.seated and not pilot.helm_transfer.active else 0.0,dt*1.35)
  if next_dim!=pilot_dim:
   pilot_dim=next_dim
   f.art.shade_helm(smoothstep(0.0,1.0,pilot_dim))
@@ -326,7 +333,8 @@ func tick(dt:float,active:bool) -> void:
    mount.position.y=STOWED_Y+TRAVEL*smoothstep(0.0,1.0,extension)
   mount.visible=extensions[i]>0.0
  var glass_live:bool=active and not f.expedition.away() and (page=="" or quick_focus())
- canopy.peripheral=quick_focus()
+ if stowing_landing and (extensions[0]==0. or not active):stowing_landing=false
+ canopy.peripheral=quick_focus() or stowing_landing
  canopy.projected=faces.guiding
  canopy.update_projection(dt,glass_live and not a.raid.pulling)
  pursuit.tick(dt,glass_live and page=="")
@@ -359,20 +367,28 @@ func tick(dt:float,active:bool) -> void:
   sweep=0
   if scanner.visible:scan()
   faces.refresh()
-  canopy.instruction=next_action()
+  canopy.instruction="" if page=="Landing" or stowing_landing else next_action()
   refresh()
 
 func shortcut(action:String) -> String:
+ if prompts and prompts.touch and not prompts.gamepad:
+  if action in ["jump","cruise","boost"]:return Orders.t("Left dial")+" ·"
+  if action in ["systems","arms","land"]:return Orders.t("SYSTEMS")+" ·"
+  if action=="chart":return Orders.t("CHART")+" ·"
+  if action=="lock":return Orders.t("CONTACTS")+" ·"
  if prompts==null or not prompts.gamepad:
   if prompts and prompts.bindings:
-   var index:int={"land":15,"jump":17,"cruise":16,"arms":23,"lock":28,"target":20,"group":22}.get(action,-1)
+   var index:int={"land":15,"jump":17,"cruise":16,"arms":23,"lock":28,"target":20,"group":22,"boost":14,"systems":25,"chart":26}.get(action,-1)
    if index>=0:return prompts.bindings.caption(1,index)
-  return {"land":"Enter","jump":"Shift+M","cruise":"M","arms":"Ship → Arms","lock":"Contacts","group":"G","target":"Y"}.get(action,"")
+  return {"land":"Enter","jump":"Shift+M","cruise":"M","arms":"Ship → Arms","lock":"Contacts","group":"G","target":"Y","systems":"Y + →","chart":"Y + ↑"}.get(action,"")
  var select:String=_pilot_button(JOY_BUTTON_BACK)
  match action:
   "land":return _pilot_button(JOY_BUTTON_B)
   "jump":return _pilot_button(JOY_BUTTON_LEFT_SHOULDER)+" + "+select
   "cruise":return select
+  "boost":return _pilot_button(JOY_BUTTON_LEFT_STICK)
+  "systems":return _pilot_button(JOY_BUTTON_DPAD_RIGHT)
+  "chart":return "▲"
   "group":return _pilot_button(JOY_BUTTON_LEFT_SHOULDER)+" + "+_pilot_button(JOY_BUTTON_Y)
   "target":return _pilot_button(JOY_BUTTON_X)
   "arms":return _pilot_button(JOY_BUTTON_Y)
@@ -384,30 +400,25 @@ func next_action() -> String:
  if a.incoming>0:
   var keys=prompts.bindings if prompts else null
   var keys_hint:String=(_pilot_button(JOY_BUTTON_LEFT_SHOULDER)+" + "+_pilot_button(JOY_BUTTON_B)) if prompts and prompts.gamepad else (keys.caption(1,20)+" + "+keys.caption(1,29) if keys else "Y + F")
-  return "Evade   ·   "+keys_hint+"  Intercept" if a.blocker("defend")=="" else "Evade   ·   "+a.blocker("defend")
- if f.remote_helm:return operate+"  Take helm"
- if f.mode==f.Mode.BERTH:
-  var stand:String="Hold "+_pilot_button(JOY_BUTTON_A)+" to stand" if prompts!=null and prompts.gamepad else "Esc  Stand"
-  var blocked:String=f.launch_blocker()
-  return stand+"    ·    "+(operate+"  Launch" if blocked=="" else blocked)
- if f.mode==f.Mode.DEPARTING:return "Launching"
- if f.mode==f.Mode.LANDING:return operate+"  Cancel landing"
- if a.transit>0:return "In transit · "+a.SECTORS[a.route]
+  return Orders.t("Evade")+"   ·   "+(keys_hint+"  "+Orders.t("Intercept") if a.blocker("defend")=="" else Orders.t(a.blocker("defend")))
+ if f.remote_helm:return operate+"  "+Orders.t("Take helm")
+ if f.mode==f.Mode.BERTH:return Orders.departure(self)
+ if f.mode==f.Mode.DEPARTING:return Orders.t("Launching")
+ if f.mode==f.Mode.LANDING:return operate+"  "+f.landing.t("Cancel landing")
+ if a.transit>0:return Orders.t(a.shift_phase())+" · "+a.SECTORS[a.route]
  if f.autopilot.active():return "Auto · "+f.autopilot.phase+" · "+f.autopilot.title(a)+"    "+operate+"  Manual"
  if a.optical.time>=0.:return "Flashing navigation lights"
+ if a.charge>0:return Orders.charging(a)+"    "+Orders.drive(self,true)
+ if a.reply_time>0 and a.reply.begins_with("Arrived"):return Orders.feedback(a.reply)
  var contact:String=f.guidance.contact_intent(f)
  if contact!="":
   var block:String=f.guidance.reason(f,contact)
-  if block=="Exit cruise":return shortcut("cruise")+"  "+block
-  return block if block!="" else operate+"  "+f.guidance.LABELS[contact]
+  return Orders.blocked(self,block) if block!="" else operate+"  "+f.guidance.LABELS[contact]
  if f.guidance.simple:
   var intent:String=f.guidance.action(f)
-  if intent!="":return operate+"  "+intent
- if a.charge>0:return "Charging %d%%    %s  Cancel"%[roundi(a.charge/3*100),shortcut("jump")]
- if a.reply_time>0 and a.reply.begins_with("Arrived"):return a.reply
- if a.route>=0:
-  var reason:String=a.blocker("jump")
-  return (shortcut("jump")+"  Jump" if reason=="" else reason)+" · "+a.SECTORS[a.route]
+  if intent in ["Auto-land","Touch down"]:intent="Landing options"
+  if intent!="":return operate+"  "+Orders.t(intent)
+ if a.route>=0:return Orders.drive(self,true)+" · "+a.SECTORS[a.route]
  if f.autopilot.mark_sector==a.sector:
   var cell:int=a.world.survey.guiding_cell(f)
   if cell>=0:return "Strip %d / %d · Normal thrust"%[1+floori(float(cell)/a.world.survey.SIDE),a.world.survey.SIDE]
@@ -420,21 +431,19 @@ func next_action() -> String:
   var order:String=f.clearance()
   if order=="Request docking clearance":
    var radio:String=a.blocker("hail")
-   if radio=="":return operate+"  Request pad"
+   if radio=="":return operate+"  "+f.landing.t("Request pad")
    order=radio
-  if order=="":return operate+("  Auto-land" if f.assisted else "  Touch down")
-  if order=="Stow hardpoints":return shortcut("arms")+"  "+order
-  if a.cruise:return shortcut("cruise")+"  Exit cruise for landing"
+  if order=="" and f.landing.offer(f):return operate+"  "+f.landing.t("Landing options")
+  if order=="Stow hardpoints":return shortcut("arms")+"  "+f.landing.t(order)
+  if a.cruise:return shortcut("cruise")+"  "+f.landing.t("Disengage cruise")
   if order=="Approach the pad":return f.pad_step()
-  return order
+  return f.landing.t(order)
  if a.deployed and a.CATALOG[a.target].kind=="hostile":
   if a.lock_id!=a.target:
    var lock:String=a.blocker("lock")
-   return lock if lock!="" else shortcut("lock")+"  Lock target"
+   return Orders.blocked(self,lock) if lock!="" else shortcut("lock")+"  "+Orders.t("Lock target")
   return a.GROUP_NAMES[a.group]+" · "+("Tracking" if a.tracking() else "Align with target")
- var reason:String=a.blocker("cruise")
- if reason=="Stow hardpoints":return shortcut("arms")+"  Stow hardpoints for cruise"
- return reason if reason!="" else shortcut("cruise")+("  Exit cruise" if a.cruise else "  Engage cruise")
+ return Orders.drive(self,false)
 
 func service_details() -> Dictionary:
  var active:Dictionary=radio.feed.service
@@ -486,6 +495,11 @@ func rendezvous_line(j:Dictionary) -> String:
 
 func raw_rows() -> Array:
  match page:
+  "Landing":
+   var help:=["Fly to contact","Steer or let go","Computer flies"]
+   var choices:=[]
+   for i in 3:choices.append([f.landing.t(f.landing.NAMES[i]),f.landing.t(help[i]),f.landing.METHODS[i]])
+   return choices
   "Contacts":
    var entries:Array=[]
    if radio.service_available() and not radio.feed.service.is_empty():
@@ -562,7 +576,7 @@ func raw_rows() -> Array:
     return response
    if id==a.received_from and a.received_waypoint>=0:
     return [["Hail again","COMMS","hail"],["Track "+a.CATALOG[a.received_waypoint].name,"COURSE","fix"]]
-   return [["Request pad 01" if kind=="station" else "Hail contact","CLEARED" if a.permit==id else "COMMS","hail"]]
+   return [[f.landing.t("Request pad") if kind=="station" else "Hail contact",f.landing.t("Cleared").to_upper() if a.permit==id else "COMMS","hail"]]
   "Ship":return [["Components","6 MODULES","modules"],["Launch Kite","CELL %d%%"%roundi(a.plant.cell),"fighter"],["Hardpoints","DEPLOYED" if a.deployed else "STOWED","arms"],["Cruise drive","ENGAGED" if a.cruise else "STANDBY","cruise"],["Engine boost","%d%%"%roundi(a.engine),"boost"],["Full service","%d CR"%radio.feed.ship.computer.wallet.service_price() if radio.feed else "DOCK","service"],["Fire control",a.GROUP_NAMES[a.group].to_upper(),"fire_control"],["Flight mode","ASSISTED" if f.guidance.simple else "SIMULATION","mode"],["Landing assist","ON" if f.assisted else "MANUAL","assist"],["Drive checklist","NAV / SYS","drive"],[flight_order(),"HELM","operate"]]
   "Drive":
    var entries:Array=[]
@@ -596,18 +610,33 @@ func raw_rows() -> Array:
 
 func rows() -> Array:
  var entries:=raw_rows()
+ if page in ["Landing","Drive"]:return entries
  for entry in entries:
   if entry[2] is String:
    var reason:String=a.blocker(entry[2])
-   if reason!="" and page!="Drive":entry[1]=reason
+   if reason!="":entry[1]=reason
  return entries
 
 func activate(power_delta:int=1) -> void:
  var entries:=rows()
+ # A live checklist can shrink between a paint and the pilot's press.
+ # A tap on a blocked jump must not turn into a boost or start a new charge.
+ if page=="Drive" and cursor<shown_drive_rows.size() and (cursor>=entries.size() or entries[cursor]!=shown_drive_rows[cursor]):
+  var shown:Array=shown_drive_rows[cursor]
+  for i in entries.size():
+   if entries[i][2]==shown[2]:
+    cursor=i;break
+  # Honour an unchanged cancellation even if a new interlock above it
+  # moved the row before release. Never start a drive on a stale press.
+  if shown[0] not in ["Cancel charge","Exit cruise"] or cursor>=entries.size() or entries[cursor]!=shown:
+   refresh();return
  if cursor>=entries.size() or entries.is_empty() or a.transit>0:return
  var id_before:int=a.target
  var action:Variant=entries[cursor][2]
  match page:
+  "Landing":
+   f.request_landing(action)
+   open("");return
   "Contacts":
    if action is String and action=="service_log":
     service_from_log=true;radio.notice="";open("Flight service")
@@ -691,6 +720,11 @@ func activate(power_delta:int=1) -> void:
  refresh()
 
 func back() -> void:
+ if page in ["Local","Chart"] and chart.ticket.active:chart.ticket.back(chart);return
+ if page in ["Local","Chart"] and chart.places and chart.directory.comparing:
+  chart.directory.comparing=false;return
+ if page in ["Local","Chart"] and chart.places and chart.directory.search.active:
+  chart.directory.search.close(chart);return
  if page=="Chart" and chart.archive.active:chart.archive.close(chart);return
  if page in ["Chart","Local"] and chart.places:chart.show_places(false);return
  if page=="Chart" and chart.sounding:chart.end_sounding();return
@@ -702,6 +736,23 @@ func back() -> void:
  open("Contacts" if page in ["Contact","Transponder"] else ("Ship" if page in ["Modules","Fire control","Drive"] else ("Chart" if page=="Local" else "")))
 
 func event(e:InputEvent) -> bool:
+ if page in ["Local","Chart"] and chart.ticket.active:return chart.ticket.input(chart,e)
+ if page in ["Local","Chart"] and chart.places:
+  var find=chart.directory.search
+  if e is InputEventKey and e.pressed and not e.echo and e.ctrl_pressed:
+   if e.physical_keycode==KEY_F or e.keycode==KEY_F:
+    if find.active:find.field.grab_focus();find.field.select_all()
+    else:find.start(chart,true)
+    return true
+   if e.physical_keycode in [KEY_ENTER,KEY_KP_ENTER]:
+    chart.directory.plan(chart);return true
+  if find.active and find.field.has_focus():
+   if e is InputEventKey:return chart.directory.keyboard(chart,e)
+   if e is InputEventJoypadButton and e.pressed:find.field.release_focus()
+  if e.is_action_pressed("previous_item"):
+   if find.active:find.close(chart)
+   else:find.start(chart,e is InputEventKey)
+   return true
  if page in ["Chart","Local"] and e.is_pressed() and not e.is_echo():
   var key:int=e.physical_keycode if e is InputEventKey else KEY_NONE
   var pad:int=e.button_index if e is InputEventJoypadButton else -1
@@ -709,6 +760,8 @@ func event(e:InputEvent) -> bool:
    chart.show_places(not chart.places);return true
   if chart.places and (key==KEY_M or pad==JOY_BUTTON_Y):
    chart.directory.reveal(chart);return true
+  if chart.places and (key==KEY_T or pad==JOY_BUTTON_LEFT_STICK):
+   chart.directory.compare(chart);return true
  if y_down and e.is_action_pressed("interact"):
   chord=true;a.intercept();return true
  if page=="" and e is InputEventKey and e.physical_keycode==KEY_G and e.pressed and not e.echo:
@@ -741,6 +794,8 @@ func event(e:InputEvent) -> bool:
    chart.archive.navigate(chart,dir,accept)
    return not e.is_action_pressed("pause_ship")
   if chart.places:
+   if e.is_action_pressed("next_item"):
+    chart.directory.plan(chart);return true
    chart.directory.navigate(chart,dir,accept)
    return not e.is_action_pressed("pause_ship")
   if page=="Chart" and e.is_pressed() and not e.is_echo() and ((e is InputEventKey and e.physical_keycode==KEY_HOME) or (e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_STICK)):
@@ -833,6 +888,12 @@ func face_hit(camera:Camera3D,pos:Vector2,face:Node3D,size:Vector2) -> Vector2:
 func label(c:Control,x:float,y:float,value:String,col:Color,px:int=23) -> void:
  c.draw_string(ThemeDB.fallback_font,Vector2(x,y),value,HORIZONTAL_ALIGNMENT_LEFT,-1,px,col)
 
+func panel_label(c:Control,x:float,y:float,value:String,col:Color,px:int,width:float)->void:
+ var font:=Orders.L.font_for(Orders.L.current())
+ var length:=font.get_string_size(value,0,-1,px).x
+ var point:=mini(px,floori(px*width/maxf(1.,length)))
+ c.draw_string(font,Vector2(x,y),value,0,width,maxi(1,point),col)
+
 const ROW_SYMBOLS:={
  "company_run":"market","service_log":"list","show_traffic":"radar","service_track":"radar","traffic_port":"course",
  "service_port":"course","radio_pickup":"pin","fix":"course","service_cancel":"clear",
@@ -845,6 +906,7 @@ const ROW_SYMBOLS:={
 }
 
 func row_symbol(action:Variant) -> String:
+ if page=="Landing":return ["manual","pad","auto"][f.landing.METHODS.find(action)]
  if page=="Contacts":
   if action is int:
    if a.local_distress(action):return "sos"
@@ -864,17 +926,19 @@ func row_symbol(action:Variant) -> String:
 func paint(c:Control,side:int) -> void:
  if a==null or page in ["","Scope","Local","Chart"] or side_of(page)!=side:return
  c.draw_rect(Rect2(Vector2.ZERO,Vector2(PIXELS)),Color("0d2028"))
+ if page=="Landing":
+  _landing_panel(c);return
  var accent:=NAV_BLUE if side==0 else MINT
  var primary:=page in ["Contacts","Contact","Transponder","Radio","Flight service","Ship","Modules","Fire control","Drive"]
- label(c,20,32,"CONTACTS" if side==0 else "SYSTEMS",accent if primary else MUTED,22)
- label(c,274,32,"CHART" if side==0 else "POWER",MUTED if primary else accent,22)
+ panel_label(c,20,32,"CONTACTS" if side==0 else Orders.t("SYSTEMS"),accent if primary else MUTED,22,224)
+ panel_label(c,274,32,"CHART" if side==0 else Orders.t("POWER"),MUTED if primary else accent,22,98)
  var alert:=""
  if a.incoming>0:alert="INBOUND"
  elif a.hull<35:alert="HULL LOW"
  elif a.shield<25:alert="SHIELD LOW"
  elif a.fuel<a.JUMP_COST:alert="LOW FUEL"
- if alert!="":label(c,380,32,alert,RED,17)
- label(c,519,32,"STOW",WHITE,19)
+ if alert!="":panel_label(c,380,32,Orders.t(alert) if side>0 else alert,RED,17,122)
+ panel_label(c,519,32,Orders.t("STOW") if side>0 else "STOW",WHITE,19,72)
  c.draw_line(Vector2(15,47),Vector2(584,47),Color("345159"),1)
  var tab_x:=20 if primary else 274
  c.draw_line(Vector2(tab_x,46),Vector2(tab_x+91,46),accent,3)
@@ -888,10 +952,10 @@ func paint(c:Control,side:int) -> void:
    label(c,503,77,"Next ›",MUTED if cursor==rows().size()-1 else WHITE,20)
   top=88
  elif page in ["Ship","Drive"]:
-  label(c,23,79,"HULL  %d%%     SHIELD  %d%%     FUEL  %d"%[roundi(a.hull),roundi(a.shield),floori(a.fuel)],MINT,20)
+  panel_label(c,23,79,Orders.t("HULL  %d%%     SHIELD  %d%%     FUEL  %d")%[roundi(a.hull),roundi(a.shield),floori(a.fuel)],MINT,20,380)
   if rows().size()>6:
-   label(c,420,77,"‹ Prev",MUTED if cursor<6 else WHITE,18)
-   label(c,508,77,"Next ›",WHITE if cursor<rows().size()-1 else MUTED,18)
+   panel_label(c,420,77,Orders.t("‹ Prev"),MUTED if cursor<6 else WHITE,18,81)
+   panel_label(c,508,77,Orders.t("Next ›"),WHITE if cursor<rows().size()-1 else MUTED,18,81)
   top=88
  elif page=="Modules":
   label(c,18,75,"REACTOR   %d / %d MW"%[a.reactor_draw(),a.REACTOR_MW],NAV_BLUE,20);top=84
@@ -950,6 +1014,7 @@ func paint(c:Control,side:int) -> void:
   label(c,25,85,"BUS",MUTED,19);label(c,244,85,"CHARGE",MUTED,19)
   label(c,375,85,"6 POWER UNITS",MINT,19);top=101;height=54 if f.guidance.simple else 69
  var entries:=rows()
+ if page=="Drive":shown_drive_rows=entries
  cursor=clampi(cursor,0,maxi(0,entries.size()-1))
  first_button=maxi(0,cursor-5)
  for i in range(first_button,mini(first_button+6,entries.size())):
@@ -963,8 +1028,7 @@ func paint(c:Control,side:int) -> void:
    Symbols.draw(c,icon,Vector2(37,baseline-8),24,tint)
   var title:=str(entries[i][0])
   var available:float=(225 if page=="Power" else 322)-left
-  var width:=ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x
-  label(c,left,baseline,title,WHITE,mini(23,floori(23*available/maxf(1,width))))
+  panel_label(c,left,baseline,Orders.feedback(title) if side>0 else title,WHITE,23,available)
   if page=="Power" and i<3:
    label(c,245,r.position.y+36,"%d%%"%roundi([a.shield,a.engine,a.weapon][i]),MINT,21)
    label(c,342,r.position.y+38,"−",WHITE if a.pips[i]>0 else MUTED,30)
@@ -972,8 +1036,43 @@ func paint(c:Control,side:int) -> void:
    label(c,536,r.position.y+38,"+",WHITE if a.pips[i]<4 else MUTED,30)
   else:
    var detail:=str(entries[i][1])
-   var extent:=ThemeDB.fallback_font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
-   label(c,330,r.position.y+26,detail,MINT,mini(17,floori(17*249/maxf(1,extent))))
+   panel_label(c,330,r.position.y+26,Orders.feedback(detail) if side>0 else detail,MINT,17,249)
  if a.incoming>0 or a.reply_time>0:
   c.draw_rect(Rect2(0,320,600,40),Color("243b40"))
-  label(c,13,347,"MISSILE INBOUND  ·  %d s"%ceili(a.incoming) if a.incoming>0 else a.reply,RED if a.incoming>0 else NAV_BLUE,19)
+  panel_label(c,13,347,"MISSILE INBOUND  ·  %d s"%ceili(a.incoming) if a.incoming>0 else Orders.feedback(a.reply),RED if a.incoming>0 else NAV_BLUE,19,574)
+
+func _landing_panel(c:Control)->void:
+ var pad=f.landing
+ var font:Font=pad.L.font_for(pad.L.current())
+ var station:bool=a.CATALOG[a.target].kind=="station"
+ var assigned:String=pad.t("Pad 01" if station else "Open pad")
+ var occupied:bool=pad.busy(f,f.landing_point(f.destination))
+ var tone:=RED if occupied else MINT
+ buttons.clear();first_button=0
+ c.draw_string(font,Vector2(19,34),assigned,HORIZONTAL_ALIGNMENT_LEFT,232,24,tone)
+ c.draw_string(font,Vector2(243,34),f.NAMES[f.destination],HORIZONTAL_ALIGNMENT_RIGHT,237,21,WHITE)
+ Symbols.draw(c,"clear",Vector2(555,26),25,MUTED)
+ c.draw_line(Vector2(16,49),Vector2(584,49),Color("345159"),1.)
+ var choices:=rows()
+ for i in choices.size():
+  var rect:=Rect2(13,62+i*65,574,61)
+  buttons.append(rect)
+  if cursor==i:
+   c.draw_rect(rect,Color("254853"));c.draw_rect(Rect2(rect.position,Vector2(5,61)),NAV_BLUE)
+  Symbols.draw(c,row_symbol(choices[i][2]),rect.position+Vector2(31,31),30,NAV_BLUE if i==cursor else MUTED)
+  for j in 2:
+   var value:String=choices[i][j]
+   var px:=26 if j==0 else 21
+   var width:=237. if j==0 else 261.
+   var extent:=font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+   var size:=mini(px,floori(px*width/maxf(1.,extent)))
+   c.draw_string(font,rect.position+Vector2(59 if j==0 else 301,39),value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,WHITE if j==0 else MINT)
+ var tip:String=pad.t("Pad occupied. Hold clear and call again.") if occupied else pad.t("Confirm to begin. Cancel to keep flying.")
+ if not occupied and cursor==0 and not f.in_approach(f.destination,f.MANUAL_WINDOW):tip=pad.t("Manual approach within 8 m and 9 m height")
+ var px:=mini(22,floori(22.*548./maxf(1.,font.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x)))
+ c.draw_string(font,Vector2(23,309),tip,HORIZONTAL_ALIGNMENT_LEFT,-1,px,tone)
+ c.draw_line(Vector2(15,271),Vector2(584,271),Color("345159"),1.)
+ var nearby:String=pad.cargo.summary(pad,a.target)
+ if not nearby.is_empty():
+  var small:=mini(18,floori(18.*552./maxf(1.,font.get_string_size(nearby,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x)))
+  c.draw_string(font,Vector2(23,345),nearby,HORIZONTAL_ALIGNMENT_LEFT,-1,small,MUTED)

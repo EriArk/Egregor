@@ -267,7 +267,7 @@ func great_tree(node:Dictionary) -> void:
  tube([core,core+U*1.07,core+U*1.68,core+U*2.38],[.13,.63,.53,.023],GOLD,rgb,9,2.)
  Target.attach(plan.frame,"heart-tree",core+U*1.48+Vector3.RIGHT*.44)
 
-func build(parent:Node3D,shape,climate,register:Callable,layer:int) -> ArrayMesh:
+func build(parent:Node3D,shape,climate,register:Callable,layer:int,budget:ShipInterior=null) -> ArrayMesh:
  plan=shape;clearance=register
  plan.frame=Node3D.new();plan.frame.name="RootArchipelago";parent.add_child(plan.frame)
  random.seed=int(plan.sample("dressing")*2147483647.)
@@ -276,6 +276,7 @@ func build(parent:Node3D,shape,climate,register:Callable,layer:int) -> ArrayMesh
  rgb=Color("ffaf68") if climate.id=="autumn" else LAGOON
  pen.begin(Mesh.PRIMITIVE_TRIANGLES)
  for i in range(2,plan.nodes.size()):
+  if budget and budget.build_slice_due():await budget.yield_build(parent.get_tree())
   var node:Dictionary=plan.nodes[i]
   shelf(node)
   match node.kind:
@@ -285,7 +286,9 @@ func build(parent:Node3D,shape,climate,register:Callable,layer:int) -> ArrayMesh
    "spring":well(node)
    "heart":great_tree(node)
  for span in plan.spans:
+  if budget and budget.build_slice_due():await budget.yield_build(parent.get_tree())
   if span.kind!="path":crossing(span)
+ if budget and budget.build_slice_due():await budget.yield_build(parent.get_tree())
  var mat:=ShaderMaterial.new()
  mat.shader=preload("res://shaders/root_archipelago.gdshader")
  mat.set_shader_parameter("eddies",preload("res://scripts/field_noise.gd").texture())

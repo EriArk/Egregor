@@ -82,6 +82,7 @@ var flare_at:=Vector3.ZERO
 var f
 var sector:=0
 var target:=1
+var itinerary=preload("passage_plan.gd").new()
 var route:=-1
 var arrival_target:=-1
 var permit:=-1
@@ -258,6 +259,7 @@ func fresh(saved:Dictionary,regional:Dictionary={}) -> void:
 
 func load_systems(saved:Dictionary) -> void:
  _discard_arrival()
+ itinerary.restore(saved.get("itinerary",[]))
  world.devices.fitted=Director.DeviceSlots.equipment(saved.get("device_slots",{}))
  plant.devices=world.devices
  fittings=[]
@@ -278,7 +280,9 @@ func load_systems(saved:Dictionary) -> void:
  boost=0.;deployed=false;cruise=false;charge=0.;transit=0.
 
 func snapshot() -> Dictionary:
- return {"device_slots":world.devices.fitted.duplicate(),"drive_charge":engine,"tool_charge":weapon,"heat":heat,"delay":shield_delay,"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fittings":fittings.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
+ var state:={"device_slots":world.devices.fitted.duplicate(),"drive_charge":engine,"tool_charge":weapon,"heat":heat,"delay":shield_delay,"plant":plant.snapshot(),"hull":hull,"shield":shield,"installed":installed.duplicate(),"fittings":fittings.duplicate(),"fuel":fuel,"pips":(pips if manual_allocation.is_empty() else manual_allocation).duplicate(),"modules":enabled.duplicate(),"fireGroup":group,"gimballed":gimballed,"missiles":missiles}
+ if itinerary.active() or not itinerary.saved.is_empty():state.itinerary=itinerary.snapshot()
+ return state
 
 func docked(site:int) -> void:
  _discard_arrival()
@@ -367,8 +371,11 @@ func sustained_drive() -> float:
  var power:=minf(1.,REACTOR_MW*plant.sustained(plant.BUS)/maxi(1,reactor_draw()))
  return power*(plant.sustained(plant.PORT)+plant.sustained(plant.STARBOARD))*.5
 
+func motor_output(id:String) -> float:
+ return supply()*plant.factor(id) if enabled[0] else 0.
+
 func drive_output() -> float:
- return supply()*(plant.factor(plant.PORT)+plant.factor(plant.STARBOARD))*.5 if enabled[0] else 0.
+ return (motor_output(plant.PORT)+motor_output(plant.STARBOARD))*.5
 func shield_capacity() -> float:return 100.*plant.factor(plant.SHIELD)
 
 func absorb_hit(amount:float,direction:Vector3) -> void:
@@ -440,6 +447,9 @@ func hail() -> void:
   if world.lumi:show_fragment.emit()
   else:optical.answer(self)
   return
+ if CATALOG[target].kind=="station":
+  f.landing.request(f,CATALOG[target].site)
+  return
  if not permitted("hail"):return
  if CATALOG[target].has("visitor"):
   say(Regions.Optical.REPLIES[CATALOG[target].visitor]);return
@@ -449,8 +459,6 @@ func hail() -> void:
   say(("Inbound · " if leg[3]==1 else "Holding · ")+CATALOG[received_waypoint].name)
   return
  match CATALOG[target].kind:
-  "station":
-   permit=target;f.destination=CATALOG[target].site;say(CATALOG[target].name+" · Cleared for pad 01")
   "capsule":
    if story_action("hail") or world.lark_phase()=="answered":say("Lark · Collar jammed. Can you take our crew to Lantern Biostation?")
   "responder":say(world.transmission(target))
@@ -697,13 +705,24 @@ func advance_ordnance(dt:float) -> void:
 func mass_locked() -> bool:
  return f.local_air>.01 or range_to(Regions.GATE_CONTACT[sector])<75.
 
+func recovery_blocker() -> String:
+ if airlock_busy:return "Recover the spacewalker first"
+ if plant.deployed:return "Recover the fighter first"
+ return ""
+
 func drive_blockers(action:String) -> PackedStringArray:
  var reasons:=PackedStringArray()
+ # The same switch aborts a charge or drops out of cruise. A new
+ # interlock must never prevent a cancellation that the pilot can make.
+ if (action=="cruise" and (cruise or raid.pulling)) or (action=="jump" and charge>0):return reasons
+ if action=="jump" and f.expedition.away():
+  reasons.append("Choose a region in the atlas");return reasons
+ var recovery:=recovery_blocker()
+ if recovery!="":reasons.append(recovery)
  if (action!="boost" or raid.pulling) and raid.block()!="":
   reasons.append(raid.block());return reasons
  if transit>0:
   reasons.append("Shift in transit");return reasons
- if action=="cruise" and cruise or action=="jump" and charge>0:return reasons
  var hardware:=world.devices.launch_blocker()
  if hardware!="":reasons.append(hardware);return reasons
  if action=="jump":
@@ -800,8 +819,7 @@ func equipment_blocker(action:String) -> String:
  return ""
 
 func blocker(action:String) -> String:
- if airlock_busy and action in ["jump","cruise","service","boost"]:return "Recover the spacewalker first"
- if plant.deployed and action in ["jump","cruise","service","boost"]:return "Recover the fighter first"
+ if action=="service" and recovery_blocker()!="":return recovery_blocker()
  if action in ["cruise","jump","boost"]:
   var reasons:=drive_blockers(action)
   return reasons[0] if not reasons.is_empty() else ""
@@ -848,6 +866,7 @@ func plot(waypoint:int=-1,continuing:bool=false) -> void:
 func clear_course() -> void:
  if charge>0 or transit>0:say("Shift drive engaged");return
  f.autopilot.forget(f)
+ itinerary.clear()
  route=-1;arrival_target=-1
  say("Course cleared")
 
@@ -869,7 +888,6 @@ func navigate_to(id:int) -> bool:
  return true
 
 func jump() -> void:
- if f.expedition.away():say("Choose a region in the atlas");return
  if charge>0:charge=0;say("Charge cancelled");return
  if not permitted("jump"):return
  cruise=false;boost=0;f.velocity=Vector3.ZERO;f.throttle=0;charge=0.001;say("Shift drive charging")
@@ -889,12 +907,31 @@ func impact(speed:float) -> void:
  var hit:=clampf(speed*0.32,2,38)/lerpf(0.74,1.26,pips[0]/4.0)
  say("Hull contact");absorb_hit(hit,f.velocity.normalized())
 
-func advance_power(dt:float) -> float:
+# Live rates used by the cockpit and the service sockets. A tripped breaker,
+# heat penalty or engineer's bypass is applied exactly once in both views.
+func power_rate() -> float:
+ return supply()*lerpf(1.,.65,smoothstep(72.,100.,heat))
+
+func shield_rate() -> float:
+ if not enabled[1] or shield_delay>0.:return 0.
+ return pips[0]*(1.125 if "regulator" in installed else .9)*plant.factor(plant.SHIELD)
+
+func engine_rate() -> float:
+ return pips[1]*(3.5 if "inductor" in installed else 2.8)
+
+const SHIFT_CHARGE_SECONDS:=3.
+func recharge(dt:float) -> float:
  boost=maxf(boost-dt,0)
  cooldown(dt)
- var powered:=dt*supply()*lerpf(1.,.65,smoothstep(72.,100.,heat))
- engine=minf(100,engine+powered*pips[1]*(3.5 if "inductor" in installed else 2.8));weapon=minf(100,weapon+powered*pips[2]*3.0)
- if enabled[1] and shield_delay<=0:shield=minf(shield_capacity(),shield+powered*pips[0]*(1.125 if "regulator" in installed else .9)*plant.factor(plant.SHIELD))
+ var powered:=dt*power_rate()
+ engine=minf(100,engine+powered*engine_rate());weapon=minf(100,weapon+powered*pips[2]*3.0)
+ if enabled[1] and shield_delay<=0:shield=minf(shield_capacity(),shield+powered*shield_rate())
+ plant.step(dt)
+ shield=minf(shield,shield_capacity())
+ return powered
+
+func advance_power(dt:float) -> float:
+ var powered:=recharge(dt)
  for region in recovery_by_region.size():
   if region==sector and sky and sky.current():continue
   if recovery_by_region[region]>0:
@@ -902,9 +939,6 @@ func advance_power(dt:float) -> float:
    if recovery_by_region[region]==0:shield_by_region[region]=100
  if lock_id>=0 and range_to(lock_id)>650:lock_id=-1
  designation=maxf(0.,designation-dt)
- plant.step(dt)
- shield=minf(shield,shield_capacity())
-
  return powered
 
 func advance(dt:float) -> void:
@@ -931,7 +965,7 @@ func advance(dt:float) -> void:
  elif charge>0:
   if (-f.attitude.z).dot(jump_axis())<0.95:charge=0;say("Alignment lost");return
   charge+=powered*plant.factor(plant.SHIFT)
-  if charge>=3:
+  if charge>=SHIFT_CHARGE_SECONDS:
    charge=0;transit=SHIFT_TIME;shift_elapsed=0.;holding_shift=false
    fuel-=JUMP_COST;clear_ordnance()
    _prepare_arrival()
@@ -986,9 +1020,9 @@ func update_traffic(dt:float) -> void:
    if transfer_time>=5:
     if world.rescue(assisting,true):fuel-=2;say("Drive online · transfer complete")
     assisting=-1
- refresh_bodies()
+ refresh_bodies(dt)
 
-func refresh_bodies():
+func refresh_bodies(dt:=0.):
  mount_region()
  for id:int in bodies:
   var node:Node3D=bodies[id];node.visible=contact_present(id)
@@ -999,9 +1033,20 @@ func refresh_bodies():
    var kind:int=CATALOG[id].visitor
    node.get_child(0).shine(optical.light(self,kind),orbit_time)
   if CATALOG[id].kind=="fauna":node.get_child(0).material_override.set_shader_parameter("tide",fposmod(orbit_time,TAU*20.))
-  if traffic_plumes.has(id):traffic_plumes[id].set_power(0.0 if (id==hostile_id and disabled_time>0) or ((Director.FLEET.has(id) or id in Director.RESPONDERS) and not (sky.lanes[id][3]==1 if sky and sky.has(id) else world.underway(id))) else 0.62)
   var pos:=position_of(id)
   if node.position!=pos:node.position=pos
+  if Director.FLEET.has(id) or id in Director.RESPONDERS:
+   var underway:bool=sky.lanes[id][3]==1 if sky and sky.has(id) else world.underway(id)
+   var speed:Vector3=(position_of(id,orbit_time+.12)-pos)/.12
+   var course:=atan2(-speed.x,-speed.z) if underway and speed.slide(Vector3.UP).length_squared()>.02 else 0.
+   if not node.has_meta("oriented"):
+    node.rotation.y=course;node.set_meta("oriented",true)
+   elif dt>0.:node.rotation.y=rotate_toward(node.rotation.y,course,dt*1.34)
+   if traffic_plumes.has(id):
+    var thrust:=maxf(0.,speed.dot(-node.basis.z))
+    traffic_plumes[id].set_power(minf(.62,thrust*.032))
+   continue
+  if traffic_plumes.has(id):traffic_plumes[id].set_power(0. if id==hostile_id and disabled_time>0 else .62)
   if id==hostile_id and raid.active(self):
    var tangent:=raid.point(.04)-pos
    if tangent.length_squared()>.00001:
@@ -1010,6 +1055,7 @@ func refresh_bodies():
    if id==Regions.JACKAL:node.basis=Basis.IDENTITY
    var ahead:=position_of(id,orbit_time+0.1)
    if ahead.distance_squared_to(pos)>0.0000001:node.rotation.y=atan2(pos.x-ahead.x,pos.z-ahead.z)
+ f.landing.cargo.refresh(f)
  var leg:=-1
  if (Director.FLEET.has(target) or target in Director.RESPONDERS) and world.underway(target):leg=world.vessel(target).start
  if sky and sky.has(target):leg=int(sky.lanes[target][2]) if sky.lanes[target][3]==1 else -1

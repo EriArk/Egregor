@@ -45,7 +45,7 @@ func land() -> void:
 
 func board() -> void:
  press(JOY_BUTTON_X)
- if pc.action.text.begins_with("Wait"):press(JOY_BUTTON_B)
+ if not pc.items.is_empty() and pc.items[pc.index].get("op")=="wait":press(JOY_BUTTON_B)
  press(JOY_BUTTON_B)
  check(w.Line.travelling(w.passage) and not pc.visible,"Board reserved service")
 
@@ -67,7 +67,8 @@ func run() -> void:
   if w.jobs[key].source==0 and w.load_freight(key,0):cargo=key;break
  home.step_onto_pier();press(JOY_BUTTON_X)
  var row:int=pc.items.find_custom(func(r):return r.id=="to-1")
- check(row>=0 and pc.items[row].body.contains("16 cr"),"Through fare shown before purchase")
+ var fare:String=pc.FerryJourney.t("Return ticket · %d cr   /   Transfers %d")%[16,1]
+ check(row>=0 and pc.items[row].body.contains(fare),"Through fare shown before purchase")
  press(JOY_BUTTON_DPAD_DOWN);await shot("timetable");press(JOY_BUTTON_B)
  check(w.Line.escrow(w.passage)==16 and w.captain_credits==0,"All four crossings prepaid")
  press(JOY_BUTTON_B);land()

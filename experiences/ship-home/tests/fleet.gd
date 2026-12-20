@@ -94,7 +94,14 @@ func run():
   check(s.drift.collect(h,{"sku":"copper","key":"rock"+str(i)})=="","Sort ore")
  check(s.drift.stock.copper==6 and h.ore_rack.lamps[0].visible,"Ore yield and bin activity")
  check(s.drift.collect(h,{"sku":"relay","key":"relay"})=="" and s.drift.stock.relay==1,"Normal salvage yield")
+ var rack:Vector3=h.sorter.to_global(Vector3(-1.1,0.08,0))
+ h.walker.position=rack
  pc.open_sorter()
+ check(pc.access.device=="sorter" and pc.engineering.visible and not pc.sheet.visible,"Dedicated Bison sorter")
+ var report:Dictionary=pc.engineering.local.snapshot(pc.engineering)
+ check(report.bins[0][1]==6 and report.bins.size()==Fleet.MINERALS.size(),"Show only the actual sorted ore")
+ pc.close();pc.open(1,0)
+ pc.select(pc.items.find_custom(func(row):return row.get("salvage","")=="copper"))
  var bid:=Parts.lot(pc,"copper")
  var reserve:int=world.ports["0"].stock[2]
  check(bid.units>1 and bid.units<=6 and pc.parts_offer==bid,"Bulk order capped by warehouse demand")

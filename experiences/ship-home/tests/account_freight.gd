@@ -52,6 +52,7 @@ func run() -> void:
   for down in [true,false]:
    var event:=InputEventKey.new()
    event.physical_keycode=KEY_F;event.pressed=down;root.push_input(event,true)
+  await preload("helm_wait.gd").settle(home.walker)
   if not home.walker.seated:reject("Observer could not board helm");return
   home.instruments.open("Scope")
   if not await wait_until(func():return not home.instruments.nearest_pilot.is_empty(),100):
@@ -174,6 +175,7 @@ func radio_order() -> void:
  for down in [true,false]:
   var event:=InputEventKey.new()
   event.physical_keycode=KEY_F;event.pressed=down;root.push_input(event,true)
+ await preload("helm_wait.gd").settle(home.walker)
  if not home.walker.seated:reject("Could not board helm");return
  f.interact()
  if not await wait_until(func():return feed.transit.sequence>0 and f.traffic.tracks.has(id),45):
@@ -230,6 +232,7 @@ func radio_order() -> void:
    await capture("service-"+leg+"-handoff")
    if leg=="evacuate" and not OS.get_environment("FREIGHT_SHOTS").is_empty() and DisplayServer.get_name()!="headless":
     home._leave_pilot()
+    await preload("helm_wait.gd").settle(home.walker)
     var seat:Node3D=home.studio.mission_deck.rescue_seat
     var camera:=Camera3D.new();home.add_child(camera)
     camera.global_position=seat.to_global(Vector3(-0.10,1.27,1.12))

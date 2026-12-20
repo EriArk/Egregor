@@ -382,6 +382,8 @@ func populate() -> void:
  neighbour("Lumi",GLASS,Vector2(17.,6.),[stop(-53.,44.),low_e,stop(-63.,41.5,14.,PI,"Watching boats"),low_e,bakery])
  neighbour("Io",TILE,Vector2(0.,24.),[stop(-73.,39.),low_w,stop(-69.54,23.53),view,high_w,stop(-69.,37.,7.,PI*.5,"Watching boats")])
 
+var last_garden_stop:=-1000.
+
 func duty(near:bool) -> void:
  if active==near:return
  active=near
@@ -406,6 +408,14 @@ func tick(world,site:int,clock:float,climate,near:bool) -> void:
  if not near:return
  for actor in crew:actor.step(clock)
  for person in neighbours:person.step(clock,climate,illustrator)
+ # Nila passes the two planters on the way to the bakery. Pause on that
+ # walk only, without changing the route, the basket or her shift hours.
+ var nila=neighbours[0]
+ if nila.visible and world.record.memories.has("arrived") and not world.replays.has(world.Ticket.CASE):
+  if clock<last_garden_stop:last_garden_stop=-1000.
+  if nila.paused_at<0 and clock-last_garden_stop>nila.period*.8 and nila.position.distance_to(Vector3(-53.59,0,36.39))<.51:
+   last_garden_stop=clock
+   nila.speak(Vector3(-55.41,0,36.37))
  if world.now==update_at:return
  update_at=world.now
  var district:Dictionary=world.districts[site]
@@ -446,7 +456,9 @@ func target(action:String) -> Vector3:
 func caption(action:String) -> String:
  if action=="bread_exchange":return "Bakery · Local cargo"
  if action.begins_with("atoll_seat/"):return "Sit at the cafe" if action.ends_with("/0") else "Rest by the canal"
- return "Talk to "+neighbours[action.get_slice("/",1).to_int()].title
+ var person=neighbours[action.get_slice("/",1).to_int()]
+ if person.title=="Nila":return preload("game_language.gd").t("Talk to Nila","orchard")
+ return "Talk to "+person.title
 
 func chat(home,action:String) -> void:
  var speaker:=neighbours[action.get_slice("/",1).to_int()]
@@ -455,7 +467,16 @@ func chat(home,action:String) -> void:
  if speaker.title=="Nila" and not home.crew.bridge.guest:
   var m:Dictionary=home.flight.avionics.world.record.memories
   if m.has("arrived"):
-   home.notify("Nila · Mum came with two apple trees! We planted them just south of the bakery.");return
+   var orchard=home.orchard
+   var plants=orchard.objects.get("thanks")
+   var garden:bool=is_instance_valid(plants) and plants.is_visible_in_tree() and speaker.global_position.distance_to(plants.global_position)<2.55
+   if garden and not m.has("thanks"):
+    var answer:String=orchard.Desk.submit(home,"thanks")
+    if not m.has("thanks"):home.notify(answer);return
+   var line:="Nila · Mum came with two apple trees! We planted them just south of the bakery."
+   if garden:line="Nila · Here they are! Mum chose the red one. The golden one is mine. Thank you for bringing us together."
+   if m.has("invited"):line="Nila · Try a red apple while it’s cool. The golden ones are for the bakery."
+   home.notify(orchard.T.t(home,line));return
   if m.has("met"):
-   home.notify("Nila · Mum lives on Echo Orchard. I keep a spot by the canal for her saplings.");return
+   home.notify(home.orchard.T.t(home,"Nila · Mum lives on Echo Orchard. I keep a spot by the canal for her saplings."));return
  home.notify(speaker.title+" · "+speaker.greeting(not supplied))

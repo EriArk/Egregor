@@ -630,6 +630,7 @@ func console_pod(parent:Node3D,width:float,depth:float) -> void:
  rim.append(rim[0]);tube(parent,rim,0.012,BRASS)
  var body=StaticBody3D.new();var collider=CollisionShape3D.new();var bounds=BoxShape3D.new()
  bounds.size=Vector3(width,0.82,depth);collider.shape=bounds;collider.position.y=0.41;body.add_child(collider);parent.add_child(body)
+ chair.pods.append(body.get_rid())
 
 # Rounded octagonal sections describe the castings and upholstery. Each row is
 # (height, half-width, front Z, back Z), so the chair narrows through the waist.
@@ -651,6 +652,7 @@ func formed_shell(parent:Node3D,rows:Array[Vector4],color:Color) -> void:
 
 const SEAT_RAIL=Vector3(0,0.10,-0.37)
 var helm_root:Node3D
+var chair:=preload("pilot_chair.gd").new()
 var stick:Node3D
 var throttle:Node3D
 var left_grip:Marker3D
@@ -700,13 +702,17 @@ func shade_helm(amount:float) -> void:
  deck_finish.set_shader_parameter("helm_shade",amount)
  if shafts:shafts.pilot_dim(amount)
 
-func pilot_seat(root:Node3D) -> void:
+func pilot_seat(root:Node3D,movable:=false) -> void:
  var frame:=Color("364854");var leather:=Color("784e3a");var pad:=Color("b5734d")
  # Twin slide rails and a shock pedestal below the single-piece seat pan.
  for side in [-1,1]:
   box(root,Vector3(side*0.25,0.055,0.30),Vector3(0.09,0.085,0.84),frame)
   strut(root,Vector3(side*0.24,0.10,0.55),Vector3(side*0.18,0.37,0.16),0.066,0.075,BRASS)
- cylinder(root,Vector3(0,0.23,0.34),0.23,0.28,frame,0.16)
+ # Side consoles reuse the same upholstery on a fixed base. Only the
+ # captain's carriage has bearings independent of the cabin mesh batch.
+ if movable:chair.mount(root)
+ cylinder(chair.rail if movable else root,Vector3(0,0.23,0.34),0.23,0.28,frame,0.16)
+ if movable:root=chair.shell
  formed_shell(root,[Vector4(0.35,0.27,0.03,0.69),Vector4(0.43,0.34,0.15,0.76),Vector4(0.48,0.32,0.15,0.74)],frame)
  finishes.apply(box(root,Vector3(0,0.45,0.44),Vector3(0.58,0.12,0.50),leather,true),Finish.Surface.HIDE,Finish.Cut.PAD,Vector2i(0,2))
  finishes.apply(box(root,Vector3(0,0.50,0.41),Vector3(0.49,0.086,0.40),pad),Finish.Surface.HIDE,Finish.Cut.PAD,Vector2i(0,2))
@@ -722,6 +728,8 @@ func pilot_seat(root:Node3D) -> void:
  for i in 4:
   box(back,Vector3(0,0.32+i*0.064,0.217),Vector3(0.24-i*0.014,0.018,0.021),Color("637580"))
  tube(back,[Vector3(-0.16,0.68,0.17),Vector3(-0.13,0.71,0.226),Vector3(0.13,0.71,0.226),Vector3(0.16,0.68,0.17)],0.022,BRASS)
+ if movable:
+  back.add_child(chair.handle);chair.handle.position=Vector3(0,0.71,0.226)
  for side in [-1,1]:
   var cheek=finishes.apply(box(back,Vector3(side*0.274,0.43,-0.022),Vector3(0.12,0.41,0.15),leather),Finish.Surface.HIDE,Finish.Cut.PAD)
   cheek.rotation.z=-side*0.19
@@ -731,8 +739,9 @@ func pilot_seat(root:Node3D) -> void:
   box(back,Vector3(side*0.12,0.15,-0.099),Vector3(0.055,0.062,0.018),BRASS)
   strut(back,Vector3(side*0.23,0.09,0.18),Vector3(side*0.29,0.56,0.21),0.052,0.045,Color("637580"))
   box(back,Vector3(side*0.22,0.61,0.204),Vector3(0.14,0.040,0.018),BRASS)
-  strut(root,Vector3(side*0.32,0.42,0.57),Vector3(side*0.38,0.70,0.38),0.06,0.075,frame)
-  finishes.apply(box(root,Vector3(side*0.38,0.71,0.30),Vector3(0.13,0.075,0.41),leather),Finish.Surface.HIDE,Finish.Cut.PAD,Vector2i(0,2))
+  var arm:=chair.arm(side) if movable else root
+  strut(arm,Vector3(side*0.32,0.42,0.57),Vector3(side*0.38,0.70,0.38),0.06,0.075,frame)
+  finishes.apply(box(arm,Vector3(side*0.38,0.71,0.30),Vector3(0.13,0.075,0.41),leather,movable),Finish.Surface.HIDE,Finish.Cut.PAD,Vector2i(0,2))
 
 func scope_arc(parent:Node3D,origin:Vector3,radius:float,start:float,end:float,color:Color,wire:float) -> void:
  var path:Array[Vector3]=[]
@@ -795,6 +804,11 @@ const POST_CENTER:=Vector3(-.018,.108,-.002)
 const BAR_CENTER:=Vector3(.018,.09,0)
 
 func moving_controls() -> void:
+ var mount:=Node3D.new();helm_root.add_child(mount)
+ pilot_seat(mount,true)
+ register_helm_body(mount)
+ batch_static(chair.shell)
+ chair.cache_bounds()
  stick=Node3D.new();throttle=Node3D.new();left_grip=Marker3D.new();right_grip=Marker3D.new()
  for side in [-1,1]:
   var lever:=stick if side>0 else throttle
@@ -819,7 +833,7 @@ func deflect(axes:Vector2,power:float) -> void:
 func console(parent:Node3D) -> void:
  var root:=Node3D.new();root.position=Vector3(0,0,-3.75);parent.add_child(root)
  helm_root=Node3D.new();helm_root.position=SEAT_RAIL;root.add_child(helm_root)
- flight_deck(root);pilot_seat(helm_root)
+ flight_deck(root)
  register_helm_body(root)
  var canopy_frame:=Node3D.new();parent.add_child(canopy_frame)
  # Two outer canopy spars carry a small overhead panel, leaving the centre open.

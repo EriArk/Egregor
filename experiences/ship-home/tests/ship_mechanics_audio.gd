@@ -100,7 +100,16 @@ func run() -> void:
  await hold(58)
  a.impact(92);await hold(126)
  check(mix.last_play.get("collapse",-2.)==first,"No repeated shield cue")
- mark("service");f.reset(0);a.service();await hold(93)
+ mark("service");f.reset(0)
+ var wallet=h.computer.wallet
+ var fee:int=wallet.service_price()
+ var damaged:float=a.hull
+ check(wallet.total()==0 and fee>0 and damaged<100.,"A damaged ship needs a paid service")
+ a.service()
+ check(a.reply=="Need %d more credits."%fee and wallet.total()==0 and a.hull==damaged and m.rattle_in>0.,"An unpaid repair leaves the damaged ship rattling")
+ var balance:int=a.world.pay_local(0,fee)
+ a.service();await hold(93)
+ check(balance==fee and wallet.total()==0,"Charge the quoted local fee")
  check(a.hull==100. and not m.loose.playing and m.rattle_in==0.,"Service clears rattle")
  if not demo:
   a.module_switch(1);await frames(10)

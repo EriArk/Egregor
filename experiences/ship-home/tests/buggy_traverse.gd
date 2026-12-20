@@ -17,6 +17,11 @@ func press(key:int) -> void:
  for down in [true,false]:
   var event:=InputEventJoypadButton.new();event.button_index=key;event.pressed=down;root.push_input(event,true)
 
+func launch_buggy()->bool:
+ if not check(pc.visible and pc.access.device=="buggy-bay" and pc.engineering.visible,"Visit the actual buggy console"):return false
+ press(JOY_BUTTON_B)
+ return check(rover.driving,"Surface deployment at the bay")
+
 func choose(id:String) -> bool:
  var selected:int=pc.items.find_custom(func(row):return row.id==id)
  if not check(pc.visible and selected>=0,"Missing menu row "+id):return false
@@ -100,6 +105,7 @@ func run() -> void:
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
  home.store.directory="user://buggy-qa-"+str(Time.get_ticks_usec())
  home._load_profile("sample");home._pause(false)
+ preload("cargo_fixture.gd").fit(home)
  var descriptor:=OS.get_environment("BUGGY_AVATAR")
  if descriptor!="":home._appearance(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
  elif OS.has_environment("SHIP_TEST_DESCRIPTOR"):
@@ -121,16 +127,17 @@ func run() -> void:
  if not check(flight.mode==flight.Mode.LANDING,"Landing clearance"):quit(1);return
  for i in 140:
   if flight.mode==flight.Mode.BERTH:break
-  flight.tick(0.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
+  flight.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO if meadow else Vector2(0,-1),false)
+ check(flight.mode==flight.Mode.BERTH,"Ground contact before unloading the buggy")
  home.store.berth=flight.berth;home.receive_arrivals()
  check(home.flight.location==home.flight.BERTHS[1]+(home.flight.coast.MEADOW_PAD if meadow else Vector3.ZERO),"Land at selected berth")
  bay()
- if not choose("hangar") or not check(rover.driving,"Launch from buggy bay · "+pc.notice.text):quit(1);return
+ if not launch_buggy() or not check(rover.driving,"Launch from buggy bay · "+pc.notice.text):quit(1);return
  home.flight.interact();check(home.flight.mode==home.flight.Mode.BERTH,"Ship waits for its buggy")
  press(JOY_BUTTON_X)
  check(not rover.driving and rover.data().cargo=="hangar" and w.expedition.phase=="field","Early return stows buggy without completing charter")
  bay()
- if not choose("hangar"):quit(1);return
+ if not launch_buggy():quit(1);return
  for i in 8:await physics_frame
  axis(JOY_AXIS_TRIGGER_LEFT,1)
  for i in 12:await physics_frame
@@ -161,7 +168,7 @@ func run() -> void:
   home.walker.camera.make_current();home.game_hud.show();lens.queue_free()
  var saved:Vector3=rover.position
  home._load_profile("sample");home._pause(false);w=home.flight.avionics.world;bay()
- if not choose("hangar") or not check(rover.driving and rover.position.distance_to(saved)<0.2,"Restore buggy and sealed payload"):quit(1);return
+ if not launch_buggy() or not check(rover.driving and rover.position.distance_to(saved)<0.2,"Restore buggy and sealed payload"):quit(1);return
  if not await drive(rover.garage()):quit(1);return
  home.store.writable=false;press(JOY_BUTTON_X)
  check(rover.driving and rover.data().cargo=="samples" and w.passengers()==0,"Failed return keeps buggy and samples")

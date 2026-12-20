@@ -6,7 +6,7 @@ const INK=Deck.INK
 const COLORS=Deck.TONES
 const SYMBOLS={"Start":"pause","Inventory":"bag","Journal":"assigned","Encyclopedia":"search","Field link":"radio","Training":"assigned","Stop training":"clear","Emergency return":"exit","Continue":"play","Game settings":"tune","Controls":"controller","Photo mode":"camera",
  "Save and update":"refresh","Save and quit":"exit","Save and return to OctoFox":"exit","Back":"back","Graphics":"terminal","Stick travel":"controller","Flight display":"terminal","Audio":"tune",
- "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear"}
+ "Take photo":"camera","Zoom in":"plus","Zoom out":"minus","Hide controls":"clear","Companion":"friends"}
 const ENTRIES=["Continue","Game settings","Controls","Photo mode"]
 var ship
 var daily:=preload("res://scripts/daily_notice.gd").new()
@@ -217,8 +217,12 @@ func build(section:String) -> void:
   "photo":
    heading("Photo mode")
    button("Take photo",shoot,COLORS[0]);button("Zoom in",zoom.bind(-5),COLORS[1]);button("Zoom out",zoom.bind(5),COLORS[1])
+   if photo.companion.valid(ship):
+    photo.companion.button=button("Companion",photo.companion.cycle.bind(self),COLORS[1])
+    photo.companion.button.text=photo.companion.action(ship)
    button("Hide controls",toggle_hud,COLORS[2]);button("Back",back,COLORS[3])
    footer("LS Move   RS Look   Triggers Height   ·   WASD / drag")
+   photo.localize(body,hint)
  if page in ["inventory","journal"]:draw_strip(strip)
  layout_card()
  layout_card.call_deferred()
@@ -462,7 +466,7 @@ func shoot() -> void:
  var result:String=await photo.capture(ship,self)
  if page=="photo" and not result.is_empty():
   if hud_hidden:toggle_hud()
-  footer(result)
+  footer(photo.text(result))
 
 func zoom(step:int) -> void:
  if is_instance_valid(photo.camera):photo.camera.fov=clampf(photo.camera.fov+step,30,95)

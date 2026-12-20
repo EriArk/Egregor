@@ -38,7 +38,7 @@ func setup(owner):
 func ready_to_board()->String:
  if not crew.group or crew.captain:return "Only guests can board."
  if guest:return ""
- if h.outside or h.riding or h.walker.seated or h.fighter.active or h.eva.active or h.rover.driving or h.flight.mode!=h.flight.Mode.BERTH:
+ if h.outside or h.riding or h.walker.seated or h.walker.helm_transfer.active or h.fighter.active or h.eva.active or h.rover.driving or h.flight.mode!=h.flight.Mode.BERTH:
   return "Park your ship and stand inside to board."
  if h.flight.remote_helm or h.transit_locked or h.editing or h.fitting.active or h.computer.visible or h.fabricator.visible or h.store.shore_berth>=0 or h.store.recall or h.flight.avionics.world.passage:
   return "Finish your current activity first."
@@ -81,6 +81,7 @@ func return_home(reason:=""):
  if h.garden.active:h.garden.close()
  if h.survey.visible:h.survey.close()
  if h.fishing.phase!=h.fishing.Phase.AWAY:h.fishing.close()
+ if h.lift_passage.active:h.lift_passage.abort(h)
  if h.riding:
   h.riding=false;h.ride_platform=null;h.walker.stationary=false
  h.lift_shutter.hide()
@@ -122,7 +123,7 @@ func sample()->Array:
  var p:Vector3=w.position
  var yaw:float=w.visual.rotation.y if is_instance_valid(w.visual) else w.yaw
  var sitting=0
- if w.seated:sitting=1
+ if w.seated and not w.helm_transfer.active:sitting=1
  elif crew.seat in [1,2]:sitting=crew.seat+1
  elif is_instance_valid(h.leisure):
   sitting=4;p=h.leisure.global_position
@@ -132,7 +133,7 @@ func sample()->Array:
   elif w.transfer.active:
    yaw=(w.global_basis*w.transfer.goal.basis).orthonormalized().get_euler().y
   else:yaw=w.visual.global_rotation.y
- var body=[zone,snappedf(p.x,.005),snappedf(p.y,.005),snappedf(p.z,.005),int(not w.is_on_floor()),snappedf(wrapf(yaw,-PI,PI),.005),
+ var body=[zone,snappedf(p.x,.005),snappedf(p.y,.005),snappedf(p.z,.005),int(not w.is_on_floor() and not w.helm_transfer.active and not w.lift_view),snappedf(wrapf(yaw,-PI,PI),.005),
   snappedf(minf(w.motor.surface_speed,24.),.05),sitting,h.flight.berth,activity.capture(h,yaw)]
  if zone==SHORE and field.active():body.append(field.report())
  return body

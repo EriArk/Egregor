@@ -114,7 +114,7 @@ func sync_looks() -> void:
  selection_changed.emit()
 
 func restore_avatar() -> void:
- if preview_installed:
+ if preview_installed and walker.avatar_owner==live_descriptor.get("profile",""):
   walker.install_avatar(live_descriptor)
  preview_installed=false;resolved_key="";render_key="";preview_error=""
 
@@ -138,10 +138,12 @@ func install_preview(descriptor:Dictionary,selected:Callable) -> bool:
  # Full looks use the curtain. Individual pieces keep the old model until the swap.
  if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
  if not selected.call() or workshop.profile_id!=owner:return false
- var installed:=await walker.preview_avatar(descriptor,owner,selected)
- if installed and DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
- if installed and selected.call():show_set("")
- return installed and selected.call()
+ if not await walker.preview_avatar(descriptor,owner,selected,live_descriptor.get("sha256","")):return false
+ # Mark the swap in the same frame. Back or a new selection may arrive
+ # before the next draw, and must still restore the confirmed model.
+ preview_installed=true
+ show_set("")
+ return true
 
 func resolved(key:String,descriptor:Dictionary) -> void:
  if editing_parts or not active or returning or current!=requested:return
@@ -152,7 +154,7 @@ func resolved(key:String,descriptor:Dictionary) -> void:
  var ok:=await install_preview(descriptor,selected)
  if not selected.call():return
  if ok:
-  preview_installed=true;resolved_key=row.id;render_key=key;preview_error=""
+  resolved_key=row.id;render_key=key;preview_error=""
  else:preview_error="Preview unavailable"
  selection_changed.emit()
 
@@ -241,6 +243,7 @@ func finish() -> void:
  if not active:return
  loading_piece=false;editing_parts=false;camera.h_offset=0
  clear_garment();restore_avatar();show_set(equipped_set);selected_id="";active=false;returning=false;current=0;requested=0;hold=0;closure=0
+ walker.discard_previous_avatar()
  studio.drape.set_shader_parameter("closure",0.0)
  walker.position=previous;walker.visual.rotation.y=facing
  walker.velocity=Vector3.ZERO;walker.stationary=false;walker.camera.current=true

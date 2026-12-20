@@ -39,7 +39,7 @@ func run():
  await frame("counter-passengers")
  click_item(pc.action);await frames(2)
  check(w.passengers()==plan.size() and pc.lounge.occupants==plan,"Real cabin matches preview")
- check(pc.action.text=="Open journal" and ship.store.tracked_job=="" and target==a.target,"Passenger assignment stays untracked")
+ check(pc.action.text=="Open journal" and ship.store.tracked_job.begins_with("party/") and target==a.target,"Passenger assignment pinned without routing")
  click_item(pc.action);await frames(2)
  var journal=ship.menu.journal
  check(paused and journal.pages[journal.index].key=="party/"+party,"Exact group in journal")

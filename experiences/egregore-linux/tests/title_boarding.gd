@@ -37,8 +37,12 @@ func run() -> void:
  while not transit.game or not transit.game.cabin_ready:
   await process_frame
   if transit.phase=="error":quit(1);return
+  if transit.game and transit.game.flight.district_loader.is_started():
+   var worker:Thread=transit.game.flight.district_loader
+   if worker.is_alive() and (auto_accept_quit or not Transit.imports.has(worker)):
+    push_error("District import missing from close guard");Transit.request_exit(1);return
   if transit.hint.text.begins_with(prefix):chart=true
- if not chart or transit.game.transit_boarding_ready() or Transit.loader.is_started():
+ if not chart or transit.game.transit_boarding_ready() or Transit.loader.is_started() or transit.game.flight.district_loader.is_started():
   push_error("Unexpected boarding state");quit(1);return
  print("PASS: early Play, chart progress, one scene load and SDK gate")
  transit.game.queue_free()

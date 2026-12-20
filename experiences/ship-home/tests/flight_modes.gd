@@ -125,11 +125,12 @@ func run() -> void:
   if not f.autopilot.active():break
   f.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
  check(guide.action(f)=="Auto-land","Park above the destination")
+ tap(JOY_BUTTON_B);check(home.instruments.page=="Landing" and home.instruments.cursor==1,"Offer assistance without auto-confirming")
  tap(JOY_BUTTON_B);advance(.3)
  check(f.mode==f.Mode.LANDING and guide.action(f)=="Cancel landing","Context cancels the approach")
  tap(JOY_BUTTON_B)
  check(f.mode==f.Mode.FLYING,"Cancel returns control")
- tap(JOY_BUTTON_B);advance(11)
+ tap(JOY_BUTTON_B);tap(JOY_BUTTON_B);advance(11)
  check(f.berth==2 and f.mode==f.Mode.BERTH,"Land at Prism Anchorage")
  f.reset(0);f.mode=f.Mode.FLYING;f.attitude=Basis.IDENTITY;f.location=Vector3(0,6,0)
  a.navigate_to(1);a.toggle_cruise();f.throttle=1
@@ -139,7 +140,7 @@ func run() -> void:
  check(not a.cruise and f.in_approach(1) and f.velocity.length()<24 and absf(f.location.y-6)<.01,"Cruise eases out without lifting off course")
  check(guide.action(f)=="Auto-land","Island needs no clearance")
  f.assisted=false
- check(guide.action(f)=="" and f.clearance()!="","Manual touchdown requires a precise approach")
+ check(guide.action(f)=="Landing options" and f.clearance()!="","Manual touchdown requires a precise approach and other choices remain available")
  f.location=f.landing_point(1)+Vector3.UP*3;f.velocity=Vector3.ZERO
  check(guide.action(f)=="Touch down","Manual landing still available")
  home.queue_free()

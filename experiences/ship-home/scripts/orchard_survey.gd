@@ -9,7 +9,9 @@ const HARE="hare/neri"
 const JOBS=[FISH,HARE]
 var choice:=FISH
 var other:Button
+var back:Button
 var home
+var talk:=preload("payday_talk.gd").new()
 var camera:=Camera3D.new()
 var heading:=Label.new()
 var body:=Label.new()
@@ -34,7 +36,8 @@ func configure(ship,layer:CanvasLayer) -> void:
  var actions:=HBoxContainer.new();box.add_child(actions)
  primary=home.computer.button("",activate)
  other=home.computer.button("Other request",switch_request)
- for button:Button in [primary,other,home.computer.button("Back",close)]:
+ back=home.computer.button("Back",close)
+ for button:Button in [primary,other,back]:
   actions.add_child(button);home.prompts.button_hint(button,"interact" if button==primary else "next_item" if button==other else "cancel_ship");button.custom_minimum_size=Vector2(130,44);button.focus_mode=Control.FOCUS_NONE
  primary.size_flags_horizontal=Control.SIZE_EXPAND_FILL;primary.add_theme_font_size_override("font_size",21)
  hide()
@@ -102,12 +105,17 @@ func set_accepted(key:String,value:bool)->String:
  return "Could not save. Your assignment is unchanged."
 
 func switch_request():
+ if talk.page!="":talk.secondary();return
  if done or slide>=0 or not other.visible:return
  choice=HARE if choice==FISH else FISH
  refresh_specimen()
 
+func t(value:String)->String:
+ return home.training.trip.payday.t(value)
+
 func open() -> void:
- heading.text="Dr. Neri   ·   Field biology"
+ back.text=t("Back");other.text=t("Other request")
+ heading.text=t("Dr. Neri   ·   Field biology")
  choice=FISH
  if complete(FISH) or (not complete(HARE) and (ready(HARE) or accepted(HARE)) and not ready(FISH)):choice=HARE
  done=false;home.walker.walking=false;home.walker.velocity=Vector3.ZERO
@@ -118,29 +126,35 @@ func open() -> void:
  refresh_specimen()
 
 func refresh_specimen() -> void:
- if not visible or done or slide>=0:return
+ if not visible or done or slide>=0 or talk.page!="":return
  other.visible=not complete(HARE) and not complete(FISH)
  if complete(choice):
-  done=true;heading.text="Dr. Neri   ·   Field biology"
-  body.text="Thank you for both fish records and the reedhare sighting. You can review them in the library."
-  primary.text="Finish conversation";return
+  done=true;heading.text=t("Dr. Neri   ·   Field biology")
+  body.text=t("Thank you for both fish records and the reedhare sighting. You can review them in the library.")
+  primary.text=t("Finish conversation");return
  var job:=request(choice)
- heading.text="Dr. Neri   ·   "+job.name
+ heading.text=home.beacons.text("Dr. Neri")+"   ·   "+t(job.name)
  if not job.active:
-  body.text=job.offer
-  primary.text="Accept";return
+  var logbook=home.training.trip.payday
+  var field:Dictionary=logbook.facts.get("study",{})
+  if logbook.owner_here() and not field.is_empty():
+   var thanks:=t("I filed your reading, %s. The label says “%s”.")%[field.call,t(field.id.capitalize())]
+   body.text=thanks+" "+t("Bring me a glassfin and a copper loach from Echo Orchard. I only need a look." if choice==FISH else "Follow the tracks in the reeds on Echo Orchard. Scan a reedhare and bring me the reading.")
+  else:body.text=t(job.offer)
+  primary.text=t("Accept");return
  if choice==HARE and ready(HARE):
-  body.text="You saw a reedhare in Lantern Reach? I can file your sighting with the station."
-  primary.text="Submit field note";return
+  body.text=t("You saw a reedhare in Lantern Reach? I can file your sighting with the station.")
+  primary.text=t("Submit field note");return
  if choice==FISH:
   var fish:=candidate()
   if not fish.is_empty():
-   body.text="A %s from Echo Orchard! May I record this specimen? It stays aboard your ship."%Catch.title(fish)
-   primary.text="Record observation";return
- body.text=job.tip.trim_suffix(".")+"."
- primary.text="Open journal"
+   body.text=t("A %s from Echo Orchard! May I record this specimen? It stays aboard your ship.")%(t("%s · %d cm")%[t(Catch.SPECIES[fish.species][0]),Catch.length_cm(fish)])
+   primary.text=t("Record observation");return
+ body.text=home.beacons.text(job.tip).trim_suffix(".")+"." if not home.desktop_input or preload("game_language.gd").current()=="en" else home.beacons.text(job.tip)
+ primary.text=t("Open journal")
 
 func inspect() -> void:
+ back.text=t("Back")
  var scope:Vector3=home.flight.lab.to_global(home.flight.lab.SCOPE)
  home.walker.walking=false;home.walker.velocity=Vector3.ZERO
  camera.global_position=scope+Vector3(-0.73,0.94,-1.10)*home.flight.lab.SCOPE_SCALE;camera.look_at(scope+Vector3(0,0.36,0)*home.flight.lab.SCOPE_SCALE);camera.make_current()
@@ -155,15 +169,16 @@ func show_slide(index:int) -> void:
  primary.text="Next slide"
 
 func activate() -> void:
+ if talk.page!="":talk.primary();return
  if slide>=0:show_slide(1-slide);return
  if done:close();return
  var store:ShipLayoutStore=home.store
  if complete(choice):close();return
  if not accepted(choice):
   var issue:=set_accepted(choice,true)
-  if issue!="":body.text=issue;return
+  if issue!="":body.text=t(issue);return
   refresh_specimen()
-  if not ready(choice):body.text="Accepted  ·  "+body.text
+  if not ready(choice):body.text=t("Accepted")+"  ·  "+body.text
   return
  if not ready(choice):
   close();home._pause(true);home.menu.open_journal();home.menu.journal.select_job(choice);return
@@ -181,12 +196,13 @@ func activate() -> void:
   store.tracked_job=pin
   body.text=store.error if store.error!="" else "Could not save this observation. Try again."
   return
- if choice==HARE:body.text="Observation filed. Your sighting is in the bestiary."
- else:body.text="%s recorded in your bestiary. Its plate is now on the aquarium.\n%s"%[Catch.SPECIES[fish.species][0],NOTES[fish.species]]
- done=true;other.hide();primary.text="Finish conversation"
+ if choice==HARE:body.text=t("Observation filed. Your sighting is in the bestiary.")
+ else:body.text=t("%s recorded in your bestiary. Its plate is now on the aquarium.\n%s")%[t(Catch.SPECIES[fish.species][0]),home.beacons.text(NOTES[fish.species])]
+ done=true;other.hide();primary.text=t("Finish conversation")
 
 func close() -> void:
  if not visible:return
+ if talk.page!="":talk.end()
  slide=-1;lens.hide();hide();home.walker.show();home.walker.camera.make_current();home.walker.walking=not home.paused
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 

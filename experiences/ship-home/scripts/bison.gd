@@ -22,7 +22,7 @@ func block(x:float,y:float,z:float,w:float,h:float,d:float,tone:Color,lit:=false
 # Successive rounded-rectangle sections give the bridge its sloped glazing,
 # armoured brow and curved waist. Coordinates are (height, half width, half
 # length, longitudinal centre). Keep crisp normals on the horizontal seams.
-func shell(rings:Array,colors:Array) -> void:
+func shell(rings:Array,colors:Array,opening:=false) -> void:
  var prev:=PackedVector3Array()
  for i in rings.size():
   var row:Vector4=rings[i]
@@ -37,26 +37,45 @@ func shell(rings:Array,colors:Array) -> void:
    var mesh:=SurfaceTool.new();mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
    for j in points.size():
     var k:=(j+1)%points.size()
-    for point in [prev[j],prev[k],points[k],prev[j],points[k],points[j]]:mesh.add_vertex(point)
+    if opening and i==1:
+     _keel(mesh,[prev[j],prev[k],points[k]])
+     _keel(mesh,[prev[j],points[k],points[j]])
+    else:
+     for point in [prev[j],prev[k],points[k],prev[j],points[k],points[j]]:mesh.add_vertex(point)
     if i==rings.size()-1:
      for point in [Vector3(0,row.x,row.w),points[j],points[k]]:mesh.add_vertex(point)
-    if i==1:
+    if i==1 and opening:
+     _keel(mesh,[Vector3(0,rings[0].x,rings[0].w),prev[k],prev[j]])
+    elif i==1:
      for point in [Vector3(0,rings[0].x,rings[0].w),prev[k],prev[j]]:mesh.add_vertex(point)
    mesh.generate_normals();mesh.index()
    var panel:=MeshInstance3D.new();panel.mesh=mesh.commit()
    panel.material_override=art.material(colors[i-1]);root.add_child(panel)
   prev=points
 
+# Clip the bottom cap and the bevel against the same lift opening. Retain
+# the outer part of each face with its original winding and panel colour.
+func _keel(mesh:SurfaceTool,face:PackedVector3Array)->void:
+ var axis:=Vector3(.56,0,1.14)
+ for i in 16:
+  var normal:=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/16.)
+  var edge:=Plane(normal,normal.dot(axis)+.776)
+  var keep:=Geometry3D.clip_polygon(face,-edge)
+  for j in range(1,keep.size()-1):
+   mesh.add_vertex(keep[0]);mesh.add_vertex(keep[j]);mesh.add_vertex(keep[j+1])
+  face=Geometry3D.clip_polygon(face,edge)
+  if face.size()<3:return
+
 func drum(x:float,y:float,z:float,r:float,depth:float,tone:Color,lit:=false) -> void:
  var unit:MeshInstance3D=art.cylinder(root,Vector3(x,y,z),r,depth,tone)
  unit.rotation.x=PI/2
  if lit:unit.material_override=art.material(tone,true)
 
-func build(parent:Node3D,builder) -> void:
+func build(parent:Node3D,builder,local_lift:=false) -> void:
  art=builder;root=parent
  shell([Vector4(-2.43,1.15,3.25,.12),Vector4(-1.42,1.94,5.55,.13),Vector4(-.68,2.49,6.27,-.06),
   Vector4(-.40,2.5,6.31,-.04),Vector4(.23,2.24,6.03,.08),Vector4(.74,1.79,5.33,.22)],
-  [INK,TEAL,STEEL,IVORY,TEAL])
+  [INK,TEAL,STEEL,IVORY,TEAL],local_lift)
  shell([Vector4(.03,2.28,2.41,-3.64),Vector4(.36,2.34,2.48,-3.68),Vector4(.52,2.26,2.38,-3.67),
   Vector4(1.41,1.81,1.82,-3.39),Vector4(1.56,1.95,1.98,-3.42),Vector4(1.87,1.53,1.56,-3.38)],
   [IVORY,INK,GLASS,INK,IVORY])
@@ -83,8 +102,15 @@ func build(parent:Node3D,builder) -> void:
  for j in 10:block((j-4.5)*.282,-.25,6.405,.19,.66,.045,STEEL)
  for x in [-1.3,1.3]:block(x,.35,6.13,.64,.083,.095,COPPER,true)
  # Entry collar, underbody lights and service head.
- art.cylinder(root,Vector3(.56,-2.5,1.14),.95,.22,STEEL)
- art.cylinder(root,Vector3(.56,-2.62,1.14),.82,.049,INK)
+ if local_lift:
+  # The owner's boarding car and two leaves close this aperture. Keep the
+  # solid, lower-cost collar on traffic, previews and distant ships.
+  var lift=preload("lift_assembly.gd")
+  lift.collar(art,root,Vector3(.56,-2.5,1.14),.775,.95,.22,STEEL)
+  lift.collar(art,root,Vector3(.56,-2.62,1.14),.775,.82,.049,INK)
+ else:
+  art.cylinder(root,Vector3(.56,-2.5,1.14),.95,.22,STEEL)
+  art.cylinder(root,Vector3(.56,-2.62,1.14),.82,.049,INK)
  for i in 14:
   var angle:=TAU*i/14.
   block(.56+.86*sin(angle),-2.632,1.14+.86*cos(angle),.06,.035,.06,AQUA,true)

@@ -11,10 +11,52 @@ const ACTIONS:={"letters":"Port letters","met":"Talk to Sella","recorder":"Read 
 var objects:Dictionary={}
 var last_site:=-1
 var phase:=""
+var fruit:Node3D
+var gardener:Node3D
+const CANAL_YAW:=-PI*.61
+var last_mail_check:=-1
+var mail_owner:=""
 
-func actor(root:Node3D,yaw:float,engineer:=false) -> void:
+# Wait a full local cycle after the reunion. The window opens again on the
+# next quiet visit ashore if the captain was busy or the save failed.
+func invitation(h,site:int,m:Dictionary)->void:
+ if site<0 or not m.has("thanks") or m.has("invited"):return
+ var w=h.flight.avionics.world
+ if mail_owner==h.profile and last_mail_check==w.now:return
+ if w.replays.has(T.CASE) or not h.store.writable or h.store.owner!=h.profile or not h._free_look():return
+ if h.flight.mode!=h.flight.Mode.BERTH or h.flight.remote_helm or h.walker.seated or h.crew.seat or not w.passage.is_empty():return
+ mail_owner=h.profile;last_mail_check=w.now
+ var day:int=preload("island_biome.gd").describe("glass-atoll","atoll").cycle
+ if w.now<int(m.thanks)+day:return
+ var before:Dictionary=h.store.region_state
+ m.invited=w.now
+ if h.store.save(h.rows):h.notify(T.t(h,"Nila invites you for apples by the canal."))
+ else:
+  m.erase("invited");h.store.region_state=before
+
+func harvest(art,node:Node3D):
+ fruit=Node3D.new();node.add_child(fruit)
+ fruit.position=Vector3(.085,.015,-.625);fruit.rotation.y=-.19
+ art.box(fruit,U*.028,Vector3(.48,.042,.442),Color("70442e"))
+ for side in [-1.,1.]:
+  for i in 3:
+   var y:=.061+i*.074
+   art.box(fruit,Vector3(.226*side,y,0),Vector3(.035,.06,.427),Color("cc8552"))
+   art.box(fruit,Vector3(0,y,.198*side),Vector3(.438,.06,.039),Color("d79b61"))
+  art.box(fruit,Vector3(.22*side,.289,0),Vector3(.016,.19,.07),art.BRASS)
+ art.box(fruit,U*.387,Vector3(.472,.031,.059),art.BRASS)
+ for i in 6:
+  var p:=Vector3((i%3-1)*.132,.225+.019*sin(i*2.),(-.083 if i<3 else .083))
+  oval(art,fruit,p,Vector3(.07,.065,.072),Color("eb5440") if i%3 else Color("ffbc55"))
+  art.beam(fruit,p,p+U*.095,.007,art.WALNUT)
+  oval(art,fruit,p+Vector3(.022,.081,0),Vector3(.027,.009,.015),Color("90ce66"),.37)
+ art.batch_static(fruit)
+ fruit.visible=false
+
+func actor(root:Node3D,yaw:float,engineer:=false) -> Node3D:
  var node:=Node3D.new();root.add_child(node);node.rotation.y=yaw
  Resident.dress(node,"OldClassy_Male" if engineer else T.MODEL,Color("bf8552") if engineer else T.COAT,Resident.PASSENGER_HEIGHT)
+ return node
 
 func oval(art,base:Node3D,at:Vector3,radius:Vector3,color:Color,tilt:=0.,yaw:=0.) -> void:
  var mesh:=SphereMesh.new()
@@ -59,7 +101,8 @@ func build(h,key:String,where:Vector3) -> void:
    art.box(kit,U*.27,Vector3(.563,.016,.382),art.WALNUT)
    for i in 2:sprig(art,kit,Vector3(.279*(i-.5),.27,0),i)
   "thanks":
-   actor(node,-PI*.61)
+   gardener=actor(node,CANAL_YAW)
+   harvest(art,node)
    for i in 2:
     var pot:=Node3D.new();kit.add_child(pot)
     pot.position=Vector3(.61,0,.63*(1-2*i))
@@ -141,11 +184,24 @@ func sync_visitor(h,site:int) -> void:
   art.box(box,Vector3(0,.605,0),Vector3(.054,.023,.054),coat)
  art.label(box,caption,Vector3(0,.24,.14),0,13,art.PAPER)
 
+# Greet Nila as she pauses on the way to the bakery. Keep the interaction
+# anchor and both planters in place as Sella turns back to the footpath.
+func turn_to_visitor(nila,delta:float)->void:
+ var yaw:=CANAL_YAW
+ if nila.visible and nila.paused_at>=0:
+  var gap:Vector3=gardener.get_parent().to_local(nila.global_position)
+  if gap.length()<2.55:yaw=atan2(gap.x,gap.z)
+ gardener.rotation.y=rotate_toward(gardener.rotation.y,yaw,4.2*delta)
+
 func sync(h) -> void:
  var site:int=h.passage_site() if h.outside and not h.crew.bridge.guest else -1
  sync_visitor(h,site)
  var m:=T.journey(h.flight.avionics.world)
+ invitation(h,site,m)
+ if is_instance_valid(fruit):fruit.visible=m.has("invited")
  var status:String="home" if m.has("arrived") else ("away" if m.has("boarded") or m.has("arranged") else "waiting")
+ if site==T.ATOLL and status=="home" and is_instance_valid(gardener):
+  turn_to_visitor(h.flight.atoll.neighbours[0],h.get_physics_process_delta_time())
  if site==last_site and phase==status:return
  last_site=site;phase=status
  if site==T.ORCHARD:
@@ -156,6 +212,7 @@ func sync(h) -> void:
   build(h,"archive",h.lines[2].gate(site)-Court.PIER+Court.RECORDS+Vector3(2.81,0,-1.04))
  elif site==T.ATOLL and status=="home" and not objects.has("thanks"):
   build(h,"thanks",h.lines[2].gate(site)-Court.QUAY+Vector3(-55.41,0,36.37))
+  fruit.visible=m.has("invited")
  for key in objects:
   var node:Node3D=objects[key]
   if key=="letters":continue
@@ -193,5 +250,6 @@ func interact(h,key:String) -> void:
  var pc=h.computer
  pc.portable=true;pc.open(pc.THROUGH,0)
  if key in T.CLUES:Desk.focus(pc,key)
+ if key=="archive":pc.passage_story.play_archive()
  pc.notice.text=msg
  h.get_viewport().disable_3d=true;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE

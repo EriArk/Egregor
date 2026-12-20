@@ -81,7 +81,17 @@ func run() -> void:
  root.push_input(touch,true)
  touch.pressed=false
  root.push_input(touch,true)
- if f.mode!=f.Mode.LANDING or helm.page!="":
+ if helm.page=="Landing":
+  for j in 16:await physics_frame
+  await RenderingServer.frame_post_draw
+  if not save(root.get_texture().get_image(),"landing-options"):failed=true
+  if helm.buttons.size()==3:
+   var uv:Vector2=helm.buttons[2].get_center()/Vector2(helm.PIXELS)
+   var at:=Vector3((uv.x-.5)*helm.PANEL_SIZE.x,(.5-uv.y)*helm.PANEL_SIZE.y,0)
+   touch.position=home.walker.pilot_camera.unproject_position(helm.surfaces[0].to_global(at))
+   touch.pressed=true;root.push_input(touch,true)
+   touch.pressed=false;root.push_input(touch,true)
+ if f.mode!=f.Mode.LANDING or helm.page!="" or f.landing.method!="auto":
   push_error("Tap on Auto-land did not engage landing")
   failed=true
  else:print("HELM touch auto-land PASS")

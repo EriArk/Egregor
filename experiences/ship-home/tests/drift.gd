@@ -75,6 +75,10 @@ func use_cargo(sku:String) -> void:
   check(not computer.action.disabled,"Use "+sku)
   await shot("hold" if sku=="ice" else ("cargo" if sku=="bauxite" else "spares"))
   computer.activate()
+  if sku=="spares":
+   var console=computer.engineering
+   check(h._station()=="fighter-bay" and console.visible and h.flight.avionics.plant.fighter==45.,"Physical repair at the fighter cradle")
+   tap(JOY_BUTTON_B)
   if sku=="ice":
    var chamber=computer.splitter
    check(chamber.visible and chamber.quote.fuel==50. and chamber.quote.after==58.,"Review ice")
@@ -95,7 +99,8 @@ func run() -> void:
  await frames(6);check_routes();await check_passages()
  var first:=R.settled.size()
  position_ship(first,Vector3(0,80,10))
- w.position=Vector3(0,.08,-2.4);await frames(3);tap(JOY_BUTTON_X);await frames(4)
+ w.position=Vector3(0,.08,-2.4);await frames(3);tap(JOY_BUTTON_X)
+ await preload("helm_wait.gd").settle(w);await frames(4)
  check(w.seated,"At helm")
  var hud=h.instruments
  hud.open("Local");hud.chart.focus=first;await frames(20);await shot("atlas")
@@ -108,6 +113,7 @@ func run() -> void:
  check(not f.autopilot.active() and a.range_to(first)<1.1 and f.mode==f.Mode.FLYING,"Hold outside the field")
  await frames(4);await shot("approach")
  check(h._leave_pilot(),"Can leave helm")
+ await preload("helm_wait.gd").settle(w)
  await suit_up()
  if e.phase!=e.Phase.SPACE:quit(1);return
  check(e.field.sites.size()>=10,"Generated ore field")

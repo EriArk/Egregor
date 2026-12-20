@@ -33,12 +33,15 @@ const FUEL_PER_CREDIT:=4.
 const SERVICE_NAMES:=["Full service","Refuel","Repair","Restock missiles"]
 const ICONS:=["tune","fuel","modules","launch"]
 
+static func fuel_price(in_tank:float,requested:float)->int:
+ return ceili(maxf(0.,requested-in_tank)/FUEL_PER_CREDIT)
+
 func service_price(kind:="service") -> int:
  var a=pc.ship.flight.avionics
  var damage:float=100.-a.hull+(100.-a.plant.fighter)*0.5
  for condition in a.plant.health.values():damage+=(100.-condition)*0.25
  var repair:=ceili(damage*.4)
- var fuel:=ceili((a.TANK-a.fuel)/FUEL_PER_CREDIT)
+ var fuel:=fuel_price(a.fuel,a.TANK)
  var rack:int=2*(a.RACK_SIZE-a.missiles)
  match kind:
   "fuel":return fuel
@@ -178,13 +181,18 @@ static func purpose_for(kind:String) -> String:
  if kind in ["scanner","economiser","capacitor"]:return kind
  return "outfitting" if kind in YardParts.KITS else kind
 
-func pay(kind:String,site:int,dest:=-1) -> String:
+func pay(kind:String,site:int,dest:=-1,fuel_limit:=-1) -> String:
  if pending():return PENDING
  var reason:=blocked(kind,site,dest)
  if reason!="":return reason
  var ship=pc.ship
  var w=ship.flight.avionics.world
  var cost:=quote(kind) if kind in SERVICES else price(kind,site,dest)
+ # Route previews may request the exact fuel needed. Deliver only a fresh,
+ # affordable quote through the normal local/account receipt transaction.
+ if kind=="fuel" and fuel_limit>=0:
+  if fuel_limit==0 or fuel_limit>cost:return "Balance changed · Review the price again."
+  cost=fuel_limit
  if not ship.store.writable:return "Save unavailable · No payment taken"
  if cost>total():return "Need %d more credits."%(cost-total())
  var order:={"purpose":kind,"site":site,"dest":dest,"price":cost,"amount":maxi(0,cost-w.captain_credits)}

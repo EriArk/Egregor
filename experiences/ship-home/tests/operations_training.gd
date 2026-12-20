@@ -22,7 +22,7 @@ func bay(id:String) -> void:
  check(index>=0 and pc.visible,"Bay entry from ship computer")
  if index<0:return
  pc.select(index);tick();tap(JOY_BUTTON_B);await frames(5);tick()
- check(h._station()==id and pc.visible and pc.items[pc.index].id=="hangar","Arrive at "+id)
+ check(h._station()==id and pc.visible and pc.engineering.visible and pc.access.device==id,"Arrive at "+id)
  tap(JOY_BUTTON_B);await frames(6);tick()
 
 func open_damaged_unit() -> void:

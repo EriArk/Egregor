@@ -189,7 +189,7 @@ func present(row:Dictionary) -> void:
  var target:int=lot.dest if lot.stage>=2 or at==lot.source else lot.source
  var stage:String=["Available","Reserved","Aboard","Paid"][lot.stage]
  if row.get("suggested",false):stage="Short haul" if lot.shared else "First job"
- pc.title.text=("%s   × %d"%[lot.cargo,lot.units]) if not paid_out else "Delivery complete"
+ pc.title.text=("%s   × %d"%[pc.ship.training.trip.payday.t(lot.cargo),lot.units]) if not paid_out else pc.ship.training.trip.payday.t("Delivery complete")
  pc.figures.text="%s    ·    %s%d credits"%[stage,"+" if paid_out else "",lot.fee]
  pc.description.text=next_step(lot)
  if lot.stage==0 and not lot.shared:
@@ -210,7 +210,8 @@ func present(row:Dictionary) -> void:
   var cost:=cost_to(target)
   var heading:bool=(a.arrival_target if a.route>=0 else a.target)==target and pc.ship.flight.autopilot.mark_sector<0
   var nav:="Refuel first" if cost>a.fuel else ("Course set" if heading and lot.stage>0 else "Autopilot")
-  pc.notice.text="%s   ·   %d fuel needed   /   %d in tank"%[nav,cost,floori(a.fuel)]
+  var duty=pc.ship.training.trip.payday
+  pc.notice.text=duty.t("%s   ·   %d fuel needed   /   %d in tank")%[duty.t(nav),cost,floori(a.fuel)]
  if journal_action(row):
   pc.action.text="Open journal";return
  if lot.stage==0 and row.has("operation"):pc.action.text="Accept"
@@ -232,7 +233,7 @@ func draw(c:Control,lot:Dictionary) -> void:
  var there:bool=lot.stage>=2 and at==lot.dest
  var progress:int=3 if lot.stage==3 else (2 if there else (1 if lot.stage==2 else 0))
  var distance:float=pc.ship.flight.avionics.world.distance_between(lot.source,lot.dest)
- c.draw_string(font,Vector2(212,33),"%.1f km"%(distance/1000.),HORIZONTAL_ALIGNMENT_CENTER,192,17,S.MUTED)
+ c.draw_string(font,Vector2(212,33),pc.ship.training.trip.payday.t("%.1f km")%(distance/1000.),HORIZONTAL_ALIGNMENT_CENTER,192,17,S.MUTED)
  for i in 23:
   var x:=184+i*11.
   var colour:=S.AQUA if progress>=2 or (progress==1 and x<295) else S.LINE
@@ -249,4 +250,4 @@ func draw(c:Control,lot:Dictionary) -> void:
   var px:=20 if font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x<269 else 16
   c.draw_string(font,Vector2(9+326*i,117),text,HORIZONTAL_ALIGNMENT_CENTER,272,px,S.INK)
   var caption:=("LOADED" if progress>0 else "PICKUP") if i==0 else ("DELIVERED" if progress==3 else "DROP-OFF")
-  c.draw_string(font,Vector2(9+326*i,141),caption,HORIZONTAL_ALIGNMENT_CENTER,272,15,tone)
+  c.draw_string(font,Vector2(9+326*i,141),pc.ship.training.trip.payday.t(caption),HORIZONTAL_ALIGNMENT_CENTER,272,15,tone)

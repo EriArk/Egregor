@@ -56,7 +56,7 @@ func run()->void:
  pc.select(idx)
  check(pc.action.text=="Accept" and w.cargo_contract()=="","Uniform acceptance, no preview reservation")
  click_item(pc.action)
- check(pc.action.text=="Open journal" and w.manifest()==str(parcel.dest) and f.avionics.target==target and ship.store.tracked_job=="","Cargo loads without redirecting the player")
+ check(pc.action.text=="Open journal" and w.manifest()==str(parcel.dest) and f.avionics.target==target and ship.store.tracked_job=="cargo/"+str(parcel.id),"Cargo loads without redirecting the player")
  await frame("freight-loaded")
  pc.close()
  f.reset(f.Regions.CONTACTS[parcel.dest].site);ship.store.berth=f.berth

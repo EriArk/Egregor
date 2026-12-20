@@ -4,6 +4,7 @@ extends Control
 const Symbols:=preload("res://scripts/bridge_symbols.gd")
 const R:=preload("res://scripts/egregore_regions.gd")
 const Field:=preload("res://scripts/atlas_field.gd")
+const Card:=preload("atlas_card.gd")
 const BASE:=Vector2(1152,648)
 const MAP_SCALE:=R.MAP_SCALE
 const INK:=Color("edece2")
@@ -23,6 +24,7 @@ const MAP_TAB:=Rect2(312,14,119,41)
 const PLACES_TAB:=Rect2(439,14,146,41)
 var directory:=preload("res://scripts/atlas_places.gd").new()
 var places:=false
+var ticket:=preload("passage_card.gd").new()
 var archive:=preload("beacon_desk.gd").new()
 const Sounding:=preload("atlas_sounding.gd")
 var sounding:Sounding
@@ -86,9 +88,12 @@ func show_places(value:bool) -> void:
  down.clear();dragged=false
  scene.visible=not places
  if places:directory.enter(self)
+ else:directory.search.close(self)
  queue_redraw()
 
 func show_page(fresh:bool) -> void:
+ directory.search.close(self)
+ ticket.active=false
  archive.active=false
  end_sounding()
  places=false
@@ -118,6 +123,8 @@ func show_page(fresh:bool) -> void:
  update_view(0.0);queue_redraw()
 
 func stow() -> void:
+ directory.search.close(self)
+ ticket.active=false
  archive.active=false
  end_sounding()
  places=false
@@ -270,6 +277,7 @@ func rotate_by(delta:Vector2) -> void:
  elevation=clampf(elevation+delta.y,-1.43,1.43)
 
 func update_view(dt:float) -> void:
+ if ticket.active:ticket.update(self,dt);return
  if archive.active:queue_redraw();return
  if places:
   directory.tick(self,dt)
@@ -355,11 +363,13 @@ func contact_label(y:int,value:String,ink:Color,px:int)->void:
  draw_string(font,Vector2(870,y),value,HORIZONTAL_ALIGNMENT_LEFT,235.,px,ink)
 
 const ACTION_SYMBOLS:={
+ "Flight plan":"course","Resume trip":"course","Fuel stop":"fuel",
  "Launch & fly":"launch","Fly to region":"course","Return to network":"back","Target signal":"pin",
  "Beacons":"radio","Scan beacon":"scan","Open fragment":"chart","Show region":"pin",
  "Recording":"listen","Field notes":"list","Match echo":"scan",
  "Ride lightstream":"course","Fly to beacon":"auto","Plot to beacon":"course",
  "Map":"chart","Places":"list","Show on map":"pin",
+ "On map":"pin","Shuttles":"ship",
  "Region signals":"scan","Region map":"chart","All signals":"radar","Inspect shape":"scan",
  "Overview":"globe","My ship":"ship","Inspect":"scan",
  "Back":"back","Prev":"back","Next":"next","Explore cluster":"chart",
@@ -373,16 +383,16 @@ func button(rect:Rect2,what:String,active:bool=false) -> void:
  draw_rect(rect,Color("263c47") if active else PANEL)
  draw_rect(rect,GOLD if active else BORDER,false,1.4)
  var centre:=rect.get_center()
- var font:=ThemeDB.fallback_font
+ var font:=Card.font()
+ var caption:=Card.L.t(what,"passage") if what in ["Flight plan","Resume trip","Fuel stop"] else Card.t(what)
  var symbol:String=ACTION_SYMBOLS.get(what,"")
  if symbol.is_empty():
-  var w:=font.get_string_size(what,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x
-  label(centre+Vector2(-w*.5,8),what,INK,24)
+  Card.label(self,Vector2(rect.position.x+4,centre.y+8),caption,INK,24,rect.size.x-8,HORIZONTAL_ALIGNMENT_CENTER)
   return
  Symbols.draw(self,symbol,Vector2(rect.position.x+22,centre.y),23,GOLD if active else SEA)
- var width:=font.get_string_size(what,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
+ var width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
  var px:=mini(19,floori(19*(rect.size.x-49)/maxf(1,width)))
- label(Vector2(rect.position.x+42,centre.y+px*.36),what,INK,px)
+ Card.label(self,Vector2(rect.position.x+42,centre.y+px*.36),caption,INK,px,rect.size.x-49)
 
 func line3(path:PackedVector3Array,ink:Color,width:float=1.3) -> void:
  var pts:=PackedVector2Array()
@@ -648,6 +658,8 @@ func controls() -> Array[String]:
   var actions:Array[String]=["Plot route" if region!=a.sector else ("Set course" if flyable else "Track contact")]
   if helm.f.mode==helm.f.Mode.FLYING and flyable:
    actions.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
+  if focus in R.BERTH_CONTACT and focus!=ticket.Plan.here(helm.f):
+   actions.append("Resume trip" if a.itinerary.goal()==focus else "Flight plan")
   return actions
  if pointer_pos.is_finite():return ["Inspect"]
  var trip=helm.f.expedition
@@ -675,10 +687,23 @@ func controls() -> Array[String]:
  if helm.f.mode==helm.f.Mode.FLYING and (region!=a.sector or reviewing_course() or helm.f.autopilot.active()):
   options.append("Disengage autopilot" if helm.f.autopilot.active() else "Fly on autopilot")
  options.append("Beacons")
+ if a.itinerary.active():options.append("Resume trip")
+ elif a.route>=0 and a.arrival_target in R.BERTH_CONTACT and helm.f.autopilot.mark_sector<0:options.append("Flight plan")
  return options
+
+func short_for(id:int)->bool:
+ var f=helm.f
+ if id not in R.BERTH_CONTACT or f.autopilot.service_port(f,id):return false
+ return helm.a.fuel<f.autopilot.fuel_needed(f,R.CONTACTS[id].sector,f.autopilot.contact_goal(f,id))
 
 func act(index:int) -> void:
  var a=helm.a
+ var names:=controls()
+ if index<0 or index>=names.size():return
+ if names[index]=="Resume trip":
+  ticket.open(self,a.itinerary.goal(),true);return
+ if names[index]=="Flight plan":
+  ticket.open(self,focus if is_detail() else a.arrival_target);return
  if is_detail():
   if editing:
    var options:=controls()
@@ -695,6 +720,7 @@ func act(index:int) -> void:
   if index==0:helm.commit_waypoint()
   elif index==1 and controls().size()>1:
    if helm.f.autopilot.active():helm.f.autopilot.manual(helm.f)
+   elif short_for(focus):ticket.open(self,focus)
    elif helm.f.autopilot.engage(helm.f,focus):helm.open("")
   return
  var options:=controls()
@@ -727,12 +753,14 @@ func act(index:int) -> void:
    var goal:int=a.arrival_target if reviewing_course() else R.GATE_CONTACT[region]
    if helm.f.autopilot.mark_sector==region or (reviewing_course() and helm.f.autopilot.mark_sector>=0):
     if helm.f.autopilot.resume(helm.f):helm.open("");return
+   elif short_for(goal):ticket.open(self,goal);return
    elif helm.f.autopilot.engage(helm.f,goal):helm.open("");return
  helm.cursor=clampi(helm.cursor,0,controls().size()-1)
 
 func row(i:int,count:int=4) -> Rect2:
  # Reviewing a jump adds charge and autopilot. Keep the archive reachable
  # without covering the fuel warning above or the input legend below.
+ if count>5:return Rect2(870,383+i*33,236,31)
  if count>4:return Rect2(870,383+i*40,236,36)
  return Rect2(870,383+i*50,236,45)
 
@@ -740,6 +768,7 @@ func _draw() -> void:
  if not visible or helm==null:return
  draw_set_transform(ui_offset(),0,Vector2.ONE*ui_scale())
  var pad:bool=helm.prompts!=null and helm.prompts.gamepad
+ if ticket.active:ticket.face.draw(self,ticket);return
  if archive.active:archive.draw(self,pad);return
  var tab:String=helm.prompts.button_name(JOY_BUTTON_X) if pad else "Tab"
  var shipment:=freight_goal() if is_detail() and not places and not sounding else {}
@@ -748,7 +777,7 @@ func _draw() -> void:
   else:regional_plot()
  draw_rect(Rect2(0,0,BASE.x,69),PANEL)
  Symbols.draw(self,"chart",Vector2(38,35),30,SEA)
- label(Vector2(66,45),"Egregore atlas",INK,29)
+ Card.label(self,Vector2(66,45),Card.t("Egregore atlas"),INK,29,233)
  button(MAP_TAB,"Map",not places)
  button(PLACES_TAB,"Places",places)
  button(Rect2(1004,14,114,41),"Back")
@@ -757,7 +786,16 @@ func _draw() -> void:
   draw_rect(Rect2(0,589,1152,59),PANEL)
   var show:String=helm.prompts.button_name(JOY_BUTTON_Y) if pad else "M"
   var use:String=helm.prompts.button_name(JOY_BUTTON_B) if pad else "Enter"
-  label(Vector2(32,626),"↑ ↓  Browse     ← →  Fold / expand     %s  Select     %s  Show on map     %s  Map"%[use,show,tab],DIM,18)
+  var browse:=Card.t("↑ ↓  Browse     ← →  Fold / expand     %s  Select     %s  Show on map     %s  Map")%[use,show,tab]
+  if directory.search.active:
+   browse=Card.t("↑ ↓  Results     ← →  Filter     %s  Show on map     %s  Map")%[use,tab]
+   if directory.search.field.has_focus():browse=Card.t("Enter  Show on map     ↓  Results     Esc  Back")
+  var plan:=directory.plan_action(self)
+  if directory.has_ferry(self) and not (directory.search.active and directory.search.field.has_focus()):
+   browse+="     "+(helm.prompts.button_name(JOY_BUTTON_LEFT_STICK) if pad else "T")+"  "+Card.t("Shuttles")
+  if plan!="":browse+="     "+(helm.prompts.glyph("next_item") if pad else "Ctrl+Enter")+"  "+Card.L.t(plan,"passage")
+  if directory.card.limit>0:browse+="     "+Card.t("%s  Details")%("RS" if pad else "PgUp / PgDn")
+  Card.label(self,Vector2(32,626),browse,DIM,18,1088)
   return
  if sounding:
   sounding.draw(self,pad,tab)
@@ -918,7 +956,7 @@ func tap(p:Vector2) -> void:
  if PLACES_TAB.has_point(p):show_places(true);return
  if MAP_TAB.has_point(p):show_places(false);return
  if places:
-  if Rect2(1004,14,114,41).has_point(p):show_places(false)
+  if Rect2(1004,14,114,41).has_point(p):helm.back()
   return
  if Rect2(1004,14,114,41).has_point(p):
   if sounding:end_sounding()
@@ -964,6 +1002,7 @@ func tap(p:Vector2) -> void:
  else:pick_position(p)
 
 func pointer(e:InputEvent) -> bool:
+ if ticket.active:return ticket.pointer(self,e)
  if archive.active:
   if e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT):
    if e.pressed:down[e.index if e is InputEventScreenTouch else -1]=to_ui(e.position)

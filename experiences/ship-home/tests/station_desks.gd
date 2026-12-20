@@ -46,12 +46,13 @@ func run()->void:
  click_item(pc.action);await frame("station-loaded")
  var lot:Dictionary=pc.freight.manifest()
  check(lot.get("stage")==2 and board.has_shipment and not board.journal.visible and pc.action.text=="Open journal","Accept once, one entry point to Journal")
- check(a.target==8 and ship.store.tracked_job=="","Loading does not change a manual route or enable the tracker")
+ check(a.target==8 and ship.store.tracked_job=="cargo/"+str(lot.id),"Loading pins the pallet without changing the manual route")
  if board.has_shipment:
   click_item(pc.action);await frames(2)
   var book=ship.menu.journal
   check(paused and ship.menu.page=="journal" and book.pages[book.index].key=="cargo/"+str(lot.id),"Selected freight opens its exact journal entry")
-  check(book.actions[0].text=="Track" and a.target==8,"Journal opens untracked")
+  check(book.actions[0].text=="Untrack" and a.target==8,"Journal reflects the first assignment")
+  click_item(book.actions[0]);check(ship.store.tracked_job=="","The shipment can be hidden")
   click_item(book.actions[0])
   check(ship.store.tracked_job=="cargo/"+str(lot.id) and a.target==8,"Tracking leaves manual navigation alone")
   press(JOY_BUTTON_B if root.get_node("GameDisplay").south_accept(0) else JOY_BUTTON_A)

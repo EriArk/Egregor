@@ -9,11 +9,18 @@ var cooldown:=0.
 var current:Dictionary={}
 var key:=""
 var pilot_id:=""
+var last_status:=""
 var title:=""
 var tip:=""
 var heavy:=FontVariation.new()
+var pins:=preload("mission_tracking.gd").new()
+
+func bind_profile():
+ hide();current={};key="";pilot_id="";cooldown=0.
+ pins.bind_profile()
 
 func _ready():
+ pins.setup(ship)
  mouse_filter=MOUSE_FILTER_IGNORE
  size=Vector2(356,72);position=Vector2(22,54)
  heavy.base_font=ThemeDB.fallback_font;heavy.variation_embolden=.6
@@ -30,29 +37,42 @@ func _process(delta:float):
   or ship.survey.visible or ship.fishing.phase!=ship.fishing.Phase.AWAY or ship.mine.active or ship.garden.active):
   hide();cooldown=0.;return
  cooldown-=delta
- if cooldown>0 and key==ship.store.tracked_job and pilot_id==ship.profile:return
+ var gps=ship.beacons
+ var status:String=gps.status if gps.last_key==ship.store.tracked_job else ""
+ if cooldown>0 and key==ship.store.tracked_job and pilot_id==ship.profile and status==last_status:return
+ last_status=status
  cooldown=.5;key=ship.store.tracked_job;pilot_id=ship.profile
  var row:=Entries.find(ship,key)
  current=row
  if row.is_empty():
-  hide()
-  # A missing shared manifest can be temporary. Keep its pin until the next sync.
-  if not key.begins_with("linden/") and not key.begins_with("carrier/") and not ship.crew.bridge.guest and not ship.flight.remote_helm:
-   ship.store.tracked_job=""
-  return
- if ship.training.visible or ship.fighter.active or ship.rover.driving or (ship.status.visible and ship.status.get_line_count()>1):
+  # A stale lookup is not a completion. Never guess the missing coordinates.
+  row={"title":gps.text("Checking assignment"),"tip":gps.text("Updating waypoint…")}
+ elif row.has("lot"):
+  var lot:Dictionary=ship.computer.freight.manifest()
+  row=row.duplicate()
+  var action:="Unload at %s" if row.goal==ship.passage_site() else "Deliver to %s"
+  row.tip=gps.text(action if lot.stage==2 else "Load at %s")%Entries.place(row.goal)
+  row.title="%d × %s"%[lot.units,gps.text(lot.cargo)]
+ elif row.key in ship.survey.JOBS:
+  row=row.duplicate()
+  row.title=gps.text(row.title);row.tip=gps.text(row.tip)
+ if status!="" and not current.is_empty():
+  row=row.duplicate()
+  row.tip=gps.text(status)
+ if gps.path.manual or ship.training.visible or ship.fighter.active or ship.rover.driving or (ship.status.visible and ship.status.get_line_count()>1):
   hide();return
  var space:=get_viewport_rect().size
  scale=Vector2.ONE*clampf(minf(space.x/1280.,space.y/720.),.7,1.25)
  position=Vector2(22,54)*scale
  if not visible or title!=row.title or tip!=row.tip:
+  heavy.base_font=ship.training.trip.font()
   title=row.title;tip=row.tip;show();queue_redraw()
 
 func _draw():
  draw_style_box(Book.Deck.frame(Color("122c29e6"),Color.TRANSPARENT,0,0,15,0),Rect2(Vector2.ZERO,size))
  Book.Icons.draw(self,"pin",Vector2(24,23),21,Color("ffda88"))
  draw_string(heavy,Vector2(44,29),title,0,292,17,Color("ffda88"))
- var font:=ThemeDB.fallback_font
+ var font:Font=ship.training.trip.font()
  var px:=18
  while px>14 and font.get_string_size(tip,0,-1,px).x>323:px-=1
  var line:=tip

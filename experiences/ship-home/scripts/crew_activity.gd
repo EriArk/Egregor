@@ -12,6 +12,7 @@ const GAITS=["idle","walk","run","sprint","crouch","roll","slide","bullet_jump",
 const TASKS=["","Fishing","Mining","Harvesting","Scanning","Charging","Wardrobe","Printing","Terminal","Field link","Map","Interacting","Resting","Aiming","Reading","Decorating","Lift","Survey","Helm","Navigation","Systems","Fighter","Aquarium"]
 const EVENTS=[&"",&"pulse",&"surge",&"prism",&"crescent",&"breaker",&"fall",&"arc",&"frost",&"channel",&"pickup",&"interact",&"shield",&"hurt",&"greet",&"succeed",&"air_step"]
 const EMPTY=[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+const HELM_MOVE:=99
 var serial:=0
 var until:=0
 var kind:=0
@@ -60,6 +61,12 @@ func capture(h,yaw:float)->Array:
  # The final three values describe the sticks only at the helm. On
  # foot reuse them for pose, progress and wall side. Older clients
  # still see the same 16 integers and an ordinary airborne pilot.
+ if w.helm_transfer.active:
+  var path=w.helm_transfer
+  # On foot with gear stowed. Reuse the idle gesture target for the
+  # starting step so a guest joining halfway can reconstruct both feet.
+  return [0,0,0,18,data[4],0,0,0,serial,0]+Bloom.pack(path.start)+[HELM_MOVE,roundi(path.t*100.),path.side]
+ if w.seated:data[6]=clampi(roundi(w.yaw*100.),-140,140)
  if w.motor.gait in Parkour.GAITS and not w.seated:
   data[13]=-1-Parkour.GAITS.find(w.motor.gait)
   data[14]=roundi(w.parkour.phase*100.)
@@ -74,6 +81,9 @@ func capture(h,yaw:float)->Array:
    end=f.caught_model.global_position
   data.append_array([int(f.line.visible),fish]+Bloom.pack(tip)+Bloom.pack((end-w.global_position).limit_length(38.)))
  return data
+
+static func helm_move(a:Array)->bool:
+ return a.size()==16 and a[3]==18 and a[9]==0 and a[13]==HELM_MOVE and a[14]>=0 and a[14]<=100 and absi(a[15])==1 and Bloom.unpack(a.slice(10)).distance_to(ShipWalker.PILOT_ORIGIN)<2.
 
 static func valid(a)->bool:
  if not a is Array or a.size() not in [16,24] or not Bloom.integers(a,a.size()) or not Bloom.Session.numbers(a.slice(13,16),3,100):return false

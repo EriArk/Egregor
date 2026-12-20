@@ -26,6 +26,17 @@ const SEGMENT:=46
 signal back
 var ship
 var station:=""
+var local=preload("device_readout.gd").new()
+
+func compact()->bool:
+ return station not in ["","computer","switchboard"]
+
+func available()->bool:
+ if ship==null or not visible:return false
+ if station=="computer":
+  var access=ship.computer.access
+  return (access.device=="" or (access.device==station and access.valid(ship))) and ship.flight.avionics.world.devices.online("computer") and not ship.crew.bridge.guest
+ return ship.computer.access.device==station and ship.computer.access.valid(ship)
 var selected:=0
 var armed:=false
 var note:=""
@@ -33,19 +44,28 @@ var tick:=0.0
 var spin:=0.
 
 func start(home,id:String) -> void:
- ship=home;station=id
+ ship=home;station=id;local.reset()
  armed=false;note=""
  selected=1 if id.ends_with("-drive") or id=="fuel-loop" else 0
  show();queue_redraw()
 
 func _process(delta:float) -> void:
  if not is_visible_in_tree():return
+ if station=="computer" and not available():
+  ship.computer.close();return
+ if local.cradle_guard>0.:local.cradle_guard=maxf(0.,local.cradle_guard-delta)
+ if local.press_time>0.:
+  local.press_time=maxf(0.,local.press_time-delta)
+  if local.press_time==0.:queue_redraw()
  tick+=delta
  if tick<.12:return
- if ship.flight.avionics.enabled[0]:spin=fposmod(spin+tick*ship.exterior.drive_power*3.,TAU)
+ var a=ship.flight.avionics
+ if a.enabled[0] and (not station.ends_with("-drive") or a.motor_output(station)>0.):
+  spin=fposmod(spin+tick*ship.exterior.drive_power*3.,TAU)
  tick=0.;queue_redraw()
 
 func locked() -> String:
+ if not available():return "Return to the device"
  var f=ship.flight
  if f.remote_helm:return "Helm in use on another device."
  if f.autopilot.active():return "Autopilot is steering. Resume manual control at the helm first."
@@ -57,6 +77,7 @@ func pick(value:int) -> void:
  selected=clampi(value,0,8);note="";armed=false;queue_redraw()
 
 func change(amount:=1) -> void:
+ if compact():return
  var a=ship.flight.avionics
  note=locked();queue_redraw()
  if note!="":armed=false;return
@@ -78,7 +99,9 @@ func save_settings() -> void:
   if not ship.store.save(ship.rows):note="Changed for this session. "+ship.store.error
 
 func fuel_blocker() -> String:
- if armed or locked()!="":return "Controls locked"
+ if station!="fuel-loop" or not available() or armed:return "Controls locked"
+ var restriction:=locked()
+ if restriction!="":return restriction
  var pc=ship.computer
  var wallet=pc.wallet
  var reason:String=ship.flight.avionics.blocker("service")
@@ -102,7 +125,7 @@ func fuel_preview(price:int) -> String:
 
 func can_patch() -> bool:
  var plant=ship.flight.avionics.plant
- return not armed and not ship.outside and not ship.flight.remote_helm and not ship.flight.autopilot.active() and plant.health.get(station,100.)<plant.FIELD_LIMIT and ship._station()==station
+ return available() and ship.store.writable and not armed and not ship.outside and not ship.flight.remote_helm and not ship.flight.autopilot.active() and plant.health.get(station,100.)<plant.FIELD_LIMIT and ship._station()==station
 
 func calibration_available() -> bool:
  # Healthy ships can exercise the same tool without creating a fault.
@@ -111,14 +134,12 @@ func calibration_available() -> bool:
  return ship._station()==station and plant.health.get(plant.weakest(),100.)>=plant.FIELD_LIMIT
 
 func service() -> void:
- if can_patch() or calibration_available():
-  ship.eva.work(station)
-  return
- if not can_service():return
- pick(1)
- note=ship.computer.wallet.pay("fuel",ship.computer.freight_port())
+ if compact():
+  local.activate(self,local.selected);return
+ if can_patch() or calibration_available():ship.eva.work(station)
 
 func cancel() -> void:
+ if compact():local.back(self);return
  if armed:pick(selected)
  else:back.emit()
 
@@ -131,6 +152,7 @@ func move_selection(x:int,y:int) -> void:
  else:pick(3+posmod(selected-3+x,6))
 
 func handle(event:InputEvent) -> void:
+ if compact():local.handle(self,event);return
  if event.is_action_pressed("cancel_ship") or event.is_action_pressed("ui_cancel"):cancel()
  elif event.is_action_pressed("next_item"):service()
  elif event.is_action_pressed("ui_down",true):move_selection(0,1)
@@ -146,7 +168,7 @@ func bounds(i:int) -> Rect2:
 # One tap, one save. Go through the flight distributor for every unit so
 # donor selection, assist override and the six-unit total match the helm.
 func set_level(target:int) -> void:
- if selected>=3:return
+ if compact() or selected>=3:return
  var a=ship.flight.avionics
  var delta:int=clampi(target,0,4)-a.pips[selected]
  if not delta:return
@@ -157,9 +179,10 @@ func set_level(target:int) -> void:
  save_settings()
 
 func _gui_input(event:InputEvent) -> void:
- if not (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT):return
+ if not ((event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT) or event is InputEventScreenTouch) or not event.pressed:return
  var p:Vector2=event.position
  accept_event()
+ if compact():local.pointer(self,p);return
  if CLOSE.has_point(p):cancel();return
  if SERVICE.has_point(p):service();return
  if TOOL.has_point(p) and diagnostic() and (can_patch() or calibration_available()):service();return
@@ -281,24 +304,14 @@ func breaker(a,i:int):
  text(pos+Vector2(15,88),a.MODULES[i],20)
 
 func _draw() -> void:
- if ship==null:return
+ if ship==null or not available():return
+ if compact():local.draw(self);return
  var f=ship.flight;var a=f.avionics
  draw_rect(Rect2(0,0,1280,720),BG)
  mark("modules",64,49,AQUA,37)
  text(Vector2(102,61),"Engineering",37)
  text(Vector2(365,57),ship.studio.machines.NAMES.get(station,"Ship computer"),23,DIM)
- if station=="fuel-loop":
-  var reason:=fuel_blocker()
-  var available:=reason==""
-  box(SERVICE,INSET if available else BG,AQUA if available else LINE)
-  mark("fuel",813,49,AQUA if available else DIM)
-  if available:
-   var price:int=ship.computer.wallet.quote("fuel")
-   text(Vector2(550,57),fuel_preview(price),20,AQUA)
-   text(Vector2(842,57),"Refuel · %d cr"%price,22)
-  else:
-   text(Vector2(842,57),reason if reason.length()<=18 else "Unavailable",20,DIM)
- elif a.plant.health.has(station):
+ if a.plant.health.has(station):
   var test:=calibration_available()
   var live:=can_patch() or test
   box(SERVICE,INSET, AQUA if live else LINE)
@@ -324,7 +337,6 @@ func _draw() -> void:
  if hint=="":
   if note!="":hint=note
   elif selected>=3:hint=a.world.devices.circuit_fault(a,selected-3)
-  elif station=="fuel-loop" and fuel_blocker().length()>18:hint=fuel_blocker()
   elif station in a.world.devices.POWER and a.world.devices.fault(a,station)!="":hint=a.world.devices.instruction(a,station)
  if hint=="" and can_patch():hint="Equip the repair tool and hold to weld. For full repair, use a spacewalk or a station."
  if hint=="" and calibration_available():hint="Test the repair tool here. Calibration leaves integrity unchanged."
@@ -335,11 +347,11 @@ func _draw() -> void:
  text(Vector2(46,635),hint,21,HONEY if armed else DIM)
 
 func hints() -> Array:
+ if compact():return local.hints(self)
  var rows:Array=[["vertical","Select"]]
  if selected>=3 or locked()=="":rows.append(["horizontal","Allocate" if selected<3 else "Circuit"])
  if locked()=="":
   rows.append(["interact","Confirm" if armed else ("Increase" if selected<3 else "Switch")])
-  if can_service():rows.append(["next_item","Refuel"])
  if can_patch():rows.append(["next_item","Repair tool"])
  elif calibration_available():rows.append(["next_item","Test tool"])
  rows.append(["cancel_ship","Cancel" if armed else "Back"])

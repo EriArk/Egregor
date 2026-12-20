@@ -14,7 +14,9 @@ TOKEN = re.compile(r'\{\w+\}|%(?:\d+|\.\d+f|[sdf%])')
 
 def messages(game):
     folder = game / 'data/i18n'
-    for file in [*(folder / (name + '.json') for name in DOMAINS), *sorted(folder.glob('daily-*.json'))]:
+    required = [folder / (name + '.json') for name in DOMAINS]
+    # Include new lesson and device catalogues in validation and font subsetting.
+    for file in required + sorted(set(folder.glob('*.json')).difference(required)):
         rows = json.loads(file.read_text(encoding='utf-8'))
         seen = set()
         if not isinstance(rows, list) or not rows:

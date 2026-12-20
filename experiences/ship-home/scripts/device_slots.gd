@@ -62,15 +62,16 @@ func online(id:String=CARGO) -> bool:
 # Never derive installed hardware or integrity from charge or tank level.
 const BREAKERS:={"port-drive":0,"starboard-drive":0,"shield-core":1,"shift-core":4}
 
-func launch_blocker() -> String:
- var missing:=PackedStringArray()
- var first:=""
+func missing_power()->Array:
+ var ids:=[]
  for id in POWER:
-  if not online(id):
-   if first=="":first=id
-   missing.append(NAMES[id])
- if missing.size()==1:return hint(first)
- return "Fit below deck · "+", ".join(missing) if missing.size()>1 else ""
+  if not online(id):ids.append(id)
+ return ids
+
+func launch_blocker() -> String:
+ var missing:=missing_power()
+ if missing.size()==1:return hint(missing[0])
+ return "Fit below deck · "+", ".join(missing.map(func(id):return NAMES[id])) if missing.size()>1 else ""
 
 func fault(a,id:String) -> String:
  if not online(id):return "NO MOD"
@@ -95,6 +96,7 @@ func circuit_fault(a,index:int) -> String:
 
 func blocked(ship,id:String=CARGO) -> String:
  if not FACTORY.has(id):return "Unknown device"
+ if ship.flight.avionics.world.devices!=self:return "Profile changed"
  if ship.crew.bridge.guest:return "Captain only"
  if ship.profile.is_empty() or ship.store.owner!=ship.profile:return "Profile changed"
  if not ship.store.writable:return "Save unavailable"

@@ -2,6 +2,7 @@
 extends Control
 const Activity=preload("res://scripts/activity_controls.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Shore=preload("shore_text.gd")
 ## Island field kit. One SDK hand slot serves free exploration and pier fishing.
 const Dig=preload("cluster_fields.gd")
 const Scanner=preload("res://addons/avatar/items/field_scanner.tres")
@@ -111,6 +112,7 @@ func configure(scene:Node,layer:CanvasLayer) -> void:
  badge.icon=ICONS[0]
  badge.add_theme_stylebox_override("normal",Deck.frame(Color("081f30ed"),Color("77e1dc"),0,0,28,2))
  add_child(readout);readout.mouse_filter=MOUSE_FILTER_IGNORE
+ if home.desktop_input:Shore.L.apply_font(readout)
  readout.set_anchors_and_offsets_preset(PRESET_CENTER)
  readout.offset_left=-180;readout.offset_right=180;readout.offset_top=26;readout.offset_bottom=55
  readout.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -228,7 +230,7 @@ func _used(_id:String,action:StringName) -> void:
   &"scan":held=true
   &"cast":
    if home._station()=="fish":home.fishing.open_shore()
-   else:home.notify("Use the rod at a fishing pier")
+   else:home.notify(Shore.t(home,"Use the rod at a fishing pier"))
   &"attack":
    if slot==4:
     var camera:Camera3D=home.walker.camera
@@ -310,7 +312,7 @@ func scan_target() -> String:
   # until the usual range, sight line and hold checks all succeed.
   if distance<nearest and (marker.key in Catalogue.Mine.ORES or marker.key in Catalogue.Garden.PLANTS) and not known(marker.key):
    nearby=at;nearest=distance
-   nearby_group="Ore vein" if marker.key in Catalogue.Mine.ORES else "Flowers"
+   nearby_group=Shore.t(home,"Ore vein") if marker.key in Catalogue.Mine.ORES else Shore.t(home,"Flowers","mission")
   if distance>RANGE*RANGE or camera.is_position_behind(at):continue
   var offset:=camera.unproject_position(at).distance_squared_to(size/2)
   if offset<=closest and aim(marker.key,at,marker.surface if marker.surface!=null else marker)!="":
@@ -394,9 +396,15 @@ func record(key:String,region:int=-1) -> void:
    site.direct(site.stops.crown if site.complete() else site.next_layer(),at)
    home.notify("Fold online  ·  Cross to pier" if site.complete() else site.title)
    return
- if index>=0:home.notify("Sample recorded · "+str(entry[1])+(" · Return to the field desk" if e.samples==e.need else ""))
- elif Catalogue.product(identity)!="":home.notify("Library   ·   "+str(entry[1])+"   →   "+Catalogue.product(identity)+" cartridge")
- else:home.notify("Library   ·   "+str(entry[1]))
+ var label:=scan_name(entry[1])
+ if index>=0:home.notify(Shore.t(home,"Sample recorded · %s")%label+(" · "+Shore.t(home,"Return to the field desk") if e.samples==e.need else ""))
+ elif Catalogue.product(identity)!="":
+  var cartridge:=Shore.t(home,"%s cartridge","voyage")%Shore.product(home,Catalogue.product(identity))
+  home.notify(Shore.t(home,"Library   ·   %s")%label+"   →   "+cartridge)
+ else:home.notify(Shore.t(home,"Library   ·   %s")%label)
+
+func scan_name(source:String)->String:
+ return Shore.t(home,Shore.t(home,source,"goods"))
 
 # Only advertise reload if the same interaction will not activate a station.
 func present_action(station:String) -> bool:
@@ -404,7 +412,7 @@ func present_action(station:String) -> bool:
  if slot==1 and locked!="" and (not known(locked) or home.crew.bridge.field.rescan()):
   var caption:="Hold to read tracks" if home.hare.tracks.has(locked) or locked in Tracks.SIGNS else "Hold to scan"
   if known(locked):caption="Hold to scan for crew"
-  home.prompts.show_focus("field/scan/"+locked,caption,"tool_primary",true)
+  home.prompts.show_focus("field/scan/"+locked,Shore.t(home,caption),"tool_primary",true)
   return true
  if slot==3 and not station and hunt.action and not current_warning:
   home.prompts.show_focus("field/hunt",hunt.caption,hunt.action)
@@ -426,7 +434,7 @@ func current_bearing(focused:String)->void:
   if not marker or exhausted(guided_sample):guided_sample=""
   elif focused.is_empty() or focused==guided_sample:
    if home.walker.global_position.distance_to(marker.global_position)>2.0:
-    show_bearing(marker.global_position,guided_sample.capitalize())
+    show_bearing(marker.global_position,scan_name(guided_sample.capitalize()))
    return
  if not land or not land.initialized:
   if slot==1 and focused.is_empty() and nearby.is_finite():show_bearing(nearby,nearby_group)
@@ -481,7 +489,7 @@ func show_bearing(point:Vector3,notice:String,land=null)->void:
   if notice=="Stand guard":
    var patrol=land.model.hunt
    current_text=("Guarding" if d<5. else "Guard young · %d m"%roundi(d))+" · %d s"%ceili(36.-patrol.time(land.model))
-  else:current_text=notice+"   %d m"%roundi(d)
+  else:current_text=notice+"   "+Shore.t(home,"%d m","mission")%roundi(d)
  else:
   current_text=("Lumi flock" if home.flight.avionics.world.lumi else "Light trail")+"   %d m"%roundi(d)
  queue_redraw()
@@ -493,7 +501,7 @@ func draw_current()->void:
  var path:=PackedVector2Array([current_mark+side*9.,current_mark+front*6.,current_mark-side*9.])
  if not current_ahead:
   draw_polyline(path,Deck.BG,5.,true);draw_polyline(path,ink,2.,true)
- var font:=ThemeDB.fallback_font
+ var font:=Shore.L.font_for(Shore.L.current()) if home.desktop_input else ThemeDB.fallback_font
  var width:=font.get_string_size(current_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
  var label:String=home.prompts.glyph(current_action) if current_action else ""
  var span:=maxf(27.,font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+10.) if label else 0.
@@ -546,7 +554,7 @@ func tick(delta:float) -> void:
    if not known(key):record(key)
    var team=home.crew.bridge.field
    if known(key) and team.rescan():
-    team.record(team.SCAN);home.notify("Crew survey  ·  Scan logged")
+    team.record(team.SCAN);home.notify(Shore.t(home,"Crew survey  ·  Scan logged"))
    progress=0;held=false
  else:progress=0
  match slot:
@@ -556,17 +564,18 @@ func tick(delta:float) -> void:
     if land and land.initialized:
      var r:FieldRhythm=land.rhythm
      icon="rain" if r.rain>.08 else ("moon" if r.day<.18 else "sun")
-     readout.text=conditions(r,land.forecast())
-    else:readout.text="Aim at an object"
+     readout.text=conditions(r,land.forecast(),home)
+    else:readout.text=Shore.t(home,"Aim at an object")
    elif is_track:
     if known(key):readout.text=home.hare.track_reading(home.hare.tracks[key],home.walker.camera)
-    elif held:readout.text="Reading tracks   %d%%"%roundi(100*progress/duration)
+    elif held:readout.text=Shore.t(home,"Reading tracks   %d%%")%roundi(100*progress/duration)
     else:readout.text=""
    elif key in Tracks.SIGNS and known(key):readout.text=observation
    elif known(key) and (key in Catalogue.Mine.ORES or key in Catalogue.Garden.PLANTS):
-    readout.text=str(Catalogue.entry(key)[1])+"  ·  "+("Mine" if key in Catalogue.Mine.ORES else "Pick")+" for "+Catalogue.product(key)
-   elif known(key):readout.text=str(Catalogue.entry(key)[1])+" · "+("Recorded" if observation.is_empty() else observation)
-   elif held:readout.text="Scanning   %d%%"%roundi(100*progress/duration)
+    var recipe:="Mine for %s" if key in Catalogue.Mine.ORES else "Pick for %s"
+    readout.text=scan_name(Catalogue.entry(key)[1])+"  ·  "+Shore.t(home,recipe)%Shore.product(home,Catalogue.product(key))
+   elif known(key):readout.text=scan_name(Catalogue.entry(key)[1])+" · "+(Shore.t(home,"Recorded") if observation.is_empty() else observation)
+   elif held:readout.text=Shore.t(home,"Scanning   %d%%")%roundi(100*progress/duration)
    else:readout.text=""
   3:
    readout.text="Recharging…" if recharge>0 else "%d / %d"%[pulses,CELL_CAPACITY]
@@ -606,12 +615,13 @@ func tick(delta:float) -> void:
  if next_reticle!=reticle or percent!=display_progress:
   reticle=next_reticle;display_progress=percent;queue_redraw()
 
-static func conditions(r:FieldRhythm,ahead:=0)->String:
+static func conditions(r:FieldRhythm,ahead:=0,ship=null)->String:
  var minutes:=floori(r.hour*60.+.000001)%1440
  var sky:="Rain" if r.rain>.08 else ("Cloudy" if r.cloud>.58 else ("Hot" if r.heat>.67 else "Clear"))
- if ahead>0:sky=("Dry in %d s" if r.rain>.08 else "Rain in %d s")%ahead
+ if ahead>0:sky=Shore.t(ship,"Dry in %d s" if r.rain>.08 else "Rain in %d s")%ahead
+ else:sky=Shore.t(ship,sky)
  var phase:="Night" if r.day<.18 else ("Day" if r.day>.76 else ("Dawn" if r.hour<12. else "Dusk"))
- return "%02d:%02d   ·   %s   ·   %s"%[minutes/60,minutes%60,phase,sky]
+ return "%02d:%02d   ·   %s   ·   %s"%[minutes/60,minutes%60,Shore.t(ship,phase),sky]
 
 func wand_keys() -> Array:
  var keys:=[]

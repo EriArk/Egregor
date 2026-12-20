@@ -11,6 +11,9 @@
 #include "fluxer_pass.h"
 #include "title_state.h"
 #include "store_cart.h"
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#include "local_speech.h"
+#endif
 #include <QApplication>
 #include <cstdio>
 #include <QUrl>
@@ -47,6 +50,10 @@ public:
 }
 
 int main(int argc,char** argv) {
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    if(argc==2 && QByteArrayView(argv[1])=="--local-speech-v1")
+        return Egregore::LocalSpeech::run();
+#endif
     QApplication app(argc,argv);
     app.setApplicationName("Egregore");
     app.setDesktopFileName("art.abysstail.Egregore");
@@ -353,6 +360,9 @@ int main(int argc,char** argv) {
     account.configure("egregore-linux-v1");
     sync();
     auto env=QProcessEnvironment::systemEnvironment();
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    env.insert("EGREGORE_SPEECH_V1",QString::number(app.applicationPid()));
+#endif
     env.insert("TRAINEROS_SDK_ENDPOINT",endpoint);
     env.insert("OCTOFOX_SHIP_LAUNCH",key);
     env.insert("EGREGORE_TITLE",statusFile);

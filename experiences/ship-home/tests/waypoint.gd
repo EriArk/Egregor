@@ -148,6 +148,7 @@ func run() -> void:
  check(survey.take(34,33) and survey.plot_entry(f),"Plot a generated survey entry")
  check(ap.mark_sector==3 and ap.survey_entry and ap.resume(f),"Survey entry can start from drive controls")
  check(home._leave_pilot(),"Captain leaves the helm while en route")
+ await preload("helm_wait.gd").settle(home.walker)
  for i in 5000:
   f.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
   if not ap.active():break

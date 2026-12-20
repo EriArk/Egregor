@@ -34,6 +34,7 @@ func run() -> void:
  await garden.prepare_patch(true)
  var ready_count:int=garden.stems.get_child_count()
  check(garden.blossoms.is_empty() and garden.plant==-1 and not garden.visible,"Boarding does not visit the patch")
+ check(garden.closeup.get_child_count()==0,"Boarding skips close-up geometry and its lamp")
  for site in [1,3,5]:
   var i:int=Garden.SITES[site]
   home.flight.reset(site);home._outside(true)
@@ -57,6 +58,10 @@ func run() -> void:
   if home._station()!="garden":break
   press(JOY_BUTTON_X)
   check(garden.active and garden.view.current,"Inspect the real flower heads")
+  check(garden.closeup.is_visible_in_tree() and not garden.shoots.visible,"Swap in detail only during inspection")
+  var heads:Array=garden.closeup.heads
+  for j in Garden.BLOOMS:
+   check(heads[j].position==garden.blossoms[j].position and (heads[j].mesh==heads[garden.ripe[0]].mesh)==(j in garden.ripe),"Show today's open flowers at the actual picking points")
   var closed:=0
   while closed in garden.ripe:closed+=1
   select_flower(closed);press(JOY_BUTTON_B)
@@ -66,13 +71,18 @@ func run() -> void:
   pointer.button_index=MOUSE_BUTTON_LEFT;pointer.pressed=true;root.push_input(pointer,true)
   pointer.pressed=false;root.push_input(pointer,true)
   check(garden.picked==[garden.ripe[0]],"Click an open flower directly")
+  check(not garden.ring.visible and not heads[garden.selected].visible,"Clear the clicked flower and its cursor")
   press(JOY_BUTTON_A)
   check(not garden.active and not home.store.botany.has(Garden.PLANTS[i]),"Leaving a partial harvest does not spend the bloom")
+  check(not garden.closeup.visible and garden.shoots.visible,"Dismiss detail and lamp on cancel")
   press(JOY_BUTTON_X);select_flower(garden.ripe[0])
   if i==0:await shot("flowers")
   press(JOY_BUTTON_B);press(JOY_BUTTON_B)
-  check(garden.picked.size()==1,"One head cannot fill both slots")
-  select_flower(garden.ripe[1]);press(JOY_BUTTON_B)
+  check(garden.picked.size()==1 and not garden.ring.visible,"One head cannot fill both slots")
+  select_flower(garden.ripe[1])
+  check(garden.ring.visible and heads[garden.selected].visible,"Restore cursor after moving to another flower")
+  press(JOY_BUTTON_B)
+  check(not garden.closeup.visible and garden.shoots.visible,"Dismiss detail and lamp on completion")
   check(not garden.active and w.visible and home.store.botany[Garden.PLANTS[i]].days.size()==1,"Save completed sample and restore camera")
   if w.motion:
    await frames(22)

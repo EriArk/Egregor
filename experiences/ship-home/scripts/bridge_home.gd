@@ -181,11 +181,12 @@ func instruments(a):
   var r:=quick[4+i].get_rect()
   var x:=r.position.x
   var y:=r.get_center().y
-  var tint:Color=mint if a.enabled[i] else S.ROSE
+  var missing:bool=a.world.devices.circuit_fault(a,i)!=""
+  var tint:Color=mint if a.enabled[i] and not missing else S.ROSE
   block(r,Color("18373b"),Color("305459"),11)
   icon(x+24,y,MODULE_ICONS[i],22,tint)
   label(x+45,y,a.MODULES[i],18)
-  label(x+249,y,"%d MW"%a.MODULE_MW[i] if a.enabled[i] else "Off",17,tint,1)
+  label(x+249,y,"No mod" if missing else ("%d MW"%a.MODULE_MW[i] if a.enabled[i] else "Off"),17,tint,1)
   light(x+265,y,tint)
  edge(quick[1].get_rect(),trim,16)
  label(626,454,"Power distribution",22,cream,0,true)

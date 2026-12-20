@@ -2,6 +2,7 @@
 extends Control
 ## The coach observes the real ship. It never flies, equips or spends for the pilot.
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const Shore=preload("shore_text.gd")
 const WORK=preload("res://scripts/field_training.gd").LESSONS
 var practice:=preload("res://scripts/field_training.gd").new()
 const FLIGHT={
@@ -59,12 +60,13 @@ func _ready() -> void:
  research.setup(self);tasks.setup(self)
  for id in GOALS:LESSONS[id]=GOALS[id]+[1]
  ship.flight.avionics.course_set.connect(_course)
+ if ship.flight.landing.radio:ship.flight.landing.radio.lesson=self
  get_viewport().size_changed.connect(_position)
 
 func _switch_pilot() -> void:
  stop()
  pilot=ship.profile;done.clear();record=0.;helm_seen=false
- trip.reset({})
+ trip.reset({});trip.story.reset({});trip.payday.reset({})
  ship.finds.reset([])
  if pilot=="":return
  var file:=ConfigFile.new()
@@ -72,6 +74,8 @@ func _switch_pilot() -> void:
  if file.load(path)==OK:
   var progress=file.get_value("training","voyage",{})
   if progress is Dictionary:trip.reset(progress)
+  trip.story.reset(file.get_value("training","return_flight",{}))
+  trip.payday.reset(file.get_value("training","payday",{}))
   helm_seen=file.get_value("training","helm",false)==true
   ship.finds.reset(file.get_value("training","finds",[]))
   record=maxf(0.,float(file.get_value("training","trial",0.)))
@@ -83,10 +87,11 @@ func _switch_pilot() -> void:
 func _file() -> String:
  return ship.store.directory.path_join(pilot.sha256_text()+"-training.cfg")
 
-func _save() -> void:
- if pilot=="" or pilot!=ship.profile:return
+func _save() -> bool:
+ if pilot=="" or pilot!=ship.profile:return false
  var file:=ConfigFile.new()
- trip.save(file)
+ trip.save(file);trip.payday.save(file)
+ if not trip.story.record.is_empty():file.set_value("training","return_flight",trip.story.record)
  file.set_value("training","seen",true)
  file.set_value("training","helm",helm_seen)
  file.set_value("training","finds",ship.finds.known.keys())
@@ -95,6 +100,8 @@ func _save() -> void:
  var path:=_file()
  if DirAccess.make_dir_recursive_absolute(ship.store.directory)!=OK or file.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
   ship.notify("Could not save training progress")
+  return false
+ return true
 
 func dismiss_intro() -> void:
  if pilot!=ship.profile:_switch_pilot()
@@ -160,8 +167,14 @@ func _next() -> void:
   _checkpoint();return
  if lesson not in done:done.append(lesson)
  var finished:String=LESSONS[lesson][0]
+ var complete:="Training complete"
+ var progress:="%s   ·   %d / %d complete. Open Training for another lesson."
+ if lesson in ["scanner","fishing"] and ship.desktop_input:
+  finished=Shore.t(ship,trip.text(finished))
+  complete=Shore.t(ship,complete)
+  progress=Shore.t(ship,progress)
  stop();_save();timer=6.0
- _hint(_pause_key(),"Training complete","%s   ·   %d / %d complete. Open Training for another lesson."%[finished,done.size(),LESSONS.size()-1])
+ _hint(_pause_key(),complete,progress%[finished,done.size(),LESSONS.size()-1])
 
 func _pause_key() -> String:return "Start" if pad else "P"
 func _accept() -> String:return ship.prompts.menu_key(true) if pad else "Enter"
@@ -184,6 +197,11 @@ func _stand() -> String:
 func _compact() -> bool:
  return ship.computer.visible or ship.fabricator.visible or ship.dock.visible
 
+func _top() -> float:
+ if display and display.meter.visible:return 56.
+ if voyage and ship.status and ship.status.visible and ship.status.position.y<56.:return 56.
+ return 18.
+
 func _position() -> void:
  var screen:=get_viewport_rect().size
  if _compact():
@@ -192,8 +210,9 @@ func _position() -> void:
   position=Vector2((screen.x-size.x*scale.x)*.5,screen.y-54*scale.y)
   return
  size=Vector2(408,101 if ship.quick.visible else 121)
+ if not cue.is_empty() and cue.back()!="":size.y+=34
  scale=Vector2.ONE*minf(1.0,screen.x/900.0)
- position=Vector2(18,56 if display and display.meter.visible else 18)
+ position=Vector2(18,_top())
  if ship.instruments.page in ["Chart","Local"]:position.y=screen.y*.135
  elif ship.quick.visible:position=Vector2((screen.x-size.x*scale.x)/2,8)
  elif ship.eva.phase==ship.eva.Phase.LOCKER:
@@ -204,15 +223,26 @@ func _position() -> void:
  elif ship.eva.active or ship.fighter.active or ship.rover.driving:
   position.y=maxf(position.y,87.*minf(screen.x/1152.,screen.y/648.))
 
-func _hint(key:String,action:String,why:String) -> void:
- var heading:String="Pilot training"
- if voyage:heading="%d / %d   ·   "%[trip.Progress.STAGES.find(lesson)+1,trip.Progress.STAGES.size()]+trip.TITLES[lesson][0]
+func _hint(key:String,action:String,why:String,station_note:=false) -> void:
+ var heading:=trip.text("Pilot training")
+ var signal_hint:=trip.story.preview>0.
+ if signal_hint:heading=trip.story.text(trip.story.CHAPTER)
+ elif voyage:heading="%d / %d   ·   "%[trip.Progress.STAGES.find(lesson)+1,trip.Progress.STAGES.size()]+trip.text(trip.TITLES[lesson][0])
  elif lesson!="":heading=LESSONS[lesson][0]
- if ship.quick.visible and lesson not in OPERATIONS and lesson not in GOALS and lesson not in MISSIONS:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
- var next:=[key,action,why,heading,step,ship.quick.visible,_compact(),ship.instruments.page,pad,display!=null and display.meter.visible,ship.eva.phase,ship.fighter.active,ship.rover.driving]
+ if ship.quick.visible and not station_note and lesson not in OPERATIONS and lesson not in GOALS and lesson not in MISSIONS:why="Select a station to move there and use it." if lesson not in ["scanner","fishing","mining"] else "The lift takes you down to the surface."
+ if voyage or intro or lesson in ["contract","cargo"]:
+  action=trip.text(action);why=trip.text(why)
+ if lesson in ["scanner","fishing"] and ship.desktop_input and not signal_hint:
+  heading=Shore.t(ship,trip.text(heading))
+  action=Shore.t(ship,trip.text(action),"dock" if action=="Disembark" else "shore")
+  why=Shore.t(ship,trip.text(why))
+  if key in ["Arrows","D-pad"]:key=Shore.t(ship,key)
+ var alternate:=trip.alternative() if voyage and not signal_hint and not ship.quick.visible and not _compact() and ship.instruments.page=="" else ""
+ var next:=[key,action,why,heading,step,ship.quick.visible,_compact(),ship.instruments.page,pad,_top(),ship.eva.phase,ship.fighter.active,ship.rover.driving,alternate]
  if next==cue and visible:return
  cue=next;title=heading;badge=trip.TITLES[lesson][1] if voyage else (LESSONS[lesson][1] if lesson!="" else "assigned")
  tone=Deck.AQUA if lesson!="" else Deck.GOLD
+ if signal_hint:badge="radio";tone=Deck.GOLD
  _position();show();queue_redraw()
 
 func _ribbon(font:Font) -> void:
@@ -238,14 +268,14 @@ func _ribbon(font:Font) -> void:
 
 func _draw() -> void:
  if cue.is_empty() or cue[6]!=_compact():return
- var font:=ThemeDB.fallback_font
+ var font:=trip.font()
  var panel:=Deck.frame(Color("0a1b27ef"),Color(tone,.45),0,0,12)
  panel.shadow_color=Color(0,0,0,.26);panel.shadow_size=4
  draw_style_box(panel,Rect2(Vector2.ZERO,size))
  if _compact():_ribbon(font);return
  Deck.Icons.draw(self,badge,Vector2(24,21),20,tone)
  draw_string(font,Vector2(43,27),title.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,249,15,tone)
- if lesson!="":
+ if lesson!="" and trip.story.preview<=0.:
   var count:int=trip.Progress.STEPS[trip.Progress.STAGES.find(lesson)] if voyage else LESSONS[lesson][3]
   for i in count:
    draw_rect(Rect2(size.x-17-(count-i)*17,19,13,4),Deck.AQUA if i<step else (Deck.GOLD if i==step else Deck.LINE))
@@ -268,20 +298,35 @@ func _draw() -> void:
  var px:=mini(20,floori(20*width/maxf(1,font.get_string_size(cue[1],HORIZONTAL_ALIGNMENT_LEFT,-1,20).x)))
  draw_string(font,Vector2(margin,51+px*.35),cue[1],HORIZONTAL_ALIGNMENT_LEFT,width,px,Deck.INK)
  var note_px:=16
- while note_px>12 and font.get_multiline_string_size(cue[2],HORIZONTAL_ALIGNMENT_LEFT,size.x-29,note_px).y>size.y-72:note_px-=1
+ var note_height:=29 if ship.quick.visible else 49
+ while note_px>12 and font.get_multiline_string_size(cue[2],HORIZONTAL_ALIGNMENT_LEFT,size.x-29,note_px).y>note_height:note_px-=1
  draw_multiline_string(font,Vector2(15,82),cue[2],HORIZONTAL_ALIGNMENT_LEFT,size.x-29,note_px,2,Deck.MUTED)
+ if cue.back()!="":
+  # A second path on the same card, only while the matching action is available.
+  draw_line(Vector2(15,117),Vector2(size.x-15,117),Deck.LINE)
+  var shortcut:=_pause_key()
+  var key_width:=font.get_string_size(shortcut,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+16.
+  draw_style_box(Deck.frame(Color(tone,.13),tone,0,0,5),Rect2(15,124,key_width,23))
+  draw_string(font,Vector2(15,141),shortcut,HORIZONTAL_ALIGNMENT_CENTER,key_width,15,tone)
+  var route:="Training  →  "+str(cue.back())
+  var space:=size.x-key_width-40.
+  var points:=mini(16,floori(16.*space/font.get_string_size(route,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x))
+  draw_string(font,Vector2(25+key_width,141),route,HORIZONTAL_ALIGNMENT_LEFT,space,points,Deck.INK)
 
 func _process(dt:float) -> void:
  if not ship.cabin_ready or ship.paused or ship.transit_locked or ship.suspended_for_focus:return
  if pilot!=ship.profile:_switch_pilot()
- if ship.flight.expedition.away():hide();return
+ trip.payday.refresh(dt)
+ if ship.flight.expedition.away():trip.story.silence();hide();return
  if display and display.request_training and pilot!="":
   display.request_training=false;ship._pause(true);ship.menu.open_training();return
  if pilot!="":trip.poll()
  if ship.paused:return
+ if intro and ship.store.tracked_job!="":dismiss_intro()
+ if trip.story.tick(dt):return
  if not helm_seen and pilot!="" and ship.walker.seated and not ship.flight.remote_helm and not ship.dock.visible and not ship.computer.visible and ship.instruments.page=="":
   helm_seen=true;_save()
-  if lesson=="" and "flight" not in done:
+  if lesson=="" and "flight" not in done and ship.store.tracked_job=="":
    intro=true;timer=10.
  if timer>0:
   if ship.quick.visible or ship.galley.visible or ship.fishing.phase==ship.fishing.Phase.AQUARIUM or (_compact() and intro) or ship.dock.visible or ship.fitting.active or ship.instruments.page!="":
@@ -295,7 +340,7 @@ func _process(dt:float) -> void:
   timer=maxf(0,timer-dt)
   if intro:
    if ship.walker.seated:_hint(_pause_key(),"First time at the helm?","Training → Flight → First takeoff covers steering and braking. The Flight academy uses a practice ship.")
-   else:_hint(_pause_key(),"Start with one short trip","Choose Training → First voyage. Deliver freight, explore an island and gather a sample. Stop at any time.")
+   else:_hint(_pause_key(),"Start with one short trip","Choose Training → First voyage. Take a delivery or go straight to an island survey.")
   if timer==0:
    if intro:dismiss_intro()
    hide()
@@ -402,6 +447,8 @@ func _launch() -> bool:
  if f.mode==f.Mode.DEPARTING:
   _hint("","Lifting off","Let the ship finish clearing the pad.");return true
  if f.mode==f.Mode.LANDING:
+  if f.landing.method=="manual":
+   _hint("",f.landing.status(f),f.landing.t("Align all four supports and descend gently."));return true
   _hint("","Landing","Wait for touchdown. The pilot action cancels the approach.");return true
  return false
 
@@ -506,6 +553,8 @@ func _passage(required:=-1) -> void:
   if required<0:step=0;destination=-1
   _plot(required);return
  if hud.page!="":
+  if hud.page=="Landing":
+   _hint(_pilot(),f.landing.t("Landing options"),f.landing.t("Confirm to begin. Cancel to keep flying."));return
   if f.mode==f.Mode.FLYING and not f.autopilot.active() and not distant and not f.in_approach(entry.site) and not f.guidance.simple:_autopilot_panel()
   else:_close_panel()
   return
@@ -560,6 +609,7 @@ func _scanner(dt:float) -> void:
  if kit.slot!=1:
   step=1;motion=0
   if ship.foot.wheel:_hint("LS / RS","Choose Scanner","Point the stick at Scanner and release the button.")
+  elif pad and ship.desktop_input:_hint(ship.prompts.glyph("field_swap"),"Hold to open the tool wheel","Choose Scanner to study a sample without collecting it.")
   elif pad:_hint("Hold "+ship.prompts.glyph("field_swap"),"Open the tool wheel","Choose Scanner to study a sample without collecting it.")
   else:_hint(_key(0,13,"E"),"Equip the scanner","Cycle through your tools until Scanner is selected.")
   return
@@ -569,7 +619,7 @@ func _scanner(dt:float) -> void:
   _hint(ship.prompts.trigger(true) if pad else _key(0,11,"RMB"),"Hold to focus","Look closely at a plant, creature or survey marker to identify it.");return
  if kit.locked=="":
   motion=0;seen_scan=""
-  _hint("RS" if pad else "Mouse","Centre a specimen",_nearest_sample());return
+  _hint("RS" if pad else Shore.t(ship,"Mouse","controls"),"Centre a specimen",_nearest_sample());return
  if kit.known(kit.locked):
   if kit.held:motion+=dt
   if motion>.35 or seen_scan==kit.locked:_next();return
@@ -591,4 +641,5 @@ func _nearest_sample() -> String:
  var direction:="Ahead"
  if offset.z>0:direction="Behind"
  elif absf(offset.x)>-offset.z*.25:direction="Right" if offset.x>0 else "Left"
- return "%s  ·  %d m   —   %s"%[direction,ceili(distance),"Move within 6 m to identify a sample." if distance>ship.kit.RANGE else "Aim at the sample with a clear view."]
+ var tip:="Move within 6 m to identify a sample." if distance>ship.kit.RANGE else "Aim at the sample with a clear view."
+ return Shore.t(ship,"%s  ·  %d m   —   %s")%[trip.text(direction),ceili(distance),Shore.t(ship,tip)]

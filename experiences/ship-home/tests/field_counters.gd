@@ -22,10 +22,11 @@ func run():
  click_item(pc.science.buttons[fish]);await frame("research-fish")
  check(pc.action.text=="Accept" and not ship.store.survey_started,"Browsing does not accept")
  click_item(pc.action);await frames(2)
- check(pc.action.text=="Open journal" and ship.store.survey_started and ship.store.tracked_job=="" and a.target==before,"Only accept the chosen research")
+ check(pc.action.text=="Open journal" and ship.store.survey_started and ship.store.tracked_job=="fish/neri" and a.target==before,"Only accept the chosen research")
  click_item(pc.action);await frames(2)
  var j=ship.menu.journal
  check(paused and j.pages[j.index].key=="fish/neri","Exact journal entry")
+ click_item(j.actions[0]);check(ship.store.tracked_job=="","Explicitly hide the first pin")
  click_item(j.actions[0]);await frame("research-journal")
  check(ship.store.tracked_job=="fish/neri","Track from the journal")
  if paused:press(JOY_BUTTON_B if root.get_node("GameDisplay").south_accept(0) else JOY_BUTTON_A)

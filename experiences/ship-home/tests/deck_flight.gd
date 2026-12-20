@@ -4,7 +4,8 @@ extends "echo_rift.gd"
 func bay(id:String) -> void:
  check(h.approach_station(id),"Clear path to "+id)
  await frames(4);tap(JOY_BUTTON_X)
- check(h.computer.visible and h.computer.items[h.computer.index].id=="hangar" and not h.computer.action.disabled,"Ready at "+id)
+ var pc=h.computer
+ check(pc.visible and pc.access.device==id and pc.engineering.visible and not pc.engineering.local.actions(pc.engineering).is_empty(),"Ready at "+id)
  tap(JOY_BUTTON_B);await frames(3)
 
 func run() -> void:
@@ -86,6 +87,7 @@ func run() -> void:
   p.cell=1.;await frames(25);check(not kite.active and not w.stationary,"Automatic recovery")
  # The second launch originates on the bridge, with the carrier underway.
  f.reset(0);p.restore({});w.position=Vector3(0,.08,-2.4);await frames(3);tap(JOY_BUTTON_X)
+ await preload("helm_wait.gd").settle(w)
  check(w.seated,"Board at helm")
  f.mode=f.Mode.FLYING;f.location+=Vector3.UP*420.;f.velocity=Vector3.FORWARD*19.;f.sync_view()
  tap(JOY_BUTTON_DPAD_RIGHT)

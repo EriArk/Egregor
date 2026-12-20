@@ -31,14 +31,18 @@ func run() -> void:
  preload("cargo_fixture.gd").fit(home)
  var deck=home.studio.service;var w=home.walker;var logbook=home.store;var f=home.flight;var a=f.avionics
  for mesh in deck.payloads.values():check(not mesh.visible,"Fresh hold and empty sockets")
- for station in ["cargo","capacitor","economiser"]:
+ for station in ["cargo"]+home.computer.KITS:
   var rack:Node3D=deck.cargo if station=="cargo" else deck.sockets
   var near:Vector3=deck.targets[station]+rack.basis.z*0.54
   w.position=Vector3(near.x,home.Art.LOWER_Y+0.07,near.z)
+  w.pitch=-.57 if station in ["radiator","inductor","regulator"] else -.15
   check(home._station()==station,"Reach "+station)
   press(JOY_BUTTON_X)
-  check(home.computer.visible and home.computer.page==(1 if station=="cargo" else 2),"Open "+station)
-  if station!="cargo":check(home.computer.items[home.computer.index].id==station,"Correct socket selected")
+  var pc=home.computer
+  check(pc.visible and pc.access.device==station,"Open "+station)
+  if station!="cargo":
+   check(pc.engineering.station==station and pc.items.is_empty() and not pc.sheet.visible,"Only selected socket")
+  else:check(pc.page==1 and not pc.tabs[0].visible,"Only the local hold")
   press(JOY_BUTTON_A)
  for sku in ["sunbell","tideflower","starbloom","bauxite","magnetite"]:logbook.record_harvest(home.rows,sku,100)
  var fish=home.Catch.specimen(1,0.5);fish.place="bag";logbook.fish=[fish];logbook.save(home.rows)

@@ -65,7 +65,7 @@ func run():
  check(ship.helm_sample(.016,false).translate.is_zero_approx(),"Ignore held strafe on release")
  Input.action_release("pilot_up");await frames(3)
  if a.cruise:a.toggle_cruise()
- f.reset(1);ship._leave_pilot();await frames(6)
+ f.reset(1);ship._leave_pilot();await preload("helm_wait.gd").settle(w);await frames(6)
  check(gps.marker.y<1. and gps.marker.distance_to(ship._station_target("lift"))<.2,"Follow the lift first")
  w.position=Vector3(0,ship.Art.LOWER_Y+.08,0)
  await frames(3)

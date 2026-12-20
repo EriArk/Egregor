@@ -15,6 +15,7 @@ func run() -> void:
  var f=home.flight;var a=f.avionics;var panel=home.instruments;var pod:int=a.Rescue.POD
  # Use the local terminal at the helm and the real limited stock.
  home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)
+ await preload("helm_wait.gd").settle(home.walker)
  press(JOY_BUTTON_BACK);press(JOY_BUTTON_B);press(JOY_BUTTON_B)
  var pc=home.computer
  check(pc.page==pc.BOARD,"Station services reached from the dock")

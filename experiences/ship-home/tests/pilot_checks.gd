@@ -32,6 +32,8 @@ func run() -> void:
  check(not home.walker.seated,"Cannot sit from across the room")
  home.walker.position=Vector3(0,0.08,-2.4);home.walker.velocity=Vector3.ZERO;key("interact")
  for i in 3:await physics_frame
+ check(home.walker.helm_transfer.active and not home.walker.seated,"Walk-up reserves the seat before control passes")
+ await preload("helm_wait.gd").settle(home.walker)
  check(home.walker.seated,"Interact enters pilot seat")
  if not home.walker.seated:quit(1);return
  check(home.walker.pilot_camera.current and not home.walker.camera.current,"Seating selects first-person camera")
@@ -60,19 +62,23 @@ func run() -> void:
  key("decorate");home._edit(true);check(not home.editing,"Seated pilot cannot decorate")
  key("cancel_ship")
  for i in 3:await physics_frame
+ await preload("helm_wait.gd").settle(home.walker)
  check(not home.walker.seated and home.walker.camera.current,"Back exits to third person")
  check(home.walker.can_stand(home.walker.position+Vector3(0,0.08,0)),"Exit has a clear collision volume")
  for i in 52:await physics_frame
  check(is_equal_approx(sill_lamp.emission_energy_multiplier,normal_energy) and sill_lamp.albedo_color.is_equal_approx(cabin_lamp.albedo_color),"Standing restores the original bow finishes")
  check(is_zero_approx(home.art.deck_finish.get_shader_parameter("helm_shade")),"Deck lighting returns after exit")
  pad(JOY_BUTTON_X);await physics_frame
+ await preload("helm_wait.gd").settle(home.walker)
  check(home.walker.seated,"On-foot interact enters seat")
  var back:=InputEventJoypadButton.new();back.button_index=JOY_BUTTON_A;back.pressed=true
  root.push_input(back,true)
  for i in 40:await physics_frame
  back.pressed=false;root.push_input(back,true)
+ await preload("helm_wait.gd").settle(home.walker)
  check(not home.walker.seated,"Hold controller B to leave seat")
  pad(JOY_BUTTON_X);await physics_frame
+ await preload("helm_wait.gd").settle(home.walker)
  var barriers=[]
  for pos in [Vector3(0,0.65,-2.3),Vector3(-1.5,0.65,-2.5),Vector3(1.5,0.65,-2.5)]:
   var blocker=home.art.box(home,pos,Vector3(1.0,1.3,1.1),ShipInterior.TRIM,true);barriers.append(blocker)
@@ -81,7 +87,9 @@ func run() -> void:
  for blocker in barriers:blocker.queue_free()
  for i in 3:await physics_frame
  check(home._leave_pilot(),"Exit succeeds when a safe space is available")
+ await preload("helm_wait.gd").settle(home.walker)
  home.walker.position=Vector3(0,0.08,-2.4);key("interact");await physics_frame
+ await preload("helm_wait.gd").settle(home.walker)
  home._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
  check(home.walker.seated and paused and not home.menu.visible and Engine.max_fps==10,"Focus loss pauses seated controls and reduces rendering")
  home._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)

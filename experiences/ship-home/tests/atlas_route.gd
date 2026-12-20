@@ -158,6 +158,7 @@ func run() -> void:
  home._pause(false)
  home.walker.position=Vector3(0,0.08,-2.4)
  press(JOY_BUTTON_X);await frames(3)
+ await preload("helm_wait.gd").settle(home.walker)
  check(home.walker.seated,"Take the helm")
  # Set a different active contact before previewing the island.
  press(JOY_BUTTON_DPAD_UP)
@@ -191,6 +192,8 @@ func run() -> void:
   if nav.range_to(1)<68:break
   await physics_frame
  press(JOY_BUTTON_B);trigger(0);await frames(1)
+ check(helm.page=="Landing" and flight.mode==flight.Mode.FLYING,"Offer landing methods at the island")
+ press(JOY_BUTTON_B)
  check(flight.mode==flight.Mode.LANDING,"Confirm starts the island approach without radio clearance")
  for i in 630:
   if flight.mode==flight.Mode.BERTH:break

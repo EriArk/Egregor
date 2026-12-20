@@ -24,6 +24,11 @@ set(bridge_libs Qt6::Widgets Qt6::Gui Qt6::Qml Qt6::Network Qt6::Concurrent Qt6K
 add_executable(egregore main.cpp ${bridge_sources})
 target_include_directories(egregore PRIVATE ${src})
 target_link_libraries(egregore PRIVATE ${bridge_libs})
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Godot deliberately runs without LD_LIBRARY_PATH. Its optional speech
+    # child uses the same bundled QtKeychain as the desktop host.
+    set_target_properties(egregore PROPERTIES BUILD_RPATH "$ORIGIN/lib" INSTALL_RPATH "$ORIGIN/lib")
+endif()
 if(BUILD_TESTING)
     enable_testing()
     add_executable(egregore_offline_test tests/offline_pilot.cpp ${bridge_sources})

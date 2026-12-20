@@ -8,6 +8,24 @@ var rendering:=false
 var generation:=0
 var had_3d:=false
 var pan:=Vector2.ZERO
+var companion:=preload("companion_photo.gd").new()
+
+const Lang=preload("game_language.gd")
+
+func text(value:String)->String:
+ return Lang.t(value,"photo")
+
+func localize(controls:Control,shared_hint:Label):
+ for control in controls.get_children():
+  if control is Button or control is Label:
+   control.text=text(control.text)
+   # The shared footer outlives this page.
+   if control==shared_hint:prior_footer=control.get_theme_font("font") if control.has_theme_font_override("font") else null
+   control.add_theme_font_override("font",Lang.font_for(Lang.current()))
+ footer=shared_hint
+
+var footer:Label
+var prior_footer:Font
 
 func enter(ship) -> void:
  original=ship.get_viewport().get_camera_3d()
@@ -19,8 +37,14 @@ func enter(ship) -> void:
  direction=Vector2(camera.rotation.y,camera.rotation.x);pan=Vector2.ZERO
  had_3d=not ship.get_viewport().disable_3d
  ship.get_viewport().disable_3d=false
+ companion.enter(ship)
 
 func leave(ship) -> void:
+ companion.leave(ship)
+ if is_instance_valid(footer):
+  if prior_footer:footer.add_theme_font_override("font",prior_footer)
+  else:footer.remove_theme_font_override("font")
+ footer=null;prior_footer=null
  if not is_instance_valid(camera):return
  generation+=1;rendering=false
  if is_instance_valid(original):original.current=true

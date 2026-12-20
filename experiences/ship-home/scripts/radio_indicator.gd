@@ -11,6 +11,7 @@ var lights:=StandardMaterial3D.new()
 var labels:Array[Label3D]=[]
 var bars:Array[MeshInstance3D]=[]
 var state:=""
+var echo:=false
 var cooldown:=0.
 
 func build(art,vessel):
@@ -45,7 +46,8 @@ func tick(dt:float,clock:float):
  var a=flight.avionics
  var calls=a.world.calls
  var link=calls.download
- visible=a.world.devices.online("radio-scanner") and (link!=null or not calls.heard.is_empty())
+ var traffic:bool=a.world.devices.online("radio-scanner") and (link!=null or not calls.heard.is_empty())
+ visible=traffic or echo
  if not visible:
   state=""
   return
@@ -54,7 +56,10 @@ func tick(dt:float,clock:float):
  var pulse:=0.
  state="SAVED"
  var caption:="SAVED   %d"%calls.heard.size()
- if link:
+ if not traffic:
+  state="ECHO";ink=AMBER;caption="+24 h";pulse=.22
+  progress=.66+.18*cos(TAU*.22*clock)
+ elif link:
   progress=link.elapsed/link.duration
   if link.retry:state="SAVE";ink=RED;pulse=1.
   elif not calls.connected(a) or link.efficiency()<=0.:state="Ⅱ PAUSE";ink=RED;pulse=1.

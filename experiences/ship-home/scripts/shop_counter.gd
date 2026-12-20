@@ -30,7 +30,10 @@ static var faces:={}
 static var backgrounds:={}
 
 static func face(weight:=900)->FontVariation:
- if not faces.has(weight):
+ var locale:=preload("game_language.gd").current()
+ var cjk:=locale in ["ja","zh_Hans"]
+ var key:=str(weight)+(locale if cjk else "")
+ if not faces.has(key):
   var latin:=FontVariation.new()
   var cyrillic:=FontVariation.new()
   latin.base_font=preload("res://assets/pockets/nunito-latin.ttf")
@@ -38,8 +41,12 @@ static func face(weight:=900)->FontVariation:
   var axis:=TextServerManager.get_primary_interface().name_to_tag("wght")
   for font in [latin,cyrillic]:font.variation_opentype={axis:weight}
   latin.fallbacks=[cyrillic]
-  faces[weight]=latin
- return faces[weight]
+  if cjk:
+   var fonts:=latin.fallbacks.duplicate()
+   fonts.append(preload("game_language.gd").font_for(locale))
+   latin.fallbacks=fonts
+  faces[key]=latin
+ return faces[key]
 
 # Make the soft focus once per plate. No live screen reads or full-frame blur.
 static func backdrop(c:Control,cabin:=false):

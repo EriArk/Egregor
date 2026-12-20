@@ -23,6 +23,7 @@ var origin:=Vector3.ZERO
 var kit:=Settlement.new()
 var tone:String
 var linked_boardwalk:=false
+var flowerbed_at_entry:=false
 var role:String
 var parent:=Node3D.new()
 
@@ -279,7 +280,10 @@ func build(node:Node3D,location:Vector3,art:ShipInterior,mask:int,district:Dicti
  # One lamp per bend marker. The shoreline path is already level in Coast.relief.
  for metre in range(11,roundi(location.z-48.-run)-6,12):
   if linked_boardwalk:break
-  var p:=Vector3(-1.53,-.14,48.+metre-location.z)
+  # The first post and the hand-gathering camera share the west verge.
+  # Keep that view clear without moving the crop or its action radius.
+  var x:=1.53 if metre==11 and flowerbed_at_entry else -1.53
+  var p:=Vector3(x,-.14,48.+metre-location.z)
   pipe(p,p+Vector3.UP*.76,.054,TEAK)
   box(p+Vector3.UP*.58,Vector3(.22,.14,.19),tone)
   lantern(p+Vector3.UP*.78)

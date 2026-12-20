@@ -156,7 +156,7 @@ func switch_model(heavy:bool,art) -> void:
  industrial=heavy
  if not freighter:
   freighter=Node3D.new();freighter.name="Bison";add_child(freighter)
-  Bison.new().build(freighter,art)
+  Bison.new().build(freighter,art,local_ship)
   if local_ship:
    for mesh in freighter.find_children("*","GeometryInstance3D",true,false):
     mesh.layers=OWNER_HULL_LAYER;mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -164,7 +164,10 @@ func switch_model(heavy:bool,art) -> void:
    # The collar opens below this spine. Stay clear of the lift and EVA hatch.
    _bounds(Vector3(0,-.28,-.12),Vector3(4.5,2.36,11.77))
    _bounds(Vector3(0,1.04,-3.54),Vector3(3.78,1.54,4.17))
-   _bounds(Vector3(0,-1.91,0),Vector3(2.54,.95,6.56))
+   # Same belly envelope, with the lift aperture omitted from collisions.
+   _bounds(Vector3(0,-1.91,-1.47),Vector3(2.54,.95,3.62))
+   _bounds(Vector3(-.76,-1.91,1.14),Vector3(1.02,.95,1.6))
+   _bounds(Vector3(0,-1.91,2.61),Vector3(2.54,.95,1.34))
    for side in [-1,1]:_bounds(Vector3(side*3.93,.02,.18),Vector3(3.61,2.32,10.63))
   for i in 2:saved_ports.append(exhaust.multimesh.get_instance_transform(i))
   for i in EMITTERS.size():saved_loops.append(gravity.multimesh.get_instance_transform(i*RINGS_PER_EMITTER))

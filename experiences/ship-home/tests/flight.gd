@@ -15,6 +15,7 @@ func button(code:int,down:bool) -> void:
 
 func stand() -> void:
  button(JOY_BUTTON_A,true);await frames(40);button(JOY_BUTTON_A,false)
+ await preload("helm_wait.gd").settle(home.walker)
 
 func frames(n:int) -> void:
  for i in n:await physics_frame
@@ -32,6 +33,7 @@ func run() -> void:
  press(JOY_BUTTON_B);press(JOY_BUTTON_A)
  check(not home.paused and not w.seated,"Face buttons on an empty deck never open Start")
  w.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)
+ await preload("helm_wait.gd").settle(w)
  check(w.seated and f.mode==f.Mode.BERTH,"Board at station")
  check(f.air_zones.size()==f.Regions.ISLANDS.size() and f.find_children("Waterfalls","MeshInstance3D",true,false).size()==f.Regions.ISLANDS.size(),"Running water on each open island")
  check(f.find_children("RisingSpray","MultiMeshInstance3D",true,false).size()==f.Regions.ISLANDS.size(),"Spray at all island rims")
@@ -80,9 +82,10 @@ func run() -> void:
     var hip:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("pelvis")).origin)
     check(hip.distance_to(home.art.helm_root.to_global(Vector3(0,0.615,0.38)))<0.001,"Hips stay on the seat")
   if w.visual.has_method("react_expression"):
-   for cue in [[Vector2.RIGHT,false,false,"focused"],[Vector2.ZERO,true,false,"delighted"],[Vector2.ZERO,true,true,"worried"]]:
+   for cue in [[Vector2.RIGHT,false,false,"focused","angry"],[Vector2.ZERO,true,false,"delighted","happy"],[Vector2.ZERO,true,true,"worried","worried"]]:
     w.pose.watch(w.visual,cue[0],1.,cue[1],cue[2],0. if cue[2] else .7)
-    check(w.pose.mood==cue[3] and w.visual.supports_expression(cue[3]),"Pilot reaction to flight "+cue[3])
+    var face:String=cue[3] if w.visual.supports_expression(cue[3]) else cue[4]
+    check(w.pose.mood==cue[3] and w.pose.expression==face and w.visual.supports_expression(face),"Pilot reaction to flight "+cue[3])
  for leg in 2:
   if leg==1:
    check(home.dock.visible,"Island services open after landing")
@@ -92,7 +95,7 @@ func run() -> void:
   await frames(100)
   check(f.mode==f.Mode.FLYING,"Departure completes with the seat empty")
   check(w.pose.mood=="" and w.pose.glance_time==0.,"Standing clears helm attention")
-  press(JOY_BUTTON_X);check(w.seated,"Retake helm in flight")
+  press(JOY_BUTTON_X);await preload("helm_wait.gd").settle(w);check(w.seated,"Retake helm in flight")
   check(home.exterior.hover_amount==0,"Hover field shortens after departure")
   press(JOY_BUTTON_START);var stopped:Vector3=f.location;var field_phase:float=home.exterior.cycle
   var water_phase:float=f.coast.clock
@@ -111,17 +114,19 @@ func run() -> void:
   if leg==0:
    f.avionics.select(1);f.attitude=f.attitude.rotated(Vector3.FORWARD,0.55)
    check(f.clearance().is_empty(),"Island accepts an off-axis moving ship at the selected pad")
+   press(JOY_BUTTON_B);check(home.instruments.page=="Landing" and f.mode==f.Mode.FLYING,"Select the approach before capture")
    press(JOY_BUTTON_B);check(f.mode==f.Mode.LANDING and f.destination==1,"East button captures the local island")
    await stand();check(not w.seated and not home.paused,"Stand while the landing assist flies")
    await frames(620)
-   press(JOY_BUTTON_X);check(w.seated,"Retake helm at island")
+   press(JOY_BUTTON_X);await preload("helm_wait.gd").settle(w);check(w.seated,"Retake helm at island")
   else:
    f.avionics.select(0)
    press(JOY_BUTTON_B);check(f.mode==f.Mode.FLYING and f.avionics.permit==0,"First A requests the station pad")
-   press(JOY_BUTTON_B);check(f.mode==f.Mode.LANDING,"Second A starts the approach")
+   press(JOY_BUTTON_B);check(home.instruments.page=="Landing","A offers the cleared approach")
+   press(JOY_BUTTON_B);check(f.mode==f.Mode.LANDING,"Confirm the approach")
    await frames(12);var before:Vector3=f.location
    press(JOY_BUTTON_B);check(f.mode==f.Mode.FLYING and f.location==before,"Abort without teleporting")
-   press(JOY_BUTTON_B);await frames(620)
+   press(JOY_BUTTON_B);press(JOY_BUTTON_B);await frames(620)
   check(f.mode==f.Mode.BERTH and f.berth==(1-leg),"Arrive and settle at destination")
   check(is_equal_approx(f.local_air,float(1-leg)),"Settled sky follows the actual berth on both legs")
   check(home.exterior.hover_amount==1 and home.exterior.drive_power==0,"Landing restores full hover and idle exhaust")
@@ -306,4 +311,10 @@ func exercise_station_approaches(f) -> void:
   f.mode=f.Mode.FLYING;f.avionics.select(id);f.avionics.hail()
   f.location=f.BERTHS[site]+Vector3.UP*4;f.assisted=false;f.interact()
   check(f.mode==f.Mode.LANDING and not f.assisted_approach,"Manual final settle")
-  f.tick(2,Vector2.ZERO,0,0,Vector2.ZERO,false);f.assisted=true
+  f.tick(2,Vector2.ZERO,0,0,Vector2.ZERO,false)
+  check(f.mode==f.Mode.LANDING and absf(f.location.y-f.BERTHS[site].y-4.)<.015,"Manual stays under pilot control")
+  for i in 180:
+   if f.mode!=f.Mode.LANDING:break
+   f.tick(1./30.,Vector2.ZERO,0,0,Vector2(0,-1),false)
+  check(f.mode==f.Mode.BERTH and f.berth==site,"Pilot descends to the four landing contacts")
+  f.assisted=true

@@ -70,7 +70,7 @@ func play(family:String) -> void:
  var previous:int=a.target
  tap(JOY_BUTTON_B);await frames(3)
  var job:Dictionary=book.job
- check(job.get("family")==family and a.target==previous and h.store.tracked_job=="","Accept without routing "+family)
+ check(job.get("family")==family and a.target==previous and h.store.tracked_job==job.id,"Accept without routing "+family)
  if job.is_empty():return
  var journal=preload("res://scripts/journal_entries.gd")
  check(journal.plot(h,journal.find(h,job.id))=="" and a.target==job.target,"Plot from the journal")
@@ -98,6 +98,7 @@ func play(family:String) -> void:
    if not f.autopilot.active():break
    f.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
   check(a.range_to(job.target)<1.1 and h._leave_pilot(),"Fly out from actual station · "+a.reply)
+  await preload("helm_wait.gd").settle(h.walker)
  else:position_ship(job.target)
  await frames(4)
  await suit_up()
@@ -176,6 +177,7 @@ func play(family:String) -> void:
    h._physics_process(.1)
   check(f.mode==f.Mode.BERTH and f.berth==0 and world.captain_credits==start+job.fee and world.passengers()==0,"Automatic rescue handover on actual landing")
   h._leave_pilot()
+  await preload("helm_wait.gd").settle(h.walker)
  else:
   f.reset(6);h.store.berth=6;h.receive_arrivals()
   check(book.ready() and world.captain_credits==start,"No payout at wrong port")
@@ -197,6 +199,9 @@ func run() -> void:
  var descriptor:=OS.get_environment("SHIP_TEST_DESCRIPTOR")
  if descriptor!="":h._appearance(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
  await frames(6)
+ # The descriptor can select a different pilot and reload their equipment.
+ preload("cargo_fixture.gd").fit(h)
+ check(a.world.devices.online(),"Compression matrix fitted for the active pilot")
  for family in Orders.TYPES:await play(family)
  var credits:int=a.world.captain_credits
  var captain:String=h.profile

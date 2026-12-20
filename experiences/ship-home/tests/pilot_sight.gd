@@ -51,8 +51,10 @@ func run()->void:
  check(not s.active,"Keep decoration camera")
  ship._edit(false);await frames(4)
  check(ship.approach_station("pilot"),"Reach helm");press(JOY_BUTTON_X);await frames(5)
+ await preload("helm_wait.gd").settle(w)
  check(w.seated and not s.active and w.pilot_camera.current,"Keep cockpit optics")
- ship._leave_pilot();ship.training.dismiss_intro();await frames(10);await process_frame
+ ship._leave_pilot();await preload("helm_wait.gd").settle(w)
+ ship.training.dismiss_intro();await frames(10);await process_frame
  check(s.active,"Return to pilot eyes")
  var a=ship.flight.avionics
  a.plant.health[a.plant.PORT]=39.

@@ -29,6 +29,8 @@ func clear():
 
 func _drop(id):
  var root=actors[id].root
+ _release_lift(actors[id])
+ _release_helm(actors[id])
  if actors[id].sit==1:h.art.deflect(Vector2.ZERO,0.)
  root.hide();root.queue_free();actors.erase(id)
  if id==pending:pending="";tag=""
@@ -105,12 +107,18 @@ func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
  if actor.task!=task:
   actor.label.text=actor.name+("  ·  "+Activity.TASKS[task] if task else "")
   actor.task=task
+ if actor.has("helm_move"):
+  var path=actor.helm_move
+  actor.helm.board(actor.body,h.art,path,path.step_point(),path.weight())
+  actor.behavior.correctives.apply(dt)
+  return
  if sitting==4 and task==12:sitting=5
  if actor.sit!=sitting:
   var previous:int=actor.sit
   actor.wake.clear()
   actor.transfer.active=false
-  if actor.sit==1:h.art.deflect(Vector2.ZERO,0.)
+  if actor.sit==1:
+   actor.helm.release_gaze(actor.body);h.art.deflect(Vector2.ZERO,0.)
   actor.sit=sitting;actor.body.transform=Transform3D(Basis.IDENTITY.scaled(actor.body.scale),Vector3.ZERO)
   actor.label.position.y=1.59
   actor.motion.reset_air()
@@ -142,6 +150,7 @@ func _animate(actor,sitting:int,speed:float,dt:float,airborne:bool,a:Array):
   actor.stick=a.slice(13)
   h.art.deflect(Vector2(a[13],a[14])*.01,a[15]*.01)
   actor.helm.apply(h.art);actor.behavior.correctives.apply()
+ if sitting==1:actor.helm.watch(actor.body,Vector2(a[13],a[14])*.01,a[15]*.01,false,false,dt,Vector2(a[6],a[4])*.01)
  if sitting:return
  Activity.animate(actor,a,speed,dt,airborne,h)
  var gait:=Activity.movement(a)
@@ -197,6 +206,46 @@ func exchange(share:bool):
    link.cabin_sent[actor]=body.duplicate(true)
    break
 
+func _release_helm(actor):
+ if not actor.has("helm_move"):return
+ actor.erase("helm_move")
+ if not h.walker.helm_transfer.active:h.art.chair.move(1,0.)
+ if actor.body:
+  actor.body.position=Vector3.ZERO
+  actor.sit=-1;actor.change_seat=false
+
+func _move_helm(actor,a:Array,dt:float):
+ var progress:float=a[14]*.01
+ if not actor.has("helm_move"):
+  var path:=preload("pilot_transfer.gd").new()
+  path.points(Activity.Bloom.unpack(a.slice(10)),int(a[15]))
+  path.t=progress;actor.helm_move=path
+  if actor.body:
+   actor.transfer.active=false;actor.wake.clear()
+   Activity.stow(actor);actor.gear.unequip();actor.gear.finish_switch();actor.slot=0
+   actor.body.transform=Transform3D(Basis.IDENTITY.scaled(actor.body.scale),Vector3.ZERO)
+   actor.label.position.y=1.56
+   if actor.sit==1:
+    actor.helm.release_gaze(actor.body);h.art.deflect(Vector2.ZERO,0.)
+   actor.sit=0
+ else:
+  actor.helm_move.t=lerpf(actor.helm_move.t,progress,1.-exp(-dt*24.))
+ h.art.chair.move(actor.helm_move.side,actor.helm_move.t)
+
+func _release_lift(actor)->void:
+ if actor.has("car"):
+  actor.car.unwatch(actor.member)
+  actor.erase("car")
+
+func _follow_lift(actor,p:Array)->void:
+ var car=null
+ if p[7]==0 and p[0]==bridge.LOCK and p[8]==h.flight.berth:car=h.studio.dock_gate
+ elif p[7]==0 and p[0]==bridge.CABIN and p.size()>=10 and p[9][3]==16:car=h.studio.deck_gate
+ if actor.get("car")!=car:_release_lift(actor)
+ if car and car!=h.lift_passage.gate and car.watch(actor.member,actor.root.global_position,h.walker.position):
+  actor.car=car
+ else:_release_lift(actor)
+
 func step(dt:float):
  var present={}
  for id in net.poses:
@@ -204,7 +253,9 @@ func step(dt:float):
   if packet.size()!=14 or not net.members.has(id):continue
   var p=packet[13]
   if p[0]==bridge.ABSENT:continue
-  var shore=p[0]==bridge.SHORE or (p[0]==bridge.LOCK and p[2]<(h.Art.LOWER_Y+h.flight.GROUND_Y)*.5)
+  # Keep a rider continuous across the hull seam. The same sleeve and
+  # closed doors occlude the actor on either side of the pressure lock.
+  var shore=p[0]==bridge.SHORE or (p[0]==bridge.LOCK and h.viewing_exterior)
   if shore!=h.viewing_exterior or (shore and (h.fold_space or int(p[8])!=h.visit_berth())):continue
   var pos=Vector3(p[1],p[2],p[3])
   var yaw:float=p[5]
@@ -227,6 +278,11 @@ func step(dt:float):
   if not actors.has(id):_spawn(id,shore)
   var actor=actors[id]
   _appearance(id,actor)
+  # Only the authenticated captain, in the shared cabin and on foot, can
+  # drive this visual sequence. Seated packets always carry real stick axes.
+  var boarding:bool=id==net.host and sit==0 and p[0]==bridge.CABIN and p.size()>=10 and Activity.helm_move(p[9])
+  if boarding:_move_helm(actor,p[9],dt)
+  else:_release_helm(actor)
   var node:Node3D=actor.root
   var distant:=node.position.distance_squared_to(pos)>9.
   var same_area:bool=not actor.fresh and not distant
@@ -237,12 +293,14 @@ func step(dt:float):
     actor.wake.clear()
    # Capture before the network root jumps to an anchor. Only the
    # presentation moves through the gap. Steering always has priority.
-   actor.change_seat=same_area and ((actor.sit==0 and sit>=1) or (actor.sit>=1 and sit==0))
+   actor.change_seat=same_area and not boarding and ((actor.sit==0 and sit>=1) or (actor.sit>=1 and sit==0))
    if actor.change_seat:actor.transfer.capture(actor.body,actor.motion)
   var alpha=1. if snap else 1.-exp(-dt*15.)
   node.position=node.position.lerp(pos,alpha)
   node.rotation.y=lerp_angle(node.rotation.y,yaw,alpha)
+  _follow_lift(actor,p)
   actor.fresh=false
-  _animate(actor,sit,p[6],dt,bool(p[4]),p[9] if p.size()>=10 else Activity.EMPTY)
+  var riding:bool=actor.has("car")
+  _animate(actor,sit,0. if riding else p[6],dt,not riding and bool(p[4]),p[9] if p.size()>=10 else Activity.EMPTY)
  for id in actors.keys():
   if not present.has(id):_drop(id)

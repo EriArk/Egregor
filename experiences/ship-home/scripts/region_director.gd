@@ -124,12 +124,14 @@ func undo_local_payment(site:int,paid:int) -> void:
 const LOT:=4
 const MAX_STOCK:=32
 const SERVICE_TIME:=12
+const APPROACH_TIME:=4.5
 const MOORING:=Vector3(54,74,-60)
 const HISTORY:=24
 var now:=0
 var fraction:=0.0
 var ports:Dictionary={}
 var ships:Dictionary={}
+var holding:Dictionary={}
 var jobs:Dictionary={}
 var tenders:Dictionary={}
 var pirate_quiet_until:=0
@@ -144,9 +146,17 @@ func _init() -> void:
    ports[str(site)].merge({"batch_due":0,"batches":0})
  for id:int in FLEET:
   var site:int=FLEET[id][0]
+  # A distinct holding point for each lane. A queued vessel never sits
+  # above the one being unloaded or on the responders' outbound path.
+  var lane:=0
+  for other in holding:
+   if R.CONTACTS[other].sector==R.CONTACTS[id].sector:lane+=1
+  var side:=-1. if lane%2==0 else 1.
+  holding[id]=MOORING+Vector3(side*(13.+floori(lane*.5)*16.),15.,23.)
   ships[str(id)]={"site":site,"to":site,"phase":"idle","start":0,"until":0,"job":"","plan":[],"runs":0,"credits":0,"fuel":HAULER_TANK,"raided":false}
  for region in RESPONDERS.size():
   var home:int=R.GATE_CONTACT[region]
+  holding[RESPONDERS[region]]=MOORING+Vector3(31.,22.,-12.)
   tenders[str(RESPONDERS[region])]={"site":home,"to":home,"phase":"standby","start":0,"until":0,"patient":-1}
  post_jobs()
 
@@ -593,6 +603,7 @@ func phase_of(id:int) -> String:
 
 func port_position(site:int,id:int) -> Vector3:
  # Separate holding positions above the commercial side, clear of the captain's pad.
+ if holding.has(id):return R.contact_position(site,0)+holding[id]
  return R.contact_position(site,0)+Vector3(55+(id%3)*14,88+(id%4)*8,-35-(id%5)*9)
 
 func vessel(id:int) -> Dictionary:
@@ -609,8 +620,13 @@ func leg_position(id:int,site:int,destination:int,phase:int,t:float,duration:flo
  var origin:=port_position(site,id)
  if phase==2:
   var elapsed:=clampf(t,0,SERVICE_TIME)
-  var blend:=smoothstep(0,3,minf(elapsed,SERVICE_TIME-elapsed))
-  return origin.lerp(R.contact_position(site,0)+MOORING,blend)
+  var travel:=minf(elapsed,SERVICE_TIME-elapsed)
+  var cradle:=R.contact_position(site,0)+MOORING
+  # Line up before settling vertically. Departure reverses the two strokes.
+  # Both endpoints have zero speed so a queued successor can reuse the berth.
+  var position:=origin.lerp(cradle,smoothstep(0.,APPROACH_TIME*.68,travel))
+  position.y=lerpf(origin.y,cradle.y,smoothstep(APPROACH_TIME*.31,APPROACH_TIME,travel))
+  return position
  if phase!=1:return origin
  var progress:=clampf(t/maxf(1,duration),0,1)
  var finish:=port_position(destination,id)

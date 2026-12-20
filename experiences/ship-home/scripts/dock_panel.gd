@@ -3,6 +3,7 @@ extends Control
 ## Two views of the same berth. Offers are queried only when opening a desk.
 const S=preload("terminal_style.gd")
 const Paper=preload("station_paper.gd")
+const L=preload("game_language.gd")
 const SYMBOLS={
  "tailor":["wardrobe","Clothing shop"],"bazaar":["bag","Enter Bazaar"],
  "services":["station","Station services"],"repair":["tune","Repair & refuel"],
@@ -38,11 +39,43 @@ var visitor:=false
 var columns:=2
 var shipment:Dictionary={}
 var guidance:=""
+var inspection
 
 func _ready() -> void:
  size=Vector2(1280,720);hide()
 
+# Keep the names used on the chart and the freight manifest intact.
+func _localized()->bool:
+ return pc!=null and pc.ship.desktop_input!=null and L.current()!="en"
+
+func _text(source:String,domain:="dock")->String:
+ return L.t(source,domain) if _localized() else source
+
+func _services()->String:
+ return _text("Station services") if station else _text("Local services","mission")
+
+func _goods(source:String)->String:
+ if source in ["Components","Provisions","Samples","Fuel Canisters"]:
+  return _text(source,"mission")
+ return _text(source)
+
+func _directory(source:String)->String:
+ if not _localized():return source
+ match source:
+  "Mission board","Freight exchange","Research":return L.t(source,"payday")
+  "Passenger lounge":return L.t(source,"mission")
+  "My ship":return L.t(source,"atlas")
+  "Hull","Shields":return L.t(source,"helm")
+  "provisions","components","samples","fuel canisters":
+   return _goods(source.capitalize())
+ return L.t(source,"station")
+
+func preflight(computer,missing:Array):
+ inspection=preload("launch_inspection.gd").new()
+ inspection.show_at(self,computer,missing)
+
 func present(computer,expanded:bool,preferred:="") -> void:
+ inspection=null
  pc=computer;full=expanded
  if full and not pc.ship.prompts.device_changed.is_connected(queue_redraw):pc.ship.prompts.device_changed.connect(queue_redraw)
  berth=pc.local_port();visitor=pc.visiting()
@@ -57,7 +90,8 @@ func present(computer,expanded:bool,preferred:="") -> void:
  location=a.CATALOG[berth];station=location.kind=="station"
  trade=w.port_service(berth)
  district=w.districts.get(berth,{})
- region=a.SECTORS[location.sector]+"   /   "+str(trade.get("title","Orbital port" if station else district.get("title","Island depot")))
+ var industry:String=trade.get("title","Orbital port" if station else district.get("title","Island depot"))
+ region=a.SECTORS[location.sector]+"   /   "+_text(industry)
  keys.clear();boxes.clear();press=-1;note=""
  shipment=pc.freight.at_desk()
  guidance=""
@@ -65,20 +99,21 @@ func present(computer,expanded:bool,preferred:="") -> void:
   var lot:Dictionary=pc.freight.manifest()
   if not lot.is_empty() and shipment.is_empty():
    var dest:int=lot.dest if lot.stage==2 else lot.source
-   guidance=("Deliver to " if lot.stage==2 else "Collect at ")+a.CATALOG[dest].name+"   ·   %d cr"%lot.fee
+   guidance=_text("Deliver to %s" if lot.stage==2 else "Collect at %s")%a.CATALOG[dest].name+"   ·   "+_text("%d cr","passage")%lot.fee
   elif not w.orbital.job.is_empty():
-   guidance=w.orbital.job.title+"   ·   "+a.CATALOG[w.orbital.destination()].name
+   guidance=_text(w.orbital.job.title)+"   ·   "+a.CATALOG[w.orbital.destination()].name
   elif shipment.is_empty() and pc.freight.starting():
-   guidance=("Find work" if pc.use_shared_freight() else "First job")+"   ·   "+("Station" if station else "Local")+" services   →   Mission board"
+   var first:=_text("Find work") if pc.use_shared_freight() else _text("First job","voyage")
+   guidance=first+"   ·   "+_services()+"   →   "+_text("Mission board","payday")
  if full:
-  headline="Regional bulletin"
+  headline=_directory("Regional bulletin")
   detail=w.bulletin(location.sector).strip_edges().get_slice("\n",0)
   if not district.is_empty():
-   headline=district.title
-   detail="Ships   ·   %s\nNeeds   ·   %s\n%d residents   /   %s"%[district.product,district.imports,district.people,district.tier]
+   headline=_text(district.title)
+   detail=_directory("Ships   ·   %s\nNeeds   ·   %s\n%d residents   /   %s")%[_text(district.product),_directory(district.imports),district.people,_directory(district.tier)]
   elif not trade.is_empty():
-   var report:Dictionary=pc.service_report(w,berth)
-   headline=report.name;detail=report.measure+"\n"+str(report.body).get_slice("\n",0)
+   var report:Dictionary=pc.service_report(w,berth,_directory)
+   headline=_text(report.name);detail=report.measure+"\n"+str(report.body).get_slice("\n",0)
   elif detail=="No recent arrivals.":
    var stock:Dictionary=pc.warehouse_rows(w,berth)[0]
    headline=stock.name;detail=stock.measure+"\n"+str(stock.body).get_slice("\n",0)
@@ -119,7 +154,7 @@ func present(computer,expanded:bool,preferred:="") -> void:
  show();queue_redraw()
 
 func refresh_assignment() -> void:
- if not visible or full or pc.freight.at_desk()==shipment:return
+ if not visible or inspection or full or pc.freight.at_desk()==shipment:return
  var chosen_key:=keys[cursor]
  var message:=note
  present(pc,false,chosen_key)
@@ -161,17 +196,30 @@ func _gui_input(event:InputEvent) -> void:
 
 func choose(key:String) -> void:
  if key not in keys:return
+ if inspection:
+  if key=="back" or not inspection.valid(pc.ship) or not inspection.matches(self):chosen.emit("back")
+  else:chosen.emit(key)
+  return
  if berth!=pc.local_port() or visitor!=pc.visiting():chosen.emit("back");return
  if key=="freight" and pc.freight.at_desk()!=shipment:refresh_assignment();return
  chosen.emit(key)
 
 func hints() -> Array:
- return [["vertical","Choose"],["interact","Select"],["cancel_ship","Back"]]
+ if inspection:
+  var labels=preload("deck_labels.gd")
+  return [["vertical",labels.t("Select")],["interact",labels.t("Go to socket") if keys[cursor]!="back" else labels.t("Back")],["cancel_ship",labels.t("Back")]]
+ return [["vertical",_text("Choose")],["interact",_text("Select","devices")],["cancel_ship",_text("Back","devices")]]
 
 func ink(at:Vector2,text:String,px:int,tone:Color,width:float,align:=HORIZONTAL_ALIGNMENT_LEFT) -> void:
- draw_string(get_theme_default_font(),at,text,align,width,px,tone)
+ var font:=get_theme_default_font()
+ if _localized():
+  font=L.font_for(L.current())
+  while px>13 and font.get_string_size(text,align,-1,px).x>width:px-=1
+ draw_string(font,at,text,align,width,px,tone)
 
 func _draw() -> void:
+ if visible and inspection:
+  inspection.draw(self);return
  if not visible or berth<0:return
  if full:dashboard();return
  else:
@@ -182,15 +230,15 @@ func _draw() -> void:
   S.Icons.draw(self,"station" if station else "island",t+Vector2(14,0),39,S.AQUA)
   ink(t+Vector2(49,-1),location.name,29,S.INK,b.size.x-196)
   ink(t+Vector2(49,31),region,18,S.MUTED,b.size.x-136)
-  ink(b.end-Vector2(b.size.x-25,16),note if note!="" else (guidance if guidance!="" else "Docked   /   "+ship_state()),18,S.AQUA,b.size.x-50)
+  ink(b.end-Vector2(b.size.x-25,16),_text(note) if note!="" else (guidance if guidance!="" else _text("Docked")+"   /   "+ship_state()),18,S.AQUA,b.size.x-50)
  for i in keys.size():
   var key:=keys[i];var data:Array=SYMBOLS[key]
   var directory:=key=="news" and not district.is_empty()
   if directory:data=["chart","Trade directory"]
-  if key=="repair":data=["tune","Ship service"]
+  if key=="repair":data=["tune",_text("Ship service")]
   if key=="freight":
-   var verb:="Unload freight" if shipment.stage==2 else "Load freight"
-   data=["cargo","%s   ·   %s × %d   ·   %d cr"%[verb,shipment.cargo,shipment.units,shipment.fee]]
+   var verb:=_text("Unload freight" if shipment.stage==2 else "Load freight")
+   data=["cargo","%s   ·   %s × %d   ·   %s"%[verb,_goods(shipment.cargo),shipment.units,_text("%d cr","passage")%shipment.fee]]
   if key=="jobs" and not shipment.is_empty():data=["cargo","Mission board"]
   var box:=boxes[i];var focus:=cursor==i
   var tone:Color=S.TONES[i%4]
@@ -209,11 +257,18 @@ func _draw() -> void:
    if key=="jobs" and not shipment.is_empty():caption="Freight ready to unload" if shipment.stage==2 else "Reserved freight here"
    ink(Vector2(left+94,centre.y+23),caption,17,S.MUTED,box.size.x-99)
   else:
-   ink(Vector2(left+(22 if compact else 60),centre.y+7),("Local services" if key=="services" and not station else data[1]),18 if compact else 21,S.INK if not focus else S.GOLD,box.size.x-32)
+   var text:String=data[1]
+   match key:
+    "services":text=_services()
+    "exit":text=_text(text)
+    "launch":text=_text(text,"helm")
+    "back":text=_text(text,"devices")
+   var width:=box.size.x-(72 if not compact and _localized() else 32)
+   ink(Vector2(left+(22 if compact else 60),centre.y+7),text,18 if compact else 21,S.INK if not focus else S.GOLD,width)
 
 func ship_state() -> String:
  var a=pc.ship.flight.avionics
- return "Hull %d%%     Shields %d%%     Fuel %d%%"%[roundi(a.hull),roundi(a.shield),floori(100.*a.fuel/a.TANK)]
+ return _text("Hull %d%%     Shields %d%%     Fuel %d%%")%[roundi(a.hull),roundi(a.shield),floori(100.*a.fuel/a.TANK)]
 
 func dashboard() -> void:
  var a=pc.ship.flight.avionics
@@ -225,7 +280,7 @@ func dashboard() -> void:
  Paper.print_at(self,Vector2(122,54),location.name,name_width-68,23,Paper.CREAM)
  Paper.print_at(self,Vector2(164+name_width,53),region.get_slice("/",0).strip_edges(),725-name_width,21,Paper.CREAM)
  Paper.badge(self,Vector2(122,157),"modules")
- Paper.print_at(self,Vector2(156,168),"Station services" if station else "Island services",520,31,Paper.HEAD,0,1000)
+ Paper.print_at(self,Vector2(156,168),_text("Station services") if station else _directory("Island services"),520,31,Paper.HEAD,0,1000)
  for i in keys.size()-1:service(i)
  Paper.badge(self,Vector2(803,157),"radio")
  Paper.print_at(self,Vector2(838,166),headline,344,25,Paper.HEAD,0,1000)
@@ -237,13 +292,13 @@ func dashboard() -> void:
   var value:float=clampf([a.hull,a.shield,100.*a.fuel/a.TANK][i],0.,100.)
   var tone:Color=[Paper.SEA,Color("8671b1"),Color("d49736")][i]
   S.Icons.draw(self,["ship","shield","fuel"][i],Vector2(795,y),25,tone)
-  Paper.print_at(self,Vector2(820,y+7),["Hull","Shields","Fuel"][i],83,19)
+  Paper.print_at(self,Vector2(820,y+7),_directory(["Hull","Shields","Fuel"][i]),76 if _localized() else 83,19)
   Paper.pill(self,Rect2(903,y-6,207,12),Color("e5dec3"))
   if value>0:Paper.pill(self,Rect2(903,y-6,2.07*value,12),tone)
   Paper.print_at(self,Vector2(1113,y+7),"%d%%"%roundi(value),68,18,Paper.TEXT,HORIZONTAL_ALIGNMENT_RIGHT)
- Paper.footer(self,pc.ship.prompts,"Open")
+ Paper.footer(self,pc.ship.prompts,_directory("Open"))
  var status:=note
- if visitor:status="Ship parked at "+a.CATALOG[pc.freight_port()].name if pc.freight_port()>=0 else "Ship away"
+ if visitor:status=_directory("Ship parked at %s")%a.CATALOG[pc.freight_port()].name if pc.freight_port()>=0 else _directory("Ship away")
  Paper.print_at(self,Vector2(283,684),status,750,18,Paper.CREAM,HORIZONTAL_ALIGNMENT_CENTER)
 
 func service(i:int) -> void:
@@ -263,8 +318,8 @@ func service(i:int) -> void:
  S.Icons.draw(self,data[0],Vector2(left+35,y),28,Paper.DARK)
  var width:=r.size.x-83
  var small:=r.size.y<53
- Paper.print_at(self,Vector2(left+69,y+(7 if small else -2)),data[1],width,20,Paper.HEAD if focus else Paper.DARK)
- if not small:Paper.print_at(self,Vector2(left+69,y+17),caption,width,16,Paper.MUTED,0,750)
+ Paper.print_at(self,Vector2(left+69,y+(7 if small else -2)),_directory(data[1]),width,20,Paper.HEAD if focus else Paper.DARK)
+ if not small:Paper.print_at(self,Vector2(left+69,y+17),_directory(caption),width,16,Paper.MUTED,0,750)
 
 func projection() -> void:
  # Keep the berth-specific hologram within its postcard.

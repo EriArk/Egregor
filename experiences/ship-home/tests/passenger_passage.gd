@@ -32,6 +32,7 @@ func run() -> void:
  check(helm.chart.controls().has("Fly on autopilot"),"Atlas offers automatic passage to distant station")
  helm.chart.act(1)
  check(ap.destination==17 and home._leave_pilot(),"Engage passage and leave helm")
+ await preload("helm_wait.gd").settle(home.walker)
  check_scale(crew.guests["lark/0"].node,"Casual_Female")
  var previous:Vector3=f.location
  home._physics_process(0.1)

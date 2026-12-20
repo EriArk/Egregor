@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 const Activity=preload("res://scripts/activity_controls.gd")
+const Shore=preload("shore_text.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 
 const PLANTS = ["sunbell","tideflower","starbloom"]
@@ -23,7 +24,10 @@ var day:=-1
 var built_plant:=-1
 var next_day_check:=0
 var blossoms:Array[Node3D]=[]
+var roots:=PackedVector3Array()
 var stems:=Node3D.new()
+var shoots:=Node3D.new()
+var closeup:=preload("botanical_bloom.gd").new()
 var ring:=MeshInstance3D.new()
 var view:=Camera3D.new()
 var help:=Label.new()
@@ -52,7 +56,9 @@ static func whole_day(value:Variant) -> bool:
 func configure(scene:Node,layer:CanvasLayer) -> void:
  home=scene;sphere.radius=0.5;sphere.height=1;sphere.radial_segments=12;sphere.rings=6
  add_child(stems);add_child(ring);add_child(view)
- var cursor:=TorusMesh.new();cursor.inner_radius=0.19;cursor.outer_radius=0.205;cursor.rings=36;cursor.ring_segments=6
+ stems.add_child(shoots)
+ closeup.hide();add_child(closeup)
+ var cursor:=TorusMesh.new();cursor.inner_radius=0.206;cursor.outer_radius=0.218;cursor.rings=56;cursor.ring_segments=6
  ring.mesh=cursor;ring.material_override=home.art.material(Color("#fff0b0"),true);ring.hide()
  view.near=0.045;view.fov=50
  var box:=Deck.frame(Deck.BG,Deck.LINE,14,10)
@@ -61,6 +67,7 @@ func configure(scene:Node,layer:CanvasLayer) -> void:
  Deck.mark(help,"life",Deck.AQUA,27,14)
  help.add_theme_font_size_override("font_size",21)
  help.mouse_filter=Control.MOUSE_FILTER_IGNORE;layer.add_child(help);help.hide()
+ if home.desktop_input:Shore.L.apply_font(help)
  get_viewport().size_changed.connect(position_help)
  hide()
 
@@ -119,13 +126,16 @@ func prepare_patch(staged:=false) -> void:
     var blade:=oval(bed,base+Vector3(j*0.036,0.09,0),Vector3(0.042,0.20+0.11*cos(n+j),0.025),moss.lightened(0.18))
     blade.rotation.z=0.47*cos(a+j);blade.rotation.x=0.29*sin(a)
   home.art.batch_static(bed)
+  for part in bed.get_children():
+   if part is GeometryInstance3D:part.layers|=closeup.BLOOM_LAYER
   flower_beds.append(bed)
   if staged:await get_tree().process_frame
  var leaf:=Color("#47735b")
  for i in BLOOMS:
-  var stem:=Node3D.new();stems.add_child(stem)
+  var stem:=Node3D.new();shoots.add_child(stem)
   var x:=(i-2)*0.49
   var base:=Vector3(x+0.075*sin(i*3.1),0.045,0.24*cos(i*2.0))
+  roots.append(base)
   var top:=base+Vector3(0.07*sin(i*2.4),0.65+0.15*sin(1.7*i),0)
   home.art.beam(stem,base,top,0.019,leaf)
   for side in [-1,1]:
@@ -141,7 +151,7 @@ func prepare_patch(staged:=false) -> void:
    for form in 2:
     var pool:Array=flower_heads[species][form]
     var head:=Node3D.new() if pool.is_empty() else (pool[0] as Node3D).duplicate() as Node3D
-    stems.add_child(head);head.position=top+Vector3.UP*.04
+    shoots.add_child(head);head.position=top+Vector3.UP*.04
     head.hide()
     if pool.is_empty():
      var face:=Node3D.new();head.add_child(face);face.rotation.x=.70
@@ -188,6 +198,12 @@ func position_help() -> void:
 
 var previous_mouse:=Input.MOUSE_MODE_CAPTURED
 
+func prompt()->String:
+ return Shore.t(home,"Pick %s  ·  %s dye")%[Shore.t(home,NAMES[plant],"goods"),Shore.product(home,COLORS[plant])]
+
+func hints()->Array:
+ return Shore.hints(home,[["activity_select","Select"],["activity_use","Pick"],["cancel_ship","Leave"]])
+
 func open(authorized:=false) -> void:
  if plant<0:return
  var work=home.region_session.shore.work
@@ -195,26 +211,33 @@ func open(authorized:=false) -> void:
   work.request(work.PLANT);return
  prepare_flowers()
  if harvested():
-  home.notify("Picked today · new blossoms tomorrow (UTC)");return
+  home.notify(Shore.t(home,"Picked today · new blossoms tomorrow (UTC)"));return
  if not authorized and not work.request(work.PLANT):return
  previous_mouse=Input.mouse_mode;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  active=true;selected=0;message="Pick two open flowers with pollen"
  home.walker.stationary=true;home.walker.hide()
  home.Exterior.configure_camera(view,false)
  view.position=Vector3(0,1.31,2.35);view.look_at(to_global(Vector3(0,0.41,0)));view.make_current()
- ring.show();help.show();refresh()
+ shoots.hide();closeup.display(plant,SWATCHES[plant],roots,blossoms,ripe)
+ help.show();refresh()
 
 func close() -> void:
  if not active:return
  Input.mouse_mode=previous_mouse
  active=false;ring.hide();help.hide()
+ closeup.hide();shoots.show()
  home.walker.show();home.walker.stationary=false;home.walker.camera.make_current()
  prepare_flowers()
 
 func refresh() -> void:
- ring.position=blossoms[selected].position+Vector3(0,-0.035,0.01)
- ring.rotation.x=0.70
- help.text="%s   ·   %d / 2\n%s"%[NAMES[plant],picked.size(),message]
+ # Leave focus on the cut stalk until the player moves it.
+ ring.visible=active and blossoms[selected].visible
+ var center:=blossoms[selected].position
+ var normal:=center.direction_to(view.position)
+ ring.position=center+closeup.heads[selected].basis.y*.065
+ ring.basis=Basis.looking_at(-normal)*Basis(Vector3.RIGHT,PI*.5)
+ closeup.sync_heads(blossoms)
+ help.text="%s   ·   %d / 2\n%s"%[Shore.t(home,NAMES[plant],"goods"),picked.size(),Shore.t(home,message)]
  position_help()
 
 func control(event:InputEvent) -> void:
@@ -254,7 +277,7 @@ func control(event:InputEvent) -> void:
     home.walker.gesture_at(global_position,sample)
     if is_instance_valid(sample):home.art.batch_static(sample)
     home.sound.cue("growth")
-    home.notify(NAMES[plant]+" sample gathered");return
+    home.notify(Shore.t(home,"%s sample gathered")%Shore.t(home,NAMES[plant],"goods"));return
    home.sound.cue("swish",-11.)
    picked.append(selected);blossoms[selected].hide();message="Find the other open flower"
  refresh()

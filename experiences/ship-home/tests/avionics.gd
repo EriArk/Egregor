@@ -81,7 +81,8 @@ func run() -> void:
  if not descriptor.is_empty():home.walker.install_avatar(JSON.parse_string(FileAccess.get_file_as_string(descriptor)))
  # Let the window manager finish its startup focus transition before driving the bridge.
  if not out.is_empty():await frames(52)
- home._pause(false);home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X);await frames(4)
+ home._pause(false);home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)
+ await preload("helm_wait.gd").settle(home.walker);await frames(4)
  check(hud.extensions==[0.0,0.0] and not hud.surfaces[0].is_visible_in_tree() and not hud.surfaces[1].is_visible_in_tree(),"Both drawers are housed when seated")
  check(hud.canopy.visible and hud.next_action().ends_with("Launch"),"Parked canopy shows the launch control")
  await shot("moored")
@@ -276,11 +277,18 @@ func run() -> void:
  check(hud.faces.landing and "land" in hud.next_action().to_lower() and hud.extensions==[0.0,0.0],"Landing guidance remains on the dash with drawers retracted")
  check(hud.canopy.visible and hud.canopy.approach,"Pad-relative indications appear on final approach")
  await shot("approach")
- press(JOY_BUTTON_B);await frames(110)
+ press(JOY_BUTTON_B)
+ check(hud.page=="Landing" and f.mode==f.Mode.FLYING and a.permit==2,"Prism clearance still needs pilot confirmation")
+ press(JOY_BUTTON_B)
+ check(f.mode==f.Mode.LANDING and hud.page=="","Confirm the station approach")
+ for i in 600:
+  if f.mode!=f.Mode.LANDING:break
+  await physics_frame
  check(f.berth==2 and f.mode==f.Mode.BERTH,"Land at Prism")
  home._load_profile("pilot");check(f.berth==2 and a.sector==1 and a.pips==[2,3,1] and a.fuel<79,"Reload dock, systems and fuel")
  check(a.group==a.Group.MISSILES and a.missiles==2,"Weapon group and rack count survive docking and reloading")
  home.walker.position=Vector3(0,0.08,-2.4);press(JOY_BUTTON_X)
+ await preload("helm_wait.gd").settle(home.walker)
  a.world.pay_local(0,home.computer.wallet.service_price())
  system_row("service");check(a.fuel==100 and a.missiles==3,"Station refuels and replenishes the rack")
  system_row("modules");choose(2);check(not a.enabled[2] and a.contacts()==prism_berths,"Sensor power changes contact list")

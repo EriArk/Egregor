@@ -56,6 +56,9 @@ static func later(h)->Array:
   list.append(row)
  if h.crew.bridge.guest or h.flight.remote_helm:return list
  letters(h,false,list,true)
+ if Through.journey(w).has("later"):
+  var trees:=orchard(h,w,Through.journey(w))
+  trees.resume="orchard";list.append(trees)
  if w.rescue_story=="declined":
   var lark:=entry(Replay.LARK,"The Lark","boarding",w.Rescue.POD,0,w.Rescue.JOURNAL.answered,
    [["Reach the capsule",false],["Transfer the survivors",false],["Land at "+place(w.Rescue.INFIRMARY),false]])
@@ -87,6 +90,7 @@ static func resume(h,key:String)->String:
  var w=h.flight.avionics.world
  var old:Dictionary=w.snapshot()
  match row.resume:
+  "orchard":w.record.memories.erase("later")
   "letter":w.record.post[row.letter].erase("withdrawn")
   "lark":w.rescue_story="answered"
   "cat":w.cat_story="found"
@@ -149,6 +153,16 @@ static func letters(h,archive:bool,rows:Array,deferred:=false)->void:
   if deferred:row.resume="letter";row.drop=""
   rows.append(row)
 
+static func orchard(h,w,m:Dictionary)->Dictionary:
+ var aboard:=m.has("boarded") or m.has("arranged")
+ var steps:=[
+  [Through.t(h,"Meet Sella at Reed 03"),m.has("met")],
+  [Through.t(h,"Arrange a crossing"),aboard],
+  [Through.t(h,"Deliver the saplings to Nila"),m.has("arrived")]]
+ if not w.replays.has(Through.CASE):
+  steps.append([Through.t(h,"Visit the canal by the bakery"),m.has("thanks")])
+ return entry(Through.CASE,Through.t(h,"Two apple trees"),"orchard",Through.ATOLL if aboard else Through.ORCHARD,0,Through.progress(h,w,m),steps)
+
 static func active(h)->Array:
  var w=h.flight.avionics.world
  var list:=[]
@@ -203,12 +217,8 @@ static func active(h)->Array:
   list.append(entry("call/cat","Black Cat","receiver",w.Cat.CACHE if state=="found" else w.Cat.CALLER,0,hint,
    [["Check for a life sign",true],["Rescue the cat",state!="found"],["Answer the pilot",state=="called"],["Return the cat",false]],"cat" if state=="found" else ""))
  var memories:=Through.journey(w)
- if (memories.has("met") or w.replays.has(Through.CASE)) and not memories.has("arrived"):
-  var ready:bool=memories.has("boarded") or memories.has("arranged")
-  var hint:="Wait for the courier" if memories.has("arranged") else "Land at Glass Atoll" if ready else "Arrange passage at Echo Orchard"
-  if not memories.has("met"):hint="Meet Sella at Pier 03 on Echo Orchard"
-  list.append(entry(Through.CASE,"A through ticket","orchard",-1 if memories.has("arranged") else Through.ATOLL if ready else Through.ORCHARD,0,hint,
-   [["Meet Sella at Pier 03",memories.has("met")],["Arrange a crossing",ready],["Deliver the saplings to Nila",false]]))
+ if not memories.has("later") and not memories.has("thanks") and (memories.has("lead") or memories.has("met") or w.replays.has(Through.CASE)):
+  list.append(orchard(h,w,memories))
  var feed=h.computer.captain_freight
  if feed.profile==h.profile and feed.office.enabled:
   var claim:String=feed.office.mine()
@@ -257,7 +267,8 @@ static func history(h)->Array:
    var task:Dictionary=h.survey.request(key)
    pages.append(entry(key,task.name,task.art,-1,0,task.result,task.steps))
  if w.record.memories.has("arrived"):
-  pages.append(entry(Through.CASE,"A through ticket","orchard",-1,0,"Glass Atoll",[["Nila received the saplings",true]]))
+  var note:=Through.t(h,"Nila invites you for apples by the canal.") if w.record.memories.has("invited") else "Glass Atoll"
+  pages.append(entry(Through.CASE,Through.t(h,"A through ticket"),"orchard",-1,0,note,[[Through.t(h,"Nila received the saplings"),true]]))
  if w.rescue_story=="delivered":
   pages.append(entry("call/lark","The Lark","boarding",-1,0,w.Rescue.JOURNAL[w.rescue_story],[[w.Rescue.LABEL[w.rescue_story],true]]))
  if w.cat_story=="returned":

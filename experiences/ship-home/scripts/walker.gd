@@ -39,6 +39,7 @@ var avatar_owner := ""
 var previous_avatar:Node3D
 var previous_key := ""
 var preview_generation:=0
+var closing_preview:=false
 var decode:=Thread.new()
 const AVATAR_EYE_HEIGHT:=1.15
 const Presenter=preload("res://addons/avatar/avatar_presenter.gd")
@@ -85,6 +86,8 @@ var walking:=true:
   walking=value
 var require_neutral:=false
 var transfer:=preload("res://addons/avatar/avatar_transition.gd").new()
+var helm_transfer:=preload("res://scripts/pilot_transfer.gd").new()
+var lift_view:=false
 var pivot_from:Transform3D
 var pivot_goal:Transform3D
 var rest_visual:=Transform3D.IDENTITY
@@ -111,6 +114,8 @@ var last_axes:=Vector2(INF,INF)
 var last_power:=INF
 var guest_arms:Array[Node3D]=[]
 var guest_forearms:Array[Node3D]=[]
+var guest_thighs:Array[Node3D]=[]
+var guest_shins:Array[Node3D]=[]
 var pilot_pivot:Node3D
 var pilot_camera:Camera3D
 var standing_position=Vector3.ZERO
@@ -148,6 +153,12 @@ func discard_previous_avatar() -> void:
  if is_instance_valid(previous_avatar):previous_avatar.free()
  previous_avatar=null;previous_key=""
 
+func retire_preview() -> void:
+ # The glTF importer may be waiting for a render callback. Invalidate the
+ # result and keep pumping frames before _exit_tree joins the thread.
+ closing_preview=true;preview_generation+=1
+ while decode.is_alive():await get_tree().process_frame
+
 func _exit_tree() -> void:
  preview_generation+=1
  if decode.is_started():
@@ -159,6 +170,7 @@ func anonymous() -> void:
  _settle_pose()
  preview_generation+=1;discard_previous_avatar();visual_key="";avatar_owner=""
  worn_items.clear();guest_arms.clear();guest_forearms.clear()
+ guest_thighs.clear();guest_shins.clear()
  clear_gesture()
  behavior.reset()
  equipment.animate_switches=false;equipment.unequip();equipment.finish_switch()
@@ -173,19 +185,20 @@ func anonymous() -> void:
  var head=MeshInstance3D.new();var sphere=SphereMesh.new();sphere.radius=0.18;sphere.height=0.36
  head.mesh=sphere;head.position.y=1.17;head.material_override=art.material(Color("ceac83"));visual.add_child(head)
  for side in [-1,1]:
-  art.box(visual,Vector3(side*0.11,0.25,0),Vector3(0.16,0.5,0.19),Color("394d5b"))
+  guest_thighs.append(art.box(visual,Vector3(side*0.11,0.25,0),Vector3(0.16,0.5,0.19),Color("394d5b")))
   guest_arms.append(art.box(visual,Vector3(side*0.29,0.70,0),Vector3(0.13,0.48,0.15),Color("648c85")))
   art.box(visual,Vector3(side*0.07,1.20,0.16),Vector3(0.025,0.025,0.025),Color("273e3b"))
 
  guest_hand=Node3D.new();guest_arms[0].add_child(guest_hand);guest_hand.position.y=-0.23;guest_hand.rotation.y=PI
  if seated:_seat_pose()
 
-func preview_avatar(descriptor:Dictionary,owner:String,selected:Callable) -> bool:
+func preview_avatar(descriptor:Dictionary,owner:String,selected:Callable,worn_key:String) -> bool:
+ if closing_preview:return false
  preview_generation+=1
  var generation:=preview_generation
  var key:=str(descriptor.get("sha256",""))
- if avatar_owner!=owner or descriptor.get("profile",owner)!=owner or not selected.call():return false
- if key!="" and key in [visual_key,previous_key]:return install_avatar(descriptor,owner)
+ if key.is_empty() or avatar_owner!=owner or descriptor.get("profile",owner)!=owner or not selected.call():return false
+ if key in [visual_key,previous_key]:return install_avatar(descriptor,owner,null,worn_key)
  while decode.is_started():
   await get_tree().process_frame
   if generation!=preview_generation or not selected.call():return false
@@ -195,9 +208,14 @@ func preview_avatar(descriptor:Dictionary,owner:String,selected:Callable) -> boo
  if not is_instance_valid(model):return false
  if generation!=preview_generation or avatar_owner!=owner or not selected.call():
   model.free();return false
- return install_avatar(descriptor,owner,model)
+ # A readable GLB is not necessarily a wearable pilot. Never replace a
+ # working rig with an empty scene or a different skeleton during fitting.
+ var rigs:=model.find_children("*","Skeleton3D",true,false)
+ if rigs.is_empty() or not is_instance_valid(skeleton) or rigs[0].get_concatenated_bone_names()!=skeleton.get_concatenated_bone_names():
+  model.free();return false
+ return install_avatar(descriptor,owner,model,worn_key)
 
-func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null) -> bool:
+func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null,worn_key:="") -> bool:
  _settle_pose()
  preview_generation+=1
  var owner:=str(descriptor.get("profile",preview_owner))
@@ -206,7 +224,9 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  if owner!=avatar_owner:
   discard_previous_avatar()
   if not avatar_owner.is_empty():anonymous()
- if owner==avatar_owner and key==visual_key:return true
+ if owner==avatar_owner and key==visual_key:
+  if preview_owner.is_empty():discard_previous_avatar()
+  return true
  var presenter:Node3D
  if key==previous_key and owner==avatar_owner:
   presenter=previous_avatar;previous_avatar=null;previous_key=""
@@ -225,8 +245,13 @@ func install_avatar(descriptor:Dictionary,preview_owner:="",prepared:Node3D=null
  motion=null
  if is_instance_valid(visual):
   if avatar_owner==owner and not visual_key.is_empty():
-   discard_previous_avatar();previous_avatar=visual;previous_key=visual_key
    remove_child(visual)
+   # Keep the confirmed outfit in the one spare slot. Browsing B, C, D
+   # must never turn Back into a synchronous reload of the original A.
+   if not worn_key.is_empty() and previous_key==worn_key:
+    visual.queue_free()
+   else:
+    discard_previous_avatar();previous_avatar=visual;previous_key=visual_key
   else:visual.queue_free()
  avatar_owner=owner;visual_key=key
  visual=presenter;visual.rotation.y=facing;add_child(visual)
@@ -269,6 +294,9 @@ func sit() -> void:
 
 func stand(at:Vector3) -> void:
  if not seated:return
+ restore_deck(at)
+
+func restore_deck(at:Vector3) -> void:
  pose.release_gaze(visual)
  seated=false;position=at;velocity=Vector3.ZERO;yaw=standing_yaw;pitch=standing_pitch
  collision_layer=4;collision_mask=3;camera.current=true
@@ -383,13 +411,6 @@ func _seat_pose() -> void:
  else:
   # The anonymous guest has a rigid mannequin. Fold its legs over the seat.
   visual.position=Vector3(0,0.0,0.025)
-  for child in visual.get_children():
-   if child is MeshInstance3D and is_equal_approx(child.position.y,0.25):
-    child.rotation.x=-PI/2;child.position.y=0.55;child.position.z=0.19
-  for side in [-1,1]:
-   var shin:=helm.box(visual,Vector3(side*0.11,0.38,0.37),Vector3(0.14,0.31,0.14),Color("394d5b"))
-   shin.rotation.x=-0.13
-   guest_forearms.append(helm.box(visual,Vector3.ZERO,Vector3(0.11,0.16,0.11),Color("ceac83")))
  # Offset the near plane past the face as the head turns, keeping the torso visible.
  pilot_camera.position=Vector3(0,0,-0.095)
  helm_reach=0. if is_instance_valid(skeleton) else 1.
@@ -401,14 +422,28 @@ func steer(axes:Vector2,power:float) -> void:
  if is_instance_valid(skeleton):
   if not axes.is_zero_approx() or not is_zero_approx(power):helm_reach=1.
   pose.apply(helm,helm_reach);behavior.correctives.apply()
- else:
-  for i in guest_arms.size():
-   var left:=i==1;var side:=1 if left else -1
-   var end:=visual.to_local(helm.left_grip.global_position if left else helm.right_grip.global_position)
-   var upper:=Vector3(side*0.21,0.90,0.0)
-   var elbow:=Vector3(side*0.27,0.74,0.018)
-   set_segment(guest_arms[i],upper,elbow,0.48)
-   set_segment(guest_forearms[i],elbow,end,0.16)
+ else:guest_pose(1.,1.)
+
+func prepare_guest_limbs()->void:
+ if not guest_shins.is_empty():return
+ for i in guest_arms.size():
+  guest_shins.append(helm.box(visual,Vector3.ZERO,Vector3(.14,.31,.14),Color("394d5b")))
+  guest_forearms.append(helm.box(visual,Vector3.ZERO,Vector3(.11,.16,.11),Color("ceac83")))
+
+func guest_pose(load:float,contact:float)->void:
+ prepare_guest_limbs()
+ for i in guest_arms.size():
+  var side:=1 if i==1 else -1
+  var post:=helm.left_grip if i==1 else helm.right_grip
+  var upper:=Vector3(side*.29,.94,0).lerp(Vector3(side*.21,.90,0),load)
+  var elbow:=Vector3(side*.29,.70,.002).lerp(Vector3(side*.27,.74,.018),load)
+  var hand:=Vector3(side*.29,.46,.005).lerp(Vector3(side*.32,.726,.24),load)
+  set_segment(guest_arms[i],upper,elbow,.48)
+  set_segment(guest_forearms[i],elbow,hand.lerp(visual.to_local(post.global_position),contact),.16)
+  var knee:=Vector3(side*.11,.25,.004).lerp(Vector3(side*.11,.55,.37),load)
+  var foot:=Vector3(side*.11,0,.009).lerp(Vector3(side*.11,.22,.39),load)
+  set_segment(guest_thighs[i],Vector3(side*.11,.5,0),knee,.5)
+  set_segment(guest_shins[i],knee,foot,.31)
 
 func set_segment(limb:Node3D,start:Vector3,end:Vector3,length:float) -> void:
  limb.position=(start+end)*0.5
@@ -432,6 +467,7 @@ func fitting_copy()->Node3D:
  return model
 
 func _process(_delta:float) -> void:
+ if helm_transfer.active or lift_view:return
  sight.sync(self,_delta)
  # Wall retraction must not turn the screen into the inside of the avatar's head.
  # Hide only our own presentation near the camera, with hysteresis at the boundary.
@@ -530,6 +566,9 @@ func _notification(what:int) -> void:
  if what==NOTIFICATION_PAUSED:wait_for_release=true
 
 func _physics_process(delta:float) -> void:
+ if helm_transfer.active:
+  if walking:helm_transfer.advance(self,delta)
+  return
  if resting_in_bed:recover_in_bed(delta)
  if stationary:
   _move_to_anchor(delta)

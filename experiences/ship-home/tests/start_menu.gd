@@ -22,6 +22,7 @@ func run() -> void:
  ship.avatar_client.unavailable.disconnect(ship._identity_lost);ship.avatar_client.disconnect_host()
  ship._load_profile("pause-check");ship._pause(false)
  ship.walker.position=Vector3(0,0.08,-2.4);tap(JOY_BUTTON_X)
+ await preload("helm_wait.gd").settle(ship.walker)
  ship.flight.mode=ship.flight.Mode.FLYING;ship.flight.throttle=0.42
  tap(JOY_BUTTON_START)
  var menu=ship.menu
@@ -73,6 +74,7 @@ func run() -> void:
  tap(JOY_BUTTON_START)
  check(not paused and ship.instruments.page=="Power" and ship.instruments.cursor==2,"Power tab and selection survive pause")
  ship.instruments.clear();ship._leave_pilot()
+ await preload("helm_wait.gd").settle(ship.walker)
  ship._open_quick();tap(JOY_BUTTON_START);tap(JOY_BUTTON_START)
  check(ship.quick.is_visible_in_tree(),"Station chooser restored")
  ship._close_quick();ship.queue_free();await process_frame

@@ -44,8 +44,12 @@ func reset_aux():
  S.button(auxiliary,"work" if parts else "cargo",S.GOLD)
  auxiliary=null
 
+func t(source:String)->String:
+ return pc.ship.training.trip.payday.t(source)
+
 func present():
  var row:Dictionary=pc.items[pc.index]
+ if pc.page in [pc.WAREHOUSE,pc.SHARED_FREIGHT]:pc.ship.training.trip.payday.action(row)
  line=row.get("production",{})
  lot=row.get("freight_preview",{})
  pinned.clear()
@@ -176,10 +180,11 @@ func product_card(i:int,row:Dictionary):
  if not f.is_empty():
   var k:int=f.get("kind",3)
   var label:String=row.name if row.has("freight_preview") else row.measure
-  var detail:="%s   × %d"%[f.cargo,f.units]
+  var detail:="%s   × %d"%[t(f.cargo),f.units]
   var tag:String=row.measure if row.has("freight_preview") else ""
-  if f.get("stage")==3:label="Delivery complete"
-  tile(i,label,detail,product_icon(k,f.cargo) if f.has("kind") else "cargo",TINTS[k],INKS[k],tag)
+  if f.get("stage")==3:label=t("Delivery complete")
+  tile(i,pc.ship.training.trip.payday.heading(label),detail,product_icon(k,f.cargo) if f.has("kind") else "cargo",TINTS[k],INKS[k],t(tag))
+ elif row.id=="stock":tile(i,t("Warehouse stock"),pc.ship.training.trip.payday.stock_label(row.measure),"cargo",TINTS[0],INKS[0])
  elif row.has("production"):tile(i,row.name,row.measure,"work",P.SUN,HONEY)
  elif row.has("bid"):
   var price:int=row.bid.cr
@@ -195,7 +200,7 @@ func _draw():
  var row:Dictionary=pc.items[pc.index]
  var w=pc.ship.flight.avionics.world
  var title:String={pc.LOCAL:"Trade directory",pc.WAREHOUSE:"Freight exchange",pc.SHARED_FREIGHT:"Carrier network",pc.YARD_SALES:"Sell cargo"}.get(pc.page,"Freight")
- paper(title,"market" if pc.page in [pc.LOCAL,pc.YARD_SALES] else "cargo",pc.latest_label.text)
+ paper(t(title),"market" if pc.page in [pc.LOCAL,pc.YARD_SALES] else "cargo",pc.latest_label.text)
  for i in buttons.size():
   if buttons[i].visible:product_card(i,pc.items[first+i])
  var keys=pc.ship.prompts
@@ -204,8 +209,8 @@ func _draw():
  if sales.visible:
   P.pill(self,sales.get_rect(),P.SUN,P.CREAM,2)
   S.Icons.draw(self,"bag",Vector2(565,46),24,HONEY)
-  centered(647,53,"Sell cargo",142,21,HONEY)
-  P.hint(self,Vector2(814,foot.y),keys.glyph("next_item") if pad else "]","Sell cargo",pad)
+  centered(647,53,t("Sell cargo"),142,21,HONEY)
+  P.hint(self,Vector2(814,foot.y),keys.glyph("next_item") if pad else "]",t("Sell cargo"),pad)
  if order.visible:
   P.pill(self,SECONDARY,P.BLUE)
   centered(980,505,"View shipment",382,20,OCEAN)
@@ -249,7 +254,7 @@ func shipment(w,row:Dictionary):
  var f:Dictionary=row.get("shipment",lot)
  var kind:int=lot.get("kind",3)
  var stage:int=f.get("stage",-1)
- heading("%s   × %d"%[f.cargo,f.units],product_icon(kind,f.cargo) if not lot.is_empty() else "cargo",TINTS[kind],INKS[kind])
+ heading("%s   × %d"%[t(f.cargo),f.units],product_icon(kind,f.cargo) if not lot.is_empty() else "cargo",TINTS[kind],INKS[kind])
  draw_dashed_line(Vector2(805,224),Vector2(805,306),P.SEA,3.,6.)
  for i in 2:
   var y:=224+i*82
@@ -258,26 +263,31 @@ func shipment(w,row:Dictionary):
   S.Icons.draw(self,"cargo" if i==0 else "pin",Vector2(805,y),25,P.HEAD if i==0 else OCEAN)
   var complete:bool=stage==3 or not f.has("fee")
   var step:String=("Origin" if i==0 else "Received") if complete else ("Loaded" if stage==2 else "Pick up") if i==0 else "Deliver"
-  P.print_at(self,Vector2(843,y-7),step+("   ·   Here" if here else ""),323,17,P.MUTED)
+  P.print_at(self,Vector2(843,y-7),t(step)+("   ·   "+t("Here") if here else ""),323,17,P.MUTED)
   P.print_at(self,Vector2(843,y+21),w.R.CONTACTS[f.source if i==0 else f.dest].name,338,24,INK)
  divider(352)
  if not f.has("fee"):
   heading_line(373,"Delivered by",f.carrier,P.SOFT,P.HEAD)
   note("Signed receipt");return
  var mine:=stage>=0
- heading_line(368,"Paid" if stage==3 else "Your pay on delivery" if mine else "Carrier fee","%s%d cr"%["+" if mine else "",f.fee],P.SOFT,P.HEAD)
+ heading_line(368,t("Paid" if stage==3 else "Your pay on delivery" if mine else "Carrier fee"),("+" if mine else "")+t("%d cr")%f.fee,P.SOFT,P.HEAD)
+ var chapter=pc.ship.training.trip.payday
+ if chapter.first_order(f) and stage==3 and chapter.shipment_here(f.dest) and chapter.name_for(f.dest)!="":
+  centered(980,451,t("%s signed for your shipment.")%chapter.name_for(f.dest),398,18,P.MUTED)
+  P.lines(self,Rect2(780,474,401,54),chapter.received_note(f.dest),18,P.HEAD)
+  return
  var who:=""
  if stage==0:who="Freight   ·   "+("Loads on acceptance" if not f.shared and pc.freight_port()==f.source else "Reserve for pickup")
  elif stage==1:who="Reserved   ·   Awaiting pickup"
  elif stage==2:who="Cargo secured"
  if not mine:who="Carrier   ·   "+lot.carrier if row.has("carrier") else "You already have a freight order."
  if message!="" and pc.collection_button.visible:who=message
- centered(980,451,who,398,18,P.MUTED)
+ centered(980,451,t(who),398,18,P.MUTED)
  if pc.collection_button.visible or (stage==3 and message.ends_with(pc.atlas_count.text)):return
  var tip:=""
  if stage==1 and pc.freight_port()==f.source:tip="Load before departure."
  elif stage==2 and pc.freight_port()==f.dest:tip="Unload to collect payment."
- note(tip)
+ note(t(tip))
 
 func heading_line(y:float,label:String,value:String,tone:Color,ink:Color):
  box(Rect2(780,y,401,54),tone,tone,17)

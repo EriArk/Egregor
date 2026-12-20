@@ -45,7 +45,7 @@ func build_fixed(room:Node3D,builder:ShipInterior,radius:float) -> void:
    art.box(cargo,Vector3(x,y-.256,.366),Vector3(.018,.009,.24),Art.BRASS)
  targets.cargo=cargo.to_global(Vector3(0,1.03,0.46))
  targets["cargo-slot"]=cargo.to_global(Vector3(.64,1.08,.48))
- # Three physical columns. Each handle opens the whole outfit list.
+ # Three physical columns and two rows. Looking down picks the lower handle.
  # Only this rack layout cares about the number of visible sockets.
  for i in mini(6,Computer.KITS.size()):
   var x:float=[-.49,.49,0.][i%3]
@@ -58,7 +58,7 @@ func build_fixed(room:Node3D,builder:ShipInterior,radius:float) -> void:
   for tooth in 5:
    art.box(sockets,p+Vector3((tooth-2)*.045,-.106,.039),Vector3(.021,.084,.042),Art.COPPER)
   art.label(sockets,Computer.YardParts.FITTINGS[kit].label,p+Vector3(0,-.312,.015),0,14,Art.PAPER)
-  if i<3:targets[kit]=sockets.to_global(p+Vector3.BACK*.26)
+  targets[kit]=sockets.to_global(p+Vector3.BACK*.26)
 
 func build_payloads() -> void:
  reader.build(cargo,art)
@@ -139,10 +139,11 @@ func sync(installed:Array,online:bool) -> void:
  for kit in Computer.KITS:
   if payloads.has(kit):payloads[kit].visible=kit in installed
 
-func nearest(p:Vector2,holding_reader:=false) -> String:
+func nearest(p:Vector2,holding_reader:=false,pitch:=-.18) -> String:
  var reach:=0.85
  var result:=""
  for id in targets:
+  if mounts.has(id) and (mounts[id].y<1.)!=(pitch<-.38):continue
   var at:Vector3=targets[id];var distance:=p.distance_to(Vector2(at.x,at.z))
   if distance<reach:reach=distance;result=id
  # A little stick noise may cross the seam. Never extend the reader's

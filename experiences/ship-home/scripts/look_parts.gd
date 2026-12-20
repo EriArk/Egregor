@@ -4,6 +4,12 @@ const FlightSet=preload("res://addons/avatar/items/pressure_outfit.gd")
 const SUITS={"eva-dawn":preload("res://assets/eva-dawn.png"),"eva-tide":preload("res://assets/eva-tide.png")}
 const SETS=6
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const L=preload("res://scripts/game_language.gd")
+const SET_TITLES={
+ "racing-suit":"Circuit","rose-racing-suit":"Rose circuit","sundress":"Sundress",
+ "reef-suit":"Reef suit","reef-set":"Reef duo","aloha-shorts":"Aloha","sunset-shorts":"Sunset"}
+var localized:=false
+var language:=""
 # Outfits share the top recipe channel. Only the catalogue view is split.
 const FIELDS=["top","bottom","shoes","headwear","socks","gloves","top"]
 const FULL=["sundress","racing-suit","rose-racing-suit","reef-suit","aloha-shorts","sunset-shorts"]
@@ -26,6 +32,7 @@ var previous:=Button.new()
 var more:=Button.new()
 var dye_online:Callable
 var colours:=Button.new()
+var back:=Button.new()
 signal colours_requested
 const EXAMPLES=["everyday-tee","denim-breeches","canvas-shoes","golf-cap","crew-socks","racing-gloves","racing-suit"]
 const PAGE:=9
@@ -37,6 +44,53 @@ var apply:=Button.new()
 var debounce:=Timer.new()
 var cursor:=0
 var saving:=false
+
+func _text(source:String,domain:="wardrobe") -> String:
+ return L.t(source,domain) if localized else source
+
+func _notice(reason:String,fallback:="Wardrobe unavailable") -> String:
+ if reason.is_empty():return _text(fallback)
+ if not localized:return reason.replace("_"," ").capitalize()
+ var source:=reason.left(1).to_upper()+reason.substr(1).to_lower().replace("_"," ")
+ var label:=_text(source)
+ return _text(fallback) if label==source else label
+
+func _look_name(row:Dictionary) -> String:
+ if row.get("id")=="current" and row.name=="Everyday":return _text("Everyday")
+ return row.name
+
+func _piece_name(option:Dictionary,sku:String) -> String:
+ # Translate the catalogue SKU, never a player's saved name or item ID.
+ if not localized or option.has("saved"):return option.name
+ if sku in FlightSet.IDS:return _text(option.name,"pilot")
+ if sku in SET_TITLES:return _text(SET_TITLES[sku],"pilot")
+ if sku!="none" and sku not in ICONS:return option.name
+ var key:=sku.replace("-"," ").capitalize()
+ return _text(key,"wardrobe" if sku.ends_with("-gloves") else "pilot")
+
+func _fit_label(button:Button,width:int,size_px:int) -> void:
+ if not localized:return
+ # expand_icon uses only the space left by the caption. Reserve the
+ # original icon area even for longer category names on a handheld.
+ var font:=button.get_theme_font("font")
+ while size_px>12 and font.get_string_size(button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x>width:
+  size_px-=1
+ button.add_theme_font_size_override("font_size",size_px)
+
+func _refresh_language() -> void:
+ # Game settings can change after boarding. Refresh between visits without
+ # rebuilding the controls or changing the selected appearance.
+ var next:=L.current() if ProjectSettings.get_setting("application/egregore/desktop",false) else "en"
+ if language==next:return
+ language=next;localized=language!="en"
+ if localized or theme:L.apply_font(self)
+ for i in categories.size():
+  var b:=categories[i]
+  b.text=_text(LABELS[i],"wardrobe" if FIELDS[i]=="gloves" else "pilot")
+  b.remove_theme_font_size_override("font_size")
+  _fit_label(b,97,16)
+ for button in tile_buttons:button.add_theme_font_size_override("font_size",14)
+ back.text=_text("Done")
 
 func _ready() -> void:
  debounce.one_shot=true;debounce.wait_time=0.12;add_child(debounce);debounce.timeout.connect(request_preview)
@@ -56,7 +110,7 @@ func _ready() -> void:
  column.add_child(body);body.size_flags_vertical=Control.SIZE_EXPAND_FILL
  var rail:=VBoxContainer.new();body.add_child(rail)
  for i in FIELDS.size():
-  var b:=Button.new();b.text=LABELS[i];b.focus_mode=Control.FOCUS_NONE
+  var b:=Button.new();b.focus_mode=Control.FOCUS_NONE
   b.custom_minimum_size=Vector2(158,48);b.size_flags_vertical=Control.SIZE_EXPAND_FILL
   b.icon=icon_for(EXAMPLES[i]);b.expand_icon=true;b.add_theme_constant_override("icon_max_width",35)
   b.pressed.connect(category.bind(i));rail.add_child(b);categories.append(b);Deck.button(b)
@@ -73,12 +127,13 @@ func _ready() -> void:
  status.add_theme_color_override("font_color",Deck.MUTED)
  status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;column.add_child(status)
  var footer:=HBoxContainer.new();column.add_child(footer)
- var back:=Button.new();back.text="Done";back.pressed.connect(done);Deck.button(back,"back")
- colours.text="Dyes";colours.pressed.connect(open_colours);Deck.button(colours,"paint",Deck.LILAC)
+ back.pressed.connect(done);Deck.button(back,"back")
+ colours.pressed.connect(open_colours);Deck.button(colours,"paint",Deck.LILAC)
  Deck.button(apply,"assigned")
  for b in [back,colours,apply]:
   b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size.y=46;b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;footer.add_child(b)
  apply.pressed.connect(save)
+ _refresh_language()
  hide()
 
 static func icon_for(sku:String) -> Texture2D:
@@ -105,11 +160,12 @@ func open_colours() -> void:
 
 func begin() -> void:
  if not fitting.active or fitting.returning:return
+ _refresh_language()
  # Own the entire visit, including the first server round trip.
  waiting_for_looks=true;saving=false;cursor=1;field=SETS
  options=[];look={};item=0;wanted="";displayed=""
  fitting.editing_parts=true;fitting.camera.h_offset=.73
- title.text="Wardrobe";status.text="Loading wardrobe…";show();refresh()
+ title.text=_text("Wardrobe");status.text=_text("Loading wardrobe…");show();refresh()
  sync()
 
 func done() -> void:
@@ -119,15 +175,16 @@ func done() -> void:
 
 func open(row:Dictionary) -> void:
  if row.is_empty() or fitting.returning:return
+ _refresh_language()
  waiting_for_looks=false
- look=row;field=SETS if row.get("worn",false) else 0;cursor=1;saving=false;title.text=row.name;show()
+ look=row;field=SETS if row.get("worn",false) else 0;cursor=1;saving=false;title.text=_look_name(row);show()
  fitting.camera.h_offset=.73
  fitting.editing_parts=true;load_field()
 
 func load_field() -> void:
  fitting.loading_piece=true
  debounce.stop()
- options=[];item=0;wanted="";displayed="";ticket+=1;status.text="Loading pieces…"
+ options=[];item=0;wanted="";displayed="";ticket+=1;status.text=_text("Loading pieces…")
  client.get_parts(look,FIELDS[field],ticket);refresh()
 
 func receive(id:int,items:Array,error:String) -> void:
@@ -143,19 +200,19 @@ func receive(id:int,items:Array,error:String) -> void:
     options.append({"id":"look/"+str(saved.id),"name":saved.name,"recipe":saved.recipe,"saved":saved})
  if options.is_empty():
   fitting.loading_piece=false
-  status.text="No pieces available" if error.is_empty() else error.replace("_"," ").capitalize()
+  status.text=_text("No pieces available") if error.is_empty() else _notice(error)
   refresh();return
  for i in options.size():
   if options[i].id==equipped_piece():item=i;break
  if field==SETS and fitting.equipped_set=="" and options[item].id in FlightSet.IDS:
   # Opening Sets must leave a new pilot in their everyday clothes.
   fitting.restore_avatar();fitting.show_set("")
-  fitting.loading_piece=false;status.text="Select a set to wear it";refresh();return
+  fitting.loading_piece=false;status.text=_text("Select a set to wear it");refresh();return
  if field==SETS and options[item].id in FlightSet.IDS:
   preview();return
  if look.get("worn",false) and options[item].id==equipped_piece() and not fitting.preview_installed:
   fitting.show_set("")
-  fitting.loading_piece=false;status.text="Equipped";refresh()
+  fitting.loading_piece=false;status.text=_text("Equipped");refresh()
  else:preview()
 
 func equipped_piece() -> String:
@@ -176,10 +233,10 @@ func preview() -> void:
   fitting.loading_piece=false
   if fitting.show_set(options[item].id):
    displayed=wanted
-   status.text="Full suit   ·   Helmet, gloves and boots"
-  else:status.text="Preview unavailable"
+   status.text=_text("Full suit   ·   Helmet, gloves and boots")
+  else:status.text=_text("Preview unavailable")
   refresh();return
- status.text="Previewing…";refresh();debounce.start()
+ status.text=_text("Previewing…");refresh();debounce.start()
 
 func request_preview() -> void:
  if visible and not options.is_empty() and options[item].id not in FlightSet.IDS and debounce.is_stopped() and not wanted.is_empty() and client.resolving_key.is_empty():
@@ -193,15 +250,15 @@ func resolved(key:String,descriptor:Dictionary) -> void:
  if not selected.call():return
  fitting.loading_piece=false
  if ok:
-  fitting.preview_installed=true;displayed=key;status.text=""
- else:status.text="Preview unavailable"
+  displayed=key;status.text=""
+ else:status.text=_text("Preview unavailable")
  refresh()
 
 func failed(key:String,error:String) -> void:
  if not visible:return
  if key!=wanted:request_preview();return
  fitting.loading_piece=false
- status.text=error.replace("_"," ").capitalize();refresh()
+ status.text=_notice(error,"Preview unavailable");refresh()
 
 func step(row:int,direction:int) -> void:
  if saving or look.is_empty():return
@@ -213,12 +270,12 @@ func step(row:int,direction:int) -> void:
 func refresh() -> void:
  var pages:=maxi(1,ceili(options.size()/float(PAGE)))
  var current:=floori(item/float(PAGE))
- page_label.text="  %d / %d  "%[current+1,pages] if pages>1 else "%d items"%options.size()
+ page_label.text="  %d / %d  "%[current+1,pages] if pages>1 else _text("%d items")%options.size()
  previous.visible=pages>1;more.visible=pages>1
  previous.disabled=saving or current==0;more.disabled=saving or current+1>=pages
  colours.visible=not client.garments.is_empty()
  colours.disabled=dye_online.is_valid() and not dye_online.call()
- colours.text="Dyes offline" if colours.disabled else "Dyes"
+ colours.text=_text("Dyes offline" if colours.disabled else "Dyes")
  for i in categories.size():Deck.selection(categories[i],i==field,Deck.GOLD if cursor==0 else Deck.AQUA)
  for n in tile_buttons.size():
   var button:=tile_buttons[n]
@@ -232,14 +289,18 @@ func refresh() -> void:
   if option.id=="reef-set" or option.id in FlightSet.IDS:sku=option.id
   if button.get_meta("sku","")!=sku:
    button.set_meta("sku",sku);button.icon=icon_for(sku)
-  button.text=str(option.name);button.tooltip_text=button.text
+  var caption:=_piece_name(option,sku)
+  if button.text!=caption:
+   button.text=caption
+   _fit_label(button,140,14)
+  button.tooltip_text=caption
   Deck.selection(button,index==item and cursor==1)
 
- apply.text="Equipped" if not options.is_empty() and options[item].id==equipped_piece() else "Wear"
+ apply.text=_text("Equipped" if not options.is_empty() and options[item].id==equipped_piece() else "Wear")
  apply.disabled=saving or client.wearing or client.looks_loading or options.is_empty() or options[item].id==equipped_piece() or options[item].recipe==look.recipe
 
  if not options.is_empty() and options[item].id in FlightSet.IDS:
-  apply.text="Take off" if options[item].id==equipped_piece() else "Wear set"
+  apply.text=_text("Take off" if options[item].id==equipped_piece() else "Wear set")
   apply.disabled=saving or client.wearing or client.looks_loading
  Deck.selection(apply,cursor==2)
 
@@ -256,10 +317,10 @@ func vertical(direction:int) -> void:
  else:cursor=1 if cursor==2 else 2;refresh()
 
 func action_hints() -> Array:
- var actions:Array=[["tab_pair","Category"],["vertical","Browse"]]
+ var actions:Array=[["tab_pair",_text("Category")],["vertical",_text("Browse")]]
  if not apply.disabled:actions.append(["interact",apply.text])
- if colours.visible and not colours.disabled:actions.append(["pick_item","Dyes"])
- actions.append(["cancel_ship","Done"])
+ if colours.visible and not colours.disabled:actions.append(["pick_item",_text("Dyes")])
+ actions.append(["cancel_ship",_text("Done")])
  return actions
 
 func save() -> void:
@@ -271,13 +332,13 @@ func save() -> void:
   var id:String=options[item].id if options[item].id!=equipped_piece() else ""
   if not fitting.show_set(id) or not fitting.wear_set(id):
    fitting.show_set(fitting.equipped_set)
-   status.text="Could not save set";return
+   status.text=_text("Could not save set");return
   if id=="":
-   wanted="";displayed="";status.text="Set removed";refresh()
+   wanted="";displayed="";status.text=_text("Set removed");refresh()
   else:
-   status.text="Equipped   ·   Also ready in the airlock";refresh()
+   status.text=_text("Equipped   ·   Also ready in the airlock");refresh()
   return
- saving=true;status.text="Saving outfit…"
+ saving=true;status.text=_text("Saving outfit…")
  if options[item].has("saved"):client.wear_look(options[item].saved)
  else:client.wear_look(look,FIELDS[field],options[item].id)
  refresh()
@@ -288,7 +349,7 @@ func sync() -> void:
   if client.looks_loading:return
   for row in client.saved_looks:
    if row.worn:open(row);return
-  status.text=client.look_notice if client.look_notice else "Wardrobe unavailable"
+  status.text=_notice(client.look_notice)
   refresh();return
  if not saving:return
  if client.look_notice=="Outfit equipped":
@@ -296,9 +357,9 @@ func sync() -> void:
   if fitting.equipped_set!="":fitting.wear_set("")
   for row in client.saved_looks:
    if row.worn:
-    saving=false;look=row;title.text=row.name;cursor=1;load_field();return
+    saving=false;look=row;title.text=_look_name(row);cursor=1;load_field();return
   saving=false;begin()
- else:saving=false;status.text=client.look_notice;refresh()
+ else:saving=false;status.text=_notice(client.look_notice);refresh()
 
 func close() -> void:
  if not visible:return

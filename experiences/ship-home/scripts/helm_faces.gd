@@ -2,6 +2,8 @@
 extends Control
 ## All four cockpit faces share a single texture. Only the forward sight updates at flight HUD rate.
 const Symbols:=preload("res://scripts/bridge_symbols.gd")
+const Language=preload("game_language.gd")
+const Orders=preload("helm_orders.gd")
 const REGIONS:=[Rect2(2,2,442,189),Rect2(2,195,442,189),Rect2(448,2,225,225),Rect2(677,2,225,225)]
 var helm
 var f
@@ -165,7 +167,9 @@ func _draw() -> void:
  if assisted:cue(self)
  else:
   if f.mode==f.Mode.FLYING and a.transit<=0:scales(self)
-  if landing:alignment(self)
+  if landing:
+   alignment(self)
+   if command!="":draw_command(self,GREEN,439.)
   elif command!="" and f.guidance.contact_intent(f)!="":
    draw_command(self,BLUE,444.)
  var status:=""
@@ -174,22 +178,29 @@ func _draw() -> void:
  elif a.transit>0:
   if f.autopilot.active():status="Auto  ·  Jump %d/%d"%[f.autopilot.leg+1,maxi(1,f.autopilot.jumps)]
  elif f.autopilot.active():status="Auto  ·  "+f.autopilot.progress(f)
- elif a.charge>0:status="Charging  %d%%"%roundi(a.charge*100/3)
- elif a.reply_time>0:status=a.reply
- elif a.hull<35:status="Hull low"
- elif a.fuel<a.JUMP_COST:status="Low fuel"
- elif a.cruise:status="Cruise"
- if status!="":fitted(self,640,87,status,18,ICE,710,true,4)
+ elif a.charge>0:status=Orders.charging(a)
+ elif f.mode==f.Mode.LANDING:
+  var index:int=f.landing.METHODS.find(f.landing.method)
+  if index>=0:status=f.landing.t(f.landing.NAMES[index])+"  ·  "+f.landing.status(f)
+ elif a.reply_time>0:status=Orders.feedback(a.reply)
+ elif a.hull<35:status=Orders.t("Hull low")
+ elif a.fuel<a.JUMP_COST:status=Orders.t("Low fuel")
+ elif a.cruise:status=Orders.t("Cruise")
+ if status!="" and not (f.landing.radio and f.landing.radio.visible and status==a.reply):
+  fitted(self,640,125 if f.landing.radio and f.landing.radio.visible else 87,status,18,ICE,710,true,4)
  if a.optical.time>=0.:
   for x in [592,688]:
    draw_circle(Vector2(x,108),3.+5.*a.optical.reply,Color(GREEN,.27+.73*a.optical.reply),true,-1,true)
- if a.transit<=0 and not button.has_area():
-  var hint:String=helm.next_action()
-  if jumping and a.charge==0 and a.transit==0 and f.mode==f.Mode.FLYING and a.blocker("jump")=="" and not f.autopilot.active():hint=helm.shortcut("jump")+"   Jump"
+ # Assisted flight reserves its one button for the real pilot action.
+ # Keep the drive shortcut visible when that button offers autopilot.
+ var assist_hint:=assisted and command=="Autopilot" and not landing and not marked
+ if a.transit<=0 and (not button.has_area() or assist_hint):
+  var hint:String=Orders.drive(helm,jumping) if assist_hint else helm.next_action()
+  if a.charge>0 and not f.autopilot.active():hint=Orders.drive(helm,true)
   if hint!=status:
    fitted(self,640,446,hint,18,GREEN,460,true,4)
  if f.mode==f.Mode.BERTH:
-  if assisted and command!="":label(self,640,441,"Hold "+helm._pilot_button(JOY_BUTTON_A)+" to stand" if helm.prompts.gamepad else "Esc   Stand",17,DIM,true,4)
+  if assisted and command!="":label(self,640,441,Orders.stand(helm),17,DIM,true,4)
   return
  if f.mode!=f.Mode.FLYING or a.transit>0 or offset.length()<1:return
  direction_marker()
@@ -217,11 +228,12 @@ func direction_marker()->void:
  marker(self)
 
 func fitted(c:Control,x:float,y:float,s:String,px:int,ink:Color,width:float,mid:bool=false,edge:int=0) -> void:
- var length:=ThemeDB.fallback_font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+ var font:=Language.font_for(Language.current())
+ var length:=font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
  var point:=mini(px,floori(px*width/maxf(1,length)))
  if point<px*.66:
   point=ceili(px*.66)
-  while s.length()>1 and ThemeDB.fallback_font.get_string_size(s+"…",HORIZONTAL_ALIGNMENT_LEFT,-1,point).x>width:s=s.left(-1)
+  while s.length()>1 and font.get_string_size(s+"…",HORIZONTAL_ALIGNMENT_LEFT,-1,point).x>width:s=s.left(-1)
   s+="…"
  label(c,x,y,s,point,ink,mid,edge)
 
@@ -234,7 +246,7 @@ const DEEP:=Color("041721")
 const LINE:=Color("225267")
 
 func label(c:Control,x:float,y:float,s:String,px:int,ink:Color=ICE,mid:bool=false,edge:int=0) -> void:
- var font:=ThemeDB.fallback_font
+ var font:=Language.font_for(Language.current())
  var at:=Vector2(x,y)
  if mid:at.x-=font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x*.5
  if edge:c.draw_string_outline(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,edge,Color(DEEP,.9))
@@ -293,15 +305,15 @@ func navigation(c:Control) -> void:
   ring(c,Vector2(79,94),56,LINE,3)
   Symbols.draw(c,"pin" if marked else Symbols.contact(kind),Vector2(79,94),70,BLUE)
  if jumping:
-  label(c,157,53,"NEXT REGION" if assisted else "SHIFT DRIVE",21,IRIS)
+  fitted(c,157,53,Orders.t("NEXT REGION" if assisted else "SHIFT DRIVE"),21,IRIS,268)
   fitted(c,155,99,place,31,ICE,270)
   if a.transit>0:
-   label(c,157,138,a.shift_phase(),19,IRIS)
+   fitted(c,157,138,Orders.t(a.shift_phase()),19,IRIS,258)
    meter(c,157,148,231,1.-a.transit/a.SHIFT_TIME,IRIS)
-  else:label(c,157,144,"Jump cost    %d"%a.JUMP_COST,25,ICE)
+  else:fitted(c,157,144,Orders.t("Jump cost    %d")%a.JUMP_COST,25,ICE,260)
   return
  var distance:String=a.Regions.range_text(offset.length())
- var title:="DESTINATION" if assisted else "NAV  /  "+kind.to_upper()
+ var title:=Orders.t("DESTINATION") if assisted else "NAV  /  "+kind.to_upper()
  if marked:title="WAYPOINT"
  if f.expedition.away():title="SHIFT" if f.expedition.moving() else f.expedition.chart.title(f.expedition.region)
  if a.lock_id==a.target:title="LOCK"
@@ -310,8 +322,8 @@ func navigation(c:Control) -> void:
   if a.designation>0 and a.disabled_time<=0:title="MARK %d s   /   SHIELD %d%%"%[ceili(a.designation),roundi(a.npc_shield)]
   if a.raid.active(a) and a.npc_shield<=0. and a.disabled_time<=0:title="HULL   %d%%"%roundi(a.raid.hull)
  if landing:
-  title="PAD 01" if kind=="station" else "LANDING"
-  if kind=="station":title+="  /  "+("CLEARED" if a.permit==a.target else "REQUEST")
+  title=f.landing.t("Pad 01" if kind=="station" else "Open pad").to_upper()
+  if kind=="station":title+="  /  "+f.landing.t("Cleared" if a.permit==a.target else "Request").to_upper()
  if f.autopilot.active():title="AUTO  /  "+f.autopilot.phase.to_upper()
  fitted(c,157,53 if assisted else 38,title,21,GREEN if landing else BLUE,266)
  fitted(c,155,99 if assisted else 77,place,31,ICE,270)
@@ -325,6 +337,8 @@ func navigation(c:Control) -> void:
   label(c,269,162,"%d m/s"%roundi(absf(closing)),25,GREEN)
 
 func systems(c:Control) -> void:
+ if landing and a.incoming<=0:
+  landing_instruments(c);return
  var o:=Vector2(85,94)
  for i in 3:
   var ink:Color=[BLUE,GREEN,IRIS][i]
@@ -345,7 +359,7 @@ func systems(c:Control) -> void:
   for i in 2:
    var tint:=GREEN if i else BLUE
    var val:float=a.hull if i else a.shield
-   label(c,171,62+i*70,"Hull" if i else "Shield",29,ICE)
+   fitted(c,171,62+i*70,Orders.t("Hull" if i else "Shield"),29,ICE,144)
    label(c,325,62+i*70,"%d%%"%val,26,tint)
    meter(c,173,76+i*70,230,val/100,tint)
  else:
@@ -356,9 +370,9 @@ func systems(c:Control) -> void:
    var tint:Color=[GREEN,BLUE,IRIS][i]
    for j in 4:c.draw_rect(Rect2(x,82-17*j,54,11),tint if j<int(a.pips[i]) else LINE)
    label(c,x+27,119,["SYS","ENG","WEP"][i],20,tint,true)
-  if jumping:label(c,170,159,"DRIVE  /  "+("ACTIVE" if a.transit>0 or a.charge>0 else "READY" if a.blocker("jump")=="" else "WAIT"),21,IRIS)
+  if jumping:fitted(c,170,159,Orders.t("DRIVE  /  ACTIVE" if a.transit>0 or a.charge>0 else "DRIVE  /  READY" if a.blocker("jump")=="" else "DRIVE  /  BLOCKED"),21,IRIS,240)
   else:
-   label(c,170,159,"FUEL",20,DIM)
+   fitted(c,170,159,Orders.t("Fuel").to_upper(),20,DIM,64)
    meter(c,236,147,117,a.fuel/a.TANK,GREEN)
    label(c,362,158,"%d"%a.fuel,21,ICE)
 
@@ -384,7 +398,7 @@ func gauge(c:Control,engine:bool) -> void:
   elif jumping or (assisted and a.fuel<a.JUMP_COST):
    title="FUEL"
    value=a.fuel/a.TANK
-   readout="%d"%roundi(value*100)
+   readout="%d"%floori(value*100)
    unit="%"
    tint=IRIS if a.fuel>=a.JUMP_COST else helm.RED
   elif landing:
@@ -414,7 +428,8 @@ func gauge(c:Control,engine:bool) -> void:
   for i in 33:
    var v:=Vector2.from_angle(deg_to_rad(135+i*270.0/32))
    path(c,[o+v*92,o+v*(78 if i%4==0 else 86)],tint if i/32.0<value else DIM,2)
- label(c,112,78,title,19,tint,true)
+ if landing:fitted(c,112,78,f.landing.t(title),19,tint,145.,true)
+ else:fitted(c,112,78,Orders.t(title),19,tint,145.,true)
  label(c,112,137,readout,50 if readout.length()<4 else 42,ICE,true)
  label(c,112,169,unit,22,tint,true)
 
@@ -452,6 +467,7 @@ func cue(c:Control) -> void:
  var angle:=delta.angle()+PI/2
  for i in range(0 if jumping or command=="" or f.mode!=f.Mode.FLYING or a.CATALOG[a.target].has("visitor") else 3):
   var v:=p+delta*(.11+.15*i)
+  if command=="Autopilot" and not landing and not marked and absf(v.y-439.)<19 and absf(v.x-640.)<204:continue
   var half:=13-i*2.0
   path(c,[v+Vector2(-half,6).rotated(angle),v+Vector2(0,-2).rotated(angle),v+Vector2(half,6).rotated(angle)],GREEN if landing else BLUE,3,true)
  var tint:=IRIS if jumping else GREEN if landing else BLUE
@@ -471,7 +487,11 @@ func draw_command(c:Control,tint:Color,y:float)->void:
  var tag:String=helm.shortcut("land")
  var keypad:bool=helm.prompts.gamepad
  var finger:bool=helm.prompts.touch
- var extra:=clampf(ThemeDB.fallback_font.get_string_size(command,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x-110.,0.,154.)
+ var word:=command
+ if command in ["Auto-land","Touch down","Landing options"]:word=f.landing.t("Landing options")
+ elif command in ["Request pad","Cancel landing"]:word=f.landing.t(command)
+ else:word=Orders.t(command)
+ var extra:=clampf(Language.font_for(Language.current()).get_string_size(word,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x-110.,0.,154.)
  button=Rect2(544-extra*.5,y-23.,192+extra,46)
  if action_box.border_color!=Color(tint,.75):
   action_box.border_color=Color(tint,.75)
@@ -489,7 +509,7 @@ func draw_command(c:Control,tint:Color,y:float)->void:
   if tag in Symbols.FACE_DIRECTIONS:Symbols.face(c,tag,icon,14,DEEP)
   else:label(c,icon.x,y+7,tag,20,DEEP,true)
  else:fitted(c,icon.x+7,y+6,tag,16,tint,58,true)
- fitted(c,658 if keypad or finger else 667,y+7,command,21,ICE,(132 if keypad or finger else 116)+extra,true)
+ fitted(c,658 if keypad or finger else 667,y+7,word,21,ICE,(132 if keypad or finger else 116)+extra,true)
 
 func corridor(c:Control) -> void:
  for i in 4:
@@ -529,9 +549,35 @@ func scales(c:Control) -> void:
    var major:=angle%10==0
    path(c,[edge,edge-axis*side*(43 if major else 19)],Color(BLUE,.85),1.5,true)
    if major:label(c,outer.x,outer.y+5,"0" if angle==0 else "%+d"%angle,15,ICE,true,3)
- if landing:
-  label(c,375,461,"V/S   %+.1f m/s"%f.velocity.y,17,ICE,true,4)
-  label(c,906,461,"OFFSET   %d m"%roundi(Vector2(offset.x,offset.z).length()),17,ICE,true,4)
+
+func landing_instruments(c:Control)->void:
+ # The reference vector is pad-relative, including the reversed orchard
+ # approach. Do not project an arbitrary world heading onto every port.
+ var deck:Basis=f.dock_basis(f.destination)
+ var here:=deck.transposed()*offset
+ var turn:Vector3=(deck.transposed()*f.attitude).get_euler()
+ var good:bool=absf(turn.y)<.096 and absf(turn.z)<.063 and absf(turn.x)<.063
+ var centred:=Vector2(here.x,here.z).length()<.52
+ var o:=Vector2(79,94)
+ var tint:=GREEN if good and centred else BLUE
+ ring(c,o,61,LINE,3)
+ path(c,[o+Vector2(-47,0),o+Vector2(47,0)],LINE,2.)
+ path(c,[o+Vector2(0,-54),o+Vector2(0,46)],LINE,2.)
+ for x in [-1,1]:
+  for z in [-1,1]:
+   var anchor:=o+Vector2(x,z)*26.
+   ring(c,anchor,8.,tint,2.)
+ var ship:=o+(Vector2(here.x,here.z)*4.).limit_length(33.)
+ var marker:=PackedVector2Array()
+ for point in [Vector2(0,-22),Vector2(14,15),Vector2(0,9),Vector2(-14,15)]:
+  marker.append(ship+point.rotated(-turn.y))
+ c.draw_colored_polygon(marker,ICE)
+ fitted(c,152,38,"X %+.1f   Z %+.1f m"%[here.x,here.z],23,GREEN if centred else ICE,270.)
+ fitted(c,152,76,"H %.1f   V/S %+.1f"%[here.y,f.velocity.y],23,GREEN if absf(f.velocity.y)<=1.8 else BLUE,270.)
+ fitted(c,152,114,f.landing.t("Yaw")+"  %+.0f°    "%-rad_to_deg(turn.y)+f.landing.t("Roll")+"  %+.0f°"%-rad_to_deg(turn.z),22,GREEN if good else ICE,270.)
+ var condition:String=f.landing.status(f)
+ if condition=="":condition=f.landing.t("Pad 01" if a.CATALOG[a.target].kind=="station" else "Open pad")
+ fitted(c,152,154,condition,24,tint,270.)
 
 func alignment(c:Control) -> void:
  # Top-down vector from pad to hull, in pilot coordinates.
@@ -548,4 +594,4 @@ func alignment(c:Control) -> void:
  path(c,[o+Vector2(-14,0),o+Vector2(14,0)],GREEN)
  path(c,[o+Vector2(0,8),o+Vector2(0,-8)],GREEN)
  c.draw_colored_polygon([here+Vector2(0,-13),here+Vector2(-11,8),here+Vector2(0,3),here+Vector2(11,8)],ICE)
- label(c,640,491,"PAD 01" if a.CATALOG[a.target].kind=="station" else "LANDING",16,GREEN,true,4)
+ label(c,640,491,f.landing.t("Pad 01" if a.CATALOG[a.target].kind=="station" else "Open pad").to_upper(),16,GREEN,true,4)

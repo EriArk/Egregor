@@ -94,6 +94,8 @@ func _engineering() -> void:
  if p.health.get(unit,100.)>=p.FIELD_LIMIT:unit=p.BUS
  var name:String=p.TITLES[p.PARTS.find(unit)]
  if pc.visible:
+  if panel.compact() and (not repair or panel.station!=unit):
+   _back("Return to the deck","Visit "+(name if repair else "Power distribution")+" on the lower deck.");return
   if panel.armed:
    _back("Cancel shutdown","Keep the circuit online during practice.");return
   if not repair:
@@ -106,7 +108,7 @@ func _engineering() -> void:
    return
   if panel.can_patch() or panel.calibration_available():
    var test:bool=panel.calibration_available()
-   _hint(1,_glyph("next_item"),"Test the tool" if test else "Equip the repair tool","No module needs a patch. A test leaves integrity unchanged." if test else "An internal patch restores 75%. Finish outside or at a port.")
+   _hint(1,coach._accept() if panel.compact() else _glyph("next_item"),"Test the tool" if test else "Equip the repair tool","No module needs a patch. A test leaves integrity unchanged." if test else "An internal patch restores 75%. Finish outside or at a port.")
   elif panel.locked()!="":_back("Service unavailable",panel.locked())
   else:_back("Find the "+name,"Close Engineering and follow the directions to the faulty unit.")
   return
@@ -198,6 +200,12 @@ func _hangar() -> void:
   else:
    coach.step=0
    coach._visit("computer","Ship computer","Select Systems → Deck equipment to visit the bay.")
+  return
+ if pc.engineering.visible and pc.engineering.station==id:
+  var issue:String=pc.engineering.local.buggy_block(ship) if buggy else ship.fighter.blocker()
+  if issue!="":_back("Awaiting clearance",issue);return
+  if pc.engineering.local.selected!=0:_hint(1,"↑","Select launch","Choose the launch control.");return
+  _hint(1,coach._accept(),"Deploy buggy" if buggy else "Launch Kite","Drive out and recover to board." if buggy else "Keep an eye on the cell and range.")
   return
  if not pc.engineering.visible and pc.page==0 and not pc.items.is_empty():
   var ready:bool=pc.items[pc.index].id=="deck-equipment"

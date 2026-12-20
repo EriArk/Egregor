@@ -2,6 +2,7 @@
 extends Control
 ## Collection instruments on the ship computer. The computer owns selection, transactions
 ## and key bindings. Only the visible slots (including art) are instantiated here.
+const DeckText=preload("deck_labels.gd")
 const S=preload("terminal_style.gd")
 const Book=preload("field_catalogue.gd")
 const COLUMNS:=6
@@ -108,7 +109,7 @@ func present():
    illustration(row,Rect2(57,497,91,91))
    var product:={"id":Book.Garden.COLORS[pigment],"group":"Colours"} if pigment>=0 else {"id":Book.product(key)}
    illustration(product,Rect2(184,497,113,91))
-   if pc.action.visible and not pc.action.disabled:
+   if pc.access.device!="cargo" and pc.action.visible and not pc.action.disabled:
     recipe_hit=hit(Rect2(54,494,250,98),pc.activate,"Preview "+Book.product(key)+" cartridge")
   if row.id=="empty-hold":
    for i in 3:illustration({"id":["sunbell","bauxite","glassfin"][i]},Rect2(247+i*300,243,165,155))
@@ -140,13 +141,24 @@ func present():
 func box(at:Rect2,fill:Color,edge:Color,r:=12,w:=1):
  draw_style_box(S.frame(fill,edge,0,0,r,w),at)
 
+func cargo_text(value:String)->String:
+ if pc.access.device!="cargo":return value
+ if value.contains("   × "):
+  return DeckText.t(value.get_slice("   × ",0))+"   × "+value.get_slice("   × ",1)
+ return DeckText.t(value)
+
+func label_font()->Font:
+ return DeckText.L.font_for(DeckText.L.current()) if pc.access.device=="cargo" else ThemeDB.fallback_font
+
 func line(at:Vector2,value:String,width:float,px:int,tint:Color,align:=HORIZONTAL_ALIGNMENT_LEFT):
- var font:=ThemeDB.fallback_font
+ value=cargo_text(value)
+ var font:=label_font()
  while px>14 and font.get_string_size(value,align,-1,px).x>width:px-=1
  draw_string(font,at,value,align,width,px,tint)
 
 func paragraph(at:Vector2,value:String,width:float,px:int,tint:Color,height:float,align:=HORIZONTAL_ALIGNMENT_LEFT):
- var f:=ThemeDB.fallback_font
+ value=cargo_text(value)
+ var f:=label_font()
  while px>14 and f.get_multiline_string_size(value,align,width,px).y>height:px-=1
  draw_multiline_string(f,at+Vector2(0,f.get_ascent(px)),value,align,width,px,-1,tint)
 
@@ -198,7 +210,7 @@ func _draw():
   if card.size.y>200:
    line(Vector2(card.position.x+10,435),label,card.size.x-20,21,S.GOLD if active else S.INK,HORIZONTAL_ALIGNMENT_CENTER)
    continue
-  var y:=card.end.y-39. if ThemeDB.fallback_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x>card.size.x-16 else card.end.y-32.
+  var y:=card.end.y-39. if label_font().get_string_size(cargo_text(label),HORIZONTAL_ALIGNMENT_LEFT,-1,17).x>card.size.x-16 else card.end.y-32.
   paragraph(Vector2(card.position.x+8,y),label,card.size.x-16,17,S.GOLD if active else S.INK,37,HORIZONTAL_ALIGNMENT_CENTER)
 
 func hold_slot(card:Rect2,item:Dictionary,tint:Color,active:bool,over:bool,illustrated:bool):
@@ -226,7 +238,7 @@ func hold_slot(card:Rect2,item:Dictionary,tint:Color,active:bool,over:bool,illus
   S.Icons.draw(self,"clock",area+Vector2(23,55),18,S.GOLD)
  var name_value:=str(item.name).trim_suffix(" blueprint").trim_suffix(" cartridge")
  var px:=21 if large else 17
- var wrapped:=ThemeDB.fallback_font.get_string_size(name_value,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>card.size.x-16
+ var wrapped:=label_font().get_string_size(cargo_text(name_value),HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>card.size.x-16
  var h:=(52 if wrapped else 39) if large else (43 if wrapped else 34)
  paragraph(Vector2(area.x+8,card.end.y-h),name_value,card.size.x-16,px,S.GOLD if active else S.INK,h-2,HORIZONTAL_ALIGNMENT_CENTER)
 

@@ -353,6 +353,7 @@ func _read() -> void:
  if data.get("state")!=view.get("state") or data.get("ready")!=view.get("ready") or data.get("savingAvatar")!=view.get("savingAvatar"):quiet_time=0.
  view=data
  if data.get("play",false):
+  get_node("/root/GameDisplay").set_meta(&"boarding_call",{"key":data.get("settingsKey",""),"name":data.get("name","")})
   preload("model_loader.gd").board(get_node("/root/GameDisplay"),data)
   leaving=true
   if get_tree().change_scene_to_file("res://transit.tscn")!=OK:

@@ -39,7 +39,9 @@ func run() -> void:
  home.avatar_client.inventory={"queue":{"ready":{"pigment.rose":{}},"running":{"material.Empty":{}}}}
  press(JOY_BUTTON_BACK);await frames(4)
  check(menu.visible and menu.destinations.pilot.has_focus(),"Start at helm")
- press(JOY_BUTTON_DPAD_UP);await frames(5)
+ # Up now leads to the splitter. The bottom row still leads to the lift.
+ for i in 4:
+  press(JOY_BUTTON_DPAD_DOWN);await frames(3)
  check(menu.exit_tile.has_focus() and menu.description.text.contains(f.NAMES[0]),"Offer exit to current port")
  check(menu.job_labels.refinery.visible and not menu.job_labels.workbench.visible,"Only finished orders light up")
  await shot("stations-ux")
@@ -70,7 +72,9 @@ func run() -> void:
  check(hud.canopy.stand_fraction>0.4 and home.walker.seated,"Exit hold feedback")
  await shot("seat-ux")
  await frames(19);button(JOY_BUTTON_A,false)
- check(not home.walker.seated,"Stand at the end of hold")
+ check(home.walker.helm_transfer.active,"Holding Back starts the exit")
+ await preload("helm_wait.gd").settle(home.walker)
+ check(not home.walker.seated,"Stand at the end of the move")
  f.mode=f.Mode.FLYING
  press(JOY_BUTTON_BACK);await frames(3)
  check(menu.visible and not menu.exit_tile.visible and not home.approach_station("dock_lift"),"No lift shortcut in flight")
@@ -92,15 +96,17 @@ func run() -> void:
  f.location=pad+Vector3(0,-4,45)
  check(hud.next_action().contains("Climb"),"Below pad")
  f.location=pad+Vector3(0,30,45)
- check(hud.next_action().contains("Auto-land"),"Island needs no permission")
- press(JOY_BUTTON_B);check(f.mode==f.Mode.LANDING,"Start auto landing")
+ check(hud.next_action().contains(f.landing.t("Landing options")),"Island needs no permission")
+ press(JOY_BUTTON_B);check(hud.page=="Landing" and hud.raw_rows().size()==3,"Choose a landing method")
+ press(JOY_BUTTON_DPAD_DOWN);press(JOY_BUTTON_B)
+ check(f.mode==f.Mode.LANDING and f.landing.method=="auto","Start auto landing")
  press(JOY_BUTTON_B);check(f.mode==f.Mode.FLYING,"Abort auto landing")
  f.assisted=false
  check(hud.next_action().contains("8 m"),"Manual approach has tighter limits")
  f.location=pad+Vector3(0,4,5);f.velocity=Vector3(0,0,4)
  check(hud.next_action().contains("Slow"),"Brake before touchdown")
  f.velocity=Vector3.ZERO
- check(hud.next_action().contains("Touch down"),"Manual touchdown")
+ check(hud.next_action().contains(f.landing.t("Landing options")),"Manual touchdown")
  f.assisted=true;a.select(f.Regions.BERTH_CONTACT[0])
  f.location=f.landing_point(0)+Vector3(0,60,300)
  check(hud.next_action().contains("Request pad"),"Station permission first")
@@ -108,11 +114,15 @@ func run() -> void:
  check(a.permit==a.target and hud.next_action().contains("80 m"),"After clearance, close on station")
  f.guidance.simple=true
  check(hud.next_action().contains("Autopilot"),"Assisted approach after clearance")
- home._leave_pilot();f.reset(1)
+ home._leave_pilot();await preload("helm_wait.gd").settle(home.walker);f.reset(1)
  a.world.expedition={"phase":"field","rover":{"cargo":"field"}}
  check(f.launch_blocker()!="" and not hud.next_action().contains("Launch"),"Retrieve buggy before offering launch")
  a.world.expedition={}
- key(KEY_M);await frames(3)
+ # The integrated and standalone control sets bind Stations differently.
+ for shortcut in InputMap.action_get_events("quick_ship"):
+  if shortcut is InputEventKey:
+   key(shortcut.physical_keycode);break
+ await frames(3)
  check(menu.visible and menu.exit_tile.visible,"Keyboard stations at island")
  key(KEY_ESCAPE);check(not menu.visible and home.walker.walking,"Escape returns to cabin")
  home.queue_free();await process_frame

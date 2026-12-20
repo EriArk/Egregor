@@ -85,7 +85,7 @@ func run() -> void:
  var offer:Dictionary=pc.items[0].plan
  var previous:int=a.target
  tap(JOY_BUTTON_B);await frames(3)
- check(a.world.orbital.job.get("id")==offer.id and a.target==previous and h.store.tracked_job=="","Accept without changing course")
+ check(a.world.orbital.job.get("id")==offer.id and a.target==previous and h.store.tracked_job==offer.id,"Accept without changing course")
  tap(JOY_BUTTON_A);await frames(2)
  check(pc.portal.visible,"Board returns to local terminal")
  a.hull=65;a.fuel=14
@@ -108,10 +108,13 @@ func run() -> void:
  tap(JOY_BUTTON_A);await frames(2)
  check(not pc.visible and dock.visible and w.seated,"Leave terminal in seat")
  tap(JOY_BUTTON_A);await frames(3)
+ # Helm display visibility is restored by _process, not a physics tick.
+ await process_frame;await process_frame
  check(not dock.visible and h.instruments.visible and w.seated,"Back to instruments without launching")
  tap(JOY_BUTTON_BACK);await frames(2)
  check(dock.visible,"Select reopens local link")
  key(JOY_BUTTON_A,true);await frames(60);key(JOY_BUTTON_A,false);await frames(2)
+ await preload("helm_wait.gd").settle(w)
  check(not w.seated and not dock.visible,"Hold to stand at berth")
  pc.open(0,0)
  check(find_row(pc,"orbit-job")<0 and find_row(pc,"passenger-board")<0 and find_row(pc,"warehouse")<0,"No offers on ship")
@@ -218,6 +221,7 @@ func run() -> void:
  check(find_row(pc,"field-pilot")>=0,"Can join a laboratory team from the helm")
  await frames(4);await shot("research")
  pc.close();h._leave_pilot()
+ await preload("helm_wait.gd").settle(w)
  f.reset(0);w.sit();h._show_dock()
  tap(JOY_BUTTON_DPAD_DOWN);tap(JOY_BUTTON_B);await frames(3)
  check(not w.seated and h.riding,"Disembark by boarding lift")

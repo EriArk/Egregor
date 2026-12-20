@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 const Line=preload("res://scripts/public_line.gd")
+const Journey=preload("ferry_journey.gd")
 const Service=preload("res://scripts/passenger_service.gd")
 const Resident=preload("res://scripts/port_resident.gd")
 const Deck=preload("res://scripts/mission_deck.gd")
@@ -41,6 +42,12 @@ func gate(site:int) -> Vector3:
 
 func gate_world(site:int) -> Vector3:return home.flight.to_global(gate(site))
 
+func sign_fonts(node:Node) -> void:
+ var locale:=Journey.L.current()
+ if locale not in ["ja","zh_Hans"]:return
+ for child in node.get_children():
+  if child is Label3D:child.font=Journey.L.font_for(locale)
+
 func build_pier(site:int) -> void:
  var f=home.flight;var art=home.art
  var pier:=Node3D.new()
@@ -52,7 +59,7 @@ func build_pier(site:int) -> void:
  var desk=art.box(pier,Vector3(side*0.68,0.51,0.82),Vector3(0.41,1.02,0.55),Art.WALNUT)
  f.walk_surface(desk)
  art.box(pier,Vector3(side*0.68,1.06,0.82),Vector3(0.55,0.09,0.66),Art.BRASS)
- var sign:String="PIER "+Line.PIERS[line_id]+"  /  "+Line.NAMES[line_id].to_upper()
+ var sign:String=Journey.t("PIER %s")%Line.PIERS[line_id]+"  /  "+Line.NAMES[line_id].to_upper()
  var height:=2.45 if line_id==Line.LINK else 1.68
  for angle in [0.0,PI]:
   art.label(pier,sign,Vector3(0,height,1.12+0.045*cos(angle)),angle,30,Art.PAPER)
@@ -74,11 +81,12 @@ func build_pier(site:int) -> void:
   for mark:float in [1.3,2.2,3.1]:
    var center:=direction*mark+Vector3.UP*0.026
    for z in [-0.12,0.12]:art.beam(pier,center+Vector3.BACK*z,center+direction*0.15,0.020,Art.BRASS)
-  art.label(pier,("←  " if line_id==0 else "")+"PIER "+Line.PIERS[next]+("  →" if line_id==1 else ""),Vector3(0,1.37,1.17),0,22,Art.PAPER)
+  art.label(pier,("←  " if line_id==0 else "")+Journey.t("PIER %s")%Line.PIERS[next]+("  →" if line_id==1 else ""),Vector3(0,1.37,1.17),0,22,Art.PAPER)
  if site==1:
   for x in [-2.8,2.8]:
    art.cylinder(pier,Vector3(x,-0.55,0.82),0.11,1.28,Art.WALNUT)
-  art.label(pier,"ANGLERS  →",Vector3(0,1.35,1.17),0,22,Art.PAPER)
+  art.label(pier,Journey.t("ANGLERS")+"  →",Vector3(0,1.35,1.17),0,22,Art.PAPER)
+ sign_fonts(pier)
  art.batch_static(pier)
 
 func build(owner_ship,which:=0) -> void:
@@ -108,8 +116,9 @@ func build(owner_ship,which:=0) -> void:
  art.box(self,Vector3(0.48,0.41,-2.47),Vector3(2.15,0.82,0.52),Art.TRIM,true)
  art.box(self,Vector3(0.48,0.85,-2.45),Vector3(2.21,0.10,0.61),Art.BRASS)
  art.box(self,Vector3(0,1.64,-2.99),Vector3(3.23,0.70,0.07),Art.TRIM)
- art.label(self,Line.NAMES[line_id].to_upper()+"   /   "+("INTERREGIONAL" if line_id==Line.LINK else Line.network(Line.ROUTES[line_id][0]).to_upper()),Vector3(0,1.83,-2.93),0,23,Art.PAPER)
+ art.label(self,Line.NAMES[line_id].to_upper()+"   /   "+(Journey.t("INTERREGIONAL") if line_id==Line.LINK else Line.network(Line.ROUTES[line_id][0]).to_upper()),Vector3(0,1.83,-2.93),0,23,Art.PAPER)
  board.position=Vector3(0,1.52,-2.92);board.font_size=23;board.pixel_size=0.0038;board.modulate=Color("ffcf84");board.outline_size=0;add_child(board)
+ sign_fonts(self)
  art.box(self,Vector3(-0.54,2.12,0.53),Vector3(0.24,0.06,2.55),Art.LAMP,false,true)
  for body:StaticBody3D in find_children("*","StaticBody3D",true,false):body.collision_layer=LAYER
  art.batch_static(self)
@@ -198,8 +207,7 @@ func tick(carry:bool,region:=-1) -> void:
  if riding:run=Line.voyage(world.passage)
  var dest:String=world.R.CONTACTS[run.dest].name
  gangway.visible=Line.service(world.now,line_id,world.corridor).docked or (riding and world.now>=run.arrive)
- board.text="Next  ·  "+dest
- if riding and world.now>=run.arrive:board.text="Arrived  ·  "+dest
+ board.text=Journey.t("Arrived  ·  %s" if riding and world.now>=run.arrive else "Next  ·  %s")%dest
  if not visible_in_tree_for_crew():return
  var team:Dictionary=world.commuters
  var working:bool=line_id==0 and team.get("leg",-1)==run.number
@@ -213,7 +221,9 @@ func tick(carry:bool,region:=-1) -> void:
   group={"id":world.Trip.team_id(world.expedition),"seats":world.Trip.PEOPLE}
   title=world.Trip.TITLE;speech="Our field case goes back to the biostation with us."
  var roster:Array=world.transit.riders(line_id,run,world.corridor) if world.corridor!="" else []
+ var sella:bool=roster.size()<regular and world.Ticket.held(world.record.memories,line_id,run)
  var next_id:String=group.get("id","")
+ if sella:next_id+="|"+world.Ticket.PARTY
  for row:Dictionary in roster:next_id+="|"+world.transit.person_id(row)
  if roster_leg==run.number and crew_id==next_id:return
  roster_leg=run.number;crew_id=next_id
@@ -225,6 +235,7 @@ func tick(carry:bool,region:=-1) -> void:
   var worker:bool=i>=regular
   if worker:person=Service.member(group.id,title,i-regular)
   elif i<roster.size():person=world.transit.member(roster[i])
+  elif sella and i==roster.size():person=world.Ticket.passenger()
   elif not roster.is_empty() and person.model in used_models:
    for choice in world.transit.CAST:
     if choice not in used_models:person.model=choice;break
@@ -243,6 +254,9 @@ func tick(carry:bool,region:=-1) -> void:
   if i<roster.size():
    actor.set_meta("name",world.transit.role(world,roster[i].dest))
    actor.set_meta("speech",world.transit.conversation(world,roster[i]))
+  elif sella and i==roster.size():
+   actor.set_meta("name",world.Ticket.t(home,"Sella"))
+   actor.set_meta("speech",world.Ticket.t(home,"Nila is waiting by the canal. I keep counting the leaves at every transfer."))
   guests.append(actor)
 
 func visible_in_tree_for_crew() -> bool:

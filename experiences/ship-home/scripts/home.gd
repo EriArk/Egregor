@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
 const Deck=preload("res://addons/avatar/deck_ui.gd")
+const DeckText=preload("deck_labels.gd")
 const Voyage=preload("voyage_checkpoint.gd")
 const Studio=preload("res://scripts/studio.gd")
+const SPLIT_VIEW_LAYER:=preload("res://scripts/split_chamber.gd").MONITOR_LAYER
 const Art=preload("res://scripts/interior.gd")
 const Exterior=preload("res://scripts/ship_exterior.gd")
 const ExteriorScene=preload("res://exterior.tscn")
@@ -55,6 +57,7 @@ const Catch=preload("res://scripts/shore_catch.gd")
 var riding=false
 var outside:=false
 var ride_platform:AnimatableBody3D
+var lift_passage:=preload("lift_passage.gd").new()
 var lift_start=0.0
 var lift_end=0.0
 var ride_time=0.0
@@ -99,6 +102,7 @@ var trigger_thrust:=false
 var modifier:=false
 var stand_timer:=-1.0
 var wait_neutral:=false
+var boarding_keys:=false
 var stabilizing:=false
 const STAND_HOLD:=0.60
 var dot:=Label.new()
@@ -124,6 +128,7 @@ var station_key:=Button.new()
 var last_landing_attempt:=-1
 var recall_retry_at:=-1
 const Ferry=preload("res://scripts/passenger_ferry.gd")
+const FerryText=preload("ferry_journey.gd")
 const Camp=preload("res://scripts/field_camp.gd")
 var field_camp:=Camp.new()
 var orchard:=preload("orchard_encounter.gd").new()
@@ -142,6 +147,7 @@ var comms=preload("res://scripts/field_comms.gd").new()
 var message=""
 var message_time=0.0
 var profile=""
+var companion:=preload("companion.gd").new()
 var arrival_identity_resolved := false
 
 var staged_start := false
@@ -164,12 +170,12 @@ func _ready() -> void:
    if walker.seated:_reset_helm_input())
  cabin.name="Cabin";add_child(cabin)
  for camera:Camera3D in get_tree().root.find_children("*","Camera3D",true,false):
-  if camera.get_world_3d()==get_world_3d():Exterior.configure_camera(camera,false)
+  _ship_visual_added(camera)
  get_tree().node_added.connect(_ship_visual_added)
  await art.build(cabin,self,staged_start)
  cabin.add_child(studio);await studio.build_fixed(art,staged_start)
  # Hull blocks the outside sun. Only the window bounce enters the cabin.
- art.sun.light_cull_mask&=~Exterior.CABIN_LAYER
+ art.sun.light_cull_mask&=~(Exterior.CABIN_LAYER|SPLIT_VIEW_LAYER)
  cabin.add_child(service_meshes);cabin.add_child(salon_meshes)
  await art.batch_static(cabin,staged_start,service_meshes,salon_meshes)
  if staged_start and art.build_slice_due():await art.yield_build(get_tree())
@@ -206,6 +212,8 @@ func _ready() -> void:
  field_case=Camp.field_case(art,studio.service.cargo,Vector3(-.47,.174,.30))
  field_case.scale=Vector3.ONE*.39;field_case.hide()
  walker.suit_notice.connect(notify)
+ walker.helm_transfer.others=_pilot_aisle
+ walker.helm_transfer.finished.connect(_helm_ready)
  walker.vitals.defeated.connect(_rescue_character)
  store.saving.connect(func():
   rover.remember();store.suit=walker.suit_state();store.meadows=wildlife.archive();store.territories=wildlife.range_archive()
@@ -228,6 +236,7 @@ func _ready() -> void:
  store.saved.connect(_sync_service_deck)
  add_child(sound);sound.setup(self)
  _load_profile("");_ui()
+ cabin.add_child(companion);companion.setup(self)
  add_child(eva);eva.setup(self)
  finds.ship=self;game_hud.add_child(finds)
  avatar_client=AvatarClient.new();avatar_client.app_id="art.abysstail.octofox.ship-home"
@@ -352,6 +361,7 @@ func _ship_visual_added(node:Node) -> void:
  if node is Camera3D and node.get_world_3d()==get_world_3d():
   # A second camera in the same world (including a spectator viewport) sees the hull.
   Exterior.configure_camera(node,false)
+  node.cull_mask&=~SPLIT_VIEW_LAYER
  elif node is VisualInstance3D and cabin.is_ancestor_of(node):
   node.layers=Exterior.CABIN_LAYER
   if node is Light3D:node.light_cull_mask=Exterior.CABIN_LAYER
@@ -399,6 +409,7 @@ func remember_voyage() -> void:
  store.systems.navigation=Voyage.capture(flight,computer.saving_target)
 
 func _load_profile(id:String) -> void:
+ if companion.is_inside_tree():companion.forget()
  _cancel_rack_use()
  if harbour.active:harbour.finish()
  crew.bridge.return_home()
@@ -420,6 +431,8 @@ func _load_profile(id:String) -> void:
  pictures.discard_unused(store,undo_rows,rows)
  if paused:_pause(false)
  _close_quick();_end_leisure()
+ if is_instance_valid(walker) and walker.helm_transfer.active:walker.helm_transfer.finish(walker,false)
+ if lift_passage.active:lift_passage.abort(self)
  if is_instance_valid(walker) and walker.seated:
   # Profile changes return to the reserved central approach before replacing furniture.
   instruments.clear();walker.stand(Vector3(0,0.08,-2.56))
@@ -466,6 +479,8 @@ func _load_profile(id:String) -> void:
  if is_instance_valid(avatar_client):trophies.restore()
  update_fish()
  _draw_furniture()
+ if job_tracker.is_inside_tree():job_tracker.bind_profile()
+ if companion.is_inside_tree():companion.reset()
  if not store.error.is_empty():notify(store.error)
 
 func _restore_shared_pallet(id:String) -> void:
@@ -640,6 +655,9 @@ func _ui() -> void:
  contact_ring.ship=self;layer.add_child(contact_ring)
  layer.add_child(station_key);station_key.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT);station_key.offset_left=14;station_key.offset_top=-50;station_key.offset_bottom=-12;station_key.focus_mode=Control.FOCUS_NONE
  station_key.flat=true;station_key.add_theme_font_size_override("font_size",17)
+ if DeckText.L.current() in ["ja","zh_Hans"]:
+  for label in [station_key,status,prompts.bubble,prompts.commands]:
+   DeckText.L.apply_font(label)
  station_key.add_theme_constant_override("outline_size",4)
  station_key.add_theme_color_override("font_outline_color",Color("061623ee"))
  prompts.button_hint(station_key,"quick_ship")
@@ -801,10 +819,10 @@ func passage_action(op:String,number:int,site:int,dest:=-1) -> String:
  if op=="wait":flight.avionics.orbit_time=w.now+w.fraction
  if op=="board":
   board_ferry()
-  notify("Welcome aboard %s · Select for your ticket."%ferry.Line.NAMES[ferry.line_id])
+  notify(FerryText.t("Welcome aboard %s · Select for your ticket.")%ferry.Line.NAMES[ferry.line_id])
  elif op=="alight":
   _end_leisure();computer.close();step_onto_pier(current.line_id)
-  notify("Change to %s at Pier %s"%[ferry.Line.NAMES[ferry.line_id],ferry.Line.PIERS[ferry.line_id]] if w.passage.get("phase")=="transfer" else flight.NAMES[visit_berth()])
+  notify(FerryText.t("Change to %s at Pier %s")%[ferry.Line.NAMES[ferry.line_id],ferry.Line.PIERS[ferry.line_id]] if w.passage.get("phase")=="transfer" else flight.NAMES[visit_berth()])
  return {"cancel":"Ticket refunded.","wait":"Your shuttle is alongside.","board":"","alight":""}[op]
 
 func board_ferry() -> void:
@@ -925,6 +943,10 @@ func guide_transfer(from:int) -> void:
    art.beam(transfer_guide,point-along*.19+across*.15*side,point,.026,Color("87eadd"),true)
  var back:Vector3=flight.global_basis*(-along)
  walker.yaw=atan2(back.x,back.z);walker.pitch=-.18
+ # On arrival from Willow the sign for Pier 02 sits between the camera
+ # and the new marker. Frame the walkway beside the pilot just once.
+ if from==0 and ferry.line_id==Ferry.Line.LINK:
+  walker.yaw+=.245;walker.pitch=-.04;label.pixel_size=.017
  walker.pivot.rotation=Vector3(walker.pitch,walker.yaw,0)
 
 func step_onto_pier(which:=-1) -> void:
@@ -994,13 +1016,15 @@ func _visit(id:String) -> void:
    return
   if id=="cargo":id="fighter-bay"
  if id=="decorate":_edit(true);return
- if approach_station(id):_interact()
+ if approach_station(id):_interact(id=="pilot")
 
 func exit_ready() -> bool:
  if crew.bridge.guest:return crew.bridge.docked and not outside and not riding
  return not outside and not riding and (eva.in_space() or (flight.mode==flight.Mode.BERTH and visit_berth()==flight.berth)) and is_equal_approx(studio.exit_lift.position.y,Art.LOWER_Y)
 
 func approach_station(id:String) -> bool:
+ if lift_passage.active:
+  notify(DeckText.t(lift_passage.WAIT));return false
  var goal:Vector3
  match id:
   "tank":goal=studio.aquarium.to_global(Vector3(0,0,0.95))
@@ -1064,7 +1088,9 @@ func _open_colours() -> void:
   dye.open();Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 
 func _pause(value:bool) -> void:
- if value:_cancel_rack_use()
+ if value:
+  _cancel_rack_use()
+  if companion.is_inside_tree():companion.quiet()
  if paused==value:return
  paused=value
  if paused:
@@ -1118,6 +1144,7 @@ func _fit_dock() -> void:
  dock.scale=computer.sheet.scale;dock.position=computer.sheet.position
 
 func _show_dock(preferred:="services") -> void:
+ if walker.helm_transfer.active:return
  if not walker.seated or fighter.active or flight.remote_helm or computer.freight_port()<0:return
  instruments.clear();_reset_helm_input()
  dock.present(computer,false,preferred);_fit_dock()
@@ -1133,10 +1160,16 @@ func _dock_action(key:String) -> void:
   elif key!="services":computer.open_service(key)
   return
  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+ if key.begins_with("socket/"):
+  var id:=key.trim_prefix("socket/")
+  if dock.inspection and dock.inspection.valid(self) and id in flight.avionics.world.devices.missing_power():
+   if _leave_pilot(true) and approach_station(id):
+    notify(DeckText.shortfall(self,id))
+  return
  if key=="launch":_pilot_interact()
  elif key=="exit":
   if not exit_ready():_show_dock("exit");dock.note="Waiting for boarding lift";return
-  if _leave_pilot() and approach_station("dock_lift"):_interact()
+  if _leave_pilot(true) and approach_station("dock_lift"):_interact()
 
 func _close_fabricator() -> void:
  if computer.return_to_computer and not profile.is_empty() and computer.memory_owner==profile:
@@ -1151,6 +1184,7 @@ func _close_fabricator() -> void:
   if not paused:_show_dock()
 
 func _reset_helm_input() -> void:
+ boarding_keys=false
  contact_ring.reset()
  if desktop_input:desktop_input.mouse_delta=Vector2.ZERO
  modifier=false;stand_timer=-1;trigger_thrust=false;stabilizing=false
@@ -1158,6 +1192,7 @@ func _reset_helm_input() -> void:
  if not flight.autopilot.active():flight.throttle=0
 
 func _pilot_interact() -> void:
+ if walker.helm_transfer.active:return
  if flight.expedition.away():flight.expedition.operate(flight);return
  if flight.remote_helm:
   var shared=computer.captain_freight
@@ -1166,9 +1201,19 @@ func _pilot_interact() -> void:
   notify("Requesting helm")
   return
  if flight.mode==flight.Mode.BERTH:
+  var missing:Array=flight.avionics.world.devices.missing_power()
+  if walker.seated and not missing.is_empty() and not crew.bridge.guest:
+   instruments.clear();_reset_helm_input()
+   dock.preflight(computer,missing);_fit_dock()
+   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+   sound.cue("relay",-10.);return
   store.systems=flight.avionics.snapshot()
   if not store.save(rows):notify(store.error)
  stabilizing=false
+ # The same physical helm action opens the approach selector for touch,
+ # keyboard and gamepad. Radio permission never confirms a manoeuvre.
+ if flight.landing.offer(flight):
+  instruments.open("Landing");return
  flight.guidance.operate(flight)
 
 func _free_look() -> bool:
@@ -1186,13 +1231,19 @@ func _capture_gameplay() -> void:
 
 func _input(event:InputEvent) -> void:
  if not is_instance_valid(walker) or paused or suspended_for_focus:return
- if module_hold!="" and not pointer_hold and (event.is_action_released("interact") or event.is_action_released("field_interact")):
-  if module_hold=="cargo-slot":
-   _release_reader()
+ if companion.panel.visible:
+  if companion.panel.handle(event):get_viewport().set_input_as_handled()
+  return
+ if lift_passage.active and not event.is_action("pause_ship"):
+  if event.is_action_pressed("cancel_ship"):
+   lift_passage.cancel()
    get_viewport().set_input_as_handled();return
-  var id:=module_hold
-  module_hold=""
-  if _on_deck() and _free_look() and not quick.visible and not crew.bridge.guest and id==_station():_touch_station()
+  if riding:get_viewport().set_input_as_handled();return
+ if walker.helm_transfer.active and not event.is_action("pause_ship"):
+  if event.is_action_pressed("cancel_ship"):walker.helm_transfer.cancel()
+  get_viewport().set_input_as_handled();return
+ if module_hold!="" and not pointer_hold and (event.is_action_released("interact") or event.is_action_released("field_interact")):
+  _release_reader()
   get_viewport().set_input_as_handled();return
  if harbour.active:
   if not event.is_action("pause_ship"):
@@ -1337,6 +1388,7 @@ func _input(event:InputEvent) -> void:
  get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent) -> void:
+ if companion.panel.visible:return
  if harbour.active:return
  if flight.market and flight.market.modal:return
  if picture_picker.visible:return
@@ -1415,7 +1467,7 @@ func _deck_visibility() -> void:
  var camera:=walker.camera
  var below:bool=camera.global_position.y<-.18
  var open:bool=studio.lift.position.y<-.01
- _service_visible(paused or open or camera.global_position.y<=.05 or walker.position.y<-.05)
+ _service_visible(paused or open or camera.global_position.y<=.05 or walker.position.y<-.05 or studio.machines.watching_splitter())
  var sealed:bool=below and not viewing_exterior and not paused and camera.current and (not open or not _shaft_in_view(camera))
  _salon_visible(not sealed)
 
@@ -1428,18 +1480,20 @@ func _process(delta:float) -> void:
  if not flight.traffic.is_processing() and flight.avionics.world.company.assigned()!="":flight.traffic.set_process(true)
  if flight.market and flight.market.modal:
   suit_hud.hide();station_key.hide();status.hide();dot.hide();return
- suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible or fabricator.visible or galley.visible) and (walker.can_explore() or walker.resting_in_bed)
+ suit_hud.visible=not (fighter.active or rover.driving or paused or transit_locked or computer.visible or fabricator.visible or galley.visible or companion.panel.visible) and (walker.can_explore() or walker.resting_in_bed)
  if suit_hud.visible:suit_hud.sync(delta,not prompts.strip.visible)
  var services_here:bool=walker.seated and not flight.remote_helm and not dock.visible and not computer.visible and not fighter.active and instruments.page=="" and computer.freight_port()>=0
  station_key.visible=services_here or _on_deck() or kit.available() or (ferry.Line.travelling(flight.avionics.world.passage) and not computer.visible)
  if station_key.visible:
-  station_key.text="Local services" if services_here else "Ticket" if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Axis map" if fold_space else "Deck map" if island_trail() is Machine else "Island map" if echoes.on_crown() or island_trail() else ("Stations" if not outside else "Call ship" if can_recall() else "Local services" if computer.local_port()>=0 else "Journal")
+  station_key.text=FerryText.t("Local services") if services_here else FerryText.t("Ticket") if ferry.Line.travelling(flight.avionics.world.passage) else "Port map" if lantern_port() else "Axis map" if fold_space else "Deck map" if island_trail() is Machine else "Island map" if echoes.on_crown() or island_trail() else (DeckText.t("Stations") if not outside else "Call ship" if can_recall() else FerryText.t("Local services") if computer.local_port()>=0 else "Journal")
   if _on_deck() and flight.autopilot.active():
    station_key.text+="    ·    Auto   "+flight.autopilot.progress(flight)
  instruments.canopy.stand_fraction=clampf(stand_timer/STAND_HOLD,0,1)
+ if dock.visible and dock.inspection and (not dock.inspection.valid(self) or not dock.inspection.matches(dock)):
+  dock.hide();_capture_gameplay()
  if dock.visible and (not walker.seated or flight.remote_helm or fighter.active or dock.berth!=computer.freight_port()):
   dock.hide();_capture_gameplay()
- instruments.tick(delta,walker.seated and not paused and not fighter.active and not dock.visible and not computer.visible)
+ instruments.tick(delta,walker.seated and not walker.helm_transfer.active and not paused and not fighter.active and not dock.visible and not computer.visible)
  if not paused:
   flight.coast.animate(delta)
   motes.update_view(self,delta)
@@ -1452,7 +1506,7 @@ func _process(delta:float) -> void:
   var local_world=flight.avionics.world
   if local_world.courier_notice and not crew.bridge.guest:
    local_world.courier_notice=false
-   var mail:="Sella · We made it! Nila is planting both trees by the canal."
+   var mail:=orchard.T.t(self,"Sella · We made it! Nila is planting both trees by the canal.")
    if not store.save(rows):mail+=" · Could not save"
    if computer.visible:
     if computer.page in [computer.LOGBOOK,computer.THROUGH]:computer.refresh()
@@ -1464,7 +1518,7 @@ func _process(delta:float) -> void:
   if studio.machines.update_in<=0.0:
    studio.machines.update_in=0.5
    studio.machines.workshop_status(fabricator)
- if quick.visible or galley.visible:
+ if quick.visible or galley.visible or companion.panel.visible:
   prompts.clear_world();prompts.actions([]);status.hide();dot.hide();return
  if eva.active and not paused:
   station_key.hide();dot.hide();status.hide();eva.present();return
@@ -1499,11 +1553,13 @@ func _process(delta:float) -> void:
  if not paused:
   mine.tick(delta)
  if garden.active or mine.active:
-  var activity_hints:Array=[["activity_use","Pulse"],["cancel_ship","Leave"]] if mine.active else [["activity_select","Select"],["activity_use","Pick"],["cancel_ship","Leave"]]
+  var activity_hints:Array=[["activity_use","Pulse"],["cancel_ship","Leave"]] if mine.active else garden.hints()
   prompts.clear_world();prompts.actions([] if paused else activity_hints);status.hide();dot.hide();return
  if fishing.phase!=fishing.Phase.AWAY:
   fishing.tick(delta);prompts.clear_world();prompts.actions([] if paused else fishing.hints());status.hide();dot.hide();return
  if foot.wheel:
+  prompts.clear_world();prompts.actions([]);station_key.hide();dot.hide();status.hide();return
+ if walker.helm_transfer.active:
   prompts.clear_world();prompts.actions([]);station_key.hide();dot.hide();status.hide();return
  if walker.seated and not paused:
   walker.attend(null);message_time=maxf(0.0,message_time-delta)
@@ -1522,16 +1578,21 @@ func _process(delta:float) -> void:
  var tool_prompt:bool=exploring and kit.visible and kit.present_action(station)
  if exploring and not tool_prompt and target!=null and (not watching or station=="hare_catch"):
   var caption:String=STATION_ACTIONS.get(station,"Sit down")
+  if station.begins_with("ferry_"):caption=FerryText.t(caption)
+  if station==companion.Port:caption=companion.caption()
+  elif not outside:caption=DeckText.interact(station,caption)
+  elif station=="stock_clerk":caption=training.trip.payday.t("Talk to %s")%training.trip.payday.name_for(passage_site())
+  elif station in ["loading_bay","biologist"]:caption=training.trip.payday.t(caption)
   if station in ["cargo","cargo-slot"]:
    var slots=flight.avionics.world.devices
-   caption="Open cargo"
+   caption=DeckText.t("Open cargo")
    if not slots.online():
-    caption=slots.blocked(self)
-    if caption=="":caption="Fit compression module"
+    caption=DeckText.t(slots.blocked(self))
+    if caption=="":caption=DeckText.t("Fit compression module")
    elif station=="cargo-slot" and not crew.bridge.guest:
     var reason:String=slots.blocked(self)
-    caption+="  ·  "+("Hold to remove module" if reason=="" else reason)
-  if station.begins_with("orchard/"):caption=orchard.ACTIONS[station.get_slice("/",1)]
+    caption+="  ·  "+DeckText.t("Hold to remove module" if reason=="" else reason)
+  if station.begins_with("orchard/"):caption=orchard.T.t(self,orchard.ACTIONS[station.get_slice("/",1)])
   elif station=="boardwalk":caption=flight.market.caption()
   elif station=="fold_in":caption="Enter gravity vault"
   elif station.begins_with("axis/"):caption=fold_space.caption(station.get_slice("/",1).to_int())
@@ -1567,33 +1628,28 @@ func _process(delta:float) -> void:
    var room=flight.station_rooms[visit_berth()]
    caption="Plot course to "+flight.Regions.CONTACTS[room.ROUTES[visit_berth()]].name
   elif station=="mine":caption="Mine "+mine.ORES[mine.index].capitalize()+"  ·  "+mine.METALS[mine.index]
-  elif station=="garden":caption="Pick "+garden.NAMES[garden.plant]+"  ·  "+garden.COLORS[garden.plant]+" dye"
+  elif station=="garden":caption=garden.prompt()
+  elif station=="fish":caption=fishing.Shore.t(self,caption)
   elif station=="dock_lift":
    if crew.bridge.guest:caption="Return to own ship"
    elif eva.in_space():
     var reason:=eva.blocker()
     caption="Choose EVA suit" if reason=="" else reason
-   else:caption="Board ship" if outside else "Exit to "+flight.NAMES[visit_berth()]
+   elif lift_passage.call_needed(studio.dock_gate,walker.position):caption=DeckText.t("Call dock lift")
+   else:caption=DeckText.t("Board ship") if outside else DeckText.t("Exit to %s")%flight.NAMES[visit_berth()]
   elif flight.avionics.plant.health.has(station):
    var plant=flight.avionics.plant
    var integrity:float=plant.health[station]
    if integrity<plant.FIELD_LIMIT and not (crew.bridge.guest or flight.remote_helm or flight.autopilot.active()):
-    caption="Repair options  ·  %s %d%%"%[plant.TITLES[plant.PARTS.find(station)],roundi(integrity)]
+    caption=DeckText.t("Repair · %s %d%%")%[DeckText.name_for(station),floori(integrity)]
    elif integrity<100.:caption+="  ·  %d%%"%roundi(integrity)
-  elif station=="lift":caption="Go below" if lift_destination_is_below() else "Go upstairs"
+  elif station=="lift":
+   caption=DeckText.t("Call lift" if lift_passage.call_needed(studio.deck_gate,walker.position) else ("Go below" if lift_destination_is_below() else "Go upstairs"))
   if station in studio.readers and not crew.bridge.guest:
-   var sockets=flight.avionics.world.devices
-   if module_hold==station and not pointer_hold and hold_elapsed>.2:
-    caption=("Remove " if sockets.online(station) else "Install ")+sockets.NAMES[station].to_lower()+" module  ·  %d%%"%mini(100,roundi(100*hold_elapsed/HOLD_MODULE))
-   elif not sockets.online(station):
-    caption="Open wardrobe  ·  Hold to fit dye module" if station=="wardrobe" else "Offline  ·  Install "+sockets.NAMES[station].to_lower()+" module"
-   elif station in sockets.POWER and sockets.fault(flight.avionics,station)!="":
-    caption=sockets.instruction(flight.avionics,station)
-    if flight.avionics.plant.health.get(station,100.)<100.:caption+=" · %d%%"%roundi(flight.avionics.plant.health[station])
-   elif station=="fighter-bay" and flight.avionics.plant.deployed:caption="Fighter away · Recover before servicing"
-   elif station=="buggy-bay" and (rover.touring() or not rover.berthed()):caption="Buggy away · Recover before servicing"
-   elif station not in sockets.POWER or flight.mode==flight.Mode.BERTH:
-    caption+="  ·  Hold to remove "+("dye " if station=="wardrobe" else "")+"module"
+   caption=DeckText.hint(self,station,caption)
+  if station=="radio-scanner" and not flight.avionics.world.devices.online(station) and training.trip.story.available():
+   if module_hold!=station or pointer_hold or hold_elapsed<=.2:
+    caption=training.trip.story.text("Emergency recording  ·  Hold to fit module")
   if station=="hare_observe" and kit.slot==1:prompts.clear_world()
   else:prompts.show_world(station,caption,walker.camera,target+Vector3.UP*0.44,walker.position+Vector3.UP*1.48,"field_interact" if prompts.gamepad or outside else "interact")
  elif not tool_prompt:prompts.clear_world()
@@ -1803,18 +1859,38 @@ func _near_pilot() -> bool:
  var p=Vector2(walker.position.x,walker.position.z)
  return p.y>Walker.PILOT_ORIGIN.z+0.10 and p.distance_to(Vector2(0,Walker.PILOT_ORIGIN.z+0.80))<1.0
 
-func _leave_pilot() -> bool:
+func _pilot_aisle()->Array[Vector3]:
+ var positions:Array[Vector3]=[]
+ for guest in passengers.guests.values():positions.append(guest.node.global_position)
+ for guest in crew.bridge.visitors.actors.values():
+  if not guest.shore:positions.append(guest.root.global_position)
+ return positions
+
+func _helm_keys_held()->bool:
+ for action in ["pilot_pitch_up","pilot_pitch_down","pilot_yaw_left","pilot_yaw_right","roll_left","roll_right","throttle_down","throttle_up","fly_up","fly_down","fly_left","fly_right","pilot_brake"]:
+  if Input.is_action_pressed(action):return true
+ return false
+
+func _helm_ready()->void:
+ _reset_helm_input()
+ if not walker.seated:return
+ boarding_keys=_helm_keys_held()
+ if arrival_menu==flight.berth and flight.mode==flight.Mode.BERTH:_show_dock()
+ arrival_menu=-1
+
+func _leave_pilot(quick_exit:=false) -> bool:
+ var transfer:=walker.helm_transfer
+ if transfer.active:return false
  if not walker.seated:return true
- var previous=walker.standing_position;previous.y=max(previous.y,0.08)
- for at in [previous,Vector3(0,0.08,-2.56),Vector3(-1.5,0.08,-2.5),Vector3(1.5,0.08,-2.5)]:
-  if walker.can_stand(at):
-   if dock.visible:dock.hide();Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-   instruments.clear();walker.stand(at)
-   _reset_helm_input()
-   if not flight.autopilot.active():
-    flight.throttle=0;flight.avionics.cruise=false;flight.avionics.boost=0
-   return true
- notify("There is no clear space to stand up.");return false
+ var clear:=transfer.plan(walker,false) if quick_exit else transfer.begin(walker)
+ if not clear:
+  notify(transfer.NO_ROOM);return false
+ if dock.visible:dock.hide();Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+ instruments.clear();_reset_helm_input()
+ if not flight.autopilot.active():
+  flight.throttle=0;flight.avionics.cruise=false;flight.avionics.boost=0
+ if quick_exit:walker.stand(transfer.start)
+ return true
 
 const STATION_TARGETS = {
  "galley":Art.GALLEY_ORIGIN+Vector3.UP*(0.95*Art.GALLEY_SCALE), "pilot": Vector3(0,0.9,-3.4), "workbench": Studio.PRINTER_POS+Vector3.UP*0.72,
@@ -1823,7 +1899,7 @@ const STATION_TARGETS = {
  "wardrobe": Art.BOOTH+Vector3.UP*1.3, "trophies": TrophyCase.POS, "cabin": Studio.SHELF_POS,
  "lift": Vector3(Art.LIFT.x,0.12,Art.LIFT.y)
 }
-const STATION_ACTIONS={"splitter":"Use fuel splitter","harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","sorter":"Inspect ore sorter","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","scanner":"Inspect ship modules","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","radio-scanner":"Scan signals","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
+const STATION_ACTIONS={"splitter":"Use fuel splitter","harbor_control":"Talk to dispatch","quay_freight":"Freight exchange","rift":"Open echo rift","port-drive":"Inspect port drive","starboard-drive":"Inspect starboard drive","shield-core":"Inspect shield generator","shift-core":"Inspect shift core","switchboard":"Manage ship power","fuel-loop":"Check fuel system","island_depot":"Local services","field_buggy":"Drive buggy","field_office":"Field expeditions","field_desk":"Inspect expedition case","ferry_gangway":"Disembark at this pier","ferry_pier":"Timetable and tickets","ferry_seat":"Sit by the window","ferry_guest":"Talk to passenger","ferry_ticket":"Check passage","mess":"Use canteen galley","loading_bay":"Open freight dispatch","departures":"Passenger departures","passenger":"Talk","guest-seats":"Passenger manifest","buggy-bay":"Inspect buggy bay","fighter-bay":"Inspect fighter cradle","reserve-bay":"Inspect spare cradle","hare_tracks":"Equip scanner","hare_observe":"Equip scanner","hare_catch":"Catch reedhare","galley":"Cook","survey_desk":"Survey contracts","port_crew":"Talk","route_desk":"Plot island course","microscope":"Inspect reference slides","biologist":"Talk to Dr. Neri","sorter":"Inspect ore sorter","cargo":"Inspect cargo","economiser":"Inspect cruise economiser","capacitor":"Inspect boost capacitor","scanner":"Inspect field scanner lens","radiator":"Inspect loop radiator","inductor":"Inspect drive inductor","regulator":"Inspect shield regulator","mine":"Cut ore vein","garden":"Inspect flowers","fish":"Fish from pier","tank":"Inspect aquarium","crew_nav":"Navigation console","crew_engine":"Engineering console","pilot":"Sit at helm","workbench":"Use fabricator","refinery":"Use refinery","computer":"Use ship computer","radio-scanner":"Scan signals","wardrobe":"Open wardrobe","lift":"Use lift","dock_lift":"Dock lift","trophies":"Browse game trophies","cabin":"Inspect shelves"}
 
 func receive_arrivals() -> String:
  if flight.mode!=flight.Mode.BERTH:return ""
@@ -1831,7 +1907,7 @@ func receive_arrivals() -> String:
  var site:int=a.Regions.BERTH_CONTACT[flight.berth]
  var before:Dictionary=a.world.snapshot()
  var receipt:String=a.world.Service.arrive(a.world,site)
- if a.world.Ticket.land(a.world,site):receipt+=("\n" if receipt!="" else "")+"Sella met Nila · Glass Atoll"
+ if a.world.Ticket.land(a.world,site):receipt+=("\n" if receipt!="" else "")+orchard.T.t(self,"Sella met Nila · Glass Atoll")
  var reward:String=a.world.orbital.land(a.world,site)
  if reward!="":receipt+=("\n" if not receipt.is_empty() else "")+reward
  if a.world.Trip.land(a.world,site,"private"):
@@ -1871,8 +1947,9 @@ func _station() -> String:
    var at:Vector3=orchard.objects[contact.get_slice("/",1)].global_position
    if pier<0 or at.distance_squared_to(walker.global_position)<lines[pier].gate_world(passage_site()).distance_squared_to(walker.global_position):return contact
   if pier>=0:return "ferry_pier"
- if crew.bridge.guest and not crew.bridge.docked and walker.position.y< -0.4 and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09:return ""
- if ((not outside and eva.in_space()) or (visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH)) and p.distance_to(studio.EXIT_CENTER)<studio.EXIT_RADIUS+0.09 and absf(walker.position.y-studio.exit_lift.position.y)<0.3:return "dock_lift"
+ if lift_passage.available(studio.dock_gate,walker.position):
+  if crew.bridge.guest and not crew.bridge.docked:return ""
+  if (not outside and eva.in_space()) or (visit_berth()==flight.berth and flight.mode==flight.Mode.BERTH):return "dock_lift"
  if machine:
   if machine in flight.machines and machine.frame.to_local(walker.global_position).distance_to(Fold.APERTURE)<2.17:return "fold_in"
   return machine.nearby(walker.global_position)
@@ -1883,6 +1960,7 @@ func _station() -> String:
    var foot:Vector3=room.to_local(walker.global_position)
    if room.foundry and visit_berth()==flight.berth and foot.distance_to(room.ROUTE_DESK)<1.86:return "foundry"
    if foot.distance_to(room.freight_point(foot))<1.72:return "loading_bay"
+   if training.trip.payday.nearby(room,foot):return "stock_clerk"
    if room.service_title!="" and room.to_local(walker.global_position).distance_to(room.desk_point("port_service",room.to_local(walker.global_position)))<1.7:return "port_service"
    if room.to_local(walker.global_position).distance_to(room.desk_point("departures",room.to_local(walker.global_position)))<1.7:return "departures"
    if room.resident!=null and room.resident.visible and room.resident.global_position.distance_to(walker.global_position)<1.9:return "port_crew"
@@ -1929,10 +2007,12 @@ func _station() -> String:
   if flight.mode==flight.Mode.BERTH and mine.visible and walker.global_position.distance_to(mine.global_position)<2.35:return "mine"
   if flight.mode==flight.Mode.BERTH and garden.visible and walker.global_position.distance_to(garden.global_position)<2.3:return "garden"
   if flight.mode==flight.Mode.BERTH and flight.island_depots.has(visit_berth()) and walker.global_position.distance_to(flight.to_global(flight.island_depots[visit_berth()]))<1.72:return "island_depot"
+  if companion.nearby():return companion.Port
   return ""
- if p.distance_to(Art.LIFT)<0.89 and abs(walker.position.y-studio.lift.position.y)<0.4:return "lift"
+ if lift_passage.available(studio.deck_gate,walker.position):return "lift"
  if absf(walker.position.y-Art.LOWER_Y)<0.45:
-  return studio.service.nearest(p,module_hold=="cargo-slot")
+  var service:String=studio.service.nearest(p,module_hold=="cargo-slot",walker.pitch)
+  return companion.Port if service=="" and companion.nearby() else service
  if walker.position.y< -0.4 or walker.position.y>0.85:return ""
  if sorter and sorter.visible:
   var bin_pos:Vector3=sorter.to_local(walker.position)
@@ -1965,6 +2045,7 @@ func _station() -> String:
  if booth_distance<1.32:return "wardrobe"
  if p.distance_to(Vector2(Studio.SHELF_POS.x,Studio.SHELF_POS.z))<1.56:return "cabin"
  if _rest_place()!=null:return "rest"
+ if companion.nearby():return companion.Port
  return ""
 
 func _rest_place(distance:float=1.18) -> Node3D:
@@ -2006,6 +2087,11 @@ func helm_sample(delta:float,shift:bool,neutral:bool=false) -> Dictionary:
   "grip":Vector2(rotate.x+Input.get_axis("roll_left","roll_right")+Input.get_axis("pilot_yaw_left","pilot_yaw_right"),axes.y).limit_length()}
 
 func _fly_manual(delta:float) -> Vector2:
+ if boarding_keys and _helm_keys_held():
+  if desktop_input:desktop_input.mouse_delta=Vector2.ZERO
+  flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,false)
+  return Vector2.ZERO
+ boarding_keys=false
  var pad:=helm_sample(delta,modifier,wait_neutral)
  wait_neutral=pad.neutral
  var axes:Vector2=pad.axes
@@ -2072,7 +2158,7 @@ func _physics_process(delta:float) -> void:
  if ferry.Line.travelling(voyage) and last_landing_attempt!=int(voyage.leg) and flight.avionics.world.now>=ferry.Line.arrival(voyage)+ferry.Line.DWELL-1:
   last_landing_attempt=int(voyage.leg)
   var result:=passage_action("alight",voyage.leg,-1)
-  if result!="":notify(result)
+  if result!="":notify(FerryText.notice(result))
  if outside and Engine.get_physics_frames()%8==0:
   var trail=island_trail()
   if trail and trail.destination>=0:trail.update_guide(trail.frame.to_local(walker.global_position))
@@ -2142,15 +2228,18 @@ func _physics_process(delta:float) -> void:
  elif walker.seated or flight.mode!=flight.Mode.BERTH:
   var mode_before=flight.mode
   var stick:=Vector2.ZERO
-  if not walker.seated:
-   flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,not flight.autopilot.active())
+  if walker.helm_transfer.active and walker.helm_transfer.boarding and flight.avionics.incoming>0:
+   walker.helm_transfer.duration=walker.helm_transfer.EMERGENCY
+  if not walker.seated or walker.helm_transfer.active:
+   if flight.mode==flight.Mode.LANDING and flight.landing.method=="manual" and flight.landing.stage!=flight.landing.CAPTURE:flight.landing.cancel(flight)
+   flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,not flight.autopilot.active() and flight.mode!=flight.Mode.LANDING)
   elif contact_ring.visible:
    flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,false)
   elif instruments.y_down or instruments.page!="":
    stick=Vector2.ZERO
    if not flight.autopilot.active():flight.throttle=0
-   flight.tick(delta,stick,0,0,Vector2.ZERO,false)
-  elif flight.mode==flight.Mode.FLYING:stick=_fly_manual(delta)
+   flight.tick(delta,stick,0,0,Vector2.ZERO,instruments.page=="Landing")
+  elif flight.mode in [flight.Mode.FLYING,flight.Mode.LANDING]:stick=_fly_manual(delta)
   else:flight.tick(delta,Vector2.ZERO,0,0,Vector2.ZERO,false)
   exterior.answer_lights(flight.avionics.optical.reply)
   exterior.hardpoints_out=flight.avionics.deployed
@@ -2162,17 +2251,21 @@ func _physics_process(delta:float) -> void:
     var thrust:float=flight.throttle*flight.avionics.drive_output()
     var plume_scale:=1.0 if flight.avionics.boost>0 else (0.88 if flight.avionics.cruise else 0.60)
     exterior.set_propulsion(0.0,thrust,plume_scale)
-  if walker.seated:
+  if walker.seated and not walker.helm_transfer.active:
    walker.steer(stick,flight.throttle)
-   walker.pose.watch(walker.visual,stick,flight.throttle,flight.avionics.boost>0,flight.avionics.incoming>0,delta)
+   walker.pose.watch(walker.visual,stick,flight.throttle,flight.avionics.boost>0,flight.avionics.incoming>0,delta,Vector2(walker.yaw,walker.pitch))
   if mode_before==flight.Mode.LANDING and flight.mode==flight.Mode.BERTH:
    store.berth=flight.berth;store.systems=flight.avionics.snapshot()
    var receipt:=receive_arrivals()
-   arrival_menu=flight.berth if not walker.seated else -1
+   arrival_menu=flight.berth if not walker.seated or walker.helm_transfer.active else -1
    _show_dock()
    if not receipt.is_empty():
     if dock.visible:dock.note=receipt
     else:notify(receipt)
+ elif not outside and not flight.remote_helm and not crew.bridge.guest:
+  # At berth with an empty helm, only the onboard circuits remain live.
+  # Do not advance flight, traffic, or the regional clocks a second time.
+  flight.avionics.recharge(delta)
  # Updating the carrier can change the sky. Apply the active viewpoint last.
  if fighter.active:flight.update_air(fighter.position)
  elif crew.panel.camera_view:flight.update_air(crew.wing.position)
@@ -2188,20 +2281,16 @@ func _physics_process(delta:float) -> void:
    _rescue_character();return
   walker.position=studio.exit_lift.position+Vector3.UP*0.06;walker.stop_maneuvers()
   notify("Back at the boarding lift.");walker.damage(35)
- if not riding:return
- ride_time=minf(1,ride_time+delta/1.75)
- var height:=lerpf(lift_start,lift_end,smoothstep(0,1,ride_time))
- if ride_platform==studio.exit_lift:
-  studio.set_exit_height(height)
-  var descent:=inverse_lerp(Art.LOWER_Y,flight.GROUND_Y,height)
-  if viewing_exterior!=(descent>=0.5):_set_ship_view(descent>=0.5)
-  var opacity:=1.0-smoothstep(0.05,0.29,absf(descent-0.5))
-  lift_shutter.modulate.a=opacity;lift_shutter.visible=opacity>0
- else:ride_platform.position.y=height
- walker.global_position=ride_platform.global_position+Vector3.UP*0.045
+ var arrived:=lift_passage.advance(self,delta)
+ if not riding or lift_passage.active:return
+ if not arrived:
+  # Island machinery retains its own platform and stop coordinates.
+  ride_time=minf(1,ride_time+delta/1.75)
+  ride_platform.position.y=lerpf(lift_start,lift_end,smoothstep(0,1,ride_time))
+  walker.global_position=ride_platform.global_position+Vector3.UP*0.045
  if ride_time>=1:
   if ride_platform==studio.exit_lift:
-   _outside(is_equal_approx(lift_end,flight.GROUND_Y))
+   if outside!=is_equal_approx(lift_end,flight.GROUND_Y):_outside(is_equal_approx(lift_end,flight.GROUND_Y))
    if not outside and store.shore_berth>=0:
     store.shore_berth=-1
     if not store.save(rows):notify(store.error)
@@ -2280,10 +2369,14 @@ func _rescue_character() -> void:
  notify("Suit recovery · back at the boarding lift" if outside else "Suit recovery · back aboard")
 
 func _ride(platform:AnimatableBody3D,stop:float) -> void:
+ if platform==studio.lift or platform==studio.exit_lift:
+  lift_passage.begin(self,studio.deck_gate if platform==studio.lift else studio.dock_gate,stop)
+  return
  ride_platform=platform;lift_start=platform.position.y;lift_end=stop
  ride_time=0;riding=true;walker.stationary=true;walker.velocity=Vector3.ZERO;message_time=0
 
 func _station_target(station:String) -> Variant:
+ if station==companion.Port:return companion.focus_at()
  var target=STATION_TARGETS.get(station)
  if station=="boardwalk":target=flight.market.focus_point()
  if station in ["crew_nav","crew_engine"]:target=crew.seats[int(station=="crew_engine")].position+Vector3.UP
@@ -2309,6 +2402,9 @@ func _station_target(station:String) -> Variant:
  elif station=="sorter":target=sorter.to_global(Vector3(-.84,1.,0))
  elif station=="guest-seats":target=studio.mission_deck.manifest_point(walker.position)
  elif studio.service.targets.has(station):target=studio.service.targets[station]
+ elif station=="stock_clerk":
+  var person=training.trip.payday.worker(flight.station_rooms.get(visit_berth()))
+  if person:target=person.global_position+Vector3.UP*1.23
  elif station=="port_crew":
   target=flight.station_rooms[visit_berth()].resident.global_position+Vector3.UP*1.26
  elif station=="mess":target=flight.station_rooms[0].to_global(flight.station_rooms[0].concourse.STOVE)
@@ -2343,8 +2439,8 @@ func _station_target(station:String) -> Variant:
   target=flight.to_global(flight.quay_desks[visit_berth()] if at_quay() else flight.island_depots[visit_berth()])
  elif station=="fish":target=flight.to_global(flight.fishing_spots[visit_berth()])
  elif station=="tank":target=studio.aquarium.to_global(Vector3(0,1.05,0.42))
- elif station=="lift":target=studio.lift.position+Vector3.UP*0.12
- elif station=="dock_lift":target=studio.exit_lift.position+Vector3.UP*0.18
+ elif station=="lift":target=Vector3(Art.LIFT.x,walker.position.y+.12,Art.LIFT.y)
+ elif station=="dock_lift":target=Vector3(studio.EXIT_CENTER.x,walker.position.y+.18,studio.EXIT_CENTER.y)
  return target
 
 # A direct press at a console reaches the same point as the prompt. The
@@ -2361,10 +2457,13 @@ var pointer_hold:=false
 var reader_context:={}
 var reader_progress:ColorRect
 
-func _start_reader(pointer:bool) -> void:
- module_hold="cargo-slot";pointer_hold=pointer;hold_elapsed=0.
- reader_context={"pilot":profile,"hull":store.model,"slots":flight.avionics.world.devices,
-  "captain":crew.captain,"seat":crew.seat}
+func _start_reader(pointer:bool,id:="cargo-slot") -> void:
+ var slots=flight.avionics.world.devices
+ var unit:String=slots.CARGO if id=="cargo-slot" else id
+ if not slots.FACTORY.has(unit) or id!=_station():return
+ module_hold=id;pointer_hold=pointer;hold_elapsed=0.
+ reader_context={"pilot":profile,"hull":store.model,"slots":slots,"unit":unit,
+  "board":slots.fitted.get(unit,""),"captain":crew.captain,"seat":crew.seat}
  if not reader_progress:
   reader_progress=ColorRect.new()
   reader_progress.color=Color("68f2d1")
@@ -2379,15 +2478,15 @@ func _reader_valid() -> bool:
  return not reader_context.is_empty() and not crew.bridge.guest and not quick.visible and not foot.wheel \
   and _on_deck() and _free_look() and crew.seat==reader_context.seat and crew.captain==reader_context.captain \
   and profile==reader_context.pilot and store.owner==profile and store.model==reader_context.hull \
-  and flight.avionics.world.devices==reader_context.slots and reader_context.slots.online() and _station()=="cargo-slot"
+  and flight.avionics.world.devices==reader_context.slots and _station()==module_hold \
+  and reader_context.slots.fitted.get(reader_context.unit,"")==reader_context.board
 
 func _cancel_rack_use() -> void:
- if pressing in ["cargo","cargo-slot"]:pressing=""
- if prompts.pressed_station=="cargo-slot":prompts.pressed_station=""
- if module_hold!="cargo-slot":return
+ if pressing in ["cargo","cargo-slot"] or (studio and pressing in studio.readers):pressing=""
+ if prompts.pressed_station=="cargo-slot" or (studio and prompts.pressed_station in studio.readers):prompts.pressed_station=""
  module_hold="";pointer_hold=false;hold_elapsed=0.
  reader_context.clear()
- reader_progress.hide()
+ if reader_progress:reader_progress.hide()
 
 func _release_reader() -> void:
  var tap:=_reader_valid()
@@ -2396,55 +2495,48 @@ func _release_reader() -> void:
 
 func _reader_input(delta:float) -> void:
  var down:=Input.is_action_pressed("interact") or Input.is_action_pressed("field_interact")
- if pointer_hold:down=prompts.pressed_station=="cargo-slot" and prompts.bubble.button_pressed
+ if pointer_hold:down=prompts.pressed_station==module_hold and prompts.bubble.button_pressed
  if not down or not _reader_valid():
   _cancel_rack_use();return
- if hold_elapsed<.18 and hold_elapsed+delta>=.18 and studio.service.packed_count>0 and reader_context.slots.blocked(self)=="":
-  notify("Goods stay aboard. Refit the module to access them.")
+ if module_hold=="cargo-slot" and hold_elapsed<.18 and hold_elapsed+delta>=.18 and studio.service.packed_count>0 and reader_context.slots.blocked(self)=="":
+  notify(DeckText.t("Goods stay aboard. Refit the module to access them."))
  hold_elapsed+=delta
  reader_progress.size.x=maxf(0.,prompts.bubble.size.x-28)*minf(1.,hold_elapsed/HOLD_MODULE)
  if hold_elapsed<HOLD_MODULE:return
  var slots=reader_context.slots
+ var id:=module_hold
  _cancel_rack_use()
+ if id!="cargo-slot":
+  _exchange_module(id);return
  # exchange rechecks reservations, outstanding writes and ownership at commit.
  var reason:String=slots.exchange(self,slots.CARGO,"")
- if reason!="":notify(reason);return
+ if reason!="":notify(DeckText.t(reason));return
  if walker.is_on_floor() and not walker.is_moving:walker.gesture_at(studio.service.reader.slot.global_position)
- notify("Cargo offline · Module returned to inventory")
+ notify(DeckText.t("Cargo offline · Module returned to inventory"))
 
 func _module_input(delta:float) -> void:
  if module_hold=="":
   if prompts.pressed_station=="cargo-slot" and prompts.bubble.button_pressed and flight.avionics.world.devices.online() and not crew.bridge.guest:
    _start_reader(true)
-  elif prompts.pressed_station in studio.readers and not crew.bridge.guest:
-   module_hold=prompts.pressed_station;pointer_hold=true;hold_elapsed=0.
+  elif prompts.pressed_station in studio.readers and prompts.bubble.button_pressed and not crew.bridge.guest:
+   _start_reader(true,prompts.pressed_station)
   else:return
- if module_hold=="cargo-slot":
-  _reader_input(delta);return
- if not _on_deck() or not _free_look() or quick.visible or _station()!=module_hold or crew.bridge.guest:
-  module_hold="";return
- if pointer_hold:
-  if prompts.pressed_station!=module_hold:module_hold="";return
- elif not (Input.is_action_pressed("interact") or Input.is_action_pressed("field_interact")):
-  module_hold="";return
- hold_elapsed+=delta
- if hold_elapsed<HOLD_MODULE:return
- var id:=module_hold
- module_hold="";prompts.pressed_station=""
- _exchange_module(id)
+ if module_hold!="":_reader_input(delta)
 
 func _exchange_module(id:String) -> void:
  var slots=flight.avionics.world.devices
  var install:bool=not slots.online(id)
  var reason:String=slots.exchange(self,id,slots.FACTORY[id] if install else "")
- if reason!="":notify(reason);return
+ if reason!="":
+  notify(DeckText.shortfall(self,id) if install and reason.ends_with(" module required") else DeckText.t(reason));return
  var reader=studio.readers[id]
  if install:reader.insert()
  if walker.is_on_floor() and not walker.is_moving:walker.gesture_at(reader.slot.global_position)
  if install and id in slots.POWER:
-  var next:String=slots.instruction(flight.avionics,id)
-  if next!="":notify("Fitted · "+next);return
- notify(slots.NAMES[id]+(" online" if install else " offline · Module returned to inventory"))
+  var next:=DeckText.power_fault(flight.avionics,id)
+  if next=="":next=DeckText.t(slots.instruction(flight.avionics,id))
+  if next!="":notify(DeckText.name_for(id)+" · "+next);return
+ notify(DeckText.t("%s online" if install else "%s offline · Module returned to inventory")%DeckText.name_for(id))
 
 var pressing:=""
 const TOUCH_PANELS=["computer","radio-scanner","workbench","refinery","wardrobe","galley","tank","sorter","cargo",
@@ -2454,21 +2546,22 @@ const TOUCH_PANELS=["computer","radio-scanner","workbench","refinery","wardrobe"
 func _use_nearby() -> void:
  if not pressing.is_empty():return
  var id:=_station()
- if module_hold=="cargo-slot":
+ if module_hold!="":
   if pointer_hold:_release_reader()
   return
  if not crew.bridge.guest and (Input.is_action_pressed("interact") or Input.is_action_pressed("field_interact")):
   if id=="cargo-slot" and flight.avionics.world.devices.online():
    _start_reader(false);return
   if id in studio.readers:
-   module_hold=id;pointer_hold=false;hold_elapsed=0.;return
+   _start_reader(false,id);return
  module_hold=""
  _touch_station()
 
 func _touch_station() -> void:
  var id:=_station()
  if id in studio.readers and id!="wardrobe" and not crew.bridge.guest and not flight.avionics.world.devices.online(id):
-  _exchange_module(id);return
+  if id!="radio-scanner" or not training.trip.story.available():
+   _exchange_module(id);return
  if (id in TOUCH_PANELS or studio.service.targets.has(id)) and walker.can_explore() and not walker.is_moving and walker.is_on_floor() and is_instance_valid(walker.motion) and not walker.motor.crouched:
   var at=_station_target(id)
   if at is Vector3:
@@ -2491,12 +2584,17 @@ func _panel_contact() -> void:
   pressing=""
   _interact()
 
-func _interact() -> void:
+func _interact(quick_helm:=false) -> void:
+ if lift_passage.active:
+  if not riding:notify(DeckText.t(lift_passage.WAIT))
+  return
+ if walker.helm_transfer.active:return
  if walker.seated:
   _leave_pilot()
   return
  prompts.clear_world()
  var station:=_station()
+ if station==companion.Port:companion.open();return
  if crew.bridge.guest:
   if station=="dock_lift":crew.bridge.request_exit();return
   if station=="pilot":notify("Captain at the helm  ·  Take a side console");return
@@ -2505,8 +2603,12 @@ func _interact() -> void:
   if station=="fighter-bay" and crew.roster.size()!=4:notify("Fighter requires four crew");return
   if outside and station in ["ferry_pier","field_buggy","fold_in","port_service","departures","foundry","workroom","island_depot","loading_bay"]:
    notify("Return to your ship before starting a separate trip");return
+ if station=="radio-scanner" and not flight.avionics.world.devices.online(station) and training.trip.story.available():
+  training.trip.story.open_receiver();return
  if station in studio.readers and station!="wardrobe" and not flight.avionics.world.devices.online(station):
-  notify(flight.avionics.world.devices.hint(station));return
+  notify(DeckText.shortfall(self,station));return
+ if station=="reserve-bay":
+  notify(preload("device_readout.gd").trd("Spare cradle · Vacant"));return
  if station=="splitter":
   walker.walking=false;walker.attend(null)
   computer.open_splitter();return
@@ -2514,10 +2616,10 @@ func _interact() -> void:
  if station=="cargo" and not flight.avionics.world.devices.online():
   var slots=flight.avionics.world.devices
   var error:String=slots.exchange(self,slots.CARGO,slots.MATRIX)
-  if error!="":notify(error)
+  if error!="":notify(DeckText.t(error))
   else:
    studio.service.reader.insert()
-   notify("Cargo online · Spatial compression active")
+   notify(DeckText.t("Cargo online · Spatial compression active"))
   return
  if station.begins_with("orchard/"):
   orchard.interact(self,station.get_slice("/",1));return
@@ -2554,7 +2656,7 @@ func _interact() -> void:
  match station:
   "ferry_gangway":
    var result:=passage_action("alight",flight.avionics.world.passage.leg,-1)
-   if result!="":notify(result)
+   if result!="":notify(FerryText.notice(result))
   "field_buggy":rover.mount()
   "field_office","field_desk":ferry_menu("field-status",true)
   "ferry_pier","ferry_ticket":ferry_menu()
@@ -2589,6 +2691,7 @@ func _interact() -> void:
     walker.gesture_at(room.to_global(room.ROUTE_DESK))
     notify(flight.avionics.reply)
   "microscope":survey.inspect()
+  "stock_clerk":survey.talk.open(survey,flight.station_rooms.get(visit_berth()))
   "biologist":survey.open()
   "hare_tracks","hare_observe","hare_catch":hare.interact()
   "mine":mine.open()
@@ -2602,10 +2705,14 @@ func _interact() -> void:
   "tank":fishing.open_tank()
   "pilot":
    if editing:_edit(false)
-   _reset_helm_input();walker.sit()
-   if arrival_menu==flight.berth and flight.mode==flight.Mode.BERTH:_show_dock()
-   arrival_menu=-1
-  "foundry","workroom","harbor_control","quay_freight","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","radio-scanner","sorter","cargo","economiser","capacitor","scanner","guest-seats","buggy-bay","fighter-bay","reserve-bay":
+   if quick_helm:
+    if walker.equipment.definition!=null:kit.stow()
+    walker.sit();_helm_ready()
+   elif walker.helm_transfer.begin(walker,flight.avionics.incoming>0):
+    if walker.equipment.definition!=null:kit.stow()
+    _reset_helm_input()
+   else:notify(walker.helm_transfer.BLOCKED)
+  "foundry","workroom","harbor_control","quay_freight","port-drive","starboard-drive","switchboard","fuel-loop","shield-core","shift-core","island_depot","loading_bay","port_service","departures","survey_desk","computer","radio-scanner","sorter","cargo","economiser","capacitor","scanner","radiator","inductor","regulator","guest-seats","buggy-bay","fighter-bay":
    walker.walking=false;walker.attend(null)
    if outside and visit_berth()!=flight.berth and station in ["loading_bay","port_service","departures","survey_desk"]:
     ferry_menu("stock" if station=="loading_bay" else "shift" if station=="port_service" else "ticket");return
@@ -2624,14 +2731,18 @@ func _interact() -> void:
    elif station=="loading_bay":computer.open_warehouse(true)
    elif station=="departures":computer.open_departures()
    elif station=="survey_desk":computer.open_survey_desk()
-   elif station in ["guest-seats","buggy-bay","fighter-bay","reserve-bay"]:computer.open_deck_station(station)
+   elif station in ["guest-seats","buggy-bay","fighter-bay"]:computer.open_engineering(station)
    elif station in studio.machines.NAMES:computer.open_engineering(station)
-   elif station=="radio-scanner":computer.open_receiver()
+   elif station=="radio-scanner":computer.open_receiver(true)
    elif station=="sorter":computer.open_sorter()
-   elif station=="cargo":computer.open(1)
-   elif station in computer.KITS:computer.open(2,computer.KITS.find(station))
+   elif station=="cargo":computer.open_hold()
+   elif station in computer.KITS:computer.open_engineering(station)
+   elif station=="computer":computer.open_workstation()
    else:computer.open(0,0)
-   status.hide();computer.show_hints();get_viewport().disable_3d=true
+   if not computer.visible:
+    walker.walking=true;return
+   status.hide();computer.show_hints()
+   get_viewport().disable_3d=not (computer.engineering.visible and computer.engineering.compact())
    Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   "galley","mess":_open_galley(false)
   "workbench","refinery":
@@ -2779,7 +2890,7 @@ func keep_fish(item:Dictionary) -> String:
  if problem!="":w.life.restore(before)
  if problem.is_empty():
   crew.bridge.field.record(crew.bridge.field.CATCH)
-  finds.add("fish/"+str(item.species),"fish",Catch.title(item),"Cargo  /  Fish","Visit the aquarium to move this fish into your tank.")
+  finds.add("fish/"+str(item.species),"fish",fishing.Shore.catch_title(self,item),"Cargo  /  Fish","Visit the aquarium to move this fish into your tank.")
   sync_catches()
   walker.react("succeed")
  return problem

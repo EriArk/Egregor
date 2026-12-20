@@ -123,8 +123,23 @@ func build(port:int,art:ShipInterior,color:Color) -> void:
 func stock(total:int,held:int) -> void:
  stock_text.text="%d  /  %d"%[total,held]
 
+var chatting:=false
+var last_step:=0.
+var delay:=0.
+
+func greet():
+ chatting=true
+ worker.person.rotation.y=0.
+ worker.player.play("Idle",.16)
+
+func farewell():
+ chatting=false
+
 func animate(clock:float) -> void:
- worker.step(clock)
+ if chatting:delay=clock-last_step
+ else:
+  last_step=clock-delay
+  worker.step(last_step)
  match job:
   "TELEMETRY":moving.rotation.z=-fposmod(clock*.87,TAU)
   "CULTURES","ASSAY":moving.rotation.y=fposmod(clock*.7,TAU)

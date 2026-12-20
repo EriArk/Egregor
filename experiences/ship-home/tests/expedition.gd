@@ -42,7 +42,9 @@ func fly(site:int) -> void:
   f.tick(0.05,Vector2.ZERO,0,clampf((target_throttle-f.throttle)*4,-1,1),Vector2.ZERO,false)
  check(f.clearance().is_empty(),"Arrival clearance at "+f.NAMES[site]+" "+f.clearance()+" "+str(f.location))
  f.interact()
- for i in 17:f.tick(0.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
+ for i in 120:
+  if f.mode!=f.Mode.LANDING:break
+  f.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO,false)
  check(f.mode==f.Mode.BERTH and f.berth==site,"Dock "+f.NAMES[site])
 
 func walk_to(point:Vector3) -> void:
@@ -118,7 +120,7 @@ func run() -> void:
  await shot("biologist")
  var old_target:int=f.avionics.target
  press(JOY_BUTTON_B);press(JOY_BUTTON_A)
- check(stock.survey_started and f.avionics.target==old_target and stock.tracked_job=="","Neri records the survey without changing course")
+ check(stock.survey_started and f.avionics.target==old_target and stock.tracked_job=="fish/neri","Neri records the survey without changing course")
  var entries=preload("res://scripts/journal_entries.gd")
  check(entries.plot(home,entries.find(home,"fish/neri"))=="" and f.avionics.target==1,"Plot orchard from journal")
  var rooms:Node3D=f.station_rooms[f.lab.SITE]

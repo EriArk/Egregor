@@ -68,7 +68,7 @@ func run() -> void:
  var before:int=a.target
  press(JOY_BUTTON_B)
  var s=a.world.survey;var id:int=s.active
- check(id==34 and a.target==before and home.store.tracked_job=="","Chart waits for tracking and route")
+ check(id==34 and a.target==before and home.store.tracked_job=="chart/"+str(id),"Pin the survey and wait for a route")
  pc.activate()
  check(home.paused and home.menu.page=="journal","Active survey opens in journal")
  home.menu.journal.trigger(1);home.menu.journal.trigger(0);home.menu.back()

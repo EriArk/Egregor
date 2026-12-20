@@ -78,13 +78,17 @@ func apply(helm:ShipInterior,contact:=1.) -> void:
 var glance_time:=0.
 var blink_after:=2.45
 var mood:=""
+var expression:=""
 var cooldown:=0.
+# Earlier pilot packs lack the later flight-specific expressions. A slight
+# brow contraction or a small smile keeps the gaze readable on those rigs.
+const EARLY_FACES:={"focused":["angry",.24],"delighted":["happy",.82],"curious":["surprised",.20],"proud":["smug",.38]}
 
 func release_gaze(avatar)->void:
  if is_instance_valid(avatar) and avatar.has_method("set_attention"):avatar.set_attention(Vector2.ZERO)
- glance_time=0.;blink_after=2.45;mood="";cooldown=0.
+ glance_time=0.;blink_after=2.45;mood="";expression="";cooldown=0.
 
-func watch(avatar,axes:Vector2,power:float,boosted:bool,danger:bool,dt:float)->void:
+func watch(avatar,axes:Vector2,power:float,boosted:bool,danger:bool,dt:float,look:=Vector2.ZERO)->void:
  if not is_instance_valid(avatar) or not avatar.has_method("react_expression"):return
  glance_time=fmod(glance_time+dt,9.4)
  cooldown=maxf(cooldown-dt,0.)
@@ -92,7 +96,7 @@ func watch(avatar,axes:Vector2,power:float,boosted:bool,danger:bool,dt:float)->v
  var turn:=axes.length()
  var check_panel:float=(1.-smoothstep(.35,1.,absf(glance_time-.92)))*(1.-smoothstep(.08,.5,turn))
  var focus:=Vector2(-.9*axes.x+.51*check_panel,-.48*axes.y-.71*check_panel+.08)
- avatar.set_attention(focus)
+ avatar.set_attention(focus.lerp(Vector2(-look.x,-look.y),smoothstep(.08,.62,look.length())).limit_length())
  if blink_after<=0:
   avatar.blink();blink_after=3.6+.78*sin(glance_time)
  var next:="curious"
@@ -102,4 +106,93 @@ func watch(avatar,axes:Vector2,power:float,boosted:bool,danger:bool,dt:float)->v
  elif power>(.66 if mood=="proud" else .84):next="proud"
  if next!=mood and (cooldown<=0. or danger):
   mood=next;cooldown=.61
-  avatar.react_expression(next,.72 if next=="curious" else .97,1.85 if next=="curious" else 2.65,.21)
+  var strength:=.72 if next=="curious" else .97
+  expression=next
+  if not avatar.supports_expression(expression) and EARLY_FACES.has(next):
+   expression=EARLY_FACES[next][0];strength=EARLY_FACES[next][1]
+  if not avatar.react_expression(expression,strength,1.85 if next=="curious" else 2.65,.21):expression=""
+
+# Fit the moving seat in world space. A normal Sitting_Enter clip assumes a
+# low stationary bench, while this cushion is above the standing hip for some
+# builds. Step up first, then settle with the spring. Keep bone lengths intact.
+func board(model:Node3D,helm:ShipInterior,path,walking:Vector3,load:float)->void:
+ rig.reset_bone_poses()
+ var t:float=path.t
+ var turn:=helm.chair.pivot.global_basis
+ var pivot:=helm.chair.pivot
+ var hip:int=bones["pelvis"]
+ var height:=rig.to_global(point(hip)).y-model.global_position.y
+ var bend:=smoothstep(.28,.42,t)*(1.-smoothstep(.42,.52,t))
+ var step:=smoothstep(.42,.55,t)*(1.-smoothstep(.55,.65,t))
+ var bob:float=.023*absf(sin(PI*2.*smoothstep(.0,.42,t)))
+ var center:=walking+Vector3.UP*(height-.03+bob-.055*bend)
+ center=center.lerp(pivot.to_global(helm.chair.HIP),load)+Vector3.UP*.13*step
+ model.global_position+=center-rig.to_global(point(hip))
+ var spine:int=bones["spine"]
+ var lean:float=-.20*smoothstep(.03,.18,t)-.19*bend
+ rig.set_bone_pose_rotation(spine,rig.get_bone_rest(spine).basis.get_rotation_quaternion()*Quaternion(Vector3.RIGHT,lerpf(lean,.11,load)))
+ var facing:=model.global_basis.orthonormalized().z
+ var forward:=Basis.looking_at(facing)
+ for side in ["L","R"]:
+  var s:float=-1. if side=="L" else 1.
+  var inside:bool=s!=path.side
+  # Place one shoe, then the other. The inner shoe clears the rail before
+  # the outer foot leaves the floor. Both rotate with the seat to the pedals.
+  var from:Vector3=path.start+Vector3(s*.12,.101,0)
+  var middle:Vector3=path.behind+Vector3(s*.12,.101,0)
+  var to:Vector3=path.edge+turn*Vector3(s*.113,.101,0)
+  var a:=smoothstep(.015,.185,t) if inside else smoothstep(.115,.30,t)
+  var b:=smoothstep(.20,.38,t) if inside else smoothstep(.31,.455,t)
+  var lift:=smoothstep(.38,.58,t) if inside else smoothstep(.47,.65,t)
+  var pedal:=smoothstep(.77,.97,t)
+  var folded:=pivot.to_global(Vector3(s*.13,lerpf(.21,.248,pedal),lerpf(-.281,-.363,pedal)))
+  var ankle:=from.lerp(middle,a).lerp(to,b).lerp(folded,lift)
+  ankle.y+=.061*(sin(PI*a)+sin(PI*b))+.125*sin(PI*lift)+.051*sin(PI*pedal)
+  var foot:int=bones["foot."+side]
+  reach(bones["thigh."+side],bones["shin."+side],foot,ankle,forward*Vector3(s*.12,0,-1))
+  var toe:=Vector3(0,lerpf(-.063,-.04,lift),-.08)
+  aim(foot,bones["toes."+side],point(foot)+rig.global_basis.inverse()*forward*toe)
+  if t>=.94:
+   grip(side,s,helm.left_grip if s<0 else helm.right_grip,smoothstep(.828,.992,t))
+  else:
+   support(helm,path,side,s,inside,forward,center,load)
+ # Blend the exact pre-contact posture, including a moving stride or lean.
+ if t<.105 and path.initial.size()==rig.get_bone_count():
+  var blend:=smoothstep(0.,.105,t)
+  for i in path.initial.size():
+   rig.set_bone_pose(i,path.initial[i].interpolate_with(rig.get_bone_pose(i),blend))
+
+func support(helm:ShipInterior,path,side:String,s:float,inside:bool,forward:Basis,center:Vector3,load:float)->void:
+ var t:float=path.t
+ var chair:=helm.chair
+ var post:=helm.left_grip if s<0 else helm.right_grip
+ var grab:float=smoothstep(.05,.165,t)*(1.-smoothstep(.215,.335,t)) if inside else 0.
+ var brace:=smoothstep(.48,.615,t)*(1.-smoothstep(.73,.85,t))
+ var hand:int=bones["hand."+side]
+ var middle:int=bones["middle.01."+side]
+ var length:=rig.to_global(point(hand)).distance_to(rig.to_global(point(middle)))*.76
+ var palm:=center+forward*Vector3(s*.218,lerpf(-.093,.112,load),-.11+s*.067*sin(t*PI*5.))
+ var direction:Vector3=(forward*Vector3(0,-1,-.50)).normalized()
+ var handle:=chair.handle.to_global(Vector3(path.side*.094,0,0))
+ # A side approach is already beside the shoulder wing. Do not strain
+ # across the back for an unreachable handle.
+ if absf(path.behind.x)>.38:handle=chair.shell.to_global(Vector3(path.side*.30,1.04,.805))
+ palm=palm.lerp(handle,grab)
+ direction=direction.slerp(Vector3.FORWARD,grab)
+ var cushion:=Vector3(s*.365,.765,-.132) if inside else Vector3(s*.275,.616,-.082)
+ palm=palm.lerp(chair.pivot.to_global(cushion),brace)
+ direction=direction.slerp(-chair.pivot.global_basis.z,brace)
+ reach_arm(side,palm-direction*length,forward*Vector3(s,-.83,.69))
+ aim(hand,middle,point(hand)+rig.global_basis.inverse()*direction)
+ close_fingers(side,.18+.29*grab,.22+.64*grab)
+ if t<=.793:return
+ # Fade the complete chain into the existing flight-stick solver, including
+ # the wrist roll and finger joints. The final seated frame is bit-for-bit
+ # the ordinary flying pose and can follow the moving throttle immediately.
+ var hold:Dictionary={}
+ for name:String in bones:
+  if name.ends_with("."+side):hold[bones[name]]=rig.get_bone_pose_rotation(bones[name])
+ grip(side,s,post,smoothstep(.828,.992,t))
+ var blend:=smoothstep(.793,.94,t)
+ for i:int in hold:
+  rig.set_bone_pose_rotation(i,hold[i].slerp(rig.get_bone_pose_rotation(i),blend))

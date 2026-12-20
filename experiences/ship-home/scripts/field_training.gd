@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
+const Shore=preload("shore_text.gd")
 ## Read-only guidance. The normal game action owns the transaction and its receipt.
 const LESSONS={
  "contract":["First contract","list","Find a freight offer at a port and book it for your ship.",3],
@@ -64,7 +65,9 @@ func update() -> void:
 func _inside() -> bool:
  if not ship.outside:return true
  if ship.visit_berth()!=ship.flight.berth:
-  _hint(0,coach._stations(),"Recall your ship","Use port transport to bring your ship here first.")
+  _hint(0,coach._stations(),"Recall your ship",ship.beacons.text(ship.beacons.transport_hint()))
+ elif coach.voyage and ship._station()!="dock_lift":
+  _hint(0,"LS" if coach.pad else coach._key(0,0,"W"),ship.beacons.text("Boarding lift"),ship.beacons.text("Return to your ship through the boarding lift."))
  else:_walk_to(ship.studio.exit_lift.global_position,"dock_lift","boarding lift",0)
  return false
 
@@ -77,23 +80,44 @@ func _travel(target:int) -> void:
   if ship.walker.seated:coach._passage(target)
   else:coach._visit("pilot","Cockpit","Take the helm to set a course.")
 
+func _cargo_ready() -> void:
+ var why:="Teal strips mean Cargo is ready. Try Inventory → Move to cargo with a personal item."
+ if not ship.store.locker.held.is_empty():why="Your items stay on this ship. Check them under Cargo at the ship computer."
+ coach._hint(coach._stations(),"Stations → Cockpit",why)
+
 func _fit_cargo() -> void:
+ var reason:String=ship.flight.avionics.world.devices.blocked(ship)
  if ship.computer.visible or ship.dock.visible:
-  _hint(0,coach._back(),"Cargo offline","Close the panel to install your compression module.");return
+  coach._hint(coach._back(),"Cargo offline",reason if reason!="" else "For deliveries, fit a compression module at Cargo Hold on the lower deck.");return
  if not _inside():return
- if ship.walker.seated:coach._stand_hint();return
- if ship._station() in ["cargo-slot","cargo"]:
-  _hint(0,ship.prompts.action_symbol(),"Fit compression module","This board lets Cargo Hold compress and store goods.");return
- if ship.walker.position.y>ship.Art.LOWER_Y+.6:
-  if ship._station()=="lift":
-   _hint(0,ship.prompts.action_symbol(),"Go downstairs","Find Cargo Hold on the lower deck.")
-  else:_walk_to(ship.studio.lift.global_position,"lift","deck lift",0)
-  return
- _walk_to(ship.studio.service.targets["cargo-slot"],"cargo-slot","Cargo Hold",0)
+ if reason!="":
+  coach._hint(coach._back() if ship.quick.visible else coach._pause_key(),"Cargo offline",reason,true);return
+ if ship.walker.seated:
+  if ship.instruments.page!="":coach._close_panel();return
+  coach._hint(coach._stand(),"Leave the pilot seat","For deliveries, take the lift to Cargo Hold. Your compression module is in Gear.");return
+ if ship.quick.visible:
+  coach._hint(coach._accept() if ship.quick.selected=="cargo" else _arrows(),"Select Cargo","Fits your module at Cargo Hold.",true);return
+ var station:String=ship._station()
+ if station in ["cargo-slot","cargo"]:
+  coach._hint(ship.prompts.action_symbol(),"Fit compression module","Tap once at the right of the middle shelf. Watch for the teal strips.");return
+ var upstairs:bool=ship.walker.position.y>ship.Art.LOWER_Y+.6
+ if upstairs and station=="lift":
+  coach._hint(ship.prompts.action_symbol(),"Ride down to Cargo Hold","Your compression module is in Gear. Fit it on the right of the middle shelf.");return
+ var point:Vector3=ship.studio.lift.global_position if upstairs else ship.studio.service.targets["cargo-slot"]
+ # Match the walker's yaw, not the camera offset behind the character.
+ var delta:Vector3=point-ship.walker.global_position
+ var local:=delta.rotated(Vector3.UP,-ship.walker.yaw)
+ var axis:=int(local.z>0) if absf(local.z)>absf(local.x) else 2+int(local.x>0)
+ var key:String="LS" if coach.pad else coach._key(0,axis,["W","S","A","D"][axis])
+ var turn:String=coach.trip.text(["Ahead","Behind","Left","Right"][axis])
+ var path:String=coach.trip.text("%s · %d m")%[turn,ceili(delta.length())]
+ var title:="Find the deck lift" if upstairs else "Find Cargo Hold"
+ var note:="For deliveries, take the lift to Cargo Hold. Your compression module is in Gear." if upstairs else "Look for the slot on the right of the middle shelf."
+ coach._hint(key,coach.trip.text(title)+"  ·  "+path,note)
 
 func _contracts() -> void:
  if not ship.flight.avionics.world.devices.online():
-  _fit_cargo();return
+  coach.step=0;_fit_cargo();return
  var pc=ship.computer
  var feed=pc.captain_freight
  var manifest:Dictionary=pc.freight.manifest()
@@ -120,7 +144,8 @@ func _contracts() -> void:
    for id in ship.flight.Regions.PORT_CONTACT:
     if a.CATALOG[id].sector==a.sector:target=id;break
   coach.step=0;_travel(target);return
- if not _inside():return
+ var counter:bool=stage>0 and ship.visit_berth()==ship.flight.berth and ship.beacons.path.freight_stop()!=""
+ if not counter and not _inside():return
  if pc.use_shared_freight() and feed.service.get("status")=="active":
   _hint(0,coach._back(),"Vessel pickup in progress","Finish the vessel pickup to free your cargo hold.");return
  var key:="stock" if stage else "jobs"
@@ -134,7 +159,14 @@ func _contracts() -> void:
   _hint(0,coach._accept() if dock.keys[dock.cursor]=="services" else _arrows(),"Open port services","Choose "+place+" at this port.");return
  if not pc.visible:
   coach.step=0
-  if not ship.walker.seated:coach._visit("pilot","Cockpit","Port services are available from the pilot seat.")
+  if counter and ship.outside:
+   var ready:bool=ship._station() in ["loading_bay","quay_freight","island_depot"]
+   var symbol:String=ship.prompts.action_symbol() if ready else ("LS" if coach.pad else coach._key(0,0,"W"))
+   _hint(n,symbol,ship.beacons.text("Use the freight counter" if ready else "Find the freight counter"),why)
+  elif counter and coach.voyage and not ship.walker.seated:
+   coach._visit("dock_lift","Disembark",ship.beacons.text("Use the freight counter on shore or port services at the helm."))
+  elif not stage and coach.voyage and not ship.walker.seated and not ship.quick.visible and ship._station() in ["cargo","cargo-slot"]:_cargo_ready()
+  elif not ship.walker.seated:coach._visit("pilot","Cockpit","Port services are available from the pilot seat.")
   elif ship.instruments.page!="":coach._close_panel()
   else:_hint(0,coach._stations() if coach.pad else coach._key(1,16,"M"),"Open port services","Choose "+place+" at this port.")
   return
@@ -219,18 +251,24 @@ func _walk_to(point:Vector3,id:String,name:String,n:int) -> void:
   _hint(n,ship.prompts.action_symbol(),"Use the "+name,"Start fishing here." if id=="fish" else ("Board your ship." if id=="dock_lift" else "Start cutting the exposed vein."));return
  var local:Vector3=ship.walker.camera.to_local(point)
  var turn:="Turn around" if local.z>0 else ("Walk ahead" if absf(local.x)<-local.z*.22 else ("Turn left" if local.x<0 else "Turn right"))
+ if id=="fish" and ship.desktop_input:
+  var turn_text:=Shore.t(ship,turn,"pilot" if turn in ["Turn left","Turn right"] else "shore")
+  _hint(n,"LS" if coach.pad else coach._key(0,0,"W"),"Find the pier",Shore.t(ship,"%s  ·  %.0f m away. Approach until the use prompt appears.")%[turn_text,ship.walker.global_position.distance_to(point)])
+  return
  _hint(n,"LS" if coach.pad else "WASD","Find the "+name,"%s  ·  %.0f m away. Approach until the use prompt appears."%[turn,ship.walker.global_position.distance_to(point)])
 
 func _fish(rod) -> void:
  var reel:String=ship.prompts.glyph("fish_reel")
  match rod.phase:
-  rod.Phase.READY,rod.Phase.MISSED:_hint(1,"Hold "+reel,"Wind up your cast","Hold longer to reach deeper water.")
-  rod.Phase.WINDUP:_hint(1,"Release "+reel,"Cast the line","Release at the distance you want.")
+  rod.Phase.READY,rod.Phase.MISSED:_hint(1,Shore.t(ship,"Hold %s")%reel,"Wind up your cast","Hold longer to reach deeper water.")
+  rod.Phase.WINDUP:_hint(1,Shore.t(ship,"Release %s")%reel,"Cast the line","Release at the distance you want.")
   rod.Phase.CAST,rod.Phase.WAIT:_hint(2,"…","Watch the float","Wait for a bite. Striking too soon scares the fish.")
   rod.Phase.BITE:_hint(2,ship.prompts.glyph("fish_hook"),"Set the hook now","Strike while the float is under water.")
   rod.Phase.FIGHT:
-   if rod.fight.tension>.75:_hint(3,"Release "+reel,"Ease off","High tension snaps the line. Let the fish tire.")
-   else:_hint(3,reel,"Reel in short pulls","Angle the rod "+("left" if rod.fight.direction>0 else "right")+" with "+ship.prompts.glyph("fish_angle")+" to counter the pull.")
+   if rod.fight.tension>.75:_hint(3,Shore.t(ship,"Release %s")%reel,"Ease off","High tension snaps the line. Let the fish tire.")
+   else:
+    var advice:="Angle the rod left with %s to counter the pull." if rod.fight.direction>0 else "Angle the rod right with %s to counter the pull."
+    _hint(3,reel,"Reel in short pulls",Shore.t(ship,advice)%ship.prompts.glyph("fish_angle"))
   rod.Phase.LANDED:_hint(4,ship.prompts.glyph("activity_use"),"Keep your catch","Save this fish to your inventory. Releasing it lets you try again.")
 
 func _production(fab) -> void:

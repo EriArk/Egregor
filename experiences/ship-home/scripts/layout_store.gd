@@ -25,7 +25,10 @@ var systems:Dictionary={}
 var suit:Dictionary={}
 var eva_kit:="Dawn"
 var last_meal:=""
+var splitter_trial_used:=false
+var companion:Dictionary={}
 var tracked_job:=""
+var choose_pin:Callable
 var survey_started:=false
 var hare_started:=false
 var deferred_research:Array=[]
@@ -125,6 +128,8 @@ static func valid_systems(state:Dictionary) -> bool:
  return finite_number(state.get("fuel"))
 
 func load_home(profile: String) -> Array:
+ splitter_trial_used=false
+ companion={}
  tracked_job="";deferred_research=[];locker.held.clear()
  model=Fleet.HOME;parked={};meadows={};territories={};field_memory={}
  drift.reset();personal_modules={}
@@ -148,6 +153,8 @@ func load_home(profile: String) -> Array:
   error="Module inventory could not be read. Your save has been kept.";writable=false;return value.items
  for sku in value.get("personal_modules",{}):personal_modules[sku]=int(value.personal_modules[sku])
  locker.restore(value.get("locker",{}))
+ splitter_trial_used=value.get("splitter_trial_used",false)!=false
+ companion=preload("companion_memory.gd").read(value.get("companion"))
  var pin:Variant=value.get("tracked_job","")
  if pin is String and pin.length()<=192:tracked_job=pin
  var saved_pack:Variant=value.get("bloom_pack",[0,0,0])
@@ -267,6 +274,8 @@ func save(rows: Array,change:Dictionary={}) -> bool:
   payload.flight=change.flight
   payload.drift={"stock":change.stock,"due":drift.deadlines}
  elif not drift.stock.is_empty() or not drift.deadlines.is_empty():payload.drift=drift.snapshot(region_state.get("now",0))
+ if splitter_trial_used:payload.splitter_trial_used=true
+ if not companion.is_empty():payload.companion=companion
  if not personal_modules.is_empty():payload.personal_modules=personal_modules
  if not locker.held.is_empty():payload.locker=locker.held
  if bloom_pack!=[0,0,0]:payload.bloom_pack=bloom_pack
@@ -274,7 +283,9 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  if not recall.is_empty():payload.recall=recall
  if hare_started:payload.hare_started=true
  if not deferred_research.is_empty():payload.deferred_research=deferred_research
- if tracked_job!="":payload.tracked_job=tracked_job
+ # Commit a newly accepted assignment and its first pin in the same write.
+ var pin:String=choose_pin.call(tracked_job) if choose_pin.is_valid() else tracked_job
+ if pin!="":payload.tracked_job=pin
  if not region_state.is_empty():payload.region_state=region_state
  if not territories.is_empty():payload.territories=territories
  if not meadows.is_empty():payload.meadows=meadows
@@ -296,7 +307,7 @@ func save(rows: Array,change:Dictionary={}) -> bool:
  var result=f.get_error();f.close()
  if result!=OK:error="Saving failed. Your previous layout is safe.";return false
  if DirAccess.rename_absolute(temp,path())!=OK:error="Could not finish saving your home.";return false
- field_memory=memory
+ field_memory=memory;tracked_job=pin
  error="";saved.emit();return true
 
 # A field sample already has an identity: one SKU and harvest day per profile.

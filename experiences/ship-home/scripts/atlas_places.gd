@@ -5,27 +5,45 @@ extends RefCounted
 const Map:=preload("res://scripts/atlas_catalog.gd")
 const Symbols:=preload("res://scripts/bridge_symbols.gd")
 const Ferries:=preload("public_line.gd")
+const Crossing:=preload("atlas_ferry.gd")
+const Card:=preload("atlas_card.gd")
+const Pilot:=preload("passage_pilot.gd")
+const Parts:=preload("yard_catalog.gd")
 const TREE:=Rect2(38,145,519,414)
-const SHOW:=Rect2(637,491,421,48)
+const SHOW:=Rect2(627,510,238,48)
+const PLAN:=Rect2(877,510,217,48)
+const CENTRE:=Vector2(1174,220)
+const SCALE:=Vector2(.8,.65)
 const PAGE:=9
 const STEP:=46
+var card:=Card.new()
+var comparing:=false
+var search:=preload("atlas_search.gd").new()
+var visible_scope:=[]
 var rows:Array[Dictionary]=[]
 var index:=0
 var top:=0
 var open:Dictionary={}
 var chosen:=""
 var last_map:=-1
+var last_focus:=-1
 var down:=-1
 var origin:=Vector2.ZERO
 var scroll_start:=0
 var dragged:=false
+var pressed_action:=""
 var repeat:=0.
 var held:=0
+var read_repeat:=0.
+var reading:=0
 var by_zone:Array[PackedInt32Array]=[]
 var contacts:Dictionary={}
 var fragment:=false
 
 func enter(c) -> void:
+ comparing=false
+ search.close(c)
+ visible_scope=scope(c)
  var atlas:Map=c.scene.catalog
  if by_zone.is_empty():
   for zone in Map.START.size():by_zone.append(PackedInt32Array())
@@ -37,21 +55,50 @@ func enter(c) -> void:
   var known:=PackedInt32Array()
   for contact:int in c.helm.a.chart_contacts(atlas.ports[id]):
    var item:Dictionary=c.helm.a.CATALOG[contact]
-   if item.has("site") or item.has("drift"):known.append(contact)
+   if item.has("site") or item.has("drift") or item.has("stand_off"):known.append(contact)
   contacts[id]=known
  var current:int=c.remote if c.remote>=0 and atlas.zones[c.remote]>=0 else c.region
  var zone:=atlas.zones[current]
  var local:bool=c.is_detail() and c.focus in contacts.get(current,[])
- if current!=last_map or local:
+ var highlight:int=c.focus if local else -1
+ if current!=last_map or highlight!=last_focus:
   open["c%d"%Map.ALLEGIANCE[zone]]=true
   open["z%d"%zone]=true
   open["r%d"%current]=true
-  chosen="r%d"%current
-  last_map=current
- if local:chosen="p%d"%c.focus
- if fragment and c.remote==Map.R.Optical.FRAGMENT:chosen="fragment"
- down=-1;held=0;repeat=0.
+  chosen="p%d"%highlight if local else "r%d"%current
+  last_map=current;last_focus=highlight;card.first=0
+ if fragment and c.remote==Map.R.Optical.FRAGMENT:
+  if chosen!="fragment":card.first=0
+  chosen="fragment"
+ down=-1;held=0;repeat=0.;reading=0;read_repeat=0.
  rebuild(atlas)
+
+func scope(c)->Array:
+ var a=c.helm.a
+ return [a.sector,a.enabled[2],a.world.lumi,c.helm.f.get_parent().profile]
+
+func find_matches(query:String)->void:
+ if not search.active:return
+ comparing=false
+ if search.field.text!=query:search.field.text=query
+ rows=search.matches(query)
+ top=0;index=0;card.first=0;down=-1
+ if rows.is_empty():chosen="";card.arrange([])
+ else:select(0)
+
+func keyboard(c,e:InputEventKey)->bool:
+ if not e.pressed:return false
+ match e.physical_keycode:
+  KEY_ESCAPE:
+   if not e.echo:search.close(c)
+  KEY_ENTER,KEY_KP_ENTER:
+   if not e.echo:reveal(c)
+  KEY_DOWN,KEY_UP:
+   search.field.release_focus()
+  KEY_TAB:
+   if not e.echo:c.show_places(false)
+  _:return false
+ return true
 
 func add(key:String,name:String,level:int,parent:int,id:int,zone:int,icon:String,count:int,contact:=-1) -> int:
  if key==chosen:index=rows.size()
@@ -59,22 +106,22 @@ func add(key:String,name:String,level:int,parent:int,id:int,zone:int,icon:String
   "icon":icon,"count":count,"contact":contact})
  return rows.size()-1
 
-func rebuild(atlas:Map) -> void:
+func rebuild(atlas:Map,all:=false) -> void:
  rows.clear();index=0
  if fragment:add("fragment",Map.R.Optical.TITLE,0,-1,Map.R.Optical.FRAGMENT,-1,"chart",0)
  for group in Map.COALITIONS.size():
   var key:="c%d"%group
   var first:=Map.ALLEGIANCE.find(group)
   var base:=add(key,Map.COALITIONS[group],0,-1,Map.START[first],first,"friends",Map.ALLEGIANCE.count(group))
-  if not open.has(key):continue
+  if not all and not open.has(key):continue
   for z in Map.START.size():
    if Map.ALLEGIANCE[z]!=group:continue
    var sector:=add("z%d"%z,Map.SECTORS[z]+" sector",1,base,Map.START[z],z,"chart",by_zone[z].size())
-   if not open.has(rows[sector].key):continue
+   if not all and not open.has(rows[sector].key):continue
    for id in by_zone[z]:
     var places:PackedInt32Array=contacts.get(id,PackedInt32Array())
     var node:=add("r%d"%id,atlas.title(id),2,sector,id,z,"globe",places.size())
-    if not open.has(rows[node].key):continue
+    if not all and not open.has(rows[node].key):continue
     for contact in places:
      var item:Dictionary=Map.R.CONTACTS[contact]
      var icon:="modules" if item.kind=="relic" else Symbols.contact(item.kind)
@@ -82,7 +129,9 @@ func rebuild(atlas:Map) -> void:
  select(index)
 
 func select(i:int) -> void:
+ if rows.is_empty():return
  index=clampi(i,0,rows.size()-1)
+ if chosen!=rows[index].key:card.first=0;comparing=false
  chosen=rows[index].key
  top=clampi(top,maxi(0,index-PAGE+1),mini(index,maxi(0,rows.size()-PAGE)))
 
@@ -98,13 +147,17 @@ func expand(c,yes:bool) -> void:
  rebuild(c.scene.catalog)
 
 func reveal(c) -> void:
+ if scope(c)!=visible_scope:enter(c);return
+ search.sync(c)
+ if rows.is_empty():return
  var row:=rows[index]
- if row.contact>=0 and row.contact not in c.helm.a.chart_contacts(row.id):
+ if row.contact>=0 and row.contact not in c.helm.a.chart_contacts(c.scene.catalog.ports[row.id]):
   enter(c);return
+ if search.active:last_map=-1
  c.show_places(false)
  if c.is_detail():c.helm.open("Chart")
  c.inspect(row.id)
- if row.contact>=0:
+ if row.contact>=0 and not c.helm.f.expedition.away():
   c.helm.open("Local")
   c.discard()
   c.focus=row.contact
@@ -112,7 +165,46 @@ func reveal(c) -> void:
  elif row.level==0:c.goal=525.
  elif row.level==1:c.goal=275.
 
+func plan_action(c)->String:
+ if rows.is_empty():return ""
+ var id:int=rows[index].contact
+ if id not in Map.R.BERTH_CONTACT or c.helm.f.expedition.away() or id==c.ticket.Plan.here(c.helm.f):return ""
+ if c.helm.f.remote_helm or c.helm.f.get_parent().crew.bridge.guest:return ""
+ return "Resume trip" if c.helm.a.itinerary.goal()==id else "Flight plan"
+
+func plan(c)->void:
+ if scope(c)!=visible_scope:enter(c);return
+ search.sync(c)
+ var action:=plan_action(c)
+ if action.is_empty():return
+ # Keep Places open behind the offer. Cancelling it returns to the same
+ # scroll positions and leaves both the camera and the live course alone.
+ down=-1
+ c.ticket.open(c,rows[index].contact,action=="Resume trip")
+ if c.ticket.active and search.active:search.field.hide()
+
+func has_ferry(c)->bool:
+ return not rows.is_empty() and Crossing.available(c,rows[index].contact)
+
+func compare(c)->void:
+ if not has_ferry(c):return
+ comparing=not comparing;down=-1
+ c.queue_redraw()
+
+func action_at(c,at:Vector2)->String:
+ if rows.is_empty() or not Card.SHOW.has_point(at):return ""
+ if has_ferry(c):
+  if Crossing.TIMES.has_point(at):return "times"
+  if Crossing.MAP.has_point(at):return "show"
+  return "plan" if Crossing.PLAN.has_point(at) else ""
+ if SHOW.has_point(at) or plan_action(c).is_empty():return "show"
+ return "plan" if PLAN.has_point(at) else ""
+
 func navigate(c,dir:String,accept:bool) -> void:
+ if search.active:
+  search.sync(c)
+  if dir in ["Contacts","Ship"]:search.cycle(c,-1 if dir=="Contacts" else 1);return
+  if accept:reveal(c);return
  match dir:
   "Chart":select(index-1)
   "Power":select(index+1)
@@ -124,6 +216,11 @@ func navigate(c,dir:String,accept:bool) -> void:
     else:reveal(c)
 
 func tick(c,dt:float) -> void:
+ if visible_scope!=scope(c):enter(c)
+ if search.active:
+  search.sync(c)
+  search.resize(c)
+  if search.field.has_focus():return
  var y:float=c.helm.pilot.sticks.move_stick().y
  var move:=signi(roundi(y)) if absf(y)>.55 else 0
  repeat-=dt
@@ -131,91 +228,211 @@ func tick(c,dt:float) -> void:
   select(index+move)
   repeat=.32 if held!=move else .125
  held=move
+ if card.limit==0:return
+ var look:float=c.helm.pilot.sticks.look_stick().y
+ var direction:=signi(roundi(look)) if absf(look)>.55 else 0
+ if Input.is_physical_key_pressed(KEY_PAGEUP):direction=-1
+ if Input.is_physical_key_pressed(KEY_PAGEDOWN):direction=1
+ read_repeat-=dt
+ if direction!=0 and (reading!=direction or read_repeat<=0.):
+  card.scroll(direction)
+  read_repeat=.32 if reading!=direction else .125
+ reading=direction
 
 func pointer(c,e:InputEvent) -> bool:
- if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-  top=clampi(top+(-2 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 2),0,maxi(0,rows.size()-PAGE))
-  return true
  if not (e is InputEventScreenDrag or e is InputEventScreenTouch or e is InputEventMouse):return false
  var finger:int=e.index if e is InputEventScreenDrag or e is InputEventScreenTouch else 100
  var p:Vector2=c.to_ui(e.position)
+ if search.active and search.BOX.has_point(p) and down<0:return false
+ if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  var step:=-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1
+  if p.x>=596:card.scroll(step)
+  else:top=clampi(top+step*2,0,maxi(0,rows.size()-PAGE))
+  return true
  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT):
   if e.pressed:
-   if down<0:down=finger;origin=p;scroll_start=top;dragged=false
+   if down<0:
+    if search.active:search.field.release_focus()
+    down=finger;origin=p;scroll_start=card.first if p.x>=596 else top;dragged=false
+    pressed_action=action_at(c,p)
   elif down==finger:
    down=-1
-   if dragged:return true
-   if p.y<70:c.tap(p)
-   elif SHOW.has_point(p):reveal(c)
+   if dragged or origin.distance_to(p)>18.:return true
+   if not search.active and search.BOX.has_point(p):search.start(c,true)
+   elif search.active and search.LEFT.has_point(p):search.cycle(c,-1)
+   elif search.active and search.RIGHT.has_point(p):search.cycle(c,1)
+   elif p.y<70:c.tap(p)
+   elif pressed_action!="" and pressed_action==action_at(c,p):
+    if pressed_action=="plan":plan(c)
+    elif pressed_action=="times":compare(c)
+    else:reveal(c)
    elif TREE.has_point(p):
     var i:=top+floori((p.y-TREE.position.y)/STEP)
     if i<rows.size():
      var same:=index==i
      select(i)
-     if rows[i].count>0:expand(c,not open.has(chosen))
+     if not search.active and rows[i].count>0:expand(c,not open.has(chosen))
      elif same:reveal(c)
  elif down==finger and origin.distance_to(p)>6.:
   dragged=true
   if TREE.has_point(origin):top=clampi(scroll_start+roundi((origin.y-p.y)/STEP),0,maxi(0,rows.size()-PAGE))
+  elif origin.x>=596 and origin.y<SHOW.position.y:
+   card.first=clampi(scroll_start+roundi((origin.y-p.y)/27.),0,card.limit)
  return true
 
 # Public lines use the contact id, not the unrelated surface berth number.
 # Use the same world clock as the gangway, including both lines at a transfer.
-static func departures(contact:int,now:int,plan:="") -> PackedStringArray:
- var trips:=PackedStringArray()
+static func timetable(contact:int,now:int,plan:="") -> Array[Dictionary]:
+ var trips:Array[Dictionary]=[]
  for line in Ferries.ROUTES.size():
-  if line==Ferries.LINK and plan=="":continue
+  if line==Ferries.LINK and plan not in Ferries.PLANS:continue
   if contact not in Ferries.ROUTES[line]:continue
   var dest:int=Ferries.other(contact,line)
   var wait:=Ferries.wait_at(contact,now,line,plan)
-  var state:="Boarding" if wait==0 else "Arrives in %d:%02d"%[wait/60,wait%60]
-  trips.append("%s · %s  →  %s   /   %s"%[Ferries.PIERS[line],Ferries.NAMES[line],Map.R.CONTACTS[dest].name,state])
+  trips.append({"route":"%s · %s  →  %s"%[Ferries.PIERS[line],Ferries.NAMES[line],Map.R.CONTACTS[dest].name],"wait":wait})
  return trips
 
+static func departures(contact:int,now:int,plan:="") -> PackedStringArray:
+ var trips:=PackedStringArray()
+ for trip in timetable(contact,now,plan):
+  var state:="Boarding" if trip.wait==0 else "Arrives in %d:%02d"%[trip.wait/60,trip.wait%60]
+  trips.append(trip.route+"   /   "+state)
+ return trips
+
+func details(c,row:Dictionary,tint:Color)->Array[Dictionary]:
+ var atlas:Map=c.scene.catalog
+ var a=c.helm.a
+ var zone:int=row.zone
+ var bloc:int=Map.ALLEGIANCE[zone]
+ var lines:Array[Dictionary]=[]
+ var title:=display_name(row)
+ if Card.font().get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x>417.:
+  lines.append(Card.entry(title,c.INK))
+ if row.level<=1:
+  var names:=PackedStringArray()
+  var count:=0
+  if row.level==0:
+   for z in Map.START.size():
+    if Map.ALLEGIANCE[z]==bloc:
+     names.append(Map.SECTORS[z]);count+=by_zone[z].size()
+   lines.append(Card.entry(Card.t("Coalition   /   %d sectors   ·   %d regions")%[row.count,count],tint))
+  else:
+   for id in by_zone[zone]:names.append(atlas.title(id))
+   lines.append(Card.entry(Map.COALITIONS[bloc]+"   /   "+Card.t("%d settled regions")%row.count,tint))
+  lines.append(Card.entry("   ·   ".join(names),c.INK))
+  return lines
+ lines.append(Card.entry(Map.COALITIONS[bloc]+"   /   "+Card.t("%s sector")%Map.SECTORS[zone],tint))
+ if not atlas.ports.has(row.id):
+  lines.append(Card.entry(Card.t("Outside jump network"),c.GOLD))
+  lines.append(Card.entry(Card.t("Solo flyby   ·   No docking or services"),c.INK))
+  lines.append(Card.entry(Card.t("Fuel %d   ·   Free return to the network")%int(a.JUMP_COST),c.INK))
+  return lines
+ var region:int=atlas.ports[row.id]
+ if c.helm.f.expedition.away():
+  lines.push_front(Card.entry(Card.t("Return to the jump network first"),c.GOLD))
+ elif row.contact<0:
+  if region==a.sector:
+   lines.append(Card.entry(Card.t("Current region   ·   %d known places")%row.count,c.INK))
+  else:
+   var hops:=Map.R.passage(a.sector,region).size()
+   lines.append(Card.entry(Card.t("Jumps %d   ·   Fuel %d")%[hops,hops*int(a.JUMP_COST)],c.INK))
+ if row.contact<0:return lines
+ var entry:Dictionary=a.CATALOG[row.contact]
+ var kind:=Card.t("Asteroid belt" if entry.kind=="belt" else str(entry.kind).capitalize())
+ var place:=atlas.title(row.id)+"   /   "+kind
+ if a.world.districts.has(row.contact):place+="   ·   "+str(a.world.districts[row.contact].title)
+ elif entry.has("industry"):place+="   ·   "+Card.t(str(entry.industry).capitalize())
+ lines.append(Card.entry(place,c.INK))
+ var arrival:=Card.t("Landing available" if entry.has("site") else "Flyby")
+ if entry.kind=="station":arrival=Card.t("Docking available")
+ if entry.has("drift"):arrival=Card.t("Spacewalk")
+ if not c.helm.f.expedition.away():
+  if region==a.sector:
+   var metres:float=c.helm.f.location.distance_to(a.position_of(row.contact))
+   var distance:=Card.t("%.1f km")%(metres/1000.) if metres>=1000. else Card.t("%d m")%roundi(metres)
+   if Card.L.current() in ["ru","es","pt_BR"]:distance=distance.replace(".",",")
+   arrival+="   ·   "+Card.t("%s from ship")%distance
+  lines.append(Card.entry(arrival,c.INK))
+  if entry.has("site") or entry.has("drift") or entry.has("stand_off"):
+   lines.append(Card.entry(Pilot.cost_line(c.helm.f,row.contact),c.INK))
+ if entry.has("drift"):
+  var materials:=PackedStringArray()
+  for sku:String in entry.plan.resources:materials.append(Card.L.t(Parts.NAMES[sku],"devices"))
+  lines.append(Card.entry("  /  ".join(materials),c.GOLD))
+ for trip in timetable(row.contact,a.world.now,a.world.corridor):
+  var state:=Card.t("Boarding") if trip.wait==0 else Card.t("Arrives in %d:%02d")%[trip.wait/60,trip.wait%60]
+  lines.append(Card.entry(trip.route,c.INK,17,"ship",state))
+ return lines
+
+func display_name(row:Dictionary)->String:
+ return Card.t("%s sector")%Map.SECTORS[row.zone] if row.level==1 else row.title
+
 func draw(c) -> void:
+ c.draw_rect(Rect2(24,90,550,488),c.PANEL)
+ search.heading(c,rows.size())
+ if rows.is_empty():
+  Card.label(c,Vector2(48,218),Card.t("No known matches"),c.INK,22,482)
+  Card.label(c,Vector2(48,256),Card.t("Change the search or filter"),c.DIM,18,482)
+  return
  var row:=rows[index]
  var zone:int=row.zone
  var bloc:int=Map.ALLEGIANCE[zone] if zone>=0 else -1
  var tint:Color=Map.COLOURS[bloc] if bloc>=0 else c.GOLD
  var atlas:Map=c.scene.catalog
- c.draw_rect(Rect2(24,90,550,488),c.PANEL)
- c.label(Vector2(46,126),"Known places",c.INK,24)
- c.label(Vector2(375,124),"%d settled regions"%Map.SETTLED,c.DIM,17)
+ if not search.active:
+  Card.label(c,Vector2(46,126),Card.t("Known places"),c.INK,24,277)
+  Card.label(c,Vector2(330,124),Card.t("%d settled regions")%Map.SETTLED,c.DIM,17,217,HORIZONTAL_ALIGNMENT_RIGHT)
  for i in range(top,mini(top+PAGE,rows.size())):
   var item:=rows[i]
   var y:=TREE.position.y+(i-top)*STEP
-  var x:float=54.+26.*item.level
+  var x:float=43. if search.active else 54.+26.*item.level
   var color:Color=Map.COLOURS[Map.ALLEGIANCE[item.zone]] if item.zone>=0 else c.GOLD
   if i==index:
    c.draw_rect(Rect2(38,y,512,43),Color(color,.14))
    c.draw_rect(Rect2(38,y,3,43),color)
-  if item.count>0:
+  if item.count>0 and not search.active:
    var a:=Vector2(x+5,y+22)
    var arrow:=Vector2.DOWN if open.has(item.key) else Vector2.RIGHT
    var side:=arrow.orthogonal()
    c.draw_polyline([a-arrow*3.+side*5.,a+arrow*2.,a-arrow*3.-side*5.],c.DIM,2.,true)
    c.label(Vector2(513,y+28),str(item.count),color,16)
   Symbols.draw(c,item.icon,Vector2(x+34,y+22),21.,color)
-  c.draw_string(ThemeDB.fallback_font,Vector2(x+56,y+29),item.title,HORIZONTAL_ALIGNMENT_LEFT,446.-x,19,color if item.level==0 else c.INK)
+  if search.active and item.contact>=0:
+   Card.label(c,Vector2(x+56,y+29),display_name(item),c.INK,19,254.)
+   Card.label(c,Vector2(358,y+28),atlas.title(item.id),c.DIM,16,180.,HORIZONTAL_ALIGNMENT_RIGHT)
+  else:Card.label(c,Vector2(x+56,y+29),display_name(item),color if item.level==0 else c.INK,19,446.-x)
  var bar:=TREE.size.y/rows.size()
  c.draw_rect(Rect2(562,TREE.position.y+bar*top,3,bar*mini(rows.size(),PAGE)),c.BORDER)
  c.draw_rect(Rect2(596,90,532,488),c.PANEL)
+ var action:=plan_action(c)
+ if has_ferry(c):
+  c.button(Crossing.MAP,"On map",not comparing)
+  c.button(Crossing.TIMES,"Shuttles",comparing)
+  c.button(Crossing.PLAN,action)
+  if comparing:
+   card.arrange([])
+   Crossing.draw(c,row.contact)
+   return
+ else:
+  comparing=false
+  c.button(Card.SHOW if action.is_empty() else SHOW,"Show on map",true)
+  if not action.is_empty():c.button(PLAN,action)
  c.draw_rect(Rect2(596,90,532,3),tint)
- Symbols.draw(c,row.icon,Vector2(649,146),32.,tint)
- c.draw_string(ThemeDB.fallback_font,Vector2(684,155),row.title,HORIZONTAL_ALIGNMENT_LEFT,417.,27,c.INK)
+ Symbols.draw(c,row.icon,Vector2(649,128),32.,tint)
+ Card.label(c,Vector2(684,137),display_name(row),c.INK,27,417.)
  if row.key=="fragment":
+  card.arrange([])
   var pos:=atlas.positions[row.id]
-  c.label(Vector2(637,209),"LIGHT RETURN    /    PRISM SHOAL",tint,17)
-  c.label(Vector2(637,258),"A harbour on the opposite rim.",c.INK,22)
-  c.label(Vector2(637,295),"Three vessels answered the beacon.",c.INK,20)
+  Card.label(c,Vector2(637,209),Card.t("LIGHT RETURN    /    PRISM SHOAL"),tint,17,451)
+  Card.label(c,Vector2(637,258),Card.t("A harbour on the opposite rim."),c.INK,22,451)
+  Card.label(c,Vector2(637,295),Card.t("Three vessels answered the beacon."),c.INK,20,451)
   c.label(Vector2(637,350),"%s     X %+.0f    Y %+.0f    Z %+.0f"%[atlas.title(row.id),pos.x,pos.y,pos.z],c.DIM,18)
-  c.label(Vector2(637,394),"No known jump corridor",tint,19)
-  c.button(SHOW,"Show on map",true)
+  Card.label(c,Vector2(637,394),Card.t("No known jump corridor"),tint,19,451)
   return
  # Miniature from the same territory polygons and point IDs as the 3D view.
  for z in atlas.sectors.size():
   var outline:=PackedVector2Array()
-  for point in atlas.sectors[z]:outline.append(Vector2(1227,244)+point*Vector2(.96,.79))
+  for point in atlas.sectors[z]:outline.append(CENTRE+point*SCALE)
   var dye:Color=Map.COLOURS[Map.ALLEGIANCE[z]]
   var selected:bool=z==zone or (row.level==0 and Map.ALLEGIANCE[z]==bloc)
   c.draw_colored_polygon(outline,Color(dye,.24 if selected else .042))
@@ -223,49 +440,8 @@ func draw(c) -> void:
   c.draw_polyline(outline,Color(dye,.9 if selected else .36),1.35,true)
   for i in by_zone[z]:
    var p:=atlas.positions[i]
-   var mark:=Vector2(1227,244)+Vector2(p.x*.96,p.z*.79)
+   var mark:=CENTRE+Vector2(p.x,p.z)*SCALE
    c.draw_circle(mark,2.5,Color(dye,.98 if selected else .48),true,-1.,true)
    if i==row.id and row.level>=2:c.marker_ring(mark,7.,c.INK)
- var about:PackedStringArray=[]
- if row.level==0:
-  var total:=0
-  for z in Map.START.size():
-   if Map.ALLEGIANCE[z]==bloc:total+=by_zone[z].size()
-  about.append("Coalition   /   %d sectors   ·   %d regions"%[row.count,total])
- elif row.level==1:about.append("%s   /   %d settled regions"%[Map.COALITIONS[bloc],row.count])
- else:about.append("%s   /   %s sector"%[Map.COALITIONS[bloc],Map.SECTORS[zone]])
- var a=c.helm.a
- if row.contact>=0:
-  var entry:Dictionary=a.CATALOG[row.contact]
-  about.append(atlas.title(row.id)+"   /   "+str(entry.kind).capitalize().replace("Belt","Asteroid belt"))
-  if a.world.districts.has(row.contact):about.append(a.world.districts[row.contact].title)
-  elif entry.has("industry"):about.append(str(entry.industry).replace("_"," ").capitalize())
-  elif entry.has("drift"):about.append(entry.plan.seams)
-  else:about.append("Landing available" if entry.has("site") else "Flyby")
- if row.level<=1:
-  var names:=PackedStringArray()
-  if row.level==0:
-   for z in Map.START.size():
-    if Map.ALLEGIANCE[z]==bloc:names.append(Map.SECTORS[z])
-  else:
-   for id in by_zone[zone]:names.append(atlas.title(id))
-  var wrap:=2 if row.level==1 and zone==0 else 4
-  about.append("   ·   ".join(names.slice(0,wrap)))
-  if names.size()>wrap:about.append("   ·   ".join(names.slice(wrap)))
- elif not atlas.ports.has(row.id):about.append("Outside jump network")
- elif row.id==a.sector:
-  if row.contact>=0:about.append(Map.R.range_text(c.helm.f.location.distance_to(a.position_of(row.contact)))+" from ship")
-  else:about.append("Current region   ·   %d known places"%row.count)
- else:
-  var hops:=Map.R.passage(a.sector,row.id).size()
-  about.append("%d %s   ·   %d fuel"%[hops,"jump" if hops==1 else "jumps",hops*int(a.JUMP_COST)])
- var lines:=departures(row.contact,a.world.now,a.world.corridor)
- if not lines.is_empty():
-  about[1]+="   ·   "+about[2]
-  about.remove_at(2)
- for i in about.size():
-  c.draw_string(ThemeDB.fallback_font,Vector2(637,365+i*27),about[i],HORIZONTAL_ALIGNMENT_LEFT,451.,18,tint if i==0 else c.INK)
- for i in lines.size():
-  Symbols.draw(c,"ship",Vector2(648,442+i*25),19,tint)
-  c.draw_string(ThemeDB.fallback_font,Vector2(668,448+i*25),lines[i],HORIZONTAL_ALIGNMENT_LEFT,433.,17,c.INK)
- c.button(SHOW,"Show on map",true)
+ card.arrange(details(c,row,tint))
+ card.draw(c,tint)
