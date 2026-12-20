@@ -3,12 +3,17 @@ extends SceneTree
 var errors:Array[String]=[]
 func check(ok:bool,why:String) -> void:
  if not ok:errors.append(why);push_error(why)
-# Visual scales measured on the same three GLBs via Bazaar Population.figure
-# (pedestrian size 0.46). Compare relative to the rendered SDK captain.
-const BAZAAR_MODELS:={"Casual_Female":0.44861025,"Kimono_Female":0.44861025,"OldClassy_Male":0.38110214}
+# Bazaar's 1 m rig at pedestrian size 0.46, relative to the rendered SDK
+# captain. A tall hat must never shorten the wearer's skeleton.
+const BAZAAR_MODELS:=["Casual_Female","Kimono_Female","OldClassy_Male"]
 func check_scale(actor:Node3D,model:String) -> void:
- var visual:Node3D=actor.get_child(0)
- var expected:float=BAZAAR_MODELS[model]*(ShipWalker.AVATAR_EYE_HEIGHT/0.799)/1.8
+ var visual=actor.get_node("Chubrik")
+ var expected:float=1.50*(.46/.48)*(ShipWalker.AVATAR_EYE_HEIGHT/.799)/1.8
+ var rig:Skeleton3D=visual.rig
+ var skull:=rig.get_bone_global_rest(rig.find_bone("Head")).origin
+ var sole:=rig.get_bone_global_rest(rig.find_bone("Foot.L")).origin
+ var distance:float=rig.to_global(skull).y-rig.to_global(sole).y
+ check(is_equal_approx(distance,.565*expected),model+" skeleton relative to captain")
  check(visual.global_basis.get_scale().is_equal_approx(Vector3.ONE*expected),model+" relative to captain")
 
 func _initialize() -> void:run.call_deferred()

@@ -4,11 +4,11 @@ extends Node3D
 ## the first waypoint. A change of shift cannot strand a person on a bridge.
 const Plan=preload("res://scripts/atoll_plan.gd")
 const Resident=preload("res://scripts/port_resident.gd")
-const U:=Vector3.UP
 const CAST:=["Casual_Female","OldClassy_Male","Kimono_Female"]
 var surface:Callable
 var title:String
 var model:String
+var identity:String
 var uniform:Color
 var path:Array
 var phases:=PackedFloat32Array()
@@ -26,9 +26,10 @@ var visitor:=Vector3.ZERO
 var route_time:=0.
 var carrying:=false
 
-func setup(node:Node3D,id:int,nickname:String,tint:String,working:Vector2,route:Array,delivery:=false) -> void:
+func setup(node:Node3D,id:int,nickname:String,tint:String,working:Vector2,route:Array,delivery:=false,district:="atoll") -> void:
  node.add_child(self);visible=false
  model=CAST[id%CAST.size()];uniform=Color(tint)
+ identity=district+"/"+nickname
  title=nickname;path=route;shift=working;courier=delivery
  var pace:=1.05+.114*(id%4)
  for i in path.size():
@@ -38,18 +39,12 @@ func setup(node:Node3D,id:int,nickname:String,tint:String,working:Vector2,route:
   period+=path[i][1]+p.distance_to(q)/pace
  offset=fposmod(id*21.17+3.62,period)
 
-func load_actor(art:ShipInterior) -> void:
+func load_actor() -> void:
  display=Node3D.new();add_child(display)
- Resident.dress(display,model,uniform,Resident.PASSENGER_HEIGHT)
+ Resident.dress(display,model,uniform,Resident.PASSENGER_HEIGHT,identity,"courier" if courier else "")
  animator=find_child("AnimationPlayer",true,false)
- for clip in ["Walk","Walk_Carry"]:animator.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
  if not courier:return
- basket=Node3D.new();display.add_child(basket)
- basket.position=Vector3(0,Resident.PASSENGER_HEIGHT*.52,.266)
- art.box(basket,Vector3.ZERO,Vector3(.493,.22,.304),Color("ba7144"))
- art.box(basket,U*.084,Vector3(.509,.044,.329),Color("ffe1a2"))
- for i in 3:
-  art.box(basket,Vector3(.139*(i-1),.135,0),Vector3(.106,.076,.19),Color("efb158"))
+ basket=display.get_node("Chubrik").basket
 
 func operating(hour:float) -> bool:
  if shift.x<shift.y:return hour>=shift.x and hour<shift.y
@@ -57,8 +52,9 @@ func operating(hour:float) -> bool:
 
 func speak(at:Vector3) -> void:
  visitor=at;paused_at=route_time
+ if display:Resident.speak(display)
 
-func step(clock:float,climate,art:ShipInterior) -> void:
+func step(clock:float,climate,_art:ShipInterior) -> void:
  var t:=clock+offset-delay
  var elapsed:=fposmod(t,period)
  if paused_at>=0 and t<paused_at:paused_at=-1.
@@ -66,7 +62,8 @@ func step(clock:float,climate,art:ShipInterior) -> void:
   if t-paused_at<3.6:
    var look:=visitor-position
    rotation.y=atan2(look.x,look.z)
-   if animator.current_animation!="Idle":animator.play("Idle",.14)
+   var pause:="Idle_Carry" if carrying else "Idle"
+   if animator.current_animation!=pause:animator.play(pause,.14)
    return
   delay+=3.6;t-=3.6;paused_at=-1.;elapsed=fposmod(t,period)
  route_time=t
@@ -75,7 +72,7 @@ func step(clock:float,climate,art:ShipInterior) -> void:
  if not visible:
   if animator:animator.active=false
   return
- if not animator:load_actor(art)
+ if not animator:load_actor()
  var i:=maxi(0,phases.bsearch(elapsed,false)-1)
  var entry:Array=path[i]
  var start:Vector2=entry[0]
@@ -95,7 +92,7 @@ func step(clock:float,climate,art:ShipInterior) -> void:
   carrying=(i==1 and walk) or i in [2,3] or (i==4 and not walk)
   basket.visible=carrying
   if carrying:activity="Taking bread to the cafe"
- var clip:=("Walk_Carry" if carrying else "Walk") if walk else "Idle"
+ var clip:=("Walk_Carry" if walk else "Idle_Carry") if carrying else ("Walk" if walk else "Idle")
  if animator.current_animation!=clip:animator.play(clip,.136)
 
 func greeting(shortage:bool) -> String:

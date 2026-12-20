@@ -198,12 +198,12 @@ func cold_hall(art:ShipInterior) -> void:
   kit.flush(stock,art,90.)
   kit=tray
  box(Vector3(5.41,.066,76.42),Vector3(3.46,.132,.635),TEAK)
- steward(Vector3(5.41,.132,76.42),1.36,"OldClassy_Male",SEA)
- steward(Vector3(5.49,0,78.345),1.01,"Kimono_Female",RUST)
+ steward("auction",Vector3(5.41,.132,76.42),1.36,"OldClassy_Male",SEA)
+ steward("receiving",Vector3(5.49,0,78.345),1.01,"Kimono_Female",RUST)
 
-func steward(at:Vector3,reach:float,outfit:String,dye:String,rotation_y:=0.) -> void:
+func steward(post:String,at:Vector3,reach:float,outfit:String,dye:String,rotation_y:=0.) -> void:
  var worker:=Worker.new()
- worker.place(parent,at,reach,outfit,Color(dye),crew.size()*4.8)
+ worker.place(parent,at,reach,outfit,Color(dye),crew.size()*4.8,"delta/stand/"+post)
  worker.rotation.y=rotation_y;crew.append(worker)
 
 func nets(x:float,z:float) -> void:
@@ -257,13 +257,13 @@ func construct(node:Node3D,art:ShipInterior,layer:int,pier_z:float,run:float) ->
  for i in 3:shed(-10.151,85.43+4.51*i,PI/2,[RUST,SEA,"bc8a57"][i],2 if i==1 else 1)
  lighthouse()
  nets(-9.84,97.57)
- steward(Vector3(-9.29,0,98.32),1.2,"Casual_Female","cd7650")
+ steward("nets",Vector3(-9.29,0,98.32),1.2,"Casual_Female","cd7650")
  jetty(1.49,10.96,87.41,90.4)
  jetty(1.49,10.96,96.44,99.42)
  jetty(4.88,10.96,90.4,96.44)
  shed(8.91,91.54,-PI/2,"8ba476",2)
  shed(8.91,95.35,-PI/2,RUST,1)
- steward(Vector3(5.62,0,93.28),1.66,"Kimono_Female","386897",-PI/2)
+ steward("dock",Vector3(5.62,0,93.28),1.66,"Kimono_Female","386897",-PI/2)
  nets(8.2,98.76)
  for p in [Vector3(8.73,0,72.85),Vector3(8.74,0,73.51),Vector3(-7.97,0,92.6),Vector3(-7.96,0,93.15),Vector3(6.33,0,97.88)]:
   drum(p,.268,.586,SEA)

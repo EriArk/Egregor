@@ -117,7 +117,7 @@ func build(port:int,art:ShipInterior,color:Color) -> void:
  var light:=OmniLight3D.new();add_child(light)
  light.position=Vector3(0,1.61,.77);light.omni_range=2.6;light.light_color=Color("ffe2ba")
  light.light_energy=.85;light.distance_fade_enabled=true;light.distance_fade_begin=6.;light.distance_fade_length=4.
- worker.place(self,Vector3(.36,0,.98),.71,"OldClassy_Male" if port%2 else "Casual_Female",color.lightened(.2),float(port)*2.8)
+ worker.place(self,Vector3(.36,0,.98),.71,"OldClassy_Male" if port%2 else "Casual_Female",color.lightened(.2),float(port)*2.8,"station/%d/workbench"%port,"fitter")
  animate(0.)
 
 func stock(total:int,held:int) -> void:

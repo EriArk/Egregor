@@ -47,9 +47,9 @@ func title(art:ShipInterior,at:Vector3,width:float,text:String,size:=40) -> Labe
  art.label(parent,text,at+U*.013+Vector3.BACK*.056,0.,size,Color(CREAM))
  return parent.get_child(-1)
 
-func worker(at:Vector3,span:float,dress:String,tint:String,yaw:=0.) -> void:
+func worker(post:String,at:Vector3,span:float,dress:String,tint:String,yaw:=0.) -> void:
  var actor:=Worker.new()
- actor.place(parent,at,span,dress,Color(tint),crew.size()*5.15)
+ actor.place(parent,at,span,dress,Color(tint),crew.size()*5.15,"cinder/stand/"+post,"botany")
  actor.rotation.y=yaw;crew.append(actor)
 
 func stonework(x:float,z:float,h:float,w:float) -> void:
@@ -391,7 +391,7 @@ func packing_house(art:ShipInterior) -> void:
   kit=base_kit
  box(center+Vector3(0,.134,.092),Vector3(3.66,.268,.742),TEAK)
  solid(center+Vector3(0,.134,.092),Vector3(3.66,.268,.742))
- worker(center+Vector3(0,.268,.13),1.4,"Kimono_Female",TERRA)
+ worker("nursery",center+Vector3(0,.268,.13),1.4,"Kimono_Female",TERRA)
 
 func assembly(node:Node3D,art:ShipInterior,layer:int) -> Array[Callable]:
  seed_rng.seed=44712;plants.rng.seed=44713
@@ -426,7 +426,8 @@ func sow_rows() -> void:
  for x in [-10.,-6.9,-3.68]:orchard_tree(Vector3(x,STEP*3,13.51),1.12)
 
 func build_market(art:ShipInterior) -> void:
- for z in [29.,18.,7.]:
+ for post in [["lower",29.],["middle",18.],["upper",7.]]:
+  var z:float=post[1]
   var h:=roundf((40.-z)/11.)*STEP
   var a:=Vector3(-11.,h, z+.78)
   for i in 3:
@@ -434,8 +435,8 @@ func build_market(art:ShipInterior) -> void:
    crate(bin,.442,COPPER)
    for k in 4:
     oval(bin+Vector3((k%2-.5)*.174,.448,((k>>1)-.5)*.179),Vector3.ONE*.097,TERRA if i==1 else TRIM)
-  worker(a+Vector3(2.58,0,-1.08),1.51,"Casual_Female" if z>10 else "OldClassy_Male",PATINA)
- worker(Vector3(9.59,STEP,29.12),2.16,"OldClassy_Male",TRIM)
+  worker(post[0],a+Vector3(2.58,0,-1.08),1.51,"Casual_Female" if z>10 else "OldClassy_Male",PATINA)
+ worker("spring",Vector3(9.59,STEP,29.12),2.16,"OldClassy_Male",TRIM)
  # Spring basin behind the upper promenade.
  var spring:=Vector3(2.46,STEP*3,5.53)
  pipe(spring-U*4.,spring+U*.31,1.31,STONE)

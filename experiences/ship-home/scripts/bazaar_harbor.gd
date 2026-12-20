@@ -171,7 +171,7 @@ func open() -> void:
   agent.position=DESKS[key]+Vector3.UP*(.22 if key=="harbor_control" else 0.)
   agent.rotation.y=-PI/2 if key=="harbor_control" else (.63 if key=="quay_freight" else -2.66)
   var uniform:Color=TRIM if key=="harbor_control" else (OCHRE if key=="quay_freight" else TEAL)
-  Resident.dress(agent,"Kimono_Female" if key=="harbor_control" else ("OldClassy_Male" if key=="quay_freight" else "Casual_Female"),uniform)
+  Resident.dress(agent,"Kimono_Female" if key=="harbor_control" else ("OldClassy_Male" if key=="quay_freight" else "Casual_Female"),uniform,Resident.STAFF_HEIGHT,"harbor/"+key)
  ready_for_duty=true
 
 func nearby(p:Vector3) -> String:

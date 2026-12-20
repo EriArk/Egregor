@@ -2,6 +2,7 @@
 extends Node3D
 ## Survey hall beyond the landing circle. The clear central aisle connects to the boarding lift.
 const Art=preload("res://scripts/interior.gd")
+const Resident=preload("res://scripts/port_resident.gd")
 const SITE:=6
 const BIOLOGIST:=Vector3(0.60,0,15.35)
 const BENCH_TOP:=0.66
@@ -84,7 +85,7 @@ func build(flight) -> void:
  preload("res://scripts/scan_target.gd").attach(self,"microscope",SCOPE+Vector3.UP*(0.55*SCOPE_SCALE))
  prepare_lab(flight)
  var body:=StaticBody3D.new();body.position=BIOLOGIST;body.collision_layer=flight.WALK_LAYER;add_child(body)
- var shape:=CollisionShape3D.new();var capsule:=CapsuleShape3D.new();capsule.radius=0.27;capsule.height=preload("res://scripts/port_resident.gd").STAFF_HEIGHT
+ var shape:=CollisionShape3D.new();var capsule:=CapsuleShape3D.new();capsule.radius=0.27;capsule.height=Resident.STAFF_HEIGHT
  shape.shape=capsule;shape.position.y=capsule.height/2;body.add_child(shape)
 
 func prepare_lab(flight) -> void:
@@ -146,7 +147,7 @@ func prepare_lab(flight) -> void:
 
 func _staff() -> void:
  keeper=Node3D.new();keeper.position=BIOLOGIST;keeper.rotation.y=PI;add_child(keeper)
- preload("res://scripts/port_resident.gd").dress(keeper,"Casual_Female",Color("89bbb0"))
+ Resident.dress(keeper,"Casual_Female",Color("89bbb0"),Resident.STAFF_HEIGHT,"lantern/neri","scholar")
  for i in 6:
   var fish:Node3D=studio.make_fish(self,{"id":"%04x1000-1000-4100-8110-000000000000"%(i*1021),"species":"ribbon" if i==5 else ("glassfin" if i%2==0 else "loach")})
   fish.scale*=2.5;swimmers.append(fish)

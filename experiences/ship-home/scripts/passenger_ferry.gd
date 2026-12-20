@@ -127,7 +127,7 @@ func build(owner_ship,which:=0) -> void:
  add_child(gangway);gangway.position=Vector3(-1.99,0.0,1.83)
  art.box(gangway,Vector3(-0.65,-0.04,0),Vector3(1.34,0.10,1.0),Art.BRASS)
  add_child(operator_seat);operator_seat.position=Vector3(0.4,0,-2.00);operator_seat.rotation.y=PI
- Resident.dress(operator_seat,"OldClassy_Male",Color("4d7974"))
+ Resident.dress(operator_seat,"OldClassy_Male",Color("4d7974"),Resident.STAFF_HEIGHT,"ferry/%d/helm"%line_id,"attendant",true)
  tick(false)
 
 # Streamlined end caps and reversible drive pods; the launch can berth either end first.
@@ -242,7 +242,7 @@ func tick(carry:bool,region:=-1) -> void:
   used_models.append(person.model)
   var actor:=Node3D.new();add_child(actor)
   actor.set_meta("traveller",person.id)
-  Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT)
+  Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT,person.id,"",true)
   var chair:=deck.seats[i+1]
   home.passengers.seat_guest({"node":actor,"anim":actor.find_child("AnimationPlayer",true,false),"seat":chair})
   actor.set_meta("name",person.label if worker else ["Surveyor","Dock engineer","Field botanist"][i])

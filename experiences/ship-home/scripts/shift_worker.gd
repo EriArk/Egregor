@@ -7,20 +7,22 @@ var person:Node3D
 var player:AnimationPlayer
 var model:String
 var coat:Color
+var identity:String
+var job:String
 var span:float
 var phase:float
 
-func place(parent:Node3D,at:Vector3,reach:float,outfit:String,color:Color,offset:float) -> void:
+func place(parent:Node3D,at:Vector3,reach:float,outfit:String,color:Color,offset:float,id:String,profession:="") -> void:
  parent.add_child(self);position=at
  span=reach;phase=offset;model=outfit;coat=color
+ identity=id;job=profession
  duty(false)
 
 func duty(active:bool) -> void:
  if active and not person:
   person=Node3D.new();add_child(person)
-  Resident.dress(person,model,coat)
+  Resident.dress(person,model,coat,Resident.STAFF_HEIGHT,identity,job)
   player=person.find_child("AnimationPlayer",true,false)
-  player.get_animation("Walk").loop_mode=Animation.LOOP_LINEAR
  visible=active
  process_mode=Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
  if active:step(0.)

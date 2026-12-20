@@ -21,6 +21,7 @@ var confirm_sheet
 var return_page:=""
 var pending_page:=""
 var portraits:SubViewport
+var portrait_slot:=-1
 var faces:Array[AtlasTexture]=[]
 
 func _ready():
@@ -364,7 +365,11 @@ func select_place(slot:int):
 # Share a single still render across the twelve buttons. No per-tile viewport
 # or recurring animation cost while choosing a keeper.
 func build_faces():
- if portraits or DisplayServer.get_name()=="headless":return
+ if DisplayServer.get_name()=="headless" or (portraits and portrait_slot==selected):return
+ if portraits:
+  portraits.queue_free()
+  faces.clear()
+ portrait_slot=selected
  portraits=SubViewport.new();portraits.own_world_3d=true;portraits.transparent_bg=true
  portraits.size=Vector2i(576,432);portraits.render_target_update_mode=SubViewport.UPDATE_ONCE
  add_child(portraits)
@@ -372,7 +377,10 @@ func build_faces():
  for index in SELLERS.size():
   var col:=index%4;var y:=floori(index/4.)
   var at:=Vector3((col-1.5)*1.96,(1.-y)*1.96-.86,0)
-  var npc:=cast.figure(SELLERS[index],at,.48,index%5)
+  var npc:=cast.figure(SELLERS[index],at,.48,-1,Population.keeper_key(SELLERS[index],selected))
+  if npc.visual is Population.Citizen:
+   npc.visual.set_process(false)
+   npc.visual.head.still(npc.visual.look.joy)
   npc.node.rotation.y=.23;npc.player.pause()
   var sprite:=AtlasTexture.new();sprite.atlas=portraits.get_texture()
   sprite.region=Rect2(col*144,y*144,144,144);sprite.filter_clip=true;faces.append(sprite)

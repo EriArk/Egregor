@@ -261,7 +261,8 @@ func storefront(f:Transform3D,yaw:float,shop:String,w:float) -> void:
   Scan.attach(parent,"atoll-oven",f*Vector3(0,1.617,.43))
  var worker:=Worker.new()
  kit.part(f,Vector3(0,.164,.546),Vector3(3.97,.328,.622),TEAK)
- worker.place(parent,f*Vector3(0,.328,.544),.619,"OldClassy_Male" if bake else "Kimono_Female",Color(stripe),crew.size()*7.51)
+ worker.place(parent,f*Vector3(0,.328,.544),.619,"OldClassy_Male" if bake else "Kimono_Female",Color(stripe),crew.size()*7.51,
+  "glass/baker" if bake else "glass/cafe","kitchen" if bake else "attendant")
  worker.rotation.y=yaw+PI;crew.append(worker)
 
 func seat(at:Vector3,yaw:float,width:float,approach:Vector3) -> void:

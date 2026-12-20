@@ -32,7 +32,7 @@ func kiosk(code:int,yaw:float,action:String) -> void:
  var counter:=f*Vector3(0,.382,-.709)
  var sign_on:=plaque(counter,yaw,3.823,"LOCAL  CONTRACTS" if hunt else "PROVISIONS",45)
  if not hunt:supplies=sign_on
- clerk.place(parent,f*Vector3(0,.272,-1.944),.612,"OldClassy_Male" if hunt else "Casual_Female",Color(DYE if hunt else TILE),staff.size()*3.14)
+ clerk.place(parent,f*Vector3(0,.272,-1.944),.612,"OldClassy_Male" if hunt else "Casual_Female",Color(DYE if hunt else TILE),staff.size()*3.14,"crown/desk/%d"%code)
  clerk.rotation.y=PI+yaw
  staff.append(clerk)
  counters[action]=f*Vector3(0,.846,-1.113)
@@ -138,7 +138,7 @@ func patrol() -> void:
    for end:Vector3 in [Plan.end_at(a,b),Plan.end_at(b,a)]:path.append([Vector2(end.x,end.z),0.,0.,""])
   if i%2==1:path.reverse()
   var walker:=Resident.new()
-  walker.setup(parent,i,["Fern","Tess","Nox","Rue"][i],[DYE,TILE,BRASS,VINE][i],Vector2(0.,24.) if i!=3 else Vector2(17.,6.),path)
+  walker.setup(parent,i,["Fern","Tess","Nox","Rue"][i],[DYE,TILE,BRASS,VINE][i],Vector2(0.,24.) if i!=3 else Vector2(17.,6.),path,false,"crown")
   walker.surface=surface;crew.append(walker)
 
 func duty(near:bool) -> void:

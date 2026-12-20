@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-REVISION = 'f20f8c1c951e637b796ac0f73b2dfe4fbe0d532e'
+REVISION = 'eca565fa7d6470d5a881d1041a1ddbb94c4d9971'
 
 
 # One namespaced set of sources and art. The walkable public market lives on

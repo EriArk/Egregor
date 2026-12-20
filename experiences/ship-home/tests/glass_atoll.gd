@@ -52,6 +52,12 @@ func run() -> void:
  var middle:float=start_time+(courier.phases[2]+courier.phases[3])*.5
  courier.step(middle,climate,town.illustrator)
  check(courier.position.y>1.24 and courier.basket.visible,"Cross the bridge carrying bread")
+ courier.speak(courier.position+Vector3.RIGHT)
+ courier.step(middle+1.,climate,town.illustrator)
+ check(courier.basket.visible and courier.animator.current_animation=="Idle_Carry","Hold the bread while talking")
+ check(courier.display.get_node("Chubrik").look.id=="atoll/Nila","Nila keeps her appearance at the bridge")
+ courier.step(middle+3.65,climate,town.illustrator)
+ check(courier.paused_at<0 and courier.carrying and courier.basket.visible,"Resume delivery with the same tray")
  check(before==stock,"No extra shift or grant")
  world.jobs.erase("atoll-test");stock[inputs]+=2
  town.update_at=-1;town.tick(world,site,start_time,climate,true)

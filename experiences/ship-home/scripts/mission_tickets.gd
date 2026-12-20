@@ -3,6 +3,7 @@ extends "instrument_panel.gd"
 ## The computer owns the live action, payment and map. Previewing a ticket
 ## changes the selection only. Every visible ticket has exactly one hit area.
 const Paper=preload("station_paper.gd")
+const Photos=preload("resident_portraits.gd")
 const L=preload("game_language.gd")
 const COLUMNS:=3
 const PER_PAGE:=6
@@ -161,7 +162,7 @@ func _draw():
   if i==0:S.Icons.draw(self,"list",r.position+Vector2(25,24),25,ink)
   else:
    draw_circle(r.position+Vector2(26,24),19,OFFICE[i],true,-1,true)
-   draw_texture_rect(desk.CAST[i],Rect2(r.position+Vector2(7,5),Vector2(38,38)),false)
+   Photos.draw(self,Rect2(r.position+Vector2(7,5),Vector2(38,38)),desk.CAST[i])
   Paper.print_at(self,r.position+Vector2(50 if i else 42,31),t(desk.DESKS[i]),r.size.x-(92 if i else 84),19,ink)
   var at:=Vector2(r.end.x-23,r.position.y+24)
   draw_circle(at,15,Paper.SUN if selected else Paper.PAPER,true,-1,true)

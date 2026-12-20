@@ -2,10 +2,7 @@
 extends "station_counter.gd"
 ## The cabin fills opposite seats first, in groups of four around a table.
 const Deck=preload("mission_deck.gd")
-const FACES={
- "Casual_Female":preload("res://assets/residents/Casual_Female.png"),
- "OldClassy_Male":preload("res://assets/residents/OldClassy_Male.png"),
- "Kimono_Female":preload("res://assets/residents/Kimono_Female.png")}
+const Photos=preload("resident_portraits.gd")
 var seats:Array[Button]=[]
 var occupants:Dictionary={}
 var proposed:=false
@@ -118,6 +115,5 @@ func cabin(w,trip:Dictionary):
   box(r,fill,edge,16,2 if selected else 1)
   var y:=r.position.y+5 if i%4<2 else r.end.y-5
   draw_line(Vector2(r.position.x+12,y),Vector2(r.end.x-12,y),edge,3,true)
-  if not guest.is_empty() and FACES.has(guest.model):
-   draw_texture_rect(FACES[guest.model],r.grow(-4),false)
+  if not guest.is_empty():Photos.draw(self,r.grow(-4),guest,false)
   else:centered(r.get_center().x,r.get_center().y+6,"%02d"%(i+1),52,19,P.MUTED)

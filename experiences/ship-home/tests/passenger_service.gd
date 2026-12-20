@@ -36,6 +36,8 @@ func run() -> void:
  var room=f.station_rooms[0];home.walker.global_position=room.to_global(Vector3(0.8,0.1,11.18))
  var waiting:Node3D=room.crew_groups["waiting"]
  var worker_id:String=waiting.get_child(0).get_meta("traveller")
+ var appearance:Dictionary=waiting.get_child(0).get_node("Chubrik").look.duplicate()
+ check(appearance.id==worker_id,"Waiting passenger uses the manifest identity")
  check(waiting.get_child_count()==first.seats and worker_id==first.id+"/0","Booked identities waiting in the departure hall")
  room.guide_departure(room.to_local(home.walker.global_position),"test")
  check(room.concourse.destination=="berth" and room.concourse.guide.visible,"Departure trail inside station")
@@ -61,11 +63,13 @@ func run() -> void:
  check(tracked.get("goal")==15 and tracked.pay==fee and tracked.drop=="","Passenger assignment shows the reserved fare and cannot leave passengers behind")
  check(home.passengers.caption(worker_id).begins_with("Worker") and home.passengers.role(worker_id)[1].contains(a.CATALOG[first.dest].name),"Worker explains destination")
  check(not room.crew_groups.has("waiting") and home.passengers.guests.has(worker_id),"Same crew moves from concourse to cabin")
+ check(home.passengers.guests[worker_id].node.get_node("Chubrik").look==appearance,"No change of face or uniform on boarding")
  check(not s.board(w,0,first.id),"No duplicate booking")
  check(s.arrive(w,2).is_empty() and w.passengers()==2,"Wrong station retains group")
  press(JOY_BUTTON_A);home._outside(false)
  home._load_profile("line");home._pause(false);w=a.world
  check(w.passengers()==2 and home.passengers.guests.size()==2,"Cabin restored after relaunch")
+ check(home.passengers.guests[worker_id].node.get_node("Chubrik").look==appearance,"Returning to a cabin preserves a passenger's appearance")
  check(w.guest_parties[first.id].ticket.fare==fee and w.captain_credits==0,"Ticket retains the full reserved fare across reload")
  # The timetable fixture requires a quiet corridor. Interceptions have their own test.
  w.pirate_quiet_until=w.now+240
@@ -97,6 +101,7 @@ func run() -> void:
  home._outside(true)
  var lab=f.station_rooms[6];var workers:Node3D=lab.crew_groups["working"]
  check(workers.get_child_count()==first.seats and workers.get_child(0).get_meta("traveller")==worker_id,"Same team starts work at destination after reload")
+ check(workers.get_child(0).get_node("Chubrik").look==appearance,"Same worker arrives on duty")
  pc.open_deck_station("port-service")
  check(pc.description.text.contains("2 crew on shift"),"Operations lists the relief shift")
  pc.close();home._outside(false)

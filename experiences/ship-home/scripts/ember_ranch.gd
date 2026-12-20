@@ -58,9 +58,9 @@ func placard(art:ShipInterior,p:Vector3,w:float,caption:String,size:=40) -> Labe
  var title:Label3D=parent.get_child(-1);title.visibility_range_end=50.
  return title
 
-func worker(at:Vector3,distance:float,outfit:String,tint:String,yaw:=0.) -> void:
+func worker(post:String,at:Vector3,distance:float,outfit:String,tint:String,yaw:=0.) -> void:
  var actor:=Worker.new()
- actor.place(parent,at,distance,outfit,Color(tint),crew.size()*5.15)
+ actor.place(parent,at,distance,outfit,Color(tint),crew.size()*5.15,"ranch/stand/"+post)
  actor.rotation.y=yaw;crew.append(actor)
 
 func ground(layer:int) -> void:
@@ -327,7 +327,7 @@ func hall(art:ShipInterior) -> void:
  for j in 8:box(counter+Vector3((j-3.5)*.608,.442,.554),Vector3(.073,.602,.057),JADE)
  # A low staff riser keeps the standard resident scale in the service window.
  box(counter+Vector3(0,.32,-.21),Vector3(3.53,.29,.57),CEDAR)
- worker(counter+Vector3(0,.465,-.21),1.01,"Kimono_Female",MINT,PI)
+ worker("counter",counter+Vector3(0,.465,-.21),1.01,"Kimono_Female",MINT,PI)
  for side:float in [-1.,1.]:
   var shelf:=counter+Vector3(side*1.853,0,-.116)
   for row in 3:
@@ -433,8 +433,8 @@ func finish_hill(art:ShipInterior) -> void:
  box(Plan.GATE+Vector3(0,3.236,-2.48),Vector3(6.48,.195,.35),TEAK)
  placard(art,Plan.GATE+Vector3(0,3.041,-2.237),4.39,"EMBER HILL",52)
  obstacle(Plan.GATE+Vector3(0,1.72,-2.48),Vector3(6.5,3.54,.55))
- worker(Plan.foot(-62.69,26.83),1.51,"Casual_Female",IRIS)
- worker(Plan.foot(-46.13,26.66),1.27,"OldClassy_Male",MINT)
+ worker("herder",Plan.foot(-62.69,26.83),1.51,"Casual_Female",IRIS)
+ worker("steward",Plan.foot(-46.13,26.66),1.27,"OldClassy_Male",MINT)
  foliage.flush(parent,true);kit.flush(parent,art,165.,true);kit.batches.clear()
  for flock in flocks:flock.visible=false
 

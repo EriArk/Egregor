@@ -4,6 +4,7 @@ extends "station_counter.gd"
 ## quotes in pc.items, so neither the pilot nor the view can invent a price.
 const A=preload("artel.gd")
 const Desk=preload("artel_desk.gd")
+const Photos=preload("resident_portraits.gd")
 const Ships=preload("fleet_desk.gd")
 const SECTIONS:=["Orders","Team","Fleet","Accounts","Log"]
 const SYMBOLS:=["cargo","friends","ship","bag","list"]
@@ -263,7 +264,7 @@ func shelf(w,b:Dictionary):
    seal(Vector2(x+70,mid),43,row.data.mark)
    label=A.MARKS[row.data.mark];sub="Island supply";x+=130
   elif group==TEAM:
-   portrait(row.data,Vector2(x+83,mid),65)
+   portrait(row.id,Vector2(x+83,mid),65)
    label=row.data.name;sub="Packer" if row.id=="hand" else "Pilot"
    badge="Hired" if b[row.id] else "Available";tint=P.LILAC;ink=PLUM;x+=171
   elif group==FLEET:
@@ -330,9 +331,9 @@ func itinerary(b:Dictionary):
   P.print_at(self,Vector2(171,y+7),stop[1],143,18,P.MUTED)
   P.print_at(self,Vector2(316,y+7),Desk.name_at(stop[2]),359,21,INK,2)
 
-func portrait(person:Dictionary,at:Vector2,radius:float):
+func portrait(job:String,at:Vector2,radius:float):
  draw_circle(at,radius,P.LILAC,true,-1,true)
- draw_texture_rect(Desk.PORTRAITS[person.portrait],Rect2(at-Vector2.ONE*radius,Vector2.ONE*radius*2.),false)
+ Photos.draw(self,Rect2(at-Vector2.ONE*radius,Vector2.ONE*radius*2.),Desk.employee(pc.ship.flight.avionics.world,job))
 
 func hull(id:String,r:Rect2):
  var texture:Texture2D=Ships.PLATES[id]
@@ -362,7 +363,7 @@ func employee(w,row:Dictionary):
  var pilot:bool=row.id=="pilot"
  var hired:bool=w.company.book[row.id]
  heading("Pilot" if pilot else "Packer","user",P.LILAC,PLUM)
- portrait(person,Vector2(850,262),63)
+ portrait(row.id,Vector2(850,262),63)
  P.print_at(self,Vector2(933,253),person.name,246,29,INK)
  P.print_at(self,Vector2(933,288),count_label(person.experience,"flight" if pilot else "shift"),242,19,P.MUTED)
  total(346,"Per flight" if pilot else "Per shift","%d cr"%(A.PILOT if pilot else A.SHIFT),PLUM,P.LILAC)
@@ -413,7 +414,7 @@ func voyage(w,row:Dictionary):
  var pilot:Dictionary=w.company.person("pilot")
  heading(Desk.PHASES[f.phase] if live else "Dispatch","ship",P.BLUE,OCEAN)
  hull(f.hull,Rect2(774,187,201,111))
- portrait(pilot,Vector2(1010,243),40)
+ portrait("pilot",Vector2(1010,243),40)
  P.print_at(self,Vector2(1064,249),pilot.name,117,20,INK)
  if live:
   var t:int=clampi(w.now-f.start+f.offset,0,f.duration)
@@ -434,7 +435,7 @@ func contract(w,row:Dictionary):
  var done:int=A.TRIPS-deal.left
  heading("Supply agreement","course",P.BLUE,OCEAN)
  hull(deal.hull,Rect2(776,190,214,121))
- for i in 2:portrait(w.company.person(A.ROLES[i]),Vector2(1024+i*96,245),42)
+ for i in 2:portrait(A.ROLES[i],Vector2(1024+i*96,245),42)
  for i in A.TRIPS:
   var c:=Vector2(839+i*141,353)
   if i:draw_dashed_line(c-Vector2(114,0),c-Vector2(27,0),P.RULE,3.,5.)

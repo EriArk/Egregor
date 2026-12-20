@@ -43,9 +43,9 @@ func plaque(art:ShipInterior,p:Vector3,angle:float,width:float,text:String,size:
  label.visibility_range_end=60.
  return label
 
-func crewman(p:Vector3,span:float,rank:String,tint:String,yaw:=0.) -> void:
+func crewman(post:String,p:Vector3,span:float,rank:String,tint:String,yaw:=0.) -> void:
  var person:=Worker.new()
- person.place(parent,p,span,rank,Color(tint),crew.size()*4.23)
+ person.place(parent,p,span,rank,Color(tint),crew.size()*4.23,"kiln/stand/"+post,"fitter")
  person.rotation.y=yaw;crew.append(person)
 
 func chips(p:Vector3,size:float,ore:=false) -> void:
@@ -196,7 +196,7 @@ func drifts(art:ShipInterior) -> void:
  plaque(art,Plan.VEIN+U*2.55+Z*.05,0.,3.66,"04    /    MAGNETITE")
  plaque(art,Vector3(-61.9,Plan.LOW+3.1,29.),-PI/2,2.78,"EXIT   /   LIFT")
  plaque(art,Vector3(-62,Plan.LOW+3.1,29.),PI/2,2.78,"04    /    ORE")
- crewman(Vector3(-66,Plan.LOW,26.51),.57,"OldClassy_Male",OCHRE)
+ crewman("lower",Vector3(-66,Plan.LOW,26.51),.57,"OldClassy_Male",OCHRE)
  for i in 6:crate(Vector3(-72.5+i*.73,Plan.LOW,17.51),.61,TEAK if i%2 else GREEN)
 
 func hoist(art:ShipInterior,layer:int,p:Vector3,top:float,bottom:float,w:float) -> void:
@@ -343,8 +343,8 @@ func refinery(art:ShipInterior) -> void:
   for j in 2:box(kiosk+Vector3(.51+.581*i,.913+j*.115,.822),Vector3(.471,.104,.27),"9ca9bf")
  ore_label=plaque(art,kiosk+Vector3(-1.41,2.37,1.33),0.,4.03,"METAL   /   DISPATCH")
  shift_label=plaque(art,kiosk+Vector3(2.03,2.37,1.33),0.,2.63,"REFINERY")
- crewman(kiosk+Vector3(-1.46,.258,-.22),.86,"Casual_Female",OCHRE)
- crewman(Vector3(-49.72,0,36.73),1.9,"OldClassy_Male",GREEN)
+ crewman("kiosk",kiosk+Vector3(-1.46,.258,-.22),.86,"Casual_Female",OCHRE)
+ crewman("mill",Vector3(-49.72,0,36.73),1.9,"OldClassy_Male",GREEN)
  for i in 5:
   var v:=Vector3(-47.33+(i%2)*.79,0,27.52+i*1.11)
   crate(v,.91,TEAK);solid(v+U*.46,Vector3(.9,.91,.9))
@@ -492,5 +492,5 @@ func yard(art:ShipInterior) -> void:
   for j in 1+(i%2):
    crate(stack+U*j*.982,.974,TEAK if i%2 else GREEN)
   solid(stack+U*(.49 if i%2==0 else .98),Vector3(.96,.974*(1+i%2),.96))
- crewman(Vector3(-65.26,0,37.41),2.13,"Casual_Female",GREEN,PI)
+ crewman("dispatch",Vector3(-65.26,0,37.41),2.13,"Casual_Female",GREEN,PI)
  plaque(art,Vector3(-64.96,1.1,39.09),0.,3.47,"HAULAGE   /   KEEP CLEAR")

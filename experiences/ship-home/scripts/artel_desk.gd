@@ -2,11 +2,15 @@
 extends RefCounted
 ## The owner has the same desk in the ship and at the port information office.
 const A=preload("artel.gd")
-const PORTRAITS={
- "Casual_Female":preload("res://assets/residents/Casual_Female.png"),
- "OldClassy_Male":preload("res://assets/residents/OldClassy_Male.png"),
- "Kimono_Female":preload("res://assets/residents/Kimono_Female.png")}
+const Quay=preload("district_quay.gd")
 const PHASES={"pickup":"Collecting","outbound":"Delivering","unload":"Returning goods","cancel":"Recalled","return":"Returning"}
+
+# Match PortWorkroom.worker on the quay, including the livery before hire.
+static func employee(w,job:String)->Dictionary:
+ var port:int=w.company.book.home
+ return {"id":"workroom/%d/%s"%[port,job],"model":w.company.person(job).portrait,
+  "uniform":Color(w.districts[port].color) if job=="hand" else Color(Quay.INK),
+  "role":"fitter" if job=="hand" else "attendant"}
 
 static func name_at(site:int) -> String:
  return A.R.CONTACTS[site].name

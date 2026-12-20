@@ -2,6 +2,7 @@
 extends Node3D
 ## Landing collar, interlocked vestibule, main hall and aft workroom.
 const Art=preload("res://scripts/interior.gd")
+const Resident=preload("res://scripts/port_resident.gd")
 const LOCKS=[9.35,13.0]
 const HEIGHT:=3.85
 const HATCH_HEIGHT:=1.92
@@ -541,8 +542,7 @@ func set_team(role:String,run:Dictionary) -> void:
    var bench_z:=23.44 if port==6 else BENCH_FLOOR.z-0.79
    actor.position=Vector3(x,0,bench_z-floori(i/3.0)*0.86)
    actor.rotation.y=0.18 if i%2 else -0.25
-  var cast=preload("res://scripts/port_resident.gd")
-  cast.dress(actor,person.model,person.uniform,cast.PASSENGER_HEIGHT)
+  Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT)
   if role=="working":actor.set_meta("animator",actor.find_child("AnimationPlayer",true,false))
 
 func crew_on_duty(on:bool) -> void:
@@ -551,7 +551,8 @@ func crew_on_duty(on:bool) -> void:
  if resident==null:
   if not on:return
   resident=Node3D.new();resident.position=STAFF_POST;resident.rotation.y=PI-0.32;add_child(resident)
-  preload("res://scripts/port_resident.gd").dress(resident,STAFF[port].model,STAFF[port].color)
+  Resident.dress(resident,STAFF[port].model,STAFF[port].color,
+   Resident.STAFF_HEIGHT,"station/%d/contact"%port)
  resident.visible=on
  resident.process_mode=Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 

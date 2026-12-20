@@ -4,7 +4,9 @@ extends "mission_tickets.gd"
 const Rooms=preload("station_rooms.gd")
 const Board=preload("drift_board.gd")
 const DESKS=["All","Operations","Research","Logistics"]
-const CAST=[null,preload("res://assets/residents/Kimono_Female.png"),preload("res://assets/residents/Casual_Female.png"),preload("res://assets/residents/OldClassy_Male.png")]
+# Office filters are archetypes, not the passenger or sender in a selected job.
+const CAST=[{},{"id":"office/operations","model":"Kimono_Female"},
+ {"id":"office/research","model":"Casual_Female"},{"id":"office/logistics","model":"OldClassy_Male"}]
 var selected:=0
 var counts:=[0,0,0,0]
 

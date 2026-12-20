@@ -53,9 +53,10 @@ func harvest(art,node:Node3D):
  art.batch_static(fruit)
  fruit.visible=false
 
-func actor(root:Node3D,yaw:float,engineer:=false) -> Node3D:
+func actor(root:Node3D,yaw:float,engineer:=false,hands_free:=false) -> Node3D:
  var node:=Node3D.new();root.add_child(node);node.rotation.y=yaw
- Resident.dress(node,"OldClassy_Male" if engineer else T.MODEL,Color("bf8552") if engineer else T.COAT,Resident.PASSENGER_HEIGHT)
+ Resident.dress(node,"OldClassy_Male" if engineer else T.MODEL,Color("bf8552") if engineer else T.COAT,Resident.PASSENGER_HEIGHT,
+  "meridian/engineer" if engineer else T.PARTY+"/0","fitter" if engineer else "attendant",hands_free)
  return node
 
 func oval(art,base:Node3D,at:Vector3,radius:Vector3,color:Color,tilt:=0.,yaw:=0.) -> void:
@@ -101,7 +102,7 @@ func build(h,key:String,where:Vector3) -> void:
    art.box(kit,U*.27,Vector3(.563,.016,.382),art.WALNUT)
    for i in 2:sprig(art,kit,Vector3(.279*(i-.5),.27,0),i)
   "thanks":
-   gardener=actor(node,CANAL_YAW)
+   gardener=actor(node,CANAL_YAW,false,true)
    harvest(art,node)
    for i in 2:
     var pot:=Node3D.new();kit.add_child(pot)
@@ -165,7 +166,7 @@ func sync_visitor(h,site:int) -> void:
  var art=h.art
  var t:Array=Post.Stories.TALES[key]
  var coat:=Color.from_hsv(fposmod(.328*site,1.),.56,.76)
- Resident.dress(person,model,coat,Resident.PASSENGER_HEIGHT)
+ Resident.dress(person,model,coat,Resident.PASSENGER_HEIGHT,"correspondent/"+key)
  var box:=Node3D.new();actor_node.add_child(box)
  box.position=Vector3(0,0,-.51);box.rotation.y=-PI*.5
  art.box(box,U*.263,Vector3(.67,.526,.26),art.WALNUT)

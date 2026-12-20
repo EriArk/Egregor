@@ -65,7 +65,7 @@ func sync(current,rescue:Dictionary={}) -> void:
   var seat:Node3D=deck.rescue_seat if id.begins_with("evac-") else deck.seats[deck.BOARDING_ORDER[i]]
   if not guests.has(id):
    var node:=Node3D.new();add_child(node)
-   Resident.dress(node,entry.model,entry.get("uniform",Color("6b918f") if i%2==0 else Color("ae785a")),Resident.PASSENGER_HEIGHT)
+   Resident.dress(node,entry.model,entry.get("uniform",Color.TRANSPARENT),Resident.PASSENGER_HEIGHT,id,"",true)
    var animator:AnimationPlayer=node.find_child("AnimationPlayer",true,false)
    var bubble:=Label3D.new();node.add_child(bubble);bubble.position.y=Resident.PASSENGER_HEIGHT+0.16
    bubble.billboard=BaseMaterial3D.BILLBOARD_ENABLED;bubble.pixel_size=0.0021;bubble.font_size=33;bubble.outline_size=7;bubble.hide()
@@ -86,8 +86,12 @@ func seat_guest(g:Dictionary) -> void:
  var rig:Skeleton3D=node.find_children("*","Skeleton3D",true,false)[0]
  var hips:=rig.find_bone("Hips")
  if hips>=0:
-  node.global_position+=seat.to_global(Vector3(0,home.studio.mission_deck.SEAT_TOP+0.105,0.10))-rig.to_global(rig.get_bone_global_pose(hips).origin)
- # The native SitDown clip has short shins and a different stride per model.
+  # In the shared rig trousers end 79–80 mm below the hip, the folded
+  # apron extends slightly further. Allow a little compression into the seat.
+  var visual:Resident.Citizen=node.get_node("Chubrik")
+  var cushion:float=(.079 if visual.look.coat=="garden" else .074)*visual.scale.y
+  node.global_position+=seat.to_global(Vector3(0,home.studio.mission_deck.SEAT_TOP+cushion,0.10))-rig.to_global(rig.get_bone_global_pose(hips).origin)
+ # The passenger and rescue chairs have different depths.
  # Seat the hips on the cushion and let both ankles clear the upholstered edge.
  var front:float=home.studio.mission_deck.CUSHION_DEPTH*0.5+0.045
  var advance:=0.0
@@ -146,7 +150,7 @@ func walk(g:Dictionary,start:Vector3,end:Vector3) -> bool:
  path.clear()
  for p in route:path.append(foot(p))
  g.node.position=start
- g.anim.get_animation("Walk").loop_mode=Animation.LOOP_LINEAR;g.anim.play("Walk",0.16)
+ g.anim.play("Walk",0.16)
  g.state="walking"
  return true
 
@@ -165,6 +169,7 @@ func begin_trip() -> void:
 
 func speak(g:Dictionary,line:String) -> void:
  g.bubble.text=line;g.bubble.show();g.speech=4.0
+ Resident.speak(g.node,g.speech)
 
 # Passenger jobs come from the manifest. Multiplayer stations are for real pilots.
 func role(id:String) -> Array:

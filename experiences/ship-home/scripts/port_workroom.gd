@@ -186,7 +186,8 @@ func show_team(hand:bool,flyer:bool) -> void:
 
 func worker(shop,job:String,at:Vector3,span:float) -> Staff:
  var resident:=Staff.new()
- resident.place(parent,at,span,shop.person(job).portrait,Color(tone) if job=="hand" else Color(INK),float(contact))
+ resident.place(parent,at,span,shop.person(job).portrait,Color(tone) if job=="hand" else Color(INK),float(contact),
+  "workroom/%d/%s"%[contact,job],"fitter" if job=="hand" else "attendant")
  return resident
 
 func target() -> Vector3:

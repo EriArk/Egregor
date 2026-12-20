@@ -23,7 +23,8 @@ func signboard(pos:Vector3,yaw:float,w:float,caption:String,size:int,tint:=NIGHT
 func reception(at:Vector3,yaw:float,w:float,tint:String,action:String) -> void:
  var f:=Transform3D(Basis(U,yaw),at)
  var clerk:=Worker.new()
- clerk.place(parent,f*Vector3(0,.261,-.734),w*.184,["OldClassy_Male","Casual_Female","Kimono_Female"][crew.size()%3],Color(tint),crew.size()*4.98)
+ var post:int=1+int(action.get_slice("/",1)) if action.begins_with("delegation/") else (4 if action=="assembly_board" else 0)
+ clerk.place(parent,f*Vector3(0,.261,-.734),w*.184,["OldClassy_Male","Casual_Female","Kimono_Female"][post%3],Color(tint),crew.size()*4.98,"meridian/desk/"+action)
  clerk.rotation.y=PI+yaw;crew.append(clerk)
  kit.part(f,Vector3(0,.119,-.695),Vector3(w,.299,.824),TEAK)
  kit.part(f,U*.377,Vector3(w,.754,.586),tint)
@@ -229,6 +230,6 @@ func crowd() -> void:
    if mark[0]==archives[0]:mark[0].x+={0:-1.55,2:-.795,3:.024,5:.78,6:1.52}[i]
    if mark[0]==forum[0]:mark[0].x+={1:-3.49,3:.153,5:3.39}[i]
    if mark[0]==dock[0]:mark[0].y+=1.24 if i==6 else -.263
-  resident.setup(parent,i,["Neri","Pia","Fenn","Rui","Orla","Eli","Mara","Kai"][i],FLAGS[i%3],shift,walk)
+  resident.setup(parent,i,["Neri","Pia","Fenn","Rui","Orla","Eli","Mara","Kai"][i],FLAGS[i%3],shift,walk,false,"meridian")
   resident.surface=paving
   visitors.append(resident)

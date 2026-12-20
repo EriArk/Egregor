@@ -3,7 +3,7 @@ extends "station_counter.gd"
 ## A port introduces the people with a story here. Their letters use the
 ## same saved correspondence as the captain's log and the quay encounter.
 const POST=preload("personal_post.gd")
-const PORTRAIT={"Kimono_Female":1,"Casual_Female":2,"OldClassy_Male":3}
+const Photos=preload("resident_portraits.gd")
 const WAX=Color("b15340")
 const SHADE=[P.SOFT,P.BLUE,P.PEACH,P.PAPER,P.LILAC]
 const DYE=[P.HEAD,OCEAN,RUST,HONEY,PLUM]
@@ -45,10 +45,11 @@ func envelope(c:Vector2,tone:Color,ink:Color):
  draw_set_transform(Vector2.ZERO)
 
 func portrait(c:Vector2,r:float):
- var staff:Dictionary=pc.desk.Rooms.STAFF[pc.ship.flight.avionics.CATALOG[pc.local_port()].site]
+ var port:int=pc.ship.flight.avionics.CATALOG[pc.local_port()].site
+ var staff:Dictionary=pc.desk.Rooms.STAFF[port]
  draw_circle(c,r,staff.color.lightened(.42),true,-1,true)
- if staff.model in PORTRAIT:draw_texture_rect(pc.desk.CAST[PORTRAIT[staff.model]],Rect2(c-Vector2.ONE*r,Vector2.ONE*2.*r),false)
- else:S.Icons.draw(self,"user",c,r,P.HEAD)
+ Photos.draw(self,Rect2(c-Vector2.ONE*r,Vector2.ONE*2.*r),
+  {"id":"station/%d/contact"%port,"model":staff.model,"uniform":staff.color})
 
 func seal(c:Vector2,initial:String):
  for i in 22:draw_circle(c+Vector2.from_angle(i*TAU/22.)*32,5.5,WAX,true,-1,true)

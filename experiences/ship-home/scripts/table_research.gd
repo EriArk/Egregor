@@ -93,7 +93,7 @@ func glasshouse() -> void:
   pipe(bench+U*.483+Z*.18,bench+U*.822+Z*.324,.079,BLUE)
   box(bench+U*.225+Z*.121,Vector3(.394,.043,.305),IRIS)
  stock=plaque(desk+Z*.42+U*.391,0.,4.211,"FIELD SAMPLES",44)
- keeper.place(parent,desk+Vector3(0,.262,-.737),.735,"OldClassy_Male",Color(JADE),2.4)
+ keeper.place(parent,desk+Vector3(0,.262,-.737),.735,"OldClassy_Male",Color(JADE),2.4,"table/research","scholar")
  keeper.rotation.y=PI
  box(desk+Vector3(0,.106,-.719),Vector3(3.7,.298,.774),TEAK)
  plaque(base+Vector3(2.23,2.692,5.339),0.,5.854,"BOTANY   /   FIELD  LAB",65,JADE)

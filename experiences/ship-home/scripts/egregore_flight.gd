@@ -642,7 +642,8 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
    quay_desks[building_berth]=sector_center+desk
    var worker:=preload("res://scripts/shift_worker.gd").new()
    var clothes:=["OldClassy_Male","Casual_Female","Kimono_Female"]
-   worker.place(wharf.parent,Quay.BACK_ROW+Quay.CLERK,.81,clothes[building_berth%3],Color(district.color),float(building_berth))
+   worker.place(wharf.parent,Quay.BACK_ROW+Quay.CLERK,.81,clothes[building_berth%3],Color(district.color),float(building_berth),
+    "orchard/florist" if building_berth==1 else "quay/"+key,"attendant")
    quay_workers[building_berth]=worker
    solid(sector_center+quay_pos+Vector3(4.78,1.48,1.65),Vector3(5.65,3.18,6.41))
    layout=layout.duplicate()
