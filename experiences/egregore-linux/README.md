@@ -12,6 +12,17 @@ English, Russian, Simplified Chinese, Spanish, Brazilian Portuguese and
 Japanese cover the launcher, sign-in, pilot setup, settings, control guide
 and boarding. Most in-world screens still use English.
 
+## Daily 60 · Flight controls
+
+Tap X on Xbox, Y on Switch or □ on PlayStation to select the contact in
+your sights. Hold the same button for the action wheel. If the view is
+empty, the current target stays selected.
+
+Press left on the D-pad to choose a destination or ask a nearby station
+for clearance. Over the pad, use the centre prompt to pick a landing mode.
+You can switch to a nearby pad even if the previous route needs more fuel.
+Dropping a mission clears its course and keeps any route you set yourself.
+
 ## Daily 55 · Ship modules and missions
 
 New captain? Take the board from your equipment to the cargo rack on the
@@ -19,8 +30,7 @@ lower deck and fit it in the socket. Existing ships keep their cargo online.
 Check a device's indicator before using it. Dock before removing flight boards.
 The workshop now sits flush with the deck. [Device guide](../../docs/evidence/2026-12-19-devices/README.md).
 
-On foot, hold Y / △ to pick a tool. In flight, tap X / □ to cycle contacts
-or hold for actions on the current target. Follow the marker for your
+On foot, hold Y / △ to pick a tool. Follow the marker for your
 tracked objective. [Controls](../../docs/evidence/2026-12-19-ship-guidance/README.md).
 
 Use **Journal** for research requests and letters. Save an offer for later
