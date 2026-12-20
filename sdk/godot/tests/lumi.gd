@@ -64,15 +64,116 @@ func fit(l:Lumi,work:int)->void:
  l.equip(false);l.attend()
  for i in 35:l.step(1./60.)
  check(not l.instrument.visible and l.focus.length()<.025,"Stow and release attention")
- var twin:=actor(l.branch,work,"neighbour")
+ var twin:=actor(l.branch,work,"local")
  check(twin.outfit.mesh==l.outfit.mesh and l.head.skin!=twin.head.skin,"Share geometry, isolate expression")
  check(l.head.moving[0].mesh==twin.head.moving[0].mesh and l.instrument.case.mesh==twin.instrument.case.mesh,"Reuse crest and instrument")
  twin.free()
+
+func recipes()->void:
+ const P=Lumi.Pattern
+ var seen:={}
+ for i in 3:
+  var first:=P.assemble(i,P.PORTRAITS[i][0])
+  var review:=P.assemble(i,P.PORTRAITS[i][1])
+  check(first==review and first.is_read_only(),"Keep the three harbour identities")
+  for slot in P.SIZES:
+   var other:=first.duplicate()
+   other[slot]=1
+   check(P.assemble(i,P.PORTRAITS[i][0],{slot:1})==other,"Independent part "+slot)
+  check(P.assemble(i,"visitor",{"fin":-1}).is_empty(),"Reject bad anatomy")
+  check(P.assemble(i,"visitor",{"gear":1.5}).is_empty(),"Reject fractional part")
+  check(P.assemble(i,"visitor",{"unknown":0}).is_empty(),"Reject unknown part")
+  for index in 48:
+   var key:="Ferry/"+str(index)
+   var recipe:=P.assemble(i,key)
+   for slot in P.SIZES:check(recipe[slot]>=0 and recipe[slot]<P.SIZES[slot],"Part in range")
+   seen[[i,recipe]]=true
+ for index in range(47,-1,-1):
+  for i in 3:check(seen.has([i,P.assemble(i,"Ferry/"+str(index))]),"Reordering spawns changed a face")
+ check(seen.size()>=140,"Residents have varied silhouettes and equipment")
+ var cloth:={}
+ var grip:={}
+ # Both couriers and the sailwright have distinct clothes and parcel grips.
+ for key in ["Taro","Spindle0","Spindle1"]:
+  var recipe:=P.assemble({"Taro":2,"Spindle0":1,"Spindle1":0}[key],key)
+  cloth[recipe.palette]=true;grip[recipe.carriage]=true
+ check(cloth.size()==3 and grip.size()==3,"Distinct harbour couriers")
+
+func combinations()->void:
+ var proof:=actor(0,1,"")
+ var first:=proof.outfit.mesh
+ var head:=proof.head.get_node("Face") as MeshInstance3D
+ # Overwrite one default slot at a time. Inspect physical buffers to make
+ # sure each silhouette control changes vertices, not just a random label.
+ for slot in ["crest","fin","mantle","trousers","footwear","cut","gear","fitting"]:
+  var other:=Lumi.new()
+  root.add_child(other)
+  check(other.configure(0,1,"",{slot:1}),"Assemble "+slot)
+  var a:=first
+  var b:=other.outfit.mesh
+  if slot=="crest":
+   a=head.mesh;b=other.head.get_node("Face").mesh
+  elif slot=="fin":
+   a=proof.head.get_node("Fins").mesh;b=other.head.get_node("Fins").mesh
+  check(a.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]!=b.surface_get_arrays(0)[Mesh.ARRAY_VERTEX],"Physical geometry "+slot)
+  other.free()
+ var combinations_seen:={}
+ for i in 24:
+  var owner:=Lumi.new()
+  root.add_child(owner)
+  var grip:=i%4
+  var override_parts:={"carriage":grip}
+  check(owner.configure(i%3,Lumi.Work.MERCHANT,"Deck"+str(i),override_parts),"Build courier")
+  owner.equip(true)
+  owner.react("welcome")
+  combinations_seen[owner.instrument.handles]=true
+  for frame in 60:
+   owner.step(1./60.,.82 if frame>=31 else 0.)
+   if frame<23:continue
+   for arm in 2:
+    var bone:int=owner.ik.bones["hand.L" if arm else "hand.R"]
+    var pose:=owner.rig.get_bone_global_pose(bone)
+    var target:=owner.instrument.transform*owner.instrument.handles[arm]
+    var e:float=(pose*(Vector3.UP*.047)).distance_to(target)
+    worst=maxf(worst,e)
+    check(e<.02,"Parcel grip %d drifted on %s"%[grip,"walk" if frame>=31 else "nod"])
+  owner.free()
+ check(combinations_seen.size()==4,"Separate supported parcel poses")
+ check(Lumi.wardrobe.size()<=Lumi.MAX_SUITS and proof.outfit.mesh==first,"Bounded cache keeps live costumes")
+ proof.free()
+
+func consider()->void:
+ # The lead merchant's curiosity gesture must keep the case supported,
+ # including when locomotion cuts the gesture short.
+ var l:=actor(1,Lumi.Work.MERCHANT,"foam")
+ l.equip(true);l.attend(Vector3(-.31,.76,1.13))
+ var last:=Vector3.ZERO
+ var raised:=false
+ for frame in 126:
+  if frame==30:l.react("discover")
+  l.step(1./60.,.82 if frame>=83 else .0)
+  if frame<24:continue
+  var lift:=l.instrument.transform.affine_inverse()
+  var left:=l.rig.get_bone_global_pose(l.ik.bones["hand.L"])
+  var right:=l.rig.get_bone_global_pose(l.ik.bones["hand.R"])
+  var palm:=right*(Vector3.UP*.047)
+  var from_case:=((lift*(left*(Vector3.UP*.047))).abs()-Vector3(.102,.062,.051)).max(Vector3.ZERO)
+  check(from_case.length()<.012,"Keep the lower hand on the parcel")
+  if frame>24:check(palm.distance_to(last)<.067,"Step into motion without snapping the raised hand")
+  last=palm
+  if frame==75:
+   var finger:=right*(Vector3.UP*.09)
+   raised=finger.distance_to(l.head.position)<.152 and (lift*palm).y>.09
+  if frame>116:check((lift*palm).distance_to(l.instrument.handles[0])<.02,"Resume the two-hand grip on the move")
+ check(raised,"Bring the free hand toward the jaw")
+ l.free()
 
 func run()->void:
  var bad:=Lumi.new()
  root.add_child(bad)
  check(not bad.configure(3,0) and not bad.configure(0,-1),"Reject bad lineage and job")
+ check(not bad.configure(0,0,"broken",{"fin":42}) and bad.branch<0,"Reject invalid recipe before binding")
+ check(bad.configure(0,0,"wake"),"Retry after invalid recipe")
  bad.free()
  for i in 3:
   var l:=actor(i,i,"local")
@@ -103,9 +204,12 @@ func run()->void:
   if i==15:check(caller.pulse==0. and reply.pulse>.9,"Short and sustained marks")
   if i==50:check(caller.pulse>.9 and reply.pulse==0.,"Answer reverses rhythm")
  check(caller.phrase==-1 and reply.phrase==-1 and caller.pulse==0.,"Pulses end")
- check(Lumi.wardrobe.size()==9 and mesh_count==9,"Bounded wardrobe cache")
+ check(Lumi.wardrobe.size()<=Lumi.MAX_SUITS and mesh_count==9,"Bounded wardrobe cache")
  caller.free();reply.free()
- print("Lumi: ",mesh_count," looks, maximum palm drift ",snappedf(worst*1000.,.1)," mm")
+ recipes()
+ combinations()
+ consider()
+ print("Lumi: ",mesh_count," lineage/trade pairings, 24 generated couriers, maximum palm drift ",snappedf(worst*1000.,.1)," mm")
  for failure in failures:push_error(failure)
  if failures.is_empty():print("Lumi: PASS")
  quit(0 if failures.is_empty() else 1)
