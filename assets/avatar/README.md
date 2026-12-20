@@ -1,5 +1,29 @@
 # Shared Trainer avatar pack
 
+## Sundress revision 22
+
+The Pier 03 double skirt replaces the original `sundress` and
+`sundress-skirt` meshes. Existing appearances, slot rules and dye roles
+stay valid. The complete outfit uses `shirtColor`. The separate skirt
+uses `shortsColor` and can be combined with the unchanged `sundress-top`.
+Both share the same folds, inset ribbon, rolled edges and motion masks.
+The fitted upper retains its existing skin and shoulder corrections.
+
+The SDK pose clips include knee lift for native playback. After movement
+and IK, the Godot garment layer responds to the palms, knees and heels in
+pelvis space. A gentle ripple runs on the GPU. The compatibility fallback
+keeps pose and movement response and lets the cloth settle at rest.
+
+To reproduce, use a pristine revision 21 pack from `47cb70ef` and an
+independent writable copy of it. Run
+`python3 tools/avatar/orchard_sundress.py "$source21" "$pack"` with NumPy,
+SciPy and Pillow. Run the face, eye and collection checks documented in
+[the SDK](../../sdk/AVATAR.md). For each cut run the Godot
+`tests/garment_motion.gd` check with its resolved descriptor and
+`--valance`, then repeat with `--cpu`. Regenerate the two icons with
+`tools/avatar/render_clothing.gd` and the ship atlas with
+`package_ship_garments.wardrobe_icons()`.
+
 ## Wardrobe revision 16
 
 The original denim breeches keep their profile ID and tint. The higher-cuffed

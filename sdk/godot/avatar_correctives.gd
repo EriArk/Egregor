@@ -83,9 +83,11 @@ class Group:
      channel.proxy.dirty=true
     else:channel.instance.set_blend_shape_value(index,value)
 
-func bind(presenter:Node3D,rig:Skeleton3D) -> void:
+## Hosts with their own body solver can attach just the garment channels.
+func bind(presenter:Node3D,rig:Skeleton3D,fabric_only:=false) -> void:
  _rig=rig;_groups.clear();_remaining=0.0
- _fabric.clear();_legs.clear();reset_fabric()
+ _fabric.clear();_legs.clear();_valance=null
+ reset_fabric()
  var player:AnimationPlayer=presenter.animation_player
  if not is_instance_valid(player):return
  var targets:Dictionary={}
@@ -105,6 +107,7 @@ func bind(presenter:Node3D,rig:Skeleton3D) -> void:
   if proxy:targets[str(player.get_node(player.root_node).get_path_to(proxy))]=names
  if meshes.is_empty():return
  _bind_fabric(presenter,meshes)
+ if fabric_only:return
  var library:Dictionary={}
  for id in CLIPS:
   if not player.has_animation(id):continue
@@ -159,6 +162,7 @@ func apply(delta:=0.0) -> void:
 ## The artist's vertex masks live in the pack, never on the avatar body.
 const FABRIC:=["ClothLeft","ClothRight","ClothBack","ClothFront","ClothKneeL","ClothKneeR"]
 var _fabric:Array[Channel]=[]
+var _valance:Valance
 var _pivot:Node3D
 var _last_frame:=Transform3D.IDENTITY
 var _sampled:=false
@@ -181,6 +185,9 @@ func _bind_fabric(presenter:Node3D,meshes:Array) -> void:
   channel.instance=row[0];channel.proxy=row[1]
   for name in FABRIC:channel.indices.append(row[2].find(name))
   if not channel.indices.has(-1):_fabric.append(channel)
+  if row[2].has("ValancePalm.L"):
+   var valance:=Valance.new()
+   if valance.bind(_rig,row):_valance=valance
  if _fabric.is_empty():return
  for side in [".L",".R"]:
   _legs.append(Vector2i(_rig.find_bone("thigh"+side),_rig.find_bone("shin"+side)))
@@ -209,6 +216,7 @@ func _animate_fabric(dt:float) -> void:
   var knee:=_rig.get_bone_global_pose(leg.y).origin-_rig.get_bone_global_pose(leg.x).origin
   var lift:=smoothstep(.045,.19,knee.z)
   _knees[i]=lift if snap else lerpf(_knees[i],lift,1.0-exp(-23.0*dt))
+ if _valance:_valance.update(_rig,_legs,dt,snap)
  var values:=[-_offset.x,_offset.x,-_offset.y,_offset.y,_knees.x,_knees.y]
  for channel in _fabric:
   for j in values.size():
@@ -221,3 +229,68 @@ func _animate_fabric(dt:float) -> void:
     channel.proxy.values[index]=value
     channel.proxy.dirty=true
    else:channel.instance.set_blend_shape_value(index,value)
+
+## Optional extra channels on the two-tier sundress. Sample in pelvis bind
+## space so a seated pilot, a remote visitor and a running player use the
+## same pattern at any world scale. Only the fabric moves, never the arm IK.
+class Valance extends Channel:
+ enum { PALM=0, HEEL=2, KNEEL=4, BREEZE=6, SWAY=7, STRIDE=8 }
+ const NAMES:=["Palm.L","Palm.R","Heel.L","Heel.R","Kneel.L","Kneel.R",
+  "Breeze","Sway","Stride.L","Stride.R"]
+ var waist:int
+ var bind_waist:Transform3D
+ var hands:Array[Vector2i]=[]
+ var heels:PackedInt32Array
+ var probes:PackedVector3Array
+ var clock:=0.
+ var contact:=Vector2.ZERO
+ func bind(rig:Skeleton3D,row:Array) -> bool:
+  instance=row[0];proxy=row[1]
+  for name in NAMES:indices.append(row[2].find("Valance"+name))
+  if indices.has(-1):return false
+  waist=rig.find_bone("pelvis")
+  if waist<0:return false
+  bind_waist=rig.get_bone_global_rest(waist)
+  for side in [".L",".R"]:
+   var hand:=Vector2i(rig.find_bone("hand"+side),rig.find_bone("middle.03"+side))
+   var foot:=rig.find_bone("foot"+side)
+   if mini(hand.x,hand.y)<0 or foot<0 or rig.find_bone("shin"+side)<0:return false
+   hands.append(hand)
+   heels.append(foot)
+   # The foot bone is at the ankle. Sample the rear edge of the sole.
+   var rest:=rig.get_bone_global_rest(foot)
+   probes.append(rest.basis.inverse()*Vector3(0,-.075,-.045))
+  return true
+
+ func update(rig:Skeleton3D,legs:Array[Vector2i],dt:float,snap:bool) -> void:
+  var to_waist:=bind_waist*rig.get_bone_global_pose(waist).affine_inverse()
+  for i in 2:
+   var h:=hands[i]
+   var wrist:Vector3=to_waist*rig.get_bone_global_pose(h.x).origin
+   var tip:Vector3=to_waist*rig.get_bone_global_pose(h.y).origin
+   var grip:=tip.lerp(wrist,.34)
+   var radial:=Vector2(grip.x,grip.z-.016).length()
+   var pressure:=(1.-smoothstep(.154,.236,radial))*(1.-smoothstep(.414,.467,grip.y))
+   contact[i]=pressure if snap else lerpf(contact[i],pressure,1.-exp(-36.*dt))
+   # The neutral mesh already clears relaxed hands in fitting previews.
+   set_value(PALM+i,1.-contact[i])
+   var heel:Vector3=to_waist*(rig.get_bone_global_pose(heels[i])*probes[i])
+   set_value(HEEL+i,smoothstep(.141,.284,heel.y)*(1.-smoothstep(-.11,.0,heel.z)))
+   var knee:Vector3=to_waist*rig.get_bone_global_pose(legs[i].y).origin
+   set_value(KNEEL+i,smoothstep(.411,.54,knee.y))
+   set_value(STRIDE+i,smoothstep(.104,.188,absf(knee.x)))
+  # The compatibility path rebuilds morph buffers. Let it settle at rest.
+  if proxy==null:
+   clock=fmod(clock+clampf(dt,0.,.15)*2.7,TAU)
+   set_value(BREEZE,sin(clock))
+   set_value(SWAY,cos(clock))
+
+ func set_value(n:int,value:float) -> void:
+  var index:=indices[n]
+  if proxy==null:
+   instance.set_blend_shape_value(index,value)
+  else:
+   value=snappedf(value,.05)
+   if is_equal_approx(proxy.values[index],value):return
+   proxy.values[index]=value
+   proxy.dirty=true

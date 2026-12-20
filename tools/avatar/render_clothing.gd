@@ -56,6 +56,11 @@ func run() -> void:
 				var fabric:=part.mesh.surface_get_material(i) as BaseMaterial3D
 				if fabric and fabric.resource_name==entry.tintMaterial:
 					fabric.albedo_color=Color(entry.defaultColor)
+		# No hands are resting on the standalone wardrobe piece.
+		for side in ["L", "R"]:
+			var release := part.find_blend_shape_by_name("ValancePalm." + side)
+			if release >= 0:
+				part.set_blend_shape_value(release, 1.0)
 		stage.add_child(part)
 		part.visible = false
 		meshes[key] = part
@@ -87,11 +92,24 @@ func render(parts: Array, path: String, side: int, shoes: bool) -> bool:
 	var image := await capture(parts,side,shoes)
 	return image.save_png(path) == OK
 
+func icon_bounds(part: MeshInstance3D) -> AABB:
+	# The two tiers can spread over raised knees. Imported morph bounds
+	# include that pose and would shrink both icons by a quarter.
+	if part.find_blend_shape_by_name("ValancePalm.L") < 0:
+		return part.mesh.get_aabb()
+	var points: PackedVector3Array
+	for i in part.mesh.get_surface_count():
+		points.append_array(part.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX])
+	var bind := AABB(points[0], Vector3.ZERO)
+	for point in points:
+		bind = bind.expand(point)
+	return bind
+
 func capture(parts: Array, side: int, shoes: bool) -> Image:
-	var bounds: AABB = parts[0].mesh.get_aabb()
+	var bounds: AABB = icon_bounds(parts[0])
 	for part in parts:
 		part.visible = true
-		bounds = bounds.merge(part.mesh.get_aabb())
+		bounds = bounds.merge(icon_bounds(part))
 	var center := bounds.get_center()
 	camera.position = center + Vector3(1.07 if shoes else 0.45,0.52,2)
 	camera.look_at(center)

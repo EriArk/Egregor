@@ -1,7 +1,7 @@
 {
 "schema":1,
 "pack":"trainer-avatar-1",
-"revision":21,
+"revision":22,
 "template":"template.glb",
 "bodyImage":1,
 "almondPatches":[
@@ -103,7 +103,7 @@
 "fit-golf-visor-bob-0-normal.bin":"41024c6aea4e275cb1cb9ad633712cfceee97ca6c27ce0342a3e66658931c64e",
 "fit-golf-visor-bob-1-position.bin":"ef288d9ebe6e2e607e0a59b254c6fc1ac9ad1610e3055a3b57ed03ec5e3abf0d",
 "fit-golf-visor-bob-1-normal.bin":"92768c495f2538a4f9ba6c56baf6cd1c02189f1dfb1c79ed54f731f6e6ee2c84",
-"wear-sundress.glb":"fff6a688706fb146ab376398cc8fcd5ec34d3f62aaea860fea7f086c3e67d7c9",
+"wear-sundress.glb":"8dab62ca9b8979b1df2b6728e31f3b0f4981c83810339902eaebd02ebad2bfa8",
 "wear-everyday-tee.glb":"f9307742ce342e0aa1aa41f9d0b9be1efffc937f6cf8b1539e86337860254093",
 "wear-denim-breeches.glb":"666eb3fae46261881b0fd342bd3208f728843098f11f94d5936fcebb7f175e0c",
 "wear-canvas-shoes.glb":"adac5875e0c487cdd3bbecc5d0188d3095ef8e425c887c75d9ee5fcbc76cd99f",
@@ -143,7 +143,7 @@
 "wear-rose-racing-jacket.glb":"9ff4a1859abcc1ec65f02df9f2b2521435092655a0a6d367960eeab992e1a434",
 "wear-rose-racing-trousers.glb":"25064475eed56311a5ca32cf5a6cf3ffa92b1e89ef2932fbe302de0aae8888ed",
 "wear-sundress-top.glb":"f738a0e01ffc4e0ecd9c2c733001cebf779779d6d03472153a35e46e9a7936f7",
-"wear-sundress-skirt.glb":"747d7c275abcbfad17943462a226bb47864e8c39ebcd3b854c909393b95379bd",
+"wear-sundress-skirt.glb":"43cd87ad798b9b6b76d10765afd71a11100bebc0418428be7ecf2c96d31d96a2",
 "wear-reef-top.glb":"edf195513454574b5053421b69dbc5b6bddf12f4948248830c7ba7a3deaca672",
 "wear-reef-shorts.glb":"32253abd855fba9e0f1727ad4c0cb44ad090e916b60c58777be72a0340c87786",
 "wear-reef-suit.glb":"9a3bd269e36b33f70b8fbeea10ee8a49ea33d8234aa317d217a5db8f4796e072",
@@ -658,7 +658,7 @@
 "sundress":{
 "slot":"top",
 "file":"wear-sundress.glb",
-"sha256":"fff6a688706fb146ab376398cc8fcd5ec34d3f62aaea860fea7f086c3e67d7c9",
+"sha256":"8dab62ca9b8979b1df2b6728e31f3b0f4981c83810339902eaebd02ebad2bfa8",
 "tintMaterial":"dress",
 "tintRole":"shirtColor",
 "defaultColor":"#eab2a1",
@@ -888,7 +888,7 @@
 "tintMaterial":"dress",
 "tintRole":"shortsColor",
 "defaultColor":"#efa58b",
-"sha256":"747d7c275abcbfad17943462a226bb47864e8c39ebcd3b854c909393b95379bd"
+"sha256":"43cd87ad798b9b6b76d10765afd71a11100bebc0418428be7ecf2c96d31d96a2"
 },
 "reef-top":{
 "slot":"top",

@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 from build_pack import GLB
 from garment_motion import CHANNELS, DRAPED
+from orchard_sundress import EXTENSION, OUTFITS
 from check_garment_fit import depth_profile
 
 
@@ -13,6 +14,7 @@ def check_tailoring(pack, manifest):
     # Validate the wearable itself, including extra surfaces, independently of
     # which combinations happen to be visible in the wardrobe demo.
     count = 0
+    valances = {}
     for key, entry in manifest['wearables'].items():
         assert manifest['files'][entry['file']] == entry['sha256'], key
         garment = GLB(pack / entry['file'])
@@ -22,8 +24,14 @@ def check_tailoring(pack, manifest):
         mesh, = model['meshes']
         targets = 0 if entry.get('workshop') else 46
         if manifest['revision'] >= 18 and key in DRAPED:
-            assert mesh['extras']['targetNames'][targets:] == CHANNELS, key
-            targets += len(CHANNELS)
+            expected = CHANNELS
+            if manifest['revision'] >= 22 and key in OUTFITS:
+                expected = CHANNELS + EXTENSION
+                assert entry['tintRole'] == ('shirtColor' if key == 'sundress' else 'shortsColor')
+                assert entry['tintMaterial'] == 'dress'
+                valances[key] = check_valances(garment, mesh)
+            assert mesh['extras']['targetNames'][targets:] == expected, key
+            targets += len(expected)
         assert len(mesh.get('extras', {}).get('targetNames', [])) == targets, key
         for part in mesh['primitives']:
             a = part['attributes']
@@ -52,7 +60,36 @@ def check_tailoring(pack, manifest):
                     on_arm = (ends[j] & (w > 0)).any(1)
                     assert not (on_arm & (v[:, 1] < .415)).any(), key
             count += 1
+    if manifest['revision'] >= 22:
+        assert valances['sundress'] == valances['sundress-skirt'], 'Divergent skirt assets'
     return count
+
+
+def check_valances(garment, mesh):
+    """Both cuts must share moving cloth and piping, including the native clips."""
+    names = mesh['extras']['targetNames']
+    panels = mesh['primitives'][-2:]
+    result = hashlib.sha256()
+    for panel, material in zip(panels, ('dress', 'ivory')):
+        assert garment.g['materials'][panel['material']]['name'] == material
+        attrs = panel['attributes']
+        v = garment.acc(attrs['POSITION'])
+        assert .20 < v[:, 1].min() < .26 and np.ptp(v[:, 0]) > .45
+        assert np.allclose(garment.acc(attrs['JOINTS_0'])[:, 0], 1), 'Hem must follow pelvis'
+        result.update(garment.acc(panel['indices']).tobytes())
+        for attr in ('POSITION', 'NORMAL', 'COLOR_0', 'JOINTS_0', 'WEIGHTS_0'):
+            result.update(garment.acc(attrs[attr]).tobytes())
+        for name in CHANNELS + EXTENSION:
+            target = panel['targets'][names.index(name)]
+            for attr in ('POSITION', 'NORMAL'):
+                delta = garment.acc(target[attr])
+                assert np.isfinite(delta).all() and np.any(delta), (material, name)
+                result.update(delta.tobytes())
+    sit, = [clip for clip in garment.g['animations'] if clip['name'] == 'Sit']
+    track = garment.acc(sit['samplers'][0]['output']).reshape(-1, len(names))
+    for side in 'LR':
+        assert track[:, names.index('ClothKnee' + side)].max() > .8
+    return result.digest()
 
 
 def check(pack, output):
