@@ -26,52 +26,48 @@ static func field_case(art,parent,at:Vector3) -> Node3D:
 func build(home) -> void:
  var art=home.art
  people=Node3D.new();add_child(people)
- var shade:=Color("#387f77")
- for side:float in [-1,1]:
-  var roof=art.box(self,Vector3(side*0.88,1.89,0),Vector3(1.83,0.07,2.95),shade)
-  roof.rotation.z=-side*0.23
-  for z:float in [-1.37,1.37]:
-   art.beam(self,Vector3(side*1.72,0,z),Vector3(side*1.72,1.70,z),0.035,art.BRASS)
- var floor_color:=Color("#8d735b")
- for i in 12:
-  art.box(self,Vector3((i-5.5)*0.30,-0.055,-0.05),Vector3(0.29,0.1,3.12),floor_color)
- art.box(self,DESK,Vector3(1.9,0.09,0.67),art.WALNUT)
- for x:float in [-0.8,0.8]:art.box(self,Vector3(x,0.34,DESK.z),Vector3(0.10,0.68,0.46),art.TRIM)
- field_case(art,self,DESK+Vector3(-0.42,0.05,0))
- # Case bench, slide reader and the radio mast travel with the researchers.
- var instrument:=DESK+Vector3(0.46,0.09,0)
- art.box(self,instrument,Vector3(0.49,0.13,0.36),art.TRIM)
- art.box(self,instrument+Vector3(0,0.16,-0.09),Vector3(0.47,0.26,0.06),art.WALNUT)
- art.box(self,instrument+Vector3(0,0.17,-0.05),Vector3(0.38,0.17,0.018),Color("#80cfba"))
- for i in 4:
-  art.box(self,instrument+Vector3(-0.12+0.08*i,0.075,0.09),Vector3(0.054,0.015,0.05),art.BRASS)
- for i in 3:
-  art.cylinder(self,Vector3(-0.88+i*0.14,0.82,0.91),0.045,0.14,HUES[i])
- var rack:=Vector3(1.46,0,-1.08)
- field_case(art,self,rack);field_case(art,self,rack+Vector3.UP*0.35)
- art.beam(self,rack+Vector3.RIGHT*0.39,rack+Vector3(0.39,2.34,0),0.025,art.BRASS)
- art.beam(self,rack+Vector3(-0.11,2.13,0),rack+Vector3(0.74,2.29,0),0.018,art.TRIM)
- for side:float in [-1,1]:
-  art.beam(self,Vector3(side*1.7,1.68,-1.35),Vector3(side*2.10,0,-1.78),0.012,art.WALNUT)
- art.box(self,Vector3(0,1.69,-1.36),Vector3(2.4,0.27,0.06),art.TRIM)
- art.label(self,"ECHO ORCHARD   /   FIELD LAB",Vector3(0,1.69,-1.32),0,24,art.PAPER)
- art.batch_static(self)
+ # Keep the furnished camp out of startup and of uncommissioned visits.
+ var lab:Node3D=load("res://assets/pier03/camp/lab.scn").instantiate()
+ add_child(lab)
+ var field:=preload("res://assets/pier03/ferry/field.res")
+ var paint:=ShaderMaterial.new()
+ paint.shader=preload("res://assets/pier03/ferry/paint.gdshader")
+ paint.set_shader_parameter("field",field)
+ var fabric:=ShaderMaterial.new()
+ fabric.shader=preload("res://assets/pier03/camp/canvas.gdshader")
+ fabric.set_shader_parameter("field",field)
+ var glass:=StandardMaterial3D.new()
+ glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ glass.albedo_color=Color(.52,.85,.91,.18)
+ glass.roughness=.09
+ glass.metallic=.22
+ for part:MeshInstance3D in lab.find_children("*","MeshInstance3D",true,false):
+  part.material_override=glass if part.name.ends_with("Glass") else fabric if part.name==&"Canvas" else paint
+  part.visibility_range_end=100. if part.get_parent()==lab else 55.
+ var lamp:=OmniLight3D.new()
+ lamp.light_color=Color("ffcc89")
+ lamp.light_energy=.89
+ lamp.omni_range=2.31
+ lamp.light_specular=.32
+ lamp.distance_fade_enabled=true
+ lamp.distance_fade_begin=17.
+ lamp.distance_fade_length=9.
+ lamp.position=Vector3(0,1.86,.596)
+ lab.add_child(lamp)
+ art.label(lab,"ECHO ORCHARD   /   FIELD LAB",Vector3(0,1.69,-1.299),0,24,art.PAPER)
+ for at:Vector3 in [DESK+Vector3(-.42,.05,-.062),Vector3(1.39,.017,-1.03),Vector3(1.39,.374,-1.03)]:
+  art.label(lab,"FIELD  /  02",at+Vector3(0,.153,.226),0,12,art.PAPER)
  for i in SITES.size():
-  var stand:=Node3D.new();add_child(stand);stand.position=SITES[i]
-  art.cylinder(stand,Vector3.UP*0.18,0.09,0.36,art.BRASS)
-  art.box(stand,Vector3.UP*0.40,Vector3(0.46,0.09,0.35),art.TRIM)
-  art.cylinder(stand,Vector3.UP*0.57,0.075,0.26,HUES[i])
-  art.cylinder(stand,Vector3.UP*0.72,0.085,0.045,art.BRASS)
-  art.box(stand,Vector3(0,0.89,-0.065),Vector3(0.75,0.13,0.055),art.TRIM)
+  var stand:Node3D=lab.get_node("Sample%d"%i)
+  stand.position=SITES[i]
   for angle:float in [0,PI]:
-   art.label(stand,Trip.LABELS[i].to_upper(),Vector3(0,0.89,-0.065+0.032*cos(angle)),angle,16,art.PAPER)
-  art.batch_static(stand)
-  markers.append(Target.attach(stand,Trip.KEYS[i],Vector3.UP*0.57))
+   art.label(stand,Trip.LABELS[i].to_upper(),Vector3(0,.89,-.065+.053*cos(angle)),angle,16,art.PAPER)
+  markers.append(Target.attach(stand,Trip.KEYS[i],Vector3.UP*.57))
 
 func sync(home) -> void:
  var e:Dictionary=home.flight.avionics.world.expedition
  var inland:bool=e.has("rover")
- position=home.flight.BERTHS[1]+Vector3.UP*home.flight.GROUND_Y+home.flight.coast.SURVEY_FLAT if inland else home.flight.fishing_spots[1]+Vector3(2.4,0,-8)
+ position=home.flight.BERTHS[1]+Vector3.UP*home.flight.GROUND_Y+home.flight.coast.SURVEY_FLAT if inland else preload("pier03/plan.gd").camp(home.flight)
  visible=home.outside and home.visit_berth()==1 and e.get("phase") in ["field","packed"] and (not inland or e.rover.cargo in ["sampling","samples","camped"])
  if not visible:return
  if markers.is_empty():build(home)

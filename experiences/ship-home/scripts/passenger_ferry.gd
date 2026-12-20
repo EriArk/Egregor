@@ -7,11 +7,14 @@ const Resident=preload("res://scripts/port_resident.gd")
 const Deck=preload("res://scripts/mission_deck.gd")
 const Art=preload("res://scripts/interior.gd")
 const Capital=preload("res://scripts/meridian_plan.gd")
+const Reed=preload("res://scripts/pier03/ferry/reed.gd")
+var reed:Reed
 var sector:=0
 var stops:Array[Node3D]=[]
 const LAYER:=256
 const GATE:=Vector3(4.58,0.0,7.15)
-const AISLE:=Vector3(-1.03,0.07,-0.85)
+var AISLE:Vector3:
+ get:return Reed.AISLE if reed else Vector3(-1.03,0.07,-0.85)
 var field_case:Node3D
 var home
 var line_id:=0
@@ -23,13 +26,13 @@ var roster_leg:=-1
 var crew_id:=""
 var guests:Array[Node3D]=[]
 var operator_seat:=Node3D.new()
-var gangway:=Node3D.new()
-const EXIT:=Vector3(-1.46,0.0,1.85)
+var gangway:Node3D
+var EXIT:Vector3:
+ get:return Reed.EXIT if reed else Vector3(-1.46,0.0,1.85)
 
 func gate(site:int) -> Vector3:
  var f=home.flight
- # Meet the top of the fishing deck. A vertical 11 cm lip blocks the walker.
- if site==1:return f.fishing_spots[1]+Vector3(-3.5,.11,-3.4)
+ if site==1:return Reed.Plan.gate(f)
  if line_id==Line.LINK:
   var pad:Vector3=f.BERTHS[f.Regions.CONTACTS[site].site]
   if site==19:return pad+f.ISLAND_CENTER+Capital.PIER+Vector3.FORWARD*7.55
@@ -52,9 +55,13 @@ func build_pier(site:int) -> void:
  var f=home.flight;var art=home.art
  var pier:=Node3D.new()
  stops.append(pier);f.sector_nodes[f.Regions.CONTACTS[site].sector].add_child(pier);pier.position=gate(site)
+ # The Orchard quay owns the boards, station sign and ticket counter.
+ if site==1:
+  pier.name="ReedBoardingPoint"
+  return
  var side:=-1 if line_id==1 else 1
  var hue:=Art.TRIM if line_id==0 else Color("704a3a")
- var slab=art.box(pier,Vector3(0,-0.15,0),Vector3(7.5 if site==1 else 3.5,0.30,2.6),hue)
+ var slab=art.box(pier,Vector3(0,-0.15,0),Vector3(3.5,0.30,2.6),hue)
  f.walk_surface(slab)
  var desk=art.box(pier,Vector3(side*0.68,0.51,0.82),Vector3(0.41,1.02,0.55),Art.WALNUT)
  f.walk_surface(desk)
@@ -82,19 +89,21 @@ func build_pier(site:int) -> void:
    var center:=direction*mark+Vector3.UP*0.026
    for z in [-0.12,0.12]:art.beam(pier,center+Vector3.BACK*z,center+direction*0.15,0.020,Art.BRASS)
   art.label(pier,("←  " if line_id==0 else "")+Journey.t("PIER %s")%Line.PIERS[next]+("  →" if line_id==1 else ""),Vector3(0,1.37,1.17),0,22,Art.PAPER)
- if site==1:
-  for x in [-2.8,2.8]:
-   art.cylinder(pier,Vector3(x,-0.55,0.82),0.11,1.28,Art.WALNUT)
-  art.label(pier,Journey.t("ANGLERS")+"  →",Vector3(0,1.35,1.17),0,22,Art.PAPER)
  sign_fonts(pier)
  art.batch_static(pier)
 
 func build(owner_ship,which:=0) -> void:
  home=owner_ship;line_id=which
  sector=home.flight.Regions.CONTACTS[Line.ROUTES[which][0]].sector
- if line_id==1:rotation.y=PI
- var art=home.art
  for site:int in Line.ROUTES[line_id]:build_pier(site)
+ if line_id==1:
+  reed=Reed.new()
+  reed.build(self)
+ else:build_launch(home.art)
+ Resident.dress(operator_seat,"OldClassy_Male",Color("4d7974"),Resident.STAFF_HEIGHT,"ferry/%d/helm"%line_id,"attendant",true)
+ tick(false)
+
+func build_launch(art) -> void:
  deck.build_saloon(self,art,false);deck.saloon.position=Vector3(0.5,0,0.04);deck.saloon.rotation.y=0
  var anchors:=deck.seats[0].find_children("*","Marker3D",true,false)
  seat=anchors[0]
@@ -122,13 +131,10 @@ func build(owner_ship,which:=0) -> void:
  art.box(self,Vector3(-0.54,2.12,0.53),Vector3(0.24,0.06,2.55),Art.LAMP,false,true)
  for body:StaticBody3D in find_children("*","StaticBody3D",true,false):body.collision_layer=LAYER
  art.batch_static(self)
- if line_id==1:
-  field_case=home.Camp.field_case(art,self,Vector3(1.44,0.02,-1.99));field_case.hide()
+ gangway=Node3D.new()
  add_child(gangway);gangway.position=Vector3(-1.99,0.0,1.83)
  art.box(gangway,Vector3(-0.65,-0.04,0),Vector3(1.34,0.10,1.0),Art.BRASS)
  add_child(operator_seat);operator_seat.position=Vector3(0.4,0,-2.00);operator_seat.rotation.y=PI
- Resident.dress(operator_seat,"OldClassy_Male",Color("4d7974"),Resident.STAFF_HEIGHT,"ferry/%d/helm"%line_id,"attendant",true)
- tick(false)
 
 # Streamlined end caps and reversible drive pods; the launch can berth either end first.
 func fairing(art,at:Vector3,radii:Vector3,tint:Color,outward:=Vector3.ZERO) -> void:
@@ -171,7 +177,8 @@ func fit_carbody(art:ShipInterior) -> void:
 
 func cabin_origin(clock:float) -> Vector3:
  var run:=Line.service(floori(clock),line_id,home.flight.avionics.world.corridor)
- var offset:=Vector3(-3.5 if line_id==1 else 3.5,0,0)
+ if reed:return reed.origin(run,clock)
+ var offset:=Vector3(3.5,0,0)
  var t:=clampf((clock-run.leave)/(run.arrive-run.leave),0,1)
  if line_id==Line.LINK:
   var rise:=smoothstep(.0,.12,t)*smoothstep(.0,.12,1.-t)
@@ -198,17 +205,28 @@ func tick(carry:bool,region:=-1) -> void:
  if riding:
   # Remain alongside until the saved disembarkation has succeeded.
   clock=minf(clock,Line.arrival(world.passage))
- var before:=global_position
- position=cabin_origin(clock)
- if carry and riding:home.walker.global_position+=global_position-before
+ if reed:
+  if riding!=reed.aboard:
+   reed.aboard=riding
+   last_second=-1
+  reed.pose(self,Line.service(floori(clock),line_id,world.corridor),clock,carry and riding)
+ else:
+  var before:=global_position
+  position=cabin_origin(clock)
+  if carry and riding:home.walker.global_position+=global_position-before
  if world.now==last_second:return
  last_second=world.now
  var run:=Line.service(world.now,line_id,world.corridor)
  if riding:run=Line.voyage(world.passage)
  var dest:String=world.R.CONTACTS[run.dest].name
- gangway.visible=Line.service(world.now,line_id,world.corridor).docked or (riding and world.now>=run.arrive)
+ if not reed:gangway.visible=Line.service(world.now,line_id,world.corridor).docked or (riding and world.now>=run.arrive)
  board.text=Journey.t("Arrived  ·  %s" if riding and world.now>=run.arrive else "Next  ·  %s")%dest
- if not visible_in_tree_for_crew():return
+ if not visible_in_tree_for_crew():
+  if reed and roster_leg!=run.number:
+   for g in guests:g.hide();g.queue_free()
+   guests.clear()
+   field_case.hide()
+  return
  var team:Dictionary=world.commuters
  var working:bool=line_id==0 and team.get("leg",-1)==run.number
  var group:Dictionary=Service.departure(team.origin,team.slot*Service.SHIFT) if working else {}
@@ -222,6 +240,11 @@ func tick(carry:bool,region:=-1) -> void:
   title=world.Trip.TITLE;speech="Our field case goes back to the biostation with us."
  var roster:Array=world.transit.riders(line_id,run,world.corridor) if world.corridor!="" else []
  var sella:bool=roster.size()<regular and world.Ticket.held(world.record.memories,line_id,run)
+ # The player can stay on Reed until the end of the boarding window.
+ # Sella changes on her own timetable, including while a save is retried.
+ if reed and sella and world.now>=run.arrive:
+  sella=false
+  regular-=1
  var next_id:String=group.get("id","")
  if sella:next_id+="|"+world.Ticket.PARTY
  for row:Dictionary in roster:next_id+="|"+world.transit.person_id(row)
@@ -240,7 +263,9 @@ func tick(carry:bool,region:=-1) -> void:
    for choice in world.transit.CAST:
     if choice not in used_models:person.model=choice;break
   used_models.append(person.model)
-  var actor:=Node3D.new();add_child(actor)
+  var actor:=Node3D.new()
+  if reed:reed.hull.add_child(actor)
+  else:add_child(actor)
   actor.set_meta("traveller",person.id)
   Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT,person.id,"",true)
   var chair:=deck.seats[i+1]
@@ -271,6 +296,9 @@ func nearby_person() -> Node3D:
  return nearest
 
 func carry_aboard() -> void:
- home.walker.global_position=to_global(AISLE)
  home.walker.velocity=Vector3.ZERO;home.walker.collision_mask=LAYER;home.walker.arm.collision_mask=LAYER
- home.walker.yaw=0;home.walker.reset_physics_interpolation()
+ if reed:reed.board(self)
+ else:
+  home.walker.global_position=to_global(AISLE)
+  home.walker.yaw=0
+ home.walker.reset_physics_interpolation()

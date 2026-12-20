@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Node3D
+const OrchardPier=preload("pier03/plan.gd")
 const Deck=preload("res://addons/avatar/deck_ui.gd")
 const DeckText=preload("deck_labels.gd")
 const Voyage=preload("voyage_checkpoint.gd")
@@ -132,6 +133,7 @@ const FerryText=preload("ferry_journey.gd")
 const Camp=preload("res://scripts/field_camp.gd")
 var field_camp:=Camp.new()
 var orchard:=preload("orchard_encounter.gd").new()
+var harvest:=preload("pier03/harvest.gd").new()
 var eva:=preload("res://scripts/eva.gd").new()
 var fighter:=preload("res://scripts/support_fighter.gd").new()
 var rover:=preload("res://scripts/surface_buggy.gd").new()
@@ -208,7 +210,7 @@ func _ready() -> void:
  flight.residency.fighter=fighter
  add_child(motes)
  flight.add_child(rover);rover.setup(self)
- field_camp.position=flight.fishing_spots[1]+Vector3(2.4,0,-8)
+ field_camp.position=OrchardPier.camp(flight)
  field_case=Camp.field_case(art,studio.service.cargo,Vector3(-.47,.174,.30))
  field_case.scale=Vector3.ONE*.39;field_case.hide()
  walker.suit_notice.connect(notify)
@@ -769,11 +771,16 @@ func tick_recall() -> void:
  if computer.visible:computer.refresh()
  notify("Your ship is at the landing pad."+(" Unused fare refunded: %d cr."%refund if refund else ""))
 
+func ticket_arch() -> bool:
+ return outside and passage_site()==1 and walker.global_position.distance_squared_to(flight.to_global(OrchardPier.frame(flight)*OrchardPier.TICKET))<1.44*1.44
+
 func nearby_pier() -> int:
+ if ticket_arch():return 1
  var site:=passage_site()
  if outside:
   for boat in lines:
    if site in boat.Line.ROUTES[boat.line_id] and walker.global_position.distance_to(boat.gate_world(site))<1.85:return boat.line_id
+   if boat.reed and boat.reed.on_ramp(boat,site,walker.global_position):return boat.line_id
  return -1
 
 func at_ferry_gate() -> bool:return nearby_pier()==ferry.line_id
@@ -1593,6 +1600,7 @@ func _process(delta:float) -> void:
     var reason:String=slots.blocked(self)
     caption+="  ·  "+DeckText.t("Hold to remove module" if reason=="" else reason)
   if station.begins_with("orchard/"):caption=orchard.T.t(self,orchard.ACTIONS[station.get_slice("/",1)])
+  elif station.begins_with("fruit/"):caption=harvest.caption(self,station)
   elif station=="boardwalk":caption=flight.market.caption()
   elif station=="fold_in":caption="Enter gravity vault"
   elif station.begins_with("axis/"):caption=fold_space.caption(station.get_slice("/",1).to_int())
@@ -1616,6 +1624,7 @@ func _process(delta:float) -> void:
   elif station=="island_depot" and flight.avionics.world.districts.has(passage_site()):
    caption=flight.avionics.world.districts[passage_site()].title+" · Services"
   elif station=="quay_freight" and visit_berth()!=flight.berth:caption="Trade directory"
+  if station=="rest" and outside:caption=DeckText.t("Sit down")
   if station=="rest" and _rest_place().get_meta("rest")=="bed":caption="Lie down · Recover in 40 s"
   if station=="passenger":caption="Talk  ·  "+passengers.caption(passengers.nearby(walker.position))
   if station=="trophies" and not trophies.shown.is_empty():caption=str(trophies.shown.title)+" · Browse trophies"
@@ -1932,6 +1941,7 @@ func _station() -> String:
  if outside and echoes.close_to_gate():return "rift"
  var p=Vector2(walker.position.x,walker.position.z)
  if ferry.Line.travelling(flight.avionics.world.passage):
+  if ferry.reed:return ferry.reed.station(ferry)
   var local:=ferry.to_local(walker.global_position)
   if local.distance_to(ferry.EXIT)<1.2 and flight.avionics.world.now>=ferry.Line.arrival(flight.avionics.world.passage):return "ferry_gangway"
   if local.z< -1.75:return "ferry_ticket"
@@ -2008,7 +2018,8 @@ func _station() -> String:
   if flight.mode==flight.Mode.BERTH and garden.visible and walker.global_position.distance_to(garden.global_position)<2.3:return "garden"
   if flight.mode==flight.Mode.BERTH and flight.island_depots.has(visit_berth()) and walker.global_position.distance_to(flight.to_global(flight.island_depots[visit_berth()]))<1.72:return "island_depot"
   if companion.nearby():return companion.Port
-  return ""
+  if passage_site()==1 and _rest_place():return "rest"
+  return harvest.nearby(self)
  if lift_passage.available(studio.deck_gate,walker.position):return "lift"
  if absf(walker.position.y-Art.LOWER_Y)<0.45:
   var service:String=studio.service.nearest(p,module_hold=="cargo-slot",walker.pitch)
@@ -2049,6 +2060,7 @@ func _station() -> String:
  return ""
 
 func _rest_place(distance:float=1.18) -> Node3D:
+ if outside and passage_site()==1:return flight.orchard_park.closest(walker.global_position,distance)
  var best:Node3D
  for anchor:Node3D in get_tree().get_nodes_in_group("ship_rest"):
   if not cabin.is_ancestor_of(anchor) or not anchor.is_visible_in_tree():continue
@@ -2388,13 +2400,15 @@ func _station_target(station:String) -> Variant:
  elif station=="rift":target=echoes.gate.global_position
  elif station=="field_buggy":target=rover.to_global(Vector3.UP)
  elif station.begins_with("orchard/"):target=orchard.focus(station.get_slice("/",1))
+ elif station.begins_with("fruit/"):target=harvest.focus(self,station)
  elif station=="field_desk":target=field_camp.to_global(field_camp.DESK)
  elif station=="field_office":target=flight.lab.to_global(flight.lab.FIELD_OFFICE)
- elif station=="ferry_pier":target=lines[nearby_pier()].gate_world(passage_site())
+ elif station=="ferry_pier":
+  target=flight.to_global(OrchardPier.frame(flight)*OrchardPier.TICKET+Vector3.UP) if ticket_arch() else lines[nearby_pier()].gate_world(passage_site())
  elif station=="ferry_seat":target=ferry.seat.global_position
  elif station=="ferry_guest":target=ferry.nearby_person().global_position+Vector3.UP
  elif station=="ferry_gangway":target=ferry.to_global(ferry.EXIT+Vector3.UP*0.8)
- elif station=="ferry_ticket":target=ferry.to_global(Vector3(0,1.3,-2.6))
+ elif station=="ferry_ticket":target=ferry.board.global_position if ferry.reed else ferry.to_global(Vector3(0,1.3,-2.6))
  if station=="rest":target=_rest_place().global_position
  if station=="passenger":
   var id:String=passengers.nearby(walker.position)
@@ -2562,7 +2576,7 @@ func _touch_station() -> void:
  if id in studio.readers and id!="wardrobe" and not crew.bridge.guest and not flight.avionics.world.devices.online(id):
   if id!="radio-scanner" or not training.trip.story.available():
    _exchange_module(id);return
- if (id in TOUCH_PANELS or studio.service.targets.has(id)) and walker.can_explore() and not walker.is_moving and walker.is_on_floor() and is_instance_valid(walker.motion) and not walker.motor.crouched:
+ if (id in TOUCH_PANELS or studio.service.targets.has(id) or id.begins_with("fruit/")) and walker.can_explore() and not walker.is_moving and walker.is_on_floor() and is_instance_valid(walker.motion) and not walker.motor.crouched:
   var at=_station_target(id)
   if at is Vector3:
    if walker.equipment.definition!=null:kit.stow()
@@ -2623,6 +2637,8 @@ func _interact(quick_helm:=false) -> void:
   return
  if station.begins_with("orchard/"):
   orchard.interact(self,station.get_slice("/",1));return
+ if station.begins_with("fruit/"):
+  harvest.collect(self,station);return
  if station=="boardwalk":
   flight.market.interact();return
  if not outside and station!="" and kit.slot==kit.WAND:kit.stow()

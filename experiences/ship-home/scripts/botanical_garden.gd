@@ -81,6 +81,8 @@ func set_site(site:int) -> void:
  var flight=home.flight
  if site==flight.terrace_berth and flight.terraces:
   global_transform=flight.terraces.parent.global_transform.translated_local(flight.terraces.BED)
+ elif site==1:
+  global_transform=flight.global_transform*Transform3D(Basis(Vector3.UP,2.32),flight.BERTHS[1]+Vector3(-4.50,-5.59,10.8))
  else:
   global_transform=flight.global_transform*Transform3D(Basis(Vector3.UP,2.32),flight.BERTHS[site]+PATCH_OFFSET)
  prepare_flowers()

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## One shoreline drives the rock shelf, beach, lagoon, pouring lips and spray.
+const Cove=preload("res://scripts/pier03/cove.gd")
 const SEGMENTS := 112
 const MEADOW := 30
 const SEA_RADIUS := 2.85
@@ -265,7 +266,11 @@ func shore_height(p:Vector2,radius:float,angle:float,form:String) -> float:
  var det:=l.cross(r)
  var u:=p.cross(r)/det;var v:=l.cross(p)/det
  var fraction:=u+v
- if fraction>=.97:return -INF
+ var bay:=angle==0. and radius==94. and form=="ridge" and Cove.Plan.landscaped(p)
+ if fraction>=1. and bay:
+  var flat:=Cove.Plan.ground(p,SEA_Y-5.)
+  return flat if flat>SEA_Y else -INF
+ if fraction>=.97 and not bay:return -INF
  var row:=maxi(0,floori(fraction*rings))
  var p0:=land_corner(sector,row,radius,angle,form)
  var p1:=land_corner(sector,row+1,radius,angle,form)
@@ -276,7 +281,8 @@ func shore_height(p:Vector2,radius:float,angle:float,form:String) -> float:
  var x:=Vector2(p1.x-p0.x,p1.z-p0.z);var y:=Vector2(p2.x-p0.x,p2.z-p0.z)
  var delta:=p-Vector2(p0.x,p0.z)
  var bary:=Vector2(delta.cross(y),x.cross(delta))/x.cross(y)
- return p0.y+bary.x*(p1.y-p0.y)+bary.y*(p2.y-p0.y)
+ var height:=p0.y+bary.x*(p1.y-p0.y)+bary.y*(p2.y-p0.y)
+ return Cove.Plan.ground(p,height) if bay else height
 
 # Cut the same opening through the terrain and the suspended sea. Preserve
 # the original facets outside the intersected triangles (including the depot).
@@ -314,7 +320,8 @@ func cut_lip(surface:SurfaceTool,tri:PackedVector3Array,cut:Rect2,tint:Color,sea
 # Standalone packages bake the immutable triangles once. The chart, collision
 # and grass all read these same vertices. Materials belong to this flight.
 func shore_file(radius:float,depth:float,angle:float,form:String,cut:Rect2) -> String:
- var inputs:=[radius,depth,angle,form,cut,market_district,"relief-v2"]
+ var echo:=radius==94. and angle==0. and form=="ridge"
+ var inputs:=[radius,depth,angle,form,cut,market_district,"orchard-terraces-v7" if echo else "relief-v2"]
  return "res://data/coasts/"+var_to_bytes(inputs).hex_encode().sha256_text()+".res"
 
 func _read_shore(root:Node3D,path:String) -> MeshInstance3D:
@@ -331,6 +338,7 @@ func _read_shore(root:Node3D,path:String) -> MeshInstance3D:
  return ground
 
 func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:String,cut:Rect2) -> MeshInstance3D:
+ var echo:=radius==94. and seed_angle==0. and form=="ridge"
  var terrain := begin(land)
  var lagoon := begin(water)
  # The same sampled vertices form the visible ridges, beach and walking surface.
@@ -406,6 +414,9 @@ func _generate_shore(root:Node3D,radius:float,depth:float,seed_angle:float,form:
   for row in rows.size()-1:
    var corners := [rows[row][j],rows[row+1][j],rows[row+1][k],rows[row][k]]
    var colors := [tints[row][j],tints[row+1][j],tints[row+1][k],tints[row][k]]
+   if echo and row<=rings+SHELF and j<SEGMENTS/2 and Cove.affected(corners):
+    Cove.patch(terrain,corners,colors)
+    continue
    var clips:=false
    if cut.has_area() and row<rings:
     var area:=Rect2(Vector2(corners[0].x,corners[0].z),Vector2.ZERO)

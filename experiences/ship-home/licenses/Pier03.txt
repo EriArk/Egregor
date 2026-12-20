@@ -1,0 +1,14 @@
+Echo Orchard · Pier 03
+
+The orchard, pier, park, settlement, cliffs, passenger ferry, props, sky
+and water were developed for Egregore. Asset generation sources and
+rebuild instructions are in experiences/ship-home/tools/pier03.
+
+Surface maps from Poly Haven, CC0
+https://polyhaven.com/license
+https://polyhaven.com/a/bark_willow — Dario Barresi and Dimitrios Savva
+https://polyhaven.com/a/mossy_rock — Rob Tuytel
+https://polyhaven.com/a/grass_path_2 — Rob Tuytel
+
+The game uses downscaled, mipmapped and compressed diffuse and OpenGL
+normal maps. Poly Haven has not endorsed this project.

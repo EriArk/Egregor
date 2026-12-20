@@ -105,10 +105,11 @@ func run() -> void:
    valid("Recall");continue
   var camp=home.field_camp
   if role=="researcher":
-   var quay:Vector3=home.lines[1].gate_world(1)
-   var pier:Vector3=home.flight.to_global(home.flight.fishing_spots[1])
-   await walk_to(Vector3(pier.x,quay.y,quay.z))
-   await walk_to(camp.to_global(Vector3(-2.4,0,1.5)))
+   # Follow the boards inland before crossing the west bank to the field desk.
+   var shore:Vector3=home.flight.BERTHS[1]+home.flight.ISLAND_CENTER
+   for z:float in [79.,72.,65.,58.]:
+    await walk_to(home.flight.to_global(shore+Vector3(-30.,-.51,z)))
+   await walk_to(camp.to_global(Vector3(2.4,0,1.5)))
    await walk_to(camp.to_global(Vector3(0,0,1.45)))
    check(home._station()=="field_desk","Walk from Reed to the camp desk")
   if role=="researcher" and OS.get_environment("EXPEDITION_SHOTS")!="":

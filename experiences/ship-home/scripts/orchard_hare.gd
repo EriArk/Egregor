@@ -5,9 +5,9 @@ const SKU="reedhare"
 const HIDE="Reedhare hide"
 const SITE=1
 const Region=preload("res://scripts/egregore_regions.gd")
-const FEED=[Vector3(-5,0,18),Vector3(2,0,22),Vector3(-4,0,27)]
-const COVER=[Vector3(-8,0,21),Vector3(4,0,27)]
-const TRAILHEAD=Vector3(-6,0,9)
+const FEED=[Vector3(-6.55,0,16.3),Vector3(-13.96,0,16.1),Vector3(-10.1,0,12.94)]
+const COVER=[Vector3(-12.4,0,12.4),Vector3(-6.9,0,12.24)]
+const TRAILHEAD=Vector3(-7.81,0,6.5)
 const TRACK_SPACING=1.7
 const MAX_TRACKS=18
 const TRACK_LIFE=105.0
@@ -86,7 +86,9 @@ func configure(scene:Node) -> void:
 func set_site(site:int) -> void:
  visible=site==SITE
  if not visible:return
- global_position=home.flight.to_global(home.flight.BERTHS[SITE]+Vector3.UP*home.flight.GROUND_Y)
+ # Anchor tracks in the grove even when the visitor arrives with another
+ # heading. Messages about tracks are already in this local frame.
+ global_transform=home.flight.global_transform.translated_local(home.flight.BERTHS[SITE]+Vector3.UP*home.flight.GROUND_Y)
  reset_trail()
 
 func reset_trail() -> void:
@@ -117,7 +119,7 @@ func leave_track(point:Vector3,direction:Vector3,stamp:float) -> void:
  var mark:=prints[sequence%prints.size()]
  tracks.erase(mark.key);sequence+=1;mark.key="track-%d"%sequence
  var hit:=ground(point)
- var normal:Vector3=hit.get("normal",Vector3.UP)
+ var normal:Vector3=global_basis.inverse()*hit.get("normal",Vector3.UP)
  mark.position=to_local(hit.position) if not hit.is_empty() else point
  mark.heading=direction.normalized()
  mark.basis=Basis.looking_at(-mark.heading.slide(normal).normalized(),normal)
@@ -190,7 +192,8 @@ func track_age(mark:Track) -> float:return elapsed-mark.stamp
 func track_reading(mark:Track,camera:Camera3D) -> String:
  var age:=track_age(mark)
  var freshness:="Fresh" if age<16 else ("Recent" if age<48 else "Old")
- var bearing:=Vector2(mark.heading.dot(camera.global_basis.x),-mark.heading.dot(camera.global_basis.z.slide(Vector3.UP).normalized()))
+ var world_heading:=global_basis*mark.heading
+ var bearing:=Vector2(world_heading.dot(camera.global_basis.x),-world_heading.dot(camera.global_basis.z.slide(Vector3.UP).normalized()))
  var sector:=posmod(roundi(atan2(bearing.x,bearing.y)/(PI/4)),8)
  return "Reedhare · %s · %s"%[freshness,["↑ Ahead","↗ Ahead right","→ Right","↘ Back right","↓ Behind","↙ Back left","← Left","↖ Ahead left"][sector]]
 
@@ -259,7 +262,7 @@ func follow(data:Array):
   if mark.key!=key or mark.position.distance_to(at)>.05:
    mark.identified=false;mark.key=key;mark.position=at
    mark.heading=Vector3(sin(row[3]*.001),0,cos(row[3]*.001))
-   var normal:Vector3=ground(at).get("normal",Vector3.UP)
+   var normal:Vector3=global_basis.inverse()*ground(at).get("normal",Vector3.UP)
    mark.basis=Basis.looking_at(-mark.heading.slide(normal).normalized(),normal)
   mark.stamp=elapsed-row[4]*.1;tracks[key]=mark;mark.show()
   last_print=at;last_print.y=0.

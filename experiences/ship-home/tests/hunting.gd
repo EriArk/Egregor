@@ -119,11 +119,14 @@ func run() -> void:
  press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Prism,"North cycles to Prism")
  press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Wand,"North cycles from Prism to wand")
  press(JOY_BUTTON_Y);check(walker.equipment.definition==home.kit.Scanner,"North button returns to scanner")
- press(JOY_BUTTON_DPAD_RIGHT);check(home.foot.ability==1 and home.kit.slot==1,"Power selection preserves scanner")
+ press(JOY_BUTTON_DPAD_RIGHT);check(home.foot.ability==2 and home.kit.slot==1,"Power selection skips held jet thrust and preserves scanner")
  await pick_slot(home,2);check(walker.equipment.definition==home.kit.Rod,"Rod replaces scanner")
  await pick_slot(home,3);check(walker.equipment.definition==home.kit.Pulse,"Weapon replaces rod")
  trigger(1);await frames(3);trigger(0);check(hare.state==hare.State.FLEE,"Pulse startles nearby wildlife")
- physical_button(JOY_BUTTON_Y,true);await frames(28);physical_button(JOY_BUTTON_Y,false);check(walker.equipment.definition==null,"Stow weapon")
+ physical_button(JOY_BUTTON_Y,true);await frames(28)
+ Input.action_press("look_up");await frames(3)
+ physical_button(JOY_BUTTON_Y,false);Input.action_release("look_up")
+ check(walker.equipment.definition==null,"Stow weapon from the gear wheel")
  for i in 350:
   if hare.state==hare.State.SHELTER:break
   await physics_frame

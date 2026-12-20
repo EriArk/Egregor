@@ -37,6 +37,7 @@ var coast := Shoreline.new()
 var air_zones: Array[Vector4] = []
 var cloud_banks:Array[MultiMeshInstance3D]=[]
 var cloud_densities: Array[float] = []
+const Village:=preload("pier03/village.gd")
 const Settlement:=preload("res://scripts/island_settlement.gd")
 const Plan:=preload("res://scripts/island_plan.gd")
 var settlement_catalog:=Settlement.catalog()
@@ -46,6 +47,10 @@ var skyport:Node3D
 var market
 const MARKET_SCRIPT:="res://market/boardwalk/district.gd"
 var district_loader:=Thread.new()
+const Pier03=preload("pier03/harbour.gd")
+const OrchardGarden=preload("pier03/garden/garden.gd")
+var orchard_park:=preload("pier03/squares.gd").new()
+var orchard_weather:=preload("pier03/weather.gd").new()
 const Quay:=preload("res://scripts/district_quay.gd")
 var quay_workers:Dictionary={}
 const Workroom=preload("res://scripts/port_workroom.gd")
@@ -158,6 +163,8 @@ func _process(delta:float) -> void:
  if stream_on_jump and sky_sector>=0:residency.update(self,delta)
 
 func forget_berth(site:int) -> void:
+ if site==1:
+  orchard_park.places.clear();orchard_weather.village=null;orchard_weather.cedar=null
  station_rooms.erase(site)
  quay_workers.erase(site);workrooms.erase(site)
  quay_desks.erase(site);island_depots.erase(site)
@@ -266,9 +273,13 @@ func build(interior:ShipInterior,staged:=false) -> void:
   var surface:=Vector3.DOWN*4.1
   var deck=art.cylinder(site,surface,9.0,0.4,Color("535e68"))
   walk_surface(deck)
-  for j in 20:
-   var a:=TAU*j/20.0;var b:=TAU*(j+0.72)/20.0
-   art.beam(site,surface+Vector3(cos(a)*7.7,0.23,sin(a)*7.7),surface+Vector3(cos(b)*7.7,0.23,sin(b)*7.7),0.085,Color("ffca71"),true)
+  if i==1:
+   deck.set_meta("collision_only",true);deck.hide()
+   Village.pad(site,surface+Vector3.UP*.20,true)
+  else:
+   for j in 20:
+    var a:=TAU*j/20.0;var b:=TAU*(j+0.72)/20.0
+    art.beam(site,surface+Vector3(cos(a)*7.7,0.23,sin(a)*7.7),surface+Vector3(cos(b)*7.7,0.23,sin(b)*7.7),0.085,Color("ffca71"),true)
   solid(site.position+Vector3(0,-6.3,0),Vector3(17,4,17))
   if spec.get("style")=="excavation":
    var dig:=Dig.new()
@@ -329,11 +340,12 @@ func build(interior:ShipInterior,staged:=false) -> void:
   else:
    var contact:int=Regions.BERTH_CONTACT[i]
    var terrain:Array=Regions.ISLANDS[contact]
-   # The public marketplace and the home orchard supply shared start services.
-   var defer_site:=staged and i!=1 and contact!=Regions.BAZAAR_CONTACT
+   # Keep the shared marketplace. The orchard registers its navigation
+   # anchors immediately and can free the scenery after a long crossing.
+   var defer_site:=staged and contact!=Regions.BAZAAR_CONTACT
    await island(site,ISLAND_CENTER-Vector3.UP*(GROUND_Y+3.9),terrain[0],64,contact,true,defer_site)
    if Regions.frontier.terrain.has(contact):build_survey_marker(site,contact)
-   if i in [1,3]:build_fishing_pier(site,i)
+   if i==3:build_fishing_pier(site,i)
 
   if id==Regions.BAZAAR_CONTACT:
    harbor=Harbor.new();site.add_child(harbor);harbor.position=Vector3.DOWN*3.9
@@ -368,6 +380,14 @@ func build(interior:ShipInterior,staged:=false) -> void:
   if staged and region!=0:residency.register(self,region,build_drift.bind(group,sites,region))
   else:stage_region(region,build_drift.bind(group,sites,region))
   if not staged:enter_region(region)
+ if staged and residency.recipes.has(1):
+  # Ready for the existing first landing warm-up. Keep preloading work
+  # within the boarding screen, including the asynchronous meadow pass.
+  residency.request(self,1)
+  var orchard:=residency.places[1]
+  while not orchard.root.visible:
+   advance_region(orchard.region,false,1)
+   if not orchard.root.visible:await art.yield_build(get_tree())
  reset(0)
 
 func build_drift(group:Node3D,sites:Array[Vector3],region:int) -> void:
@@ -550,6 +570,7 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
  var climate:=Biome.new(key,form)
  climates[contact]=climate
  climate.bind(crown.mesh,null)
+ if key=="orchard":orchard_weather.install(self,crown,climate)
  preload("scenery_lod.gd").terrain(crown,radius)
  # The atlas needs the actual coast, relief and landmark meshes from the start.
  # Keep their identity stable even when the atlas is opened before a jump.
@@ -583,12 +604,12 @@ func island(parent:Node3D,center:Vector3,radius:float,depth:float,contact:int,wa
   crown.get_child(crown.get_child_count()-1).add_to_group(&"island_ground")
  if walkable and contact==1:
   var pad:=BERTHS[1]+coast.MEADOW_PAD+Vector3.UP*GROUND_Y-parent.position
-  for j in 16:
-   var a:=j*TAU/16.0;var b:=a+0.22
-   art.beam(parent,pad+Vector3(7*cos(a),0.07,7*sin(a)),pad+Vector3(7*cos(b),0.07,7*sin(b)),0.05,art.BRASS)
+  Village.pad(parent,pad,false)
  var region:int=Regions.CONTACTS[contact].sector
  if defer_site:
-  if key=="reedwater-delta":
+  if key=="orchard":
+   fishing_spots[building_berth]=sector_center+Pier03.Plan.LOCAL*Pier03.Plan.FISH
+  elif key=="reedwater-delta":
    # Training and navigation can target this pier from any sector.
    var run:=Quay.offshore(coast,radius,seed_angle,avionics.Director.districts[contact].id)
    fishing_spots[building_berth]=sector_center+quay_position(radius,seed_angle,run)+Vector3(0,0,4.39)
@@ -630,12 +651,19 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
  if public_square:layout={}
  if not layout.is_empty():
   var district:Dictionary=avionics.Director.districts[contact]
-  var anchor:=Settlement.new().build(shore,layout,art,WALK_LAYER,district)
-  if contact!=Regions.BAZAAR_CONTACT:
+  var settlement:=Village.new() if key=="orchard" else Settlement.new()
+  var anchor:=settlement.build(shore,layout,art,WALK_LAYER,district)
+  if key=="orchard":
+   orchard_weather.village=settlement.ink
+   layout=layout.duplicate()
+   Pier03.build(self,shore,sector_center,layout,district)
+   orchard_park.install(self,shore,sector_center)
+   preload("pier03/stones/rocks.gd").install(self,shore,sector_center,layout)
+  elif contact!=Regions.BAZAAR_CONTACT:
    var wharf:=Quay.new()
    wharf.linked_boardwalk=key=="reedwater-delta"
    wharf.flowerbed_at_entry=key!="cinder-garden" and index in preload("botanical_garden.gd").SITES
-   var legacy:=building_berth in [1,3]
+   var legacy:=building_berth==3
    var run:=0. if legacy else Quay.offshore(coast,radius,seed_angle,district.id)
    var quay_pos:=quay_position(radius,seed_angle,run)
    var desk:=wharf.build(shore,quay_pos,art,WALK_LAYER,district,legacy,run)
@@ -643,7 +671,7 @@ func populate_island(index:int,shore:Node3D,sector_center:Vector3,contact:int,ke
    var worker:=preload("res://scripts/shift_worker.gd").new()
    var clothes:=["OldClassy_Male","Casual_Female","Kimono_Female"]
    worker.place(wharf.parent,Quay.BACK_ROW+Quay.CLERK,.81,clothes[building_berth%3],Color(district.color),float(building_berth),
-    "orchard/florist" if building_berth==1 else "quay/"+key,"attendant")
+    "quay/"+key,"attendant")
    quay_workers[building_berth]=worker
    solid(sector_center+quay_pos+Vector3(4.78,1.48,1.65),Vector3(5.65,3.18,6.41))
    layout=layout.duplicate()
@@ -763,6 +791,12 @@ func finish_island(layout:Dictionary,index:int,shore:Node3D,crown:MeshInstance3D
  if walkable or climate.recipe.trees in ["orchard","willow"]:climate.understory=Groves.new().material
  climate.bind_lights(parent)
  light_tick=-2
+ if climate.key=="orchard" and walkable:
+  var garden:=OrchardGarden.new()
+  garden.seed_beds(crown,layout,cut,true)
+  stage_region(region,garden.mount.bind(shore,trees,climate),garden)
+  building_berth=previous
+  return
  var cover:Cover
  if form!="crown":
   if walkable and active_site==index:
@@ -820,6 +854,8 @@ static func grove_layout(surface:Shoreline,center:Vector3,radius:float,seed_angl
   var p:=center+Vector3(flat.x,ground-0.10,flat.y)
   var height:=rng.randf_range(3.1,6.8)
   trees.append(Transform3D(Basis(Vector3.UP,a+sin(i*13.87)*PI).scaled(Vector3.ONE*height),p))
+ if walkable and radius==94. and seed_angle==0. and form=="ridge":
+  OrchardGarden.plant(trees,surface,center,layout,cut)
  return trees
 
 func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,walkable:bool,form:String,layout:Dictionary,cut:=Rect2()) -> Array[Transform3D]:
@@ -828,13 +864,19 @@ func plant_groves(parent:Node3D,center:Vector3,radius:float,seed_angle:float,wal
   var p:=tree.origin
   var height:=tree.basis.y.length()
   var sector_p:=p if parent==self else p+parent.position
-  solid(sector_p+Vector3.UP*height*0.65,Vector3(height*0.64,height*1.3,height*0.64))
+  if building_berth==1 and OrchardGarden.is_mother(tree,center):
+   # This crown has measured, asymmetric bounds. The generic ornamental
+   # tree adds another 30% and blocks the low climb above the pier.
+   solid(sector_p+Vector3(-1.7,height*.5,1.14),Vector3(13.8,height,11.24))
+  else:
+   solid(sector_p+Vector3.UP*height*0.65,Vector3(height*0.64,height*1.3,height*0.64))
   if walkable:
    var trunk:=StaticBody3D.new()
    trunk.position=p+Vector3.UP*height*0.28
    trunk.collision_layer=WALK_LAYER;trunk.collision_mask=0
    var shape:=CollisionShape3D.new();var cylinder:=CylinderShape3D.new()
-   cylinder.radius=height*0.047;cylinder.height=height*0.56
+   cylinder.radius=.75 if building_berth==1 and OrchardGarden.is_mother(tree,center) else height*.047
+   cylinder.height=height*.56
    shape.shape=cylinder;trunk.add_child(shape);parent.add_child(trunk)
  return trees
 
@@ -900,6 +942,7 @@ func update_air(observer:=location,observer_region:=-1) -> void:
  last_height=clearance
  if air_contact>=0 and contact!=air_contact:
   var old:=climates[air_contact]
+  if old.key=="orchard":orchard_weather.set_weather(false)
   old.shade(old.lighting(avionics.orbit_time),0.)
  air_contact=contact;light_tick=tick
  local_air=air;cloud_cover=cover
@@ -929,8 +972,17 @@ func update_air(observer:=location,observer_region:=-1) -> void:
   var climate:=climates[contact]
   var s:=climate.lighting(avionics.orbit_time)
   var weather:=climate.weather
+  if climate.key=="orchard":
+   # The landing opens south into the afternoon light. The wind, clouds,
+   # local clock and electric lamps continue to follow the shared weather.
+   s.ray=Vector3(-s.ray.x,s.ray.y,-s.ray.z).normalized()
+   s.power*=lerpf(1.03,1.90,s.day)
+   s.fill*=lerpf(1.17,1.28,s.day)
+   s.mist*=lerpf(.71,.89,weather.rain)
+   s.reach*=1.22
   var ceiling:=Biome.Weather.base_height(Regions.ISLANDS[contact][0])
   climate.shade(s,mix_air,detail,global_basis,ceiling)
+  if climate.key=="orchard":orchard_weather.set_weather(true,s,mix_air,detail,local)
   sky_material.set_shader_parameter("cloud_steps",detail*4)
   cloud_sheet.visible=local.y>ceiling and air>.001
   if cloud_sheet.visible:

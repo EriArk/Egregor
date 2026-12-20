@@ -2,6 +2,7 @@ shader_type sky;
 #include "res://shaders/cradle_scale.gdshaderinc"
 render_mode use_debanding;
 #include "res://shaders/coast_light.gdshaderinc"
+#include "res://shaders/pier03/clouds.gdshaderinc"
 uniform sampler2D eddies : repeat_enable, filter_linear_mipmap;
 #include "res://shaders/coast_volume.gdshaderinc"
 #include "res://shaders/cloud_sky.gdshaderinc"
@@ -27,7 +28,7 @@ vec3 space_color(vec3 d) {
  return space;
 }
 vec3 daylight(vec3 d) {
-  vec3 day=coastal_clouds(d);
+  vec3 day=over_orchard ? orchard_bank(d,field_time,vault_light) : coastal_clouds(d);
   day=mix(day,vec3(0.17,0.36,0.48),smoothstep(-0.035,0.075,-d.y));
   day=mix(day,vec3(0.055,0.14,0.26),smoothstep(0.28,0.97,-d.y));
   // Below the islands, broken sunlit banks give the falling water a distant cloud deck.
@@ -78,7 +79,8 @@ vec3 daylight(vec3 d) {
   // base so the same bank covers both the sky and the terrain.
   if(d.y>=0. || island_eye.y<=weather_front.w){
    vec4 bank=cloud_layer(d,sun,field_time);
-   dome=mix(dome,bank.rgb,bank.a);
+   float show=over_orchard ? mix(.19,1.,max(shower,smoothstep(.17,.55,d.y))) : 1.;
+   dome=mix(dome,bank.rgb,bank.a*show);
   }
   return mix(dome,mist_tint.rgb,low*low*(.27+.41*shower));
 }

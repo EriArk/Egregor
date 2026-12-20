@@ -224,7 +224,11 @@ func _process(dt:float) -> void:
   danger=maxf(0.,danger-dt)
   if _edge("charge",home.kit.charging and home.kit.windup>.10):charge.play()
   _helm(a,f,aboard)
-  _walk(dt,soft)
+  var grass:=soft
+  if not aboard and soft and climate.key=="orchard":
+   var point:Vector3=f.to_local(home.walker.global_position)-f.BERTHS[1]-f.ISLAND_CENTER
+   grass=not preload("pier03/ground_sound.gd").hard(point,f.workrooms.has(1))
+  _walk(dt,grass)
  var wanted:={}
  if opening<1.:
   wanted.hull=(.13 if home.walker.position.y< -1.7 else .08)*(1.-opening)
@@ -249,6 +253,12 @@ func _process(dt:float) -> void:
   if f.fishing_spots.has(here):
    var dist:float=home.walker.global_position.distance_to(f.to_global(f.fishing_spots[here]))
    wanted.tide=.24*(1.-smoothstep(4.,25.,dist))
+   if climate.key=="orchard":
+    # Carry the surf along the seafront, beyond the pier itself.
+    var local:Vector3=f.to_local(home.walker.global_position)-f.BERTHS[1]-f.ISLAND_CENTER
+    var level:=smoothstep(49.,71.,local.z)
+    wanted.tide=maxf(wanted.tide,.174*level)
+    wanted.birds*=1.-.46*level
  elif opening>0.:
   if not aboard:place="wild" if home.fold_space else "port"
   wanted.port=.14

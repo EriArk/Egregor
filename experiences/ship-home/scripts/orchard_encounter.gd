@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends RefCounted
 ## Lazy, local shore fixtures. Reuse the same actor, palette and physical scale as the saloon.
+const Pier=preload("pier03/plan.gd")
 const T=preload("orchard_passage.gd")
 const Desk=preload("orchard_desk.gd")
 const Resident=preload("port_resident.gd")
@@ -94,8 +95,8 @@ func build(h,key:String,where:Vector3) -> void:
  var kit:=Node3D.new();node.add_child(kit)
  match key:
   "met":
-   actor(node,PI)
-   kit.position=Vector3(.52,.012,-.175)
+   actor(node,PI+deg_to_rad(10.))
+   kit.position=Vector3(.816,.012,-.28)
    art.box(kit,U*.12,Vector3(.59,.24,.39),art.WALNUT)
    art.box(kit,U*.236,Vector3(.61,.061,.413),art.BRASS)
    art.label(kit,"ORCHARD",Vector3(0,.122,-.204),PI,19,art.PAPER)
@@ -118,10 +119,12 @@ func build(h,key:String,where:Vector3) -> void:
    art.box(kit,Vector3(0,.177,.53),Vector3(.47,.34,.51),Color("386573"))
    for z in [.39,.67]:art.box(kit,Vector3(0,.185,z),Vector3(.5,.36,.042),art.BRASS)
   "recorder":
-   art.box(kit,U*.165,Vector3(.44,.33,.55),Color("c86439"))
-   for z in [-.17,.17]:art.box(kit,Vector3(0,.168,z),Vector3(.46,.35,.056),art.PAPER)
-   art.beam(kit,U*.333,U*.446,.071,Color("70ebcd"),true)
-   art.label(kit,"LOG  03",Vector3(-.23,.162,0),-PI*.5,17,art.PAPER)
+   # The enamel trunk is part of the pier, with this data lamp clipped to its lid.
+   kit.rotation.y=-.16
+   kit.position=Vector3(.197,.469,.018)
+   art.box(kit,U*.047,Vector3(.134,.094,.19),art.TRIM)
+   art.box(kit,U*.091,Vector3(.141,.018,.199),art.BRASS)
+   art.beam(kit,U*.10,U*.169,.048,Color("70ebcd"),true)
   "archive":
    art.cylinder(kit,U*.437,.21,.876,art.TRIM,.123)
    art.box(kit,U*1.05,Vector3(1.08,.58,.19),art.WALNUT)
@@ -206,8 +209,8 @@ func sync(h) -> void:
  if site==last_site and phase==status:return
  last_site=site;phase=status
  if site==T.ORCHARD:
-  if not objects.has("recorder"):build(h,"recorder",h.flight.fishing_spots[1]+Vector3(-.817,.11,-7.94))
-  if status=="waiting" and not objects.has("met"):build(h,"met",h.lines[1].gate(site)+Vector3(1.954,0,.841))
+  if not objects.has("recorder"):build(h,"recorder",Pier.frame(h.flight)*Pier.RECORDER)
+  if status=="waiting" and not objects.has("met"):build(h,"met",Pier.frame(h.flight)*Pier.SELLA)
  elif site==T.COUNCIL and not objects.has("mechanic"):
   build(h,"mechanic",h.lines[2].gate(site)+Vector3(-1.673,0,1.437))
   build(h,"archive",h.lines[2].gate(site)-Court.PIER+Court.RECORDS+Vector3(2.81,0,-1.04))
