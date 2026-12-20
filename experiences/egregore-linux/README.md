@@ -213,6 +213,13 @@ keeps your installation. Only published packages are offered for download.
 4. Use the fitting station aboard the ship for owned clothes and dyes.
    Use **Save and quit** from the pause menu when leaving.
 
+Once you have signed in with Fluxer and finished setting up your pilot on
+this device, **Board offline** opens the same local save if the connection
+fails. Select **Retry connection** before boarding to restore online play.
+If you're already aboard, **Save and quit** and start Egregore again.
+Trading, shared discoveries and multiplayer need a verified connection.
+After signing out, sign in again before boarding.
+
 The launcher keeps its own login and local data. The default data directories
 are `~/.local/share/Egregore` and `~/.local/share/egregore-game` under Linux.
 Signing in does not import another installation's local saves.
@@ -368,6 +375,17 @@ XDG_DATA_HOME="$(mktemp -d)" "$game/godot" --headless --path "$game/game" --scri
 
 This exercises the menu with synthetic presentation states and Godot key
 events. It neither signs into Fluxer nor grants access to ship services.
+
+For offline access checks, configure the native build with
+`-DBUILD_TESTING=ON` and build `egregore_offline_test`. The native test uses
+an in-memory account and a local SDK socket. The game test checks all six
+languages, offline permissions and the save after reconnecting.
+
+```sh
+ctest --test-dir build -R '^offline_pilot$' --output-on-failure
+data="$(mktemp -d)"
+EGREGORE_TEST_DIR="$data" XDG_DATA_HOME="$data" "$game/godot" --headless --path "$game/game" --script "$PWD/tests/offline_pilot.gd"
+```
 
 Run the controller and ship transition test with an empty data directory.
 

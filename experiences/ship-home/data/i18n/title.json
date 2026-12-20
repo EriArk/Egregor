@@ -14,6 +14,8 @@
   ["Cancel", "Отмена", "取消", "Cancelar", "Cancelar", "キャンセル"],
   ["CONNECTION INTERRUPTED", "СОЕДИНЕНИЕ ПРЕРВАНО", "连接中断", "CONEXIÓN INTERRUMPIDA", "CONEXÃO INTERROMPIDA", "接続が切れました"],
   ["Retry connection", "Подключиться снова", "重新连接", "Volver a conectar", "Reconectar", "再接続"],
+  ["Board offline", "На корабль без сети", "离线登船", "Embarcar sin conexión", "Embarcar sem conexão", "オフラインで乗船"],
+  ["Solo progress stays on this device. To trade or play online, save and restart Egregore.", "Прогресс хранится на этом устройстве. Для торговли и игры по сети сохрани игру и перезапусти Egregore.", "单人进度保存在本机。要使用商店或联机，请保存游戏并重新启动 Egregore。", "Tu progreso se guarda aquí. Para comerciar o jugar en línea, guarda la partida y reinicia Egregore.", "Seu progresso fica neste dispositivo. Para negociar ou jogar online, salve e reinicie Egregore.", "ソロプレイはこの端末に保存されます。ショップやオンラインプレイを使うには、セーブして Egregore を再起動してください。"],
   ["SIGN-IN FAILED", "НЕ УДАЛОСЬ ВОЙТИ", "登录失败", "ERROR AL INICIAR SESIÓN", "FALHA AO ENTRAR", "ログイン失敗"],
   ["Try sign-in again", "Войти снова", "重新登录", "Volver a iniciar sesión", "Tentar entrar de novo", "再度ログイン"],
   ["APPEARANCE NOT SAVED", "ВНЕШНОСТЬ НЕ СОХРАНЕНА", "外观未保存", "ASPECTO SIN GUARDAR", "APARÊNCIA NÃO SALVA", "外見を保存できませんでした"],

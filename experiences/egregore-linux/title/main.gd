@@ -32,6 +32,7 @@ var pair_code:Label
 var copy_button:Button
 var feedback_until:=0
 const COPY_ACTION="Copy code     ·     Ctrl+C"
+const SETTINGS_MODES=["welcome","profile","offline","new","retry","login_error","error"]
 
 # Retain the original display strings across language changes. Never rebuild
 # the menu, replay a host event or translate a pairing code or a typed name.
@@ -163,7 +164,7 @@ func _first_frame() -> void:
  if not leaving and OS.has_environment("OCTOFOX_SHIP_LAUNCH"):Transit.prepare()
 
 func _backdrop() -> void:
- if mode=="profile" and not flight:
+ if mode in ["profile","offline"] and not flight:
   flight=Transit.Flight.new()
   settings.flight=flight
   add_child(flight)
@@ -179,7 +180,7 @@ func _backdrop() -> void:
   flight.space.msaa_3d=get_window().msaa_3d
   flight.space.scaling_3d_scale=get_window().scaling_3d_scale
  if flight:
-  flight.visible=not editor.visible and view.get("state")=="connected"
+  flight.visible=not editor.visible and view.get("state") in ["connected","offline"]
   flight.space.render_target_update_mode=SubViewport.UPDATE_ALWAYS if flight.visible else SubViewport.UPDATE_DISABLED
   poster.visible=not flight.visible
 
@@ -259,7 +260,7 @@ func _menu(next:String) -> void:
  pair_code.hide();pair_code.text="";feedback_until=0
  detail.position.y=273
  mode=next
- news.tile.visible=news.available and mode in ["welcome","profile","new","retry","login_error","error"]
+ news.tile.visible=news.available and mode in SETTINGS_MODES
  if mode=="loading":quiet_time=0.
  for b in menu.get_children():
   menu.remove_child(b)
@@ -282,6 +283,10 @@ func _menu(next:String) -> void:
   "retry":
    _caption(heading,"CONNECTION INTERRUPTED")
    _action("Retry connection","refresh",_send.bind("login"),true)
+  "offline":
+   _caption(heading,"WELCOME, {name}",{"name":str(view.name).to_upper().left(24)})
+   _action("Board offline","ship",_send.bind("play-offline"),true)
+   _action("Retry connection","refresh",_send.bind("login"))
   "login_error":
    _caption(heading,"SIGN-IN FAILED")
    _action("Try sign-in again","refresh",_send.bind("login"),true)
@@ -312,7 +317,7 @@ func _menu(next:String) -> void:
   "confirm":
    _action("Keep playing","ship",_menu.bind(previous),true)
    _action("Quit game","back",Transit.request_exit)
- if mode in ["welcome","new","profile","retry","login_error","error"]:
+ if mode in SETTINGS_MODES:
   _action("Settings","tune",_settings)
   settings_button=menu.get_child(-1)
   if mode in ["new","profile"]:menu.move_child(settings_button,menu.get_child_count()-2)
@@ -321,7 +326,7 @@ func _menu(next:String) -> void:
  if mode!="loading" and not settings.visible:menu.get_child(1 if mode=="pair" else 0).grab_focus()
 
 func _update_offer() -> void:
- if daily.build<=0 or mode not in ["welcome","profile","new","login_error","retry"]:return
+ if daily.build<=0 or mode not in ["welcome","profile","offline","new","login_error","retry"]:return
  # Append without rebuilding the menu. Do not steal focus from the current
  # choice, a text field, settings or an open release card.
  var b:=menu.get_node_or_null("DailyUpdate") as Button
@@ -376,6 +381,12 @@ func _read() -> void:
    _caption(detail,"One approval connects your pilot, friends, chat and calls on this device." if Link.native_field() else "Sign in with Fluxer to open your OctoFox profile.")
   "waiting","opening":
    next=data.state;_caption(detail,"Opening Fluxer in your browser…" if data.state=="opening" else "Finish in the latest Fluxer tab. Reopening starts a new sign-in.")
+  "offline":
+   if data.get("brokenAvatar",false):next="error"
+   elif data.get("ready",false) and data.get("canPlay",false):
+    next="offline"
+    _caption(detail,"Solo progress stays on this device. To trade or play online, save and restart Egregore.")
+   else:_caption(detail,"Loading your pilot…")
   "connected":
    if data.get("brokenAvatar",false):next="error"
    elif data.get("retryAvatar",false):
@@ -424,7 +435,7 @@ func _footer_hint() -> void:
  if not Input.get_connected_joypads().is_empty():
   var ps:bool=get_node("/root/GameDisplay").pad_family()=="playstation"
   footer.text=L.t("LS / D-pad    Navigate       {select}    Select       {back}    Back","title").format({"select":"×" if ps else "A","back":"○" if ps else "B"})
- elif mode in ["welcome","new","profile","login_error","retry","error"]:
+ elif mode in SETTINGS_MODES:
   footer.text=L.t("↑ ↓    Navigate        Enter    Select        F1    Controls        F11    Fullscreen","title")
  else:
   footer.text=L.t("↑ ↓    Navigate        Enter    Select        F11    Fullscreen","title")
@@ -442,7 +453,7 @@ func _input(event:InputEvent) -> void:
   if news.overlay.visible:
    if event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):get_viewport().set_input_as_handled()
    return
- if event is InputEventKey and event.keycode==KEY_F1 and event.pressed and not event.echo and not settings.visible and not editor.visible and mode in ["welcome","profile","new","retry","login_error","error"]:
+ if event is InputEventKey and event.keycode==KEY_F1 and event.pressed and not event.echo and not settings.visible and not editor.visible and mode in SETTINGS_MODES:
   _settings();settings.controls(false,false);get_viewport().set_input_as_handled();return
  if event.is_action_pressed("ui_cancel") and not editor.visible and not settings.visible:
   if mode=="pair":_stop_login()

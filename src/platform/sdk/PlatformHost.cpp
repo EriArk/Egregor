@@ -214,8 +214,16 @@ void PlatformHost::request(QTcpSocket* socket, const QJsonObject& packet) {
         peer.avatarResource=args["avatarFormats"].toArray().contains("tav1");
         peer.authenticated = true; peer.app = app;peer.playChannel=QUuid::createUuid().toString(QUuid::WithoutBraces);
         auto caps=capabilities();
-        peer.shipWorkshop=backend_ && app=="art.abysstail.octofox.ship-home" && takeShipLaunchKey
-            && takeShipLaunchKey(args["ship_key"].toString());
+        // The standalone title can bind a verified local save without binding
+        // either online service. The same one-use launch key is still required.
+        const auto account=context_["account"].toObject();
+        const bool local=!backend_ && !network_ && account["state"]=="offline" &&
+            account["player_id"].toString().isEmpty() && !QUuid(context_["profile"].toString()).isNull() &&
+            avatarAvailable_ && avatar_["profile"]==context_["profile"];
+        const bool boarding=(backend_ || local) && app=="art.abysstail.octofox.ship-home" &&
+            takeShipLaunchKey && takeShipLaunchKey(args["ship_key"].toString());
+        peer.shipWorkshop=backend_ && boarding;
+        if(local && boarding)caps["ship.local"]=1;
         if(peer.shipWorkshop){caps["ship.workshop"]=1;caps["ship.dispatch"]=1;caps["ship.voyage"]=2;caps["ship.flight"]=1;caps["ship.radio"]=1;caps["ship.service"]=1;caps["ship.timed_prints"]=1;caps["ship.fishing"]=1;caps["ship.fishing.owner"]=1;caps["ship.specimen.shelf"]=1;caps["ship.supplies"]=1;}
         if(peer.shipWorkshop&&shipLooks&&wearShipLook){caps["ship.looks"]=1;caps["ship.parts.paged"]=1;}
         if(permitsStartWidgets&&!permitsStartWidgets(app))caps.remove("ui.start.widget");

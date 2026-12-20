@@ -8,7 +8,7 @@ find_package(Qt6Keychain REQUIRED)
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 get_filename_component(repo "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(src "${repo}/src")
-add_executable(egregore main.cpp
+set(bridge_sources
     ${src}/core/repository/MockTrainerRepository.cpp
     ${src}/core/input/TextEntryController.cpp
     ${src}/features/device/ControlsDashboard.cpp
@@ -20,8 +20,17 @@ add_executable(egregore main.cpp
     ${src}/features/accounts/BackendCommerce.cpp ${src}/features/accounts/BackendOutfits.cpp
     ${src}/features/accounts/BackendBazaar.cpp ${src}/features/accounts/BackendPrizes.cpp
     ${src}/features/accounts/MarketCheckout.cpp)
+set(bridge_libs Qt6::Widgets Qt6::Gui Qt6::Qml Qt6::Network Qt6::Concurrent Qt6Keychain::Qt6Keychain OpenSSL::Crypto)
+add_executable(egregore main.cpp ${bridge_sources})
 target_include_directories(egregore PRIVATE ${src})
-target_link_libraries(egregore PRIVATE Qt6::Widgets Qt6::Gui Qt6::Qml Qt6::Network Qt6::Concurrent Qt6Keychain::Qt6Keychain OpenSSL::Crypto)
+target_link_libraries(egregore PRIVATE ${bridge_libs})
+if(BUILD_TESTING)
+    enable_testing()
+    add_executable(egregore_offline_test tests/offline_pilot.cpp ${bridge_sources})
+    target_include_directories(egregore_offline_test PRIVATE ${src})
+    target_link_libraries(egregore_offline_test PRIVATE ${bridge_libs})
+    add_test(NAME offline_pilot COMMAND egregore_offline_test)
+endif()
 qt_add_resources(egregore skin PREFIX "/avatar-sdk" BASE ${repo}/sdk/qt FILES
     ${repo}/sdk/qt/humanoid-v1.bin ${repo}/sdk/qt/shoulders-v1.bin)
 add_executable(egregore_avatar_pack ${repo}/tools/AvatarPack.cpp)

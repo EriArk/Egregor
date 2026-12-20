@@ -79,6 +79,7 @@ bool BackendAccount::applyOnlineProfile(const QJsonObject& profile) {
     profileName_=name;profileRevision_=profile["revision"].toString();
     needsName_=profile["needs_name"].toBool();needsAvatar_=profile["needs_avatar"].toBool();
     profileSnapshot_["player_id"]=player_;profileSnapshot_["display_name"]=name;profileSnapshot_["avatar"]=profile["avatar"];
+    markLocalPilot(profile["needs_name"]==false && profile["needs_avatar"]==false);
     saveCommerce();return true;
 }
 void BackendAccount::loadOnlineProfile() {
@@ -86,6 +87,8 @@ void BackendAccount::loadOnlineProfile() {
     profileBusy_=true;
     request("GET","/v1/me/profile",{},[this](int status,QJsonObject profile){
         if(status!=200||!applyOnlineProfile(profile)){
+            if((status==0||status==408||status==429||status>=500) && offerLocalPilot())return;
+            if(status==200||status==401||status==403)blockLocalPilot();
             profileBusy_=false;profileRetry_.start(5000);detail_="Your profile has not synchronized yet. Retrying automatically…";emit changed();return;
         }
         const auto epoch=epoch_;QPointer<BackendAccount> self(this);

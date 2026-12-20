@@ -50,6 +50,8 @@ public:
     void setSocialConnection(const QString& subject,bool connected);
     std::function<void(QString,std::function<void(QByteArray)>)> socialCredential;
     std::function<void(QJsonObject,std::function<void(bool)>)> restoreProfile;
+    // Standalone Egregore only. A local pilot gets no online identity or grants.
+    std::function<bool(QJsonObject)> restoreLocalPilot;
     QVariantMap onlineProfile() const;
     Q_INVOKABLE void editNickname();
     void saveNickname(const QString& name);
@@ -156,6 +158,9 @@ private:
     void tokens(const QJsonObject& result);
     void refresh();
     void retryRefresh(const QString& message);
+    bool offerLocalPilot();
+    void markLocalPilot(bool ready);
+    void blockLocalPilot();
     void syncPublicAvatar();
     void rewardRequest(QString action,QJsonObject body,bool sync=false);
     bool adoptProgression(const QJsonObject&,bool cached=false);

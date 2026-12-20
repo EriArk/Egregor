@@ -460,7 +460,8 @@ func _packet(packet:Dictionary) -> void:
   fish_transferred.emit(entry.owner,entry.fish,issue)
   return
  if method=="hello":
-  var account:Dictionary=packet.get("result",{}).get("context",{}).get("account",{})
+  var context:Dictionary=packet.get("result",{}).get("context",{})
+  var account:Dictionary=context.get("account",{})
   service_capable=packet.get("result",{}).get("capabilities",{}).get("ship.service")==1
   radio_capable=packet.get("result",{}).get("capabilities",{}).get("ship.radio")==1
   flight_capable=packet.get("result",{}).get("capabilities",{}).get("ship.flight")==1
@@ -469,6 +470,11 @@ func _packet(packet:Dictionary) -> void:
   world_capable=packet.get("result",{}).get("capabilities",{}).get("world.visit")==1
   dispatch_player=str(account.get("player_id",""));dispatch_enabled=false
   boarding_authorized=packet.get("result",{}).get("capabilities",{}).get("ship.workshop")==1 and account.get("state")=="signed_in" and not str(account.get("player_id","")).is_empty()
+  # A standalone offline grant opens only the existing pilot's local save.
+  # Keep the dispatch owner empty and all online workshop flags disabled.
+  if boarding_required and account.get("state")=="offline":
+   var caps:Dictionary=packet.get("result",{}).get("capabilities",{})
+   boarding_authorized=caps.get("ship.local")==1 and caps.get("avatar.local")==1 and dispatch_player.is_empty() and not str(context.get("profile","")).is_empty() and not caps.has("ship.workshop") and not dispatch_capable and not world_capable
   if boarding_required and not boarding_authorized:
    _fail("Sign in through OctoFox OS to board your ship")
    return

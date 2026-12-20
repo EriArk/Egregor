@@ -31,7 +31,8 @@
 
 using namespace trainer;
 namespace {
-// The authoritative owner and appearance come from /me/profile on each launch.
+// The authoritative owner and appearance come from /me/profile, or its
+// last verified local copy for an explicitly disconnected game.
 // Wardrobe changes go back through BackendAccount, never to a shell profile.
 class Pilot final : public TrainerRepository {
 public:
@@ -101,20 +102,29 @@ int main(int argc,char** argv) {
     QString error;
     if(!host.start(endpoint,&error))
         return failure("The local game service could not start. Close other sessions and try again.");
-    const auto owner=[&]{return account.snapshot()["player_id"].toString();};
+    const auto local=[&]{return account.loginState()=="offline";};
+    const auto owner=[&]{
+        if(local() && repo.current)return repo.current->id;
+        return account.snapshot()["player_id"].toString();
+    };
+    const auto loadPilot=[&](const QJsonObject& profile){
+        const auto id=profile["player_id"].toString();
+        const auto avatar=profile["avatar"].toObject()["appearance"].toObject();
+        if(QUuid(id).isNull() || (!avatar.isEmpty()&&!AvatarAssets::valid(avatar)))return false;
+        TrainerProfile fresh;
+        fresh.id=id;
+        fresh.name=profile["display_name"].toString();
+        fresh.avatar=avatar.isEmpty()?AvatarAssets::starter():AvatarAssets::normalized(avatar);
+        repo.current=fresh;
+        pilot.reload();
+        return true;
+    };
     account.restoreProfile=[&](QJsonObject profile,auto done){
         const auto id=owner();
+        if(id.isEmpty() || profile["player_id"]!=id){done(false);return;}
+        if(!repo.current || repo.current->id!=id){done(loadPilot(profile));return;}
         const auto avatar=profile["avatar"].toObject()["appearance"].toObject();
-        if(QUuid(id).isNull() || (!avatar.isEmpty()&&!AvatarAssets::valid(avatar))){done(false);return;}
-        if(!repo.current || repo.current->id!=id) {
-            TrainerProfile fresh;
-            fresh.id=id;
-            fresh.name=profile["display_name"].toString();
-            fresh.avatar=avatar.isEmpty()?AvatarAssets::starter():AvatarAssets::normalized(avatar);
-            repo.current=fresh;
-            pilot.reload();
-            done(true);
-        } else pilot.restoreOnlineProfile(profile["display_name"].toString(),avatar,std::move(done));
+        pilot.restoreOnlineProfile(profile["display_name"].toString(),avatar,std::move(done));
     };
     QObject::connect(&pilot,&TrainerController::appearanceSaved,&app,[&](QJsonObject appearance){
         auto recipe=pilot.avatarDescriptor()["recipe"].toObject();
@@ -131,12 +141,12 @@ int main(int argc,char** argv) {
     const auto key=QUuid::createUuid().toString(QUuid::WithoutBraces);
     QString granted;
     bool consumed=false;
-    host.takeShipLaunchKey=[&](const QString& candidate){
-        if(consumed || candidate!=key || granted.isEmpty() || granted!=owner() || !account.inventoryConnected())return false;
-        consumed=true;return true;
+    account.restoreLocalPilot=[&](const QJsonObject& profile){
+        if(consumed || !granted.isEmpty() || pilot.editing())return false;
+        return loadPilot(profile);
     };
     const auto ready=[&]{
-        return account.inventoryConnected() && account.onlineProfile()["ready"].toBool()
+        return (local() || (account.inventoryConnected() && account.onlineProfile()["ready"].toBool()))
             && repo.current && repo.current->id==owner() && !pilot.avatarDescriptor().isEmpty();
     };
     const auto canPlay=[&]{
@@ -144,9 +154,18 @@ int main(int argc,char** argv) {
         return ready() && !pilot.editing() && !pilot.avatarBusy() && !account.avatarPending()
             && !info["busy"].toBool() && !info["needsName"].toBool() && !info["needsAvatar"].toBool();
     };
+    host.takeShipLaunchKey=[&](const QString& candidate){
+        if(consumed || candidate!=key || granted.isEmpty() || granted!=owner())return false;
+        if(local() ? !canPlay() : !account.inventoryConnected())return false;
+        consumed=true;return true;
+    };
     const auto sync=[&]{
         const auto id=owner();
-        host.setContext({{"profile",id},{"account",account.snapshot()}});
+        // Offline sessions cannot reach commerce, publication or online play,
+        // even if the network returns while the pilot is aboard.
+        host.setBackend(local()?nullptr:&account);
+        const auto identity=local()?QJsonObject{{"state","offline"}}:account.snapshot();
+        host.setContext({{"profile",id},{"account",identity}});
         if(!id.isEmpty() && repo.current && repo.current->id==id) {
             auto avatar=pilot.avatarDescriptor();
             if(!avatar.isEmpty())avatar["profile"]=id;
@@ -156,7 +175,7 @@ int main(int argc,char** argv) {
         const auto state=account.loginState();
         const auto profile=account.onlineProfile();
         QJsonObject view{{"state",state},{"ready",ready()},{"detail",account.detail()},
-            {"name",account.inventoryConnected()?account.onlineProfile()["name"].toString():QString()},
+            {"name",local() && repo.current?repo.current->name:account.inventoryConnected()?profile["name"].toString():QString()},
             {"play",canPlay() && granted==id},{"canPlay",canPlay()},
             {"needsName",profile["needsName"].toBool()},{"needsAvatar",profile["needsAvatar"].toBool()},
             {"busy",profile["busy"].toBool() || account.avatarPending()},
@@ -164,7 +183,7 @@ int main(int argc,char** argv) {
             {"editing",pilot.avatarEditing()},{"rendering",pilot.avatarBusy()}};
         if (ready()) {
             view["settingsKey"]=QString::fromLatin1(QCryptographicHash::hash(id.toUtf8(),QCryptographicHash::Sha256).toHex());
-            const auto socialId=account.profileIdentity({},{}).value("subject").toString();
+            const auto socialId=local()?QString():account.profileIdentity({},{}).value("subject").toString();
             if(!socialId.isEmpty())view["commsOwner"]=QString::fromLatin1(QCryptographicHash::hash(socialId.toUtf8(),QCryptographicHash::Sha256).toHex());
         }
         // Overlap model import with the flight screen. Keep account identity
@@ -183,7 +202,7 @@ int main(int argc,char** argv) {
             view["rows"]=QJsonArray::fromVariantList(pilot.avatarRows().mid(0,AvatarAssets::keys().size()));
             if(!pilot.error().isEmpty())view["detail"]=pilot.error();
         }
-        if(state=="connected" && !pilot.avatarEditing() && !pilot.avatarBusy() && (!pilot.avatarAvailable() || !pilot.avatarError().isEmpty())) {
+        if((state=="connected" || local()) && !pilot.avatarEditing() && !pilot.avatarBusy() && (!pilot.avatarAvailable() || !pilot.avatarError().isEmpty())) {
             view["brokenAvatar"]=true;
             view["detail"]="Avatar data unavailable. Restart to try again. If the problem persists, reinstall the game.";
         }
@@ -218,6 +237,18 @@ int main(int argc,char** argv) {
                 continue;
             }
 #endif
+            if(local()){
+                if(consumed || !granted.isEmpty())continue;
+                if(line=="egregore/play-offline" && canPlay()){granted=owner();sync();}
+                if(line=="egregore/login"){
+                    // Retry only from the title. No running save ever changes
+                    // its profile or upgrades its local grant to an online one.
+                    account.configure({});
+                    repo.current.reset();pilot.reload();
+                    account.configure("egregore-linux-v1");
+                }
+                continue;
+            }
             if(consumed && !granted.isEmpty() && granted==owner() && line.startsWith("egregore/basket ") && line.size()<16384)
                 cart.command(QJsonDocument::fromJson(line.mid(16)).object());
             if(consumed && !granted.isEmpty() && granted==owner() && line.startsWith("egregore/counter ") && line.size()<1024)
