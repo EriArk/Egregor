@@ -17,6 +17,7 @@ var travel:=Travel.new()
 var attention:=preload("companion_attention.gd").new()
 var shore:=preload("companion_shore.gd").new()
 var pad:=Cradle.new()
+var keepsake:=preload("companion_play.gd").new()
 var rail:=Node3D.new()
 var fox:Model
 var motor:Node3D
@@ -34,6 +35,7 @@ var intro_phase:=-1.
 var still:=0.
 var warm:=0.
 var purr:=0.
+var greeting:=0.
 var cue:=0.
 var interval:=0.
 var update_in:=0.
@@ -52,6 +54,7 @@ var started:=false
 func setup(home):
  ship=home;name="DeckCompanion"
  add_child(pad);pad.build()
+ pad.add_child(keepsake);keepsake.build(Model.UNIT)
  add_child(rail);rail.position=Travel.PANEL
  Cradle.catch_rail(rail);rail.hide()
  ship.game_hud.add_child(panel);panel.bind(self)
@@ -59,6 +62,7 @@ func setup(home):
  reset()
 
 func forget():
+ keepsake.reset()
  if panel.visible:close(false)
  if shore.site>=0:shore.leave(self)
  if motor:motor.mute(true)
@@ -75,7 +79,7 @@ func reset():
  voice.prepare(self)
  if fox:travel.reset()
  approached(false);at_helm=false;departed=false
- intro_phase=-1.;still=0.;warm=0.;purr=0.;remaining=0.;cue=0.
+ greeting=0.;intro_phase=-1.;still=0.;warm=0.;purr=0.;remaining=0.;cue=0.
  interval=0.;update_in=0.;offstage=false;guest=false;remote_show=false
  started=memory.allowed()
  at_nest=true
@@ -116,6 +120,7 @@ func update_effects():
   voice.hush();speaker_in_use=false
 
 func apply_presence():
+ keepsake.reset()
  if not memory.visible():
   quiet()
   if fox:travel.reset()
@@ -285,6 +290,7 @@ func do_action(action:String):
   panel.message("Could not save. Try again.");return
  update_effects()
  if action=="hello":
+  greeting=.891
   panel.page("main");panel.message("Hello, Captain. Can you hear me?" if memory.headset() else facts.personal(Facts.BACK))
   if fox and memory.visible():motor.play_cue("chirp")
   return
@@ -314,6 +320,9 @@ func _process(delta:float):
  if shore.site>=0 and (not field or shore.site!=ship.visit_berth()):shore.leave(self)
  if not aboard:
   if not offstage:
+   greeting=0.
+   if fox:fox.rig.greeting=0.
+   keepsake.reset()
    quiet();pad.intensity(false,0.);pad.link_active(false,false);rail.hide()
    if fox:fox.hide()
    if not memory.allowed():voice.close();guest=true
@@ -373,6 +382,9 @@ func _process(delta:float):
   if warm<.493:return
   build()
  if not fox.visible:fox.show()
+ keepsake.advance(dt,fox.lit and at_nest and not at_helm)
+ greeting=maxf(.0,greeting-dt)
+ fox.rig.greeting=smoothstep(.0,.268,greeting)*(1.-smoothstep(.634,.891,greeting))
  cue=maxf(.0,cue-dt)
  if panel.visible:_pet(dt);return
  fox.happy=0.
@@ -389,6 +401,9 @@ func _pet(dt:float):
  fox.focus=Vector2(-.18,.28);fox.tilt=-.126;fox.awake=.786
  fox.happy=smoothstep(.0,.25,purr)*(1.-smoothstep(1.49,1.826,purr))
  if not remote_show:fox.rest=0.
+ if at_nest and not remote_show and not ship.outside and purr<=0.:
+  if keepsake.use(dt,fox,.8):motor.play_cue("step")
+ else:keepsake.release()
  fox.animate(dt)
 
 func _listen(dt:float):
@@ -399,6 +414,7 @@ func _listen(dt:float):
  if held_notice!="" and (ship.message_time<=0. or ship.message!=held_notice):held_notice=""
 
 func _helm(dt:float,unsafe:bool):
+ keepsake.release()
  if memory.option_for("order")=="wait" and not at_helm:
   fox.rest=move_toward(fox.rest,.78,dt*.408);fox.animate(dt);return
  var present:bool=not unsafe and memory.option_for("met") and memory.option_for("order")=="follow" and not ship.walker.helm_transfer.active and not ship.dock.visible
@@ -456,6 +472,9 @@ func _deck(dt:float,danger:bool):
   _accompany(dt,deployed,p)
  if not at_nest:
   travel.end_stride(dt,not (manual or heading_home or approach or ship.lift_passage.active or guide!="" or intro_phase>=.0),ordered=="wait")
+ if at_nest and not danger and not ship.editing and intro_phase<0. and memory.option_for("met") and p.distance_to(pad.position)<2.57 and not ship.walker.is_moving:
+  if keepsake.use(dt,fox,3.51):motor.play_cue("step")
+ else:keepsake.release()
  pad.intensity(at_nest and memory.option_for("light"),1.-fox.rest if at_nest else .0)
  fox.animate(dt)
  if travel.drop>.0 and fox.rig.on_deck and fox.rig.presses!=presses:motor.play_cue("step")

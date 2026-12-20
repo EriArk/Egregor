@@ -13,6 +13,7 @@ var jam:=0.
 var rest:=0.
 var speed:=Vector3.ZERO
 var airborne:=true
+var normal:=Vector3.UP
 var pointed:=false
 var look_ahead:=0.
 var hero
@@ -32,6 +33,7 @@ func enter(h,link):
  speed=Vector3.ZERO;jam=0.;rest=.0;time_to_probe=0.
  goal=Vector3.INF;anchor=Vector3.INF
  var mask:int=h.flight.WALK_LAYER|h.Exterior.HULL_COLLISION
+ link.fox.rig.feelers.bind(mask,h.walker.get_rid())
  query=PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,mask,[h.walker.get_rid()])
  floor_query=PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,mask,[h.walker.get_rid()])
  for piece in link.fox.find_children("*","GeometryInstance3D",true,false):piece.layers=1
@@ -40,6 +42,8 @@ func enter(h,link):
  link.approached(false)
  nav.speed=Vector3.ZERO;nav.drop=0.;nav.on_pad=false
  nav.time_to_turn=0.;nav.settle=0.
+ link.fox.rig.deck=link.fox.rig.FREE;normal=Vector3.UP
+ link.fox.rig.ground=0.;link.fox.rig.prepare=0.;link.fox.rig.slope=normal
  link.fox.rest=0.;link.fox.lift=1.;link.fox.tilt=0.
  link.fox.reach=0.;link.fox.happy=0.
 
@@ -70,9 +74,12 @@ func surface(p:Vector3)->Vector3:
 func footing(p:Vector3)->bool:
  # Levitate above uneven rock or the lip of a pond. Planted tips need
  # contact all around the head and a clear arc for the next step.
+ var gradient:=Vector3.ZERO
  for direction in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
   var corner:=surface(p+direction*.206)
   if not corner.is_finite() or absf(corner.y-p.y)>.031:return false
+  gradient+=direction*(corner.y-p.y)
+ normal=(Vector3.UP-gradient/.412).normalized()
  return true
 
 func at_side(foot:Vector3,right:Vector3,avoid:bool)->Vector3:
@@ -134,6 +141,7 @@ func tick(dt:float,link):
   staying=true;look_ahead=0.;fox.reach=0.
   fox.rest=move_toward(fox.rest,.7,dt*.91)
   nav.face(dt,foot+Vector3.UP*1.18,.0)
+  fox.rig.slope=fox.basis.orthonormalized().transposed()*normal
   fox.animate(dt)
   return
  if staying:staying=false;time_to_probe=0.;speed=Vector3.ZERO
@@ -212,6 +220,13 @@ func tick(dt:float,link):
   aim=gps.marker+Vector3.UP*.47
   nav.watch=aim
  nav.face(dt,aim,.8)
+ fox.rig.slope=fox.basis.orthonormalized().transposed()*normal
+ fox.rig.prepare=0.;fox.rig.ground=0.
+ if not airborne and anchor.is_finite():
+  var surface_y:=anchor.y-.007-normal.dot((fox.position-anchor)*Vector3(1.,0.,1.))/normal.y
+  var clearance:=maxf(.0,fox.position.y-surface_y)
+  fox.rig.ground=-clearance/fox.UNIT
+  fox.rig.prepare=1.-smoothstep(.03,.35,clearance)
  if showing or fox.reach>0.:nav.point(dt,showing and look_ahead<1.92)
  fox.animate(dt)
  if not away and fox.rig.on_deck and contacts!=fox.rig.presses:link.motor.play_cue("step")

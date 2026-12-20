@@ -26,7 +26,7 @@ func run():
  await frames(5)
  step(.5)
  var position_before:Transform3D=link.fox.global_transform
- var lid:Vector3=link.fox.face.pupils[0].scale
+ var lid:Vector2=link.fox.face.apertures[0].get_shader_parameter("shutters")
  var memory:Dictionary=home.store.companion.duplicate(true)
  home._pause(true)
  m.select_entry(3)
@@ -41,7 +41,9 @@ func run():
  print("PHOTO ",c.mode," visible ",link.fox.visible," eye ",lens.global_position," subject ",link.fox.global_position)
  check(c.mode==c.PORTRAIT and link.fox.visible and lens.is_position_in_frustum(link.fox.global_position),"Call into frame")
  check(link.fox.global_position.distance_to(w.global_position)<1.53 and link.fox.global_transform!=position_before,"Stand clear of the pilot")
- check(link.fox.face.pupils[0].scale.y>.97,"A portrait wakes the eyes")
+ check(link.fox.face.apertures[0].get_shader_parameter("shutters").x<.03,"A portrait wakes the eyes")
+ await process_frame
+ check(not link.fox.shade.visible,"No hovering contact shadows in a portrait")
  await take("fox-portrait")
  m.toggle_hud()
  await take("fox-photo")
@@ -50,10 +52,12 @@ func run():
  mapped("ui_accept")
  check(not link.fox.visible and c.mode==c.HIDDEN and c.button.has_focus(),"Hide while composing")
  mapped("ui_accept")
+ await process_frame
+ check(link.fox.shade.visible,"Restore the shadow on the original stand")
  check(link.fox.visible and c.mode==c.AS_IS and link.fox.global_transform.is_equal_approx(position_before),"Restore pose on demand")
  mapped("ui_accept");mapped("ui_accept");mapped("ui_cancel")
  check(m.page=="root" and link.fox.visible and link.fox.global_transform.is_equal_approx(position_before),"Leave via Back")
- check(lid.is_equal_approx(link.fox.face.pupils[0].scale),"The original expression returns")
+ check(lid.is_equal_approx(link.fox.face.apertures[0].get_shader_parameter("shutters")),"The original expression returns")
  m.select_entry(3)
  c.button.grab_focus();mapped("ui_accept")
  press(JOY_BUTTON_START)

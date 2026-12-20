@@ -12,6 +12,7 @@ const EDGE:=Color("f5c88d")
 const PORCELAIN:=Color("f9ecd1")
 const JADE:=Color("386766")
 const SEA:=Color("74e6d5")
+var guard:=StaticBody3D.new()
 var ring_light:StandardMaterial3D
 var key:SpotLight3D
 var call_sign:MeshInstance3D
@@ -57,17 +58,16 @@ func build():
  ring_light=Cast.lacquer(.04,.38,.44)
  lit.draw_on(self,"Charge",ring_light)
  key=SpotLight3D.new()
- key.light_color=Color("ffdbb0");key.light_energy=.84
+ key.light_color=Color("ffdbb0");key.light_energy=.295
  key.position=Vector3(.044,.422,.27);key.spot_range=.882;key.spot_angle=41.
- key.light_specular=.28;key.shadow_enabled=false
+ key.light_specular=.193;key.shadow_enabled=false
  add_child(key)
  key.look_at(to_global(Vector3(0,.138,.0)))
  # A shallow guard only where the shell actually protrudes from the desk.
- var solid:=StaticBody3D.new()
  var shape:=CylinderShape3D.new();shape.radius=.208;shape.height=.481
  var collider:=CollisionShape3D.new();collider.shape=shape
- solid.add_child(collider);solid.position=Vector3(0,.116,-.044)
- add_child(solid)
+ guard.add_child(collider);guard.position=Vector3(0,.116,-.044)
+ add_child(guard)
 
 # The headset has no actor to tap. A small, lazily built glass inset on
 # the existing charging dock shows which station still takes questions.

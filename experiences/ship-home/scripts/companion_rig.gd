@@ -1,262 +1,318 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends Skeleton3D
-## Four independent splines share a skinned surface. Transported
-## frames per arm, no physics chains, no streamed mesh data on each tick.
-const Kit=preload("res://scripts/companion_shell.gd")
-const Cast=preload("res://scripts/companion_cast.gd")
-const COUNT:=4
-const LINKS:=18
-const JOINTS:=LINKS+1
-const DIA:=.035
-const REACH:=2.58
-const STANCE:=[Vector3(.49,DIA,1.03),Vector3(1.02,DIA,-1.08)]
-# Right side in head units, front arm first. The forward pair turn
-# inward below the jaw. The trailing pair open out and sweep down.
-const IN_FLIGHT:=[Vector3(.573,-1.177,.795),Vector3(1.906,-1.279,.335)]
-const ARC:=[Vector3(.975,-1.034,.59),Vector3(1.37,-.287,-.331)]
-const OUTER:=[Vector3(.802,-1.577,.808),Vector3(2.106,-.59,.113)]
-const CURVE:=[Vector3(.311,-.166,.099),Vector3(.296,.232,.076)]
-const BEND:=[Vector3(-.251,.036,.02),Vector3(.056,-.345,.098)]
-const CURL:=[Vector3(-.251,.182,.017),Vector3(-.15,.21,-.025)]
-const SEAL:=Color("09121b")
-const CERAMIC:=Color("ecd2b0")
-const GRAPHITE:=Color("282c35")
-const EDGE:=Color("36414d")
-const SIDES:=16
+## Requests are in unscaled model units, +Z toward the nose. Planted tips
+## live in the parent frame (the moving ship or the local island).
+const Chain=preload("companion_chain.gd")
+const Sleeve=preload("companion_sleeve.gd")
+const COUNT:=Sleeve.ARMS
+const JOINTS:=Sleeve.JOINTS
+const DIA:=0.
+const FOOT:=[Vector3(.765,0.,1.063),Vector3(1.086,0.,-1.193)]
+const PERCH:=[Vector3(.88,0.,.763),Vector3(1.034,0.,-.593)]
+enum {FREE, NEST, BRIDGE}
+var deck:=FREE
+var feelers:=preload("companion_clearance.gd").new()
+var greeting:=0.
+var ground:=0.
+var slope:=Vector3.UP
+var prepare:=0.
+var brace:=0.
+var happy:=0.
+var chains:Array[Chain]=[]
 var frame:=Transform3D.IDENTITY
 var tips:=PackedVector3Array()
 var planted:=PackedVector3Array()
 var origins:=PackedVector3Array()
 var targets:=PackedVector3Array()
-var flight:=PackedVector3Array()
 var swings:=PackedFloat32Array()
 var gestures:=PackedFloat32Array()
+var contact:=Vector3.ZERO
+var contact_weight:=0.
+var chosen:=-1
+var pointing:=false
+var audience:=.0
+var task_points:=PackedVector3Array()
+var task_axes:=PackedVector3Array()
+var tasks:=PackedFloat32Array()
 var step_side:=0
 var step_time:=0.
+var period:=.205
 var on_deck:=false
 var presses:=0
 var started:=false
 var moving:=0.
 var balance:=Vector3.ZERO
-var segment_points:=PackedVector3Array()
-var contact:=Vector3.ZERO
-var contact_weight:=0.
 var gait:=0.
-var flare:=0.
-
-func _radius(k:float)->float:
- return .223-.0049*k-.098*pow(k/LINKS,4.)
-
-func _row(rows:Array,arm:int,k:float,ratio:float,paint:Color):
- var radius:=_radius(k)*ratio
- var joint:=floori(k)
- rows.append([0,0,k*.125,radius,radius,paint,arm*JOINTS+joint,k-joint])
-
-# Each pad is a turned ivory insulator and a recessed conductive centre,
-# bound to one segment. All contacts still belong to the single skinned mesh.
-func _pad(tube,arm:int,k:int):
- var radius:=_radius(k)
- var handed:=(-1. if arm%2==0 else 1.)
- var normal:=Vector3(.856,.518*handed,0.) if arm<2 else Vector3(.74,.673*handed,0.)
- var joint:=arm*JOINTS+k
- var rows:=[]
- for step in [[.8,.54,SEAL],[.996,.58,Kit.BRASS],[1.087,.567,CERAMIC],
-     [1.155,.486,CERAMIC],[1.156,.318,CERAMIC],[1.106,.236,Kit.LIGHT],
-     [1.036,.209,Kit.JOINT],[1.035,0.,SEAL]]:
-  var pt:Vector3=normal*radius*step[0]
-  var r:float=radius*step[1]*(.659 if k<12 else .795)
-  rows.append([pt.x,pt.y,.125*k,r,r,step[2],joint])
- tube.loft(rows,CERAMIC,14,normal,joint)
-
-func _sleeve(tube,arm:int):
- var rows:=[]
- _row(rows,arm,0.,.95,SEAL)
- _row(rows,arm,.18,1.,Kit.INK)
- for j in range(1,LINKS):
-  var k:=float(j)
-  if j==6 or (arm<2 and j==2):
-   _row(rows,arm,k-.382,.991,SEAL)
-   _row(rows,arm,k-.342,1.002,Kit.BRASS)
-   _row(rows,arm,k-.281,1.029,Kit.LIGHT)
-   _row(rows,arm,k,1.029,Kit.BRASS)
-   _row(rows,arm,k+.25,1.031,Kit.BRASS)
-   _row(rows,arm,k+.287,1.002,SEAL)
-  else:
-   _row(rows,arm,k-.113,1.,GRAPHITE)
-   _row(rows,arm,k-.066,.994,EDGE)
-   _row(rows,arm,k,.969,SEAL)
-   _row(rows,arm,k+.057,.994,GRAPHITE)
-  _row(rows,arm,k+.358,1.,GRAPHITE)
- _row(rows,arm,17.8,.984,Kit.INK)
- _row(rows,arm,18.,.93,Kit.BRASS)
- var last:=(arm+1)*JOINTS-1
- rows.append([0,0,LINKS*.125+.033,.021,.021,Kit.BRASS,last])
- rows.append([0,0,LINKS*.125+.047,.011,.011,Kit.LIGHT,last])
- rows.append([0,0,LINKS*.125+.052,.001,.001,Kit.LIGHT,last])
- tube.loft(rows,Kit.INK,SIDES,Vector3.BACK,arm*JOINTS)
- for j in range(8,17):_pad(tube,arm,j)
+var velocity:=Vector3.ZERO
+var wind:=Vector3.ZERO
+var inertia:=Vector3.ZERO
+var yaw_rate:=0.
+var landing:=0.
+var previous_lift:=0.
+var stride:=Vector3.ZERO
 
 func build(seal:Material):
- var tube:=Cast.new()
- var binding:=Skin.new()
- for a in COUNT:
-  for j in JOINTS:
-   var bone:=a*JOINTS+j
-   add_bone("coil_%d_%d"%[a,j])
-   binding.add_bind(bone,Transform3D.IDENTITY)
-  _sleeve(tube,a)
-  tips.append(Vector3.ZERO);planted.append(Vector3.ZERO);origins.append(Vector3.ZERO)
-  targets.append(Vector3.ZERO);flight.append(Vector3.ZERO);swings.append(1.);gestures.append(0.)
- var finish:=seal.duplicate() as StandardMaterial3D
- finish.metallic=.305
- finish.roughness=.395
- var cloth:=tube.draw_on(self,"FourReach",finish)
- cloth.skin=binding;cloth.skeleton=NodePath("..")
- cloth.custom_aabb=AABB(Vector3(-3.,-.45,-3.4),Vector3(6.,4.8,6.4))
- segment_points.resize(JOINTS)
+ Sleeve.build(self,seal)
+ for i in COUNT:
+  chains.append(Chain.new())
+  tips.append(Vector3.ZERO);planted.append(Vector3.ZERO)
+  origins.append(Vector3.ZERO);targets.append(Vector3.ZERO)
+  swings.append(1.);gestures.append(0.)
+  task_points.append(Vector3.ZERO);task_axes.append(Vector3.DOWN);tasks.append(0.)
 
 func side(a:int)->Vector3:
  return Vector3(1. if a%2 else -1.,1.,1.)
 
+func plane(p:Vector3)->float:
+ return ground-(slope.x*p.x+slope.z*p.z)/maxf(.7,slope.y)
+
 func stance(a:int)->Vector3:
- var p:Vector3=STANCE[a>>1]*side(a)
- return Vector3(p.x*(1.+.17*flare),DIA,p.z*(1.+.18*flare))
+ var p:Vector3=(FOOT if deck==FREE else PERCH)[a>>1]*side(a)
+ if deck==NEST and a>=2:p=Vector3(1.286*side(a).x,0.,-.212)
+ p.y=plane(p)
+ return p
 
 func reset_basis(where:Transform3D):
  frame=where
  for a in COUNT:
   var point:=where*stance(a)
   planted[a]=point;origins[a]=point;targets[a]=point;swings[a]=1.
-  flight[a]=where*(Vector3.UP*2.07+IN_FLIGHT[a>>1]*side(a))
- started=true
+  gestures[a]=0.;chains[a].across=Vector3.ZERO
+  chains[a].lag=point;chains[a].speed=Vector3.ZERO
+  chains[a].last_task=false;chains[a].release=0.
+ feelers.clear()
+ velocity=Vector3.ZERO;wind=Vector3.ZERO;inertia=Vector3.ZERO
+ balance=Vector3.ZERO;stride=Vector3.ZERO
+ moving=0.;yaw_rate=0.;step_time=0.;landing=0.
+ chosen=-1;started=true
 
-func _feet(dt:float,basis:Transform3D,levitate:float):
- if not started or basis.origin.distance_squared_to(frame.origin)>3.61:reset_basis(basis)
- var reach:=basis.inverse()*frame
- var stride:Vector3=-reach.origin/maxf(dt,.001)
- stride.y=0.;stride=stride.limit_length(3.8)
- var turn:=reach.basis.get_euler().y
- moving=lerpf(moving,clampf((stride.length()+absf(turn)/maxf(.001,dt))*.68,.0,1.),1.-exp(-10.*dt))
- frame=basis
+func _motion(dt:float,where:Transform3D,lift:float):
+ var gap:=where.origin-frame.origin
+ if not started or gap.length_squared()>3.61:
+  reset_basis(where)
+  previous_lift=lift;gap=Vector3.ZERO
+ var relative:=where.basis.transposed()
+ var v:=(gap/dt).limit_length(31.)
+ var yaw:=(frame.basis.transposed()*where.basis).get_euler().y/dt
+ # Two response times. Sustained flight trails the limbs, braking lets
+ # them coast ahead and banking spreads the outboard pair.
+ velocity=velocity.lerp(v,1.-exp(-dt*16.))
+ wind=wind.lerp(velocity,1.-exp(-dt*4.9))
+ inertia=relative*(wind-velocity).limit_length(8.4)
+ stride=relative*velocity;stride.y=0.
+ stride=stride.limit_length(3.86)
+ yaw_rate=lerpf(yaw_rate,clampf(yaw,-5.4,5.4),1.-exp(-dt*9.))
+ moving=lerpf(moving,clampf((stride.length()+absf(yaw_rate))*.65,0.,1.),1.-exp(-10.*dt))
+ frame=where
+
+func _feet(dt:float,lift:float):
  step_time-=dt
- var spread:=0.
+ var spread:=.0
+ var candidate:=-1
  var active:=0
- var group:=0
+ var descending:=lift<previous_lift
+ if previous_lift>.02 and lift<=.02:
+  landing=1.
+ elif lift>.35:landing=0.
+ previous_lift=lift
+ landing=move_toward(landing,0.,dt*3.63)
  for i in COUNT:
-  if swings[i]<1.:
+  var standard:=frame*stance(i)
+  if lift>.3 or deck!=FREE or tasks[i]>.0 or gestures[i]>.05:
+   swings[i]=1.;planted[i]=standard
+  elif swings[i]<1.:
    active+=1
-   swings[i]=minf(1.,swings[i]+dt/.213)
-   var w:float=swings[i]
-   planted[i]=origins[i].lerp(targets[i],smoothstep(0.,1.,w))+Vector3.UP*(.337*sin(w*PI))
+   var w:=minf(1.,swings[i]+dt/period)
+   swings[i]=w
+   var raise_by:=sin(PI*w)*lerpf(.167,.334,moving)
+   planted[i]=origins[i].lerp(targets[i],smoothstep(.0,1.,w))+Vector3.UP*raise_by
    if w>=1.:planted[i]=targets[i];presses+=1
-  elif levitate>.47:
-   planted[i]=basis*stance(i)
+  elif descending and lift>.065:planted[i]=standard
   else:
-   var miss:=planted[i].distance_to(basis*stance(i))
-   if miss>spread:spread=miss;group=((i>>1)+i)%2
- if levitate<.11 and active==0 and step_time<=0 and spread>.148:
-  step_side=group
+   var miss:=standard.distance_to(planted[i])
+   if miss>spread:
+    spread=miss;candidate=i
+ if deck==FREE and lift<.048 and active==0 and step_time<=0. and candidate>=0 and spread>.144:
+  step_side=((candidate>>1)+candidate)%2
+  period=clampf(.237-.021*stride.length()-.017*absf(yaw_rate),.132,.228)
   for a in COUNT:
-   if ((a>>1)+a)%2!=step_side or gestures[a]>.09:continue
-   var goal:=stance(a)
-   if absf(turn)>.001:goal=goal.rotated(Vector3.UP,clampf(-.187*turn/maxf(.001,dt),-.28,.28))
-   origins[a]=planted[a];targets[a]=basis*(goal+stride*.196)
+   if ((a>>1)+a)%2!=step_side or gestures[a]>.05 or tasks[a]>.0:continue
+   if moving<.43 and a!=candidate:continue
+   var goal:=stance(a).rotated(Vector3.UP,clampf(period*yaw_rate,-.45,.45))
+   goal+=stride*period
+   goal.y=plane(goal)
+   origins[a]=planted[a];targets[a]=frame*goal
    swings[a]=0.
-  step_time=.226
- on_deck=levitate<.08
- var walking:=moving*(1.-levitate)
- gait=sin(clampf(step_time/.23,0.,1.)*PI)*walking
- var shift:=Vector3(.052*gait*(-1. if step_side else 1.),.078*gait,0.)
+  step_time=period
+ on_deck=lift<.06
+ var walking:=moving*(1.-lift)
+ gait=sin(clampf(step_time/period,0.,1.)*PI)*walking
+ var shift:=Vector3(.065*gait*(-1. if step_side else 1.),.062*gait-.119*sin(landing*PI),0.)
+ if lift>.02:
+  shift+=Vector3(inertia.x*.011,clampf(inertia.y*.012,-.083,.063),inertia.z*.009)*lift
  balance=balance.lerp(shift,1.-exp(-20.*dt))
 
+func grasp(i:int,where:Vector3,axis:Vector3,amount:float):
+ task_points[i]=where;task_axes[i]=axis.normalized();tasks[i]=amount
+
+func _point(head:Transform3D,roots:PackedVector3Array):
+ if contact_weight<=.0:
+  chosen=-1
+  return
+ if chosen>=0 and tasks[chosen]>0.:chosen=-1
+ if chosen>=0:return
+ var best:=INF
+ for i in COUNT:
+  if tasks[i]>.0 or swings[i]<1.:continue
+  var at:=head*roots[i]
+  # Prefer the side of the actual target. Never swap mid-gesture.
+  var cost:=at.distance_squared_to(contact)
+  if pointing:
+   # For a target directly ahead, show it with the arm the captain
+   # can see. Leave lateral targets to the nearest socket.
+   var ahead:=absf((contact-head.origin).normalized().x)
+   cost-=side(i).x*audience*(1.-smoothstep(.09,.292,ahead))*contact.length()*.42
+  if cost<best:best=cost;chosen=i
+
+func _glide(i:int,t:float,head:Transform3D)->Vector3:
+ var h:=side(i).x
+ var fore:=i<2
+ var phase:=t*(1.22+.103*i)+i*1.658
+ var local:=frame.basis.transposed()*wind
+ var flow:=Vector3(local.x,0.,local.z).limit_length(12.)/12.
+ var bank:=clampf(yaw_rate*.17,-.65,.65)
+ var reach_out:=sin(t*1.46+i*2.2)
+ var up:=clampf(-local.y*.054+inertia.y*.058,-.466,.463)
+ var attentive:=head.basis.get_euler().y
+ # Neutral hover, hands gently open. The rear pair trims the roll, the
+ # front pair reaches into the direction of interest or toward the floor.
+ var free:Vector3
+ if fore:
+  free=Vector3(h*(1.181+.269*sin(phase))+.285*attentive,
+   -1.596+.218*cos(phase*.82)+.21*reach_out+.094*h*bank,.842+.285*sin(phase*.91))
+  free-=flow*.83
+  free.z-=absf(bank)*.19
+  free.x-=bank*.371
+ else:
+  free=Vector3(h*(1.954+.148*cos(phase))+.265*bank,
+   -.715+.294*sin(phase*.93)-.136*reach_out-.39*h*bank,-.922+.303*cos(phase*.815))
+  free-=flow*.825
+  free.x+=bank*.42
+ free.x=h*maxf(.41,absf(free.x))
+ free.y+=up+.256*flow.length()
+ free+=inertia*Vector3(.089,.025,.076)
+ free.x=h*maxf(.38,h*free.x)
+ if prepare>0.:
+  free=free.lerp(stance(i)-Vector3.UP*(ground+1.88),prepare*(.756 if fore else .558))
+ return head.origin+free
+
+func _arm(i:int,dt:float,t:float,inverse:Transform3D,lift:float,head:Transform3D,root:Vector3,neck:Vector3,rest:float):
+ var h:=side(i).x
+ var fore:=i<2
+ var air:=smoothstep(.095 if fore else .012,.96 if fore else .815,lift)
+ var chain:=chains[i]
+ var foot:=inverse*planted[i]
+ var v:=sin(swings[i]*PI)
+ var grip:=(1.-air)*(1.-v)
+ var end:=foot
+ var bend:=Vector3(.418*h,.247,.211) if fore else Vector3(.376*h,.266,-.365)
+ bend+=Vector3(.072*v*h,.15*v,-.08*v)
+ var direct:=-slope
+ if v>.0:
+  direct=direct.lerp((foot-root).normalized(),.3*v)
+ if air>0.:
+  var palm:=_glide(i,t,head)
+  palm=inverse*chain.follow(frame*palm,dt,17.2+1.8*i)
+  var drift:=palm-root
+  var flow:Vector3
+  if fore:
+   flow=Vector3(.286*h,-.217,.153)
+   var relaxed:=Vector3(h*(.273+.52*sin(t*1.41+i*3.)), -.858+.36*cos(t*1.31+i*2.),.538+.167*sin(t*1.662))
+   direct=direct.lerp(relaxed.lerp(drift.normalized(),.277),air)
+  else:
+   flow=Vector3(.111*h,.337,-.267)
+   direct=direct.lerp(Vector3(h*(.57+.256*cos(t*1.8+i)), -.663+.382*sin(t*1.5+i),-.349).lerp(drift.normalized(),.44),air)
+  end=foot.lerp(palm,air)
+  bend=bend.lerp(flow,air)
+ else:
+  chain.lag=planted[i];chain.speed=velocity
+ if rest>.01:
+  bend=bend.lerp(Vector3(.42*h,.033,.147 if fore else -.033),rest)
+ if deck==BRIDGE:
+  bend.x+=h*.05*brace
+  bend.y-=brace*.097
+ # At rest a hand can wave, press a key, hold an object or indicate a
+ # distant object. The other limbs retain their own contacts.
+ var gest:=0.
+ var target:=Vector3.ZERO
+ var orient:=Vector3.ZERO
+ if tasks[i]>.0:
+  gest=tasks[i];target=task_points[i];orient=task_axes[i]
+ elif i==chosen:
+  gest=smoothstep(0.,1.,contact_weight);target=contact
+  orient=(target-root).normalized()
+  if pointing:
+   # Leave the target in the world. Only indicate its bearing, with
+   # the end cap pointing the rest of the way. Do not operate a device.
+   var aim:=target
+   target=root+(aim-root).limit_length(1.92)
+   target.x=h*maxf(1.11,h*target.x)
+   if fore:target.z=maxf(.22,target.z)
+   else:target.z=minf(-.31,target.z)
+   target.y=clampf(target.y, maxf(ground+.25,root.y-.774),root.y+.824)
+   orient=(aim-target).normalized()
+   if orient.is_zero_approx():orient=(target-root).normalized()
+   target=root+(target-root).limit_length(1.98)
+ elif happy>.002 and fore:
+  gest=happy*(1. if i==0 else .22)
+  target=head.origin+Vector3(h*1.029, -.161+.088*h*sin(t*11.),1.064)
+  orient=Vector3(-h*.62,.12,.81)
+ elif greeting>.0 and i==0:
+  gest=greeting
+  target=head.origin+Vector3(-1.33+.192*sin(13.*t),.217+.059*sin(11.*t),.776)
+  orient=Vector3(.56*cos(13.*t),.74,.57)
+ if tasks[i]>.0:
+  chain.last_task=true;chain.release=0.
+ elif chain.last_task:
+  chain.last_task=false
+  if gestures[i]>.095:
+   chain.release=1.;chain.from=tips[i];chain.from_axis=chain.axis
+
+ gestures[i]=gest
+ if gest>.0:
+  var swing:=sin(gest*PI)
+  end=end.lerp(target,gest)+Vector3(h*.084,.235,.035)*swing
+  bend=bend.lerp(Vector3(.493*h,.034 if target.y<root.y else -.244,.056 if fore else -.264),gest)
+  direct=direct.lerp(orient,gest)
+  grip=lerpf(grip,1.,gest)
+ if chain.release>0.:
+  chain.release=maxf(.0,chain.release-dt*3.78)
+  var ease:=smoothstep(.0,1.,chain.release)
+  end=end.lerp(chain.from,ease)+Vector3.UP*(.093*sin(PI*ease))
+  direct=direct.lerp(chain.from_axis,ease)
+ end.y=maxf(plane(end),end.y)
+ chain.wall=Plane()
+ if feelers.probe and deck==FREE and (lift>.04 or gest>.01):
+  var wall:=feelers.barrier(i,root,end,bend,i==chosen or chain.release>0.)
+  if wall.normal!=Vector3.ZERO:
+   chain.wall=wall
+   end+=wall.normal*maxf(.0,.142-wall.distance_to(end))
+   bend+=wall.normal*maxf(.0,.219-wall.distance_to((root+end)*.5+bend))
+ var flight_limit:=lerpf(2.065,Chain.REACH,gest)
+ if air<1.:flight_limit=lerpf(Chain.REACH,flight_limit,air)
+ end=root+(end-root).limit_length(flight_limit)
+ tips[i]=end
+ var facing:=Vector3(-h*.67,-.18,.769) if fore else Vector3(-h*.37,-.18,.953)
+ chain.fit(root,neck,end,direct.normalized(),bend,minf(ground,plane(end)),grip)
+ chain.pose(self,i,facing)
+
 func update(dt:float,t:float,where:Transform3D,lift:float,head:Transform3D,shape,rest:float):
- _feet(dt,where,lift)
+ dt=clampf(dt,.001,.12)
+ _motion(dt,where,lift)
+ _point(head,shape.roots)
+ _feet(dt,lift)
+ if feelers.probe and deck==FREE:feelers.begin(self)
  var inverse:=where.affine_inverse()
  for i in COUNT:
-  var s:=side(i)
-  var pair:=i>>1
-  var base:Vector3=head*shape.roots[i]
-  var u:Vector3=head.basis*shape.normals[i]
-  var weight:=smoothstep(.04+.075*(1-pair),.91+.09*(1-pair),lift)
-  var twist:=head.basis.get_euler().y*.56
-  var fold:Vector3=(IN_FLIGHT[pair]+Vector3(.036*cos(t*1.39+pair),.047*sin(1.89*t+i),.072*sin(t*1.3+i)))*s
-  var hold:Vector3=head.origin+fold.rotated(Vector3.UP,twist)
-  if weight<.001:flight[i]=where*hold
-  else:
-   flight[i]=flight[i].lerp(where*hold,1.-exp(-dt*(9.+pair)))
-   flight[i]=where*hold+(flight[i]-where*hold).limit_length(.29)
-  var end:Vector3=inverse*planted[i]
-  end=end.lerp(inverse*flight[i],weight)
-  # Let the front pair tuck over the lip and wrap the others around the pad.
-  var sleeping:=Vector3(.393*s.x,DIA,.853) if pair==0 else Vector3(.97*s.x,DIA,-.24)
-  end=end.lerp(sleeping,rest)
-  var gesture:=contact_weight if i==1 else 0.
-  gestures[i]=gesture
-  var unfurl:=sin(gesture*PI)
-  if gesture>0.:
-   end=end.lerp(contact,gesture)
-   end+=Vector3(.0,-.154,.474)*unfurl
-  end=base+(end-base).limit_length(REACH)
-  end.y=maxf(DIA,end.y)
-  tips[i]=end
-  var lead:Vector3=base+u*.265
-  var arc:Vector3=base.lerp(end,.54)
-  arc+=Vector3(.311*s.x,-.088,.018) if pair==0 else Vector3(.248*s.x,-.092,-.189)
-  var hook:Vector3=end+Vector3(.298*s.x,.031,-.09) if pair==0 else end+Vector3(.279*s.x,.041,-.182)
-  var bend:Vector3=((end-base).normalized()+(hook-lead).normalized()).normalized()*.263
-  if gesture>0.:
-   arc=arc.lerp(base.lerp(end,.5)+Vector3(.208,-.17,.11),gesture)
-   hook=hook.lerp(end-Vector3(.206,.092,.228),gesture)
-   bend=bend.lerp((end-base).normalized()*.35,gesture)
-  for k in JOINTS:
-   var f:=k/float(LINKS)
-   if f<.5:segment_points[k]=base.bezier_interpolate(lead,arc-bend,arc,f*2.)
-   else:segment_points[k]=arc.bezier_interpolate(arc+bend,hook,end,2.*f-1.)
-  if weight>0. and gesture<1.:
-   _curl(i,base,u,head.origin,inverse*flight[i]-hold,twist,end,weight*(1.-gesture))
-  if gesture>0. and gesture<1.:
-   # Unroll the leading arm toward the target, with its tip in front
-   # of the sleeve as it leaves the tight curl.
-   for k in range(5,LINKS):
-    segment_points[k].z-=.429*unfurl*sin(PI*(k-5)/13.)
-  _solve(i,lead-base,weight)
-
-func _curl(i:int,base:Vector3,u:Vector3,origin:Vector3,drift:Vector3,twist:float,end:Vector3,weight:float):
- var pair:=i>>1
- var orient:=Basis(Vector3.UP,twist)*Basis.from_scale(side(i))
- var a:Vector3=origin+orient*ARC[pair]+drift*.33
- var b:Vector3=origin+orient*OUTER[pair]+drift*.68
- var bend:Vector3=orient*CURVE[pair]
- var sweep:Vector3=orient*BEND[pair]
- var lead:Vector3=base+u*.227
- var hook:Vector3=end+orient*CURL[pair]
- for k in range(1,LINKS):
-  var f:=k*3./LINKS
-  var p:Vector3
-  if f<1.:p=base.bezier_interpolate(lead,a-bend,a,f)
-  elif f<2.:p=a.bezier_interpolate(a+bend,b-sweep,b,f-1.)
-  else:p=b.bezier_interpolate(b+sweep,hook,end,f-2.)
-  segment_points[k]=segment_points[k].lerp(p,weight)
-
-func _solve(i:int,direction:Vector3,weight:float):
- for k in JOINTS:
-  var point:=segment_points[k]
-  if k>0 and k<LINKS:point.y=maxf(point.y,_radius(k)*1.12)
-  segment_points[k]=point
- var across:=Vector3.BACK
- var forward:=direction.normalized()
- for k in JOINTS:
-  var span:=segment_points[mini(LINKS,k+1)]-segment_points[maxi(0,k-1)]
-  var axis:=span.normalized()
-  if axis.length_squared()<.5:axis=forward
-  forward=axis
-  across=across.lerp(Vector3.BACK,weight*.77*smoothstep(.96,.69,absf(axis.z)))
-  if across.length_squared()<.0001 or absf(axis.dot(across.normalized()))>.97:across=Vector3.UP if absf(axis.y)<.8 else Vector3.BACK
-  var tangent:=axis.cross(across).normalized()
-  across=tangent.cross(axis)
-  # Telescope the axial component on compression. The tactile rings share
-  # their pivot with the sleeve so they also flatten when the arm retracts.
-  var inset:=.86 if (i<2 and k>=7 and k<=13) else 1.
-  var z:=axis*clampf(span.length()*inset/(.125 if k==0 or k==LINKS else .25),.34,1.)
-  var rot:=Basis(across,tangent,z)
-  set_bone_pose(i*JOINTS+k,Transform3D(rot,segment_points[k]-z*(k*.125)))
+  _arm(i,dt,t,inverse,lift,head,head*shape.roots[i],head.basis*shape.normals[i],rest)
+ tasks.fill(.0)

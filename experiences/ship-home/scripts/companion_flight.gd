@@ -40,6 +40,7 @@ func setup(h,body,cradle):
  reset()
 
 func reset():
+ model.rig.feelers.bind(Art.DECOR_LAYER|3,ship.walker.get_rid(),port)
  speed=Vector3.ZERO;blocked=false;on_pad=false
  settle=0.;wants_lift=false
  detour=Vector3.INF;time_to_turn=0.
@@ -52,6 +53,9 @@ func perch(dashboard:bool):
  model.position=PANEL if dashboard else port.position
  model.rotation=Vector3(0.,-.831 if dashboard else port.rotation.y,0.)
  model.rig.started=false
+ model.rig.deck=model.rig.BRIDGE if dashboard else model.rig.NEST
+ model.rig.ground=-.005 if dashboard else -.021
+ model.rig.slope=Vector3.UP;model.rig.prepare=0.;model.rig.brace=0.
  speed=Vector3.ZERO
  model.rest=.79 if dashboard else 1.;model.lift=0.
  model.reach=0.;model.awake=0.;model.tilt=.0;model.focus=Vector2.ZERO
@@ -112,6 +116,7 @@ func board()->bool:
  if spot.y>=0.:return false
  model.position=spot
  model.rotation=Vector3(.0,atan2(ship.walker.position.x-spot.x,ship.walker.position.z-spot.z),.0)
+ model.rig.deck=model.rig.FREE
  model.lift=1.;model.rest=.0;model.rig.started=false;on_pad=false
  nav=spot;desired=spot
  model.animate(.016)
@@ -155,10 +160,18 @@ func end_stride(dt:float,can_land:bool,staying:bool):
  var plane:float=Art.LOWER_Y if model.position.y<0. else .0
  var feet:=maxf(.0,model.position.y-plane-.005)
  var target:=feet if pause_at_feet>.624 else 0.
- drop=move_toward(drop,target,dt*(1.713 if target>0. else 2.628))
+ # The landing surface stays under the feet while the head compresses.
+ # Begin spreading the arms before the motor stops, easing the last 18 cm.
+ var remaining:=maxf(0.,feet-drop)
+ var descent:=clampf(remaining*6.8,.125,1.85)
+ drop=move_toward(drop,target,dt*(descent if target>0. else 2.628))
+ model.rig.prepare=0.;model.rig.ground=0.
+ if not on_pad:model.rig.deck=model.rig.FREE
  if old>0. or drop>0.:
   model.position.y-=drop
-  model.lift=smoothstep(.0,.27,feet-drop)
+  model.rig.ground=(plane-model.position.y)/Model.UNIT
+  model.lift=smoothstep(.0,.277,feet-drop)
+  if target>0.:model.rig.prepare=1.-smoothstep(.055,.523,feet-drop)
 
 func hidden(p:Vector3)->bool:
  var camera:Camera3D=ship.get_viewport().get_camera_3d()
@@ -273,11 +286,10 @@ func face(dt:float,at:Vector3,motion:float):
  model.focus=Vector2(clampf(wrapf(toward-model.rotation.y,-PI,PI),-1.,1.),clampf(p.y/maxf(.279,p.length())*2.027,-1.,1.))
 
 func point(dt:float,yes:bool):
- var to:Vector3=model.to_local(watch)
- to.y-=model.head.position.y
- # The right tentacle turns independently of the eyes. Stay within the
- # workspace of that shoulder and point beyond the nose, never through it.
- to=to.normalized()
- var contact:=Vector3(1.467+maxf(.0,to.x)*.48,model.head.position.y+clampf(to.y*1.75,-.78,.49),.38+clampf(to.z*1.02,-.41,1.02))
- model.rig.contact=contact
+ if yes:
+  model.rig.contact=model.to_local(watch)
+  var pilot:Vector3=model.to_local(ship.walker.global_position)
+  model.rig.audience=clampf(pilot.x*.23,-1.,1.)
+  model.rig.pointing=true
  model.reach=move_toward(model.reach,1. if yes else .0,dt*2.119)
+ if model.reach==.0:model.rig.pointing=false

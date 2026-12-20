@@ -54,6 +54,12 @@ func priorities():
 func walk_to_pier():
  w.yaw=0.
  var keys:=["walk_left","walk_right","walk_forward","walk_back"]
+ # Since the rebuild of Pier 03, a straight route to the rod can bypass
+ # Sella. Walk through their overlapping ranges before heading for the tip.
+ var sella:Node3D=home.orchard.objects.get("met")
+ check(is_instance_valid(sella),"Sella at Pier 03")
+ if not is_instance_valid(sella):return
+ var shared_at:Vector3=sella.global_position.lerp(gps.marker,.365)
  var shared_edge:=false
  for frame in 640:
   gps._process(.03)
@@ -62,7 +68,8 @@ func walk_to_pier():
   if home._station()=="orchard/met" and point.distance_to(w.position)<2.6:
    shared_edge=true
    check(gps.pointing_pier,"Sella is still speaking, the pier is ahead")
-  var heading:=Vector2(point.x-w.position.x,point.z-w.position.z).normalized()
+  var toward:Vector3=point if shared_edge else shared_at
+  var heading:=Vector2(toward.x-w.position.x,toward.z-w.position.z).normalized()
   for k in 4:
    var force:float=[-heading.x,heading.x,-heading.y,heading.y][k]
    if force>0:Input.action_press(keys[k],force)

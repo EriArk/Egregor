@@ -54,6 +54,7 @@ func bridge(dt:float,f,fox):
  var bank:=clampf(turn.z*.286+turn.y*.147,-.251,.251)
  var eye:=Vector2(clampf(f.throttle,-1.,1.)*.38+clampf(turn.y*.72,-.56,.56),clampf(-turn.x*.38,-.31,.31)+.03)
  var strain:=clampf(turn.length()*.85,.0,1.)
+ fox.rig.brace=strain
  fox.focus=eye
  fox.tilt=-.11*f.throttle+bank
  fox.awake=move_toward(fox.awake,.12+strain*.85,dt*3.)

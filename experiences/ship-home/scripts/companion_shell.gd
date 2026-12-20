@@ -14,71 +14,122 @@ const RED:=Color("ca271a")
 const JOINT:=Color("31282b")
 var metal:=Cast.lacquer(.21,.335,.055)
 var glass:=Cast.lacquer(.24,.19)
-var glow:=Cast.lacquer(.05,.29,.52)
+# Keep the same dimmer for photo mode and the pilot's light control.
+# A per-vertex gradient carries the current from graphite to green glass.
+class Lightguides extends ShaderMaterial:
+ var emission_energy_multiplier:=0.:
+  set(power):
+   emission_energy_multiplier=power
+   set_shader_parameter("charge",power)
+
+var glow:=Lightguides.new()
 const Lens=preload("res://scripts/companion_lens.gdshader")
 var drive:=Cast.lacquer(.12,.27,.01)
 var downlight:=SpotLight3D.new()
 var piston:=Node3D.new()
 var ears:Array[Node3D]=[]
-var pupils:Array[Node3D]=[]
+var pupils:Array[MeshInstance3D]=[]
 var apertures:Array[ShaderMaterial]=[]
-var brows:Array[Node3D]=[]
-var lids:Array[Node3D]=[]
+var brows:Array[MeshInstance3D]=[]
+const Enamel=preload("res://scripts/companion_enamel.gdshader")
+var enamel:=ShaderMaterial.new()
 var roots:=PackedVector3Array()
 var normals:=PackedVector3Array()
 
-# Continuous swept ceramic bridge. Attachment surfaces use the same profile.
+# The positive half of the shell carries a tapered muzzle, a rolled
+# lower jaw and a pair of shallow eye sockets. All inlays, lids and
+# eyebrow mountings use this same surface, including while blinking.
 func _bridge(x:float,y:float)->float:
- # A long sloping upper muzzle and a more abrupt return below the jaw.
- var width:=.20+.166*smoothstep(.09,.409,-y)
- var slope:=.325 if y>-.431 else .306
- var h:=(.66*exp(-pow((y+.431)/slope,2.))+.105*exp(-pow((y+.557)/.079,2.)))*smoothstep(-.67,-.599,y)
- return h*exp(-pow(x/width,2.))
+ var width:=.214+.16*smoothstep(.04,.406,-y)-.033*smoothstep(.54,.66,-y)
+ var slope:=.311 if y>-.425 else .33
+ var muzzle:=.665*exp(-pow((y+.425)/slope,2.))+.091*exp(-pow((y+.596)/.065,2.))
+ var n:=absf(x)-.429
+ var socket:=n*n*9.5+pow((y+.009-.18*n)*4.98,2.)
+ return muzzle*exp(-pow(x/width,2.))*smoothstep(-.67,-.626,y)-.068*exp(-socket*1.3)
+
+func _dome(x:float,y:float)->float:
+ return .795*sqrt(maxf(.0,1.-pow((y-.068)/.738,2.)-pow(x/.91,2.)))
 
 func _z(x:float,y:float)->float:
- return .795*sqrt(maxf(.0,1.-pow((y-.068)/.738,2.)-pow(x/.91,2.)))+_bridge(x,y)
+ var z:=_dome(x,y)
+ return z+_bridge(x,y)*smoothstep(.0,.26,z)
 
+# Sample the skin just once. Its vertex normals follow the final
+# relief on both sides of the bridge and at the eye sockets.
 func _cowl(hull):
- var rows:=[]
- for i in 55:
-  var a:=PI*(i/54.-.5)
-  rows.append([0,.068+.738*sin(a),0,.91*cos(a),.795*cos(a)])
- hull.loft(rows,CREAM,88,Vector3.UP)
- for j in hull.points.size():
-  var p:Vector3=hull.points[j]
-  # Warm porcelain under the rolled rim, soft occlusion under the optics.
-  var tint:=.18*smoothstep(-.31,-.64,p.y)
-  tint+=.36*exp(-pow((absf(p.x)-.42)/.299,2.)-pow((p.y-.019)/.186,2.))*smoothstep(.29,.52,p.z)
-  hull.colours[j]=CREAM.lerp(Color("955a39"),tint)
-  if p.z<=0.:continue
-  var w:=smoothstep(0.,.38,p.z)
-  hull.points[j].z+=_bridge(p.x,p.y)*w
-  if w>.01:
-   var nx:=_z(p.x-.002,p.y)-_z(p.x+.002,p.y)
-   var ny:=_z(p.x,p.y-.002)-_z(p.x,p.y+.002)
-   hull.normals[j]=hull.normals[j].lerp(Vector3(nx,ny,.004).normalized(),w).normalized()
+ const SIDES=104
+ const ROWS=63
+ var points:=PackedVector3Array();points.resize(SIDES*ROWS)
+ var tint:=PackedColorArray();tint.resize(SIDES*ROWS)
+ var axes:=PackedVector3Array();axes.resize(SIDES*ROWS)
+ var faces:=PackedInt32Array();faces.resize(SIDES*(ROWS-1)*6)
+ var equator:=PackedVector3Array()
+ for i in SIDES:
+  var a:=i*TAU/SIDES
+  equator.append(Vector3(.91*cos(a),.0,-.795*sin(a)))
+ for i in ROWS:
+  var a:=PI*(i/float(ROWS-1)-.5)
+  var y:=.068+.738*sin(a)
+  var r:=maxf(.0001,cos(a))
+  var warmth:=.218*smoothstep(-.159,-.626,y)
+  for j in SIDES:
+   var k:=i*SIDES+j
+   var p:=equator[j]*r
+   p.y=y
+   var shade:=warmth
+   if p.z>0.:
+    var x:=absf(p.x)
+    var edge:=smoothstep(.0,.26,p.z)
+    p.z+=_bridge(x,y)*edge
+    # Occlusion from the rolled seals, the cheek vanes and brow ridge.
+    var dx:=x-.43
+    var dy:=y-.184*dx
+    shade+=edge*(.438*exp(-dx*dx*11.-dy*dy*30.)+.259*exp(-dx*dx*37.-pow((y+.25)*7.,2.)))
+    shade+=.28*exp(-pow((x-.54)*7.,2.)-pow((y-.38)*6.,2.))
+    shade+=.20*exp(-pow((x-.32)*7.,2.)-pow((y-.69)*11.,2.))
+   points[k]=p
+   tint[k]=CREAM.lerp(Color("985128"),minf(shade,.8))
+   if i<ROWS-1:
+    var m:=i*SIDES+(j+1)%SIDES
+    var f:=k*6
+    faces[f]=k;faces[f+1]=k+SIDES;faces[f+2]=m
+    faces[f+3]=m;faces[f+4]=k+SIDES;faces[f+5]=m+SIDES
+ for j in SIDES:
+  axes[j]=Vector3.DOWN;axes[j+(ROWS-1)*SIDES]=Vector3.UP
+  for i in range(1,ROWS-1):
+   var k:=i*SIDES+j
+   var across:=points[k+1 if j<SIDES-1 else k+1-SIDES]-points[k-1 if j>0 else k-1+SIDES]
+   axes[k]=across.cross(points[k+SIDES]-points[k-SIDES]).normalized()
+ hull.points=points;hull.normals=axes;hull.colours=tint;hull.indices=faces
 
 func build(head:Node3D):
+ enamel.shader=Enamel
+ glow.shader=Enamel
  var hull:=Cast.new();var screen:=Cast.new();var lamps:=Cast.new()
  _cowl(hull)
- var z:=_z(0,-.357)+.011
- screen.loft([[0,-.449,z-.025,.01,.035],[0,-.408,z-.008,.058,.057],
- [0,-.365,z+.004,.104,.068],[0,-.332,z+.001,.119,.063],
- [0,-.31,z-.02,.106,.056],[0,-.283,z-.063,.016,.012]],Color("17161c"),24,Vector3.UP)
- _line(screen,Vector2(0,-.43),Vector2(0,-.456),Vector2(0,-.471),Vector2(0,-.494),.008,INK)
+ var z:=_z(0,-.358)+.017
+ screen.loft([[0,-.454,z-.038,.009,.021],[0,-.416,z-.026,.049,.052],
+  [0,-.384,z-.009,.082,.067],[0,-.365,z+.006,.111,.073],
+  [0,-.334,z-.003,.123,.071],[0,-.312,z-.021,.114,.052],
+  [0,-.293,z-.036,.092,.045],[0,-.277,z-.074,.016,.012]],Color("1e1820"),28,Vector3.UP)
+ _line(screen,Vector2(0,-.43),Vector2(0,-.45),Vector2(0,-.463),Vector2(0,-.483),.008,INK)
+ _line(hull,Vector2(0,.64),Vector2(0,.451),Vector2(0,.011),Vector2(0,-.324),.0024,Color("b88960"))
  for s in [-1.,1.]:
-  _line(screen,Vector2(0,-.494),Vector2(.061*s,-.53),Vector2(.199*s,-.522),Vector2(.322*s,-.396),.009,JOINT)
-  screen.dome(Vector3(.322*s,-.396,_z(.322,-.396)),Vector3(.014,.013,.016),JOINT)
-  _line(hull,Vector2(0,.68),Vector2(.25*s,.57),Vector2(.618*s,.55),Vector2(.79*s,.105),.004,Color("966442"))
-  _line(hull,Vector2(.335*s,.694),Vector2(.5*s,.64),Vector2(.609*s,.43),Vector2(.72*s,.26),.004,Color("966442"))
+  _line(screen,Vector2(0,-.483),Vector2(.069*s,-.514),Vector2(.242*s,-.511),Vector2(.316*s,-.431),.008,Color("241617"))
+  screen.dome(Vector3(.316*s,-.431,_z(.316,-.431)),Vector3(.012,.011,.013),JOINT)
+  _line(hull,Vector2(0,.641),Vector2(.23*s,.602),Vector2(.682*s,.487),Vector2(.78*s,.054),.0042,Color("986137"))
+  var join:=Vector2(0,.641).bezier_interpolate(Vector2(.23*s,.602),Vector2(.682*s,.487),Vector2(.78*s,.054),.5)
+  _line(hull,Vector2(.362*s,.694),Vector2(.381*s,.606),Vector2(.412*s,.553),join,.004,Color("976B46"))
+  _line(hull,Vector2(.78*s,.054),Vector2(.717*s,-.164),Vector2(.633*s,-.19),Vector2(.477*s,-.304),.0044,Color("855635"))
+  _line(hull,Vector2(.477*s,-.304),Vector2(.347*s,-.342),Vector2(.395*s,-.613),Vector2(.0,-.614),.0036,Color("b98159"))
   _plates(hull,s)
   _eye(head,s)
  for i in [-1,0,1]:
   _mark(hull,i)
- Antennae.build(head,ears,hull,lamps,metal)
+ Antennae.build(head,ears,hull,lamps,enamel)
  _sockets(hull,head)
  _service(hull,lamps)
- hull.draw_on(head,"Ceramic",metal)
+ hull.draw_on(head,"Ceramic",enamel)
  screen.draw_on(head,"Muzzle",glass)
  lamps.draw_on(head,"Lightguides",glow)
 
@@ -104,107 +155,149 @@ func _line(part,a:Vector2,b:Vector2,c:Vector2,d:Vector2,r:float,tint:Color):
     part.indices.append_array(PackedInt32Array([m-6,m,n-6,n-6,m,n]))
 
 func _plates(hull,s:float):
- # Interlocking cheek vanes: pearl armour over a fine bronze return.
+ # Paired swept vanes. The shadow in the return between them is baked
+ # into the ceramic so it survives the mobile settings without SSAO.
  for k in 2:
   var rows:=[]
-  for j in 17:
-   var f:=j/16.
-   var x:float=lerpf(.36,[1.095,1.118][k],f)
-   var y:float=[-.14,-.335][k]+[.115,.108][k]*pow(f,4.4)+.047*sin(1.93*PI*f)
-   var z:float=[.502,.513][k]-.475*pow(f,1.4)
-   var bow:=pow(maxf(0.,sin(PI*f)),.68)
-   var w:float=bow*[.154,.165][k]
-   rows.append([x*s,y,z,w*1.42,w*.89,CREAM.lerp(Color("b58a68"),.19*(1.-f))])
+  for j in 25:
+   var f:=j/24.
+   var x:float=lerpf([.457,.433][k],[1.086,1.137][k],f)
+   var y:float=[-.261,-.347][k]+[.301,.21][k]*pow(f,3.81)+.033*sin(2.*PI*f)
+   var z:float=[.598,.599][k]-.478*pow(f,1.34)
+   var bow:=pow(maxf(0.,sin(PI*f)),.661)
+   var w:float=bow*[.104,.128][k]
+   rows.append([x*s,y,z,w*1.54,w,CREAM])
   if s<0:rows.reverse()
+  var first:int=hull.points.size()
   hull.loft(rows,CREAM,20,Vector3.RIGHT)
- var hinge:=Vector3(.555*s,-.289,.643)
- var axis:=Vector3(.56*s,-.078,.83)
- hull.pipe(hinge-axis*.085,hinge+axis*.024,.041,BRASS,.037,16)
- hull.pipe(hinge+axis*.016,hinge+axis*.03,.02,JOINT,-1.,6)
+  for j in range(first,hull.points.size()):
+   var normal:Vector3=hull.normals[j]
+   var f:float=absf(hull.points[j].x)
+   var shade:=.29*(1.-smoothstep(.52,.739,f))+.279*smoothstep(.0,.88,-normal.y)+.16*smoothstep(.05,-.36,normal.z)
+   if k==1:shade+=.353*smoothstep(.4,.91,normal.y)
+   hull.colours[j]=CREAM.lerp(Color("a95627"),shade)
+ var hinge:=Vector3(.478*s,-.319,.649)
+ var axis:=Vector3(.53*s,-.061,.846)
+ hull.pipe(hinge-axis*.082,hinge+axis*.018,.036,BRASS,.032,18)
+ hull.pipe(hinge+axis*.012,hinge+axis*.023,.019,JOINT,-1.,6)
+ hull.pipe(hinge+axis*.019,hinge+axis*.024,.013,LIGHT,-1.,6)
  # Recessed service port at the temple.
  var a:=Vector3(.827*s,.109,-.187);var v:=Vector3(.969*s,.03,-.244)
  for step in [[.0,.061,.152,JOINT],[.047,.09,.128,BRASS],[.073,.105,.102,INK],[.097,.116,.061,LIGHT]]:
   hull.pipe(a+v*step[0],a+v*step[1],step[2],step[3],-1.,24)
 
 func _mark(hull,i:int):
- var rows:=[]
- for j in 15:
-  var f:=j/14.
-  var x:=i*lerpf(.091,.201,f)
-  var y:=lerpf(.339,.635,f)-absf(i)*(.005+.129*f)
-  var radius:=pow(maxf(0.,sin(PI*f)),.86)
-  rows.append([x,y,_z(x,y)+.001,radius*(.054-.013*absf(i)),radius*.035])
- hull.loft(rows,RED,16,Vector3.UP)
+ var rim:=[];var stone:=[]
+ for j in 17:
+  var f:=j/16.
+  var x:=i*lerpf(.086,.204,f)
+  var y:=lerpf(.338,.631,f)-absf(i)*(.005+.119*f)
+  var r:=pow(maxf(0.,sin(PI*f)),.826)
+  var w:=r*(.057-.017*absf(i))
+  var z:=_z(x,y)
+  rim.append([x,y,z,w*1.18,r*.023,Color("8f4217")])
+  stone.append([x,y,z+.007,w,r*.036,RED.lerp(Color("ed4d13"),.5*f)])
+ hull.loft(rim,BRASS,12,Vector3.UP)
+ hull.loft(stone,RED,16,Vector3.UP)
 
-# Follow the cheek curvature at the corners. A simple plane leaves the
-# shutters hanging outside the shell at a three-quarter angle.
-func _seat(part,base:Node3D,offset:float):
- for i in part.points.size():
-  var pt:Vector3=part.points[i]
-  var h:Vector3=base.transform*Vector3(pt.x,pt.y,0)
-  pt.z+=(_z(h.x,h.y)-h.z)*.93+offset
-  part.points[i]=pt
-
+# Share each mesh across both sockets, while gaze, involuntary blinks
+# and the brow pivots stay independently addressable.
 func _eye(head:Node3D,s:float):
- var cradle:=Node3D.new();head.add_child(cradle)
- cradle.name="OpticL" if s<0 else "OpticR"
- cradle.position=Vector3(.417*s,.008,.718)
- cradle.rotation.y=.536*s
- var pivot:=Node3D.new();cradle.add_child(pivot);pupils.append(pivot)
- var bezel:=Cast.new()
- var lens:=Cast.new()
- var upper:=[]
- var lower:=[]
- var pane:=[]
- for j in 33:
-  var t:=j/32.
-  var x:=s*lerpf(-.292,.297,t)
-  var band:=pow(maxf(0.,sin(PI*t)),1.24)
-  var lo:=lerpf(-.086,.004,t)-.096*band+.011*sin(TAU*t)
-  var hi:=lerpf(-.086,.004,t)+.173*band
-  var z:=.011+.04*band
-  upper.append([x,hi,z,.017+.016*band,.008+.034*band])
-  lower.append([x,lo,z,.014,.011])
-  pane.append([x,(hi+lo)*.5,z-.009,.024*band,.5*(hi-lo)])
- upper.append([.355*s,.035,.016,.017,.014])
- upper.append([.40*s,.067,.004,.001,.001])
- if s<0:
-  upper.reverse();lower.reverse();pane.reverse()
- bezel.loft(upper,Color("201c21"),12,Vector3.RIGHT)
- bezel.loft(lower,Color("37292a"),10,Vector3.RIGHT)
- _seat(bezel,cradle,0.)
- bezel.draw_on(pivot,"Enamel",glass)
- lens.loft(pane,CREAM,24,Vector3.RIGHT)
  var coating:=ShaderMaterial.new()
- coating.shader=Lens
- apertures.append(coating)
- _seat(lens,cradle,0.)
- lens.draw_on(pivot,"Iris",coating)
- var brow:=Node3D.new();cradle.add_child(brow);brows.append(brow)
- var arc:=Cast.new()
- var rows:=[]
- for j in 21:
-  var t:=j/20.
-  var x:=s*lerpf(-.225,.303,t)
-  var y:=.211+.075*sin(t*PI)-.015*t
-  var point:=Vector3(x,y,.004)
-  var width:=pow(maxf(0.,sin(t*PI)),.64)*(1.42-t)
-  rows.append([point.x,point.y,point.z,width*.024,width*.031])
- if s<0:rows.reverse()
- arc.loft(rows,Color("8c5237"),12,Vector3.RIGHT)
- _seat(arc,cradle,.006)
- arc.draw_on(brow,"Brow",metal)
- var shut:=Node3D.new();cradle.add_child(shut);lids.append(shut)
- var line:=Cast.new()
- rows=[]
- for j in 21:
-  var t:=j/20.;var x:float=s*(t-.5)*.55
-  var y:float=.126*sin(PI*t)-.104+.069*t
-  rows.append([x,y,.03-.045*pow(t*2.-1.,2.),.018,.039*sin(PI*t)])
- if s<0:rows.reverse()
- line.loft(rows,INK,10,Vector3.RIGHT)
- _seat(line,cradle,.018)
- line.draw_on(shut,"Closed",metal)
+ coating.shader=Lens;apertures.append(coating)
+ coating.set_shader_parameter("side",s)
+ var optic:=MeshInstance3D.new()
+ optic.name="OpticL" if s<0 else "OpticR"
+ optic.mesh=_vision() if pupils.is_empty() else pupils[0].mesh
+ optic.material_override=coating
+ optic.position=Vector3(.433*s,0,.718)
+ optic.scale.x=s
+ head.add_child(optic);pupils.append(optic)
+ var brow:MeshInstance3D
+ if brows.is_empty():
+  var arc:=Cast.new()
+  var rows:=[]
+  for j in 25:
+   var t:=j/24.
+   var v:=Vector2(.203,.203).bezier_interpolate(Vector2(.267,.34),Vector2(.496,.364),Vector2(.693,.196),t)
+   var point:=Vector3(v.x,v.y,_z(v.x,v.y)+.012)-Vector3(.438,.255,.701)
+   var width:=pow(maxf(0.,sin(t*PI)),.572)*(1.43-1.19*t)
+   rows.append([point.x,point.y,point.z,width*.044,width*.036])
+  arc.loft(rows,Color("754027"),12,Vector3.RIGHT)
+  brow=arc.draw_on(head,"BrowL",enamel)
+ else:
+  brow=MeshInstance3D.new();brow.name="BrowR"
+  brow.mesh=brows[0].mesh;brow.material_override=enamel
+  head.add_child(brow)
+ brow.position=Vector3(.438*s,.255,.701)
+ brow.scale.x=s
+ brows.append(brow)
+
+# Each section spans the lower bezel, the glass and the upper shutter.
+# UV and UV2 hold the two shut profiles, one relaxed and one smiling.
+func _vision()->ArrayMesh:
+ var shape:=Cast.new()
+ var sleep:=PackedVector2Array()
+ var smile:=PackedVector2Array()
+ var pivot:=Vector3(.433,.0,.718)
+ var cocoa:=Color("292029")
+ const N=40
+ var count:=0
+ for j in N+9:
+  var t:=minf(j/float(N),1.)
+  var flick:=maxf(0.,(j-N)/8.)
+  var x:=lerpf(.171,.673,t)+flick*.114
+  var bow:=pow(maxf(.0,sin(PI*t)),.91)
+  var line:=lerpf(-.088,.033,t)+flick*(.109*flick-.031)
+  var fall:=line-.108*bow
+  var rise:=line+.15*bow+.012*sin(TAU*t)
+  var shut:=line-.073*bow
+  var joy:=line+.112*bow
+  var fade:=smoothstep(-.02,.09,t)*(1.-flick)
+  var width:=(.008+.017*bow+.014*t)*fade
+  var profile:=[
+   [fall-.022,-.022,-.002,Color("814934")],[fall-.015,-.015,.027,cocoa],
+   [fall-.007,-.007,.034,cocoa],[fall,.0,.012,INK]]
+  for k in 11:
+   var u:=float(k)*.1
+   var tint:float=(.294+.706*smoothstep(1.,.47,u))*(.29+.71*bow)
+   profile.append([lerpf(fall,rise,u),0.,.017+.078*bow*sin(PI*u),Color(tint,0,0,0)])
+  profile.append_array([[rise,0.,.016,cocoa],[rise+.003,.002,.048,INK],
+    [rise+width,width*.75,.059,cocoa],[rise+width*1.58,width*1.28,.047,Color("563526")],
+    [rise+width*1.99,width*1.45,.024,cocoa],[rise+width*2.25,width*1.63,-.009,Color("914e28")]])
+  count=profile.size()
+  var first:int=shape.points.size()
+  for i in count:
+   var row:Array=profile[i]
+   var y:float=row[0] if i>=4 else fall+(row[0]-fall)*fade
+   var z:float=row[2]*fade+.005*(1.-fade)
+   var low:float=shut+row[1]*(fade if i<4 else 1.)
+   var high:float=joy+row[1]*(fade if i<4 else 1.)
+   var folded:float=clampf(z,.0,.043)
+   shape.points.append(Vector3(x,y,_z(x,y)+z)-pivot)
+   shape.colours.append(row[3])
+   sleep.append(Vector2(low,_z(x,low)+folded-pivot.z))
+   smile.append(Vector2(high,_z(x,high)+folded-pivot.z))
+   if i>0 and j>0:
+    var a:=first+i
+    var b:=a-count
+    shape.indices.append_array(PackedInt32Array([b-1,b,a-1,b,a,a-1]))
+ for j in N+9:
+  var first:=j*count
+  for i in count:
+   var k:=first+i
+   var tangent:Vector3=shape.points[first+mini(count-1,i+1)]-shape.points[first+maxi(0,i-1)]
+   var across:Vector3=shape.points[k+count if j<N+8 else k]-shape.points[k-count if j>0 else k]
+   var axis:Vector3=across.cross(tangent).normalized()
+   shape.normals.append(axis if axis.length_squared()>.5 else Vector3.BACK)
+ var mesh:=ArrayMesh.new()
+ var data:=[]
+ data.resize(Mesh.ARRAY_MAX)
+ data[Mesh.ARRAY_VERTEX]=shape.points;data[Mesh.ARRAY_NORMAL]=shape.normals
+ data[Mesh.ARRAY_COLOR]=shape.colours;data[Mesh.ARRAY_INDEX]=shape.indices
+ data[Mesh.ARRAY_TEX_UV]=sleep;data[Mesh.ARRAY_TEX_UV2]=smile
+ mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+ return mesh
 
 func thruster(lift:float,lit:bool):
  var travel:=smoothstep(.03,.89,lift)
@@ -252,20 +345,19 @@ func _sockets(hull,head):
 func pose(t:float,rest:float,focus:Vector2,interest:float,pulse:bool,smile:float):
  var phase:=fposmod(t+2.05,4.19)
  var blink:=maxf(smoothstep(.095,.0,absf(phase-.13)),smoothstep(.07,.0,absf(phase-.368))*.72)
- var wink:=maxf(blink,maxf(rest,smile))
+ var wink:=maxf(blink,maxf(smoothstep(.26,.792,rest),smile))
  for i in 2:
   var s:=float(2*i-1)
   var ear:=ears[i]
   var twitch:=sin(t*16.+i)*pow(maxf(0.,cos(t*1.39+float(i)*1.74)),12.)
   ear.rotation.z=s*(-.59*rest+interest*.09+.095*twitch-.155*smile)
   ear.rotation.x=.17*interest-.32*rest+.07*twitch+.05*focus.x*s
-  ear.rotation.y=s*.24*interest+focus.x*.21
-  brows[i].rotation.z=s*(.09*smile-.18*interest-.08*rest)+.053*focus.x
-  brows[i].position.y=.035*interest-.019*wink
-  apertures[i].set_shader_parameter("gaze",Vector2(focus.x*.048-s*.009,focus.y*.017-.009))
-  pupils[i].visible=wink<.81;lids[i].visible=not pupils[i].visible
-  pupils[i].scale.y=lerpf(1.,.14,wink)
- glow.emission_energy_multiplier=lerpf(.43,.068,rest)+(.068*sin(t*2.2)+interest*.29 if pulse else 0.)
+  ear.rotation.y=s*(.093+.237*interest)+focus.x*.21
+  brows[i].rotation.z=s*(.061*smile-.093*interest-.055*rest)+.031*focus.x
+  brows[i].position.y=.255+.019*interest-.019*wink
+  apertures[i].set_shader_parameter("gaze",Vector2(focus.x*.048-s*.009,focus.y*.021-.012))
+  apertures[i].set_shader_parameter("shutters",Vector2(wink,smile))
+ glow.emission_energy_multiplier=lerpf(.68,.137,rest)+(.065*sin(t*2.2)+interest*.35 if pulse else 0.)
 
 # Rounded panel spanning the back of the ceramic case. Each edge follows
 # the curvature of the head so the gasket remains flush at grazing angles.

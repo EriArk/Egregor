@@ -1,33 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 shader_type spatial;
 render_mode specular_schlick_ggx;
+uniform float side = 1.;
 uniform vec2 gaze;
+uniform vec2 shutters;
 varying vec2 optic;
 
 void vertex() {
-    optic = VERTEX.xy;
+    // UV and UV2 store closed and smiling sections of the two shutters.
+    // Moving the aperture leaves the iris circular through the whole blink.
+    VERTEX.yz = mix(VERTEX.yz, mix(UV,UV2,shutters.y), shutters.x);
+    // Both catchlights reflect the same window on the shared mesh.
+    optic = vec2(VERTEX.x * side, VERTEX.y);
 }
 
 void fragment() {
-    vec2 pt = (optic - gaze) / vec2(0.142, 0.146);
-    float r = length(pt);
-    float aa = clamp(fwidth(r), 0.008, 0.25);
-    float v = clamp(0.47 - 0.54 * pt.y, 0., 1.);
-    float a = atan(pt.y, pt.x + 0.00001);
-    float etch = (sin(a * 53.0 + r) + sin(a * 97.0 - 2.0*r)) * max(0.0, 1.0 - 13.0*aa);
-    vec3 iris = mix(vec3(.012,.093,.058), vec3(.25,.92,.51),v);
-    iris *= 0.89 + 0.21*etch;
-    iris *= 1.0 - 0.53*smoothstep(.78, 1.,r);
-    vec3 pupil = mix(vec3(.003,.006,.008),vec3(.008,.021,.018),v);
-    vec3 glass = mix(pupil,iris,smoothstep(.546-aa,.55+aa,r));
-    glass *= 1.0 - .38 * smoothstep(.73, .74+aa, r)*(1.-smoothstep(.77,.78+aa,r));
-    vec3 reflector = mix(vec3(.003,.009,.008),vec3(.67,.64,.36),v)*.72;
-    glass = mix(glass,reflector,smoothstep(.97-aa,1.+aa,r));
-    float star = 1.-smoothstep(.143-aa,.15+aa,length(pt-vec2(-.34,.24)));
-    star += 1.-smoothstep(.091-aa,.11+aa,length(pt-vec2(-.07,.31)));
-    ALBEDO = glass * .29;
-    EMISSION = glass * .51 + star*vec3(1.8,1.35,.83);
-    METALLIC = 0.08;
-    ROUGHNESS = .26;
-    SPECULAR = .22;
+    vec2 p = (optic - gaze) / vec2(.127,.15);
+    float r = length(p);
+    float aa = clamp(fwidth(r),.008,.3);
+    float v = clamp(.48 - p.y*.53,.0,1.);
+    float t = atan(p.y,p.x+.00001);
+    float etch = .051*(sin(t*38.+r)+sin(t*81.-r*7.)+sin(t*153.+r*6.))*max(0.,1.-10.*aa);
+    vec3 green = mix(vec3(.012,.049,.038),vec3(.242,.784,.337),v);
+    green *= .73 + etch + .26*sin((r-.52)*6.);
+    green += vec3(.21,.084,.013)*(1.-smoothstep(.54,.67,r));
+    vec3 pupil = mix(vec3(.012,.003,.006),vec3(.022,.028,.016),v);
+    vec3 iris = mix(pupil,green,smoothstep(.493-aa,.493+aa,r));
+    iris *= 1.0-.73*smoothstep(.805,1.,r);
+    vec3 ivory = mix(vec3(.106,.075,.029),vec3(.92,.80,.494),v);
+    vec3 glass = mix(iris,ivory,smoothstep(1.-aa,1.+aa,r));
+    glass *= COLOR.r;
+    float gleam = 1.-smoothstep(.139-aa,.139+aa,length(p-vec2(-.306,.278)));
+    gleam += 1.-smoothstep(.090-aa,.090+aa,length(p-vec2(.007,.424)));
+    float edge = 1.-smoothstep(.052-aa,.052+aa,length(p-vec2(.409,-.496)));
+    float lid = step(.5,COLOR.a);
+    ALBEDO = mix(glass*.42,COLOR.rgb*COLOR.rgb,lid);
+    EMISSION = mix(glass*.495 + gleam*vec3(2.58,1.92,.93)+edge*vec3(.47,.98,.666),vec3(.003,.001,.0012),lid);
+    METALLIC = .13;
+    ROUGHNESS = mix(.213,.279,lid);
+    SPECULAR = .30;
 }
