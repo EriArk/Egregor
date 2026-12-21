@@ -75,16 +75,21 @@ func _build(i:int)->Node3D:
  anchor.set_meta("approach",Vector3(0,-.55,.63))
  var console=Node3D.new();root.add_child(console);console.name="Console"
  console.position=Vector3(0,.86,-.43);console.rotation.x=-.34
+ var tray:=Node3D.new();root.add_child(tray)
+ art.Trim.mark(tray,art.Trim.HAULER)
  for j in [-1,1]:
-  art.strut(root,Vector3(j*.23,.06,-.18),Vector3(j*.24,.81,-.42),.039,.026,art.BRASS)
- art.box(console,Vector3.ZERO,Vector3(.73,.395,.088),Color("364854"),true)
+  art.strut(tray,Vector3(j*.23,.06,-.18),Vector3(j*.24,.81,-.42),.039,.026,art.BRASS)
+ var bezel:MeshInstance3D=art.box(console,Vector3.ZERO,Vector3(.73,.395,.088),Color("364854"),true)
+ art.Trim.mark(bezel,art.Trim.HAULER)
  art.box(console,Vector3(0,0,.047),Vector3(.67,.34,.015),Deck.BG)
  for j in 6:
   var x=(j-2.5)*.097
-  art.box(root,Vector3(x,.756,-.045),Vector3(.059,.032,.081),tone if j%3==0 else art.BRASS)
- art.box(root,Vector3(0,.727,-.081),Vector3(.72,.052,.25),Deck.LINE)
+  art.box(tray,Vector3(x,.756,-.045),Vector3(.059,.032,.081),tone if j%3==0 else art.BRASS)
+ art.box(tray,Vector3(0,.727,-.081),Vector3(.72,.052,.25),Deck.LINE)
+ art.wayfarer.mount(root,"_post",.69).name="CrewPanel"
  art.box(root,Vector3(0,.86,.796),Vector3(.205,.015,.02),tone,false,true)
  art.batch_static(root)
+ art.trim.apply_to(root)
  # Blank the idle diagram while the seated display has live telemetry.
  var idle=Node3D.new();console.add_child(idle);idle.name="Idle"
  art.label(idle,"NAV   /   01" if i==0 else "POWER   /   02",Vector3(0,.11,.063),0,16,tone)
@@ -177,6 +182,9 @@ func _snapshot()->Dictionary:
   var q=wing.quaternion
   var delta=ship.flight.location-wing.position
   state.kite=[v.x,v.y,v.z,q.x,q.y,q.z,q.w,wing.speed.length(),delta.x,delta.y,delta.z,int(wing.returning)]
+ if not ship.art.trim.industrial:
+  var loader=ship.bay
+  state.loader=[loader.clock,int(loader.inbound),int(loader.turn_on_entry)] if loader.actor==wing else []
  if bridge.field.site>=0:state.field=bridge.field.snapshot()
  state.systems=[roundi(a.hull),roundi(a.heat),roundi(a.engine),roundi(a.weapon),roundi(a.shield_capacity()),roundi(100*a.supply())]
  var part:String=a.plant.bypass if a.plant.bypass else a.plant.weakest()
@@ -194,6 +202,11 @@ func _restore(data:Dictionary)->bool:
  for id in r:
   if not id is String or (id and r.count(id)>1):return false
  if not Session.numbers(data.get("pips"),3,4) or not Session.numbers(data.get("kite"),12,100000) and data.get("kite")!=[]:return false
+ if data.get("loader",[])!=[]:
+  var movement=data.loader
+  if not Session.numbers(movement,3,ship.bay.Track.READY) or movement[0]<0 or not data.kite:return false
+  for i in [1,2]:
+   if movement[i]!=0 and movement[i]!=1:return false
  if not Session.numbers([data.get("sector"),data.get("shield"),data.get("target"),data.get("cell"),data.get("hull")],5,10000):return false
  if data.sector<0 or data.sector>=a.ORIGINS.size() or data.target< -1 or data.target>=a.CATALOG.size():return false
  if data.has("field") and not bridge.field.accepts(data.field):return false
@@ -285,6 +298,7 @@ func tick(dt:float):
    seats[i].get_node("Post").text=net.members.get(occupant,"Crew").left(12) if occupant else ["NAV","SYS"][i]
  if wing.active:wing.step(dt)
  else:ship.fighter.step(dt)
+ if bridge.guest or ship.bay.remote_away:ship.bay.follow_peer(self,dt)
  if not seat:return
  var now=Time.get_ticks_msec()
  if not net.admitted or net.releasing or now-net.last_snapshot>3200 or (roles[seat]!=net.visit and now-requested_at>1550):

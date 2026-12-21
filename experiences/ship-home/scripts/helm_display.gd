@@ -94,6 +94,7 @@ func bind(flight,walker) -> void:
   for end in [-1,1]:
    f.art.box(track,Vector3(end*0.347,-0.265,-0.024),Vector3(0.018,0.53,0.163),f.art.TRIM)
   f.art.box(track,Vector3(0,-0.011,0.052),Vector3(0.693,0.013,0.035),f.art.BRASS)
+  f.art.wayfarer.mount(track,"_cassette")
   var mount:=Node3D.new();track.add_child(mount)
   mount.position.y=STOWED_Y;mount.hide()
   # The glass sits flush in a radiused wood cabinet with a woven speaker below.

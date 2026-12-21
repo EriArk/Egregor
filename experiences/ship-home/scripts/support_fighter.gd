@@ -8,7 +8,7 @@ var follow:=false
 var charge:=100.
 var recovering_boost:=false
 var flight_sector:=-1
-const START:=Vector3(0,6.,-6.)
+const START:=preload("res://scripts/wayfarer_track.gd").START
 var home
 var active:=false
 var returning:=false
@@ -41,6 +41,7 @@ func build() -> void:
  var model:=Node3D.new();add_child(model)
  model.rotation.y=PI;model.position.y=-.82
  home.studio.mission_deck.fighter(model,false);home.art.batch_static(model)
+ home.art.trim.apply_to(model)
  for side in [-1,1]:
   var jet:=Node3D.new();add_child(jet);jets.append(jet)
   jet.position=Vector3(side*.47,-.06,1.24)
@@ -77,6 +78,8 @@ func deploy() -> String:
  var reason:=blocker()
  if reason!="":return reason
  if not crew_remote and not home.walker.seated and home._station()!="fighter-bay":return "Visit the fighter cradle"
+ reason=home.bay.check(false)
+ if reason:return reason
  if not camera:build()
  if not crew_remote:
   if home.walker.seated:home.instruments.open("")
@@ -97,10 +100,12 @@ func deploy() -> String:
  trail.assign([position]);report_time=0.
  show();reset_physics_interpolation()
  if not crew_remote:camera.make_current()
+ home.bay.begin(self)
  return ""
 
 func finish(save:=true) -> void:
  if not active:return
+ if home.bay.actor==self:home.bay.reset()
  var docked:=returning
  active=false;returning=false
  home.flight.avionics.plant.deployed=false
@@ -131,8 +136,14 @@ func input(event:InputEvent) -> void:
    return
  var keyboard:=event is InputEventKey or (desktop!=null and event is InputEventMouseButton)
  if key==JOY_BUTTON_B or (keyboard and (event.is_action_pressed("helm_action" if desktop else "ui_accept") or event.is_action_pressed("ui_cancel"))):
-  if returning:finish()
+  if returning:
+   if home.bay.actor==self:home.bay.skip=true
+   elif not home.art.trim.industrial and home.bay.rig.blocked(false):home.notify(home.bay.text(home.bay.OBSTRUCTED))
+   else:finish()
   else:returning=true
+ elif home.bay.actor==self:
+  var brake:bool=event.is_action_pressed("pilot_brake") or (not desktop and event is InputEventKey and event.pressed and event.physical_keycode==KEY_TAB)
+  if key==JOY_BUTTON_A or brake:home.bay.skip=true
  elif not returning:
   if switch_group(event):return
   if key in [JOY_BUTTON_X,JOY_BUTTON_RIGHT_STICK] or (keyboard and (event.is_action_pressed("helm_target" if desktop else "kite_mark") or (desktop and event.is_action_pressed("helm_scope")))):mark()
@@ -279,6 +290,9 @@ func step(dt:float) -> void:
   return
  if not plant.deployed or f.avionics.sector!=flight_sector or f.remote_helm or f.mode not in [f.Mode.BERTH,f.Mode.FLYING]:
   finish(false);return
+ if home.bay.actor==self:
+  if plant.cell<=2. or plant.fighter<=5. or not a.enabled[3]:returning=true
+  home.bay.advance(dt);return
  cooldown-=dt;report_time-=dt;next_read-=dt
  flash_time-=dt
  if flash_time<=0.:flash.hide()
@@ -298,7 +312,10 @@ func step(dt:float) -> void:
   var before:=position
   position=position.move_toward(target,dt*clampf(separation()*.85,32.,320.))
   speed=(position-before)/dt
-  if position.distance_to(goal)<1.:finish();return
+  if position.distance_to(goal)<1.:
+   if home.art.trim.industrial:finish()
+   else:home.bay.begin(self,true)
+   return
  else:
   steer(dt)
   var next:=position+speed*dt
@@ -327,6 +344,8 @@ func caption() -> String:
 
 func present() -> void:
  home.prompts.clear_world();home.status.hide()
+ if home.bay.actor==self:
+  home.prompts.actions(home.bay.actions());return
  var actions:=[["kite_power","Thrust"],["kite_brake","Brake"],["kite_boost","Boost"],["kite_fire","Lance" if lance else "Pulse"],["kite_group","Switch"],["kite_mark","Target / hold wheel" if home.prompts.gamepad else "Mark / scan"]]
  if home.flight.mode==home.flight.Mode.FLYING:actions.append(["quick_ship","Hold" if follow else "Follow"])
  actions.append(["kite_recall","Recall"])

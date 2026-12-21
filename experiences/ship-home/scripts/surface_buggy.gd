@@ -83,6 +83,7 @@ func build() -> void:
  for side in [-1,1]:rails[side]=home.studio.mission_deck.side_rail(self,side,.67)
  for wheel in wheels:
   chassis.add_child(wheel);home.art.batch_static(wheel)
+ home.art.trim.apply_to(self)
  payload=home.Camp.field_case(home.art,self,Vector3(0,0.82,-0.8))
  seat=Marker3D.new();add_child(seat);seat.position=Vector3(0,0.80,-0.02);seat.set_meta("rest","bench");seat.set_meta("approach",Vector3(0,0,1))
  camera=Camera3D.new();add_child(camera);camera.current=false;camera.position=Vector3(0,2.45,-4.3);camera.rotation=Vector3(-0.24,PI,0);camera.fov=62
@@ -103,7 +104,7 @@ func build() -> void:
  home.art.batch_static(loading_mark)
 
 func sync() -> void:
- if home==null:return
+ if home==null or (home.bay.actor==self and not home.bay.stowing):return
  if not home.outside or (touring() and tour.site!=home.visit_berth()):tour.clear()
  var cart:=data()
  var deployed:=not berthed()
@@ -121,7 +122,7 @@ func sync() -> void:
   flag.visible=visible and not touring();loading_mark.visible=visible;loading_mark.position=origin()+garage()
 
 func remember() -> void:
- if not driving or berthed():return
+ if not driving or berthed() or home.bay.actor==self:return
  var offset:=position-origin();var cart:=data()
  cart.x=offset.x;cart.y=offset.y;cart.z=offset.z;cart.yaw=wrapf(rotation.y,-PI,PI)
 
@@ -130,17 +131,31 @@ func dispatch() -> String:
  if not slots.online("buggy-bay"):return slots.hint("buggy-bay")
  var cart:=data()
  if not at_bay():return "Land on an island and visit the buggy bay."
+ var roll_out:bool=berthed() and not home.art.trim.industrial
+ if roll_out:
+  var error:String=home.bay.check(true)
+  if error:return error
  if not surveying():
   if not berthed():return "The buggy is deployed with the survey team."
-  tour=departure()
+  if roll_out:
+   var apron:=_apron()
+   tour={"cargo":"tour","site":home.flight.berth,"bay":apron,"x":apron.x,"y":apron.y+.03,"z":apron.z,"yaw":home.flight.attitude.get_euler().y}
+  else:tour=departure()
   if tour.is_empty():return "No clear lane around this pad."
  elif berthed():
-  var before:=cart.duplicate(true);var start:=garage()+Vector3.UP*0.15
+  var before:=cart.duplicate(true);var start:=_apron()+Vector3.UP*.03 if roll_out else garage()+Vector3.UP*0.15
   cart.merge({"cargo":"sampling" if cart.cargo=="camped" else "instruments","x":start.x,"y":start.y,"z":start.z,"yaw":PI},true)
   if not home.store.save(home.rows):
    cart.merge(before,true);return home.store.error
  home.computer.close();home._outside(true);sync();mount(false)
+ if roll_out:home.bay.begin(self)
  return ""
+
+func _apron() -> Vector3:
+ var track=home.bay.road
+ var ground:Vector3=track.axles(track.PARK).origin
+ var pad:Vector3=home.flight.BERTHS[1] if surveying() else home.flight.landing_point(home.flight.berth)
+ return home.flight.location+home.flight.attitude*ground-pad-Vector3.UP*home.flight.GROUND_Y
 
 func _tread(side:int) -> Vector3:
  return to_global(Vector3(side*.72,.42,0.))
@@ -197,6 +212,7 @@ func exit_spot() -> Variant:
 
 func leave(exit_at:Variant=null) -> void:
  if not driving:return
+ if home.bay.actor==self:home.bay.reset(true)
  remember();driving=false;speed=0;velocity=Vector3.ZERO
  var walker=home.walker
  walker._settle_pose()
@@ -209,7 +225,13 @@ func leave(exit_at:Variant=null) -> void:
   walker.finish_rest(false);walker.global_position=to_global(Vector3(1.52,0.25,0))
  walker.camera.make_current();walker.velocity=Vector3.ZERO;walker.reset_physics_interpolation()
 
+func set_driver() -> void:
+ home.walker.global_position=global_position
+ home.walker.visual.global_transform=global_transform*rider_pose
+
 func step(dt:float) -> void:
+ if home.bay.actor==self:
+  home.bay.advance(dt);return
  var movement:Vector2=home.walker.sticks.move_stick()
  var stick:=-movement.y
  var throttle:=maxf(stick,Input.get_action_strength("field_use"))-maxf(-stick,Input.get_action_strength("field_aim"))
@@ -249,6 +271,13 @@ func interact() -> void:
   if exit_at==null:
    home.notify("Both sides blocked · Move the buggy to level ground")
    return
+ if exit_at==null and not home.art.trim.industrial and not home.bay.stowing:
+  if not home.store.writable and not touring():home.notify(home.store.error);return
+  if home.bay.active:home.notify(home.bay.text(home.bay.BUSY));return
+  if home.bay.rig.blocked(true,true):home.notify(home.bay.text(home.bay.OBSTRUCTED));return
+  if not home.bay.road.plot(home):home.notify(home.bay.text("No clear lane around this pad."));return
+  speed=0.;velocity=Vector3.ZERO
+  home.bay.begin(self,true);return
  if touring():
   if exit_at==null:recover()
   else:leave(exit_at)

@@ -1,8 +1,12 @@
 shader_type spatial;
 uniform int light_detail = 1;
+uniform bool wayfarer = false;
 uniform vec2 fixture_gain=vec2(1.);
 render_mode cull_disabled;
 uniform sampler2D veneer : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D built_in : repeat_disable, filter_linear_mipmap;
+uniform sampler2D loose : repeat_disable, filter_linear_mipmap;
+uniform sampler2D panorama : repeat_enable, filter_linear_mipmap;
 uniform sampler2D contacts : repeat_disable, filter_linear_mipmap;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec4 timber : source_color = vec4(0.48, 0.355, 0.27, 1.0);
@@ -15,6 +19,16 @@ varying vec2 plan;
 
 void vertex() {
     plan = VERTEX.xz;
+}
+
+// Project the light down the reflected ray to keep its highlight under its
+// real fixture when walking. Grazing angles lengthen the streak. The width
+// across the line of sight stays narrow on the waxed grain.
+float lacquer(vec2 delta, vec2 along) {
+    vec2 q = vec2(dot(delta,vec2(-along.y,along.x)),dot(delta,along));
+    float r = dot(q*q,vec2(9.85,1.36));
+    float lobe = 1./(1.+r);
+    return lobe * (.26+.74*lobe);
 }
 
 void fragment() {
@@ -49,6 +63,10 @@ void fragment() {
         }
         wood *= vec3(.89,.84,.79)+vec3(.19,.20,.21)*ash+.19*pores;
     }
+    if(wayfarer) {
+        wood *= vec3(.878,.838,.808);
+        slope*=.67;
+    }
     wood *= 1.0 - 0.44 * seam;
     // Cut the ends of the inset runner to the same radius as the interior trim.
     vec2 end = abs(plan - vec2(0.0, 0.62)) - vec2(0.66, 3.80);
@@ -61,6 +79,12 @@ void fragment() {
     float end_motif = abs(abs(plan.y - 0.62) - 3.54 + abs(plan.x) * 0.33);
     float stitch = 1.0 - smoothstep(0.007, 0.011 + aa, abs(end_motif - 0.045));
     weave = mix(weave, binding.rgb, stitch * 0.48 * (1.0 - smoothstep(0.65, 0.70, abs(plan.x))));
+    if(wayfarer){
+        float nap=texture(grain,plan*vec2(1.8,1.23)).a;
+        weave *= vec3(.88,1.19,1.3)*(.84+.25*nap+.068*rib);
+        float trim=1.-smoothstep(.003,.007+aa,abs(edge+.074));
+        weave=mix(weave,binding.rgb,.37*trim);
+    }
     ALBEDO = mix(wood, mix(weave, binding.rgb, 0.78 * piping), cloth);
     // Only the forward recess falls into shadow when the pilot takes the seat.
     float bow = (1.0-smoothstep(-3.65,-2.3,plan.y))*(1.0-smoothstep(1.65,2.7,abs(plan.x)));
@@ -85,6 +109,16 @@ void fragment() {
     float skirt = textureLod(contacts, uv, 2.92).r;
     float wall = smoothstep(5.1, 6.12, length(plan - vec2(0.0,0.60)));
     float clear = (1.0 - foot * 0.63) * (1.0 - skirt * 0.55) * (1.0 - wall * 0.50);
+    if(wayfarer){
+        vec2 built=textureLod(built_in,plan/14.+.5,.72).rg;
+        float shade=textureLod(built_in,plan/14.+.5,3.32).r;
+        float feet=textureLod(loose,uv,.66).r;
+        float falloff=textureLod(loose,uv,2.85).r;
+        clear=(1.-.74*feet)*(1.-.62*falloff)*(1.-wall*.37)
+              *mix(.078,1.,pow(built.r,2.12))*mix(.17,1.,shade*shade);
+        EMISSION+=wood*vec3(2.16,.98,.331)*built.g*built.g*fixture_gain.y;
+        SPECULAR=mix(.238,.127,cloth);
+    }
     ALBEDO *= clear;
     ROUGHNESS = mix(0.30 + 0.13 * figure + seam * 0.25, 0.92 - 0.56 * piping, cloth);
     slope *= 1.-cloth;
@@ -105,6 +139,7 @@ void fragment() {
         float cast = 1.-smoothstep(.19,1.,dot(pane*pane,vec2(.59,.21)));
         float bars = smoothstep(.012,.130,abs(abs(pane.x)-.42));
         float wash = cast*(.19+.81*bars)*fixture_gain.x;
+        if(wayfarer)wash*=.36;
         ALBEDO *= .81+vec3(.36,.72,.94)*wash;
         EMISSION += vec3(.018,.065,.091)*wash*(1.-.74*cloth);
         // Soft amber highlight on the inner lip of the visible roof ring.
@@ -119,6 +154,42 @@ void fragment() {
             float frame = smoothstep(.0,.24,abs(sin(atan(glass.x,-glass.y+.0001)*12.)));
             EMISSION += vec3(.039,.076,.100)*sill*frame*(1.-cloth)*(1.-seam)*fixture_gain.x;
         }
+    }
+    if(wayfarer && light_detail>0){
+        // Reproject the full salon into its varnish. The timber figure
+        // stretches the soft reflected lamps along individual boards.
+        vec3 ray=normalize(vec3(plan.x-eye.x,eye.y,plan.y-eye.z));
+        vec2 ctr=plan-vec2(0.,.60);
+        float b=dot(ctr,ray.xz);
+        float a=max(.001,dot(ray.xz,ray.xz));
+        float d=(sqrt(max(0.,b*b+a*(34.-dot(ctr,ctr))))-b)/a;
+        d=clamp(min(d,2.69/max(.05,ray.y)),.02,12.);
+        vec3 look=vec3(plan.x,-1.47,plan.y-1.7)+d*ray;
+        look.xz+=slope*2.+vec2(figure-.92,pores)*.22;
+        look.y+=pores*.73;
+        look=normalize(look);
+        vec2 pos=vec2(atan(look.z,look.x+.00001)*.159155,asin(clamp(look.y,-1.,1.))*.318310)+.5;
+        vec3 sample_light=textureLod(panorama,pos,2.44+1.1*varnish).rgb;
+        vec3 reflected=sample_light*sample_light*vec3(1.48,.89,.49);
+        vec2 incidence=(plan-eye.xz)/max(eye.y,.15);
+        vec2 along=incidence*inversesqrt(.027+dot(incidence,incidence));
+        vec2 core=plan+2.35*slope+vec2(.31*(figure-.91),.23*pores);
+        vec2 table=core+incidence*.99;
+        // Amber table lights, reading lamp, berth cubbies and cooker hood.
+        vec2 near_lamp=vec2(4.628*sign(table.x),-1.979);
+        float pools=1.06*lacquer(table-near_lamp,along);
+        vec2 high=core+incidence*1.40;
+        pools+=.77*lacquer(high-vec2(-.958,5.813),along);
+        pools+=.34*lacquer(high-vec2(1.494,5.37),along);
+        pools+=.63*lacquer(high-vec2(-4.17,3.35),along);
+        pools+=.47*lacquer(high-vec2(-4.82,1.25),along);
+        vec2 water=core+incidence*1.16-tank_spill.xy;
+        float pane=dot(water,tank_spill.zw);
+        water-=tank_spill.zw*clamp(pane,-.84,.84);
+        float lake=lacquer(water,along)*tank_gain;
+        float gloss=(.55+.67*varnish+.31*pores)*(.64+.36*figure);
+        vec3 fixtures=vec3(1.,.49,.198)*pools*fixture_gain.y+vec3(.059,.307,.36)*lake;
+        EMISSION+=(reflected*fixture_gain.y+fixtures)*gloss*(1.-cloth)*(1.-seam);
     }
     EMISSION = (EMISSION + vec3(0.096,0.065,0.031) * glint * fixture_gain.y) * clear;
 }

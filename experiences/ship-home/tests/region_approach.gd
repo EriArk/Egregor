@@ -10,12 +10,13 @@ func run() -> void:
  var baseline:=hash(f.obstacles_by_berth)
  var pier:Vector3=f.fishing_spots[9]
  var shell=f.chart_islands[f.Regions.BERTH_CONTACT[15]][0]
- check(cache.places.is_empty() and not f.fishery and not f.lodge and not f.research,"Outer home islands start dormant")
+ # The meadow at berth 1 is intentionally preloaded during boarding.
+ check(cache.places.keys()==[1] and cache.places[1].root.visible and not f.fishery and not f.lodge and not f.research,"Outer home islands start dormant")
  check(f.station_rooms.has(0) and f.station_rooms.has(f.lab.SITE) and f.harbor and f.quay_desks.has(1),"Home services remain available")
  print("Approach recipes ",cache.recipes.keys())
  f.reset(2)
  var gate=f.station_rooms[2]
- check(cache.places.size()==1 and cache.places[2].root.visible,"Restore just the arrival station")
+ check(cache.places.size()==2 and cache.places.has(1) and cache.places[2].root.visible,"Restore arrival station beside the warm meadow")
  # Fly towards the canal in cruise. The survey starts ahead of the fixed
  # radius and all services must open well before communication range.
  await approach(f,15)
@@ -26,6 +27,9 @@ func run() -> void:
  f.location=f.BERTHS[15]+Vector3.UP*(cache.APPROACH+150.)
  f.velocity=Vector3.ZERO;f.sync_view()
  cache.update(f,cache.GRACE_SECONDS+1.)
+ # Only one idle district retires per update. The meadow is first.
+ check(not cache.places.has(1),"Release the preloaded meadow after leaving home")
+ cache.update(f,0.)
  check(f.atoll==town and not f.station_rooms.has(2),"Keep the canal in the buffer and release the gate")
  f.location=f.BERTHS[15]+Vector3.UP*(cache.CLEAR+50.)
  f.sync_view()
@@ -79,7 +83,7 @@ func run() -> void:
  check(not cache.places.has(9) and not f.pending_regions.has(0) and not f.fishery,"Cancelled home build is reclaimable")
  f.reset(0)
  await settle(f)
- check(cache.places.is_empty() and cache.live.is_empty() and hash(f.obstacles_by_berth)==baseline,"Return to cold home state")
+ check(cache.places.keys()==[1] and cache.live.is_empty() and hash(f.obstacles_by_berth)==baseline,"Return to the initial home set")
  await transport(h)
  h.queue_free()
  await process_frame;await process_frame
@@ -92,6 +96,8 @@ func transport(h) -> void:
  var station=f.station_rooms[2]
  h.fighter.crew_remote=true
  check(h.fighter.deploy().is_empty(),"Launch fighter")
+ if h.bay.active:h.bay.skip=true;h.bay.advance(1./60.)
+ check(not h.bay.active,"Clear the pressure lock before changing regions")
  h.fighter.position=f.BERTHS[10]+Vector3.UP*1500.
  for i in 300:
   await process_frame
@@ -118,7 +124,7 @@ func transport(h) -> void:
  h.show_sector(1)
  f.reset(0)
  await settle(f)
- check(cache.places.is_empty(),"No stray transport pins")
+ check(cache.places.keys()==[1],"No stray transport pins")
 
 func approach(f,site:int) -> void:
  var cache=f.residency

@@ -19,7 +19,7 @@ func capture(label:String) -> void:
 func run() -> void:
  home=load("res://main.tscn").instantiate();root.add_child(home)
  home.avatar_client.unavailable.disconnect(home._identity_lost);home.avatar_client.disconnect_host()
- home.store.directory="user://decor-test-"+str(Time.get_ticks_usec());home._load_profile("curator");home._pause(false)
+ home.store.directory="user://decor-test-"+str(Time.get_ticks_usec());home._load_profile("curator");home._pause(false);home.training.dismiss_intro()
  var base_count:int=home.rows.size()
  var album:String=ProjectSettings.globalize_path(home.store.directory.path_join("Pictures"))
  DirAccess.make_dir_recursive_absolute(album)
@@ -32,7 +32,7 @@ func run() -> void:
  var w=home.walker
  w.position=Vector3(1.86,0.06,3.74);w.yaw=-2.55;w.pitch=0.10
  await frames(6)
- press(JOY_BUTTON_Y,root);await frames(2)
+ press(JOY_BUTTON_BACK,root);home.quick.destinations.decorate.grab_focus();press(JOY_BUTTON_B,root);await frames(3)
  check(home.editing,"Open the normal decoration mode")
  for i in home.Art.ITEMS.find("picture-frame"):press(JOY_BUTTON_RIGHT_SHOULDER,root)
  await frames(2)
@@ -56,20 +56,56 @@ func run() -> void:
  check(row.get("picture")==key and row.item=="picture-frame" and row.y>0.4,"Confirm adds the framed artwork")
  var framed:Node3D=home.furnishings.get_child(-1)
  var normal:=ShipLayoutStore.surface_normal(row)
- check(framed.basis.y.dot(normal)>0.999,"Frame faces out from the wall")
+ check(framed.basis.y.normalized().dot(normal)>0.999,"Frame faces out from the wall")
+ var displayed:=framed.transform
+ check(home.studio.booth.to_local(framed.global_position).z>-.36,"Photo is in front of the new lining")
+ home.show_hull(home.Store.Fleet.INDUSTRIAL)
+ check(framed.position.is_equal_approx(Vector3(row.x,row.y,row.z)) and framed.scale.is_equal_approx(Vector3.ONE),"Original wall mount in hauler")
+ home.show_hull(home.store.model)
+ check(framed.transform.is_equal_approx(displayed),"Reattach artwork on return to Wayfarer")
  DirAccess.remove_absolute(source)
- home._load_profile("curator");home._pause(false);await frames(3)
+ home._load_profile("curator");home._pause(false);home.training.dismiss_intro();await frames(3)
  check(home.rows.back().picture==key and is_equal_approx(home.rows.back().y,row.y) and ShipLayoutStore.surface_normal(home.rows.back()).is_equal_approx(normal),"Layout reopens with the same image and wall orientation")
  check(home.pictures.texture(home.store,key)!=null and FileAccess.file_exists(home.store.picture_path(key)),"Artwork survives removal of the source")
  w.position=Vector3(1.86,0.06,3.74);w.yaw=-2.55+0.38;w.pitch=0.10;await frames(5)
  await capture("wall")
- w.yaw=-2.55;home._edit(true);await frames(4);var idx:int=home.rows.size()-1
+ home._edit(true);await frames(4);var idx:int=home.rows.size()-1
+ var bearing:Vector3=(home.furnishings.get_child(idx).global_position-w.pivot.global_position).normalized()
+ w.yaw=atan2(-bearing.x,-bearing.z);w.pitch=asin(bearing.y);await frames(5)
+ check(home.aimed_row==idx,"Ray hits displayed artwork, independent of the nearest object")
  press(JOY_BUTTON_X,root)
  check(home.moving_index==idx and home.art_key==key,"Crosshair picks the mounted frame")
  press(JOY_BUTTON_DPAD_RIGHT,root);press(JOY_BUTTON_B,root)
  check(home.rows.size()==base_count+1 and absf(home.rows[idx].angle-row.angle)>0.1,"Rotate the mounted picture around its face")
  home._undo();check(is_equal_approx(home.rows[idx].angle,row.angle),"Undo restores original rotation")
  home._edit(false)
+ # The same saved mount must support multiple frames. Exercise the live
+ # ghost, a rotation, a cancelled move, a second commit and undo.
+ var first:Node3D=home.furnishings.get_child(idx)
+ var gallery=home.art.wayfarer.gallery
+ var original:Transform3D=first.transform
+ var second=home.art.furniture("picture-frame",false,home.pictures.texture(home.store,key))
+ home.cabin.add_child(second)
+ var wall:Transform3D=first.get_meta(gallery.ANCHOR)
+ second.transform=wall
+ gallery.preview(second,false,-1)
+ var pair:Transform3D=first.transform
+ var extra:Transform3D=second.transform
+ check(first.position.distance_to(second.position)>.28 and first.scale.x<original.basis.x.length(),"Preview leaves room for both frames")
+ gallery.preview(null,false,-1)
+ check(first.transform.is_equal_approx(original),"Cancel puts the previous mount back")
+ second.transform=wall
+ gallery.preview(second,false,idx)
+ check(not first.visible and second.transform.is_equal_approx(original),"Only the ghost is shown when replacing a frame")
+ gallery.preview(null,false,-1)
+ check(first.visible,"Cancelled move restores the mounted print")
+ second.queue_free()
+ var twin:Array=home.rows.duplicate(true)
+ twin.append(twin[-1].duplicate(true))
+ check(home._commit(twin),"Store a second frame on the same section")
+ check(home.furnishings.get_child(idx).transform.is_equal_approx(pair) and home.furnishings.get_child(idx+1).transform.is_equal_approx(extra),"Displayed pair matches preview")
+ home._undo()
+ check(home.rows.size()==base_count+1 and home.furnishings.get_child(idx).transform.is_equal_approx(original),"Removing one restores original size")
  home._load_profile("visitor");check(home.pictures.texture(home.store,key)==null and home.rows.size()==base_count,"Independent profile")
  home.walker.position.y=home.Art.LOWER_Y;home._edit(true);check(home.editing,"Decorate the lower deck")
  home.item_index=home.Art.ITEMS.find("poster");home._ghost();home._choose_picture();await frames(2)

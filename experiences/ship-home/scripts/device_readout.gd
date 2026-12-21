@@ -83,8 +83,8 @@ func activate(c,which:int):
  h.sound.cue("toggle",-11.)
  match op:
   "patch":h.eva.work(c.station)
-  "fighter":c.note=h.fighter.deploy()
-  "buggy":c.note=h.rover.dispatch()
+  "fighter":c.note=h.bay.text(h.fighter.deploy())
+  "buggy":c.note=h.bay.text(h.rover.dispatch())
   "spares":
    c.note=h.store.drift.use(h,"spares")
    if c.note=="":

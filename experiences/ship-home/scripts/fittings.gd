@@ -33,13 +33,15 @@ func install(art:ShipInterior,machines,service:Node3D,salon:Node3D) -> void:
  var shroud:=drive()
  fit(service,ports["port-drive"],shroud,"PortHousing")
  fit(service,ports["starboard-drive"],shroud,"StarboardHousing")
- fit(service,ports.switchboard,board(machines.switches,ports.switchboard),"BusFittings")
+ var bus:=fit(service,ports.switchboard,board(machines.switches,ports.switchboard),"BusFittings")
+ art.Trim.mark(bus,art.Trim.HAULER)
  fit(service,ports["fuel-loop"],fuel(),"FuelFittings")
  var mount:=Node3D.new()
  mount.name="PilotSeat"
  salon.add_child(mount)
  fit(mount,art.helm_root,seat(),"SeatHardware")
  art.register_helm_body(mount)
+ art.Trim.original_visuals(mount)
 
 func finish() -> ArrayMesh:
  tool.index()

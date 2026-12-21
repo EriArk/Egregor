@@ -98,8 +98,13 @@ func tick(dt:float):
   var pose=Transform3D(Basis(q.normalized()),crew.ship.flight.avionics.ORIGINS[int(s.sector)]+Vector3(k[0],k[1],k[2]))
   if not camera_view:
    if not f.camera:f.build()
-   f.transform=pose;f.show();f.camera.make_current();camera_view=true
-  f.transform=f.transform.interpolate_with(pose,1.-exp(-dt*15))
+   f.transform=pose;camera_view=true
+   if not crew.ship.bay.mirror:f.show();f.camera.make_current()
+  if crew.ship.bay.mirror:
+   if not crew.ship.bay.view.current:
+    crew.ship.bay.align_guide()
+    crew.ship.bay.view.make_current()
+  else:f.transform=f.transform.interpolate_with(pose,1.-exp(-dt*15))
  if Time.get_ticks_msec()>=crew.next_update:
   crew.next_update=Time.get_ticks_msec()+120;update_labels()
 
@@ -165,9 +170,15 @@ func update_labels():
   # The remote camera consumes raw helm inputs. The seated menu swaps A/B.
   yes=keys.button_name(JOY_BUTTON_B) if pad else "Enter"
   back=keys.button_name(JOY_BUTTON_A) if pad else "Esc"
-  hint.text=keys.glyph("kite_power")+" Thrust   "+keys.glyph("kite_brake")+" Brake   "+keys.glyph("kite_fire")+(" Lance   " if crew.wing.lance else " Pulse   ")+keys.glyph("kite_group")+" Switch   "+yes+" Recall   "+back+" Stand"
+  if crew.ship.bay.mirror:
+   var bay=crew.ship.bay
+   hint.text=yes+" "+bay.text("Recall")+"   "+back+" "+bay.text("Stand")
+   if bay.waiting:task.text=bay.text(bay.OBSTRUCTED)
+   if bay.L.current() in ["ja","zh_Hans"]:
+    bay.L.apply_font(hint);bay.L.apply_font(task)
+  else:hint.text=keys.glyph("kite_power")+" Thrust   "+keys.glyph("kite_brake")+" Brake   "+keys.glyph("kite_fire")+(" Lance   " if crew.wing.lance else " Pulse   ")+keys.glyph("kite_group")+" Switch   "+yes+" Recall   "+back+" Stand"
  else:hint.text=change+(yes+"   Confirm    "+back+"   Stand" if pad else "Enter   Confirm    Esc   Stand")
- if crew.notice and crew.notice!="Connecting…":task.text=crew.notice
+ if crew.notice and crew.notice!="Connecting…" and not crew.ship.bay.waiting:task.text=crew.ship.bay.text(crew.notice)
 
 func handle(e):
  if e.is_action_pressed("cancel_ship") or (e is InputEventKey and e.is_action_pressed("ui_cancel")):

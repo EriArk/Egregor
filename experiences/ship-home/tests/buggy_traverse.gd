@@ -17,9 +17,16 @@ func press(key:int) -> void:
  for down in [true,false]:
   var event:=InputEventJoypadButton.new();event.button_index=key;event.pressed=down;root.push_input(event,true)
 
+func wait_loader()->void:
+ for n in 530:
+  if not home.bay.active:break
+  await physics_frame
+ check(not home.bay.active,"The stern lock completes its cycle")
+
 func launch_buggy()->bool:
  if not check(pc.visible and pc.access.device=="buggy-bay" and pc.engineering.visible,"Visit the actual buggy console"):return false
  press(JOY_BUTTON_B)
+ await wait_loader()
  return check(rover.driving,"Surface deployment at the bay")
 
 func choose(id:String) -> bool:
@@ -85,7 +92,10 @@ func dismount() -> void:
  home.store.writable=true;press(JOY_BUTTON_X)
  right.queue_free()
  if not check(not rover.driving,"Exit when side clears"):return
- if not driver.motion:return
+ if not driver.motion:
+  # Let the temporary obstacle leave the water sample's line of sight.
+  await physics_frame
+  return
  check(driver.transfer.active and driver.transfer.stepping,"Moving down from the seat")
  check(rover.to_local(driver.global_position).x<0.,"Safe exit side")
  for i in 23:await physics_frame
@@ -116,6 +126,9 @@ func run() -> void:
  home.flight.reset(6);home.store.berth=6;home.step_onto_pier(1)
  home.walker.global_position=home.flight.lab.to_global(home.flight.lab.FIELD_OFFICE+Vector3(0,-0.61,0.8))
  press(JOY_BUTTON_X)
+ for frame in 45:
+  if pc.visible:break
+  await physics_frame
  if not choose("field-traverse"):quit(1);return
  var meadow:=OS.get_environment("BUGGY_COAST")==""
  if meadow and not choose("field-status"):quit(1);return
@@ -130,18 +143,31 @@ func run() -> void:
   flight.tick(.1,Vector2.ZERO,0,0,Vector2.ZERO if meadow else Vector2(0,-1),false)
  check(flight.mode==flight.Mode.BERTH,"Ground contact before unloading the buggy")
  home.store.berth=flight.berth;home.receive_arrivals()
+ # A manual landing above advanced a complete flight inside one tick.
+ # Let the physics server publish the new pad before probing the ramp.
+ for frame in 4:await physics_frame
  check(home.flight.location==home.flight.BERTHS[1]+(home.flight.coast.MEADOW_PAD if meadow else Vector3.ZERO),"Land at selected berth")
  bay()
- if not launch_buggy() or not check(rover.driving,"Launch from buggy bay · "+pc.notice.text):quit(1);return
+ if not await launch_buggy() or not check(rover.driving,"Launch from buggy bay · "+pc.notice.text):quit(1);return
  home.flight.interact();check(home.flight.mode==home.flight.Mode.BERTH,"Ship waits for its buggy")
  press(JOY_BUTTON_X)
+ await wait_loader()
  check(not rover.driving and rover.data().cargo=="hangar" and w.expedition.phase=="field","Early return stows buggy without completing charter")
  bay()
- if not launch_buggy():quit(1);return
+ if not await launch_buggy():quit(1);return
  for i in 8:await physics_frame
  axis(JOY_AXIS_TRIGGER_LEFT,1)
  for i in 12:await physics_frame
  check(rover.speed<0,"Left trigger reverses buggy");axis(JOY_AXIS_TRIGGER_LEFT,0)
+ # The coast exit runs west around the planter before joining the meadow
+ # track. Both routes take the west bend around the final garden lamp.
+ var route:Array[Vector3]=[]
+ if not meadow:
+  route.append(Vector3(-10.3,.35,-10.9))
+  route.append(Vector3(-10.9,.8,-29.))
+ route.append(Vector3(-18.,2.,-43.))
+ for waypoint in route:
+  if not await drive(waypoint):quit(1);return
  if not await drive(rover.clearing()):quit(1);return
  await photo("survey-drive")
  await dismount()
@@ -168,11 +194,15 @@ func run() -> void:
   home.walker.camera.make_current();home.game_hud.show();lens.queue_free()
  var saved:Vector3=rover.position
  home._load_profile("sample");home._pause(false);w=home.flight.avionics.world;bay()
- if not launch_buggy() or not check(rover.driving and rover.position.distance_to(saved)<0.2,"Restore buggy and sealed payload"):quit(1);return
+ if not await launch_buggy() or not check(rover.driving and rover.position.distance_to(saved)<0.2,"Restore buggy and sealed payload"):quit(1);return
+ route.reverse()
+ for waypoint in route:
+  if not await drive(waypoint):quit(1);return
  if not await drive(rover.garage()):quit(1);return
  home.store.writable=false;press(JOY_BUTTON_X)
  check(rover.driving and rover.data().cargo=="samples" and w.passengers()==0,"Failed return keeps buggy and samples")
  home.store.writable=true;press(JOY_BUTTON_X)
+ await wait_loader()
  check(not rover.driving and not home.outside and w.passengers()==2 and rover.data().cargo=="hangar","Stow buggy and load crew: %s · distance %.2f · driving %s · outside %s · seats %d · prompt %s · store %s"%[str(w.expedition),rover.distance(rover.garage()),rover.driving,home.outside,w.passengers(),rover.prompt(),home.store.error])
  home.flight.reset(6);home.store.berth=6;home.receive_arrivals();home.step_onto_pier(1)
  check(home.expedition_action("file").contains("paid") and w.captain_credits==w.Trip.TRAVERSE_FEE,"Single survey payment")

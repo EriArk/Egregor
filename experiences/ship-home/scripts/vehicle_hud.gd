@@ -18,7 +18,7 @@ func setup(ship) -> void:
  hide()
 
 func _process(_dt:float) -> void:
- visible=home.rover.driving or home.fighter.active or home.crew.panel.camera_view
+ visible=not home.bay.filming and (home.rover.driving or home.fighter.active or home.crew.panel.camera_view)
  if visible:queue_redraw()
 
 func label(at:Vector2,s:String,px:int,col:=INK,align:=HORIZONTAL_ALIGNMENT_LEFT,width:=-1.) -> void:

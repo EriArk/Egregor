@@ -33,9 +33,15 @@ func run() -> void:
  for id in ["computer","radio-scanner","workbench","refinery","pilot"]:
   check(ship.approach_station(id) and ship._station()==id,"Reach "+id)
   check(ship.walker.can_stand(ship.walker.position),"Clear footing at "+id)
+ # Walk each aisle continuously. The starboard end gained a real
+ # charging cradle after this station test was introduced.
+ check(not ship.walker.can_stand(Vector3(1.44,.08,-1.54)),"Keep the protruding cradle solid")
  for side in [-1,1]:
-  for z in [-.52,-1.54,-2.42]:
-   check(ship.walker.safe_deck(Vector3(side*1.44,.08,z)),"Pass the console on either side")
+  for i in 39:
+   var z:float=-.52-.05*i
+   var around:=.39*smoothstep(-.52,-1.08,z)*smoothstep(-2.42,-1.98,z) if side==1 else 0.
+   var step:=Vector3(side*1.44+around,.08,z)
+   check(ship.walker.safe_deck(step),"Pass the console at "+str(step))
  check(ship.approach_station("computer"),"Return to computer")
  pad(JOY_BUTTON_BACK)
  ship.quick.destinations.computer.grab_focus()

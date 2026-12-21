@@ -26,6 +26,8 @@ func refresh(finish:ShaderMaterial,props:Node3D=null) -> void:
  if props:
   var inverse:=props.global_transform.affine_inverse()
   for part:MeshInstance3D in props.find_children("*","MeshInstance3D",true,false):
+   # Original parts already delimit the footprint in both hulls.
+   if part.get_meta(&"wayfarer_variant",&"")==&"wayfarer":continue
    stamp(mask,inverse*part.global_transform*part.get_aabb(),0.)
  mask.generate_mipmaps()
  if texture.get_width():texture.update(mask)

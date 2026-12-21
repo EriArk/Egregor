@@ -1,0 +1,9 @@
+[
+  ["The stern bay is in use. Wait for the doors to close.", "Ангар занят. Дождись закрытия створок.", "机库使用中。请等舱门关闭。", "Hangar en uso. Espera a que cierre la compuerta.", "Hangar em uso. Espere a porta fechar.", "格納庫は使用中です。扉が閉まるまでお待ちください。"],
+  ["Move clear of the cradle and its rails.", "Освободи платформу и направляющие в ангаре.", "请让开机库平台和导轨。", "Despeja la plataforma y los raíles del hangar.", "Libere a plataforma e os trilhos do hangar.", "格納庫の台とレールから離れてください。"],
+  ["The stern is blocked. Move the ship into open space.", "За кормой препятствие. Выведи корабль на открытое место.", "船尾有障碍。请将飞船移到开阔处。", "Hay un obstáculo a popa. Lleva la nave a un lugar despejado.", "Há um obstáculo na popa. Leve a nave a uma área livre.", "船尾に障害物があります。広い場所へ移動してください。"],
+  ["No clear lane around this pad.", "Нет места для выезда. Выбери другую площадку.", "此处无法驶出。请选择其他着陆点。", "No hay paso libre. Elige otra plataforma.", "Não há saída livre. Escolha outra plataforma.", "発進できません。別の着陸地点を選んでください。"],
+  ["Skip recovery", "Пропустить возврат", "跳过回收", "Omitir regreso", "Pular retorno", "帰還をスキップ"],
+  ["Recall", "Вернуть", "召回", "Recuperar", "Recolher", "呼び戻す"],
+  ["Stand", "Встать", "起身", "Levantarse", "Levantar", "立つ"]
+]

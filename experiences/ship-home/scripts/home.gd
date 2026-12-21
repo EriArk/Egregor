@@ -137,6 +137,7 @@ var field_camp:=Camp.new()
 var orchard:=preload("orchard_encounter.gd").new()
 var harvest:=preload("pier03/harvest.gd").new()
 var eva:=preload("res://scripts/eva.gd").new()
+var bay:=preload("res://scripts/wayfarer_transfer.gd").new()
 var fighter:=preload("res://scripts/support_fighter.gd").new()
 var rover:=preload("res://scripts/surface_buggy.gd").new()
 var field_case:Node3D
@@ -178,10 +179,13 @@ func _ready() -> void:
  get_tree().node_added.connect(_ship_visual_added)
  await art.build(cabin,self,staged_start)
  cabin.add_child(studio);await studio.build_fixed(art,staged_start)
+ preload("res://scripts/wayfarer_living.gd").new().build(art,studio)
+ art.wayfarer.gallery.bind(studio.booth)
  # Hull blocks the outside sun. Only the window bounce enters the cabin.
  art.sun.light_cull_mask&=~(Exterior.CABIN_LAYER|SPLIT_VIEW_LAYER)
  cabin.add_child(service_meshes);cabin.add_child(salon_meshes)
  await art.batch_static(cabin,staged_start,service_meshes,salon_meshes)
+ art.wayfarer.build(salon_meshes,cabin.get_node("HullRoof"),art)
  if staged_start and art.build_slice_due():await art.yield_build(get_tree())
  var utensils:=Node3D.new()
  cabin.add_child(utensils);utensils.transform=ShipInterior.galley_frame
@@ -189,6 +193,7 @@ func _ready() -> void:
  cabin.add_child(passengers);passengers.setup(self)
  studio.build_moving(self);art.moving_controls()
  preload("res://scripts/fittings.gd").new().install(art,studio.machines,service_meshes,salon_meshes)
+ art.trim.bind(cabin)
  for lamp:Light3D in cabin.find_children("*","Light3D",true,false):
   if lamp!=art.field_lamp and not studio.service_lights.has(lamp):salon_lights.append(lamp)
  if staged_start and art.build_slice_due():await art.yield_build(get_tree())
@@ -212,6 +217,7 @@ func _ready() -> void:
  flight.residency.fighter=fighter
  add_child(motes)
  flight.add_child(rover);rover.setup(self)
+ bay.bind(self)
  field_camp.position=OrchardPier.camp(flight)
  field_case=Camp.field_case(art,studio.service.cargo,Vector3(-.47,.174,.30))
  field_case.scale=Vector3.ONE*.39;field_case.hide()
@@ -513,6 +519,9 @@ func show_hull(id:String) -> void:
  booth.visible=not heavy
  for body in booth.find_children("*","StaticBody3D",true,false):
   body.collision_layer=0 if heavy else 1
+ art.trim.switch(heavy,self)
+ art.wayfarer.gallery.refresh(furnishings,heavy)
+ if editing and is_instance_valid(ghost):_pose_preview()
  exterior.switch_model(heavy,art)
  if eva.home:eva.ship_ports()
 
@@ -641,7 +650,7 @@ func _ui() -> void:
  instruments.page_changed.connect(_reset_helm_input)
  instruments.fighter_requested.connect(func():
   var why:String=fighter.deploy()
-  if why!="":flight.avionics.say(why))
+  if why!="":flight.avionics.say(bay.text(why)))
  instruments.operate.connect(_pilot_interact)
  instruments.business_requested.connect(func():
   if not crew.bridge.guest and flight.avionics.world.company.assigned()!="":
@@ -1281,6 +1290,8 @@ func _input(event:InputEvent) -> void:
   if not event.is_action("pause_ship"):
    eva.input(event);get_viewport().set_input_as_handled()
   return
+ if bay.actor==fighter and not event.is_action("pause_ship"):
+  fighter.input(event);get_viewport().set_input_as_handled();return
  if contact_ring.route(event):get_viewport().set_input_as_handled();return
  if fighter.active:
   if not event.is_action("pause_ship"):
@@ -1306,6 +1317,9 @@ func _input(event:InputEvent) -> void:
    if prompts.station in ["cargo","cargo-slot"] and prompts.bubble.is_visible_in_tree() and prompts.bubble.get_global_rect().has_point(event.position):return
    _capture_gameplay();get_viewport().set_input_as_handled();return
  if rover.driving:
+  if bay.actor==rover and not event.is_action("pause_ship"):
+   if event.is_action_pressed("field_interact"):bay.skip=true
+   get_viewport().set_input_as_handled();return
   if event.is_action_pressed("field_swap") and rover.touring():rover.recover();get_viewport().set_input_as_handled()
   elif event.is_action_pressed("field_interact"):rover.interact();get_viewport().set_input_as_handled()
   elif not event.is_action("pause_ship") and not event.is_action("cancel_ship"):get_viewport().set_input_as_handled()
@@ -1452,6 +1466,7 @@ func _unhandled_input(event:InputEvent) -> void:
 func _service_visible(open:bool) -> void:
  if service_meshes.visible==open:return
  service_meshes.visible=open
+ art.trim.reveal(art.trim.lower,open)
  # No light leaking through the sealed floor onto the pilot and upholstery.
  for lamp in studio.service_lights:lamp.visible=open
 
@@ -1471,6 +1486,7 @@ func _salon_visible(open:bool) -> void:
  if walker.camera.get_cull_mask_value(1)!=open:walker.camera.set_cull_mask_value(1,open)
  if salon_meshes.visible==open:return
  salon_meshes.visible=open
+ art.trim.reveal(art.trim.upper,open)
  if not open:art.field_lamp.hide()
  cabin.get_node("HullRoof").visible=open
  for light in salon_lights:light.visible=open
@@ -1479,11 +1495,13 @@ func _deck_visibility() -> void:
  var camera:=walker.camera
  var below:bool=camera.global_position.y<-.18
  var open:bool=studio.lift.position.y<-.01
- _service_visible(paused or open or camera.global_position.y<=.05 or walker.position.y<-.05 or studio.machines.watching_splitter())
+ _service_visible(paused or open or bay.cabin or camera.global_position.y<=.05 or walker.position.y<-.05 or studio.machines.watching_splitter())
  var sealed:bool=below and not viewing_exterior and not paused and camera.current and (not open or not _shaft_in_view(camera))
  _salon_visible(not sealed)
 
 func _process(delta:float) -> void:
+ if not is_instance_valid(walker):return
+ exterior.set_helm_occupied(walker.seated and not flight.remote_helm and not fighter.active)
  if harbour.active:
   if not paused:harbour.present()
   return
@@ -1539,6 +1557,8 @@ func _process(delta:float) -> void:
  if fighter.active and not paused:
   station_key.hide();dot.hide();fighter.present();return
  if rover.driving and not paused:
+  if bay.actor==rover:
+   prompts.clear_world();prompts.actions(bay.actions());status.hide();dot.hide();return
   var controls:=[["field_use","Drive"],["field_aim","Reverse"],["field_interact",rover.prompt()]]
   if rover.touring() and rover.distance(rover.garage())>5.:controls.append(["field_swap","Recover"])
   prompts.clear_world();prompts.actions(controls)
@@ -1723,7 +1743,9 @@ func _draw_furniture() -> void:
   var node=art.furniture(r.item,true,pictures.texture(store,r.picture) if r.has("picture") else null)
   node.transform=Transform3D(Art.mount_basis(Store.surface_normal(r),r.angle),Vector3(r.x,r.get("y",0),r.z))
   node.set_meta("row",i);furnishings.add_child(node)
+ art.wayfarer.gallery.refresh(furnishings,art.trim.industrial)
  art.cabin_contacts.refresh(art.deck_finish,furnishings)
+ art.wayfarer.tread.paint(rows)
 
 func _picture_item() -> bool:
  return Art.ITEMS[item_index] in ["picture-frame","poster"]
@@ -1768,6 +1790,7 @@ func _edit(value:bool) -> void:
  if is_instance_valid(ghost):ghost.queue_free()
  ghost=null
  if value:prompts.clear_world();_ghost()
+ else:art.wayfarer.gallery.preview(null,art.trim.industrial,-1)
 
 func _ghost() -> void:
  if is_instance_valid(ghost):ghost.hide();ghost.queue_free()
@@ -1779,8 +1802,12 @@ func _ghost() -> void:
   var preview:=StandardMaterial3D.new()
   preview.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;preview.albedo_color=Color(0.4,0.9,0.7,0.55)
   for mesh in ghost.find_children("*","MeshInstance3D",true,false):mesh.material_override=preview
- ghost.transform=Transform3D(Art.mount_basis(mount_normal,angle),placement)
+ _pose_preview()
+
+func _pose_preview() -> void:
  ghost.visible=placement_valid
+ if placement_valid:ghost.transform=Transform3D(Art.mount_basis(mount_normal,angle),placement)
+ art.wayfarer.gallery.preview(ghost,art.trim.industrial,moving_index)
 
 func _cycle(step:int) -> void:
  picture_ticket+=1
@@ -1813,8 +1840,7 @@ func _aim(delta:float) -> void:
  surface_offset=clampf(surface_offset+lift*delta*1.2,-8,8)
  placement+=mount_normal*surface_offset
  placement_valid=mount_normal.length_squared()>0.99 and Store.valid_position(placement)
- ghost.visible=placement_valid
- if placement_valid:ghost.transform=Transform3D(Art.mount_basis(mount_normal,angle),placement)
+ _pose_preview()
 
 func _commit(next:Array) -> bool:
  if not store.save(next):notify(store.error);return false
@@ -2291,6 +2317,10 @@ func _physics_process(delta:float) -> void:
   # At berth with an empty helm, only the onboard circuits remain live.
   # Do not advance flight, traffic, or the regional clocks a second time.
   flight.avionics.recharge(delta)
+ # Flight moves the sector around the cabin after the crew tick. While
+ # locked to its guide, keep the craft (and its chase camera) on the ship.
+ if bay.active and not bay.ground and flight.mode==flight.Mode.FLYING:
+  bay.align_guide()
  # Updating the carrier can change the sky. Apply the active viewpoint last.
  if fighter.active:flight.update_air(fighter.position)
  elif crew.panel.camera_view:flight.update_air(crew.wing.position)

@@ -25,6 +25,7 @@ var pitch:=0.0
 var bank:=0.0
 var steering:=0.0
 var age:=0.0
+var standby:=0.
 var command:=""
 var button:=Rect2()
 var action_box:=StyleBoxFlat.new()
@@ -73,8 +74,18 @@ func bind(owner_helm) -> void:
   lens.hide()
 
 func set_active(active:bool,forward_view:bool,dt:float) -> void:
- if lenses[0].visible!=active:
-  for lens in lenses:lens.visible=active
+ # The actual bridge instruments remain readable from the aisle. Standby
+ # snapshots use the same data and screen without enabling the flight HUD.
+ var walking:bool=not active and not f.art.trim.industrial and helm.pilot.global_position.y>-.12 and helm.pilot.global_position.distance_squared_to(f.art.helm_root.global_position)<58.
+ var lit:=active or walking
+ if lenses[0].visible!=lit:
+  for lens in lenses:lens.visible=lit
+  standby=0.
+ if walking:
+  standby-=dt
+  if standby<=0.:
+   refresh()
+   standby=.75
  var was:=guiding
  var cam:Camera3D=helm.pilot.pilot_camera
  # Keep the dedicated sight, survey grid, peripheral attitude ladder and stand timer.

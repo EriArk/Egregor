@@ -75,6 +75,7 @@ func _embark():
 func return_home(reason:=""):
  waiting=false;pending_exit=0
  if not guest:return
+ h.bay.detach_peer()
  crew.leave();h._end_leisure();h._close_quick()
  if h.computer.visible:h.computer.close()
  if h.mine.active:h.mine.close()

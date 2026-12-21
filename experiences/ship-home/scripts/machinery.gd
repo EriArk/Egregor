@@ -24,6 +24,7 @@ var update_in:=0.0
 var instruments_in:=0.0
 var printer_display:Node3D
 var refinery_display:Node3D
+var workshop_back:Node3D
 var rotors:Array[Node3D]=[]
 var lamps:Array[MeshInstance3D]=[]
 var feeds:Array[MeshInstance3D]=[]
@@ -273,6 +274,8 @@ func cabin(studio,refinery:Node3D) -> void:
  # Shielded paired conduits meet the overhead spar, then split over the berths.
  # They follow the dome curvature rather than cutting through the windows.
  art=studio.art
+ var upper:=mount(studio,Vector3.ZERO)
+ Art.Trim.mark(upper,Art.Trim.HAULER)
  for side in [-1,1]:
   for j in 2:
    var run:Array[Vector3]=[]
@@ -283,12 +286,12 @@ func cabin(studio,refinery:Node3D) -> void:
     run.append(Vector3(x,y,z))
     if side==-1 and i==7 and j==0:supply=mount(studio,Vector3(x,y-.08,z))
     if j==0 and i%3==1:
-     art.box(studio,Vector3(x+side*0.06,y+0.10,z),Vector3(0.31,0.29,0.07),Art.NIGHT)
-     art.box(studio,Vector3(x+side*0.06,y-0.051,z),Vector3(0.20,0.014,0.04),Art.BRASS)
+     art.box(upper,Vector3(x+side*0.06,y+0.10,z),Vector3(0.31,0.29,0.07),Art.NIGHT)
+     art.box(upper,Vector3(x+side*0.06,y-0.051,z),Vector3(0.20,0.014,0.04),Art.BRASS)
    run.append(run.back()+Vector3(0,0.20,0.08))
-   pipe(studio,run,0.044,Art.COPPER if j else Art.TRIM)
+   pipe(upper,run,0.044,Art.COPPER if j else Art.TRIM)
    var rail:float=side*(1.05+0.092*j)
-   pipe(studio,[Vector3(rail,-0.014,-2.88),Vector3(rail,0.16,-3.06),Vector3(rail,0.25,-3.62),Vector3(rail,0.54,-3.81)],0.034,STEEL if j else Art.COPPER)
+   pipe(upper,[Vector3(rail,-0.014,-2.88),Vector3(rail,0.16,-3.06),Vector3(rail,0.25,-3.62),Vector3(rail,0.54,-3.81)],0.034,STEEL if j else Art.COPPER)
   # Low, recessed avionics drawers keep the forward view clear.
   var rack:=mount(studio,Vector3(side*1.23,0,-3.46),-side*0.28)
   art.finishes.apply(art.box(rack,Vector3(0,0.32,0),Vector3(0.69,0.64,0.66),Art.ENAMEL,true),Surface.ALLOY,Cut.LACQUER)
@@ -298,6 +301,7 @@ func cabin(studio,refinery:Node3D) -> void:
    for k in 6:
     art.box(rack,Vector3(-0.205+0.039*k,y,0.354),Vector3(0.014,0.08,0.016),STEEL)
    art.box(rack,Vector3(0.173,y,0.36),Vector3(0.14,0.025,0.013),TEAL if j else GOLD,false,true)
+  art.wayfarer.locker(rack)
  # A common backplane and two flexible supply hoses connect both work surfaces.
  var printer:Node3D=studio.printer
  for unit:Node3D in [printer,refinery]:
@@ -316,6 +320,7 @@ func cabin(studio,refinery:Node3D) -> void:
   pipe(studio,[a,a+outboard,a.lerp(b,.5)-Vector3.UP*.07-printer.basis.z*.10,b-outboard,b],.036,Art.COPPER if j else BLACK)
  # One wall cassette spans both machines. All fittings follow the feed axis.
  var base:=mount(studio,printer.position.lerp(refinery.position,.5),printer.rotation.y)
+ workshop_back=base
  art.box(base,Vector3(0,1,-.53),Vector3(2.56,2,.27),Art.TRIM,true)
  # The rounded walnut lip used to meet the floor behind its front edge.
  # Carry it on a continuous shoe with a square contact line at deck level.

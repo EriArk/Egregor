@@ -19,6 +19,9 @@ const SEA_GLASS = Color("91dfd4")
 const LAMP = Color("ffd5a2")
 const WOOD = Color("a47c55")
 const WALNUT = Color("996344")
+const Trim=preload("res://scripts/hull_trim.gd")
+var trim:=Trim.new()
+var wayfarer:=preload("res://scripts/wayfarer.gd").new()
 const Finish=preload("res://scripts/cabin_finishes.gd")
 var finishes:=Finish.new()
 const WEAVE = Color("59493c")
@@ -485,6 +488,7 @@ func hull_segment(parent:Node3D,a:Vector2,b:Vector2,glazing:SurfaceTool,glazed:b
    faceplate(root,Vector3(x,0.37,inset_z),Vector2(width*0.078,0.021),0.01,SEA_GLASS,true).rotation.x=0.144
 
  if panoramic:register_helm_body(root)
+ Trim.original_visuals(root)
 
 # Share a CPU budget across small builds. One render per tiny subassembly
 # makes boarding time depend on display refresh and shader compilation.
@@ -540,6 +544,7 @@ func saucer(parent:Node3D,staged:=false) -> void:
  panes.name="PortholeGlass";panes.mesh=glazing.commit();panes.material_override=ports
  panes.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(panes)
+ Trim.mark(panes,Trim.HAULER)
  var deck=MeshInstance3D.new();deck.mesh=floor_mesh.commit()
  deck_finish.shader=preload("res://shaders/cabin_deck.gdshader");deck_finish.set_shader_parameter("grain",grain_texture(true))
  deck_finish.set_shader_parameter("veneer",preload("res://assets/cabin/walnut-veneer.png"))
@@ -691,6 +696,7 @@ func register_helm_body(branch:Node3D) -> void:
 
 func shade_helm(amount:float) -> void:
  finishes.pilot_dim(amount)
+ wayfarer.dim(amount)
  for original:StandardMaterial3D in helm_finishes:
   var finish:=helm_finishes[original]
   var ink:=original.albedo_color
@@ -742,6 +748,7 @@ func pilot_seat(root:Node3D,movable:=false) -> void:
   var arm:=chair.arm(side) if movable else root
   strut(arm,Vector3(side*0.32,0.42,0.57),Vector3(side*0.38,0.70,0.38),0.06,0.075,frame)
   finishes.apply(box(arm,Vector3(side*0.38,0.71,0.30),Vector3(0.13,0.075,0.41),leather,movable),Finish.Surface.HIDE,Finish.Cut.PAD,Vector2i(0,2))
+ wayfarer.pilot(chair.rail.get_parent() if movable else root,chair,movable)
 
 func scope_arc(parent:Node3D,origin:Vector3,radius:float,start:float,end:float,color:Color,wire:float) -> void:
  var path:Array[Vector3]=[]
@@ -823,6 +830,7 @@ func moving_controls() -> void:
    var bar=box(lever,top,Vector3(0.095,0.047,0.060),Color("303e45"))
    for offset in [-0.027,0.027]:box(bar,Vector3(offset,0.025,0),Vector3(0.009,0.003,0.04),BRASS)
   register_helm_body(lever)
+  wayfarer.grip(lever,side>0)
   var marker:=right_grip if side>0 else left_grip
   lever.add_child(marker);marker.position=POST_CENTER+Vector3(.040,-.001,-.019) if side>0 else BAR_CENTER+Vector3(.004,.042,-.019)
 
@@ -835,6 +843,7 @@ func console(parent:Node3D) -> void:
  helm_root=Node3D.new();helm_root.position=SEAT_RAIL;root.add_child(helm_root)
  flight_deck(root)
  register_helm_body(root)
+ wayfarer.bridge(root,helm_root)
  var canopy_frame:=Node3D.new();parent.add_child(canopy_frame)
  # Two outer canopy spars carry a small overhead panel, leaving the centre open.
  for side in [-1,1]:
@@ -842,6 +851,7 @@ func console(parent:Node3D) -> void:
  box(canopy_frame,Vector3(0,2.60,-3.40),Vector3(1.20,0.07,0.32),TRIM)
  for x in [-0.35,0,0.35]:box(canopy_frame,Vector3(x,2.55,-3.40),Vector3(0.20,0.015,0.15),Color("6c777b"))
  register_helm_body(canopy_frame)
+ Trim.original_visuals(canopy_frame)
 
 # Low-profile luminous fixtures: a warm diffuser inside a machined housing.
 # Fixed housings share the cabin mesh batches.
@@ -901,6 +911,8 @@ func lighting_details(parent:Node3D) -> void:
   var lens=cylinder(eyebrow,Vector3(x,2.518,-3.40),0.048,0.012,Color("ffe0a6"))
   lens.material_override=material(Color("ffe0a6"),true)
  register_helm_body(eyebrow)
+ Trim.original_visuals(eyebrow)
+ Trim.original_visuals(roof)
  # A gentle deck border replaces the giant triangular floor facets.
  for r in [0.87,0.89]:
   var path:Array[Vector3]=[]
@@ -910,6 +922,7 @@ func lighting_details(parent:Node3D) -> void:
   tube(parent,path,0.008,Color("d6b57d"))
 const GALLEY_ORIGIN:=Vector3(-4.11,0,3.34)
 const GALLEY_SCALE:=0.76
+var galley_room:Node3D
 static var galley_frame:=Transform3D(Basis(Vector3.UP,2.22).scaled(Vector3.ONE*GALLEY_SCALE),GALLEY_ORIGIN)
 
 func fittings(parent:Node3D) -> void:
@@ -919,8 +932,11 @@ func fittings(parent:Node3D) -> void:
   for x in [-0.44,0.44]:
    for z in [-0.27,0.27]:cylinder(hatch_plate,Vector3(x,0.014,z),0.018,0.006,Color("89979a"))
   box(hatch_plate,Vector3(0,0.014,0),Vector3(0.18,0.008,0.025),TRIM)
+  Trim.mark(hatch_plate,Trim.HAULER)
+  wayfarer.mount(parent,"_hatch",.41).position=Vector3(side*2.4,0,-2.6)
  # Small galley integrated into the opposite shoulder, with overhead storage.
  var galley=Node3D.new();galley.transform=galley_frame;parent.add_child(galley)
+ galley_room=galley
  box(galley,Vector3(0,1.13,-.52),Vector3(2.02,2.26,.39),TRIM,true)
  for side in [-1,1]:
   box(galley,Vector3(.94*side,1.13,-.10),Vector3(.09,2.26,.63),WALNUT,true)
@@ -995,6 +1011,7 @@ func build(parent:Node3D,space:Node3D,staged:=false) -> void:
  for side in [-1,1]:
   box(footwell,Vector3(side*0.44,0.59,-0.37),Vector3(0.23,0.012,0.023),SEA_GLASS,false,true)
  register_helm_body(footwell)
+ Trim.original_visuals(footwell)
  foot_light=fixture_light(helm_root,Vector3(0,0.62,-0.37),Vector3(0,0.27,0.18),Color("76c9cf"),0.68,1.6,64)
  var ceiling:=OmniLight3D.new();parent.add_child(ceiling)
  ceiling.position=Vector3(0,2.65,HULL_CENTER.y)
@@ -1051,7 +1068,9 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
  var root=Node3D.new();root.set_meta("item",id)
  var size:=footprint(id)
  match id:
-  "picture-frame","poster":size=wall_picture(root,id=="picture-frame",picture)
+  "picture-frame","poster":
+   size=wall_picture(root,id=="picture-frame",picture)
+   root.set_meta(&"picture_size",size)
   "armchair":
    if solid:rest_anchor(root,"armchair",Vector3(0,0.40,0),Vector3(0,0,-1.05)).set_meta("seat_edge",0.44)
    cylinder(root,Vector3(0,0.06,0),0.34,0.12,TRIM)
@@ -1106,6 +1125,10 @@ func furniture(id: String, solid: bool=true, picture:Texture2D=null) -> Node3D:
     var edge:Array[Vector3]=[]
     for i in 65:edge.append(Vector3(cos(i*TAU/64)*r,0.029,sin(i*TAU/64)*r*0.7))
     tube(root,edge,0.006,Color("cea27d"))
+ if id in ["armchair","low-table","plant","lamp","stool","books","rug"]:
+  Trim.original_visuals(root)
+  wayfarer.mount(root,"_"+id,1.54 if id=="rug" else .44)
+  trim.apply_to(root)
  if solid:
   var flat:=id in ["rug","poster","picture-frame"]
   var body=StaticBody3D.new();body.collision_layer=DECOR_LAYER if flat else 2;body.collision_mask=0
@@ -1163,10 +1186,14 @@ func advance_static(batch:StaticBatch,budget_us:int,staged:=false,service:Node3D
    if port:target=port
    var contacts:=service_contacts if below else cabin_contacts
    contacts.stamp(contacts.fixed,bounds,LOWER_Y if below else 0.)
-  var id:=[node.material_override.get_instance_id(),target]
+  # Keep moving sleds independent of the static floor and the reader.
+  var sled:=node.find_parent("Sled") if service else null
+  if sled:target=sled
+  var model:=Trim.variant(node,parent)
+  var id:=[node.material_override.get_instance_id(),target,model]
   if not groups.has(id):
    var surface=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-   groups[id]=[surface,node.material_override,target]
+   groups[id]=[surface,node.material_override,target,model]
   # Primitive meshes are indexed; our authored meshes may be unindexed.
   # Mixing those directly loses unindexed geometry once a group has indices.
   var source:Mesh=prepared.get(node.mesh)
@@ -1201,5 +1228,8 @@ func advance_static(batch:StaticBatch,budget_us:int,staged:=false,service:Node3D
   var source:Material=group[1]
   if source is StandardMaterial3D and not helm_finishes.find_key(source):source=story.finish(source)
   mesh.material_override=source
+  if not group[3].is_empty():
+   Trim.mark(mesh,group[3])
+   mesh.visible=trim.select(group[3])
   group[2].add_child(mesh)
  return true

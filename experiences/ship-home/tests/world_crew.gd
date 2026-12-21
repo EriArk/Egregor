@@ -66,6 +66,18 @@ func run():
   await process_frame
   var state=c.telemetry if i else c._snapshot()
   if state and state.target==1 and state.pips[0]==3 and state.kite:break
+ # Watch the actual launch from all four seats before releasing the operator.
+ var guided:=false
+ while true:
+  var state=c.telemetry if i else c._snapshot()
+  if state.get("loader",[]):
+   if h.bay.active and h.bay.clock>.35:
+    guided=true
+    if i==3 and (not c.panel.camera_view or not h.bay.view.current):quit(34);return
+  elif guided:
+   if not state.kite:quit(35);return
+   break
+  await process_frame
  print("CONTROL")
  while not FileAccess.file_exists(OS.get_environment("WORLD_LAND")):await process_frame
  if i==2 or i==3:c.leave()
@@ -77,38 +89,52 @@ func run():
   if state.pips[1]>1 and not state.kite and state.pips[0]<3:break
  print("HANDOVER")
  if i in [2,3]:
+  if i==3:await wait_for_lift("first-out")
   if not h.approach_station("dock_lift"):quit(16);return
   h._interact()
   while not h.outside or h.riding or not b.field.active():await process_frame
+  if i==2:
+   step_off(h)
+   signal_clear("first-out")
   await excursion(h,i)
   if i==3:
    h._interact()
-   while h.outside:await process_frame
+   while h.outside or h.riding:await process_frame
+   step_off(h)
+   signal_clear("third-back")
  if i==2:
   b.field.record(b.field.SCAN)
   while not b.field.complete:await process_frame
   if not b.field.found&b.field.PLANT:quit(12);return
   print("ASHORE")
-  while not FileAccess.file_exists(OS.get_environment("WORLD_LAND")+"capt"):await process_frame
-  h.walker.position+=Vector3(.24,0,0)
+  await wait_for_lift("capt")
+  h.walker.position=h.studio.exit_lift.global_position+Vector3.UP*.04
   while not b.visitors.actors.size():await process_frame
   h._interact()
-  while h.outside:await process_frame
+  while h.outside or h.riding:await process_frame
+  step_off(h)
+  signal_clear("second-back")
  elif not i:
   while not FileAccess.file_exists(OS.get_environment("WORLD_LAND")+"2rift"):await process_frame
+  await wait_for_lift("third-back")
   h.flight.interact()
   if h.flight.mode!=h.flight.Mode.BERTH:quit(5);return
   if not h.approach_station("dock_lift"):quit(6);return
   h._interact()
-  while not h.outside:await process_frame
+  while not h.outside or h.riding:await process_frame
+  step_off(h)
   while not b.visitors.actors.size():await process_frame
   b.field.record(b.field.PLANT)
   FileAccess.open(OS.get_environment("WORLD_LAND")+"capt",FileAccess.WRITE).close()
   while not b.field.complete:await process_frame
   print("ASHORE")
   while b.ashore:await process_frame
+  await wait_for_lift("second-back")
+  h.walker.position=h.studio.exit_lift.global_position+Vector3.UP*.04
+  await physics_frame
   h._interact()
-  while h.outside:await process_frame
+  while h.outside or h.riding:await process_frame
+  step_off(h)
   if h.flight.launch_blocker():quit(7);return
  if not i:
   h.flight.reset(12)
@@ -220,3 +246,15 @@ func excursion(h,i:int):
  h.walker.position=start;h.walker.stop_maneuvers()
  await physics_frame
  await barrier(i,"rift")
+
+# The single-person lift refuses to travel with a second body inside the shaft.
+func step_off(h):
+ h.walker.position=h.studio.exit_lift.global_position+Vector3(1.46,.06,.32)
+ h.walker.stop_maneuvers()
+
+func wait_for_lift(tag:String):
+ while not FileAccess.file_exists(OS.get_environment("WORLD_LAND")+tag):await process_frame
+ for frame in 30:await physics_frame
+
+func signal_clear(tag:String):
+ FileAccess.open(OS.get_environment("WORLD_LAND")+tag,FileAccess.WRITE).close()

@@ -11,6 +11,7 @@ const BOARDING_ORDER := [0,3,1,2,4,7,5,6]
 const LARK_CREW := 2
 const BAY_LABELS := {"buggy-bay":"Surface buggy", "fighter-bay":"Fighter cradle", "reserve-bay":"Spare fighter cradle"}
 var art:ShipInterior
+var craft:=preload("res://scripts/wayfarer_engine_craft.gd").new()
 var seats:Array[Node3D]=[]
 var occupied:Array[MeshInstance3D]=[]
 var buggy_mount:Node3D
@@ -99,10 +100,12 @@ func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
  for i in BAY_LABELS.size():
   var key:String=BAY_LABELS.keys()[i]
   var base:=mount(room,Vector3((i-1)*3.05,0,-2.95),0)
-  art.box(base,Vector3(0,0.065,0),Vector3(2.68,0.13,3.15),Art.TRIM,true)
+  var sled:=mount(base,Vector3.ZERO,0)
+  sled.name="Sled"
+  art.box(sled,Vector3(0,0.065,0),Vector3(2.68,0.13,3.15),Art.TRIM,true)
   for side in [-1,1]:
-   art.box(base,Vector3(side*1.18,0.15,0),Vector3(0.055,0.035,2.91),Art.BRASS)
-   art.box(base,Vector3(side*0.72,0.21,-0.12),Vector3(0.14,0.23,2.4),Art.NIGHT)
+   art.box(sled,Vector3(side*1.18,0.15,0),Vector3(0.055,0.035,2.91),Art.BRASS)
+   art.box(sled,Vector3(side*0.72,0.21,-0.12),Vector3(0.14,0.23,2.4),Art.NIGHT)
   art.box(base,Vector3(0,0.44,1.57),Vector3(1.65,0.56,0.14),Art.NIGHT,true)
   art.label(base,BAY_LABELS[key].to_upper(),Vector3(0,0.50,1.65),0,23,Art.PAPER)
   targets[key]=base.to_global(Vector3(0,0.50,1.70))
@@ -115,9 +118,9 @@ func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
   if i==0:buggy_mount=base
   if i==1:fighter_mount=base
   for side in [-1,1]:
-   art.beam(base,Vector3(side*1.07,.24,-1.44),Vector3(side*1.07,.24,1.24),.037,Art.COPPER)
+   art.beam(sled,Vector3(side*1.07,.24,-1.44),Vector3(side*1.07,.24,1.24),.037,Art.COPPER)
    for j in 4:
-    art.box(base,Vector3(side*1.07,.286,j*.64-.98),Vector3(.06,.023,.25),Art.LAMP,false,true)
+    art.box(sled,Vector3(side*1.07,.286,j*.64-.98),Vector3(.06,.023,.25),Art.LAMP,false,true)
    art.tube(base,[Vector3(side*1.12,2.,-1.52),Vector3(side*1.01,1.30,-1.40),Vector3(side*.77,.69,-1.23)],.038,Art.BRASS)
  # Guidelights also delineate the centre cross-aisle in third person.
  for side in [-1,1]:
@@ -127,6 +130,7 @@ func build(room:Node3D,builder:ShipInterior,targets:Dictionary) -> void:
 func side_rail(base:Node3D,side:int,height:float) -> Node3D:
  var hinge:=mount(base,Vector3(side*.56,height,-.80),0)
  art.tube(hinge,[Vector3.ZERO,Vector3(0,.73,.30),Vector3(0,.73,.98),Vector3(0,0,1.41)],.045,Art.BRASS)
+ craft.rail(hinge)
  return hinge
 
 func buggy(base:Node3D,solid:=false,wheels:Array=[]) -> void:
@@ -158,6 +162,7 @@ func buggy(base:Node3D,solid:=false,wheels:Array=[]) -> void:
     tread.rotation.x=angle
   if solid:side_rail(base,side,.85)
   art.box(base,Vector3(side*0.47,0.94,1.045),Vector3(0.25,0.09,0.035),Art.LAMP,false,true)
+ craft.buggy(base,solid,wheels)
 
 func aerofoil(base:Node3D,outline:Array[Vector3],thickness:float,color:Color) -> void:
  # A solid tapered panel. Reverse reflected outlines so both wings face out.
@@ -204,6 +209,7 @@ func fighter(base:Node3D,solid:=true) -> void:
  art.box(base,Vector3(0,.69,0),Vector3(.62,.27,1.48),Art.NIGHT,solid)
  if solid:
   for side in [-1,1]:art.box(base,Vector3(side*.31,.36,-.17),Vector3(.12,.45,1.13),Art.TRIM)
+ craft.fighter(base,solid)
 
 func build_moving() -> void:
  rescue_seat=mount(saloon,Vector3(0.42,0,1.68),0)

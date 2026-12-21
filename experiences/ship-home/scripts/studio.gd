@@ -35,6 +35,7 @@ var fish: Array[Node3D] = []
 const DYE_SLOTS = ["sea-glass","rose-gold","aurora","oxide","saffron","moonstone"]
 var dye_inserts:Dictionary={}
 var booth: Node3D
+var bed_niche:Node3D
 const EXIT_CENTER:=Vector2(0.56,1.14)
 const EXIT_RADIUS:=0.73
 const AMBER:=Color("efb868")
@@ -54,12 +55,12 @@ func module(pos: Vector3, yaw: float) -> Node3D:
  add_child(node)
  return node
 
-func ring(parent: Node3D, pos: Vector3, r: float, wire: float, color: Color, glow := false) -> void:
+func ring(parent: Node3D, pos: Vector3, r: float, wire: float, color: Color, glow := false) -> MeshInstance3D:
  var path: Array[Vector3] = []
  for i in 65:
   var angle := TAU*i/64
   path.append(pos + Vector3(cos(angle)*r,0,sin(angle)*r))
- art.tube(parent,path,wire,color,glow)
+ return art.tube(parent,path,wire,color,glow)
 
 func oval(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
  var mesh := MeshInstance3D.new()
@@ -212,6 +213,7 @@ func build_computer() -> void:
   art.bezel(fascia,Vector3(x,0,.013),Vector2(.846,.412),.079,.009,Art.COPPER)
   art.faceplate(fascia,Vector3(x,0,.016),Vector2(.812,.378),.064,Color("0b2229"))
   art.box(fascia,Vector3(.13*side,.174,.02),Vector3(.067,.009,.003),MINT,false,true)
+ Art.Trim.original_visuals(base)
  machines.monitor=Node3D.new()
  fascia.add_child(machines.monitor);machines.monitor.position=Vector3(-.441,.011,-.067)
  var screen:Node3D=machines.monitor
@@ -231,10 +233,13 @@ func build_computer() -> void:
  art.faceplate(back,Vector3.ZERO,Vector2(1.869,.5),.113,Art.ENAMEL)
  for side in [-1,1]:art.vent(back,Vector3(.52*side,0,.005),Vector2(.61,.228),6)
  art.label(back,"SYS   /   01",Vector3(0,0,.006),0,14,CERAMIC)
- art.box(base,Vector3(0,.655,.394),Vector3(1.57,.012,.01),MINT,false,true)
+ Art.Trim.original_visuals(back)
+ Art.Trim.mark(art.box(base,Vector3(0,.655,.394),Vector3(1.57,.012,.01),MINT,false,true),Art.Trim.HAULER)
+ art.wayfarer.mount(base,"_desk",.46)
 
 func berth() -> void:
  var bay:=module(Vector3(0,0,5.67),PI)
+ bed_niche=bay
  art.rest_anchor(bay,"bed",Vector3(-0.68,0.78,0.04),Vector3(0,0,1.05))
  # The mattress sits inside a deep lined recess with a continuous outer fascia.
  art.box(bay,Vector3(0,1.05,-0.53),Vector3(3.75,2.08,0.14),INK,true)
@@ -408,7 +413,8 @@ func lower_deck() -> void:
   for point in [ceiling_a,ceiling_b,edge_b+Vector3.UP*2.50,ceiling_a,edge_b+Vector3.UP*2.50,edge_a+Vector3.UP*2.50]:
    floor_surface.set_normal(Vector3.DOWN);floor_surface.add_vertex(point)
  var floor_mesh:=MeshInstance3D.new();floor_mesh.mesh=floor_surface.commit()
- art.service_finish.shader=preload("res://shaders/service_deck.gdshader")
+ floor_mesh.name="ServiceFloor"
+ art.service_finish.shader=Art.Trim.WORK_DECK
  art.service_finish.set_shader_parameter("grain",art.grain_texture(false))
  art.service_finish.set_shader_parameter("origin",room.position)
  floor_mesh.material_override=art.service_finish
@@ -491,8 +497,9 @@ func lower_deck() -> void:
   art.diffusers.append(diffuser.material_override)
   for rib in range(-3,4):
    art.box(room,Vector3(.212*rib,2.383,z),Vector3(.012,.021,.25),INK)
+ preload("res://scripts/wayfarer_engine.gd").new().build(art,self,room)
  for lamp:Light3D in room.find_children("*","Light3D",true,false):service_lights.append(lamp)
- ring(self,Vector3(Art.LIFT.x,0.015,Art.LIFT.y),Art.SHAFT_RADIUS+0.035,0.029,Art.BRASS)
+ Art.Trim.mark(ring(self,Vector3(Art.LIFT.x,0.015,Art.LIFT.y),Art.SHAFT_RADIUS+0.035,0.029,Art.BRASS),Art.Trim.HAULER)
 
 func set_exit_height(height:float) -> void:
  exit_lift.position.y=height
@@ -602,6 +609,7 @@ func build_moving(dock:Node3D) -> void:
   var curtain:=MeshInstance3D.new();curtain.mesh=surface;curtain.material_override=drape
   curtain.custom_aabb=AABB(Vector3(-0.86,0,-0.86),Vector3(1.72,2.15,1.72))
   curtain.scale.x=side;booth.add_child(curtain)
+ preload("res://scripts/wayfarer_engine.gd").new().moving(self)
 
 func show_specimen(result:Dictionary) -> void:
  var sku:String=result.get("sku","")

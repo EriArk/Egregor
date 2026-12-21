@@ -5,7 +5,12 @@ const Flight=preload("res://scripts/egregore_flight.gd")
 const CABIN_LAYER:=1 << 17
 const OWNER_HULL_LAYER:=1 << 18
 const HULL_COLLISION:=16
+const Wayfarer=preload("res://scripts/wayfarer_hull.gd")
+const BAY_SILL:=Wayfarer.BAY_SILL
+const BAY_RUN:=Wayfarer.BAY_RUN
 var local_ship:=false
+var detailed_ship:=false
+var wayfarer:Wayfarer
 var emitters:=MultiMeshInstance3D.new()
 var hardpoint_travel:=0.0
 var hardpoints_out:=false
@@ -50,10 +55,44 @@ func _ready() -> void:
  var brass:=StandardMaterial3D.new();brass.albedo_color=Color("ca9565");brass.metallic=0.64
  emitter.material=brass;pods.mesh=emitter;pods.instance_count=2
  emitters.multimesh=pods;emitters.visible=false;add_child(emitters)
+ if local_ship or detailed_ship:
+  wayfarer=Wayfarer.new()
+  wayfarer.mount($Hull)
+  _drive_finish(false)
  if local_ship:_local_hull()
+ set_bay(0.,0.)
+ set_inner_door(0.)
+
+# Keep the drives and marker transforms shared. Only the active
+# Wayfarer gets the thin gravity filaments and feathered exhaust.
+func _drive_finish(heavy:bool) -> void:
+ if not wayfarer:return
+ wayfarer.projectors(emitters,heavy)
+ if reply_lamps and reply_lamps.visible:answer_lights(_reply_pulse)
+ ring_material.shader=preload("res://shaders/gravity_rings.gdshader") if heavy else preload("res://shaders/wayfarer_hull_lift.gdshader")
+ plume_material.shader=preload("res://shaders/drive_exhaust.gdshader") if heavy else preload("res://shaders/wayfarer_hull_drive.gdshader")
+ ring_material.set_shader_parameter("travel",lerpf(1.08,-1.49-Flight.GROUND_Y-.06,hover_amount))
+ ring_material.set_shader_parameter("cycle",cycle)
+ plume_material.set_shader_parameter("power",exhaust.power)
+
+func set_helm_occupied(occupied:bool) -> void:
+ if wayfarer and wayfarer.pilot.visible!=occupied:
+  wayfarer.pilot.visible=occupied
+
+func set_inner_door(open:float) -> void:
+ if wayfarer:wayfarer.set_inner_door(0. if industrial else open)
+
+static func bay_height(z:float,ground_y:float=Flight.GROUND_Y) -> float:
+ return Wayfarer.bay_height(z,ground_y)
+
+func set_bay(doors:float,ramp:float,ground_y:float=Flight.GROUND_Y) -> void:
+ if wayfarer:
+  wayfarer.set_bay(0. if industrial else doors,ramp,ground_y)
 
 var reply_lamps:MeshInstance3D
 var glass:StandardMaterial3D
+var _stock_lamp:Mesh
+var _reply_pulse:=0.
 
 func answer_lights(pulse:float)->void:
  if pulse<=0.:
@@ -61,19 +100,27 @@ func answer_lights(pulse:float)->void:
   return
  if not reply_lamps:
   reply_lamps=MeshInstance3D.new()
-  var glass_shape:=preload("res://addons/avatar/lumi/form.gd").new()
-  for s in [-1.,1.]:
-   glass_shape.oval(Vector3(3.7*s,.16,-5.22),Vector3(.34,.18,.26),Color.WHITE)
-  reply_lamps.mesh=glass_shape.bake()
-  glass=StandardMaterial3D.new()
-  glass.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-  glass.emission_enabled=true;glass.emission=Color("81fff2")
-  reply_lamps.material_override=glass
   reply_lamps.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   reply_lamps.layers=OWNER_HULL_LAYER
   add_child(reply_lamps)
- glass.emission_energy_multiplier=pulse*5.
+ _reply_pulse=pulse
  reply_lamps.show()
+ if wayfarer and not industrial:
+  wayfarer.optical_reply(reply_lamps,pulse)
+  return
+ if not _stock_lamp:
+  var glass_shape:=preload("res://addons/avatar/lumi/form.gd").new()
+  for s in [-1.,1.]:
+   glass_shape.oval(Vector3(3.7*s,.16,-5.22),Vector3(.34,.18,.26),Color.WHITE)
+  _stock_lamp=glass_shape.bake()
+  glass=StandardMaterial3D.new()
+  glass.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  glass.emission_enabled=true;glass.emission=Color("81fff2")
+ if reply_lamps.mesh!=_stock_lamp:
+  reply_lamps.mesh=_stock_lamp
+  reply_lamps.material_override=glass
+  reply_lamps.extra_cull_margin=0.
+ glass.emission_energy_multiplier=pulse*5.
 
 func set_propulsion(hover:float,forward_thrust:float,plume_scale:=1.0) -> void:
  var strength:=clampf(hover,0,1)
@@ -114,19 +161,8 @@ func _local_hull() -> void:
  for mesh:GeometryInstance3D in find_children("*","GeometryInstance3D",true,false):
   mesh.layers=OWNER_HULL_LAYER
   mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- # A coarse hull follows the belly and leaves the lift shaft open for its camera.
  var body:=StaticBody3D.new();dry_body=body;body.collision_layer=HULL_COLLISION;body.collision_mask=0;add_child(body)
- var rings:=[Vector4(0.56,1.14,-2.69,0.86),Vector4(0,0.66,-2.45,2.70),
-  Vector4(0,0.26,-1.42,4.60),Vector4(0,0.26,-0.68,6.38),Vector4(0,0.26,-0.42,6.38),
-  Vector4(0,0.26,0.36,3.25),Vector4(0,-1.55,1.48,1.8),Vector4(0,-1.55,1.5,0.001)]
- var faces:=PackedVector3Array()
- for i in range(rings.size()-1):
-  for j in 40:
-   var a:=_point(rings[i],j);var b:=_point(rings[i],j+1)
-   var c:=_point(rings[i+1],j);var d:=_point(rings[i+1],j+1)
-   faces.append_array(PackedVector3Array([a,d,c,a,b,d]))
- var bounds:=ConcavePolygonShape3D.new();bounds.backface_collision=true;bounds.set_faces(faces)
- var shape:=CollisionShape3D.new();shape.shape=bounds;body.add_child(shape)
+ wayfarer.add_shell(body)
  var key:=DirectionalLight3D.new();key.rotation_degrees=Vector3(-38,32,-12)
  key.light_color=Color("fff0d0");key.light_energy=HULL_FILL;key.layers=OWNER_HULL_LAYER;key.light_cull_mask=OWNER_HULL_LAYER;add_child(key)
  hull_key=key
@@ -139,10 +175,6 @@ func _local_hull() -> void:
  field_rim.hide()
  add_child(field_rim)
 
-func _point(row:Vector4,index:int) -> Vector3:
- var angle:=TAU*index/40
- return Vector3(row.x+row.w*sin(angle),row.z,row.y-row.w*1.025*cos(angle))
-
 const Bison=preload("bison.gd")
 var industrial:=false
 var freighter:Node3D
@@ -154,6 +186,10 @@ var saved_loops:Array[Transform3D]=[]
 func switch_model(heavy:bool,art) -> void:
  if industrial==heavy:return
  industrial=heavy
+ _drive_finish(heavy)
+ if heavy:
+  set_bay(0.,0.)
+  set_inner_door(0.)
  if not freighter:
   freighter=Node3D.new();freighter.name="Bison";add_child(freighter)
   Bison.new().build(freighter,art,local_ship)

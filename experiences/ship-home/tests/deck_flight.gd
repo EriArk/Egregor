@@ -14,6 +14,13 @@ func bay(id:String) -> void:
  check(pc.visible and pc.access.device==id and pc.engineering.visible and not pc.engineering.local.actions(pc.engineering).is_empty(),"Ready at "+id)
  tap(JOY_BUTTON_B);await frames(3)
 
+func transfer() -> void:
+ for n in 498:
+  if not h.bay.active:break
+  await physics_frame
+ check(not h.bay.active and not h.bay.view.current,"Complete the launch and restore the driving camera")
+ await frames(2)
+
 func run() -> void:
  h=load("res://main.tscn").instantiate();root.add_child(h)
  h.avatar_client.unavailable.disconnect(h._identity_lost);h.avatar_client.disconnect_host()
@@ -47,6 +54,8 @@ func run() -> void:
  check(p.health[p.SHIELD]==75. and p.health[p.BUS]==15.,"Persistent plant")
  p.restore({});f.reset(0)
  await bay("fighter-bay")
+ check(h.bay.active and h.bay.view.current,"See the powered cradle before separation")
+ await transfer()
  check(kite.active and p.deployed and not h.studio.mission_deck.parked_fighter.visible,"Launch at berth")
  if kite.active:
   var marked:int=kite.scan()
@@ -71,16 +80,19 @@ func run() -> void:
   await shot("kite")
   tap(JOY_BUTTON_START);check(h.paused,"Pause in remote flight")
   tap(JOY_BUTTON_START);await frames(3)
-  tap(JOY_BUTTON_B);await frames(60)
+  tap(JOY_BUTTON_B);await frames(60);await transfer()
   check(not kite.active and not w.stationary and w.camera.current and not p.deployed,"Recall releases pilot")
  var count:=0;var islands:=0
  for site in f.BERTHS.size():
   if not f.Regions.ISLANDS.has(f.Regions.BERTH_CONTACT[site]):continue
   f.reset(site);h.store.berth=site;await frames(4)
   islands+=1
+  check(h.bay.road.plot(h),"Ramp seating and swept driver envelope at "+str(site))
   check(not h.rover.departure().is_empty(),"Driveable terrain at "+str(site))
   if count<2:
    await bay("buggy-bay")
+   if count==1:tap(JOY_BUTTON_X)
+   await transfer()
    check(h.rover.driving and h.rover.touring() and not h.rover.payload.visible,"Tour "+str(site))
    if h.rover.driving:
     trigger(JOY_AXIS_TRIGGER_RIGHT,.9);await frames(65);trigger(JOY_AXIS_TRIGGER_RIGHT,0.)
@@ -93,8 +105,10 @@ func run() -> void:
  await bay("fighter-bay")
  check(kite.active,"Launch from space")
  if kite.active:
+  tap(JOY_BUTTON_A);await frames(3)
+  check(not h.bay.active and kite.camera.current,"Operator can skip launch")
   await shot("space")
-  p.cell=1.;await frames(25);check(not kite.active and not w.stationary,"Automatic recovery")
+  p.cell=1.;await frames(25);await transfer();check(not kite.active and not w.stationary,"Automatic recovery")
  # The second launch originates on the bridge, with the carrier underway.
  f.reset(0);p.restore({});w.position=Vector3(0,.08,-2.4);await frames(3);tap(JOY_BUTTON_X)
  await preload("helm_wait.gd").settle(w)
@@ -106,6 +120,7 @@ func run() -> void:
  check(index>=0 and desk.page=="Ship","Launch row in ship panel")
  for n in maxi(0,index):tap(JOY_BUTTON_DPAD_DOWN)
  tap(JOY_BUTTON_B);await frames(3)
+ await transfer()
  check(w.seated and kite.active and kite.camera.current and kite.separation()>4.,"Hot launch from cockpit")
  if kite.active:
   tap(JOY_BUTTON_BACK);var before:Vector3=f.location
@@ -114,7 +129,7 @@ func run() -> void:
   await shot("flight")
   trigger(JOY_AXIS_TRIGGER_LEFT,0.)
   tap(JOY_BUTTON_B)
-  for n in 320:
+  for n in 732:
    if not kite.active:break
    await physics_frame
   check(not kite.active and w.pilot_camera.current and w.seated and not w.stationary,"Return to moving carrier and helm")

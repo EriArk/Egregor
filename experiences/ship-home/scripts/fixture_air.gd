@@ -9,6 +9,7 @@ var dust:Array[MultiMeshInstance3D]=[]
 var video
 var amount:=0.
 var finishes:Array[ShaderMaterial]=[]
+var windows:Array[ShaderMaterial]=[]
 var ports:ShaderMaterial
 var tank:ShaderMaterial
 var aquarium:SpotLight3D
@@ -18,6 +19,7 @@ var plate:ShaderMaterial
 var diffusers:Array[StandardMaterial3D]
 var lights:Array[Light3D]=[]
 var beams:Array[Array]=[]
+var lower_cones:Array[MeshInstance3D]=[]
 var previous:=Vector4(-1.,-1.,-1.,-1.)
 var sun:DirectionalLight3D
 const BASE_WINDOW:=Color("86d8ec")
@@ -34,6 +36,8 @@ func build(service:Node3D,art,flight) -> void:
  ports=art.ports;tank=art.tank_glass;aquarium=art.tank_light
  finishes=[deck,plate,flight.coast.water,ports,tank]
  finishes.append_array(art.finishes.stocks)
+ windows.assign([art.wayfarer.paint,art.wayfarer.pane])
+ finishes.append_array(windows)
  for pane in [ports,tank]:pane.set_shader_parameter("grain",art.finishes.MASKS)
  for climate in flight.climates.values():finishes.append(climate.ground)
  add_child(upper);service.add_child(lower)
@@ -65,6 +69,16 @@ func shaft(id:int,parent:Node3D,center:Vector3,axes:Basis,radii:Vector3,tone:Vec
  part.transform=Transform3D(axes*Basis.from_scale(radii),center)
  part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(part)
+ if id>=2 and beams[id].size()==1:lower_cones.append(part)
+
+func set_hauler(heavy:bool) -> void:
+ # The upper face of the lower volume must stay below the parquet even
+ # during lift travel, when both decks are resident. Keep the hauler rig.
+ for i in lower_cones.size():
+  var lamp:=lower_cones[i]
+  lamp.scale=Vector3(1.69,1.03,.86) if heavy else Vector3(1.18,.766,.76)
+  var tone:=Vector3(.08,.33,.39) if i==0 else Vector3(.27,.14,.062)
+  lamp.material_override.set_shader_parameter("radiance",tone*(1. if heavy else .63))
 
 func motes(parent:Node3D,center:Vector3,spread:Vector3,service:bool) -> void:
  var patch:=MultiMeshInstance3D.new()
@@ -110,6 +124,7 @@ func sync_lamps() -> void:
   tank_gain=active
   tank.set_shader_parameter("lamp_gain",tank_gain)
   deck.set_shader_parameter("tank_gain",tank_gain)
+  windows[0].set_shader_parameter("tank_gain",tank_gain)
  if gain.is_equal_approx(previous):return
  ports.set_shader_parameter("lamp_gain",gain.y)
  for i in lights.size():
@@ -119,6 +134,7 @@ func sync_lamps() -> void:
    panel.emission_energy_multiplier=1.3*gain[i]
    panel.albedo_color=Color("394749").lerp(lights[i].light_color,minf(1.,gain[i]))
   for surface:ShaderMaterial in beams[i]:surface.set_shader_parameter("gain",gain[i])
+ for coating in windows:coating.set_shader_parameter("fixture_gain",Vector2(gain.x,gain.y))
  deck.set_shader_parameter("fixture_gain",Vector2(gain.x,gain.y))
  plate.set_shader_parameter("fixture_gain",Vector2(gain.z,gain.w))
  previous=gain

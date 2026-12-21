@@ -97,7 +97,8 @@ func run() -> void:
   check(is_equal_approx(f.local_air,float(site)),"Disembarkation retains the local sky")
   check(home.outside and w.is_on_floor() and absf(w.position.y-f.GROUND_Y)<0.12,"Lands on "+f.NAMES[site])
   check(home._station()=="dock_lift" and not home.riding,"Exterior reboarding prompt")
-  var away:=Vector2(9.75,2) if site==0 else Vector2(-10.5,0)
+  # The current Lantern gangway continues east on z=.05 beyond the pad.
+  var away:=Vector2(9.75,.05) if site==0 else Vector2(-10.5,0)
   await walk_to(away)
   check(w.is_on_floor() and absf(w.position.y-f.GROUND_Y)<0.12 and home._station()=="","Walk beyond landing circle at "+f.NAMES[site])
   w.yaw=PI*0.5 if site==0 else -PI*0.5;w.pitch=0.19
