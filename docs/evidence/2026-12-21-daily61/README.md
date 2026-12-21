@@ -1,6 +1,6 @@
 # Daily 61 · Дом на борту Wayfarer
 
-21 декабря 2026 · [Корабли](../../EGREGORE_FLEET_RU.md) · [№313, интерьер и корпус](https://github.com/EriArk/OctoFox-OS/issues/313) · [№306, механизмы](https://github.com/EriArk/OctoFox-OS/issues/306)
+21 декабря 2026 · [Скачать](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-61) · [Сборка](https://github.com/EriArk/OctoFox-OS/tree/3b548d12df1cb84805bb17b0d37f6ee835be3355) · [Подписанный индекс](https://github.com/EriArk/OctoFox-OS/commit/2c1877d76a3d4162ef8c2fd7fb86efedb59c4951) · [Корабли](../../EGREGORE_FLEET_RU.md) · [№313, интерьер и корпус](https://github.com/EriArk/OctoFox-OS/issues/313) · [№306, механизмы](https://github.com/EriArk/OctoFox-OS/issues/306)
 
 ## Прогулка по салону
 
@@ -60,6 +60,7 @@
 - [Обитаемость](../../../experiences/ship-home/tests/wayfarer_living.gd), [приборы](../../../experiences/ship-home/tests/wayfarer_engine.gd), [корпус](../../../experiences/ship-home/tests/wayfarer_hull.gd), [декор](../../../experiences/ship-home/tests/wall_art.gd). Проверены места восьми пассажиров, видимость табличек, оба лифта, штурвал, считыватели, сохранение фотографий, смена модели и обратный переход. При повторной сборке совпали все 53 ресурса верхней палубы.
 - [Движение техники](../../../experiences/ship-home/tests/wayfarer_transfer.gd). Проверены 662 положения Kite относительно корпуса, причала и движущихся створок. Проверка вылета охватила 32 стоянки, проверка пути багги охватила 13 островов. Пройдены пауза, ранний отзыв, перекрытие пути, возобновление, пропуск с клавиатуры и геймпада, смена профиля и штатный выпуск Bison.
 - [Полёт](../../../experiences/ship-home/tests/deck_flight.gd) и [экспедиция](../../../experiences/ship-home/tests/buggy_traverse.gd). Проверены старт в движении, ремонт, автоматический возврат, загрузка образцов, сохранение, перезапуск и выплата. Обе проверки, путь техники, жилые зоны, приборы и декор повторены с данными упакованной Linux-версии.
+- [Обучение](../../../experiences/ship-home/tests/operations_training.gd). В уроках Kite и багги путь на платформе не засчитывается. Подсказка о тяге появляется после передачи управления. Проверены все семь уроков, возврат техники и восстановление прогресса в установленной Windows-сборке под Wine.
 - [Экипаж](../../../experiences/ship-home/tests/world_crew.gd). Четыре локальных клиента с отдельным сервером и PostgreSQL увидели один выпуск. У оператора включилась камера каретки. Пройдены возврат и передача обязанностей. Проверка на двух устройствах с реальными сетевыми задержками остаётся [в очереди](../../EGREGORE_DEFERRED_CHECKS_RU.md).
 - Сборки Linux x86-64, Windows x64 и Armada AArch64 содержат одинаковые 3 944 игровых файла с поправкой на выбор рендера и 132 ресурса аватара. Проверены 2 519 сообщений на шести языках и покрытие шрифтами. Вход с тестовым пилотом до получения управления прошёл в Forward+ и Mobile. В трёх комплектах совпали 317 групп шейдеров Vulkan.
 
@@ -75,3 +76,13 @@ Intel UHD 630, Godot 4.7.2, Vulkan, 1280 × 720. Зафиксированы со
 | Mobile High, Daily 61 | 34,7 | 32,6 |
 | Mobile Medium, портативный профиль на ПК | 40,2 | 38,3 |
 | Mobile Low, портативный профиль на ПК | 60,1 | 59,9 |
+
+## Публикация
+
+Проверены установка Windows в чистом профиле Wine, содержимое обоих архивов, тег, общедоступные загрузки, картинка и подпись индекса. Для проверки обновления на ПК использовали публичный пакет Armada 60 и собранный под x86-64 загрузчик из исходников 60 с выбором ветки Armada. Он получил из общего канала архив 61, проверил и установил его. Содержимое сверено со сборкой. Ссылки на среду выполнения и тестовый профиль сохранились. Вместо старта ARM-процесса тест зарегистрировал запрос запуска. Реальная консоль в этой проверке не участвовала.
+
+| Скачать | Байт | SHA-256 |
+| --- | ---: | --- |
+| [Windows x64](https://github.com/EriArk/OctoFox-OS/releases/download/egregore-test-61/Egregore-Setup-x64.exe) | 571 741 597 | `f674828154ada148aeae4e2b857f9fa6b71b63f7020b0fa6611c4eeb0abfc6a6` |
+| [Linux x86-64](https://github.com/EriArk/OctoFox-OS/releases/download/egregore-test-61/Egregore-Linux-x86_64.tar.gz) | 556 177 137 | `459ce13ddfb0cd46ac1fe1a066716698b1221401f44e8d926ca46b465b9ee1ed` |
+| [Armada AArch64](https://github.com/EriArk/OctoFox-OS/releases/download/egregore-test-61/Egregore-Armada-aarch64.tar.gz) | 396 054 325 | `8901e350b91c2796353c6f108b26fd35e5bb4d2afb77ba6fda8e69cbc0f2aebb` |
