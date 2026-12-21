@@ -64,7 +64,7 @@ func setup(home):
 func forget():
  keepsake.reset()
  if panel.visible:close(false)
- if shore.site>=0:shore.leave(self)
+ if shore.site!=shore.NONE:shore.leave(self)
  if motor:motor.mute(true)
  voice.close()
  memory.owner="";facts.reset();guide="";asked="";held_notice=""
@@ -315,9 +315,15 @@ func do_action(action:String):
 func _process(delta:float):
  if not started or not ship.cabin_ready:return
  var aboard:=facts.private_deck()
- var field:bool=not aboard and started and memory.visible() and memory.option_for("met") and (memory.option_for("order")=="follow" or (shore.site==ship.visit_berth() and shore.assigned and memory.option_for("order")=="wait")) and shore.available(ship)
- if panel.visible and (ship.transit_locked or not ((shore.site<0 and aboard) or (field and shore.site==ship.visit_berth()))):close(false)
- if shore.site>=0 and (not field or shore.site!=ship.visit_berth()):shore.leave(self)
+ # Following on foot does not require opening the card first. Only an
+ # explicit greeting changes the pilot's memories and onboard dialogue.
+ var site:=shore.NONE
+ if not aboard and memory.visible():
+  var order:String=memory.option_for("order")
+  var here:=shore.location(ship)
+  if order=="follow" or (order=="wait" and shore.assigned and shore.site==here):site=here
+ if panel.visible and (ship.transit_locked or shore.site!=site or (not aboard and site==shore.NONE)):close(false)
+ if shore.site!=shore.NONE and shore.site!=site:shore.leave(self)
  if not aboard:
   if not offstage:
    greeting=0.
@@ -327,9 +333,9 @@ func _process(delta:float):
    if fox:fox.hide()
    if not memory.allowed():voice.close();guest=true
    offstage=true
-  if field and not ship.paused and not ship.suspended_for_focus and not ship.transit_locked:
-   if shore.site<0:
-    build();shore.enter(ship,self)
+  if site!=shore.NONE and not ship.paused and not ship.suspended_for_focus and not ship.transit_locked:
+   if shore.site==shore.NONE:
+    build();shore.enter(ship,self,site)
    interval+=delta
    if interval>.025 or panel.visible:
     var elapsed:=minf(interval,.115)

@@ -47,6 +47,7 @@ func switch(heavy:bool, ship) -> void:
   plate.shader=next
   for key in shared:plate.set_shader_parameter(key,shared[key])
  ship.art.deck_finish.set_shader_parameter("wayfarer",not heavy)
+ ship.art.wayfarer.aft_walls.collision_layer=0 if heavy else 1
  if ship.art.shafts:ship.art.shafts.set_hauler(heavy)
 
 # Native LOD meshes do not go through the fixed SurfaceTool batches. Keep

@@ -6,6 +6,7 @@ const Trim = preload("res://scripts/hull_trim.gd")
 const BASE = "res://assets/wayfarer/"
 var paint := ShaderMaterial.new()
 var pane := ShaderMaterial.new()
+var aft_walls:StaticBody3D
 var gallery := preload("res://scripts/wayfarer_pictures.gd").new()
 var tread := preload("res://scripts/wayfarer_tread.gd").new()
 const TREAD_FIELD = preload("res://assets/wayfarer/contacts.res")
@@ -57,6 +58,33 @@ func build(salon:Node3D,roof:Node3D,art) -> void:
  var chart:MeshInstance3D=art.enamel_print(bulkhead,preload("res://assets/cabin/route-inlay.svg"),Vector2(.88,.55))
  chart.rotation.y=PI-atan2(.234,1.074)
  chart.position=Vector3(-2.798,1.565,4.982)+chart.basis.z*.065
+
+ # The inset walls in tools/wayfarer/inlay.py are forward of the
+ # pressure hull. Join their ends to the existing cabin colliders.
+ aft_walls=StaticBody3D.new()
+ aft_walls.name="AftWalls"
+ aft_walls.collision_mask=0
+ salon.add_child(aft_walls)
+ # Galley jamb, curved plant recess, chart and berth.
+ _wall([Vector2(-3.48,3.79),Vector2(-3.61,4.43),Vector2(-3.56,4.72),
+        Vector2(-3.335,4.865),Vector2(-2.261,5.099),Vector2(-1.835,5.136)])
+ # The tank meets the side of the changing booth. Keep the aisle
+ # entrance open and follow the curve back to the berth cheek.
+ _wall([Vector2(4.08,2.85),Vector2(3.93,3.062),Vector2(3.304,3.554),Vector2(3.04,3.57)])
+ _wall([Vector2(2.67,3.27),Vector2(3.04,3.57),Vector2(3.05,4.02),
+        Vector2(2.948,4.285),Vector2(2.693,4.48),Vector2(2.68,4.64)])
+
+func _wall(path:Array[Vector2]) -> void:
+ for i in range(1,path.size()):
+  var edge:=path[i]-path[i-1]
+  var mid:=(path[i]+path[i-1])*.5
+  var box:=BoxShape3D.new()
+  box.size=Vector3(.09,2.2,edge.length()+.03)
+  var panel:=CollisionShape3D.new()
+  panel.shape=box
+  panel.position=Vector3(mid.x,1.1,mid.y)
+  panel.rotation.y=atan2(edge.x,edge.y)
+  aft_walls.add_child(panel)
 
 func dim(value:float) -> void:
  paint.set_shader_parameter("pilot_dim",value)

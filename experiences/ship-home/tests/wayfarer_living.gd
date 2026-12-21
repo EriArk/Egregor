@@ -98,6 +98,22 @@ func cabins(studio) -> void:
   var p:=Vector3(0,1.047+.135*i,.049)
   check(clear(tank,p+Vector3.LEFT*.86,p+Vector3.RIGHT*.86),"Clear lane "+str(i))
 
+func partitions(solid:bool) -> void:
+ # Sweep the actual pilot capsule from the aisle through the visible
+ # wall, also from the fitting position and over the top of the pot.
+ var walker=ship.walker
+ for route in [
+  [Vector3(3.09,.04,3.09),Vector3(3.57,.04,3.37),"Tank return"],
+  [Vector3(2.45,.08,3.95),Vector3(3.14,.08,3.97),"Booth lining"],
+  [Vector3(-3.15,.66,3.73),Vector3(-3.15,.66,5.01),"Above planter"],
+ ]:
+  var origin:=Transform3D(Basis.IDENTITY,route[0])
+  var hit:=KinematicCollision3D.new()
+  var contact:bool=walker.test_move(origin,route[1]-route[0],hit)
+  check(walker.can_stand(route[0]),route[2]+" has a clear approach")
+  check(contact==solid,route[2]+" stops the walker only on Wayfarer")
+  if contact:check(hit.get_travel().length()>.12,route[2]+" leaves the aisle open")
+
 func run() -> void:
  ship=load("res://main.tscn").instantiate()
  root.add_child(ship)
@@ -112,14 +128,27 @@ func run() -> void:
  seating(studio.mission_deck)
  service(studio)
  cabins(studio)
+ await physics_frame
+ partitions(true)
  var lamp:Light3D=studio.booth.get_node("DressingLamp").get_child(0)
  for id in [Fleet.INDUSTRIAL,Fleet.HOME]:
   ship.show_hull(id)
+  await physics_frame
+  partitions(id==Fleet.HOME)
   for open in [false,true]:
    ship._salon_visible(open)
    var enabled:bool=open and id==Fleet.HOME
    check(lamp.is_visible_in_tree()==enabled,"Booth light follows hull and upper deck")
    for body in parts:
     check(body.is_visible_in_tree()==enabled,body.name+" follows hull and upper deck")
+ # Rearrange the movable pot to expose the panel at foot height.
+ var plant:int=ship.rows.find_custom(func(row):return row.item=="plant" and row.z>4.)
+ check(plant>=0,"Planter is present")
+ if plant>=0:
+  ship.rows.remove_at(plant);ship._draw_furniture();await physics_frame
+  check(ship.walker.can_stand(Vector3(-3.15,.04,4.35)),"Stand where the plant was")
+  check(not ship.walker.can_stand(Vector3(-3.15,.04,4.96)),"Fixed wall remains after moving the planter")
+ for id in ["tank","wardrobe","galley","trophies"]:
+  check(ship.approach_station(id) and ship._station()==id,"Clear approach to "+id)
  if errors.is_empty():print("PASS: Wayfarer seats, clear apertures, readers, plate, dressing lamp and hull isolation.")
  quit(0 if errors.is_empty() else 1)
