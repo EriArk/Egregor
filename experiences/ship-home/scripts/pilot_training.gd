@@ -346,6 +346,11 @@ func _process(dt:float) -> void:
    hide()
   return
  if lesson=="":return
+ # The sled owns the vehicle until handoff. Its travel cannot satisfy
+ # either driving lesson. Keep the actual bay actions on screen.
+ if lesson in OPERATIONS and ship.bay.active and (ship.bay.actor==ship.fighter or ship.bay.actor==ship.rover):
+  operations.last_position=Vector3.ZERO
+  hide();return
  if _compact():ship.prompts.strip.hide()
  elapsed+=dt
  if elapsed<.066:return

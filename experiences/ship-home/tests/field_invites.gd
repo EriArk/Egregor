@@ -107,6 +107,11 @@ func run():
  var result=c.command("d",c.LAUNCH,0)
  check(c.wing.active and not h.fighter.active and root.get_camera_3d()==camera,"Independent fighter launch "+result)
  if c.wing.active:
+  check(h.bay.actor==c.wing,"Operator launch uses the common guide")
+  for i in 125:
+   if not h.bay.active:break
+   c.wing.step(.05)
+  check(not h.bay.active and root.get_camera_3d()==camera,"Release wing without moving the captain's camera")
   c.wing.step(.05);lower[9]=1
   c.assign({"d":lower});c.wing.step(.05)
   check(c.wing.speed.length()>0,"Wing responds to thrust")

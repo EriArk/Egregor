@@ -25,6 +25,18 @@ func bay(id:String) -> void:
  check(h._station()==id and pc.visible and pc.engineering.visible and pc.access.device==id,"Arrive at "+id)
  tap(JOY_BUTTON_B);await frames(6);tick()
 
+func wait_for_controls(vehicle) -> void:
+ check(h.bay.actor==vehicle and h.bay.view.current,"Deploy on the guided carriage")
+ for i in 456:
+  if not h.bay.active:break
+  if i==54 or i==247:
+   tick()
+   check(not t.visible and not t.operations.travelled,"Sled motion cannot earn a flight or drive")
+  await physics_frame
+ check(not h.bay.active and vehicle.camera.current,"Release controls after the guide clears")
+ await frames(4);tick()
+ check(t.step==2 and t.visible and not t.operations.travelled,"Start measuring at handoff")
+
 func open_damaged_unit() -> void:
  tap(JOY_BUTTON_X)
  # A dressed pilot reaches out before the contact screen opens.
@@ -104,12 +116,19 @@ func run() -> void:
  f.reset(0);await frames(5)
  t.begin("fighter");await bay("fighter-bay")
  check(h.fighter.active,"Kite active")
+ await wait_for_controls(h.fighter)
  trigger(JOY_AXIS_TRIGGER_LEFT,.8);await frames(42);trigger(JOY_AXIS_TRIGGER_LEFT,0.);await frames(8)
  check(t.lesson=="fighter" and t.step==3,"Thrust and recover")
- tap(JOY_BUTTON_B);await frames(70);done("fighter")
+ tap(JOY_BUTTON_B)
+ for i in 540:
+  if not h.fighter.active:break
+  await physics_frame
+ check(not h.fighter.active and not h.bay.active,"Kite secured after recovery")
+ done("fighter")
  f.reset(1);await frames(8)
  t.begin("buggy");await bay("buggy-bay")
  check(h.rover.driving and h.rover.touring(),"Free drive")
+ await wait_for_controls(h.rover)
  trigger(JOY_AXIS_TRIGGER_RIGHT,.9);await frames(66);trigger(JOY_AXIS_TRIGGER_RIGHT,0.);tick()
  check(t.lesson=="buggy" and t.step==3,"Drive before stowing")
  tap(JOY_BUTTON_Y);await frames(6);done("buggy")
