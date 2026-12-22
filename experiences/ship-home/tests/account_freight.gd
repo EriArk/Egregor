@@ -185,10 +185,10 @@ func radio_order() -> void:
  f.traffic.update_models();f.sync_view()
  if not board:
   helm.open("Contacts")
-  helm.cursor=helm.rows().find_custom(func(row):return row[2]==id)
+  helm.cursor=helm.rows().find_custom(func(row):return str(row[2])==id)
   if helm.cursor<0:reject("Missing radio contact");return
   helm.activate()
-  helm.cursor=helm.rows().find_custom(func(row):return row[2]=="traffic_hail")
+  helm.cursor=helm.rows().find_custom(func(row):return str(row[2])=="traffic_hail")
   if helm.cursor<0:reject("Hail missing");return
   f.avionics.enabled[3]=false;helm.activate()
   if helm.page!="Transponder":reject("Unpowered comms transmitted");return
@@ -198,7 +198,7 @@ func radio_order() -> void:
   if not board:
    if not await wait_until(func():return helm.radio.report.get("service") is Dictionary,18):
     reject("No flight service: "+helm.radio.notice);return
-   helm.cursor=helm.rows().find_custom(func(row):return row[2]=="service_offer")
+   helm.cursor=helm.rows().find_custom(func(row):return str(row[2])=="service_offer")
    if helm.cursor<0:reject("Service offer hidden");return
    confirm()
    if helm.page!="Flight service":reject("Service panel did not open");return
@@ -216,10 +216,10 @@ func radio_order() -> void:
    var seq:int=feed.transit.sequence
    if not await wait_until(func():return feed.transit.sequence>=seq+2,15):reject("Transfer helm not synced");return
    helm.open("Contacts")
-   helm.cursor=helm.rows().find_custom(func(row):return row[2]=="service_log")
+   helm.cursor=helm.rows().find_custom(func(row):return str(row[2])=="service_log")
    if helm.cursor<0:reject("Missing active service");return
    confirm()
-   helm.cursor=helm.rows().find_custom(func(row):return row[2]=="collect")
+   helm.cursor=helm.rows().find_custom(func(row):return str(row[2])=="collect")
    if helm.cursor<0:reject("Pickup not available");return
    confirm()
    var phase:="meet" if leg=="tanker" else "deliver"
