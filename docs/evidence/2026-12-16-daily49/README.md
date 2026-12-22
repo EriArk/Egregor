@@ -1,6 +1,6 @@
 # Egregore Daily 49 · The Cradle of Worlds
 
-[Пакеты для Windows, Linux и Armada](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-49) собраны из [8fcd1d23](https://github.com/EriArk/OctoFox-OS/commit/8fcd1d23e5d0b46992923600579364091fa0b856). [Подписанный индекс](https://github.com/EriArk/OctoFox-OS/commit/b2648f7db0d41a30db31ed901bf25084721af117) скачан по публичному адресу лаунчера. Проверены совпадение с опубликованным файлом, подпись Ed25519, размеры и SHA-256 всех трёх пакетов.
+[Пакеты для Windows, Linux и Armada](https://github.com/EriArk/Egregor/tree/egregore-test-49) собраны из [8fcd1d23](https://github.com/EriArk/Egregor/commit/bf5d73ce1874c07eab3a96d096dc9cfd95c27dec). [Подписанный индекс](https://github.com/EriArk/Egregor/commit/74dd17f88b61bb1fbc49050b6b0e93fe443cc79b) скачан по публичному адресу лаунчера. Проверены совпадение с опубликованным файлом, подпись Ed25519, размеры и SHA-256 всех трёх пакетов.
 
 Откройте отдельную игру обычным ярлыком при подключённом интернете. Лаунчер сначала проверит обновление. После установки в меню входа видна карточка **The Cradle of Worlds**.
 

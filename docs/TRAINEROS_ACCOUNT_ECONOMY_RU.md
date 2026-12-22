@@ -1,6 +1,6 @@
 # TrainerOS Account, общая экономика и игры-эксклюзивы
 
-> **Новые решения владельца от 22 ноября 2026:** [живая спецификация экономики Искр](ECONOMY_LIVING_SPEC_RU.md) и [непрерывные доверенные сейвы для рыночного лута](TRUSTED_SAVE_TRADE_RU.md). Там утверждены новые принципы подъёмных, ежедневки/игрового времени, расходников, комиссий и строгой экономической истории. Старые запреты повторяемых наград в этом документе относятся к прошлой политике; внедрение новых правил в Backend отдельно отложено до реализации/приёмки.
+> **Новые решения владельца от 22 ноября 2026:** [живая спецификация экономики Искр](ECONOMY_LIVING_SPEC_RU.md) и [непрерывные доверенные сейвы для рыночного лута](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/TRUSTED_SAVE_TRADE_RU.md). Там утверждены новые принципы подъёмных, ежедневки/игрового времени, расходников, комиссий и строгой экономической истории. Старые запреты повторяемых наград в этом документе относятся к прошлой политике; внедрение новых правил в Backend отдельно отложено до реализации/приёмки.
 
 **29 октября — поддержка только через Patreon.** Владелец исключил Ko-fi из
 продукта и дальнейших планов. Утверждены Spark $3/×2 и Supernova $5/×3;
@@ -122,9 +122,9 @@ RA-достижения и игровой путь находятся рядом
 
 ## Связанные материалы
 
-- [Текущая архитектура TrainerOS](PRODUCT_ARCHITECTURE_RU.md)
+- [Текущая архитектура TrainerOS](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PRODUCT_ARCHITECTURE_RU.md)
 - [Общий Backend-план](TRAINEROS_BACKEND_PLAN_RU.md)
-- [Local Trainer ownership](TRAINER_OWNERSHIP.md) и [Trainer access](TRAINER_ACCESS.md)
-- [Save Lineage](SAVE_LINEAGE.md), [RetroAchievements](RETROACHIEVEMENTS.md), [verified-session policy #94](https://github.com/EriArk/TrainerOS/issues/94)
+- [Local Trainer ownership](TRAINER_OWNERSHIP.md) и [Trainer access](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/TRAINER_ACCESS.md)
+- [Save Lineage](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/SAVE_LINEAGE.md), [RetroAchievements](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/RETROACHIEVEMENTS.md), [verified-session policy #94](https://github.com/EriArk/TrainerOS/issues/94)
 - [Platform SDK #235](https://github.com/EriArk/TrainerOS/issues/235), [Settings #234](https://github.com/EriArk/TrainerOS/issues/234), [Crates #144](https://github.com/EriArk/TrainerOS/issues/144)
 - [Crates: правила эксклюзивов и общей экономики](https://github.com/EriArk/crates/blob/main/docs/traineros-ecosystem.md)

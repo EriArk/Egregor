@@ -48,4 +48,4 @@ S11/Accounts собирает разрешённую проекцию профи
 
 Проверки реализации: `tests/test_showcase.py`, `BackendAccountTests`,
 `OnlineSmokeScenario`. Доставка и реальные проверки записываются отдельно
-в [журнал продолжения](../../docs/evidence/friendprofile-20261028/README.md).
+в [журнал продолжения](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/friendprofile-20261028/README.md).

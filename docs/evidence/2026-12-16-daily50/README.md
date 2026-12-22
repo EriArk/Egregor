@@ -1,6 +1,6 @@
 # Egregore Daily 50 · From Wrecks to Workshops
 
-[Windows, Linux и Armada](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-50) получили [сборку 5ba265b5](https://github.com/EriArk/OctoFox-OS/commit/5ba265b58c240b6c6113ef2d467b34ecb18ab391). [Подписанный индекс](https://github.com/EriArk/OctoFox-OS/commit/6dec84a652ddb6c7d1923a718ed41ebafd7056b1) получен с публичного адреса лаунчера. Проверены подпись Ed25519, размер и SHA-256 всех трёх файлов. Ссылки на пакеты открываются без аккаунта.
+[Windows, Linux и Armada](https://github.com/EriArk/Egregor/tree/egregore-test-50) получили [сборку 5ba265b5](https://github.com/EriArk/Egregor/commit/3697c01ebf56089cc3dbbe9effa2f35f50fbad3a). [Подписанный индекс](https://github.com/EriArk/Egregor/commit/b15617f4c523e15086cab49f8b7e57d9d06c8f43) получен с публичного адреса лаунчера. Проверены подпись Ed25519, размер и SHA-256 всех трёх файлов. Ссылки на пакеты открываются без аккаунта.
 
 Запустите отдельную игру через обычный ярлык с подключённым интернетом. Лаунчер обновит игру до входа в Fluxer. В меню появится карточка **From Wrecks to Workshops**.
 

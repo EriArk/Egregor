@@ -168,6 +168,10 @@ public:
         if (QCoreApplication::arguments().contains("--compatibility")) {
             status.setText(local("Starting in compatibility mode…"));
             QTimer::singleShot(0,this,[this]{start(true);});
+        } else if (feed.isEmpty() || packages.isEmpty()) {
+            bar.setRange(0,100);bar.setValue(100);
+            status.setText(local("No newer release  ·  Starting installed build"));
+            QTimer::singleShot(500,this,[this]{start();});
         } else fetch(indexUrl().toString());
     }
 private:
@@ -286,7 +290,7 @@ private:
             }
             status.setText(local("Preparing update %1").arg(next));
             play.setText(local("Skip update"));
-            fetch("https://github.com/"+repo+"/releases/download/egregore-test-"+QString::number(next)+"/"+asset);
+            fetch(packages+asset);
         });
     }
     void install() {

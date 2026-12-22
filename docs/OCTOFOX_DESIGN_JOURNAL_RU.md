@@ -2,7 +2,7 @@
 
 > **Назначение:** общая точка входа для продолжающихся разговоров о **всём проекте OctoFox OS**, а не только об экономике. Создано 22 ноября 2026 года. Когда появляются новые решения, их следует фиксировать в соответствующем профильном документе и добавлять сюда ссылки/краткие итоги.
 >
-> **Важно:** это навигатор и журнал решений, **не замена** [PRODUCT_SPEC](PRODUCT_SPEC.md), [архитектуре](PRODUCT_ARCHITECTURE_RU.md), [карте готовности](FEATURE_READINESS.md) или GitHub issues. Предложенная идея ≠ утверждённое требование ≠ код ≠ принятая сборка.
+> **Важно:** это навигатор и журнал решений, **не замена** [PRODUCT_SPEC](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PRODUCT_SPEC.md), [архитектуре](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PRODUCT_ARCHITECTURE_RU.md), [карте готовности](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/FEATURE_READINESS.md) или GitHub issues. Предложенная идея ≠ утверждённое требование ≠ код ≠ принятая сборка.
 
 ## Как ведём обсуждение и документы
 
@@ -18,16 +18,16 @@
 
 | Направление | Где источник и что обсуждаем |
 | --- | --- |
-| **Продукт и интерфейс** | [PRODUCT_SPEC](PRODUCT_SPEC.md), [архитектура](PRODUCT_ARCHITECTURE_RU.md), [язык дизайна](DESIGN_LANGUAGE.md): структура Home / Games / GameHub / Online / Apps, навигация с контроллера, UX и темы |
-| **Запуск игр и платформы** | [реестры запуска](LAUNCH80_PLATFORM_REGISTER.md), [эмуляторы](emulators/README.md), [продуктовые требования](FEATURE_READINESS.md): реальные системы, ядра, PC и Linux-окружения |
-| **Профиль, прогресс, достижения** | [профиль](PLAYER_PROFILE.md), [RetroAchievements](RETROACHIEVEMENTS.md), [экономика](ECONOMY_LIVING_SPEC_RU.md): общая игровая идентичность, XP, история, награды |
-| **Адаптеры игр** | [документация адаптеров](adapters/README.md), [инвентарь](PROFILE_INVENTORY.md), [границы](ADAPTER_AUDIT.md): игровые сущности, прогресс, реальные игровые механики |
-| **Доверие, сейвы, торговый лут** | [живая спецификация доверенных сейвов](TRUSTED_SAVE_TRADE_RU.md), [Save Lineage](SAVE_LINEAGE.md), [#93](https://github.com/EriArk/OctoFox-OS/issues/93) / [#94](https://github.com/EriArk/OctoFox-OS/issues/94) |
-| **Онлайн и мультиплеер** | [Lobby](LOBBY.md), [сеть и транспорт](MULTIPLAYER_EXPERIENCE.md), [Social](SOCIAL.md), [Fluxer](FLUXER_CAPABILITIES_RU.md): приглашения, комнаты, связь, совместная игра |
-| **Crates и SDK** | [Crates](CRATES77_CATALOGUE.md), [SDK](../sdk/README.md), [контракт SDK](PLATFORM_SDK.md): игры, приложения, расширения, виджеты, поставка |
+| **Продукт и интерфейс** | [PRODUCT_SPEC](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PRODUCT_SPEC.md), [архитектура](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PRODUCT_ARCHITECTURE_RU.md), [язык дизайна](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/DESIGN_LANGUAGE.md): структура Home / Games / GameHub / Online / Apps, навигация с контроллера, UX и темы |
+| **Запуск игр и платформы** | [реестры запуска](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/LAUNCH80_PLATFORM_REGISTER.md), [эмуляторы](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/README.md), [продуктовые требования](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/FEATURE_READINESS.md): реальные системы, ядра, PC и Linux-окружения |
+| **Профиль, прогресс, достижения** | [профиль](PLAYER_PROFILE.md), [RetroAchievements](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/RETROACHIEVEMENTS.md), [экономика](ECONOMY_LIVING_SPEC_RU.md): общая игровая идентичность, XP, история, награды |
+| **Адаптеры игр** | [документация адаптеров](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/adapters/README.md), [инвентарь](PROFILE_INVENTORY.md), [границы](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/ADAPTER_AUDIT.md): игровые сущности, прогресс, реальные игровые механики |
+| **Доверие, сейвы, торговый лут** | [живая спецификация доверенных сейвов](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/TRUSTED_SAVE_TRADE_RU.md), [Save Lineage](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/SAVE_LINEAGE.md), [#93](https://github.com/EriArk/OctoFox-OS/issues/93) / [#94](https://github.com/EriArk/OctoFox-OS/issues/94) |
+| **Онлайн и мультиплеер** | [Lobby](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/LOBBY.md), [сеть и транспорт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/MULTIPLAYER_EXPERIENCE.md), [Social](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/SOCIAL.md), [Fluxer](FLUXER_CAPABILITIES_RU.md): приглашения, комнаты, связь, совместная игра |
+| **Crates и SDK** | [Crates](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CRATES77_CATALOGUE.md), [SDK](../sdk/README.md), [контракт SDK](PLATFORM_SDK.md): игры, приложения, расширения, виджеты, поставка |
 | **Эгрегор / Ship Home** | **[Живой обзор корабля и Эгрегора](SHIP_HOME_EGREGORE_DISCUSSION_RU.md)**, [World Director и экономика NPC](EGREGORE_WORLD_ECONOMY_RU.md), [полная карта генератора заказов](EGREGORE_CONTRACT_GENERATOR_RU.md), [исходный Ship Home](../experiences/ship-home/README.md), [связанная экономика](ECONOMY_LIVING_SPEC_RU.md); [космология AbyssWorldGame](https://github.com/EriArk/AbyssWorldGame/blob/main/docs/COSMOLOGY.md): миры, корабли, добыча, производство, исследование |
 | **Bazaar и социальные пространства** | [Bazaar](BAZAAR.md), [серверная торговля](../services/backend/bazaar-trading.md), [живая экономика](ECONOMY_LIVING_SPEC_RU.md): торговые места, товары, игроки, экономика |
-| **Устройства, производительность и выпуск** | [производительность](PERFORMANCE72.md), [устройства](ARMADA_PLATFORM.md), [OTA/готовность](PUBLIC_READINESS.md), [статус функций](FEATURE_READINESS.md) |
+| **Устройства, производительность и выпуск** | [производительность](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PERFORMANCE72.md), [устройства](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/ARMADA_PLATFORM.md), [OTA/готовность](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PUBLIC_READINESS.md), [статус функций](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/FEATURE_READINESS.md) |
 
 Таблица — **карта направлений**, а не обещание, что все перечисленные возможности уже готовы.
 
@@ -54,7 +54,7 @@
 - Не ограничивать обычную свободную одиночную игру; строгие правила касаются **права выводить и продавать подтверждённые предметы**.
 - Техническая цель — защищённое изъятие вещи из сейва в общий инвентарь, единственное серверное владение, продажа, безопасное возвращение в совместимую игру.
 - Существующая подписанная история сейвов ещё не равна доказанной Verified Session или готовому межигровому server custody.
-- Полная версия и открытые риски — **[TRUSTED_SAVE_TRADE_RU.md](TRUSTED_SAVE_TRADE_RU.md)**.
+- Полная версия и открытые риски — **[TRUSTED_SAVE_TRADE_RU.md](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/TRUSTED_SAVE_TRADE_RU.md)**.
 
 ### 22 ноября 2026 — управление кораблём и стыковка [РАЗБИРАЕМ]
 
@@ -74,7 +74,7 @@
 
 **[РЕШЕНО]** Полноценная система без урезанной первой версии; все семейства и общие контракты закладывать сразу. Эгрегор — автономное общество, а не генератор заданий вокруг игрока. The Space Project — основной донор симуляции, дополнить проверенными совместимыми частями Pioneer/Naev и других проектов. Репутация; внутренняя NPC-валюта для квестов и повседневных операций; Искры — премиальная глобальная валюта для торговли игроков и самых значимых действий. Предусмотрен крайне невыгодный обмен локальной валюты в Искры с серверной защитой. Конкретные ставки, обратный обмен, последствия опоздания и перехвата и прочие политики остаются открытыми. Не считать предложение уже реализованным или включать платежи.
 
-Канон: [World Director и экономика](EGREGORE_WORLD_ECONOMY_RU.md) · [полная карта заказов](EGREGORE_CONTRACT_GENERATOR_RU.md) · [экономика OctoFox](ECONOMY_LIVING_SPEC_RU.md). Связанные задачи [#279](https://github.com/EriArk/OctoFox-OS/issues/279), [#278](https://github.com/EriArk/OctoFox-OS/issues/278).
+Канон: [World Director и экономика](EGREGORE_WORLD_ECONOMY_RU.md) · [полная карта заказов](EGREGORE_CONTRACT_GENERATOR_RU.md) · [экономика OctoFox](ECONOMY_LIVING_SPEC_RU.md). Связанные задачи [#279](https://github.com/EriArk/Egregor/issues/12), [#278](https://github.com/EriArk/Egregor/issues/11).
 
 ## 29 ноября 2026 · Поселения, мегастанции и общественный транспорт [РЕШЕНО: НАПРАВЛЕНИЕ]
 
@@ -86,7 +86,7 @@
 
 ## 30 ноября 2026 · OctoFox OS как основной игровой desktop [РЕШЕНО]
 
-Утверждены самостоятельная Linux Desktop-сессия (не приложение поверх GNOME/Plasma), сохранение каркаса, responsive grids, ПКМ как компактное красивое контекстное Select, управление мышью и клавиатурой, Apps → Workspace с несколькими рабочими пространствами и безворкспейсовый Overlay поверх любой вкладки с hide/restore по shortcut. Настройки становятся полноценным системным центром **во всех режимах**, один контроллер/сервисы/страницы и capabilities оборудования; на большом экране bounded panel. [OCTOFOX_DESKTOP_SESSION_RU.md](OCTOFOX_DESKTOP_SESSION_RU.md) — требования, технические границы, кандидаты композитора и критерии приёмки. Точный backend, hotkeys и визуальные размеры открыты.
+Утверждены самостоятельная Linux Desktop-сессия (не приложение поверх GNOME/Plasma), сохранение каркаса, responsive grids, ПКМ как компактное красивое контекстное Select, управление мышью и клавиатурой, Apps → Workspace с несколькими рабочими пространствами и безворкспейсовый Overlay поверх любой вкладки с hide/restore по shortcut. Настройки становятся полноценным системным центром **во всех режимах**, один контроллер/сервисы/страницы и capabilities оборудования; на большом экране bounded panel. [OCTOFOX_DESKTOP_SESSION_RU.md](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/OCTOFOX_DESKTOP_SESSION_RU.md) — требования, технические границы, кандидаты композитора и критерии приёмки. Точный backend, hotkeys и визуальные размеры открыты.
 
 ## 2 декабря 2026 · Пульт капитана и оптика Эгрегора
 

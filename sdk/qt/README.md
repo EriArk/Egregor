@@ -72,8 +72,8 @@ server preview is not a handheld measurement.
 
 Tests: `trainer_avatar_scene_tests`, `trainer_home_companion_tests`,
 `trainer_history_tests`, `trainer_experience_tests`, plus the rendered example.
-See [Home companion evidence](../../docs/evidence/2026-11-02-home-companion/README.md)
-and [GPU/lifecycle checks](../../docs/evidence/2026-11-02-companion-fixes/README.md).
+See [Home companion evidence](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-home-companion/README.md)
+and [GPU/lifecycle checks](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-companion-fixes/README.md).
 
 ## Autonomous idle motion
 

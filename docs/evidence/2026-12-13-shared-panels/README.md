@@ -1,6 +1,6 @@
 # Панели Базара и Эгрегора · 13 декабря 2026
 
-[SDK и Ship Home](https://github.com/EriArk/OctoFox-OS/commit/4c434538a4e63c8f1b3681f85364eb13cc66a6d9) · [Базар 0.0.30-dev.8](https://github.com/EriArk/crates/commit/fff5fd1683ecd3a23ec1bf7be13a4643e4fc8ff8)
+[SDK и Ship Home](https://github.com/EriArk/Egregor/commit/372822ffda4a6a96381ebfba60ef1476ba0bd0a8) · [Базар 0.0.30-dev.8](https://github.com/EriArk/crates/commit/fff5fd1683ecd3a23ec1bf7be13a4643e4fc8ff8)
 
 Меню используют цвета и контуры панели распределения энергии. Бирюзовый показывает активную вкладку, золотой контур указывает фокус. Подсказки зависят от действия и устройства ввода. В Базаре бамперы поворачивают модель в примерочной и переключают страницы в конторе и лавке редкостей.
 

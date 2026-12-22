@@ -64,5 +64,5 @@ policy remain open. The public API still runs the prior build, so this reader
 handles its 404 as unavailable. Physical Odin/Flip controls are not certified.
 
 The earlier unrelated legacy `qml_smoke` failure is still open; see
-[adapter-home evidence](../2026-11-14-adapter-home/README.md). It was not rewritten
+[adapter-home evidence](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-14-adapter-home/README.md). It was not rewritten
 or claimed green in this increment.

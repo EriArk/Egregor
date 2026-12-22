@@ -25,7 +25,7 @@ public:
         QFile news(root+"/game/title/news.json");
         if (!news.open(QIODevice::ReadOnly)) return;
         installed=QJsonDocument::fromJson(news.read(4096)).object()["build"].toInt();
-        if (installed<=0) return;
+        if (installed<=0 || feed.isEmpty() || packages.isEmpty()) return;
         QObject::connect(&timer,&QTimer::timeout,&net,[this]{
             auto reply=net.get(QNetworkRequest(indexUrl()));
             reply->setReadBufferSize(16385);

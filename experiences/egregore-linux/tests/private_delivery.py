@@ -18,6 +18,17 @@ PRIVATE = dict(id=1507578495, full_name='EriArk/Egregor', private=True, visibili
 
 
 class PrivateDelivery(unittest.TestCase):
+    def test_installed_client_has_no_public_feed_or_repository(self):
+        channel = (UPDATES / 'channel.h').read_text()
+        self.assertIn('inline const QString feed{};', channel)
+        self.assertIn('inline const QString packages{};', channel)
+        for file in ('channel.h', 'launcher.cpp', 'notice.h'):
+            text = (UPDATES / file).read_text()
+            self.assertNotIn('github.com/', text)
+            self.assertNotIn('githubusercontent.com/', text)
+        for file in ('launcher.cpp', 'notice.h'):
+            self.assertIn('feed.isEmpty() || packages.isEmpty()', (UPDATES / file).read_text())
+
     def test_no_legacy_publication(self):
         with TemporaryDirectory() as home:
             for command in (['bash', UPDATES / 'package-daily.sh', '--publish'],

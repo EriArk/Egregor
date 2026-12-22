@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 INDEX = Path(__file__).resolve().parents[1] / 'docs' / 'ISSUES_RU.md'
-ROW = re.compile(r'^- \[№(\d+)\]\(https://github\.com/EriArk/OctoFox-OS/issues/\1\)'
+ROW = re.compile(r'^- \[№(\d+)\]\(https://github\.com/EriArk/Egregor/issues/\1\)'
                  r' · ([^·]+) · .* <!-- (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) -->$', re.M)
 
 
@@ -45,12 +45,12 @@ def compare(text, issues):
 def main():
     result = subprocess.run(
         ['gh', 'api', '--paginate',
-         'repos/EriArk/OctoFox-OS/issues?state=all&per_page=100',
+         'repos/EriArk/Egregor/issues?state=all&per_page=100',
          '--jq', '.[] | select(.pull_request == null) | {number,state,state_reason,updated_at,labels}'],
         text=True, stdout=subprocess.PIPE, check=True)
     issues = [json.loads(line) for line in result.stdout.splitlines() if line]
     changes = list(compare(INDEX.read_text(encoding='utf-8'), issues))
-    print(f'OctoFox OS · {len(issues)} задач · требуют сверки {len(changes)}')
+    print(f'Egregor · {len(issues)} задач · требуют сверки {len(changes)}')
     for change in changes:
         print(change)
     return int(bool(changes))

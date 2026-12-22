@@ -89,9 +89,9 @@ local save edit and a server ledger commit are separate operations; do not claim
 Restoring external copies of offline saves remains a separate duplication/trust
 limitation. No new paid features are enabled by this UI.
 
-See [Bazaar](BAZAAR.md), [adapter knowledge](adapters/README.md),
-[Emerald evidence](adapters/emerald-en.md),
+See [Bazaar](BAZAAR.md), [adapter knowledge](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/adapters/README.md),
+[Emerald evidence](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/adapters/emerald-en.md),
 [current server/UI evidence](evidence/2026-11-14-inventory-server/README.md), and
 [the dense layout evidence](evidence/2026-11-14-inventory-density/README.md).
-The [13 November evidence](evidence/2026-11-13-profile-inventory/README.md) records
+The [13 November evidence](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-13-profile-inventory/README.md) records
 the superseded initial layout, not the current interaction contract.

@@ -264,7 +264,7 @@ refresh и отзыв отработали, обе временные Backend-с
 
 Это не открытый статус повторяемой refresh-ротации: её исправление, основной
 профиль после офлайн-перезапуска и автоматическое восстановление проверены на
-Odin/Flip 2 ноября. [Новые проверки и границы](../../docs/evidence/2026-11-02-session-recovery/README.md).
+Odin/Flip 2 ноября. [Новые проверки и границы](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-session-recovery/README.md).
 
 
 ## Управляемое окно входа — 29 октября 2026
@@ -285,4 +285,4 @@ Firefox; foreground браузера и автоматический native retu
 После обновления и supervised restart обе сессии TrainerOS сохранились.
 Это заменяет прежнее ожидание ручного входа владельца, но не физическую приёмку
 Home/Home+X или все маршруты восстановления аккаунта выше.
-[Поставка и проверки](../../docs/evidence/friendprofile-20261028/README.md).
+[Поставка и проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/friendprofile-20261028/README.md).

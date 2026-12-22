@@ -41,7 +41,7 @@ widget и lifecycle cleanup. [Старт автора](../sdk/README.md) и
 и подключение клиента при старте; их прежние релизы этим изменением не мигрированы.
 Теперь опубликованы экспериментальные Pocket Artillery, Pong, Snake Arena и
 Light Cycles. Их парные SDK/TLS проверки используют локальную сигнализацию;
-живой интернет этим не принят. [Доставка 21 октября](CRATES77_CATALOGUE.md) включает
+живой интернет этим не принят. [Доставка 21 октября](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CRATES77_CATALOGUE.md) включает
 SDK/records helper на Odin/Flip, запуск игр и настоящий Timer Start-виджет.
 `SdkNetwork` — `LobbyRuntimeService`, а не новый владелец комнат или протокол шифрования.
 Он использует неизменённый DS/Vita record helper, private runtime signaling и
@@ -60,7 +60,7 @@ Golf обменивается компактными рецептами чере
 интернет и эмоции остаются за пределами этой проверки.
 
 S14 / E22 / F11 предоставляет внешнему процессу необязательный интерфейс к
-существующим владельцам. [PlatformBinding](../src/app/PlatformBinding.h) в точке
+существующим владельцам. [PlatformBinding](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/app/PlatformBinding.h) в точке
 композиции читает `TrainerController`, `ShellController`, `AdventureLaunchController`,
 `AppsController` и `PowerControl`. Там же определяется новый opaque session ID
 при реальном running; selection/preparation не выдаются за игру.
@@ -72,7 +72,7 @@ Capabilities перечисляют **только подключённые** с
 provider tokens, paths к ROM/save, wallet rights или возможность вызвать shell.
 
 UI остаётся S04: [ControlsDashboard](../src/features/device/ControlsDashboard.cpp)
-принимает plain-data contributions; [ControlWidget](../src/qml/ControlWidget.qml)
+принимает plain-data contributions; [ControlWidget](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/qml/ControlWidget.qml)
 рисует их существующими средствами. Пользователь добавляет widget через нынешний
 Edit/Add; одно нажатие приходит как событие приложению. Отдельный сигнал
 `contributionActivated` не проходит через system actions и не закрывает
@@ -137,7 +137,7 @@ gate и отсутствие `--platform-smoke-test`. Это всё ещё Debug
   registration → Add → QML → semantic Confirm → обновление текста через callback
   → завершение процесса/очистку. Снимки показывают реальный widget. Физический
   gamepad/touch этим не проверяется.
-- [PlatformSdkStartupProbe](../tests/PlatformSdkStartupProbe.py): обычная оболочка
+- [PlatformSdkStartupProbe](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/tests/PlatformSdkStartupProbe.py): обычная оболочка
   без smoke flags публикует endpoint только после синхронной загрузки QML;
   подключение сразу после discovery должно ответить за обычный client timeout.
   Проверяет capabilities/context и no-profile gate; `--production` дополнительно
@@ -192,5 +192,5 @@ endpoints для отсутствующего backend.
 | Results / economy / challenges | Согласованные форматы/validation/authoritative implementation; self-reported данные не становятся наградой |
 | Полная авторская приёмка #244 | Четыре независимых network/media/file/tool demos, внешний автор, ARM и supported hosts; один hello-widget их не закрывает |
 
-Конкретные состояния — R098–R101/R106 в [карте готовности](FEATURE_READINESS.md).
+Конкретные состояния — R098–R101/R106 в [карте готовности](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/FEATURE_READINESS.md).
 Это зависимости отдельных функций, без возвращения глобальной очереди.

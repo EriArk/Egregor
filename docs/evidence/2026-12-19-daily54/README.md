@@ -1,6 +1,6 @@
 # Эгрегор · Daily 54 · На борту и на берегу
 
-[Релиз](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-54) · [Исходный код bded0cbe](https://github.com/EriArk/OctoFox-OS/commit/bded0cbea32641b1a81f8f22b30f68b3fe198917) · [Девять кадров из игры](../2026-12-19-port-guide/README.md)
+[Релиз](https://github.com/EriArk/Egregor/tree/egregore-test-54) · [Исходный код bded0cbe](https://github.com/EriArk/Egregor/commit/5c7ccfc11781a7d04bcd19c3690d2ab5a78f145a) · [Девять кадров из игры](../2026-12-19-port-guide/README.md)
 
 Запустите обычный ярлык Egregore с подключением к интернету. Лаунчер проверит обновление до входа в аккаунт. Для Windows доступен установщик без сертификата издателя. Пакет Armada предназначен для уже установленной отдельной игры с локальным окружением.
 

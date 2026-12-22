@@ -1375,7 +1375,7 @@ The owner-approved direction is a complete, autonomous living-world system, not 
 
 - [World simulation, NPC economy, reputation and integration (RU)](../../docs/EGREGORE_WORLD_ECONOMY_RU.md)
 - [Complete contract generator map, families, evidence and scenarios (RU)](../../docs/EGREGORE_CONTRACT_GENERATOR_RU.md)
-- [Global Sparks economy](../../docs/ECONOMY_LIVING_SPEC_RU.md), [#279](https://github.com/EriArk/OctoFox-OS/issues/279), [#278](https://github.com/EriArk/OctoFox-OS/issues/278).
+- [Global Sparks economy](../../docs/ECONOMY_LIVING_SPEC_RU.md), [#279](https://github.com/EriArk/Egregor/issues/12), [#278](https://github.com/EriArk/Egregor/issues/11).
 
 ### Local freight reservations
 
@@ -1409,14 +1409,15 @@ The left display opens contacts. The round ENG dial opens Drive and shows speed,
 
 Start → Game settings → Flight display holds field brightness, nearby fibres, effect intensity, frame limit and the optional full bindings strip. These settings persist per profile. Regional flight coordinates drive parallax. The catalogue and routes used by navigation also supply the region origins and Source bearings. [Matched flight captures and performance measurements](../../docs/evidence/2026-12-02-flight-deck-field/README.md)
 
-## ARM64 Software OTA
+## Ship Home downloads
 
-Build the signed Software payload with the Ship Home player and resources from the same checkout.
-Run `python3 experiences/ship-home/tools/build-software.py --godot /path/to/godot --templates /path/to/templates /path/to/new/ship-home`
-with the matching Godot 4.7 editor and Linux ARM64 export template. Configure the shell with
-`-DOCTOFOX_SHIP_HOME_PACKAGE=/path/to/new/ship-home` before installing into the release staging tree.
-Home opens the pack from the active Software version. Rollback selects the previous package.
-An explicitly installed development preview can override the bundled copy. Both use the same player data.
+Build an independent runtime using the Godot 4.7.2 editor and matching Linux export templates. Choose `arm64` for Armada or `x86_64` for a desktop. Stage the export in an empty location on disk outside the checkout.
+
+```sh
+python3 experiences/ship-home/tools/build-software.py --arch x86_64 --godot "$GODOT" --templates "$TEMPLATES" "$EXPORT"
+```
+
+Use the [local delivery procedure](../../docs/DELIVERY_RU.md) to assemble a signed test index and its blocks. The OS provides the launcher and checks the current player. Keep game binaries, installers and signing keys outside the public OS repository. Existing development previews continue to use their own desktop entry.
 
 ### World interaction cues
 

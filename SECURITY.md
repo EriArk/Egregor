@@ -1,18 +1,5 @@
-# Security reporting
+# Reporting a security issue
 
-Please report suspected vulnerabilities through
-[GitHub private vulnerability reporting](https://github.com/EriArk/OctoFox-OS/security/advisories/new).
-Private reporting is enabled for this repository. Do not publish credentials,
-exploitable details or personal saves in a public issue.
+Report concerns directly to the maintainer in this private project. Verify the repository name and visibility before posting. Redact credentials, keys, saves and personal data. Use a synthetic account and include the affected revision, platform and steps to reproduce.
 
-Include the affected commit/build, platform, minimal reproduction, impact and
-redacted logs if useful. Use synthetic data wherever possible. Do not attach
-commercial ROMs, firmware, encryption keys or other users' data.
-
-OctoFox OS is in active development and has no stable security-support release
-matrix yet. Reports should identify the exact version; remediation is handled
-against current development unless a maintained release is explicitly announced.
-No response-time or bug-bounty commitment is implied.
-
-For ordinary crashes, controller problems and feature requests, use
-[repository issues](https://github.com/EriArk/OctoFox-OS/issues).
+Ordinary issues belong in the [private tracker](https://github.com/EriArk/Egregor/issues).

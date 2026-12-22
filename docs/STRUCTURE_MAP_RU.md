@@ -14,7 +14,7 @@ SocialController выдаёт отдельные DM/group/relationship спис�
 история, черновики, голос и provider-проверки остаются у прежних владельцев.
 Внутренний старый ключ `friends` по совместимости означает Search; `contacts`
 означает новый Friends. Никакой второй модели аккаунтов/сообщений нет.
-[Контракт](PRODUCT_SPEC.md#online), [проверки](evidence/2026-11-10-online/README.md).
+[Контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PRODUCT_SPEC.md#online), [проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-10-online/README.md).
 
 **10 ноября — Browser / Files: курсор и фоновая работа.** ControllerInput отдаёт
 прежние сигналы мыши/колеса; BrowserPane использует их для веб-страницы и локального
@@ -23,7 +23,7 @@ recommendedState остаётся условием заморозки, загр�
 FilesService отменяет устаревшее чтение libfm и готовит сортированные строки в
 рабочем потоке; FilesController хранит представление/выделение. Новых провайдеров,
 менеджеров вкладок или файловых backend нет.
-[Проверки](evidence/2026-11-10-browser-files/README.md).
+[Проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-10-browser-files/README.md).
 
 **10 ноября — S04 / Apps, Home и возврат.** AppsController и прежний
 apps-service.py сохраняют владение внешними окнами/вводом. Home открывает меню
@@ -32,7 +32,7 @@ apps-service.py сохраняют владение внешними окнам�
 избранного. Files повторно использует уже принадлежащее Apps окно; ошибки запуска
 из Crates/Files доходят до общей notice. Browser различает выбранную вкладку и
 реальное переднее окно; загрузки остаются у прежнего провайдера. Новых владельцев
-процессов/загрузок нет. [Проверки](evidence/2026-11-10-apps-lifecycle/README.md).
+процессов/загрузок нет. [Проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-10-apps-lifecycle/README.md).
 
 **10 ноября — результат готовности ROM.** LibraryManagementController держит
 результат и действия, LaunchPreparation выполняет выбранную проверку без запуска
@@ -41,7 +41,7 @@ adapter/core; ShellController возвращает из исправления �
 GamePreparationController открывает setup через ProcessService и существующий
 Apps window bridge; EmulatorDiscovery описывает команду только для обнаруженных
 runtime. Нового установщика пакетов или второго механизма запуска нет.
-[Границы и проверка](EMULATOR_DISCOVERY.md).
+[Границы и проверка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/EMULATOR_DISCOVERY.md).
 
 
 **10 ноября — S04 / Communication.** SocialController определяет корень текущего
@@ -49,7 +49,7 @@ runtime. Нового установщика пакетов или второг�
 `chatNavigationFocused`, OnlinePage рисует рамку. Вложенные маршруты, черновики,
 голос и сохранение положения остаются у существующего SocialController.
 Импорт ROM использует общий AdapterRouter → LaunchPreparation;
-[аудит границ запуска](EMULATOR_DISCOVERY.md) не является новой поставкой runtime.
+[аудит границ запуска](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/EMULATOR_DISCOVERY.md) не является новой поставкой runtime.
 
 
 **9 ноября — S04 → S12/S13: Crates возвращён в Apps.** Навигация и QML
@@ -72,40 +72,40 @@ PC-мастер и точный импорт для Lobby продолжают �
 закреплённый официальный asset до транзакции; `upstream_media.py` заменяет бинарник
 на descriptor при сборке. `packaging/emulators/upstream-arm64.json` хранит pin,
 `tests/RuntimeUpstreamTests.py` — проверку продолжения/идентичности/старых прав.
-[Матрица версий и пробелов](MULTIPLAYER_RELEASE_MATRIX_RU.md),
-[Setup и доказательства](evidence/2026-11-03-hybrid-runtime/README.md).
+[Матрица версий и пробелов](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/MULTIPLAYER_RELEASE_MATRIX_RU.md),
+[Setup и доказательства](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-03-hybrid-runtime/README.md).
 
 **3 ноября — S13, исходники выпуска.** `source_capsule.py` собирает pinned Git/LFS
 inputs из `packaging/emulators/release-sources.json`; `source_materials.py` сверяет
 Python sdist/wheels и извлекает notices/patches из runtime media. Сбор материалов
-не включает runtime и не разрешает публикацию. [Состав и границы](RELEASE_SOURCE_BUNDLE_RU.md).
+не включает runtime и не разрешает публикацию. [Состав и границы](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/RELEASE_SOURCE_BUNDLE_RU.md).
 
 **3 ноября — S04/S14, границы Home-карточки.** HomeDashboard выделяет адаптеру
 верхнюю область, а достижениям, скриншотам и запуску — отдельный нижний ряд.
 Адаптер подстраивает заголовок, прогресс и команду под полученный размер; левая
-пользовательская область независима. [Компоновка и проверки](evidence/2026-11-03-home-adapter/README.md).
+пользовательская область независима. [Компоновка и проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-03-home-adapter/README.md).
 
 **3 ноября — S14/S12 → S04, встроенные кубические существа.** Адаптер владеет
 `CuboidArt` и точными рецептами форм; существующие ClassicArt/SpriteArt дополняют
 отсутствующие пользовательские изображения. Общая оболочка получает прежние
 проекции, без нового game-specific маршрута, pack directory или save-доступа.
-[Контракт и проверка](CUBOID_CREATURES.md).
+[Контракт и проверка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CUBOID_CREATURES.md).
 
 **2 ноября — S04 / общий Qt SDK, реакция и lifecycle Companion.**
 `AvatarIdleDirector` выбирает движения без записи игрового/экономического состояния;
 `AchievementProvider` передаёт подтверждённые ID/art, `HomeCompanion` хранит очередь
 и очищает её при смене владельца. `HomeWidgetShutter` удерживает Loader только до
 закрытия и открывается после ready/error. Пакет 0.1.1 приносит ассеты/manifest,
-доверенный renderer остаётся в оболочке. [Установленная общая версия](evidence/2026-11-02-profile-polish/README.md#final-delivery).
+доверенный renderer остаётся в оболочке. [Установленная общая версия](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-profile-polish/README.md#final-delivery).
 
-**2 ноября — S03/S15/S13/S04, подготовка игр.** S03 `platform/emulation/GamePreparation` владеет требованиями, проверкой, безопасным импортом и подбором из архивов; Nintendo Online предоставляет native-файлы. S15 `GamePreparationController` переиспользует `FilePickerController`; S13 Downloads показывает фоновую задачу. S04 обеспечивает вход/возврат и блокирует конфликтующий запуск/смену профиля. Сейвы S08 и Lobby-идентичность не меняются. [Контракт](GAME_PREPARATION.md).
+**2 ноября — S03/S15/S13/S04, подготовка игр.** S03 `platform/emulation/GamePreparation` владеет требованиями, проверкой, безопасным импортом и подбором из архивов; Nintendo Online предоставляет native-файлы. S15 `GamePreparationController` переиспользует `FilePickerController`; S13 Downloads показывает фоновую задачу. S04 обеспечивает вход/возврат и блокирует конфликтующий запуск/смену профиля. Сейвы S08 и Lobby-идентичность не меняются. [Контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/GAME_PREPARATION.md).
 
 **2 ноября — S03/S06/S07/S08/S15, Nintendo native Online.** S15 хранит выбор
 сервиса и пользовательское подтверждение подготовки; S03 читает native config,
 проверяет предпосылки и запускает существующий emulator profile. S06/S07 передают
 общую идентичность/готовность и места; console/account secrets не покидают устройство.
 S08 не получает peer saves: native хранилище сохраняет прежнего владельца, без
-copyback или нового snapshot NAND/MLC. [Контракт](emulators/nintendo-online.md).
+copyback или нового snapshot NAND/MLC. [Контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/nintendo-online.md).
 
 
 **2 ноября — граница реализованного в исходниках питомца Home.** S04 размещает
@@ -119,19 +119,19 @@ copyback или нового snapshot NAND/MLC. [Контракт](emulators/nin
 `PlayHistoryController::gameplayElapsed` сообщает активные локальные секунды
 потребителям; Main связывает их с питомцем, не меняя историю сеансов или награды.
 Home unload останавливает рендер; смена владельца сохраняет старые потребности,
-очищает временные реакции и загружает новые. [Контракт и вход/возврат](HOME_COMPANION.md).
+очищает временные реакции и загружает новые. [Контракт и вход/возврат](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/HOME_COMPANION.md).
 Установленный Crates-пакет приносит декларацию и ассеты; код renderer остаётся
 доверенной частью оболочки. Open/SDK применяют проверенный ID атомарно, без
 промежуточного picker вне Home. Care уведомляет dashboard через очередь Qt,
 чтобы загрузка/выгрузка сцены не вызывала повторный вход bindings.
-[Поставка и границы проверки](evidence/2026-11-02-companion-delivery/README.md).
+[Поставка и границы проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-companion-delivery/README.md).
 
 **2 ноября — S04, граница Home и пользовательский виджет.**
 `HomeDashboardController` хранит выбор в настройках текущего профиля;
 `HomeWidgetSlot` переиспользует `ControlWidget` и реальные владельцы Downloads,
 device и Settings. Раскладка Start независима. Адаптер не получает левую область:
 общий Home всегда размещает его представление и достижения выбранной игры
-в карточке справа. [Размеры и управление](CONTROLS78_HOME_START.md#home-widget-area).
+в карточке справа. [Размеры и управление](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CONTROLS78_HOME_START.md#home-widget-area).
 
 **2 ноября — S04/S15, колокольчик и Wi-Fi.** S04 отображает прежний общий inbox
 в отдельном поповере шапки, без дублирования в Home; Home+Y — общий input action.
@@ -139,14 +139,14 @@ NetworkController владеет выбором сети, сведениями, 
 S15 NetworkService/helper выполняет ограниченные запросы NetworkManager,
 сохраняет успешные настройки и откатывает неудачное подключение. Новых backend,
 хранилищ паролей и владельцев Bluetooth не добавлено.
-[Контракт и проверки](evidence/2026-11-02-bell-wifi/README.md).
+[Контракт и проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-bell-wifi/README.md).
 
 **2 ноября — S03/S06/S08, DS WFC (source, без устройств).** `MelonDsWfc`
 проверяет pinned core/картридж и готовит отдельный RetroArch процесс со своей
 firmware/AP/DNS/MAC. S06 использует прежний явный Start и отдельный WFC-режим,
 S08 атомарно возвращает собственные SRAM+WFC. S07 сохраняет приглашения/готовность;
 игровые пакеты обслуживает готовый native SLIRP/игровой сервис, нового relay нет.
-[Контракт, upstream patch и проверки](emulators/melonds-wfc.md).
+[Контракт, upstream patch и проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/melonds-wfc.md).
 
 **2 ноября — S02/S04/S13/S15, одноразовый каталог.** S02 хранит snapshot метаданных
 Batocera и допускает только явный запуск discovery; S04 выбирает один startup pass
@@ -155,35 +155,35 @@ Batocera и допускает только явный запуск discovery; S
 работником с собственным readonly-соединением. Кеш презентации не предоставляет
 допуск к запуску, чтению/записи saves или multiplayer. S15 сохраняет прежний
 фоновой runtime inventory; его неизменный результат не пересканирует ROM.
-[Аудит и проверки](evidence/2026-11-02-catalogue-performance/README.md).
+[Аудит и проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-catalogue-performance/README.md).
 
 **2 ноября — S03/S06/S07/S08, NGPC Link.** `NgpcNetplay` проверяет sealed bundle
 и распакованный картридж; S06 использует два места и обычный Start, S07 — прежний
 cabinet transport. `packaging/emulators/ngpc` соединяет upstream MirrorSession
 с SDL presentation и собственным хранилищем linked progress. Peer state остаётся
 в памяти; solo save не мигрируется. Общий process/overlay владеет Home/выходом.
-[Контракт и границы](emulators/neogeo-multiplayer.md#связка-ngpc-с-lobby--2-ноября-2026).
+[Контракт и границы](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/neogeo-multiplayer.md#связка-ngpc-с-lobby--2-ноября-2026).
 
 **2 ноября — S04/S15, диалоги Browser.** S04 удерживает один настоящий запрос
 WebEngine и его tab/Trainer lifetime; отмена/ответ завершают его один раз.
 S15 предоставляет прежние FileCatalog/FilePicker с дополнительными multi-select
 и MIME-фильтрами, S04 — общую клавиатуру и карточку ответа. Выбор не создаёт
 другой Downloads/Files backend и не даёт странице произвольный доступ к диску.
-[Контракт и проверки](BROWSER71_IMPLEMENTATION.md#общий-upload-picker-и-диалоги-сайтов--2-ноября-2026).
+[Контракт и проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/BROWSER71_IMPLEMENTATION.md#общий-upload-picker-и-диалоги-сайтов--2-ноября-2026).
 
 **2 ноября — S03/S06/S08, Neo Geo CD.** `NeoCdNetplay` проверяет manifest
 отдельного ядра, образ со всеми треками и BIOS; `RetroArchNetplay` готовит
 приватный system/save и два порта через существующие Lobby и реле. S06 не
 получает списка названий или новой модели комнат. Обычный `neocd` сохраняется.
 `packaging/emulators/neocd` владеет патчем, сборкой, native state probe и
-manifest; код включён в adapter export. [Контракт и NGPC-план](emulators/neogeo-multiplayer.md).
+manifest; код включён в adapter export. [Контракт и NGPC-план](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/neogeo-multiplayer.md).
 
 **1 ноября — S03/S06/S07/S08, Doom.** `DoomNetplay` допускает точный
 IWAD/набор зависимостей и запускает Odamex через общий жизненный цикл.
 S06 сохраняет Seats/Ready/явный Start; S07 повторно использует `cabinet`
 для ограниченных штатных UDP-датаграмм в приватной сети, без нового сервиса.
 Сервер принадлежит сеансу хозяина; S08 не переносит сетевой прогресс в solo.
-[Контракт, компоненты, обновление и ограничения](emulators/odamex.md).
+[Контракт, компоненты, обновление и ограничения](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/odamex.md).
 
 **1 ноября — основная идентичность, S11 → S04 / S13:** серверный player UUID,
 привязанный к проверенному Fluxer subject, остаётся владельцем экономики.
@@ -201,7 +201,7 @@ native capability/ROM и запускает Supermodel; S07 переносит �
 свои NVRAM/config отдельно для места/содержимого. Обрыв оставляет игру открытой;
 Home/Exit остаётся у прежнего владельца процесса. Generic shell получает только
 регистрацию runtime/platform и существующий оконный маршрут.
-[Контракт, источники и входы/возвраты](emulators/supermodel.md).
+[Контракт, источники и входы/возвраты](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/supermodel.md).
 
 **1 ноября — S02 → S03/S15, библиотека Steam.** S02 хранит стабильный `steam:AppID`
 и регистрацию обнаруженного экземпляра; фоновый сканер читает только известные
@@ -209,7 +209,7 @@ Steam roots/manifests/appcache. S03 запускает Steam и подтверж
 группе процессов точного App ID и XRes-владельцу окна; прежний Home/exit/history
 получает именно этот сеанс. S15 устанавливает helpers. Steam владеет установкой,
 Proton/Input/cloud, а не TrainerOS. Снимки используют отдельный presentation
-fingerprint сборки без полномочий на save. [Границы и входы/возвраты](STEAM_LIBRARY.md).
+fingerprint сборки без полномочий на save. [Границы и входы/возвраты](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/STEAM_LIBRARY.md).
 
 **29 октября — тестовое пополнение, S15 → S11 → S04:** maintenance-команда
 проверяет точные TrainerOS/Fluxer ID и пишет отдельную операторскую квитанцию.
@@ -226,7 +226,7 @@ S04 сохраняет источник/фокус модального окна
 приглашения и действия общения. Лобби/голос для 16 используют тех же владельцев
 сессии и ввода; компактный HUD не меняет транспорт или ёмкость игры.
 [Контракт](../services/backend/showcase.md),
-[проверки и ограничения](evidence/friendprofile-20261028/README.md).
+[проверки и ограничения](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/friendprofile-20261028/README.md).
 
 **28 октября — сгруппированное вручение:** S11 отдаёт страницы целых игр/уровней
 и сохраняет прежний API фактов. `BackendPrizes` фиксирует очередь сцен и
@@ -234,7 +234,7 @@ S04 сохраняет источник/фокус модального окна
 игры ожидает свободную оболочку, отменяет автопоказ при новом запуске/смене
 пользователя и сохраняет переход сцена → гардероб → сцена. Показ не начисляет
 права и не меняет игровой процесс. [Контракт](../services/backend/prizes.md),
-[проверки](evidence/prizeflow-20261028/README.md).
+[проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/prizeflow-20261028/README.md).
 
 **28 октября — согласованный TARGET наград и профиля друга:** S11/Accounts
 расширяет существующие постоянные права и публичную проекцию, включая источник
@@ -248,7 +248,7 @@ S04 сохраняет источник/фокус модального окна
 текущего владельца, S04 показывает коллекцию/полку/вручение. Показ подтверждает
 только квитанцию; он не начисляет право. Общие outfits и `avatar.changed`
 обслуживают наградные слоты прежним путём. [API/источники](../services/backend/prizes.md),
-[проверки](evidence/prizes-20261028/README.md). Публичная проекция/приватность
+[проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/prizes-20261028/README.md). Публичная проекция/приватность
 реализована продолжением 29 октября выше; прежние границы S13/S14 сохранены.
 
 **28 октября, обновление гардероба S01/S04 → S11/S14:** выбранный сет изменяется
@@ -301,7 +301,7 @@ S11 принимает обе схемы сохранённого образа. 
 сцену, уровень/XP, Искры, полку и журнал; ProfileScene сохраняет общий аватар
 и оформление. Иконки используют прежние действия ShellController, собственный
 View as player удалён из обхода, публичный просмотр по ID сохранён. Нового
-владельца данных нет. [Композиция и проверки](evidence/2026-11-02-profile-polish/README.md).
+владельца данных нет. [Композиция и проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-profile-polish/README.md).
 
 **28 октября — S11 → S01/S04, постоянная покупка сцены:** тот же account lock и
 ledger фиксируют расход Искр, ownership, квитанцию, аудит и outbox атомарно.
@@ -339,7 +339,7 @@ S04 мигрирует адреса shell v1–v3 в v4; профиль зани
 одной штатной комнатой и отдельными каналами/UDP-сокетами гостей (2–4), общей
 готовностью и ограниченным завершением с квитанцией. Native ENet/Room сохраняют
 владение 3DS wireless; собственные NAND/SDMC — у S03/S08. Новая служба/транспорт
-не добавлены. [Контракт](emulators/azahar.md#lobby-groups--26-october-2026).
+не добавлены. [Контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/azahar.md#lobby-groups--26-october-2026).
 
 **25 октября — S01 → S14 → S10, серверный play preview.** Существующий
 BackendAccount владеет credentials и узкими grants; PlatformHost принимает
@@ -359,7 +359,7 @@ S01/F08: отзыв session запрещает дальнейшие записи
 доставляет миграцию 15 и сохраняет совместимый rollback. S11 читает прежнюю
 identity/кошелёк после восстановления; S14 не получает секретов и не меняет
 постоянный Player UUID. [Контракт](../services/backend/accounts.md),
-[проверки и границы](evidence/2026-11-02-session-recovery/README.md).
+[проверки и границы](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-session-recovery/README.md).
 
 **Accounts, позднее 25 октября:** S01 получил серверную реализацию identity и
 сессий в [`services/backend/trainer_backend/accounts`](../services/backend/trainer_backend/accounts).
@@ -397,13 +397,13 @@ ID `S01–S15` обозначают логическую ответственн�
 Имена полей ниже обозначают
 смысл данных, не объявляют готовый публичный SDK или новую схему БД.
 
-- [Готовность функций](FEATURE_READINESS.md) — фактические результаты и остаток;
+- [Готовность функций](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/FEATURE_READINESS.md) — фактические результаты и остаток;
   у каждой строки указан основной владелец и затрагиваемые узлы этой карты.
-- [Продуктовый контракт](PRODUCT_ARCHITECTURE_RU.md) — принципы и согласованный объём.
-- [Экранные решения](PRODUCT_SPEC.md) — где пользователь видит функции.
-- [Техническая архитектура](ARCHITECTURE.md) — существующие механизмы.
+- [Продуктовый контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PRODUCT_ARCHITECTURE_RU.md) — принципы и согласованный объём.
+- [Экранные решения](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PRODUCT_SPEC.md) — где пользователь видит функции.
+- [Техническая архитектура](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/ARCHITECTURE.md) — существующие механизмы.
 - [Сквозные цепочки](#flows) — переходы, фактические точки подключения и остаток.
-- [Покрытие всех issues](REQUIREMENTS_COVERAGE_RU.md) — issue → R-готовность → S-владелец → F-переход.
+- [Покрытие всех issues](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/REQUIREMENTS_COVERAGE_RU.md) — issue → R-готовность → S-владелец → F-переход.
 - [Обратная карта влияния](#impact) — какие цепочки учитывать при изменении узла.
 
 ## 1. Общая схема
@@ -485,7 +485,7 @@ flowchart LR
 | <a id="s10"></a>**S10 Проверенные результаты и соревнования** | Целевые правила приёма событий, повторов/аннулирования, зачётов/рейтингов/турниров | Событие с доказательством и идентичностью → подтверждённый результат/основание награды | Формулы, Arcade Today, кланы и части верификации ещё требуют решения. Наличие lineage не означает готового античита. |
 | <a id="s11"></a>**S11 Экономика и права** | Серверный баланс/журнал, покупки, инвентарь, правила начисления и преимущества подписки | Основание награды/покупка/проверенная подписка → подтверждённая операция и права | Клиент не назначает баланс. Магазин открыт всем, множитель до ×3, приобретения сохраняются; без pay-to-win/прямой продажи монет. Тарифы не определены. |
 | <a id="s12"></a>**S12 Crates и публикации** | Курируемый каталог, проекты/релизы, размещение, сведения об авторах, reviews/Top Rated | Одобренная публикация, каталог, допустимый отзыв → предложение установки и сведения о проекте | Установленные файлы принадлежат учёту S13. Донат автору не равен подписке TrainerOS. Reviews используют существующий Fluxer механизм. |
-| <a id="s13"></a>**S13 Доставка и обслуживание** | Общие представление/команды заданий; исполнители владеют своей очередью/транзакцией. Версии/зависимости/целостность, активные пакеты, update/remove/recovery | Выбранный источник/версия/операция → результат задания и изменение inventory | Downloads не исполняет установку. Crates — один источник/исполнитель. Image/host, TrainerOS Software, игры и пользовательские данные имеют разных владельцев обновления. Software Setup сохраняет выбранный канал в owned installation; launcher передаёт начальное значение Settings, явный выбор игрока приоритетен. [Подготовка пре-беты](PREBETA_RELEASE_RU.md). |
+| <a id="s13"></a>**S13 Доставка и обслуживание** | Общие представление/команды заданий; исполнители владеют своей очередью/транзакцией. Версии/зависимости/целостность, активные пакеты, update/remove/recovery | Выбранный источник/версия/операция → результат задания и изменение inventory | Downloads не исполняет установку. Crates — один источник/исполнитель. Image/host, TrainerOS Software, игры и пользовательские данные имеют разных владельцев обновления. Software Setup сохраняет выбранный канал в owned installation; launcher передаёт начальное значение Settings, явный выбор игрока приоритетен. [Подготовка пре-беты](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PREBETA_RELEASE_RU.md). |
 | <a id="s14"></a>**S14 Расширения и контракты** | Совместимость, регистрация, доступ к существующим сервисам и разрешённым UI-точкам, отключение | Manifest/descriptor/контекст → действующие возможности и вклады пакета | Адаптер, runtime-интеграция и SDK-приложение — разные роли. Local SDK preview даёт context/Start widget; подготовлено расширение records с 2 до 16 peers, [контракт](../sdk/NETWORK.md). Остальные facades/#92/SPI открыты. Built-in API не объявляется внешним ABI. |
 | <a id="s15"></a>**S15 Среда устройства** | Общие файловые/медиа/аппаратные службы: места хранения, звук, питание, сеть устройства, диагностика | Фактические host capabilities/запросы → доступные операции и состояние | Использует Armada/Linux. Не выдумывает поддержку устройства и не делает Desktop Mode обязательным для обычных действий. |
 
@@ -502,12 +502,12 @@ flowchart LR
 | Связь | Откуда → куда | Смысл контракта | Завершение / защита от неверного контекста |
 | --- | --- | --- | --- |
 | **E01** | S01 → остальные S | owner, привязанный account, актуальность контекста | Смена Trainer отменяет устаревшие callbacks; чужие данные/токены/права не переносятся. Политика смены при живом сеансе требует явного допуска. |
-| **E02** | S12 или локальный источник → S13 | Установка/обновление: project/package, version, architecture, source, compatibility | S13 выбирает актуальную сборку архитектуры host, без выбора версий в UI. Update заменяет Play/Open. После включения Automatic Crates updates совместимые установленные пакеты поступают в общую очередь автоматически; по умолчанию обновление ручное. Сеанс удерживает замену, отмена/пауза не отменяются очередной проверкой. [Контракт](CRATES76_INSTALLER.md). |
+| **E02** | S12 или локальный источник → S13 | Установка/обновление: project/package, version, architecture, source, compatibility | S13 выбирает актуальную сборку архитектуры host, без выбора версий в UI. Update заменяет Play/Open. После включения Automatic Crates updates совместимые установленные пакеты поступают в общую очередь автоматически; по умолчанию обновление ручное. Сеанс удерживает замену, отмена/пауза не отменяются очередной проверкой. [Контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CRATES76_INSTALLER.md). |
 | **E03** | S13 → S02/S14 | Успешная активация: installation, version, roles, owned paths | Карточки/вклады регистрируются по факту; ошибка обновления сохраняет пригодную версию и личные данные. |
 | **E04** | S02/S06 → S03 | owner, игра/экземпляр, runtime/mode, return context; при multiplayer — session/seat | Проверка готовности перед запуском; выбранная игра и запущенная игра имеют независимую идентичность. |
 | **E05** | S03 ↔ S04/S15 | session/process, foreground/input ownership, Home/return/exit | Потеря процесса освобождает ввод. Home/Minimize не объявляют pause/save. |
 | **E06** | S05 → S06 | Приглашение/намеренный Join с комнатой, actor и условиями доступа | Presence не запускает игру. Отказ/истечение приглашения не меняет голос или save. Ошибка доставки сохраняет членство; только подтверждённое `groupMembershipEnded` отзывает его. |
-| **E07** | S06 → S07/S03 | Состав/места, подтверждённый режим, runtime/content compatibility, состояние подготовки, relay preference хозяина | Ready разрешает отдельный Start хозяина. Выбор relay использует оценки участников текущего ticket/generation; смена региона/способа подключения сбрасывает подготовку. Шестерёнка S06 показывает совместимые варианты; ручной PSP host-relay запускается S03 на время сессии через существующий S07 LobbyConnection/Fluxer signaling и прямой ICE/DTLS. Обычное реле остаётся default, автоматического fallback/запуска нет. Разные runtime/core binary hashes не запрещают сетевой допуск, локальная целостность и save/build guards отдельны. [Контракт](NETPLAY_RELAY_SELECTION.md). Результат запуска повторяется до подтверждения хозяина в пределах ticket/generation и срока; отмена заменяет неподтверждённый успех на отказ. [Доставка результата](LOBBY63_PREPARATION.md). Потеря связи/rejoin повторно проверяет допуск; не восстанавливает место по одному старому кешу. |
+| **E07** | S06 → S07/S03 | Состав/места, подтверждённый режим, runtime/content compatibility, состояние подготовки, relay preference хозяина | Ready разрешает отдельный Start хозяина. Выбор relay использует оценки участников текущего ticket/generation; смена региона/способа подключения сбрасывает подготовку. Шестерёнка S06 показывает совместимые варианты; ручной PSP host-relay запускается S03 на время сессии через существующий S07 LobbyConnection/Fluxer signaling и прямой ICE/DTLS. Обычное реле остаётся default, автоматического fallback/запуска нет. Разные runtime/core binary hashes не запрещают сетевой допуск, локальная целостность и save/build guards отдельны. [Контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/NETPLAY_RELAY_SELECTION.md). Результат запуска повторяется до подтверждения хозяина в пределах ticket/generation и срока; отмена заменяет неподтверждённый успех на отказ. [Доставка результата](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/LOBBY63_PREPARATION.md). Потеря связи/rejoin повторно проверяет допуск; не восстанавливает место по одному старому кешу. |
 | **E08** | S03 ↔ S08 | owner/game/build/session, runtime save paths, наблюдаемый исход | Пока игра владеет save, внешняя семантическая запись запрещена. Краш не считается успешным сохранением. |
 | **E09** | Адаптер через S14 → S08 | Точная операция, build/source revision, owner, входные данные | Backup → разрешённая запись → readback/recovery. Presentation match не даёт write capability. |
 | **E10** | S03/S08/RA → S09 | Факт, источник, owner/game/session, время/достоверность | Проекция сохраняет unknown; историческое событие не выдаётся за новую проверку. |
@@ -524,7 +524,7 @@ flowchart LR
 | **E20** | Автор/издатель → S12 → S13 | Принятый project ID, immutable release assets по (id, version, architecture), подпись и revision; withdrawn | Первый проект курируется; следующая версия/архитектура через существующий publisher. Отзыв каталога не удаляет установленный пакет; F09. |
 | **E21** | S12 ↔ S05; S15 → S12 | Provider-owned review ID, project/content identity, stars/text и preview device/arch/version | Edit/delete/report через Fluxer; Top Rated производен от того же источника, без отдельного account/голоса; F10. |
 | **E22** | Программа ↔ S14 ↔ S06/S07/S15 | Versioned discovery/capabilities, service/contribution IDs, owner/session/generation | Local v1 bridge/context/widget; подготовлены `network.group` и 2–16 app peers с неизменным составом и отдельными каналами host-star. [Стык Lobby](SDK_GROUP_LOBBY_HANDOFF.md). Host снимает grants, app владеет данными/симуляцией. Интернет/ARM и полные Network/Files/Media facades открыты. F11; не универсальный ABI. |
-| **E23** | S15/перезапуск/provider loss → затронутые владельцы | Причина прерывания, сохранённая operation identity и фактический исход каждого сервиса | Каждый владелец восстанавливает своё состояние; общий экран успеха не доказывает процесс/save/channel/call/job. F12. Для [NetPlay rejoin](LOBBY_LIVE_JOIN.md) S06 резервирует прежний Pn в пределах ticket; S03 проверяет пару платформы/ядра через общий профиль RetroArch и проверенную локальную сборку, закрывает собственный временный процесс через штатный exit/finalizer и запускает возврат только после явного Rejoin game. Восстановление signaling/открытие лобби не запускает игру; смена аккаунта/игры отменяет неподтверждённый вход. |
+| **E23** | S15/перезапуск/provider loss → затронутые владельцы | Причина прерывания, сохранённая operation identity и фактический исход каждого сервиса | Каждый владелец восстанавливает своё состояние; общий экран успеха не доказывает процесс/save/channel/call/job. F12. Для [NetPlay rejoin](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/LOBBY_LIVE_JOIN.md) S06 резервирует прежний Pn в пределах ticket; S03 проверяет пару платформы/ядра через общий профиль RetroArch и проверенную локальную сборку, закрывает собственный временный процесс через штатный exit/finalizer и запускает возврат только после явного Rejoin game. Восстановление signaling/открытие лобби не запускает игру; смена аккаунта/игры отменяет неподтверждённый вход. |
 
 ## 4. Подключаемое содержимое: вход, работа, выход
 
@@ -540,7 +540,7 @@ S03 `AdventureLaunchController.configureGame` подключает его к ф�
 S13 PC runtime worker публикует проверенные
 версии в общий неизменяемый кеш и задачи в существующий S04 Downloads; настройки
 игры явно выбирают версию, S02 identity/prefix остаются прежними.
-[Контракт и пределы доказательств](GAME_PERFORMANCE.md), R140/R018, F01/F02/F12.
+[Контракт и пределы доказательств](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/GAME_PERFORMANCE.md), R140/R018, F01/F02/F12.
 
 PC-подготовка 26 октября: `PcGamesController` владеет намерением импорта,
 изолированным destination/prefix и подтверждением S02; `FilesService` исполняет
@@ -552,7 +552,7 @@ Home+X распознают SDL `ControllerInput` и общий raw-pad `HomeCho
 `ExternalKeyboardWindow` использует существующий passive overlay, а отдельный
 `keyboard_input.py` output worker проверяет владение активным X11-окном и
 заканчивает отпускание клавиш при потере вызывающего процесса.
-[Механизм и ещё открытые части](../packaging/pc/README.md#pc-import-and-installer-preparation--26-october-2026).
+[Механизм и ещё открытые части](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/pc/README.md#pc-import-and-installer-preparation--26-october-2026).
 
 Продолжение 26 октября: тот же `PcGamesController` редактирует PC-регистрацию по
 стабильному ID/ревизии, `PcRuntime` только обнаруживает установленные версии.
@@ -562,7 +562,7 @@ Home+X распознают SDL `ControllerInput` и общий raw-pad `HomeCho
 ждёт Adventure completion, а в этом маршруте только Steam владеет ремаппингом.
 Смена Trainer закрывает прежний endpoint; несовпавший owner не запускается.
 Обложки остаются локальными данными владельца и проецируются через S02.
-[Контракт и ограничения](../packaging/pc/README.md#pc-game-settings--26-october-2026).
+[Контракт и ограничения](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/pc/README.md#pc-game-settings--26-october-2026).
 
 Один пакет может совмещать роли. Для обычной Linux-программы не обязательны SDK,
 Crates, особый аккаунт или отдельный сервер. Сервисы подключаются по потребности.
@@ -614,21 +614,21 @@ Built-in Experience реализован; внешние SPI/SDK-вклады т
 
 | Узел | Существующая опора | Что ещё не является завершённым контрактом |
 | --- | --- | --- |
-| S01 | [TrainerController](../src/features/trainer/TrainerController.h), [TrainerRepository](../src/core/repository/TrainerRepository.h), [ownership](TRAINER_OWNERSHIP.md) | [First run](FIRST_RUN.md): SessionState открывает общие account/settings consumers только после выбора/PIN; FirstRunController владеет этапом, без копий секретов/настроек. TrainerOS ID, recovery и online-привязки — [target](TRAINEROS_ACCOUNT_ECONOMY_RU.md). |
-| S02 | [LibraryRepository](../src/core/repository/LibraryRepository.h), [SqliteLibrary](../src/core/storage/SqliteLibrary.h), [PC import](../src/features/pc/PcGamesController.h) | Общая совместимость всех изданий/форматов и автоматические коллекции не закрыты. |
-| S03 | [Launch](../src/core/navigation/AdventureLaunchController.h), [Exit](../src/core/navigation/AdventureExitController.h), [runtime integrations](../src/integrations/adventure), [AppsController](../src/features/apps/AppsController.h) | Игры и обычные приложения имеют разные текущие исполнители. Общая ответственность за деятельность не означает, что все приложения уже проходят AdventureLaunchController. PC installer/runtime и часть multiplayer открыты. |
-| S04 | [ShellController](../src/core/navigation/ShellController.h), [input](../src/platform/input), [контракт](CONTROLS78_HOME_START.md) | Start → Wi-Fi/Bluetooth popup → общая клавиатура/подтверждение → тот же NetworkController/S15 → возврат к виджету. При повторном входе отменяемый запрос завершается до нового; поздние списки/коды не меняют новый контекст. Volume → список выходов → DeviceController/DeviceService S15 → проверенный системный audio default; настройки звонка независимы. ControlsDashboard владеет личной сеткой, допустимыми размерами, переносом/обменом и полным откатом; QML передаёт те же действия от touch/controller. Закрытие снимает ввод/опрос popup; тот же маршрут из игрового Home. Все физические контроллеры/TV, Home во всех runtime и полный внешний contribution API не приняты. |
-| S05 | [SocialController](../src/features/social/SocialController.h), [FluxerSession](../src/integrations/social/FluxerSession.h), [SocialMedia](../src/features/social/SocialMedia.h) | Реальная речь/гарнитура и отдельные provider/lifecycle сценарии открыты. |
-| S06 | [LobbyCoordinator](../src/features/social/LobbyCoordinator.h), [LobbyRuntime](../src/features/social/LobbyRuntime.h), [directory bot](../services/lobby-directory/README.md) | [Local Lobby](OFFLINE_LOBBY.md) использует тот же S06; отдельный TLS transport принадлежит S07, checkpoints разделены по локальному профилю и Fluxer. Поставка Local, полный rejoin/роль зрителя/все runtime не завершены. Физическое размещение в Social не меняет владельца комнаты. |
-| S07 | [network](../src/platform/network), [OnlineLink](../src/integrations/social/OnlineLink.h), [remote-play transport](../tools/remote-play-stream/transport), [матрица](EMULATOR_MULTIPLAYER_MATRIX.md) | Есть ограниченный app records bridge через существующий helper; полный Network Fabric, разные сети/режимы и PC LAN WIP имеют отдельные границы. |
-| S08 | [RuntimeSaveStorage](../src/platform/storage/RuntimeSaveStorage.h), [SaveBackupStorage](../src/platform/storage/SaveBackupStorage.h), [SaveLineage](../src/platform/storage/SaveLineage.h), [реестр адаптеров](adapters/README.md) | Все форматы/миграции, MP-02 и portable Trainer backup не приняты. |
-| S09 | [SqlitePlayHistory](../src/core/storage/SqlitePlayHistory.cpp), [achievement integrations](../src/integrations/achievements), [RA](RA73_GAME_SELECTION.md) | Полный live unlock/history/media цикл не закрыт; общей экономической верификации здесь нет. |
+| S01 | [TrainerController](../src/features/trainer/TrainerController.h), [TrainerRepository](../src/core/repository/TrainerRepository.h), [ownership](TRAINER_OWNERSHIP.md) | [First run](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/FIRST_RUN.md): SessionState открывает общие account/settings consumers только после выбора/PIN; FirstRunController владеет этапом, без копий секретов/настроек. TrainerOS ID, recovery и online-привязки — [target](TRAINEROS_ACCOUNT_ECONOMY_RU.md). |
+| S02 | [LibraryRepository](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/repository/LibraryRepository.h), [SqliteLibrary](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/storage/SqliteLibrary.h), [PC import](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/pc/PcGamesController.h) | Общая совместимость всех изданий/форматов и автоматические коллекции не закрыты. |
+| S03 | [Launch](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/navigation/AdventureLaunchController.h), [Exit](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/navigation/AdventureExitController.h), [runtime integrations](https://github.com/EriArk/OctoFox-OS/tree/215d43954a1b56d35de250c980e031af64269da5/src/integrations/adventure), [AppsController](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/apps/AppsController.h) | Игры и обычные приложения имеют разные текущие исполнители. Общая ответственность за деятельность не означает, что все приложения уже проходят AdventureLaunchController. PC installer/runtime и часть multiplayer открыты. |
+| S04 | [ShellController](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/navigation/ShellController.h), [input](https://github.com/EriArk/OctoFox-OS/tree/215d43954a1b56d35de250c980e031af64269da5/src/platform/input), [контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CONTROLS78_HOME_START.md) | Start → Wi-Fi/Bluetooth popup → общая клавиатура/подтверждение → тот же NetworkController/S15 → возврат к виджету. При повторном входе отменяемый запрос завершается до нового; поздние списки/коды не меняют новый контекст. Volume → список выходов → DeviceController/DeviceService S15 → проверенный системный audio default; настройки звонка независимы. ControlsDashboard владеет личной сеткой, допустимыми размерами, переносом/обменом и полным откатом; QML передаёт те же действия от touch/controller. Закрытие снимает ввод/опрос popup; тот же маршрут из игрового Home. Все физические контроллеры/TV, Home во всех runtime и полный внешний contribution API не приняты. |
+| S05 | [SocialController](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/social/SocialController.h), [FluxerSession](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/integrations/social/FluxerSession.h), [SocialMedia](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/social/SocialMedia.h) | Реальная речь/гарнитура и отдельные provider/lifecycle сценарии открыты. |
+| S06 | [LobbyCoordinator](../src/features/social/LobbyCoordinator.h), [LobbyRuntime](../src/features/social/LobbyRuntime.h), [directory bot](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/services/lobby-directory/README.md) | [Local Lobby](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/OFFLINE_LOBBY.md) использует тот же S06; отдельный TLS transport принадлежит S07, checkpoints разделены по локальному профилю и Fluxer. Поставка Local, полный rejoin/роль зрителя/все runtime не завершены. Физическое размещение в Social не меняет владельца комнаты. |
+| S07 | [network](https://github.com/EriArk/OctoFox-OS/tree/215d43954a1b56d35de250c980e031af64269da5/src/platform/network), [OnlineLink](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/integrations/social/OnlineLink.h), [remote-play transport](https://github.com/EriArk/OctoFox-OS/tree/215d43954a1b56d35de250c980e031af64269da5/tools/remote-play-stream/transport), [матрица](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/EMULATOR_MULTIPLAYER_MATRIX.md) | Есть ограниченный app records bridge через существующий helper; полный Network Fabric, разные сети/режимы и PC LAN WIP имеют отдельные границы. |
+| S08 | [RuntimeSaveStorage](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/platform/storage/RuntimeSaveStorage.h), [SaveBackupStorage](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/platform/storage/SaveBackupStorage.h), [SaveLineage](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/platform/storage/SaveLineage.h), [реестр адаптеров](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/adapters/README.md) | Все форматы/миграции, MP-02 и portable Trainer backup не приняты. |
+| S09 | [SqlitePlayHistory](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/storage/SqlitePlayHistory.cpp), [achievement integrations](https://github.com/EriArk/OctoFox-OS/tree/215d43954a1b56d35de250c980e031af64269da5/src/integrations/achievements), [RA](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/RA73_GAME_SELECTION.md) | Полный live unlock/history/media цикл не закрыт; общей экономической верификации здесь нет. |
 | S10 | [Target соревнований](TRAINEROS_BACKEND_PLAN_RU.md), [правила доверия](TRAINEROS_ACCOUNT_ECONOMY_RU.md) | Готового общего сервиса матчей/турниров/наград не заявлено; правила и API открыты. |
 | S11 | [Согласованная экономика](TRAINEROS_ACCOUNT_ECONOMY_RU.md) | Начисления RA, кошелёк, покупки сцен и read-only preview реализованы; подписочные права/доплаты остаются target. См. [механизм](../services/backend/progression.md). |
-| S12 | [CratesCatalogue](../src/features/crates/CratesCatalogue.h), [CratesController](../src/features/crates/CratesController.h), [FluxerReviews](../src/integrations/social/FluxerReviews.cpp), [поставка](CRATES77_CATALOGUE.md) | Полные reviews/Top Rated, публикации и donation UX не закрыты. |
-| S13 | [CratesInstaller](../src/features/crates/CratesInstaller.h), [DownloadsController](../src/features/downloads/DownloadsController.h), [FilesService](../src/platform/files/FilesService.h), [PC](../packaging/pc/README.md) | Разные исполнители корректно публикуют свои задания через общий интерфейс. Полный набор команд/providers, software updater и installer/recovery не завершены; централизация всех очередей не требуется. |
-| S14 | [ExperienceModule](../src/core/experience/ExperienceModule.h), [manifest](../src/core/experience/ExperienceManifest.h), [composition](../src/adapters/BuiltinExperiences.cpp), [правила](../src/adapters/AGENTS.md), [PlatformHost](../src/platform/sdk/PlatformHost.cpp) | Trusted built-ins, local SDK context/widget и app Lobby/records существуют; #92, SPI и остальные service facades #235–244 остаются незавершёнными контрактами. |
-| S15 | [PlatformService](../src/platform/PlatformService.h), [device](../src/platform/device), [FilesService](../src/platform/files/FilesService.h), [power](../src/platform/power), [Apps](../src/features/apps/AppsController.h), [Browser](../src/features/browser/BrowserController.h) | DeviceService владеет реальными аудиопотоками/микрофонами, проверкой их идентичности и системными командами; S04 только маршрутизирует Sound. DiagnosticsService пишет ограниченный локальный support TAR; DiagnosticsController запрашивает readonly-проверку у существующих S03-адаптеров. [Core-блок и границы](CORE_POLISH_20261025.md). Все хосты, сон/recovery и providers не завершены. [Восстановление ADSP/батареи](POWER86.md#прочерк-батареи-odin--24-октября-2026) также принадлежит S15. Apps/Browser — потребители общих служб. |
+| S12 | [CratesCatalogue](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/crates/CratesCatalogue.h), [CratesController](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/crates/CratesController.h), [FluxerReviews](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/integrations/social/FluxerReviews.cpp), [поставка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CRATES77_CATALOGUE.md) | Полные reviews/Top Rated, публикации и donation UX не закрыты. |
+| S13 | [CratesInstaller](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/crates/CratesInstaller.h), [DownloadsController](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/downloads/DownloadsController.h), [FilesService](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/platform/files/FilesService.h), [PC](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/pc/README.md) | Разные исполнители корректно публикуют свои задания через общий интерфейс. Полный набор команд/providers, software updater и installer/recovery не завершены; централизация всех очередей не требуется. |
+| S14 | [ExperienceModule](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/experience/ExperienceModule.h), [manifest](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/experience/ExperienceManifest.h), [composition](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/adapters/BuiltinExperiences.cpp), [правила](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/adapters/AGENTS.md), [PlatformHost](../src/platform/sdk/PlatformHost.cpp) | Trusted built-ins, local SDK context/widget и app Lobby/records существуют; #92, SPI и остальные service facades #235–244 остаются незавершёнными контрактами. |
+| S15 | [PlatformService](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/platform/PlatformService.h), [device](https://github.com/EriArk/OctoFox-OS/tree/215d43954a1b56d35de250c980e031af64269da5/src/platform/device), [FilesService](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/platform/files/FilesService.h), [power](https://github.com/EriArk/OctoFox-OS/tree/215d43954a1b56d35de250c980e031af64269da5/src/platform/power), [Apps](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/apps/AppsController.h), [Browser](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/browser/BrowserController.h) | DeviceService владеет реальными аудиопотоками/микрофонами, проверкой их идентичности и системными командами; S04 только маршрутизирует Sound. DiagnosticsService пишет ограниченный локальный support TAR; DiagnosticsController запрашивает readonly-проверку у существующих S03-адаптеров. [Core-блок и границы](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CORE_POLISH_20261025.md). Все хосты, сон/recovery и providers не завершены. [Восстановление ADSP/батареи](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/POWER86.md#прочерк-батареи-odin--24-октября-2026) также принадлежит S15. Apps/Browser — потребители общих служб. |
 
 **Browser / общий ввод, 25 октября:** S04 `TextEntryController` владеет локальным
 буфером/курсором обычных форм, но в режиме Browser только публикует клавиши и
@@ -644,7 +644,7 @@ S04 также владеет переключением Touch/PC, сенсор�
 IME; секретные/адресные/числовые поля исключены, контекст не сохраняется.
 Скрытие групп меняет геометрию, сохраняя текущую сессию редактирования.
 Передача экранных клавиш действующему игровому сеансу пока не реализована.
-[Механизм и проверка](BROWSER71_IMPLEMENTATION.md#мобильный-ввод--25-октября-2026).
+[Механизм и проверка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/BROWSER71_IMPLEMENTATION.md#мобильный-ввод--25-октября-2026).
 
 ## 7. Внешние системы и пределы их роли
 
@@ -672,7 +672,7 @@ ICE/DTLS helper S07. Приватный AF_UNIX соединяет трансп�
 PS2 LAN от неё не зависит. #257 расширяет существующий
 directory bot S06/S05 для AbyssME; #258 задаёт будущий Linux runtime S03 через
 Games S02 и Lobby S06 (F01/F04), без второго лаунчера или аккаунта.
-[R035/R143/R144 и точные требования](REQUIREMENTS_COVERAGE_RU.md).
+[R035/R143/R144 и точные требования](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/REQUIREMENTS_COVERAGE_RU.md).
 
 Это пробелы контрактов с указанными владельцами, без очереди исполнения:
 
@@ -704,20 +704,20 @@ Games S02 и Lobby S06 (F01/F04), без второго лаунчера или 
 подписанном Software; S02 читает её из текущего установленного поколения и
 сочетает с отдельным приватным входом игрока. Обновление/откат Software не удаляет
 личный аккаунт; файл v1 остаётся читаем прежней оболочкой. Публичный publisher
-проверяет отсутствие личных полей. Договор и проверка: [ScreenScraper](SCREENSCRAPER.md).
+проверяет отсутствие личных полей. Договор и проверка: [ScreenScraper](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/SCREENSCRAPER.md).
 
 **Участники:** S01, S12, S13, S02, S14, S03, S04, S15; E02–E05,E15,E16.
 
 | Переход | Текущая точка подключения и результат | Остаток / граница |
 | --- | --- | --- |
-| Проект/версия → намеренная установка | `CratesInstaller::request()` создаёт job; `pump()` учитывает `replacementGuard`. [Код](../src/features/crates/CratesInstaller.cpp). | Каталог сам не устанавливает обновления. Текущий guard ждёт завершения игры/save-операции; это ещё не точная занятость конкретного пакета. |
-| Исполнитель → общая панель | Shell публикует `tasks()` под provider `crates`; `DownloadsController::commandRequested` возвращает команду установщику. Files/Browser подключены аналогично. [Связи](../src/core/navigation/ShellController.cpp), [контракт панели](../src/features/downloads/DownloadsController.h). | Общая панель не получает права на повторную независимую установку/отмену чужого job. Возможности команд зависят от provider. |
-| Успешная транзакция → установленная версия | [Package installer](../packaging/crates/installer.py) проверяет/распаковывает объект и заменяет active receipt; `readInventory()` читает receipts и выдаёт `inventoryChanged`. | Результат установки и результат регистрации в библиотеке — два наблюдаемых перехода. Ошибка второго не делает первый несуществующим. |
-| Inventory → карточка игры | `Main.cpp` связывает inventory с `CratesLibrary::update()`; reconcile использует `crates:<project>`, restore/deactivate и сохраняет identity/history. [Composition](../src/app/Main.cpp), [согласование](../src/features/crates/CratesLibrary.h). | Reconcile откладывается на время живой игры. Полный recovery при ошибке записи карточки остаётся проверяемой границей. |
+| Проект/версия → намеренная установка | `CratesInstaller::request()` создаёт job; `pump()` учитывает `replacementGuard`. [Код](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/crates/CratesInstaller.cpp). | Каталог сам не устанавливает обновления. Текущий guard ждёт завершения игры/save-операции; это ещё не точная занятость конкретного пакета. |
+| Исполнитель → общая панель | Shell публикует `tasks()` под provider `crates`; `DownloadsController::commandRequested` возвращает команду установщику. Files/Browser подключены аналогично. [Связи](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/navigation/ShellController.cpp), [контракт панели](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/downloads/DownloadsController.h). | Общая панель не получает права на повторную независимую установку/отмену чужого job. Возможности команд зависят от provider. |
+| Успешная транзакция → установленная версия | [Package installer](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/crates/installer.py) проверяет/распаковывает объект и заменяет active receipt; `readInventory()` читает receipts и выдаёт `inventoryChanged`. | Результат установки и результат регистрации в библиотеке — два наблюдаемых перехода. Ошибка второго не делает первый несуществующим. |
+| Inventory → карточка игры | `Main.cpp` связывает inventory с `CratesLibrary::update()`; reconcile использует `crates:<project>`, restore/deactivate и сохраняет identity/history. [Composition](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/app/Main.cpp), [согласование](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/crates/CratesLibrary.h). | Reconcile откладывается на время живой игры. Полный recovery при ошибке записи карточки остаётся проверяемой границей. |
 | Play/Open → правильный исполнитель | `CratesController::launchRequested`: game → `launchPreparation().launch()`; app → `AppsController::openDesktopId()`. | Общая консольная ответственность не требует превращать обычное приложение в Adventure. Выход — F02. |
-| Software release → установка и обслуживание | [Settings consumer](../src/features/settings/SoftwareUpdateController.h) → [installation.py](../packaging/software/installation.py): собственный config/key/receipt + фактические host/data schemas → signed Alpha/Beta/Stable/check/prepare (активен только Alpha). [installer.py](../packaging/software/installer.py) переиспользует session installer с ownership journal. [launcher.py](../packaging/software/launcher.py) держит runtime lease, принимает явный maintenance exit и переключает единый receipt после завершения потомков; JSONL/job возвращаются в Settings/общий Downloads. | S13 владеет версиями/кэшем, S01/S03/S08 — безопасным выходом, S15 — host/session. Личные данные вне Software; rollback проверяет их текущую схему и не откатывает её. Обычный source build без источника не обращается к сети. Production key/feed, ARM64 payload, реальная Linux/Armada lifecycle-приёмка ещё открыты. [Граница](EARLY_BETA_INSTALLER_RU.md). |
-| Локальная готовая PC-папка → та же библиотека | `PcGamesController::registerGame()` проверяет executable/runtime, создаёт `pc:<id>` и вызывает `saveAdventureAsync`; успешный callback выдаёт `saved`. [Код](../src/features/pc/PcGamesController.cpp). | Мастер EXE/MSI и архивы пока не заменяются этим путём. Внешние роли пакетов/SPI — отдельная незавершённая ветка F03. |
-| Эмуляторный пакет → собственное native content → запуск | S02 `LibraryToolsController` публикует намеренную отменяемую установку; composition передаёт её S03 Azahar. Native reader/installer пишет приватный stage, wrapper атомарно заменяет только title content/tickets и сохраняет receipt; Play/Start разрешает installed entry той же карточки. [Контракт](emulators/azahar.md#native-content-installation--26-october-2026). | Просмотр S06 не устанавливает. Игры/save-операции блокируют замену. S08 personal data не откатываются вместе с content. Update/DLC учитываются при compatibility, но не являются отдельными multiplayer games. |
+| Software release → установка и обслуживание | [Settings consumer](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/settings/SoftwareUpdateController.h) → [installation.py](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/software/installation.py): собственный config/key/receipt + фактические host/data schemas → signed Alpha/Beta/Stable/check/prepare (активен только Alpha). [installer.py](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/software/installer.py) переиспользует session installer с ownership journal. [launcher.py](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/software/launcher.py) держит runtime lease, принимает явный maintenance exit и переключает единый receipt после завершения потомков; JSONL/job возвращаются в Settings/общий Downloads. | S13 владеет версиями/кэшем, S01/S03/S08 — безопасным выходом, S15 — host/session. Личные данные вне Software; rollback проверяет их текущую схему и не откатывает её. Обычный source build без источника не обращается к сети. Production key/feed, ARM64 payload, реальная Linux/Armada lifecycle-приёмка ещё открыты. [Граница](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/EARLY_BETA_INSTALLER_RU.md). |
+| Локальная готовая PC-папка → та же библиотека | `PcGamesController::registerGame()` проверяет executable/runtime, создаёт `pc:<id>` и вызывает `saveAdventureAsync`; успешный callback выдаёт `saved`. [Код](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/pc/PcGamesController.cpp). | Мастер EXE/MSI и архивы пока не заменяются этим путём. Внешние роли пакетов/SPI — отдельная незавершённая ветка F03. |
+| Эмуляторный пакет → собственное native content → запуск | S02 `LibraryToolsController` публикует намеренную отменяемую установку; composition передаёт её S03 Azahar. Native reader/installer пишет приватный stage, wrapper атомарно заменяет только title content/tickets и сохраняет receipt; Play/Start разрешает installed entry той же карточки. [Контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/azahar.md#native-content-installation--26-october-2026). | Просмотр S06 не устанавливает. Игры/save-операции блокируют замену. S08 personal data не откатываются вместе с content. Update/DLC учитываются при compatibility, но не являются отдельными multiplayer games. |
 
 ```mermaid
 sequenceDiagram
@@ -747,7 +747,7 @@ S15 `FilesService`; отказ не удаляет исходный файл. Cr
 архив и выполняет собственную очередь, без выбора папки. ScreenScraper показывает
 текущую игру/остаток и карточки выбора в собственном информационном виджете,
 сохраняя того же владельца очереди; в Downloads не дублируется. Телеметрия — реальные bytes,
-не процент распаковки. [Контракт и доказательства](CONTROLS78_HOME_START.md#downloads-details-20261025).
+не процент распаковки. [Контракт и доказательства](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CONTROLS78_HOME_START.md#downloads-details-20261025).
 
 ### F02. Запуск → Home/возврат → завершение
 
@@ -757,10 +757,10 @@ S15 `FilesService`; отказ не удаляет исходный файл. Cr
 checkpoint. Только успешный `checkpointCompleted()` запускает процесс; только
 `ProcessService::started` создаёт `adventureStarted` и переводит сеанс в `running`.
 Это граница между намерением запуска и фактической игрой.
-[Текущий код](../src/core/navigation/AdventureLaunchController.cpp).
+[Текущий код](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/navigation/AdventureLaunchController.cpp).
 
 Minimize сохраняет тот же сеанс. Обычный Exit проходит через
-[AdventureExitController](../src/core/navigation/AdventureExitController.cpp).
+[AdventureExitController](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/navigation/AdventureExitController.cpp).
 При завершении различаются **процесс закончен**, **данные подтверждены** и
 **можно вернуться/готовить следующую игру**. В PC WIP явное закрытие с code 130
 может разрешить продолжение Lobby, сохраняя unclean save/frame outcome; это не
@@ -773,7 +773,7 @@ Light/Dark и presentation preferences принадлежат S01/текущем
 переносит активный ввод. F02/F12 сохраняют нейтральный барьер и освобождение
 выхода при Home/focus/disconnect.
 
-[Профили ввода 25.10](INPUT_PROFILES.md): S04 (`GameInputProfiles`) хранит
+[Профили ввода 25.10](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/INPUT_PROFILES.md): S04 (`GameInputProfiles`) хранит
 owner/game черновик и атомарный профиль; S03 передаёт снимок следующему запуску
 через `AdventureOverlayService`. S15/InputPlumber перехватывает gamepad, отдельный
 watchdog XTest владеет удержанными клавишами/мышью на действующем X11 game window.
@@ -784,10 +784,10 @@ lease, без нового владельца сеанса/сохранений.
 Физическая Linux-приёмка этого пути ещё открыта, как и прочие host backends.
 
 У приложений сейчас отдельная ветка `AppsController::openDesktopId()` →
-`commandRequested(launch)` → [apps-service](../packaging/integrations/apps-service.py).
+`commandRequested(launch)` → [apps-service](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/integrations/apps-service.py).
 Состояния current/running/foreground возвращаются в Apps; общие правила Home/ввода
 сохраняются, но игровой save workflow не навязывается редактору или браузеру.
-[AppsController](../src/features/apps/AppsController.cpp).
+[AppsController](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/apps/AppsController.cpp).
 
 **Проверяемая граница:** отказ до старта, исчезновение процесса, закрытие дочерних
 PC-процессов и освобождение ввода. Реальный конец процесса не равен завершению
@@ -802,18 +802,18 @@ PC-процессов и освобождение ввода. Реальный �
 разрешает текущий trusted `qrc` presenter; неоднозначный match возвращает generic.
 `syncExperience()` связывает owner/game/revision, сохраняет навигацию, вызывает
 `leave()` старого модуля, отменяет его текстовый запрос и выдаёт новый context.
-[Composition и переключение](../src/core/navigation/ShellController.cpp),
-[generation/navigation](../src/core/experience/ExperienceNavigation.cpp).
+[Composition и переключение](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/navigation/ShellController.cpp),
+[generation/navigation](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/experience/ExperienceNavigation.cpp).
 
 Игровое действие поверх живого процесса отдельно захватывает
 owner/game/session/module/revision. `invokeLiveExperienceAction()` пересобирает
 действия по **живому** контексту и допускает только всё ещё совпадающее действие.
-[Проверка](../src/core/experience/ExperienceLiveActions.cpp).
+[Проверка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/experience/ExperienceLiveActions.cpp).
 
-Пример save-действия: [SaveCenterController](../src/adapters/pokemon/center/SaveCenterController.cpp)
+Пример save-действия: [SaveCenterController](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/adapters/pokemon/center/SaveCenterController.cpp)
 использует предоставленный `SaveBackupService`; controller показывает состояние и
 отбрасывает устаревший UI-callback по generation. Конкретный parser/операция знает
-игру, а backup/допуск/запись/readback следуют [save-контракту](SAVE_BACKUPS.md).
+игру, а backup/допуск/запись/readback следуют [save-контракту](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/SAVE_BACKUPS.md).
 Закрытие представления не выдаёт право оборвать или повторить уже идущую транзакцию.
 
 У adapter-native **TrainerOS Link** (#45/#109/#110) вход — собственное действие
@@ -838,14 +838,14 @@ Lobby/netplay F04. Разрыв связи или показ успешной а
 принимается только для того же контекста. Ready разрешает явный Start хозяина.
 Запуск получает ticket, проверяет подготовку и подтверждает локальный результат
 через `acknowledgeLaunch`. [Контракт service](../src/features/social/LobbyRuntime.h),
-[prepare/launch/finished](../src/features/social/LobbyRuntime.cpp).
+[prepare/launch/finished](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/social/LobbyRuntime.cpp).
 
 Для эмуляторов S03 строит сетевую копию регистрации через
-[`MultiplayerRoute`](../src/integrations/adventure/MultiplayerRoute.h): профиль
+[`MultiplayerRoute`](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/integrations/adventure/MultiplayerRoute.h): профиль
 и запуск используют один стандартный adapter/core без записи в solo-привязку S02.
 Допуск сравнивает сборку, контент, настройки и требуемый firmware; найденная
 игра с несовместимым профилем не считается отсутствующим локальным файлом.
-[Поставка и проверка](LOBBY_RUNTIME_ALIGNMENT.md).
+[Поставка и проверка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/LOBBY_RUNTIME_ALIGNMENT.md).
 
 После начала игры `reconcile()` сохраняет активный service даже при исчезновении
 комнаты: окончание живого процесса и сохранность определяет обычный игровой выход.
@@ -858,21 +858,21 @@ S03 `RuntimeMultiplayer::startNativeLanConnections`. S07 держит отдел
 endpoint и ждёт готовности всех своих рёбер. PS2 native host сам пересылает
 Ethernet, Dolphin получает ограниченный Unix Ethernet hub. Отзыв сети не
 закрывает игру; S08 сохраняет обычный Home/exit/save contract.
-[Групповой контракт](emulators/native-lan-groups.md).
+[Групповой контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/native-lan-groups.md).
 
 Xbox System Link принадлежит тем же S03/S06/S07/S08: `XboxLan` готовит собственный
 native HDD и временные TOML/EEPROM с адресом назначенного места; существующий
 Ethernet carrier доставляет кадры в loopback UDP штатного nvnet. S06 принимает
 явный Start, S07 не управляет сейвами; отзыв связи сохраняет процесс игры.
 Оригинальные EEPROM/настройки не заменяются; HDD остаётся у native xemu.
-[Контракт и границы](emulators/xemu.md).
+[Контракт и границы](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/xemu.md).
 
 GameCube LAN/BBA также использует S03/S06/S07: `DolphinLan` отдельно от
 `DolphinNetplay` готовит временный user-dir, собственный P1 и upstream TAP server.
 Одна игра может иметь два локально проверенных профиля/ключа выбора. Допуск,
 Start и lifecycle общие; S07 передаёт Ethernet-кадры через приватный сокет и
 существующий ICE/DTLS с явным режимом BBA. Личная карта не подключается;
-прогресс временный. [Реализация и границы](emulators/dolphin.md).
+прогресс временный. [Реализация и границы](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/dolphin.md).
 
 Arcade cabinet link использует те же S03/S06/S07/S08: `FlycastNetplay` проверяет
 native capability и готовит отдельный `runtime.flycast.cabinet.v1`, S07 передаёт
@@ -880,14 +880,14 @@ native capability и готовит отдельный `runtime.flycast.cabinet.
 эмулятор в изолированной loopback-сети; приватные sockets по гостям и фиксированные
 порты обеспечивают 2–4 участников. Обрыв отзывает канал, сохраняя игру; временный
 progress удаляется только после её завершения. GGPO остаётся отдельным профилем.
-[Контракт и обслуживание](emulators/flycast-cabinet.md).
+[Контракт и обслуживание](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/flycast-cabinet.md).
 
 PS2 native LAN остаётся у S03 (`Ps2LanNetplay` и `tools/ps2-lan/launcher.py`),
 соединение — у S07. Подготовка атомарно публикует приватные настройки; перед
 запуском сверяет запрос, материал соединения, runtime, путь личной конфигурации
 и копии INI. Частичные/устаревшие данные не запускают эмулятор. Временные файлы
 до конца процесса принадлежат существующему session owner; личные карты не
-копируются. [Контракт и локальная проверка](emulators/armsx2-lan.md).
+копируются. [Контракт и локальная проверка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/armsx2-lan.md).
 Доступность PS2 LAN определяется serial диска из общего каталога 56 названий;
 по решению владельца 25.10 она не требует предварительной проверки каждой игры.
 Фактические образ/CRC/runtime между участниками всё равно сравниваются. Название
@@ -905,7 +905,7 @@ Guest content добавляет отдельный E19 lease/cleanup, а не �
 две независимые консоли; комнату выбирают в игре. Штатный DCNet переносит трафик,
 S07 не создаёт второй relay. E08 использует общий RuntimeSaveStorage для постоянного
 owner/content archive VMU/flash: exclusive session, backup, exact return и recovery.
-Потеря Lobby оставляет игру/разговор; авто-Rejoin нет. [Контракт и доказательства](emulators/flycast-dcnet.md).
+Потеря Lobby оставляет игру/разговор; авто-Rejoin нет. [Контракт и доказательства](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/flycast-dcnet.md).
 
 <a id="f05"></a>
 ### F05. Игровое событие → результат/зачёт → награда
@@ -1013,9 +1013,9 @@ jobs помечаются interrupted/failed с явным Retry; успешна
 через receipt; удаление снимает receipt/desktop entry и свои package objects,
 оставляя `data`. `CratesLibrary` деактивирует запись игры с сохранением identity,
 а повторная установка восстанавливает её.
-[Installer](../src/features/crates/CratesInstaller.cpp),
-[пакетные операции](../packaging/crates/installer.py),
-[регистрация](../src/features/crates/CratesLibrary.h).
+[Installer](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/crates/CratesInstaller.cpp),
+[пакетные операции](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/crates/installer.py),
+[регистрация](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/crates/CratesLibrary.h).
 
 **Остаток:** receipt, desktop entry и библиотечная запись не являются одной общей
 транзакцией; восстановление каждого промежуточного состояния должно быть проверено.
@@ -1041,7 +1041,7 @@ Fluxer-сессию и передаёт credential через C++ callback вл�
 навигации и сервисных привязок. В существующем Experience переключение owner
 сбрасывает старые callbacks/временные представления; это конкретная часть общей
 цепочки, а не доказательство безопасной смены всех контекстов сразу.
-[Переключение Experience](../src/core/navigation/ShellController.cpp),
+[Переключение Experience](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/core/navigation/ShellController.cpp),
 [Trainer ownership](TRAINER_OWNERSHIP.md).
 
 **Остаток:** переключение при живом процессе/записи, переносимый backup/restore,
@@ -1064,14 +1064,14 @@ Host admission, подпись и ручное принятие проекта �
 Публикация принятого Crates-проекта использует тот же S12/S13 путь: publisher
 добавляет его карточку/размещение и hashed screenshots вместе с проверенной записью
 релиза. GitHub хранит пакет, сервер — подписанные метаданные; клиент синхронизирует
-только по входу в Crates. [Timer/Artillery, ревизия 4](CRATES77_CATALOGUE.md)
+только по входу в Crates. [Timer/Artillery, ревизия 4](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CRATES77_CATALOGUE.md)
 проверены на Linux x86_64; это не новый владелец установки или proof полного ARM lifecycle.
 
 | Переход | Ответственный и результат | Текущая опора / открытая граница |
 | --- | --- | --- |
 | Автор готовит проект | Автор задаёт роли пакета, версии/архитектуры, зависимости, источник и лицензии; S14 определяет только реально доступные host-контракты. | [Build/recipes](../packaging/crates/README.md), #147/#149. Внешний module/adapter требует ещё неготового SPI; обычная программа может работать самостоятельно. |
-| Первое включение | S12 вручную принимает проект, его stable ID, авторство, разрешённые источники и положение в витрине. | [Политика](CRATES_SERVER_STORAGE_RU.md). Способ подачи сторонним автором и передача права издателя ещё не определены; отдельный портал не утверждён. |
-| Релиз принятого проекта | Издатель публикует immutable assets/source/hashes в GitHub Releases, затем новую подписанную ревизию каталога. | [publish_release.py](../packaging/crates/publish_release.py) и [publish_catalogue.py](../packaging/crates/publish_catalogue.py). Один maintainer-запуск, без второго одобрения каждой версии и без GitHub Actions. |
+| Первое включение | S12 вручную принимает проект, его stable ID, авторство, разрешённые источники и положение в витрине. | [Политика](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CRATES_SERVER_STORAGE_RU.md). Способ подачи сторонним автором и передача права издателя ещё не определены; отдельный портал не утверждён. |
+| Релиз принятого проекта | Издатель публикует immutable assets/source/hashes в GitHub Releases, затем новую подписанную ревизию каталога. | [publish_release.py](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/crates/publish_release.py) и [publish_catalogue.py](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/crates/publish_catalogue.py). Один maintainer-запуск, без второго одобрения каждой версии и без GitHub Actions. |
 | Клиент узнаёт о релизе | S12 синхронизирует каталог при входе в Crates; S13 устанавливает/обновляет только по явному действию. | Подпись/схема/хеш до замены кеша; offline остаётся прежний каталог. Далее [F01](#f01)/[F07](#f07). |
 | Неудачная публикация | Опубликованный asset не перезаписывается; повтор сверяет bytes. Конфликт ревизий требует перечитать каталог. | Assets и каталог — последовательные операции, не одна межсервисная транзакция. Asset без каталога ещё не виден как installable release; повтор не должен дублировать его. |
 | Отзыв версии/проекта | S12 публикует `withdrawn:true` либо убирает проект с releases из новой подписанной ревизии. | Клиентский sync не удаляет installed receipt/data/историю. Автоматическое удаление установленной программы не следует из отзыва. Возврат доступной версии — намеренная операция S13. |
@@ -1082,7 +1082,7 @@ Host admission, подпись и ручное принятие проекта �
 подписку TrainerOS. Полный checkout/доставка этого пути не подтверждены.
 
 **Готовность:** подписанный каталог, publisher scripts и проверенные packages уже
-существуют ([CRATES77](CRATES77_CATALOGUE.md)); общий самостоятельный путь нового
+существуют ([CRATES77](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CRATES77_CATALOGUE.md)); общий самостоятельный путь нового
 стороннего автора и все типы расширений этим не приняты. Подписание остаётся у
 доверенного издателя, ключ не передаётся клиенту/каталог-серверу/авторскому пакету.
 
@@ -1114,7 +1114,7 @@ Host admission, подпись и ручное принятие проекта �
    от тех же отзывов с учётом числа голосов; legacy V1 без звёзд остаётся без оценки.
    Удаление/изменение отзыва требует обновить проекцию, а не отдельную таблицу голосов.
 
-**Есть:** [V1 read/write/edit/delete/cache](ADVENTURE_REVIEWS.md), включая прежнюю
+**Есть:** [V1 read/write/edit/delete/cache](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/ADVENTURE_REVIEWS.md), включая прежнюю
 парную проверку Emerald. **Не закончено:** V2, install-history eligibility,
 cross-surface identity, публичный metadata preview, устойчивая обработка дублей
 между клиентами и Top Rated. Формула confidence и операция переиндексации требуют
@@ -1172,10 +1172,10 @@ sample необязателен для простой realtime игры. Про�
 
 | Причина / вход | Что восстанавливается и кем | Что нельзя считать восстановленным / проверка |
 | --- | --- | --- |
-| Сон/крышка | S15 PowerControl/logind, S04 navigation checkpoint; записи проверяются до suspend, wake сохраняет текущий экран | Сейчас активная игра отклоняет Sleep. Сон работающего эмулятора/voice/transfers и физический wake ещё не приняты; не обещать resume игры. [POWER86](POWER86.md). |
-| Потеря focus/помощника game input | S03/S15 снимают held keys/mouse через независимый watchdog; S04 гасит кольцо. При следующем вводе требуется нейтраль, после потери helper применяется native fallback | [Профили ввода](INPUT_PROFILES.md): тесты mapping/EOF/timeout не заменяют физический X11/InputPlumber loop или sleep/wake. Профиль и сохранения остаются на диске. |
+| Сон/крышка | S15 PowerControl/logind, S04 navigation checkpoint; записи проверяются до suspend, wake сохраняет текущий экран | Сейчас активная игра отклоняет Sleep. Сон работающего эмулятора/voice/transfers и физический wake ещё не приняты; не обещать resume игры. [POWER86](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/POWER86.md). |
+| Потеря focus/помощника game input | S03/S15 снимают held keys/mouse через независимый watchdog; S04 гасит кольцо. При следующем вводе требуется нейтраль, после потери helper применяется native fallback | [Профили ввода](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/INPUT_PROFILES.md): тесты mapping/EOF/timeout не заменяют физический X11/InputPlumber loop или sleep/wake. Профиль и сохранения остаются на диске. |
 | Перезапуск shell | S04 открывает Home, сохраняя позиции разделов; S03 проверяет фактический процесс через существующий supervisor, S08 — оставшуюся save-операцию | Новый shell не является новым запуском/успешным save. Attachment к оставшемуся процессу/input/helpers требует подтверждения по runtime; не стартовать дубль. Browser не восстанавливает сетевые страницы автоматически. |
-| Перезапуск/потеря Lobby | S06 читает owner/account journal; хозяин повышает generation, сбрасывает Ready/ticket, гость заново подтверждает членство | Журнал не выдаёт допуск, не воскрешает исключённого участника и не восстанавливает emulator savestate. Подтверждённая игра завершается независимо. [LOBBY_RECOVERY](LOBBY_RECOVERY.md). |
+| Перезапуск/потеря Lobby | S06 читает owner/account journal; хозяин повышает generation, сбрасывает Ready/ticket, гость заново подтверждает членство | Журнал не выдаёт допуск, не воскрешает исключённого участника и не восстанавливает emulator savestate. Подтверждённая игра завершается независимо. [LOBBY_RECOVERY](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/LOBBY_RECOVERY.md). |
 | Потеря сети/provider | S05 reconnect собственных событий; S07 восстанавливает только поддержанный игровой канал; S06 повторно проверяет членство/режим | Messenger online не доказывает game rejoin. Срок приглашения не продлевается молча, call не заменяется новым. Существующий runtime решает reconnect либо завершение с сохранным Exit. |
 | Download/install прерван | Provider владеет job/retry; Crates loader отмечает незавершённое interrupted/failed. S13/S02 сверяют active receipt, desktop entry и регистрацию | Ни progress=100%, ни скачанный файл не означают installed+registered. [F01](#f01)/[F07](#f07); проверка всех crash points открыта. |
 | Перенос/восстановление Trainer | S08 проверяет состав/версию backup и конфликты, S01 восстанавливает локального владельца, S02/S09 его данные, S14 свои schemas | Полного #73 пока нет. Online ID/провайдеры требуют отдельной безопасной привязки; чужой токен/старый ticket не переносится как полномочие. Повтор restore не удваивает историю/начисления. [F08](#f08). |
@@ -1216,7 +1216,7 @@ sample необязателен для простой realtime игры. Про�
 
 ## 11. Использование при изменениях
 
-1. Найти issue в [реестре покрытия](REQUIREMENTS_COVERAGE_RU.md), его R-ID и основной S-узел функции в [таблице готовности](FEATURE_READINESS.md).
+1. Найти issue в [реестре покрытия](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/REQUIREMENTS_COVERAGE_RU.md), его R-ID и основной S-узел функции в [таблице готовности](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/FEATURE_READINESS.md).
 2. Назвать меняемый вход/выход, связанные E-контракты и затронутые F-цепочки.
    Использовать обратную карту влияния. Проверить потребителей,
    исходя из фактического изменения, а не запускать все проверки проекта.
@@ -1242,4 +1242,4 @@ LobbyConnection на гостя → namespace cabinet endpoint. Host перес�
 native пакеты между местами, S03/native ждут полный выбранный состав. Разрыв S07
 не закрывает game/save lifecycle S03/S08. DCNet использует независимые game-service
 клиенты и прежний private VMU archive; четыре места Lobby — группа запуска,
-не ёмкость каждой комнаты. [Контракт](emulators/flycast-groups.md).
+не ёмкость каждой комнаты. [Контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/emulators/flycast-groups.md).

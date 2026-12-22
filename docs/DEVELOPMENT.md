@@ -4,19 +4,19 @@ OctoFox OS is a C++20 / Qt Quick handheld shell on ArmadaOS. Development builds
 also run as an ordinary application; building the source does not install an
 Armada image, configure emulators or replace the desktop session.
 
-Start with [the documentation index](README.md), [current tasks](CURRENT_TASKS.md)
-and [engineering workflow](DEVELOPMENT_WORKFLOW.md).
+Start with [the documentation index](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/README.md), [current tasks](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CURRENT_TASKS.md)
+and [engineering workflow](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/DEVELOPMENT_WORKFLOW.md).
 
 ## Dependencies
 
-The authoritative list is [CMakeLists.txt](../CMakeLists.txt):
+The authoritative list is [CMakeLists.txt](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/CMakeLists.txt):
 
 - CMake 3.24+, a C++20 compiler and Ninja (recommended).
 - Qt 6.4+: Core, Gui, Qml, Quick, Sql, Network, Xml, Multimedia, WebSockets and
   Concurrent; Qt Test when `BUILD_TESTING=ON`.
 - Linux Files: Qt Widgets, pkg-config, GIO (`gio-2.0`) and libfm-qt6 development library.
 - Browser: matching Qt WebEngine Quick 6.9+; without it the build explicitly lacks
-  the embedded browser. See [runtime packaging](../packaging/linux/BROWSER_RUNTIME.md).
+  the embedded browser. See [runtime packaging](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/linux/BROWSER_RUNTIME.md).
 - Avatar preview: matching Qt Quick 3D, Quick Timeline, AssetUtils and the Assimp
   importer plugins/dependencies. The shared GLB service is independent of the
   preview renderer; see [the avatar contract](../sdk/AVATAR.md).
@@ -120,14 +120,14 @@ game; a missing dependency is an explicit preparation error, not an editor.
 Home owns current-game options; Start owns system widgets/actions. Minimize keeps
 the same process; explicit Exit owns fresh capture and applicable save confirmation.
 Game-specific capabilities require exact adapters; ordinary launch does not.
-See [product contract](PRODUCT_SPEC.md) and [architecture](ARCHITECTURE.md).
+See [product contract](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PRODUCT_SPEC.md) and [architecture](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/ARCHITECTURE.md).
 
 ## Handheld deployment
 
 Prepared Flip 2 and Odin 2 installations have device evidence; this is not a
 claim of a finished public image or a universal installer. Read the dated
-[session installation/recovery record](SESSION_PROTOTYPE.md),
-[first-run behavior](FIRST_RUN.md) and [startup acceptance](STARTUP_EXPERIENCE_AUDIT.md)
+[session installation/recovery record](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/SESSION_PROTOTYPE.md),
+[first-run behavior](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/FIRST_RUN.md) and [startup acceptance](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/STARTUP_EXPERIENCE_AUDIT.md)
 before reviewing privileged helpers under `packaging/`. Preserve the existing
 session, emulators, account settings and saves. Do not run every installer script
 as a substitute for understanding its target and rollback.
@@ -136,4 +136,4 @@ New work follows the current task register, not the archived prototype's next st
 
 ## Dedicated desktop target — 30 November 2026
 
-The existing --desktop-apps option above remains useful for development/compatibility in another Linux session. It is **not** the agreed final desktop experience. See [OctoFox Desktop session and unified settings specification (RU)](OCTOFOX_DESKTOP_SESSION_RU.md): independent display-manager login, a selected Wayland compositor, real Workspace/Overlay windows, same adaptive shell and system settings across modes, verified distro/GPU support. Keep the existing Gamescope/Armada integration and recovery; the design does not certify a new installer or build.
+The existing --desktop-apps option above remains useful for development/compatibility in another Linux session. It is **not** the agreed final desktop experience. See [OctoFox Desktop session and unified settings specification (RU)](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/OCTOFOX_DESKTOP_SESSION_RU.md): independent display-manager login, a selected Wayland compositor, real Workspace/Overlay windows, same adaptive shell and system settings across modes, verified distro/GPU support. Keep the existing Gamescope/Armada integration and recovery; the design does not certify a new installer or build.

@@ -1,6 +1,6 @@
 # Карго на нижней палубе · 19 декабря 2026
 
-[№298, раздел 1](https://github.com/EriArk/OctoFox-OS/issues/298) · [План работ](../../EGREGORE_ROADMAP_RU.md) · [Сценарий проверки](../../../experiences/ship-home/tests/cargo_slot.gd)
+[№298, раздел 1](https://github.com/EriArk/Egregor/issues/21) · [План работ](../../EGREGORE_ROADMAP_RU.md) · [Сценарий проверки](../../../experiences/ship-home/tests/cargo_slot.gd)
 
 Исправление в main после Daily 55. ПК с Linux, Godot 4.7.2, отдельный профиль. Кадр с тестовым персонажем SDK снят в игровой сцене через Vulkan Mobile на 1280 × 720. На шкале прошло 0,58 с из 1,05 с. Вещи останутся на корабле, если снять плату.
 

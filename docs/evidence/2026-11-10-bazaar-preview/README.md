@@ -14,7 +14,7 @@ PLAYABLE WORLD YET** labels distinguish plans from gameplay. Official preview:
 connected fantasy squares, walking as your character, meetings and parallel realms.
 Player preview: a personal gathering space, visitors and trading stalls. Preview
 access is free and works without sign-in. The existing fantasy art is reused;
-[provenance](../../../assets/bazaar/README.md) is unchanged. No fabricated 3D world,
+[provenance](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/assets/bazaar/README.md) is unchanged. No fabricated 3D world,
 active visitors, trade, realm admission or launch success is shown.
 
 The catalogue keeps its fixed official card and scrolling player cards. Its empty

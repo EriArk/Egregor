@@ -199,17 +199,10 @@ Widgets, Network, QML, OpenSSL (libcrypto.so.4), a graphics driver, a browser an
 a working desktop keyring. The launcher starts the included Godot runtime
 in fullscreen by default. F11 switches display modes, including in flight.
 
-**Daily** is the only standalone channel until the first stable version.
-Both launchers check for updates at startup. From Daily 25, the running game
-also checks about every two minutes. You can finish playing, select **Save and
-update** in Pause, or select **Update and restart** on the title screen.
-A failed save keeps the session open. There is no forced restart during play.
-
-In the launcher, **Play now**
-or **Skip update** launches your installed game. A missing network connection
-does not block startup. The account services still need a connection.
-A local build can be ahead of the signed channel. In that case the launcher
-keeps your installation. Only published packages are offered for download.
+The original standalone Daily distribution channel is retired. Builds from this
+checkout launch the installed game without polling the public OS repository.
+Existing installations keep their current game files and saves. Account services
+still need a connection. The on-demand OS component has its own signed index.
 
 1. Select **Sign in with Fluxer** and approve the private code at
    [Fluxer](https://fluxer.com/login?handoff=1) for your pilot, chat and calls.
@@ -355,7 +348,7 @@ use the pilot's local preference file, shared with the pause menu. Changes
 before sign-in set first-use defaults. Normal quitting preserves the game
 session in secure storage. Use **Sign out** and confirm to end it.
 
-## Build from the OctoFox-OS source tree
+## Build from the private Egregor checkout
 
 Use CMake 3.24+, a C++20 compiler, Qt 6 development libraries including
 Concurrent, Widgets and QML, Qt6Keychain, OpenSSL, Python 3 and Godot 4.7.2.

@@ -1,6 +1,6 @@
 # Daily 58 · Вечер на станции Lantern
 
-20 декабря 2026 · [Релиз](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-58) · [исходники 1ea466b6](https://github.com/EriArk/OctoFox-OS/tree/1ea466b6353158d926dda75e008e54c53dfd0794) · [подписанный индекс](https://github.com/EriArk/OctoFox-OS/commit/43bc6e8568f7d5a3ea827fb30ddac526680b4d94)
+20 декабря 2026 · [Релиз](https://github.com/EriArk/Egregor/tree/egregore-test-58) · [исходники 1ea466b6](https://github.com/EriArk/Egregor/tree/3bcb40276ff058eef250d838e437da984ca10a92) · [подписанный индекс](https://github.com/EriArk/Egregor/commit/9225d8fac57e3c78357d11cdaa72505296e58fbd)
 
 ![Площадка 01 и панорамные залы Lantern](../../../experiences/egregore-linux/updates/news/58.jpg)
 

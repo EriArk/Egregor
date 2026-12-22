@@ -9,7 +9,7 @@ Native discovery проверен по официальному upstream и read
 GET по user ID; полный тег позволяет отправить явную заявку, публичного lookup
 профиля по тегу не найдено. Leave — DELETE membership, Delete — POST guild/delete
 с проверкой владельца и sudo (пароль/MFA). WebAuthn-only остаётся в Fluxer.
-[Точные контракты, upstream revision и ограничения](SOCIAL67_DISCOVER.md#контракты-fluxer-и-фактическая-доступность).
+[Точные контракты, upstream revision и ограничения](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/SOCIAL67_DISCOVER.md#контракты-fluxer-и-фактическая-доступность).
 
 ## Уточнение области чата — 17 октября 2026
 
@@ -22,7 +22,7 @@ GET по user ID; полный тег позволяет отправить яв
 Старый медиа-лимит 16 MiB не переносить на обычные файлы. Перед реализацией
 проверить upload-контракт и фактические лимиты контекста Fluxer, передавать
 оригинальные файлы потоково. Это план, не новая возможность установленного
-клиента. [Решения и источники LOBBY-64](LOBBY64_ENTRIES_HUD.md).
+клиента. [Решения и источники LOBBY-64](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/LOBBY64_ENTRIES_HUD.md).
 
 ## Новые требования к проверке провайдера — 16 октября 2026
 
@@ -34,7 +34,7 @@ room vote (#210), voice channels, несколько publishers/viewer demand и
 аккаунта или установленной работе. При отсутствии capability не публиковать
 приватные данные, не обещать discovery и не подменять сигналинг видимым DM-спамом.
 Повторно использовать подтверждённые Fluxer механизмы; не строить собственный
-media server. [Текущий контракт](PRODUCT_SPEC.md) различает spectator Fluxer
+media server. [Текущий контракт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/PRODUCT_SPEC.md) различает spectator Fluxer
 и interactive P2P, сохраняет один согласованный call и общие Downloads.
 
 ## Историческая редакция и доказательства
@@ -59,9 +59,9 @@ media server. [Текущий контракт](PRODUCT_SPEC.md) различа�
 | --- | --- | --- |
 | Голосовые звонки в DM и группе | Существующий звонок и его участники | Подключено; отдельный процесс сохраняет звонок при смене игры |
 | Голосовые каналы комьюнити | Штатные каналы, допуск и права | Провайдер поддерживает; наш `voice-join` пока принимает только DM/группу |
-| Кто говорит | События медиасессии, привязанные к ID участника | L05: индивидуальные SDK-события связаны с аккаунтами и кольцами игроков; [проверки](LOBBY_MEDIA.md) |
+| Кто говорит | События медиасессии, привязанные к ID участника | L05: индивидуальные SDK-события связаны с аккаунтами и кольцами игроков; [проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/LOBBY_MEDIA.md) |
 | Микрофон, mute/deafen, устройства, громкость | Существующий worker и настройки общения | Подключено; реальная речь/гарнитуры требуют отдельной приёмки |
-| Go Live / демонстрация экрана и её звук | Экранные дорожки существующего подключения | Подключены публикация игры/звука и выбор зрителя; [границы захвата и приёмка](LOBBY_MEDIA.md) |
+| Go Live / демонстрация экрана и её звук | Экранные дорожки существующего подключения | Подключены публикация игры/звука и выбор зрителя; [границы захвата и приёмка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/LOBBY_MEDIA.md) |
 | Несколько демонстраций, выбор просмотра | Штатные публикации дорожек и подписки | L05; не нужен свой видеосервер или новый транспорт |
 | Камера | Отдельный источник видеодорожки | Есть у провайдера; не входит автоматически в L05 |
 | Превью трансляции и регион | Штатные stream API | Есть; превью само по себе не доказывает живую трансляцию |
@@ -89,7 +89,7 @@ media server. [Текущий контракт](PRODUCT_SPEC.md) различа�
 Remote Play дополнительно требует передачи управления; Go Live этого не обещает.
 Уточнение владельца 14 октября: игровой Remote Play не привязывается к доставке
 Go Live. Для него отдельно выбираются минимальные готовые части игрового
-транспорта с измерением полной задержки; [решение и проверка](REMOTE_PLAY_TRANSPORT.md).
+транспорта с измерением полной задержки; [решение и проверка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/REMOTE_PLAY_TRANSPORT.md).
 
 ## Общение, контакты и сообщества
 
@@ -148,11 +148,11 @@ Federation, обязательное E2EE личных сообщений и н�
 - Захват игрового окна/звука, исключение личного HUD, управление зрительским экраном.
 - NetPlay/Link эмуляторов и Remote Play input; голос и Go Live их не заменяют.
 
-Карта нашего кода: [FluxerSession](../src/integrations/social/FluxerSession.cpp),
+Карта нашего кода: [FluxerSession](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/integrations/social/FluxerSession.cpp),
 [voice worker](../packaging/integrations/fluxer-voice.py),
-[SocialMedia](../src/features/social/SocialMedia.cpp),
-[SocialPlayers](../src/features/social/SocialPlayers.cpp),
-[лобби](LOBBY.md), [голос: доказательства и приёмка](SOCIAL_MEDIA_VOICE.md).
+[SocialMedia](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/social/SocialMedia.cpp),
+[SocialPlayers](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/src/features/social/SocialPlayers.cpp),
+[лобби](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/LOBBY.md), [голос: доказательства и приёмка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/SOCIAL_MEDIA_VOICE.md).
 
 Перед новой функцией: найти строку здесь → проверить актуальный upstream/экземпляр
 → найти существующий адаптер TrainerOS → подключить нужную возможность → записать

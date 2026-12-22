@@ -15,8 +15,10 @@ const QString platform="armada", asset="Egregore-Armada-aarch64.tar.gz", host="e
 #else
 const QString platform="linux", asset="Egregore-Linux-x86_64.tar.gz", host="egregore";
 #endif
-const QString repo="EriArk/OctoFox-OS";
-const QString feed="https://raw.githubusercontent.com/"+repo+"/main/experiences/egregore-linux/updates/testing.json";
+// Historical Daily packages are no longer distributed via the OS project.
+// The isolated upgrade fixture supplies both loopback URLs in its own copy.
+inline const QString feed{};
+inline const QString packages{};
 const auto decode=[](const QJsonValue &v){
     return QByteArray::fromBase64(v.toString().toLatin1(),QByteArray::AbortOnBase64DecodingErrors);
 };

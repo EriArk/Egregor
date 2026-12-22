@@ -7,7 +7,7 @@ Wardrobe перенесён в правый верхний угол самой �
 плашке убрана. По уточнению владельца убрана и сама плашка
 «YOUR CHARACTER / Make it yours» вместе с отступом под неё. Сохранены
 действие 1, контроллерный фокус, touch и возврат
-из гардероба. [Проверка сборки и рендера](evidence/2026-11-10-profile-wardrobe/README.md).
+из гардероба. [Проверка сборки и рендера](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-10-profile-wardrobe/README.md).
 
 ## Игровая композиция профиля — 2 ноября 2026
 
@@ -30,7 +30,7 @@ Wardrobe перенесён в правый верхний угол самой �
 без фоновых таймеров/blur; личная модель и купленные фоны не заменяются.
 Изменение общей ProfileScene также касается превью магазина и чужого профиля;
 публичные поля/приватность/покупки не меняются.
-[Проверки и ограничения поставки](evidence/2026-11-02-profile-polish/README.md).
+[Проверки и ограничения поставки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-profile-polish/README.md).
 
 <a id="primary-identity"></a>
 ## Основная идентичность — 1 ноября
@@ -65,15 +65,15 @@ Edit подключённого игрового профиля открывае
 добавляет защищённый журнал token + recovery proof, точный серверный повтор
 и автоматическое восстановление без новой identity/кошелька. Старый marker
 не содержит восстанавливаемого секрета и один раз требует OAuth.
-[Новый протокол, проверки и поставка](evidence/2026-11-02-session-recovery/README.md).
+[Новый протокол, проверки и поставка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-session-recovery/README.md).
 
 **Состояние доставки, 2 ноября:** итоговая сборка установлена и запущена на Odin/Flip.
 После отключения сети и перезапуска оболочки остались Ren/Mika, уровень и прежние
 100 000 Искр с отметкой офлайн. Возврат связи восстановил сессии автоматически.
 Серверные и локальные данные сохранены; общая сборка включает текущий main с
 Doom/Model 3, не заменяя runtime-помощники другого потока. Запись на microSD Odin
-возвращена, DISCARD отключён. [Новые проверки](evidence/2026-11-02-session-recovery/README.md)
-дополняют прежние Edit → Back и [проверки накопителя](evidence/2026-11-01-account-identity/README.md).
+возвращена, DISCARD отключён. [Новые проверки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-02-session-recovery/README.md)
+дополняют прежние Edit → Back и [проверки накопителя](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-01-account-identity/README.md).
 
 ## Patreon — привязка и поддержка, 29 октября
 
@@ -89,7 +89,7 @@ Doom/Model 3, не заменяя runtime-помощники другого по
 оболочка их не получают. Возврат при одновременном обновлении сессии TrainerOS
 дожидается её завершения. Текущий вход Fluxer не заменяется привязкой поддержки.
 [Контракт и восстановление](../services/backend/support-binding.md),
-[проверки и фактическая поставка](evidence/support-20261029/README.md).
+[проверки и фактическая поставка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/support-20261029/README.md).
 
 Реальная оплаченная подписка, продление/отмена, живая доплата, перенос привязки
 остаются открытыми. Личный Patreon владельца не привязывается к тестовым
@@ -123,7 +123,7 @@ Fluxer subject: имя, общий персонаж, выбранная сцен
 таблиц результатов в оболочке нет: подключение такого экрана нельзя считать
 доставленным. Титулы и назначение готовой одежды конкретными призами также
 не добавлены. [API и границы](../services/backend/showcase.md),
-[проверки и доставка](evidence/friendprofile-20261028/README.md).
+[проверки и доставка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/friendprofile-20261028/README.md).
 
 ## Согласованный следующий блок — награды и профиль друга, 28 октября
 
@@ -141,7 +141,7 @@ Fluxer subject: имя, общий персонаж, выбранная сцен
 не прерываются. Новый запуск или смена владельца отменяют этот запрос; призы
 остаются в уведомлениях. Сворачивание игры и неудачная подготовка запуска
 не вызывают вручение. Данные сохраняет S11, точку возврата предоставляет S04.
-Проверки и поставка: [журнал этого продолжения](evidence/prizeflow-20261028/README.md).
+Проверки и поставка: [журнал этого продолжения](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/prizeflow-20261028/README.md).
 
 Владелец одобрил схему в обсуждении и следующим «Продолжаем» поручил реализацию.
 Выполненные части и оставшиеся условия перечислены ниже отдельно. Patreon
@@ -268,7 +268,7 @@ XP/Искр. С уровня 2 выдаются права на будущую �
 новые модели не создавались. Поддержка иных источников прохождения не заявлена.
 Patreon остаётся после этого блока.
 
-Проверки и установленная сборка: [отдельная запись доказательств](evidence/prizes-20261028/README.md).
+Проверки и установленная сборка: [отдельная запись доказательств](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/prizes-20261028/README.md).
 
 После блока — ранее запрошенное подключение Patreon. Это локальный
 порядок согласованной функции, не восстановленная глобальная очередь проекта.
@@ -301,7 +301,7 @@ Appearance schema 3 добавляет `socksColor`, `shoesColor`, `headwearColo
 Форматы 1/2 читаются с прежними значениями по умолчанию; геометрия pack revision 7
 не меняется. Backend и SDK валидируют цвета, игры получают прежнее `avatar.changed`.
 Старые разделы ниже описывают историческую поставку с ручным сохранением.
-Проверки нового экрана и доставка: [отчёт](evidence/wardrobe-redesign-20261028/README.md).
+Проверки нового экрана и доставка: [отчёт](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/wardrobe-redesign-20261028/README.md).
 
 ## Слоты полных образов — 28 октября
 
@@ -534,13 +534,13 @@ callbacks не публикуют чужую сессию. Регрессия ч
 Проверки: Backend **89 passed** с настоящей PostgreSQL; native Accounts
 **18**, Interaction **56**, Experience **29**, Social **205 passed / 1 Linux-only
 skip**, без failures. QML **0 warnings**, 1280×720 и 960×540; значения наград
-в этом сценарии из изолированного fixture. [Результаты и границы](evidence/progression-20261028/scope.json),
-[native](evidence/progression-20261028/native.json),
-[Backend](evidence/progression-20261028/backend-evidence.json),
-[устройства](evidence/progression-20261028/devices.json).
+в этом сценарии из изолированного fixture. [Результаты и границы](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/progression-20261028/scope.json),
+[native](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/progression-20261028/native.json),
+[Backend](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/progression-20261028/backend-evidence.json),
+[устройства](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/progression-20261028/devices.json).
 Production собран от `7d53a3b4` с изменениями core этого блока; параллельная
 revision 5 аватара из другого чата не включалась, установленная revision 4 сохранена.
-[Точный manifest исходников сборки](evidence/progression-20261028/progression-source-manifest.json).
+[Точный manifest исходников сборки](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/progression-20261028/progression-source-manifest.json).
 
 **28 октября 2026 — профиль A и общая навигация Online установлены на Odin/Flip; проверки ниже.**
 Владелец выбрал профиль как начало работы над игровой личностью, опытом,
@@ -660,7 +660,7 @@ GameHub, Apps и Home; сохранены светлая тема Odin и тём
 Настройки и защищённые таблицы каждой базы сохранены, quick_check — ok.
 После просмотра вкладок изменился только ключ сохранённого маршрута чатов.
 Откат оставлен на SD; Odin остаётся на громкости 0%.
-[Доставка](evidence/online-20261028/devices.json).
+[Доставка](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/online-20261028/devices.json).
 
 Native Interaction: 56 passed; Crates: 21 passed, 6 Linux-only skipped.
 Новый QML-сценарий — 0 warnings, успешные 1280×720 и 960×540, включая
@@ -672,7 +672,7 @@ Home Up ожидает человека вместо нынешнего вход
 активирует её, тогда как тест ожидает первую. Их согласование с актуальным
 поведением тогда оставалось открытым. Эти три сбоя исправлены в последующей
 поставке начисления выше; исторический результат здесь не переписан на успешный.
-[Результаты](evidence/online-20261028/native.json).
+[Результаты](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/online-20261028/native.json).
 Физические кнопки, прослушивание/голос, реальные партии и разные сети
 этой проверкой не подтверждались.
 
@@ -763,8 +763,8 @@ Issues #262, #263, #178, #202, #205, #206 перечитаны 26 октября
 или кошельку и ничего в них не меняет. Демонстрационные Sparks/Mastery помечены
 на экране; серверная экономика остаётся отдельной незавершённой работой.
 
-Исходник: [Concepts.qml](../tools/profile-preview/Concepts.qml), запуск и границы:
-[README](../tools/profile-preview/README.md). В макете работают смена состояния данных,
+Исходник: [Concepts.qml](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/tools/profile-preview/Concepts.qml), запуск и границы:
+[README](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/tools/profile-preview/README.md). В макете работают смена состояния данных,
 темы, фона и вращение персонажа; переходы/редактирование обозначают будущую
 композицию, а не реализованные действия. Проверка рендера на Windows не является
 сборкой TrainerOS или приёмкой на Odin/Flip.
@@ -819,7 +819,7 @@ Issues #262, #263, #178, #202, #205, #206 перечитаны 26 октября
 с предупреждением; такую сборку нельзя считать полной поставкой оболочки.
 На Odin подготовлен reusable builder с development-пакетами Qt 6.11.2,
 совпадающими с установленным runtime. Исходники, сборка, пакеты и контейнеры
-размещены на microSD согласно [правилу хранения](ARMADA_PLATFORM.md#build-storage--26-october-2026).
+размещены на microSD согласно [правилу хранения](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/ARMADA_PLATFORM.md#build-storage--26-october-2026).
 
 Проверки этого изменения: обязательная зависимость действительно прерывает
 конфигурацию при отсутствии Quick3D; явный сокращённый режим проходит с

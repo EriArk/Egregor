@@ -1,6 +1,6 @@
 # Моя артель
 
-Первая часть [раздела 4 задачи №291](https://github.com/EriArk/OctoFox-OS/issues/291). Изменения в main после [Daily 49](../2026-12-16-daily49/README.md). Кадры из игры на Linux, 1280 × 720, Godot Forward+.
+Первая часть [раздела 4 задачи №291](https://github.com/EriArk/Egregor/issues/16). Изменения в main после [Daily 49](../2026-12-16-daily49/README.md). Кадры из игры на Linux, 1280 × 720, Godot Forward+.
 
 ## Первый заработок
 

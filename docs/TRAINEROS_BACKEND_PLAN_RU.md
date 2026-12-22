@@ -59,7 +59,7 @@ contracts остаются проектом продуктовых модуле�
 ещё не реализованы, а capabilities не обещает их доступность. Серверные проверки
 не заменяют приёмку SDK, игр, провайдеров и портативок.
 
-> Решения 19–20 октября; сверка 21 октября 2026. Это спецификация функций, **не глобальный план и не распоряжение арендовать VPS**. Очередь и категория «позднее» сняты. Directory bot и Crates catalogue имеют существующие реализации; account/competition/economy остаются отдельными незавершёнными требованиями. [Готовность R089/R107–R115](FEATURE_READINESS.md#r089), [структура](STRUCTURE_MAP_RU.md#f05).
+> Решения 19–20 октября; сверка 21 октября 2026. Это спецификация функций, **не глобальный план и не распоряжение арендовать VPS**. Очередь и категория «позднее» сняты. Directory bot и Crates catalogue имеют существующие реализации; account/competition/economy остаются отдельными незавершёнными требованиями. [Готовность R089/R107–R115](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/FEATURE_READINESS.md#r089), [структура](STRUCTURE_MAP_RU.md#f05).
 
 **25 октября — подготовка общей серверной системы по запросу владельца.**
 В [проекте основания](#foundation-20261025) конкретизированы границы модулей,
@@ -97,7 +97,7 @@ contracts остаются проектом продуктовых модуле�
 | Подсистема | Назначение | Состояние |
 | --- | --- | --- |
 | **Fluxer bot / lobby directory** | Объявления публичных комнат, их обновление и закрытие, связь с комьюнити | **Уже есть** Python-бот и SQLite в `services/lobby-directory/`; сохраняем существующего владельца и протокол |
-| **Crates catalog API** | Версионированные манифесты, курсор/ETag, изменения, совместимость, ссылки на релизы и проверки пакетов | **Частично реализовано:** [подписанный каталог/публикация](CRATES77_CATALOGUE.md); полный #144–152, авторский onboarding/внешние пакеты/отзывы не закрыты |
+| **Crates catalog API** | Версионированные манифесты, курсор/ETag, изменения, совместимость, ссылки на релизы и проверки пакетов | **Частично реализовано:** [подписанный каталог/публикация](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CRATES77_CATALOGUE.md); полный #144–152, авторский onboarding/внешние пакеты/отзывы не закрыты |
 | **TrainerOS Account / Player identity & API** | Постоянный серверный TrainerOS ID, безопасная привязка Fluxer/RA/Patreon, сессии API и права онлайн-аккаунта | **Не сделано**; согласованный target, безопасная перепривязка и recovery требуют проекта/реализации |
 | **Competition / match results** | История матчей, победы/поражения, уникальные побеждённые соперники, общие и контекстные рейтинги | **Концепция Crates**, точная проверка матчей и формула статуса открыты |
 | **Arcade Today** | Событие дня, условия состязания, итоги, лидеры и архив победителей | **Концепция**, критерии призов и периодичности открыты |
@@ -144,7 +144,7 @@ contracts остаются проектом продуктовых модуле�
 
 ## 5. Crates: что держим на сервере
 
-Подробная политика и безопасные рецепты — в [CRATES_SERVER_STORAGE_RU](CRATES_SERVER_STORAGE_RU.md).
+Подробная политика и безопасные рецепты — в [CRATES_SERVER_STORAGE_RU](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/CRATES_SERVER_STORAGE_RU.md).
 
 Разрешены небольшие:
 - Каталог проектов, карточки, категории, авторство, изображения в ограниченном размере, ссылки, версия и статус.
@@ -200,7 +200,7 @@ contracts остаются проектом продуктовых модуле�
 ## 9. Канонические владельцы
 
 - Crates: [#144](https://github.com/EriArk/TrainerOS/issues/144), [#146](https://github.com/EriArk/TrainerOS/issues/146), [#147](https://github.com/EriArk/TrainerOS/issues/147), [#148](https://github.com/EriArk/TrainerOS/issues/148), [#151](https://github.com/EriArk/TrainerOS/issues/151).
-- Lobby / Fluxer: [#179](https://github.com/EriArk/TrainerOS/issues/179), [#216](https://github.com/EriArk/TrainerOS/issues/216), [existing bot](../services/lobby-directory/README.md), [#105](https://github.com/EriArk/TrainerOS/issues/105).
+- Lobby / Fluxer: [#179](https://github.com/EriArk/TrainerOS/issues/179), [#216](https://github.com/EriArk/TrainerOS/issues/216), [existing bot](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/services/lobby-directory/README.md), [#105](https://github.com/EriArk/TrainerOS/issues/105).
 - Optional SDK/Network: [#235](https://github.com/EriArk/TrainerOS/issues/235), [#238](https://github.com/EriArk/TrainerOS/issues/238), [#239](https://github.com/EriArk/TrainerOS/issues/239), [#240](https://github.com/EriArk/TrainerOS/issues/240).
 - Account & economy: [TrainerOS Account](TRAINEROS_ACCOUNT_ECONOMY_RU.md), [Crates ecosystem](https://github.com/EriArk/crates/blob/main/docs/traineros-ecosystem.md).
 - Crates ideas: [competitive mini-games](https://github.com/EriArk/crates/tree/main/games/competitive-minigames), [Arcade Today](https://github.com/EriArk/crates/tree/main/widgets/arcade-today), [clans](https://github.com/EriArk/crates/tree/main/concepts/clan-battles), [coins](https://github.com/EriArk/crates/tree/main/concepts/achievement-coins).

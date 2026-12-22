@@ -12,7 +12,7 @@
 
 ## Daily 48
 
-[Выпуск](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-48) собран из `16111b07`. Публичный ответ по адресу лаунчера совпал с подписанным индексом `c46efa99`. Проверены подпись Ed25519 и SHA-256 пакетов Windows x64, Linux x86-64 и Armada AArch64. В подготовленной Linux-сборке повторно пройдены `activities.gd` и `boardwalk.gd`.
+[Выпуск](https://github.com/EriArk/Egregor/tree/egregore-test-48) собран из `16111b07`. Публичный ответ по адресу лаунчера совпал с подписанным индексом `c46efa99`. Проверены подпись Ed25519 и SHA-256 пакетов Windows x64, Linux x86-64 и Armada AArch64. В подготовленной Linux-сборке повторно пройдены `activities.gd` и `boardwalk.gd`.
 
 Для проверки обновления взяты копии Daily 47 без авторизации. После запуска через ярлык Windows под Wine и штатный скрипт Linux лаунчер скачал Daily 48 до входа в Fluxer. На обеих системах проверены исполняемый файл клиента, `title/main.gd` и `title/bindings.gd`. Установку на реальной Windows и портативках не проверяли.
 

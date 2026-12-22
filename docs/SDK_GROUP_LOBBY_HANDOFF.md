@@ -43,13 +43,13 @@ Capability `network.group: 1`, предел `maxPlayers: 16`. Для групп�
 
 Полная Release-сборка `traineros` на Windows завершена. Qt 6.11.1 / GCC 16.1:
 
-- [SDK network](evidence/sdk-group-20261025/network.txt): 5 passed, 0 failed.
+- [SDK network](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/sdk-group-20261025/network.txt): 5 passed, 0 failed.
   16 независимых участников с реальными TLS helper-процессами, подключение за
   7819 мс в этом прогоне. Проверены независимые кредиты, остановленный читатель,
   чужие grants, потеря участника и очистка, прежний двухместный запуск и новая сессия.
-- [Crates](evidence/sdk-group-20261025/crates.txt): 4 passed, 0 failed.
+- [Crates](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/sdk-group-20261025/crates.txt): 4 passed, 0 failed.
   Installed seats 16, отклонение 1/17/дробного/строкового seats, live inventory.
-- [Platform](evidence/sdk-group-20261025/platform.txt): 12 passed, 0 failed,
+- [Platform](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/sdk-group-20261025/platform.txt): 12 passed, 0 failed,
   1 skipped: внешний пакет Godot avatar отсутствует; его приёмка не заявляется.
 
 Тесты используют локальный заменитель provider signaling. Это не 16 физических

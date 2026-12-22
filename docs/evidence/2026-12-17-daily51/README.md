@@ -1,6 +1,6 @@
 # Эгрегор · Daily 51 · подготовка графики
 
-[Daily 51](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-51) · [исходники 8e9cd7ce](https://github.com/EriArk/OctoFox-OS/commit/8e9cd7ce3966edcc16505a9b57625284a0ee7c26) · [подписанный каталог f0bb0a3c](https://github.com/EriArk/OctoFox-OS/commit/f0bb0a3c9c8a85e43fafd4ab27c50538bbe21d0f)
+[Daily 51](https://github.com/EriArk/Egregor/tree/egregore-test-51) · [исходники 8e9cd7ce](https://github.com/EriArk/Egregor/commit/aceb3e28a0d8ff2a7adad115aa5574a16cb7c979) · [подписанный каталог f0bb0a3c](https://github.com/EriArk/Egregor/commit/86f450cc946cc709571db2ea015410276440a71f)
 
 Для обновления запустите отдельную игру с подключением к интернету. Проверка обновлений идёт до входа в Fluxer. На корабле откройте **Start или P → Training → Academy**. Начинающим пригодится **Training → Flight → First voyage**. В **Encyclopedia** можно найти статью и перейти к упражнению.
 

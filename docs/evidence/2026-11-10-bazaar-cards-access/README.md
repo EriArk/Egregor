@@ -9,7 +9,7 @@ handheld installation or real-account purchase/moderation test.
 Free cover/badge selection previews the actual catalogue card and remains draft
 until the owner saves settings. Market reuses the original illustration; Grove
 and Harbor are new original images generated with the built-in image_gen tool.
-[Assets, provenance and full prompts](../../../assets/bazaar/README.md).
+[Assets, provenance and full prompts](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/assets/bazaar/README.md).
 No paid profile scene is granted; no arbitrary URL or uploaded image is accepted.
 
 Catalogue visibility and visitor policy are independent. The persistent owner

@@ -1,6 +1,6 @@
 # Egregore Daily 56 · 19 декабря 2026
 
-[Выпуск](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-56) · [исходники 33a5fe98](https://github.com/EriArk/OctoFox-OS/commit/33a5fe9843d255d8767ecb0505a43dca999490c0) · [подписанный каталог 07f451ac](https://github.com/EriArk/OctoFox-OS/commit/07f451ac2374bd549eb4ac3b5dc9104cc85eac20)
+[Выпуск](https://github.com/EriArk/Egregor/tree/egregore-test-56) · [исходники 33a5fe98](https://github.com/EriArk/Egregor/commit/369e2de9e3fe41e4c2fad1a8c8e9bb6416baa461) · [подписанный каталог 07f451ac](https://github.com/EriArk/Egregor/commit/2a03d7f535a88deef8b2a7895472f4b10f03c6bd)
 
 Запустите Egregore обычным ярлыком. Лаунчер проверяет обновление до авторизации. Выпуск относится к отдельной игре. Для Armada уже нужна установленная среда исполнения. Установщик Windows без сертификата издателя.
 

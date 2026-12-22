@@ -1,6 +1,6 @@
 # Egregore Daily 52 · 17 декабря 2026
 
-[GitHub Releases](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-52) · [Исходный код](https://github.com/EriArk/OctoFox-OS/commit/96f565cb8147cbdcd206385f26e7263eeda69ff6) · [Подписанный каталог](https://github.com/EriArk/OctoFox-OS/commit/3380d601190695528e4b725d08abae9dd3e50d82) · [Что изменилось](../../../CHANGELOG.md)
+[GitHub Releases](https://github.com/EriArk/Egregor/tree/egregore-test-52) · [Исходный код](https://github.com/EriArk/Egregor/commit/e6bb9144485005c0bfe1718cb94d20e384ecbab8) · [Подписанный каталог](https://github.com/EriArk/Egregor/commit/3f982ee3fe356a1ffcb1e394b805ebc9b28986cf) · [Что изменилось](../../../CHANGELOG.md)
 
 Чтобы получить всю сборку, запустите отдельную игру обычным ярлыком при подключённом интернете. Лаунчер проверяет обновление до авторизации. Обновление OctoFox OS не требуется.
 

@@ -107,3 +107,16 @@ device-check-*.json
 /videos/screenshots/**/*.jpg
 /videos/screenshots/**/*.jpeg
 /videos/screenshots/**/*.webp
+
+# Per-user runtime caches, channel artifacts and signing material.
+.godot/
+__pycache__/
+*.pck
+*.agekey
+*.key
+*.p12
+*.pfx
+*.priv
+/exports/
+/downloads/
+/release-staging/

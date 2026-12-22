@@ -3,7 +3,7 @@
 14 November 2026. Source/development preview on `codex/ship-home-20261114`.
 The owner rejected the [first layout](../2026-11-14-ship-home/README.md) as a
 low-poly house in space and requested a spacecraft, a console at the panorama,
-and ideas from the existing [Orbit profile background](../../../assets/profile-scenes/orbit.png).
+and ideas from the existing [Orbit profile background](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/assets/profile-scenes/orbit.png).
 
 ## Changed
 

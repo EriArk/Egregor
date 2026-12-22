@@ -29,7 +29,7 @@ A Wine fixture exercised the installer template with a custom folder containing 
 
 ## Published build
 
-[Daily 42 for Windows and Linux](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-42) uses source 58529d05 and signed feed 28543dc1. The public index matched the signature and both package digests.
+[Daily 42 for Windows and Linux](https://github.com/EriArk/Egregor/tree/egregore-test-42) uses source 58529d05 and signed feed 28543dc1. The public index matched the signature and both package digests.
 
 - In the Windows installer under Wine, the test selected a [folder with spaces](windows-folder.png) through the directory page. The installed binary and flight effect matched staging.
 - A separate clean Wine profile ran the unmodified Daily 41 launcher. It [downloaded Daily 42](windows-update.png) from GitHub, installed it, preserved a marker in the save directory, removed the previous program slot and [opened the new title screen](windows-title.jpg).

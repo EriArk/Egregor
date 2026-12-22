@@ -15,7 +15,7 @@ session is created. The official Festival Park remains a separate world.
   `codex/bazaar-world-20261114`. [Package](game-package.json).
 - No merge or public release. Sequence 47 is consumed; reserve **48+** next.
 - The game covers are renders of the shipped scenery; their source and licence
-  are recorded in [assets](../../../assets/bazaar/README.md).
+  are recorded in [assets](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/assets/bazaar/README.md).
 
 ## Checks
 

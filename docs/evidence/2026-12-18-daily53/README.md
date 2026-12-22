@@ -37,7 +37,7 @@
 
 ## Проверка выпуска
 
-[Релиз на GitHub](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-53) · [исходный код 701895b8](https://github.com/EriArk/OctoFox-OS/commit/701895b8c9e4f78cb7547ce5905dc664c0bd2988)
+[Релиз на GitHub](https://github.com/EriArk/Egregor/tree/egregore-test-53) · [исходный код 701895b8](https://github.com/EriArk/Egregor/commit/4136d4e5b1e3a7fe09fda122e611940b9b1780ef)
 
 Проверили все файлы в Windows после установки через Wine (6 706), в архиве Linux (6 836) и в архиве Armada (2 740). Все три пакета совпали с подготовленными папками. Подпись открытого каталога проверена открытым ключом лаунчера. Размеры и SHA-256 сверены с локальными файлами и опубликованными вложениями GitHub.
 

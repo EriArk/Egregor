@@ -1,6 +1,6 @@
 # Daily 61 · Дом на борту Wayfarer
 
-21 декабря 2026 · [Скачать](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-61) · [Сборка](https://github.com/EriArk/OctoFox-OS/tree/3b548d12df1cb84805bb17b0d37f6ee835be3355) · [Подписанный индекс](https://github.com/EriArk/OctoFox-OS/commit/2c1877d76a3d4162ef8c2fd7fb86efedb59c4951) · [Корабли](../../EGREGORE_FLEET_RU.md) · [№313, интерьер и корпус](https://github.com/EriArk/OctoFox-OS/issues/313) · [№306, механизмы](https://github.com/EriArk/OctoFox-OS/issues/306)
+21 декабря 2026 · [Скачать](https://github.com/EriArk/Egregor/tree/egregore-test-61) · [Сборка](https://github.com/EriArk/Egregor/tree/d168bcbade513a3a0af8d96ad43dede690614a03) · [Подписанный индекс](https://github.com/EriArk/Egregor/commit/e47eadb0c88e30a8b68851225fc19f9e060223a0) · [Корабли](../../EGREGORE_FLEET_RU.md) · [№313, интерьер и корпус](https://github.com/EriArk/Egregor/issues/36) · [№306, механизмы](https://github.com/EriArk/Egregor/issues/29)
 
 ## Прогулка по салону
 

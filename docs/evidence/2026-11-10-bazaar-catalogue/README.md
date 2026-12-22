@@ -11,7 +11,7 @@ The native Online → Bazaar page replaces the empty text placeholder with the
 approved fixed official card on the left and a scrolling two-column player grid
 on the right. Search, favorites and Create remain outside that scroll area.
 The official card uses original generated fantasy cover art, with provenance in
-[assets/bazaar](../../../assets/bazaar/README.md). It is not gameplay evidence.
+[assets/bazaar](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/assets/bazaar/README.md). It is not gameplay evidence.
 
 `BazaarCatalogue` owns presentation only. It retains stable card selection,
 search/favorites and scroll through the existing per-profile navigation snapshot;

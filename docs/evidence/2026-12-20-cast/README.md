@@ -1,6 +1,6 @@
 # Персонажи Эгрегора · 20 декабря 2026
 
-Игровая ревизия [eb5df731](https://github.com/EriArk/OctoFox-OS/commit/eb5df731eed4c153e2c58761b2bf2b8e928af72e) использует [Базар eca565f](https://github.com/EriArk/crates/commit/eca565fa7d6470d5a881d1041a1ddbb94c4d9971). Есть сборки Linux x86-64 и Armada AArch64 для проверки. Публичный канал остался на Daily 57.
+Игровая ревизия [eb5df731](https://github.com/EriArk/Egregor/commit/da72f3d4643376819d4a99989a4163f2bde4e864) использует [Базар eca565f](https://github.com/EriArk/crates/commit/eca565fa7d6470d5a881d1041a1ddbb94c4d9971). Есть сборки Linux x86-64 и Armada AArch64 для проверки. Публичный канал остался на Daily 57.
 
 ## Что видит игрок
 

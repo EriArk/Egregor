@@ -1,6 +1,6 @@
 # Эгрегор · Daily 55 · Модули корабля и задания
 
-19 декабря 2026 · [Релиз](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-55) · [Код](https://github.com/EriArk/OctoFox-OS/commit/5ab0d7f2964b1f67d179fa39ec8295c5d3203d7f) · [Подписанный каталог](https://github.com/EriArk/OctoFox-OS/commit/428fa4c22f8925e7e3ceb693f18af01bebd8a558) · [Изменения с Daily 54](https://github.com/EriArk/OctoFox-OS/compare/egregore-test-54...egregore-test-55)
+19 декабря 2026 · [Релиз](https://github.com/EriArk/Egregor/tree/egregore-test-55) · [Код](https://github.com/EriArk/Egregor/commit/5eb6dad264df2dc11dacd1b9fe435e1b328f0941) · [Подписанный каталог](https://github.com/EriArk/Egregor/commit/eea95bef2f03bbde425f12bd51e77151c62fd49e) · [Изменения с Daily 54](https://github.com/EriArk/OctoFox-OS/compare/egregore-test-54...egregore-test-55)
 
 Запустите Egregore из обычного ярлыка. Лаунчер проверяет обновление до входа. Установщик Windows не имеет сертификата издателя. Архив Armada предназначен для уже установленной отдельной игры с её локальным окружением.
 
@@ -10,7 +10,7 @@
 - На ногах удерживайте Y / △ для инструмента. В полёте короткое нажатие X / □ выбирает контакт, удержание открывает [действия с целью](../2026-12-19-ship-guidance/README.md).
 - Найдите в журнале [исследования Нери](../2026-12-19-research-quests/README.md) и [письма из порта](../2026-12-19-port-journal/README.md). Отложенное можно продолжить, отдельные истории — повторить с другим выбором. Проследите, как [поставка](../2026-12-19-supply/README.md) позволяет мастерской начать смену.
 
-**Известное ограничение [№298](https://github.com/EriArk/OctoFox-OS/issues/298).** Чтобы открыть трюм, подойдите к центру полки или используйте Cargo на компьютере. У считывателя справа короткое нажатие способно снять плату. Если коробки исчезли, установите матрицу обратно. Содержимое сохраняется.
+**Известное ограничение [№298](https://github.com/EriArk/Egregor/issues/21).** Чтобы открыть трюм, подойдите к центру полки или используйте Cargo на компьютере. У считывателя справа короткое нажатие способно снять плату. Если коробки исчезли, установите матрицу обратно. Содержимое сохраняется.
 
 ## Что проверено
 

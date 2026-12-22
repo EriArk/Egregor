@@ -24,7 +24,7 @@ The later build adds **Full set** alongside the four individual garment parts. T
 - Ship Home was installed on Odin 2 and Flip 2. On Odin, the installed Godot project ran with the Vulkan mobile renderer and scripted controller input. Using simulated inventory replies, it displayed the shortfall, confirmed the combined cost, retried after a lost reply, collected the results and showed all four slots in the fitting station. The screenshot above is from this run. The Flip installation was not used for a second walkthrough.
 - The deployed API and worker include the workshop changes and the shared wardrobe validation required to equip manufactured items. Readiness and the workshop authentication check passed. The acceptance run used isolated stock and did not place a purchase or print on either owner's live profile.
 
-The remaining fitting station, aquarium, decoration and flight interface criteria are tracked in [issue 276](https://github.com/EriArk/OctoFox-OS/issues/276). Shared wardrobe and Bazaar acceptance are tracked in [issue 271](https://github.com/EriArk/OctoFox-OS/issues/271).
+The remaining fitting station, aquarium, decoration and flight interface criteria are tracked in [issue 276](https://github.com/EriArk/Egregor/issues/9). Shared wardrobe and Bazaar acceptance are tracked in [issue 271](https://github.com/EriArk/Egregor/issues/4).
 
 ## Fitting station cartridge block
 

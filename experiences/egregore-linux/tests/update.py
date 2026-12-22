@@ -30,8 +30,8 @@ for suffix in ['jpg','json']:
 url=f'http://127.0.0.1:{args.port}/'
 code=(src/'launcher.cpp').read_text().replace('#include "channel.h"', (src/'channel.h').read_text().replace('#pragma once',''))
 code=code.replace(public.read_text().splitlines()[1],(stage/'testing.pub').read_text().splitlines()[1])
-code=code.replace('"https://raw.githubusercontent.com/"+repo+"/main/experiences/egregore-linux/updates/testing.json"',f'"{url}testing.json"')
-code=code.replace('"https://github.com/"+repo+"/releases/download/egregore-test-"+QString::number(next)+"/"+asset',f'"{url}"+asset')
+code=code.replace('inline const QString feed{};',f'inline const QString feed="{url}testing.json";')
+code=code.replace('inline const QString packages{};',f'inline const QString packages="{url}";')
 assert 'https://' not in code and code.count(url)==2
 (stage/'test.cpp').write_text(code)
 web=stage/'public'

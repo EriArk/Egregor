@@ -1,6 +1,6 @@
 # Эгрегор. Какие системы уже работают и что брать у четырёх открытых игр
 
-13 декабря 2026 · [задача #279](https://github.com/EriArk/OctoFox-OS/issues/279) · [срез OctoFox OS](https://github.com/EriArk/OctoFox-OS/tree/683e40424bdc58972439ed1e45bcad9d13d7e5fc) · [сценарий полёта и интерфейс капитана](ELITE_DANGEROUS_RESEARCH_RU.md)
+13 декабря 2026 · [задача #279](https://github.com/EriArk/Egregor/issues/12) · [срез OctoFox OS](https://github.com/EriArk/Egregor/tree/85c60fb43a454f4305613693c8b86a0b1275b7a7) · [сценарий полёта и интерфейс капитана](ELITE_DANGEROUS_RESEARCH_RU.md)
 
 > **После исследования** в Ship Home связаны выбор координат, автопилот, ручной перехват и восстановление рейса. Добавлены приоритеты судов и сводки портов. [Результат, снимки и границы проверки](evidence/2026-12-13-waypoints/README.md). Ниже сохранён исходный разбор на дату исследования.
 

@@ -1,6 +1,6 @@
 # Daily 60 · Смена цели и посадка
 
-20 декабря 2026 · [Релиз](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-60) · [Исходники](https://github.com/EriArk/OctoFox-OS/tree/41bb48b9858ccc694703d19caa04d35cacbe7e5d) · [Индекс обновлений](https://github.com/EriArk/OctoFox-OS/commit/24a32940199cc7d65b0fe83a4eeb2a1265184748)
+20 декабря 2026 · [Релиз](https://github.com/EriArk/Egregor/tree/egregore-test-60) · [Исходники](https://github.com/EriArk/Egregor/tree/e4db0b1aa802429d324daa2812ca48f338c8600c) · [Индекс обновлений](https://github.com/EriArk/Egregor/commit/d6e4c5cc81421d5a48be3099a533e3af01ff857b)
 
 ## Как сесть рядом
 

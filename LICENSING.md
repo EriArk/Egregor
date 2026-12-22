@@ -17,7 +17,7 @@ TrainerOS. If not, see <https://www.gnu.org/licenses/>.
 text is in [LICENSE](LICENSE). The grant above explicitly permits later versions;
 the presence of the version 3 text does not limit the project to GPL-3.0-only.
 
-The #267 art studies retain explicit [per-source notices](docs/design/art-direction-267/README.md#provenance-and-licences):
+The #267 art studies retain explicit [per-source notices](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/design/art-direction-267/README.md#provenance-and-licences):
 Kenney's source model is CC0, Evan-Amos console photographs carry public-domain
 dedications, and original SVG/adaptation code and outputs use GPL-3.0-or-later.
 The studies are not included in runtime assets.
@@ -36,16 +36,16 @@ The default software grant does not relicense separately supplied materials:
 - The shared Trainer character and wardrobe retain their [asset provenance and
   separate license boundaries](assets/avatar/README.md); they are not relicensed
   under the software GPL grant.
-- Crates example screenshots retain their [upstream terms and attribution](assets/crates/examples/README.md).
+- Crates example screenshots retain their [upstream terms and attribution](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/assets/crates/examples/README.md).
 - PokeAPI-derived reference data retains `data/licenses/PokeAPI.txt`.
 - Original code-authored Cuboid creatures and their rendered output have the
-  explicit [GPL-3.0-or-later asset notice](data/licenses/CuboidCreatures.md).
+  explicit [GPL-3.0-or-later asset notice](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/data/licenses/CuboidCreatures.md).
 - Runtime league medallions are original TrainerOS geometry, GPL-3.0-or-later.
   Historical badge recreations retain their author/license/provenance in
   `assets/badges/legacy-manifest.json`; they are excluded from runtime resources.
 - The Dolphin patch/bridge and its reusable copy retain GPL-2.0-or-later.
 - The separately built Linux Iris kernel patches retain GPL-2.0-only; see
-  [their source and license record](packaging/kernel/iris/README.md).
+  [their source and license record](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/packaging/kernel/iris/README.md).
 - External libraries, engines, emulator sources/binaries and dependencies keep
   their upstream licenses, whether installed separately or included in an image.
 - Artwork, sprites, screenshots, audio, game media, game names, character designs
@@ -72,7 +72,7 @@ the filtered exact-revision archive records the omitted paths and hashes in
 `.gitattributes`; original working files and Git history are not rewritten.
 This does not supply a replacement avatar pack or clear distribution of loose
 runtime GLB/cache files. Asset packaging and permissions remain a separate review;
-see [the current release evidence](docs/evidence/2026-11-03-release-delivery/README.md).
+see [the current release evidence](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/evidence/2026-11-03-release-delivery/README.md).
 
 The license choice does not certify a future Armada-based image or every emulator
 package. Release artifact/source/relink/notice verification remains in #115 and
@@ -83,7 +83,7 @@ relicensed by sharing an image or being launched by TrainerOS.
 
 The isolated Remote Play socket transport links pinned libdatachannel/libjuice
 (MPL-2.0), usrsctp (its BSD notices) and plog (MIT). Exact revisions and preserved
-notices are in [its build record](tools/remote-play-stream/transport/README.md).
+notices are in [its build record](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/tools/remote-play-stream/transport/README.md).
 The development helper does not add those components to the ordinary shell or
 clear the release/image redistribution gate.
 
@@ -103,18 +103,18 @@ it is distinct from copyright in TrainerOS.
 ## Firmware requirement metadata
 
 `data/firmware/firmware.json` is derived from libretro-core-info under MIT.
-The upstream revision and regeneration procedure are in [its README](data/firmware/README.md);
-retain [its MIT notice](data/firmware/LICENSE). This metadata contains names and checksums,
+The upstream revision and regeneration procedure are in [its README](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/data/firmware/README.md);
+retain [its MIT notice](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/data/firmware/LICENSE). This metadata contains names and checksums,
 not BIOS images, firmware, ROMs or console keys.
 
 ## Runtime card artwork (14 November 2026)
 
 Collection SVGs and their PNG renders are original code-authored designs under
 GPL-3.0-or-later, replacing the historical generated scenes. Crates use the
-[Kenney Pirate Kit CC0 model](assets/crates/models/kenney/LICENSE.txt), with
+[Kenney Pirate Kit CC0 model](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/assets/crates/models/kenney/LICENSE.txt), with
 original geometric adaptations. Platform photographs retain their individual
 Public Domain, CC0 or CC BY-SA 3.0 terms, including resized derivatives:
-[authors, source links and licences](assets/platforms/README.md),
-[hashes and transformations](assets/platforms/sources.json). The photograph
+[authors, source links and licences](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/assets/platforms/README.md),
+[hashes and transformations](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/assets/platforms/sources.json). The photograph
 credits and Kenney notice are installed with the application. These notices
 do not clear unrelated artwork or the wider public-asset review (#116).

@@ -11,7 +11,7 @@ Each card opens its own named full-screen placeholder. Search and favorites work
 locally; sample IDs are excluded from server favorite requests. Real provider rows
 or explicit test fixtures replace the samples. No live attendance, ownership,
 server records or purchases are fabricated. Art reuses the existing attributed
-[grove/harbor assets](../../../assets/bazaar/README.md).
+[grove/harbor assets](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/assets/bazaar/README.md).
 
 ![Catalogue with local Mika and Ren previews](catalogue.png)
 

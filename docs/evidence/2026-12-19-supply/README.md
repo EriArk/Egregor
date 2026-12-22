@@ -20,7 +20,7 @@
 | Общественный транспорт | 4 за перегон. Маршрут в три перегона туда и обратно стоит 24 |
 | Артель | Упаковщик 4 за смену, пилот 5 плюс топливо. Лимиты расходов 0, 12, 24, 48, 96 |
 
-Исходные расчёты находятся в [кошельке](../../../experiences/ship-home/scripts/credit_wallet.gd), [каталоге](../../../experiences/ship-home/scripts/yard_catalog.gd), [флоте](../../../experiences/ship-home/scripts/fleet.gd), [расписании](../../../experiences/ship-home/scripts/public_line.gd) и [артели](../../../experiences/ship-home/scripts/artel.gd). [Заказ на списание с аккаунта](../../../services/backend/trainer_backend/economy/dispatch.py) ограничен 500. Начальные 1 000 из [№297](https://github.com/EriArk/OctoFox-OS/issues/297) превышают текущую цену Bison более чем вдвое. Цены, счета и стартовый капитал здесь не менялись.
+Исходные расчёты находятся в [кошельке](../../../experiences/ship-home/scripts/credit_wallet.gd), [каталоге](../../../experiences/ship-home/scripts/yard_catalog.gd), [флоте](../../../experiences/ship-home/scripts/fleet.gd), [расписании](../../../experiences/ship-home/scripts/public_line.gd) и [артели](../../../experiences/ship-home/scripts/artel.gd). [Заказ на списание с аккаунта](../../../services/backend/trainer_backend/economy/dispatch.py) ограничен 500. Начальные 1 000 из [№297](https://github.com/EriArk/Egregor/issues/20) превышают текущую цену Bison более чем вдвое. Цены, счета и стартовый капитал здесь не менялись.
 
 ## Что меняет расписание
 

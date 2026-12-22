@@ -1,6 +1,6 @@
 # Daily 59 · Лисичка на корабле
 
-20 декабря 2026 · [Релиз](https://github.com/EriArk/OctoFox-OS/releases/tag/egregore-test-59) · [код 8d81c96f](https://github.com/EriArk/OctoFox-OS/tree/8d81c96f34c8899395b7d8934d30cbc73ba1ddc9) · [подписанный индекс](https://github.com/EriArk/OctoFox-OS/commit/58f2cdac6c9aa2ae08ffa4337d15807339341f3f)
+20 декабря 2026 · [Релиз](https://github.com/EriArk/Egregor/tree/egregore-test-59) · [код 8d81c96f](https://github.com/EriArk/Egregor/tree/b39e9bbefe9f50acdb6637cd98c450b454d0424e) · [подписанный индекс](https://github.com/EriArk/Egregor/commit/f1f19af312f20c006519b59f9d5a8ae8d72c3991)
 
 ![Лисичка с гироскопом](../../../experiences/egregore-linux/updates/news/59.jpg)
 

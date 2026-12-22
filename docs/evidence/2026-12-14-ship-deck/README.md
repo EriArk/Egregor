@@ -1,6 +1,6 @@
 # Ангар и машинное отделение
 
-Сборка разработки от 14 декабря 2026 года. Кадры сняты в Godot на ПК с тестовым персонажем. [Управление](../../../experiences/ship-home/README.md#engineering-and-independent-vehicles) · [Код проверки](../../../experiences/ship-home/tests/deck_flight.gd) · [Задача №278](https://github.com/EriArk/OctoFox-OS/issues/278).
+Сборка разработки от 14 декабря 2026 года. Кадры сняты в Godot на ПК с тестовым персонажем. [Управление](../../../experiences/ship-home/README.md#engineering-and-independent-vehicles) · [Код проверки](../../../experiences/ship-home/tests/deck_flight.gd) · [Задача №278](https://github.com/EriArk/Egregor/issues/11).
 
 ## Как вылететь
 

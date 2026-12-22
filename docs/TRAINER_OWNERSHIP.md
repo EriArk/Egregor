@@ -4,7 +4,7 @@ The P2 foundation introduced owner-filtered repositories in schema 8. Schema 9
 now binds real profile creation, selection and Switch Player to that foundation.
 Up to eight Trainers share the installed library; personal journals, history,
 Hall, navigation and TrainerOS RetroAchievements accounts remain separate.
-Schema 10 adds [optional PINs, protected startup and family-code recovery](TRAINER_ACCESS.md).
+Schema 10 adds [optional PINs, protected startup and family-code recovery](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/TRAINER_ACCESS.md).
 The implementation/evidence below records the earlier schema-8/9 increments;
 the access document supersedes their former unguarded-startup boundary.
 
@@ -131,8 +131,8 @@ hardware; human button comfort, power-loss and PIN/security proof remain open.
 
 ## Next P2 increment
 
-[Active-profile removal and the consumer audit](TRAINER_REMOVAL.md) are delivered.
-The first [GBA/mGBA per-Trainer save route](TRAINER_SAVES.md) is delivered.
+[Active-profile removal and the consumer audit](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/TRAINER_REMOVAL.md) are delivered.
+The first [GBA/mGBA per-Trainer save route](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/TRAINER_SAVES.md) is delivered.
 Next, continue P3/P4 library/domain identities and real Multiverse binding. Preserve
-[PIN/startup/family recovery](TRAINER_ACCESS.md), controller cancellation,
+[PIN/startup/family recovery](https://github.com/EriArk/OctoFox-OS/blob/215d43954a1b56d35de250c980e031af64269da5/docs/TRAINER_ACCESS.md), controller cancellation,
 lossless owner data and shared external saves.
