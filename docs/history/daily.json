@@ -1,0 +1,529 @@
+[
+  {
+    "tag_name": "egregore-test-39",
+    "name": "Egregore Daily 39 · Fly together, cook aboard",
+    "body": "![Fly together, cook aboard](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-39/experiences/egregore-linux/updates/news/39.jpg)\n\n- Share a patrol encounter and see nearby ships from the crew deck.\n- Watch heat, shields and power as your ship takes damage.\n- Save a catch for dinner or cook with produce from island farms.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-39/experiences/egregore-linux/README.md).\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-15T18:09:29Z",
+    "target_commitish": "324d86af5eacd902844e6b99a1182979367d592e",
+    "assets": [
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 367387893,
+        "digest": "sha256:74e275b3e56781cdcf4c1dec78bd25e7ad39dd3c779fac4c1eed9a3c19b6ed60"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 393741739,
+        "digest": "sha256:387a554343d8f01c916dfb1eace88f91e3541eeff2836eb5f2c56d4103e1dce7"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-40",
+    "name": "Egregore Daily 40 · New trails and patrol manoeuvres",
+    "body": "![New trails and patrol manoeuvres](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-40/experiences/egregore-linux/updates/news/40.jpg)\n\n- Walk through new groves, windswept grass and layered stone.\n- Watch who the patrol follows. Move clear or intercept together.\n- Mark a patrol for the Kite or bypass a damaged system for 10 seconds.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-40/experiences/egregore-linux/README.md).\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-15T18:46:24Z",
+    "target_commitish": "a61692ee9a870caaf8fbfe08995f92b432b61060",
+    "assets": [
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 367884707,
+        "digest": "sha256:49db9bf8d14b6c9429d554ed4f8f07bd09cd6754a209e8dbb1489e0e4e5e08ce"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 394238605,
+        "digest": "sha256:6257f93d282679c0ab4e0c580782c7eb49093079d589cc3b066c93c672b24cd5"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-41",
+    "name": "Egregore Daily 41 · Flight suits in your wardrobe",
+    "body": "![Flight suits in your wardrobe](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-41/experiences/egregore-linux/updates/news/41.jpg)\n\n- New pilots start in a tee, denim breeches and canvas shoes.\n- Open Sets to try on Dawn or Tide, complete with a compact helmet.\n- Switch quickly at the airlock. Take off a set to get your look back.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-41/experiences/egregore-linux/README.md).\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-15T19:18:14Z",
+    "target_commitish": "6d58acb56e250df2cc243236c0a199d8041506cf",
+    "assets": [
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 367426261,
+        "digest": "sha256:2391dbe93285b023c2140a799d6f98903710e8f99e3c6350f21699e53a8e9bcf"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 393773373,
+        "digest": "sha256:ea0c19431e308cdf0b3955957be39036e01b534ac8ea637f913157d05791cba1"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-42",
+    "name": "Egregore Daily 42 · A smoother trip from sign-in",
+    "body": "![A smoother trip from sign-in](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-42/experiences/egregore-linux/updates/news/42.jpg)\n\n- Retry Fluxer in a fresh tab. On Windows, choose your install folder.\n- Follow each autopilot jump. Fly the fighter with your ship controls.\n- Pick a controller layout, preview shop outfits and dress in one step.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-42/experiences/egregore-linux/README.md).\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-15T21:02:16Z",
+    "target_commitish": "58529d053ae46100f678ce526ad37c6375c61dd5",
+    "assets": [
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 368003686,
+        "digest": "sha256:956cfc4f0b60733ab745f4f0c341b092dd90da01c67ace14ca5fd36ea615a869"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 394352351,
+        "digest": "sha256:28873a9b0ac5be589572f3c3681b66df2ff7689d6cdd1dc3f96eb02d0862716a"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-43",
+    "name": "Egregore Daily 43 · A shadow in your wake",
+    "body": "![A shadow in your wake](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-43/experiences/egregore-linux/updates/news/43.jpg)\n\n- Pirates can pull you out of cruise. Follow the ring or hold brake.\n- Strip shields with twin beams, then switch to pulses for the hull.\n- Fly the Kite with a new lance and see hits ripple across shields.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-43/experiences/egregore-linux/README.md).\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-15T21:59:11Z",
+    "target_commitish": "b211478c40614d31af3ca936a7ad23fd9d06f147",
+    "assets": [
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 368265142,
+        "digest": "sha256:b038f304b9957fbf0d6452a08003e249538ebe4c20762e3ac2e900fd549bd2af"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 394608240,
+        "digest": "sha256:494323d99b915730ae02c5d5c2dbf99e382475f9ac265d6428377cc229ee9149"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-44",
+    "name": "Egregore Daily 44 · Your pilot, your look",
+    "body": "![Your pilot, your look](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-44/experiences/egregore-linux/updates/news/44.jpg)\n\n- Your hairstyles, beach sets and racing separates now save together.\n- Approve Fluxer once for your pilot, friends, chat and calls.\n- Egregore can now update from Apps on Armada handhelds.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-44/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-15T22:25:30Z",
+    "target_commitish": "5ec34e1d5338720efa0970bbbd9e4e31f4d6c91c",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 239616129,
+        "digest": "sha256:2a4a96648f2b959e34c7c33d659d34ecae09c278b9a26c398473134c2d467ba5"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 367568548,
+        "digest": "sha256:6c18e8a4a43dc0d10bcc37793e1e5c96040d55eafd14a5e2c2cbd77cdea1b40d"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 393908995,
+        "digest": "sha256:13130de98b8470502cdd496a845e1b38232b9690d4a9c1cee3bdfc89630e6040"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-45",
+    "name": "Egregore Daily 45 · Launch from Apps",
+    "body": "![Launch from Apps](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-45/experiences/egregore-linux/updates/news/45.jpg)\n\n- On Armada, Egregore stays on screen as the game opens.\n- Save and update now returns to the launcher in the same session.\n- Sign in with Fluxer once to bring your pilot and Field link aboard.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-45/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-15T22:43:56Z",
+    "target_commitish": "e9d70ba3076a9e4c3dadabdb912b308c5b85565c",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 240284939,
+        "digest": "sha256:b76607feff79ba43b5fc2ccb739e5d7f9d090f455a3fdf5de045196626a49498"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 368235662,
+        "digest": "sha256:5abcb8d0ca2230496331083ba548b99e825c58fa54ccf0ecf5b9efad15b687b1"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 394576968,
+        "digest": "sha256:d000b69752633ad0fd093d8ba4e32cfe231a6cabf845c0af021d33e240a6141a"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-46",
+    "name": "Egregore Daily 46 · Find and call",
+    "body": "![Find and call](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-46/experiences/egregore-linux/updates/news/46.jpg)\n\n- Find people by name or Fluxer ID, or add friends by their full tag.\n- Call from the game on Windows and Linux without opening a browser.\n- Your microphone stays off until you choose Unmute.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-46/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-15T23:09:11Z",
+    "target_commitish": "0133a3097d1e7eb925ce71297af74888270b101f",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 239706073,
+        "digest": "sha256:aa73dd1886dcdf43c649cd13857f87d6ccf88fe4571d44e347a1789cd649c69b"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 399810927,
+        "digest": "sha256:4ffb24cbe34feb5e25500fcabedfad48928075c52de014c8f0e0e5db595db54d"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 417946696,
+        "digest": "sha256:95e5ba21f37b974b201a56388f03d5bcd0eb8f62bb0b933624897e6ae03ae477"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-47",
+    "name": "Egregore Daily 47 · First fleet & easier sign-in",
+    "body": "![First fleet & easier sign-in](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-47/experiences/egregore-linux/updates/news/47.jpg)\n\n- Copy your Fluxer code with one click or Ctrl+C before signing in.\n- Buy the Bison C6, sort ore and fit ship modules with salvaged parts.\n- Walk into the Bazaar, spend credits or join Party and Crew calls.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-47/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-16T09:44:55Z",
+    "target_commitish": "66e1ccc66b1113572de99c729f8bdb68dc94018f",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 254056222,
+        "digest": "sha256:e3fe6ba1adf793087aaf766333d62006b3847231abbf015a73e480f217a873e4"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 414171621,
+        "digest": "sha256:bd652d963494eb745032d948694ba8bd7dccfa993085f1a6cf36572c5b73096e"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 429398647,
+        "digest": "sha256:379e01a34eae8b8bbceb6194096e1ef16ff933e4753ff5b42cc3207741fce61e"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-48",
+    "name": "Egregore Daily 48 · PC controls & faster previews",
+    "body": "![PC controls & faster previews](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-48/experiences/egregore-linux/updates/news/48.jpg)\n\n- Use E to interact, the wheel for tools and WASD to fly.\n- Cook, fish, pick flowers and play Bazaar games with your mouse.\n- Try six updated hairstyles with a faster pilot preview.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-48/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-16T10:36:44Z",
+    "target_commitish": "16111b07241508f5c8f1fe1c0c710fab7026e7eb",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 253747184,
+        "digest": "sha256:94e1e2d93efec7db0a696ed5d0c8ebd59d0239a6e7192beaaeda895017151c02"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 413862835,
+        "digest": "sha256:26fc45596a4855de8585ac272ef08583ceef8ecdf160a39bb6e0fa860c69843b"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 429090729,
+        "digest": "sha256:1dfc2ad55c6f7d0ce21d189c3643484117d0624a0fc29d43117676f2bfbe5a0e"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-49",
+    "name": "Egregore Daily 49 · The Cradle of Worlds",
+    "body": "![The Cradle of Worlds](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-49/experiences/egregore-linux/updates/news/49.jpg)\n\n- Fly through shifting currents as you jump between regions.\n- Browse Places and inspect distant signals in the 3D atlas.\n- Meet Sella at Echo Orchard pier 03 and start your service record.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-49/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-16T15:57:45Z",
+    "target_commitish": "8fcd1d23e5d0b46992923600579364091fa0b856",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 260410505,
+        "digest": "sha256:b8a6d5649adb65291ad5689f080c6f48e68ec337e341aede8bda7277a326298c"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 420518441,
+        "digest": "sha256:7f54ba836d9787968159f5fdd78bb7c2506020ed4d5e9a9d9a4051231a4fc3e7"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 435730768,
+        "digest": "sha256:703cca021a8b36095c02d754f3d38c432c2f18ca51194c1ae7467515f7a22da2"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-50",
+    "name": "Egregore Daily 50 · From Wrecks to Workshops",
+    "body": "![From Wrecks to Workshops](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-50/experiences/egregore-linux/updates/news/50.jpg)\n\n- Open a port workshop, hire a pilot and sign supply contracts.\n- Recycle wreck plating into drive spares or sell it to a shipyard.\n- Run and sprint with a taller stance and a lighter step.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-50/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-16T17:21:17Z",
+    "target_commitish": "5ba265b58c240b6c6113ef2d467b34ecb18ab391",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 260104059,
+        "digest": "sha256:9aeef76c021b43fc6d958493c138dae8073c3654d15d0ca4dcb4b08cfda4a280"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 420223803,
+        "digest": "sha256:a3f74d5d6ff503811bf7b279497a1414bce597e6e0b9490cefd93eaca1144c3c"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 435420138,
+        "digest": "sha256:ab0a8e94e33fd8aa4176aa137abda625230ada0a287956674e28a7b8ff6ca061"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-51",
+    "name": "Egregore Daily 51 · Flight Academy & Faster Boarding",
+    "body": "![Flight Academy & Faster Boarding](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-51/experiences/egregore-linux/updates/news/51.jpg)\n\n- Open Training to practise routes, flight and docking in the Academy.\n- Find tips in the encyclopedia and try smoother movement on foot.\n- Board faster and keep browsing while your pilot preview updates.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-51/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-16T23:03:14Z",
+    "target_commitish": "8e9cd7ce3966edcc16505a9b57625284a0ee7c26",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 275602174,
+        "digest": "sha256:3dfb86c32ec87d22ff6f484c6ec39c088c60a4718bbf11dfcc10bb6970e497f3"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 435707795,
+        "digest": "sha256:a5ac8a149f53f12a5ffb6e6a20637910277abfda2ea281aad32d8f61bce6c80e"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 450829439,
+        "digest": "sha256:620174a7a69386082719ae086c8369b5e58abb06a2484c9cceabd4a8799bb2bc"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-52",
+    "name": "Egregore Daily 52 · Living Islands & Ship Life",
+    "body": "![Living Islands & Ship Life](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-52/experiences/egregore-linux/updates/news/52.jpg)\n\n- Explore changing habitats, track wildlife and look for Lumi signals.\n- Plan a route, land your first job and find parts in the new workshop.\n- Cook at the 3D counter and watch your catches in the aquarium.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-52/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-17T17:08:50Z",
+    "target_commitish": "96f565cb8147cbdcd206385f26e7263eeda69ff6",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 281536465,
+        "digest": "sha256:62131d9fc97e4c35e45b448315d86c02c58905b56ed72759a9276d2a18724391"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 441660193,
+        "digest": "sha256:81bd811016a31466090b521ec87613b0138ad7d126ca7a10baa3be18e1bcb83a"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 456752064,
+        "digest": "sha256:6c9082891d74373f8ad92e0e1a5ea33e54854a818d21a73d89c6c1e5f094f04c"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-53",
+    "name": "Egregore Daily 53 · The Seeker's Library",
+    "body": "![The Seeker's Library](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-53/experiences/egregore-linux/updates/news/53.jpg)\n\n- Scan wildlife, turn 3D specimens and browse 93 illustrated guides.\n- Try first-person tools and plot your first voyage from the bridge.\n- Read port letters, trace beacons and visit the Bazaar or your clan.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-53/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-18T00:26:07Z",
+    "target_commitish": "701895b8c9e4f78cb7547ce5905dc664c0bd2988",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 298690193,
+        "digest": "sha256:06532be00069f39825a6a8aab3d9b24055a8ee9ca281ec67bb23b805b99cbcbb"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 458887286,
+        "digest": "sha256:7629d7ec3bd6b530f14013b687ca0e77a12566074f7bcf3e3ff31cc15409c6dd"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 473527018,
+        "digest": "sha256:456b9f8cff61e8f78049e229cc1b5e63d8849347575fe9a2c380646358743da8"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-54",
+    "name": "Egregore Daily 54 · On deck and ashore",
+    "body": "![On deck and ashore](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-54/experiences/egregore-linux/updates/news/54.jpg)\n\n- Open your notebook to manage items, track missions and read guides.\n- Tune in at the new radio desk and let calls download as you roam.\n- Shop for ships, fit modules and plan connections with a return ticket.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-54/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-19T00:25:24Z",
+    "target_commitish": "bded0cbea32641b1a81f8f22b30f68b3fe198917",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 300447263,
+        "digest": "sha256:4351dd644da3711dbc253d15bc0f4182f7adda1837e7dfc769ca318fe22688c5"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 460557377,
+        "digest": "sha256:5c7f66e7935eae407e9d77c1a241a4b05b06ed2818031473dbeb2b73f87a00e6"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 475514480,
+        "digest": "sha256:c21f9c94efa21472dee7db7ab5fdbd5ba00531ab3765de660beefdf8fe50d1f8"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-55",
+    "name": "Egregore Daily 55 · Ship modules and missions",
+    "body": "![Ship modules and missions](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-55/experiences/egregore-linux/updates/news/55.jpg)\n\n- Fit your cargo board and swap modules at ship devices.\n- Hold to choose tools on foot or target actions in flight.\n- Track research in your journal and replay stories from History.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-55/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-19T12:09:49Z",
+    "target_commitish": "5ab0d7f2964b1f67d179fa39ec8295c5d3203d7f",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 300428181,
+        "digest": "sha256:af978c8dcd59b588def69e57b3bcad2736d82dd9e44e68ceb223bfbe161fa550"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 460540740,
+        "digest": "sha256:5dc03acd42d47b02b8c59fa49e9c42664d5eb47375bb49d724a19b52957b981b"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 475503713,
+        "digest": "sha256:c1a85595968db0d1bda1d8a75a83019b1d20ceec85bb1d91e84457be2a4bdcbb"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-56",
+    "name": "Egregore Daily 56 · Beyond the jump network",
+    "body": "![Beyond the jump network](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-56/experiences/egregore-linux/updates/news/56.jpg)\n\n- Fly solo to all 2,062 regions. Distant sites are flybys for now.\n- Return with an empty tank and earn fuel at the docks.\n- Review supplies and fuel yield at the new lower-deck splitter.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-56/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-19T13:47:32Z",
+    "target_commitish": "33a5fe9843d255d8767ecb0505a43dca999490c0",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 300427059,
+        "digest": "sha256:93a7ce68b956defc3d7ee1e22fdd2389507ade6edd16cc12827fee7379e6d287"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 460539926,
+        "digest": "sha256:b96bc45fa5e47cd6778b83f77baffb74b9450e7ed99b6b9b96a03f739ae14605"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 475493430,
+        "digest": "sha256:4fce019d611ad4a8d3fcc5fe0bd3582305f2985455170bcfd50ff7e44d60dda4"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-57",
+    "name": "Egregore Daily 57 · Island shops and station services",
+    "body": "![Island shops and station services](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-57/experiences/egregore-linux/updates/news/57.jpg)\n\n- Clothing shops now load your balance alongside the catalogue.\n- Shops and station desks retry interrupted reads automatically.\n- See how many earned credits you can trade for Sparks.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-57/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-19T18:07:27Z",
+    "target_commitish": "a21765bc9f97903d2e76766001ecb350984428ba",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 300519606,
+        "digest": "sha256:1dbf7338e04699a9b70bfcd2b26b7ee509c11927544b997977c711ca12f5de77"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 460643500,
+        "digest": "sha256:255d22b3a41a3883d99169ee08213304cb9e0bc3a727d26582df7ab21143d496"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 475584139,
+        "digest": "sha256:65d165360779bdd54d17f458e7560f5abcebcdcb7e8df369c76246d3269fd532"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-58",
+    "name": "Egregore Daily 58 · A night at Lantern Station",
+    "body": "![A night at Lantern Station](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-58/experiences/egregore-linux/updates/news/58.jpg)\n\n- Take the lift to the telescopes or start the player piano.\n- Board Willow at Pier 02. Change to Reed for Echo Orchard.\n- Pick fruit for the galley. Sprint and jump even at zero energy.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-58/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-20T14:09:54Z",
+    "target_commitish": "1ea466b6353158d926dda75e008e54c53dfd0794",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 368200730,
+        "digest": "sha256:ff598bfcc5aa5a06ae1f5543cc2ce56396a84229f661324d0c8ef14b74c2c706"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 528326556,
+        "digest": "sha256:e93cedc6ffed699782e805edb750f77707c1a6a163784a2a3f35f95e597ecf74"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 543912927,
+        "digest": "sha256:581cb9a0eca3c78a05f66e9b12628ac49a0f85701b367f21ef7018428e41528f"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-59",
+    "name": "Egregore Daily 59 · Four little arms on deck",
+    "body": "![Four little arms on deck](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-59/experiences/egregore-linux/updates/news/59.jpg)\n\n- Meet your mechanical fox by the radio scanner on the upper deck.\n- Ask her to stay in her cradle and watch her spin the gyroscope.\n- See how she braces herself when you turn the ship.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-59/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-20T20:33:39Z",
+    "target_commitish": "8d81c96f34c8899395b7d8934d30cbc73ba1ddc9",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 368286151,
+        "digest": "sha256:8de0ef3a6eabf6a8c026ed34c2dcfe1152dc6600476c8f2bdda6df1cd994bee4"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 528428643,
+        "digest": "sha256:e5009913ef8b75b894dfe2fef24014e12a9b1bb6b9decc64919bdf743cd3db53"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 543992654,
+        "digest": "sha256:4eb0bfca048e8bd6b901a0c69dc34a647c637fff7a38779b3e52f1bf4a463045"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-60",
+    "name": "Egregore Daily 60 · Back on course",
+    "body": "![Back on course](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-60/experiences/egregore-linux/updates/news/60.jpg)\n\n- Tap to target what you see. Hold for the action wheel.\n- Request docking on the left. Choose how to land in the centre.\n- Dropping a mission clears its route. Your own course stays put.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-60/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-20T21:44:42Z",
+    "target_commitish": "41bb48b9858ccc694703d19caa04d35cacbe7e5d",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 368260622,
+        "digest": "sha256:a970755189893205ef4b0ea1de92dc98b7fa67f4dcded038252cfded1e551975"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 528397140,
+        "digest": "sha256:ec515b11a077213ee429c594c1c79fd99e39e5e780464fb7fd8b01c2cbbebb66"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 543975831,
+        "digest": "sha256:5d2126606c677e944188265388bfc56af57a4d60e9a3642597951affe645d7b1"
+      }
+    ]
+  },
+  {
+    "tag_name": "egregore-test-61",
+    "name": "Egregore Daily 61 · Welcome aboard Wayfarer",
+    "body": "![Welcome aboard Wayfarer](https://raw.githubusercontent.com/EriArk/OctoFox-OS/egregore-test-61/experiences/egregore-linux/updates/news/61.jpg)\n\n- Walk from the new helm to the galley and the bunk by the aquarium.\n- Take the lift down and launch Kite through the stern doors.\n- Land on an island and drive the buggy down the ramp.\n\n**Windows x64** — Run `Egregore-Setup-x64.exe` and open Egregore from Start. This preview has no publisher certificate.\n\n**Linux x86-64** — Extract `Egregore-Linux-x86_64.tar.gz` into a writable folder, open the Egregore directory and run `./Egregore`. [Linux requirements and first sign-in](https://github.com/EriArk/OctoFox-OS/blob/egregore-test-61/experiences/egregore-linux/README.md).\n\n**Armada AArch64** — Update for managed standalone handheld installs. Launch Egregore from Apps. This archive requires the local Godot and network runtimes.\n\nAlready playing? Use the regular Egregore shortcut to check for updates. The standalone game uses your Fluxer sign-in and does not require OctoFox OS.\n",
+    "published_at": "2026-12-21T16:57:22Z",
+    "target_commitish": "3b548d12df1cb84805bb17b0d37f6ee835be3355",
+    "assets": [
+      {
+        "name": "Egregore-Armada-aarch64.tar.gz",
+        "size": 396054325,
+        "digest": "sha256:8901e350b91c2796353c6f108b26fd35e5bb4d2afb77ba6fda8e69cbc0f2aebb"
+      },
+      {
+        "name": "Egregore-Linux-x86_64.tar.gz",
+        "size": 556177137,
+        "digest": "sha256:459ce13ddfb0cd46ac1fe1a066716698b1221401f44e8d926ca46b465b9ee1ed"
+      },
+      {
+        "name": "Egregore-Setup-x64.exe",
+        "size": 571741597,
+        "digest": "sha256:f674828154ada148aeae4e2b857f9fa6b71b63f7020b0fa6611c4eeb0abfc6a6"
+      }
+    ]
+  }
+]

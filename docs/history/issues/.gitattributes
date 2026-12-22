@@ -1,0 +1,1 @@
+*.md -text whitespace=-trailing-space,-space-before-tab,-blank-at-eof,-blank-at-eol,cr-at-eol
