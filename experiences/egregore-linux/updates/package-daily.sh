@@ -4,7 +4,10 @@
 # Use the three clean staging directories from package.py and windows/stage.py.
 set -euo pipefail
 publish=()
-if [[ ${1:-} == --publish ]]; then publish=(--publish); shift; fi
+case "${1:-}" in
+  --publish-private) publish=(--publish-private); shift ;;
+  --publish*) echo 'Public Daily uploads are disabled. Use local builds or an explicitly authorized --publish-private archive.' >&2; exit 2 ;;
+esac
 here=$(cd "$(dirname "$0")" && pwd)
 linux=$(realpath "${1:?Linux staging directory}")
 windows=$(realpath "${2:?Windows staging directory}")
@@ -14,7 +17,6 @@ version=$(cat "$here/build.txt")
 test "$(cat "$linux/.egregore-bundle")" = "$version"
 test -z "$(git -C "$here" status --porcelain)"
 if ((${#publish[@]})); then
-  systemctl --user is-active --quiet egregore-daily.path
   python3 "$here/../tools/bake_shaders.py" "$linux" --compare "$windows" "$armada"
 fi
 test "$(cat "$armada/.egregore-bundle")" = "$version"

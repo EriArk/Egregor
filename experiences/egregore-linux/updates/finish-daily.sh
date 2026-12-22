@@ -4,7 +4,10 @@
 # own packages, after the Windows installer smoke and before distributing.
 set -euo pipefail
 publish=()
-if [[ ${1:-} == --publish ]]; then publish=(--publish); shift; fi
+case "${1:-}" in
+  --publish-private) publish=(--publish-private); shift ;;
+  --publish*) echo 'Public Daily uploads are disabled. Use local builds or an explicitly authorized --publish-private archive.' >&2; exit 2 ;;
+esac
 here=$(cd "$(dirname "$0")" && pwd)
 out=$(realpath "${1:?Path to the completed Linux + Windows pair}")
 tmp=$(mktemp -d)
@@ -52,8 +55,7 @@ check "$here/../../ship-home/tests/academy_flight.gd"
 check "$here/../../ship-home/tests/island_settlements.gd"
 check "$here/../../ship-home/tests/daily.gd" 73
 if ((${#publish[@]})); then
-    systemctl --user is-active --quiet egregore-daily.path
-    python3 "$here/daily.py" --ready "$out"
+    python3 -B "$here/daily.py" --publish-private "$out"
 else
     echo "Verified locally. Nothing queued for publication."
 fi

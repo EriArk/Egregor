@@ -39,17 +39,18 @@ Use a dedicated installation directory since updates replace the bundle.
 
 ## Signed Daily channel
 
-Accumulate changes on main. Publish **Daily** only when the owner asks for a release. Old launchers still need the same public key, wire name
-`testing`, index `updates/testing.json` and tag prefix `egregore-test-`.
-This is separate from OS OTA and Crates. A release is a GitHub prerelease
-and never becomes the repository's default OS download.
+This checkout produces developer builds that include readable game scripts.
+Never place them in a public release, a public source archive or the old
+systemd queue. Keep build numbers and the signed index unchanged during
+local work. The launcher installed by Daily 61 uses its historical, public
+read-only distribution endpoint. Changing repository visibility does not
+grant those clients access to private releases.
 
-1. On the maintainer PC use `bash updates/install-daily.sh` from the parent
-   directory on initial setup and after changes to the publisher. This
-   installs user units and a local copy of the uploader with the public
-   key. Keep the private signing key in ~/.config/egregore-updates/testing.pem
-   outside the checkout. The uploader requires gh access to this repo.
-2. Increase `updates/build.txt` for both platforms. Include a gameplay
+1. Build and test locally from the private repository. A private release
+   requires a separate explicit request from the owner. Only the maintainer
+   uses GitHub credentials and the existing offline signing key, outside
+   the checkout. There is no public release step.
+2. For an authorized internal release, increase `updates/build.txt` for both platforms. Include a gameplay
    screenshot in `updates/news/N.jpg` (960 × 540, at most 512 KiB) and
    `updates/news/N.json` with a short title (34 characters) and two or
    three plain-language lines (70 characters each). Keep earlier images.
@@ -63,7 +64,7 @@ and never becomes the repository's default OS download.
    glyphs with `python3 tools/languages.py --subset /path/to/NotoSansCJK-Regular.ttc`
    and recheck the staged package with
    `python3 tools/languages.py --game "$LINUX/game" --check-fonts`.
-   Commit and push the reviewed, distributable source to main.
+   Commit and push the reviewed source to the private main branch.
 3. Stage the Linux directory first. In a Vulkan desktop session with the
    same Godot runtime as the build, run
    `python3 tools/bake_shaders.py "$LINUX" --avatar "$SHIP_TEST_DESCRIPTOR"`
@@ -77,21 +78,18 @@ and never becomes the repository's default OS download.
    environment with Wine, a display and NSIS, replace the standalone makensis
    command with the normal release target below. Use a new output directory.
    This builds all three packages, tests the installer and packaged game under
-   disposable profiles and checks their contents. Without the explicit
-   `--publish` flag no release is signed or queued. Use the following command
-   only when the owner has requested publication.
+   disposable profiles and checks their contents.
 
 ```sh
-bash "$EG/updates/package-daily.sh" --publish "$LINUX" "$PWD/dist" "$PWD/daily-$(cat "$EG/updates/build.txt")" "$ARMADA"
-journalctl --user -u egregore-daily.service -n 25
+bash "$EG/updates/package-daily.sh" "$LINUX" "$PWD/dist" "$PWD/daily-$(cat "$EG/updates/build.txt")" "$ARMADA"
 ```
 
-The user service wakes on a signed pair and retries pending uploads every
-ten minutes while the user manager is running. It resumes drafts, checks
-both GitHub digests and public downloads, then advances the signed index
-with the previous file SHA as a precondition. A failed pair leaves the
-previous version available. Fetch and fast-forward main after publication.
-For recovery use a higher build number with the known good source.
+For an explicitly requested internal release only, pass
+`--publish-private` before the paths. This checks the identity and privacy
+of EriArk/Egregor, signs the staged files and verifies the private GitHub
+asset metadata. It updates the private record only. Fetch and fast-forward
+the private checkout after an upload. The legacy `--publish` option fails
+before packaging. No user service is required.
 
 The launcher checks the index before starting the game, verifies the
 Ed25519 signature, and streams the matching package through a size limit
