@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="ink"]
+albedo_color = Color(0.09, 0.15, 0.17, 1)
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="amber"]
+albedo_color = Color(0.95, 0.53, 0.16, 1)
+roughness = 0.55
+emission_enabled = true
+emission = Color(0.95, 0.53, 0.16, 1)
+
+[sub_resource type="StandardMaterial3D" id="ivory"]
+albedo_color = Color(0.84, 0.86, 0.73, 1)
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="GripMesh"]
+material = SubResource("ink")
+size = Vector3(0.043, 0.111, 0.05)
+
+[sub_resource type="BoxMesh" id="BodyMesh"]
+material = SubResource("ink")
+size = Vector3(0.068, 0.073, 0.198)
+
+[sub_resource type="BoxMesh" id="CoilMesh"]
+material = SubResource("amber")
+size = Vector3(0.075, 0.051, 0.04)
+
+[sub_resource type="BoxMesh" id="SpineMesh"]
+material = SubResource("ivory")
+size = Vector3(0.055, 0.023, 0.179)
+
+[node name="pulse_sidearm" type="Node3D"]
+
+[node name="Grip" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, 0)
+rotation = Vector3(-0.3, 0, 0)
+mesh = SubResource("GripMesh")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.074, -0.061)
+rotation = Vector3(0, 0, 0)
+mesh = SubResource("BodyMesh")
+
+[node name="Coil" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.073, -0.144)
+rotation = Vector3(0, 0, 0)
+mesh = SubResource("CoilMesh")
+
+[node name="Spine" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.109, -0.051)
+rotation = Vector3(0, 0, 0)
+mesh = SubResource("SpineMesh")

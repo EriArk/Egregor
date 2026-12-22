@@ -1,0 +1,15 @@
+-------------------------------------------------------
+License:
+CC0 1.0 Universal (CC0 1.0) 
+Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+------------------------------------------------------
+Models by @Quaternius
+Consider supporting me on Patreon!
+
+https://www.patreon.com/quaternius
+
+
+The Quaternius dedication above covers UAL1_Standard.glb.
+The OctoFox-authored clips in mobility.tres are GPL-3.0-or-later.

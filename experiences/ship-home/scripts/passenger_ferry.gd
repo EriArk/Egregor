@@ -1,0 +1,311 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends Node3D
+const Line=preload("res://scripts/public_line.gd")
+const Journey=preload("ferry_journey.gd")
+const Service=preload("res://scripts/passenger_service.gd")
+const Resident=preload("res://scripts/port_resident.gd")
+const Deck=preload("res://scripts/mission_deck.gd")
+const Art=preload("res://scripts/interior.gd")
+const Capital=preload("res://scripts/meridian_plan.gd")
+const Willow=preload("res://scripts/lantern/willow.gd")
+const Reed=preload("res://scripts/pier03/ferry/reed.gd")
+var reed:Reed
+var sector:=0
+var stops:Array[Node3D]=[]
+const LAYER:=256
+const GATE:=Vector3(4.58,0.0,7.15)
+var AISLE:Vector3:
+ get:return Reed.AISLE if reed else Vector3(-1.03,0.07,-0.85)
+var field_case:Node3D
+var home
+var line_id:=0
+var deck:=Deck.new()
+var seat:Marker3D
+var board:=Label3D.new()
+var last_second:=-1
+var roster_leg:=-1
+var crew_id:=""
+var guests:Array[Node3D]=[]
+var operator_seat:=Node3D.new()
+var gangway:Node3D
+var EXIT:Vector3:
+ get:return Reed.EXIT if reed else Vector3(-1.46,0.0,1.85)
+
+func gate(site:int) -> Vector3:
+ var f=home.flight
+ if site==1:return Reed.Plan.gate(f)
+ if line_id==Line.LINK:
+  var pad:Vector3=f.BERTHS[f.Regions.CONTACTS[site].site]
+  if site==19:return pad+f.ISLAND_CENTER+Capital.PIER+Vector3.FORWARD*7.55
+  return pad+Vector3.UP*f.GROUND_Y+Vector3(GATE.x,0,-GATE.z)
+ if line_id==Line.IRIS:
+  return f.BERTHS[f.Regions.CONTACTS[site].site]+f.ISLAND_CENTER+(Capital.PIER if site==19 else Capital.QUAY)
+ var offset:=GATE
+ if line_id==1:offset.x=-offset.x
+ return f.BERTHS[f.Regions.CONTACTS[site].site]+Vector3.UP*f.GROUND_Y+offset
+
+func gate_world(site:int) -> Vector3:return home.flight.to_global(gate(site))
+
+func sign_fonts(node:Node) -> void:
+ var locale:=Journey.L.current()
+ if locale not in ["ja","zh_Hans"]:return
+ for child in node.get_children():
+  if child is Label3D:child.font=Journey.L.font_for(locale)
+
+func build_pier(site:int) -> void:
+ var f=home.flight;var art=home.art
+ var pier:=Node3D.new()
+ stops.append(pier);f.sector_nodes[f.Regions.CONTACTS[site].sector].add_child(pier);pier.position=gate(site)
+ if site==0 and line_id==0:
+  Willow.terminal(self,pier)
+  return
+ # The Orchard quay owns the boards, station sign and ticket counter.
+ if site==1:
+  pier.name="ReedBoardingPoint"
+  return
+ var side:=-1 if line_id==1 else 1
+ var hue:=Art.TRIM if line_id==0 else Color("704a3a")
+ var slab=art.box(pier,Vector3(0,-0.15,0),Vector3(3.5,0.30,2.6),hue)
+ f.walk_surface(slab)
+ var desk=art.box(pier,Vector3(side*0.68,0.51,0.82),Vector3(0.41,1.02,0.55),Art.WALNUT)
+ f.walk_surface(desk)
+ art.box(pier,Vector3(side*0.68,1.06,0.82),Vector3(0.55,0.09,0.66),Art.BRASS)
+ var sign:String=Journey.t("PIER %s")%Line.PIERS[line_id]+"  /  "+Line.NAMES[line_id].to_upper()
+ var height:=2.45 if line_id==Line.LINK else 1.68
+ for angle in [0.0,PI]:
+  art.label(pier,sign,Vector3(0,height,1.12+0.045*cos(angle)),angle,30,Art.PAPER)
+ art.box(pier,Vector3(0,height,1.12),Vector3(2.18,0.34,0.075),hue)
+ for x in [-1.04,1.04]:
+  art.box(pier,Vector3(x,(height-.12)*.5,1.12),Vector3(0.055,height-.12,0.055),Art.BRASS)
+ if line_id==Line.LINK:
+  var walkway=art.box(pier,Vector3(-.85,-.17,3.75),Vector3(1.7,.3,5.4),Art.TRIM)
+  f.walk_surface(walkway)
+  for x in [-1.62,-.08]:
+   art.box(pier,Vector3(x,-.009,3.75),Vector3(.06,.02,5.4),Art.BRASS)
+  art.box(pier,Vector3(0,height-.19,1.12),Vector3(2.18,.033,.081),Color("65e1d9"),false,true)
+  for x in [-1.52,1.52]:
+   art.cylinder(pier,Vector3(x,.51,.85),.07,1.02,Art.TRIM)
+   art.cylinder(pier,Vector3(x,1.05,.85),.09,.14,Art.LAMP)
+ elif site==15:
+  var next:=1-line_id
+  var direction:Vector3=Vector3.LEFT if line_id==0 else Vector3.RIGHT
+  for mark:float in [1.3,2.2,3.1]:
+   var center:=direction*mark+Vector3.UP*0.026
+   for z in [-0.12,0.12]:art.beam(pier,center+Vector3.BACK*z,center+direction*0.15,0.020,Art.BRASS)
+  art.label(pier,("←  " if line_id==0 else "")+Journey.t("PIER %s")%Line.PIERS[next]+("  →" if line_id==1 else ""),Vector3(0,1.37,1.17),0,22,Art.PAPER)
+ sign_fonts(pier)
+ art.batch_static(pier)
+
+func build(owner_ship,which:=0) -> void:
+ home=owner_ship;line_id=which
+ sector=home.flight.Regions.CONTACTS[Line.ROUTES[which][0]].sector
+ for site:int in Line.ROUTES[line_id]:build_pier(site)
+ if line_id==1:
+  reed=Reed.new()
+  reed.build(self)
+ elif line_id==0:Willow.launch(self)
+ else:build_launch(home.art)
+ Resident.dress(operator_seat,"OldClassy_Male",Color("4d7974"),Resident.STAFF_HEIGHT,"ferry/%d/helm"%line_id,"attendant",true)
+ if line_id==0:Willow.driver(self)
+ tick(false)
+
+func build_launch(art) -> void:
+ deck.build_saloon(self,art,false);deck.saloon.position=Vector3(0.5,0,0.04);deck.saloon.rotation.y=0
+ var anchors:=deck.seats[0].find_children("*","Marker3D",true,false)
+ seat=anchors[0]
+ art.box(self,Vector3(0,-0.18,0),Vector3(4.08,0.36,6.45),Art.TRIM,true)
+ art.box(self,Vector3(0,2.29,0),Vector3(4.12,0.22,6.46),Art.ENAMEL,true)
+ for side in [-1,1]:
+  var x:float=side*1.95
+  art.box(self,Vector3(x,0.29,0),Vector3(0.15,0.58,6.35),Art.WALNUT,true)
+  art.box(self,Vector3(x,2.00,0),Vector3(0.15,0.40,6.35),Art.TRIM,true)
+  for z in [-2.99,-1.54,1.54,2.99]:art.box(self,Vector3(x,1.18,z),Vector3(0.15,1.39,0.13),Art.BRASS)
+  # Clear sealed panes retain the view and keep the passenger in the saloon.
+  var glass:MeshInstance3D=art.box(self,Vector3(x,1.18,0),Vector3(0.08,1.29,6.35),Art.SEA_GLASS,true)
+  var mat:=StandardMaterial3D.new();mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;mat.albedo_color=Color(0.30,0.56,0.58,0.13);glass.material_override=mat
+  art.box(self,Vector3(side*2.0,-0.25,1.82),Vector3(0.70,0.68,2.26),Art.ENAMEL)
+  art.box(self,Vector3(side*2.0,-0.25,3.0),Vector3(0.44,0.39,0.10),Art.LAMP,false,true)
+ for z in [-3.11,3.11]:
+  art.box(self,Vector3(0,1.12,z),Vector3(3.85,2.25,0.15),Art.ENAMEL,true)
+ fit_carbody(art)
+ art.box(self,Vector3(0.48,0.41,-2.47),Vector3(2.15,0.82,0.52),Art.TRIM,true)
+ art.box(self,Vector3(0.48,0.85,-2.45),Vector3(2.21,0.10,0.61),Art.BRASS)
+ art.box(self,Vector3(0,1.64,-2.99),Vector3(3.23,0.70,0.07),Art.TRIM)
+ art.label(self,Line.NAMES[line_id].to_upper()+"   /   "+(Journey.t("INTERREGIONAL") if line_id==Line.LINK else Line.network(Line.ROUTES[line_id][0]).to_upper()),Vector3(0,1.83,-2.93),0,23,Art.PAPER)
+ board.position=Vector3(0,1.52,-2.92);board.font_size=23;board.pixel_size=0.0038;board.modulate=Color("ffcf84");board.outline_size=0;add_child(board)
+ sign_fonts(self)
+ art.box(self,Vector3(-0.54,2.12,0.53),Vector3(0.24,0.06,2.55),Art.LAMP,false,true)
+ for body:StaticBody3D in find_children("*","StaticBody3D",true,false):body.collision_layer=LAYER
+ art.batch_static(self)
+ gangway=Node3D.new()
+ add_child(gangway);gangway.position=Vector3(-1.99,0.0,1.83)
+ art.box(gangway,Vector3(-0.65,-0.04,0),Vector3(1.34,0.10,1.0),Art.BRASS)
+ add_child(operator_seat);operator_seat.position=Vector3(0.4,0,-2.00);operator_seat.rotation.y=PI
+
+# Streamlined end caps and reversible drive pods; the launch can berth either end first.
+func fairing(art,at:Vector3,radii:Vector3,tint:Color,outward:=Vector3.ZERO) -> void:
+ var part:=MeshInstance3D.new();var shell:=SphereMesh.new()
+ shell.radius=1;shell.height=2;shell.radial_segments=32;shell.rings=12
+ var axes:=Basis.IDENTITY
+ if outward!=Vector3.ZERO:
+  shell.is_hemisphere=true;shell.height=1
+  axes=Basis(Vector3.RIGHT,PI) if outward==Vector3.DOWN else Basis(Quaternion(Vector3.UP,outward))
+ part.mesh=shell;part.basis=Basis.from_scale(radii)*axes;part.position=at;part.material_override=art.material(tint);add_child(part)
+
+func fit_carbody(art:ShipInterior) -> void:
+ var ivory:=Color("dfd5af");var green:=Color("28645d") if line_id==0 else Color("934e39");var amber:=Color("d3914a")
+ fairing(art,Vector3(0,-0.16,0),Vector3(2.20,0.53,4.88),green,Vector3.DOWN)
+ fairing(art,Vector3(0,2.37,0),Vector3(2.08,0.36,4.47),ivory,Vector3.UP)
+ for end in [-1,1]:
+  fairing(art,Vector3(0,0.49,end*3.17),Vector3(2.05,0.88,1.73),ivory,Vector3.BACK*end)
+  fairing(art,Vector3(0,1.14,end*3.17),Vector3(1.63,0.81,1.32),Color("416977"),Vector3.BACK*end)
+  for x in [-1.18,1.18]:
+   art.box(self,Vector3(x,0.55,end*4.28),Vector3(0.31,0.084,0.13),Art.LAMP,false,true)
+ for side in [-1,1]:
+  var x:float=2.02*side
+  art.box(self,Vector3(x,0.28,0),Vector3(0.09,0.55,6.3),green)
+  art.box(self,Vector3(x+0.051*side,0.47,0),Vector3(0.023,0.065,6.27),amber)
+  art.box(self,Vector3(x,2.06,0),Vector3(0.10,0.29,6.39),ivory)
+  art.label(self,Line.NAMES[line_id].to_upper()+"    •    "+Line.PIERS[line_id],Vector3(x+0.063*side,2.05,0),side*PI/2,34,green)
+  var nacelle:=Vector3(x+0.28*side,-0.19,0.37)
+  fairing(art,nacelle,Vector3(0.43,0.44,2.14),ivory)
+  for end in [-1,1]:
+   var nozzle:=art.cylinder(self,nacelle+Vector3(0,0,end*1.91),0.27,0.32,Art.TRIM,0.23)
+   nozzle.rotation.x=PI/2
+   var ring:=art.cylinder(self,nacelle+Vector3(0,0,end*2.08),0.19,0.03,Art.LAMP)
+   ring.rotation.x=PI/2
+ # Sliding pressure hatch on the port side and its route plaque.
+ art.box(self,Vector3(-1.99,1.04,1.83),Vector3(0.12,1.97,0.94),ivory)
+ for z in [1.61,2.05]:
+  art.box(self,Vector3(-2.065,1.31,z),Vector3(0.033,0.51,0.32),Art.NIGHT)
+  art.box(self,Vector3(-1.914,1.31,z),Vector3(0.024,0.51,0.32),Art.NIGHT)
+ art.label(self,"GANGWAY",Vector3(-1.90,0.76,1.83),PI/2,19,green)
+
+func cabin_origin(clock:float) -> Vector3:
+ var run:=Line.service(floori(clock),line_id,home.flight.avionics.world.corridor)
+ if reed:return reed.origin(run,clock)
+ var offset:=Vector3(3.5,0,0)
+ var t:=clampf((clock-run.leave)/(run.arrive-run.leave),0,1)
+ if line_id==Line.LINK:
+  var rise:=smoothstep(.0,.12,t)*smoothstep(.0,.12,1.-t)
+  var altitude:=rise*(130.+610.*sin(t*PI))
+  var detour:=480.*sin(t*PI) if home.flight.avionics.world.corridor=="research" else 0.
+  return gate(run.origin).lerp(gate(run.dest),smoothstep(.12,.88,t))+offset+Vector3(detour,altitude,0)
+ if line_id==Line.IRIS:
+  # Clear both towns vertically before taking the long leg over the ridge.
+  var rise:=smoothstep(.0,.098,t)*smoothstep(.0,.098,1.-t)
+  return gate(run.origin).lerp(gate(run.dest),smoothstep(.098,.902,t))+offset+Vector3.UP*rise*(82.+52.*sin(t*PI))
+ return Willow.course(gate(run.origin),gate(run.dest),run.origin==0,t,offset)
+
+func tick(carry:bool,region:=-1) -> void:
+ var world=home.flight.avionics.world
+ var clock:float=world.now+world.fraction
+ var riding:=Line.travelling(world.passage) and Line.route(world.passage)==line_id
+ if region<0:region=home.passenger_sector() if home.outside else home.flight.avionics.sector
+ if line_id==Line.LINK:
+  var nearby:=Line.service(world.now,line_id,world.corridor)
+  var shore:int=nearby.origin if clock*2<nearby.leave+nearby.arrive else nearby.dest
+  visible=riding or world.R.CONTACTS[shore].sector==region
+  if not visible:return
+ elif not riding and region!=sector:return
+ if riding:
+  # Remain alongside until the saved disembarkation has succeeded.
+  clock=minf(clock,Line.arrival(world.passage))
+ if reed:
+  if riding!=reed.aboard:
+   reed.aboard=riding
+   last_second=-1
+  reed.pose(self,Line.service(floori(clock),line_id,world.corridor),clock,carry and riding)
+ else:
+  var before:=global_position
+  position=cabin_origin(clock)
+  if carry and riding:home.walker.global_position+=global_position-before
+ if world.now==last_second:return
+ last_second=world.now
+ var run:=Line.service(world.now,line_id,world.corridor)
+ if riding:run=Line.voyage(world.passage)
+ var dest:String=world.R.CONTACTS[run.dest].name
+ if not reed:gangway.visible=Line.service(world.now,line_id,world.corridor).docked or (riding and world.now>=run.arrive)
+ if line_id==0 and gangway.visible:Willow.bridge(self,position.distance_squared_to(gate(0))<100.)
+ board.text=Journey.t("Arrived  ·  %s" if riding and world.now>=run.arrive else "Next  ·  %s")%dest
+ if not visible_in_tree_for_crew():
+  if reed and roster_leg!=run.number:
+   for g in guests:g.hide();g.queue_free()
+   guests.clear()
+   field_case.hide()
+  return
+ var team:Dictionary=world.commuters
+ var working:bool=line_id==0 and team.get("leg",-1)==run.number
+ var group:Dictionary=Service.departure(team.origin,team.slot*Service.SHIFT) if working else {}
+ var field:bool=riding and line_id==1 and world.Trip.on_reed(world.expedition) and world.Trip.aboard(world.expedition)
+ var title:String=world.port_service(team.dest).title+" crew" if working else ""
+ var speech:String="Our shift starts at "+str(world.R.CONTACTS[team.dest].name)+"." if working else ""
+ var regular:int=run.riders
+ if line_id==1:field_case.visible=field
+ if field:
+  group={"id":world.Trip.team_id(world.expedition),"seats":world.Trip.PEOPLE}
+  title=world.Trip.TITLE;speech="Our field case goes back to the biostation with us."
+ var roster:Array=world.transit.riders(line_id,run,world.corridor) if world.corridor!="" else []
+ var sella:bool=roster.size()<regular and world.Ticket.held(world.record.memories,line_id,run)
+ # The player can stay on Reed until the end of the boarding window.
+ # Sella changes on her own timetable, including while a save is retried.
+ if reed and sella and world.now>=run.arrive:
+  sella=false
+  regular-=1
+ var next_id:String=group.get("id","")
+ if sella:next_id+="|"+world.Ticket.PARTY
+ for row:Dictionary in roster:next_id+="|"+world.transit.person_id(row)
+ if roster_leg==run.number and crew_id==next_id:return
+ roster_leg=run.number;crew_id=next_id
+ for g in guests:g.hide();g.queue_free()
+ guests.clear()
+ var used_models:=[]
+ for i in regular+int(group.get("seats",0)):
+  var person:=Service.member("%s-%d"%[Line.NAMES[line_id],run.number],"Passenger",i)
+  var worker:bool=i>=regular
+  if worker:person=Service.member(group.id,title,i-regular)
+  elif i<roster.size():person=world.transit.member(roster[i])
+  elif sella and i==roster.size():person=world.Ticket.passenger()
+  elif not roster.is_empty() and person.model in used_models:
+   for choice in world.transit.CAST:
+    if choice not in used_models:person.model=choice;break
+  used_models.append(person.model)
+  var actor:=Node3D.new()
+  if reed:reed.hull.add_child(actor)
+  else:add_child(actor)
+  actor.set_meta("traveller",person.id)
+  Resident.dress(actor,person.model,person.uniform,Resident.PASSENGER_HEIGHT,person.id,"",true)
+  var chair:=deck.seats[i+1]
+  home.passengers.seat_guest({"node":actor,"anim":actor.find_child("AnimationPlayer",true,false),"seat":chair})
+  actor.set_meta("name",person.label if worker else ["Surveyor","Dock engineer","Field botanist"][i])
+  actor.set_meta("speech",speech if worker else ["I am checking sample deliveries on this line.","I keep the berthing collars in working order.","The lab grows its cultures under filtered light."][i])
+  if line_id==Line.LINK:
+   var plan:String=world.corridor
+   actor.set_meta("name",{"local":"Commuter","mail":"Post runner","research":"Field researcher"}[plan])
+   actor.set_meta("speech",{"local":"At last I can visit the orchard on my days off.","mail":"The mail has priority. We keep a window seat for travellers.","research":"We take the longer arc to keep clear of the nesting grounds."}[plan])
+  if i<roster.size():
+   actor.set_meta("name",world.transit.role(world,roster[i].dest))
+   actor.set_meta("speech",world.transit.conversation(world,roster[i]))
+  elif sella and i==roster.size():
+   actor.set_meta("name",world.Ticket.t(home,"Sella"))
+   actor.set_meta("speech",world.Ticket.t(home,"Nila is waiting by the canal. I keep counting the leaves at every transfer."))
+  guests.append(actor)
+
+func visible_in_tree_for_crew() -> bool:
+ return (Line.travelling(home.flight.avionics.world.passage) and Line.route(home.flight.avionics.world.passage)==line_id) or (home.outside and global_position.distance_squared_to(home.walker.global_position)<900)
+
+func nearby_person() -> Node3D:
+ var nearest:Node3D
+ var distance:=1.30
+ for guest in guests:
+  var gap:float=home.walker.global_position.distance_to(guest.global_position)
+  if gap<distance:distance=gap;nearest=guest
+ return nearest
+
+func carry_aboard() -> void:
+ home.walker.velocity=Vector3.ZERO;home.walker.collision_mask=LAYER;home.walker.arm.collision_mask=LAYER
+ if reed:reed.board(self)
+ else:
+  home.walker.global_position=to_global(AISLE)
+  home.walker.yaw=0
+ home.walker.reset_physics_interpolation()

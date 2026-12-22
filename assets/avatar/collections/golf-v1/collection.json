@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "collection": "golf-v1",
+  "status": "approved",
+  "rig": "trainer-humanoid-54-v1",
+  "units": "metres",
+  "forward": "+Z",
+  "simulation": false,
+  "baseBodySha256": "ed818b016430665e7eaef50fdfd8188b894cf9607d6a4f1bc3ae9a7b4c55a333",
+  "sets": {
+    "mens": [
+      "polo-short-sleeve",
+      "golf-shorts",
+      "ankle-socks",
+      "golf-shoes-classic",
+      "golf-cap"
+    ],
+    "womens": [
+      "polo-sleeveless",
+      "pleated-skirt",
+      "crew-socks",
+      "golf-shoes-sport",
+      "golf-visor"
+    ]
+  },
+  "palette": {
+    "ivory": "f4f0df",
+    "forest": "234f43",
+    "peach": "efa58b",
+    "sole": "dedccf",
+    "dark": "213b34",
+    "metal": "d8b679"
+  },
+  "items": {
+    "polo-short-sleeve": {
+      "file": "polo-short-sleeve.glb",
+      "node": "polo-short-sleeve",
+      "sha256": "fe4d6cc503344242edc63e9e68862b77f1a4afad25693d7039a6897a1178f3bb"
+    },
+    "polo-sleeveless": {
+      "file": "polo-sleeveless.glb",
+      "node": "polo-sleeveless",
+      "sha256": "00a91e795187f75d97ddb1e488ed4792ebd7c403eef7bbdeb22ee3a6599b0a9c"
+    },
+    "golf-shorts": {
+      "file": "golf-shorts.glb",
+      "node": "golf-shorts",
+      "sha256": "1c5c539e68f5a5e2cde9a789b2963837fce888732bc81fe959b96ee3611e5b4e"
+    },
+    "pleated-skirt": {
+      "file": "pleated-skirt.glb",
+      "node": "pleated-skirt",
+      "sha256": "81924092b411f5f249aeca805f71f9219f05efddcfe6249dacd8f1a366583c35"
+    },
+    "ankle-socks": {
+      "file": "ankle-socks.glb",
+      "node": "ankle-socks",
+      "sha256": "acbcafbef2f72503aaf46e2c657941b27f0dd9719ec9d51c99d07c304ec236a3"
+    },
+    "crew-socks": {
+      "file": "crew-socks.glb",
+      "node": "crew-socks",
+      "sha256": "f1d3b017fbfd08119a95c2a28b5b1645179f75c92364ed3874b34ead02cf9707"
+    },
+    "golf-shoes-classic": {
+      "file": "golf-shoes-classic.glb",
+      "node": "golf-shoes-classic",
+      "sha256": "f2ce958ab792345eed294246b807ca67527396ff5dae4f3dfb5ebad031ea963c"
+    },
+    "golf-shoes-sport": {
+      "file": "golf-shoes-sport.glb",
+      "node": "golf-shoes-sport",
+      "sha256": "00785a3978d4ebae3a8164b180a036060123ed23ef8e90bbeec2d766ed0b3b02"
+    },
+    "golf-cap": {
+      "file": "golf-cap.glb",
+      "node": "golf-cap",
+      "sha256": "9e592b49dc6ccffe3bac1f63fe0f98dba00bce9f1ea5e5ba912c18075e27af71"
+    },
+    "golf-visor": {
+      "file": "golf-visor.glb",
+      "node": "golf-visor",
+      "sha256": "814f5d8e2fbd8f276673dd55bb2ba80422fc566d8bbcddd7881f1fa583afc110"
+    }
+  },
+  "skirtUnderlayer": "existing body shorts; no added shorts mesh",
+  "headwearReviewFits": {
+    "golf-cap": "crop",
+    "golf-visor": "bob"
+  },
+  "runtimeInstalled": true,
+  "artRevision": 3,
+  "headwearHairFitManifest": "hair-fit/manifest.json",
+  "runtimePackRevision": 7,
+  "runtimeHeadwearHairStyles": [
+    "swept",
+    "ponytail",
+    "crop",
+    "bob"
+  ]
+}

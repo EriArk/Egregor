@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends "mission_tickets.gd"
+## The three offices route existing jobs. No extra ledger or reward currency.
+const Rooms=preload("station_rooms.gd")
+const Board=preload("drift_board.gd")
+const DESKS=["All","Operations","Research","Logistics"]
+# Office filters are archetypes, not the passenger or sender in a selected job.
+const CAST=[{},{"id":"office/operations","model":"Kimono_Female"},
+ {"id":"office/research","model":"Casual_Female"},{"id":"office/logistics","model":"OldClassy_Male"}]
+var selected:=0
+var counts:=[0,0,0,0]
+
+func filter(group:int) -> void:
+ if counts[group]==0:return
+ pc.freight.clear_result()
+ selected=group;pc.index=0;pc.scroll.scroll_vertical=0;pc.confirmation.clear()
+ pc.refresh()
+
+func cycle(direction:int) -> void:
+ for i in range(1,5):
+  var group:=posmod(selected+i*direction,4)
+  if counts[group]>0:filter(group);return
+
+func has_contacts(computer,site:int) -> bool:
+ return Rooms.STAFF.has(computer.ship.flight.avionics.CATALOG[site].site)
+
+func contact(computer,site:int) -> void:
+ if not has_contacts(computer,site):return
+ var a=computer.ship.flight.avionics
+ var staff:Dictionary=Rooms.STAFF[a.CATALOG[site].site]
+ computer.add_entry(staff.name,a.CATALOG[staff.contact].name,staff.report+"\n"+a.world.transmission(staff.contact),"staff")
+ computer.items.back().merge({"contact":staff.contact,"symbol":"chat","cta":"Track "+a.CATALOG[staff.contact].name})
+
+func label_rows(start:int,group:int,icon:String) -> void:
+ for i in range(start,pc.items.size()):
+  var row:Dictionary=pc.items[i]
+  row.office=group
+  if not row.has("symbol"):row.symbol=icon
+
+func biology(active_only:bool):
+ var survey=pc.ship.survey
+ for key in survey.JOBS:
+  if survey.complete(key) or (active_only and not survey.accepted(key)):continue
+  var job:Dictionary=survey.request(key)
+  pc.add_entry(job.name,"Dr. Neri   ·   "+("Active" if job.active else "Echo Orchard"),job.tip if job.active else job.offer,key)
+  pc.items.back().merge({"biology":true,"active":job.active,"symbol":job.symbol})
+
+func research(site:int) -> void:
+ var w=pc.ship.flight.avionics.world
+ var start:int=pc.items.size()
+ if not pc.visiting() and (w.survey.active<0 or w.survey.BRIEFS[w.survey.active][0]==site):pc.add_survey_offers()
+ if site==w.Trip.LAB:
+  biology(false)
+  pc.add_expedition(w)
+ label_rows(start,2,"scan")
+
+# A priced recommendation is an actual offer. A link without a quoted lot
+# still opens the exchange. Validate price, attempt and custody again on click.
+func submit_freight(shown:Dictionary):
+ var feed=pc.captain_freight
+ if not pc.use_shared_freight() or not feed.ready_manifest or feed.writing or feed.site!=pc.freight_port():return
+ var lot:Dictionary=pc.freight.manifest()
+ if lot.is_empty():lot=pc.freight.shared_offer()
+ if shown!=lot or lot.is_empty() or pc.freight_port()!=pc.freight.destination(lot):
+  pc.refresh();pc.notice.text="Shipment changed. Check the current offer.";return
+ feed.submit({"freight_op":["reserve","load","deliver"][lot.stage],"lot":lot.id,"fee":lot.fee,"attempt":lot.attempt},pc.freight_port())
+
+func refresh_carrier():
+ if pc.items.is_empty():return
+ var row:Dictionary=pc.items[pc.index]
+ # While the dispatcher confirms a booking, never replace its button with
+ # another offer. Once confirmed, follow the same lot even if the sort changed.
+ if not pc.captain_freight.ready_manifest or pc.captain_freight.writing:
+  if row.id=="native-freight" and row.has("shipment"):pc.draw_selection()
+  return
+ var held:Dictionary=pc.freight.manifest()
+ if held.is_empty() and pc.freight.starting():held=pc.freight.shared_offer()
+ var carrier:int=pc.items.find_custom(func(item):return item.id=="native-freight")
+ if pc.atlas_count.text==pc.wallet.caption() and (carrier<0 or pc.items[carrier].get("shipment",{})==held) and pc.freight.paid.is_empty():
+  if row.id=="native-freight":pc.draw_selection()
+  return
+ pc.refresh()
+ if not pc.freight.paid.is_empty():return
+ var slot:int=pc.items.find_custom(func(item):return item.id==row.id and item.get("id_check")==row.get("id_check") and item.get("lot")==row.get("lot"))
+ if slot>=0:pc.select(slot)
+
+func populate(site:int) -> void:
+ var w=pc.ship.flight.avionics.world
+ var book=w.orbital
+ pc.order_watch=int(w.now/w.Orders.SHIFT)
+ if book.job.is_empty():
+  for offer in book.offers(w,site):
+   Board.add_work(pc,offer,false)
+   pc.items.back().office=2 if offer.family in ["assay","recorder"] else 1
+ elif book.job.port==site and not pc.visiting():
+  Board.accepted(pc)
+  label_rows(0,2 if book.job.family in ["assay","recorder"] else 1,"radio")
+ research(site)
+ var start:int=pc.items.size()
+ if pc.use_shared_freight() and not pc.visiting():
+  pc.add_entry("Carrier contracts","Regional freight","Check funded lots with the carrier network.","native-freight")
+  var cargo:Dictionary=pc.freight.manifest()
+  if cargo.is_empty() and pc.freight.starting():cargo=pc.freight.shared_offer()
+  if not cargo.is_empty():
+   pc.items.back().shipment=cargo
+   pc.items.back().name="Carrier · "+cargo.cargo
+ elif not pc.use_shared_freight() and (not pc.visiting() or w.cargo_contract()==""):pc.add_freight_orders(w)
+ if w.Service.station(site) and not pc.visiting():
+  pc.add_entry("Passenger lounge","Departures","Review groups waiting for a flight at this station.","lounge")
+  pc.items.back().symbol="user"
+ label_rows(start,3,"cargo")
+ if not pc.ship.crew.bridge.guest and site in [w.Ticket.ORCHARD,w.Ticket.COUNCIL]:
+  pc.PassageDesk.offer(pc,w)
+ if site in w.Line.PORTS:pc.TransitDesk.offer(pc)
+ if selected in [0,3]:pc.freight.promote(pc.items)
+ var offered:Array=pc.items.duplicate()
+ counts.fill(0);counts[0]=offered.size()
+ for row in offered:counts[row.office]+=1
+ if counts[selected]==0 and pc.desk_key!="ray_atlas":selected=0
+ if selected:pc.items.assign(offered.filter(func(row):return row.office==selected))
+ pc.atlas_count.text=pc.wallet.caption()
+ pc.latest_label.text=w.R.CONTACTS[site].name+"   /   "+("All offices" if not selected else DESKS[selected])
+ if selected:
+  var known:=false
+  for receipt in book.receipts.values():
+   var office:=2 if receipt.family in ["assay","recorder"] else 1
+   if office==selected and receipt.port==site:known=true
+  if selected==3:known=known or w.record.worked_at(site) or w.deliveries.any(func(r):return r.dest==site or r.source==site)
+  pc.latest_label.text+="   ·   "+("Returning pilot" if known else "First contract")
+
+func logbook() -> void:
+ var w=pc.ship.flight.avionics.world
+ # Only settled work belongs in Reports. The source of truth for the
+ # current assignment, route, or withdrawal is the personal journal.
+ pc.PassageDesk.logbook(pc,w)
+ pc.add_delivery_log(w)
+ Board.history(pc)
+ if w.rescue_story=="delivered":pc.add_entry("The Lark",w.Rescue.LABEL["delivered"],w.Rescue.JOURNAL["delivered"],"lark")
+ if w.cat_story=="returned":pc.add_entry("Black Cat",w.Cat.LABEL["returned"],w.Cat.JOURNAL["returned"],"black-cat")
+ for i in range(w.record.maintenance.size()-1,-1,-1):
+  var receipt:Dictionary=w.record.maintenance[i]
+  var kind:int=pc.wallet.SERVICES.find(receipt.kind)
+  pc.add_entry(pc.wallet.SERVICE_NAMES[kind],"%s   ·   −%d cr"%[w.R.CONTACTS[receipt.site].name,receipt.cost],
+   "%s   ·   Flight clock  %02d:%02d:%02d"%[receipt.ship,receipt.at/3600,receipt.at/60%60,receipt.at%60],"service-receipt-"+str(i))
+  pc.items.back().service_receipt=true
+
+func signals() -> void:
+ var a=pc.ship.flight.avionics
+ var w=a.world
+ for packet in w.calls.inbox(w):
+  Board.add_work(pc,packet.plan,false,packet)
+ if a.received_from>=0 and a.received_waypoint>=0 and w.FLEET.has(a.received_from):
+  var sos:bool=w.phase_of(a.received_from)=="distress"
+  pc.add_entry(a.CATALOG[a.received_from].name,("Distress call" if sos else "Flight plan received"),w.transmission(a.received_from),"transmission")
+  pc.items.back().merge({"symbol":"sos" if sos else "radio","source":a.received_from,"waypoint":a.received_waypoint,
+   "contact":a.received_from if sos else a.received_waypoint,"cta":"Track ship" if sos else "Track destination"})
+ if w.lark_phase()=="answered":pc.add_entry("Distress call · The Lark",w.Rescue.LABEL[w.lark_phase()],w.Rescue.JOURNAL[w.lark_phase()],"lark")
+ if w.cat_phase() in ["found","called"]:pc.add_entry("Unknown transmission",w.Cat.LABEL[w.cat_phase()],w.Cat.JOURNAL[w.cat_phase()],"black-cat")
+ pc.add_entry("Radio scanner","Tune manually","","quiet")

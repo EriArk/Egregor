@@ -1,0 +1,6 @@
+[
+  ["Back on course", "Снова на курсе", "重回航线", "De nuevo en ruta", "De volta à rota", "航路に戻ろう"],
+  ["Tap to target what you see. Hold for the action wheel.", "Нажми для захвата цели в прицеле. Удерживай для колеса действий.", "轻按锁定瞄准的目标，长按打开操作轮盘。", "Pulsa para fijar el objetivo en la mira. Mantén para ver acciones.", "Toque para marcar o alvo na mira. Segure para abrir a roda de ações.", "短押しで照準の目標を選択。長押しでアクションホイールを開きます。"],
+  ["Request docking on the left. Choose how to land in the centre.", "Запроси стыковку слева. Выбери способ посадки по центру.", "在左侧请求对接，在中央选择着陆方式。", "Solicita atraque a la izquierda. Elige cómo aterrizar en el centro.", "Peça a atracação à esquerda. Escolha como pousar no centro.", "左のパネルでドッキングを要請し、中央で着陸方法を選びます。"],
+  ["Dropping a mission clears its route. Your own course stays put.", "При отказе от задания снимается только маршрут этого задания.", "放弃任务只会清除任务航线，保留你自己设定的航线。", "Al dejar una misión se borra su ruta y se conserva la tuya.", "Ao deixar uma missão, só a rota dela é apagada. A sua fica salva.", "任務を辞退すると任務の航路だけが消え、自分で選んだ航路は残ります。"]
+]

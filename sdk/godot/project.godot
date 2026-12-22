@@ -1,0 +1,10 @@
+config_version=5
+[application]
+config/name="OctoFox OS Avatar SDK example"
+run/main_scene="res://avatar_demo.tscn"
+[display]
+window/size/viewport_width=800
+window/size/viewport_height=800
+[rendering]
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.88,0.9,0.92,1)

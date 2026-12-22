@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Stage a local Linux build without inheriting any OctoFox OS state."""
+import argparse
+import json
+from updates.news import read_news
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+here = Path(__file__).resolve().parent
+base = here.parent / 'ship-home'
+repo = here.parents[1]
+sys.path.insert(0, str(base))
+from sync_sdk import sync_sdk
+from bundle_bazaar import stage_market
+
+def package(args):
+    from transport import bundle as bundle_transport
+    from tools.languages import validate
+    news, art = read_news(here/'updates', int((here/'updates/build.txt').read_text()))
+    out = args.dest.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    shutil.copy2(here/'updates/build.txt',out/'.egregore-bundle')
+    game = out / 'game'
+    game.mkdir()
+    shutil.copy2(args.build / 'egregore', out)
+    shutil.copy2(args.build / 'egregore-launcher', out)
+    shutil.copy2(args.engine, out / 'godot')
+    for name in ('assets','data','scripts','shaders','licenses'):
+        shutil.copytree(base / name, game / name, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    for src in [*base.glob('*.tscn'),base/'default_bus_layout.tres']:
+        shutil.copy2(src,game)
+    bundle_transport(out, 'linux')
+    sync_sdk(game/'addons/avatar')
+    stage_market(game, standalone=True)
+    shutil.copytree(here/'title',game/'title')
+    (game/'title/news.json').write_text(json.dumps(news), encoding='utf-8')
+    (game/'title/news.jpg').write_bytes(art)
+    validate(game)
+    config = (base/'project.godot').read_text()
+    for old, new in [('OctoFox · Ship Home','Egregore'), ('octofox-ship-home','egregore-game'),
+                     ('res://transit.tscn','res://title/main.tscn')]:
+        if config.count(old)!=1:
+            raise ValueError('Unexpected project setting '+old)
+        config=config.replace(old,new)
+    config = config.replace('[application]', '[application]\negregore/desktop=true', 1)
+    # Standard desktop builds support SSAO and screen-space reflections.
+    # The launcher's compatibility switch still selects OpenGL explicitly.
+    config = config.replace('renderer/rendering_method="mobile"', 'renderer/rendering_method="forward_plus"')
+    (game/'project.godot').write_text(config)
+    for name in ['LICENSE','LICENSING.md','THIRD_PARTY_NOTICES.md']:
+        shutil.copy2(repo/name,out)
+    shutil.copy2(here/'egregore.svg',out)
+    shutil.copy2(repo/'assets/avatar/README.md',game/'licenses/avatar.md')
+    subprocess.run([args.build/'egregore_avatar_pack',repo/'assets/avatar/packs/trainer-avatar-1',out/'avatar'],check=True)
+    if args.keychain:
+        if not args.keychain_notice:
+            raise ValueError('Include the QtKeychain notice')
+        (out/'lib').mkdir()
+        shutil.copy2(args.keychain,out/'lib/libqt6keychain.so.1')
+        shutil.copy2(args.keychain_notice,game/'licenses/QtKeychain.txt')
+    with tempfile.TemporaryDirectory() as scratch:
+        env = dict(os.environ, XDG_DATA_HOME=scratch, XDG_CONFIG_HOME=scratch, XDG_CACHE_HOME=scratch)
+        # Windows and Armada inherit this exact imported game directory.
+        for options in (['--import'], ['--script', here/'tools/bake_coasts.gd']):
+            result=subprocess.run([out/'godot','--headless','--path',game,*options],env=env,check=True,
+                                  stdout=subprocess.PIPE,stderr=subprocess.STDOUT, text=True)
+            if 'ERROR:' in result.stdout or 'SCRIPT ERROR' in result.stdout:
+                raise RuntimeError(result.stdout[-5000:])
+    shutil.rmtree(game/'.godot/editor',ignore_errors=True)
+    shutil.copy2(here/'Egregore',out)
+    shutil.copy2(here/'install.py',out)
+    shutil.copy2(here/'README.md',out)
+    for program in ('egregore','egregore-launcher','godot'):
+        env = dict(os.environ)
+        if program == 'egregore':
+            env['LD_LIBRARY_PATH'] = str(out/'lib')
+        else:
+            env.pop('LD_LIBRARY_PATH', None)
+        libraries = subprocess.run(['ldd',out/program],check=True,env=env,
+                                   stdout=subprocess.PIPE,text=True)
+        missing = [line.strip() for line in libraries.stdout.splitlines() if 'not found' in line]
+        if missing:
+            raise RuntimeError(f"{program} requires {', '.join(missing)}")
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    for name in ('build','engine','dest'):
+        parser.add_argument('--'+name,required=True,type=Path)
+    parser.add_argument('--keychain',type=Path)
+    parser.add_argument('--keychain-notice',type=Path)
+    package(parser.parse_args())

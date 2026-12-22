@@ -1,0 +1,10 @@
+[
+ ["Start the player piano","Запустить механический рояль","启动自动钢琴","Activar la pianola","Ligar a pianola","自動ピアノを鳴らす"],
+ ["Stop the player piano","Остановить рояль","停止自动钢琴","Detener la pianola","Parar a pianola","演奏を止める"],
+ ["The piano roll is missing. Check the game files.","Нет записи для рояля. Проверь файлы игры.","找不到钢琴曲谱。请检查游戏文件。","Falta el rollo de la pianola. Verifica los archivos del juego.","Falta o rolo da pianola. Verifique os arquivos do jogo.","ピアノロールがありません。ゲームファイルを確認してください。"],
+ ["Lift to arrivals","Лифт в зал прибытия","乘电梯前往抵达大厅","Ascensor a llegadas","Elevador para o desembarque","到着ロビーへ降りる"],
+ ["Lift to the observatory","Лифт в обсерваторию","乘电梯前往观测厅","Ascensor al observatorio","Elevador para o observatório","展望室へ上がる"],
+ ["Look through the telescope","Посмотреть в телескоп","使用望远镜","Mirar por el telescopio","Olhar pelo telescópio","望遠鏡をのぞく"],
+ ["Zoom","Увеличение","缩放","Zoom","Zoom","ズーム"],
+ ["Step away","Отойти","离开","Apartarse","Afastar-se","離れる"]
+]

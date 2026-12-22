@@ -1,0 +1,14 @@
+[
+ ["Photo mode","Фоторежим","拍照模式","Modo foto","Modo foto","フォトモード"],
+ ["Take photo","Сделать снимок","拍照","Hacer foto","Tirar foto","撮影"],
+ ["Zoom in","Приблизить","放大","Acercar","Aproximar","ズームイン"],
+ ["Zoom out","Отдалить","缩小","Alejar","Afastar","ズームアウト"],
+ ["Hide controls","Скрыть управление","隐藏操作栏","Ocultar controles","Ocultar controles","操作を隠す"],
+ ["Back","Назад","返回","Atrás","Voltar","戻る"],
+ ["LS Move   RS Look   Triggers Height   ·   WASD / drag","LS Движение   RS Обзор   Триггеры Высота   ·   WASD / мышь","左摇杆移动　右摇杆转向　扳机升降　·　WASD / 拖动","LS Mover   RS Mirar   Gatillos Altura   ·   WASD / arrastrar","LS Mover   RS Olhar   Gatilhos Altura   ·   WASD / arrastar","左 移動　右 視点　トリガー 高さ　·　WASD / ドラッグ"],
+ ["Could not read the camera frame","Не удалось получить кадр","无法读取画面","No se pudo leer la imagen","Falha ao obter imagem","画像を取得できませんでした"],
+ ["Saved to Screens and Pictures","Снимок в «Экранах» и «Изображениях»","已保存至截图和图片","Guardada en Capturas e Imágenes","Salva em Capturas e Imagens","スクリーンとピクチャに保存しました"],
+ ["Saved to Screens · Could not write the Pictures original","Снимок в «Экранах». Записать оригинал в «Изображения» не удалось.","已保存至截图。原图未能存入图片。","Guardada en Capturas. No se guardó el original en Imágenes.","Salva em Capturas. O original não foi salvo em Imagens.","スクリーンに保存しました。ピクチャに原本を保存できませんでした"],
+ ["Saved to Pictures · Screens save unconfirmed","Снимок в «Изображениях». От «Экранов» пока нет подтверждения.","已保存至图片。尚未确认是否存入截图。","Guardada en Imágenes. Sin confirmar en Capturas.","Salva em Imagens. Sem confirmação em Capturas.","ピクチャに保存しました。スクリーンへの保存は未確認です"],
+ ["Could not save the photo to Screens or Pictures","Не удалось сохранить снимок","未能保存照片","No se pudo guardar la foto","Não foi possível salvar a foto","写真を保存できませんでした"]
+]

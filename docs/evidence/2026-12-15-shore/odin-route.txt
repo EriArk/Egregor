@@ -1,0 +1,45 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.363 - Forward Mobile - Using Device #0: Qualcomm - Turnip Adreno (TM) 740
+
+INFO Turnip Adreno (TM) 740 (1280, 720) Medium current=Medium
+INFO cabin max 60 vsync 1
+POSE cabin 0 scale=100 fps=60.0 p95=17.03 max=18.14 focus=true
+POSE cabin 1 scale=100 fps=60.0 p95=17.73 max=18.29 focus=true
+POSE cabin 2 scale=100 fps=60.0 p95=17.63 max=18.31 focus=true
+POSE cabin 3 scale=100 fps=59.1 p95=18.50 max=34.77 focus=true
+POSE cabin 4 scale=100 fps=60.0 p95=17.76 max=18.36 focus=true
+POSE cabin 5 scale=100 fps=60.0 p95=17.65 max=17.89 focus=true
+POSE cabin 6 scale=100 fps=60.0 p95=17.81 max=18.23 focus=true
+POSE cabin 7 scale=100 fps=59.1 p95=17.57 max=33.21 focus=true
+POSE cabin 8 scale=100 fps=60.0 p95=17.66 max=17.87 focus=true
+INFO engineering max 60 vsync 1
+POSE engineering 0 scale=100 fps=56.3 p95=21.41 max=22.35 focus=true
+POSE engineering 1 scale=100 fps=60.1 p95=17.99 max=18.54 focus=true
+POSE engineering 2 scale=100 fps=60.0 p95=18.31 max=18.95 focus=true
+POSE engineering 3 scale=100 fps=59.0 p95=18.60 max=34.36 focus=true
+POSE engineering 4 scale=100 fps=60.0 p95=17.67 max=18.17 focus=true
+POSE engineering 5 scale=100 fps=59.1 p95=18.05 max=34.33 focus=true
+POSE engineering 6 scale=100 fps=58.9 p95=17.99 max=33.70 focus=true
+POSE engineering 7 scale=100 fps=60.0 p95=17.86 max=18.08 focus=true
+POSE engineering 8 scale=100 fps=59.1 p95=18.17 max=34.53 focus=true
+INFO island max 60 vsync 1
+POSE island 0 scale=100 fps=60.0 p95=17.45 max=18.36 focus=true
+POSE island 1 scale=100 fps=60.0 p95=17.02 max=17.20 focus=true
+POSE island 2 scale=100 fps=60.0 p95=17.60 max=17.83 focus=true
+POSE island 3 scale=100 fps=59.0 p95=17.89 max=33.57 focus=true
+POSE island 4 scale=100 fps=59.0 p95=17.73 max=32.75 focus=true
+POSE island 5 scale=100 fps=60.0 p95=17.56 max=17.94 focus=true
+POSE island 6 scale=100 fps=59.0 p95=17.66 max=33.38 focus=true
+POSE island 7 scale=100 fps=60.0 p95=17.56 max=18.14 focus=true
+POSE island 8 scale=100 fps=60.0 p95=17.56 max=17.72 focus=true
+INFO bridge max 60 vsync 1
+POSE bridge 0 scale=100 fps=60.0 p95=17.25 max=18.49 focus=true
+POSE bridge 1 scale=100 fps=59.8 p95=18.84 max=22.82 focus=true
+POSE bridge 2 scale=100 fps=60.1 p95=17.65 max=18.45 focus=true
+POSE bridge 3 scale=100 fps=60.1 p95=17.55 max=17.66 focus=true
+POSE bridge 4 scale=100 fps=58.9 p95=17.86 max=33.99 focus=true
+POSE bridge 5 scale=100 fps=59.1 p95=17.87 max=33.50 focus=true
+POSE bridge 6 scale=100 fps=60.0 p95=17.66 max=18.12 focus=true
+POSE bridge 7 scale=100 fps=60.0 p95=17.83 max=18.07 focus=true
+POSE bridge 8 scale=100 fps=59.1 p95=17.64 max=33.31 focus=true
+DONE

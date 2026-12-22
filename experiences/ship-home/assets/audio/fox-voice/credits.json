@@ -1,0 +1,35 @@
+{
+  "work": "Egregore, Little fox. Original game dialogue synthesized with Piper 1.9.2, edited for pronunciation, timing, pitch, filtering and level, encoded as Vorbis.",
+  "tool": "https://pypi.org/project/piper-tts/1.9.2/",
+  "voice_collection": {
+    "license": "MIT",
+    "source": "https://huggingface.co/rhasspy/piper-voices/blob/c6f97394e50f7b497d4c739188a49a0f1b532767/README.md"
+  },
+  "ru": {
+    "model": "ru_RU-natasha-medium",
+    "card": "https://huggingface.co/rhasspy/piper-voices/blob/c6f97394e50f7b497d4c739188a49a0f1b532767/ru/ru_RU/natasha/medium/MODEL_CARD",
+    "dataset": "SOVA Dataset, TTS Natasha",
+    "author": "Virtual Assistant, LLC",
+    "source": "http://dataset.sova.ai/SOVA-TTS/natasha",
+    "license": "CC BY 4.0",
+    "terms": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "en": {
+    "model": "en_US-kathleen-medium",
+    "card": "https://huggingface.co/rhasspy/piper-voices/blob/c6f97394e50f7b497d4c739188a49a0f1b532767/en/en_US/kathleen/medium/MODEL_CARD",
+    "dataset": "OHF-Voice voice-datasets, Kathleen",
+    "source": "https://github.com/OHF-Voice/voice-datasets",
+    "license": "CC0",
+    "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "base_for_both": {
+    "model": "en_US-hifi_tts_92-medium",
+    "card": "https://huggingface.co/rhasspy/piper-voices/blob/c6f97394e50f7b497d4c739188a49a0f1b532767/en/en_US/hifi_tts_92/medium/MODEL_CARD",
+    "dataset": "Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA Corporation, speaker 92, Cori Samuel",
+    "authors": "E. Bakhturina, V. Lavrukhin, B. Ginsburg and Y. Zhang, Interspeech 2021",
+    "paper": "https://arxiv.org/abs/2104.01497",
+    "source": "https://www.openslr.org/109/",
+    "license": "CC BY 4.0",
+    "terms": "https://creativecommons.org/licenses/by/4.0/"
+  }
+}

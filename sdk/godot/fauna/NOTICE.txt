@@ -1,0 +1,24 @@
+OctoFox Fauna SDK, GPL-3.0-or-later
+https://github.com/EriArk/OctoFox-OS/tree/main/sdk
+
+The meshes, bind frames, weights and sampled motions in models/*.scn
+were generated offline with procedural-animals (MIT), copyright (c)
+2026 Majid Manzarpour and procedural-animals contributors.
+https://github.com/majidmanzarpour/threejs-procedural-animals/tree/c95ae49346aa8e140a924376cec6cf0073d99512
+The bake also uses three.js 0.186.1 (MIT), copyright 2010-2026
+three.js authors. See notices/Procedural-Animals.txt and notices/Three.txt.
+Regeneration sources: sdk/tools/fauna. No browser runtime is required.
+
+genome.gd adapts the interpolation of homologous parts from
+Infinigen, util/genome.py (Alexander Raistrick). Copyright (c) 2023
+Princeton University, BSD-3-Clause. See notices/Infinigen.txt.
+https://github.com/princeton-vl/infinigen/blob/3a33ea7191a9cece395eb572ee6136643b3c2a80/src/infinigen/assets/objects/creatures/util/genome.py
+
+food_web.gd adapts the energy and individual cost calculation from
+Thrive's Auto-Evo MichePopulation.cs, copyright (C) 2013-2026
+Revolutionary Games. GPL version 3 or later. See notices/GPL-3.0.txt.
+The adaptation uses the standard GPL terms, without the optional
+mod-linking exception.
+https://github.com/Revolutionary-Games/Thrive/blob/4595d2a18502f738761c55afd63233531030b8ca/src/auto-evo/simulation/MichePopulation.cs
+
+All adaptations made for OctoFox OS on 13 December 2026.

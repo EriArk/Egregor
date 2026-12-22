@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends RefCounted
+## Campaign only. Stock earmarked for freight is never used by the galley.
+const PRODUCE={"nursery":"greens","range":"milk","fishery":"fillet"}
+const MENU=[
+ ["fillet","Line-caught fish","steak",{"health":30,"energy":15},"Reserve a fresh catch"],
+ ["greens","Garden salad","salad",{"mana":20,"energy":25},"Visit a plant nursery"],
+ ["milk","Pasture pancakes","pancakes",{"health":20,"energy":25},"Visit a pasture"],
+ ["game","Wild steak","steak",{"health":20,"energy":35},"Track a herd · Aim Pulse"]]
+const CAP=8
+var towns:={}
+var pantry:={}
+var meals:={}
+var shipments:=0
+var last_convoy:=-1
+
+func town(site:int)->Dictionary:
+ var key:=str(site)
+ if not towns.has(key):towns[key]={"comfort":70,"habitat":90,"herd":12,"basket":-1}
+ return towns[key]
+
+func snapshot()->Dictionary:
+ return {"towns":towns,"pantry":pantry,"meals":meals,"shipments":shipments,"last":last_convoy}.duplicate(true)
+
+static func bounded(v,lo:int,hi:int)->bool:
+ return typeof(v) in [TYPE_INT,TYPE_FLOAT] and v>=lo and v<=hi and int(v)==v
+
+static func valid(d,sites:Dictionary,now:int)->bool:
+ if not d is Dictionary or not d.get("towns") is Dictionary or not bounded(d.get("shipments"),0,2147483647) or not bounded(d.get("last"),-1,now):return false
+ for key in d.towns:
+  if not key is String or str(int(key))!=key or not sites.has(int(key)):return false
+  var t=d.towns[key]
+  if not t is Dictionary or not bounded(t.get("comfort"),0,100) or not bounded(t.get("habitat"),0,100) or not bounded(t.get("herd"),0,12) or not bounded(t.get("basket"),-1,now):return false
+ for bag in [d.get("pantry"),d.get("meals")]:
+  if not bag is Dictionary:return false
+  for sku in bag:
+   if (sku!="game" and sku not in PRODUCE.values()) or not bounded(bag[sku],0,CAP):return false
+ return true
+
+func restore(d:Dictionary):
+ towns=d.get("towns",{}).duplicate(true);pantry=d.get("pantry",{}).duplicate();meals=d.get("meals",{}).duplicate()
+ shipments=int(d.get("shipments",0));last_convoy=int(d.get("last",-1))
+ for row in towns.values():
+  for key in row:row[key]=int(row[key])
+ for bag in [pantry,meals]:
+  for key in bag:bag[key]=int(bag[key])
+
+func harvest(site:int,hunt:bool,cost:int):
+ var t:=town(site)
+ t.habitat=maxi(0,t.habitat-cost)
+ if hunt:t.herd=maxi(0,t.herd-1)
+
+static func awaiting_collection(info:Dictionary,stock:Array,capacity:int) -> bool:
+ return capacity-stock[info.output]<info.units
+
+func shift(w,site:int,info:Dictionary,stock:Array,held:int):
+ if w.now%int(info.period)!=0:return
+ var t:=town(site)
+ var supplied:bool=stock[info.need]-held>=w.League.shift_cost(info)
+ # A near-full warehouse pauses production. The town still needs one
+ # uncommitted unit for maintenance every three minutes.
+ var idle:=awaiting_collection(info,stock,w.MAX_STOCK)
+ var upkeep:bool=idle and w.now%180==0
+ if idle:supplied=stock[info.need]>held
+ var industrial:bool=info.id in ["mine","exchange"]
+ var care:=0
+ # A staffed, supplied plant can recycle waste. Under stress it runs shorter shifts.
+ if not idle and supplied and industrial and t.habitat<60 and stock[2]>w.reserved_exports(site,2)+(w.League.shift_cost(info) if info.need==2 else 0):
+  stock[2]-=1;care=8
+  if info.need==2:w.supply.draw(site,2,1)
+ var prior:int=stock[info.output]
+ var inputs:int=stock[info.need]
+ if idle:
+  if upkeep and supplied:stock[info.need]-=1
+ else:w.League.shift(info,stock,w.now,held,w.MAX_STOCK)
+ var penalty:=int(t.comfort<35)+int(t.habitat<45)+int(info.id=="lodge" and t.herd<5)
+ if not idle and penalty>0:stock[info.output]=maxi(prior+1,stock[info.output]-penalty)
+ var active:bool=stock[info.output]>prior
+ var regular:int=stock[info.output]
+ if w.corridor!="" and active and supplied and penalty==0:
+  w.transit.district_shift(w,site,info,stock)
+ if inputs>stock[info.need]:
+  var team:Dictionary=w.supply.workforce(w,site) if stock[info.output]>regular else {}
+  w.supply.draw(site,info.need,inputs-stock[info.need],w.now if active else -1,team)
+  if active:w.supply.finish(w,site,info.output,stock[info.output]-prior)
+ var pressure:=4 if industrial else (2 if info.id in ["lodge","range","fishery"] else 0)
+ t.habitat=clampi(t.habitat+care+(1-pressure if active else 4),0,100)
+ if not idle or upkeep:
+  t.comfort=clampi(t.comfort+(3 if supplied else -6)+int(active and supplied)-int(t.habitat<40)*3,0,100)
+ if w.now%1800==0 and t.habitat>=55:t.herd=mini(12,t.herd+1)
+ elif t.habitat<20:t.herd=maxi(0,t.herd-1)
+
+# Workshops lend capacity, not inventory. At most one cooperative shipment per
+# five simulated minutes across all clans, even after a save/load or rejoin.
+func convoy(w,capacity:Array)->int:
+ if capacity.size()!=2 or w.now-last_convoy<300:return -1
+ var dest:=-1;var best:=0;var good:=0
+ for site:int in w.districts:
+  var k:int=w.districts[site].need
+  if k not in [1,2] or capacity[k-1]<1:continue
+  var gap:int=w.supply_gap(site,k)
+  if gap<=0:continue
+  var rank:int=gap*10+100-town(site).comfort
+  if rank>best:best=rank;dest=site;good=k
+ if dest>=0:
+  var stock:Array=w.ports[str(dest)].stock
+  var count:=mini(2,mini(capacity[good-1],w.supply_gap(dest,good)))
+  stock[good]+=count;shipments+=count;last_convoy=w.now
+ return dest
+
+func basket_reason(w,site:int)->String:
+ var sku:String=PRODUCE.get(w.districts.get(site,{}).get("id",""),"")
+ if sku=="":return "No fresh produce here"
+ if pantry.get(sku,0)>=CAP:return "Pantry full"
+ var wait:int=120-(w.now-town(site).basket)
+ if town(site).basket>=0 and wait>0:return "Next basket in %d s"%wait
+ if w.exportable(site,0)<=w.districts[site].reserve:return "Reserved for residents"
+ return ""
+
+func basket(w,site:int)->bool:
+ if basket_reason(w,site)!="":return false
+ var sku=PRODUCE[w.districts[site].id]
+ w.ports[str(site)].stock[0]-=1
+ town(site).basket=w.now
+ pantry[sku]=pantry.get(sku,0)+1
+ return true

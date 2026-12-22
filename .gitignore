@@ -1,0 +1,109 @@
+# CMake / build outputs
+build/
+build-*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Makefile
+compile_commands.json
+install_manifest.txt
+/CMakeUserPresets.json
+/.cache/
+
+# Ninja
+.ninja_deps
+.ninja_log
+build.ninja
+
+# Qt generated files
+*.qmlc
+*.jsc
+qmlcache/
+.qtc_clangd/
+CMakeLists.txt.user*
+*.pro.user*
+
+# Binaries / objects
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dll
+*.dylib
+*.exe
+
+# Packaging outputs
+*.AppImage
+*.deb
+*.rpm
+*.pkg.tar.*
+*.tar.gz
+*.tar.zst
+*.zip
+out/
+dist/
+package/
+
+# IDE/editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Logs / temp / runtime state
+*.log
+*.tmp
+*.pid
+*.core
+__pycache__/
+/core
+runtime/
+!docs/adapters/implementations/runtime/
+!docs/adapters/implementations/runtime/**
+cache/
+
+# Local device/developer overrides
+.env
+.env.*
+!.env.example
+local.cmake
+local.conf
+config.local.*
+/fluxer.md
+
+# User content / emulator data must never be committed
+/games/
+roms/
+bios/
+firmware/
+saves/
+states/
+user-data/
+private-assets/
+traineros.sqlite3*
+/device-baseline*.txt
+device-check-*.json
+
+# Local research downloads and generated design captures/helpers
+/work/research/
+/work/visuals/*.png
+/work/visuals/check-*.cjs
+
+# Local agent configuration and run artifacts (never global Codex history)
+/.codex/
+/.codex-*/
+
+# Local demo recordings; index and checksums are tracked
+/videos/**/*.mp4
+/videos/screenshots/**/*.png
+/videos/screenshots/**/*.jpg
+/videos/screenshots/**/*.jpeg
+/videos/screenshots/**/*.webp

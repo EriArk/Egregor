@@ -1,0 +1,92 @@
+{
+ "port-0": {
+  "title": "Shipyard production",
+  "product": "Replacement components",
+  "inputs": {
+   "food": 2,
+   "medical": 2
+  },
+  "output": "components",
+  "quantity": 4,
+  "cycle": 60,
+  "capacity": 32,
+  "legacy_export": "components"
+ },
+ "port-2": {
+  "title": "Shipyard production",
+  "product": "Replacement components",
+  "inputs": {
+   "food": 2,
+   "medical": 2
+  },
+  "output": "components",
+  "quantity": 4,
+  "cycle": 60,
+  "capacity": 32,
+  "legacy_export": "components"
+ },
+ "port-11": {
+  "title": "Shipyard production",
+  "product": "Replacement components",
+  "inputs": {
+   "food": 2,
+   "medical": 2
+  },
+  "output": "components",
+  "quantity": 4,
+  "cycle": 60,
+  "capacity": 32,
+  "legacy_export": "components"
+ },
+ "port-15": {
+  "title": "Life sciences lab",
+  "product": "Culture samples",
+  "inputs": {
+   "components": 2,
+   "food": 1
+  },
+  "output": "medical",
+  "quantity": 4,
+  "cycle": 90,
+  "capacity": 32,
+  "legacy_export": "medical"
+ },
+ "port-16": {
+  "title": "Wayfinders’ chart office",
+  "product": "Survey data samples",
+  "inputs": {
+   "food": 2,
+   "components": 1
+  },
+  "output": "medical",
+  "quantity": 3,
+  "cycle": 60,
+  "capacity": 32,
+  "legacy_export": "medical"
+ },
+ "port-17": {
+  "title": "Mineral assay office",
+  "product": "Graded mineral samples",
+  "inputs": {
+   "components": 2
+  },
+  "output": "medical",
+  "quantity": 3,
+  "cycle": 60,
+  "capacity": 32,
+  "legacy_export": "ore"
+ },
+ "port-33": {
+  "title": "Hydrography workshop",
+  "product": "Calibrated sensor components",
+  "inputs": {
+   "food": 1,
+   "medical": 2
+  },
+  "output": "components",
+  "quantity": 4,
+  "cycle": 90,
+  "capacity": 32,
+  "legacy_export": "components"
+ }
+}

@@ -1,0 +1,22 @@
+Vulkan 1.4.363 - Forward Mobile - Using Device #0: Qualcomm - Turnip Adreno (TM) 740
+INFO Turnip Adreno (TM) 740 (1280, 720) Medium current=Medium
+PHASE arrival frames=70 first=17.0 p95=21.4 max=23.8 draws_compiled=0 scale=100
+PHASE down0 frames=86 first=24.2 p95=23.4 max=109.9 draws_compiled=0 scale=95
+PHASE shore0.0 frames=1 first=1208.8 p95=1208.8 max=1208.8 draws_compiled=0 scale=95
+PHASE shore0.1 frames=56 first=68.5 p95=22.9 max=68.5 draws_compiled=0 scale=90
+PHASE shore0.2 frames=59 first=16.5 p95=18.0 max=33.6 draws_compiled=0 scale=90
+PHASE shore0.3 frames=60 first=17.1 p95=17.1 max=17.4 draws_compiled=0 scale=90
+PHASE shore0.4 frames=61 first=16.3 p95=17.2 max=18.9 draws_compiled=0 scale=90
+PHASE shore0.5 frames=61 first=16.5 p95=17.2 max=18.8 draws_compiled=0 scale=90
+PHASE shore0.6 frames=61 first=16.4 p95=16.9 max=17.0 draws_compiled=0 scale=90
+PHASE up0 frames=94 first=16.4 p95=23.1 max=37.3 draws_compiled=0 scale=90
+PHASE down1 frames=105 first=19.2 p95=19.2 max=33.3 draws_compiled=0 scale=90
+PHASE shore1.0 frames=61 first=23.6 p95=17.3 max=23.6 draws_compiled=0 scale=90
+PHASE shore1.1 frames=61 first=16.6 p95=17.4 max=18.0 draws_compiled=0 scale=90
+PHASE shore1.2 frames=60 first=17.0 p95=17.8 max=17.9 draws_compiled=0 scale=90
+PHASE shore1.3 frames=60 first=15.8 p95=17.9 max=33.2 draws_compiled=0 scale=90
+PHASE shore1.4 frames=60 first=16.6 p95=17.7 max=32.8 draws_compiled=0 scale=90
+PHASE shore1.5 frames=59 first=16.8 p95=18.0 max=33.5 draws_compiled=0 scale=90
+PHASE shore1.6 frames=61 first=15.8 p95=17.7 max=17.9 draws_compiled=0 scale=90
+PHASE up1 frames=105 first=17.6 p95=17.8 max=20.2 draws_compiled=0 scale=90
+DONE

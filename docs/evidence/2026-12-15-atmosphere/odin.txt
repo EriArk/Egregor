@@ -1,0 +1,95 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.363 - Forward Mobile - Using Device #0: Qualcomm - Turnip Adreno (TM) 740
+INFO Turnip Adreno (TM) 740 (1280, 720) Medium current=Medium
+INFO cabin max 60 vsync 1
+POSE cabin 0 scale=100 fps=60.0 p95=17.16 max=17.38 focus=true
+POSE cabin 1 scale=100 fps=54.0 p95=17.78 max=93.28 focus=true
+POSE cabin 2 scale=100 fps=58.0 p95=18.41 max=33.75 focus=true
+POSE cabin 3 scale=100 fps=60.0 p95=17.55 max=18.02 focus=true
+POSE cabin 4 scale=100 fps=60.0 p95=17.68 max=18.36 focus=true
+POSE cabin 5 scale=100 fps=60.0 p95=17.56 max=18.53 focus=true
+POSE cabin 6 scale=100 fps=60.1 p95=17.62 max=18.14 focus=true
+POSE cabin 7 scale=100 fps=60.0 p95=17.67 max=18.15 focus=true
+POSE cabin 8 scale=100 fps=60.0 p95=17.60 max=17.72 focus=true
+INFO engineering max 60 vsync 1
+POSE engineering 0 scale=100 fps=44.5 p95=23.58 max=23.74 focus=true
+POSE engineering 1 scale=95 fps=44.9 p95=23.22 max=30.45 focus=true
+POSE engineering 2 scale=95 fps=54.3 p95=22.42 max=23.27 focus=true
+POSE engineering 3 scale=95 fps=58.0 p95=18.77 max=35.94 focus=true
+POSE engineering 4 scale=95 fps=60.0 p95=18.16 max=24.60 focus=true
+POSE engineering 5 scale=95 fps=60.0 p95=18.05 max=18.40 focus=true
+POSE engineering 6 scale=95 fps=59.0 p95=17.90 max=33.48 focus=true
+POSE engineering 7 scale=95 fps=60.1 p95=17.86 max=18.33 focus=true
+POSE engineering 8 scale=95 fps=58.9 p95=18.25 max=32.57 focus=true
+INFO island max 60 vsync 1
+POSE island 0 scale=95 fps=60.0 p95=17.10 max=18.99 focus=true
+POSE island 1 scale=95 fps=60.0 p95=17.01 max=17.08 focus=true
+POSE island 2 scale=95 fps=59.0 p95=17.97 max=34.14 focus=true
+POSE island 3 scale=95 fps=60.0 p95=17.61 max=17.95 focus=true
+POSE island 4 scale=95 fps=60.0 p95=17.61 max=18.64 focus=true
+POSE island 5 scale=95 fps=59.0 p95=17.77 max=33.64 focus=true
+POSE island 6 scale=95 fps=60.0 p95=17.62 max=18.00 focus=true
+POSE island 7 scale=95 fps=60.0 p95=17.35 max=17.85 focus=true
+POSE island 8 scale=95 fps=60.0 p95=17.58 max=17.80 focus=true
+INFO bridge max 60 vsync 1
+POSE bridge 0 scale=95 fps=60.1 p95=18.71 max=23.17 focus=true
+POSE bridge 1 scale=95 fps=59.9 p95=18.62 max=21.48 focus=true
+POSE bridge 2 scale=95 fps=58.1 p95=19.88 max=33.80 focus=true
+POSE bridge 3 scale=95 fps=59.8 p95=18.17 max=20.38 focus=true
+POSE bridge 4 scale=95 fps=59.3 p95=18.04 max=29.16 focus=true
+POSE bridge 5 scale=95 fps=58.0 p95=21.14 max=33.59 focus=true
+POSE bridge 6 scale=95 fps=60.0 p95=18.11 max=18.55 focus=true
+POSE bridge 7 scale=95 fps=60.1 p95=17.72 max=18.14 focus=true
+POSE bridge 8 scale=95 fps=59.0 p95=17.87 max=33.21 focus=true
+INFO sun max 60 vsync 1
+POSE sun 0 scale=100 fps=60.0 p95=17.67 max=17.90 focus=true
+POSE sun 1 scale=100 fps=59.1 p95=17.50 max=33.38 focus=true
+POSE sun 2 scale=100 fps=60.0 p95=17.43 max=17.73 focus=true
+POSE sun 3 scale=100 fps=59.0 p95=17.49 max=34.42 focus=true
+POSE sun 4 scale=100 fps=60.0 p95=17.73 max=17.86 focus=true
+POSE sun 5 scale=100 fps=60.0 p95=17.73 max=18.04 focus=true
+POSE sun 6 scale=100 fps=59.0 p95=17.48 max=34.83 focus=true
+POSE sun 7 scale=100 fps=60.0 p95=17.74 max=17.96 focus=true
+POSE sun 8 scale=100 fps=59.0 p95=17.64 max=33.51 focus=true
+INFO no-rays max 60 vsync 1
+POSE no-rays 0 scale=100 fps=60.0 p95=17.76 max=17.93 focus=true
+POSE no-rays 1 scale=100 fps=60.0 p95=17.42 max=18.04 focus=true
+POSE no-rays 2 scale=100 fps=60.0 p95=17.56 max=17.99 focus=true
+POSE no-rays 3 scale=100 fps=60.0 p95=17.55 max=17.91 focus=true
+POSE no-rays 4 scale=100 fps=60.0 p95=17.60 max=17.79 focus=true
+POSE no-rays 5 scale=100 fps=60.0 p95=17.58 max=18.15 focus=true
+POSE no-rays 6 scale=100 fps=60.1 p95=17.72 max=17.93 focus=true
+POSE no-rays 7 scale=100 fps=60.0 p95=17.54 max=17.95 focus=true
+POSE no-rays 8 scale=100 fps=59.1 p95=17.67 max=33.17 focus=true
+INFO marsh count 616 / 821
+INFO marsh max 60 vsync 1
+POSE marsh 0 scale=100 fps=58.1 p95=17.91 max=33.58 focus=true
+POSE marsh 1 scale=100 fps=60.0 p95=17.52 max=17.80 focus=true
+POSE marsh 2 scale=100 fps=58.0 p95=17.84 max=34.13 focus=true
+POSE marsh 3 scale=100 fps=60.0 p95=17.83 max=19.28 focus=true
+POSE marsh 4 scale=100 fps=60.0 p95=17.55 max=18.12 focus=true
+POSE marsh 5 scale=100 fps=60.0 p95=17.42 max=17.96 focus=true
+POSE marsh 6 scale=100 fps=60.0 p95=17.47 max=17.96 focus=true
+POSE marsh 7 scale=100 fps=60.0 p95=17.47 max=18.26 focus=true
+POSE marsh 8 scale=100 fps=60.1 p95=17.41 max=18.11 focus=true
+INFO clear max 60 vsync 1
+POSE clear 0 scale=100 fps=60.0 p95=17.92 max=18.61 focus=true
+POSE clear 1 scale=100 fps=60.0 p95=17.45 max=17.89 focus=true
+POSE clear 2 scale=100 fps=59.0 p95=17.47 max=33.93 focus=true
+POSE clear 3 scale=100 fps=59.0 p95=18.02 max=33.82 focus=true
+POSE clear 4 scale=100 fps=60.1 p95=17.36 max=17.83 focus=true
+POSE clear 5 scale=100 fps=59.0 p95=17.83 max=34.13 focus=true
+POSE clear 6 scale=100 fps=60.0 p95=17.61 max=18.00 focus=true
+POSE clear 7 scale=100 fps=59.0 p95=17.54 max=33.65 focus=true
+POSE clear 8 scale=100 fps=60.1 p95=17.60 max=17.72 focus=true
+INFO repeat max 60 vsync 1
+POSE repeat 0 scale=100 fps=59.9 p95=21.17 max=21.79 focus=true
+POSE repeat 1 scale=100 fps=60.1 p95=20.72 max=20.88 focus=true
+POSE repeat 2 scale=100 fps=60.0 p95=20.46 max=21.06 focus=true
+POSE repeat 3 scale=100 fps=60.0 p95=20.07 max=23.29 focus=true
+POSE repeat 4 scale=100 fps=60.0 p95=19.48 max=19.89 focus=true
+POSE repeat 5 scale=100 fps=60.0 p95=19.74 max=20.53 focus=true
+POSE repeat 6 scale=100 fps=59.9 p95=19.74 max=21.92 focus=true
+POSE repeat 7 scale=100 fps=59.1 p95=20.17 max=30.84 focus=true
+POSE repeat 8 scale=100 fps=60.1 p95=17.33 max=17.82 focus=true
+DONE

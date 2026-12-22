@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "revision": 12,
+  "templateBytes": 53129624,
+  "files": 51,
+  "wearables": 22,
+  "eyeSets": 14,
+  "paletteAccessors": 30,
+  "hairFitSourcesPreserved": true,
+  "rigBones": 54,
+  "clips": 8,
+  "manifestSha256": "faaf477de66d3b142b3373711941ffb0141bcda2f86c3725532a17d8aa631d5e",
+  "approvedFace": {
+    "passed": true,
+    "reference": "painted-face-2026-10-29",
+    "headVertices": 8222,
+    "protectedVertices": 7206,
+    "protectedPositionsAndNormalsExact": true,
+    "fittedSocketsVerified": true,
+    "bodyCorrectivesPreserveHead": true
+  }
+}

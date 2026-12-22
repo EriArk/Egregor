@@ -1,0 +1,239 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+extends "res://addons/avatar/interaction_cue.gd"
+const Deck=preload("res://addons/avatar/deck_ui.gd")
+var bindings
+var strip:=PanelContainer.new()
+var commands:=HBoxContainer.new()
+var last_actions:Array=[]
+var strip_pad:=false
+
+func _ready() -> void:
+ super()
+ var display=get_node("/root/GameDisplay")
+ display.shell_family=configured_family
+ display.changed.connect(_refresh_layout)
+ _refresh_layout()
+ process_mode=Node.PROCESS_MODE_ALWAYS
+ device_changed.connect(func():last_actions=[])
+ strip.mouse_filter=MOUSE_FILTER_IGNORE;strip.add_theme_stylebox_override("panel",Deck.frame(Color(Deck.BG,.96),Deck.LINE,12,6,10))
+ add_child(strip);strip.hide()
+ commands.mouse_filter=MOUSE_FILTER_IGNORE;commands.add_theme_constant_override("separation",18);strip.add_child(commands)
+
+func _refresh_layout():
+ var next:String=get_node("/root/GameDisplay").pad_family(active_pad)
+ if family!=next:
+  family=next;device_changed.emit()
+
+func _select_pad(id:int)->void:
+ active_pad=id
+ family=get_node("/root/GameDisplay").pad_family(id)
+
+func menu_key(confirm:bool)->String:
+ var south:bool=family in ["xbox","steam","playstation"]
+ return button_name(JOY_BUTTON_A if south==confirm else JOY_BUTTON_B)
+
+func action_symbol() -> String:
+ if not bindings:return super()
+ return button_name(bindings.physical(2,USE_BUTTON)) if gamepad else bindings.caption(0,6)
+
+func glyph(action:String) -> String:
+ if action=="field_interact":return action_symbol()
+ if action=="field_swap" and not bindings:return button_name(JOY_BUTTON_Y) if gamepad else "Z"
+ if action=="field_swap" and bindings:
+  return button_name(bindings.physical(2,JOY_BUTTON_Y)) if gamepad else bindings.caption(0,14)
+ if action=="tool_primary":
+  if gamepad:return trigger(false)
+  return bindings.caption(0,10) if bindings else "LMB"
+ if action=="tune_tool":return "↔" if gamepad else (bindings.caption(0,20) if bindings else "R")
+ if action=="heavy_tool":
+  if gamepad:return button_name(bindings.physical(2,JOY_BUTTON_RIGHT_STICK) if bindings else JOY_BUTTON_RIGHT_STICK)
+  return bindings.caption(0,19) if bindings else "H"
+ if action=="eva_boost":
+  if gamepad:return button_name(bindings.physical(2,JOY_BUTTON_LEFT_STICK) if bindings else JOY_BUTTON_LEFT_STICK)
+  return bindings.caption(0,4) if bindings else "Shift"
+ if action=="eva_back":return button_name(JOY_BUTTON_A) if gamepad else glyph("cancel_ship")
+ if action in ["field_jump","field_crouch"]:
+  var jump:=action=="field_jump"
+  if gamepad:
+   var key:=JUMP_BUTTON if jump else JOY_BUTTON_LEFT_SHOULDER
+   return button_name(bindings.physical(2,key) if bindings else key)
+  if bindings:return bindings.caption(0,5 if jump else 7)
+ if action in ["kite_boost","kite_mark","kite_recall","kite_fire","kite_group"]:
+  var i:=["kite_boost","kite_mark","kite_recall","kite_fire","kite_group"].find(action)
+  if gamepad:
+   if i==3:return trigger(false)
+   var key:int=[JOY_BUTTON_LEFT_STICK,JOY_BUTTON_X,JOY_BUTTON_B,-1,JOY_BUTTON_Y][i]
+   return button_name(bindings.physical(3,key) if bindings else key)
+  return bindings.caption(1,[14,20,15,18,22][i]) if bindings else ["Shift","T","Enter","F / LMB","G"][i]
+ if gamepad:
+  if action in ["ui_accept","interact","confirm_place"]:return menu_key(true)
+  if action in ["ui_cancel","cancel_ship"]:return menu_key(false)
+ if bindings and not gamepad:
+  if action=="quick_ship":return bindings.caption(0,16)
+  if action=="kite_power":return bindings.caption(1,12)
+  if action=="kite_brake":return bindings.caption(1,13)
+  if action=="field_aim":return bindings.caption(0,11)
+  if action=="field_use":return bindings.caption(0,15)+" / "+bindings.caption(0,10)
+  if action in ["interact","field_interact"]:return action_symbol()
+ match action:
+  "kite_power":return trigger(true) if gamepad else "[ ]"
+  "kite_brake":return button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "Tab"
+  "field_aim":return trigger(true) if gamepad else "RMB"
+  "field_use":return trigger(false) if gamepad else "G / LMB"
+  "activity_use":return glyph("interact") if gamepad else "LMB / Space"
+  "activity_select":return "↔" if gamepad else "A D / Wheel"
+  "fish_release":return glyph("pick_item") if gamepad else "X"
+  "fish_reel":return trigger(false) if gamepad else "LMB / Space"
+  "fish_hook":return trigger(true) if gamepad else "RMB / R"
+  "fish_angle":return "LS / RS" if gamepad else "Mouse / A D"
+  "vertical":return "↕"
+  "ui_up":return "↑"
+  "horizontal":return "↔"
+  "grid":return "↔ ↕"
+  "turn":return "RS"
+  "throttle":return trigger(true)+" "+button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "[ ]"
+  "next_item":return button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "]"
+  "tab_pair":return button_name(JOY_BUTTON_LEFT_SHOULDER)+"  "+button_name(JOY_BUTTON_RIGHT_SHOULDER) if gamepad else "[ ]"
+  "decor_offset":return glyph("category_pair") if gamepad else "R / C"
+  "category_pair":return trigger(true)+"  "+trigger(false) if gamepad else ", ."
+  "rotation":return "← →" if gamepad else "Q E"
+ for event in InputMap.action_get_events(action):
+  if gamepad and event is InputEventJoypadButton:
+   return button_name(event.button_index)
+  if not gamepad and event is InputEventKey:
+   return OS.get_keycode_string(event.physical_keycode if event.physical_keycode else event.keycode).replace("Escape","Esc")
+ return ""
+
+func badge(label:Label,action:String) -> void:
+ var symbol:=glyph(action)
+ label.text=symbol;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.custom_minimum_size=Vector2(26,26)
+ label.add_theme_font_size_override("font_size",16);label.add_theme_color_override("font_color",INK)
+ var is_face:=gamepad and (symbol in ["A","B","X","Y","×","○","□","△"] or (symbol in Deck.Icons.FACE_DIRECTIONS and action!="ui_up"))
+ var icon:Badge=label.get_node_or_null("FaceIcon")
+ if is_face:
+  if not icon:
+   icon=Badge.new();icon.name="FaceIcon";icon.mouse_filter=MOUSE_FILTER_IGNORE
+   label.add_child(icon);icon.set_anchors_preset(PRESET_CENTER)
+   icon.offset_left=-13;icon.offset_right=13;icon.offset_top=-13;icon.offset_bottom=13
+  icon.show();icon.update_icon(symbol,true,false)
+  label.text="";label.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+ else:
+  if icon:icon.hide()
+  label.add_theme_stylebox_override("normal",skin(GOLD,5,6,1))
+ label.reset_size()
+
+func button_hint(b:Button,action:String) -> void:
+ var key:=Label.new();b.add_child(key);key.mouse_filter=MOUSE_FILTER_IGNORE
+ for state in ["normal","hover","pressed","disabled","hover_pressed"]:
+  var shape:=b.get_theme_stylebox(state).duplicate()
+  shape.content_margin_left=47
+  b.add_theme_stylebox_override(state,shape)
+ var update:=func():
+  badge(key,action);key.visible=not touch
+  if action=="quick_ship":
+   var left:=6 if touch else ceili(key.size.x)+14
+   for state in ["normal","hover","pressed","disabled","hover_pressed"]:
+    b.get_theme_stylebox(state).content_margin_left=left
+  key.position=Vector2(5 if action=="quick_ship" else 23-key.size.x*.5,(b.size.y-key.size.y)*.5).round()
+ device_changed.connect(update)
+ b.resized.connect(update)
+ update.call()
+
+func show_world(id:String,caption:String,camera:Camera3D,at:Vector3,character:Vector3,action:="interact") -> void:
+ if focus_id!="":clear_world()
+ present(id,caption,camera,at,character,glyph(action))
+
+func actions(rows:Array) -> void:
+ strip.visible=not rows.is_empty()
+ if rows.is_empty():return
+ if rows!=last_actions or strip_pad!=gamepad:
+  last_actions=rows.duplicate();strip_pad=gamepad
+  for node in commands.get_children():commands.remove_child(node);node.queue_free()
+  for row in rows:
+   var pair:=HBoxContainer.new();pair.mouse_filter=MOUSE_FILTER_IGNORE;pair.add_theme_constant_override("separation",6)
+   var keys:Array=row[0] if row[0] is Array else [row[0]]
+   for action in keys:
+    if pair.get_child_count():
+     var plus:=Label.new();plus.text="+";plus.add_theme_color_override("font_color",PAPER);pair.add_child(plus)
+    var key:=Label.new();badge(key,action);pair.add_child(key)
+   var caption:=Label.new();caption.text=row[1];caption.add_theme_font_size_override("font_size",17);caption.add_theme_color_override("font_color",PAPER);pair.add_child(caption)
+   commands.add_child(pair)
+  strip.reset_size()
+ var factor:=minf(1.0,maxf(1.0,size.x-24)/strip.size.x)
+ strip.scale=Vector2.ONE*factor
+ strip.position=(size-strip.size*factor-Vector2(18,12)).round()
+
+# A steady target above the controls for actions performed while aiming.
+# The world bubble already owns the current input family and face icons.
+var focus_id:=""
+var hold_required:=false
+var pointer_id:=-1
+var pointer_target:=""
+const MOUSE_POINTER:=-2
+
+func cancel_pointer() -> void:
+ pointer_id=-1;pointer_target=""
+
+func clear_world() -> void:
+ focus_id=""
+ cancel_pointer()
+ super()
+
+func show_focus(id:String,caption:String,action:String,hold:=false) -> void:
+ if focus_id!=id or hold_required!=hold:
+  cancel_pointer();pressed_station=""
+ focus_id=id;station=id;hold_required=hold
+ var symbol:=glyph(action)
+ # Wide custom bindings must never get clipped in a 26 px keycap.
+ if not gamepad and not touch and symbol.length()>3:
+  caption=symbol+"   ·   "+caption
+  symbol="·"
+ if bubble.text!=caption:
+  bubble.text=caption;bubble.reset_size()
+ footprint=bubble.size
+ tail.hide();secondary.hide()
+ mark.update_icon(symbol,gamepad,touch)
+ var factor:=minf(1.,maxf(1.,size.x-32.)/bubble.size.x)
+ bubble.scale=Vector2.ONE*factor
+ bubble.position=Vector2((size.x-bubble.size.x*factor)*.5,size.y-70.-bubble.size.y*factor).round()
+ bubble.show()
+
+func holding(id:String) -> bool:
+ return hold_required and id!="" and pointer_target==id and focus_id==id and bubble.is_visible_in_tree()
+
+# Gameplay consumes input before GUI dispatch (including touch on EVA).
+# Capture a single contact. Releasing over a new object cannot activate it.
+func pointer(event:InputEvent) -> bool:
+ if focus_id=="" or not bubble.is_visible_in_tree():return false
+ var finger:=event is InputEventScreenTouch or event is InputEventScreenDrag
+ var mouse:=event is InputEventMouseButton or event is InputEventMouseMotion
+ if not finger and not mouse:return false
+ if mouse and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or event.device==InputEvent.DEVICE_ID_EMULATION):return false
+ if event is InputEventMouseButton and event.button_index!=MOUSE_BUTTON_LEFT:return false
+ var index:int=event.index if finger else MOUSE_POINTER
+ var inside:=bubble.get_global_rect().has_point(event.position)
+ if event is InputEventScreenDrag or event is InputEventMouseMotion:
+  if index!=pointer_id:return false
+  if not inside:cancel_pointer()
+  return true
+ if event.pressed:
+  if not inside or pointer_id!=-1:return false
+  pointer_target=focus_id;pointer_id=index
+  return true
+ if index!=pointer_id:return false
+ var commit:bool=inside and not event.canceled and not hold_required and pointer_target==focus_id
+ cancel_pointer()
+ if commit:used.emit(focus_id)
+ return true
+
+func show_pickup(id:String,caption:String,camera:Camera3D,at:Vector3,character:Vector3) -> void:
+ if focus_id!=id:cancel_pointer()
+ # A close-up may put both world anchors behind the helmet. Keep the
+ # fallback still while the finger is down, even if the camera pans.
+ if (pointer_target==id and not tail.visible) or (not gamepad and action_symbol().length()>3):
+  show_focus(id,caption,"field_interact");return
+ present(id,caption,camera,at,character,action_symbol())
+ if bubble.visible:
+  focus_id=id;hold_required=false
+ else:show_focus(id,caption,"field_interact")
