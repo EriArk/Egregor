@@ -1,0 +1,8 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 100 100">
+ <defs><path id="wheel" fill-rule="evenodd" d="M42 6H58L61 18L66 20L77 14L88 25L82 36L84 41L96 44V60L84 62L82 68L88 79L77 90L66 84L61 86L58 96H42L39 86L34 84L23 90L12 79L18 68L16 62L4 60V44L16 41L18 36L12 25L23 14L34 20L39 18ZM65 52A15 15 0 1 0 35 52A15 15 0 1 0 65 52Z"/></defs>
+ <use xlink:href="#wheel" transform="translate(0 9) scale(1 .93)" fill="#996039"/>
+ <use xlink:href="#wheel" transform="scale(1 .93)" fill="#ffbf6f"/>
+ <circle fill="none" cx="50" cy="48" r="23" stroke="#af683f" stroke-width="12"/>
+ <circle fill="none" cx="50" cy="48" r="16" stroke="#fff3b4" stroke-width="6"/>
+ <path d="M17 45Q23 14 54 15" fill="none" stroke="#ffecb4" stroke-width="5"/>
+</svg>

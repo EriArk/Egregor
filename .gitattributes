@@ -52,3 +52,7 @@ docs/adapters/implementations/runtime/packaging/emulators/supermodel/GLU-NOTICES
 # Preserve the exact upstream Odamex third-party notices.
 packaging/emulators/odamex/3RD-PARTY-LICENSES text eol=lf whitespace=-blank-at-eol
 docs/adapters/implementations/runtime/packaging/emulators/odamex/3RD-PARTY-LICENSES text eol=lf whitespace=-blank-at-eol
+
+# Keep the pinned Bazaar inputs byte-identical across checkouts, including upstream CRLF notices.
+vendor/market/** -text
+vendor/market/licenses/** whitespace=-blank-at-eol,-blank-at-eof

@@ -69,6 +69,11 @@ def build(crates: Path, output: Path) -> None:
 def stage_market(game: Path, *, standalone: bool = False) -> None:
     destination = game/'market'
     supplied = os.environ.get('OCTOFOX_BAZAAR_BUNDLE')
+    # The private game checkout carries its exact, prepared Crates revision.
+    # Keep explicit inputs available for maintainers testing a new revision.
+    bundled = Path(__file__).resolve().parents[2]/'vendor/market'
+    if not supplied and 'OCTOFOX_CRATES_SOURCE' not in os.environ and bundled.is_dir():
+        supplied = bundled
     if supplied:
         bundle = Path(supplied)
         required = ('square', 'clan_space', 'clan_hub', 'clan_builder', 'clan_storage', 'island_visit')
