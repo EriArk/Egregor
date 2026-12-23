@@ -1,10 +1,47 @@
-# Egregore desktop test builds
+# Egregore for Windows x86-64
+
+For the current standalone desktop release see the [launcher](../bootstrap/README.md) and [game build](../DESKTOP_BUILD.md). The historical Daily installers and upload commands are retired.
 
 The two platforms share the title, ship, account bridge and launcher's
 update policy. The Windows build is native x86-64. Only the build lab uses
 Wine. No OctoFox OS shell, emulators or existing user profile are bundled.
 
-## Build the installer on Linux
+## Build the downloadable game
+
+Work in a clean cross-build directory on disk. The examples below assume
+`EG` points to `experiences/egregore-linux`, `NATIVE` to the native Qt
+build with generated moc and resource files, `LINUX` to the compiled PC
+staging directory and `TEMPLATES` to the matching verified Godot release
+templates. Keep the templates' `version.txt` beside the Windows executable.
+Use the UCRT64 SDK described below, a disposable Wine prefix and a display
+such as Xvfb. Set the transport cache to the pinned packages if building
+without network access.
+
+```sh
+JOBS=2 bash "$EG/windows/cross.sh" "$NATIVE" --pc
+python3 -B "$EG/windows/stage.py" --pc --prefix "$PWD/ucrt64" \
+  --linux "$LINUX" --bin "$PWD" --engine "$TEMPLATES/windows_release_x86_64.exe" \
+  --out "$PWD/windows-x86_64"
+cp "$EG/bootstrap/DELIVERY.txt" "$PWD/windows-x86_64/"
+python3 -B "$EG/bootstrap/pack.py" "$PWD/windows-x86_64" --check
+```
+
+The launcher starts `egregore.exe --managed` in the game directory, keeping
+the installation lock while the game runs. Exit 72 asks it to restart in
+the same mode. Exit 74 requests `--compatibility` for windowed OpenGL.
+The engine reads `godot.pck` beside `godot.exe`. The bundled Windows
+interpreter compiles the four application workers during staging. Third-party
+packages keep their runtime modules and notices. Stage the separate launcher
+with `python3 -B "$EG/windows/qt_runtime.py" --prefix "$PWD/ucrt64" --out "$LAUNCHER"`
+after placing the launcher executable in its own clean directory.
+
+Test the real payload with a fresh prefix and no SDK on the Windows path.
+Check the first-run title and quit, the voice worker test, and a disconnected
+pilot using the account test fixture in a separate test build. Exclude test
+binaries, profiles, installers and signing material from the download tree.
+Record exact runtime versions and matching source archives before release.
+
+## Legacy developer installer on Linux
 
 Use the Linux build steps in the parent README, keeping the native build
 directory (including Qt's generated moc and resource files) and the clean
@@ -37,7 +74,7 @@ runtime notices and protected avatar pack ship together. The Linux tarball
 must have one top-level `Egregore/` directory including `.egregore-bundle`.
 Use a dedicated installation directory since updates replace the bundle.
 
-## Signed Daily channel
+## Legacy signed Daily channel
 
 This checkout produces developer builds that include readable game scripts.
 Never place them in a public release, a public source archive or the old

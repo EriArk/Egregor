@@ -21,14 +21,20 @@ from bundle_bazaar import stage_market
 def package(args):
     from transport import bundle as bundle_transport
     from tools.languages import validate
-    news, art = read_news(here/'updates', int((here/'updates/build.txt').read_text()))
+    build = int((here/'updates/build.txt').read_text())
+    # An installer-only update can keep the most recent game release card.
+    news_build = max(int(p.stem) for p in (here/'updates/news').glob('*.json')
+                     if p.stem.isdecimal() and int(p.stem) <= build)
+    news, art = read_news(here/'updates', news_build)
     out = args.dest.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    shutil.copy2(here/'updates/build.txt',out/'.egregore-bundle')
+    if not args.desktop_templates:
+        shutil.copy2(here/'updates/build.txt',out/'.egregore-bundle')
     game = out / 'game'
     game.mkdir()
     shutil.copy2(args.build / 'egregore', out)
-    shutil.copy2(args.build / 'egregore-launcher', out)
+    if not args.desktop_templates:
+        shutil.copy2(args.build / 'egregore-launcher', out)
     shutil.copy2(args.engine, out / 'godot')
     for name in ('assets','data','scripts','shaders','licenses'):
         shutil.copytree(base / name, game / name, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
@@ -57,7 +63,7 @@ def package(args):
     shutil.copy2(here/'egregore.svg',out)
     shutil.copy2(repo/'assets/avatar/README.md',game/'licenses/avatar.md')
     subprocess.run([args.build/'egregore_avatar_pack',repo/'assets/avatar/packs/trainer-avatar-1',out/'avatar'],check=True)
-    if args.keychain:
+    if args.keychain and not args.desktop_templates:
         if not args.keychain_notice:
             raise ValueError('Include the QtKeychain notice')
         (out/'lib').mkdir()
@@ -71,6 +77,10 @@ def package(args):
                                   stdout=subprocess.PIPE,stderr=subprocess.STDOUT, text=True)
             if 'ERROR:' in result.stdout or 'SCRIPT ERROR' in result.stdout:
                 raise RuntimeError(result.stdout[-5000:])
+        if args.desktop_templates:
+            from tools.export_desktop import export_desktop
+            export_desktop(out, args.engine.resolve(), args.desktop_templates.resolve(), env)
+            return
     shutil.rmtree(game/'.godot/editor',ignore_errors=True)
     shutil.copy2(here/'Egregore',out)
     shutil.copy2(here/'install.py',out)
@@ -93,4 +103,17 @@ if __name__=='__main__':
         parser.add_argument('--'+name,required=True,type=Path)
     parser.add_argument('--keychain',type=Path)
     parser.add_argument('--keychain-notice',type=Path)
-    package(parser.parse_args())
+    parser.add_argument('--desktop-templates', type=Path, help='Build a compiled desktop runtime using matching Godot release templates')
+    args = parser.parse_args()
+    if args.desktop_templates:
+        # The destination is never a half-exported project, even on failure.
+        destination = args.dest.resolve()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if destination.exists():
+            parser.error('Choose a new release directory')
+        with tempfile.TemporaryDirectory(dir=destination.parent) as work:
+            args.dest = Path(work)/'bundle'
+            package(args)
+            args.dest.rename(destination)
+    else:
+        package(args)

@@ -1,0 +1,59 @@
+lang|en|ru|es|pt_BR|zh_Hans|ja
+title|English|Русский|Español|Português|简体中文|日本語
+welcome|Welcome aboard|Добро пожаловать на борт|Te damos la bienvenida a bordo|Boas-vindas a bordo|欢迎登舰|ようこそ、船長
+home|A home that flies|Твой дом умеет летать|Un hogar que vuela|Um lar que voa|会飞的家|空飛ぶわが家
+story|Your ship, a mechanical fox and a sky full of places to explore.|Твой корабль, механическая лисичка и целое небо новых маршрутов.|Tu nave, una zorra mecánica y un cielo lleno de lugares por descubrir.|Sua nave, uma raposinha mecânica e um céu cheio de lugares para explorar.|一艘飞船，一只机械小狐狸，还有一整片等待探索的星空。|愛機と相棒のメカギツネ。新しい航路を探しに、広い空へ旅立とう。
+location|Game folder|Папка игры|Carpeta del juego|Pasta do jogo|游戏目录|インストール先
+change|Browse|Обзор|Explorar|Procurar|浏览|参照
+shortcut|Desktop shortcut|Ярлык на рабочем столе|Acceso directo en el escritorio|Atalho na área de trabalho|创建桌面快捷方式|デスクトップにショートカットを作成
+setup|Install the launcher here. It will download the game into the same folder.|В эту папку установится лаунчер и скачает игру.|Aquí se instalará el lanzador y se descargará el juego.|O inicializador e o jogo serão instalados nesta pasta.|启动器安装后会将游戏下载到同一目录。|ランチャーをここにインストールし、同じフォルダーにゲームをダウンロードします。
+install|Install|Установить|Instalar|Instalar|安装|インストール
+settings|Settings|Настройки|Ajustes|Configurações|设置|設定
+back|Back|Назад|Volver|Voltar|返回|戻る
+version|Build %1|Сборка %1|Versión %1|Versão %1|版本 %1|ビルド %1
+space|Free %1|Свободно %1|Disponibles %1|Livre %1|可用 %1|空き容量 %1
+need|Required %1|Нужно %1|Se necesitan %1|Necessário %1|需要 %1|必要容量 %1
+download|Download %1|Загрузить %1|Descarga de %1|Baixar %1|下载 %1|ダウンロード %1
+play|Play|Играть|Jugar|Jogar|开始游戏|プレイ
+update|Update|Обновить|Actualizar|Atualizar|更新|更新
+pause|Pause|Пауза|Pausar|Pausar|暂停|一時停止
+resume|Resume|Продолжить|Reanudar|Retomar|继续|再開
+paused|Paused|На паузе|En pausa|Em pausa|已暂停|一時停止中
+kept|Your download progress is saved.|Уже скачанные части сохранены.|Se ha guardado el progreso de la descarga.|Seu progresso foi salvo.|已下载的部分会被保留。|ダウンロード済みのデータは保持されています。
+retry|Retry|Повторить|Reintentar|Tentar de novo|重试|再試行
+running|Game running|Игра запущена|Juego en curso|Jogo em execução|游戏运行中|ゲーム起動中
+wait|Please wait|Подожди|Espera|Aguarde|请稍候|お待ちください
+checking|Checking for updates|Поиск обновлений|Buscando actualizaciones|Buscando atualizações|正在检查更新|更新を確認中
+check|Check for updates|Проверить обновления|Buscar actualizaciones|Buscar atualizações|检查更新|更新を確認
+verifying|Checking game files|Проверка файлов игры|Verificando archivos|Verificando arquivos|正在校验游戏文件|ゲームファイルを確認中
+available|Update available|Есть обновление|Actualización disponible|Atualização disponível|发现更新|更新があります
+restore|Repair needed|Нужно восстановить файлы|Se necesita reparar el juego|Reparo necessário|需要修复文件|修復が必要です
+repair|Verify and repair|Проверить и восстановить|Verificar y reparar|Verificar e reparar|校验并修复|確認と修復
+fix|Repair|Восстановить|Reparar|Reparar|修复|修復
+ready|Ready to fly|Всё готово к полёту|Todo listo para volar|Tudo pronto para voar|准备起飞|出発準備完了
+loading|Downloading game|Загрузка игры|Descargando el juego|Baixando o jogo|正在下载游戏|ゲームをダウンロード中
+applying|Installing files|Установка файлов|Instalando archivos|Instalando arquivos|正在安装文件|ファイルをインストール中
+offline|Offline play available|Можно играть без сети|Puedes jugar sin conexión|Você pode jogar offline|可以离线游玩|オフラインでプレイできます
+error|Action needed|Не удалось продолжить|Se necesita tu atención|Não foi possível continuar|无法继续|続行できません
+network|Check your internet connection and try again.|Проверь подключение к интернету и повтори попытку.|Comprueba tu conexión a internet e inténtalo de nuevo.|Verifique a conexão e tente de novo.|请检查网络连接后重试。|ネットワーク接続を確認して再試行してください。
+signature|Could not verify the update. Your installed version is safe.|Проверка обновления не пройдена. Установленная версия сохранена.|No se pudo verificar la actualización. Se conserva la versión instalada.|Falha ao verificar a atualização. A versão instalada foi mantida.|无法验证更新。已保留原有版本。|更新を確認できませんでした。元のバージョンは保持されています。
+busy|Close the other Egregore window and try again.|Закрой другое окно Egregore и повтори попытку.|Cierra la otra ventana de Egregore y vuelve a intentarlo.|Feche a outra janela do Egregore e tente de novo.|请先关闭另一个 Egregore 窗口。|もう一つの Egregore ウィンドウを閉じてください。
+folder|Choose an empty folder you can write to.|Выбери пустую папку с правом записи.|Elige una carpeta vacía con permiso de escritura.|Escolha uma pasta vazia com permissão de gravação.|请选择有写入权限的空目录。|書き込み可能な空のフォルダーを選んでください。
+io|Check folder permissions and free space.|Проверь права на запись и свободное место.|Comprueba el permiso de escritura y el espacio disponible.|Verifique as permissões e o espaço livre.|请检查写入权限和磁盘空间。|書き込み権限と空き容量を確認してください。
+corrupt|Some files are damaged. Try a repair.|Часть файлов повреждена. Запусти восстановление.|Hay archivos dañados. Intenta repararlos.|Há arquivos danificados. Tente repará-los.|文件损坏，请尝试修复。|ファイルが破損しています。修復をお試しください。
+startError|Could not start Egregore. Check the game files.|Не удалось запустить Egregore. Проверь файлы игры.|No se pudo iniciar Egregore. Verifica los archivos del juego.|Falha ao iniciar Egregore. Verifique os arquivos.|无法启动 Egregore，请检查游戏文件。|Egregore を起動できません。ファイルを確認してください。
+open|Open folder|Открыть папку|Abrir carpeta|Abrir pasta|打开目录|フォルダーを開く
+compat|Compatibility mode|Режим совместимости|Modo de compatibilidad|Modo de compatibilidade|兼容模式|互換モード
+compatHelp|OpenGL, a smaller window and lower graphics settings.|OpenGL, небольшое окно и пониженные настройки графики.|OpenGL, ventana pequeña y calidad gráfica reducida.|OpenGL, janela menor e qualidade gráfica reduzida.|使用 OpenGL、小窗口和较低的画质。|OpenGL、ウィンドウ表示、低画質設定で起動します。
+auto|Download updates automatically|Скачивать обновления автоматически|Descargar actualizaciones automáticamente|Baixar atualizações automaticamente|自动下载更新|更新を自動的にダウンロード
+autoHelp|The launcher checks for new files each time it opens.|Лаунчер проверяет файлы при каждом запуске.|El lanzador busca nuevos archivos al iniciar.|O inicializador verifica os arquivos ao abrir.|每次启动时都会检查文件。|起動時にファイルを確認します。
+sources|Licenses and source code|Лицензии и исходники|Licencias y código fuente|Licenças e código-fonte|许可和源代码|ライセンスとソースコード
+remove|Uninstall Egregore|Удалить Egregore|Desinstalar Egregore|Desinstalar Egregore|卸载 Egregore|Egregore をアンインストール
+confirm|Remove the game, launcher and shortcuts? Your pilot and saved games will stay on this computer.|Удалить игру, лаунчер и ярлыки? Пилот и сохранения останутся на компьютере.|¿Eliminar el juego, el lanzador y sus accesos directos? Tu piloto y las partidas guardadas se conservarán.|Remover o jogo, o inicializador e os atalhos? Seu piloto e jogos salvos serão mantidos.|要删除游戏、启动器和快捷方式吗？本地角色和存档将保留。|ゲーム、ランチャー、ショートカットを削除しますか？パイロットとセーブデータは残ります。
+removing|Removing game files|Удаление файлов игры|Eliminando archivos|Removendo arquivos|正在删除游戏文件|ゲームファイルを削除中
+cancel|Cancel|Отмена|Cancelar|Cancelar|取消|キャンセル
+linkError|Could not create a shortcut. Open the game folder to launch Egregore.|Не удалось создать ярлык. Egregore можно открыть из папки игры.|No se pudo crear el acceso directo. Abre Egregore desde su carpeta.|Falha ao criar atalho. Abra o Egregore pela pasta do jogo.|无法创建快捷方式，请从游戏目录启动。|ショートカットを作成できません。ゲームフォルダーから起動してください。
+site|Game website|Сайт игры|Web del juego|Site do jogo|游戏官网|公式サイト
+speed|%1/s|%1/с|%1/s|%1/s|%1/秒|%1/秒
+elauncher|Launcher|Лаунчер|Lanzador|Inicializador|启动器|ランチャー
+long|Choose a shorter path (up to 100 characters).|Выбери путь покороче, до 100 символов.|Elige una ruta más corta (máximo 100 caracteres).|Escolha um caminho mais curto (até 100 caracteres).|请选择较短的路径（最多 100 个字符）。|100文字以内の短いパスを選択してください。

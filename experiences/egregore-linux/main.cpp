@@ -70,8 +70,12 @@ int main(int argc,char** argv) {
 #else
     const auto engine=root+"/godot";
 #endif
-    if(!QFileInfo(engine).isExecutable() || !QFileInfo::exists(root+"/game/project.godot")
-       || !QFileInfo::exists(root+"/game/title/main.tscn"))
+    // The downloadable PC client carries a release template and a compiled pack.
+    // Armada and development builds still use the existing local project.
+    const auto pack=root+"/godot.pck";
+    const bool packed=QFileInfo(pack).isFile();
+    if(!QFileInfo(engine).isExecutable() || (!packed &&
+       (!QFileInfo::exists(root+"/game/project.godot") || !QFileInfo::exists(root+"/game/title/main.tscn"))))
         return failure("Some game files are missing. Reinstall Egregore to restore them. Your pilot and saves are stored separately.");
     qputenv("TRAINEROS_AVATAR_PACK",QFile::encodeName(root+"/avatar"));
     const auto data=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
@@ -144,7 +148,9 @@ int main(int argc,char** argv) {
     const auto statusFile=session.filePath("title.json");
     Egregore::TitleState titleState(statusFile);
     int previewRequest=0;
-    Daily::Notice updates(root, session.filePath("daily.json"));
+    // Packed clients receive updates from the PC launcher only, even if the
+    // installation still contains files from an older loose build.
+    Daily::Notice updates(packed ? session.path() : root, session.filePath("daily.json"));
     const auto key=QUuid::createUuid().toString(QUuid::WithoutBraces);
     QString granted;
     bool consumed=false;
@@ -233,6 +239,10 @@ int main(int argc,char** argv) {
     QObject::connect(&pilot,&TrainerController::changed,&app,sync);
 #ifdef EGREGORE_ARMADA
     const bool managed=qEnvironmentVariableIsSet("EGREGORE_MANAGED_LAUNCH");
+#else
+    // The PC launcher owns the install lock across all child lifetimes.
+    // Request relaunch from the same parent instead of detaching a new host.
+    const bool managed=packed && app.arguments().contains("--managed");
 #endif
     QObject::connect(&game,&QProcess::readyReadStandardOutput,&app,[&]{
         while(game.canReadLine()){
@@ -313,7 +323,7 @@ int main(int argc,char** argv) {
     });
     QObject::connect(&game,&QProcess::finished,&app,[&](int code,QProcess::ExitStatus status){
         if(status==QProcess::NormalExit && code==0){app.exit(0);return;}
-        if(status==QProcess::NormalExit && code==73 && updates.available()) {
+        if(!packed && status==QProcess::NormalExit && code==73 && updates.available()) {
             // The game explicitly requested this after a successful save and
             // orderly SDK shutdown. The launcher always verifies a fresh feed.
             lock.unlock();
@@ -331,9 +341,7 @@ int main(int argc,char** argv) {
         }
         if(status==QProcess::NormalExit && code==72 && !consumed){
             lock.unlock();
-#ifdef EGREGORE_ARMADA
             if(managed){app.exit(72);return;}
-#endif
             if(!QProcess::startDetached(app.applicationFilePath(),app.arguments().mid(1),root))
                 failure("Cannot restart the game. Open the Egregore shortcut to try again.");
             app.exit(0);return;
@@ -349,9 +357,7 @@ int main(int argc,char** argv) {
         box.exec();
         if(box.clickedButton()==retry){
             lock.unlock();
-#ifdef EGREGORE_ARMADA
             if(managed){app.exit(74);return;}
-#endif
             if(!QProcess::startDetached(app.applicationFilePath(),{"--compatibility"},root))
                 failure("Cannot restart the game. Open the Egregore shortcut to try again.");
         }
@@ -373,7 +379,8 @@ int main(int argc,char** argv) {
     for(const auto& name:{"LD_LIBRARY_PATH","QT_PLUGIN_PATH","QT_QPA_PLATFORM_PLUGIN_PATH","TRAINEROS_AVATAR_PACK"})env.remove(name);
     game.setProcessEnvironment(env);
     game.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-    QStringList args{"--path",root+"/game"};
+    QStringList args;
+    if(!packed)args << "--path" << root+"/game";
     if (compatibility)
         args << "--windowed" << "--resolution" << "1152x648" << "--rendering-method" << "gl_compatibility"
              << "--rendering-driver" << "opengl3" << "--" << "--compatibility";

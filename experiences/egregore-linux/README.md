@@ -1,5 +1,7 @@
 # Egregore for Windows and Linux
 
+For the current standalone desktop release see the [launcher](bootstrap/README.md) and [game build](DESKTOP_BUILD.md). The historical Daily installers and upload commands are retired.
+
 ## Language on the development build
 
 Choose the globe in the upper right before signing in or in Settings. Press

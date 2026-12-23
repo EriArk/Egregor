@@ -1,0 +1,104 @@
+# Egregore desktop delivery
+
+The Windows and Linux launcher includes its own runtime, artwork and a public
+Ed25519 key. The game is downloaded into the folder selected by the player.
+The desktop channel is separate from the OctoFox OS Ship Home channel and
+does not use developer accounts. Game account checks, save paths and pilot
+identity remain the responsibility of the game.
+
+## Packaging and activation
+
+Pass the standalone compiled game directory for one platform to `pack.py`.
+The packer expects the x86-64 entry point `egregore.exe` or `egregore`,
+the matching Godot player and `godot.pck` at its side, runtime dependencies
+and notices. Use a staging directory without links. The packer refuses
+unsafe names, common development files and uncompiled first-party workers.
+Two vendor C files read by Autobahn at runtime are explicitly allowed.
+The publisher must independently review the staged content, licenses and
+contents of the Godot export.
+
+```sh
+python3 -B pack.py "$PAYLOAD" --check
+python3 -B pack.py "$PAYLOAD" "$NEW_CHANNEL_DIR" --build "$BUILD" --signing-key "$PRIVATE_KEY"
+```
+
+Use a new output directory and keep the signing key outside source, staging
+and upload directories. The public PEM supplied to `Engine` must be the
+counterpart of the signing key. Use a new, strictly increasing build number
+for each changed release. The initial supported build is 62. Signing never
+uploads files.
+
+Publish the contents of `$NEW_CHANNEL_DIR` under
+`https://abysstail.art/downloads/egregore/v1/<platform>/` where platform is
+`linux-x86_64` or `windows-x86_64`. Upload all `objects/` first. Check hashes
+and serve each object as a regular binary file with HTTP 200, no redirects
+and no transformations. Install `index.json` by atomic replacement only
+after objects are reachable. The index should bypass caches. Content-hashed
+objects can be cached indefinitely. Keep objects referenced by unfinished
+downloads available. If a release needs rollback, sign the previous files
+under a higher build number.
+
+## Engine contract
+
+Use `Engine` and `engine.h` with Qt 6 Core and Network, C++20, OpenSSL 3
+or later and a working Qt TLS backend. Connect `changed` on the owning
+event thread, call `check()` when opening the launcher and offer `install()`
+for a fresh download or upgrade. The same operation resumes after `cancel()`.
+`repair()` rechecks installed files before obtaining damaged or missing blocks.
+A healthy up-to-date install does not trigger another game download.
+
+Use `doneBytes / progressBytes` only during the current progress phase.
+`downloadBytes` accounts for objects missing at the beginning of the transfer.
+`totalBytes` is installed content size and `requiredFreeBytes` includes the new
+slot, missing objects and working room. A negative `freeBytes` means that
+filesystem capacity could not be measured. Machine-readable `code` values are
+`busy`, `folder`, `signature`, `manifest`, `rollback`, `network`, `timeout`,
+`space`, `io` and `corrupt`.
+
+Start the game only when `playable` is true and `busy` is false. Use
+`executable()` directly, with `directory()` as its working directory and
+without launcher's library path overrides. A valid local game can be played
+offline. The engine holds its cross-process lock from the first check to
+destruction or uninstall. Keep it alive and disable install, repair and
+uninstall while a game child is running. Wait for `Idle` after calling
+`uninstall()` before removing the launcher itself.
+
+## Local layout and recovery
+
+The launcher claims only an empty `runtime` directory or a directory with
+its own platform marker. The signed catalog includes all approved relative
+paths, file roles, sizes, full SHA-256 digests and block order. Each object
+is at most 4 MiB. Small files are grouped to avoid thousands of requests.
+The launcher rejects redirects, invalid signatures, conflicting builds,
+downgrades, unsafe paths, link traversal and unexpected executable-directory
+contents. Installation needs no archive extractor or downloaded installer.
+
+A completed object goes into `runtime/objects` atomically. Cancellation or a
+lost connection preserves those objects, so at most the in-flight transfers
+need to be repeated. Matching blocks in the installed game also count
+toward a new build. The engine assembles an inactive version under
+`runtime/versions`, verifies the finished files on disk and only then switches
+`runtime/current` atomically. The previous slot survives the switch.
+Uninstall only targets launcher-managed data enumerated by signed manifests
+and the launcher's cache. Player profiles and saves live elsewhere.
+
+## Verification
+
+Run the isolated Linux tests with a disk-backed temporary directory,
+Python 3.11+, OpenSSL CLI, CMake and the native Qt dependencies.
+
+```sh
+cmake -S tests -B "$PC_SCRATCH/bootstrap-test" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$PC_SCRATCH/bootstrap-test" --parallel 2
+ctest --test-dir "$PC_SCRATCH/bootstrap-test" --output-on-failure
+python3 -B tests/rehearsal.py "$PC_SCRATCH/bootstrap-test/egregore_engine_probe" "$PAYLOAD" --build 62
+```
+
+The test target alone enables `EGREGORE_ENGINE_TEST`. It accepts only
+HTTPS loopback origins and uses temporary test signing keys and temporary
+TLS certificates. Keep it out of release packages. For Windows checks use
+the cross-built probe with its own Qt DLLs and TLS plugin, an isolated Wine
+prefix with the standard Z drive mapping, and add `--wine` to the rehearsal.
+The full-package rehearsal compares every installed file, confirms offline
+availability, damages one PCK block, validates the single-object repair
+and checks removal. Gameplay and real-device acceptance are separate checks.

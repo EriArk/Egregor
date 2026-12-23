@@ -1,0 +1,33 @@
+Egregore for Windows and Linux
+Desktop client, build 62 / launcher 1.0
+Copyright (C) 2026 EriArk and contributors
+
+The original software of this release is distributed under the GNU General
+Public License, version 3 or (at your option) any later version. See LICENSE
+and the individual component notices. There is NO WARRANTY, including any
+implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Get the corresponding source of this release, build instructions and the
+library source packages free of charge at
+https://abysstail.art/downloads/egregore/sources/
+
+This release uses dynamically linked Qt 6 libraries under the GNU Lesser
+General Public License version 3. You may replace the shared libraries with
+compatible versions and debug modifications to them. The launcher is under
+launcher/ and the game under runtime/versions/<id>/app/. For a modified
+game, copy the entire app directory to an independent directory before
+replacing libraries and run egregore or egregore.exe there directly. This
+keeps your changes separate from automatic verification of the signed
+release. The build instructions cover running a local build without a
+release signing key. Library copyrights and licenses are in runtime-licenses/.
+
+The game includes adaptations of Naev and Pioneer. See licenses/ in the
+installed game for the original notices, changes, artwork and music credits,
+Godot and third-party licenses. Also see records/, LICENSE, LICENSING.md,
+THIRD_PARTY_NOTICES.md and the asset-specific license files. Some notices
+refer to the earlier TrainerOS and OctoFox OS project names.
+
+Software licenses do not replace the individual licenses for artwork,
+characters, fonts, music or other content. The launcher uses Cormorant
+Garamond, Manrope and Japanese and Simplified Chinese subsets of Noto Sans
+CJK. The font licenses are included under art/.

@@ -4,6 +4,11 @@
 set -euo pipefail
 export SRC="$(cd "$(dirname "$0")/.." && pwd)"
 export NATIVE="$(realpath "${1:?Pass the native CMake build directory}")"
+case "${2:-}" in
+    "") target=all ;;
+    --pc) target=egregore.exe ;;
+    *) echo "Expected a native build directory and optional --pc" >&2; exit 2 ;;
+esac
 export CXX="${CXX:-x86_64-w64-mingw32-g++-posix}"
 mkdir -p buildwin
 x86_64-w64-mingw32-windres --preprocessor="$CXX" --preprocessor-arg=-E --preprocessor-arg=-xc -I "$SRC/windows" -i "$SRC/windows/icon.rc" -o buildwin/icon.o
@@ -28,4 +33,4 @@ with open('Makefile.win','w') as fp:
     print('\t$(CXX) $(CPPFLAGS) $(LDFLAGS) -DEGREGORE_BUILD=$$(cat '+str(src/'updates/build.txt')+') -o $@ buildwin/icon.o '+str(src/'updates/launcher.cpp')+' -lQt6Widgets -lQt6Gui -lQt6Network -lcrypto -lQt6Core',file=fp)
     print('-include buildwin/*.d',file=fp)
 PY
-make -f Makefile.win -j"${JOBS:-4}"
+make -f Makefile.win -j"${JOBS:-4}" "$target"
