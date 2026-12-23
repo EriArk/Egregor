@@ -66,3 +66,13 @@ See [engine documentation](ENGINE.md) for packaging, recovery and loopback tests
   signed catalog per platform. Never reuse that number for replacement bytes.
 - Publish the matching source and runtime notices with each release. The source link is also in the
   launcher footer. See [delivery notices](DELIVERY.txt) and the component-specific licenses.
+
+## Corresponding source
+
+Run the following from a checkout at the approved client revision. This command
+uses the repository's export attributes. It excludes separate model geometry.
+Use the installed avatar resource directory as described in [the client build](../DESKTOP_BUILD.md).
+
+~~~sh
+python3 -B bootstrap/source_archive.py HEAD "$WORK/source-output"
+~~~

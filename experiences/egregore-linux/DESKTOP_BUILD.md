@@ -55,12 +55,33 @@ The matching python-build-standalone source archive is also supplied in
 `linux/upstream` in the third-party source download. The bundler checks
 its SHA-256. It supplies the Python and native dependency notices.
 
+## Character assets and the software archive
+
+The archive contains the game and launcher source, the pack manifest and
+the avatar packer. It follows the repository's export rules for artwork.
+The original 3D models have their own licenses. To build from the software
+archive, use the unchanged **avatar** directory of the corresponding game.
+After installation, the slot name is in **runtime/current**. Set the path
+below in the same shell in which you will run the build.
+
+~~~sh
+SLOT=$(cat "$INSTALL/runtime/current")
+AVATAR="$INSTALL/runtime/versions/$SLOT/app/avatar"
+test -f "$AVATAR/manifest.json"
+~~~
+
+This works with the runtime from either platform. With a complete checkout
+and the separately licensed original assets you can omit the
+--avatar-runtime option. The game host can also be rebuilt on its own and
+run directly in a copy of the app directory. Never copy a profile or a
+save into a build.
+
 ## Build and export
 
 ~~~sh
 python3 -B tools/build_portable.py --build "$WORK/native" --jobs 2
 "$PYTHON" -B package.py --engine "$GODOT_EDITOR" --build "$WORK/native" \
-  --desktop-templates "$WORK/templates" --dest "$WORK/client"
+  --desktop-templates "$WORK/templates" --avatar-runtime "$AVATAR" --dest "$WORK/client"
 python3 -B tools/bundle_linux.py --out "$WORK/client" --entry egregore \
   --python-build-source "$WORK/python-build-standalone-20261211.tar.gz"
 cp bootstrap/DELIVERY.txt "$WORK/client/"

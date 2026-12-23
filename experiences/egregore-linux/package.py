@@ -5,6 +5,7 @@ import argparse
 import json
 from updates.news import read_news
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -17,6 +18,26 @@ repo = here.parents[1]
 sys.path.insert(0, str(base))
 from sync_sdk import sync_sdk
 from bundle_bazaar import stage_market
+
+def stage_avatar(native, destination, runtime=None):
+    source = repo/'assets/avatar/packs/trainer-avatar-1'
+    if runtime is None:
+        subprocess.run([native/'egregore_avatar_pack', source, destination], check=True)
+        return
+    # git archive deliberately leaves separate, non-code model geometry out.
+    # Reuse the unchanged resources of this release without distributing them
+    # loose or making any assumptions about the player's profile.
+    manifest = (source/'manifest.json').read_bytes()
+    names = set(re.findall(r'"([^"\\/]+\.(?:bin|glb|png))"', manifest.decode('utf8')))
+    expected = {name if name.endswith('.png') else name+'.tav' for name in names}
+    expected.add('manifest.json')
+    if (runtime.is_symlink() or not runtime.is_dir() or
+            {f.name for f in runtime.iterdir()} != expected or
+            any(f.is_symlink() or not f.is_file() for f in runtime.iterdir()) or
+            (runtime/'manifest.json').read_bytes() != manifest):
+        raise ValueError('Expected the matching installed avatar directory')
+    shutil.copytree(runtime, destination)
+
 
 def package(args):
     from transport import bundle as bundle_transport
@@ -62,7 +83,7 @@ def package(args):
         shutil.copy2(repo/name,out)
     shutil.copy2(here/'egregore.svg',out)
     shutil.copy2(repo/'assets/avatar/README.md',game/'licenses/avatar.md')
-    subprocess.run([args.build/'egregore_avatar_pack',repo/'assets/avatar/packs/trainer-avatar-1',out/'avatar'],check=True)
+    stage_avatar(args.build, out/'avatar', getattr(args, 'avatar_runtime', None))
     if args.keychain and not args.desktop_templates:
         if not args.keychain_notice:
             raise ValueError('Include the QtKeychain notice')
@@ -101,6 +122,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     for name in ('build','engine','dest'):
         parser.add_argument('--'+name,required=True,type=Path)
+    parser.add_argument('--avatar-runtime', type=Path, help='Reuse the unchanged avatar directory from the matching installed game')
     parser.add_argument('--keychain',type=Path)
     parser.add_argument('--keychain-notice',type=Path)
     parser.add_argument('--desktop-templates', type=Path, help='Build a compiled desktop runtime using matching Godot release templates')
