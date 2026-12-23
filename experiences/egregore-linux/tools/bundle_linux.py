@@ -29,7 +29,7 @@ REQUIRED = (
 # Qt and support libraries which may be missing on a clean Linux desktop.
 PRIVATE = ('libQt6', 'libqt6keychain.', 'libssl.', 'libcrypto.', 'libmd4c.', 'libicu',
            'libdouble-conversion.', 'libb2.', 'libproxy.', 'libpcre2-16.', 'libgomp.',
-           'libxcb-', 'libX11-xcb.', 'libxkbcommon-x11.', 'libjpeg.')
+           'libxcb-', 'libX11-xcb.', 'libxkbcommon-x11.', 'libxkbcommon.', 'libjpeg.')
 
 
 def query(*args):
@@ -76,6 +76,10 @@ def stage(out, entry, python_source=None):
         libs.update(name for name in dependencies(path) if name.startswith(PRIVATE))
     for name in sorted(libs):
         files['lib/'+name] = LIB/name
+    # libxkbcommon-x11 uses the matching xkbcommon keymap layout. Mixing a
+    # Debian 12 X11 bridge with a newer system xkbcommon can crash at startup.
+    if not {'libxkbcommon.so.0', 'libxkbcommon-x11.so.0'} <= libs:
+        raise ValueError('Keep X11 keyboard libraries from the same build together')
     if not {'libQt6Core.so.6', 'libQt6Gui.so.6', 'libQt6Widgets.so.6', 'libQt6Network.so.6'} <= libs:
         raise ValueError('Unexpected Linux Qt linkage')
     licenses = out/'runtime-licenses'

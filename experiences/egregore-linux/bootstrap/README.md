@@ -36,7 +36,7 @@ CXX=x86_64-w64-mingw32-g++-posix python3 -B bootstrap/build.py \
   --work "$WORK/windows-objects" --ucrt "$UCRT64" --out "$WORK/windows-launcher"
 ~~~
 
-For the build 62 game package include the release notice in both final client trees
+For the game package include the release notice in both final client trees
 after platform packaging, before packing and signing.
 
 ~~~sh

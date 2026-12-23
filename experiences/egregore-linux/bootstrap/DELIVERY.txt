@@ -1,5 +1,5 @@
 Egregore for Windows and Linux
-Desktop client, build 62 / launcher 1.0
+Desktop client / launcher 1.0
 Copyright (C) 2026 EriArk and contributors
 
 The original software of this release is distributed under the GNU General
